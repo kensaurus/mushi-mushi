@@ -146,7 +146,7 @@ export function TesterSubmissionCard({ submission, onReviewed }: Props) {
 
       {canReview && (
         <div className="space-y-2">
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {submission.status === 'spam'
               ? 'Marked as spam. If that was wrong, grade it again — points and reputation are credited immediately.'
               : 'Grade this submission. Points and reputation are credited immediately.'}
@@ -185,7 +185,7 @@ export function TesterSubmissionCard({ submission, onReviewed }: Props) {
             </button>
           </div>
 
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             Accept = full bounty + 7 rep · Informative = 50% + 0 rep · Duplicate = 0 + 2 rep · Spam = 0 − 10 rep
           </p>
         </div>

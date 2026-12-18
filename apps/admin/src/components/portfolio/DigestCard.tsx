@@ -144,7 +144,7 @@ export function DigestCard({ orgId, projects }: { orgId: string; projects: Proje
             <ProjectChannel label="Discord" what="Discord webhook" value={s.discordProjectId} projects={projects} onChange={(id) => save({ discordProjectId: id })} />
             <ProjectChannel label="Teams" what="Teams webhook" value={s.teamsProjectId} projects={projects} onChange={(id) => save({ teamsProjectId: id })} />
             <ProjectChannel label="Telegram" what="Telegram chats" value={s.telegramProjectId} projects={projects} onChange={(id) => save({ telegramProjectId: id })} />
-            <p className="text-2xs text-fg-faint">Each uses that app's own connection from Integrations; nothing new to set up.</p>
+            <p className="text-xs text-fg-faint">Each uses that app's own connection from Integrations; nothing new to set up.</p>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={s.email} onChange={(e) => save({ email: e.target.checked })} />
               <span>Email the team's owners and admins</span>

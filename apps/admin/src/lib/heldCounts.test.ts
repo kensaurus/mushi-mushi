@@ -25,6 +25,12 @@ describe('heldCountsLine', () => {
     ])
   })
 
+  it('marks the first number as a repeat only when none was read, so the page draws one number once', () => {
+    const drawn = (unreviewed: number) => heldCountsLine({ shipped: 62, unreviewed, high: 21, highUnreviewed: 18 }).parts.filter((p) => !p.repeats).map((p) => p.text).join('')
+    expect(drawn(62)).toBe('62 not read since shipping, 18 of them high risk')
+    expect(drawn(40)).toBe('62 held fixes shipped past a hold, 40 not read since shipping, 18 of them high risk')
+  })
+
   it('places the held fixes inside every shipped fix and names the other count', () => {
     expect(HELD_SCOPE).toContain('A part of the fixes shipped in the last 30 days')
     expect(HELD_SCOPE).toContain('before a person read them')

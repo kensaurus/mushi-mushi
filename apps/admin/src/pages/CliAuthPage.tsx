@@ -333,7 +333,7 @@ export function CliAuthPage() {
           <p className="font-mono text-3xl font-bold tracking-[0.15em] text-fg select-all">
             {userCode}
           </p>
-          <p className="mt-2 text-2xs text-fg-muted">
+          <p className="mt-2 text-xs text-fg-muted">
             Expires in 10 minutes. If it doesn't match, close this tab and run{' '}
             <code className="font-mono">mushi login</code> again.
           </p>
@@ -413,7 +413,7 @@ export function CliAuthPage() {
         </div>
 
         {/* Security note */}
-        <p className="mt-4 text-center text-2xs text-fg-muted">
+        <p className="mt-4 text-center text-xs text-fg-muted">
           Only approve if you just ran{' '}
           <code className="font-mono">mushi login</code> or{' '}
           <code className="font-mono">npx mushi-mushi</code> in your terminal.

@@ -30,7 +30,7 @@ function SafeLink({ to, children }: { to: string; children: React.ReactNode }) {
   }
   return (
     <span className="text-xs text-fg-secondary">
-      {children} <span className="font-mono text-fg-faint">({to})</span>
+      {children} <span className="text-fg-faint">({to})</span>
     </span>
   )
 }

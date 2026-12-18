@@ -181,6 +181,13 @@ A change it cannot trace (`config.toml`, `deno.json`, a non-code `_shared/`
 file, the deploy script or workflow) deploys all of them, and so does the
 nightly run at 03:17 JST, the backstop for anything the diff missed.
 
+Functions deploy in order: the ones others forward requests to go first, `api`
+last. When one fails, every function that forwards to it is not deployed either
+and keeps its working version, because the new one would send requests to routes
+that are not there yet. The run is red and names each. Fix the cause and re-run
+the workflow; `forwardTargets` in `scripts/edge-fns-affected.mjs` reads who
+forwards to whom from the code.
+
 A push or a dispatch without `ref` deploys only while its commit is still
 master's tip (`scripts/edge-deploy-current.mjs`). A run that starts after master
 moved on, because it sat queued or was re-run by hand, deploys nothing and says

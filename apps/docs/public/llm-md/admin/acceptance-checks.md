@@ -102,7 +102,7 @@ still count against the fix. Only its passes count for nothing.
 
 ## The three modes
 
-**Settings → Web tools → Acceptance checks → Make one at triage** decides whether triage makes
+**Settings → Web tools → Make an acceptance check at triage** decides whether triage makes
 a check for new reports that list acceptance criteria. Only an owner or admin can change it.
 
 | Mode | What happens |

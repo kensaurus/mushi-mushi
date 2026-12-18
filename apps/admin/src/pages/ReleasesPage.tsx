@@ -364,7 +364,7 @@ function ReleaseDrawer({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-muted">
             <span>Reports it fixes:</span>
             {release.fixed_report_ids.slice(0, 12).map((id) => (
-              <Link key={id} to={`/reports/${id}`} className={`font-mono ${LINK_ACCENT}`}>
+              <Link key={id} to={`/reports/${id}`} className={`${LINK_ACCENT}`}>
                 {id.slice(0, 8)}
               </Link>
             ))}
@@ -383,7 +383,7 @@ function ReleaseDrawer({
         )}
 
         {release.status === 'published' && (detailRelease.fulfilled_ticket_ids?.length ?? 0) > 0 && (
-          <p className="text-2xs text-ok">
+          <p className="text-xs text-ok">
             {detailRelease.fulfilled_ticket_ids!.length} admin feedback submission
             {detailRelease.fulfilled_ticket_ids!.length === 1 ? '' : 's'} credited in this release.
           </p>
@@ -750,7 +750,8 @@ export function ReleasesPage() {
   const releaseNotes = (
     <>
 
-    <h2 className="pt-2 text-sm font-semibold text-fg" id="release-notes">
+    <Card id="release-notes" className="scroll-mt-6">
+    <h2 className="text-sm font-semibold text-fg">
       Release notes
     </h2>
 
@@ -793,6 +794,7 @@ export function ReleasesPage() {
         },
       ]}
     />
+    </Card>
 
     {activeProjectId && stats.totalReleases > 0 ? <ReleaseTimeline onOpen={setTimelineOpen} /> : null}
     {linkedReleaseId && linkedRelease && linkedRelease.id === linkedReleaseId && (

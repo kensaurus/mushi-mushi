@@ -195,7 +195,7 @@ export function KpiTile({
         </div>
         {delta && (
           <span className="ml-auto shrink-0" title={delta.title ?? 'vs prior period'}>
-            <SignalChip tone={delta.tone === 'muted' ? 'neutral' : delta.tone} className="font-mono">
+            <SignalChip tone={delta.tone === 'muted' ? 'neutral' : delta.tone}>
               {ARROW[delta.direction]}
               {delta.value}
             </SignalChip>
@@ -797,7 +797,7 @@ export function Histogram({
                 aria-hidden="true"
               >
                 <span className="font-medium">{label}</span>
-                <span className="ml-2 font-mono text-fg-muted">{v}</span>
+                <span className="ml-2 text-fg-muted">{v}</span>
               </div>
             )}
             <button

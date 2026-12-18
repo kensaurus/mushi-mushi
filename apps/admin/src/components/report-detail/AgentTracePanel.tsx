@@ -127,7 +127,7 @@ export function AgentTracePanel({ report }: Props) {
         })}
       </ol>
       {(report.fix_attempts?.length ?? 0) > 0 && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           {/* fix_attempts is newest first (GET /v1/admin/reports/:id); one name for the agent (ADR 0131 N3/N4). */}
           {report.fix_attempts!.length} fix {report.fix_attempts!.length === 1 ? 'attempt' : 'attempts'} · latest by {report.fix_attempts![0] ? fixAgentName(report.fix_attempts![0]) : 'Not recorded'}
         </p>

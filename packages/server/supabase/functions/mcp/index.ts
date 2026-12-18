@@ -195,6 +195,7 @@ import {
   withAccountModeHint,
 } from '../_shared/mcp-connection-scope.ts'
 import { getServiceClient } from '../_shared/db.ts'
+import { aalOfVerifiedToken, secondStepRefusal } from '../_shared/mfa-policy.ts'
 import { CANONICAL_REPORT_STATUSES } from '../_shared/report-status.ts'
 import { emitProductEvent } from '../_shared/product-events.ts'
 import { attachTraceparent, childTraceparent } from '../_shared/trace.ts'
@@ -2976,18 +2977,19 @@ for (const [oldName, newName] of Object.entries(DEPRECATED_TOOL_ALIASES)) {
 
 // ----------------------------------------------------------------------------
 // Auth — dual mode (API key OR JWT). Validates the key against
-// `project_api_keys` via service-role; for JWT we rely on the downstream
-// `api` function's `jwtAuth` to do the heavy lifting (we just check the
-// header is present so we can refuse unauth at the MCP edge).
+// `project_api_keys` via service-role. A JWT must be accepted by Supabase
+// Auth and pass the second-step rule here (ADR 0093); who may do what in
+// which project stays with the downstream `api` function's `jwtAuth`.
 // ----------------------------------------------------------------------------
 
 /**
  * A connection URL problem the client cannot fix by signing in again (a bad
- * or unreachable `?project=`): answered 400/403 without a WWW-Authenticate
+ * or unreachable `?project=`), or a session without its second step: answered
+ * 400/403/503 without a WWW-Authenticate
  * challenge, so an OAuth client does not loop through login.
  */
 class ConnectionConfigError extends McpError {
-  constructor(public readonly status: 400 | 403, message: string) {
+  constructor(public readonly status: 400 | 403 | 503, message: string) {
     super(ERR_INVALID_PARAMS, message)
     this.name = 'ConnectionConfigError'
   }
@@ -3013,7 +3015,7 @@ function pinnedProjectFromUrl(url: URL): string | null {
   return pin.projectId
 }
 
-/** The 401 for an auth failure, or a plain 400/403 for a connection URL problem. */
+/** The 401 for an auth failure, or a plain 400/403/503 where signing in again would not help. */
 function authFailureResponse(req: Request, err: unknown): Response {
   if (err instanceof ConnectionConfigError) {
     return new Response(
@@ -3209,6 +3211,10 @@ async function resolveAuth(
     if (!user?.id) {
       throw new McpError(ERR_INVALID_REQUEST, 'Invalid or expired auth token')
     }
+    // ADR 0093: the same second-step rule as the API. Here, because tools/list, tasks and the
+    // inventory stream never ask the API, so its refusal would not reach them.
+    const refusal = await secondStepRefusal(getServiceClient(), user.id, aalOfVerifiedToken(token))
+    if (refusal) throw new ConnectionConfigError(refusal.status, refusal.message)
     if (pinnedProjectId) await assertPinnedProjectReachable({ Authorization: auth }, pinnedProjectId, `user:${user.id}`)
     return {
       authHeaders: propagateRequestId(

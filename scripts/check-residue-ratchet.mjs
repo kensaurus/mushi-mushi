@@ -72,7 +72,7 @@ const METRICS = [
     id: 'bare-table',
     label: '<table> outside ResponsiveTable / DataTable',
     pattern: /<table[\s>]/g,
-    max: 73,
+    max: 72,
     exclude: (rel) => !rel.startsWith('apps/admin/'),
     skipText: (text) => /\b(ResponsiveTable|DataTable)\b/.test(text),
   },

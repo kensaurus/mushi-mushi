@@ -56,7 +56,7 @@ export function SampleReading({ projectId, view, onShow, onChanged }: { projectI
   }
 
   return (
-    <div className="mb-2 space-y-1 border-l-2 border-rule-subtle pl-2 text-sm text-fg" data-testid="sign-offs-sample" data-state={run?.state ?? 'none'}>
+    <div className="flex flex-col gap-2 border-t border-rule-subtle pt-2 text-sm text-fg" data-testid="sign-offs-sample" data-state={run?.state ?? 'none'}>
       {proof.dialog}
       {!run ? (
         <>

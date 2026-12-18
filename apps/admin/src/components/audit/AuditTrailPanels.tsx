@@ -154,7 +154,7 @@ export function AuditMcpCalls({ scope }: { scope: 'project' | 'mine' }) {
         id: 'tool',
         header: 'Tool',
         accessorFn: (r) => r.tool_name,
-        cell: ({ row }) => <span className="font-mono text-xs">{row.original.tool_name}</span>,
+        cell: ({ row }) => <span className="text-xs">{row.original.tool_name}</span>,
       },
       {
         id: 'result',
@@ -257,7 +257,7 @@ function AuditOwnActions() {
         id: 'action',
         header: 'Action',
         accessorFn: (r) => r.action,
-        cell: ({ row }) => <span className="font-mono text-xs">{row.original.action}</span>,
+        cell: ({ row }) => <span className="text-xs">{row.original.action}</span>,
       },
       {
         id: 'resource',

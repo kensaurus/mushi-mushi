@@ -2,9 +2,13 @@
  * FILE: apps/admin/src/pages/ResetPasswordPage.tsx
  * PURPOSE: Password reset form shown after clicking the recovery link in email.
  *          Displayed when Supabase fires a PASSWORD_RECOVERY auth event.
+ *          A recovery link signs in one-step, and Supabase Auth takes a new
+ *          password from such a session only after the second step when the
+ *          account has an authenticator app (ADR 0093). So the page asks for
+ *          the code first; a code from any of the person's apps is accepted.
  */
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
 import { Navigate } from 'react-router-dom'
 import { Input, Btn, PageHelpBanner, Loading } from '../components/ui'
@@ -12,6 +16,33 @@ import { ContainedBlock, InlineProof, SignalChip } from '../components/report-de
 import { detectRecoveryFromUrl } from '../lib/authRedirect'
 import { hardNavigate } from '../lib/appPath'
 import { CHIP_TONE } from '../lib/chipTone'
+import { readTwoStepStatus } from '../lib/mfa'
+import { TwoStepCodePrompt } from '../components/security/TwoStepSetup'
+
+/** Supabase Auth's refusal of a new password from a one-step session of an account with a factor. */
+const NEEDS_SECOND_STEP = /insufficient_aal|AAL2 session is required/i
+
+/**
+ * The authenticator apps to ask a code from before the password can change: none when the session is
+ * two-step already, the account has no app, or the read fails (then Supabase Auth decides, and its
+ * refusal asks again). `again` reads once more.
+ */
+function useResetSecondStep(signedIn: boolean): { appIds: string[]; again: () => void } {
+  const [appIds, setAppIds] = useState<string[]>([])
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    if (!signedIn) return
+    let cancelled = false
+    void readTwoStepStatus().then(
+      (s) => !cancelled && setAppIds(s.sessionIsTwoStep ? [] : s.factorIds),
+      () => !cancelled && setAppIds([]),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [signedIn, round])
+  return { appIds, again: () => setRound((n) => n + 1) }
+}
 
 export function ResetPasswordPage() {
   const { isPasswordRecovery, updatePassword, session, loading: authLoading } = useAuth()
@@ -25,6 +56,8 @@ export function ResetPasswordPage() {
   // late. With this snapshot we keep the form mounted even if the auth
   // provider's PASSWORD_RECOVERY event arrives a beat after first render.
   const [recoveryFromUrl] = useState(detectRecoveryFromUrl)
+  const secondStep = useResetSecondStep(Boolean(session))
+  const stepOwed = secondStep.appIds.length > 0
 
   // Auth state isn't ready yet — show a spinner instead of bouncing to /login.
   // The previous code redirected during this tick, which destroyed the URL
@@ -60,7 +93,10 @@ export function ResetPasswordPage() {
 
     setLoading(true)
     const result = await updatePassword(password)
-    if (result.error) {
+    if (result.error && NEEDS_SECOND_STEP.test(result.error)) {
+      setError('Enter the code from your authenticator app first, then set the new password.')
+      secondStep.again()
+    } else if (result.error) {
       setError(result.error)
     } else {
       setDone(true)
@@ -126,6 +162,19 @@ export function ResetPasswordPage() {
               </InlineProof>
             </ContainedBlock>
 
+            {stepOwed ? (
+              <div className="space-y-1" data-testid="reset-second-step">
+                <p className="text-xs text-fg-secondary">Your account has two-step sign-in, so confirm it's you first.</p>
+                <TwoStepCodePrompt
+                  factorId={secondStep.appIds}
+                  onDone={() => {
+                    setError('')
+                    secondStep.again()
+                  }}
+                />
+              </div>
+            ) : null}
+
             <Input
               label="New password"
               id="new-password"
@@ -136,7 +185,7 @@ export function ResetPasswordPage() {
               minLength={6}
               placeholder="••••••••"
               autoComplete="new-password"
-              autoFocus
+              autoFocus={!stepOwed}
             />
 
             <Input
@@ -157,7 +206,7 @@ export function ResetPasswordPage() {
               </ContainedBlock>
             )}
 
-            <Btn kind="save" type="submit" disabled={loading} className="w-full justify-center">
+            <Btn kind="save" type="submit" disabled={loading || stepOwed} className="w-full justify-center">
               {loading ? 'Updating...' : 'Update password'}
             </Btn>
           </form>

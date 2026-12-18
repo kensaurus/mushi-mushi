@@ -27,6 +27,7 @@ import { resolveLessonsLandingTab } from '../lib/lessonsView'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import {
+  Card,
   Badge,
   Btn,
   EmptyState,
@@ -325,9 +326,9 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
     })
 
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between gap-4 flex-wrap">
-        <p className="min-w-0 flex-1 basis-64 text-xs text-fg-muted" title="Your editor can read these rules with the lessons.query MCP tool.">
+    <Card>
+      <div className="mb-3 flex items-center justify-between gap-4 flex-wrap">
+        <p className="min-w-0 flex-1 basis-64 text-sm text-fg-secondary" title="Your editor can read these rules with the lessons.query MCP tool.">
           Approve what agents may read. Reject or retire the rest.
         </p>
         <div className="flex flex-wrap items-center gap-2">
@@ -362,6 +363,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
               { id: 'active', label: 'Active' },
               { id: 'retired', label: 'Retired' },
             ]}
+            size="sm"
           />
         </div>
       </div>
@@ -518,7 +520,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
           </ConfirmDialog>
         )
       })()}
-    </div>
+    </Card>
   )
 }
 
@@ -578,8 +580,7 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
   const renderCluster = (cluster: Cluster) => (
     <div
       key={cluster.id}
-      // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-      className="px-3 py-2 rounded-md border border-edge hover:bg-surface-overlay/50 motion-safe:transition-opacity"
+      className="px-4 py-2 hover:bg-surface-hover"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
@@ -597,7 +598,7 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
             {cluster.name ?? <span className="text-fg-faint italic">Unnamed pattern</span>}
           </p>
           {cluster.suggested_rule ? (
-            <p className="mt-1.5 border-l-2 border-brand/40 pl-2 text-xs text-fg-secondary" data-testid="suggested-rule">
+            <p className="mt-1 max-w-reading text-sm text-fg-secondary" data-testid="suggested-rule">
               <span className="text-fg-muted">Suggested rule: </span>
               {cluster.suggested_rule}
             </p>
@@ -627,10 +628,10 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
   if (error) return <ErrorAlert message={error} />
 
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between gap-4 flex-wrap">
+    <Card>
+      <div className="mb-3 flex items-center justify-between gap-4 flex-wrap">
         <p
-          className="min-w-0 flex-1 basis-64 text-sm text-fg-muted text-pretty"
+          className="min-w-0 flex-1 basis-64 text-sm text-fg-secondary text-pretty"
           title="Bugs that keep coming back with the same cause. Promote one and its suggested rule becomes a rule Mushi Mushi follows on every new report."
         >
           Promote a pattern to make its rule a lesson. Strong ones are promoted every 6 hours.
@@ -655,13 +656,12 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
         />
       )}
 
-      <div className="space-y-2">
+      <div className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle empty:hidden">
         {groupClusters(clusters).map((item) =>
           item.kind === 'group' ? (
             <div
               key={item.key}
-              // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-edge px-4 py-2.5"
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2"
               data-testid="lessons-cluster-group"
             >
               {/* The label already says "still growing"; no chip repeating it. */}
@@ -675,7 +675,7 @@ function ClustersTab({ onChanged, canEditProject }: { onChanged: () => void; can
           ),
         )}
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -719,9 +719,9 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
   }, [diffText, maxTokens, projectId, toast])
 
   return (
-    <div className="space-y-4">
-      <HelpNote>
-        Simulate the <code className="text-xs bg-surface-overlay px-1 rounded font-mono border border-edge/40">lessons.query</code> MCP call.
+    <Card className="space-y-3">
+      <HelpNote lead={<h2 className="text-sm font-semibold text-fg">Which rules would an agent read?</h2>}>
+        Simulate the <code className="text-xs">lessons.query</code> MCP call.
         Paste a PR diff or code description and see which lessons would be injected into the review context.
       </HelpNote>
 
@@ -775,11 +775,10 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
             {result.lessons.map((lesson, i) => (
               <div
                 key={lesson.id}
-                // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-                className="p-3 rounded-lg border border-edge bg-surface-overlay/50"
+                className="border-t border-rule-subtle pt-3"
               >
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-mono text-fg-faint">#{i + 1}</span>
+                  <span className="text-xs tabular-nums text-fg-faint">#{i + 1}</span>
                   <SeverityBadge severity={lesson.severity} />
                   <span className="text-xs text-fg-faint">
                     score: {(lesson.final_score * 100).toFixed(0)}% · similarity: {(lesson.similarity * 100).toFixed(0)}%
@@ -797,7 +796,7 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
           </div>
         </div>
       )}
-    </div>
+    </Card>
   )
 }
 

@@ -47,7 +47,8 @@ interface Props {
   /** `base_branch` from the timeline endpoint (project_repos.default_branch). */
   baseBranch?: string | null
   traceUrl: string | null
-  onRetry: () => Promise<void>
+  /** Absent when the reader may not start a fix (a viewer, lib/fixGate). */
+  onRetry?: () => Promise<void>
   onRefreshed?: () => void
   isInFlight?: boolean
   inventoryAction?: InventoryActionSummary | null
@@ -206,7 +207,7 @@ export function FixDetailPanel({
           />
         </div>
       ) : (
-        <p className="text-2xs text-fg-faint">Loading timeline…</p>
+        <p className="text-xs text-fg-faint">Loading timeline…</p>
       )}
 
       {fix.rationale && (
@@ -238,7 +239,7 @@ export function FixDetailPanel({
                 className="rounded border border-warn/40 bg-warn-muted/20 px-2 py-1"
               >
                 <div className="flex items-baseline gap-2">
-                  <span className="font-mono text-warn-foreground">{w.code}</span>
+                  <span className="text-warn-foreground">{w.code}</span>
                   <span>{w.message}</span>
                 </div>
                 {w.hint && <p className="text-fg-muted mt-0.5">Hint: {w.hint}</p>}
@@ -257,7 +258,7 @@ export function FixDetailPanel({
           <h4 className="text-2xs text-fg-secondary mb-1 font-semibold">Origin — Inventory action</h4>
           <div className="rounded border border-edge bg-surface-overlay px-2 py-1.5 space-y-0.5 text-2xs">
             <div className="flex items-baseline gap-2 flex-wrap">
-              <span className="font-mono text-accent">{inventoryAction.actionLabel}</span>
+              <span className="text-accent">{inventoryAction.actionLabel}</span>
               {inventoryAction.status && (
                 <span
                   className={
@@ -276,7 +277,7 @@ export function FixDetailPanel({
               <p className="text-fg-secondary">{inventoryAction.actionDescription}</p>
             )}
             {inventoryAction.pagePath && (
-              <p className="text-fg-muted font-mono">{inventoryAction.pagePath}</p>
+              <p className="text-fg-muted">{inventoryAction.pagePath}</p>
             )}
             {inventoryAction.storyTitle && (
               <p className="text-fg-faint">Story: {inventoryAction.storyTitle}</p>
@@ -289,7 +290,7 @@ export function FixDetailPanel({
         error={fix.error}
         agent={fix.agent}
         category={fix.failure_category}
-        onRetry={isInFlight || fix.retryable !== true ? undefined : () => void onRetry()}
+        onRetry={!onRetry || isInFlight || fix.retryable !== true ? undefined : () => void onRetry()}
         supersededNote={isSuperseded(fix) ? supersededLabel(fix) : null}
       />
     </div>

@@ -76,7 +76,8 @@ type PresetDefaults = Pick<MushiConfig, 'widget' | 'capture' | 'proactive'>;
  * `standard` posture (which is a no-op — it keeps today's SDK defaults), for a
  * missing preset, and — defensively — for any value not in the union (a typo
  * from a plain-JS caller), so the caller returns the config untouched instead
- * of throwing on `preset.widget`.
+ * of throwing on `preset.widget`. `minimal`: the widget, console capture and a screenshot on report,
+ * no nudges. `full`: every capture (with the self-contained `lite` replay) and every trigger.
  */
 function presetDefaults(preset: MushiConfig['preset']): PresetDefaults | undefined {
   switch (preset) {
@@ -110,8 +111,6 @@ function presetDefaults(preset: MushiConfig['preset']): PresetDefaults | undefin
         capture: { console: true, network: true, performance: false, screenshot: 'on-report', elementSelector: false },
         proactive: { rageClick: false, longTask: false, apiCascade: false, errorBoundary: false },
       };
-    // Lean posture: widget on, console capture only, screenshot on-report,
-    // no network/performance/replay, no proactive nudges.
     case 'minimal':
       return {
         widget: { trigger: 'auto' },
@@ -125,8 +124,6 @@ function presetDefaults(preset: MushiConfig['preset']): PresetDefaults | undefin
         },
         proactive: { rageClick: false, longTask: false, apiCascade: false, errorBoundary: false },
       };
-    // Everything-on posture: full capture (incl. self-contained `lite` replay)
-    // and every proactive trigger.
     case 'full':
       return {
         widget: { trigger: 'auto' },
@@ -140,7 +137,6 @@ function presetDefaults(preset: MushiConfig['preset']): PresetDefaults | undefin
         },
         proactive: { rageClick: true, longTask: true, apiCascade: true, errorBoundary: true },
       };
-    // 'standard' and anything unrecognised → no expansion.
     default:
       return undefined;
   }

@@ -54,6 +54,20 @@ function button(text: string): HTMLButtonElement {
   return btn
 }
 
+/** A key's ⋯ holds everything it can do; opens it and returns the item (ADR 0147). */
+async function menuItem(keyId: string, label: string): Promise<HTMLButtonElement> {
+  const trigger = document.body.querySelector<HTMLButtonElement>(`[data-testid="byok-menu-${keyId}"]`)
+  if (!trigger) throw new Error(`no menu for ${keyId}`)
+  await act(async () => trigger.click())
+  const item = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find((b) => b.textContent?.trim() === label)
+  if (!item) throw new Error(`no menu item "${label}"`)
+  return item
+}
+async function pickFromMenu(keyId: string, label: string) {
+  const item = await menuItem(keyId, label)
+  await act(async () => item.click())
+}
+
 function patches() {
   return mocks.apiFetch.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PATCH')
 }
@@ -85,13 +99,13 @@ describe('ByokPanel turn off', () => {
   it('asks before turning a working key off', async () => {
     mocks.keys = [ACTIVE]
     await render()
-    await act(async () => button('Turn off').click())
+    await pickFromMenu('key-1', 'Turn off')
     expect(patches()).toHaveLength(0)
     expect(document.body.textContent).toContain('Turn off this Anthropic (Claude) key?')
     await act(async () => button('Keep it on').click())
     expect(patches()).toHaveLength(0)
 
-    await act(async () => button('Turn off').click())
+    await pickFromMenu('key-1', 'Turn off')
     await act(async () => button('Turn off key').click())
     expect(patches()).toHaveLength(1)
     expect(JSON.parse(String((patches()[0]![1] as RequestInit).body))).toEqual({ status: 'disabled' })
@@ -123,7 +137,7 @@ describe('ByokPanel turn off', () => {
       return { ok: true, data: {} }
     })
     await render()
-    await act(async () => button('Test').click())
+    await pickFromMenu('key-1', 'Test')
     const text = document.body.textContent ?? ''
     expect(text).toContain('Anthropic (Claude) rejected the key. Replace it with a new one.')
     expect(text).toContain("Mushi won't use this key until a test passes.")

@@ -74,8 +74,12 @@ export interface NeedsYouItem {
    * row links to GitHub, lib/delegatedDecisions.ts). Server rows are console routes.
    */
   action: ConnectHint & { external?: boolean }
-  /** The number in `text` (the Fixes queue row), for "+3 since you last looked". */
+  /** The number in `text` (the Fixes queue row), for "+3 since you last looked"; with `unit`, drawn in its own column. */
   count?: number
+  /** What `count` counts ("fixes"), for a row the console words itself: the number is then not in `text`. */
+  unit?: string
+  /** One short line under `text`: why it waits for a person. */
+  detail?: string
   /** What to do about each Cursor key, when automatic fixes are already stopped. */
   steps?: string[]
   /** The registered fact `text` says (lib/facts.ts), so the row carries its id for the parity test. */

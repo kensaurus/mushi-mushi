@@ -78,7 +78,7 @@ export function ClassificationFields({ report, showInternals = false }: { report
 
       {showSummary && (
         <div className="mt-2 border-t border-edge-subtle pt-2" data-testid="classification-summary">
-          <p className="mb-0.5 flex items-center gap-1 text-2xs font-semibold text-fg-secondary">
+          <p className="mb-0.5 flex items-center gap-1 text-xs font-semibold text-fg-secondary">
             <IconIntelligence className="text-info" /> LLM summary
           </p>
           <ProseBlock value={roundLongDecimals(report.summary ?? '')} mode="auto" />
@@ -109,7 +109,7 @@ function ClassRow({ label, hint, children }: { label: string; hint?: string; chi
  */
 function ModelFooter({ model, latency, showInternals }: { model: string | null; latency: number | null; showInternals: boolean }) {
   if (isSampleModel(model)) {
-    return <p className="mt-2 border-t border-edge-subtle pt-2 text-2xs text-fg-muted">{SAMPLE_EXPLANATION_LABEL}</p>
+    return <p className="mt-2 border-t border-edge-subtle pt-2 text-xs text-fg-muted">{SAMPLE_EXPLANATION_LABEL}</p>
   }
   if (!showInternals) return null
   if (!model && latency == null) return null

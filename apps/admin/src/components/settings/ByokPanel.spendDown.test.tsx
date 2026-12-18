@@ -4,7 +4,8 @@
  * Your AI keys → Cursor: removing a key emptied the key list but left the
  * removed key listed under "Spend down expiring credits" and selectable in
  * the "Review changes" key picker, both of which read from their own
- * endpoint. Both sections now refetch when the Cursor key list changes.
+ * endpoint. Both refetch when the Cursor key list changes, and a key's spend
+ * plan opens from its own ⋯, so it goes with the key (ADR 0147).
  * A Cursor key's usage is its meter line, with no "does not report" note beside it.
  */
 
@@ -73,6 +74,20 @@ function button(text: string): HTMLButtonElement {
   )
   if (!btn) throw new Error(`no button "${text}"`)
   return btn
+}
+
+/** A key's ⋯ holds everything it can do; opens it and returns the item (ADR 0147). */
+async function menuItem(keyId: string, label: string): Promise<HTMLButtonElement> {
+  const trigger = document.body.querySelector<HTMLButtonElement>(`[data-testid="byok-menu-${keyId}"]`)
+  if (!trigger) throw new Error(`no menu for ${keyId}`)
+  await act(async () => trigger.click())
+  const item = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find((b) => b.textContent?.trim() === label)
+  if (!item) throw new Error(`no menu item "${label}"`)
+  return item
+}
+async function pickFromMenu(keyId: string, label: string) {
+  const item = await menuItem(keyId, label)
+  await act(async () => item.click())
 }
 
 function spendDownReads() {
@@ -164,9 +179,11 @@ describe('ByokPanel spend-down freshness', () => {
     expect(spendDownReads()).toHaveLength(1)
     expect(followupReads()).toHaveLength(1)
     expect(document.body.textContent).toContain('…a1b2')
+    await pickFromMenu('key-1', 'Spend plan…')
+    expect(document.body.querySelector('[aria-label="Spend down expiring credits"]')).not.toBeNull()
 
     // The follow-ups key picker offers the key that is about to be removed.
-    await act(async () => button('Change these settings').click())
+    await act(async () => button('Change').click())
     expect(document.body.querySelector('option[value="key-1"]')).not.toBeNull()
 
     // What the server has once the delete lands: the pool's reload() returns
@@ -178,9 +195,7 @@ describe('ByokPanel spend-down freshness', () => {
         { id: 'key-2', label: null, keyHint: '…c3d4', scope: 'project', appName: 'glot.it', status: 'active' },
       ]
     }
-    const remove = document.body.querySelector<HTMLButtonElement>('button[aria-label="Remove key …a1b2"]')
-    if (!remove) throw new Error('no remove button for the first key')
-    await act(async () => remove.click())
+    await pickFromMenu('key-1', 'Remove')
     await act(async () => button('Remove key').click())
 
     expect(mocks.reload).toHaveBeenCalled()

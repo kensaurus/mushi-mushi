@@ -13,6 +13,8 @@
  */
 
 import { reportSourceKind } from '../../lib/reportSourceKind'
+import { reportAppGroups } from '../../lib/reportsByApp'
+import type { AppGroup } from '../../lib/groupByApp'
 import type { ReportRow } from './types'
 
 export interface DisplayRow {
@@ -48,6 +50,7 @@ export function displayGroupKey(row: ReportRow): string | null {
 /**
  * The display list. Keeps the server's sort: walks the rows in order and
  * emits only the first row of each group, then its siblings when expanded.
+ * @internal Exported for tests.
  */
 export function buildDisplayRows(reports: ReportRow[], groupCollapse: boolean, expandedGroups: ReadonlySet<string>): DisplayRow[] {
   if (!groupCollapse) return reports.map((r) => ({ row: r }))
@@ -80,6 +83,30 @@ export function buildDisplayRows(reports: ReportRow[], groupCollapse: boolean, e
     }
   }
   return out
+}
+
+export interface ListBlock {
+  /** The app, in All apps mode; null when the list is one app's. */
+  app: AppGroup<ReportRow> | null
+  rows: DisplayRow[]
+  /** Page-wide index of the block's first drawn row. */
+  start: number
+}
+
+/**
+ * The rows as drawn: one block, or one per app (worst app first) in All apps mode. The table draws
+ * these and the page's cursor walks them, so j/k, x and Enter act on the row that is outlined. The
+ * page used to read the cursor from the unfolded list, one bug off below every folded group.
+ */
+export function buildListBlocks(reports: ReportRow[], opts: { byApp: boolean; groupCollapse: boolean; expandedGroups: ReadonlySet<string> }): ListBlock[] {
+  if (!opts.byApp) return [{ app: null, rows: buildDisplayRows(reports, opts.groupCollapse, opts.expandedGroups), start: 0 }]
+  let start = 0
+  return reportAppGroups(reports).map((app) => {
+    const rows = buildDisplayRows(app.items, opts.groupCollapse, opts.expandedGroups)
+    const block = { app, rows, start }
+    start += rows.length
+    return block
+  })
 }
 
 /** "+2 similar" chip text and its tooltip for a canonical row. */

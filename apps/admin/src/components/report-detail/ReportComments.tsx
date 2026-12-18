@@ -133,7 +133,7 @@ export function ReportComments({
                 {c.feedback_signal && (
                   <Tooltip content={feedbackSignalTooltip(c.feedback_signal)}>
                     <Badge
-                      className={`text-2xs px-1 rounded font-mono cursor-help border ${feedbackSignalToneClass(c.feedback_signal)}`}
+                      className={`text-2xs px-1 rounded cursor-help border ${feedbackSignalToneClass(c.feedback_signal)}`}
                     >
                       {c.feedback_signal}
                     </Badge>

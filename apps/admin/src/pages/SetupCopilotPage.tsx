@@ -262,7 +262,7 @@ export function SetupCopilotPage({ embedded = false }: { embedded?: boolean } = 
               <ContainedBlock tone="muted">
                 <CodeInline>{connectCmd}</CodeInline>
               </ContainedBlock>
-              <p className="text-2xs text-fg-muted">
+              <p className="text-xs text-fg-muted">
                 Or run <CodeInline>mushi init</CodeInline> / <CodeInline>mushi upgrade</CodeInline> in the consumer repo after installing the snippet.
               </p>
             </div>

@@ -26,7 +26,7 @@ function PrLink({ url, number, children }: { url: string | null; number: number 
       {label}
     </a>
   ) : (
-    <span className="font-mono">{label}</span>
+    <span>{label}</span>
   )
 }
 
@@ -47,7 +47,7 @@ function JobResult({ job, onDone }: { job: RecipeChangeJobView; onDone: () => vo
             <PrLink url={job.prUrl} number={job.prNumber} />
             {job.branch ? (
               <>
-                {' '}on <span className="font-mono">{job.branch}</span>
+                {' '}on <code>{job.branch}</code>
               </>
             ) : null}{' '}
             — stays in draft so your CI does not run until you mark it ready. Nothing changes until you merge.

@@ -21,7 +21,7 @@ All filtering happens **in the browser, before the report is sent**. The model y
 | **Clicks** | For recent clicks: the element's tag, id and up to 80 characters of its text | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
 | **Console** | The last 50 `log`/`info`/`warn`/`error`/`debug` lines, each cut to 500 characters | Pattern scrubber |
 | **Network** | Method, URL, status and timing of recent requests | Never reads request or response **bodies** or **headers**. Query values with sensitive names (`token`, `code`, `email`, `session`, `auth`, `key`, …) are replaced |
-| **Breadcrumbs and tags** | Route changes, console lines, and your own breadcrumbs and tags | Pattern scrubber |
+| **Breadcrumbs and tags** | Route changes, console lines, and your own breadcrumbs and tags | Pattern scrubber. It finds emails and known key formats, not a random token, so keep those out of tags |
 | **Selected element** | Tag name, id, class, XPath and up to 200 characters of its text, when the reporter points at one | No text at all from inside (or around) a private area; the rest goes through the pattern scrubber |
 | **Replay** | Off unless you turn it on | `rrweb` masks all text and inputs, and blocks private areas, their images and canvases included; `lite` records only the tag and test id of clicks, and no test id from a private area |
 

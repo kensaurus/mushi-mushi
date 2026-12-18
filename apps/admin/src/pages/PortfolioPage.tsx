@@ -274,6 +274,31 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
   // Never an endless "Reading each app's signals…": after 10 s it says "not checked" with Retry.
   const appsWait = useReadTimedOut(tab === 'apps' && !portfolio && page.loading)
 
+  const viewControls = (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <SegmentedControl
+        value={view}
+        onChange={setView}
+        size="sm"
+        ariaLabel="Show the apps as"
+        options={[
+          { id: 'table', label: 'Table' },
+          { id: 'cards', label: 'Cards' },
+        ]}
+      />
+      <SegmentedControl
+        value={sortBy}
+        onChange={setSortBy}
+        size="sm"
+        ariaLabel="Order the apps"
+        options={[
+          { id: 'worst', label: 'Worst first' },
+          { id: 'name', label: 'A to Z' },
+        ]}
+      />
+    </div>
+  )
+
   return (
     <HighlightProvider>
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-portfolio">
@@ -377,7 +402,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                   <Card className="px-3 py-1">
                     {/* One status line, then each app with placeholder cells shaped like the signal
                         columns ("Checking…" on every row read as ten problems, fresh-eyes 2026-11-18). */}
-                    <p className="py-1.5 text-2xs text-fg-muted" role="status">Reading each app's signals…</p>
+                    <p className="py-1.5 text-xs text-fg-muted" role="status">Reading each app's signals…</p>
                     <ul className="divide-y divide-edge-subtle text-xs" aria-busy="true" data-testid="portfolio-loading-apps">
                       {teamApps.map((app) => (
                         <li key={app.projectId} className="flex items-center justify-between gap-3 py-2">
@@ -397,7 +422,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
               </section>
             )}
             {tab === 'apps' && portfolio && (
-              <section id="portfolio-apps" aria-label="Apps" className="space-y-3" data-testid="portfolio-tab-apps">
+              <section id="portfolio-apps" aria-label="Apps" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-apps">
                 {/* The worst apps lead the Apps tab, not the page: on the other tabs, and on a
                     phone, the tabs sit right under the status strip (round 2: ~580 px of chrome
                     stood before the tabs at 390 px). */}
@@ -412,33 +437,15 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                     keyLabel={(k) => names.get(k.replace(/^app:/, '')) ?? k}
                   />
                 )}
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <SegmentedControl
-                    value={view}
-                    onChange={setView}
-                    size="sm"
-                    ariaLabel="Show the apps as"
-                    options={[
-                      { id: 'table', label: 'Table' },
-                      { id: 'cards', label: 'Cards' },
-                    ]}
-                  />
-                  <SegmentedControl
-                    value={sortBy}
-                    onChange={setSortBy}
-                    size="sm"
-                    ariaLabel="Order the apps"
-                    options={[
-                      { id: 'worst', label: 'Worst first' },
-                      { id: 'name', label: 'A to Z' },
-                    ]}
-                  />
-                </div>
                 <PanelErrorBoundary label="Portfolio cards">
-                  {view === 'table' && (
-                    <Card className="px-2.5 py-2">
+                  {view === 'table' ? (
+                    // The table and the two controls that shape it are one panel (ADR 0147).
+                    <Card className="flex flex-col gap-2">
+                      {viewControls}
                       <AppSignalGrid rows={rankedShown} now={now} />
                     </Card>
+                  ) : (
+                    viewControls
                   )}
                   {view === 'cards' && attention.length > 0 && (
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -449,7 +456,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
                   )}
                   {view === 'cards' && healthy.length > 0 && (
                     <Card className="p-0">
-                      <p className="border-b border-edge px-3 py-2 text-2xs font-semibold text-fg-secondary">
+                      <p className="border-b border-edge px-3 py-2 text-xs font-semibold text-fg-secondary">
                         Nothing urgent ({healthy.length})
                       </p>
                       <ul className="divide-y divide-edge">
@@ -467,7 +474,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
             )}
 
             {tab === 'releases' && (
-              <section id="portfolio-releases" aria-label="Releases" className="space-y-3" data-testid="portfolio-tab-releases">
+              <section id="portfolio-releases" aria-label="Releases" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-releases">
                 <PanelErrorBoundary label="Releases">
                   <ReleasesCard orgId={orgId} />
                 </PanelErrorBoundary>
@@ -481,7 +488,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
             )}
 
             {tab === 'payments' && (
-              <section id="portfolio-payments" aria-label="Payments" className="space-y-3" data-testid="portfolio-tab-payments">
+              <section id="portfolio-payments" aria-label="Payments" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-payments">
                 <PanelErrorBoundary label="Payments across apps">
                   <MonetizationCard orgId={orgId} iconFor={iconFor} />
                 </PanelErrorBoundary>
@@ -489,7 +496,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
             )}
 
             {tab === 'break-even' && (
-              <section id="portfolio-break-even-tab" aria-label="Break-even" className="space-y-3" data-testid="portfolio-tab-break-even">
+              <section id="portfolio-break-even-tab" aria-label="Break-even" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-break-even">
                 <PanelErrorBoundary label="Break-even per app">
                   <BreakEvenCard orgId={orgId} iconFor={iconFor} demoIds={demoIds} />
                 </PanelErrorBoundary>
@@ -497,7 +504,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
             )}
 
             {tab === 'spend' && (
-              <section id="portfolio-spend" aria-label="Spend and accounts" className="space-y-3" data-testid="portfolio-tab-spend">
+              <section id="portfolio-spend" aria-label="Spend and accounts" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-spend">
                 <PanelErrorBoundary label="Spend per app">
                   <SpendLedgerCard orgId={orgId} projects={ownAppList} iconFor={iconFor} demoIds={demoIds} />
                 </PanelErrorBoundary>
@@ -516,7 +523,7 @@ function OrgPortfolio({ orgId }: { orgId: string }) {
             )}
 
             {tab === 'digest' && (
-              <section id="portfolio-digest" aria-label="Digest" className="space-y-3" data-testid="portfolio-tab-digest">
+              <section id="portfolio-digest" aria-label="Digest" className="flex min-w-0 flex-col gap-[var(--page-gap,1rem)]" data-testid="portfolio-tab-digest">
                 <PanelErrorBoundary label="Daily digest">
                   <DigestCard orgId={orgId} projects={ownAppList} />
                 </PanelErrorBoundary>
@@ -563,7 +570,7 @@ function WorstFirstChips({ status, faviconFor }: { status: ReturnType<typeof ran
 /** The public demo on an otherwise empty page: one muted line, not a card that "needs you". */
 function PublicDemoLine({ demo }: { demo: readonly PortfolioCard[] }) {
   return (
-    <p className="px-1 text-2xs text-fg-muted" data-testid="portfolio-public-demo">
+    <p className="px-1 text-xs text-fg-muted" data-testid="portfolio-public-demo">
       {demo.length === 1 ? "Mushi Mushi's public demo" : `Mushi Mushi's public demos (${demo.length})`} (sample data) · powers the docs try-it page
     </p>
   )

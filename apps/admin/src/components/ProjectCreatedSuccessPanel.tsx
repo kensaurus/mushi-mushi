@@ -129,7 +129,7 @@ function ApiKeyRevealBlock({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <p className="text-2xs font-semibold text-fg-secondary">SDK API Key</p>
+        <p className="text-xs font-semibold text-fg-secondary">SDK API Key</p>
         <Badge tone="warn">
           Shown once — copy now
         </Badge>
@@ -148,7 +148,7 @@ function ApiKeyRevealBlock({
         </button>
         <CopyButton value={rawKey} label="Copy API key" data-testid="copy-api-key" />
       </div>
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         This key has <strong>report:write</strong> scope — use it as{' '}
         <code className="font-mono">MUSHI_API_KEY</code> in your SDK config.{' '}
         {onRegenerate ? (
@@ -195,7 +195,7 @@ export function ProjectCreatedSuccessPanel({
 
       {/* Project ID */}
       <div className="space-y-1.5">
-        <p className="text-2xs font-semibold text-fg-secondary">Project ID</p>
+        <p className="text-xs font-semibold text-fg-secondary">Project ID</p>
         <ProjectIdCopyLarge projectId={project.id} />
       </div>
 
@@ -211,7 +211,7 @@ export function ProjectCreatedSuccessPanel({
 
       {/* CLI command */}
       <div className="space-y-1.5">
-        <p className="text-2xs font-semibold text-fg-secondary">
+        <p className="text-xs font-semibold text-fg-secondary">
           {liveKey ? 'Run this in your project folder' : 'CLI (after you generate an API key)'}
         </p>
         <div className="flex items-start gap-2 rounded-md border border-edge-subtle bg-surface px-3 py-2">
@@ -219,7 +219,7 @@ export function ProjectCreatedSuccessPanel({
           <CopyButton value={initCmd} label="Copy mushi init command" data-testid="copy-mushi-init-cmd" />
         </div>
         {liveKey ? (
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             Or use <code className="font-mono">npx mushi-mushi</code> to run without installing globally.
           </p>
         ) : null}

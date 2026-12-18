@@ -970,7 +970,7 @@ export function JudgePage() {
                         >
                           {display}
                         </Link>
-                        <InlineProof className="mt-0.5 border-0 bg-transparent px-0 py-0 font-mono text-3xs">
+                        <InlineProof className="mt-0.5 border-0 bg-transparent px-0 py-0 text-3xs">
                           {e.report_id.slice(0, 8)}
                           {e.report_severity && (
                             <>
@@ -1005,12 +1005,12 @@ export function JudgePage() {
                       <td className="py-1.5 px-3 text-right"><ScorePill value={e.component_score} /></td>
                       <td className="py-1.5 px-3 text-right"><ScorePill value={e.repro_score} /></td>
                       <td className="py-1.5 px-3">
-                        <SignalChip tone="neutral" className="font-mono">
+                        <SignalChip tone="neutral">
                           {e.prompt_version ?? '—'}
                         </SignalChip>
                       </td>
                       <td className="py-1.5 px-3 truncate max-w-48">
-                        <SignalChip tone="neutral" className="font-mono">
+                        <SignalChip tone="neutral">
                           {e.judge_model ?? '—'}
                         </SignalChip>
                         {e.judge_fallback_used && (
@@ -1092,7 +1092,7 @@ function JudgeGradeRows({ evals }: { evals: readonly EvalRow[] }) {
                 {e.classification_agreed === false && <span className="text-warn-foreground" aria-label="Disagreed">✗</span>}
               </span>
             </div>
-            <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-fg-muted">
+            <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-muted">
               {dims.map(([label, v]) => (
                 <span key={label} className="whitespace-nowrap">
                   {label} <ScorePill value={v} />
@@ -1100,10 +1100,10 @@ function JudgeGradeRows({ evals }: { evals: readonly EvalRow[] }) {
               ))}
             </p>
             {/* The grader's first sentence; the whole note is the tooltip (text walls round 3: 100–165-word notes at 390). */}
-            {note ? <p className="line-clamp-1 text-2xs text-fg-muted" title={note}>{firstSentence(note) ?? note}</p> : null}
-            <p className="flex flex-wrap items-center gap-x-2 text-2xs text-fg-faint">
+            {note ? <p className="line-clamp-1 text-xs text-fg-muted" title={note}>{firstSentence(note) ?? note}</p> : null}
+            <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-faint">
               {e.report_severity ? <SignalChip tone={severityChipTone(e.report_severity)}>{e.report_severity}</SignalChip> : null}
-              {e.prompt_version ? <span className="font-mono">{e.prompt_version}</span> : null}
+              {e.prompt_version ? <span>{e.prompt_version}</span> : null}
               <RelativeTime value={e.created_at} />
             </p>
           </li>
@@ -1156,7 +1156,7 @@ function JudgePromptTable({
           isSelected ? 'bg-brand/10 text-fg' : ''
         }`}
       >
-        <td className="whitespace-nowrap py-1.5 px-3 font-mono text-fg">{p.version}</td>
+        <td className="whitespace-nowrap py-1.5 px-3 text-fg">{p.version}</td>
         {linked && (
           <>
             <td className="py-1.5 px-3 text-right"><ScorePill value={p.avg_judge_score} /></td>
@@ -1219,7 +1219,7 @@ function JudgePromptTable({
                     <summary className="cursor-pointer text-xs">
                       <span className="font-medium text-fg">{baselineOnly.length} steps</span> run one version each, nothing being tested
                     </summary>
-                    <p className="mt-1 text-2xs leading-relaxed text-fg-secondary">
+                    <p className="mt-1 text-xs leading-relaxed text-fg-secondary">
                       {baselineOnly.map((st) => `${st.label} (${st.rows.map((r) => r.version).join(', ')})`).join(' · ')}
                     </p>
                   </details>

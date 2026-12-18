@@ -105,7 +105,7 @@ export function DangerConfirm({
       }
     >
       <div className="space-y-3">
-        <p className="text-2xs text-fg-secondary leading-snug">{body}</p>
+        <p className="text-xs text-fg-secondary leading-snug">{body}</p>
 
         {consequences.length > 0 && (
           <div className="rounded-sm border border-danger/30 bg-danger-muted/10 px-3 py-2 space-y-1">

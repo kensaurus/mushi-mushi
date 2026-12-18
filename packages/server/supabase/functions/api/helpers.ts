@@ -25,7 +25,7 @@ import { childTraceparent } from '../_shared/trace.ts';
 // API keys were stored unmasked and visible to MCP mcp:read clients and any
 // future data export. Scrubbing at insert time closes that gap.
 import { scrubPii } from '../_shared/pii-scrubber.ts';
-import { scrubEnvironment, scrubText, scrubTrail, scrubUrl } from '../_shared/scrub-url.ts';
+import { scrubEnvironment, scrubHostFields, scrubText, scrubTrail, scrubUrl } from '../_shared/scrub-url.ts';
 import { cleanSenderMetadata, scrubSenderMetadata, senderSentryUrl } from '../_shared/sender-metadata.ts';
 import { sendBotMessage, sendSlackText } from '../_shared/slack.ts';
 import { upsertProjectSdkObservationAsync } from '../_shared/sdk-observation.ts';
@@ -375,7 +375,7 @@ export async function ingestReport(
     return { ok: false, error: issue ? `${where}${issue.message}` : 'Invalid payload' };
   }
 
-  const report = parsed.data;
+  const report = scrubHostFields(parsed.data);
   // custom_metadata also holds the server's own notes (a replay's path, a hold): never the sender's.
   // Its text is scrubbed like the description; who the report is about stays as sent.
   if (report.metadata) report.metadata = scrubSenderMetadata(cleanSenderMetadata(report.metadata), scrubText);

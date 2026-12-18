@@ -9,7 +9,7 @@
  * `userName`), which the console shows on purpose, and the screenshot and replay, which are pictures
  * and DOM, filtered by the private markers before they are made.
  */
-import { createPiiScrubber, scrubUrl } from './pii-scrubber';
+import { createPiiScrubber, scrubIds, scrubUrl } from './pii-scrubber';
 import type { MushiDiscoveryEventPayload, MushiReport } from './types';
 
 const IDENTITY = new Set(['user', 'userId', 'userEmail', 'userName']);
@@ -19,15 +19,27 @@ const URL_IN_TEXT = /\bhttps?:\/\/[^\s"'<>]+/gi;
 /** Text scrubbed, addresses in it too. One scrubber for the whole report: building one compiles every pattern. */
 const scrubPii = (text: string): string => (scrubber ??= createPiiScrubber()).scrub(text).replace(URL_IN_TEXT, (u) => scrubUrl(u));
 
-/** Strings anywhere inside `v`, scrubbed. Past 8 levels (no real payload) a value is dropped, never sent unscrubbed. */
+/**
+ * What JSON would send for `v`, its text scrubbed. Past 8 levels (no real payload) a value is dropped, never sent
+ * unscrubbed. `toJSON` (a Date, a URL, a host's own) is called here, once, as JSON does: left for later it would add
+ * text after this scrub, so a function is dropped too. A value that throws is lost alone, not the report.
+ */
 function deep(v: unknown, depth = 0): unknown {
   if (typeof v === 'string') return scrubPii(v);
+  if (typeof v === 'function') return undefined;
   if (!v || typeof v !== 'object') return v;
   if (depth > 7) return undefined;
-  if (Array.isArray(v)) return v.map((x) => deep(x, depth + 1));
-  const out: Record<string, unknown> = {};
-  for (const [k, x] of Object.entries(v)) out[k] = deep(x, depth + 1);
-  return out;
+  try {
+    const { toJSON } = v as { toJSON?: unknown };
+    const o: unknown = typeof toJSON === 'function' ? toJSON.call(v) : v;
+    if (!o || typeof o !== 'object') return deep(o, depth + 1);
+    if (Array.isArray(o)) return o.map((x) => deep(x, depth + 1));
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(o)) out[k] = deep(x, depth + 1);
+    return out;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A copy of `report` with every text field scrubbed, identity kept. */
@@ -40,7 +52,16 @@ export function scrubReport(report: MushiReport): MushiReport {
   if (r.networkLogs) r.networkLogs = r.networkLogs.map((n) => ({ ...n, url: scrubUrl(n.url), ...(n.error ? { error: scrubPii(n.error) } : {}) }));
   if (r.timeline) r.timeline = r.timeline.map((t) => ({ ...t, payload: deep(t.payload) as Record<string, unknown> }));
   if (r.breadcrumbs) r.breadcrumbs = deep(r.breadcrumbs) as typeof r.breadcrumbs;
-  if (r.selectedElement?.textContent) r.selectedElement = { ...r.selectedElement, textContent: scrubPii(r.selectedElement.textContent) };
+  // Host-set names (a tag, a class, an id): an email or a key goes, IDs stay.
+  if (r.userCategory) r.userCategory = scrubIds(r.userCategory);
+  if (r.tags) r.tags = Object.fromEntries(Object.entries(r.tags).map(([k, v]) => [k, typeof v === 'string' ? scrubIds(v) : v]));
+  if (r.selectedElement) {
+    const el = { ...r.selectedElement };
+    if (el.textContent) el.textContent = scrubPii(el.textContent);
+    for (const k of ['id', 'className', 'xpath', 'nearestTestid'] as const) if (typeof el[k] === 'string') el[k] = scrubIds(el[k]);
+    if (el.route) el.route = scrubUrl(el.route);
+    r.selectedElement = el;
+  }
   if (r.metadata) {
     const m: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(r.metadata)) m[k] = IDENTITY.has(k) ? v : deep(v, 1);

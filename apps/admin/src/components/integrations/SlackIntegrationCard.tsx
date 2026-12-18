@@ -429,7 +429,7 @@ export function SlackIntegrationCard({
                 </div>
                 {/* Manual channel ID entry as fallback */}
                 <div className="pt-1 border-t border-warn/20">
-                  <p className="text-2xs text-fg-muted mb-1.5">
+                  <p className="text-xs text-fg-muted mb-1.5">
                     Or paste the channel ID directly (right-click a channel in Slack → View channel details → bottom of panel):
                   </p>
                   <div className="flex gap-2">

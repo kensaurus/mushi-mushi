@@ -306,7 +306,7 @@ export function CiQueueBoard({ jobs, fixLinks, focusJobId, showLive = true }: Pr
       {/* items-start: a short column stays short instead of stretching to the longest one. */}
       <div className={`grid items-start gap-3 ${gridCols}`} data-testid="ci-queue">
         {columns.length === 0 && (
-          <p className="text-2xs text-fg-muted">{showLive ? 'Nothing waiting, running or finished in the last 2 hours.' : 'Nothing finished in the last 2 hours.'}</p>
+          <p className="text-xs text-fg-muted">{showLive ? 'Nothing waiting, running or finished in the last 2 hours.' : 'Nothing finished in the last 2 hours.'}</p>
         )}
         {columns.map((col) => {
           const meta = COLUMN_META[col]
@@ -344,7 +344,7 @@ export function CiQueueBoard({ jobs, fixLinks, focusJobId, showLive = true }: Pr
                 {all.length > 0 && <span className="min-w-0 truncate text-3xs text-fg-muted">{meta.hint}</span>}
               </div>
               {list.length === 0 ? (
-                passed.length > 0 || skipped.length > 0 ? null : <p className="px-0.5 text-2xs text-fg-muted">{all.length === 0 ? meta.empty : 'No finished jobs with this outcome.'}</p>
+                passed.length > 0 || skipped.length > 0 ? null : <p className="px-0.5 text-xs text-fg-muted">{all.length === 0 ? meta.empty : 'No finished jobs with this outcome.'}</p>
               ) : (
                 <ul className={`relative ${single ? 'grid gap-1.5 md:grid-cols-2 xl:grid-cols-3' : 'flex flex-col gap-1.5'}`} data-testid={`ci-queue-list-${col}`}>
                   {/* `relative` makes this list the containing block of the cards' sr-only (absolute) labels.

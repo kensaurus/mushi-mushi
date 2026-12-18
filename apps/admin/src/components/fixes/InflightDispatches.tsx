@@ -33,18 +33,18 @@ function DispatchCard({ d, showReason }: { d: DispatchJob; showReason?: boolean 
         <StatusPill status={fixRunStatus(d.status)} label={DISPATCH_STATUS_LABEL[d.status]} />
         <Link
           to={`/reports/${d.report_id}`}
-          className="text-2xs font-mono text-fg-muted hover:text-fg-secondary"
+          className="text-2xs text-fg-muted hover:text-fg-secondary"
         >
           Report {d.report_id.slice(0, 8)}…
         </Link>
       </div>
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         Queued <RelativeTime value={d.created_at} />
         {d.started_at && <> · started <RelativeTime value={d.started_at} /></>}
         {d.finished_at && <> · ended <RelativeTime value={d.finished_at} /></>}
       </p>
       {showReason && d.error && (
-        <p className="text-2xs text-warn-foreground" title={d.error}>
+        <p className="text-xs text-warn-foreground" title={d.error}>
           {d.error.length > 160 ? `${d.error.slice(0, 160)}…` : d.error}
         </p>
       )}

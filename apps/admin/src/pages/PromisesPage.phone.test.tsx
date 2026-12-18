@@ -12,6 +12,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { leadNumber, promiseTile } from '../lib/promiseTiles'
 import { PromisesTable } from './PromisesPage'
 import type { PromiseHealthData } from '../lib/promiseHealth'
 
@@ -67,5 +68,25 @@ describe('Promises table on a phone', () => {
     expect(row.getAttribute('data-number-state')).toBe('cant_tell')
     expect(row.textContent).toContain("Can't tell yet")
     expect(row.textContent).toContain('could be 55% to 93% (target at least 80%)')
+  })
+
+  it('shows only the number that decides a promise, and says when one behind the toggle needs you (2026-12-18)', () => {
+    const base = data.promises[0]!.metrics[0]!
+    const two: PromiseHealthData = {
+      ...data,
+      promises: [{ ...data.promises[0]!, total: 2, metrics: [base, { ...base, id: 'breakdown_agreement', value: 0.36, of: 200 }] }],
+    }
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: two, now: NOW }))))
+    const rows = () => Array.from(container.querySelectorAll('[data-testid="promises-row"]'))
+    expect(rows()).toHaveLength(1)
+    // The same number Home leads with.
+    const tile = promiseTile(two.promises[0]!, NOW)
+    expect(rows()[0]!.getAttribute('data-metric')).toBe(leadNumber(tile)!.id)
+    const more = container.querySelector('[data-testid="promises-show-more"]') as HTMLButtonElement
+    expect(more.textContent).toContain('1 more')
+    act(() => more.click())
+    expect(rows()).toHaveLength(2)
+    const hidden = rows()[1]!.getAttribute('data-number-state') === 'needs_you'
+    expect(container.querySelector('[data-testid="promises-also-need-you"]') != null).toBe(hidden)
   })
 })

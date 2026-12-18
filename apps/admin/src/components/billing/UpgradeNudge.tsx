@@ -175,7 +175,7 @@ export function UpgradeBanner({
             <span aria-hidden className="text-fg-faint">·</span> {tagline}
           </p>
           {density === 'comfy' && ent.planName && (
-            <p className="text-2xs text-fg-muted mt-0.5">
+            <p className="text-xs text-fg-muted mt-0.5">
               You're on{' '}
               <span className="font-medium text-fg">{ent.planName}</span>.
             </p>
@@ -314,7 +314,7 @@ export function UpgradeLockOverlay({
           <p className="text-xs font-semibold text-fg">
             {headline ?? `${copy.pillLabel} required`}
           </p>
-          <p className="text-2xs text-fg-muted">{tagline}</p>
+          <p className="text-xs text-fg-muted">{tagline}</p>
           <Link
             to={billingHref(flag)}
             className={`mt-1 ${BILLING_CTA_LINK_CLASS}`}

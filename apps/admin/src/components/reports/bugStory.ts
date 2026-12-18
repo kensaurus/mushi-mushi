@@ -1,0 +1,33 @@
+/**
+ * FILE: apps/admin/src/components/reports/bugStory.ts
+ * PURPOSE: "What is going on" in the bug panel, without saying a thing twice. The diagnosis writes a
+ *          summary as "what — the same with more detail", and the description often repeats both, so
+ *          each part is kept only when at least half of its words are new to the title and what is
+ *          already shown.
+ */
+
+import { trackerIdLast } from '../../lib/format'
+import type { ReportRow } from './types'
+
+/** Two parts are a paragraph; the full report has the rest. */
+const MAX_PARTS = 2
+const NEW_ENOUGH = 0.5
+
+/** A text's words of four letters or more, by their first five, so "segfaults" matches "segfaulted". */
+function keyWords(text: string): Set<string> {
+  return new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).map((w) => w.slice(0, 5)))
+}
+
+/** Null when the title already says it all. */
+export function bugStory(row: Pick<ReportRow, 'title' | 'summary' | 'description'>, shownTitle: string): string | null {
+  const said = keyWords(shownTitle)
+  const out: string[] = []
+  for (const part of [row.summary, row.description].flatMap((t) => trackerIdLast(t?.trim() ?? '').split(/\s+—\s+/))) {
+    const words = keyWords(part)
+    const fresh = [...words].filter((w) => !said.has(w))
+    if (out.length === MAX_PARTS || words.size === 0 || fresh.length / words.size < NEW_ENOUGH) continue
+    for (const w of fresh) said.add(w)
+    out.push(/[.!?…。]$/.test(part) ? part : /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(part) ? `${part}。` : `${part}.`)
+  }
+  return out.join(' ') || null
+}

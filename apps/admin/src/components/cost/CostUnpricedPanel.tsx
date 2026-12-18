@@ -39,7 +39,7 @@ export function CostUnpricedPanel({ stats, projectId, onPriced }: Props) {
         {total.toLocaleString()} unpriced call{total === 1 ? '' : 's'}
       </h3>
       {/* text walls round 3: a "not counted" reason stays on screen (T6). */}
-      <p className="mt-0.5 text-2xs text-fg-secondary" data-testid="cost-unpriced-reason">
+      <p className="mt-0.5 text-xs text-fg-secondary" data-testid="cost-unpriced-reason">
         Not priced: the price book has none for these models, so no dollar figure here counts them.
         {stats.unpricedCallsOlder > 0 ? ` ${stats.unpricedCallsOlder.toLocaleString()} are older than 30 days.` : ''}
       </p>
@@ -76,7 +76,7 @@ export function CostUnpricedPanel({ stats, projectId, onPriced }: Props) {
         </ResponsiveTable>
       )}
       {!isSuperAdmin && (
-        <p className="mt-1.5 text-2xs text-fg-muted">Mushi Mushi adds the missing price to the shared price book; calls after that are priced.</p>
+        <p className="mt-1.5 text-xs text-fg-muted">Mushi Mushi adds the missing price to the shared price book; calls after that are priced.</p>
       )}
     </section>
   )
@@ -101,7 +101,7 @@ function UnpricedRow({
     <>
       <tr className="border-b border-edge-subtle align-top last:border-0">
         <td className="py-1 pr-2">
-          <span className="font-mono text-fg">{row.model}</span>
+          <span className="text-fg">{row.model}</span>
           <span className="ml-1 text-fg-muted">{row.provider}</span>
         </td>
         <td className="py-1 pr-2 text-right tabular-nums text-fg">{row.calls.toLocaleString()}</td>
@@ -191,8 +191,8 @@ function AddPriceForm({ row, projectId, onDone }: { row: UnpricedModelRow; proje
       <Btn kind="save" size="sm" type="submit" loading={busy} disabled={busy || !input.trim() || !output.trim()}>
         Save price
       </Btn>
-      {error ? <p role="alert" className="w-full text-2xs text-st-failed-ink">{error}</p> : null}
-      <p className="w-full text-2xs text-fg-muted">Applies to every KENSAURUS app, from the next price refresh (about ten minutes). Calls already logged stay unpriced.</p>
+      {error ? <p role="alert" className="w-full text-xs text-st-failed-ink">{error}</p> : null}
+      <p className="w-full text-xs text-fg-muted">Applies to every KENSAURUS app, from the next price refresh (about ten minutes). Calls already logged stay unpriced.</p>
     </form>
   )
 }

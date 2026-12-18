@@ -211,7 +211,7 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
       </HelpNote>
 
       {inputError && (
-        <p id="budget-input-error" role="alert" className="mb-2 text-2xs text-danger">{inputError}</p>
+        <p id="budget-input-error" role="alert" className="mb-2 text-xs text-danger">{inputError}</p>
       )}
 
       {confirmClear && budget !== null && (

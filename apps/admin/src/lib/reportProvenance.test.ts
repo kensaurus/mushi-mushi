@@ -3,7 +3,7 @@
  * in code says so with its level, and only a checked one may be red.
  */
 import { describe, expect, it } from 'vitest'
-import { mayBeRed, provenanceTag } from './reportProvenance'
+import { howSure, knownByWords, mayBeRed, provenanceTag } from './reportProvenance'
 import { feltHeading } from './reporterLabel'
 
 describe('report provenance', () => {
@@ -25,6 +25,16 @@ describe('report provenance', () => {
     expect(mayBeRed({ known_by: 'inferred', evidence_level: 'verified' })).toBe(true)
     expect(mayBeRed({ known_by: 'lived' })).toBe(true)
     expect(mayBeRed({})).toBe(true)
+  })
+
+  it('says how it is known and how sure, as steps out of three; nothing for an older server', () => {
+    expect(knownByWords({ known_by: 'inferred' })).toBe('Read in the code')
+    expect(knownByWords({ known_by: 'lived' })).toBe('Someone ran into it')
+    expect(knownByWords({})).toBeNull()
+    expect(howSure({ known_by: 'inferred', evidence_level: 'suspected' })).toMatchObject({ step: 1, words: 'Suspected, not proven yet' })
+    expect(howSure({ known_by: 'inferred', evidence_level: 'reproduced' })).toMatchObject({ step: 3, words: 'Reproduced' })
+    expect(howSure({ known_by: 'inferred' })).toMatchObject({ step: 0, words: 'Not rated yet' })
+    expect(howSure({ known_by: 'lived', evidence_level: 'verified' })).toBeNull()
   })
 
   it('"Felt" only for what someone lived', () => {

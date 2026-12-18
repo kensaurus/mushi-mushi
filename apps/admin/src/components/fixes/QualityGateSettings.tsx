@@ -106,7 +106,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   }
 
   if (!policy) return null
-  if (!installed) return <p className="text-2xs text-fg-muted">Quality gate: not set up on this server yet.</p>
+  if (!installed) return <p className="text-xs text-fg-muted">Quality gate: not set up on this server yet.</p>
 
   const save = async (patch: Partial<QualityPolicy> & { rollbackWorkflow?: string | null; reason?: string }, message: string) => {
     setSaving(true)

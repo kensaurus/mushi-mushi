@@ -80,7 +80,7 @@ export function RecipeSidePanel({ projectId, element, onClose }: RecipeSidePanel
       </div>
 
       <p className="text-xs text-fg-secondary">{recipeReasonText(element.reason)}</p>
-      <p className="text-2xs text-fg-faint">How it is checked: {ELEMENT_CHECKED_BY[element.key]}</p>
+      <p className="text-xs text-fg-faint">How it is checked: {ELEMENT_CHECKED_BY[element.key]}</p>
 
       <SegmentedControl<PanelTab>
         value={shown}

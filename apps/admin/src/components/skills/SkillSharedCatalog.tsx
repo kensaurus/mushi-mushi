@@ -95,7 +95,7 @@ function SharedSourceCard({
             'Shared skill catalog'
           )}
         </p>
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           {src.last_synced_version ? <>Version {src.last_synced_version}</> : 'No pack version'}
           {detailed?.last_synced_sha_short ? (
             <>
@@ -104,8 +104,8 @@ function SharedSourceCard({
           ) : null}
           {src.enabled ? null : ' · sync turned off'}
         </p>
-        <p className="text-2xs text-fg-muted">{sharedSourceCountsLine(src)}</p>
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">{sharedSourceCountsLine(src)}</p>
+        <p className="text-xs text-fg-muted">
           {src.last_synced_at ? (
             <>
               Last synced <RelativeTime value={src.last_synced_at} /> ({consoleDate(src.last_synced_at, { time: true })})
@@ -116,12 +116,12 @@ function SharedSourceCard({
           {stats ? <> · {stats}</> : null}
         </p>
         {detailed?.owner_project_name ? (
-          <p className="text-2xs text-fg-muted">Added by {detailed.owner_project_name}</p>
+          <p className="text-xs text-fg-muted">Added by {detailed.owner_project_name}</p>
         ) : null}
         {detailed?.last_sync_error ? (
-          <p className="text-2xs text-danger">{detailed.last_sync_error}</p>
+          <p className="text-xs text-danger">{detailed.last_sync_error}</p>
         ) : !detailed && src.has_sync_error ? (
-          <p className="text-2xs text-danger">The last sync had errors. The team that added this source can see them.</p>
+          <p className="text-xs text-danger">The last sync had errors. The team that added this source can see them.</p>
         ) : null}
       </div>
       {detailed?.can_sync ? (

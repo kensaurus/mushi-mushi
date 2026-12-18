@@ -237,7 +237,7 @@ export function StoryCard({
         {/* Why it did not run, and the fix, in the card itself (console-first). */}
         {why ? (
           <div className="pointer-events-auto flex flex-col gap-1.5 rounded-sm border border-st-cancelled/45 bg-st-cancelled-soft px-2 py-1.5" data-testid="qa-skip-reason">
-            <p className="text-2xs leading-snug text-fg">{why.text}</p>
+            <p className="text-xs leading-snug text-fg">{why.text}</p>
             <div className="flex flex-wrap items-center gap-1.5">
               {why.cloudFixes && onRunInCloud ? (
                 <Btn kind="run"
@@ -371,7 +371,7 @@ export function RunDetail({
 
       {/* Summary */}
       {run.summary && (
-        <p className="text-2xs text-fg-secondary leading-relaxed">{run.summary}</p>
+        <p className="text-xs text-fg-secondary leading-relaxed">{run.summary}</p>
       )}
 
       {/* Error message */}
@@ -400,7 +400,7 @@ export function RunDetail({
               <tbody>
                 {run.assertion_failures.map((f, i) => (
                   <tr key={i} className="border-t border-edge-subtle/50 align-top">
-                    <td className="px-2.5 py-1.5 font-mono text-fg truncate max-w-0 w-1/3">
+                    <td className="px-2.5 py-1.5 text-fg truncate max-w-0 w-1/3">
                       <span title={f.step}>{f.step}</span>
                     </td>
                     <td className="px-2.5 py-1.5 text-fg-secondary italic max-w-0 w-1/3">
@@ -433,7 +433,7 @@ export function RunDetail({
                 <div className="flex items-center gap-2 px-2.5 py-1.5 bg-surface-raised border-b border-edge-subtle">
                   <Badge>{ev.kind}</Badge>
                   {ev.step_label && (
-                    <span className="text-3xs font-mono text-fg-secondary truncate">{ev.step_label}</span>
+                    <span className="text-3xs text-fg-secondary truncate">{ev.step_label}</span>
                   )}
                   <span className="text-3xs text-fg-faint ml-auto tabular-nums">
                     <RelativeTime value={ev.captured_at} />
@@ -482,7 +482,7 @@ export function RunDetail({
             </span>
           </div>
         ) : (
-          <p className="text-2xs text-fg-faint italic">No evidence captured for this run.</p>
+          <p className="text-xs text-fg-faint italic">No evidence captured for this run.</p>
         )
       )}
 
@@ -580,7 +580,7 @@ function StoryDrawer({
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-2xs text-fg-secondary">{providerWords(story.browser_provider)}</span>
           {story.schedule_cron && (
-            <span className="inline-flex items-center gap-1 text-3xs font-mono text-fg-faint">
+            <span className="inline-flex items-center gap-1 text-3xs text-fg-faint">
               <IconClock className="h-2.5 w-2.5" />
               {story.schedule_cron}
             </span>
@@ -673,7 +673,7 @@ function StoryDrawer({
           {story && canEditProject && (
             <div className="space-y-3 rounded-sm border border-edge-subtle p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-2xs text-fg-secondary">
+                <p className="text-xs text-fg-secondary">
                   {story.enabled
                     ? 'On: runs on its schedule and from Run now.'
                     : 'Off: it will not run until you turn it on.'}
@@ -695,7 +695,7 @@ function StoryDrawer({
               </div>
               {/* Where it runs: a test on your computer is skipped by the schedule, so the switch sits here too. */}
               <div className="flex flex-wrap items-center justify-between gap-2" data-testid="qa-drawer-runner">
-                <p className="text-2xs text-fg-secondary">
+                <p className="text-xs text-fg-secondary">
                   Runs: <span className="font-bold text-fg">{providerWords(story.browser_provider)}</span>
                   {story.browser_provider === 'local' ? ' (the schedule skips it; run it with the command below)' : ''}
                 </p>
@@ -736,7 +736,7 @@ function StoryDrawer({
                   Save URL
                 </Btn>
               </div>
-              <p className={`text-2xs ${targetError ? 'text-danger' : 'text-fg-faint'}`}>
+              <p className={`text-xs ${targetError ? 'text-danger' : 'text-fg-faint'}`}>
                 {targetError
                   ? targetError.message
                   : story.target_url
@@ -790,7 +790,7 @@ function StoryDrawer({
             )}
 
             {recentRuns.length === 0 && !isQueued && (
-              <p className="text-2xs text-fg-faint italic">No runs yet. Trigger a run above.</p>
+              <p className="text-xs text-fg-faint italic">No runs yet. Trigger a run above.</p>
             )}
 
             <div className="space-y-1.5">
@@ -1116,7 +1116,7 @@ export function QaCoveragePage() {
                                 <StatusMark status="cancelled" label={`${t.name}: never ran`} />
                               </span>
                             ))}
-                            {lead.neverRanTests.length > 12 && <span className="font-mono text-2xs font-bold text-fg-secondary">+{lead.neverRanTests.length - 12}</span>}
+                            {lead.neverRanTests.length > 12 && <span className="text-2xs font-bold text-fg-secondary">+{lead.neverRanTests.length - 12}</span>}
                           </span>
                         ) : undefined,
                     },
@@ -1250,7 +1250,7 @@ export function QaCoveragePage() {
       )}
 
       {!loading && coverage.length > 0 && visibleCoverage.length === 0 && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           No stories match this filter.{' '}
           <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('all')}>
             Show all stories

@@ -47,7 +47,7 @@ export function SentryAutoImportToggle({ enabled, lastRunAt }: Props) {
         disabled={saving}
         helpId="integrations.sentry.auto_import"
       />
-      <p className="text-2xs text-fg-faint leading-snug">
+      <p className="text-xs text-fg-faint leading-snug">
         {on
           ? `Every 15 minutes, new unresolved issues become reports, and a fixed report reopens if its issue fires again. No Sentry webhook needed.${
               lastRunAt ? ` Last checked ${formatRelative(lastRunAt)}.` : ' The first check runs within 15 minutes.'

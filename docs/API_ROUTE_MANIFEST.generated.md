@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-17 · **1130** routes, 30 middleware, 498 forwarders.
+> Generated: 2026-12-18 · **1130** routes, 30 middleware, 498 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -61,8 +61,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1062 |
-| `public` | 68 |
+| `internal` | 1063 |
+| `public` | 67 |
 
 ## Routes by path
 
@@ -74,10 +74,10 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/health` | `public` | public | none | Liveness probe; the same document for every caller, no tenant data | internal | api | `packages/server/supabase/functions/api/routes/discovery.ts` |
 | GET | `/health/ready` | `public` | public | none | Readiness probe: whether the database answers; the same document for every caller, no tenant data | internal | api | `packages/server/supabase/functions/api/routes/discovery.ts` |
 | GET | `/openapi.json` | `public` | public | none | The public OpenAPI contract; the same document for every caller, no tenant data | internal | api-loop | `packages/server/supabase/functions/api/routes/openapi.ts` |
-| POST | `/v1/a2a/tasks` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
-| GET | `/v1/a2a/tasks/:id` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
-| POST | `/v1/a2a/tasks/:id{[^:]+}:cancel` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
-| GET | `/v1/a2a/tasks/:id{[^:]+}:subscribe` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, stillHasAccess | public | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
+| POST | `/v1/a2a/tasks` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, fixActorAccess | public | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
+| POST | `/v1/a2a/tasks/:id{[^/:]+:cancel}` | `adminOrApiKey` | adminOrApiKey | checked | fixActorAccess | internal | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
+| GET | `/v1/a2a/tasks/:id{[^/:]+:subscribe}` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, stillHasAccess | public | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
+| GET | `/v1/a2a/tasks/:id{[^/:]+}` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
 | GET | `/v1/admin/activation` | `adminOrApiKey` | adminOrApiKey | checked | allowed, buildOnboardingStatsForProject, buildPreflightSummary, buildSetupResponse, callerCanAccessProject, deriveActivationPhase, enumerateAccessibleProjectIds, github, ingest, loadActivationSteps, loadIntegrationSignals, loadProjectSetupSignals, resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/activation.ts` |
 | GET | `/v1/admin/activity` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/dashboard.ts` |
 | GET | `/v1/admin/anomalies` | `requireAuth` | jwt | checked | checkProjectAccessIfNamed | internal | api | `packages/server/supabase/functions/api/routes/anomalies.ts` |
@@ -269,11 +269,11 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/fixes/:id/timeline` | `adminOrApiKey` | adminOrApiKey | checked | callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/:id/verification` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, fixAccess, getVerification | public | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
 | POST | `/v1/admin/fixes/:id/verify` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, fixAccess, rerunVerification | internal | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
-| POST | `/v1/admin/fixes/dispatch` | `adminOrApiKey` | adminOrApiKey | checked | agentDispatchWait, allowed, ask, callerCanAccessProject, checkAutofixBudget, runFixDispatch, safety, safetyCheck | public | api | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
+| POST | `/v1/admin/fixes/dispatch` | `adminOrApiKey` | adminOrApiKey | checked | agentDispatchWait, allowed, ask, checkAutofixBudget, fixActorAccess, runFixDispatch, safety, safetyCheck | public | api | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
 | GET | `/v1/admin/fixes/dispatch/:id` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | public | api | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
 | GET | `/v1/admin/fixes/dispatch/:id/stream` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, stillHasAccess | public | api | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
 | GET | `/v1/admin/fixes/dispatches` | `jwtAuth` | jwt | checked | callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
-| POST | `/v1/admin/fixes/dispatches/:id/cancel` | `jwtAuth` | jwt | checked | callerCanAccessProject | public | api | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
+| POST | `/v1/admin/fixes/dispatches/:id/cancel` | `jwtAuth` | jwt | checked | fixActorAccess | public | api | `packages/server/supabase/functions/api/routes/fix-dispatch.ts` |
 | GET | `/v1/admin/fixes/queue` | `jwtAuth` | jwt | checked | callerProjectIds, loadFixQueue, resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/stats` | `jwtAuth` | jwt | checked | callerProjectIds, loadRecentFixTruths, resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/summary` | `jwtAuth` | jwt | checked | loadRecentFixTruths, scopedOwnedProjectIds, stats | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |

@@ -180,10 +180,10 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
           </a>
         )}
       </div>
-      <p className="text-2xs text-fg-muted">{lane.detail}</p>
-      {lane.run?.target_url && <p className="text-2xs text-fg-muted">Scanned {lane.run.target_url}</p>}
+      <p className="text-xs text-fg-muted">{lane.detail}</p>
+      {lane.run?.target_url && <p className="text-xs text-fg-muted">Scanned {lane.run.target_url}</p>}
       {findings.length === 0 ? (
-        <p className="text-2xs text-fg-faint">No findings stored for this lane.</p>
+        <p className="text-xs text-fg-faint">No findings stored for this lane.</p>
       ) : (
         <ul role="list" className="flex flex-col divide-y divide-edge-subtle">
           {findings.map((f) => {
@@ -196,8 +196,8 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
                   <span className="min-w-0 text-xs text-fg">{f.title}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-3xs text-fg-faint">
-                  <span className="font-mono">{f.rule_id}</span>
-                  {where && <span className="font-mono">{where}</span>}
+                  <code>{f.rule_id}</code>
+                  {where && <code>{where}</code>}
                   {why && <span>{why}</span>}
                   {f.report_id && (
                     <Link to={`/reports/${f.report_id}`} className={LINK_ACCENT}>

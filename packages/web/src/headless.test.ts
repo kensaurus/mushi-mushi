@@ -49,6 +49,24 @@ describe('createHeadlessCapture', () => {
     vi.restoreAllMocks()
   })
 
+  it('scrubs the description, metadata, tags and error before they leave the device', async () => {
+    const email = 'jake@example.com'
+    const capture = createHeadlessCapture(BASE)
+    await capture.captureEvent({
+      description: `Mail ${email}`,
+      metadata: { note: { to: email }, userEmail: email, count: 3 },
+      tags: { owner: email },
+      error: { name: 'Error', message: `no user ${email}` },
+    })
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(init.body as string) as { metadata: Record<string, unknown> }
+    const { userEmail, ...metadata } = body.metadata
+    expect(userEmail).toBe(email)
+    expect(metadata).toMatchObject({ count: 3 })
+    expect(JSON.stringify({ ...body, metadata })).not.toContain(email)
+  })
+
   it('POSTs to /v1/reports at the default endpoint', async () => {
     const capture = createHeadlessCapture(BASE)
     await capture.captureEvent({ description: 'Widget crashed' })

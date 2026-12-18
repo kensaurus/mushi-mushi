@@ -24,7 +24,7 @@ export function RecommendationDetails({ recommendation, dispatchAction }: { reco
   const actions = (recommendation.actions ?? []).filter((a) => a.onClick !== dispatchAction)
   if (!recommendation.description && actions.length === 0) return null
   return (
-    <details id="report-next-step" className="group/next mb-3 scroll-mt-20 text-xs" data-testid="report-next-step-details">
+    <details id="report-next-step" className="layout-section group/next scroll-mt-20 text-xs" data-testid="report-next-step-details">
       <summary className="cursor-pointer list-none font-medium text-fg-secondary hover:text-fg">
         <span className="inline-block transition-transform group-open/next:rotate-90" aria-hidden="true">▸</span> Details
       </summary>

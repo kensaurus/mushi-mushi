@@ -119,12 +119,12 @@ function AlertCard({
     <li
       {...link}
       /* ADR 0099: a ruled cell, not a tinted card: the tone is the 2 px bar at its start. */
-      className={`${link.className} ci-rise group relative flex min-w-0 flex-col gap-1 py-1.5 pr-2.5 pl-3.5 hover:bg-surface-hover ${pinnable ? 'cursor-pointer' : ''} ${narrowHidden ? 'hidden @xl:flex' : ''}`}
+      className={`alert-cell ${link.className} ci-rise group relative flex min-w-0 flex-col gap-1 py-1.5 pr-2.5 pl-3.5 hover:bg-surface-hover ${pinnable ? 'cursor-pointer' : ''} ${narrowHidden ? 'hidden @xl:flex' : ''}`}
       style={{ animationDelay: `${index * 60}ms` }}
       data-testid={`${testIdPrefix}-alert-${alert.id}`}
       data-severity={alert.severity}
     >
-      <span className={`absolute inset-y-0 left-0 w-0.5 ${critical ? 'bg-danger' : 'bg-warn'}`} aria-hidden="true" />
+      <span className={`absolute inset-y-0 left-0 w-0.5 ${critical ? 'bg-danger' : 'bg-warn'}`} aria-hidden="true" data-alert-rule="" />
       <span className="flex items-center gap-1.5">
         <StatusGlyph tone={critical ? 'danger' : 'warn'} pulse={critical} />
         <span className={`text-2xs font-semibold ${critical ? 'text-danger-foreground' : 'text-warn-foreground'}`}>
@@ -225,7 +225,7 @@ export function AlertCards({
     <section aria-label={label} className="flex flex-col gap-2" data-testid={`${testIdPrefix}-alerts`}>
       {alerts.length === 0 ? (
         emptyText != null && (
-          <p className="ci-rise flex items-center gap-2 py-1 text-sm font-semibold text-fg" role="status">
+          <p className="ci-rise page-block flex items-center gap-2 text-sm font-semibold text-fg" role="status">
             <IconCheck size={15} className="text-ok" />
             {emptyText}
           </p>
@@ -266,7 +266,7 @@ export function AlertCards({
           aria-live="polite"
           data-testid={`${testIdPrefix}-pinned`}
         >
-          <span className="text-3xs font-bold tracking-wider text-accent-foreground uppercase">Pinned</span>
+          <span className="text-xs font-semibold text-accent-foreground">Pinned</span>
           <span className="font-semibold text-fg">{keyLabel ? keyLabel(pinned) : pinned}</span>
           <span className="text-fg-secondary">is lit up in every panel below · Esc to clear</span>
           <button type="button" onClick={clear} className={`${SIGNAL_ICON_LINK} ml-auto h-6 w-6`} aria-label="Unpin" title="Unpin">

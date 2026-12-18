@@ -17,7 +17,7 @@ export function DerivedLabels({ report }: { report: DerivedLabelsReport }) {
   return (
     <section
       aria-label="Labels derived from the breakdown"
-      className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-2xs text-fg-secondary"
+      className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-rule-subtle pt-2.5 text-xs text-fg-secondary"
       data-testid="derived-labels"
     >
       <span data-testid="derived-category" data-conflict={category.conflict || undefined}>

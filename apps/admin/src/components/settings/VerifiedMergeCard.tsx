@@ -45,9 +45,9 @@ import {
   type VerifyErrors,
 } from '../../lib/verifyView'
 import { Btn, ErrorAlert, Input, ResultChip, SelectField, Textarea, Toggle } from '../ui'
-import { IconDiff, IconGithub, IconJudge, IconShield, IconShieldCheck, IconTerminal, IconUndo } from '../icons'
 import { SettingsFormFooter } from './SettingsFormFooter'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { Details } from '../ui/Details'
+import { Readout, SettingsList, SettingsRow, SettingValue } from './SettingsRow'
 
 /** Where `?tab=fixes` scrolls to. */
 const VERIFIED_MERGE_SECTION_ID = SETTINGS_SECTION_IDS.verifiedMerge
@@ -115,14 +115,14 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
     if (settings.loading) {
       return (
         <SettingsList title="Verified merge" id={VERIFIED_MERGE_SECTION_ID}>
-          <p className="py-3 text-sm text-fg-muted">Loading verified merge settings…</p>
+          <div className="py-3 text-sm text-fg-muted">Loading verified merge settings…</div>
         </SettingsList>
       )
     }
     if (isMissingRoute(settings.errorCode, settings.errorMessage)) {
       return (
         <SettingsList title="Verified merge" id={VERIFIED_MERGE_SECTION_ID}>
-          <p className="py-3 text-sm text-fg-muted">Verified merge becomes available after the next server update.</p>
+          <div className="py-3 text-sm text-fg-muted">Verified merge becomes available after the next server update.</div>
         </SettingsList>
       )
     }
@@ -266,6 +266,8 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
   }
 
   const judgeOff = draft.verify_second_judge === 'off'
+  // Who may not change it reads it in words (ADR 0147: no dead controls).
+  const locked = readOnly
   const judgeKey = data.secondJudgeKey
   const workflowStatus =
     data.workflowInstalled === true
@@ -295,56 +297,62 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
       >
         {readOnly && (
           // Why every control is locked stays on screen (text walls round 3, regression fix).
-          <p className="text-xs text-fg-secondary" data-testid="verified-merge-readonly">
+          <div className="py-3 text-xs text-fg-secondary" data-testid="verified-merge-readonly">
             Read-only: you are a viewer here. An owner, admin or member can change these.
-          </p>
+          </div>
         )}
 
         <SettingsRow
-          icon={<IconShieldCheck size={16} />}
           title="Merge proven fixes automatically"
-          purpose={
-            <>
+          note={
+            <Details className="text-xs" summary="What has to pass first">
               When this is on, Mushi Mushi squash-merges a cloud agent&apos;s pull request only when every check passes on its
               latest commit: The AI review says merge, a second AI from another company says merge, CI is green, a test fails
               without the fix and passes with it, no test was weakened, and the change is small. It never merges a
-              report that is already fixed. Off: you merge every fix yourself.
-            </>
+              report that is already fixed.
+            </Details>
           }
           status={
-            <p className="text-sm text-fg-secondary">
+            <p className="text-xs text-fg-secondary">
               {draft.verified_auto_merge
                 ? `On: up to ${draft.verified_auto_merge_daily_limit || '…'} merges a day for this app.`
                 : 'Off: nothing merges without you.'}
             </p>
           }
           action={
+            locked ? (
+              <SettingValue>{draft.verified_auto_merge ? 'On' : 'Off'}</SettingValue>
+            ) : (
             <Toggle
               ariaLabel="Merge proven fixes automatically"
               checked={draft.verified_auto_merge}
               disabled={readOnly || saving}
               onChange={(next) => change('verified_auto_merge', next)}
             />
+            )
           }
         >
-          <div className="max-w-xs">
-            <Input
-              label="Most merges a day"
-              type="number"
-              inputMode="numeric"
-              min={VERIFY_BOUNDS.dailyLimit.min}
-              max={VERIFY_BOUNDS.dailyLimit.max}
-              value={draft.verified_auto_merge_daily_limit}
-              disabled={readOnly}
-              error={errors.verified_auto_merge_daily_limit}
-              onChange={(e) => change('verified_auto_merge_daily_limit', e.target.value)}
-              tooltip="Counted per app per day. Merges past the limit wait until tomorrow."
-            />
+          <div>
+            {locked ? (
+              <Readout items={[['Most merges a day', draft.verified_auto_merge_daily_limit]]} />
+            ) : (
+              <Input
+                label="Most merges a day"
+                type="number"
+                inputMode="numeric"
+                min={VERIFY_BOUNDS.dailyLimit.min}
+                max={VERIFY_BOUNDS.dailyLimit.max}
+                value={draft.verified_auto_merge_daily_limit}
+                disabled={readOnly}
+                error={errors.verified_auto_merge_daily_limit}
+                onChange={(e) => change('verified_auto_merge_daily_limit', e.target.value)}
+                tooltip="Counted per app per day. Merges past the limit wait until tomorrow."
+              />
+            )}
           </div>
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconTerminal size={16} />}
           title="Where the proof runs"
           tag="Where verify runs"
           purpose="The runner labels the Mushi Mushi verify workflow asks for. Pick your own machine's label to run it there instead of on GitHub's."
@@ -355,7 +363,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                 <li
                   key={label}
                   data-testid={`verify-label-${label}`}
-                  className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 font-mono text-xs ${CHIP_TONE.neutral}`}
+                  className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2.5 pr-1 font-mono text-2xs ${CHIP_TONE.neutral}`}
                 >
                   {label}
                   {!readOnly && (
@@ -375,16 +383,16 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                   )}
                 </li>
               ))}
-              {draft.verify_runs_on.length === 0 && <li className="text-xs text-fg-muted">No labels yet.</li>}
+              {draft.verify_runs_on.length === 0 && <li className="text-xs text-fg-faint">No labels yet.</li>}
             </ul>
             {errors.verify_runs_on && (
-              <p className="text-2xs text-danger" role="alert">
+              <p className="text-xs text-danger" role="alert">
                 {errors.verify_runs_on}
               </p>
             )}
             {!readOnly && suggestions.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5" data-testid="verify-label-suggestions">
-                <span className="text-xs text-fg-muted">From your CI runners:</span>
+                <span className="text-xs text-fg-faint">From your CI runners:</span>
                 {suggestions.slice(0, 8).map((s) => (
                   <Btn kind="save" glyph="none"
                     key={s}
@@ -401,7 +409,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
               </div>
             )}
             {!readOnly && (
-              <div className="flex max-w-md flex-wrap items-start gap-2">
+              <div className="flex flex-wrap items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <Input
                     label="Add a label"
@@ -420,7 +428,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                 </Btn>
               </div>
             )}
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               Up to {VERIFY_BOUNDS.runsOnMax} labels: letters, numbers, dots, dashes and underscores.{' '}
               <Link to="/ci" className="text-accent-foreground underline underline-offset-2">
                 See your runners
@@ -430,83 +438,91 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconTerminal size={16} />}
           title="Test command"
           tag="Test command for fixes"
           purpose="How to run the tests a fix adds or changes. Mushi Mushi puts those test files where {files} is."
         >
-          <div className="max-w-lg">
-            <Input
-              label="Command"
-              value={draft.verify_test_command}
-              placeholder="e.g. pnpm vitest run {files}"
-              disabled={readOnly}
-              maxLength={VERIFY_BOUNDS.testCommandMax + 50}
-              className="font-mono"
-              error={errors.verify_test_command}
-              onChange={(e) => change('verify_test_command', e.target.value)}
-            />
+          <div>
+            {locked ? (
+              <Readout items={[['Command', draft.verify_test_command ? <code key="c">{draft.verify_test_command}</code> : '']]} />
+            ) : (
+              <Input
+                label="Command"
+                value={draft.verify_test_command}
+                placeholder="e.g. pnpm vitest run {files}"
+                disabled={readOnly}
+                maxLength={VERIFY_BOUNDS.testCommandMax + 50}
+                className="font-mono"
+                error={errors.verify_test_command}
+                onChange={(e) => change('verify_test_command', e.target.value)}
+              />
+            )}
           </div>
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconDiff size={16} />}
           title="Small change limit"
           purpose="A fix that changes more than this outside its tests waits for you."
         >
-          <div className="grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input
-              label="Source files"
-              type="number"
-              inputMode="numeric"
-              min={VERIFY_BOUNDS.maxFiles.min}
-              max={VERIFY_BOUNDS.maxFiles.max}
-              value={draft.verify_max_files}
-              disabled={readOnly}
-              error={errors.verify_max_files}
-              onChange={(e) => change('verify_max_files', e.target.value)}
-            />
-            <Input
-              label="Changed lines"
-              type="number"
-              inputMode="numeric"
-              min={VERIFY_BOUNDS.maxLines.min}
-              max={VERIFY_BOUNDS.maxLines.max}
-              value={draft.verify_max_lines}
-              disabled={readOnly}
-              error={errors.verify_max_lines}
-              onChange={(e) => change('verify_max_lines', e.target.value)}
-            />
-          </div>
+          {locked ? (
+            <Readout items={[['Source files', draft.verify_max_files], ['Changed lines', draft.verify_max_lines]]} />
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input
+                label="Source files"
+                type="number"
+                inputMode="numeric"
+                min={VERIFY_BOUNDS.maxFiles.min}
+                max={VERIFY_BOUNDS.maxFiles.max}
+                value={draft.verify_max_files}
+                disabled={readOnly}
+                error={errors.verify_max_files}
+                onChange={(e) => change('verify_max_files', e.target.value)}
+              />
+              <Input
+                label="Changed lines"
+                type="number"
+                inputMode="numeric"
+                min={VERIFY_BOUNDS.maxLines.min}
+                max={VERIFY_BOUNDS.maxLines.max}
+                value={draft.verify_max_lines}
+                disabled={readOnly}
+                error={errors.verify_max_lines}
+                onChange={(e) => change('verify_max_lines', e.target.value)}
+              />
+            </div>
+          )}
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconShield size={16} />}
           title="Extra protected files"
           tag="Touching these waits for you"
           purpose="A fix that touches these waits for you. Deleted tests, removed assertions, skipped tests, CI config and lockfiles always do."
         >
-          <div className="max-w-lg">
-            <Textarea
-              label="Patterns, one per line"
-              rows={3}
-              value={draft.verify_protected_globs}
-              placeholder={'supabase/migrations/**\nsrc/payments/**'}
-              disabled={readOnly}
-              className="font-mono"
-              error={errors.verify_protected_globs}
-              onChange={(e) => change('verify_protected_globs', e.target.value)}
-            />
+          <div>
+            {locked ? (
+              <Readout items={[['Extra protected files', draft.verify_protected_globs]]} />
+            ) : (
+              <Textarea
+                label="Patterns, one per line"
+                rows={3}
+                value={draft.verify_protected_globs}
+                placeholder={'supabase/migrations/**\nsrc/payments/**'}
+                disabled={readOnly}
+                className="font-mono"
+                error={errors.verify_protected_globs}
+                onChange={(e) => change('verify_protected_globs', e.target.value)}
+              />
+            )}
           </div>
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconJudge size={16} />}
           title="Second review"
           tag="Can stop a merge, never start"
           purpose="A model from another company reviews the fix after every other check passes, on your own key. It can stop a merge, never start one."
           status={
-            <p className="text-sm text-fg-secondary" data-testid="verify-judge-key">
+            <p className="text-xs text-fg-secondary" data-testid="verify-judge-key">
               {judgeOff ? (
                 'Off: without a second review, Mushi Mushi never merges on its own.'
               ) : judgeKey ? (
@@ -526,55 +542,61 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
             </p>
           }
         >
-          <div className="grid max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
-            <SelectField
-              label="Reviewer"
-              value={draft.verify_second_judge}
-              disabled={readOnly}
-              onChange={(e) => change('verify_second_judge', e.target.value as VerifyDraft['verify_second_judge'])}
-            >
-              {SECOND_JUDGE_CHOICES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </SelectField>
-            <Input
-              label="Model"
-              value={draft.verify_second_judge_model}
-              placeholder={defaultSecondJudgeModel(draft.verify_second_judge)}
-              disabled={readOnly || judgeOff}
-              error={errors.verify_second_judge_model}
-              onChange={(e) => change('verify_second_judge_model', e.target.value)}
-              tooltip="Leave empty for the default."
-            />
-          </div>
+          {locked ? (
+            <Readout items={[['Reviewer', SECOND_JUDGE_CHOICES.find((c) => c.value === draft.verify_second_judge)?.label ?? draft.verify_second_judge], !judgeOff && ['Model', draft.verify_second_judge_model || 'Default']]} />
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <SelectField
+                label="Reviewer"
+                value={draft.verify_second_judge}
+                disabled={readOnly}
+                onChange={(e) => change('verify_second_judge', e.target.value as VerifyDraft['verify_second_judge'])}
+              >
+                {SECOND_JUDGE_CHOICES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </SelectField>
+              <Input
+                label="Model"
+                value={draft.verify_second_judge_model}
+                placeholder={defaultSecondJudgeModel(draft.verify_second_judge)}
+                disabled={readOnly || judgeOff}
+                error={errors.verify_second_judge_model}
+                onChange={(e) => change('verify_second_judge_model', e.target.value)}
+                tooltip="Leave empty for the default."
+              />
+            </div>
+          )}
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconUndo size={16} />}
           title="If a merged fix breaks something"
-          tag="72 h watch; revert waits for you"
+          tag="Watched for 72 hours. A revert waits for you."
           purpose="For 72 hours after Mushi Mushi merges a fix, it watches CI on the merge, the report, and new reports in the files the fix changed. A revert PR waits for you to merge it."
         >
-          <div className="max-w-xs">
-            <SelectField
-              label="When it breaks"
-              value={draft.auto_revert}
-              disabled={readOnly}
-              onChange={(e) => change('auto_revert', e.target.value as VerifyDraft['auto_revert'])}
-            >
-              {AUTO_REVERT_CHOICES.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </SelectField>
+          <div>
+            {locked ? (
+              <Readout items={[['When it breaks', AUTO_REVERT_CHOICES.find((c) => c.value === draft.auto_revert)?.label ?? draft.auto_revert]]} />
+            ) : (
+              <SelectField
+                label="When it breaks"
+                value={draft.auto_revert}
+                disabled={readOnly}
+                onChange={(e) => change('auto_revert', e.target.value as VerifyDraft['auto_revert'])}
+              >
+                {AUTO_REVERT_CHOICES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </SelectField>
+            )}
           </div>
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconGithub size={16} />}
           title="Mushi Mushi verify workflow"
           tag="Fix tests run twice"
           purpose="A GitHub Actions workflow in your repository that runs the fix's tests twice: with the fix they must pass, without it they must fail. It needs no Mushi Mushi secret."
@@ -608,12 +630,12 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
           }
         >
           {dirty && (
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Save your changes first: the workflow uses the saved runner labels and test command.
             </p>
           )}
           {!saved.verify_test_command && (
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Add a test command above so the workflow knows how to run your tests.
             </p>
           )}
@@ -653,7 +675,7 @@ export function VerifiedMergeCard({ projectId }: { projectId: string | null }) {
                   el.select()
                 }
               }}
-              className="w-full rounded-sm border border-edge-subtle bg-surface-raised p-2 font-mono text-xs text-fg"
+              className="w-full rounded-sm border border-edge-subtle bg-surface-raised p-2 font-mono text-2xs text-fg"
             />
           )}
         </SettingsRow>

@@ -69,7 +69,7 @@ function Accounts({ data, scope }: { data: CiCompare; scope: 'project' | 'all' }
               {formatMoney(a.monthCost, a.currency)}
               <span className="ml-1 text-2xs font-normal text-warn-foreground">a month, estimated</span>
             </p>
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               About {formatMinutes(a.monthMinutes)} on {a.privateRepos} private repo{a.privateRepos === 1 ? '' : 's'}; {a.includedMinutes.toLocaleString('en-US')} included
               {a.includedLeft > 0 ? `, ${a.includedLeft.toLocaleString('en-US')} left` : ', all used'}. List price {formatMoney(a.monthListCost, a.currency)}.
             </p>
@@ -122,7 +122,7 @@ function Machines({ data, live }: { data: CiCompare; live: readonly MachineNow[]
       <h3 className="mb-1 text-xs font-semibold text-fg">Your machines</h3>
       {/* text walls round 3: measured vs estimated as two chips; the sentence is their tooltip. */}
       <p
-        className="mb-1.5 flex flex-wrap gap-1 text-2xs text-fg-muted"
+        className="mb-1.5 flex flex-wrap gap-1 text-xs text-fg-muted"
         title={`Busy time is measured (parallel jobs count once). Electricity is the extra draw while busy, from ${data.settings.every((s) => s.source === 'default') ? 'example figures' : 'your figures'}: estimated.`}
       >
         <span className="rounded-sm border border-edge-subtle px-1">busy time: measured</span>
@@ -199,7 +199,7 @@ function Speed({ data }: { data: CiCompare }) {
         <p className="text-xs text-fg-muted">Not measured yet: no job has passed 5 times on each side.</p>
       )}
       {thin > 0 && measured.length > 0 && (
-        <p className="mt-1 text-2xs text-fg-muted">
+        <p className="mt-1 text-xs text-fg-muted">
           {thin} more job{thin === 1 ? '' : 's'} ran on both, with too few passed runs to measure.
         </p>
       )}
@@ -212,7 +212,7 @@ function WhatIfs({ data }: { data: CiCompare }) {
   return (
     <div>
       <h3 className="mb-1 text-xs font-semibold text-fg">What if</h3>
-      <p className="mb-1.5 flex flex-wrap gap-1 text-2xs text-fg-muted" title="Estimates for 30 days. Moving a workflow is your decision; this only shows what would change.">
+      <p className="mb-1.5 flex flex-wrap gap-1 text-xs text-fg-muted" title="Estimates for 30 days. Moving a workflow is your decision; this only shows what would change.">
         <span className="rounded-sm border border-edge-subtle px-1">estimated, 30 days</span>
         <span className="rounded-sm border border-edge-subtle px-1">preview only</span>
       </p>
@@ -223,13 +223,13 @@ function WhatIfs({ data }: { data: CiCompare }) {
           return (
             <li key={w.id} className="flex flex-col gap-1 rounded-md border border-edge-subtle p-2.5 text-xs">
               <p className="font-medium text-fg">
-                Move {w.workflow} in <span className="font-mono">{w.repo}</span> to {w.to.runnerClass === 'github_hosted' ? 'GitHub-hosted' : to}
+                Move {w.workflow} in <span>{w.repo}</span> to {w.to.runnerClass === 'github_hosted' ? 'GitHub-hosted' : to}
               </p>
               <p className="tabular-nums">
                 <span className={saves ? 'font-semibold text-ok' : 'font-semibold text-fg'}>{formatDelta(w.monthCostDelta, w.currency)}</span>
                 <span className="text-fg-muted"> a month ({formatMoney(w.monthCostNow, w.currency)} → {formatMoney(w.monthCostAfter, w.currency)}), {formatMinutes(w.monthMinutesMoved)} move</span>
               </p>
-              <p className="text-2xs text-fg-secondary">
+              <p className="text-xs text-fg-secondary">
                 Speed: {w.speed.measured ? `${w.speed.factor}× measured (${w.speed.samplesFrom} and ${w.speed.samplesTo} runs)` : 'not measured, assuming the same'}
                 {w.targetQueueP95s != null && ` · wait there p95 ${formatSeconds(w.targetQueueP95s)}`}
                 {w.targetBusyShareAfter != null && ` · busy ${formatPercent(w.targetBusyShare)} → ${formatPercent(w.targetBusyShareAfter)}`}

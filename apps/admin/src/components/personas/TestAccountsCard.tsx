@@ -126,7 +126,7 @@ export function TestAccountsCard({ projectId, setting, onSaved }: { projectId: s
           </div>
         </div>
       ) : (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           Now: {MODE_WORD[setting.mode]}
           {setting.mode === 'hook' && setting.hookUrl ? ` (${setting.hookUrl})` : ''}. Only an owner or admin of this app can change it.
         </p>

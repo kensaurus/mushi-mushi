@@ -5,7 +5,8 @@
  *          still says how strong the button is.
  *
  *   save         writes a setting or a decision in Mushi      brand   check
- *   fix          an agent starts writing code: it can cost    red     wrench  (ADR 0071)
+ *   fix          an agent starts writing code: it can cost    red     wrench  (ADR 0071; the Bugs panel's
+ *                "Fix it" opens the checklist and is the black primary, ADR 0147 §7)
  *   triage       a new bug waits for your decision            amber   flag    (ADR 0071)
  *   run          starts a check, a scan or an AI: it can cost plum    play
  *   send         leaves Mushi: merge, open a PR, publish, message people, pay   teal   plane

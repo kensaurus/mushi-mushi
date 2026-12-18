@@ -14,6 +14,7 @@
  */
 
 import { useId, useState, type MouseEvent, type ReactNode } from 'react'
+import { IconChevronRight } from '../icons'
 import { CARD_GRID, LIST_ROWS_GRID, PAGE_COLUMNS_GRID, PAGE_COLUMNS_PANEL_GRID } from '../../lib/pageLayout'
 
 /* ── PageColumns ────────────────────────────────────────────────────────── */
@@ -46,12 +47,12 @@ export function PageColumns({ children, aside, asideLabel = 'More on this page',
   const panel = asideWidth === 'panel'
   // Both placed on row 1 once there are two columns, so the DOM order (aside first or last) never moves them on a desktop.
   const main = (
-    <div className={`flex min-w-0 flex-col gap-6 ${panel ? '@5xl:col-start-1 @5xl:row-start-1' : '@4xl:col-start-1 @4xl:row-start-1'}`} data-page-main="">
+    <div className={`flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)] ${panel ? '@5xl:col-start-1 @5xl:row-start-1' : '@4xl:col-start-1 @4xl:row-start-1'}`} data-page-main="">
       {children}
     </div>
   )
   const side = hasAside ? (
-    <aside aria-label={asideLabel} className={`flex min-w-0 flex-col gap-6 ${panel ? '@5xl:col-start-2 @5xl:row-start-1' : '@4xl:col-start-2 @4xl:row-start-1'}`} data-page-aside="">
+    <aside aria-label={asideLabel} className={`flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)] ${panel ? '@5xl:col-start-2 @5xl:row-start-1' : '@4xl:col-start-2 @4xl:row-start-1'}`} data-page-aside="">
       {aside}
     </aside>
   ) : null
@@ -72,7 +73,7 @@ export function PageColumns({ children, aside, asideLabel = 'More on this page',
 export function ListRows({ children, className = '', ordered = false, 'aria-label': ariaLabel, 'data-testid': testId }: { children: ReactNode; className?: string; /** A ranked list (worst first): an `<ol>`. */ ordered?: boolean; 'aria-label'?: string; 'data-testid'?: string }) {
   const List = ordered ? 'ol' : 'ul'
   return (
-    <List className={`${LIST_ROWS_GRID} ${className}`} aria-label={ariaLabel} data-testid={testId}>
+    <List className={`group/rows ${LIST_ROWS_GRID} ${className}`} aria-label={ariaLabel} data-testid={testId}>
       {children}
     </List>
   )
@@ -114,7 +115,7 @@ const INTERACTIVE = 'a, button, input, select, textarea, label, summary, [role="
 
 /**
  * One row of a ListRows: one line from sm. A click anywhere on the row that is not a link or a
- * control opens its detail; the ▸ toggle does the same for keyboards and screen readers.
+ * control opens its detail; the chevron does the same for keyboards and screen readers.
  */
 export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen = false, toggleLabel, className = '', id: anchor, 'data-testid': testId, dataState, data }: ListRowProps) {
   // null: the person has not toggled the row, so the page's wish (defaultOpen) decides.
@@ -123,6 +124,9 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
   const toggle = () => setToggled(!open)
   const id = useId()
   const hasDetail = detail != null && detail !== false
+  // No facts column: the title takes every pixel up to this row's own buttons, so one long button in
+  // another row never cuts it (the lead, 2026-12-18). Titles still start, and buttons still end, at the same x.
+  const noMeta = meta == null || meta === false
   const onRowClick = (e: MouseEvent<HTMLElement>) => {
     if (!hasDetail) return
     const target = e.target as HTMLElement
@@ -143,13 +147,14 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
       <span className="flex shrink-0 items-center gap-1.5 empty:hidden sm:empty:block">{mark}</span>
+      <div className={noMeta ? 'contents sm:col-span-3 sm:flex sm:min-w-0 sm:items-center sm:gap-x-3' : 'contents'} data-list-row-line="">
       <div className="min-w-0 flex-1 basis-40 sm:basis-auto">
         {/* One line until the row opens (two on a phone); open, the whole title shows. */}
         <div className={`min-w-0 text-sm font-medium text-fg ${open ? 'wrap-break-word' : 'truncate max-sm:line-clamp-2 max-sm:whitespace-normal'}`}>{title}</div>
         {/* Cut to one line until the row opens; open, the whole line shows (ROW_SUB_OPEN for a child that cuts itself). */}
         {sub != null && sub !== false ? <div className={`min-w-0 text-xs text-fg-secondary ${open ? 'wrap-break-word' : 'truncate'}`} data-list-row-sub="">{sub}</div> : null}
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block">{meta}</div>
+      {noMeta ? null : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block">{meta}</div>}
       <div className="flex shrink-0 items-center justify-end gap-1.5 max-sm:ml-auto">
         {actions}
         {hasDetail ? (
@@ -159,12 +164,18 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
             aria-controls={id}
             aria-label={toggleLabel ?? 'More'}
             onClick={toggle}
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
             data-testid="list-row-toggle"
           >
-            <span aria-hidden="true" className={`inline-block motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>▸</span>
+            <span aria-hidden="true" className={`inline-flex motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
+              <IconChevronRight size={16} />
+            </span>
           </button>
-        ) : null}
+        ) : (
+          // A row with nothing to open keeps the toggle's place, so every row's button ends at the same x.
+          <span aria-hidden="true" className="hidden size-8 shrink-0 sm:group-has-[[data-testid=list-row-toggle]]/rows:block" />
+        )}
+      </div>
       </div>
       {hasDetail && open ? (
         <div id={id} className="min-w-0 basis-full cursor-auto pb-1 text-sm sm:col-span-3 sm:col-start-2" data-list-row-detail="">
@@ -214,7 +225,7 @@ export interface PageEmptyProps {
  */
 export function PageEmpty({ title, sentence, action, secondary, 'data-testid': testId = 'page-empty' }: PageEmptyProps) {
   return (
-    <div className="flex min-h-72 w-full min-w-0 flex-col items-center justify-center gap-2 py-8 text-center" data-testid={testId} data-page-empty="">
+    <div className="page-block flex min-h-72 w-full min-w-0 flex-col items-center justify-center gap-2 py-8 text-center" data-testid={testId} data-page-empty="">
       <p className="text-base font-semibold text-fg text-balance">{title}</p>
       {sentence ? <p className="max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty wrap-break-word">{sentence}</p> : null}
       {action || secondary ? (

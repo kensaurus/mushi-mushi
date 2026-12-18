@@ -58,7 +58,7 @@ function Breakdown({ rows }: { rows: DevianceBreakdownEntry[] }) {
           ))}
         </tbody>
       </table>
-      <p className="mt-1 text-2xs text-fg-faint">
+      <p className="mt-1 text-xs text-fg-faint">
         Density is findings per 1,000 scanned lines (for contrast: the failing share of pairs).
       </p>
     </div>
@@ -91,7 +91,7 @@ function Trend({ trend }: { trend: Array<{ at: string; score: number | null; sta
         yAxisCaption="score"
         ariaLabel="Drift score per check, lower is better"
       />
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Lower is better.{omitted > 0 ? ` ${omitted} unscored run${omitted === 1 ? ' is' : 's are'} left out.` : ''}
       </p>
     </div>
@@ -100,15 +100,15 @@ function Trend({ trend }: { trend: Array<{ at: string; score: number | null; sta
 
 function Suggestion({ suggestion }: { suggestion: DevianceSuggestion }) {
   return (
-    <p className="text-2xs text-fg-muted">
-      Use <span className="font-mono text-fg">{suggestion.token}</span>
+    <p className="text-xs text-fg-muted">
+      Use <span className="text-fg">{suggestion.token}</span>
       {suggestion.cssVar && (
         <>
           {' '}
-          (<span className="font-mono">{suggestion.cssVar}</span>)
+          (<code>{suggestion.cssVar}</code>)
         </>
       )}{' '}
-      = <span className="font-mono">{suggestion.value}</span>
+      = <code>{suggestion.value}</code>
     </p>
   )
 }
@@ -122,13 +122,13 @@ function Findings({ findings }: { findings: DevianceFinding[] }) {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <FindingSeverityBadge severity={f.severity} />
             <span className="text-fg">{ruleLabel(f.rule_id)}</span>
-            <span className="min-w-0 font-mono text-2xs text-fg-secondary wrap-anywhere">
+            <span className="min-w-0 text-2xs text-fg-secondary wrap-anywhere">
               {f.file_path ?? '(unknown file)'}
               {f.line !== null ? `:${f.line}` : ''}
             </span>
           </div>
           <p className="text-xs text-fg-secondary">
-            <span className="font-mono text-fg">{f.value}</span> — {f.message}
+            <span className="text-fg">{f.value}</span> — {f.message}
           </p>
           {f.suggestion && <Suggestion suggestion={f.suggestion} />}
         </li>

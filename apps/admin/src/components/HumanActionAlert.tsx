@@ -75,7 +75,7 @@ export function HumanActionAlert({
                   {item.title}
                 </Link>
                 {item.subtitle ? (
-                  <p className="mt-0.5 truncate text-2xs text-fg-muted" title={item.subtitle}>
+                  <p className="mt-0.5 truncate text-xs text-fg-muted" title={item.subtitle}>
                     {item.subtitle}
                   </p>
                 ) : null}
@@ -85,7 +85,7 @@ export function HumanActionAlert({
         </ul>
       ) : null}
 
-      {compact ? <p className="text-2xs text-fg-muted">{hint}</p> : null}
+      {compact ? <p className="text-xs text-fg-muted">{hint}</p> : null}
     </ContainedBlock>
   )
 }

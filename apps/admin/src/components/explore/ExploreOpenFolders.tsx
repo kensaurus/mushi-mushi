@@ -19,7 +19,7 @@ export function ExploreOpenFolders({ open, onClose, onReset }: Props) {
       <span className="text-fg-faint">Open</span>
       {hidden > 0 && <span className="tabular-nums text-fg-faint">+{hidden} more</span>}
       {shown.map((dir) => (
-        <span key={dir} className="inline-flex min-w-0 items-center font-mono">
+        <span key={dir} className="inline-flex min-w-0 items-center">
           <span className="max-w-[16rem] truncate" title={dir}>
             {dir}/
           </span>

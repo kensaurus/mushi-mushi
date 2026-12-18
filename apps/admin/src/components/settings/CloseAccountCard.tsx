@@ -11,7 +11,8 @@ import { useAuth } from '../../lib/auth'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { Btn, Card, Input } from '../ui'
+import { Btn, Input } from '../ui'
+import { SettingsList, SettingsRow } from './SettingsRow'
 
 interface ClosePreview {
   apps: Array<{ id: string; name: string }>
@@ -105,14 +106,18 @@ export function CloseAccountCard({ id }: { id?: string }) {
 
   const blocked = (preview?.blockers.length ?? 0) > 0
   return (
-    <Card id={id} className="flex flex-wrap items-center justify-between gap-2 p-3" data-testid="close-account-card">
-      <div>
-        <h3 className="text-xs font-semibold text-fg">Close your account</h3>
-        <p className="text-2xs text-fg-muted">Deletes your sign-in and the apps only you can open.</p>
-      </div>
-      <Btn kind="destructive" size="sm" variant="ghost" loading={busy === 'reading'} onClick={() => void open()}>
-        Close account…
-      </Btn>
+    <div data-testid="close-account-card">
+      <SettingsList id={id} title="Your account">
+        <SettingsRow
+          title="Close your account"
+          purpose="Deletes your sign-in and the apps only you can open."
+          action={
+            <Btn kind="destructive" size="sm" variant="ghost" loading={busy === 'reading'} onClick={() => void open()}>
+              Close account…
+            </Btn>
+          }
+        />
+      </SettingsList>
       {preview && blocked && (
         <ConfirmDialog
           title="Your account can't be closed yet"
@@ -160,6 +165,6 @@ export function CloseAccountCard({ id }: { id?: string }) {
           <Input id="close-account-email" label={`Type ${email} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" disabled={busy === 'closing'} />
         </ConfirmDialog>
       )}
-    </Card>
+    </div>
   )
 }

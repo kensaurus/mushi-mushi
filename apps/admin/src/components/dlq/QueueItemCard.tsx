@@ -38,7 +38,7 @@ export function QueueItemCard({ item, retrying, canRetry, onRetry }: Props) {
             >
               {queueStageLabel(item.stage)} · {pipelineStatusLabel(item.status)}
             </Badge>
-            <SignalChip tone="neutral" className="font-mono">
+            <SignalChip tone="neutral">
               {item.attempts}/{item.max_attempts} attempts
             </SignalChip>
             {waitingChip && (
@@ -57,7 +57,7 @@ export function QueueItemCard({ item, retrying, canRetry, onRetry }: Props) {
           </Link>
           {error && (
             <ContainedBlock tone="warn" className="mt-1.5">
-              <p className="text-2xs text-danger" data-testid="queue-item-error">
+              <p className="text-xs text-danger" data-testid="queue-item-error">
                 {error.text}
               </p>
               {error.detail && (

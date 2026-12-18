@@ -229,6 +229,8 @@ async function click(el: Element | null) {
     ;(el as HTMLElement).click()
   })
 }
+/** Open one reason's row in What's stuck: its group sits inside it (ADR 0147: one list). */
+const openReason = (id: string) => click(q(`whats-stuck-${id}`)!.querySelector('[data-testid="list-row-toggle"]'))
 async function flush() {
   await act(async () => {
     for (let i = 0; i < 5; i++) await Promise.resolve()
@@ -248,27 +250,29 @@ describe('PipelinePage', () => {
     expect(q('pipeline-stage-train')!.textContent).toContain('flowing')
   })
 
-  it('lists every stuck group by default, biggest first, and one stage after a click', async () => {
+  it('lists every stuck group by default, once, biggest first, and one stage after a click', async () => {
     await render()
-    const ids = Array.from(document.querySelectorAll('[data-testid^="pipeline-group-"][data-testid$="-toggle"]')).map((e) => e.getAttribute('data-testid'))
-    expect(ids).toEqual(['pipeline-group-ci_red_queued-toggle', 'pipeline-group-autofix_no_agent-toggle', 'pipeline-group-draft_no_ci-toggle', 'pipeline-group-hold-toggle'])
+    const ids = Array.from(document.querySelectorAll('[data-testid="whats-stuck-list"] [data-list-row]')).map((e) => e.getAttribute('data-testid'))
+    expect(ids).toEqual(['whats-stuck-ci_red_queued', 'whats-stuck-autofix_no_agent', 'whats-stuck-draft_no_ci', 'whats-stuck-hold'])
+    // One list: no second copy of the groups further down (ADR 0147).
+    expect(q('pipeline-groups')).toBeNull()
     expect(q('pipeline-group-next_train')).toBeNull()
     await click(q('pipeline-stage-train'))
-    expect(q('pipeline-group-next_train')).not.toBeNull()
+    expect(q('pipeline-groups')!.contains(q('pipeline-group-next_train'))).toBe(true)
     expect(q('pipeline-group-ci_red_queued')).toBeNull()
   })
 
   it('opens a group to its items with the evidence and links the blocking setting', async () => {
     await render()
+    await openReason('ci_red_queued')
     expect(q('pipeline-group-ci_red_queued-settings')!.getAttribute('href')).toBe('/settings?tab=byok#review-followups')
     expect(q('pipeline-group-ci_red_queued-settings-hint')!.textContent).toContain('local mushi work --followups lanes take follow-ups and CI repairs')
-    await click(q('pipeline-group-ci_red_queued-toggle'))
     const f1 = q('pipeline-item-f1')!
     expect(f1.textContent).toContain('Report f1')
     expect(f1.textContent).toContain('Build & Test')
     expect(f1.querySelector('a[href="https://github.com/kensaurus/glot.it/pull/1"]')).not.toBeNull()
     expect(q('pipeline-item-f1-last-event')!.textContent).toBe('· last: CI finished: failed (3 hours ago)')
-    await click(q('pipeline-group-hold-toggle'))
+    await openReason('hold')
     expect(q('pipeline-item-f5')!.textContent).toContain('AI review: hold')
     expect(q('pipeline-item-f5')!.textContent).toContain('The Shop card is not fixed.')
   })
@@ -287,7 +291,8 @@ describe('PipelinePage', () => {
           }
         : { ok: true }
     await render()
-    await click(q('pipeline-group-ci_red_queued-ci_repair'))
+    // The group to start with runs from Start here: one button for it on the page.
+    await click(q('pipeline-top-action'))
     expect(state.posts).toEqual([])
     expect(document.body.textContent).toContain('otherwise your own computer')
     const confirm = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Send to CI repair' && b.hasAttribute('data-primary'))!
@@ -295,7 +300,7 @@ describe('PipelinePage', () => {
     await flush()
     expect(state.posts).toEqual([{ path: '/v1/admin/pipeline/actions', body: { action: 'ci_repair', fixIds: ['f1', 'f2'] } }])
     expect(state.reloads).toBe(1)
-    await click(q('pipeline-group-ci_red_queued-toggle'))
+    await openReason('ci_red_queued')
     expect(q('pipeline-item-f1-result')!.textContent).toBe('Queued for the local mushi work lanes (glot.it): mushi work --followups takes it on its next run. Review changes are off for this team.')
     expect(q('pipeline-item-f2-result')!.textContent).toContain('turned off')
   })
@@ -307,6 +312,7 @@ describe('PipelinePage', () => {
       : { ok: true, data: { results: [{ id: 'f9', ok: true, message: 'Closed; the reason is a note on the report.' }] } }
     await render()
     // Close is never the one-click default: it sits in the group's More menu (2026-11-18).
+    await openReason('draft_no_ci')
     await click(q('pipeline-group-draft_no_ci-more-actions'))
     await click(q('pipeline-group-draft_no_ci-close'))
     const confirm = () => Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Close PR' && b.hasAttribute('data-primary'))!
@@ -376,7 +382,8 @@ describe('PipelinePage', () => {
     expect(q('pipeline-opener-p1-problem')!.querySelector('a')!.getAttribute('href')).toBe('/credits#cursor-fix-bugs')
     expect(q('pipeline-opener-p2')!.textContent).toContain('Nobody')
     expect(q('pipeline-opener-p2-problem')).toBeNull()
-    expect(q('pipeline-group-autofix_no_agent-settings')!.getAttribute('href')).toBe('/credits#cursor-fix-bugs')
+    // No step here: the row's button goes to the setting.
+    expect(q('whats-stuck-autofix_no_agent-action')!.getAttribute('href')).toBe('/credits#cursor-fix-bugs')
   })
 
   it('shows rejected reports per app with reasons, and 0 since counting began for the rest', async () => {
@@ -497,11 +504,11 @@ describe('PipelinePage', () => {
     it('disables an action every item would be refused, with the reason and the setting that fixes it', async () => {
       withBlocked()
       await render()
+      await openReason('ci_red_queued')
       await click(q('pipeline-group-ci_red_queued-more-actions'))
       const bulkRerun = q('pipeline-group-ci_red_queued-rerun_ci') as HTMLButtonElement
       expect(bulkRerun.disabled).toBe(true)
       expect(bulkRerun.title).toBe(NO_ACTIONS_WRITE)
-      await click(q('pipeline-group-ci_red_queued-toggle'))
       // f1 can take neither: its primary shows disabled, and the menu keeps the other with its reason.
       expect((q('pipeline-item-f1-ci_repair') as HTMLButtonElement).disabled).toBe(true)
       await click(q('pipeline-item-f1-more-actions'))
@@ -515,7 +522,7 @@ describe('PipelinePage', () => {
     it('a bulk action runs only on the items that can take it, and says how many', async () => {
       withBlocked()
       await render()
-      const bulkRepair = q('pipeline-group-ci_red_queued-ci_repair') as HTMLButtonElement
+      const bulkRepair = q('pipeline-top-action') as HTMLButtonElement
       expect(bulkRepair.disabled).toBe(false)
       expect(bulkRepair.textContent).toBe('Send to CI repair')
       expect(bulkRepair.title).toContain('1 of 2 can take it')
@@ -542,6 +549,7 @@ describe('PipelinePage', () => {
     })
     state.respond = () => ({ ok: true, data: {} })
     await render()
+    await openReason('agent_failed_person')
     await click(q('pipeline-group-agent_failed_person-dismiss'))
     expect(document.body.textContent).toContain('Why close it?')
     const confirm = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Not a code bug' && b.hasAttribute('data-primary'))!
@@ -607,14 +615,14 @@ describe('PipelinePage', () => {
     expect(q('whats-stuck-lead')).toBeNull()
     expect(statusMetric('Stuck')).toBe('2')
     // A backlog is a warning, not a failure: amber, never red.
-    expect(status.querySelector('.bg-danger')).toBeNull()
-    expect(status.querySelector('.bg-warn')).not.toBeNull()
+    expect(status.getAttribute('data-tone')).toBe('warn')
+    expect(status.querySelector('svg[data-tone="danger"], .text-danger')).toBeNull()
     // One stuck group: its row has the count and oldest age, so no age bar and no stage key say
     // "2" again, and the heading does not count it a third time (round-3 review, 2026-11-19).
     expect(q('pipeline-age-bar')).toBeNull()
     expect(q('pipeline-funnel-legend')).toBeNull()
     expect(document.body.textContent).not.toContain('Stuck: 2')
-    expect(document.body.textContent).toContain('Stuck groups')
+    expect(q('whats-stuck')?.textContent ?? document.getElementById('whats-stuck')!.textContent).toContain("What's stuck")
   })
 
   it('a long group pages with "Show more" instead of a scroll box inside the page', async () => {
@@ -622,7 +630,7 @@ describe('PipelinePage', () => {
     ci.items = Array.from({ length: 25 }, (_, i) => item(`f${i + 1}`))
     ci.count = 25
     await render()
-    await click(q('pipeline-group-ci_red_queued-toggle'))
+    await openReason('ci_red_queued')
     expect(document.querySelectorAll('[data-testid^="pipeline-item-"][data-testid$="-blocked"], li[data-testid^="pipeline-item-"]').length).toBe(20)
     await click(q('pipeline-group-ci_red_queued-more'))
     expect(document.querySelectorAll('li[data-testid^="pipeline-item-"]').length).toBe(25)
@@ -725,7 +733,7 @@ describe('PipelinePage signals (2026-11-18)', () => {
     const ci = (state.data as PipelineData).stages.find((s) => s.id === 'ci')!.groups[0]
     ci.items = [item('f1', { queueDetail: 'Merge conflict. The follow-up Cursor key cannot be used here (key_used_up).' }), item('f2')]
     await render()
-    await click(q('pipeline-group-ci_red_queued-toggle'))
+    await openReason('ci_red_queued')
     expect(q('pipeline-item-f1-why')!.textContent).toBe('key used up')
     expect(q('pipeline-item-f1')!.textContent).not.toContain('key_used_up')
     expect(q('pipeline-item-f2-why')).toBeNull()
@@ -733,9 +741,15 @@ describe('PipelinePage signals (2026-11-18)', () => {
 
   it('gives each stuck group one primary button and puts the rest in More', async () => {
     await render()
-    expect(q('pipeline-group-ci_red_queued-ci_repair')!.textContent).toBe('Send to CI repair (2)')
+    expect(q('pipeline-top-action')!.textContent).toBe('Send to CI repair (2)')
+    expect(q('whats-stuck-ci_red_queued-hero')).not.toBeNull()
     expect(q('pipeline-group-ci_red_queued-rerun_ci')).toBeNull()
-    expect(q('pipeline-group-draft_no_ci-mark_ready')).not.toBeNull()
+    // Its button is on the row, before anything is opened.
+    expect(q('whats-stuck-draft_no_ci')!.contains(q('pipeline-group-draft_no_ci-mark_ready'))).toBe(true)
+    for (const id of ['ci_red_queued', 'draft_no_ci', 'hold', 'autofix_no_agent']) await openReason(id)
+    // Open, the main button is not drawn a second time.
+    expect(document.querySelectorAll('[data-testid="pipeline-group-draft_no_ci-mark_ready"]')).toHaveLength(1)
+    expect(q('pipeline-group-ci_red_queued-ci_repair')).toBeNull()
     expect(q('pipeline-group-draft_no_ci-close')).toBeNull()
     const more = q('pipeline-group-ci_red_queued-more-actions')!
     expect(more.getAttribute('aria-expanded')).toBe('false')
@@ -856,13 +870,39 @@ describe('PipelinePage console polish (2026-11-22)', () => {
     // The line says the button covers another group, so its count and the button's add up (2026-12-04).
     expect(q('pipeline-top-scope')!.textContent).toBe(' Send to CI repair covers 1 more group with it (3 in all).')
     expect(q('pipeline-action-section-ci_repair-run')).toBeNull()
-    expect(q('pipeline-action-section-ci_repair-above')).not.toBeNull()
+    for (const id of ['ci_red_queued', 'ci_red']) {
+      expect(q(`whats-stuck-${id}-hero`)!.textContent).toBe('↑ Runs with Start here')
+      await openReason(id)
+    }
+    expect(q('pipeline-action-section-ci_repair-run')).toBeNull()
     expect(document.body.textContent?.match(/Send to CI repair \(\d+\)/g)).toEqual(['Send to CI repair (3)'])
     await click(q('pipeline-top-action'))
     const confirm = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Send to CI repair' && b.hasAttribute('data-primary'))!
     await click(confirm)
     await flush()
     expect(state.posts[0]).toEqual({ path: '/v1/admin/pipeline/actions', body: { action: 'ci_repair', fixIds: ['f1', 'f2', 'f3'] } })
+  })
+
+  it('one fix that clears several reasons Start here does not run keeps its one button, inside their rows', async () => {
+    const review = (state.data as PipelineData).stages.find((s) => s.id === 'review')!
+    review.groups.push({ id: 'never_reviewed', stage: 'review', tone: 'stuck', label: '1 PR: never reviewed', count: 1, oldestAt: '2026-10-24T12:00:00Z', actions: ['re_review', 'close'], settings: null, items: [item('f6')] })
+    await render()
+    expect(q('pipeline-action-section-re_review-run')).toBeNull()
+    await openReason('hold')
+    expect(q('pipeline-action-section-re_review')!.textContent).toBe('The same fix clears 2 reasons.Re-run review for all (2)')
+    state.respond = () => ({ ok: true, data: {} })
+    await click(q('pipeline-action-section-re_review-run'))
+    const confirm = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === 'Re-run review' && b.hasAttribute('data-primary'))!
+    await click(confirm)
+    await flush()
+    expect(state.posts.map((p) => p.path)).toEqual(['/v1/admin/fixes/f5/review', '/v1/admin/fixes/f6/review'])
+  })
+
+  it('a link to one reason (?group=) opens its row, with its items', async () => {
+    await render('/pipeline?group=hold')
+    expect(q('whats-stuck-hold')!.getAttribute('data-open')).toBe('true')
+    expect(q('whats-stuck-hold')!.contains(q('pipeline-item-f5'))).toBe(true)
+    expect(q('whats-stuck-draft_no_ci')!.getAttribute('data-open')).toBe('false')
   })
 
   it('never offers a closing action as the Start here button: an agent-failed group points to why instead', async () => {

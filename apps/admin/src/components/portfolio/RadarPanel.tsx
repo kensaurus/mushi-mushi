@@ -101,7 +101,7 @@ export function RadarPanel({
         </Btn>
       }
     >
-      <HelpNote className="mb-2">
+      <HelpNote className="mb-2 text-sm text-fg-secondary" lead="Problems that never throw an error.">
         Problems that never throw an error: store rules, an expiring domain, a broken privacy link, a known hole in a dependency.
       </HelpNote>
       {notice && (
@@ -126,8 +126,8 @@ export function RadarPanel({
             </p>
           )}
           {groups.notChecked.length > 0 && (
-            <details className="rounded-sm border border-edge-subtle px-2.5 py-1.5">
-              <summary className="cursor-pointer text-xs text-fg-secondary hover:text-fg">
+            <details className="border-t border-rule-subtle pt-2">
+              <summary className="cursor-pointer text-sm text-fg-secondary hover:text-fg">
                 <StatusGlyph tone="off" className="mr-1 inline" />
                 {groups.notChecked.length} not checked yet (not a pass)
               </summary>
@@ -135,8 +135,8 @@ export function RadarPanel({
             </details>
           )}
           {groups.passing.length > 0 && (
-            <details className="rounded-sm border border-edge-subtle px-2.5 py-1.5">
-              <summary className="cursor-pointer text-xs text-fg-secondary hover:text-fg">
+            <details className="border-t border-rule-subtle pt-2">
+              <summary className="cursor-pointer text-sm text-fg-secondary hover:text-fg">
                 <StatusGlyph tone="ok" className="mr-1 inline" />
                 {groups.passing.length} passing
               </summary>
@@ -145,7 +145,7 @@ export function RadarPanel({
           )}
         </div>
       )}
-      <p className="mt-2 border-t border-edge-subtle pt-2 text-2xs text-fg-muted">
+      <p className="mt-2 border-t border-edge-subtle pt-2 text-xs text-fg-muted">
         Mushi Mushi's own setup checks (provider keys, spend caps, webhooks, index freshness) are on the{' '}
         <Link to="/fullstack-audit" className={LINK_ACCENT}>Full-stack audit</Link> page.
       </p>
@@ -164,7 +164,7 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
         <StatusGlyph tone={g.tone} label={g.word} />
         <span className="min-w-0 flex-1 basis-56">
           <span className="text-sm font-semibold text-fg" title={d.prevents}>{d.title}</span>
-          <span className={`ml-2 text-2xs font-bold uppercase ${TONE_INK[g.tone]}`} title={d.state !== 'error' && g.tone === 'off' ? SUSPECTED_HINT : undefined}>{d.state === 'error' ? 'could not finish' : g.tone === 'off' ? 'suspected' : 'not met'}</span>
+          <span className={`ml-2 text-sm font-medium ${TONE_INK[g.tone]}`} title={d.state !== 'error' && g.tone === 'off' ? SUSPECTED_HINT : undefined}>{d.state === 'error' ? 'Could not finish' : g.tone === 'off' ? 'Suspected' : 'Not met'}</span>
           <span className="block truncate text-xs text-fg-secondary" title={cause}>{cause}</span>
         </span>
         <span className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -182,7 +182,7 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
       {d.state === 'error' && (
         <details className="pl-5 text-2xs text-fg-muted">
           <summary className="cursor-pointer hover:text-fg-secondary">Details</summary>
-          <p className="mt-1 font-mono wrap-break-word">{d.reason}</p>
+          <p className="mt-1 wrap-break-word">{d.reason}</p>
         </details>
       )}
       {dependency ? (
@@ -231,7 +231,7 @@ function FindingList({ findings }: { findings: Detector['findings'] }) {
   if (findings.length <= 3) return <div className="pl-5">{rows(findings)}</div>
   return (
     <details className="pl-5">
-      <summary className="cursor-pointer text-xs text-fg-secondary hover:text-fg">{findings.length} findings</summary>
+      <summary className="cursor-pointer text-sm text-fg-secondary hover:text-fg">{findings.length} findings</summary>
       <div className="mt-1">{rows(findings)}</div>
     </details>
   )
