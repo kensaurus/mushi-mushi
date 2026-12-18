@@ -8,7 +8,6 @@ import type { FeatureFlag } from './useEntitlements'
 import {
   NAV_REGISTRY,
   NAV_SECTION_META,
-  type CheckSubGroupId,
   type NavIconKey,
   type NavRegistryEntry,
   type NavSectionId,
@@ -80,7 +79,6 @@ export interface BuiltNavItem {
   operatorOnly?: boolean
   requiresFeature?: FeatureFlag
   requiresAdvancedMode?: boolean
-  checkSubGroup?: CheckSubGroupId
 }
 
 export interface BuiltNavSection {
@@ -162,7 +160,6 @@ function entryToNavItem(entry: NavRegistryEntry): BuiltNavItem {
     operatorOnly: entry.operatorOnly,
     requiresFeature: entry.requiresFeature,
     requiresAdvancedMode: entry.requiresAdvancedMode,
-    checkSubGroup: entry.checkSubGroup,
   }
 }
 

@@ -35,12 +35,11 @@ import { PageStatus, type PageStatusTone } from '../components/ui/page-status'
 import { IconShieldCheck } from '../components/icons'
 import { UpgradePill } from '../components/billing/UpgradeNudge'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { CHECK_GROUPS } from '../lib/navRegistry'
+import { HEALTH_CARD_PATHS } from '../lib/navRegistry'
 import { buildOperatorNav, type BuiltNavItem } from '../lib/buildNav'
 import { navSlicesForPaths } from '../lib/navBadges'
 import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
-import { labForPath, useLabs } from '../lib/labs'
 import { normalizeNavSlices, type WorkspaceNavMetaResponse } from '../lib/workspaceNavMetaResponse'
 import { pluralizeWithCount, consoleDate } from '../lib/format'
 import type { RecipeElementSummary, RecipeResponse } from '../lib/recipeTypes'
@@ -58,7 +57,7 @@ import { providerState } from '../lib/providersView'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
 
-const ALL_PATHS = CHECK_GROUPS.flatMap((g) => g.paths)
+const ALL_PATHS = HEALTH_CARD_PATHS
 
 /** One nav-meta read with only the check slices (judge rides on include=counts). */
 const NAV_META_PATH = `/v1/admin/workspace/nav-meta?${new URLSearchParams({
@@ -254,7 +253,6 @@ function providersCheck(data: OpsReadResponse | null, errorCode: string | null, 
 
 export function ChecksPage() {
   const { has, isSuperAdmin, isOperator } = useEntitlements()
-  const { isEnabled } = useLabs()
   const projectId = useActiveProjectId()
   const nav = usePageData<WorkspaceNavMetaResponse>(NAV_META_PATH, { deps: [projectId ?? ''] })
   const recipe = usePageData<RecipeResponse>(projectId ? `/v1/admin/projects/${projectId}/recipe` : null)
@@ -317,10 +315,9 @@ export function ChecksPage() {
     ALL_PATHS.flatMap((path) => {
       const item = NAV_BY_PATH.get(path)
       if (!item) return []
-      if (path === '/providers' && !isOperator) return []
-      // A Lab page the user has not turned on stays out of the grid, as it does in the sidebar.
-      const lab = labForPath(path)
-      if (lab && !isEnabled(lab.id)) return []
+      // CI runners and AI prompts were Labs, off by default, so a builder never had their cards; they are
+      // Operator pages now (ADR 0148), always in an operator's sidebar and out of a builder's.
+      if ((path === '/providers' || path === '/ci' || path === '/prompt-lab') && !isOperator) return []
       return [{ path, item, view: views[path] ?? null }]
     }),
   )

@@ -37,9 +37,9 @@ import { OrgSwitcher } from './OrgSwitcher'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { stageForPath, type PdcaStageId } from '../lib/pdca'
 import { NAV_ITEM_BY_PATH, buildOperatorNav, type BuiltNavItem, type BuiltNavSection } from '../lib/buildNav'
-import { BUILDER_CORE_NAV_PATHS } from '../lib/navRegistry'
-import { LAB_FEATURES, useLabs } from '../lib/labs'
-import { NAV_CHILDREN, activeParent, isSidebarRowCurrent, sidebarChildren } from '../lib/sidebarTree'
+import { BUILDER_CORE_NAV_PATHS, NAV_BAND_STARTS } from '../lib/navRegistry'
+import { useSidebarPages } from '../lib/sidebarPages'
+import { NAV_CHILDREN, activeParent, isSidebarRowCurrent, sidebarChildren, sidebarOperatorGroups } from '../lib/sidebarTree'
 import { Tooltip, Btn, Badge, CountBadge } from './ui'
 import { RouteProgress } from './RouteProgress'
 import { PAGE_FOOT_SLOT_ID } from './readout/ReadoutPanel'
@@ -81,12 +81,12 @@ type ChildGroup = { id: string; title: string | null; items: NavItem[] }
 
 /**
  * One sidebar for every account (console audit 2026-10-20): Home and the top level in a flat list,
- * every other page folded under its top-level page (Bugs, Fixes, Health, Settings; owner's North
- * Star UI spec 2026-12-14, P3, lib/sidebarTree.ts), then a "Labs" group with whatever the user keeps
- * in the sidebar. No "More pages", no modes, no numbering.
+ * in bands split by a thin rule, every other page folded under its top-level page (Home, Bugs,
+ * Fixes, Health, Settings; ADR 0148, lib/sidebarTree.ts), then, for operators only, the Operator
+ * section. No "More pages", no modes, no numbering.
  */
 interface NavSection extends Omit<BuiltNavSection, 'id'> {
-  id: BuiltNavSection['id'] | 'core' | 'labs'
+  id: BuiltNavSection['id'] | 'core' | 'operator'
 }
 
 // Sidebar follows the vibe-coding cycle (ADR 0027) — metadata from navRegistry.ts.
@@ -112,7 +112,6 @@ const STAGE_TONE: Record<NonNullable<NavSection['stage']>, string> = {
 function railSectionGlyph(section: NavSection): string {
   if (section.step) return String(section.step)
   if (section.stage) return section.stage
-  if (section.id === 'labs') return 'L'
   // Account (workspace) → "A"; Act is "5" now, so the letters no longer clash.
   return section.title.charAt(0).toUpperCase()
 }
@@ -158,7 +157,7 @@ export function Layout({ children }: { children: ReactNode }) {
   // both, each ran its hooks and data reads twice on every page.
   const isDesktopHeader = useMediaQuery('(min-width: 48rem)', true)
   const [railSignOutOpen, setRailSignOutOpen] = useState(false)
-  const labs = useLabs()
+  const sidebarPages = useSidebarPages()
   // Top-level pages whose sub-pages the user opened by hand (Health › …).
   const [openMoreParents, setOpenMoreParents] = useState<ReadonlySet<string>>(() => new Set())
   const palette = useCommandPalette()
@@ -370,28 +369,31 @@ export function Layout({ children }: { children: ReactNode }) {
         .filter((i): i is NavItem => i != null)
         .filter(visibleByRole)
         .filter(visibleByFeature)
-    // Every account gets the five-page fix loop, the owner's too (ADR 0069): operator pages are Labs, off by default.
+    // Every account gets the same top level, the owner's too (ADR 0069, ADR 0148).
     const core = pick(BUILDER_CORE_NAV_PATHS)
-    // A Lab whose page is top level already has its row.
-    const labItems = pick(LAB_FEATURES.filter((f) => labs.isEnabled(f.id)).map((f) => f.paths[0]).filter((p) => !BUILDER_CORE_NAV_PATHS.includes(p)))
     const sections: NavSection[] = [{ id: 'core', title: 'Pages', hint: 'The pages every account has.', items: core }]
-    if (labItems.length > 0) {
+    // Mushi Mushi's own machinery, for operators only (ADR 0148): empty for a builder, so no heading.
+    const operatorItems = pick(
+      sidebarOperatorGroups({ isOperator, isSuperAdmin }, sidebarPages.choices).flatMap((g) => g.entries.map((e) => e.path)),
+    )
+    if (operatorItems.length > 0) {
       sections.push({
-        id: 'labs',
-        title: 'Labs',
-        hint: 'Pages kept in your sidebar from Settings › Labs.',
-        items: labItems,
+        id: 'operator',
+        title: 'Operator',
+        hint: "Mushi Mushi's own machinery: its health, jobs, AI routes, grading and data. Only operators see this.",
+        items: operatorItems,
       })
     }
     return sections
-  }, [isSuperAdmin, isOperator, has, labs.enabled])
+  }, [isSuperAdmin, isOperator, has, sidebarPages.choices])
 
-  // One nav-meta request for the one sidebar (core pages plus enabled
-  // Labs). The current pathname used to be unioned in so
+  // One nav-meta request for the top level only. Sub-pages and the Operator
+  // section read the base counts, as sub-pages always have (ADR 0148), so the
+  // Operator section adds no read. The current pathname used to be unioned in so
   // `layoutHeroFromStats` could fill the route hero; that reader is gone,
   // and a page that is not in the sidebar does not read these slices.
   const navSlices = useMemo(
-    () => navSlicesForPaths(visibleNav.flatMap((s) => s.items.map((i) => i.path))),
+    () => navSlicesForPaths(visibleNav.filter((s) => s.id === 'core').flatMap((s) => s.items.map((i) => i.path))),
     [visibleNav],
   )
   const navCounts = useNavCounts({ live: true, slices: navSlices })
@@ -410,7 +412,7 @@ export function Layout({ children }: { children: ReactNode }) {
   // Every page that is not top level, under its top-level page, for this viewer (lib/sidebarTree.ts).
   const childGroupsByParent = useMemo((): Record<string, ChildGroup[]> => {
     const out: Record<string, ChildGroup[]> = {}
-    for (const [parent, groups] of Object.entries(sidebarChildren({ isOperator, isSuperAdmin }, labs.enabled))) {
+    for (const [parent, groups] of Object.entries(sidebarChildren({ isOperator, isSuperAdmin }, sidebarPages.choices))) {
       const shown = groups
         .map((g) => ({
           id: g.id,
@@ -424,16 +426,19 @@ export function Layout({ children }: { children: ReactNode }) {
       if (shown.length > 0) out[parent] = shown
     }
     return out
-  }, [isOperator, isSuperAdmin, has, labs.enabled])
+  }, [isOperator, isSuperAdmin, has, sidebarPages.choices])
   // The top-level row is current only when it is the most specific match (Signals over Bugs on ?view=signals).
   const isCurrent = (path: string) => isSidebarRowCurrent(pathname, search, path)
   // A sub-page has its own row under its page. The parent marks where you are only when the
-  // sub-page you are on has no row of its own (one this viewer cannot see).
-  // A Lab kept in the sidebar is such a row too, in the Labs group.
-  const labRows = visibleNav.filter((sec) => sec.id === 'labs').flatMap((sec) => sec.items)
+  // sub-page you are on has no row of its own (one this viewer cannot see, or one they hid).
+  const operatorRows = visibleNav.filter((sec) => sec.id === 'operator').flatMap((sec) => sec.items)
+  const onOperatorPage = operatorRows.some((i) => isCurrent(i.path))
   const currentChildHasRow =
     (openParent ? childGroupsByParent[openParent] ?? [] : []).some((g) => g.items.some((c) => isCurrent(c.path))) ||
-    labRows.some((i) => i.path !== openParent && isCurrent(i.path))
+    onOperatorPage
+  // The Operator section is folded until you open it or are on one of its pages.
+  const [operatorOpenByHand, setOperatorOpenByHand] = useState(false)
+  const operatorOpen = operatorOpenByHand || onOperatorPage
   // A parent is the current page only when none of its sub-pages is.
   const isCurrentNav = (path: string) =>
     (isCurrent(path) && !(path === openParent && currentChildHasRow)) ||
@@ -577,10 +582,15 @@ export function Layout({ children }: { children: ReactNode }) {
                 {cg.items.map((child) => renderNavLink(child, false))}
               </div>
             ))}
-            {/* Where to keep a page in the sidebar's Labs group (it used to end "More pages"). */}
+            {/* Where to hide or show the optional pages (ADR 0148). Plain words, never cut off. */}
             {item.path === '/settings' ? (
-              <Link to="/settings?tab=display#sidebar-pages" className="nav-link w-full justify-start text-2xs text-fg-muted hover:text-fg-secondary">
-                Keep pages in the sidebar…
+              <Link
+                to="/settings?tab=display#sidebar-pages"
+                onClick={() => setMobileOpen(false)}
+                className="nav-link w-full justify-start text-2xs text-fg-muted hover:text-fg-secondary"
+                data-testid="nav-choose-sidebar-pages"
+              >
+                Choose sidebar pages
               </Link>
             ) : null}
           </div>
@@ -706,11 +716,15 @@ export function Layout({ children }: { children: ReactNode }) {
         {visibleNav.map((section, sectionIdx) => {
           const stageId = SECTION_TO_STAGE[section.id]
           const isActiveStage = stageId !== undefined && stageId === activeStage
-          const isExpanded = true
+          const isOperatorSection = section.id === 'operator'
+          // Operator folds (ADR 0148); the top level is always open.
+          const isExpanded = isOperatorSection ? operatorOpen : true
           // Per-stage staleness — surfaced on the collapsed section header
           // so advanced users can still see at a glance which PDCA stage
           // needs their attention without expanding.
           const staleness = computeStaleness(section.id, navCounts)
+          // The icon rail has no room for Operator's list: only the page you are on shows under its glyph.
+          const items = isOperatorSection && compact ? section.items.filter((i) => isCurrent(i.path)) : section.items
           return (
             <div
               key={section.id}
@@ -723,8 +737,25 @@ export function Layout({ children }: { children: ReactNode }) {
                   expanded={isExpanded}
                   isActiveStage={isActiveStage}
                   staleness={staleness}
-                  onSelect={() => selectRailSection(section.id)}
+                  onSelect={() => {
+                    if (isOperatorSection) setOperatorOpenByHand(true)
+                    selectRailSection(section.id)
+                  }}
                 />
+              ) : isOperatorSection ? (
+                // A plain disclosure, styled like the other section labels: no fill, no ring (ADR 0147).
+                <button
+                  type="button"
+                  onClick={() => setOperatorOpenByHand((v) => !v)}
+                  aria-expanded={isExpanded}
+                  aria-controls="nav-operator-list"
+                  title={section.hint}
+                  data-testid="nav-operator-toggle"
+                  className="nav-section flex w-full items-center gap-1.5 rounded-sm hover:text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
+                >
+                  <span className="flex-1 text-left">{section.title}</span>
+                  <IconChevronRight className={`h-2.5 w-2.5 shrink-0 text-fg-faint motion-safe:transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                </button>
               ) : (
                 <SectionHeader
                   section={section}
@@ -734,13 +765,18 @@ export function Layout({ children }: { children: ReactNode }) {
                   onToggle={() => selectSection(section.id)}
                 />
               )}
-              <AnimatedDisclosure open={isExpanded} contentKey={section.id}>
+              <div id={isOperatorSection ? 'nav-operator-list' : undefined}>
+              <AnimatedDisclosure open={isExpanded || (compact && items.length > 0)} contentKey={section.id}>
                 <NavSectionStagger
                   animate={!compact}
                   className={compact ? 'flex flex-col gap-1' : 'space-y-0.5'}
                 >
-                  {section.items.map((item) => (
+                  {items.map((item) => (
                     <Fragment key={item.path}>
+                      {/* One thin rule above each band of the job (ADR 0148): a rule, never a box (ADR 0147). */}
+                      {section.id === 'core' && NAV_BAND_STARTS.includes(item.path) ? (
+                        <div aria-hidden="true" className={`border-t border-rule-subtle ${compact ? 'mx-1.5 my-0.5' : 'mx-2 my-1'}`} data-testid="nav-band-rule" />
+                      ) : null}
                       {!compact && sidebarChildGroups(item.path).length > 0
                         ? renderParentWithChildren(item, sidebarChildGroups(item.path))
                         : renderNavLink(item, compact)}
@@ -753,6 +789,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   ))}
                 </NavSectionStagger>
               </AnimatedDisclosure>
+              </div>
             </div>
           )
         })}

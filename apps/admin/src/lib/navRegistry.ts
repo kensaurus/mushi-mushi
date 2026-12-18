@@ -7,10 +7,11 @@
  *
  * OVERVIEW:
  * - NAV_REGISTRY: every sidebar + palette route with IA flags
- * - NAV_SECTION_META: the Advanced sections, one per step of the vibe-coding
- *   cycle (ADR 0027): 1 Connect, 2 Bugs, 3 Fix, 4 Verify, 5 Ship & watch,
- *   then Account
- * - CHECK_SUB_GROUPS: progressive-disclosure buckets inside Check (Advanced)
+ * - NAV_PARENTS / NAV_GROUPS: where each page sits (ADR 0148). An entry's
+ *   `navGroup` places it in the sidebar, the "Choose sidebar pages" list,
+ *   ⌘K and the breadcrumb at once
+ * - NAV_SECTION_META: the steps of the vibe-coding cycle (ADR 0027), now only
+ *   the stage chip's words
  * - buildStageRoutes / buildStaticRoutes: derived exports for pdca + palette
  *
  * NAMING (Oct 2026 navigation pass): labels are plain words. Every name a
@@ -28,9 +29,68 @@ import type { FeatureFlag } from './useEntitlements'
 
 export type NavSectionId = 'start' | 'plan' | 'do' | 'check' | 'act' | 'workspace'
 
-export type CheckSubGroupId = 'system-health' | 'ci' | 'quality-gates'
+/**
+ * Where a page sits in the sidebar (ADR 0148): the top-level page it is under. Operator is not a
+ * page: it is the operators' own folded section at the foot of the sidebar.
+ */
+export type NavParentId = 'home' | 'bugs' | 'fixes' | 'health' | 'settings' | 'operator'
 
-type PaletteGroup = 'Start' | 'Plan' | 'Do' | 'Check' | 'Act' | 'Workspace'
+/** A headed run of pages under a parent. Every registry entry names one (`navGroup`). */
+export type NavGroupId =
+  | 'home'
+  | 'bugs-sort'
+  | 'bugs-reporters'
+  | 'fixes'
+  | 'health-tests'
+  | 'health-scans'
+  | 'settings-setup'
+  | 'settings-account'
+  | 'operator'
+
+/** ⌘K groups follow the sidebar's parents (ADR 0148). */
+type PaletteGroup = NavParentId
+
+/** The parents, in sidebar order. `path` null: Operator, a section, not a page. */
+export const NAV_PARENTS: Readonly<Record<NavParentId, { title: string; path: string | null }>> = {
+  home: { title: 'Home', path: '/dashboard' },
+  bugs: { title: 'Bugs', path: '/reports' },
+  fixes: { title: 'Fixes', path: '/fixes' },
+  health: { title: 'Health', path: '/checks' },
+  settings: { title: 'Settings', path: '/settings' },
+  operator: { title: 'Operator', path: null },
+}
+
+/** The parents in sidebar order; ⌘K lists its groups in this order too. */
+export const NAV_PARENT_ORDER: readonly NavParentId[] = ['home', 'bugs', 'fixes', 'health', 'settings', 'operator']
+
+/**
+ * The groups, in sidebar order. `title` null: the parent's only group, so no heading. `order`
+ * sorts the group's rows (the rest follow in registry order); which pages are in a group is only
+ * ever the entries' own `navGroup`, so the two cannot disagree. A heading never repeats a page name.
+ */
+export const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId; parent: NavParentId; title: string | null; order?: readonly string[] }> = [
+  { id: 'home', parent: 'home', title: null, order: ['/portfolio', '/ops'] },
+  { id: 'bugs-sort', parent: 'bugs', title: 'Sort & file', order: ['/graph', '/voice'] },
+  { id: 'bugs-reporters', parent: 'bugs', title: 'Reporters', order: ['/notifications', '/rewards', '/anti-gaming'] },
+  { id: 'fixes', parent: 'fixes', title: null, order: ['/explore', '/lessons', '/releases', '/research', '/ux-runs', '/iterate'] },
+  { id: 'health-tests', parent: 'health', title: 'Tests', order: ['/qa-coverage', '/inventory', '/first-user-test', '/personas'] },
+  { id: 'health-scans', parent: 'health', title: 'Scans', order: ['/security', '/journeys', '/content', '/recipe', '/fullstack-audit', '/design'] },
+  { id: 'settings-setup', parent: 'settings', title: 'Set up & connect', order: ['/onboarding', '/connect', '/integrations/config', '/mcp'] },
+  { id: 'settings-account', parent: 'settings', title: 'Account', order: ['/team', '/projects', '/credits'] },
+  {
+    id: 'operator',
+    parent: 'operator',
+    title: null,
+    order: ['/health', '/queue', '/ci', '/providers', '/judge', '/prompt-lab', '/skills', '/query', '/users'],
+  },
+]
+
+const NAV_GROUP_BY_ID: ReadonlyMap<NavGroupId, (typeof NAV_GROUPS)[number]> = new Map(NAV_GROUPS.map((g) => [g.id, g] as const))
+
+/** The parent a registry entry sits under. */
+export function navParentOf(entry: Pick<NavRegistryEntry, 'navGroup'>): NavParentId {
+  return NAV_GROUP_BY_ID.get(entry.navGroup)!.parent
+}
 
 /** Icon keys resolved to components in Layout.tsx */
 export type NavIconKey =
@@ -107,7 +167,11 @@ export interface NavRegistryEntry {
   sectionId: NavSectionId
   /** PDCA stage for chip + sidebar badge — omit for Start / Workspace */
   pdcaStage?: PdcaStageId
-  checkSubGroup?: CheckSubGroupId
+  /**
+   * Where the page sits (ADR 0148): its sidebar group, and through it its parent, its ⌘K group and
+   * its breadcrumb. A palette-only view takes the group of the page it is a view of.
+   */
+  navGroup: NavGroupId
   iconKey: NavIconKey
   requiresFeature?: FeatureFlag
   requiresAdvancedMode?: boolean
@@ -126,28 +190,6 @@ export interface NavRegistryEntry {
   paletteDescription: string
   /** Search aliases. Must include every former label of the page. */
   paletteKeywords: string[]
-  paletteGroup?: PaletteGroup
-}
-
-export const CHECK_SUB_GROUPS: Record<
-  CheckSubGroupId,
-  { title: string; hint: string }
-> = {
-  // Three plain buckets (owner, 2026-11-19: "group … so it's easier to read"):
-  // what checks YOUR app, what runs YOUR builds, and Mushi Mushi's own
-  // health and AI quality. Ids kept so saved state and tests stay valid.
-  'system-health': {
-    title: 'Your app',
-    hint: 'Is your app sound: scheduled tests, user stories, audits, its blueprint, design tokens, content and a first-time user test.',
-  },
-  ci: {
-    title: 'Builds & tests (CI)',
-    hint: 'Where your GitHub Actions jobs run, what failed and why, and what slows your fixes down.',
-  },
-  'quality-gates': {
-    title: 'Mushi Mushi itself',
-    hint: 'Mushi Mushi’s own health, AI providers, and how good its diagnoses are: grading, lessons and prompts.',
-  },
 }
 
 export const NAV_SECTION_META: Record<
@@ -220,7 +262,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'bolt',
     paletteDescription: 'Four steps: name your app, make an app key, add the report button, send a test report.',
     paletteKeywords: ['get started', 'setup', 'install', 'quickstart', 'first run', 'widget', 'snippet', 'project'],
-    paletteGroup: 'Start',
+    navGroup: 'settings-setup',
   },
   {
     id: 'nav:connect',
@@ -231,7 +273,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'connect',
     paletteDescription: 'Wire up your editor and app: SDK install, MCP for Cursor/Claude, upgrade PRs.',
     paletteKeywords: ['connect & update', 'install', 'sdk', 'upgrade', 'update', 'mcp', 'cursor', 'npm', 'package', 'editor'],
-    paletteGroup: 'Start',
+    navGroup: 'settings-setup',
   },
   {
     id: 'nav:integrations',
@@ -242,7 +284,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'integrations',
     paletteDescription: 'Connect services: Slack, Sentry, GitHub, Linear, Discord — tokens, webhooks, health.',
     paletteKeywords: ['slack', 'discord', 'github', 'sentry', 'linear', 'stripe', 'webhook', 'connect', 'plug', 'integrations', 'services'],
-    paletteGroup: 'Start',
+    navGroup: 'settings-setup',
   },
   {
     id: 'nav:mcp',
@@ -253,7 +295,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'mcp',
     paletteDescription: 'Connect Cursor, Claude and other coding agents to this app through MCP.',
     paletteKeywords: ['mcp', 'agent help', 'claude', 'cursor', 'agent', 'tools', 'context', 'windsurf', 'editor'],
-    paletteGroup: 'Start',
+    navGroup: 'settings-setup',
   },
   {
     id: 'nav:skills',
@@ -265,7 +307,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'skills',
     paletteDescription: 'Browse agent skills, track the runs that use them, and sync skill sources.',
     paletteKeywords: ['skills', 'skill pipelines', 'skill catalog', 'kenji skills', 'handoff', 'catalog', DEFAULT_SKILL_SOURCE],
-    paletteGroup: 'Start',
+    navGroup: 'operator',
   },
   // ── 2 · Bugs ──────────────────────────────────────────────────────────────
   {
@@ -279,7 +321,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // "Is my app healthy?" lands here: Home carries the app's health strip;
     // Mushi health (/health) is Mushi's own AI calls and jobs (P6).
     paletteKeywords: ['dashboard', 'home', 'overview', 'kpi', 'metrics', 'loop', 'landing', 'summary', 'uptime', 'is my app up', 'app status', 'availability', 'monitoring', 'incidents'],
-    paletteGroup: 'Plan',
+    navGroup: 'home',
   },
   {
     // Spec §3.2: each promise's numbers for your users and for everyone, with target, window and
@@ -292,7 +334,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'judge',
     paletteDescription: 'The seven promises of the experience promise: each number, for your users and for everyone, against its target.',
     paletteKeywords: ['promises', 'promise health', 'north star', 'experience promise', 'n1', 'n7', 'targets', 'metrics'],
-    paletteGroup: 'Plan',
+    navGroup: 'health-scans',
   },
   {
     id: 'nav:reports',
@@ -304,7 +346,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'reports',
     paletteDescription: 'Every bug report from your users — search, filter, sort and open one to fix it.',
     paletteKeywords: ['reports', 'bugs to fix', 'bug reports', 'triage', 'complaints', 'issues', 'incidents', 'tickets'],
-    paletteGroup: 'Plan',
+    navGroup: 'bugs-sort',
   },
   {
     // Owner's North Star UI spec (2026-12-14, P3): Signals is a top-level row. Review r4 P2-11b: it is
@@ -318,7 +360,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'anomalies',
     paletteDescription: 'What nobody reported: rage and dead clicks, code-audit guesses, and which sources are collecting.',
     paletteKeywords: ['signals', 'machine guesses', 'rage clicks', 'dead clicks', 'weak signals', 'code audit findings', 'promote to bug'],
-    paletteGroup: 'Plan',
+    navGroup: 'bugs-sort',
   },
   {
     id: 'nav:graph',
@@ -330,7 +372,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'graph',
     paletteDescription: 'Bugs grouped by shared cause, so one fix can close several reports.',
     paletteKeywords: ['graph', 'cluster', 'dedup', 'duplicates', 'fingerprint', 'similar bugs', 'root cause', 'network'],
-    paletteGroup: 'Plan',
+    navGroup: 'bugs-sort',
   },
   {
     id: 'nav:voice',
@@ -342,7 +384,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'mic',
     paletteDescription: 'Talk a bug or a fix request from your phone; confirm the transcript; the draft PR comes back as a push.',
     paletteKeywords: ['voice', 'mic', 'microphone', 'record', 'dictate', 'phone', 'audio', 'telegram', 'push', 'notify', 'pwa'],
-    paletteGroup: 'Plan',
+    navGroup: 'bugs-sort',
   },
   {
     id: 'nav:anti-gaming',
@@ -354,7 +396,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'shield',
     paletteDescription: 'Catch spam, duplicate submissions and testers gaming the rewards.',
     paletteKeywords: ['anti-gaming', 'anti gaming', 'spam', 'abuse', 'collusion', 'rate limit', 'fraud', 'dupes'],
-    paletteGroup: 'Plan',
+    navGroup: 'bugs-reporters',
   },
   // ── 3 · Fix ───────────────────────────────────────────────────────────────
   {
@@ -368,7 +410,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     // ADR 0075 batch 2: the one merge queue. To-do (/inbox) retired into its Queue; its former names stay searchable.
     paletteDescription: 'Every fix in one list: what needs you, what a coding agent is writing, and what merged.',
     paletteKeywords: ['to-do', 'todo', 'to do', 'action inbox', 'inbox', 'needs you', 'queue', 'merge queue', 'fixes ready', 'pull request', 'pr', 'patch', 'diff', 'merge', 'codex', 'llm', 'agent', 'drafts'],
-    paletteGroup: 'Do',
+    navGroup: 'fixes',
   },
   {
     // Owner's North Star UI spec (2026-12-14, §3.4): the held fixes that shipped with no person
@@ -381,7 +423,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'shield-check',
     paletteDescription: 'Held fixes that shipped with nobody deciding: read the ones whose bug came back and the high-risk ones first.',
     paletteKeywords: ['sign-offs', 'sign off', 'signoff', 'held fixes', 'shipped past a hold', 'holds', 'read the diff', 'decide', 'review'],
-    paletteGroup: 'Do',
+    navGroup: 'fixes',
   },
   {
     // ADR 0088: merges and fixes an API key asked for wait here for a person.
@@ -396,7 +438,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'fixes',
     paletteDescription: 'Merges and fixes a coding agent or the CLI asked for. Nothing runs until you approve it.',
     paletteKeywords: ['approvals', 'approve', 'decline', 'waiting', 'ok', 'confirm', 'agent asked', 'mcp', 'merge request', 'human in the loop'],
-    paletteGroup: 'Do',
+    navGroup: 'fixes',
   },
   {
     id: 'nav:pipeline',
@@ -410,7 +452,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'pipeline',
     paletteDescription: 'Every bug from report to deploy as one picture: what is stuck where, why, and one-click fixes.',
     paletteKeywords: ['pipeline', 'progress', 'stuck', 'funnel', 'release train', 'merge queue', 'ci red', 'conflict', 'triage', 'retry', 'blocked', 'workers', 'local worker', 'lanes', 'mushi work'],
-    paletteGroup: 'Do',
+    navGroup: 'fixes',
   },
   {
     id: 'nav:repo',
@@ -424,7 +466,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'git',
     paletteDescription: 'Every fix branch and pull request in your connected GitHub repo, with CI status.',
     paletteKeywords: ['repo', 'repository', 'branch', 'branches', 'git', 'github', 'pr', 'prs', 'pull request', 'pull requests', 'mergeable', 'ci', 'checks', 'merge', 'activity'],
-    paletteGroup: 'Do',
+    navGroup: 'fixes',
   },
   {
     id: 'nav:explore',
@@ -436,7 +478,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'explore',
     paletteDescription: 'Map, ask questions about, and tour your indexed repository.',
     paletteKeywords: ['explore', 'codebase', 'atlas', 'understand', 'architecture', 'ask', 'tour', 'domains', 'codebase map'],
-    paletteGroup: 'Do',
+    navGroup: 'fixes',
   },
   {
     id: 'nav:ux-runs',
@@ -449,7 +491,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'camera',
     paletteDescription: 'Your coding agent worked through every screen; see which were improved, rolled back or moved by another fix, with before/after screenshots.',
     paletteKeywords: ['ux', 'ux runs', 'ui', 'screens', 'screenshots', 'before after', 'agent', 'mushi ux', 'visual', 'accessibility'],
-    paletteGroup: 'Do',
+    navGroup: 'fixes',
   },
   {
     // Plan 025 P1 / ADR 0072: how the app got better, release by release. For every builder (not
@@ -465,7 +507,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'releases',
     paletteDescription: 'Release by release: bugs fixed, screens improved, scores, AI cost, and a before/after of every screen.',
     paletteKeywords: ['timeline', 'history', 'before after', 'filmstrip', 'releases', 'screenshots', 'baseline', 'compare', 'progress', 'cost'],
-    paletteGroup: 'Do',
+    navGroup: 'fixes',
   },
   {
     id: 'nav:iterate',
@@ -478,7 +520,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'iterate',
     paletteDescription: 'Runs where one AI drafts a change and a second AI critiques it until it passes — for fixes, prompts and tests.',
     paletteKeywords: ['iterate', 'pdca', 'improve', 'loop', 'producer critic', 'runs'],
-    paletteGroup: 'Do',
+    navGroup: 'fixes',
   },
   // ── 4 · Verify (sub-grouped in Advanced sidebar) ──────────────────────────
   {
@@ -488,11 +530,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Scheduled tests',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'system-health',
     iconKey: 'qa-coverage',
     paletteDescription: 'Browser tests of your user stories that run on a schedule and alert when one breaks.',
     paletteKeywords: ['qa coverage', 'qa', 'playwright', 'stories', 'coverage', 'test', 'tests'],
-    paletteGroup: 'Check',
+    navGroup: 'health-tests',
   },
   {
     // Owner 2026-11-30: every screen of an app and Claude's review of it, in the
@@ -504,11 +545,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Screens',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'camera',
     paletteDescription: "Your app's screens on one map, each with Claude's review beside it and which pages the check reached; download them all; compare with the last check.",
     paletteKeywords: ['screens', 'screenshots', 'ui review', 'design review', 'emulator', 'zip', 'site map', 'claude review', 'ux'],
-    paletteGroup: 'Check',
+    navGroup: 'health-scans',
   },
   {
     // ADR 0095 (owner 2026-12-02): the security check for Supabase apps, in the
@@ -520,11 +560,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Security',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'shield-check',
     paletteDescription: "What your Supabase data leaves open (row level security, policies, buckets, secret keys), proven by a live test, fixed by a migration PR and re-tested until it's closed.",
     paletteKeywords: ['security', 'security check', 'rls', 'row level security', 'policies', 'supabase', 'anon key', 'service role', 'leak', 'exposed data', 'storage bucket', 'scan'],
-    paletteGroup: 'Check',
+    navGroup: 'health-scans',
   },
   {
     // Journey optimizer (ADR 0058): how people move through the app and what in the site map gets in their way.
@@ -537,7 +576,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'explore',
     paletteDescription: 'A map of how people move through your app: dead ends, pages people leave from, duplicate pages and pages nothing links to, each with a fix to hand your coding agent.',
     paletteKeywords: ['journey', 'journeys', 'journey optimizer', 'user journey', 'user flow', 'flow map', 'site map', 'sitemap', 'navigation', 'dead end', 'drop-off', 'exit rate', 'duplicate page', 'orphan page', 'information architecture', 'ia', 'ux'],
-    paletteGroup: 'Plan',
+    navGroup: 'health-scans',
   },
   {
     // Fresh-eyes runs (ADR 0053): a tab of UX runs called "Fresh eyes" until 2026-10-28.
@@ -547,11 +586,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'First-time user test',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'system-health',
     iconKey: 'user',
     paletteDescription: 'An AI that has never seen your app tries to sign up and use it; see where a new user gets stuck and how long it takes.',
     paletteKeywords: ['fresh eyes', 'first-time user', 'first time user', 'first-time user test', 'onboarding test', 'new user test', 'new user', 'first run', 'sign up test', 'signup test', 'time to first value', 'ttfv', 'first impression'],
-    paletteGroup: 'Check',
+    navGroup: 'health-tests',
   },
   {
     // Project personas (ADR 0073): who a first-time user test plays, and whether it may sign up.
@@ -561,11 +599,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Personas',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'system-health',
     iconKey: 'members',
     paletteDescription: 'The kinds of people a first-time user test plays: their device, language, needs, patience and AI budget, and test accounts for your sign-up.',
     paletteKeywords: ['personas', 'persona', 'user persona', 'visitor profile', 'test persona', 'accessibility persona', 'screen reader', 'test accounts', 'test account hook'],
-    paletteGroup: 'Check',
+    navGroup: 'health-tests',
   },
   {
     id: 'nav:inventory',
@@ -574,13 +611,12 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'User stories',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'system-health',
     iconKey: 'story',
     requiresFeature: 'inventory_v2',
     requiresAdvancedMode: true,
     paletteDescription: 'The things users can do in your app, found by crawling it, and which ones broke.',
     paletteKeywords: ['stories', 'inventory', 'discovery', 'crawl', 'user stories'],
-    paletteGroup: 'Check',
+    navGroup: 'health-tests',
   },
   {
     id: 'nav:checks',
@@ -591,11 +627,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Health',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'system-health',
     iconKey: 'shield-check',
     paletteDescription: 'Every automatic check on this app in one place: scheduled tests, audits, user stories, design, content, AI diagnosis quality and Mushi Mushi’s own health.',
     paletteKeywords: ['checks', 'verify', 'quality', 'health', 'app health', 'is my app ok', 'audit', 'tests', 'qa'],
-    paletteGroup: 'Check',
+    navGroup: 'health-tests',
   },
   {
     id: 'nav:fullstack-audit',
@@ -605,11 +640,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Full-stack audit',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'system-health',
     iconKey: 'shield-check',
     paletteDescription: 'End-to-end audit across frontend, API, and database.',
     paletteKeywords: ['full-stack audit', 'audit', 'fullstack', 'fe', 'be', 'schema'],
-    paletteGroup: 'Check',
+    navGroup: 'health-scans',
   },
   {
     id: 'nav:recipe',
@@ -618,11 +652,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'App blueprint',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'system-health',
     iconKey: 'pipeline',
     paletteDescription: 'What this app is built from — database, design system, routes, CI, deploy, env and integrations — and what changed.',
     paletteKeywords: ['recipe', 'app recipe', 'blueprint', 'stack', 'design system', 'tokens', 'gates', 'ci', 'deploy', 'env', 'integrations', 'manifest', 'mushi.recipe.json'],
-    paletteGroup: 'Check',
+    navGroup: 'health-scans',
   },
   {
     id: 'nav:ci',
@@ -632,11 +665,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'CI runners',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'ci',
     iconKey: 'gauge',
     paletteDescription: 'Where your tests run, how long they wait for a machine, and what slows your fixes down.',
     paletteKeywords: ['ci', 'ci runners', 'runners', 'self-hosted', 'github actions', 'actions', 'queue', 'build queue', 'test machine', 'runner', 'slow ci', 'jobs'],
-    paletteGroup: 'Check',
+    navGroup: 'operator',
   },
   {
     id: 'nav:providers',
@@ -648,11 +680,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Providers & AI routes',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'cost',
     paletteDescription: 'The AI provider accounts behind every app: health and balance, spend against sales, the model each app tries first, and who changed what.',
     paletteKeywords: ['providers', 'ai providers', 'ai routes', 'model routes', 'routing', 'llm providers', 'provider health', 'balance', 'spend', 'margin', 'kensaurus', 'provider watch', 'models'],
-    paletteGroup: 'Check',
+    navGroup: 'operator',
   },
   {
     id: 'nav:health',
@@ -665,11 +696,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Mushi Mushi health',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'health',
     paletteDescription: 'Is Mushi Mushi itself working: its AI calls and background jobs. Also your code size, schema changes and unusual spikes.',
     paletteKeywords: ['app health', 'health', 'mushi health', 'status', 'ai calls', 'llm', 'cron', 'background jobs', 'verification hub'],
-    paletteGroup: 'Check',
+    navGroup: 'operator',
   },
   {
     id: 'nav:design',
@@ -679,11 +709,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Design system',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'system-health',
     iconKey: 'sliders',
     paletteDescription: 'Design tokens, contrast pairs, type scale and the deviance score for off-token code; token and rule edits open a draft PR.',
     paletteKeywords: ['design', 'design system', 'tokens', 'dtcg', 'colors', 'contrast', 'typography', 'spacing', 'radius', 'deviance', 'off-token', 'rules'],
-    paletteGroup: 'Check',
+    navGroup: 'health-scans',
   },
   {
     id: 'nav:content',
@@ -692,11 +721,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Content checks',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'system-health',
     iconKey: 'content',
     paletteDescription: 'Review AI-generated and user-submitted content flagged as wrong or low quality.',
     paletteKeywords: ['content qa', 'content', 'qa', 'quality', 'moderation'],
-    paletteGroup: 'Check',
+    navGroup: 'health-scans',
   },
   {
     id: 'nav:judge',
@@ -706,11 +734,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Triage grading',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'judge',
     paletteDescription: 'A second AI grades how well each bug was diagnosed (severity, category, cause) and flags where it disagrees with the first.',
     paletteKeywords: ['fix grading', 'judge', 'score', 'eval', 'quality', 'grade', 'grading', 'verification', 'llm-as-judge'],
-    paletteGroup: 'Check',
+    navGroup: 'operator',
   },
   {
     id: 'nav:lessons',
@@ -719,11 +746,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'Lessons',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'lessons',
     paletteDescription: 'Patterns learned from past bugs and fixes.',
     paletteKeywords: ['lessons', 'learned', 'patterns'],
-    paletteGroup: 'Check',
+    navGroup: 'fixes',
   },
   {
     id: 'nav:prompt-lab',
@@ -733,24 +759,24 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     label: 'AI prompts',
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'fine-tuning',
     paletteDescription: 'Edit and compare the prompts that turn bug reports into pull requests.',
     paletteKeywords: ['prompt lab', 'prompt', 'llm', 'model', 'ai', 'tuning', 'evals', 'template', 'system prompt'],
-    paletteGroup: 'Check',
+    navGroup: 'operator',
   },
   // ── 5 · Ship & watch ──────────────────────────────────────────────────────
   {
     id: 'nav:portfolio',
     path: '/portfolio',
     kind: 'status',
-    label: 'Apps',
+    // "All apps" since ADR 0148: Home is this app, All apps is every app (ADR 0027 keeps the name for /portfolio).
+    label: 'All apps',
     sectionId: 'act',
     pdcaStage: 'act',
     iconKey: 'overview',
     paletteDescription: 'Every app in this team side by side: setup state, open bugs, SDK version and problems to fix once across apps.',
     paletteKeywords: ['portfolio', 'all apps', 'apps', 'fix once', 'sdk skew', 'sdk version', 'radar', 'holes', 'team', 'organization'],
-    paletteGroup: 'Act',
+    navGroup: 'home',
   },
   {
     id: 'nav:releases',
@@ -762,7 +788,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'releases',
     paletteDescription: 'Shipped releases with reporter credit.',
     paletteKeywords: ['releases', 'changelog', 'ship', 'deploy'],
-    paletteGroup: 'Act',
+    navGroup: 'fixes',
   },
   {
     // The Ops hub (docs/execplans/ops-hub-slack.md): every app's payments,
@@ -777,7 +803,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'bell',
     paletteDescription: "Payments, releases and alerts from every app in one feed, which app is not reporting, and your team's Slack bot.",
     paletteKeywords: ['ops', 'ops hub', 'payments', 'sales', 'revenue', 'releases', 'deploys', 'alerts', 'incidents', 'slack bot', 'slash command', 'uptime', 'is everything connected'],
-    paletteGroup: 'Act',
+    navGroup: 'home',
   },
   {
     id: 'nav:notifications',
@@ -789,7 +815,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'bell',
     paletteDescription: 'The updates your bug reporters see in the widget: classified, fixed, replied.',
     paletteKeywords: ['notifications', 'reporter notifications', 'reporter updates', 'widget messages', 'alert routing'],
-    paletteGroup: 'Act',
+    navGroup: 'bugs-reporters',
   },
   {
     id: 'nav:research',
@@ -802,7 +828,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'globe',
     paletteDescription: 'Pull web pages and docs (via Firecrawl) into a fix so it uses current information.',
     paletteKeywords: ['research', 'firecrawl', 'web search', 'docs', 'scrape', 'crawl', 'knowledge'],
-    paletteGroup: 'Act',
+    navGroup: 'fixes',
   },
   // ── Account ───────────────────────────────────────────────────────────────
   {
@@ -814,7 +840,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'cost',
     paletteDescription: 'Expiring Cursor and Firecrawl credits, and a switch for every way Mushi Mushi can spend them finding and fixing bugs.',
     paletteKeywords: ['credits', 'spend credits', 'spend down', 'spend-down', 'expiring credits', 'cursor credits', 'firecrawl credits', 'usage', 'site watch', 'review changes', 'budget'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:settings',
@@ -825,7 +851,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'settings',
     paletteDescription: 'Project settings: your AI keys, alerts, web research, voice and health check.',
     paletteKeywords: ['settings', 'config', 'api key', 'api keys', 'ai keys', 'your ai keys', 'byok', 'bring your own key', 'anthropic', 'openai', 'keys', 'preferences', 'firecrawl', 'web tools', 'web research', 'browserbase', 'cloud browser', 'voice', 'voice reports', 'sdk', 'sdk & connection', 'install widget', 'test bug', 'debug logging', 'health check', 'theme', 'branding'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:team',
@@ -836,7 +862,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'members',
     paletteDescription: 'Your team in one place: members, billing, AI spend, audit log, single sign-on, compliance and storage.',
     paletteKeywords: ['team', 'organization', 'members', 'billing', 'spend', 'cost', 'audit', 'sso', 'compliance', 'storage', 'workspace'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:projects',
@@ -847,7 +873,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'projects',
     paletteDescription: 'Create, rename and archive apps (projects), and see their keys and setup.',
     paletteKeywords: ['projects', 'apps', 'create project', 'new app', 'delete project', 'delete app', 'archive', 'rename', 'sdk key', 'ingest key', 'team', 'members', 'organisation', 'workspace'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:queue',
@@ -859,7 +885,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'queue',
     paletteDescription: 'Background jobs that read and sort new reports; retry the ones that failed.',
     paletteKeywords: ['failed events', 'queue', 'dlq', 'dead letter', 'retry', 'failures', 'pipeline', 'jobs'],
-    paletteGroup: 'Workspace',
+    navGroup: 'operator',
   },
   {
     id: 'nav:rewards',
@@ -870,7 +896,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'rewards',
     paletteDescription: 'Points, tiers and payouts for the people who report bugs.',
     paletteKeywords: ['rewards', 'tester', 'testers', 'tester rewards', 'bounty', 'wallet', 'points'],
-    paletteGroup: 'Workspace',
+    navGroup: 'bugs-reporters',
   },
   {
     id: 'nav:query',
@@ -882,7 +908,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'query',
     paletteDescription: 'Run read-only SQL against your project schema.',
     paletteKeywords: ['query', 'sql', 'postgres', 'ad-hoc', 'data', 'explorer'],
-    paletteGroup: 'Workspace',
+    navGroup: 'operator',
   },
   {
     id: 'nav:users',
@@ -894,7 +920,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     superAdmin: true,
     paletteDescription: 'Operator-only user directory.',
     paletteKeywords: ['users', 'operators', 'directory'],
-    paletteGroup: 'Workspace',
+    navGroup: 'operator',
   },
   {
     id: 'nav:feedback',
@@ -905,7 +931,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'chat',
     paletteDescription: 'Ask the Mushi Mushi team for help and read their replies to feedback you sent.',
     paletteKeywords: ['support', 'feedback', 'help', 'contact', 'bug', 'request'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   // ── Palette-only utility routes ───────────────────────────────────────────
   {
@@ -921,7 +947,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'overview',
     paletteDescription: 'Last 7 days for every app in this team: sessions, users and open bugs, with links into each app.',
     paletteKeywords: ['overview', 'app activity', 'portfolio view', 'all projects', 'activity', 'sessions', 'consolidated'],
-    paletteGroup: 'Act',
+    navGroup: 'home',
   },
   {
     id: 'nav:connections',
@@ -935,7 +961,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'integrations',
     paletteDescription: "Every app's GitHub, Sentry, fix agent and Screens captures, with one button to fix each problem.",
     paletteKeywords: ['connections', 'health', 'github access', 'reconnect', 'integrations', 'all apps', 'needs attention', 'set it up', 'screens capture'],
-    paletteGroup: 'Act',
+    navGroup: 'home',
   },
   {
     id: 'nav:code-health',
@@ -946,11 +972,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     inSidebar: false,
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'gauge',
     paletteDescription: 'Bundle-size trends and very large files, pushed from your repo’s CI.',
     paletteKeywords: ['code health', 'bundle', 'loc', 'god file', 'refactor', 'gzip', 'ci', 'budget', 'file size'],
-    paletteGroup: 'Check',
+    navGroup: 'health-scans',
   },
   {
     id: 'nav:drift',
@@ -961,11 +986,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     inSidebar: false,
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'drift',
     paletteDescription: 'Your database schema compared with the last scan: dropped columns, missing access rules, unexpected changes.',
     paletteKeywords: ['drift', 'schema', 'backend', 'migration', 'database'],
-    paletteGroup: 'Check',
+    navGroup: 'health-scans',
   },
   {
     id: 'nav:anomalies',
@@ -976,11 +1000,10 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     inSidebar: false,
     sectionId: 'check',
     pdcaStage: 'check',
-    checkSubGroup: 'quality-gates',
     iconKey: 'anomalies',
     paletteDescription: 'Sudden jumps in errors or reports, including ones that started with a release.',
     paletteKeywords: ['anomalies', 'anomaly', 'spike', 'outlier', 'metrics'],
-    paletteGroup: 'Check',
+    navGroup: 'health-scans',
   },
   {
     id: 'nav:activity',
@@ -994,7 +1017,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'activity',
     paletteDescription: 'Per-app activity — sessions, page views, identified vs. anonymous users, top routes.',
     paletteKeywords: ['activity', 'sessions', 'users', 'page views', 'analytics', 'dau', 'engagement'],
-    paletteGroup: 'Act',
+    navGroup: 'home',
   },
   {
     // `/users` + `nav:users` are the operator-only signup directory below
@@ -1011,7 +1034,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'gauge',
     paletteDescription: 'Product analytics from Mushi.track() — event volume, funnels, next-step paths, people, and weekly retention.',
     paletteKeywords: ['users & funnels', 'funnel', 'funnels', 'events', 'track', 'analytics', 'retention', 'paths', 'people', 'conversion', 'cohort'],
-    paletteGroup: 'Act',
+    navGroup: 'home',
   },
   {
     id: 'nav:intelligence',
@@ -1025,7 +1048,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'intelligence',
     paletteDescription: 'A weekly plain-English report across your apps: what breaks most and who it hits.',
     paletteKeywords: ['intelligence', 'insights', 'analytics', 'trends', 'heatmap', 'cohort', 'weekly report'],
-    paletteGroup: 'Act',
+    navGroup: 'home',
   },
   {
     id: 'nav:growth',
@@ -1040,7 +1063,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     operatorOnly: true,
     paletteDescription: 'Operator-only company funnel — activated external projects per week, by signup source.',
     paletteKeywords: ['growth', 'funnel', 'signups', 'activation', 'activated', 'paid', 'source', 'operator'],
-    paletteGroup: 'Act',
+    navGroup: 'operator',
   },
   {
     id: 'nav:members',
@@ -1054,7 +1077,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     requiresFeature: 'teams',
     paletteDescription: 'Invite teammates and manage their roles.',
     paletteKeywords: ['members', 'invite', 'team', 'organization', 'roles'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:billing',
@@ -1067,7 +1090,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'billing',
     paletteDescription: 'Plan, seats, invoices, and usage-based charges.',
     paletteKeywords: ['billing', 'stripe', 'plan', 'invoice', 'seats', 'usage', 'subscription', 'upgrade'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:cost',
@@ -1080,7 +1103,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'cost',
     paletteDescription: 'What the AI behind diagnoses and fixes costs, by step and day.',
     paletteKeywords: ['llm cost', 'cost', 'llm', 'tokens', 'spend', 'usage'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:sso',
@@ -1094,7 +1117,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     requiresFeature: 'sso',
     paletteDescription: 'Single sign-on, SAML, and identity provider setup.',
     paletteKeywords: ['sso', 'saml', 'oidc', 'identity', 'login', 'auth'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:compliance',
@@ -1108,7 +1131,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     requiresFeature: 'soc2',
     paletteDescription: 'SOC 2, GDPR, and DSAR — evidence bundles and retention rules.',
     paletteKeywords: ['compliance', 'soc2', 'gdpr', 'dsar', 'privacy', 'retention', 'evidence', 'regulator'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:audit',
@@ -1122,7 +1145,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'audit',
     paletteDescription: 'Who changed what in this console, and when. Owners and admins.',
     paletteKeywords: ['activity log', 'audit log', 'log', 'history', 'forensic', 'security', 'changes', 'who did what', 'mcp calls', 'export'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:storage',
@@ -1135,7 +1158,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     iconKey: 'storage',
     paletteDescription: 'Bucket usage, screenshot retention, and data-lifecycle policies.',
     paletteKeywords: ['storage', 's3', 'bucket', 'screenshots', 'attachments', 'retention', 'lifecycle'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:setup-copilot',
@@ -1148,7 +1171,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     inSidebar: false,
     paletteDescription: 'Check your setup: whether your app checks in, its SDK version and whether fixes start, with commands to copy.',
     paletteKeywords: ['setup', 'copilot', 'verify', 'dispatch', 'guided', 'diagnose'],
-    paletteGroup: 'Start',
+    navGroup: 'settings-setup',
   },
   {
     id: 'nav:cli-auth',
@@ -1160,7 +1183,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     inSidebar: false,
     paletteDescription: 'Approve the Mushi Mushi CLI sign-in from your terminal.',
     paletteKeywords: ['cli auth', 'cli', 'oauth', 'auth', 'terminal', 'login'],
-    paletteGroup: 'Start',
+    navGroup: 'settings-setup',
   },
   {
     id: 'nav:docs-bridge',
@@ -1172,7 +1195,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     inSidebar: false,
     paletteDescription: 'Open the documentation, signed in, in a new tab.',
     paletteKeywords: ['docs bridge', 'docs', 'documentation', 'bridge', 'token'],
-    paletteGroup: 'Workspace',
+    navGroup: 'settings-account',
   },
   {
     id: 'nav:skills-catalog',
@@ -1184,7 +1207,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     inSidebar: false,
     paletteDescription: 'Browse the agent skills catalog by category.',
     paletteKeywords: ['catalog', 'skill catalog', DEFAULT_SKILL_SOURCE, 'kenji skills'],
-    paletteGroup: 'Start',
+    navGroup: 'settings-setup',
   },
   {
     id: 'nav:skills-pipelines',
@@ -1196,7 +1219,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     inSidebar: false,
     paletteDescription: 'Track live skill pipeline runs and check in each step.',
     paletteKeywords: ['skill pipelines', 'pipeline runs', 'handoff', 'context packet', 'checkin'],
-    paletteGroup: 'Start',
+    navGroup: 'settings-setup',
   },
   {
     id: 'nav:skills-sources',
@@ -1208,21 +1231,9 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     inSidebar: false,
     paletteDescription: `Add GitHub repos (e.g. ${DEFAULT_SKILL_SOURCE}) and sync SKILL.md files.`,
     paletteKeywords: ['skill sources', 'skill sync', 'skills.sh', 'kenji skills', DEFAULT_SKILL_SOURCE],
-    paletteGroup: 'Start',
+    navGroup: 'settings-setup',
   },
 ]
-
-function paletteGroupForSection(sectionId: NavSectionId): PaletteGroup {
-  const map: Record<NavSectionId, PaletteGroup> = {
-    start: 'Start',
-    plan: 'Plan',
-    do: 'Do',
-    check: 'Check',
-    act: 'Act',
-    workspace: 'Workspace',
-  }
-  return map[sectionId]
-}
 
 /** Routes with a PDCA stage chip — derived from registry (lock-step with sidebar). */
 export function buildStageRoutes(): Array<{ prefix: string; stage: PdcaStageId }> {
@@ -1256,23 +1267,28 @@ export function buildStaticRoutes(): StaticRouteFromRegistry[] {
     label: entry.label,
     path: entry.path,
     description: entry.paletteDescription,
-    group: entry.paletteGroup ?? paletteGroupForSection(entry.sectionId),
+    group: navParentOf(entry),
     keywords: entry.paletteKeywords,
     ...(entry.superAdmin ? { superAdmin: true } : {}),
     ...(entry.operatorOnly ? { operatorOnly: true } : {}),
   }))
 }
 
-function sidebarEntriesForSection(sectionId: NavSectionId): NavRegistryEntry[] {
-  return NAV_REGISTRY.filter(
-    (e) => e.sectionId === sectionId && e.inSidebar !== false,
-  )
-}
-
-export function checkEntriesBySubGroup(subGroup: CheckSubGroupId): NavRegistryEntry[] {
-  return NAV_REGISTRY.filter(
-    (e) => e.sectionId === 'check' && e.checkSubGroup === subGroup && e.inSidebar !== false,
-  )
+/**
+ * The sidebar pages of one group, in the group's order (ADR 0148): its `order` first, then the
+ * rest in registry order. Palette-only views (inSidebar false) are left out.
+ */
+export function navGroupEntries(groupId: NavGroupId): NavRegistryEntry[] {
+  const order = NAV_GROUP_BY_ID.get(groupId)?.order ?? []
+  const members = NAV_REGISTRY.filter((e) => e.navGroup === groupId && e.inSidebar !== false)
+  const rank = (e: NavRegistryEntry) => {
+    const i = order.indexOf(e.path)
+    return i === -1 ? order.length : i
+  }
+  return members
+    .map((e, i) => ({ e, i }))
+    .sort((x, y) => rank(x.e) - rank(y.e) || x.i - y.i)
+    .map((x) => x.e)
 }
 
 /**
@@ -1336,12 +1352,13 @@ export function buildRouteTitleMatchers(): ReadonlyArray<readonly [RegExp, strin
 }
 
 /**
- * The sidebar section a route sits in, for the breadcrumb ("2 · Bugs ›
- * Bugs"): its title and the section's first sidebar page. Matches the route's
- * own sidebar entry, or the longest sidebar path it sits under
- * (`/reports/:id` → Bugs). null for routes outside the sidebar.
+ * The top-level page a route sits under, for the breadcrumb ("Health › Scheduled tests"): its
+ * parent's title and path (ADR 0148). Matches the route's own sidebar entry, or the longest
+ * sidebar path it sits under (`/reports/:id` → Bugs). null for routes outside the sidebar and for
+ * Operator pages: Operator is not a page, and /health or /ci opened by a builder's link must not
+ * name it.
  */
-export function routeSection(pathname: string): { title: string; firstPath: string } | null {
+export function routeSection(pathname: string): { title: string; path: string } | null {
   let best: NavRegistryEntry | null = null
   for (const entry of NAV_REGISTRY) {
     if (entry.inSidebar === false) continue
@@ -1350,8 +1367,8 @@ export function routeSection(pathname: string): { title: string; firstPath: stri
     if (!best || base.length > best.path.split('?')[0].length) best = entry
   }
   if (!best) return null
-  const first = sidebarEntriesForSection(best.sectionId)[0]
-  return { title: NAV_SECTION_META[best.sectionId].title, firstPath: first?.path ?? best.path }
+  const parent = NAV_PARENTS[navParentOf(best)]
+  return parent.path ? { title: parent.title, path: parent.path } : null
 }
 
 /** Resolve a document/tab title when the page has not published PageContext. */
@@ -1409,6 +1426,9 @@ export function routeChromeLabel(pathname: string): string | null {
  *   in order (Connect → Bugs → Fix → Verify → Ship & watch, then Account).
  *   The six section ids stay, so only titles, order and membership moved; a
  *   moved page takes its stage, palette group and badge with it.
+ * - ADR 0148 (2026-12-18): the section ids now drive only the stage chip and
+ *   badges. Where a page sits in the sidebar, ⌘K and the breadcrumb is its
+ *   `navGroup` (NAV_GROUPS), so those three can no longer disagree.
  */
 
 /**
@@ -1438,27 +1458,24 @@ export const CORE_NAV_PATHS: readonly string[] = [
 export const SIGNALS_NAV_PATH = '/signals'
 
 /**
- * The top level under Home, in the owner's order (North Star UI spec, 2026-12-14, P3: Promises ·
- * Sign-offs · Reports · Fixes · Signals · Screens · Health · Settings; ADR 0069 amendment, Proposed).
- * "Reports" is /reports, still named Bugs; "Health" is /checks. Every other page is under one of these
- * (lib/sidebarTree.ts NAV_CHILDREN): Bugs, Fixes, Health or Settings.
+ * The top level under Home, in the order of the job (ADR 0148): what's wrong (Bugs, Signals), fix
+ * and decide (Fixes, Sign-offs), is it live and working (Screens, Health, Promises), then Settings.
+ * "Bugs" is /reports and "Health" is /checks. Every other page sits under Home, Bugs, Fixes,
+ * Health or Settings (lib/sidebarTree.ts NAV_CHILDREN), or in the operators' own section.
  * @internal Exported for tests.
  */
-export const TOP_LEVEL_NAV_PATHS: readonly string[] = ['/promises', '/sign-offs', '/reports', '/fixes', SIGNALS_NAV_PATH, '/screens', '/checks', '/settings']
+export const TOP_LEVEL_NAV_PATHS: readonly string[] = ['/reports', SIGNALS_NAV_PATH, '/fixes', '/sign-offs', '/screens', '/checks', '/promises', '/settings']
 
 /**
- * The sidebar is the fix loop (ADR 0069, owner 2026-11-24): Home, Bugs,
- * Fixes, Connect, Settings. Sign-offs and Promises follow Home (owner's North Star UI spec,
- * 2026-12-14, §3.2 and §3.4). Set up shows above it until setup is done
- * (Layout). Every account gets this list, the owner's too: they see what
- * customers see. The Journey optimizer, Apps, Integrations, Checks and Team
- * became Labs, off by default; like every other page they are under "More
- * pages" and in ⌘K. Pipeline, Pull requests, To-do and Timeline are views of
- * Fixes (ADR 0075 batch 2).
- *
- * Since the owner's North Star UI spec (2026-12-14, P3; ADR 0069 amendment, Proposed): Home, then
- * TOP_LEVEL_NAV_PATHS. Security and Connect left the top level: Security is under Health, Connect
- * under Settings. "More pages" is gone: every other page sits under its top-level page.
+ * The first row of each band after Home (ADR 0148). The sidebar draws one thin rule above each, so
+ * the jobs read as groups with no heading and no box (ADR 0147: one level, nothing nested).
+ */
+export const NAV_BAND_STARTS: readonly string[] = ['/reports', '/fixes', '/screens', '/settings']
+
+/**
+ * The sidebar's top level: Home, then TOP_LEVEL_NAV_PATHS. Every account gets it, the owner's too:
+ * they see what customers see (ADR 0069). Set up shows above it until setup is done (Layout).
+ * Pipeline, Pull requests, To-do and Timeline are views of Fixes (ADR 0075 batch 2).
  */
 export const BUILDER_CORE_NAV_PATHS: readonly string[] = [
   '/dashboard',
@@ -1474,14 +1491,13 @@ export const BUILDER_CORE_NAV_PATHS: readonly string[] = [
 /** @internal Exported for tests. */
 export const OPERATOR_ROUTES: readonly string[] = ['/queue', '/query', '/judge', '/prompt-lab', '/providers']
 
-/** Every check on the Checks page, in order within its group. Every path must exist in NAV_REGISTRY. */
-export const CHECK_GROUPS: ReadonlyArray<{ id: CheckSubGroupId; paths: readonly string[] }> = [
-  {
-    id: 'system-health',
-    paths: ['/qa-coverage', '/first-user-test', '/inventory', '/fullstack-audit', '/recipe', '/design', '/content'],
-  },
-  { id: 'ci', paths: ['/ci'] },
-  { id: 'quality-gates', paths: ['/health', '/providers', '/judge', '/lessons', '/prompt-lab'] },
+/**
+ * Every check card on the Health page (/checks), in order. Every path must exist in NAV_REGISTRY.
+ * It was CHECK_GROUPS; the sidebar no longer reads it (ADR 0148), and the page never showed its groups.
+ */
+export const HEALTH_CARD_PATHS: readonly string[] = [
+  '/qa-coverage', '/first-user-test', '/inventory', '/fullstack-audit', '/recipe', '/design', '/content',
+  '/ci', '/health', '/providers', '/judge', '/lessons', '/prompt-lab',
 ]
 
 const SECTION_BY_STAGE: Record<PdcaStageId, NavSectionId> = {
