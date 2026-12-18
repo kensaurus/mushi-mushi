@@ -2267,10 +2267,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
           // identified vs anonymous split. `sub` is the host's own user id
           // (often an email), so only its SHA-256 leaves the device — the
           // same hash discovery events carry. Dropped if the user changed
-          // while hashing.
+          // while hashing, or the instance was destroyed meanwhile.
           const sub = claims.sub;
           void sha256Hex(sub)
-            .then((hash) => { if (userInfo?.id === sub) updateSessionIdentity(hash); })
+            .then((hash) => { if (!tornDown && userInfo?.id === sub) updateSessionIdentity(hash); })
             .catch(() => { /* no identity beats a raw one */ });
           // Hydrate display identity from the (unverified) claims so the
           // widget can greet the user; the server re-verifies for trust.
