@@ -470,6 +470,8 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   // Signed end-user identity JWT (set via identifyWithToken) + latest page
   // context. Forwarded to the backend on the X-Mushi-User-Token header.
   const userTokenRef = useRef<string | null>(null)
+  // The one token every person-scoped call uses (storage/reporter-owner.ts).
+  const tok = () => ownerRef.current!.token()
   const pageContextRef = useRef<MushiPageContext | null>(null)
 
   // Validate: an explicitly empty string is a misconfiguration.
@@ -666,7 +668,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
 
   const submitReport = useCallback(
     async (data: { description: string; category: string; userCategory?: string; screenshotDataUrl?: string }) => {
-      await reporterTokenReadyRef.current
+      const reporterToken = await tok()
 
       const deviceInfo = getDeviceInfo()
 
@@ -748,7 +750,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         screenshotDataUrl: data.screenshotDataUrl,
         metadata: merged,
         sessionId: sessionIdRef.current,
-        reporterToken: reporterTokenRef.current,
+        reporterToken,
         ...(fingerprintHash ? { fingerprintHash } : {}),
         ...((config.appVersion ?? deviceInfo.appVersion) ? { appVersion: config.appVersion ?? deviceInfo.appVersion } : {}),
         sdkPackage: MUSHI_SDK_PACKAGE,
@@ -860,8 +862,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       projectId: config.projectId,
       client: () => apiClientRef.current,
       getAnonId: async () => {
-        await reporterTokenReadyRef.current
-        return reporterTokenRef.current
+        return (await tok())
       },
       getUserId: () => userRef.current?.id ?? null,
       getRoute,
@@ -876,8 +877,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         : createRNSessionTracker({
             client: () => apiClientRef.current,
             getReporterToken: async () => {
-              await reporterTokenReadyRef.current
-              return reporterTokenRef.current
+              return (await tok())
             },
             getRoute,
             consent: tracker,
@@ -920,8 +920,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     createReporterUpdateHub(async () => {
       const client = apiClientRef.current
       if (!client) return null
-      await reporterTokenReadyRef.current
-      const res = await reporterChannels(client).getUpdates(reporterTokenRef.current)
+      const res = await reporterChannels(client).getUpdates((await tok()))
       return res.ok ? res.data ?? null : null
     }),
   )
@@ -990,6 +989,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   }, [])
 
   const [personKey, setPersonKey] = useState(0)
+  const [reportsClosed, setReportsClosed] = useState(false)
   const ownerRef = useRef<ReporterOwner | null>(null)
   ownerRef.current ??= createReporterOwner({
     projectId: config.projectId,
@@ -997,6 +997,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     token: reporterTokenRef,
     ready: reporterTokenReadyRef,
     newToken: () => `mushi_${newUuid()}`,
+    onChange: (confirmed) => setReportsClosed(!confirmed),
     onForget: () => {
       userTokenRef.current = null
       userRef.current = null
@@ -1058,8 +1059,12 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
             }
             eventTrackerRef.current?.setIdentity(claims.sub, null)
           }
-        } else if (userTokenRef.current || userRef.current) {
-          ownerRef.current?.forget()
+        } else {
+          // A failed refresh or a sign-out: the reports close until this person signs in again.
+          ownerRef.current?.unconfirm()
+          userTokenRef.current = userRef.current = null
+          eventTrackerRef.current?.setIdentity(null, null)
+          setToast(null)
         }
       },
       reset() {
@@ -1100,8 +1105,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       async listMyReports() {
         const client = apiClientRef.current
         if (!client) return []
-        await reporterTokenReadyRef.current
-        const res = await client.listReporterReports(reporterTokenRef.current)
+        const res = await client.listReporterReports((await tok()))
         return res.ok
           ? (res.data as { reports?: MushiReporterReport[] } | undefined)?.reports ?? []
           : []
@@ -1109,15 +1113,14 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       async loadMyReports() {
         const client = apiClientRef.current
         if (!client) return null
-        await reporterTokenReadyRef.current
-        const res = await client.listReporterReports(reporterTokenRef.current).catch(() => null)
+        const res = await client.listReporterReports((await tok())).catch(() => null)
         if (!res?.ok) return null
         return (res.data as { reports?: MushiReporterReport[] } | undefined)?.reports ?? []
       },
       async listMyComments(reportId: string) {
         const client = apiClientRef.current
         if (!client) return []
-        const res = await client.listReporterComments(reportId, reporterTokenRef.current)
+        const res = await client.listReporterComments(reportId, await tok())
         return res.ok
           ? (res.data as { comments: MushiReporterComment[] }).comments ?? []
           : []
@@ -1126,8 +1129,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         const client = apiClientRef.current
         if (!client) return null
         try {
-          await reporterTokenReadyRef.current
-          const res = await client.listReporterComments(reportId, reporterTokenRef.current)
+          const res = await client.listReporterComments(reportId, (await tok()))
           return res.ok ? (res.data as { comments?: MushiReporterComment[] } | undefined)?.comments ?? [] : null
         } catch {
           return null
@@ -1139,16 +1141,14 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         // as it was.
         const client = apiClientRef.current
         if (!client) return 0
-        await reporterTokenReadyRef.current
-        return markReporterReportRead(client, reporterTokenRef.current, reportId)
+        return markReporterReportRead(client, (await tok()), reportId)
       },
       getReporterUpdates: () => reporterUpdatesRef.current.emit(),
       async loadMyReportDetail(reportId: string) {
         const client = apiClientRef.current
         if (!client) return null
         try {
-          await reporterTokenReadyRef.current
-          const res = await reporterChannels(client).getReport(reportId, reporterTokenRef.current)
+          const res = await reporterChannels(client).getReport(reportId, (await tok()))
           if (res.ok) return res.data ?? null
           return res.error?.status === 404 && res.error.code !== 'NOT_FOUND' ? 'unsupported' : null
         } catch {
@@ -1163,32 +1163,30 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       async getNotificationPrefs() {
         const client = apiClientRef.current
         if (!client) return null
-        await reporterTokenReadyRef.current
-        const res = await reporterChannels(client).getPrefs(reporterTokenRef.current)
+        const res = await reporterChannels(client).getPrefs((await tok()))
         return res.ok ? res.data ?? null : null
       },
       async setNotificationPrefs(update) {
         const client = apiClientRef.current
         if (!client) return { ok: false, error: { code: 'NOT_INITIALIZED', message: 'Mushi is not ready yet' } }
-        await reporterTokenReadyRef.current
-        return reporterChannels(client).setPrefs(reporterTokenRef.current, update)
+        return reporterChannels(client).setPrefs((await tok()), update)
       },
       async replyToReport(reportId: string, body: string) {
         const client = apiClientRef.current
         if (!client) return null
-        const res = await client.replyToReporterReport(reportId, reporterTokenRef.current, body)
+        const res = await client.replyToReporterReport(reportId, await tok(), body)
         return res.ok ? (res.data as { comment: MushiReporterComment }).comment : null
       },
       async submitFeedbackSignal(reportId: string, signal: string, note?: string) {
         const client = apiClientRef.current
         if (!client) return null
-        const res = await client.replyToReporterReport(reportId, reporterTokenRef.current, note ?? '', signal)
+        const res = await client.replyToReporterReport(reportId, await tok(), note ?? '', signal)
         return res.ok ? (res.data as { feedback?: Record<string, unknown> }).feedback ?? null : null
       },
       async reopenReport(reportId: string, note?: string) {
         const client = apiClientRef.current
         if (!client) return null
-        const res = await client.reopenReporterReport(reportId, reporterTokenRef.current, note)
+        const res = await client.reopenReporterReport(reportId, await tok(), note)
         return res.ok ? (res.data as { outcome: Record<string, unknown> }).outcome : null
       },
 
@@ -1279,6 +1277,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       <MushiBottomSheet
         key={personKey}
         visible={sheetVisible}
+        closedReports={reportsClosed}
         onClose={close}
         preferredTab={sheetPreferredTab}
         screenshotDataUrl={sheetScreenshot ?? undefined}

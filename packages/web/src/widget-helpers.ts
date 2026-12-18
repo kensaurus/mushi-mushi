@@ -390,6 +390,8 @@ export interface WidgetCallbacks {
   onScreenshotAnnotateRequest?(container: HTMLElement): void | Promise<void>;
   onElementSelectorRequest?(): void;
   onReporterReportsRequest?(): Promise<MushiReporterReport[]>;
+  /** False while the last person on this device has not signed in again: their reports stay closed. */
+  isReporterConfirmed?(): boolean;
   onReporterCommentsRequest?(reportId: string): Promise<MushiReporterComment[]>;
   onReporterReply?(reportId: string, body: string): Promise<void>;
   onReporterFeedback?(reportId: string, signal: string, note?: string): Promise<Record<string, unknown> | null>;

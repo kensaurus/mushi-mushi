@@ -920,6 +920,13 @@ The report button shows automatically after `Mushi.init`. Set
 `widget: { trigger: 'hidden' }` to keep it out of sight and open it only
 from your own buttons.
 
+### If people sign in to your app
+
+Call `mushi.identify(user.id)` (or `identifyWithToken(token)`) after sign-in,
+and **`mushi.reset()` on sign-out**. The reset is required: it is how the
+next person on the same browser starts with none of the last person's
+reports. See [Identifying users](/sdks/web#identifying-users--the-rewards-program).
+
 ## No bundler: script tag
 
 On a site with no build step (plain HTML, Rails or Django templates,

@@ -4,9 +4,10 @@ import {
   captureEnvironment,
   claimReporterToken,
   createApiClient,
-  getReporterToken,
+  personReporterToken,
   parseIdentityToken,
   resetReporterToken,
+  unconfirmReporter,
   type MushiApiClient,
   type MushiReport,
   type MushiReportCategory,
@@ -87,7 +88,7 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
         ...(this.currentUser ? { user: this.currentUser } : {}),
       },
       environment,
-      reporterToken: getReporterToken(cfg.projectId),
+      reporterToken: await personReporterToken(cfg.projectId),
       // Only an image the app showed the reporter (see `captureScreenshot()`).
       ...(payload.screenshot?.startsWith('data:image/') ? { screenshotDataUrl: payload.screenshot } : {}),
     };
@@ -153,7 +154,11 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
     const token = payload.token && typeof payload.token === 'string' ? payload.token : null;
     const sub = token ? parseIdentityToken(token)?.sub : null;
     if (sub) this.claim('t', sub);
-    else if (!token && (this.userToken || this.currentUser)) this.forget();
+    // A failed refresh or a sign-out: the reports close until a sign-in names this person again.
+    else if (!token && this.pluginConfig) {
+      unconfirmReporter(this.pluginConfig.projectId);
+      this.currentUser = null;
+    }
     this.userToken = token;
     // Rebuild the API client so the signed token rides on every request via
     // the X-Mushi-User-Token header (verified server-side).
@@ -186,7 +191,7 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
     const client = this.apiClient;
     const cfg = this.pluginConfig;
     if (!client || !cfg) throw new MushiConfigError('Mushi is not configured. ' + ENDPOINT_HINT);
-    const result = await client.listReporterReports(getReporterToken(cfg.projectId));
+    const result = await client.listReporterReports(await personReporterToken(cfg.projectId));
     return { reports: (result.data?.reports ?? []) as unknown as Array<Record<string, unknown>> };
   }
 
@@ -194,7 +199,7 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
     const client = this.apiClient;
     const cfg = this.pluginConfig;
     if (!client || !cfg) throw new MushiConfigError('Mushi is not configured. ' + ENDPOINT_HINT);
-    const result = await client.listReporterComments(options.reportId, getReporterToken(cfg.projectId));
+    const result = await client.listReporterComments(options.reportId, await personReporterToken(cfg.projectId));
     return { comments: (result.data?.comments ?? []) as unknown as Array<Record<string, unknown>> };
   }
 
@@ -208,7 +213,7 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
     if (!client || !cfg) throw new MushiConfigError('Mushi is not configured. ' + ENDPOINT_HINT);
     const result = await client.replyToReporterReport(
       options.reportId,
-      getReporterToken(cfg.projectId),
+      await personReporterToken(cfg.projectId),
       options.body ?? '',
       options.feedbackSignal,
     );
@@ -222,7 +227,7 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
     const client = this.apiClient;
     const cfg = this.pluginConfig;
     if (!client || !cfg) throw new MushiConfigError('Mushi is not configured. ' + ENDPOINT_HINT);
-    const result = await client.reopenReporterReport(options.reportId, getReporterToken(cfg.projectId), options.note);
+    const result = await client.reopenReporterReport(options.reportId, await personReporterToken(cfg.projectId), options.note);
     return { outcome: (result.data?.outcome ?? {}) as Record<string, unknown> };
   }
 }

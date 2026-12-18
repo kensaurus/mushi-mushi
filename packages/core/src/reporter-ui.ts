@@ -180,6 +180,10 @@ export interface ReporterCopy {
     updates: string;
     /** Receipt after sending (replaces the form in place). */
     receipt: string;
+    /** The list while the last person on this device has not signed in again. */
+    signIn: string;
+    /** The receipt then: its replies open once they sign in. */
+    sentSignIn: string;
     trackIt: string;
     done: string;
     /** Email opt-in on the receipt / report detail (never pre-ticked). */
@@ -284,6 +288,8 @@ const EN: ReporterCopy = {
     developerReplied: 'Developer replied: “{text}”',
     updates: '{n} updates on your reports',
     receipt: "Sent. We'll let you know here when there's news.",
+    signIn: 'Sign in to see your reports.',
+    sentSignIn: 'Sent. Sign in to follow its progress.',
     trackIt: 'Track it',
     done: 'Done',
     emailOptIn: 'Get updates by email',
@@ -385,6 +391,8 @@ const JA: ReporterCopy = {
     developerReplied: '開発者からの返信:「{text}」',
     updates: 'あなたの報告に {n} 件の更新があります',
     receipt: '送信しました。進展があればここでお知らせします。',
+    signIn: '報告を見るにはサインインしてください。',
+    sentSignIn: '送信しました。サインインすると進み具合を確認できます。',
     trackIt: '経過を見る',
     done: '閉じる',
     emailOptIn: 'メールで更新を受け取る',
@@ -486,6 +494,8 @@ const ES: ReporterCopy = {
     developerReplied: 'El desarrollador respondió: “{text}”',
     updates: '{n} novedades en tus reportes',
     receipt: 'Enviado. Te avisaremos aquí cuando haya novedades.',
+    signIn: 'Inicia sesión para ver tus reportes.',
+    sentSignIn: 'Enviado. Inicia sesión para seguir su progreso.',
     trackIt: 'Seguirlo',
     done: 'Listo',
     emailOptIn: 'Recibir novedades por correo',
@@ -587,6 +597,8 @@ const TH: ReporterCopy = {
     developerReplied: 'นักพัฒนาตอบว่า: “{text}”',
     updates: 'มีความคืบหน้า {n} รายการในรายงานของคุณ',
     receipt: 'ส่งแล้ว เราจะแจ้งคุณที่นี่เมื่อมีความคืบหน้า',
+    signIn: 'ลงชื่อเข้าใช้เพื่อดูรายงานของคุณ',
+    sentSignIn: 'ส่งแล้ว ลงชื่อเข้าใช้เพื่อติดตามความคืบหน้า',
     trackIt: 'ติดตาม',
     done: 'เสร็จ',
     emailOptIn: 'รับความคืบหน้าทางอีเมล',
@@ -688,6 +700,8 @@ const ZH: ReporterCopy = {
     developerReplied: '开发者回复：“{text}”',
     updates: '你的反馈有 {n} 条更新',
     receipt: '已发送。有进展时会在这里通知你。',
+    signIn: '登录后即可查看你的反馈。',
+    sentSignIn: '已发送。登录后即可跟进进展。',
     trackIt: '查看进展',
     done: '完成',
     emailOptIn: '通过邮件接收更新',
