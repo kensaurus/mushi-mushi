@@ -2,7 +2,9 @@
  * FILE: apps/admin/src/components/billing/SellerNote.tsx
  * PURPOSE: Who a buyer is paying, and the rules, beside every place a plan is chosen or paid for
  *          (paid-screen rule, docs/DESIGN-SYSTEM.md). Every fact here is already published in the
- *          docs' legal pages; write no new terms in this file.
+ *          docs' legal pages; write no new terms in this file. The name is the English one: the
+ *          registered full-width form draws spaced out in an English font and stays on the
+ *          Japanese disclosure page (design-system/english-ui-letters.test.ts).
  *          Cloud only: a self-hosted console is run by someone else, who is not selling our plans.
  */
 
@@ -24,7 +26,7 @@ export function SellerNote() {
   return (
     <div className="space-y-1 border-t border-edge-subtle pt-2 text-xs text-fg-secondary" data-testid="seller-note">
       <p>
-        Sold by <span lang="ja">ｋｅｎｓａｕｒｕｓ合同会社（Kensaurus LLC）</span>, Japan. Card payments are handled by Stripe.
+        Sold by Kensaurus LLC, Japan. Card payments are handled by Stripe.
       </p>
       <p className="flex flex-wrap gap-x-3 gap-y-1">
         {LINKS.map((l) => (

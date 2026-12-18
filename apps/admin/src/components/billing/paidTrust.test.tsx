@@ -163,7 +163,8 @@ describe('plan picker in plain words', () => {
   it('names the seller and links the published terms', () => {
     renderPicker('monthly')
     const seller = host.querySelector('[data-testid="seller-note"]')!
-    expect(seller.textContent).toContain('ｋｅｎｓａｕｒｕｓ合同会社（Kensaurus LLC）')
+    // Ordinary letters in the English console; the registered full-width form is on the 特商法 page.
+    expect(seller.textContent).toContain('Sold by Kensaurus LLC, Japan. Card payments are handled by Stripe.')
     const hrefs = [...seller.querySelectorAll('a')].map((a) => a.getAttribute('href'))
     expect(hrefs).toContain('https://kensaur.us/mushi-mushi/docs/legal/tokushoho')
     expect(hrefs).toContain('https://kensaur.us/mushi-mushi/docs/legal/terms')
