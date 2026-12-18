@@ -126,6 +126,7 @@ function reportRow(ctx: WidgetRenderCtx, r: MushiReporterReport): string {
 /** English fallbacks for custom locales without the AI lines (EU AI Act Art. 50). */
 const AI_CHAT_NOTICE_EN = "You're chatting with an AI, not a person. Answers can be wrong.";
 const AI_TITLES_NOTE_EN = 'Titles are written by AI.';
+const SIGN_IN_TO_SEE_EN = 'Sign in to see your reports.';
 
 export function reportsView(ctx: WidgetRenderCtx): ViewRegions {
   const rc = ctx.rc;
@@ -137,7 +138,11 @@ export function reportsView(ctx: WidgetRenderCtx): ViewRegions {
   const body = ctx.reporterError
     ? `<p class="mushi-error-inline" role="alert">${esc(rc.ui.loadError)} ${btn('retry-list', esc(rc.ui.retry), 'mushi-link-btn')}</p>${rows}${aiNote}`
     : rows ? `${rows}${aiNote}` : (ctx.listLoading ? skeleton(ctx.locale.flows.reports.loading) : `<p class="mushi-empty">${esc(rc.ui.empty)}</p>`);
-  return { header: renderHeader(ctx, ctx.locale.flows.reports.title, true), lead: '', body: `<div class="mushi-report-list">${body}</div>`, footer: '' };
+  // The last person's reports stay closed until they sign in again; say so instead of "none yet".
+  const closed = ctx.callbacks.isReporterConfirmed?.() === false
+    ? `<p class="mushi-empty" data-mushi-sign-in>${esc(ctx.locale.flows.reports.signInToSee || SIGN_IN_TO_SEE_EN)}</p>`
+    : '';
+  return { header: renderHeader(ctx, ctx.locale.flows.reports.title, true), lead: '', body: `<div class="mushi-report-list">${closed && !rows && !ctx.listLoading && !ctx.reporterError ? closed : body}</div>`, footer: '' };
 }
 
 // ─── Report detail: card, timeline, composer (§2.3) ──────────────

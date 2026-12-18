@@ -105,6 +105,7 @@ export const es: MushiLocale = {
       title: 'Tus reportes',
       loading: 'Cargando reportes…',
       aiTitlesNote: 'Los títulos los escribe una IA.',
+      signInToSee: 'Inicia sesión para ver tus reportes.',
     },
     roadmap: {
       title: 'Ideas de la comunidad',
@@ -169,6 +170,7 @@ export const es: MushiLocale = {
       retryingHint: 'No pudimos llegar al servidor ahora. Seguiremos intentando en segundo plano.',
       trackOnMushi: 'Seguir en Mushi',
       slaDefault: 'Te avisaremos aquí cuando haya novedades.',
+      signInToFollow: 'Enviado. Inicia sesión para seguir su progreso.',
       screenshotDropped: 'Enviado sin la captura de pantalla — era demasiado grande para adjuntarla.',
     },
     featureRequest: {},

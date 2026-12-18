@@ -117,6 +117,7 @@ export const en: MushiLocale = {
       title: 'Your reports',
       loading: 'Loading reports…',
       aiTitlesNote: 'Titles are written by AI.',
+      signInToSee: 'Sign in to see your reports.',
     },
     roadmap: {
       title: 'Community ideas',
@@ -181,6 +182,7 @@ export const en: MushiLocale = {
       retryingHint: 'We could not reach the server just now. We\'ll keep trying in the background.',
       trackOnMushi: 'Track on Mushi',
       slaDefault: 'We\'ll let you know here when there\'s news.',
+      signInToFollow: 'Sent. Sign in to follow its progress.',
       screenshotDropped: 'Sent without the screenshot — it was too large to attach.',
     },
     featureRequest: {},

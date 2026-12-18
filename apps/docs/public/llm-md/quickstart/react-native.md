@@ -143,3 +143,10 @@ If nothing arrives:
   their own [plugin](/quickstart/capacitor); a step-by-step
   [Capacitor → React Native migration guide](/migrations/capacitor-to-react-native)
   covers porting an existing Capacitor app.
+
+## If people sign in to your app
+
+Call `sdk?.identify(user.id)` (or `identifyWithToken(token)`) after sign-in,
+and **`sdk?.reset()` on sign-out**. The reset is required: it is how the next
+person on the same device starts with none of the last person's reports. See
+[Identifying users](/sdks/react-native#identifying-users).
