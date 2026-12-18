@@ -767,14 +767,21 @@ export class MushiWidget {
   /** The person signed out, or another one signed in: nothing of theirs stays in the panel. */
   forgetPerson(): void {
     this.close();
-    this.identifiedUser = this.testerJwt = this.testerInfo = this.crossAppReports = this.testerReputation = null;
-    this.rewardsState = this.selectedReportId = this.timeline = this.lastReportId = null;
-    this.reporterReports = [];
-    this.reporterComments = [];
+    this.closePerson();
+    this.lastReportId = null;
     this.pendingReplies = [];
     this.drafts = {};
     this.setScreenshotPreview(null);
+  }
+
+  /** Their reports closed (a null identity token): hide what was theirs, keep what is being typed. */
+  closePerson(): void {
+    this.identifiedUser = this.testerJwt = this.testerInfo = this.crossAppReports = this.testerReputation = null;
+    this.rewardsState = this.selectedReportId = this.timeline = null;
+    this.reporterReports = [];
+    this.reporterComments = [];
     this.clearAssistantTranscript();
+    if (this.isOpen) this.render();
   }
 
   setTesterSession(jwt: string | null, info: { id: string; public_handle: string | null; display_name: string | null } | null): void {

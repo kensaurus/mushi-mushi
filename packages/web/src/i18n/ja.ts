@@ -117,6 +117,7 @@ export const ja: MushiLocale = {
       title: 'あなたの報告',
       loading: '報告を読み込み中…',
       aiTitlesNote: 'タイトルは AI が書いています。',
+      signInToSee: '報告を見るにはサインインしてください。',
     },
     roadmap: {
       title: 'コミュニティのアイデア',
@@ -181,6 +182,7 @@ export const ja: MushiLocale = {
       retryingHint: 'サーバーに接続できませんでした。自動的に再送します。',
       trackOnMushi: 'Mushi Mushi で確認',
       slaDefault: '進展があれば、ここでお知らせします。',
+      signInToFollow: '送信しました。サインインすると進み具合を確認できます。',
       screenshotDropped: 'スクリーンショットはサイズが大きすぎるため添付できませんでした。報告の文章のみ送信しました。',
     },
     featureRequest: {},

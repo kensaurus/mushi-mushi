@@ -5,7 +5,7 @@
  * visitor who never signed in keeps their reporter token.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MushiConfig } from '@mushi-mushi/core';
+import { personMark, reporterSettled, sha256Hex, type MushiConfig } from '@mushi-mushi/core';
 import { Mushi } from './mushi';
 import { loadAssistantSession, saveAssistantSession } from './widget-helpers';
 
@@ -23,8 +23,9 @@ const badge = () => document.getElementById('mushi-tier-badge');
 
 let calls: Array<{ url: string; headers: Headers; body: Record<string, any> }>;
 
-beforeEach(() => {
+beforeEach(async () => {
   try { Mushi.destroy(); } catch { /* none */ }
+  await reporterSettled(PID); // the last test's sign-in checks write to storage: let them finish first
   localStorage.clear();
   sessionStorage.clear();
   calls = [];
@@ -71,13 +72,31 @@ async function nothingOfALeft(sdk: ReturnType<typeof Mushi.init>, before: string
 }
 
 describe('after a sign-out', () => {
-  it('identifyWithToken(null): a new reporter token, and nothing of the last person stays', async () => {
+  it('identifyWithToken(null): their reports close and their identity goes; a refreshed token opens them again', async () => {
+    const sdk = await signedInAsA();
+    const before = await inboxDigest(sdk);
+    const token = stored();
+    sdk.identifyWithToken(null);
+    expect(await inboxDigest(sdk)).not.toBe(before);
+    // Nothing of theirs shows while closed: tier badge, community session, Ask conversation.
+    expect(badge()).toBeNull();
+    expect(loadAssistantSession()).toBeNull();
+    // Never forgets: glot calls this when a token refresh fails, for the same person.
+    expect(stored()).toBe(token);
+    expect(localStorage.getItem(`mushi:tester-jwt:${PID}`)).toBe('community-token');
+    const sent = await lastReport(sdk);
+    expect(sent.headers.get('X-Mushi-User-Token')).toBeNull();
+    expect(JSON.stringify(sent.body)).not.toMatch(/a@example\.com|user\.plan/);
+    sdk.identifyWithToken(tokenFor('person-a', 2));
+    await vi.waitFor(async () => expect(await inboxDigest(sdk)).toBe(before));
+  });
+
+  it('identifyWithToken(null) then another person: nothing of the last person stays', async () => {
     const sdk = await signedInAsA();
     const before = await inboxDigest(sdk);
     sdk.identifyWithToken(null);
-    expect(badge()).toBeNull();
+    sdk.identifyWithToken(tokenFor('person-b'));
     await nothingOfALeft(sdk, before);
-    expect((await lastReport(sdk)).headers.get('X-Mushi-User-Token')).toBeNull();
   });
 
   it('reset() does the same for an app that uses identify()', async () => {
@@ -124,13 +143,15 @@ describe('when another person signs in', () => {
     expect(sent.body.metadata.user.id).toBe('person-b');
   });
 
-  it('by identify() or setUser(), also after a page reload with no sign-out call', () => {
+  it('by identify() or setUser(), also after a page reload with no sign-out call', async () => {
     Mushi.init(CONFIG).identify('person-a');
     const a = stored();
-    Mushi.destroy();
+    Mushi.destroy(); // even before the sign-in was checked: it is still recorded
     const sdk = Mushi.init(CONFIG);
     expect(stored()).toBe(a);
     sdk.identify('person-b');
+    // Across a reload the check is hashed; the first report or read waits for it.
+    expect((await lastReport(sdk)).body.reporterToken).not.toBe(a);
     const b = stored();
     expect(b).not.toBe(a);
     sdk.setUser({ id: 'anonymous' });
@@ -139,10 +160,10 @@ describe('when another person signs in', () => {
 });
 
 describe('what does not start a new reporter', () => {
-  it('a visitor who signs in, a refreshed token, the same person after a reload, and both ways of naming one person', () => {
+  it('a visitor who signs in, a refreshed token, the same person after a reload, and both ways of naming one person', async () => {
     let sdk = Mushi.init(CONFIG);
     sdk.identifyWithToken(null);
-    void sdk.listMyReports();
+    await sdk.listMyReports(); // reads wait for any sign-in being checked
     const visitor = stored();
     expect(visitor).toMatch(/^mushi_/);
     sdk.identify('internal-id-of-a');
@@ -155,6 +176,107 @@ describe('what does not start a new reporter', () => {
     sdk.identify('internal-id-of-a');
     sdk.identifyWithToken(tokenFor('a@example.com', 3));
     expect(stored()).toBe(visitor);
+  });
+});
+
+describe('a new run on a device the last person used', () => {
+  // A page load after their session expired: the token and an old-style mark are stored.
+  async function lastPersonWas(pid: string, id: string) {
+    localStorage.setItem(`mushi:reporter-token:${pid}`, 'mushi_last_person');
+    localStorage.setItem(`mushi:reporter-owner:${pid}:i`, personMark(id));
+    return sha256Hex('mushi_last_person');
+  }
+
+  it('never opens their reports for someone else, also before the check ends', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d2';
+    const theirs = await lastPersonWas(pid, 'person-a');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    expect(await inboxDigest(sdk)).not.toBe(theirs);
+    sdk.identify('person-b');
+    expect(await inboxDigest(sdk)).not.toBe(theirs);
+    await vi.waitFor(() => expect(localStorage.getItem(`mushi:reporter-marks:${pid}`)).toMatch(/^s2:/));
+    expect(await inboxDigest(sdk)).not.toBe(theirs);
+    expect(localStorage.getItem(`mushi:reporter-token:${pid}`)).not.toBe('mushi_last_person');
+  });
+
+  it('keeps their community session closed too, and opens it for them', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d5';
+    await lastPersonWas(pid, 'person-a');
+    localStorage.setItem(`mushi:tester-jwt:${pid}`, 'their-community-token');
+    const usedIt = () => calls.some((c) => JSON.stringify([...c.headers]).includes('their-community-token'));
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(usedIt()).toBe(false);
+    sdk.identify('person-a');
+    await vi.waitFor(() => expect(usedIt()).toBe(true));
+  });
+
+  it('a person named the other way: the last token is gone before their first report', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d3';
+    const theirs = await lastPersonWas(pid, 'person-a');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    sdk.identifyWithToken(tokenFor('person-b'));
+    // No waiting: the report itself waits for the check.
+    const sent = await lastReport(sdk);
+    expect(sent.body.reporterToken).not.toBe('mushi_last_person');
+    expect(localStorage.getItem(`mushi:reporter-token:${pid}`)).not.toBe('mushi_last_person');
+    expect(sent.body.reporterToken).toBe(localStorage.getItem(`mushi:reporter-token:${pid}`));
+    expect(await inboxDigest(sdk)).not.toBe(theirs);
+  });
+
+  it('the same person named the other way gets their reports back', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d6';
+    const theirs = await lastPersonWas(pid, 'person-a');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    sdk.identifyWithToken(tokenFor('person-a'));
+    expect((await lastReport(sdk)).body.reporterToken).toBe('mushi_last_person');
+    expect(await inboxDigest(sdk)).toBe(theirs);
+  });
+
+  it('opens them again when the same person signs in', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d4';
+    const theirs = await lastPersonWas(pid, 'person-a');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    sdk.identify('person-a');
+    await vi.waitFor(async () => expect(await inboxDigest(sdk)).toBe(theirs));
+  });
+});
+
+describe('a host that opens the inbox right after another person signs in', () => {
+  it('shows nothing of the last person, also while the sign-in is being checked', async () => {
+    let clock = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    const sdk = Mushi.init(CONFIG);
+    sdk.identify('person-a');
+    await vi.waitFor(() => expect(localStorage.getItem(`mushi:reporter-marks:${PID}`)).toMatch(/^s2:/));
+    const before = await inboxDigest(sdk);
+    clock += 31_000; // past the link window, and no reset(): another person
+    sdk.identifyWithToken(tokenFor('person-b'));
+    // No waiting: the inbox read is the first thing the host does.
+    expect(await inboxDigest(sdk)).not.toBe(before);
+    expect(stored()).not.toBe(null);
+    expect(await sha256Hex(stored()!)).toBe(await inboxDigest(sdk));
+  });
+});
+
+describe('a sign-in check that finishes after destroy()', () => {
+  it('clears the last person\'s stored consent and community session, and starts no rewards', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d7';
+    localStorage.setItem(`mushi:reporter-token:${pid}`, 'mushi_last_person');
+    localStorage.setItem(`mushi:reporter-owner:${pid}:i`, personMark('person-a'));
+    localStorage.setItem(`mushi_rewards_consent_${pid}`, '1');
+    localStorage.setItem(`mushi:tester-jwt:${pid}`, 'their-community-token');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    sdk.identify('person-b');
+    Mushi.destroy();
+    const after = calls.length;
+    await reporterSettled(pid);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(localStorage.getItem(`mushi:reporter-token:${pid}`)).not.toBe('mushi_last_person');
+    expect(localStorage.getItem(`mushi_rewards_consent_${pid}`)).toBeNull();
+    expect(localStorage.getItem(`mushi:tester-jwt:${pid}`)).toBeNull();
+    expect(calls.slice(after).filter((c) => /rewards|\/me\/|activity|tester/.test(c.url))).toEqual([]);
+    expect(badge()).toBeNull();
   });
 });
 

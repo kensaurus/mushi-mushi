@@ -1803,7 +1803,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/quickstart/react-native",
     markdown: "quickstart/react-native.md",
     keywords: ["quickstart", "react-native", "react", "native", "bug", "report", "widget", "expo"],
-    headings: ["Get your project ID and API key", "1. Install", "2. Mount the provider", "Optional native modules", "3. Verify"],
+    headings: ["Get your project ID and API key", "1. Install", "2. Mount the provider", "Optional native modules", "3. Verify", "If people sign in to your app"],
     excerpt: "Free, open-source bug report widget for React Native and Expo: shake to report, a floating bug button, then a plain-English diagnosis of each report.",
   },
   {
@@ -1848,7 +1848,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/quickstart/web",
     markdown: "quickstart/web.md",
     keywords: ["quickstart", "web", "bug", "report", "widget", "vanilla", "javascript", "js"],
-    headings: ["Try it live", "Get your project ID and API key", "1. Install", "2. Initialize", "3. Submit", "No bundler: script tag"],
+    headings: ["Try it live", "Get your project ID and API key", "1. Install", "2. Initialize", "3. Submit", "If people sign in to your app", "No bundler: script tag"],
     excerpt: "Free, open-source bug report widget for any website, no framework needed: install mushi-mushi or paste one script tag, then add your project key.",
   },
   {

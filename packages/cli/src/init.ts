@@ -27,6 +27,7 @@ import {
   type PackageManager,
 } from './detect.js';
 import { hostingEnvHint } from './hosting-env-hint.js';
+import { signOutResetHint } from './sign-out-hint.js';
 
 /** Store builds bake env at build time on EAS / Xcode / Gradle, not on a web host. */
 const NATIVE_FRAMEWORK_IDS: ReadonlySet<FrameworkId> = new Set(['expo', 'react-native', 'capacitor']);
@@ -254,6 +255,8 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
   const snippet = await maybeInjectSnippet(cwd, framework, options);
 
   printNextSteps(framework, consoleBase, enableRewards, snippet);
+  const signOutHint = signOutResetHint(cwd);
+  if (signOutHint) p.log.warn(signOutHint);
 
   await maybeSendTestReport(credentials, { ...options, endpoint, consoleBase });
 

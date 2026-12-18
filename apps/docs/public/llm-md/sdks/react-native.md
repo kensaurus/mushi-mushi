@@ -363,8 +363,12 @@ export function AuthGate({ children }) {
 restore is safe: the server upserts the `end_users` row and updates
 `last_seen_at`.
 
-Call `sdk?.reset()` when the user signs out (`identifyWithToken(null)` does the
-same), so the next person on the device does not see their reports.
+**Required:** call `sdk?.reset()` when the user signs out, whether you use
+`identify()` or `identifyWithToken()`, so the next person on the device never
+sees or reuses their reports. `identifyWithToken(null)` is not a sign-out: it
+only closes the reports until the same person signs in again (for example
+after a failed token refresh). See
+[On a shared browser](/security/what-leaves-the-browser#on-a-shared-browser).
 
 ---
 

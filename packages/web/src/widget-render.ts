@@ -560,7 +560,10 @@ function receipt(ctx: WidgetRenderCtx): string {
       : s.queuedHint;
     return `<p class="mushi-note mushi-success-receipt mushi-warn" role="status">${esc(hint)}</p>`;
   }
-  const sla = esc((ctx.config.responseSlaLabel ?? '').trim() || s.slaDefault);
+  // Sent before the last person on this device signed in again: the replies open once they do.
+  const sla = ctx.callbacks.isReporterConfirmed?.() === false
+    ? esc(s.signInToFollow || 'Sent. Sign in to follow its progress.')
+    : esc((ctx.config.responseSlaLabel ?? '').trim() || s.slaDefault);
   if (!ctx.lastReportId) {
     return `<div class="mushi-success-receipt" role="status"><p class="mushi-success-sla">${icon('clock')}<span>${sla}</span></p><p class="mushi-note"><span class="mushi-spinner" aria-hidden="true"></span> ${esc(s.delivering)}</p></div>`;
   }

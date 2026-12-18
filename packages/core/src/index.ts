@@ -133,7 +133,19 @@ export { createOfflineQueue, type OfflineQueue } from './queue';
 /** @public */
 export { captureEnvironment } from './environment';
 /** @public */
-export { claimReporterToken, getReporterToken, personMark, resetReporterToken } from './reporter-token';
+export {
+  claimReporterToken,
+  endReporterRun,
+  getReporterToken,
+  personReporterToken,
+  onReporterTokenDropped,
+  personMark,
+  reporterConfirmed,
+  reporterSettled,
+  resetReporterToken,
+  unconfirmReporter,
+} from './reporter-token';
+export type { ReporterClaimResult } from './reporter-token';
 /** @public */
 export { sha256Hex, hmacSha256Hex } from './digest';
 /** @public */

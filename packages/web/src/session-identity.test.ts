@@ -46,15 +46,17 @@ describe('identifyWithToken → session identity', () => {
 
   it('sends the SHA-256 of the subject, never the subject, and clears it on logout', async () => {
     const sdk = Mushi.init(CONFIG);
+    const hash = await sha256('alice@example.com');
     sdk.identifyWithToken(tokenFor('alice@example.com'));
 
-    await vi.waitFor(() => expect(updateSessionIdentity).toHaveBeenCalled());
-    expect(updateSessionIdentity).toHaveBeenLastCalledWith(await sha256('alice@example.com'));
+    // The sign-in first sends this page's own reporter token (the person check runs meanwhile);
+    // the subject's hash follows once it is computed. Wait for the hash itself.
+    await vi.waitFor(() => expect(updateSessionIdentity).toHaveBeenCalledWith(hash));
     expect(updateSessionIdentity).not.toHaveBeenCalledWith('alice@example.com');
 
     sdk.identifyWithToken(null);
-    // With the reporter token that replaced the last person's.
-    expect(updateSessionIdentity).toHaveBeenLastCalledWith(null, expect.stringMatching(/^mushi_/));
+    // The reporter token stays: a null token closes the reports, it does not forget them.
+    expect(updateSessionIdentity).toHaveBeenLastCalledWith(null);
   });
 
   it('drops a hash that resolves after the user changed', async () => {
@@ -66,5 +68,14 @@ describe('identifyWithToken → session identity', () => {
     await new Promise((r) => setTimeout(r, 10));
     const hashes = updateSessionIdentity.mock.calls.map(([h]) => h).filter(Boolean);
     expect(hashes).toEqual([await sha256('second-user')]);
+  });
+
+  it('a hash that resolves after destroy() is dropped too', async () => {
+    const sdk = Mushi.init(CONFIG);
+    sdk.identifyWithToken(tokenFor('gone-user'));
+    Mushi.destroy();
+    updateSessionIdentity.mockClear();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(updateSessionIdentity.mock.calls.map(([h]) => h).filter(Boolean)).toEqual([]);
   });
 });

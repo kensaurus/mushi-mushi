@@ -4,7 +4,12 @@
     "headline": "Unreleased",
     "pending": true,
     "versions": [],
-    "highlights": [],
+    "highlights": [
+      {
+        "title": "`reset()` on sign-out is now required.",
+        "description": "Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code."
+      }
+    ],
     "packages": []
   },
   {

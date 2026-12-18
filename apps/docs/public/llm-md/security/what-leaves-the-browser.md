@@ -37,14 +37,17 @@ A **private area** is anything marked `data-mushi-private`, and anything your `r
 
 ## On a shared browser
 
-Reports belong to the person who sent them. Tell the SDK when someone signs out:
+Reports belong to the person who sent them. Call `reset()` when someone signs out, whichever way you sign people in. This is required.
 
-- `identifyWithToken(null)` when you sign people in with a signed token;
-- `reset()` when you use `identify()` or `setUser()`.
+After `reset()` the next person starts as a new reporter. The last one's reports, replies, rewards and consent to them, community sign-in, Ask conversation and recorded steps are gone from that browser. Someone you sign in with a signed token finds their own reports again after they sign back in, on any device. With `identify()` alone, reports sent before a sign-out no longer show in the widget, because nothing proves who is asking; they stay in your console.
 
-The next person then starts as a new reporter. The last one's reports, replies, rewards and consent to them, community sign-in, Ask conversation and recorded steps are gone from that browser. Someone you sign in with a signed token finds their own reports again after they sign back in, on any device. With `identify()` alone, reports sent before a sign-out no longer show in the widget, because nothing proves who is asking; they stay in your console.
+`identifyWithToken(null)`, for example after a token refresh fails, is not a sign-out: the person's reports close until they sign in again, and nothing else is removed.
 
-Signing in as a different person does the same without a call. A visitor who never signed in keeps their reports, also after their first sign-in.
+When a page loads on a browser where someone signed in before, their reports stay closed until a sign-in names that person again. Anyone else who signs in becomes a new reporter: the last person's reporter token is removed before their first report. The browser keeps only a one-way mark of who signed in (a salted SHA-256), never their id.
+
+An app may name one person two ways, with `identify()` and a signed token that carries a different id. The second name is linked to the person only within 30 seconds of the first sign-in, once per page load. Without `reset()` on sign-out, a different person who signs in on the same page within those 30 seconds would be linked too, which is why the call is required.
+
+A visitor who never signed in keeps their reports, also after their first sign-in.
 
 A report saved while offline goes out later with its author's identity, or with none when that person is no longer signed in.
 
