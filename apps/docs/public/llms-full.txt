@@ -26057,6 +26057,8 @@ Below the bar you will see:
 | **Forecast chip** | At current pace, when you'll hit your included quota, or "Quota resets in N days" |
 | **Projected cost** | Estimated monthly bill at current pace: the base price plus extra diagnoses, never more than the spend cap on top of the base (paid monthly plans; never shown on a complimentary account) |
 
+**When does it reset?** On a paid monthly plan the included diagnoses and the spend cap count over your billing period, from the day your plan renews, the same period Stripe bills. Free and annual plans count the calendar month (UTC).
+
 **What happens at 100%?**
 
 - **Free:** New reports are captured but **not diagnosed** until the period resets. A free project with its own Anthropic or OpenAI key is not capped.
@@ -26088,7 +26090,7 @@ On each project card, **Spend limit and usage alerts** let you:
 
 Both settings save immediately via the Billing API. Leave the cap blank to revert to the plan default; leave the email blank to use the owner address.
 
-  Alerts are deduplicated: at most **one email per threshold per billing month**. The usage-alerts cron runs hourly.
+  Alerts are deduplicated: at most **one email per threshold per period**. The usage-alerts cron runs hourly.
 
 ---
 

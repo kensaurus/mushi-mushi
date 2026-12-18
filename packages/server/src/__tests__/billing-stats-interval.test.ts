@@ -103,6 +103,14 @@ describe('billing stats say when the allowance resets and when the plan renews',
     expect(await stats()).toMatchObject({ billingInterval: 'monthly', renewsAt: '2027-01-03T00:00:00.000Z', quotaResetsAt: monthEnd() })
   })
 
+  // PR C (lead, 2026-12-18): a team paying for metered overage resets with its own Stripe period.
+  it('monthly with a stored period: the allowance resets when the Stripe period ends', async () => {
+    const start = new Date(Date.now() - 5 * 86_400_000).toISOString()
+    const end = new Date(Date.now() + 25 * 86_400_000).toISOString()
+    seed({ status: 'active', stripe_price_id: 'price_indie_monthly', current_period_start: start, current_period_end: end, overage_subscription_item_id: 'si_x' })
+    expect(await stats()).toMatchObject({ billingInterval: 'monthly', renewsAt: end, quotaResetsAt: end })
+  })
+
   it('Free: nothing renews', async () => {
     expect(await stats()).toMatchObject({ billingInterval: null, renewsAt: null, quotaResetsAt: monthEnd() })
   })

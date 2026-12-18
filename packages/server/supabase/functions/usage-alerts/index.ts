@@ -39,7 +39,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { log } from '../_shared/logger.ts'
 import { countOrgUsage, resolveOrgBilling } from '../_shared/org-billing.ts'
-import { diagnosisOverageBillable } from '../_shared/billing-rules.ts'
+import { diagnosisOverageBillable, usageWindow } from '../_shared/billing-rules.ts'
 import { notifyOperator } from '../_shared/operator-notify.ts'
 import { reportOpenPaymentExceptions } from '../_shared/payment-exceptions.ts'
 import { sendTransactionalEmail } from '../_shared/email.ts'
@@ -150,16 +150,15 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
   aLog.info('safety sweep', { ...safety })
 
   const now = new Date()
-  const periodStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
-  const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+  // A team's window can start up to a month back (its Stripe period, usageWindow), so look 32 days
+  // back to find the teams to check; the count itself is exact, per team and window, below.
+  const lookBack = new Date(now.getTime() - 32 * 24 * 60 * 60 * 1000)
 
-  // Which apps had a diagnosis this month (only to find the teams to check;
-  // the count itself is exact, per team, below).
   const { data: diagUsage } = await db
     .from('usage_events')
     .select('project_id')
     .eq('event_name', 'diagnoses')
-    .gte('occurred_at', periodStart.toISOString())
+    .gte('occurred_at', lookBack.toISOString())
 
   const activeProjectIds = Array.from(new Set((diagUsage ?? []).map((r) => (r as { project_id: string }).project_id)))
   if (activeProjectIds.length === 0) {
@@ -187,7 +186,6 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
 
   let sent = 0
   let checked = 0
-  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000
 
   for (const orgId of orgIds) {
     let billing: Awaited<ReturnType<typeof resolveOrgBilling>>
@@ -204,11 +202,16 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
     const diagLimit = plan.included_diagnoses_per_month
     if (!diagLimit || diagLimit <= 0) continue // unlimited / enterprise
 
+    // The gate's window: the team's Stripe period when it pays for metered overage, else the month.
+    const window = usageWindow(sub, now)
+    if (window.source === 'calendar_fallback') {
+      aLog.warn('paid team has no current Stripe period stored; counting the calendar month', { orgId })
+    }
     const { count: diagUsed, error: countErr } = await countOrgUsage(
       db,
       billing.projectIds,
       'diagnoses',
-      { startIso: periodStart.toISOString(), endIso: periodEnd.toISOString() },
+      { startIso: window.start.toISOString(), endIso: window.end.toISOString() },
       { excludeShadow: true },
     )
     if (countErr) {
@@ -258,10 +261,10 @@ Deno.serve(withSentry('usage-alerts', async (req) => {
           ? 'last_usage_alert_80_at'
           : 'last_usage_alert_50_at'
     const lastAlert = settings?.[lastAlertKey] ? new Date(settings[lastAlertKey]!).getTime() : null
-    const alreadySentThisMonth =
-      lastAlert !== null && now.getTime() - lastAlert < thirtyDaysMs
+    // One email per threshold per allowance window.
+    const alreadySentThisWindow = lastAlert !== null && lastAlert >= window.start.getTime()
 
-    if (alreadySentThisMonth) continue
+    if (alreadySentThisWindow) continue
 
     // An alert address set on any app's card counts for the team.
     let toEmail = settings?.alert_email ?? rows.find((r) => r.alert_email)?.alert_email ?? null
