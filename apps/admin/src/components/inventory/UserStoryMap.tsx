@@ -230,7 +230,7 @@ export function UserStoryMap({ stories, findingsByNode, onSelectAction, onRunGat
             <header className="mb-3 space-y-2">
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div className="min-w-0 flex-1">
-                  <p className="text-2xs text-fg-secondary font-semibold">User story</p>
+                  <p className="text-xs text-fg-secondary font-semibold">User story</p>
                   <h3 className="text-base font-semibold text-fg leading-snug">{title}</h3>
                   {goal && (
                     <p className="text-xs text-fg-secondary mt-0.5">
@@ -245,7 +245,7 @@ export function UserStoryMap({ stories, findingsByNode, onSelectAction, onRunGat
                       {persona}
                     </Badge>
                   )}
-                  <Badge className="font-mono"
+                  <Badge
                     title={`${story.actions.length} actions implement this story`}
                   >
                     {story.actions.length} actions
@@ -260,13 +260,13 @@ export function UserStoryMap({ stories, findingsByNode, onSelectAction, onRunGat
                 </div>
               </div>
               {description && !collapsed && (
-                <p className="text-2xs text-fg-muted leading-relaxed max-w-prose">{description}</p>
+                <p className="text-xs text-fg-muted leading-relaxed max-w-prose">{description}</p>
               )}
               {tags.length > 0 && !collapsed && (
                 <div className="flex flex-wrap gap-1">
                   {tags.map((t) => (
                     <Badge
-                      key={t} className="font-mono"
+                      key={t}
                     >
                       #{t}
                     </Badge>

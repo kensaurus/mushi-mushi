@@ -82,7 +82,7 @@ export function RepairTrail({ repair, timeZone }: { repair: ReportRepairView | n
   const noticed = repair.initiator ? NOTICED_BY[repair.initiator] : null
 
   return (
-    <section aria-label="Repair" className="layout-section mb-3" data-testid="repair-trail" data-path={repair.path}>
+    <section aria-label="Repair" className="layout-section" data-testid="repair-trail" data-path={repair.path}>
       <dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs">
         {noticed && (
           <div className="flex items-baseline gap-1.5" data-testid="repair-noticed" data-initiator={repair.initiator}>

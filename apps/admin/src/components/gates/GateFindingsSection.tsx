@@ -279,7 +279,7 @@ function CheckGroupCard({ projectId, group: g, limit, onChanged }: { projectId: 
           )}
         </span>
       </div>
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         Last run {g.ranAt ? <span title={consoleDate(g.ranAt, { time: true })}>{formatRelative(g.ranAt)}</span> : 'at an unknown time'}
         {g.commitSha ? <> on commit <code className="font-mono">{g.commitSha.slice(0, 7)}</code></> : null}
         {g.stale && days != null && (
@@ -287,7 +287,7 @@ function CheckGroupCard({ projectId, group: g, limit, onChanged }: { projectId: 
         )}
       </p>
       {g.rules.length > 0 && (
-        <p className="text-2xs text-fg-secondary">
+        <p className="text-xs text-fg-secondary">
           {g.rules.slice(0, 5).map((r) => `${ruleLabel(r.rule)} × ${r.count}`).join(' · ')}
           {g.rules.length > 5 ? ` · ${g.rules.length - 5} more rules` : ''}
         </p>
@@ -325,7 +325,7 @@ function CheckGroupCard({ projectId, group: g, limit, onChanged }: { projectId: 
             })}
             </ListRows>
             {g.findings.length > shown.length && (
-              <p className="text-2xs text-fg-faint">
+              <p className="text-xs text-fg-faint">
                 {g.findings.length - shown.length} more not shown. MCP <code className="font-mono">list_gate_findings</code> lists all of them.
               </p>
             )}

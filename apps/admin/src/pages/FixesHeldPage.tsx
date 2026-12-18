@@ -39,7 +39,7 @@ import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Btn, InfoHint, SegmentedControl } from '../components/ui'
+import { Btn, Card, InfoHint, SegmentedControl, TargetMeter } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
@@ -68,6 +68,9 @@ import { samplePath, type SampleView } from '../lib/heldSample'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** Rows the queue draws first, and adds per "Show more". */
+const QUEUE_FIRST_ROWS = 14
+
 export function FixesHeldPage() {
   const projectId = useActiveProjectId()
   const [params] = useSearchParams()
@@ -83,6 +86,8 @@ export function FixesHeldPage() {
   const [batchMessage, setBatchMessage] = useState<string | null>(null)
   // The fix the pane shows (null: the first in reading order). Local state, not `?held=`, which reads the list again.
   const [openId, setOpenId] = useState<string | null>(null)
+  // The queue draws a screenful, riskiest first; the rest on request.
+  const [shownRows, setShownRows] = useState(QUEUE_FIRST_ROWS)
   const paneRef = useRef<HTMLDivElement>(null)
   const proof = useVerifyItsYou()
   const copy = usePageCopy('/sign-offs')
@@ -170,93 +175,109 @@ export function FixesHeldPage() {
         helpUseCases={copy?.help?.useCases ?? ['Read a held fix that already shipped', 'Reopen a bug whose fix needs more work']}
         helpHowToUse={copy?.help?.howToUse ?? 'Open the diff and read it. Then choose I read it: fine, or Needs a fix with a note. Needs a fix reopens the bug.'}
       />
-      <section aria-label="Held fixes" className="layout-section" data-testid="fixes-held">
-        <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="text-sm font-semibold text-fg">
-            Last {data?.days ?? 30} days{counts?.agedOutUnread ? ', and older ones nobody read' : ''}
-          </h2>
-          <span className="text-xs tabular-nums text-fg-secondary" data-testid="fixes-held-counts">
-            {counts ? (
-              // Each fact in its own tagged span (lib/facts.ts, review 2026-12-16).
-              heldCountsLine(counts).parts.map((p, i) => (p.fact ? <span key={i} {...p.fact}>{p.text}</span> : p.text))
-            ) : (
-              'Not checked: the server sent the list without its counts'
-            )}
-          </span>
-          <SegmentedControl<HeldFilter>
-            size="sm"
-            ariaLabel="Which held fixes"
-            value={shownFilter}
-            onChange={setFilter}
-            options={[
-              { id: 'unread', label: 'Not read yet' },
-              ...(run ? [{ id: 'sample' as const, label: `The sample (${run.sampleSize})` }] : []),
-              { id: 'all', label: 'All' },
-            ]}
-          />
-          {picked.length > 0 ? (
-            <Btn kind="save" size="sm" loading={batchBusy} onClick={() => void decidePicked()} data-testid="fixes-held-decide-picked">
-              {`I read them: fine (${picked.length})`}
-            </Btn>
-          ) : null}
-        </div>
-        {counts ? <SignOffProgressLine counts={counts} /> : null}
-        {sample.data ? <SampleReading projectId={projectId} view={sample.data} onShow={() => setFilter('sample')} onChanged={reloadBoth} /> : null}
-        {anyHighUnread ? (
-          // How a "fine" counts is a step to take: one visible line (text walls round 3, regression fix).
-          <div className="mb-1 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="sign-offs-one-at-a-time">
-            <span>High and unknown risk: one at a time, diff open a minute or reviewed on GitHub.</span>
-            <HelpNote>
-              High-risk and unknown-risk fixes are decided one at a time: open the diff in the pane for a minute, or review it on GitHub, so your &quot;fine&quot; counts as read.
-            </HelpNote>
+      <section aria-label="Held fixes" className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]" data-testid="fixes-held">
+        <Card className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="text-sm font-semibold text-fg">
+              Last {data?.days ?? 30} days{counts?.agedOutUnread ? ', and older ones nobody read' : ''}
+            </h2>
+            <span className="text-xs tabular-nums text-fg-secondary" data-testid="fixes-held-counts">
+              {counts ? (
+                // Each fact in its own tagged span (lib/facts.ts, review 2026-12-16).
+                heldCountsLine(counts).parts.map((p, i) => (p.fact || p.repeats ? <span key={i} className={p.repeats ? 'sr-only' : undefined} {...p.fact}>{p.text}</span> : p.text))
+              ) : (
+                'Not checked: the server sent the list without its counts'
+              )}
+            </span>
+            {/* What this page counts, in the (i) beside the count (text walls round 3). */}
+            {counts ? <span className="self-center" data-testid="fixes-held-scope"><InfoHint content={HELD_SCOPE} /></span> : null}
           </div>
-        ) : null}
-        {counts ? (
-          // What this page counts, as a chip with the full scope in the (i) (text walls round 3).
-          <p className="mb-1 flex items-center gap-1 text-2xs text-fg-muted" data-testid="fixes-held-scope">
-            <span className="rounded-sm border border-edge-subtle px-1">part of the fixes shipped</span>
-            <InfoHint content={HELD_SCOPE} />
-          </p>
-        ) : null}
-        {batchMessage ? (
-          <p className="mb-1 text-xs text-fg-secondary" role="status" data-testid="fixes-held-batch-message">
-            {batchMessage}
-          </p>
-        ) : null}
+          {counts ? <SignOffProgressLine counts={counts} /> : null}
+          {sample.data ? <SampleReading projectId={projectId} view={sample.data} onShow={() => setFilter('sample')} onChanged={reloadBoth} /> : null}
+          {batchMessage ? (
+            <p className="text-sm text-fg-secondary" role="status" data-testid="fixes-held-batch-message">
+              {batchMessage}
+            </p>
+          ) : null}
+        </Card>
         {proof.dialog}
-        {rows.length === 0 ? (
-          <p className="py-2 text-sm text-fg-secondary" data-testid="fixes-held-empty">
-            {!counts
-              ? 'Nothing to show. The counts were not sent, so this list may be incomplete.'
-              : shownFilter === 'unread' && counts.shipped > 0
-                ? (counts.acceptedUnread ?? 0) + (counts.acceptedSample ?? 0) > 0
-                  ? 'Nothing is left to read. Some were accepted without reading: see All.'
-                  : 'A person read every held fix that shipped.'
-                : 'No held fix shipped in a batch in this time.'}
-          </p>
-        ) : (
-          <div
-            // mushi-mushi-allowlist: on wide screens the queue and the selected fix share the row 2:3
-            className="grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
-          >
-            <ul aria-label="Held fixes to read" className="divide-y divide-rule-subtle" data-testid="sign-offs-queue">
-              {rows.map((r) => (
-                <SignOffQueueRow
-                  key={r.attemptId}
-                  row={r}
-                  open={r.attemptId === openRow?.attemptId}
-                  onOpen={() => openFix(r.attemptId)}
-                  ticked={selected.has(r.attemptId)}
-                  onTick={pickable(r) ? (on) => toggle(r.attemptId, on) : undefined}
-                />
-              ))}
-            </ul>
+        {/* The queue and the open fix, two panels side by side (ADR 0147): the list to work down, the one to decide. */}
+        <div className={`grid grid-cols-1 items-start gap-[var(--page-gap,1.5rem)] ${openRow ? 'lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_30rem]' : ''}`}>
+          <Card>
+            <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
+              <SegmentedControl<HeldFilter>
+                size="sm"
+                ariaLabel="Which held fixes"
+                value={shownFilter}
+                onChange={(f) => {
+                  setFilter(f)
+                  setShownRows(QUEUE_FIRST_ROWS)
+                }}
+                options={[
+                  { id: 'unread', label: 'Not read yet' },
+                  ...(run ? [{ id: 'sample' as const, label: `The sample (${run.sampleSize})` }] : []),
+                  { id: 'all', label: 'All' },
+                ]}
+              />
+              {picked.length > 0 ? (
+                <Btn kind="save" size="sm" className="ml-auto" loading={batchBusy} onClick={() => void decidePicked()} data-testid="fixes-held-decide-picked">
+                  {`I read them: fine (${picked.length})`}
+                </Btn>
+              ) : null}
+            </div>
+            {anyHighUnread ? (
+              // How a "fine" counts is a step to take: one visible line (text walls round 3, regression fix).
+              <div className="mt-2 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="sign-offs-one-at-a-time">
+                <span>High and unknown risk: one at a time, diff open a minute or reviewed on GitHub.</span>
+                <HelpNote>
+                  High-risk and unknown-risk fixes are decided one at a time: open the diff in the pane for a minute, or review it on GitHub, so your &quot;fine&quot; counts as read.
+                </HelpNote>
+              </div>
+            ) : null}
+            {rows.length === 0 ? (
+              <p className="pt-3 text-sm text-fg-secondary" data-testid="fixes-held-empty">
+                {!counts
+                  ? 'Nothing to show. The counts were not sent, so this list may be incomplete.'
+                  : shownFilter === 'unread' && counts.shipped > 0
+                    ? (counts.acceptedUnread ?? 0) + (counts.acceptedSample ?? 0) > 0
+                      ? 'Nothing is left to read. Some were accepted without reading: see All.'
+                      : 'A person read every held fix that shipped.'
+                    : 'No held fix shipped in a batch in this time.'}
+              </p>
+            ) : (
+              <>
+                <ul aria-label="Held fixes to read" className="panel-bleed mt-2 divide-y divide-rule-subtle border-y border-rule-subtle" data-testid="sign-offs-queue">
+                  {rows.slice(0, shownRows).map((r) => (
+                    <SignOffQueueRow
+                      key={r.attemptId}
+                      row={r}
+                      open={r.attemptId === openRow?.attemptId}
+                      onOpen={() => openFix(r.attemptId)}
+                      ticked={selected.has(r.attemptId)}
+                      onTick={pickable(r) ? (on) => toggle(r.attemptId, on) : undefined}
+                      // Every row under "Not read yet" needs you: the word is said once, by the filter.
+                      showState={shownFilter !== 'unread'}
+                    />
+                  ))}
+                </ul>
+                {rows.length > shownRows ? (
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-2xs text-fg-faint" data-testid="sign-offs-more">
+                    <span className="tabular-nums">{`1 to ${shownRows} of ${rows.length}, riskiest first`}</span>
+                    <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setShownRows(shownRows + QUEUE_FIRST_ROWS)}>
+                      {`Show ${Math.min(QUEUE_FIRST_ROWS, rows.length - shownRows)} more`}
+                    </Btn>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </Card>
+          {openRow ? (
             <div ref={paneRef} className="min-w-0 lg:sticky lg:top-2">
               {/* Keyed by fix: the reading-aid ticks and a half-written note belong to that fix only. */}
-              {openRow ? <SignOffDetail key={openRow.attemptId} row={openRow} projectId={projectId} onDone={reloadBoth} sampled={sampled.has(openRow.attemptId)} /> : null}
+              <SignOffDetail key={openRow.attemptId} row={openRow} projectId={projectId} onDone={reloadBoth} sampled={sampled.has(openRow.attemptId)} />
             </div>
-          </div>
-        )}
+          ) : null}
+        </div>
       </section>
     </div>
   )
@@ -270,11 +291,16 @@ function SignOffProgressLine({ counts }: { counts: HeldFixesData['counts'] }) {
   const p = signOffProgress(counts)
   if (p.high === 0) return null
   return (
-    <p className="mb-1 text-xs text-fg" data-testid="sign-offs-progress">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span className="w-40 max-w-full shrink-0">
+        <TargetMeter value={p.high > 0 ? p.read / p.high : 0} barClass="bg-ok" label={p.line} />
+      </span>
+    <p className="text-sm text-fg" data-testid="sign-offs-progress">
       <span className="font-medium tabular-nums">{p.line}</span>
       {p.time ? (
         <span className="text-fg-secondary" {...factAttrs('held.read_least_minutes', heldReadLeast(counts))}>{` · ${p.time} to read the ${p.highUnread} left`}</span>
       ) : null}
     </p>
+    </div>
   )
 }

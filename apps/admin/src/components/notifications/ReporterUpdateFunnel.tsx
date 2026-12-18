@@ -80,7 +80,7 @@ export function ReporterUpdateFunnel({
   return (
     <Card className="p-4" data-testid="reporter-update-funnel">
       <h2 className="text-sm font-semibold text-fg">Did reporters hear back?</h2>
-      <p className="mb-3 text-2xs text-fg-muted">
+      <p className="mb-3 text-xs text-fg-muted">
         Counted in bug reports a person sent you{funnelScope(totalUpdates, sampled, sampleSize) ? `, ${funnelScope(totalUpdates, sampled, sampleSize)}` : ''}.
       </p>
       <dl className="space-y-2">
@@ -108,7 +108,7 @@ export function ReporterUpdateFunnel({
         <p className="mt-3 text-xs text-fg-secondary">{funnelSentence(funnel)}</p>
       )}
       {leftOutSentence(funnel.leftOut) ? (
-        <p className="mt-2 text-2xs text-fg-muted" data-testid="reporter-update-funnel-left-out">
+        <p className="mt-2 text-xs text-fg-muted" data-testid="reporter-update-funnel-left-out">
           {leftOutSentence(funnel.leftOut)}
         </p>
       ) : null}

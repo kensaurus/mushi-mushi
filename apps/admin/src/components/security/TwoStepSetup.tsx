@@ -51,7 +51,7 @@ function CodeForm({
         {submitLabel}
       </Btn>
       {error && (
-        <p role="alert" className="basis-full text-2xs text-danger">
+        <p role="alert" className="basis-full text-xs text-danger">
           {error}
         </p>
       )}

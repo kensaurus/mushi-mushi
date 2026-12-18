@@ -52,13 +52,15 @@ export function heldRiskWords(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnknow
  *     shipped in the same 30 days (62, a part of the 78: both read fix_attempts.shipped_at).
  * This page's words say "since they shipped"; Supervision's say "before".
  */
-export function heldCountsLine(c: HeldCounts): { text: string; parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs> }> } {
+export function heldCountsLine(c: HeldCounts): { text: string; parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs>; repeats?: boolean }> } {
   const past = heldShippedPastHold(c)
   const notRead = heldNotReadSinceShip(c)
   // Each registered fact in its own part, so the page tags it (lib/facts.ts, review 2026-12-16).
-  const parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs> }> = [
-    { text: factWords('held.shipped_past_hold_30d', past), fact: factAttrs('held.shipped_past_hold_30d', past) },
-    { text: ', ' },
+  // None read yet: both facts are the same number, so the page draws it once (`repeats`: for screen readers only).
+  const repeats = c.unreviewed === c.shipped
+  const parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs>; repeats?: boolean }> = [
+    { text: factWords('held.shipped_past_hold_30d', past), fact: factAttrs('held.shipped_past_hold_30d', past), repeats },
+    { text: ', ', repeats },
     { text: factWords('held.not_read_since_ship_30d', notRead), fact: factAttrs('held.not_read_since_ship_30d', notRead) },
     { text: `, ${heldRiskWords(c)}` },
   ]

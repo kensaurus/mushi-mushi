@@ -122,7 +122,7 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
                 style={{ width: `${Math.round(recorder.level * 100)}%` }}
               />
             </div>
-            <p className="text-center text-2xs text-fg-muted">
+            <p className="text-center text-xs text-fg-muted">
               Auto-stops in {formatDuration(remainingMs)} · {recorder.mimeType?.split(';')[0] ?? 'audio'}
             </p>
           </div>

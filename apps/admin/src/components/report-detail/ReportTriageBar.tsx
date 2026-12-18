@@ -197,8 +197,8 @@ export function ReportTriageBar({
   }
 
   return (
-    // Secondary: a plain bordered row, not a raised card (ADR 0069).
-    <div role="group" aria-label="Triage" className="mb-3 flex flex-wrap items-end gap-3 rounded-md border border-edge-subtle px-3 py-2" data-testid="report-triage-bar">
+    // The page puts this row in the Triage panel, over More actions (ADR 0147).
+    <div role="group" aria-label="Triage" className="flex flex-wrap items-end gap-3" data-testid="report-triage-bar">
       {/* With the status bar on the page, no second status here (ADR 0075 §4). */}
       {!reasonInHeader && (
       <SelectField

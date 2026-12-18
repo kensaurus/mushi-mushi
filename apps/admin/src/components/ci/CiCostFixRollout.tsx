@@ -131,7 +131,7 @@ function RolloutModal({ onClose }: { onClose: () => void }) {
     </div>
   ) : (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-2xs text-fg-secondary" role="status">
+      <p className="text-xs text-fg-secondary" role="status">
         {request && request.repos.length > 0
           ? `${request.repos.length} ${request.repos.length === 1 ? 'repo' : 'repos'}, ${request.items} ${request.items === 1 ? 'fix' : 'fixes'}: ${rolloutSavingText(request.monthSavingUsd, request.unpriced)}.`
           : 'Pick the fixes to open.'}
@@ -233,7 +233,7 @@ function RepoGroup({ repo, selected, onToggle }: { repo: CiRolloutRepo; selected
         </span>
       </label>
       {repo.block && (
-        <p className="mt-1 text-2xs text-warn wrap-break-word" role="note">
+        <p className="mt-1 text-xs text-warn wrap-break-word" role="note">
           {repo.block.message}
         </p>
       )}
@@ -324,7 +324,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
                 </a>
               )}
             </div>
-            <p role="status" className={`text-2xs wrap-break-word ${failed ? 'text-danger' : 'text-fg-secondary'}`}>
+            <p role="status" className={`text-xs wrap-break-word ${failed ? 'text-danger' : 'text-fg-secondary'}`}>
               {bundleResultText(r, bundle)}
             </p>
             {bundle && !isBundleInFlight(bundle) && (

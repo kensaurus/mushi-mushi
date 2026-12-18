@@ -197,7 +197,7 @@ export function JudgeAgreementOverview({
           {points.length > 0 ? (
             <>
               <AgreementBars weeks={weeks} />
-              {capped ? <p className="mt-1 text-2xs text-fg-faint">The oldest week may be missing some grades.</p> : null}
+              {capped ? <p className="mt-1 text-xs text-fg-faint">The oldest week may be missing some grades.</p> : null}
             </>
           ) : (
             <p className="text-xs text-fg-muted">No grades in the last 12 weeks.</p>

@@ -99,21 +99,26 @@ function JourneysBody({ projectId }: { projectId: string }) {
   const score = journeyScoreStat(map.score, map.findings.length, hasScan)
   const pagesNote = pageChangesNote(data)
 
+  /* grid-cols-1 + min-w-0 cards: at 390 the one-line hints sized the
+     implicit column to their full width and the page scrolled sideways.
+     items-start: the collapsed recording card kept its own height instead
+     of stretching to the scan card's (round-3 sweep 2026-11-19). */
+  const scanRow = (
+    <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--page-gap,0.75rem)] lg:grid-cols-2">
+      <ScanBar data={data} projectId={projectId} onStarted={onScanStarted} fallbackUrl={sdk.origin} />
+      <RecordingCard data={data} projectId={projectId} onChanged={reload} />
+    </div>
+  )
   return (
     <>
-      {/* grid-cols-1 + min-w-0 cards: at 390 the one-line hints sized the
-          implicit column to their full width and the page scrolled sideways.
-          items-start: the collapsed recording card kept its own height instead
-          of stretching to the scan card's (round-3 sweep 2026-11-19). */}
-      <div className="grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-2">
-        <ScanBar data={data} projectId={projectId} onStarted={onScanStarted} fallbackUrl={sdk.origin} />
-        <RecordingCard data={data} projectId={projectId} onChanged={reload} />
-      </div>
       {!hasAnything ? (
-        <GettingStarted hasVisits={hasVisits} hasScan={hasScan} sdkInstalled={sdk.installed} />
+        <>
+          {scanRow}
+          <GettingStarted hasVisits={hasVisits} hasScan={hasScan} sdkInstalled={sdk.installed} />
+        </>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-[var(--page-gap,0.5rem)] lg:grid-cols-5">
             <StatCard label="Journey score" value={score.value} detail={score.detail} accent={SCORE_ACCENT[score.tone]} hint="100 means no problems found. Each problem lowers it: fix-first ones the most. It needs a site scan first." />
             {/* Every visit with its first page: the app sessions Home and User activity count (review r8 #13: "21" beside 750 and 1.1k). */}
             <StatCard
@@ -122,8 +127,8 @@ function JourneysBody({ projectId }: { projectId: string }) {
               detail={hasVisits ? journeyVisitsDetail({ drawn: map.stats.sessions, all: data.visits, days: data.days, sampled: map.stats.sampled }) : 'SDK not sending visits'}
               hint="App sessions in the window, as Home and User activity count them, each with the first page it opened."
             />
-            <StatCard label="Pages per visit" value={pagesNote ? pagesNote.tile : (map.stats.avgPagesPerSession ?? '—')} detail={pagesNote ? pagesNote.detail : `${map.stats.pageViews} page views`} />
-            <StatCard label="Leave after one page" value={pagesNote ? pagesNote.tile : percent(map.stats.bounceRate)} detail={pagesNote ? pagesNote.detail : 'visits that saw one page'} />
+            <StatCard label="Pages per visit" value={pagesNote ? '—' : (map.stats.avgPagesPerSession ?? '—')} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : `${map.stats.pageViews} page views`} />
+            <StatCard label="Leave after one page" value={pagesNote ? '—' : percent(map.stats.bounceRate)} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : 'visits that saw one page'} />
             <StatCard label="Pages" value={map.stats.pages} detail={hasScan ? `${data.mapScan!.pageCount} scanned` : 'from visits only'} />
           </div>
 
@@ -132,6 +137,8 @@ function JourneysBody({ projectId }: { projectId: string }) {
               {pagesNote.sentence}
             </Callout>
           )}
+          {/* The numbers first, then what to do about them (ADR 0147). */}
+          {scanRow}
 
           {!hasVisits && (
             <Callout tone="info" label="Map from the site scan only">
@@ -214,7 +221,7 @@ function JourneysSkeleton() {
   return (
     <div className="space-y-3" role="status" aria-label="Loading journeys">
       <Skeleton className="h-20 w-full" />
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-[var(--page-gap,0.5rem)] lg:grid-cols-5">
         {[0, 1, 2, 3, 4].map((i) => (
           <Skeleton key={i} className="h-16" />
         ))}

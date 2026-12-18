@@ -214,7 +214,7 @@ export function PromiseHealthView({ data, failed = false, now = Date.now() }: { 
       }
     >
       {/* The how-to-read sits in a tooltip: a 76-word paragraph led this section (owner, 2026-12-15). */}
-      <p className="mb-1 flex items-center gap-1 text-2xs text-fg-muted" data-testid="promise-health-legend">
+      <p className="mb-1 flex items-center gap-1 text-xs text-fg-muted" data-testid="promise-health-legend">
         <span>Last {data?.freshDays ?? 7} days · Users / Everyone / All activity</span>
         <InfoHint
           content={`Each promise, the numbers that check it, and whether each produced a value in the last ${data?.freshDays ?? 7} days. A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet. Each number says whose rows it counts. Numbers are counted when you open this page; the grader's and the nightly ones say when they last ran.${canSwitch ? (scope === 'users' ? " Numbers from reports count your app's users only." : " Numbers from reports count everyone's: your team's, agents' and machines' too.") : ''}`}

@@ -126,7 +126,7 @@ export function CiSummary({ overview }: { overview: CiOverview }) {
           </span>
         </div>
         {sampled && (
-          <p className="text-2xs text-fg-muted" data-testid="ci-summary-sampled">
+          <p className="text-xs text-fg-muted" data-testid="ci-summary-sampled">
             The bar and the counts below are the newest {counts.total.toLocaleString()} of them.
           </p>
         )}

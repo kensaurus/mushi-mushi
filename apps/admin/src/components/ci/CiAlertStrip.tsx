@@ -38,7 +38,7 @@ function AlertBarRow({ bar, max }: { bar: CiAlertBar; max: number }) {
   )
 }
 
-const LABEL_CHIP = 'rounded-sm border border-edge-subtle bg-surface-overlay px-1.5 py-px font-mono text-2xs font-bold text-fg'
+const LABEL_CHIP = 'rounded-sm border border-edge-subtle bg-surface-overlay px-1.5 py-px text-2xs font-bold text-fg'
 
 /**
  * The waiting card's label gap as chips: "needs kensaurus-local · has it: overseas-ci ·
@@ -57,13 +57,13 @@ function WaitLabelChips({ alert, labels }: { alert: CiAlert; labels: NonNullable
         ))}
         <span className="ml-1">has it:</span>
         {labels.has.map((m) => (
-          <StatusPill key={m} status="passed" label={m} className="font-mono" />
+          <StatusPill key={m} status="passed" label={m} />
         ))}
         {/* No machine has the label: the most actionable case, so it is said, not left blank. */}
         {labels.has.length === 0 && <StatusPill status="failed" label="none" />}
         {labels.missing.length > 0 && <span className="ml-1">missing:</span>}
         {labels.missing.map((m) => (
-          <StatusPill key={m} status="failed" label={m} className="font-mono" />
+          <StatusPill key={m} status="failed" label={m} />
         ))}
       </span>
     </span>

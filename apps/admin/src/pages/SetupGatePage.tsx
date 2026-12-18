@@ -76,7 +76,7 @@ export function SetupGatePage({ env }: { env: EnvStatus }) {
               onChange={(e) => setValues({ ...values, anonKey: e.target.value })}
               error={errors.anonKey}
             />
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Supabase: Project Settings → API. Compose: <code className="font-mono">MUSHI_PUBLIC_URL</code> and{' '}
               <code className="font-mono">SUPABASE_ANON_KEY</code> in <code className="font-mono">deploy/.env</code>. The anon key is public; the
               service-role key never goes here.

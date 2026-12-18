@@ -27,7 +27,7 @@ export function OpsAppIcon({ app, size = 'sm' }: { app: OpsApp | undefined; size
 }
 
 const STAT = 'ci-rise px-3 py-1.5'
-const STAT_LABEL = 'text-2xs font-bold tracking-wider text-fg-secondary uppercase'
+const STAT_LABEL = 'text-xs font-semibold text-fg-secondary'
 const STAT_VALUE = 'text-lg font-extrabold text-fg tabular-nums'
 
 /**
@@ -75,7 +75,7 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
   const emptyLabels = empty.map((id) => OPS_COLUMNS.find((c) => c.id === id)!.label.toLowerCase())
   const cellsOf = (r: (typeof rows)[number]) => shown.map((id) => r.cells.find((c) => c.column === id)!)
   const emptyNote = emptyLabels.length > 0 && (
-    <p className="mt-1 text-2xs text-fg-secondary" data-testid="ops-coverage-empty-columns">
+    <p className="mt-1 text-xs text-fg-secondary" data-testid="ops-coverage-empty-columns">
       No app has sent {emptyLabels.length > 1 ? `${emptyLabels.slice(0, -1).join(', ')} or ${emptyLabels[emptyLabels.length - 1]}` : emptyLabels[0]} yet.{' '}
       <a href={docsUrl('/integrations/ops-hub#connect-an-app')} target="_blank" rel="noopener noreferrer" className={`font-semibold ${LINK_ACCENT}`}>
         How to send them ↗
@@ -135,9 +135,9 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
         <caption className="sr-only">When each app last sent each kind of event, and how many in 7 days</caption>
         <thead>
           <tr>
-            <th scope="col" className="px-2 py-1 text-left text-2xs font-bold tracking-wider text-fg-secondary uppercase">App</th>
+            <th scope="col" className="px-2 py-1 text-left text-xs font-semibold text-fg-secondary">App</th>
             {columns.map((c) => (
-              <th key={c.id} scope="col" className="px-2 py-1 text-left text-2xs font-bold tracking-wider text-fg-secondary uppercase">
+              <th key={c.id} scope="col" className="px-2 py-1 text-left text-xs font-semibold text-fg-secondary">
                 <span aria-hidden="true">{c.glyph}</span> {c.label}
               </th>
             ))}
@@ -177,7 +177,7 @@ export function OpsCoverageMatrix({ data, now }: { data: OpsCoverageResponse; no
         </tbody>
       </table>
       {/* text walls round 3: the legend as separate keys, not one sentence. */}
-      <p className="mt-1 flex flex-wrap gap-x-3 text-2xs text-fg-secondary" data-testid="ops-coverage-legend">
+      <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-fg-secondary" data-testid="ops-coverage-legend">
         <span>● in the last day</span>
         <span>◐ this week</span>
         <span>○ older</span>

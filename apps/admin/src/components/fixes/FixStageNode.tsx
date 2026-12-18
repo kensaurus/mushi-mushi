@@ -53,7 +53,7 @@ function FixStageNodeInner({ data }: NodeProps) {
         <span className="font-medium flex-1 truncate">{node.label}</span>
         <span
           aria-hidden="true"
-          className={`text-3xs font-mono leading-none ${node.status === 'active' ? 'motion-safe:animate-spin' : ''}`}
+          className={`text-3xs leading-none ${node.status === 'active' ? 'motion-safe:animate-spin' : ''}`}
         >
           {glyph}
         </span>

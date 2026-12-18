@@ -351,7 +351,7 @@ export function DetailRows({ items, className = '', dense, boxed }: DetailRowsPr
     >
       {items.map((item) => {
         const valueToneCls = DETAIL_ROW_TONE[item.tone ?? 'neutral']
-        const valueFontCls = item.mono ? 'font-mono' : ''
+        const valueFontCls = item.mono ? '' : ''
         const valueTextCls = `text-2xs leading-snug wrap-break-word ${valueFontCls} ${valueToneCls}`
         const copyable = item.copyable && typeof item.value === 'string'
         return (
@@ -730,7 +730,7 @@ export function IdField({ label, value, prefixLength = 12, tooltip, helpId, full
       </span>
       <div className="flex items-center gap-1 mt-0.5">
         <Tooltip content={value}>
-          <span className="text-sm font-mono text-fg-secondary cursor-help">{display}</span>
+          <span className="text-sm text-fg-secondary cursor-help">{display}</span>
         </Tooltip>
         <CopyButton value={value} />
       </div>

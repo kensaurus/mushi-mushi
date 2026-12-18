@@ -81,8 +81,9 @@ describe('plan card price', () => {
     expect(billed.textContent).toBe('$290 a year')
     const breakdown = host.querySelector('[data-testid="plan-price-breakdown"]')!
     expect(breakdown.textContent).toContain('$24.17/mo')
-    // The breakdown is the smaller text.
-    expect(breakdown.className).toContain('text-2xs')
+    // The breakdown is the smaller text (the 14 px caption step under the billed line's larger one).
+    expect(breakdown.className).toContain('text-xs')
+    expect(breakdown.className).not.toContain('text-sm')
     expect(billed.className).toContain('text-sm')
   })
 

@@ -36,7 +36,7 @@ export function BugGuardLine({ projectId, reportId, read }: { projectId: string 
     reload()
   }
   return (
-    <div className="space-y-1 text-sm" data-testid="bug-guard-line">
+    <div className="layout-section space-y-1 text-sm" data-testid="bug-guard-line">
       {data.guards.map((g) => (
         <div key={g.id} className="flex flex-wrap items-center gap-2">
           <span>{guardLine(g)}</span>

@@ -68,12 +68,12 @@ export function PersonaCard({
           <h3 className="truncate text-sm font-semibold text-fg" title={persona.name}>
             {persona.name}
           </h3>
-          <p className="line-clamp-2 text-2xs text-fg-secondary">{persona.goal ? `Came to ${persona.goal}` : 'Tries the goal you type on the test page'}</p>
+          <p className="line-clamp-2 text-xs text-fg-secondary">{persona.goal ? `Came to ${persona.goal}` : 'Tries the goal you type on the test page'}</p>
           <PersonaChips persona={persona} className="mt-1.5" />
         </div>
       </div>
 
-      <p className="text-2xs text-fg-secondary">
+      <p className="text-xs text-fg-secondary">
         Gives up after ~{persona.patienceSteps} steps · {formatUsd(persona.costCapUsd)} a test
       </p>
 

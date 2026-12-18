@@ -94,7 +94,7 @@ export function EvalDatasetCard({ labelled, recentSamples }: EvalDatasetCardProp
                         {s.category && <Badge tone="neutral" title="Category">{s.category}</Badge>}
                         {s.component && <Badge tone="neutral" title="Area">{s.component}</Badge>}
                       </div>
-                      <p className="whitespace-pre-line break-words text-2xs text-fg-secondary" data-testid="eval-dataset-body">
+                      <p className="whitespace-pre-line break-words text-xs text-fg-secondary" data-testid="eval-dataset-body">
                         {text}
                       </p>
                     </div>

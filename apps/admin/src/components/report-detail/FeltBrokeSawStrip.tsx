@@ -130,7 +130,7 @@ export function FeltBrokeSawStrip({
   const quote = words && writtenByPerson(report) ? clipAtWord(words, QUOTE_MAX) : null
 
   return (
-    <section aria-label="Felt, broke, saw" className="layout-section mb-3" data-testid="felt-broke-saw">
+    <section aria-label="Felt, broke, saw" data-testid="felt-broke-saw">
       <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3 [&>*]:min-w-0">
         <div data-testid="fbs-felt">
           <dt className="text-2xs font-semibold text-fg-secondary" data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind, report.known_by)}</dt>

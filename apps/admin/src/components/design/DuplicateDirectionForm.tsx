@@ -73,7 +73,7 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
       }}
     >
       <p className="text-xs text-fg-secondary">
-        Copies <span className="font-mono">{source.name}</span> into a new <span className="font-mono">directions/</span>{' '}
+        Copies <code>{source.name}</code> into a new <code>directions/</code>{' '}
         folder. You will see the diff before a draft PR is opened.
       </p>
       <Input
@@ -111,9 +111,9 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
                       style={{ background: t.hex ?? 'transparent' }}
                       aria-hidden="true"
                     />
-                    <span className="min-w-0 truncate font-mono text-fg">{t.path}</span>
-                    <span className="font-mono text-fg-muted">{t.hex}</span>
-                    {q && <span className="font-mono text-fg-secondary">→ {formatEditValue(q.value)}</span>}
+                    <span className="min-w-0 truncate text-fg">{t.path}</span>
+                    <span className="text-fg-muted">{t.hex}</span>
+                    {q && <span className="text-fg-secondary">→ {formatEditValue(q.value)}</span>}
                   </span>
                   <TokenEditor
                     token={t}

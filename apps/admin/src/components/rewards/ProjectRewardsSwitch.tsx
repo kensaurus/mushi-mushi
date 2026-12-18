@@ -74,7 +74,7 @@ export function ProjectRewardsSwitch({
         <p className="text-xs font-medium text-fg">
           Rewards for {name}: {enabled ? 'on' : 'off'}
         </p>
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           {enabled
             ? 'Activity your app sends through the SDK earns points under the rules below.'
             : 'Activity your app sends is accepted but earns no points until you turn rewards on.'}

@@ -197,6 +197,8 @@ async function collect(): Promise<Seen[]> {
     await act(async () => {
       root.render(createElement(MemoryRouter, null, el()))
     })
+    // Promises keeps each promise's other numbers behind its toggle (ADR 0147): they are on the page, opened.
+    for (const b of Array.from(container.querySelectorAll<HTMLButtonElement>('[data-testid="promises-show-more"]'))) await act(async () => b.click())
     for (const node of Array.from(container.querySelectorAll<HTMLElement>('[data-fact]'))) {
       seen.push({ page: name, id: node.dataset.fact as FactId, value: node.dataset.factValue ?? '', text: node.textContent ?? '' })
     }

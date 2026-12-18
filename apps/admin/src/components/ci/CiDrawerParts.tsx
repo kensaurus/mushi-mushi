@@ -31,7 +31,7 @@ export function StatusLine({ dot, word, why }: { dot: string; word: string; why:
       <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
       <div className="min-w-0">
         <p className="text-xs font-semibold text-fg">{word}</p>
-        <p className="text-2xs leading-snug text-fg-muted">{why}</p>
+        <p className="text-xs leading-snug text-fg-muted">{why}</p>
       </div>
     </Card>
   )
@@ -103,7 +103,7 @@ export function ActivityBars({ activity }: { activity: CiActivity }) {
   const max = Math.max(1, ...activity.days.map((d) => d.passed + d.failed + d.infra + d.other))
   const totals = BAR_PARTS.map((p) => ({ ...p, n: activity.days.reduce((s, d) => s + d[p.key], 0) }))
   if (activity.finished === 0) {
-    return <p className="text-2xs text-fg-muted">No finished jobs in the last 7 days.</p>
+    return <p className="text-xs text-fg-muted">No finished jobs in the last 7 days.</p>
   }
   return (
     <div className="flex flex-col gap-2">
@@ -156,7 +156,7 @@ export function ChipRow({
   onSelect?: (nodeId: string) => void
   empty?: string
 }) {
-  if (items.length === 0) return <p className="text-2xs text-fg-faint">{empty}</p>
+  if (items.length === 0) return <p className="text-xs text-fg-faint">{empty}</p>
   return (
     <ul className="flex flex-wrap gap-1.5">
       {items.map((it) => {
@@ -250,7 +250,7 @@ export function RecentJobs({
               </div>
               <div className="flex min-w-0 items-center gap-2 text-2xs">
                 <span className="min-w-0 flex-1 truncate text-fg-faint">
-                  {showRunner && j.runnerName ? <span className="font-mono text-fg-muted">{j.runnerName} · </span> : null}
+                  {showRunner && j.runnerName ? <span className="text-fg-muted">{j.runnerName} · </span> : null}
                   {j.repo}
                   {j.workflowName ? ` · ${j.workflowName}` : ''}
                 </span>
@@ -261,7 +261,7 @@ export function RecentJobs({
                   </a>
                 )}
               </div>
-              {j.infraDetail && <p className="text-2xs text-fg-muted">{j.infraDetail}</p>}
+              {j.infraDetail && <p className="text-xs text-fg-muted">{j.infraDetail}</p>}
             </li>
           ))}
         </ul>

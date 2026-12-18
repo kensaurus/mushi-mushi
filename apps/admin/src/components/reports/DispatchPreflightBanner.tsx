@@ -91,7 +91,7 @@ export function DispatchPreflightBanner({ preflight, projectId = null, className
   return (
     <details
       aria-label="Let Mushi Mushi start the fix for you"
-      className={`rounded-lg border border-edge-subtle bg-surface-raised px-3 py-2 ${className}`}
+      className={`layout-section ${className}`}
       data-testid="dispatch-preflight"
       open={required}
     >

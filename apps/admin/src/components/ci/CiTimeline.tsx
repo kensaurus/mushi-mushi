@@ -364,7 +364,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
         </button>
       )}
 
-      <p className="min-h-5 text-2xs text-fg-secondary" aria-live="polite">
+      <p className="min-h-5 text-xs text-fg-secondary" aria-live="polite">
         {inspect ? barLabel(inspect) : 'Point at or tab to a bar to see the job.'}
       </p>
     </div>

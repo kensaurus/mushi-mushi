@@ -801,7 +801,7 @@ export function ExplorePage() {
               }}
               aria-pressed={active}
             >
-              <span className="font-mono">{count}</span>
+              <span>{count}</span>
               <span>{LAYER_LABELS[layer]}</span>
             </Btn>
           )
@@ -1193,7 +1193,7 @@ export function ExplorePage() {
         <div className={selectedNode ? 'grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)] 2xl:grid-cols-[minmax(0,1fr)_24rem] items-start' : 'min-w-0'}>
           {stats.withEmbeddings === 0 && !loading && (
             <ContainedBlock tone="warn" className="mb-2">
-              <p className="text-2xs text-warn">
+              <p className="text-xs text-warn">
                 No embeddings yet — semantic search needs indexed files with vectors. Check Index tab.
               </p>
             </ContainedBlock>
@@ -1228,7 +1228,7 @@ export function ExplorePage() {
           <Card className="p-4 space-y-3">
             <p className="text-sm font-medium text-fg">Indexer debug</p>
             <ContainedBlock tone="muted">
-              <p className="text-2xs text-fg-muted">
+              <p className="text-xs text-fg-muted">
                 Live state from <code className="font-mono">project_repos</code> and{' '}
                 <code className="font-mono">project_codebase_files</code>. Use this when the banner
                 shows ERROR or INDEXING.

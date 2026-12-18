@@ -316,7 +316,7 @@ export function SdkInstallCard({
                 : framework === 'react' && detectedBundler === 'next'
                   ? 'React on Next.js (key from .env.local)'
                   : `${framework}, from its package.json`}{' '}
-              in <span className="break-words font-mono text-fg-secondary">{stackRepo}</span>
+              in <span className="break-words text-fg-secondary">{stackRepo}</span>
             </dd>
           </>
         )}
@@ -371,7 +371,7 @@ export function SdkInstallCard({
             onLockInCodeChange={setLockInCode}
           />
           <div className="flex items-center justify-between gap-2">
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               {loadingConfig ? 'Loading saved config…' : saveMessage ?? 'Saved config is served to SDKs at startup.'}
             </p>
             <button

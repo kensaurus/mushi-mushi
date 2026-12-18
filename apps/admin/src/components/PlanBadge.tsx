@@ -155,7 +155,7 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
         </span>
       )}
       {!plan.overQuota && plan.usagePct != null && plan.usagePct >= 80 && (
-        <span className="ml-0.5 shrink-0 font-mono text-2xs font-semibold text-warn-foreground" aria-label={`${plan.usagePct}% used`}>
+        <span className="ml-0.5 shrink-0 text-2xs font-semibold text-warn-foreground" aria-label={`${plan.usagePct}% used`}>
           {plan.usagePct}%
         </span>
       )}

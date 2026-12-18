@@ -45,7 +45,7 @@ export function ReportShippedIn({
   const { shipped, linkable } = reportShippedIn(attempts)
   if (shipped) {
     return (
-      <p className="mb-3 text-xs text-fg-secondary" data-testid="report-shipped-in">
+      <p className="layout-section text-xs text-fg-secondary" data-testid="report-shipped-in">
         <ShippedInLink fix={shipped} testId="report-shipped-in-pr" />
       </p>
     )
@@ -65,7 +65,7 @@ export function ReportShippedIn({
   }
 
   return (
-    <div className="mb-3" id="report-shipped-in">
+    <div className="layout-section" id="report-shipped-in">
       {foldMerged != null && reportId ? (
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-fg-secondary" data-testid="report-fold-merged">
           {/* The question these buttons answer stays visible (text walls round 3, regression fix). */}

@@ -204,7 +204,7 @@ export function TesterSubmissionsReviewPage() {
                 {item.description && (
                   <p className="mt-1 text-xs text-fg-secondary line-clamp-4">{item.description}</p>
                 )}
-                <p className="mt-2 text-2xs text-fg-muted">
+                <p className="mt-2 text-xs text-fg-muted">
                   {item.severity && <span className="mr-2 capitalize">{item.severity}</span>}
                   {item.points_awarded > 0 && (
                     <span>{item.points_awarded.toLocaleString()} pts if accepted</span>

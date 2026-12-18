@@ -225,7 +225,7 @@ export function AlertCards({
     <section aria-label={label} className="flex flex-col gap-2" data-testid={`${testIdPrefix}-alerts`}>
       {alerts.length === 0 ? (
         emptyText != null && (
-          <p className="ci-rise flex items-center gap-2 py-1 text-sm font-semibold text-fg" role="status">
+          <p className="ci-rise page-block flex items-center gap-2 text-sm font-semibold text-fg" role="status">
             <IconCheck size={15} className="text-ok" />
             {emptyText}
           </p>
@@ -266,7 +266,7 @@ export function AlertCards({
           aria-live="polite"
           data-testid={`${testIdPrefix}-pinned`}
         >
-          <span className="text-3xs font-bold tracking-wider text-accent-foreground uppercase">Pinned</span>
+          <span className="text-xs font-semibold text-accent-foreground">Pinned</span>
           <span className="font-semibold text-fg">{keyLabel ? keyLabel(pinned) : pinned}</span>
           <span className="text-fg-secondary">is lit up in every panel below · Esc to clear</span>
           <button type="button" onClick={clear} className={`${SIGNAL_ICON_LINK} ml-auto h-6 w-6`} aria-label="Unpin" title="Unpin">

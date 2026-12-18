@@ -505,7 +505,8 @@
   --page-header-pull: 0.25rem;
   background: var(--color-page);
 }
-[data-page-surface='panels'] :is(.layout-section, .card-flat, .panel):not(:is(.layout-section, .layout-nested, .card-flat, .panel) *) {
+/* `.page-block` is a panel only at page level (an empty state, a filter row): inside a section it draws nothing. */
+[data-page-surface='panels'] :is(.layout-section, .card-flat, .panel, .page-block):not(:is(.layout-section, .layout-nested, .card-flat, .panel, .page-block) *) {
   background: var(--color-surface-raised);
   border: 1px solid var(--color-panel-edge);
   border-radius: var(--radius-md);
@@ -515,20 +516,30 @@
    plain 2 px rule, so it is never a box in a box. An alert in a grid is a panel of its own. */
 [data-page-surface='panels'] :is(.notice, .alert-cell):not(:is(.layout-section, .layout-nested, .card-flat, .panel) *) {
   background: var(--color-surface-raised);
-  border: 1px solid var(--color-panel-edge);
+  /* Important: the 2 px toned rule a notice has inside a section is a utility, which outranks this layer. */
+  border: 1px solid var(--color-panel-edge) !important;
   border-radius: var(--radius-md);
   padding: 0.625rem 1rem;
 }
 [data-page-surface='panels'] .notice[data-tone='danger']:not(:is(.layout-section, .layout-nested, .card-flat, .panel) *) {
   background: var(--color-danger-muted);
-  border-color: var(--color-danger-edge);
+  border-color: var(--color-danger-edge) !important;
 }
 [data-page-surface='panels'] .notice[data-tone='warn']:not(:is(.layout-section, .layout-nested, .card-flat, .panel) *) {
   background: var(--color-warn-muted);
-  border-color: var(--color-warn-edge);
+  border-color: var(--color-warn-edge) !important;
 }
 [data-page-surface='panels'] .alert-cell:not(:is(.layout-section, .layout-nested, .card-flat, .panel) *) > [data-alert-rule] {
   display: none;
+}
+/* A StatCard's words and its link fill the panel it is: the panel's padding is the only inset, so its
+   number starts at the same x as every other panel's words. */
+.stat-inset {
+  padding-block: 1rem;
+}
+[data-page-surface='panels'] .layout-section > .stat-inset {
+  margin: -0.75rem -1rem;
+  padding-block: 0.75rem;
 }
 /* A table or a list that runs to the panel's edges. Outside a panel it is an ordinary block. */
 [data-page-surface='panels'] .panel-bleed {

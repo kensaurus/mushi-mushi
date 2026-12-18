@@ -210,7 +210,7 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
                     aria-hidden="true"
                   />
                   <span className="text-2xs font-semibold" style={{ color: col.color }}>{col.label}</span>
-                  <SignalChip tone="neutral" className="ml-auto font-mono">
+                  <SignalChip tone="neutral" className="ml-auto">
                     {col.nodes.length}
                   </SignalChip>
                 </div>
@@ -224,7 +224,7 @@ export function ExploreLayerLane({ nodes, edges, selectedId, highlightIds, onSel
                 {col.topNode && col.nodes.length > 1 && (
                   <span title={`Most-imported: ${col.topNode.label}`}>
                     <InlineProof className="truncate">
-                      hub: <span className="text-fg-secondary font-mono">{col.topNode.label}</span>
+                      hub: <span className="text-fg-secondary">{col.topNode.label}</span>
                     </InlineProof>
                   </span>
                 )}

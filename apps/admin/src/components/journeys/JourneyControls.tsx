@@ -92,11 +92,11 @@ export function ScanBar({
           no live address on file, so the field starts empty. */}
       {!url.trim() && !running && (
         // A reason, not a warning: neutral ink (round-2 review).
-        <p className="mt-1 text-2xs text-fg-muted" data-testid="journey-scan-why">
+        <p className="mt-1 text-xs text-fg-muted" data-testid="journey-scan-why">
           {SCAN_NEEDS_URL}
         </p>
       )}
-      <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-2xs text-fg-faint" aria-live="polite" data-testid="journey-scan-state">
+      <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-fg-faint" aria-live="polite" data-testid="journey-scan-state">
         {scan ? <StatusPill status={SCAN_STATUS[scan.status]} label={SCAN_WORD[scan.status]} /> : null}
         <span className="min-w-0 wrap-anywhere">{scanStatusText(scan, data.mapScan)}</span>
       </p>
@@ -163,7 +163,7 @@ export function RecordingCard({ data, projectId, onChanged }: { data: JourneysDa
       </summary>
       {/* One line (sweep 2026-11-18); the longer story stays on hover. */}
       <p
-        className="mt-1 truncate text-2xs text-fg-muted"
+        className="mt-1 truncate text-xs text-fg-muted"
         title="Nobody is recorded until you start, so real visitors pay nothing the rest of the time. Apps on the default already record every visit."
         data-testid="journey-recording-hint"
       >

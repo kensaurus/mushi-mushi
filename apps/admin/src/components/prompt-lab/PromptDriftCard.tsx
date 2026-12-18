@@ -37,7 +37,7 @@ export function PromptDriftCard() {
           </ul>
         )}
         {loading ? (
-          <p className="text-2xs text-fg-muted">Loading grades…</p>
+          <p className="text-xs text-fg-muted">Loading grades…</p>
         ) : rows.length === 0 ? (
           <EmptyState
             title="No grades yet"
@@ -60,8 +60,8 @@ export function PromptDriftCard() {
                 {rows.map((r) => (
                   <tr key={r.key}>
                     <td className="py-1 pr-2 text-fg-secondary">{STAGE_LABELS[r.stage] ?? r.stage}</td>
-                    <td className="py-1 pr-2 text-fg font-mono truncate max-w-48" title={r.version}>{r.version}</td>
-                    <td className="py-1 pr-2 text-fg-muted font-mono">{r.model}</td>
+                    <td className="py-1 pr-2 text-fg truncate max-w-48" title={r.version}>{r.version}</td>
+                    <td className="py-1 pr-2 text-fg-muted">{r.model}</td>
                     <td className="py-1 pr-2 text-right tabular-nums text-fg">{r.latestScore.toFixed(2)}</td>
                     <td className={`py-1 pr-2 ${r.change != null && r.change <= -0.05 ? 'text-warn' : 'text-fg-muted'}`}>{changeWords(r.change)}</td>
                     <td className="py-1 text-right tabular-nums text-fg-muted">{r.latestGrades}</td>

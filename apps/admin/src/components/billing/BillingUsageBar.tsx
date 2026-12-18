@@ -286,7 +286,7 @@ export function BillingUsageBar({
           in a grey box, cut to "at th…" at 390 (review 2026-11-18). */}
       {forecastLine && (
         <p
-          className={`text-2xs leading-snug text-pretty ${
+          className={`text-xs leading-snug text-pretty ${
             worstTone === 'danger' ? 'text-danger' : worstTone === 'warn' ? 'text-warn' : 'text-fg-muted'
           }`}
           data-testid="billing-usage-forecast"
@@ -358,7 +358,7 @@ export function BillingUsageBar({
           ) : (
             // One plain line, not a dashed box; whether the app is checking in
             // is SDK health's job (Connect), not Billing's (review 2026-11-18).
-            <p className="text-2xs text-fg-muted text-pretty" data-testid="billing-app-no-reports">
+            <p className="text-xs text-fg-muted text-pretty" data-testid="billing-app-no-reports">
               None.{' '}
               {projectId ? (
                 <Link to={sdkHealthHref(projectId)} className="text-fg underline underline-offset-2 hover:text-accent">
@@ -373,7 +373,7 @@ export function BillingUsageBar({
       {/* This app's own counts, flat. With the team meters shown, Fixes
           merged is theirs only: "Fixes merged 191" beside "Fixes merged 0"
           was two scopes with one label (review 2026-11-18). Zeros are grey. */}
-      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-edge-subtle/60 pt-2 text-2xs text-fg-muted">
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-edge-subtle/60 pt-2 text-xs text-fg-muted">
         <span>{appName} this period</span>
         {appFacts.map((f) => (
           <span key={f.label} title={f.label === 'AI cost' ? 'Spent on AI calls this billing month, from the cost recorded with each call' : undefined}>

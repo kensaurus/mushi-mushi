@@ -71,7 +71,7 @@ export function ModernizationFindings({
         {groupByDep(findings).map(([dep, group]) => (
           <li key={dep} className="px-3 py-2" data-testid="modernization-group">
             <div className="mb-1 flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs font-medium text-fg">{dep}</span>
+              <span className="text-xs font-medium text-fg">{dep}</span>
               {group.length > 1 && (
                 <span className="rounded-sm border border-edge-subtle px-1 text-2xs tabular-nums text-fg-secondary">× {group.length}</span>
               )}
@@ -83,11 +83,11 @@ export function ModernizationFindings({
                     <div className="flex flex-wrap items-center gap-2 text-2xs text-fg-faint">
                       <Badge className={SEVERITY_TONE[f.severity]}>{f.severity}</Badge>
                       {f.current_version && f.suggested_version && (
-                        <span className="font-mono text-fg-muted">
+                        <span className="text-fg-muted">
                           {f.current_version} → {f.suggested_version}
                         </span>
                       )}
-                      {f.manifest_path && <span className="font-mono">{f.manifest_path}</span>}
+                      {f.manifest_path && <code>{f.manifest_path}</code>}
                       <RelativeTime value={f.detected_at} />
                       {f.changelog_url && (
                         <a href={f.changelog_url} target="_blank" rel="noreferrer" className="underline hover:text-fg-secondary">
