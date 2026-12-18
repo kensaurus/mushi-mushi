@@ -21,12 +21,13 @@ const PLAN = {
   overage_unit_amount_decimal_diagnoses: 0.03, monthly_spend_cap_usd: 50, retention_days: 90, seat_limit: 1,
   is_self_serve: true, active: true, feature_flags: {},
 }
+let plan: Record<string, unknown> = PLAN
 vi.mock('../../supabase/functions/_shared/plans.ts', () => ({
-  getPlan: async () => PLAN,
-  resolvePlanFromSubscription: async () => PLAN,
+  getPlan: async () => plan,
+  resolvePlanFromSubscription: async () => plan,
 }))
 
-import { checkDiagnosisQuota, invalidateDiagnosisCache } from '../../supabase/functions/_shared/quota.ts'
+import { checkDiagnosisQuota, checkIngestQuota, invalidateDiagnosisCache, invalidateQuotaCache } from '../../supabase/functions/_shared/quota.ts'
 
 const SUB = {
   status: 'active',
@@ -67,6 +68,8 @@ function makeDb(count: number, sub: unknown, windows: Array<{ gte?: string; lt?:
 }
 
 beforeEach(() => {
+  plan = PLAN
+  invalidateQuotaCache()
   invalidateDiagnosisCache()
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2027-01-03T00:00:00Z'))
@@ -96,5 +99,15 @@ describe('the diagnosis gate counts over the Stripe period', () => {
     const windows: Array<{ gte?: string; lt?: string }> = []
     await checkDiagnosisQuota(makeDb(10, { ...SUB, current_period_start: null }, windows), 'proj-window-fallback')
     expect(windows.some((w) => w.gte === '2027-01-01T00:00:00.000Z')).toBe(true)
+  })
+
+  // No plan has a report limit today, so nothing else runs this path: it must still count and reset
+  // on the team's window (PR C's first push left a dead variable in it, which only a type check saw).
+  it('the report gate counts and resets on the same window when a plan has a report limit', async () => {
+    plan = { ...PLAN, included_reports_per_month: 10, overage_price_lookup_key: null }
+    const windows: Array<{ gte?: string; lt?: string }> = []
+    const v = await checkIngestQuota(makeDb(12, SUB, windows) as unknown as Parameters<typeof checkIngestQuota>[0], 'proj-window-ingest')
+    expect(v.periodResetsAt).toBe(SUB.current_period_end)
+    expect(windows.every((w) => w.gte === SUB.current_period_start)).toBe(true)
   })
 })

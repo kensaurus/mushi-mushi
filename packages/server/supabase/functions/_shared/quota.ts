@@ -158,7 +158,7 @@ export async function checkIngestQuota(
 
   return finalize(
     projectId,
-    decideQuota({ plan, used: usageCount, hasSubscription: !!sub, periodResetsAt: periodResetsActual, periodEnd: end }),
+    decideQuota({ plan, used: usageCount, hasSubscription: !!sub, periodResetsAt: periodResetsActual, periodEnd: window.end }),
   )
 }
 
