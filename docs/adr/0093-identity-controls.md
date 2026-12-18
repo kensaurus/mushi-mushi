@@ -118,11 +118,18 @@ A security review of Mushi's identity story found:
 - The MFA rule is cached per worker for 60 s, so turning it on takes up to a
   minute to reach every worker. The same holds for a person who verifies a
   factor or removes their last one.
-- Entering the code, setting up an app, resetting a password and signing out
-  talk to Supabase Auth, not to the API, so a refused session can do them.
+- Entering the code, setting up an app and signing out talk to Supabase Auth,
+  not to the API, so a refused session can do them. A new password is
+  different: Supabase Auth takes it from a one-step session only when the
+  account has no factor, so the reset page asks for the code first.
+- The database asks the same question for what a person's own token reaches
+  without the API (tables, Realtime, functions run with their owner's
+  rights): one restrictive policy per public table, and new tables must add
+  it (`check:second-step-policy`).
 - Someone who loses their only authenticator cannot reach the console until an
   operator removes that factor in Supabase (Authentication > Users). A second
-  authenticator app avoids it.
+  authenticator app avoids it: the console accepts a code from any of a
+  person's apps.
 - Slack buttons stop acting for unlinked Slack users. The first click after
   the release answers with a one-time link instead; after linking, the same
   click works. Viewers can no longer press Dispatch, Resolve or Dismiss in

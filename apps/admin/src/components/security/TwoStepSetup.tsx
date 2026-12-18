@@ -16,7 +16,7 @@ function CodeForm({
   submitLabel,
   onDone,
 }: {
-  factorId: string
+  factorId: string | readonly string[]
   submitLabel: string
   onDone: () => void
 }) {
@@ -91,7 +91,8 @@ export function TwoStepEnrol({ onDone }: { onDone: () => void }) {
   )
 }
 
-export function TwoStepCodePrompt({ factorId, onDone }: { factorId: string; onDone: () => void }) {
+/** `factorId` may list every verified app: a code from any of them is accepted. */
+export function TwoStepCodePrompt({ factorId, onDone }: { factorId: string | readonly string[]; onDone: () => void }) {
   return (
     <div className="space-y-2" data-testid="two-step-code">
       <p className="text-xs text-fg-secondary">Enter the code from your authenticator app.</p>

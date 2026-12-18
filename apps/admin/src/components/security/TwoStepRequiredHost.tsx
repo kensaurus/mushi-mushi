@@ -7,6 +7,7 @@
  *          page so every read runs again with the two-step session. Signing
  *          out is the only other way on. A person whose only second step is a
  *          passkey (R4-2) verifies with it: they could not add an app first.
+ *          Never on an email-link page: the reset page asks for the code itself.
  */
 import { useEffect, useState } from 'react'
 import { verifyItsYou } from '../../lib/personProof'
@@ -14,6 +15,8 @@ import { Modal } from '../Modal'
 import { Btn } from '../ui'
 import { MFA_REQUIRED_EVENT, readTwoStepStatus, TWO_STEP_READ_FAILED, type TwoStepStatus } from '../../lib/mfa'
 import { useAuth } from '../../lib/auth'
+import { useLocation } from 'react-router-dom'
+import { onEmailLinkPage } from './SignInSecondStepHost'
 import { TwoStepCodePrompt, TwoStepEnrol } from './TwoStepSetup'
 
 export function TwoStepRequiredHost() {
@@ -21,6 +24,7 @@ export function TwoStepRequiredHost() {
   const [open, setOpen] = useState(false)
   const [readFailed, setReadFailed] = useState(false)
   const { signOut } = useAuth()
+  const { pathname } = useLocation()
 
   useEffect(() => {
     function handler() {
@@ -32,7 +36,7 @@ export function TwoStepRequiredHost() {
     return () => window.removeEventListener(MFA_REQUIRED_EVENT, handler)
   }, [])
 
-  if (!open) return null
+  if (!open || onEmailLinkPage(pathname)) return null
 
   const done = () => {
     setOpen(false)
@@ -63,7 +67,7 @@ export function TwoStepRequiredHost() {
         ) : !status ? (
           <p className="text-xs text-fg-muted">Checking your account…</p>
         ) : status.enrolled && status.factorId ? (
-          <TwoStepCodePrompt factorId={status.factorId} onDone={done} />
+          <TwoStepCodePrompt factorId={status.factorIds} onDone={done} />
         ) : status.passkeyFactorId ? (
           <PasskeyStep factorId={status.passkeyFactorId} onDone={done} />
         ) : (

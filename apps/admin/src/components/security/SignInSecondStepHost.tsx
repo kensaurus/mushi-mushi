@@ -18,6 +18,11 @@
  *
  *          Never before sign-in, and never on the password-recovery or email-link pages: a
  *          recovery link signs in one-step, and the reset page must stay reachable.
+ *
+ *          The check has a time limit (CHECK_LIMIT_MS). If Supabase Auth has not answered by then,
+ *          it counts as a failed check: the page mounts and the API decides, so a stalled auth
+ *          read never leaves everyone on "Loading…". After SLOW_AFTER_MS the wait says so.
+ *          Every verified authenticator app is tried, not only the first.
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
@@ -28,10 +33,14 @@ import { supabase } from '../../lib/supabase'
 import { readPersonProofStatus, verifyItsYou, type PersonFactor } from '../../lib/personProof'
 import { TwoStepCodePrompt } from './TwoStepSetup'
 
+/** How long the check may take before the page mounts anyway, and when the wait shows a line. */
+export const CHECK_LIMIT_MS = 5_000
+export const SLOW_AFTER_MS = 1_000
+
 /** Pages that open from an email link, where the second step is never asked. */
 const EMAIL_LINK_PATHS: ReadonlySet<string> = new Set(['/reset-password', '/auth/confirm'])
 
-function onEmailLinkPage(pathname: string): boolean {
+export function onEmailLinkPage(pathname: string): boolean {
   return EMAIL_LINK_PATHS.has(pathname) || pathname.startsWith('/email/')
 }
 
@@ -42,29 +51,49 @@ async function signInStepNeeded(): Promise<StepFactor | null> {
   const { data, error } = await supabase.auth.mfa.listFactors()
   if (error) return null
   // listFactors' totp and webauthn lists hold verified factors only.
-  const app = data?.totp?.[0] ?? null
+  const apps = (data?.totp ?? []).map((f) => f.id)
   const key = data?.webauthn?.[0] ?? null
   if (key) {
     const status = await readPersonProofStatus().catch(() => null)
     if (status?.ok && status.status.passkeys) return { id: key.id, type: 'webauthn' }
   }
-  return app ? { id: app.id, type: 'totp' } : null
+  return apps.length > 0 ? { id: apps[0]!, type: 'totp', appIds: apps } : null
 }
 
-type StepFactor = Pick<PersonFactor, 'id' | 'type'>
+/** For an authenticator app, `appIds` holds every verified one: a code from any of them is accepted. */
+type StepFactor = Pick<PersonFactor, 'id' | 'type'> & { appIds?: readonly string[] }
+
+/** The check, or a rejection once `ms` has passed, whichever comes first. */
+function withinLimit<T>(check: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('second-step check took too long')), ms)
+  })
+  return Promise.race([check, limit]).finally(() => clearTimeout(timer))
+}
 
 /** 'checking' until this session's level is known; 'needed' while the step is owed; else 'clear'. */
 type StepState = 'checking' | 'needed' | 'clear'
-const StepContext = createContext<StepState>('clear')
+const StepContext = createContext<{ state: StepState; slow: boolean }>({ state: 'clear', slow: false })
 
 /**
  * Signed-in pages go inside: nothing mounts, and so nothing is read, until the second step is done or
  * known not to be needed. Must be inside SignInSecondStepHost.
  */
 export function SecondStepGate({ children, fallback = null }: { children: ReactNode; fallback?: ReactNode }) {
-  const state = useContext(StepContext)
+  const { state, slow } = useContext(StepContext)
   if (state === 'clear') return <>{children}</>
-  return state === 'checking' ? <>{fallback}</> : null
+  if (state === 'needed') return null
+  return (
+    <>
+      {fallback}
+      {slow ? (
+        <p className="py-2 text-center text-xs text-fg-secondary" role="status" data-testid="second-step-slow">
+          Checking how you signed in…
+        </p>
+      ) : null}
+    </>
+  )
 }
 
 export function SignInSecondStepHost({ children }: { children?: ReactNode }) {
@@ -72,6 +101,7 @@ export function SignInSecondStepHost({ children }: { children?: ReactNode }) {
   const { pathname } = useLocation()
   // The answer and the person it is about, so a new sign-in is 'checking' in its very first render.
   const [answer, setAnswer] = useState<{ userId: string; factor: StepFactor | null } | null>(null)
+  const [slowFor, setSlowFor] = useState<string | null>(null)
 
   // Keyed on the user's id: a new user object for the same person must not ask again.
   const userId = user?.id ?? null
@@ -82,14 +112,16 @@ export function SignInSecondStepHost({ children }: { children?: ReactNode }) {
       return
     }
     let cancelled = false
-    // A failed read asks for nothing here: the API still refuses the session, and TwoStepRequiredHost
-    // then asks, so a person is never stuck on an empty page.
-    void signInStepNeeded().then(
+    const slowTimer = setTimeout(() => !cancelled && setSlowFor(userId), SLOW_AFTER_MS)
+    // A failed or stalled read asks for nothing here: the API still refuses the session, and
+    // TwoStepRequiredHost then asks, so a person is never stuck on an empty page.
+    void withinLimit(signInStepNeeded(), CHECK_LIMIT_MS).then(
       (factor) => !cancelled && setAnswer({ userId, factor }),
       () => !cancelled && setAnswer({ userId, factor: null }),
     )
     return () => {
       cancelled = true
+      clearTimeout(slowTimer)
     }
   }, [userId, skip])
 
@@ -97,7 +129,7 @@ export function SignInSecondStepHost({ children }: { children?: ReactNode }) {
   const factor = current?.factor ?? null
   const state: StepState = skip ? 'clear' : !current ? 'checking' : factor ? 'needed' : 'clear'
   return (
-    <StepContext.Provider value={state}>
+    <StepContext.Provider value={{ state, slow: state === 'checking' && slowFor === userId }}>
       {children}
       {factor ? <StepDialog factor={factor} signOut={signOut} /> : null}
     </StepContext.Provider>
@@ -142,7 +174,7 @@ function StepDialog({ factor, signOut }: { factor: StepFactor; signOut: () => Pr
             Verify with your passkey
           </Btn>
         ) : (
-          <TwoStepCodePrompt factorId={factor.id} onDone={done} />
+          <TwoStepCodePrompt factorId={factor.appIds ?? factor.id} onDone={done} />
         )}
         {error ? (
           <p className="text-xs text-danger" role="alert">
