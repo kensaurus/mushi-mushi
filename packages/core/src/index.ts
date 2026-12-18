@@ -135,7 +135,9 @@ export { captureEnvironment } from './environment';
 /** @public */
 export {
   claimReporterToken,
+  endReporterRun,
   getReporterToken,
+  personReporterToken,
   onReporterTokenDropped,
   personMark,
   reporterConfirmed,

@@ -36,7 +36,7 @@ let flushTimer: ReturnType<typeof setInterval> | null = null;
 let dwellTimer: ReturnType<typeof setInterval> | null = null;
 let currentUserId: string | null = null;
 let currentUserTraits: { email?: string; name?: string; provider?: string } | null = null;
-let reporterTokenOf: (() => string) | null = null;
+let reporterTokenOf: (() => string | Promise<string>) | null = null;
 let apiClient: MushiApiClient | null = null;
 let optedIn = false;
 let tierCache: MushiTierResult | null = null;
@@ -126,8 +126,8 @@ export interface RewardsContext {
   projectId: string;
   userId: string;
   traits?: { email?: string; name?: string; provider?: string };
-  /** The reporter token at send time (core `getReporterToken`). */
-  reporterToken?: () => string;
+  /** The reporter token at send time (core `personReporterToken`). */
+  reporterToken?: () => string | Promise<string>;
 }
 
 /** Called by createInstance() when a user is identified and rewards are enabled. */
@@ -211,7 +211,7 @@ export async function flush(ctx: RewardsContext): Promise<void> {
   const userId = currentUserId;
   try {
     // Read at send time: the token changes when the person is confirmed or changes.
-    const raw = reporterTokenOf?.();
+    const raw = await reporterTokenOf?.();
     const reporterTokenHash = raw ? await sha256Hex(raw) : undefined;
     const result = await ctx.client.submitActivity(userId, batch, {
       userTraits: currentUserTraits ?? undefined,

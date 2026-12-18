@@ -22,10 +22,12 @@ import {
   createApiClient,
   createPreFilter,
   claimReporterToken,
+  endReporterRun,
   createOfflineQueue,
   captureEnvironment,
   getReporterToken,
   onReporterTokenDropped,
+  personReporterToken,
   reporterConfirmed,
   reporterSettled,
   resetReporterToken,
@@ -203,7 +205,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   validateConfig(config);
   const bootstrapConfig = expandPreset(config);
   const projectId = bootstrapConfig.projectId;
-  const reporterTokenForProject = () => getReporterToken(projectId);
+  /** Every person-scoped call: waits for a sign-in being checked, so it never reads the last person's token. */
+  const reporterTokenForProject = () => personReporterToken(projectId);
   let activeConfig: MushiConfig = bootstrapConfig;
   const log = (config.debug ?? false)
     ? createLogger({ scope: 'mushi', level: 'debug', format: 'pretty' })
@@ -688,7 +691,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       .catch(() => { /* best effort: the server also drops a subscription that stops answering */ });
   });
   async function emitReporterUpdates(): Promise<MushiReporterUpdates | null> {
-    const res = await rc.getUpdates(reporterTokenForProject());
+    const res = await rc.getUpdates(await reporterTokenForProject());
     const updates = res.ok ? res.data ?? null : null;
     if (updates) for (const cb of reporterUpdateListeners) try { cb(updates); } catch { /* host bug */ }
     return updates;
@@ -790,7 +793,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
    * `payload.reportId` and mark each one read.
    */
   async function markReporterReportRead(reportId: string): Promise<number | null> {
-    const token = getReporterToken(projectId);
+    const token = await reporterTokenForProject();
     const v2 = await rc.markReportRead(reportId, token);
     if (v2.ok) return v2.data?.unread_total ?? null;
     const list = await apiClient.listNotifications(token, { limit: 50 });
@@ -1197,7 +1200,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
     isReporterConfirmed: () => reporterConfirmed(projectId),
     async onReporterReportsRequest() {
-      const result = await apiClient.listReporterReports(getReporterToken(projectId));
+      const result = await apiClient.listReporterReports(await reporterTokenForProject());
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load reports');
       lastReporterReports = result.data?.reports ?? [];
       if (lastReporterReports.length) markDeviceHasReports(projectId);
@@ -1205,12 +1208,12 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
     onReporterMarkRead: (reportId) => markReporterReportRead(reportId),
     async onReporterReportRequest(reportId) {
-      const res = await rc.getReport(reportId, getReporterToken(projectId));
+      const res = await rc.getReport(reportId, await reporterTokenForProject());
       // null → the widget falls back to the comments call (servers before Plan 018 Phase 2).
       return res.ok && res.data ? { report: res.data.report as Partial<MushiReporterReport>, timeline: res.data.timeline } : null;
     },
     async onReporterEmailOptIn(email) {
-      const res = await rc.setPrefs(getReporterToken(projectId), { email, channels: { email: true } });
+      const res = await rc.setPrefs(await reporterTokenForProject(), { email, channels: { email: true } });
       if (!res.ok) throw new Error(res.error?.code ?? 'EMAIL_OPT_IN_FAILED');
     },
     async onReporterPushSubscribe() {
@@ -1218,31 +1221,31 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       if (!res.ok) throw new Error(res.reason);
     },
     async onReporterCommentsRequest(reportId) {
-      const result = await apiClient.listReporterComments(reportId, getReporterToken(projectId));
+      const result = await apiClient.listReporterComments(reportId, await reporterTokenForProject());
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load thread');
       return result.data?.comments ?? [];
     },
     async onReporterReply(reportId, body) {
-      const result = await apiClient.replyToReporterReport(reportId, getReporterToken(projectId), body);
+      const result = await apiClient.replyToReporterReport(reportId, await reporterTokenForProject(), body);
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not send reply');
     },
     async onReporterFeedback(reportId, signal, note) {
-      const result = await apiClient.replyToReporterReport(reportId, getReporterToken(projectId), note ?? '', signal);
+      const result = await apiClient.replyToReporterReport(reportId, await reporterTokenForProject(), note ?? '', signal);
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not send feedback');
       return result.data?.feedback ?? null;
     },
     async onReporterReopen(reportId, note) {
-      const result = await apiClient.reopenReporterReport(reportId, getReporterToken(projectId), note);
+      const result = await apiClient.reopenReporterReport(reportId, await reporterTokenForProject(), note);
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not reopen report');
       return result.data?.outcome ?? null;
     },
     async onFeatureBoardRequest() {
-      const result = await apiClient.listReporterFeatureBoard(getReporterToken(projectId));
+      const result = await apiClient.listReporterFeatureBoard(await reporterTokenForProject());
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not load community ideas');
       return result.data?.tickets ?? [];
     },
     async onFeatureBoardVote(requestId) {
-      const result = await apiClient.voteReporterFeatureBoard(requestId, getReporterToken(projectId));
+      const result = await apiClient.voteReporterFeatureBoard(requestId, await reporterTokenForProject());
       if (!result.ok) throw new Error(result.error?.message ?? 'Could not vote');
       return result.data ?? { voted: true, action: 'added' };
     },
@@ -1902,7 +1905,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   let signedInHere = false;
   /** Somebody signed in: when it is not the person this browser's reports belong to, start afresh. */
   function claimReporter(kind: 'i' | 't', id: string): void {
-    const wasOpen = reporterConfirmed(projectId);
     const earlier = signedInHere;
     signedInHere = true;
     const token = claimReporterToken(projectId, kind, id, ({ token: changed }) => {
@@ -1918,7 +1920,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       reportsOpened();
     });
     if (token) forgetPerson(token);
-    else if (!wasOpen && reporterConfirmed(projectId)) reportsOpened();
+    // Closed until the check names this person: heartbeats carry this page's own token meanwhile.
+    else updateSessionIdentity(undefined, getReporterToken(projectId));
   }
   /** This person's reports opened: their token, community session and inbox come back. */
   function reportsOpened(): void {
@@ -2015,6 +2018,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
 
     destroy() {
+      endReporterRun(projectId);
       proactiveTriggers?.destroy();
       rageClickCounter?.();
       rageClickCounter = null;
@@ -2379,31 +2383,31 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
 
     async listMyReports(): Promise<MushiReporterReport[]> {
-      const result = await apiClient.listReporterReports(getReporterToken(projectId));
+      const result = await apiClient.listReporterReports(await reporterTokenForProject());
       if (!result.ok) return [];
       return result.data?.reports ?? [];
     },
 
     async listMyComments(reportId: string): Promise<MushiReporterComment[]> {
-      const result = await apiClient.listReporterComments(reportId, getReporterToken(projectId));
+      const result = await apiClient.listReporterComments(reportId, await reporterTokenForProject());
       if (!result.ok) return [];
       return result.data?.comments ?? [];
     },
 
     async replyToReport(reportId: string, body: string): Promise<MushiReporterComment | null> {
-      const result = await apiClient.replyToReporterReport(reportId, getReporterToken(projectId), body);
+      const result = await apiClient.replyToReporterReport(reportId, await reporterTokenForProject(), body);
       if (!result.ok) return null;
       return result.data?.comment ?? null;
     },
 
     async submitFeedbackSignal(reportId: string, signal: string, note?: string): Promise<Record<string, unknown> | null> {
-      const result = await apiClient.replyToReporterReport(reportId, getReporterToken(projectId), note ?? '', signal);
+      const result = await apiClient.replyToReporterReport(reportId, await reporterTokenForProject(), note ?? '', signal);
       if (!result.ok) return null;
       return result.data?.feedback ?? null;
     },
 
     async reopenReport(reportId: string, note?: string): Promise<Record<string, unknown> | null> {
-      const result = await apiClient.reopenReporterReport(reportId, getReporterToken(projectId), note);
+      const result = await apiClient.reopenReporterReport(reportId, await reporterTokenForProject(), note);
       if (!result.ok) return null;
       return result.data?.outcome ?? null;
     },
@@ -2415,7 +2419,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     getReporterUpdates: emitReporterUpdates,
 
     async markReportRead(reportId: string) {
-      const res = await rc.markReportRead(reportId, reporterTokenForProject());
+      const res = await rc.markReportRead(reportId, await reporterTokenForProject());
       return res.ok ? res.data?.unread_total ?? 0 : null;
     },
 
@@ -2426,11 +2430,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
 
     async getNotificationPrefs() {
-      const res = await rc.getPrefs(reporterTokenForProject());
+      const res = await rc.getPrefs(await reporterTokenForProject());
       return res.ok ? res.data ?? null : null;
     },
 
-    setNotificationPrefs: (update) => rc.setPrefs(reporterTokenForProject(), update),
+    setNotificationPrefs: async (update) => rc.setPrefs(await reporterTokenForProject(), update),
 
     async subscribeReporterPush() {
       const sw = activeConfig.notifications?.webPush;
@@ -2441,7 +2445,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         const cfg = await apiClient.getSdkConfig();
         key = cfg.ok ? cfg.data?.reporter?.vapidPublicKey ?? null : null;
       }
-      return subscribeBrowserPush(rc, reporterTokenForProject(), sw ? sw.serviceWorkerPath : null, key);
+      return subscribeBrowserPush(rc, reporterTokenForProject, sw ? sw.serviceWorkerPath : null, key);
     },
 
     async getHallOfFame(limit = 20): Promise<MushiHallOfFameEntry[]> {

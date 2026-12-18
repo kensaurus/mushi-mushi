@@ -9,8 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   claimReporterToken,
   clearReporterTokensForTests,
-  endRunForTests,
+  endReporterRun,
   getReporterToken,
+  personReporterToken,
   personMark,
   reporterConfirmed,
   reporterSettled,
@@ -40,7 +41,7 @@ function aliceWasHereOldStyle(): void {
   localStorage.setItem(`mushi:reporter-owner:${P}:i`, personMark('alice'));
 }
 
-const reload = () => endRunForTests(P);
+const reload = () => endReporterRun(P);
 
 describe('a new run on a device someone used', () => {
   it('never hands out the stored token before a sign-in names that person', () => {
@@ -97,6 +98,41 @@ describe('a new run on a device someone used', () => {
     claimReporterToken(P, 'i', 'alice');
     await settle();
     expect(stored()).not.toBe('mushi_alice');
+  });
+});
+
+describe('while a sign-in is being checked', () => {
+  it('a read started right after another person signs in never gets the last person’s token', async () => {
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
+    const alices = getReporterToken(P);
+    clock += 31_000;
+    claimReporterToken(P, 't', 'bob');
+    expect(getReporterToken(P)).not.toBe(alices); // no await: closed at once
+    const read = personReporterToken(P); // what every inbox read uses
+    expect(await read).not.toBe(alices);
+    expect(await read).toBe(stored());
+  });
+
+  it('reopens for the same person once the check confirms them', async () => {
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
+    const alices = getReporterToken(P);
+    reload();
+    claimReporterToken(P, 'i', 'alice');
+    expect(await personReporterToken(P)).toBe(alices);
+  });
+});
+
+describe('when the SDK is torn down right after a sign-in', () => {
+  it('still records who signed in, so the next person on the page never adopts their token', async () => {
+    const visitor = getReporterToken(P);
+    claimReporterToken(P, 'i', 'alice');
+    endReporterRun(P); // destroy() before the check finished
+    expect(reporterConfirmed(P)).toBe(false);
+    claimReporterToken(P, 'i', 'bob');
+    expect(await personReporterToken(P)).not.toBe(visitor);
+    expect(stored()).not.toBe(visitor);
   });
 });
 

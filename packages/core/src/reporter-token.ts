@@ -85,6 +85,8 @@ interface Run {
   at?: number;
   /** The one link of this run is used. */
   linked?: boolean;
+  /** reset() or a change of person: its pending checks change nothing. */
+  dead?: boolean;
   runToken?: string;
 }
 const runs = new Map<string, Run>();
@@ -133,6 +135,12 @@ export function reporterConfirmed(projectId: string): boolean {
 /** Resolves once every sign-in so far is checked: await it before sending a report. */
 export function reporterSettled(projectId: string): Promise<void> {
   return chains.get(projectId) ?? Promise.resolve();
+}
+
+/** The token for a person-scoped read or write, once every sign-in so far is checked. */
+export async function personReporterToken(projectId: string): Promise<string> {
+  await reporterSettled(projectId);
+  return getReporterToken(projectId);
 }
 
 function storedToken(projectId: string): string {
@@ -208,6 +216,8 @@ function dropStored(projectId: string): string {
 
 /** Start a new token and a new run: the next person must not open the last one's reports. */
 export function resetReporterToken(projectId: string): string {
+  const old = runs.get(projectId);
+  if (old) old.dead = true;
   runs.set(projectId, newRun(true));
   return dropStored(projectId);
 }
@@ -239,10 +249,13 @@ export function claimReporterToken(
   const fresh = run(projectId).who[kind] === undefined ? null : resetReporterToken(projectId);
   const r = run(projectId);
   r.who[kind] = id;
+  // Closed until the check below names this person: a read in between never gets the last one's token.
+  r.confirmed = false;
   const other: Kind = kind === 'i' ? 't' : 'i';
   const chain = reporterSettled(projectId).then(async () => {
     const mark = 's2:' + (await sha256Hex(deviceSalt() + id));
-    if (runs.get(projectId) !== r || r.who[kind] !== id) return;
+    // A run that merely ended (destroy, a null token) still records who signed in.
+    if (r.dead || r.who[kind] !== id) return;
     let marks: string[];
     let old: boolean;
     try {
@@ -254,7 +267,7 @@ export function claimReporterToken(
     }
     const empty = !marks.length && !hasStoredMark(projectId);
     const linkable =
-      r.confirmed && !r.linked && r.who[other] !== undefined && r.at !== undefined &&
+      !r.linked && r.who[other] !== undefined && r.at !== undefined &&
       calledAt !== undefined && calledAt - r.at <= LINK_WINDOW_MS;
     let token: string | null = null;
     if (marks.includes(mark) || old || empty) {
@@ -290,16 +303,18 @@ export function claimReporterToken(
  * was ever marked, the visitor keeps their own reports.
  */
 export function unconfirmReporter(projectId: string): void {
-  runs.set(projectId, newRun(!hasStoredMark(projectId) && !Object.keys(run(projectId).who).length));
+  endReporterRun(projectId);
 }
 
 /**
- * A page reload: the run (memory only) ends, storage stays.
- * @internal Exported for tests only.
+ * The run ends (the SDK torn down, or identifyWithToken(null)), as on a reload:
+ * stored marks stay, and a check still pending finishes recording who signed in.
+ * If someone signed in during the run, the next one starts closed.
  */
-export function endRunForTests(projectId: string): void {
+export function endReporterRun(projectId: string): void {
+  const signedIn = Object.keys(runs.get(projectId)?.who ?? {}).length > 0;
   runs.delete(projectId);
-  chains.delete(projectId);
+  if (signedIn) runs.set(projectId, newRun(false));
 }
 
 /**
