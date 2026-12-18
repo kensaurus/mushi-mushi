@@ -167,4 +167,11 @@ describe('what counts as a sign-out (an app with 22 false alarms, 2026-12-18)', 
     const r = signOutsWithoutReset([vue, file('b.ts', "const label = 'signOut()';", '/* logout() */', '// signOut()')]);
     expect(r).toEqual({ signOuts: 0, missing: [] });
   });
+
+  it('a Vue script block closed as `</script >` is still read', () => {
+    const vue = file('Menu.vue', '<script setup>', 'async function out() {', '  await auth.signOut();', '}', '</script >', '<template><button @click="signOut()">x</button></template>');
+    const r = signOutsWithoutReset([vue]);
+    expect(r.signOuts).toBe(1);
+    expect(r.missing).toHaveLength(1);
+  });
 });

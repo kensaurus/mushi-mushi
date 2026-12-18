@@ -79,7 +79,7 @@ export function stripCode(text: string): string {
 function scriptOnly(path: string, text: string): string {
   if (!/\.(?:vue|svelte)$/.test(path)) return text;
   const out = text.replace(/[^\n]/g, ' ').split('');
-  for (const m of text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const m of text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)) {
     const start = (m.index ?? 0) + m[0].indexOf(m[1] ?? '');
     for (let k = 0; k < (m[1] ?? '').length; k++) out[start + k] = text[start + k]!;
   }
@@ -137,13 +137,18 @@ function functionBodies(code: string): Body[] {
 
 interface Call { file: string; line: number; name: string; bare: boolean; at: number }
 
+/** `text` as a literal inside a RegExp. */
+function escapeRe(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /** Mark every body that calls an app function which resets (directly or further down), up to 6 levels. */
 function spreadResets(bodies: Body[]): Set<string> {
   const names = new Set<string>();
   for (const b of bodies) if (b.resets && b.name) names.add(b.name);
   for (let round = 0; round < 6; round++) {
     let grew = false;
-    const called = names.size ? new RegExp(`(?:^|[^\\w$.])(?:${[...names].map((n) => n.replace(/\$/g, '\\$')).join('|')})\\s*\\(`) : null;
+    const called = names.size ? new RegExp(`(?:^|[^\\w$.])(?:${[...names].map(escapeRe).join('|')})\\s*\\(`) : null;
     if (!called) break;
     for (const b of bodies) {
       if (b.resets || !called.test(b.text)) continue;
