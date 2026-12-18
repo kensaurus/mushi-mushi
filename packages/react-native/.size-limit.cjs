@@ -12,7 +12,7 @@ module.exports = [
     // and the inbox says when an AI wrote the report titles (measured 23.88 kB).
     // 2026-12-18: +0.6 kB for the person-bound reporter token (security fix: a new
     // person on the device never opens or reuses the last person's reports; salted
-    // marks, a 30 s link window). Win the bytes back: docs/BACKLOG.md BL-272.
+    // marks, a 30 s link window). Win the bytes back: docs/BACKLOG.md BL-292.
     limit: '24.6 KB',
   },
 ]
