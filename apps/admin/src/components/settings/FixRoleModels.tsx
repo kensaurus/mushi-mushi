@@ -80,8 +80,8 @@ export function costText(last: Pick<LastPick, 'cost_value' | 'cost_source' | 'co
   return last.cost_unit === 'pct' ? `${about}${last.cost_value.toFixed(2)}% of the account's credit` : `${about}$${last.cost_value.toFixed(2)}`
 }
 
-/** @internal Exported for tests. Why the last fix used this model, in sentences a person can check. */
-export function pickWords(role: Role, last: LastPick): string {
+/** Why the last fix used this model, in sentences a person can check. */
+function pickWords(role: Role, last: LastPick): string {
   const name = cursorModelName(last.model)
   const by = last.source === 'optimiser' ? 'Mushi Mushi picked' : last.source === 'setting' ? 'This setting picked' : 'Whoever started the fix picked'
   const day = consoleDate(last.created_at)

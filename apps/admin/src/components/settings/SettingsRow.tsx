@@ -110,7 +110,7 @@ export function rowStatusMark(status: RowStatusValue): { status: RunStatus; labe
   return null
 }
 
-export function RowStatus({ status }: { status: RowStatusValue }) {
+function RowStatus({ status }: { status: RowStatusValue }) {
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       {(() => {
