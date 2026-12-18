@@ -20,6 +20,7 @@ import { EditorialErrorState } from './components/EditorialErrorState'
 import { NOT_FOUND_GUIDE } from './lib/fieldGuide'
 import { ToastProvider } from './lib/toast'
 import { UpgradePromptHost } from './components/billing/UpgradePrompt'
+import { CheckoutReturnRedirect } from './components/CheckoutReturnRedirect'
 import { TwoStepRequiredHost } from './components/security/TwoStepRequiredHost'
 import { SignInSecondStepHost } from './components/security/SignInSecondStepHost'
 import { loginPathForLocation } from './lib/authRedirect'
@@ -431,8 +432,8 @@ export function App() {
                   ))}
                   <Route path="/team" element={<TeamPage />} />
                   {/* Stripe Checkout returns here (STRIPE_SUCCESS_URL / STRIPE_CANCEL_URL defaults); lib/billingFunnel.ts. */}
-                  <Route path="/billing/success" element={<Navigate to="/team?view=billing&checkout=success" replace />} />
-                  <Route path="/billing/cancel" element={<Navigate to="/team?view=billing&checkout=cancelled" replace />} />
+                  <Route path="/billing/success" element={<CheckoutReturnRedirect outcome="success" />} />
+                  <Route path="/billing/cancel" element={<CheckoutReturnRedirect outcome="cancelled" />} />
                   <Route path="/dashboard" element={<FirstRunGate><DashboardPage /></FirstRunGate>} />
                   <Route path="/console" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/reports" element={<FirstRunGate><ReportsPage /></FirstRunGate>} />
