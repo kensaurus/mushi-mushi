@@ -2,9 +2,8 @@
  * FILE: apps/admin/src/lib/reportsByApp.ts
  * PURPOSE: /reports in All apps mode, one block per app (console 2026-11-19:
  *          "group … data of project and app so it's easier to read"). The page
- *          orders its rows with `orderReportsByApp` so the keyboard cursor
- *          (j/k/Enter, `reports[cursor]`) walks the rows in the order they are
- *          drawn; ReportsTable then cuts that list into AppGroupSections.
+ *          folds these groups into the rows it draws (reportDisplayRows.ts
+ *          buildListBlocks), so the keyboard cursor walks them in that order.
  *
  *          The app with the most urgent open bug comes first; inside an app the
  *          rows keep the sort the person chose (the server's order). Grouping
@@ -64,11 +63,6 @@ export function reportAppGroups<T extends ReportForGrouping>(reports: readonly T
   const ranked = groupByApp(reports, (r) => ({ id: r.project_id, name: r.project_name }), { rank: reportUrgencyRank })
   // groupByApp sorts rows by rank inside a group; keep the person's sort instead.
   return ranked.map((g) => ({ ...g, items: reports.filter((r) => g.items.includes(r)) }))
-}
-
-/** The rows in drawn order (app blocks, then each block's rows), for the cursor. */
-export function orderReportsByApp<T extends ReportForGrouping>(reports: readonly T[]): T[] {
-  return reportAppGroups(reports).flatMap((g) => g.items)
 }
 
 /** Header chip counts for one app's rows. */

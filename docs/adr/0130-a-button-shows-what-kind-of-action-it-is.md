@@ -10,6 +10,9 @@ Amends:
 - [0099](0099-the-console-is-flat-ruled-and-dense.md): a button stays flat, with no lift or press scale.
   Only its icon moves, once, on press.
 
+Amended by [0147](0147-one-level-of-panel-and-text-in-three-steps.md) decision 7: "Fix it" in the Bugs panel only opens
+the checklist, so it is the black primary. The button that starts the agent is still red.
+
 Code: `apps/admin/src/lib/buttonKind.ts`, `components/ui/forms.tsx` (`Btn`), `components/ui/button-glyph.tsx`,
 tokens `--color-act-*`. Checks: `pnpm check:button-kinds`, `packages/server/src/__tests__/button-kind-contrast.test.ts`.
 

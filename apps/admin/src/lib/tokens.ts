@@ -38,18 +38,6 @@ export const CATEGORY_LABELS: Record<string, string> = {
   other: 'Other',
 }
 
-/** Badge chrome per category — pairs with `SEVERITY` for scan-friendly triage rows. */
-// A category is a kind of report, not a state: neutral chips. Status colours (red = failed,
-// amber = warning, blue = running, violet = selected) mean state on this console (fresh-eyes
-// 2026-11-18: "Bug" read red in four places on every report).
-export const CATEGORY_BADGE: Record<string, string> = {
-  bug: CHIP_TONE.neutral,
-  slow: CHIP_TONE.neutral,
-  visual: CHIP_TONE.neutral,
-  confusing: CHIP_TONE.neutral,
-  other: CHIP_TONE.neutral,
-}
-
 /**
  * Human-readable label for a category id.
  * Falls back to title-casing the raw id for custom categories

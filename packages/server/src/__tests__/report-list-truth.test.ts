@@ -140,6 +140,8 @@ describe('severity sort (#74)', () => {
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS severity_rank/)
     expect(sql).toMatch(/WHEN 'critical' THEN 4/)
     expect(sql).toMatch(/WHEN 'low' THEN 1/)
+    // Anything else ranks NULL; the route sorts NULL last (report-list-paging.test.ts).
+    expect(sql).toMatch(/ELSE NULL/)
   })
 })
 

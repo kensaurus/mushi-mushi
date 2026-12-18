@@ -152,6 +152,12 @@ function of(prefix: string) {
   return calls.list.filter((c) => c.path.startsWith(prefix))
 }
 
+/** The 14-day counts are read once More is open. */
+async function openMore() {
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="reports-more-filters-toggle"]')!.click())
+  await settle()
+}
+
 function row(name: string) {
   return Array.from(host.querySelectorAll('tr')).find((tr) => tr.textContent?.includes(name)) ?? null
 }
@@ -159,6 +165,8 @@ function row(name: string) {
 describe('ReportsPage All apps', () => {
   it('refetches the list, stats and tiles without the project pin when All apps is turned on', async () => {
     await render(`/reports?project=${PINNED}`)
+    expect(of('/v1/admin/reports/severity-stats')).toEqual([])
+    await openMore()
 
     expect(of('/v1/admin/reports?').some((c) => c.scope === 'project')).toBe(true)
     expect(of('/v1/admin/reports/stats').some((c) => c.scope === 'project' && !c.path.includes('apps=all'))).toBe(true)
@@ -186,10 +194,16 @@ describe('ReportsPage All apps', () => {
     setStoredProjectScopeMode('all')
     await render(`/reports?project=${PINNED}&apps=all`)
 
-    expect(host.textContent).toContain('yen-yen')
-    const other = row('yen-yen')
-    expect(other).not.toBeNull()
-    const trigger = other!.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')
+    // The app is named once over its rows, and again in the bug's panel.
+    const block = host.querySelector(`[data-testid="reports-app-group-${OTHER}"]`)
+    expect(block?.textContent).toContain('yen-yen')
+    const other = row('Other summary')
+    expect(block!.contains(other)).toBe(true)
+    await act(async () => other!.querySelector<HTMLButtonElement>('[data-testid="report-row-more"]')!.click())
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === 'Quick view')!.click())
+    await settle()
+    const trigger = document.querySelector<HTMLButtonElement>('[data-testid="bug-actions"] button[aria-haspopup="dialog"]')
+    expect(trigger).not.toBeNull()
     await act(async () => trigger?.click())
     const reason = document.body.querySelector('[data-testid="dispatch-block-reason"]')
     expect(reason?.textContent).toContain('yen-yen')

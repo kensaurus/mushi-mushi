@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { Tooltip, Badge, CopyButton } from '../ui'
 import { IconBolt } from '../icons'
 import { ReportCodeText } from './ReportCodeText'
-import type { ReportRow } from './types'
+import { agoWords, type ReportRow } from './types'
+import { ReportSourceTag } from './ReportSourceTag'
 import { reportSourceKind } from '../../lib/reportSourceKind'
 import {
   captureMode,
@@ -16,280 +17,165 @@ import {
   sentryIssueIdFromPath,
   type ReportLayer,
 } from './reportRowAttribution'
-import { CHIP_TONE } from '../../lib/chipTone'
+import { ebLabel } from '../../lib/experienceBreakdown'
 import { BREAKDOWN_MARK, FAMILY_ONLY_HINT, breakdownWords, isFirstRead } from '../../lib/experienceView'
 
-/** Derives deterministic tag chips from already-present report fields.
- *  - page: route / URL path where the bug was felt
- *  - screenshot: report has an attached screenshot
- *  - area: AI-generated product-area label (e.g. "Checkout")
- *  No LLM call — purely from existing row data. */
 /** The page the report came from, as a path ("/api/calendar"), or null. */
 function rowPagePath(row: ReportRow): string | null {
-  const route =
-    (row.environment as { route?: string } | null | undefined)?.route
-    ?? (row.environment as { url?: string } | null | undefined)?.url
-  const path = routePathname(route)
+  const env = row.environment as { route?: string; url?: string } | null | undefined
+  const path = routePathname(env?.route ?? env?.url)
   return path && path.startsWith('/') && path !== '/' ? path : null
 }
 
-/** `oneLine`: no wrapping, for the table row's second line (ADR 0081: a row is two lines). */
-export function ReportTagChips({ row, className = '', oneLine = false }: { row: ReportRow; className?: string; oneLine?: boolean }) {
-  // The info line above already shows this path (as the activity link): a
-  // second chip put the same path on a third line of every row (2026-11-16).
-  const pagePath = resolveReportPath(row).path === rowPagePath(row) ? null : rowPagePath(row)
-  // screenshot_url / screenshot_path are not on ReportRow (they live on
-  // ReportDetail) but may be present when the row is used in a wider context.
-  // Access via unknown to avoid TS index-signature complaint.
-  const rowAny = row as unknown as Record<string, unknown>
-  const hasScreenshot = Boolean(rowAny['screenshot_url'] || rowAny['screenshot_path'])
-  const area = row.area_tag
-  // How the experience broke (ADR 0131), in plain words; `none` is no breakdown. A first read is
-  // ◇ with a dotted underline and, until first reads agree often enough, only its family; a check's
-  // finding is ◌ "Would show as: …" (review r7 S4); ◆ is a checked breakdown.
-  // The list carries custom_metadata.source as metadata_source: a check finding can be named there.
-  const bd = breakdownWords({ ...row, custom_metadata: row.metadata_source ? { source: row.metadata_source } : null })
-  const broke = bd?.words ?? null
-  // A first read keeps its dotted underline under a prediction's ◌ too: it is still not checked.
-  const firstRead = bd ? isFirstRead(row) : false
-
-  const screenshotUrl = (rowAny['screenshot_url'] as string | undefined) ?? null
-
-  if (!pagePath && !hasScreenshot && !area && !broke) return null
-  const sentryIssue = sentryIssueIdFromPath(pagePath)
-
+/**
+ * How the experience broke (ADR 0131), as a link to every report like it. ◆ is a checked breakdown; ◇ a
+ * first read, dotted and, until first reads agree often enough, only its family; ◌ a check's finding,
+ * "Would show as: …" (review r7 S4). Nothing when there is none.
+ */
+export function BreakdownLink({ row }: { row: ReportRow }) {
+  const bd = breakdownWords(breakdownRow(row))
+  if (!bd) return null
+  const firstRead = isFirstRead(row)
   return (
-    <div className={`flex min-w-0 items-center gap-1 ${oneLine ? 'flex-nowrap' : 'flex-wrap'} ${className}`}>
-      {sentryIssue && <SentryIssueChip id={sentryIssue} />}
-      {pagePath && !sentryIssue && (
-        <Tooltip portal content={`Activity for page: ${pagePath}`}>
-          <Link
-            to={`/activity?route=${encodeURIComponent(pagePath)}`}
-            onClick={(e) => e.stopPropagation()}
-            className={`inline-flex shrink-0 items-center gap-0.5 rounded-sm ${CHIP_TONE.neutral} px-1 py-px text-2xs font-mono hover:text-brand transition-opacity max-w-40 truncate`}
-          >
-            📄 {pagePath}
-          </Link>
-        </Tooltip>
-      )}
-      {hasScreenshot && screenshotUrl && (
-        <Tooltip portal content="Open screenshot">
-          <a
-            href={screenshotUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className={`inline-flex shrink-0 items-center gap-0.5 rounded-sm ${CHIP_TONE.neutral} px-1 py-px text-2xs hover:text-brand transition-opacity`}
-          >
-            📷 screenshot
-          </a>
-        </Tooltip>
-      )}
-      {hasScreenshot && !screenshotUrl && (
-        <Tooltip portal content="Screenshot attached">
-          <Badge tone="neutral" className="shrink-0 cursor-help">
-            📷 screenshot
-          </Badge>
-        </Tooltip>
-      )}
-      {area && (
-        <Tooltip portal content={`Filter reports by area: ${area}`}>
-          <Link
-            to={`/reports?area=${encodeURIComponent(area)}`}
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex shrink-0 items-center rounded-sm border border-brand/25 bg-brand-muted/30 px-1 py-0.5 text-2xs font-medium text-brand-foreground hover:bg-brand-muted/50 transition-opacity"
-          >
-            {area}
-          </Link>
-        </Tooltip>
-      )}
-      {bd && broke && (
-        <Tooltip portal content={breakdownTooltip(bd)}>
-          <Link
-            to={`/reports?breakdown=${encodeURIComponent(bd.filter)}`}
-            onClick={(e) => e.stopPropagation()}
-            className={`inline-flex shrink-0 items-center gap-1 text-2xs hover:text-fg hover:underline ${bd.mark === 'checked' ? 'text-fg-secondary' : 'text-fg-muted'}`}
-            data-testid="report-row-breakdown"
-            data-mark={bd.mark}
-            data-first-read={firstRead || undefined}
-            data-family-only={bd.familyOnly || undefined}
-            aria-label={bd.mark === 'checked' ? undefined : `${broke}: ${BREAKDOWN_MARK[bd.mark].label}`}
-          >
-            <span aria-hidden className="text-fg-muted">{BREAKDOWN_MARK[bd.mark].glyph}</span>
-            <span className={firstRead ? 'underline decoration-dotted underline-offset-2' : undefined}>{broke}</span>
-          </Link>
-        </Tooltip>
-      )}
-    </div>
+    <Tooltip portal content={breakdownTooltip(bd)}>
+      <Link
+        to={`/reports?breakdown=${encodeURIComponent(bd.filter)}`}
+        onClick={(e) => e.stopPropagation()}
+        className={`inline-flex min-w-0 items-baseline gap-1 text-left hover:text-fg hover:underline ${bd.mark === 'checked' ? 'text-fg-secondary' : 'text-fg-muted'}`}
+        data-testid="report-row-breakdown"
+        data-mark={bd.mark}
+        data-first-read={firstRead || undefined}
+        data-family-only={bd.familyOnly || undefined}
+        aria-label={bd.mark === 'checked' ? undefined : `${bd.words}: ${BREAKDOWN_MARK[bd.mark].label}`}
+      >
+        <span aria-hidden className="text-fg-muted">{BREAKDOWN_MARK[bd.mark].glyph}</span>
+        <span className={firstRead ? 'underline decoration-dotted underline-offset-2' : undefined}>{bd.words}</span>
+      </Link>
+    </Tooltip>
   )
 }
 
-/** The chip's hover: what the mark means, and what the link opens. */
+/** The list carries custom_metadata.source as metadata_source: a check finding can be named there. */
+function breakdownRow(row: ReportRow) {
+  return { ...row, custom_metadata: row.metadata_source ? { source: row.metadata_source } : null }
+}
+
+/**
+ * The "How it broke" column: the plain words alone. Whether anybody checked them is on hover, in words
+ * for a screen reader, and drawn in the panel.
+ */
+export function BreakdownWords({ row }: { row: ReportRow }) {
+  const bd = breakdownWords(breakdownRow(row))
+  if (!bd) return null
+  if (bd.familyOnly && bd.filter === 'O') {
+    const why = 'A first read put it under Others, which says too little to show here. Nobody has checked it yet.'
+    return <span className="block" title={why} data-testid="report-row-broke" data-mark={bd.mark}>&nbsp;<span className="sr-only">{why}</span></span>
+  }
+  const words = bd.familyOnly ? bd.words : (ebLabel(row.eb_primary) ?? bd.words)
+  const open = bd.mark !== 'checked'
+  return (
+    <span
+      className="block truncate text-sm text-fg-secondary"
+      title={open ? `${words}. ${BREAKDOWN_MARK[bd.mark].label}.` : words}
+      data-testid="report-row-broke"
+      data-mark={bd.mark}
+    >
+      {words}
+      {open ? <span className="sr-only"> ({BREAKDOWN_MARK[bd.mark].label})</span> : null}
+    </span>
+  )
+}
+
+/** The link's hover: what the mark means, and what it opens. */
 function breakdownTooltip(bd: NonNullable<ReturnType<typeof breakdownWords>>): string {
   const what = bd.mark === 'checked' ? 'How it broke' : `How it broke (${BREAKDOWN_MARK[bd.mark].label.toLowerCase()})`
   return `${what}.${bd.familyOnly ? ` ${FAMILY_ONLY_HINT}` : ''} Show every report like this.`
-}
-
-interface Props {
-  row: ReportRow
-  /** No wrapping: the table row's second line, clipped at the cell's edge (ADR 0081). */
-  oneLine?: boolean
 }
 
 function LayerPill({ layer }: { layer: ReportLayer }) {
   const cfg = LAYER_PILL[layer]
   return (
     <Tooltip portal content={cfg.tooltip}>
-      <Badge
-        className={`inline-flex shrink-0 items-center rounded-sm px-1 py-px text-2xs font-semibold cursor-help ${cfg.tone}`}
-      >
-        {cfg.label}
-      </Badge>
+      <Badge className={`cursor-help ${cfg.tone}`}>{cfg.label}</Badge>
     </Tooltip>
   )
 }
 
-export function ReportRowLayerPill({ row }: Props) {
+/** Where in the app it happened: the area, the page or code path, the layer and the Sentry trace. Null when nothing says. */
+export function reportWhere(row: ReportRow): ReactNode | null {
+  const { path, fullTitle } = resolveReportPath(row)
+  const page = rowPagePath(row)
   const layer = inferReportLayer(row)
-  if (!layer) return null
-  return <LayerPill layer={layer} />
+  const sentryIssue = sentryIssueIdFromPath(path) ?? sentryIssueIdFromPath(page)
+  const sdk = row.sdk_package ? `${row.sdk_package}${row.sdk_version ? `@${row.sdk_version}` : ''}` : null
+  if (!path && !page && !layer && !row.area_tag && !row.sentry_trace_id) return null
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      {row.area_tag ? (
+        <Tooltip portal content={`Show every report in ${row.area_tag}`}>
+          <Link to={`/reports?area=${encodeURIComponent(row.area_tag)}`} className="text-fg hover:underline">{row.area_tag}</Link>
+        </Tooltip>
+      ) : null}
+      {sentryIssue ? <SentryIssueChip id={sentryIssue} /> : null}
+      {page && !sentryIssue ? (
+        <Tooltip portal content={`Activity on ${page}`} className="min-w-0 max-w-full">
+          <Link to={`/activity?route=${encodeURIComponent(page)}`} className="min-w-0 max-w-full hover:underline">
+            <ReportCodeText title={page} className="max-w-full">{page}</ReportCodeText>
+          </Link>
+        </Tooltip>
+      ) : null}
+      {path && path !== page && !sentryIssueIdFromPath(path) ? (
+        <Tooltip portal content={[fullTitle, sdk].filter(Boolean).join(' · ') || path} className="min-w-0 max-w-full">
+          <span className="min-w-0 max-w-full cursor-help">
+            <ReportCodeText title={fullTitle ?? path} className="max-w-full">{path}</ReportCodeText>
+          </span>
+        </Tooltip>
+      ) : null}
+      {layer ? <LayerPill layer={layer} /> : null}
+      {row.sentry_trace_id ? (
+        <Tooltip portal content={`Sentry trace: ${row.sentry_trace_id}`}>
+          <Badge tone="info" className="cursor-help" icon={<IconBolt className="size-2.5" />}>{`${row.sentry_trace_id.slice(0, 7)}…`}</Badge>
+        </Tooltip>
+      ) : null}
+    </span>
+  )
 }
 
-const META_SEP = (
-  <span className="text-fg-faint/60 select-none" aria-hidden="true">
-    ·
-  </span>
-)
-
-export function ReportRowMeta({ row, oneLine = false }: Props) {
+/** Who filed it, and how it was captured when that adds something. */
+export function FiledBy({ row }: { row: ReportRow }) {
   const capture = captureMode(row.proactive_trigger, row)
   const who = reporterWho(row)
-  // An anonymous reporter whose key only names the source ("anon·sentry" beside "sentry")
-  // says the same thing twice: keep the source chip, carry the reporter in its tooltip.
-  // A backlog item has no person behind it: the importer gave each row its own
-  // anonymous key, so "anon·7ecd5c" read as a reporter (re-check 2026-12-01 night).
   const kind = reportSourceKind(row)
+  // "anon·sentry" beside "sentry", or a backlog row's made-up key, says nothing: the source tag does.
   const whoRepeatsSource = kind === 'backlog' || (!who.verified && who.label.toLowerCase().includes(capture.label.toLowerCase()))
-  const captureTooltip = whoRepeatsSource && kind !== 'backlog' ? `${capture.tooltip} · ${who.tooltip}` : capture.tooltip
-  // The source tag before the title already says "Sentry" / "User report" / "Backlog".
-  const showCapture = showCaptureChip(capture.label, kind)
-  const { path, fullTitle } = resolveReportPath(row)
-  const traceShort = row.sentry_trace_id ? `${row.sentry_trace_id.slice(0, 7)}…` : null
-  const sdkDetail = row.sdk_package
-    ? `${row.sdk_package}${row.sdk_version ? `@${row.sdk_version}` : ''}`
-    : null
-  const app = row.project_name ? (
-    <MetaChip tooltip={`App: ${row.project_name}`}>
-      <span className="max-w-36 truncate">{row.project_name}</span>
-    </MetaChip>
-  ) : null
-
-  const wrap = oneLine ? 'flex-nowrap overflow-hidden' : 'flex-wrap'
-  if (!path && !traceShort) {
-    return (
-      <div className={`flex min-w-0 items-center gap-1 ${wrap}`}>
-        {app}
-        {showCapture && (
-          <MetaChip tone={capture.tone} tooltip={captureTooltip}>
-            {capture.label}
-          </MetaChip>
-        )}
-        {!whoRepeatsSource && (
-          <MetaChip tooltip={who.tooltip}>
-            {who.verified && <span className="text-ok" aria-hidden="true">✓ </span>}
-            {who.label}
-          </MetaChip>
-        )}
-      </div>
-    )
-  }
-
+  const shot = row as unknown as { screenshot_url?: string | null; screenshot_path?: string | null }
   return (
-    <div className={`flex min-w-0 items-center gap-x-1.5 gap-y-0.5 ${wrap}`}>
-      {app}
-      {showCapture && (
-        <MetaChip tone={capture.tone} tooltip={captureTooltip}>
-          {capture.label}
-        </MetaChip>
-      )}
-      {!whoRepeatsSource && (
+    <>
+      {/* An audit files through the same door as a person: "User report" over a finding read in code was false. */}
+      {kind === 'user' && row.known_by === 'inferred' ? 'An audit' : <ReportSourceTag report={row} className="align-text-bottom" />}
+      {showCaptureChip(capture.label, kind) ? <> · <span className="cursor-help" title={capture.tooltip}>{capture.label}</span></> : null}
+      {whoRepeatsSource ? null : (
         <>
-          {/* A separator only between two things: with no app or source chip before it,
-              a leading "·" read as a stray mark (". | /" on Sentry rows, 2026-12-02). */}
-          {app || showCapture ? META_SEP : null}
-          <MetaChip tooltip={who.tooltip}>
-            {who.verified && <span className="text-ok" aria-hidden="true">✓ </span>}
-            <span className="max-w-36 truncate">{who.label}</span>
-          </MetaChip>
+          {' · '}
+          <span className="wrap-break-word cursor-help" title={who.tooltip}>
+            {who.verified ? <span className="text-ok" aria-hidden="true">✓ </span> : null}
+            {who.label}
+          </span>
         </>
       )}
-      {path && sentryIssueIdFromPath(path) ? (
-        <>
-          {app || showCapture || !whoRepeatsSource ? META_SEP : null}
-          <SentryIssueChip id={sentryIssueIdFromPath(path)!} />
-        </>
-      ) : path && (
-        <>
-          {app || showCapture || !whoRepeatsSource ? META_SEP : null}
-          <Tooltip portal content={[fullTitle, sdkDetail].filter(Boolean).join(' · ') || path}>
-            {path === rowPagePath(row) ? (
-              <Link
-                to={`/activity?route=${encodeURIComponent(path)}`}
-                onClick={(e) => e.stopPropagation()}
-                className="min-w-0 max-w-56 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center"
-              >
-                <ReportCodeText title={fullTitle ?? path} className="max-w-full">
-                  {path}
-                </ReportCodeText>
-              </Link>
-            ) : (
-              <span className="min-w-0 max-w-56 cursor-help">
-                <ReportCodeText title={fullTitle ?? path} className="max-w-full">
-                  {path}
-                </ReportCodeText>
-              </span>
-            )}
-          </Tooltip>
-        </>
-      )}
-      {traceShort && (
-        <Tooltip portal content={`Sentry trace: ${row.sentry_trace_id}`}>
-          <Badge tone="info" className="shrink-0 font-mono cursor-help" icon={<IconBolt className="size-2.5" />}>
-            
-            {traceShort}
-          </Badge>
-        </Tooltip>
-      )}
-    </div>
+      {' · '}
+      <span className="whitespace-nowrap" title={new Date(row.created_at).toLocaleString()}>{agoWords(row.created_at)}</span>
+      {shot.screenshot_url || shot.screenshot_path ? ' · with a screenshot' : null}
+    </>
   )
 }
 
 /** "Sentry issue" with the id behind a copy button, never a raw /issues/<id>/ path. */
 function SentryIssueChip({ id }: { id: string }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-0.5 text-2xs text-fg-secondary" data-testid="report-sentry-issue" onClick={(e) => e.stopPropagation()}>
+    <span className="inline-flex shrink-0 items-center gap-0.5 text-fg-secondary" data-testid="report-sentry-issue" onClick={(e) => e.stopPropagation()}>
       Sentry issue
       <CopyButton value={id} size="sm" label={`Copy Sentry issue id ${id}`} />
     </span>
-  )
-}
-
-function MetaChip({
-  children,
-  tooltip,
-  tone = CHIP_TONE.neutral,
-}: {
-  children: ReactNode
-  tooltip: string
-  tone?: string
-}) {
-  return (
-    <Tooltip portal content={tooltip}>
-      <Badge
-        className={`inline-flex max-w-full min-w-0 shrink-0 items-center truncate rounded-sm px-1 py-px text-2xs font-medium cursor-help ${tone}`}
-      >
-        {children}
-      </Badge>
-    </Tooltip>
   )
 }

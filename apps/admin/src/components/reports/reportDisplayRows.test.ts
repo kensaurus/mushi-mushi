@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildDisplayRows, displayGroupKey, variantChip } from './reportDisplayRows'
+import { buildDisplayRows, buildListBlocks, displayGroupKey, variantChip } from './reportDisplayRows'
 import type { ReportRow } from './types'
 
 const r = (id: string, extra: Partial<ReportRow>): ReportRow =>
@@ -43,6 +43,31 @@ describe('buildDisplayRows', () => {
 
   it('lists every row when grouping is off', () => {
     expect(buildDisplayRows(rows, false, new Set())).toHaveLength(rows.length)
+  })
+})
+
+// The page reads its cursor (j/k, x, Enter) from these rows, so they must be the drawn ones.
+describe('buildListBlocks', () => {
+  const rows = [
+    r('a1', { project_id: 'pa', project_name: 'Alpha', severity: 'low', report_group_id: 'g' }),
+    r('b1', { project_id: 'pb', project_name: 'Beta', severity: 'critical' }),
+    r('a2', { project_id: 'pa', project_name: 'Alpha', severity: 'low', report_group_id: 'g' }),
+    r('a3', { project_id: 'pa', project_name: 'Alpha', severity: 'low' }),
+  ]
+  const drawn = (byApp: boolean, open: string[] = []) => buildListBlocks(rows, { byApp, groupCollapse: true, expandedGroups: new Set(open) })
+  const ids = (blocks: ReturnType<typeof drawn>) => blocks.flatMap((b) => b.rows).map((d) => d.row.id)
+
+  it('one app: one block, a folded report takes no place in the order', () => {
+    const blocks = drawn(false)
+    expect(blocks.map((b) => b.app)).toEqual([null])
+    expect(ids(blocks)).toEqual(['a1', 'b1', 'a3'])
+    expect(ids(drawn(false, ['g']))).toEqual(['a1', 'a2', 'b1', 'a3'])
+  })
+
+  it('All apps: the worst app first, each block starting where the last one ended', () => {
+    const blocks = drawn(true)
+    expect(blocks.map((b) => [b.app!.name, b.start])).toEqual([['Beta', 0], ['Alpha', 1]])
+    expect(ids(blocks)).toEqual(['b1', 'a1', 'a3'])
   })
 })
 
