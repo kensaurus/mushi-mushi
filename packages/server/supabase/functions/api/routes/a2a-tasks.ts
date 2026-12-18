@@ -71,6 +71,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { invokeFixWorker } from '../helpers.ts';
 import { callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
+import { fixActorAccess, VIEWER_CANNOT_FIX } from '../fix-actor.ts';
 import { sanitizeSseString, toSseEvent, sseHeartbeat } from '../../_shared/sse.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { childTraceparent, extractInboundTraceparent } from '../../_shared/trace.ts';
@@ -244,10 +245,13 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
       }
 
       const db = getServiceClient();
-      const access = await callerCanAccessProject(c, db, userId, projectId);
-      if (!access.allowed) {
+      // dispatch_fix starts a fix, which a viewer may not (lead, 2026-12-18).
+      const actor = skill === 'dispatch_fix'
+        ? await fixActorAccess(c, db, userId, projectId)
+        : (await callerCanAccessProject(c, db, userId, projectId)).allowed ? 'ok' : 'none';
+      if (actor !== 'ok') {
         return c.json(
-          { error: { code: 'FORBIDDEN', message: 'Not a member of this project' } },
+          { error: { code: 'FORBIDDEN', message: actor === 'viewer' ? VIEWER_CANNOT_FIX : 'Not a member of this project' } },
           403,
         );
       }
@@ -494,8 +498,9 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('id', id)
       .single();
     if (!job) return c.json({ error: { code: 'NOT_FOUND' } }, 404);
-    const access = await callerCanAccessProject(c, db, userId, job.project_id);
-    if (!access.allowed) return c.json({ error: { code: 'FORBIDDEN' } }, 403);
+    const actor = await fixActorAccess(c, db, userId, job.project_id);
+    if (actor === 'viewer') return c.json({ error: { code: 'FORBIDDEN', message: VIEWER_CANNOT_FIX } }, 403);
+    if (actor !== 'ok') return c.json({ error: { code: 'FORBIDDEN' } }, 403);
     if (job.status !== 'queued' && job.status !== 'running') {
       return c.json(
         {
@@ -572,11 +577,13 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
           .order('at', { ascending: true })
           .limit(100);
         if (lastFixEventId) {
+          // Only an event of this fix places the replay; any other id replays from the start.
           const { data: lastSeen } = await db
             .from('fix_events')
             .select('at')
             .eq('id', lastFixEventId)
-            .single();
+            .eq('fix_attempt_id', row.fix_attempt_id)
+            .maybeSingle();
           if (lastSeen?.at) {
             replayQuery = replayQuery.gt('at', lastSeen.at);
           }

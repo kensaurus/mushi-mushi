@@ -41,6 +41,7 @@ import { withIdempotency } from '../../_shared/idempotency.ts';
 import { getPlan, listPlans } from '../../_shared/plans.ts';
 import { ANTHROPIC_SONNET } from '../../_shared/models.ts';
 import { dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
+import { fixActorAccess, VIEWER_CANNOT_FIX } from '../fix-actor.ts';
 import { featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { signalDispatchBlock } from '../../_shared/report-signal.ts';
 import { fixDispatchResolvedBlock } from '../../_shared/fix-report-truth.ts';
@@ -229,16 +230,15 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
 
   // Authorisation chain (Teams v1):
   //   1. Direct project owner.
-  //   2. Org-scoped membership (any role can dispatch — same gate as
-  //      legacy project_members which didn't role-check either).
+  //   2. Team membership above viewer.
   //   3. Per-project membership (legacy multi-collaborator projects).
-  // Centralised in callerCanAccessProject so we don't drift from the
-  // other dispatch / read endpoints; a project-bound API key is also held
-  // to its own project there.
-  const access = await callerCanAccessProject(c, db, userId, body.projectId);
-  if (!access.allowed) {
+  // A viewer may not start a fix (lead, 2026-12-18), as MCP and Slack.
+  // Centralised in fixActorAccess so we don't drift from the cancel routes;
+  // a project-bound API key is also held to its own project there.
+  const actor = await fixActorAccess(c, db, userId, body.projectId);
+  if (actor !== 'ok') {
     return c.json(
-      { ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } },
+      { ok: false, error: { code: 'FORBIDDEN', message: actor === 'viewer' ? VIEWER_CANNOT_FIX : 'Not a member of this project' } },
       403,
     );
   }
@@ -719,9 +719,10 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
       .single();
     if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
 
-    // Teams v1: owner / org-member / project-member can all read & cancel.
-    const access = await callerCanAccessProject(c, db, userId, job.project_id);
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    // Owner and members cancel; a viewer reads only (lead, 2026-12-18).
+    const actor = await fixActorAccess(c, db, userId, job.project_id);
+    if (actor === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: VIEWER_CANNOT_FIX } }, 403);
+    if (actor !== 'ok') return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
 
     // Terminal states can't be cancelled — return 409 so the UI can show a
     // precise message instead of hiding the button state-dependently.
@@ -883,11 +884,13 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
         if (lastFixEventId) {
           // Get the `at` timestamp of the last seen event, then replay
           // events after it (exclusive).
+          // Only an event of this fix places the replay; any other id replays from the start.
           const { data: lastSeen } = await db
             .from('fix_events')
             .select('at')
             .eq('id', lastFixEventId)
-            .single()
+            .eq('fix_attempt_id', job.fix_attempt_id)
+            .maybeSingle()
           if (lastSeen?.at) {
             fixEventsQuery = fixEventsQuery.gt('at', lastSeen.at)
           }
