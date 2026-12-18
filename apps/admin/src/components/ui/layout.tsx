@@ -290,6 +290,69 @@ export function Card({
   )
 }
 
+/* ── PanelHeader — canonical card section title + separator ───────────────
+ *
+ * Every dashboard tile, chart card, and table panel uses this for the
+ * title→content boundary. Do not roll ad-hoc uppercase labels — import
+ * PanelHeader inside a Card, or use Section (Card + header bundled).
+ *
+ * NN/g #4 Consistency: one separator rhythm across the admin console.
+ */
+
+// ADR 0099: the section's own top rule separates it; the title needs no second line.
+const PANEL_HEADER_SEPARATOR = ''
+
+interface PanelHeaderProps {
+  title: ReactNode
+  action?: ReactNode
+  icon?: ReactNode
+  className?: string
+  /** Dashboard tiles default to uppercase; detail sections pass false. */
+  uppercase?: boolean
+  as?: 'h2' | 'h3' | 'p' | 'div'
+  /** `card` (14 px) for a tile inside a section; `section` (16 px) for a page section. */
+  level?: 'card' | 'section'
+}
+
+function PanelHeader({
+  title,
+  action,
+  icon,
+  className = '',
+  uppercase = true,
+  as: TitleTag = 'h3',
+  level = 'card',
+}: PanelHeaderProps) {
+  // ADR 0099: a section title is 14 px semibold on the section's rule; a tile's
+  // title inside a section is a 13 px label in the secondary ink, so the two
+  // levels differ by weight and ink, not by a box.
+  const titleCls = level === 'section' || !uppercase
+    ? 'text-sm font-semibold text-fg'
+    : 'text-xs font-medium text-fg-secondary'
+  return (
+    <div className={`mb-2 ${PANEL_HEADER_SEPARATOR} ${className}`}>
+      {/* flex-wrap + max-w-full: a wide action (a segmented control plus a
+          search field on Spam & abuse) drops under the title on a phone
+          instead of scrolling <main> sideways. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <TitleTag className={`flex min-w-0 items-center gap-1.5 ${titleCls}`}>
+          {icon && (
+            <span className="shrink-0 text-fg-muted [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
+          )}
+          <span className="truncate">{title}</span>
+        </TitleTag>
+        {/* Header links ("All reports →") were 16px-tall text; give a bare
+            link child a 24px target without restyling every caller. */}
+        {action != null && (
+          <div className="ml-auto flex max-w-full shrink-0 items-center gap-2 [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center max-sm:[&>a]:min-h-10">
+            {action}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /** Opaque bordered panel — use instead of ad-hoc bg-surface-raised divs. */
 export function SurfacePanel({
   children,
