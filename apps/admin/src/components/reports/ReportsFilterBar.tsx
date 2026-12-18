@@ -131,7 +131,7 @@ export function ReportsFilterBar({ searchInput, onSearchInputChange, searchInput
           <Select name="breakdown" value={breakdown} off="How it broke" ariaLabel="Filter by how it broke" onSetFilter={onSetFilter}>
             {BREAKDOWN_FAMILIES.map((f) => (
               <optgroup key={f} label={EB_FAMILY_LABEL[f]}>
-                <option value={f}>{EB_FAMILY_LABEL[f]}: any</option>
+                <option value={f}>{EB_FAMILY_LABEL[f]} (all)</option>
                 {EB_CODES.filter((c) => EB_FAMILY[c] === f).map((c) => <option key={c} value={c}>{ebLabel(c)}</option>)}
               </optgroup>
             ))}

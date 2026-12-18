@@ -29,6 +29,7 @@ export function BugSidePanel({ loading, previewId, inHand, activeProjectId, show
   const bug = inHand?.row ?? (preview.report as ReportRow | null)
   const group = inHand?.groupKey && !inHand.isVariantOf ? { key: inHand.groupKey, count: inHand.variantCount ?? 1, apps: inHand.appCount ?? 1, expanded: Boolean(inHand.expanded) } : null
   return (
+    // mushi-mushi-allowlist: the sticky panel stops 5rem short of the viewport so it never runs under the header; no height token is viewport-relative
     <aside aria-label="The selected bug" className="sticky top-4 flex max-h-[calc(100dvh-5rem)] min-w-0 flex-col gap-4 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-mushi-reports-queue data-testid="bug-side-panel">
       <Card className="shrink-0">
         {loading || (!bug && preview.loading) ? (
