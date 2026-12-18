@@ -410,7 +410,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // required when the tester uses the SDK on a different domain (cross-origin
   // isolation). The identity is unified server-side via `tester_id`.
   const TESTER_JWT_KEY = `mushi:tester-jwt:${bootstrapConfig.projectId}`;
+  /** A stored community session waits for its person to sign in again. */
+  let testerHeldBack = false;
   function readTesterJwt(): string | null {
+    // The community session is the last person's until they sign in again here.
+    if (!reporterConfirmed(projectId)) return null;
     try { return typeof localStorage !== 'undefined' ? localStorage.getItem(TESTER_JWT_KEY) : null; }
     catch { return null; }
   }
@@ -810,7 +814,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       projectId,
       userId,
       traits,
-      reporterToken: reporterTokenForProject(),
+      reporterToken: reporterTokenForProject,
     };
     initRewards(rewardsCtx);
     if (activeConfig.rewards.showInWidget !== false) {
@@ -1332,7 +1336,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }
   }
 
-  // Restore tester session if we have a cached JWT
+  // Restore tester session if we have a cached JWT (held back until the last person signs in again)
+  testerHeldBack = !reporterConfirmed(projectId);
   const cachedJwt = readTesterJwt();
   if (cachedJwt) {
     void loadTesterSession(cachedJwt).catch(() => clearTesterJwt());
@@ -1891,18 +1896,27 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   }
   /** Somebody signed in: when it is not the person this browser's reports belong to, start afresh. */
   function claimReporter(kind: 'i' | 't', id: string): void {
+    const wasOpen = reporterConfirmed(projectId);
     const token = claimReporterToken(projectId, kind, id, ({ token: changed }) => {
       // Checked against the last run's mark. Another person's stored rewards and tester
       // session go; what this run logged is this person's and stays.
       if (changed) {
         forgetRewards(projectId);
         clearTesterJwt();
-        widget.setTesterSession(null, null);
       }
-      updateSessionIdentity(undefined, getReporterToken(projectId));
-      if (widget.getIsOpen()) void widget.refreshReporterInboxQuiet();
+      reportsOpened();
     });
     if (token) forgetPerson(token);
+    else if (!wasOpen && reporterConfirmed(projectId)) reportsOpened();
+  }
+  /** This person's reports opened: their token, community session and inbox come back. */
+  function reportsOpened(): void {
+    if (!reporterConfirmed(projectId)) return;
+    updateSessionIdentity(undefined, getReporterToken(projectId));
+    const jwt = testerHeldBack ? readTesterJwt() : null;
+    testerHeldBack = false;
+    if (jwt) void loadTesterSession(jwt).catch(() => clearTesterJwt());
+    if (widget.getIsOpen()) void widget.refreshReporterInboxQuiet();
   }
 
   // The SDK's methods include: captureEvent (Wave G4), the unified API for programmatic and
@@ -2258,7 +2272,9 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         for (const k of Object.keys(customMetadata)) if (k.startsWith('user.')) delete customMetadata[k];
         updateSessionIdentity(null);
         updateEventIdentity(null);
-        widget.setIdentifiedUser(null);
+        teardownRewards();
+        widget.closePerson();
+        testerHeldBack = true;
         breadcrumbs.add({ category: 'lifecycle', level: 'info', message: 'Mushi.identifyWithToken(null)' });
       }
     },

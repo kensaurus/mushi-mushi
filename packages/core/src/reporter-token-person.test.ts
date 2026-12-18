@@ -109,6 +109,22 @@ describe('a run with the last person’s mark stored', () => {
     expect(reporterConfirmed(P)).toBe(false);
   });
 
+  it('stays closed while the mark can’t be read, and forgets nothing', async () => {
+    aliceWasHere();
+    const getItem = Storage.prototype.getItem;
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, k: string) {
+      if (k.includes('reporter-owner') || k.includes('reporter-mark')) throw new Error('blocked');
+      return getItem.call(this, k);
+    });
+    let settled = false;
+    claimReporterToken(P, 'i', 'alice', () => (settled = true));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(settled).toBe(false);
+    expect(reporterConfirmed(P)).toBe(false);
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('mushi_alice');
+    spy.mockRestore();
+  });
+
   it('treats a mark made with another device’s salt as another person', async () => {
     localStorage.setItem(TOKEN_KEY, 'mushi_alice');
     localStorage.setItem(MARK_KEY, 's2:' + '0'.repeat(64));

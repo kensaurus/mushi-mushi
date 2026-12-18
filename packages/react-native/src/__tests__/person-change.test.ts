@@ -19,7 +19,10 @@ import { personMark } from '@mushi-mushi/core'
 import { createReporterOwner } from '../storage/reporter-owner'
 
 beforeEach(() => store.clear())
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 /** One app start: the stored token loads after the first calls, as in the provider. */
 function start(stored = 'mushi_stored') {
@@ -108,15 +111,24 @@ describe('a new run on a device the last person used', () => {
     expect(run.owner.confirmed()).toBe(false)
   })
 
-  it('counts a mark it cannot read as someone else\'s', async () => {
+  it('keeps them closed while the mark can\'t be read, and forgets nothing', async () => {
     lastPersonWasA()
+    const get = store.get.bind(store)
     const failing = vi.spyOn(store, 'get').mockImplementation((k: string) => {
       if (k.startsWith('@mushi:owner_')) throw new Error('read failed')
-      return k === '@mushi:reporter_token' ? 'mushi_a' : undefined
+      return get(k)
     })
     const run = start()
+    run.owner.claim('i', 'person-a')
     expect(await run.owner.token()).not.toBe('mushi_a')
+    expect(run.owner.confirmed()).toBe(false)
+    expect(store.get('@mushi:reporter_token')).toBe('mushi_a')
+    expect(run.onForget).not.toHaveBeenCalled()
     failing.mockRestore()
+    // The next run reads it again and opens them for the same person.
+    const next = start()
+    next.owner.claim('i', 'person-a')
+    expect(await next.owner.token()).toBe('mushi_a')
   })
 
   it('a null identity token closes them and forgets nothing; the same person reopens them', async () => {

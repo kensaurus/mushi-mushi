@@ -208,6 +208,15 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   // Local shadow of the screenshot so we can clear it from inside the sheet
   const [screenshotAttached, setScreenshotAttached] = useState(true)
   const [emailState, setEmailState] = useState<EmailOptInState>('hidden')
+  // The reports closed (a null identity token): what was theirs goes; a report being typed stays.
+  useEffect(() => {
+    if (!closedReports) return
+    setInboxReports([])
+    setSelectedReportId(null)
+    setThreadItems([])
+    setAssistantTurns([])
+    setAssistantThreadId(null)
+  }, [closedReports])
   const [emailInput, setEmailInput] = useState('')
   const [reduceMotion, setReduceMotion] = useState(false)
 

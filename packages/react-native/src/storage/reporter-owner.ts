@@ -26,6 +26,8 @@ export interface ReporterOwnerOptions {
   onForget: () => void
   /** A report sent before signing in, then the same person signed in (a count only). */
   onSameAfterReport?: () => void
+  /** The reports opened or closed (the sheet says "Sign in to see your reports" while closed). */
+  onChange?: (confirmed: boolean) => void
 }
 
 export interface ReporterOwner {
@@ -51,8 +53,9 @@ export function createReporterOwner(opts: ReporterOwnerOptions): ReporterOwner {
   let runToken: string | undefined
   let who: Partial<Record<Kind, string>> = {}
   let ok: Partial<Record<Kind, boolean>> = {}
+  const note = () => opts.onChange?.(confirmed)
   const then = (work: () => Promise<void>) => {
-    ready.current = ready.current.then(work).catch(() => {})
+    ready.current = ready.current.then(work).catch(() => {}).then(note)
   }
   /** The stored mark: null when none, undefined when it can't be read (counts as another person's). */
   const read = (kind: Kind) => readReporterFlag(projectId, `owner_${kind}`)
@@ -90,12 +93,13 @@ export function createReporterOwner(opts: ReporterOwnerOptions): ReporterOwner {
       for (const flag of ['owner_i', 'owner_t', 'has_reports'] as const) await writeReporterFlag(projectId, flag, '')
     })
     opts.onForget()
+    note()
   }
 
   function claim(kind: Kind, id: string): void {
     if (who[kind] === id) {
       if (ok[kind]) confirmed = !(out = false)
-      return
+      return note()
     }
     if (who[kind] !== undefined) forget()
     who[kind] = id
@@ -105,6 +109,8 @@ export function createReporterOwner(opts: ReporterOwnerOptions): ReporterOwner {
     then(async () => {
       if (who[kind] !== id) return
       const own = await read(kind)
+      // A mark that can't be read: stay closed, change nothing (never forget on a read error).
+      if (own === undefined) return void (confirmed = false)
       // No mark of this kind while the other kind's is unmatched: it can't tell who this is.
       if (own === null && !sameRun && (await read(other)) !== null) return void (confirmed = false)
       const mark = await markOf(id)
@@ -140,6 +146,7 @@ export function createReporterOwner(opts: ReporterOwnerOptions): ReporterOwner {
       confirmed = false
       out = true
       for (const k of ['i', 't'] as const) if (!ok[k]) delete who[k]
+      note()
     },
     async token() {
       await ready.current

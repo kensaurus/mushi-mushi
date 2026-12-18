@@ -77,8 +77,12 @@ describe('after a sign-out', () => {
     const token = stored();
     sdk.identifyWithToken(null);
     expect(await inboxDigest(sdk)).not.toBe(before);
+    // Nothing of theirs shows while closed: tier badge, community session, Ask conversation.
+    expect(badge()).toBeNull();
+    expect(loadAssistantSession()).toBeNull();
     // Never forgets: glot calls this when a token refresh fails, for the same person.
     expect(stored()).toBe(token);
+    expect(localStorage.getItem(`mushi:tester-jwt:${PID}`)).toBe('community-token');
     const sent = await lastReport(sdk);
     expect(sent.headers.get('X-Mushi-User-Token')).toBeNull();
     expect(JSON.stringify(sent.body)).not.toMatch(/a@example\.com|user\.plan/);
@@ -190,6 +194,18 @@ describe('a new run on a device the last person used', () => {
     await vi.waitFor(() => expect(localStorage.getItem(`mushi:reporter-mark:${pid}:i`)).toMatch(/^s2:/));
     expect(await inboxDigest(sdk)).not.toBe(theirs);
     expect(localStorage.getItem(`mushi:reporter-token:${pid}`)).not.toBe('mushi_last_person');
+  });
+
+  it('keeps their community session closed too, and opens it for them', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d5';
+    await lastPersonWas(pid, 'person-a');
+    localStorage.setItem(`mushi:tester-jwt:${pid}`, 'their-community-token');
+    const usedIt = () => calls.some((c) => JSON.stringify([...c.headers]).includes('their-community-token'));
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(usedIt()).toBe(false);
+    sdk.identify('person-a');
+    await vi.waitFor(() => expect(usedIt()).toBe(true));
   });
 
   it('never opens them for a person named the other way', async () => {

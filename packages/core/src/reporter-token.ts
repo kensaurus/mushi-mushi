@@ -245,6 +245,8 @@ export function claimReporterToken(
       if (runs.get(projectId) !== r || r.seq[kind] !== seq) return;
       const mark = 's2:' + hex;
       const same = !own || isMark(projectId, kind, mark, id);
+      // A mark that can't be read: stay closed, change nothing (never forget on a read error).
+      if (same === undefined) return;
       const token = same ? null : resetReporterToken(projectId);
       const now = run(projectId);
       now.who[kind] = id;
@@ -270,9 +272,14 @@ export function claimReporterToken(
   return fresh;
 }
 
-function isMark(projectId: string, kind: Kind, mark: string, id: string): boolean {
-  const stored = readStoredToken(markKey(projectId, kind));
-  return stored ? stored === mark : readStoredToken(ownerKey(projectId, kind)) === personMark(id);
+/** The stored mark of `kind` is this person's; undefined when it can't be read. */
+function isMark(projectId: string, kind: Kind, mark: string, id: string): boolean | undefined {
+  try {
+    const stored = localStorage.getItem(markKey(projectId, kind));
+    return stored ? stored === mark : localStorage.getItem(ownerKey(projectId, kind)) === personMark(id);
+  } catch {
+    return undefined;
+  }
 }
 
 /** The app signed out of its identity token: stop opening the stored token's reports, forget nothing. */

@@ -990,6 +990,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   }, [])
 
   const [personKey, setPersonKey] = useState(0)
+  const [reportsClosed, setReportsClosed] = useState(false)
   const ownerRef = useRef<ReporterOwner | null>(null)
   ownerRef.current ??= createReporterOwner({
     projectId: config.projectId,
@@ -997,6 +998,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     token: reporterTokenRef,
     ready: reporterTokenReadyRef,
     newToken: () => `mushi_${newUuid()}`,
+    onChange: (confirmed) => setReportsClosed(!confirmed),
     onForget: () => {
       userTokenRef.current = null
       userRef.current = null
@@ -1063,6 +1065,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
           ownerRef.current?.unconfirm()
           userTokenRef.current = userRef.current = null
           eventTrackerRef.current?.setIdentity(null, null)
+          setToast(null)
         }
       },
       reset() {
@@ -1275,7 +1278,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       <MushiBottomSheet
         key={personKey}
         visible={sheetVisible}
-        closedReports={ownerRef.current ? !ownerRef.current.confirmed() : false}
+        closedReports={reportsClosed}
         onClose={close}
         preferredTab={sheetPreferredTab}
         screenshotDataUrl={sheetScreenshot ?? undefined}
