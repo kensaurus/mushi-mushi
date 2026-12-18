@@ -35,8 +35,8 @@ test('fails on a new file that posts a report itself, directly or through a vari
 
 test('fails when a listed poster drops a scrub it is listed as keeping', () => {
   const rel = 'packages/node/src/client.ts'
-  const problems = payloadScrubProblems(swap({ [rel]: real(rel).replace(/\bscrubPii\(/g, 'String(') }), [rel])
-  assert.ok(problems.some((p) => p.includes('no longer calls scrubPii()')), problems.join('\n'))
+  const problems = payloadScrubProblems(swap({ [rel]: real(rel).replace(/\bscrubReport\(/g, 'String(') }), [rel])
+  assert.ok(problems.some((p) => p.includes('no longer calls scrubReport()')), problems.join('\n'))
 })
 
 test("fails when the server stops scrubbing a page inventory's text", () => {

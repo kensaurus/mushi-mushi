@@ -314,17 +314,17 @@ export function PlanComparisonTable({
               <span>prices in USD, plus tax where it applies</span>
             </p>
             {currentUsage && (
-              <p className="mt-1 text-2xs text-fg-secondary">
+              <p className="mt-1 text-xs text-fg-secondary">
                 Each column shows whether your{' '}
-                <span className="font-mono text-fg">{currentUsage.apps.toLocaleString()}</span>{' '}
+                <span className="text-fg">{currentUsage.apps.toLocaleString()}</span>{' '}
                 app{currentUsage.apps === 1 ? '' : 's'} and{' '}
-                <span className="font-mono text-fg">{currentUsage.diagnoses.toLocaleString()}</span>{' '}
+                <span className="text-fg">{currentUsage.diagnoses.toLocaleString()}</span>{' '}
                 diagnos{currentUsage.diagnoses === 1 ? 'is' : 'es'} this period would fit
               </p>
             )}
           </ContainedBlock>
         </div>
-        <span className="text-3xs text-fg-secondary font-mono font-semibold">
+        <span className="text-3xs text-fg-secondary font-semibold">
           Your plan is highlighted
         </span>
       </header>
@@ -359,7 +359,7 @@ export function PlanComparisonTable({
                   </Badge>
                 )}
               </div>
-              <div className="text-sm font-mono text-fg-secondary mt-1">
+              <div className="text-sm text-fg-secondary mt-1">
                 {planPriceLabel(p)}
               </div>
               {currentUsage && (() => {
@@ -434,7 +434,7 @@ function FeatureGroupRows({
     <>
       <div
         role="rowheader"
-        className="col-span-full mt-3 text-3xs text-fg-secondary font-mono border-b border-edge-subtle pb-1 font-semibold"
+        className="col-span-full mt-3 text-3xs text-fg-secondary border-b border-edge-subtle pb-1 font-semibold"
       >
         {group.title}
       </div>
@@ -476,7 +476,7 @@ function RowCells({
           <div
             key={`${row.key}-${p.id}`}
             role="cell"
-            className={`py-1.5 text-center text-2xs font-mono ${isLastRow ? '' : 'border-b border-edge-subtle/60'} ${isCurrent ? 'bg-surface/50' : ''}`}
+            className={`py-1.5 text-center text-2xs ${isLastRow ? '' : 'border-b border-edge-subtle/60'} ${isCurrent ? 'bg-surface/50' : ''}`}
             aria-label={`${p.display_name} ${row.label}: ${typeof value === 'boolean' ? (value ? 'included' : 'not included') : value}`}
           >
             {typeof value === 'boolean'

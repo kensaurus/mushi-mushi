@@ -201,7 +201,7 @@ export function BreadcrumbPeek({
                 </Badge>
               )}
               {sentryRelease && (
-                <Badge className="font-mono">
+                <Badge>
                   {truncate(sentryRelease, 32)}
                 </Badge>
               )}
@@ -216,7 +216,7 @@ export function BreadcrumbPeek({
               <div className="flex flex-wrap gap-1">
                 {tagEntries.slice(0, TAG_LIMIT).map(([k, v]) => (
                   <Badge
-                    key={k} className="font-mono"
+                    key={k}
                     title={`${k} = ${String(v)}`}
                   >
                     <span className="text-fg-muted">{k}</span>
@@ -251,12 +251,12 @@ export function BreadcrumbPeek({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline gap-1">
-                        <span className="font-mono text-2xs text-fg-muted shrink-0">
+                        <span className="text-2xs text-fg-muted shrink-0">
                           {c.category}
                         </span>
                         {c.level && c.level !== 'info' && (
                           <span
-                            className={`font-mono text-2xs ${
+                            className={`text-2xs ${
                               LEVEL_TONE[c.level] ?? 'text-fg-muted'
                             }`}
                           >

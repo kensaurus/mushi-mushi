@@ -195,7 +195,7 @@ export function AppSignalGrid({ rows, now }: { rows: readonly AppSignals[]; now:
         <HeatGrid caption="Each app at a glance" columns={columns} rows={heatRows} testId="portfolio-signal-grid" renderLabel={renderLabel} />
       </div>
       <div className="@2xl:hidden">
-        <p className="pb-1 text-3xs font-bold tracking-wider text-fg uppercase">Each app at a glance</p>
+        <p className="pb-1 text-xs font-semibold text-fg">Each app at a glance</p>
         <ul className="divide-y divide-edge-subtle" data-testid="portfolio-signal-stack">
           {heatRows.map((row) => (
             <StackedApp key={row.id} row={row} columns={columns} maxes={maxes} renderLabel={renderLabel} />

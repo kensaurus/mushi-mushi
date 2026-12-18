@@ -123,7 +123,7 @@ export function DailyScorecard() {
         </div>
       </div>
       <p
-        className="mt-2 text-2xs text-fg-faint"
+        className="mt-2 text-xs text-fg-faint"
         title="Page views keep no visitor id, so one person reading three pages counts three. Activated = an organization's first real user report from a deployed app (not a dev server) that got a diagnosis. A signup's source is its “How did you hear” answer, else the ?src= it arrived with."
       >
         Page views are counts, not people. Activated = first real user report with a diagnosis.

@@ -17,7 +17,7 @@ function LegalLink({ page, children }: { page: string; children: string }) {
 
 export function TermsNotice({ mode }: { mode: 'login' | 'signup' }) {
   return (
-    <p className="text-center text-2xs text-fg-muted leading-relaxed" data-testid="terms-notice">
+    <p className="text-center text-xs text-fg-muted leading-relaxed" data-testid="terms-notice">
       {mode === 'signup' ? 'By creating an account' : 'New here? Google and GitHub create an account. By creating one'}, you accept the{' '}
       <LegalLink page="terms">Terms</LegalLink> and the <LegalLink page="dpa">Data Processing Addendum</LegalLink>. How we handle your data:{' '}
       <LegalLink page="privacy">Privacy Policy</LegalLink>.

@@ -83,7 +83,7 @@ export function ReportPicker({ value, onChange, label = 'Bug', limit = 6, query,
           <span className="min-w-0 flex-1 truncate text-xs text-fg" title={reportPickerTitle(value)}>
             {reportPickerTitle(value)}
           </span>
-          <span className="font-mono text-3xs text-fg-faint">{value.id.slice(0, 8)}</span>
+          <span className="text-3xs text-fg-faint">{value.id.slice(0, 8)}</span>
           <Btn kind="open" size="sm" variant="ghost" onClick={() => onChange(null)} disabled={disabled}>
             Change
           </Btn>

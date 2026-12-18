@@ -31,7 +31,7 @@ import {
   removeFactor,
   type PersonProofStatus,
 } from '../../lib/personProof'
-import { HelpNote } from '../ui/HelpNote'
+import { SettingsList } from '../settings/SettingsRow'
 
 export function YourPasskeys() {
   const [params, setParams] = useSearchParams()
@@ -114,68 +114,74 @@ export function YourPasskeys() {
   const heading = passkeys ? 'Your passkeys and authenticator apps' : 'Your authenticator app'
 
   return (
-    <section aria-label={heading} className="layout-section" data-testid="your-passkeys">
-      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="text-sm font-semibold text-fg">{heading}</h2>
-        <HelpNote>
-          A decision counts as yours only after a check with your {words} in this browser, so an agent using your browser cannot decide for you.
-        </HelpNote>
-        <Btn kind="save" glyph="key" size="sm" disabled={busy !== null || adding} onClick={() => { setMessage(null); setAdding(true) }} data-testid="your-passkeys-add-app">
-          Add an authenticator app
-        </Btn>
-        {passkeys ? (
-          <Btn kind="save" glyph="key" size="sm" variant="ghost" loading={busy === 'add'} disabled={busy !== null} onClick={() => void add()} data-testid="your-passkeys-add">
-            Add a passkey
-          </Btn>
-        ) : null}
-      </div>
-      {adding ? (
-        <div className="mb-1 space-y-2" data-testid="your-passkeys-enrol">
-          <TwoStepEnrol onDone={() => void appAdded()} />
-          <Btn kind="quiet" variant="link" size="sm" onClick={() => setAdding(false)}>
-            Cancel
-          </Btn>
-        </div>
-      ) : null}
-      {message ? (
-        <p className={`text-xs ${message.tone === 'danger' ? 'text-danger' : 'text-fg'}`} role={message.tone === 'danger' ? 'alert' : 'status'} data-testid="your-passkeys-message">
-          {message.text}
-        </p>
-      ) : null}
-      {status?.pending.map((f) => (
-        <p key={`notice:${f.id}`} className="text-xs font-medium text-danger" data-testid="your-passkeys-notice">
-          A new {f.type === 'webauthn' ? 'passkey' : 'authenticator app'} was added on {factorAddedWords(f.createdAt)}. If it was not you, remove it.
-        </p>
-      ))}
-      {readError ? (
-        <p className="text-xs text-danger" role="alert">
-          {readError}{' '}
-          <Btn kind="quiet" variant="link" size="sm" onClick={() => void load()}>
-            Try again
-          </Btn>
-        </p>
-      ) : !status ? (
-        <p className="text-xs text-fg-muted" role="status">
-          Loading…
-        </p>
-      ) : status.factors.length === 0 ? (
-        <HelpNote data-testid="your-passkeys-empty">
-          {`No ${words} yet. Without one, "I read it: fine" on a held fix and Merge anyway are turned off for you.`}
-        </HelpNote>
-      ) : (
-        <ul className="divide-y divide-rule-subtle" data-testid="your-passkeys-list">
-          {status.factors.map((f) => (
-            <li key={f.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-xs" data-testid="your-passkeys-row" data-counts={f.counts ? 'yes' : 'no'}>
-              <span className="min-w-0 flex-1 font-medium text-fg">{factorLabel(f)}</span>
-              <span className="text-fg-secondary">Added {factorAddedWords(f.createdAt)}</span>
-              <span className={f.counts ? 'font-medium text-ok' : 'font-medium text-warn'}>{factorStateWords(f)}</span>
-              <Btn kind="destructive" glyph="bin" size="sm" variant="ghost" loading={busy === f.id} disabled={busy !== null} onClick={() => void remove(f.id)}>
-                Remove
+    <section aria-label={heading} data-testid="your-passkeys">
+      <SettingsList
+        title={heading}
+        description="A decision counts as yours only after this check in this browser, so an agent using your browser cannot decide for you."
+        action={
+          <>
+            <Btn kind="save" glyph="key" size="sm" disabled={busy !== null || adding} onClick={() => { setMessage(null); setAdding(true) }} data-testid="your-passkeys-add-app">
+              Add an authenticator app
+            </Btn>
+            {passkeys ? (
+              <Btn kind="save" glyph="key" size="sm" variant="ghost" loading={busy === 'add'} disabled={busy !== null} onClick={() => void add()} data-testid="your-passkeys-add">
+                Add a passkey
               </Btn>
-            </li>
-          ))}
-        </ul>
-      )}
+            ) : null}
+          </>
+        }
+      >
+        {adding ? (
+          <div className="space-y-2 py-3" data-testid="your-passkeys-enrol">
+            <TwoStepEnrol onDone={() => void appAdded()} />
+            <Btn kind="quiet" variant="link" size="sm" onClick={() => setAdding(false)}>
+              Cancel
+            </Btn>
+          </div>
+        ) : null}
+        {message ? (
+          <div className={`max-w-reading py-3 text-sm ${message.tone === 'danger' ? 'text-danger' : 'text-fg'}`} role={message.tone === 'danger' ? 'alert' : 'status'} data-testid="your-passkeys-message">
+            {message.text}
+          </div>
+        ) : null}
+        {status?.pending.map((f) => (
+          <p key={`notice:${f.id}`} className="max-w-reading py-3 text-sm font-medium text-danger" data-testid="your-passkeys-notice">
+            A new {f.type === 'webauthn' ? 'passkey' : 'authenticator app'} was added on {factorAddedWords(f.createdAt)}. If it was not you, remove it.
+          </p>
+        ))}
+        {readError ? (
+          <div className="py-3 text-sm text-danger" role="alert">
+            {readError}{' '}
+            <Btn kind="quiet" variant="link" size="sm" onClick={() => void load()}>
+              Try again
+            </Btn>
+          </div>
+        ) : !status ? (
+          <div className="py-3 text-sm text-fg-muted" role="status">
+            Loading…
+          </div>
+        ) : status.factors.length === 0 ? (
+          <div className="py-3" data-testid="your-passkeys-empty">
+            <p className="text-sm font-medium text-fg">No {words} yet.</p>
+            <div className="max-w-md text-xs text-fg-faint">Without one you cannot clear a held fix or use Merge anyway.</div>
+          </div>
+        ) : (
+          <ul className="divide-y divide-rule-subtle" data-testid="your-passkeys-list">
+            {status.factors.map((f) => (
+              <li key={f.id} className="flex flex-wrap items-center gap-x-6 gap-y-1 py-3 text-sm" data-testid="your-passkeys-row" data-counts={f.counts ? 'yes' : 'no'}>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium text-fg">{factorLabel(f)}</span>
+                  <span className="block text-xs text-fg-faint">Added {factorAddedWords(f.createdAt)}</span>
+                </span>
+                <span className={`max-w-xs text-xs ${f.counts ? 'font-medium text-ok' : 'font-medium text-warn'}`}>{factorStateWords(f)}</span>
+                <Btn kind="destructive" glyph="bin" size="sm" variant="ghost" loading={busy === f.id} disabled={busy !== null} onClick={() => void remove(f.id)}>
+                  Remove
+                </Btn>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SettingsList>
     </section>
   )
 }

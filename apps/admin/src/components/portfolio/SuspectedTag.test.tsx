@@ -91,7 +91,9 @@ describe('suspected findings', () => {
 
   it('writes "suspected" in place of the severity on an audit row', async () => {
     await render(createElement(GateFindingCard, { f: { id: '1', message: 'm', severity: 'warn', evidence: 'suspected', rule_id: 'provider_limit_unset' }, inGroup: true }))
-    expect(container.textContent).toContain('suspected')
+    // The word leads the row, so it starts with a capital (2026-12-18); the severity is never said.
+    expect(container.textContent).toMatch(/\bsuspected\b/i)
+    expect(container.textContent).not.toMatch(/\bwarn\b/i)
     expect(container.innerHTML).not.toMatch(/text-(danger|warn)\b/)
   })
 })

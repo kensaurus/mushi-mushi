@@ -66,7 +66,7 @@ export function PlatformDoctorCard() {
             )}
             <Collapsed label={`${optional.length} optional, not set up`} checks={optional} onFixed={page.reload} testId="doctor-optional" />
             <Collapsed label={`${ok.length} checks OK`} checks={ok} onFixed={page.reload} testId="doctor-ok" />
-            <p className="mt-2 text-2xs text-fg-muted">Server secrets are named as set or missing, never shown. Set them as Supabase function secrets.</p>
+            <p className="mt-2 text-xs text-fg-muted">Server secrets are named as set or missing, never shown. Set them as Supabase function secrets.</p>
           </>
         )}
       </div>

@@ -174,7 +174,7 @@ export function EnvironmentFields({ environment, sessionId }: {
                   data-kind={chip.tone}
                 >
                   <span className="text-3xs font-semibold opacity-70">{chip.label}</span>
-                  <span className="font-mono">{chip.value}</span>
+                  <span>{chip.value}</span>
                 </span>
               ))}
             </div>
@@ -467,7 +467,7 @@ function BackendSpanCorrelation({
             key={span.id}
             className="flex items-center gap-1.5 rounded-sm border border-edge-subtle/40 bg-editorial-paper-wash px-2 py-1"
           >
-            <Badge tone="accent" className="shrink-0 font-mono">
+            <Badge tone="accent" className="shrink-0">
               backend
             </Badge>
             <code
@@ -477,7 +477,7 @@ function BackendSpanCorrelation({
               {span.span_json.name ?? span.span_json.httpUrl ?? 'span'}
             </code>
             {sc > 0 && (
-              <span className={`shrink-0 font-mono text-3xs font-semibold ${statusCls}`}>
+              <span className={`shrink-0 text-3xs font-semibold ${statusCls}`}>
                 {sc}
               </span>
             )}
@@ -565,7 +565,7 @@ export function NetworkLogs({
                 {captureMethod ?? 'SDK'}
               </span>
               {hasTrace && (
-                <Badge tone="accent" className="shrink-0 font-mono" title={`W3C trace: ${traceId}`}>
+                <Badge tone="accent" className="shrink-0" title={`W3C trace: ${traceId}`}>
                   {isExpanded ? '▲ trace' : '▼ trace'}
                 </Badge>
               )}

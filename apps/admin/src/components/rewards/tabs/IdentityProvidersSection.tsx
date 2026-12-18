@@ -153,7 +153,7 @@ export function IdentityProvidersSection({ canEdit }: { canEdit: boolean }) {
             value={form.issuer}
             onChange={(ev) => setForm((p) => ({ ...p, issuer: ev.target.value }))}
           />
-          <p className="text-2xs text-fg-faint">JWKS payloads are cached for 6 hours to avoid rate-limit issues.</p>
+          <p className="text-xs text-fg-faint">JWKS payloads are cached for 6 hours to avoid rate-limit issues.</p>
           <div className="flex gap-2 justify-end pt-1">
             <Btn kind="quiet" variant="cancel" size="sm" onClick={() => setShowForm(false)}>Cancel</Btn>
             <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={saveProvider}>Save</Btn>

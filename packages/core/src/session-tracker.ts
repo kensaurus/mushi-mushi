@@ -120,6 +120,7 @@ function userAgent(): string | null {
   return navigator.userAgent ?? null;
 }
 
+/** `reporter_token_hash` is an old wire name: the value is the raw token, hashed by the server. */
 function buildPayload(
   kind: MushiSessionEventPayload['kind'],
   extra?: Partial<MushiSessionEventPayload>,
@@ -129,7 +130,6 @@ function buildPayload(
     session_id: getSessionId(),
     ts: now(),
     page_view_count: _pageViewCount,
-    // Wire name kept for older servers; the value is the raw token (hashed server-side).
     reporter_token_hash: _reporterToken,
     user_id_hash: _userIdHash,
     user_agent: userAgent(),

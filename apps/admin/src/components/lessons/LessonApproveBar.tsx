@@ -46,7 +46,7 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
           aria-label="Approve waiting lessons"
           data-testid="lessons-approve-bar"
           // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-          className="sticky top-1 z-20 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-brand/45 bg-surface-raised px-3 py-2"
+          className="panel-bleed sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-rule-subtle bg-brand-subtle px-4 py-2"
         >
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-fg-secondary hover:text-fg">
             <input

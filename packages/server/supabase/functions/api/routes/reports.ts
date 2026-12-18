@@ -831,6 +831,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .in('project_id', projectIds)
       .eq('lane', laneForKind(kindParam))
       .order(orderColumn, { ascending: sortDir === 'asc', nullsFirst: false })
+      // Ties need a fixed order, or a page can repeat a bug and leave another out.
+      .order('created_at', { ascending: false })
+      .order('id')
       .range(offset, offset + limit - 1);
     const query = applyFilters(listQuery());
 

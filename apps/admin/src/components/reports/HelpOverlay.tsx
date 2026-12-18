@@ -17,6 +17,7 @@ export function HelpOverlay({ onClose }: Props) {
       <dl className="space-y-1.5 text-xs">
         <ShortcutRow k="j / k" desc="Move cursor down / up" />
         <ShortcutRow k="Enter" desc="Open focused report" />
+        <ShortcutRow k="Space" desc="Preview the bug, with its screenshot and logs" />
         <ShortcutRow k="x" desc="Toggle selection" />
         <ShortcutRow k="a" desc="Select all on page" />
         <ShortcutRow k="/" desc="Focus search" />

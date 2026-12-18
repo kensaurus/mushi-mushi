@@ -479,7 +479,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
               {appIdChoices({ appIds: choices }).android.map((f) => (
                 <label key={f.id} className="flex items-center gap-2">
                   <input type="radio" name="screens-app-id" checked={appId === f.id} onChange={() => setAppId(f.id)} />
-                  <span className="font-mono text-fg">{f.id}</span>
+                  <span className="text-fg">{f.id}</span>
                   <span className="text-xs text-fg-muted">from {f.from}</span>
                 </label>
               ))}

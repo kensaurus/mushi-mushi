@@ -139,7 +139,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
                 </span>
               )}
             </div>
-            {!parsed.ok && <p className="text-2xs text-danger">{parsed.error}</p>}
+            {!parsed.ok && <p className="text-xs text-danger">{parsed.error}</p>}
             <div className="flex flex-col gap-2">
               <Toggle
                 label="Fail mushi recipe check --push above the threshold"

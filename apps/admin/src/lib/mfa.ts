@@ -14,6 +14,8 @@ export interface TwoStepStatus {
   /** A verified authenticator app exists. */
   enrolled: boolean
   factorId: string | null
+  /** Every verified authenticator app; a code from any of them passes the second step. */
+  factorIds: string[]
   /** This session already passed the second step. */
   sessionIsTwoStep: boolean
   /**
@@ -36,6 +38,7 @@ export async function readTwoStepStatus(): Promise<TwoStepStatus> {
   return {
     enrolled: Boolean(verified),
     factorId: verified?.id ?? null,
+    factorIds: (factors?.totp ?? []).map((f) => f.id),
     sessionIsTwoStep: aal?.currentLevel === 'aal2',
     passkeyFactorId: factors?.webauthn?.[0]?.id ?? null,
   }
@@ -69,13 +72,18 @@ export async function startEnrolment(): Promise<{ ok: true; enrolment: Enrolment
   return { ok: true, enrolment: { factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret } }
 }
 
-/** Check a 6-digit code. On success the session becomes two-step (aal2). */
-export async function verifyCode(factorId: string, code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+/**
+ * Check a 6-digit code. On success the session becomes two-step (aal2). Given several apps, the code
+ * is tried against each in turn, so a person who lost one phone signs in with another.
+ */
+export async function verifyCode(factorId: string | readonly string[], code: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const clean = code.replace(/\s+/g, '')
   if (!/^\d{6}$/.test(clean)) return { ok: false, error: 'Enter the 6-digit code from your app.' }
-  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: clean })
-  if (error) return { ok: false, error: 'That code did not work. Check the time on your phone and try the newest code.' }
-  return { ok: true }
+  for (const id of typeof factorId === 'string' ? [factorId] : factorId) {
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: id, code: clean })
+    if (!error) return { ok: true }
+  }
+  return { ok: false, error: 'That code did not work. Check the time on your phone and try the newest code.' }
 }
 
 export async function removeFactor(factorId: string): Promise<{ ok: true } | { ok: false; error: string }> {

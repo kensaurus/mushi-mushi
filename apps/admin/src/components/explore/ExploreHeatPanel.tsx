@@ -141,11 +141,11 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
               <span key={path} className="flex items-center gap-1">
                 <span className="text-fg-faint" aria-hidden="true">/</span>
                 {last ? (
-                  <span className="font-mono font-semibold text-fg">{seg}</span>
+                  <span className="font-semibold text-fg">{seg}</span>
                 ) : (
                   <button
                     type="button"
-                    className="font-mono text-fg-muted underline hover:text-fg"
+                    className="text-fg-muted underline hover:text-fg"
                     onClick={() => {
                       setPrefix(path)
                       setSelected(null)
@@ -235,7 +235,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
           {selected ? (
             <section className="space-y-1" data-testid="explore-heat-file">
               <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-mono font-semibold text-fg" title={selected}>
+                <span className="min-w-0 flex-1 truncate font-semibold text-fg" title={selected}>
                   {selected}
                 </span>
                 <button type="button" className="text-fg-muted underline hover:text-fg" onClick={() => setSelected(null)}>
@@ -279,7 +279,7 @@ export function ExploreHeatPanel({ projectId, repoUrl = null }: Props) {
                         onClick={() => setSelected(f.path)}
                         title={f.path}
                       >
-                        <span className="min-w-0 flex-1 truncate font-mono text-fg">{f.path.slice(f.path.lastIndexOf('/') + 1)}</span>
+                        <span className="min-w-0 flex-1 truncate text-fg">{f.path.slice(f.path.lastIndexOf('/') + 1)}</span>
                         <span className="shrink-0 tabular-nums text-fg-faint">
                           {f.reports > 0 && <span className="text-danger">{plural(f.reports, 'bug')}</span>}
                           {f.fixes > 0 && <span className="ml-1">{plural(f.fixes, 'fix', 'fixes')}</span>}

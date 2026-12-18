@@ -303,8 +303,8 @@ function ProjectDesign({ projectId }: { projectId: string }) {
         />
       ) : null}
 
-      <div className={empty ? 'hidden' : 'flex w-full min-w-0 flex-col gap-4'}>
-        <SegmentedControl<DesignView> value={view} options={VIEW_OPTIONS} onChange={setView} ariaLabel="Design view" />
+      <div className={empty ? 'hidden' : 'flex w-full min-w-0 flex-col gap-[var(--page-gap,1rem)]'}>
+        <SegmentedControl<DesignView> appearance="tabs" value={view} options={VIEW_OPTIONS} onChange={setView} ariaLabel="Design sections" />
 
         {view === 'directions' && <DirectionsBoard projectId={projectId} />}
 
@@ -325,8 +325,8 @@ function ProjectDesign({ projectId }: { projectId: string }) {
               />
             )}
             {activeSet && (
-              <p className="text-2xs text-fg-muted">
-                Active (from mushi.recipe.json): <span className="font-mono">{activeSet}</span>
+              <p className="text-xs text-fg-muted">
+                Active (from mushi.recipe.json): <code>{activeSet}</code>
               </p>
             )}
           </div>

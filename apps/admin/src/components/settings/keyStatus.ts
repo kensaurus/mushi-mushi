@@ -278,11 +278,6 @@ export function keysNeedingAction(summary: KeySummary): number {
   return summary.attention + summary.expiring + summary.checking + summary.replaced + summary.duplicate
 }
 
-/** Replaced keys and second copies: tidy-up that breaks nothing. */
-export function keysToTidy(summary: KeySummary): number {
-  return summary.replaced + summary.duplicate
-}
-
 /** Counts across every saved key, for the page banner and the tab badge. */
 export function summarizeKeys(
   pool: readonly PoolKey[],

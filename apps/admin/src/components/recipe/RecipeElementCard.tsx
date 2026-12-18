@@ -98,7 +98,7 @@ export function RecipeElementCard({ element, selected = false, onSelect, layout 
             {facts.map(([k, v]) => (
               <span key={k} className="flex items-baseline justify-between gap-2 text-2xs">
                 <span className="text-fg-faint">{factLabel(k)}</span>
-                <span className="min-w-0 truncate font-mono text-fg-secondary">{formatFactValue(v)}</span>
+                <span className="min-w-0 truncate text-fg-secondary">{formatFactValue(v)}</span>
               </span>
             ))}
           </span>

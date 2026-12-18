@@ -43,11 +43,11 @@ export function AgentCreditsOutCard({ state, withFollowups = true, note, classNa
           </p>
           {note && <p className="text-xs text-fg-secondary">{note}</p>}
           <div className="space-y-0.5">
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Fix the waiting bugs now with Claude Code on your own computer. Run this in your app's folder:
             </p>
             <CodeValue value={CLAUDE_WORK_COMMAND} multiline />
-            <p className="text-2xs text-fg-muted" data-testid="agent-credits-needs">
+            <p className="text-xs text-fg-muted" data-testid="agent-credits-needs">
               Needs:{' '}
               {CLAUDE_WORK_NEEDS.map((n, i) => (
                 <span key={n.command}>
@@ -60,7 +60,7 @@ export function AgentCreditsOutCard({ state, withFollowups = true, note, classNa
           </div>
           {withFollowups && (
             <div className="space-y-0.5">
-              <p className="text-2xs text-fg-muted">Pull requests waiting on review fixes take this one:</p>
+              <p className="text-xs text-fg-muted">Pull requests waiting on review fixes take this one:</p>
               <CodeValue value={CLAUDE_FOLLOWUPS_COMMAND} multiline />
             </div>
           )}

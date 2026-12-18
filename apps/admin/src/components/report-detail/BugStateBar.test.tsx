@@ -433,3 +433,23 @@ describe('BugStateBar: a failed fix says why and where', () => {
     expect(q('bug-state-retry-secondary')).toBeNull()
   })
 })
+
+describe('BugStateBar retry for a viewer (lead, 2026-12-18)', () => {
+  it('an owner or a member gets Try again; a viewer the line; nothing while the role loads', () => {
+    render(FAILED, { fixGate: 'can' })
+    expect(q('bug-state-action')?.textContent).toBe('Try again')
+    render(FAILED, { fixGate: 'viewer' })
+    expect(q('bug-state-action')).toBeNull()
+    expect(q('bug-state-viewer')?.textContent).toBe('Only an owner or member can start a fix')
+    render(FAILED, { fixGate: 'loading' })
+    expect(q('bug-state-action')).toBeNull()
+    expect(q('bug-state-viewer')).toBeNull()
+  })
+  it('the second Try again beside a blocking repo check follows the same rule', () => {
+    const blocked: BugState = { ...FAILED, action: { kind: 'triage', label: 'See the failing check' }, repo_check: { checks: ['knip-all'], others: 0, since: '2026-11-30T12:00:00Z' } }
+    render(blocked, { fixGate: 'viewer' })
+    expect(q('bug-state-retry-secondary')).toBeNull()
+    render(blocked, { fixGate: 'can' })
+    expect(q('bug-state-retry-secondary')).not.toBeNull()
+  })
+})

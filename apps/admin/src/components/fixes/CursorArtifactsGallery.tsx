@@ -115,7 +115,7 @@ export function CursorArtifactsGallery({ artifacts }: Props) {
                   href={a.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-1.5 text-2xs font-mono text-accent hover:underline underline-offset-2"
+                  className="flex items-center gap-1.5 text-2xs text-accent hover:underline underline-offset-2"
                   title={`Open ${a.kind} in new tab`}
                 >
                   <span className="text-fg-muted">
@@ -125,7 +125,7 @@ export function CursorArtifactsGallery({ artifacts }: Props) {
                 </a>
               ) : (
                 <span
-                  className="flex items-center gap-1.5 text-2xs font-mono text-fg-muted"
+                  className="flex items-center gap-1.5 text-2xs text-fg-muted"
                   title={a.path}
                 >
                   <span>{a.kind === 'log' ? '📄' : '📎'}</span>

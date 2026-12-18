@@ -85,19 +85,19 @@ function SchemaPanel({ view }: { view: SchemaView }) {
               {diff.added.map((t) => (
                 <li key={`a-${t}`} className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="ok">added</Badge>
-                  <span className="font-mono text-fg wrap-break-word">{t}</span>
+                  <span className="text-fg wrap-break-word">{t}</span>
                 </li>
               ))}
               {diff.removed.map((t) => (
                 <li key={`r-${t}`} className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="danger">removed</Badge>
-                  <span className="font-mono text-fg wrap-break-word">{t}</span>
+                  <span className="text-fg wrap-break-word">{t}</span>
                 </li>
               ))}
               {diff.changed.map((c) => (
                 <li key={`c-${c.name}`} className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="warn">changed</Badge>
-                  <span className="font-mono text-fg wrap-break-word">{c.name}</span>
+                  <span className="text-fg wrap-break-word">{c.name}</span>
                   <span className="text-fg-secondary">
                     {[
                       c.addedColumns.length ? `+${c.addedColumns.join(', ')}` : null,
@@ -125,7 +125,7 @@ function SchemaPanel({ view }: { view: SchemaView }) {
           {view.tables.map((t) => (
             <tr key={`${t.schema ?? 'public'}.${t.name}`} className="border-t border-edge-subtle">
               <DataTableCell>
-                <span className="font-mono wrap-break-word">{t.schema && t.schema !== 'public' ? `${t.schema}.` : ''}{t.name}</span>
+                <span className="wrap-break-word">{t.schema && t.schema !== 'public' ? `${t.schema}.` : ''}{t.name}</span>
               </DataTableCell>
               <DataTableCell>
                 {t.rls === null ? <span className="text-fg-faint">—</span> : <Badge tone={t.rls ? 'ok' : 'danger'}>{t.rls ? 'on' : 'off'}</Badge>}
@@ -138,7 +138,7 @@ function SchemaPanel({ view }: { view: SchemaView }) {
         </tbody>
       </TableShell>
       {view.totalTables > view.tables.length && (
-        <p className="text-2xs text-fg-muted">Showing {view.tables.length.toLocaleString()} of {view.totalTables.toLocaleString()} tables.</p>
+        <p className="text-xs text-fg-muted">Showing {view.tables.length.toLocaleString()} of {view.totalTables.toLocaleString()} tables.</p>
       )}
     </div>
   )
@@ -192,7 +192,7 @@ function CiPanel({ view }: { view: CiView }) {
                   ) : (
                     <span className="wrap-break-word">{label}</span>
                   )}
-                  <span className="block font-mono text-2xs text-fg-faint">{short(r.headSha)}</span>
+                  <span className="block text-2xs text-fg-faint">{short(r.headSha)}</span>
                 </DataTableCell>
                 <DataTableCell>
                   <Badge tone={conclusionTone(r.conclusion, r.status)}>{r.conclusion ?? r.status ?? 'unknown'}</Badge>
@@ -206,7 +206,7 @@ function CiPanel({ view }: { view: CiView }) {
           })}
         </tbody>
       </TableShell>
-      <p className="text-2xs text-fg-muted">{view.note}</p>
+      <p className="text-xs text-fg-muted">{view.note}</p>
     </div>
   )
 }
@@ -225,18 +225,18 @@ function DeployPanel({ view }: { view: DeployView }) {
   if (view.targets.length === 0) {
     return (
       <p className="text-xs text-fg-secondary">
-        Not set up: add <span className="font-mono">deploy.targets</span> with a version URL to{' '}
-        <span className="font-mono">mushi.recipe.json</span>.
+        Not set up: add <code>deploy.targets</code> with a version URL to{' '}
+        <code>mushi.recipe.json</code>.
       </p>
     )
   }
   return (
     <div className="space-y-2">
       <p className="text-xs text-fg-secondary">
-        Expected: <span className="font-mono text-fg">{short(view.expectedCommit)}</span> (default-branch head)
+        Expected: <span className="text-fg">{short(view.expectedCommit)}</span> (default-branch head)
         {view.expectedVersion ? (
           <>
-            , release <span className="font-mono text-fg">{view.expectedVersion}</span>
+            , release <span className="text-fg">{view.expectedVersion}</span>
           </>
         ) : null}
         .
@@ -247,7 +247,7 @@ function DeployPanel({ view }: { view: DeployView }) {
           return (
             <li key={t.id} className="space-y-1 rounded-sm border border-edge-subtle/60 p-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-mono text-xs text-fg wrap-break-word">{t.id}</span>
+                <span className="text-xs text-fg wrap-break-word">{t.id}</span>
                 <Badge tone={meta.tone}>{meta.label}</Badge>
                 {(t.kind || t.environment) && (
                   <span className="text-xs text-fg-muted">{[t.kind, t.environment].filter(Boolean).join(' · ')}</span>
@@ -256,8 +256,8 @@ function DeployPanel({ view }: { view: DeployView }) {
               <dl className="grid grid-cols-2 gap-x-2 text-2xs">
                 <dt className="text-fg-faint">Expected</dt>
                 <dt className="text-fg-faint">Observed</dt>
-                <dd className="font-mono text-fg-secondary">{short(t.expected.commit)}</dd>
-                <dd className="font-mono text-fg-secondary">
+                <dd className="text-fg-secondary">{short(t.expected.commit)}</dd>
+                <dd className="text-fg-secondary">
                   {t.observed ? `${short(t.observed.commit)}${t.observed.version ? ` · ${t.observed.version}` : ''}` : '—'}
                 </dd>
               </dl>
@@ -270,8 +270,8 @@ function DeployPanel({ view }: { view: DeployView }) {
         })}
       </ul>
       {view.undeclared.length > 0 && (
-        <p className="text-2xs text-fg-muted">
-          Observed but no longer declared: <span className="font-mono">{view.undeclared.join(', ')}</span>
+        <p className="text-xs text-fg-muted">
+          Observed but no longer declared: <code>{view.undeclared.join(', ')}</code>
         </p>
       )}
     </div>
@@ -309,7 +309,7 @@ function EnvPanel({ view }: { view: EnvView }) {
           {view.rows.map((r) => (
             <tr key={r.name} className="border-t border-edge-subtle">
               <DataTableCell>
-                <span className="font-mono wrap-break-word">{r.name}</span>
+                <span className="wrap-break-word">{r.name}</span>
                 {!r.declared && <span className="block text-2xs text-fg-faint">not declared</span>}
               </DataTableCell>
               {view.columns.map((c) => {
@@ -335,7 +335,7 @@ function EnvPanel({ view }: { view: EnvView }) {
           </HelpNote>
         </div>
       )}
-      {view.truncated && <p className="text-2xs text-fg-muted">More undeclared names exist than are shown.</p>}
+      {view.truncated && <p className="text-xs text-fg-muted">More undeclared names exist than are shown.</p>}
     </div>
   )
 }

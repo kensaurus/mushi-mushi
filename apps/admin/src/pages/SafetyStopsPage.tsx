@@ -11,11 +11,12 @@ import { saveSetting, useSettingMarks, type SettingMarks } from '../lib/settingM
 import { SettingMarkChip } from '../components/settings/SettingMarkChip'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { NoAppState } from '../components/NoAppState'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { Btn, Input, Section, Textarea } from '../components/ui'
 import { PageStatus } from '../components/ui/page-status'
+import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
@@ -454,7 +455,7 @@ function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: R
         })}
       </div>
       {/* text walls round 3: spend guidance stays on screen as one line (money copy never hides). */}
-      <p className="text-2xs text-fg-secondary" data-testid="safety-threshold-money">
+      <p className="text-xs text-fg-secondary" data-testid="safety-threshold-money">
         Empty monthly alert = off. It only alerts; to stop AI calls, set a monthly AI budget in Settings.
       </p>
       {view.canManage && changed.length > 0 && (
@@ -477,6 +478,16 @@ function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: R
         </Btn>
       )}
     </div>
+  )
+}
+
+/** A number that went the wrong way: its shape, its colour and the number. */
+function Worse({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 font-medium text-danger-foreground">
+      <StatusGlyph tone="danger" label="Worse" />
+      {children}
+    </span>
   )
 }
 
@@ -532,8 +543,9 @@ export function SafetyStopsPage() {
         <>
           <PageStatus ariaLabel="Safety status" tone={status.tone} sentence={status.text} data-testid="safety-status" />
 
-          <Section title={open.length ? 'Open safety stops' : 'Safety stops'}>
-            {open.length ? (
+          {/* The status line above already says when none is on. */}
+          {open.length ? (
+            <Section title="Open safety stops">
               <ul className="space-y-3">
                 {open.map((s) => (
                   <StopRow
@@ -544,15 +556,15 @@ export function SafetyStopsPage() {
                   />
                 ))}
               </ul>
-            ) : (
-              <p className="text-sm text-fg-secondary" title="Mushi Mushi checks every hour and before it starts or merges any fix.">
-                No stops are on.<span className="sr-only"> Mushi Mushi checks every hour and before it starts or merges any fix.</span>
-              </p>
-            )}
-          </Section>
+            </Section>
+          ) : null}
 
+          {/* What you can stop on the left, when it stops itself on the right; the record below (ADR 0147). */}
+          <div className="grid grid-cols-1 items-start gap-[var(--page-gap,1.5rem)] lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]">
           <Section title="Pause switches">
-            <div className="grid gap-6 md:grid-cols-2">
+            {/* mushi-mushi-allowlist: this app and every app side by side while each keeps 14rem, one above the other in a narrow column; no grid token does auto-fit */}
+            <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
               <SwitchEditor
                 testId="safety-switches-project"
                 title="This app"
@@ -588,7 +600,8 @@ export function SafetyStopsPage() {
           {data.widget && (
             <Section title="Widget on your sites">
               <p className="mb-3 text-sm text-fg" data-testid="safety-widget-status">{widgetStatusLine(data.widget)?.text}</p>
-              <div className="grid gap-6 md:grid-cols-2">
+              {/* mushi-mushi-allowlist: this app and every app side by side while each keeps 14rem, one above the other in a narrow column; no grid token does auto-fit */}
+              <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
                 <WidgetSwitchEditor
                   testId="safety-widget-project"
                   title="This app"
@@ -609,6 +622,12 @@ export function SafetyStopsPage() {
             </Section>
           )}
 
+          </div>
+          <div className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]">
+          <Section title="When Mushi Mushi stops on its own">
+            <ThresholdEditor key={JSON.stringify(data.thresholds)} view={data} onSave={(patch) => send('Thresholds saved.', `${base}/settings`, 'PATCH', patch)} />
+          </Section>
+
           {data.ring && (
             <Section title="Early access to Mushi Mushi changes">
               <RingEditor ring={data.ring} canEdit={data.canManage} onSave={(value, reason) => send(value === 0 ? 'This app gets Mushi Mushi changes first.' : 'This app gets Mushi Mushi changes with everyone.', `${base}/ring`, 'PUT', { ring: value, reason }, value === 0 ? 'Early access: on' : 'Early access: off')} />
@@ -623,31 +642,28 @@ export function SafetyStopsPage() {
             </Section>
           )}
 
-          <Section title="When Mushi Mushi stops on its own">
-            <ThresholdEditor key={JSON.stringify(data.thresholds)} view={data} onSave={(patch) => send('Thresholds saved.', `${base}/settings`, 'PATCH', patch)} />
-          </Section>
-
+          </div>
           <Section title="Behaviour trend">
             <p className="mb-2 text-sm text-fg" data-testid="safety-drift-summary">{driftSummary(data.drift)}</p>
             {data.drift && (
-              <table className="w-full text-sm">
+              <div className="panel-bleed overflow-x-auto"><table className="w-full text-sm">
                 <thead>
-                  <tr className="text-xs text-fg-secondary">
-                    <th className="px-3 py-2 text-left font-medium">Measure</th>
-                    <th className="px-3 py-2 text-right font-medium">Last 7 days</th>
-                    <th className="px-3 py-2 text-right font-medium">28 days before</th>
+                  <tr className="border-y border-rule-subtle bg-surface-root text-2xs text-fg-secondary">
+                    <th className="px-4 py-1.5 text-left font-semibold">Measure</th>
+                    <th className="px-4 py-1.5 text-right font-semibold">Last 7 days</th>
+                    <th className="px-4 py-1.5 text-right font-semibold">28 days before</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-rule-subtle">
                   {driftRows(data.drift).map((r) => (
-                    <tr key={r.id} className={r.worse ? 'text-danger' : 'text-fg'}>
-                      <td className="px-3 py-2">{r.label}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{r.now}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{r.before}</td>
+                    <tr key={r.id} className="text-fg">
+                      <td className="px-4 py-2">{r.label}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{r.worse ? <Worse>{r.now}</Worse> : r.now}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{r.before}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Section>
 
@@ -655,29 +671,31 @@ export function SafetyStopsPage() {
             <Section title="Fixes that broke something">
               <p className="mb-2 text-sm text-fg" data-testid="safety-cfr-summary">{changeFailureSummary(data.changeFailure)}</p>
               {data.changeFailure && data.changeFailure.rows.length > 0 && (
-                <table className="w-full text-sm" data-testid="safety-cfr-table">
+                <div className="panel-bleed overflow-x-auto"><table className="w-full text-sm" data-testid="safety-cfr-table">
                   <thead>
-                    <tr className="text-xs text-fg-secondary">
-                      <th className="px-3 py-2 text-left font-medium">Model</th>
-                      <th className="px-3 py-2 text-left font-medium">Report from</th>
-                      <th className="px-3 py-2 text-right font-medium">Shipped</th>
-                      <th className="px-3 py-2 text-right font-medium">Broke something</th>
+                    <tr className="border-y border-rule-subtle bg-surface-root text-2xs text-fg-secondary">
+                      <th className="px-4 py-1.5 text-left font-semibold">Model</th>
+                      <th className="px-4 py-1.5 text-left font-semibold">Report from</th>
+                      <th className="px-4 py-1.5 text-right font-semibold">Shipped</th>
+                      <th className="px-4 py-1.5 text-right font-semibold">Broke something</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-rule-subtle">
                     {data.changeFailure.rows.map((r) => (
-                      <tr key={`${r.model}|${r.source}`} className={r.failed > 0 ? 'text-danger' : 'text-fg'}>
-                        <td className="px-3 py-2">{r.model}</td>
-                        <td className="px-3 py-2">{cfrSourceWord(r.source)}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{r.shipped}{r.watching ? ` (${r.watching} still watched)` : ''}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{cfrRateWords(r)}</td>
+                      <tr key={`${r.model}|${r.source}`} className="text-fg">
+                        <td className="px-4 py-2">{r.model}</td>
+                        <td className="px-4 py-2">{cfrSourceWord(r.source)}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{r.shipped}{r.watching ? ` (${r.watching} still watched)` : ''}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{r.failed > 0 ? <Worse>{cfrRateWords(r)}</Worse> : cfrRateWords(r)}</td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </Section>
           )}
+
+          </div>
 
           <Section title="History">
             {data.events.length ? (

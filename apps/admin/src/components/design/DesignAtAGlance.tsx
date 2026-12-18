@@ -58,7 +58,7 @@ export function DesignAtAGlance({ design }: { design: DesignPlaneResponse }) {
           <p className="text-xs text-fg-muted">This set has no colour tokens.</p>
         )}
         {colorCount > swatches.length ? (
-          <p className="mt-2 text-2xs text-fg-faint">The token catalogue below lists all of them.</p>
+          <p className="mt-2 text-xs text-fg-faint">The token catalogue below lists all of them.</p>
         ) : null}
       </Section>
       <Section title="Drift from your design">

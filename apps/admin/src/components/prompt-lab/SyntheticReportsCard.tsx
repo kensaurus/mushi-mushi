@@ -63,13 +63,13 @@ export function SyntheticReportsCard() {
       <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
         <div className="min-w-0">
           <h3 className="text-xs font-semibold text-fg-secondary">Synthetic reports</h3>
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             LLM-generated bug reports with expected classifications. Use them to validate prompt changes without waiting for real users.
           </p>
         </div>
         <div className="flex items-center gap-2">
           {scored > 0 && (
-            <span className="text-2xs font-mono text-fg-muted">
+            <span className="text-2xs text-fg-muted">
               {passed}/{scored} matched
             </span>
           )}
@@ -119,10 +119,10 @@ export function SyntheticReportsCard() {
                         {r.generated_report?.description ?? '(no description)'}
                       </div>
                     </td>
-                    <td className="px-2 py-1.5 font-mono text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-muted">
                       {exp?.category ?? '—'} / {exp?.severity ?? '—'}
                     </td>
-                    <td className="px-2 py-1.5 font-mono text-fg-muted">
+                    <td className="px-2 py-1.5 text-fg-muted">
                       {act ? `${act.category ?? '—'} / ${act.severity ?? '—'}` : 'pending'}
                     </td>
                     <td className="px-2 py-1.5 text-right">

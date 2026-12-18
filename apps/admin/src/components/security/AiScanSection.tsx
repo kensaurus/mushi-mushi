@@ -310,7 +310,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
                     <li key={f.reportId}>
                       <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
                       <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
-                      {whereLine(f) ? <span className="font-mono text-xs text-fg-secondary"> {whereLine(f)}</span> : null}
+                      {whereLine(f) ? <span className="text-xs text-fg-secondary"> {whereLine(f)}</span> : null}
                       {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
                     </li>
                   ))}
@@ -392,7 +392,7 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
         <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>
         <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
       </div>
-      {where && <p className="mt-1 font-mono text-xs text-fg-secondary">{where}</p>}
+      {where && <p className="mt-1 text-xs text-fg-secondary">{where}</p>}
       {f.why && <p className="mt-1 text-sm text-fg-secondary">{f.why}</p>}
       {f.fix && <p className="mt-1 text-sm text-fg-secondary">Fix: {f.fix}</p>}
       {f.state === 'merged_rescan_pending' && <p className="mt-1 text-sm text-fg-secondary">The fix merged. Mushi Mushi re-scans your repo now; it closes when the re-scan no longer finds it.</p>}

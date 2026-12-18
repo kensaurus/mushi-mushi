@@ -43,7 +43,7 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
         // Plain lines in the section, not a dashed box inside the card.
         <div className="space-y-1" data-testid="voice-sessions-empty">
           <p className="text-sm text-fg-secondary">No voice requests yet.</p>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {intakeEnabled
               ? "Tap to talk above, share a voice memo into the app, or send a voice note to the project's Telegram bot. The first transcript shows up here with a Confirm button."
               : 'Tap to talk, share a voice memo into the app, or send a voice note to the Telegram bot.'}
@@ -58,9 +58,12 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
             return (
               <li key={s.id} className="py-2.5 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={voiceStatusTone(status)}>{voiceStatusLabel(status)}</Badge>
-                  {s.source && <Badge tone="neutral">{s.source}</Badge>}
-                  <span className="text-2xs text-fg-muted">{voiceActionLabel(s.action)}</span>
+                  {/* Fixed columns: every request starts at the same x, whatever its state word is. */}
+                  <span className="w-36 shrink-0">
+                    <Badge tone={voiceStatusTone(status)}>{voiceStatusLabel(status)}</Badge>
+                  </span>
+                  <span className="text-sm text-fg">{voiceActionLabel(s.action)}</span>
+                  {s.source && <span className="text-xs text-fg-muted">from {s.source}</span>}
                   {s.created_at && (
                     <span className="ml-auto text-2xs text-fg-faint">
                       <RelativeTime value={s.created_at} />
@@ -69,11 +72,11 @@ export function VoiceSessionsList({ sessions, onConfirm, onCancel, pendingId, in
                 </div>
                 {s.summary && <p className="mt-1 text-xs text-fg">{s.summary}</p>}
                 {s.transcript && (
-                  <p className="mt-0.5 text-2xs text-fg-muted" title={s.transcript}>
+                  <p className="mt-0.5 text-xs text-fg-muted" title={s.transcript}>
                     “{excerpt(s.transcript)}”
                   </p>
                 )}
-                {s.message && !s.summary && <p className="mt-1 text-2xs text-fg-secondary">{s.message}</p>}
+                {s.message && !s.summary && <p className="mt-1 text-xs text-fg-secondary">{s.message}</p>}
                 {status === 'expired' && s.status === 'awaiting_confirm' && (
                   <p className="mt-1 text-xs text-fg-secondary">
                     The 10 minutes to confirm have passed and nothing was sent to an agent. Send the request again.

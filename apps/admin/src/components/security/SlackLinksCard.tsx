@@ -6,7 +6,8 @@
  *          stays away (ADR 0069's control budget).
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Btn, Card } from '../ui'
+import { Btn } from '../ui'
+import { SettingsRow } from '../settings/SettingsRow'
 import { listSlackLinks, removeSlackLink, SLACK_LINKS_EMPTY, type SlackLink } from '../../lib/slackLink'
 import { useToast } from '../../lib/toast'
 
@@ -47,25 +48,28 @@ export function SlackLinksCard({ id }: { id?: string }) {
   if (!readFailed && (!links || (links.length === 0 && !hadLinks))) return null
 
   return (
-    <Card id={id} className="p-3 space-y-2" data-testid="slack-links-card">
-      <div>
-        <h3 className="text-xs font-semibold text-fg">Slack buttons</h3>
-        <p className="text-2xs text-fg-muted">{line}</p>
-      </div>
-      {links && links.length > 0 && (
-        <ul className="space-y-1">
-          {links.map((link) => (
-            <li key={link.id} className="flex flex-wrap items-center justify-between gap-2 text-2xs text-fg-secondary">
-              <span>
-                Slack user <code>{link.slackUserId}</code> in workspace <code>{link.slackTeamId}</code>
-              </span>
-              <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busyId === link.id} onClick={() => void unlink(link)}>
-                Unlink
-              </Btn>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+    <div data-testid="slack-links-card">
+      <SettingsRow
+        id={id}
+        title="Slack buttons"
+        purpose={<>{line}</>}
+        below={
+          links && links.length > 0 ? (
+            <ul className="space-y-1">
+              {links.map((link) => (
+                <li key={link.id} className="flex flex-wrap items-center justify-between gap-2 text-sm text-fg-secondary">
+                  <span>
+                    Slack user <code>{link.slackUserId}</code> in workspace <code>{link.slackTeamId}</code>
+                  </span>
+                  <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busyId === link.id} onClick={() => void unlink(link)}>
+                    Unlink
+                  </Btn>
+                </li>
+              ))}
+            </ul>
+          ) : undefined
+        }
+      />
+    </div>
   )
 }

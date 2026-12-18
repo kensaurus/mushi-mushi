@@ -95,24 +95,31 @@ export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null
           {SPEND_LIMITS.map((m) => (
             // No icon (seven limit rows drew the same one) and a narrow field: a
             // one-digit number stretched about 1090 px (round-3 review 2026-11-19).
-            <SettingsRow key={m.field} title={m.label} purpose={m.help}>
-              <SettingMarkChip marks={marks} keys={[`ai_budget.${m.field}`]} className="mb-1" />
-              <div className="max-w-40">
-              <Input
-                id={`spend-limit-${m.field}`}
-                label={m.unit === 'usd' ? 'Amount in US dollars' : 'Number of fixes'}
-                inputMode={m.unit === 'usd' ? 'decimal' : 'numeric'}
-                placeholder={m.placeholder}
-                value={valueOf(m.field)}
-                error={errors[m.field]}
-                onChange={(e) => {
-                  const next = e.target.value
-                  setDrafts((d) => ({ ...d, [m.field]: next }))
-                  setErrors((er) => ({ ...er, [m.field]: undefined }))
-                }}
-              />
-              </div>
-            </SettingsRow>
+            <SettingsRow
+              key={m.field}
+              title={m.label}
+              tag={m.short}
+              purpose={m.help}
+              action={
+                <>
+                  <SettingMarkChip marks={marks} keys={[`ai_budget.${m.field}`]} />
+                  <Input
+                    id={`spend-limit-${m.field}`}
+                    aria-label={m.unit === 'usd' ? `${m.label}: amount in US dollars` : `${m.label}: number of fixes`}
+                    containerClassName="w-40"
+                    inputMode={m.unit === 'usd' ? 'decimal' : 'numeric'}
+                    placeholder={m.placeholder}
+                    value={valueOf(m.field)}
+                    error={errors[m.field]}
+                    onChange={(e) => {
+                      const next = e.target.value
+                      setDrafts((d) => ({ ...d, [m.field]: next }))
+                      setErrors((er) => ({ ...er, [m.field]: undefined }))
+                    }}
+                  />
+                </>
+              }
+            />
           ))}
       </SettingsList>
       <SettingsFormFooter

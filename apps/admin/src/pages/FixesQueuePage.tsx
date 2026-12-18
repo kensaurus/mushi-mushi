@@ -181,7 +181,7 @@ export function FixesQueuePage() {
                     {showAllLabel(allRows.length, count)}
                   </button>
                 ) : allRows.length < count ? (
-                  <p className="text-2xs text-fg-muted">
+                  <p className="text-xs text-fg-muted">
                     Showing the newest {allRows.length} of {count}.{' '}
                     <Link to="/fixes?view=attempts" className="text-link underline-offset-2 hover:underline">
                       See every attempt

@@ -587,6 +587,11 @@ jobs:
       - name: Check applied migrations were not edited
         run: pnpm check:migration-edits
 
+      # ADR 0093: signed-in people can read a new public table by default, so each one must carry
+      # the restrictive second_step_required policy (select public.require_second_step('public.x')).
+      - name: Check new tables follow the second-step rule
+        run: pnpm check:second-step-policy
+
       - name: Check Edge Function import boundaries
         # Regression guard for the 2026-05-05 inventory-crawler / synthetic-
         # monitor deploy failure: `_shared/inventory-guards.ts` reached

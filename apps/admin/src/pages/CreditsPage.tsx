@@ -9,15 +9,16 @@
  *          your own Cursor account (ADR 0048).
  *          Detailed forms stay where they were (Settings, Inventory); this
  *          page answers "is anything spending them, and on what?".
- *          First section: who fixes each app's bugs, in order, and which
- *          account pays (WhoFixesSection; owner, 2026-12-02).
+ *          Two tabs (the lead, 2026-12-18; the page was 5,070 px): what the credit bought
+ *          and when it ends, then who fixes each app's bugs, who pays (owner, 2026-12-02)
+ *          and every switch. A link to a section (#cursor-fix-bugs, #who-fixes) opens its tab.
  */
 
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
-import { Section } from '../components/ui'
+import { Section, SegmentedControl } from '../components/ui'
 import { IconCost } from '../components/icons'
 import { CursorLevers } from '../components/credits/CursorLevers'
 import { CreditCountdowns } from '../components/credits/CreditCountdowns'
@@ -64,7 +65,25 @@ export function firecrawlBalance(data: CreditsResponse | null | undefined): Fire
   return null
 }
 
+type CreditsTab = 'bought' | 'pays'
+const TABS: Array<{ id: CreditsTab; label: string }> = [
+  { id: 'bought', label: 'What the credit bought' },
+  { id: 'pays', label: 'Who fixes and who pays' },
+]
+/** The sections of the second tab that pages link to. */
+const PAYS_ANCHORS: ReadonlySet<string> = new Set(['#who-fixes', '#cursor-fix-bugs', '#local-worker-models', '#improve-with-skills', '#firecrawl-live-sites'])
+
 export function CreditsPage() {
+  const location = useLocation()
+  const [params, setParams] = useSearchParams()
+  const tab: CreditsTab = PAYS_ANCHORS.has(location.hash) || (params.get('tab') === 'pays' && location.hash !== '#credit-bought') ? 'pays' : 'bought'
+  // Picking a tab drops the section link, so the pick always wins.
+  const setTab = (next: CreditsTab) => {
+    const p = new URLSearchParams(params)
+    if (next === 'pays') p.set('tab', 'pays')
+    else p.delete('tab')
+    setParams(p, { replace: true })
+  }
   const now = new Date(useNow(60_000))
   const credits = usePageData<CreditsResponse>('/v1/admin/byok/credits')
   const spendDown = usePageData<SpendDownResponse>('/v1/admin/byok/spend-down')
@@ -128,6 +147,13 @@ export function CreditsPage() {
           />
         </HighlightProvider>
       )}
+      {agentCredits.state?.out && <AgentCreditsOutCard state={agentCredits.state} />}
+      {error && <PageLoadError error={error} resource="credit settings" endpoint="/v1/admin/byok/spend-down" onRetry={() => { spendDown.reload(); credits.reload() }} />}
+
+      <SegmentedControl<CreditsTab> appearance="tabs" value={tab} options={TABS} onChange={setTab} ariaLabel="Spend credits sections" />
+
+      {/* Both tabs stay mounted: the status line reads Firecrawl's pace from the second one. */}
+      <div className={tab === 'bought' ? PAGE_CONTENT_STACK : 'hidden'} hidden={tab !== 'bought'} data-testid="credits-tab-bought">
       {/* What the credit bought this period, per account (owner's request, 2026-12-17). */}
       <Section title="What the credit bought" id="credit-bought">
         {bought.data ? (
@@ -159,9 +185,9 @@ export function CreditsPage() {
           },
         ]}
       />
-      {agentCredits.state?.out && <AgentCreditsOutCard state={agentCredits.state} />}
-      {error && <PageLoadError error={error} resource="credit settings" endpoint="/v1/admin/byok/spend-down" onRetry={() => { spendDown.reload(); credits.reload() }} />}
+      </div>
 
+      <div className={tab === 'pays' ? PAGE_CONTENT_STACK : 'hidden'} hidden={tab !== 'pays'} data-testid="credits-tab-pays">
       <Section title="Who fixes your bugs, and who pays" id="who-fixes">
         {whoFixes.data ? (
           <WhoFixesSection data={whoFixes.data} lanes={lanes.data} now={now} />
@@ -193,11 +219,11 @@ export function CreditsPage() {
         <LocalWorkerModels idleShownAbove={blocker != null} />
       </Section>
 
-      <Section title="Cursor: improve your apps with skills">
+      <Section title="Cursor: improve your apps with skills" id="improve-with-skills">
         <SkillRunsCard projects={projects.data ? (projects.data.projects ?? []) : null} />
       </Section>
 
-      <Section title="Firecrawl: find bugs on your live sites">
+      <Section title="Firecrawl: find bugs on your live sites" id="firecrawl-live-sites">
         {credits.data || !credits.loading ? (
           <FirecrawlLevers
             balance={balance}
@@ -211,10 +237,11 @@ export function CreditsPage() {
         )}
       </Section>
 
-      <p className="text-xs text-fg-muted">
+      <p className="page-block text-xs text-fg-secondary">
         Fixes these levers open: <Link className="text-brand underline underline-offset-2" to="/fixes">Fixes</Link>, and the ones the AI review already approved under{' '}
         <Link className="text-brand underline underline-offset-2" to="/fixes?status=review_merge">Approved</Link>.
       </p>
+      </div>
     </div>
   )
 }

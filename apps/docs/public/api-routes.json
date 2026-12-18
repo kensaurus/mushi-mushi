@@ -82,17 +82,6 @@
       "source": "packages/server/supabase/functions/api/routes/a2a-tasks.ts"
     },
     {
-      "method": "GET",
-      "path": "/v1/a2a/tasks/{id}",
-      "auth": "adminOrApiKey",
-      "status": "contract",
-      "operationId": "a2aGetTask",
-      "servedBy": [
-        "api-more"
-      ],
-      "source": "packages/server/supabase/functions/api/routes/a2a-tasks.ts"
-    },
-    {
       "method": "POST",
       "path": "/v1/a2a/tasks/{id}:cancel",
       "auth": "adminOrApiKey",
@@ -109,6 +98,17 @@
       "auth": "adminOrApiKey",
       "status": "contract",
       "operationId": "a2aSubscribeTask",
+      "servedBy": [
+        "api-more"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/a2a-tasks.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/a2a/tasks/{id}",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "a2aGetTask",
       "servedBy": [
         "api-more"
       ],

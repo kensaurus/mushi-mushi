@@ -13,12 +13,12 @@ description: "Promises in the Mushi Mushi console shows each of the seven promis
 
 Mushi Mushi promises never to take a user's flow away from what they meant, and to show it when
 that happens ([the experience promise](/concepts/experience-promise)). Each of its seven promises
-has numbers. This page is one table of them:
+has numbers. Each promise is one line with the number that decides its state, the same one Home
+shows. Its other numbers open under it, and the line says when one of those needs you:
 
 | Column | What it shows |
 |---|---|
-| **Promise** | N1 to N7, its name and its state |
-| **Number** | What is counted |
+| **Promise and its deciding number** | N1 to N7, its name, and what is counted |
 | **Your users** | The number over reports your app's users sent, with how many it rests on |
 | **Everyone** | The same over every report: your team, agents and checks too. A number not counted from reports is the same in both |
 | **Target** | What it is held to, or "No target yet" |

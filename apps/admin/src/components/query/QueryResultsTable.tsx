@@ -196,7 +196,7 @@ export function QueryResultsTable({ rows }: { rows: unknown[] }) {
             {table.columns.map((c) => (
               <th
                 key={c}
-                className={`py-2 px-3 text-2xs font-semibold uppercase tracking-wider text-fg-muted whitespace-nowrap ${
+                className={`py-2 px-3 text-xs font-semibold text-fg-muted whitespace-nowrap ${
                   numericCols.has(c) ? 'text-right' : 'text-left'
                 }`}
               >

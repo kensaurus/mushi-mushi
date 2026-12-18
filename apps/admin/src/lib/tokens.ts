@@ -38,18 +38,6 @@ export const CATEGORY_LABELS: Record<string, string> = {
   other: 'Other',
 }
 
-/** Badge chrome per category — pairs with `SEVERITY` for scan-friendly triage rows. */
-// A category is a kind of report, not a state: neutral chips. Status colours (red = failed,
-// amber = warning, blue = running, violet = selected) mean state on this console (fresh-eyes
-// 2026-11-18: "Bug" read red in four places on every report).
-export const CATEGORY_BADGE: Record<string, string> = {
-  bug: CHIP_TONE.neutral,
-  slow: CHIP_TONE.neutral,
-  visual: CHIP_TONE.neutral,
-  confusing: CHIP_TONE.neutral,
-  other: CHIP_TONE.neutral,
-}
-
 /**
  * Human-readable label for a category id.
  * Falls back to title-casing the raw id for custom categories
@@ -88,29 +76,6 @@ export function pctToneClass(
   if (value <= 1) return 'text-ok-foreground'
   if (value <= 5) return 'text-warn-foreground'
   return 'text-danger-foreground'
-}
-
-/**
- * A softer glow ring for cards/tickets that carry a severity or status
- * signal. Pairs with the left-edge stripe so a scan picks up red/amber
- * rows even from the far side of a 4K monitor. Keep the shadow subtle
- * (shadow-[color]/20) so adjacent non-critical rows don't feel noisy.
- *
- * Falls back to the neutral card edge when the input doesn't map.
- */
-export function severityGlowClass(sev: string | null | undefined): string {
-  switch (sev) {
-    case 'critical':
-      return 'ring-1 ring-danger/40 shadow-[0_0_0_1px_rgba(0,0,0,0)] shadow-danger/10'
-    case 'high':
-      return 'ring-1 ring-warn/35 shadow-warn/10'
-    case 'medium':
-      return 'ring-1 ring-warn/20'
-    case 'low':
-      return 'ring-1 ring-info/25'
-    default:
-      return ''
-  }
 }
 
 /** Parallel helper for in-flight status glow (fixes, dispatches, jobs). */

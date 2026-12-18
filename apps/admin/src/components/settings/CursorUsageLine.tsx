@@ -7,12 +7,17 @@
  *          fixes go to the key whose account should pay (your order, then the
  *          account that resets first, then the most room) and skip a key at
  *          its cap. The caps are yours to set (default 98%).
+ *
+ *          CursorMeter    the "Used" cell of a Cursor key: a bar with the stop as its tick
+ *          MeterReasonForm  why the meter is turned on, asked before it is
+ *          CursorCapsRow  "Stop using a Cursor key at", one line per key
  */
 
 import { useState } from 'react'
 import type { PoolKey } from './byokPool'
-import { ThresholdBar } from '../signal/BarCell'
-import { StatusMark } from '../signal/StatusMark'
+import { consoleDate } from '../../lib/format'
+import { Btn, Input, TargetMeter } from '../ui'
+import { SettingsRow } from './SettingsRow'
 
 export interface UsageLine {
   tone: 'ok' | 'warn' | 'muted'
@@ -86,151 +91,197 @@ export function cursorUsageLine(
 
 const capValue = (v: string): number | null => (v.trim() === '' ? null : Number(v))
 
+/** "resets 21 Dec", short enough to sit beside the number. */
+function resetDay(resetAt: string | null, now: number): string {
+  const at = resetAt ? Date.parse(resetAt) : NaN
+  if (!Number.isFinite(at)) return 'reset date not read'
+  return at <= now ? 'resetting now' : `resets ${consoleDate(at, { timeZone: 'UTC', now: new Date(now) })}`
+}
+
+/** What a bar's colour says: past its stop, close to it, or room left. */
+function meterFill(used: number, cap: number): string {
+  if (used >= cap) return 'bg-st-failed'
+  return used >= cap - 10 ? 'bg-st-slow' : 'bg-part-teal-2'
+}
+
 /**
- * The meter drawn: one bar per model group with the stop as a tick, the reset as a chip
- * (text walls round 3, owner 2026-12-15: two 24-word sentences per Cursor key). The sentence
- * from cursorUsageLine stays the hover title and screen-reader text.
+ * The meter drawn in the keys table (ADR 0147): a bar per pool with the stop as its tick, and one
+ * line of numbers. Both pools at the same percent are one bar. The sentence from cursorUsageLine
+ * stays the hover title and the screen-reader text.
  */
-function UsageMarks({ keyRow, line, now }: { keyRow: PoolKey; line: UsageLine; now: number }) {
-  const chip = 'rounded-sm border border-edge-subtle px-1 text-2xs whitespace-nowrap'
+export function CursorMeter({ keyRow, now }: { keyRow: PoolKey; now: number }) {
+  const line = cursorUsageLine(keyRow, now)
+  if (!line) return <span className="text-fg-faint">—</span>
   const u = keyRow.usage
-  if (!line.meterOn) {
+  const unread = !line.meterOn
+    ? 'Usage meter off'
+    : !u || now - Date.parse(u.at) > 40 * 60_000
+      ? `Not read: ${keyRow.usageReadError ? (READ_ERROR[keyRow.usageReadError] ?? keyRow.usageReadError) : 'first reading within 10 minutes'}`
+      : null
+  if (unread || !u) {
     return (
-      <span aria-hidden="true" className="inline-flex items-center gap-1">
-        <StatusMark status="idle" size={10} />
-        <span className="font-semibold">Usage meter off</span>
-        <span className={chip}>counts as unknown</span>
-      </span>
-    )
-  }
-  if (!u || now - Date.parse(u.at) > 40 * 60_000) {
-    return (
-      <span aria-hidden="true" className="inline-flex flex-wrap items-center gap-1">
-        <StatusMark status="waiting" size={10} />
-        <span className="font-semibold">Meter on, not read</span>
-        <span className={chip}>{keyRow.usageReadError ? (READ_ERROR[keyRow.usageReadError] ?? keyRow.usageReadError) : 'within 10 minutes'}</span>
-      </span>
+      <div className="text-2xs text-fg-faint" title={line.text}>
+        <span className="sr-only">{line.text}</span>
+        <span aria-hidden="true">{unread}</span>
+      </div>
     )
   }
   const capFirst = keyRow.usageCapFirst ?? DEFAULT_CAP
   const capOther = keyRow.usageCapOther ?? DEFAULT_CAP
-  const level = (used: number, cap: number) => (used >= cap ? 'crit' : used >= cap - 10 ? 'warn' : 'ok') as 'ok' | 'warn' | 'crit'
-  const bars: Array<{ name: string; used: number; cap: number }> =
-    u.first !== null && u.other !== null
-      ? [
-          { name: "Cursor's", used: u.first, cap: capFirst },
-          { name: 'Other', used: u.other, cap: capOther },
-        ]
-      : [{ name: 'Plan', used: u.total ?? u.first ?? 0, cap: capFirst }]
+  const pct = (n: number) => `${Math.round(n)}%`
+  const two = u.first !== null && u.other !== null && Math.round(u.first) !== Math.round(u.other)
+  const one = u.first ?? u.total ?? 0
+  const bars = two ? [{ used: u.first!, cap: capFirst }, { used: u.other!, cap: capOther }] : [{ used: one, cap: capFirst }]
   return (
-    <span aria-hidden="true" className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      {bars.map((b) => (
-        <span key={b.name} className="inline-flex items-center gap-1">
-          <span className="text-2xs text-fg-muted">{b.name}</span>
-          <ThresholdBar fill={b.used / 100} warn={null} crit={b.cap / 100} level={level(b.used, b.cap)} label={`${Math.round(b.used)}%`} />
-        </span>
-      ))}
-      <span className={chip}>{resetWords(u.resetAt, now)}</span>
-      <span className={chip}>stops at {capFirst === capOther ? `${capFirst}%` : `${capFirst}% / ${capOther}%`}</span>
-      {u.onDemand?.enabled ? <span className={chip}>on-demand on</span> : null}
-    </span>
+    <div title={line.text}>
+      <span className="sr-only">{line.text}</span>
+      <div aria-hidden="true" className="space-y-1">
+        {bars.map((b, i) => (
+          <TargetMeter key={i} value={b.used / 100} target={b.cap / 100} barClass={meterFill(b.used, b.cap)} label={line.text} />
+        ))}
+        <p className="text-2xs text-fg-secondary tabular-nums">
+          {two ? `${pct(u.first!)} Cursor, ${pct(u.other!)} others, ` : `${pct(one)} used, `}
+          {resetDay(u.resetAt, now)}
+          {u.onDemand?.enabled ? ', on-demand on' : ''}
+        </p>
+      </div>
+    </div>
   )
 }
 
-export function CursorUsageLine({
-  keyRow,
-  now,
-  canEdit,
-  saving,
-  onSave,
-}: {
+/** Turning the meter on reads a call Cursor does not document, so it asks first and keeps the reason. */
+export function MeterReasonForm({ saving, onSave, onCancel }: { saving: boolean; onSave: (patch: UsagePatch) => void; onCancel: () => void }) {
+  const [reason, setReason] = useState('')
+  return (
+    <form
+      className="max-w-md space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave({ on: true, reason: reason.trim() })
+      }}
+    >
+      <Input
+        label="Why turn the usage meter on?"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="e.g. route fixes to the account with credit left"
+        autoFocus
+        data-testid="byok-cursor-usage-reason"
+      />
+      {/* Consent copy before the action: on screen (text walls round 3, regression fix). */}
+      <p className="text-xs text-fg-faint">Reads usage every 10 minutes with a call Cursor does not document. The audit log keeps your reason.</p>
+      <div className="flex gap-2">
+        <Btn kind="save" size="sm" type="submit" loading={saving} disabled={reason.trim().length < 5} data-testid="byok-cursor-usage-on-save">
+          Turn on
+        </Btn>
+        <Btn kind="quiet" size="sm" variant="ghost" type="button" onClick={onCancel}>
+          Cancel
+        </Btn>
+      </div>
+    </form>
+  )
+}
+
+interface CapsProps {
   keyRow: PoolKey
-  now: number
-  canEdit: boolean
+  name: string
   saving: boolean
   onSave: (patch: UsagePatch) => void
-}) {
-  const [form, setForm] = useState<'none' | 'turn_on' | 'caps'>('none')
-  const [reason, setReason] = useState('')
+}
+
+function CapsFields({ keyRow, name, saving, onSave }: CapsProps) {
   const [capFirst, setCapFirst] = useState(String(keyRow.usageCapFirst ?? ''))
   const [capOther, setCapOther] = useState(String(keyRow.usageCapOther ?? ''))
-  const line = cursorUsageLine(keyRow, now)
-  if (!line) return null
-  const tone = line.tone === 'warn' ? 'text-warn' : line.tone === 'ok' ? 'text-fg-secondary' : 'text-fg-muted'
-  const link = 'font-medium underline disabled:opacity-50 max-sm:inline-flex max-sm:min-h-10 max-sm:items-center'
-  const input = 'w-20 rounded border border-edge bg-surface px-1.5 py-0.5 text-xs text-fg'
+  const changed = capFirst !== String(keyRow.usageCapFirst ?? '') || capOther !== String(keyRow.usageCapOther ?? '')
+  const input = 'h-8 w-16 rounded-sm border border-edge bg-surface px-2 text-right text-sm text-fg tabular-nums max-sm:h-10 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none'
+  const field = (label: string, value: string, set: (v: string) => void, testId: string) => (
+    <label className="inline-flex items-center gap-1.5 text-fg-secondary max-sm:gap-1">
+      {label}
+      <input
+        className={input}
+        type="number"
+        min={50}
+        max={100}
+        placeholder={String(DEFAULT_CAP)}
+        aria-label={`${label}: stop ${name} at this percent used`}
+        value={value}
+        onChange={(e) => set(e.target.value)}
+        data-testid={testId}
+      />
+      %
+    </label>
+  )
   return (
-    <div className={`space-y-1 text-xs ${tone}`} data-testid="byok-cursor-usage">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="sr-only">{line.text}</span>
-        <span title={line.text} className="inline-flex">
-          <UsageMarks keyRow={keyRow} line={line} now={now} />
-        </span>
-        {canEdit && form === 'none' && (
-          <>
-            {line.meterOn ? (
-              <button type="button" className={link} disabled={saving} onClick={() => onSave({ on: false })} data-testid="byok-cursor-usage-off">
-                Turn the meter off
-              </button>
-            ) : (
-              <button type="button" className={link} disabled={saving} onClick={() => setForm('turn_on')} data-testid="byok-cursor-usage-on">
-                Turn on…
-              </button>
-            )}
-            <button type="button" className={link} disabled={saving} onClick={() => setForm('caps')} data-testid="byok-cursor-usage-caps">
-              Where it stops
-            </button>
-          </>
-        )}
-      </p>
-      {form === 'turn_on' && (
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            onSave({ on: true, reason: reason.trim() })
-            setForm('none')
-          }}
-        >
-          {/* Consent copy before the action: on screen (text walls round 3, regression fix). */}
-          <span>
-            Reads usage every 10 min with Cursor&apos;s undocumented usage call. Why turn it on? (kept in the audit log)
-          </span>
-          <input className={`${input} w-56`} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. route fixes to the account with credit left" aria-label="Why turn the usage meter on" data-testid="byok-cursor-usage-reason" />
-          <button type="submit" className={link} disabled={saving || reason.trim().length < 5} data-testid="byok-cursor-usage-on-save">
-            Turn on
-          </button>
-          <button type="button" className={link} onClick={() => setForm('none')}>
-            Cancel
-          </button>
-        </form>
-      )}
-      {form === 'caps' && (
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            onSave({ capFirst: capValue(capFirst), capOther: capValue(capOther) })
-            setForm('none')
-          }}
-        >
-          <span className="text-fg-faint">New fixes stop using this key at this used percent (50–100; empty = 98):</span>
-          <label className="inline-flex items-center gap-1">
-            Cursor&apos;s models
-            <input className={input} type="number" min={50} max={100} value={capFirst} onChange={(e) => setCapFirst(e.target.value)} data-testid="byok-cursor-usage-cap-first" />
-          </label>
-          <label className="inline-flex items-center gap-1">
-            Other models
-            <input className={input} type="number" min={50} max={100} value={capOther} onChange={(e) => setCapOther(e.target.value)} data-testid="byok-cursor-usage-cap-other" />
-          </label>
-          <button type="submit" className={link} disabled={saving} data-testid="byok-cursor-usage-caps-save">
-            Save
-          </button>
-          <button type="button" className={link} onClick={() => setForm('none')}>
-            Cancel
-          </button>
-        </form>
-      )}
-    </div>
+    <form
+      className="flex items-center gap-x-3 gap-y-2 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave({ capFirst: capValue(capFirst), capOther: capValue(capOther) })
+      }}
+    >
+      {field('Cursor models', capFirst, setCapFirst, 'byok-cursor-usage-cap-first')}
+      {field('others', capOther, setCapOther, 'byok-cursor-usage-cap-other')}
+      {changed ? (
+        <Btn kind="save" size="sm" type="submit" loading={saving} data-testid="byok-cursor-usage-caps-save">
+          Save
+        </Btn>
+      ) : null}
+    </form>
+  )
+}
+
+/**
+ * "Stop using a Cursor key at": each key keeps its own two percents (empty = 98), so each key has its
+ * own line. A key someone else manages shows its percents as words.
+ */
+export function CursorCapsRow({
+  keys,
+  nameOf,
+  canEdit,
+  savingId,
+  sayWho = true,
+  onSave,
+}: {
+  keys: readonly PoolKey[]
+  nameOf: (k: PoolKey) => string
+  canEdit: (k: PoolKey) => boolean
+  savingId: string | null
+  /** Off when the panel's heading already says who may change it. */
+  sayWho?: boolean
+  onSave: (k: PoolKey, patch: UsagePatch) => void
+}) {
+  // The server sends the meter's fields only where it can keep a cap.
+  const capped = keys.filter((k) => k.usageMeter !== undefined)
+  if (capped.length === 0) return null
+  return (
+    <SettingsRow
+      id="cursor-caps"
+      title="Stop using a Cursor key at"
+      purpose="So one account never runs out in the middle of a fix."
+      note={!sayWho || capped.every(canEdit) ? undefined : 'An owner or admin can change a shared key.'}
+      action={
+        <ul className="space-y-2" data-testid="byok-cursor-caps">
+          {capped.map((k) => (
+            <li key={k.id} data-key-id={k.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:justify-end">
+              {capped.length > 1 ? <span className="text-fg-secondary">{nameOf(k)}</span> : null}
+              {canEdit(k) ? (
+                <CapsFields
+                  // Remounts after a save, so the fields start again from what is stored.
+                  key={`${k.usageCapFirst ?? ''}:${k.usageCapOther ?? ''}`}
+                  keyRow={k}
+                  name={nameOf(k)}
+                  saving={savingId === k.id}
+                  onSave={(patch) => onSave(k, patch)}
+                />
+              ) : (
+                <span className="font-medium text-fg tabular-nums">
+                  Cursor models {k.usageCapFirst ?? DEFAULT_CAP}%, others {k.usageCapOther ?? DEFAULT_CAP}%
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      }
+    />
   )
 }

@@ -41,15 +41,15 @@ export const CHOKE_POINTS = [
 /** Files allowed to post to an ingest route themselves, and the scrub calls each must keep. */
 export const OTHER_POSTERS = {
   'packages/react-native/src/storage/async-storage-queue.ts': { mustCall: ['scrubReport'], reason: 'flushes reports its enqueue already put through scrubReport' },
-  'packages/node/src/client.ts': { mustCall: ['scrubPii', 'scrubUrl'], knownGap: true, reason: "a host backend's report: description and error through scrubPii, the address through scrubUrl; metadata strings leave unscrubbed (scrubbed at ingest)" },
-  'packages/web/src/headless.ts': { mustCall: ['scrubUrl'], knownGap: true, reason: 'headless capture from host code: only the page address through scrubUrl; description and metadata leave unscrubbed (scrubbed at ingest)' },
+  'packages/node/src/client.ts': { mustCall: ['scrubReport'], reason: "a host backend's report, built here in its own shape and put through core's scrubReport" },
+  'packages/web/src/headless.ts': { mustCall: ['scrubReport'], reason: "headless capture from host code, put through core's scrubReport" },
   'packages/cli/src/init.ts': { mustCall: [], reason: "the setup wizard's test report: fixed text the CLI writes, no user data" },
   'packages/cli/src/commands/diagnostics.ts': { mustCall: [], reason: '`mushi test`: a synthetic report of fixed text, no user data' },
 }
 
 /** The server's own scrub at ingest. */
 export const SERVER_SCRUBS = [
-  { file: 'packages/server/supabase/functions/api/helpers.ts', mustContain: ['scrubSenderMetadata(', 'scrubText(sanitizeText(report.description)'] },
+  { file: 'packages/server/supabase/functions/api/helpers.ts', mustContain: ['scrubSenderMetadata(', 'scrubHostFields(', 'scrubText(sanitizeText(report.description)'] },
   { file: 'packages/server/supabase/functions/api/routes/public.ts', mustContain: ['scrubText(event.page_title)', 'scrubText(event.dom_summary)'] },
 ]
 

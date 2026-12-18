@@ -39,7 +39,7 @@ function VersionCell({ p, anyGrades }: { p: PromptVersion; anyGrades: boolean })
   const g = grade(p, anyGrades)
   return (
     <>
-      <span className="font-mono text-fg-muted">{p.version}</span>
+      <span className="text-fg-muted">{p.version}</span>
       {g ? <> · <span className="tabular-nums">{g}</span></> : null}
     </>
   )

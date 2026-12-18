@@ -4,10 +4,11 @@ import { TABLE_CELL } from '../../lib/tableLayout'
  *  `<th>`, and row `<td>` in sync under `table-layout: fixed`. */
 export const FIXES_TABLE_COL = {
   stripe: 'w-1',
-  status: 'w-[6.75rem]',
-  report: 'w-[28rem]',
-  started: 'w-[4.25rem]',
-  action: 'w-[6.5rem]',
+  status: 'w-[12rem]',
+  /** No width: the report takes every pixel the others leave. */
+  report: '',
+  started: 'w-[7rem]',
+  action: 'w-[9rem]',
 } as const
 
 export { TABLE_CELL }
@@ -15,5 +16,5 @@ export { TABLE_CELL }
 /** Pixel offsets for sticky lead columns (stripe + status + report). */
 export const FIXES_STICKY_LEAD = {
   col2Left: '4px',
-  col3Left: '7rem', /* w-1 + w-[6.75rem] */
+  col3Left: '12.25rem', /* w-1 + w-[12rem] */
 } as const
