@@ -1,5 +1,11 @@
 # @mushi-mushi/cli
 
+## 0.52.1
+
+### Patch Changes
+
+- 64eee81: The wizard's sign-out check counts only real sign-out calls. Icon imports, type fields, text, other SDKs' sign-outs (RevenueCat, Google sign-in) and signing out other sessions no longer warn, and a call counts as covered when the function around it, or the app's own sign-out function it calls, reaches Mushi `reset()`. In a large app it now says it read the first 2,000 source files.
+
 ## 0.52.0
 
 ### Minor Changes
