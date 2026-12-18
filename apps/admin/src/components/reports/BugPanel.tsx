@@ -93,6 +93,7 @@ export function BugPanelBody({ bug, activeProjectId, preview, showApp = false, g
       {/* The button already says it; its hover says why. */}
       {state?.action.label === 'Check the evidence' ? null : <LookFirstChip bugState={state} row={bug} />}
 
+      {/* mushi-mushi-allowlist: fact labels share one 5.5rem column so values line up */}
       <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm text-fg" data-testid="bug-facts">
         <Fact label="How it broke">{bug.eb_primary && bug.eb_primary !== 'none' ? <BreakdownLink row={bug} /> : null}</Fact>
         <Fact label="Known by">{knownByWords(bug)}</Fact>

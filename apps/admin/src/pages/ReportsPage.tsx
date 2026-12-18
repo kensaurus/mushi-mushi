@@ -1214,6 +1214,7 @@ export function ReportsPage() {
               ) : null
             }
           />
+          {/* mushi-mushi-allowlist: the list takes the spare width; the side panel stays between its two sizes (ADR 0147) */}
           <div className={panelShown ? 'grid grid-cols-[minmax(0,1fr)_clamp(18.75rem,29%,var(--container-aside))] items-start gap-[var(--page-gap,1rem)]' : undefined}>
             <Card data-testid="reports-list" className="min-w-0 overflow-hidden">
               {listShowsTable || listLoading ? <div className="panel-bleed -my-3">{listBody}</div> : listBody}

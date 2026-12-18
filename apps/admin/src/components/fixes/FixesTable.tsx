@@ -179,6 +179,7 @@ export function FixesTable({
           stickyOffsets={FIXES_STICKY_LEAD}
         >
           <table
+            // mushi-mushi-allowlist: the table's columns need this width before it scrolls sideways inside its panel
             className="w-full min-w-[44rem] table-fixed border-collapse text-sm"
             aria-label="Fix attempts"
           >
