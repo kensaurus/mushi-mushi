@@ -4,7 +4,7 @@
 
 import React from 'react'
 import { Card, Btn, Badge, SegmentedControl } from '../ui'
-import { ContainedBlock, InlineProof, SignalChip } from '../report-detail/ReportSurface'
+import { ContainedBlock, SignalChip } from '../report-detail/ReportSurface'
 import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { ConfigHelp } from '../ConfigHelp'
 import { ResponsiveTable } from '../ResponsiveTable'
@@ -12,6 +12,7 @@ import { PlanBenefitsList } from './PlanBenefitsList'
 import { isPlanToFill } from './PlanComparisonTable'
 import { BillingPredictabilityControls } from './BillingPredictabilityControls'
 import { BillingUsageBar } from './BillingUsageBar'
+import { SellerNote } from './SellerNote'
 import { usePageData } from '../../lib/usePageData'
 import { monthlyQuotaWindowEnd } from '../../lib/billingUsageForecast'
 import { ENTERPRISE_MAILTO, isSalesLedPlan } from '../../lib/salesContact'
@@ -77,9 +78,8 @@ export function ProjectBillingCard({
   // A paying project switches in-app between Builder and Studio, monthly and
   // annual (Change plan). The picker keeps the current plan so the other
   // interval of it stays selectable; the exact current choice is disabled.
-  const purchasable = subscribed && !project.subscription?.synthetic
-    ? plans.filter((p: PlanCatalog) => p.id === 'indie' || p.id === 'pro')
-    : plans.filter((p: PlanCatalog) => !isSalesLedPlan(p) && p.id !== 'hobby' && p.id !== tierId)
+  const purchasable = purchasablePlans(plans, { subscribed, synthetic: !!project.subscription?.synthetic, tierId })
+  const annualPrice = plans.find((p) => p.id === tierId)?.annual_price_usd ?? null
 
   return (
     <Card className="p-3 space-y-3">
@@ -109,20 +109,19 @@ export function ProjectBillingCard({
               <>
                 <Badge tone={chipToneKeyOf(TIER_TONE[tierId])}>
                   {planLabel}
+                  {/* What this team is billed, with its period: an annual plan showed "$29/mo" (review 2026-12-18). */}
                   {tier && tier.monthly_price_usd > 0 && !isSalesLedPlan(tier) && (
-                    <span className="ml-1 opacity-70">${tier.monthly_price_usd}/mo</span>
+                    <span
+                      className="ml-1 opacity-70"
+                      title={isAnnual ? 'Annual plans include a set number of diagnoses each month and have no overage.' : undefined}
+                    >
+                      {planBadgePrice(tier.monthly_price_usd, isAnnual ? 'annual' : 'monthly', annualPrice)}
+                    </span>
                   )}
                 </Badge>
                 {subscribed && (
                   <Badge tone={chipToneKeyOf(STATUS_TONE[statusLabel])}>
-                    {statusLabel}
-                  </Badge>
-                )}
-                {isAnnual && (
-                  <Badge
-                    title="Annual plans include a fixed number of diagnoses each month and have no pay-as-you-go overage."
-                  >
-                    Annual
+                    {planStatusWord(statusLabel)}
                   </Badge>
                 )}
               </>
@@ -190,7 +189,6 @@ export function ProjectBillingCard({
             ? monthlyQuotaWindowEnd(project.period_start)
             : (project.subscription?.current_period_end ?? null)
         }
-        llmCostUsd={project.llm_cost_usd_this_month}
         overQuota={project.over_diagnosis_quota ?? project.over_quota}
         byokUncapped={project.byok_uncapped ?? false}
         overageRate={isAnnual ? null : (overageRate ?? null)}
@@ -242,6 +240,7 @@ export function ProjectBillingCard({
         hasCustomer={!!project.customer?.stripe_customer_id}
         isComplimentary={isComplimentary}
       />
+      {subscribed && !isComplimentary && <SellerNote />}
     </Card>
   )
 }
@@ -252,6 +251,50 @@ interface PlanPickerProps {
   currentInterval: 'monthly' | 'annual' | null
   busy: boolean
   onPick: (planId: string, billingInterval: 'monthly' | 'annual') => void
+}
+
+/**
+ * @internal Exported for tests. The plans the card offers: only plans on sale (the API sends only
+ * those since #1571; the card does not depend on it). A paying team switches between Builder and
+ * Studio, so its own plan stays (the other interval of it); a free team is offered self-serve plans.
+ */
+export function purchasablePlans(
+  plans: PlanCatalog[],
+  { subscribed, synthetic, tierId }: { subscribed: boolean; synthetic: boolean; tierId: string },
+): PlanCatalog[] {
+  const onSale = plans.filter((p) => p.active !== false)
+  return subscribed && !synthetic
+    ? onSale.filter((p) => p.id === 'indie' || p.id === 'pro')
+    : onSale.filter((p) => !isSalesLedPlan(p) && p.id !== 'hobby' && p.id !== tierId)
+}
+
+/** @internal Exported for tests. The amount billed with its period: "$290 a year", "$29 a month". */
+export function planBadgePrice(monthlyUsd: number, interval: 'monthly' | 'annual', annualUsd: number | null): string {
+  return interval === 'annual' && annualUsd != null
+    ? `$${formatPlanUsd(Number(annualUsd))} a year`
+    : `$${formatPlanUsd(Number(monthlyUsd))} a month`
+}
+
+const STATUS_WORDS: Record<string, string> = {
+  active: 'Active',
+  trialing: 'Trial',
+  past_due: 'Payment failed',
+  unpaid: 'Unpaid',
+  canceled: 'Cancelled',
+  free: 'Free',
+}
+
+/** @internal Exported for tests. A subscription status in words, never Stripe's id (`past_due`). */
+export function planStatusWord(status: string): string {
+  return STATUS_WORDS[status] ?? status.replace(/_/g, ' ')
+}
+
+/** What differs between plans, in plain words (review 2026-12-18: "BYOK", "Intelligence"). */
+function planFacts(p: PlanCatalog): string[] {
+  const apps = p.max_projects == null ? 'Any number of apps' : `${p.max_projects} app${p.max_projects === 1 ? '' : 's'}`
+  const seats = !p.feature_flags.teams || p.seat_limit === 1 ? 'Just you' : p.seat_limit == null ? 'Any number of seats' : `${p.seat_limit} seats`
+  const support = p.feature_flags.email_support ? 'Email support' : 'Community support'
+  return [apps, seats, `${p.retention_days} days of history`, support]
 }
 
 /** $24.17, or $290 for a whole number. */
@@ -272,9 +315,9 @@ export function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick
   return (
     <ContainedBlock tone="muted" className="p-3 space-y-2">
       <div className="flex items-baseline justify-between mb-2 gap-2 flex-wrap">
-        <SignalChip tone="neutral">
+        <h4 className="text-sm font-semibold text-fg">
           {currentPlanId === 'hobby' || currentPlanId === 'free_cloud' ? 'Pick a plan' : 'Switch to'}
-        </SignalChip>
+        </h4>
         <SegmentedControl
           value={billingInterval}
           onChange={setBillingInterval}
@@ -291,6 +334,9 @@ export function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick
       </div>
       <p className="text-sm text-fg-secondary" data-testid="plan-tax-note">
         Prices in USD, plus tax where it applies. Plans renew until you cancel.
+      </p>
+      <p className="text-sm text-fg-secondary" data-testid="plan-cancel-note">
+        Cancel any time under Manage; the plan runs to the end of the paid period.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         {plans.map((p) => {
@@ -320,34 +366,24 @@ export function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick
                     : 'Annual price unavailable right now; monthly only.'}
                 </p>
               )}
-              <ContainedBlock tone="neutral" className="mt-1 space-y-1">
+              <ul className="mt-1 space-y-0.5 text-xs text-fg-secondary" data-testid="plan-facts">
                 {includedDiagnoses != null && (
-                  <InlineProof className="border-0 bg-transparent px-0 py-0">
-                    {includedDiagnoses.toLocaleString()} diagnoses/mo included
+                  <li>
+                    {includedDiagnoses.toLocaleString()} diagnoses a month
                     {billingInterval === 'annual'
-                      ? <> · stops there (no overage on annual)</>
+                      ? ', then new ones wait for the next month'
                       : diagnosisRate != null
-                        ? <> · ${Number(diagnosisRate).toFixed(3)}/diagnosis after</>
+                        ? `, then $${Number(diagnosisRate).toFixed(2)} each`
                         : null}
-                  </InlineProof>
+                  </li>
                 )}
-                <InlineProof className="border-0 bg-transparent px-0 py-0">
+                <li>
                   {p.included_reports_per_month == null
                     ? 'Bug reports are not billed'
-                    : <>{p.included_reports_per_month.toLocaleString()} reports/mo included</>}
-                  {billingInterval === 'monthly' && p.included_reports_per_month != null && p.overage_unit_amount_decimal != null && (
-                    <> · ${Number(p.overage_unit_amount_decimal).toFixed(4)}/report after</>
-                  )}
-                </InlineProof>
-                <div className="flex flex-wrap gap-1">
-                  <SignalChip tone="neutral">{p.retention_days}-day retention</SignalChip>
-                  {p.feature_flags.sso ? <SignalChip tone="brand">SSO</SignalChip> : null}
-                  {p.feature_flags.byok ? <SignalChip tone="brand">BYOK</SignalChip> : null}
-                  {p.feature_flags.intelligence_reports ? (
-                    <SignalChip tone="brand">Intelligence</SignalChip>
-                  ) : null}
-                </div>
-              </ContainedBlock>
+                    : `${p.included_reports_per_month.toLocaleString()} reports a month`}
+                </li>
+                <li>{planFacts(p).join(' · ')}</li>
+              </ul>
               <Btn kind="send" variant={isPlanToFill(p.id, currentPlanId, plans) ? 'primary' : 'ghost'} glyph="pay"
                 size="sm"
                 className="mt-2 w-full"
@@ -361,15 +397,24 @@ export function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick
           )
         })}
       </div>
-      <InlineProof className="mt-2 border-0 bg-transparent px-0 py-0">
-        Need SSO, an air-gapped install, a custom DPA, or &gt; 500k reports/mo?{' '}
+      <p className="mt-2 text-xs text-fg-secondary">
+        Need SSO, a custom DPA or your own cloud?{' '}
         <a href={ENTERPRISE_MAILTO} className="text-accent-foreground hover:text-accent">
           Contact us
         </a>{' '}
         about Enterprise.
-      </InlineProof>
+      </p>
+      <SellerNote />
     </ContainedBlock>
   )
+}
+
+const INVOICE_STATUS_WORDS: Record<string, string> = {
+  paid: 'Paid',
+  open: 'Owed',
+  draft: 'Draft',
+  void: 'Void',
+  uncollectible: 'Not collected',
 }
 
 interface InvoicesSectionProps {
@@ -393,8 +438,8 @@ function InvoicesSection({ projectId, hasCustomer, isComplimentary }: InvoicesSe
   if (!hasCustomer) {
     return (
       <EmptySectionMessage
-        text="Invoices appear here after the first Stripe Checkout completes."
-        hint="Upgrade from the overview tab to start a subscription."
+        text="Invoices appear here after the first payment."
+        hint="Choose a plan with Upgrade team above."
       />
     )
   }
@@ -464,7 +509,7 @@ function InvoicesSection({ projectId, hasCustomer, isComplimentary }: InvoicesSe
               </td>
               <td className="py-1 pl-2">
                 <Badge tone={chipToneKeyOf(STATUS_TONE[inv.status])}>
-                  {inv.status}
+                  {INVOICE_STATUS_WORDS[inv.status] ?? inv.status}
                 </Badge>
               </td>
               <td className="py-1 text-right space-x-2">

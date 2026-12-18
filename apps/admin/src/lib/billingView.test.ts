@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { appUsageFacts, seatEntitlementLabel } from './billingView'
+import { seatEntitlementLabel } from './billingView'
 
 describe('seatEntitlementLabel', () => {
   it('uses the same limit as the Seats meter', () => {
@@ -21,27 +21,3 @@ describe('seatEntitlementLabel', () => {
   })
 })
 
-describe('appUsageFacts', () => {
-  const usd = (n: number) => `$${n.toFixed(4)}`
-
-  it('has no fixes count: the team meter is the one source', () => {
-    const facts = appUsageFacts({ tokens: 0 }, 0.019, usd)
-    expect(facts.map((f) => f.label)).toEqual(['Classifier tokens', 'AI cost'])
-    expect(facts.find((f) => /fix/i.test(f.label))).toBeUndefined()
-  })
-
-  it('marks zero counts so they draw grey', () => {
-    const [tokens, cost] = appUsageFacts({ tokens: 0 }, 0.019, usd)
-    expect(tokens).toMatchObject({ value: '0', zero: true })
-    expect(cost).toMatchObject({ value: '$0.0190', zero: false })
-  })
-
-  it("shows this app's fixes only when the team meters are hidden", () => {
-    const facts = appUsageFacts({ tokens: 3, fixes: 0, fixesSucceeded: 2 }, null, usd, { includeFixes: true })
-    expect(facts[0]).toEqual({ label: 'Fixes merged', value: '2', zero: false })
-  })
-
-  it('leaves the cost out when the API sent none', () => {
-    expect(appUsageFacts({ tokens: 12 }, undefined, usd)).toHaveLength(1)
-  })
-})

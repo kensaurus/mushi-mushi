@@ -38,6 +38,9 @@ const RULES: Array<{ name: string; pattern: RegExp }> = [
   { name: 'compliance overclaim', pattern: /AICPA|auditor-ready|pre-mapped/i },
   // Nothing sources a popularity claim (paid-trust 2026-12-17).
   { name: 'unsourced popularity claim', pattern: /most popular|best value|bestseller/i },
+  // Billing screen review 2026-12-18: words a buyer should not have to decode, and Mushi Mushi's own
+  // AI cost shown as if it were the customer's bill.
+  { name: 'internal cost or jargon on a paid screen', pattern: /\bCOGS\b|truth layer|Predictability controls|\bBilled reports\b/i },
 ]
 
 function paidScreenFindings(source: string): Array<{ line: number; rule: string }> {
@@ -70,6 +73,8 @@ describe('paid screens', () => {
     expect(paidScreenFindings("bullets: ['Pre-mapped to AICPA TSC.']")).toHaveLength(1)
     expect(paidScreenFindings('<p className="uppercase">x</p>')).toHaveLength(1)
     expect(paidScreenFindings('<Badge>Most popular</Badge>')).toHaveLength(1)
+    expect(paidScreenFindings("label: 'LLM COGS · month'")).toHaveLength(1)
+    expect(paidScreenFindings('export function BillingPredictabilityControls() {')).toEqual([])
     expect(paidScreenFindings('// shown as Pro instead of Studio')).toEqual([])
     expect(paidScreenFindings('{/* the old Pro tier */}')).toEqual([])
     expect(paidScreenFindings("const url = 'https://example.com/Pro'")).toHaveLength(1)

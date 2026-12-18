@@ -36,6 +36,9 @@ export interface PeriodCostInputs {
 
 /**
  * Estimate monthly bill for diagnoses count (mirrors docs pricing-estimator).
+ * The spend cap bounds the overage on top of the base price, as the server's gate applies it
+ * (quota.ts decideDiagnosisQuota): taking the base off the cap made the projection lower than the
+ * real bill (2026-12-18). packages/server billing-projection-parity.test.ts pins the two together.
  * @internal Exported for tests only.
  */
 export function estimateDiagnosisBill(
@@ -48,8 +51,7 @@ export function estimateDiagnosisBill(
     return { total: baseUsd, capped: overCount > 0 }
   }
   const overageCost = overCount * overageRate
-  const maxOverage =
-    spendCapUsd != null ? Math.max(0, spendCapUsd - baseUsd) : Infinity
+  const maxOverage = spendCapUsd != null ? Math.max(0, spendCapUsd) : Infinity
   const clamped = Math.min(overageCost, maxOverage)
   return {
     total: baseUsd + clamped,

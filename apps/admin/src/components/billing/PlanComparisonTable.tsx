@@ -16,8 +16,10 @@
  *          comparison lives on `/billing` by default, not behind a click.
  */
 
+import { Fragment } from 'react'
 import { Badge, Btn, InfoHint } from '../ui'
 import { ContainedBlock } from '../report-detail/ReportSurface'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { ENTERPRISE_MAILTO, isSalesLedPlan } from '../../lib/salesContact'
 
 interface PlanCatalogEntry {
@@ -117,7 +119,7 @@ const GROUPS: FeatureGroup[] = [
       },
       {
         key: 'intelligence',
-        label: 'Weekly intelligence reports',
+        label: 'Weekly report across your apps',
         hint: 'Auto-generated themes, regressions, and fragile areas — in your inbox.',
         render: p => Boolean(p.feature_flags?.intelligence_reports),
       },
@@ -161,7 +163,7 @@ const GROUPS: FeatureGroup[] = [
       },
       {
         key: 'sla',
-        label: 'Support SLA',
+        label: 'Support reply target',
         hint: 'Response time target for paid support tickets.',
         render: p => {
           const hours = p.feature_flags?.sla_hours as number | null | undefined
@@ -286,10 +288,12 @@ export function PlanComparisonTable({
   onSelectPlan,
   currentUsage,
 }: Props) {
+  const wide = useMediaQuery('(min-width: 768px)', true)
   const sorted = [...plans]
     .filter(p => p.active)
     .sort((a, b) => a.position - b.position)
   if (sorted.length === 0) return null
+  const headProps = { currentPlanId, plans, busy, onSelectPlan, currentUsage }
 
   return (
     <section
@@ -329,9 +333,11 @@ export function PlanComparisonTable({
         </span>
       </header>
 
-      {/* Each plan needs 8rem, so on a phone the table scrolls sideways inside its card instead of
-          running past the page (consistency pass 2026-12-06: +222 px at 390). */}
-      <div className="overflow-x-auto overscroll-x-contain" data-testid="plan-comparison-scroll">
+      {/* Each plan needs 8rem, so a narrow screen stacks the plans instead (review 2026-12-18; the
+          sideways scroll ran 222 px past the page at 390, consistency pass 2026-12-06). The padding
+          keeps the current plan's ring inside the scroll area, which clipped its top. */}
+      {!wide ? <PlanStack plans={sorted} currentPlanId={currentPlanId} busy={busy} onSelectPlan={onSelectPlan} currentUsage={currentUsage} /> : (
+      <div className="overflow-x-auto overscroll-x-contain p-1" data-testid="plan-comparison-scroll">
       <div
         role="table"
         aria-label="Plan comparison"
@@ -351,60 +357,7 @@ export function PlanComparisonTable({
               // Only the caller's plan is ringed, as the "Your plan is highlighted" line says.
               className={`rounded-md bg-surface p-2 text-center ${isCurrent ? 'ring-2 ring-brand/40 shadow-sm' : ''}`}
             >
-              <div className="flex flex-wrap items-center justify-center gap-1">
-                <span className="text-sm font-semibold text-fg">{p.display_name}</span>
-                {isCurrent && (
-                  <Badge tone="ok" className="text-3xs">
-                    Your plan
-                  </Badge>
-                )}
-              </div>
-              <div className="text-sm text-fg-secondary mt-1">
-                {planPriceLabel(p)}
-              </div>
-              {currentUsage && (() => {
-                const fit = planFit(currentUsage, p)
-                const appsLimit = p.max_projects == null ? '∞' : p.max_projects.toLocaleString()
-                const diagLimit = p.included_diagnoses_per_month == null ? '∞' : p.included_diagnoses_per_month.toLocaleString()
-                const summary = `${currentUsage.apps.toLocaleString()} of ${appsLimit} apps, ${currentUsage.diagnoses.toLocaleString()} of ${diagLimit} diagnoses`
-                return (
-                  <div
-                    className={`mt-1.5 flex flex-col items-center gap-0.5 ${FIT_TONE[fit.verdict.tone]}`}
-                    aria-label={`Your usage on ${p.display_name}: ${summary}. ${fit.verdict.label}.`}
-                    title={`On ${p.display_name}: ${summary}.`}
-                  >
-                    <span className="text-2xs tabular-nums">
-                      {currentUsage.apps.toLocaleString()} / {appsLimit} apps
-                    </span>
-                    <span className="text-2xs tabular-nums">
-                      {currentUsage.diagnoses.toLocaleString()} / {diagLimit}
-                    </span>
-                    <span className="text-3xs font-semibold">
-                      <span aria-hidden="true" className="mr-0.5">{fit.verdict.glyph}</span>
-                      {fit.verdict.label}
-                    </span>
-                  </div>
-                )
-              })()}
-              {onSelectPlan && !isCurrent && !isSalesLedPlan(p) && (
-                <Btn kind="send" variant={isPlanToFill(p.id, currentPlanId, plans) ? 'primary' : 'ghost'} glyph="pay"
-                  size="sm"
-                  className="mt-2 w-full"
-                  onClick={() => onSelectPlan(p.id)}
-                  disabled={busy}
-                  loading={busy}
-                >
-                  {currentPlanId === 'hobby' || currentPlanId === 'free_cloud' ? `Start ${p.display_name}` : `Switch to ${p.display_name}`}
-                </Btn>
-              )}
-              {isSalesLedPlan(p) && !isCurrent && (
-                <a
-                  href={ENTERPRISE_MAILTO}
-                  className="mt-2 block text-2xs text-accent-foreground hover:text-accent"
-                >
-                  Contact us →
-                </a>
-              )}
+              <PlanHead p={p} {...headProps} />
             </div>
           )
         })}
@@ -415,7 +368,115 @@ export function PlanComparisonTable({
         ))}
       </div>
       </div>
+      )}
     </section>
+  )
+}
+
+interface PlanHeadProps {
+  currentPlanId: string
+  plans: PlanCatalogEntry[]
+  busy: boolean
+  onSelectPlan?: (planId: string) => void
+  currentUsage?: CurrentUsage
+  /** Phone: one plan under another, left-aligned, the name as a heading. */
+  stacked?: boolean
+}
+
+/** A plan's name, price, fit and button: the table's column head, or a stacked plan's top. */
+function PlanHead({ p, currentPlanId, plans, busy, onSelectPlan, currentUsage, stacked = false }: PlanHeadProps & { p: PlanCatalogEntry }) {
+  const isCurrent = p.id === currentPlanId
+  const Name = stacked ? 'h4' : 'div'
+  return (
+    <>
+      <Name className={`flex flex-wrap items-center gap-1 ${stacked ? '' : 'justify-center'}`}>
+        <span className="text-sm font-semibold text-fg">{p.display_name}</span>
+        {isCurrent && (
+          <Badge tone="ok" className="text-3xs">
+            Your plan
+          </Badge>
+        )}
+      </Name>
+      <div className="text-sm text-fg-secondary mt-1">
+        {planPriceLabel(p)}
+      </div>
+      {currentUsage && (() => {
+        const fit = planFit(currentUsage, p)
+        const appsLimit = p.max_projects == null ? '∞' : p.max_projects.toLocaleString()
+        const diagLimit = p.included_diagnoses_per_month == null ? '∞' : p.included_diagnoses_per_month.toLocaleString()
+        const summary = `${currentUsage.apps.toLocaleString()} of ${appsLimit} apps, ${currentUsage.diagnoses.toLocaleString()} of ${diagLimit} diagnoses`
+        return (
+          <div
+            className={`mt-1.5 flex gap-0.5 ${stacked ? 'flex-wrap gap-x-2' : 'flex-col items-center'} ${FIT_TONE[fit.verdict.tone]}`}
+            aria-label={`Your usage on ${p.display_name}: ${summary}. ${fit.verdict.label}.`}
+            title={`On ${p.display_name}: ${summary}.`}
+          >
+            <span className="text-2xs tabular-nums">
+              {currentUsage.apps.toLocaleString()} / {appsLimit} apps
+            </span>
+            <span className="text-2xs tabular-nums">
+              {currentUsage.diagnoses.toLocaleString()} / {diagLimit}
+            </span>
+            <span className="text-3xs font-semibold">
+              <span aria-hidden="true" className="mr-0.5">{fit.verdict.glyph}</span>
+              {fit.verdict.label}
+            </span>
+          </div>
+        )
+      })()}
+      {onSelectPlan && !isCurrent && !isSalesLedPlan(p) && (
+        <Btn kind="send" variant={isPlanToFill(p.id, currentPlanId, plans) ? 'primary' : 'ghost'} glyph="pay"
+          size="sm"
+          className={stacked ? 'mt-2' : 'mt-2 w-full'}
+          onClick={() => onSelectPlan(p.id)}
+          disabled={busy}
+          loading={busy}
+        >
+          {currentPlanId === 'hobby' || currentPlanId === 'free_cloud' ? `Start ${p.display_name}` : `Switch to ${p.display_name}`}
+        </Btn>
+      )}
+      {isSalesLedPlan(p) && !isCurrent && (
+        <a
+          href={ENTERPRISE_MAILTO}
+          className="mt-2 block text-2xs text-accent-foreground hover:text-accent"
+        >
+          Contact us →
+        </a>
+      )}
+    </>
+  )
+}
+
+/**
+ * Below 768 px each plan is a section under the last, with every row as a line, so the paid prices
+ * are on screen without sideways scrolling (review 2026-12-18). Rules between plans, no boxes
+ * (ADR 0147: one level of panel).
+ */
+function PlanStack({ plans, ...headProps }: PlanHeadProps) {
+  return (
+    <ul className="divide-y divide-edge-subtle" aria-label="Plan comparison">
+      {plans.map((p) => {
+        const isCurrent = p.id === headProps.currentPlanId
+        return (
+          <li key={p.id} data-testid="plan-stack-item" className={`py-3 ${isCurrent ? 'border-l-2 border-brand pl-2' : ''}`}>
+            <PlanHead p={p} {...headProps} plans={plans} stacked />
+            <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-xs">
+              {GROUPS.flatMap((g) => g.rows).map((row) => {
+                const value = row.render(p)
+                return (
+                  <Fragment key={row.key}>
+                    <dt className="text-fg-secondary">{row.label}</dt>
+                    <dd className="text-right text-fg">
+                      {typeof value === 'boolean' ? (value ? 'Yes' : '—') : value}
+                    </dd>
+                  </Fragment>
+                )
+              })}
+            </dl>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

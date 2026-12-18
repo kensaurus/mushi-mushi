@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-18-billing-plain-and-honest",
+      "date": "2026-12-18",
+      "title": "Billing says who sells, what you pay and what happens next",
+      "summary": "Plan cards list apps, seats, history and support in plain words, and say how to cancel. The seller and its terms sit beside the plans. A failed payment shows the amount, the date and what happens next. An annual plan shows the yearly price and an allowance that resets monthly. The projected bill no longer shows less than you can be billed. Free is no longer told to set a spend cap. Phones get stacked plans, and the message after paying stays until you close it."
+    },
+    {
       "id": "2026-12-18-billing-return-from-checkout",
       "date": "2026-12-18",
       "title": "Billing no longer freezes after you pay, and offers only plans on sale",

@@ -45,7 +45,7 @@ interface Entitlement {
 export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retentionDays, seatLimit, seatLimitKnown = false }: Props) {
   const entitlements: Entitlement[] = [
     {
-      label: 'Report retention',
+      label: 'History kept',
       included: true,
       meta: `${retentionDays} days`,
     },
@@ -58,7 +58,7 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
         seatEntitlementLabel({ teams: Boolean(flags.teams), seatLimit, limitKnown: seatLimitKnown }) ?? undefined,
     },
     {
-      label: 'Bring your own LLM key',
+      label: 'Use your own AI key',
       included: Boolean(flags.byok),
     },
     {
@@ -71,7 +71,7 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       included: true,
     },
     {
-      label: 'Weekly intelligence reports',
+      label: 'Weekly report across your apps',
       included: Boolean(flags.intelligence_reports),
     },
     {
@@ -90,7 +90,7 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       included: Boolean(flags.self_hosted),
     },
     {
-      label: 'Support SLA',
+      label: 'Support reply target',
       included: Boolean(flags.sla_hours),
       meta: flags.sla_hours ? `${flags.sla_hours}h response` : undefined,
     },
@@ -124,7 +124,7 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       {(planId === 'hobby' || planId === 'free_cloud') && upgradePlan && (
         <InlineProof className="mt-2">
           {upgradeHintText(upgradePlan)}{' '}
-          <span className="text-brand">{upgradePlan.display_name} · ${Number(upgradePlan.monthly_price_usd)}/mo</span>.
+          <span className="text-brand">{upgradePlan.display_name} · ${Number(upgradePlan.monthly_price_usd)} a month, plus tax</span>.
         </InlineProof>
       )}
     </section>

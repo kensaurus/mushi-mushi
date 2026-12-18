@@ -23,7 +23,6 @@ function props(over: Partial<BillingUsageBarProps> = {}): BillingUsageBarProps {
     pct: 1,
     periodStart: '2026-11-01T00:00:00Z',
     periodEnd: '2026-12-01T00:00:00Z',
-    llmCostUsd: 0.019,
     overQuota: false,
     overageRate: null,
     tierId: 'pro',
@@ -85,22 +84,23 @@ describe('BillingUsageBar', () => {
     expect(link?.getAttribute('href')).toBe('/connect?project=p1#connect-sdk-health')
   })
 
-  it('draws a zero count grey and the cost in ink', async () => {
-    await renderBar()
-    const values = [...container.querySelectorAll('span.tabular-nums.font-medium')]
-    expect(values.map((v) => v.textContent)).toEqual(['0', '$0.0190'])
-    expect(values[0].className).toContain('text-fg-faint')
-    expect(values[1].className).toContain('text-fg')
+  // Billing screen review 2026-12-18: "AI cost $0.0412" and "Classifier tokens" were Mushi Mushi's
+  // own cost of running the AI, not anything the customer pays.
+  it("shows no AI cost or token count, and points to AI spend for the team's own key", async () => {
+    const text = await renderBar({ complimentary: false })
+    expect(text).not.toMatch(/AI cost|Classifier tokens|\$0\.0/)
+    const link = [...container.querySelectorAll('a')].find((a) => a.textContent === 'AI spend')
+    expect(link?.getAttribute('href')).toBe('/team?view=spend')
   })
 
-  // Screens check 2026-12-04: "Admin account — no charges … nothing is billed" above "60 billed reports".
-  it('says counted, not billed, on a no-charge account, and billed on a paying one', async () => {
+  // Screens check 2026-12-04, review 2026-12-18: reports are never billed, on any account.
+  it('says counted, never billed, on every account', async () => {
     const days = DAYS.map((d, i) => ({ ...d, reports: i === 29 ? 5 : 0 }))
-    const free = await renderBar({ usageSeries: { days } })
-    expect(free).toContain('5 counted reports')
-    expect(free).not.toMatch(/billed/i)
-    const paid = await renderBar({ usageSeries: { days }, complimentary: false })
-    expect(paid).toContain('Billed reports from kensaur.us')
-    expect(paid).toContain('5 billed reports')
+    for (const complimentary of [true, false]) {
+      const text = await renderBar({ usageSeries: { days }, complimentary })
+      expect(text).toContain('Counted reports from kensaur.us')
+      expect(text).toContain('5 counted reports')
+      expect(text).not.toMatch(/billed/i)
+    }
   })
 })

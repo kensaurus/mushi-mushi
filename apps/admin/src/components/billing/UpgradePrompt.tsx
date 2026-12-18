@@ -64,8 +64,8 @@ const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullet
     ],
   },
   byok: {
-    title: 'Bring your own LLM key',
-    tagline: 'Route classification + fix synthesis through your own AI vendor account.',
+    title: 'Use your own AI key',
+    tagline: 'Diagnoses and fixes run on your own AI account, billed to you by your AI provider.',
     bullets: [
       'Anthropic, OpenAI, Google, and Firecrawl keys — encrypted at rest.',
       'No re-billing margin from us; you pay your vendor directly.',
@@ -82,10 +82,10 @@ const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullet
     ],
   },
   intelligence_reports: {
-    title: 'Intelligence reports',
-    tagline: 'Long-running analyses across your full history — root-cause clusters, regression detection.',
+    title: 'Weekly report across your apps',
+    tagline: 'What broke, what regressed and which areas keep breaking, across your whole history.',
     bullets: [
-      'Cross-project pattern mining (e.g. "what regressed since 11/02?").',
+      'Patterns across your apps, such as what regressed since a given date.',
       'Saved schedules + email summaries.',
       'Exportable as PDF for the weekly readout.',
     ],
@@ -129,13 +129,13 @@ const FEATURE_COPY: Record<FeatureFlag, { title: string; tagline: string; bullet
     ],
   },
   inventory_v2: {
-    title: 'Bidirectional inventory (truth layer)',
-    tagline:
-      'Map user stories to actions, run CI gates for agentic failure modes, and correlate reports with the same graph nodes.',
+    // Plain words for what the code does (review 2026-12-18: the title was "Bidirectional inventory (truth layer)").
+    title: 'User stories',
+    tagline: 'Write down what people should be able to do in your app, and check every release against it.',
     bullets: [
-      'inventory.yaml → positive graph (pages, elements, actions, API deps).',
-      'Five gates: dead handler, mock leak, API contract, crawl drift, status claims.',
-      'Synthetic probes and status reconciler keep verified actions honest in prod.',
+      'Each story is mapped to the pages, buttons and API calls it needs.',
+      'Release checks catch buttons that do nothing, test data left in, and broken API calls.',
+      'Bug reports are matched to the story they break.',
     ],
   },
   rewards_program: {
