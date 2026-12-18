@@ -35,7 +35,7 @@ Below the bar you will see:
 **What happens at 100%?**
 
 - **Free:** New reports are captured but **not diagnosed** until the period resets. A free project with its own Anthropic or OpenAI key is not capped.
-- **Builder / Studio (monthly):** Overage continues ($0.03 a diagnosis on Builder, $0.02 on Studio) until your **spend cap** pauses Stage-2 classification. No reports are lost.
+- **Builder / Studio (monthly):** Overage continues ($0.03 a diagnosis on both) until your **spend cap** pauses Stage-2 classification. No reports are lost.
 - **Builder / Studio (annual):** No overage. Stage-2 classification pauses at the included diagnoses until the next calendar month. No reports are lost.
 
 ### Usage breakdown

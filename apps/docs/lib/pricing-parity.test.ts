@@ -92,3 +92,42 @@ describe('price parity: public PRICING_TIERS = estimator and catalog', () => {
     expect(num(publicRow('enterprise').monthly)).toBe(catalog.enterprise.monthly_price_usd)
   })
 })
+
+/**
+ * The docs pages state the overage price in prose, which the llm-md copies keep (an imported value
+ * would drop out of them). The admin Billing page said Studio overage was $0.02 for seven weeks after
+ * it rose to $0.03 (2026-12-18). Every two-decimal dollar amount on a docs line about diagnoses or
+ * overage must be a catalog overage price. The legal pages are the owner's and are not read here.
+ */
+describe('price parity: per-diagnosis prices in the docs pages = plan catalog', () => {
+  const CONTENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'content')
+  const mdxFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? (e.name === 'legal' ? [] : mdxFiles(join(dir, e.name))) : e.name.endsWith('.mdx') ? [join(dir, e.name)] : [],
+    )
+  const overagePrices = new Set(
+    Object.values(catalog)
+      .map((row) => row.overage_unit_amount_decimal_diagnoses)
+      .filter((v): v is number => v != null),
+  )
+
+  it('the catalog has an overage price to check against', () => {
+    expect([...overagePrices]).toEqual([0.03])
+  })
+
+  it('every "$0.0N" on a line about diagnoses or overage is a catalog price', () => {
+    const wrong: string[] = []
+    for (const file of mdxFiles(CONTENT)) {
+      readFileSync(file, 'utf8')
+        .split('\n')
+        .forEach((line, i) => {
+          if (!/diagnos|overage/i.test(line)) return
+          // Two decimals only: "$0.017–0.022 in LLM tokens" is a cost estimate, not a price.
+          for (const [, amount] of line.matchAll(/\$(0\.\d\d)(?!\d)/g)) {
+            if (!overagePrices.has(Number(amount))) wrong.push(`${file.slice(CONTENT.length + 1)}:${i + 1} $${amount}`)
+          }
+        })
+    }
+    expect(wrong).toEqual([])
+  })
+})

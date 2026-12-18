@@ -8,6 +8,10 @@ For per-package, per-bullet detail see each package's `CHANGELOG.md`.
 
 ## Unreleased *(pending release)*
 
+### Highlights
+
+- **`reset()` on sign-out is now required.** — Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code.
+
 ## v1.48.x
 
 Latest tag: `v1.48.0`
