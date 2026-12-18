@@ -1,5 +1,17 @@
 # @mushi-mushi/node
 
+## 1.3.9
+
+### Patch Changes
+
+- d1111e4: A `Date` or a `URL` in a report's metadata arrives as its text instead of an empty object. Tags, the category and the picked element's id, classes, path, test id and route now go through the same privacy scrub as the rest of the report, and so do the text and metadata sent by `@mushi-mushi/web/headless` and `@mushi-mushi/node`. A full ISO time with its zone is never mistaken for a phone number.
+- Updated dependencies [d1111e4]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [a22e9a6]
+  - @mushi-mushi/core@1.49.0
+
 ## 1.3.8
 
 ### Patch Changes

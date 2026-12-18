@@ -1,5 +1,44 @@
 # @mushi-mushi/web
 
+## 1.49.0
+
+### Minor Changes
+
+- 6c37984: The offline queue keeps a report only when it can encrypt it. Before, a browser that could not encrypt (no Web Crypto or no IndexedDB) stored the report in plain text. Now nothing is stored, and the widget says the report was not sent and keeps the person's text, so they can send it again. Apps that set `offline.encryptAtRest: false` keep plain storage, as before.
+
+  `enqueue()` now tells you whether the report was stored (`Promise<boolean>`). `captureEvent()` emits `report:failed` with the code `NOT_SAVED` when a report could not be kept.
+
+- 6c37984: Mark a private area with `data-mushi-private`. The older `data-private`, `data-mushi-mask` and `data-mushi-redact` mean the same and keep working. A private area is now private on every path: it is blacked out of screenshots and tab shares, blocked in replays (its images and canvases included), and its text is left out of clicks, the selected element and the page inventory summary. Lite replay records no test id from inside one.
+
+  `privacy.redactSelectors`, `maskSelectors` and `blockSelectors` add to this and can no longer remove anything from it. Before, setting your own `redactSelectors` dropped the `data-mushi-redact` default.
+
+  The page inventory (`discoverInventory`) now passes its page title, summary and request paths through the pattern scrubber.
+
+- a22e9a6: The reporter token on a device now opens only its own person's reports.
+
+  - When a person signed in on this device before, a new page load keeps their reports closed until a sign-in names them again. Until then every call uses a token for this page only, "Your reports" says "Sign in to see your reports.", and a report's receipt says "Sent. Sign in to follow its progress."
+  - Anyone else who signs in becomes a new reporter: the last person's stored token and marks are removed before their first report (a report waits for the check).
+  - The mark of who signed in is one set per device: `s2:` plus SHA-256 of a per-device salt and the id, whichever way the app named the person (`identify()`/`setUser()` or `identifyWithToken()`). Old marks still match and are rewritten. A second id named the other way is linked to the person only within 30 seconds (monotonic clock) of the sign-in that confirmed the page, once per page load.
+  - Storage that can't be read keeps the reports closed and removes nothing.
+  - `identifyWithToken(null)` now closes the reports and clears the signed-in identity, but forgets nothing else: a failed token refresh keeps this page's log, and the same person's next token opens the reports again. On a device where nobody was ever marked, a visitor's reports stay open.
+  - **`reset()` on sign-out is now required.** Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code.
+  - When a token is replaced, the web SDK ends that token's push subscription.
+  - Core: `claimReporterToken(projectId, kind, id, settled?)` takes a callback for the result of the check; new `reporterConfirmed`, `reporterSettled`, `unconfirmReporter` and `onReporterTokenDropped`.
+
+### Patch Changes
+
+- d1111e4: A `Date` or a `URL` in a report's metadata arrives as its text instead of an empty object. Tags, the category and the picked element's id, classes, path, test id and route now go through the same privacy scrub as the rest of the report, and so do the text and metadata sent by `@mushi-mushi/web/headless` and `@mushi-mushi/node`. A full ISO time with its zone is never mistaken for a phone number.
+- 6c37984: Every report gets one last scrub before it is sent or stored to send later, whichever SDK built it, and after your `beforeSend` / `beforeSendFeedback`. It covers the description, console and network lines, the timeline, breadcrumbs, the selected element's text and your `metadata`. Who the report is about (`user`, `userId`, `userEmail`, `userName`) is kept as you set it. Sign-in codes and tokens in an address quoted in text (`?code=…`, `?token=…`) are now scrubbed too, and an email, a JWT or a key in an address's path (`/users/jake@example.com`) is replaced. IDs in paths stay as they are, so routes still group. Capacitor's `report()` and React Native's offline queue use the same scrub. The page inventory's title, summary and request paths are scrubbed the same way.
+
+  New in `@mushi-mushi/core`: `scrubReport()` and `scrubDiscovery()`.
+
+- Updated dependencies [d1111e4]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [a22e9a6]
+  - @mushi-mushi/core@1.49.0
+
 ## 1.48.0
 
 ### Minor Changes

@@ -1,5 +1,22 @@
 # mushi-mushi
 
+## 1.49.0
+
+### Patch Changes
+
+- Updated dependencies [6c37984]
+- Updated dependencies [d1111e4]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [a22e9a6]
+- Updated dependencies [a22e9a6]
+- Updated dependencies [6c37984]
+  - @mushi-mushi/cli@0.52.0
+  - @mushi-mushi/core@1.49.0
+  - @mushi-mushi/web@1.49.0
+  - @mushi-mushi/node@1.3.9
+
 ## 1.48.0
 
 ### Patch Changes
