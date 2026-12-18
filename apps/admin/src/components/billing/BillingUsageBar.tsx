@@ -5,8 +5,6 @@
 import { Link } from 'react-router-dom'
 import { Sparkline } from '../ui'
 import { formatLlmCost, consoleDate } from '../../lib/format'
-import { appUsageFacts } from '../../lib/billingView'
-import { formatSpendUsd } from '../../lib/costView'
 import { sdkHealthHref } from '../../lib/sdkHealth'
 import { buildUsageForecast, type PeriodCostInputs } from '../../lib/billingUsageForecast'
 import type { BillingProject } from './types'
@@ -17,8 +15,6 @@ export interface BillingUsageBarProps {
   pct: number | null
   periodStart: string | null
   periodEnd: string | null
-  /** §3: real $ spent on LLM calls this billing month. */
-  llmCostUsd?: number
   /** API-flagged: ingest is currently being rejected (Free) or overage-billed (paid). */
   overQuota: boolean
   /** ADR 0063: a free project on its own AI key: the diagnosis cap does not stop it. */
@@ -221,7 +217,6 @@ export function BillingUsageBar({
   pct,
   periodStart,
   periodEnd,
-  llmCostUsd,
   overQuota,
   byokUncapped = false,
   overageRate,
@@ -238,7 +233,8 @@ export function BillingUsageBar({
 }: BillingUsageBarProps) {
   // Phase 2: prefer diagnoses metering when the plan has a diagnoses limit.
   const usingDiagnoses = diagnosesLimit != null
-  const reportWord = complimentary ? { title: 'Counted reports', noun: 'counted' } : { title: 'Billed reports', noun: 'billed' }
+  // Reports are never billed, on any plan (review 2026-12-18: "Billed reports" on a paying team).
+  const reportWord = { title: 'Counted reports', noun: 'counted' }
   const displayCount = usingDiagnoses ? (diagnosesUsed ?? 0) : usage.reports
   const displayLimit = usingDiagnoses ? diagnosesLimit : limitReports
 
@@ -274,7 +270,6 @@ export function BillingUsageBar({
         ? 'warn'
         : 'muted'
   const forecastLine = [narrative, forecast?.label, forecast?.projectedCostLabel].filter(Boolean).join(' · ')
-  const appFacts = appUsageFacts(usage, llmCostUsd, formatSpendUsd, { includeFixes: false })
 
   return (
     <section
@@ -370,18 +365,14 @@ export function BillingUsageBar({
         </section>
       )}
 
-      {/* This app's own counts, flat. With the team meters shown, Fixes
-          merged is theirs only: "Fixes merged 191" beside "Fixes merged 0"
-          was two scopes with one label (review 2026-11-18). Zeros are grey. */}
-      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-edge-subtle/60 pt-2 text-xs text-fg-muted">
-        <span>{appName} this period</span>
-        {appFacts.map((f) => (
-          <span key={f.label} title={f.label === 'AI cost' ? 'Spent on AI calls this billing month, from the cost recorded with each call' : undefined}>
-            <span aria-hidden="true" className="mr-2">·</span>
-            {f.label}{' '}
-            <span className={`tabular-nums font-medium ${f.zero ? 'text-fg-faint' : 'text-fg'}`}>{f.value}</span>
-          </span>
-        ))}
+      {/* No "AI cost" or "Classifier tokens" here: that was Mushi Mushi's own cost of running the AI,
+          not anything the team pays (review 2026-12-18). What the team's own AI key spent is on AI spend. */}
+      <p className="border-t border-edge-subtle/60 pt-2 text-xs text-fg-muted">
+        What your own AI key spent is on{' '}
+        <Link to="/team?view=spend" className="text-fg underline underline-offset-2 hover:text-accent">
+          AI spend
+        </Link>
+        .
       </p>
     </section>
   )

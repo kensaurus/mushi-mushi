@@ -50,7 +50,17 @@ import { resetPageDataThrottle } from '../lib/usePageData'
 const LOOP = 60
 
 let plan = { id: 'free_cloud', display_name: 'Free' }
+let pastDue = false
 function answer(path: string): unknown {
+  if (path.startsWith('/v1/admin/billing/invoices')) {
+    return { invoices: [{ id: 'in_1', number: 'A-1', status: 'open', amount_due: 2900, amount_paid: 0, currency: 'usd', created: Date.UTC(2027, 0, 3) / 1000, next_payment_attempt: Date.UTC(2027, 0, 7) / 1000, hosted_invoice_url: null, invoice_pdf: null, period_start: 0, period_end: 0 }] }
+  }
+  if (pastDue && path === '/v1/admin/billing') {
+    return { plans: [], projects: [{ project_id: 'p1', organization_id: 'o1', project_name: 'acme-shop', plan: 'indie', tier: { ...plan, monthly_price_usd: 29, feature_flags: {} }, subscription: { status: 'past_due', plan_id: 'indie' }, customer: { stripe_customer_id: 'cus_1' }, usage: {} }] }
+  }
+  if (pastDue && path === '/v1/admin/billing/stats') {
+    return { ...EMPTY_BILLING_STATS, projectId: 'p1', projectCount: 1, planId: plan.id, planDisplayName: plan.display_name, subscriptionStatus: 'past_due', pastDueProjects: 1, hasStripeCustomer: true }
+  }
   if (path === '/v1/admin/billing') {
     return { plans: [], projects: [{ project_id: 'p1', organization_id: 'o1', project_name: 'acme-shop', plan: 'free', tier: { ...plan, monthly_price_usd: 0, feature_flags: {} }, subscription: null, customer: null, usage: {} }] }
   }
@@ -77,6 +87,7 @@ async function open(url: string): Promise<void> {
 
 beforeEach(() => {
   plan = { id: 'free_cloud', display_name: 'Free' }
+  pastDue = false
   seen.renders = 0
   clearLastGood()
   resetPageDataThrottle()
@@ -98,8 +109,10 @@ describe('back from Stripe Checkout', () => {
   it('a payment is handled once: one event, one message, one read of each endpoint, and the URL is clean', async () => {
     await open('/team?view=billing&checkout=success')
     expect(track.trackAdHoc.mock.calls.filter(([n]) => n === 'checkout_completed')).toHaveLength(1)
-    expect(toast.success).toHaveBeenCalledTimes(1)
-    expect(toast.success).toHaveBeenCalledWith('Payment received', expect.stringContaining('within a minute'))
+    // On the page until it is closed, not a toast that fades in seconds (review 2026-12-18).
+    expect(host.textContent).toContain('Payment received')
+    expect(host.textContent).toContain('within a minute')
+    expect(toast.success).not.toHaveBeenCalled()
     expect(reads('/v1/admin/billing')).toBe(1)
     expect(reads('/v1/admin/billing/stats')).toBe(1)
     expect(reads('/v1/org/o1/members/stats')).toBe(1)
@@ -113,15 +126,41 @@ describe('back from Stripe Checkout', () => {
     await settle()
     expect(reads('/v1/admin/billing')).toBe(2)
     expect(track.trackAdHoc.mock.calls.filter(([n]) => n === 'checkout_completed')).toHaveLength(1)
-    expect(toast.success).toHaveBeenCalledTimes(1)
+    expect(host.textContent).toContain('Payment received')
+  })
+
+  it('names the plan once Stripe has put it on, and goes when closed', async () => {
+    await open('/team?view=billing&checkout=success')
+    plan = { id: 'indie', display_name: 'Builder' }
+    await act(async () => { seen.realtime!() })
+    await settle()
+    expect(host.textContent).toContain('Your team is on Builder')
+    expect(host.textContent).not.toContain('within a minute')
+    const close = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Close')!
+    await act(async () => { close.click() })
+    expect(host.textContent).not.toContain('Payment received')
   })
 
   it('a checkout that was left counts no sale and cleans the URL', async () => {
     await open('/team?view=billing&checkout=cancelled')
     expect(track.trackAdHoc).not.toHaveBeenCalledWith('checkout_completed', expect.anything())
     expect(toast.success).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('You were not charged')
     expect(reads('/v1/admin/billing')).toBe(1)
     expect(seen.search).toBe('?view=billing')
+  })
+
+  it('an ordinary visit says neither, and reads no invoices', async () => {
+    await open('/team?view=billing')
+    expect(host.textContent).not.toMatch(/Payment received|not charged/)
+    expect(api.apiFetch.mock.calls.filter(([p]) => String(p).startsWith('/v1/admin/billing/invoices'))).toHaveLength(0)
+  })
+
+  it('a failed payment reads the owed invoice once and says its amount', async () => {
+    pastDue = true
+    await open('/team?view=billing')
+    expect(api.apiFetch.mock.calls.filter(([p]) => String(p).startsWith('/v1/admin/billing/invoices'))).toHaveLength(1)
+    expect(host.textContent).toContain('Payment of $29.00')
   })
 
   it('gives the realtime listener the same reload on every render', async () => {

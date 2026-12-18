@@ -33,7 +33,7 @@ describe('fixesMeter (1c802df2)', () => {
 describe('billingMeters', () => {
   it('a diagnoses meter with its bar, seats, fixes and the spend cap', () => {
     const meters = billingMeters(
-      stats({ diagnosesUsed: 47, diagnosesLimit: 2000, diagnosesUsagePct: 2, monthlySpendCapUsd: 50, fixesSucceeded: 4 }),
+      stats({ diagnosesUsed: 47, diagnosesLimit: 2000, diagnosesUsagePct: 2, monthlySpendCapUsd: 50, overageRateDiagnoses: 0.03, fixesSucceeded: 4 }),
       { used: 2, limit: 5 },
       NOW,
     )
@@ -60,9 +60,49 @@ describe('billingMeters', () => {
     }
   })
 
-  it('a paid plan without a cap says to set one', () => {
-    const spend = billingMeters(stats(), null, NOW).find((m) => m.id === 'spend')!
+  it('a paid monthly plan without a cap says to set one', () => {
+    const spend = billingMeters(stats({ planId: 'indie', billingInterval: 'monthly', overageRateDiagnoses: 0.03 }), null, NOW).find((m) => m.id === 'spend')!
     expect(spend).toMatchObject({ value: 'Not set' })
+  })
+
+  // Billing screen review 2026-12-18: Free was told "Set one so extra usage can never surprise you",
+  // but Free cannot set a cap and is never charged for extra use.
+  it('Free is told it is never charged extra, not to set a cap', () => {
+    const spend = billingMeters(stats({ planId: 'free_cloud', overageRateDiagnoses: null }), null, NOW).find((m) => m.id === 'spend')!
+    expect(spend).toMatchObject({ label: 'Extra charges', value: 'None' })
+    expect(spend.detail).not.toMatch(/cap|set one/i)
+    const enterprise = billingMeters(stats({ planId: 'enterprise', overageRateDiagnoses: null }), null, NOW).find((m) => m.id === 'spend')!
+    expect(enterprise.detail).not.toMatch(/Free/)
+  })
+
+  // An annual plan has no overage, and its allowance resets each month, not at the yearly renewal.
+  it('annual: the allowance resets with the month and there is no monthly cap to show', () => {
+    const annual = stats({
+      planId: 'indie',
+      billingInterval: 'annual',
+      overageRateDiagnoses: null,
+      monthlySpendCapUsd: 50,
+      diagnosesUsed: 640,
+      diagnosesLimit: 1000,
+      diagnosesUsagePct: 64,
+      periodEnd: '2027-10-27T00:00:00Z',
+      renewsAt: '2027-10-27T00:00:00Z',
+      quotaResetsAt: PERIOD_END,
+    })
+    const meters = billingMeters(annual, null, NOW)
+    expect(meters[0].detail).toBe('64% used · resets in 5 days')
+    const spend = meters.find((m) => m.id === 'spend')!
+    expect(spend).toMatchObject({ label: 'Extra charges', value: 'None' })
+    expect(spend.value).not.toMatch(/month/)
+  })
+
+  // One person on a plan for one is normal, not a full red meter (review 2026-12-18).
+  it('a one-seat plan with its one person reads as normal', () => {
+    const seats = billingMeters(stats(), { used: 1, limit: 1 }, NOW).find((m) => m.id === 'seats')!
+    expect(seats.tone).toBe('neutral')
+    expect(seats.pct).toBeNull()
+    expect(seats.detail).toBe('Just you on this plan')
+    expect(billingMeters(stats(), { used: 5, limit: 5 }, NOW).find((m) => m.id === 'seats')!.tone).toBe('danger')
   })
 })
 

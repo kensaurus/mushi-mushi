@@ -61,6 +61,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       fixesSucceeded: 0,
       llmCostUsdMonth: 0,
       periodEnd: null as string | null,
+      quotaResetsAt: null as string | null,
+      renewsAt: null as string | null,
+      billingInterval: null as 'monthly' | 'annual' | null,
       projectCount: 0,
       freeLimitReports: 1000,
       pastDueProjects: 0,
@@ -218,6 +221,11 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     const periodEndIso = subPlanActive && sub?.current_period_end
       ? sub.current_period_end
       : periodEnd.toISOString();
+    // An annual plan renews once a year but its included diagnoses reset with the gate's calendar
+    // month (quota.ts periodWindow): "resets in 320 days" was the renewal (2026-12-18).
+    const billingInterval: 'monthly' | 'annual' | null = subPlanActive
+      ? annualBasePriceIds().has((sub as { stripe_price_id?: string | null }).stripe_price_id ?? '') ? 'annual' : 'monthly'
+      : null;
 
     return c.json({
       ok: true,
@@ -251,6 +259,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
         fixesSucceeded: u.fixesSucceeded,
         llmCostUsdMonth,
         periodEnd: periodEndIso,
+        quotaResetsAt: periodEnd.toISOString(),
+        renewsAt: subPlanActive ? sub?.current_period_end ?? null : null,
+        billingInterval,
         projectCount: projectRows.length,
         freeLimitReports,
         freeLimitDiagnoses,

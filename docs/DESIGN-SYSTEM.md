@@ -508,14 +508,24 @@ subscriptions policy, NN/g *Communicating Trustworthiness*).
   expensive plan.
 - **Say what happened, not what we hope.** After Stripe redirects back, the plan may not have
   changed yet: "Payment received. Your plan updates here within a minute", not "your plan is
-  updated".
+  updated". The message stays on the page until it is closed, and a closed checkout says nothing
+  was charged.
+- **Say who sells.** The plan picker, the Plans tab and a paid plan name the seller as the legal
+  pages do, ｋｅｎｓａｕｒｕｓ合同会社（Kensaurus LLC）, with Terms, renewal and refunds, Privacy, the
+  特定商取引法 page and the support email (`SellerNote`). No wording the legal pages don't have.
+- **Only the buyer's money, in the buyer's words.** No internal cost ("COGS", the platform's own AI
+  cost) and no jargon ("BYOK", "truth layer") on a paid screen. A failed payment gives the amount,
+  the date and what happens next. A projected bill is never lower than what the server lets the
+  team run up: the spend cap bounds overage on top of the base price.
 - **The checkout page names the product.** Every Checkout Session sets `branding_settings` (display
   name "Mushi Mushi" and the app icon), because the Stripe account is shared across apps.
 - **Prices agree everywhere.** The public pricing rows, the docs estimator and the plan catalog in
   the migrations are checked against each other.
 
 Checks: `apps/admin/src/design-system/paid-screen.test.ts` (no `animate-*`, `uppercase`, "Pro",
-compliance overclaims or popularity claims in `components/billing` and `BillingPage`),
+compliance overclaims, popularity claims, "COGS" or "truth layer" in `components/billing` and
+`BillingPage`), `packages/server/src/__tests__/billing-projection-parity.test.ts` (the projection
+follows the server's gate),
 `apps/admin/src/components/billing/paidTrust.test.tsx` (billed price first, support promise from the
 plan), `apps/docs/lib/pricing-parity.test.ts` (prices agree) and
 `packages/server/src/__tests__/checkout-terms.test.ts` (checkout branding).

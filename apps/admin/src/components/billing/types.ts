@@ -34,6 +34,13 @@ export interface BillingStats {
   /** Hard monthly spend cap in USD — when set, replaces LLM COGS tile in snapshot. */
   monthlySpendCapUsd?: number | null
   periodEnd: string | null
+  /** When the included diagnoses reset: the gate's calendar month, also for annual plans. */
+  quotaResetsAt?: string | null
+  /** When a paid plan renews (its Stripe period end); null without one. */
+  renewsAt?: string | null
+  billingInterval?: 'monthly' | 'annual' | null
+  /** Price of a diagnosis past the allowance; null when the plan has no overage (Free, annual). */
+  overageRateDiagnoses?: number | null
   projectCount: number
   freeLimitReports: number
   pastDueProjects: number
@@ -171,6 +178,8 @@ export interface Invoice {
   invoice_pdf: string | null
   period_start: number
   period_end: number
+  /** Unix seconds of Stripe's next retry on an unpaid invoice (Stripe's own field). */
+  next_payment_attempt?: number | null
 }
 
 export interface SupportInfo {
