@@ -27,6 +27,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { buildDiagnosisGraph } from '../lib/reportDiagnosisGraph'
 import { useNow } from '../lib/useNow'
 import { useEntitlements } from '../lib/useEntitlements'
+import { useFixGate } from '../lib/fixGate'
 import { useParams, useNavigate, useSearchParams as useReactSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { closeResultLine, type CloseAnswer } from '../lib/closeResult'
@@ -562,6 +563,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   const toast = useToast()
   // A machine guess's one button (ADR 0075 §7): promote it to a bug, then reload.
   const promoteSignal = usePromoteSignal(onReload)
+  // Start or retry a fix: a viewer of this report's app is told who can (lib/fixGate).
+  const fixGate = useFixGate(report.project_id)
   const { state: dispatchState, dispatch: dispatchFix } = useDispatchFix(report.id, report.project_id)
   // Every dispatch from this page (the triage bar and the recommendation's
   // retry) goes to the repo chosen in the triage bar's Repo select.
@@ -741,6 +744,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         <BugStateBar
           bugState={bugState}
           onDispatch={requestDispatch}
+          fixGate={fixGate}
           onCopyPrompt={() => void promptCopy.copy('fix')}
           copied={promptCopy.copied === 'fix'}
           hasCodeLocation={hasCodeLocation}
@@ -982,6 +986,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         hasCodeLocation={hasCodeLocation}
         offerFix={offerFix}
         showDispatch={githubConnected && !headerRetries && !closed}
+        fixGate={fixGate}
         reasonInHeader={Boolean(bugState)}
       />
       {/* Lost-bugs gap 12: stop automatic retries of one bug while it waits on the owner. */}

@@ -34,6 +34,7 @@ import { claimBatchProof } from '../lib/personProof'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { FIX_VIEWER_LINE, useFixGate } from '../lib/fixGate'
 import type { FixTimelineEvent } from '../components/FixGitGraph'
 import { FixRecommendation } from '../components/fixes/FixRecommendation'
 import { InflightDispatches } from '../components/fixes/InflightDispatches'
@@ -165,6 +166,9 @@ interface CodebaseStats {
 export function FixesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeProjectId = useActiveProjectId()
+  // Retry starts a fix: a viewer is told who can, no button (lib/fixGate). Nothing while the role loads.
+  const fixGate = useFixGate(activeProjectId)
+  const mayStartFix = fixGate === 'can'
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/fixes')
@@ -881,7 +885,7 @@ export function FixesPage() {
     actions: [
       // Retry re-dispatches retry candidates only (one per still-unfixed
       // report), so the label counts those, not the wider "Failed / skipped" bucket.
-      ...(failedFixes.length > 0
+      ...(failedFixes.length > 0 && mayStartFix
         ? [{
             id: 'retry-all-failed',
             label: `Retry ${pluralizeWithCount(failedFixes.length, 'unfixed report', 'unfixed reports')}`,
@@ -1140,7 +1144,8 @@ export function FixesPage() {
                   stoppedTotal={fixesStats.failed}
                   busy={bulkBusy || retryingAll}
                   onShowCause={reviewFailedCause}
-                  onRetry={(list, label, otherAgent) => setRetryRequest({ kind: 'list', fixes: list, label, agent: (otherAgent ? otherRetryAgent : commonRetryAgent)(list.map((f) => f.agent)) })}
+                  onRetry={mayStartFix ? (list, label, otherAgent) => setRetryRequest({ kind: 'list', fixes: list, label, agent: (otherAgent ? otherRetryAgent : commonRetryAgent)(list.map((f) => f.agent)) }) : undefined}
+                  retryNote={fixGate === 'viewer' ? FIX_VIEWER_LINE : null}
                   agentsOut={agentCredits.state?.out === true}
                 />
               )}
@@ -1238,9 +1243,9 @@ export function FixesPage() {
                 busy={bulkBusy}
                 progressLabel={bulkProgress}
                 onMergeSelected={() => setBulkMergeConfirm(true)}
-                onRetrySelected={() =>
+                onRetrySelected={mayStartFix ? () =>
                   setRetryRequest({ kind: 'selected', agent: commonRetryAgent(selectedFailed.map((f) => f.agent)) })
-                }
+                  : undefined}
                 onClear={clearSelection}
               />
               <FixesTable
@@ -1254,7 +1259,7 @@ export function FixesPage() {
                 inFlightReportIds={inFlightReportIds}
                 inventoryActions={inventoryActions}
                 onToggle={(fixId) => setExpanded(expanded === fixId ? null : fixId)}
-                onRetry={requestRetryOne}
+                onRetry={mayStartFix ? requestRetryOne : undefined}
                 onRefreshed={loadFixes}
                 selectedIds={selectedIds}
                 onSelectFix={toggleSelectFix}

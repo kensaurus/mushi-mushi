@@ -233,13 +233,15 @@ interface StoppedProps {
   busy: boolean
   /** Narrow the list to one cause. */
   onShowCause: (cause: string) => void
-  /** Open the retry confirm for these reports. */
-  onRetry: (fixes: FixAttempt[], label: string, otherAgent?: boolean) => void
+  /** Open the retry confirm for these reports. Absent when the reader may not start a fix (lib/fixGate). */
+  onRetry?: (fixes: FixAttempt[], label: string, otherAgent?: boolean) => void
+  /** In the Retry buttons' place when onRetry is absent (a viewer); null shows nothing (the role is loading). */
+  retryNote?: string | null
   /** The fix agents are out of credits now (lib/agentCredits.ts): no Retry for the refused runs. */
   agentsOut?: boolean
 }
 
-export function FixesStoppedReasons({ fixes, projectId, stoppedTotal, busy, onShowCause, onRetry, agentsOut = false }: StoppedProps) {
+export function FixesStoppedReasons({ fixes, projectId, stoppedTotal, busy, onShowCause, onRetry, retryNote = null, agentsOut = false }: StoppedProps) {
   const reasons = stoppedReasons(fixes, agentsOut, pipelinePath(projectId))
   if (reasons.length === 0) return null
   const listed = reasons.reduce((n, r) => n + r.fixes.length, 0)
@@ -264,7 +266,10 @@ export function FixesStoppedReasons({ fixes, projectId, stoppedTotal, busy, onSh
             >
               {r.label}
             </button>
-            {r.retryable.length > 0 && (
+            {r.retryable.length > 0 && !onRetry && retryNote ? (
+              <span className="text-xs text-fg-secondary" data-testid={`fixes-stopped-${r.cause}-viewer`}>{retryNote}</span>
+            ) : null}
+            {r.retryable.length > 0 && onRetry && (
               <Btn kind="fix"
                 size="sm"
                 variant="ghost"

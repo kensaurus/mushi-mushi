@@ -23,7 +23,8 @@ interface Props {
   busy?: boolean
   progressLabel?: string | null
   onMergeSelected: () => void
-  onRetrySelected: () => void
+  /** Absent when the reader may not start a fix (a viewer, lib/fixGate): no Retry. */
+  onRetrySelected?: () => void
   onClear: () => void
 }
 
@@ -98,7 +99,7 @@ export function FixBulkActionBar({
             {busy && progressLabel?.startsWith('Merging') ? progressLabel : `Merge ${mergeableCount}`}
           </Btn>
 
-          <Btn kind="fix"
+          {onRetrySelected ? <Btn kind="fix"
             type="button"
             variant="ghost"
             size="sm"
@@ -111,7 +112,7 @@ export function FixBulkActionBar({
             }
           >
             {busy && progressLabel?.startsWith('Sending') ? progressLabel : `Retry ${failedCount}`}
-          </Btn>
+          </Btn> : null}
 
           {skippedMerge > 0 && mergeableCount > 0 && (
             <span className="text-2xs text-fg-muted whitespace-nowrap">

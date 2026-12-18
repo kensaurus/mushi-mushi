@@ -102,7 +102,19 @@ describe('the next step', () => {
   it('tells a viewer who can, instead of a dead button', async () => {
     await show({}, { readOnly: true })
     expect($('bug-actions')).toBeNull()
-    expect($('bug-read-only')!.textContent).toContain('Ask an owner or admin')
+    expect($('bug-read-only')!.textContent).toBe('Only an owner or member can start a fix or dismiss it.')
+  })
+
+  it("follows the bug's app role: a viewer gets the line, a member and an owner the button, nothing while it loads", async () => {
+    await show({}, { fixGate: 'viewer' })
+    expect($('bug-actions')).toBeNull()
+    expect($('bug-read-only')!.textContent).toBe('Only an owner or member can start a fix or dismiss it.')
+    await show({}, { fixGate: 'can' })
+    expect($('bug-read-only')).toBeNull()
+    expect(fixIt()).not.toBeNull()
+    await show({}, { fixGate: 'loading' })
+    expect($('bug-actions')).toBeNull()
+    expect($('bug-read-only')).toBeNull()
   })
 })
 

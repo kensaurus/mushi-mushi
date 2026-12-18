@@ -47,7 +47,8 @@ interface Props {
   /** `base_branch` from the timeline endpoint (project_repos.default_branch). */
   baseBranch?: string | null
   traceUrl: string | null
-  onRetry: () => Promise<void>
+  /** Absent when the reader may not start a fix (a viewer, lib/fixGate). */
+  onRetry?: () => Promise<void>
   onRefreshed?: () => void
   isInFlight?: boolean
   inventoryAction?: InventoryActionSummary | null
@@ -289,7 +290,7 @@ export function FixDetailPanel({
         error={fix.error}
         agent={fix.agent}
         category={fix.failure_category}
-        onRetry={isInFlight || fix.retryable !== true ? undefined : () => void onRetry()}
+        onRetry={!onRetry || isInFlight || fix.retryable !== true ? undefined : () => void onRetry()}
         supersededNote={isSuperseded(fix) ? supersededLabel(fix) : null}
       />
     </div>

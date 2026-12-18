@@ -83,7 +83,8 @@ interface Props {
   inFlightReportIds: Set<string>
   inventoryActions: Record<string, InventoryActionNodeLike | null | undefined>
   onToggle: (fixId: string) => void
-  onRetry: (reportId: string) => void
+  /** Absent when the reader may not start a fix (a viewer, lib/fixGate): no Retry in any row. */
+  onRetry?: (reportId: string) => void
   onRefreshed?: () => void
   /** Bulk selection by row (console QA 92). */
   selectedIds?: ReadonlySet<string>
@@ -138,7 +139,7 @@ export function FixesTable({
     isExpanded: expandedId === fix.id,
     isInFlight: inFlightReportIds.has(fix.report_id),
     onToggle: () => onToggle(fix.id),
-    onRetry: () => onRetry(fix.report_id),
+    onRetry: onRetry ? () => onRetry(fix.report_id) : undefined,
     selected: selectedIds?.has(fix.id) ?? false,
     onSelectChange: onSelectFix ? (on: boolean) => onSelectFix(fix.id, on) : undefined,
     selectionDisabled,
@@ -151,7 +152,7 @@ export function FixesTable({
       timeline={timelines[fix.id]}
       baseBranch={baseBranches?.[fix.id]}
       traceUrl={traceUrlFor(fix.langfuse_trace_id)}
-      onRetry={() => Promise.resolve(onRetry(fix.report_id))}
+      onRetry={onRetry ? () => Promise.resolve(onRetry(fix.report_id)) : undefined}
       onRefreshed={onRefreshed}
       isInFlight={inFlightReportIds.has(fix.report_id)}
       inventoryAction={inventoryActionFor(fix.inventory_action_node_id, inventoryActions)}

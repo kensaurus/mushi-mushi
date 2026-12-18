@@ -26,6 +26,7 @@ import type { PreflightState } from '../../lib/useDispatchPreflight'
 import { bugStory } from './bugStory'
 import { BlastRadiusMeter, LookFirstChip, RowSeverity } from './ReportMetricCells'
 import { BreakdownLink, FiledBy, reportWhere } from './ReportRowSummaryMeta'
+import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
 import { DispatchFixPreflight } from './DispatchFixPreflight'
 import { SimilarReportsLink } from './SimilarReportsLink'
 import { StatusStepper } from './StatusStepper'
@@ -43,6 +44,8 @@ export interface BugActionsProps {
   dispatchScopeNote?: string | null
   /** A viewer or a guest: says who can, in place of the buttons. */
   readOnly?: boolean
+  /** This bug's app role (lib/fixGate): 'viewer' says who can; 'loading' shows no buttons yet. */
+  fixGate?: FixGate
 }
 
 interface Props extends BugActionsProps {
@@ -175,15 +178,17 @@ function HowSure({ bug, preview }: { bug: ReportRow; preview?: ReportPreviewStat
 }
 
 /** One black button, the bug's next step, and one quiet one. */
-function BugActions({ bug, detailPath, people, onDismiss, onDispatchFix, onOpen, dispatchBusy = false, preflight, dispatchScopeNote = null, readOnly = false }: BugActionsProps & { bug: ReportRow; detailPath: string; people: number }) {
+function BugActions({ bug, detailPath, people, onDismiss, onDispatchFix, onOpen, dispatchBusy = false, preflight, dispatchScopeNote = null, readOnly = false, fixGate = 'can' }: BugActionsProps & { bug: ReportRow; detailPath: string; people: number }) {
   if (reportIsClosed(bug.status)) return null
-  if (readOnly) {
+  if (readOnly || fixGate === 'viewer') {
     return (
       <p className="text-sm text-fg-secondary" data-testid="bug-read-only">
-        You can look, not change. Ask an owner or admin to fix or dismiss it.
+        {FIX_VIEWER_LINE} or dismiss it.
       </p>
     )
   }
+  // The role is still loading: neither the buttons nor the line, so nothing flickers.
+  if (fixGate === 'loading') return null
   const action = bug.bug_state?.action
   const review = action?.kind === 'review_pr' && action.url ? { label: action.label, url: action.url } : null
   const primary = btnClassName({ variant: 'primary', size: 'md', className: 'min-w-0 flex-1 max-sm:min-h-11' })

@@ -44,7 +44,8 @@ interface Props {
   isExpanded: boolean
   isInFlight: boolean
   onToggle: () => void
-  onRetry: () => void
+  /** Absent when the reader may not start a fix (a viewer, lib/fixGate): no Retry. */
+  onRetry?: () => void
   /** Bulk selection (console QA 92): shown when the page passes a handler. */
   selected?: boolean
   onSelectChange?: (selected: boolean) => void
@@ -309,7 +310,7 @@ function FixRowActions({
   isExpanded: boolean
   isInFlight: boolean
   onToggle: () => void
-  onRetry: () => void
+  onRetry?: () => void
   actionLabels?: ActionLabels
 }) {
   const labels = rowLabels(actionLabels)
@@ -319,7 +320,7 @@ function FixRowActions({
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      {fix.retryable === true && (
+      {fix.retryable === true && onRetry && (
         isInFlight ? (
           <Tooltip content="A fix for this report is already in-flight.">
             <span className="text-3xs text-fg-faint px-1">{labels.retry}</span>
@@ -336,7 +337,7 @@ function FixRowActions({
       )}
       {/* One action per row (ADR 0069): Retry when it can help, else the PR.
           The PR link stays in the row's details. */}
-      {fix.pr_url && isGithubUrl(fix.pr_url) && !(fix.retryable === true && !isInFlight) && (
+      {fix.pr_url && isGithubUrl(fix.pr_url) && !(onRetry && fix.retryable === true && !isInFlight) && (
         <a
           href={fix.pr_url}
           target="_blank"

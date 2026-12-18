@@ -13,6 +13,8 @@ import { useToast } from '../lib/toast'
 import { useUndoableBulk } from '../lib/useUndoableBulk'
 import { pressedOnControl, useHotkeys } from '../lib/useHotkeys'
 import { useSetupStatus } from '../lib/useSetupStatus'
+import { fixGateFor } from '../lib/fixGate'
+import { useEntitlements } from '../lib/useEntitlements'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { combinedFetchScope, useProjectScopeMode } from '../lib/projectScope'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
@@ -82,6 +84,7 @@ export function ReportsPage() {
   const toast = useToast()
   const undoable = useUndoableBulk()
   const activeProjectId = useActiveProjectId()
+  const entitlements = useEntitlements()
   const allApps = useProjectScopeMode() === 'all'
   // enumeration omits X-Mushi-Project-Id so the list and the tiles count
   // every app, not the last concrete one kept under All apps.
@@ -885,6 +888,8 @@ export function ReportsPage() {
   const bugActions = (row: ReportRow | null) => ({
     ...(row ? preflightForReportRow(preflight, allApps ? (activeProjectId ?? '') : null, row) : {}),
     readOnly,
+    // The bug's own app role; a bug of another app keeps the button and the server decides.
+    fixGate: fixGateFor(row?.project_id, activeProjectId, entitlements),
     dispatchBusy: Boolean(row && dispatching.has(row.id)),
     onOpen: handleOpen,
     onDismiss: handleDismiss,
