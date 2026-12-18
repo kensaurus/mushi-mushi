@@ -100,6 +100,7 @@ describe('billingMeters', () => {
   it('a one-seat plan with its one person reads as normal', () => {
     const seats = billingMeters(stats(), { used: 1, limit: 1 }, NOW).find((m) => m.id === 'seats')!
     expect(seats.tone).toBe('neutral')
+    expect(seats.pct).toBeNull()
     expect(seats.detail).toBe('Just you on this plan')
     expect(billingMeters(stats(), { used: 5, limit: 5 }, NOW).find((m) => m.id === 'seats')!.tone).toBe('danger')
   })

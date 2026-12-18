@@ -143,7 +143,10 @@ export function ProjectBillingCard({
             )}
           </div>
           <p className="mt-1 text-xs text-fg-muted">
-            Team plan: it covers every app in this team, and the diagnoses and spend cap are shared.
+            {/* The spend cap only where there is overage to cap: Free and annual plans have none (review 2026-12-18). */}
+            {subscribed && !isAnnual && !isComplimentary
+              ? 'Team plan: it covers every app in this team, and the diagnoses and spend cap are shared.'
+              : 'Team plan: it covers every app in this team, and the diagnoses are shared.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">

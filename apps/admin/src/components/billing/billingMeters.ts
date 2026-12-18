@@ -122,7 +122,7 @@ export function billingMeters(stats: BillingStats, seats: SeatUsage | null = nul
       id: 'seats',
       label: 'Seats',
       value: `${seats.used} / ${seats.limit}`,
-      pct,
+      pct: solo ? null : pct,
       tone: solo ? 'neutral' : toneFor(pct),
       detail: solo ? 'Just you on this plan' : seats.used >= seats.limit ? 'Full: upgrade to invite more' : `${seats.limit - seats.used} left`,
     })

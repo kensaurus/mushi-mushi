@@ -16,7 +16,6 @@
  *          comparison lives on `/billing` by default, not behind a click.
  */
 
-import { Fragment } from 'react'
 import { Badge, Btn, InfoHint } from '../ui'
 import { ContainedBlock } from '../report-detail/ReportSurface'
 import { useMediaQuery } from '../../lib/useMediaQuery'
@@ -460,16 +459,16 @@ function PlanStack({ plans, ...headProps }: PlanHeadProps) {
         return (
           <li key={p.id} data-testid="plan-stack-item" className={`py-3 ${isCurrent ? 'border-l-2 border-brand pl-2' : ''}`}>
             <PlanHead p={p} {...headProps} plans={plans} stacked />
-            <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-xs">
+            <dl className="mt-2 space-y-1 text-xs">
               {GROUPS.flatMap((g) => g.rows).map((row) => {
                 const value = row.render(p)
                 return (
-                  <Fragment key={row.key}>
+                  <div key={row.key} className="flex items-baseline justify-between gap-3">
                     <dt className="text-fg-secondary">{row.label}</dt>
                     <dd className="text-right text-fg">
                       {typeof value === 'boolean' ? (value ? 'Yes' : '—') : value}
                     </dd>
-                  </Fragment>
+                  </div>
                 )
               })}
             </dl>
