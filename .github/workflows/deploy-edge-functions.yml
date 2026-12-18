@@ -265,6 +265,16 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
         run: node scripts/check-second-step-live.mjs
 
+      # A migration file whose version production already applied under another name is skipped by
+      # db push as "applied" (two cursor fix branches, 2026-12-15). Read-only; the older ledger drift
+      # (BL-266) is reported by the full check, not here.
+      - name: Check no migration reuses a version production applied
+        if: ${{ steps.current.outputs.deploy == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: node scripts/check-migration-ledger.mjs --taken-only
+
       # The console moved to its own origin on 2026-12-03: the allowlist names
       # https://mushi.kensaur.us only, so the old kensaur.us origin gets no
       # Access-Control-Allow-Origin on purpose. Smoke the origin the console uses.
