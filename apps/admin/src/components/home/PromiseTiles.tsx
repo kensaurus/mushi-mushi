@@ -22,6 +22,7 @@ import { consoleDate } from '../../lib/format'
 import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import { promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseOwnerData, relabelWords } from '../../lib/promiseHealth'
 import { leadNumber, numberScopeBrief, numberScopeWords, promiseHealthPath, promiseTiles, TILE_STATE_TEXT, TILE_TONE, type PromiseTile, type TileState } from '../../lib/promiseTiles'
+import { ResponsiveTable } from '../ResponsiveTable'
 
 export interface PromiseTileReads {
   health: PageDataState<PromiseHealthData>
@@ -82,15 +83,15 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
             <p className="sr-only">
               {PROMISE_POPULATION_SENTENCE} Counted {consoleDate(data.generatedAt, { time: true })}; each number says how new its data is.
             </p>
-            <div className="panel-bleed overflow-x-auto">
+            <ResponsiveTable className="panel-bleed" ariaLabel="Promises">
               <table className="w-full text-sm lg:table-fixed">
                 <thead>
                   <tr className="border-y border-rule-subtle bg-surface-root text-left text-2xs text-fg-secondary">
-                    <th scope="col" className="lg:w-[30.5%] py-1.5 pr-3 pl-4 font-semibold">Promise</th>
-                    <th scope="col" className="lg:w-[28.5%] py-1.5 pr-3 font-semibold max-md:hidden">Measured by</th>
-                    <th scope="col" className="lg:w-[10%] py-1.5 pr-4 text-right font-semibold">Now</th>
-                    <th scope="col" className="lg:w-[16%] py-1.5 pr-3 font-semibold max-lg:hidden">Against target</th>
-                    <th scope="col" className="lg:w-[15%] py-1.5 pr-4 font-semibold">State</th>
+                    <th scope="col" className="lg:w-3/10 py-1.5 pr-3 pl-4 font-semibold">Promise</th>
+                    <th scope="col" className="lg:w-2/7 py-1.5 pr-3 font-semibold max-md:hidden">Measured by</th>
+                    <th scope="col" className="lg:w-1/10 py-1.5 pr-4 text-right font-semibold">Now</th>
+                    <th scope="col" className="lg:w-4/25 py-1.5 pr-3 font-semibold max-lg:hidden">Against target</th>
+                    <th scope="col" className="lg:w-3/20 py-1.5 pr-4 font-semibold">State</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule-subtle">
@@ -99,7 +100,7 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ResponsiveTable>
             <div className="mt-3 max-w-reading space-y-1 empty:hidden">
               {/* Whose voice these numbers test (owner's console audit, 2026-12-16): notes, so they come after the numbers. */}
               {projectId ? <NorthStarLine projectId={projectId} baseline={data.baseline} /> : null}

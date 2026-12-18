@@ -62,6 +62,7 @@ import { PlatformDoctorCard } from '../components/health/PlatformDoctorCard'
 import { summarizeScheduledJobs, type ScheduledJobRow } from '../components/health/scheduledJobs'
 import { ConsoleHelpIndex } from '../components/ConsoleHelpPanel'
 import { consoleDate } from '../lib/format'
+import { ResponsiveTable } from '../components/ResponsiveTable'
 
 const CodeHealthPage = lazy(() => import('./CodeHealthPage').then((m) => ({ default: m.CodeHealthPage })))
 const DriftPage = lazy(() => import('./DriftPage').then((m) => ({ default: m.DriftPage })))
@@ -781,7 +782,7 @@ function HealthPageContent() {
               />
             ) : (
               // Grouped by what the calls share, named once in full; one header row (round 3).
-              <div className="panel-bleed min-w-0 overflow-x-auto px-4">
+              <ResponsiveTable className="panel-bleed min-w-0 px-4" ariaLabel="Recent LLM calls">
                 <table className="w-full text-sm" data-testid="health-recent-calls">
                   <caption className="sr-only">Recent LLM calls, newest first, grouped by function and model</caption>
                   <thead>
@@ -844,7 +845,7 @@ function HealthPageContent() {
                     </tbody>
                   ))}
                 </table>
-              </div>
+              </ResponsiveTable>
             )}
           </Section>
         </>
@@ -864,7 +865,7 @@ const NUMBER_CELL = 'py-2 pr-4 text-right text-sm tabular-nums whitespace-nowrap
 /** A table of AI calls that runs to its panel's edges: names on the left, numbers on the right. */
 function CallsTable({ label, columns, children }: { label: string; columns: readonly string[]; children: ReactNode }) {
   return (
-    <div className="panel-bleed overflow-x-auto">
+    <ResponsiveTable className="panel-bleed" ariaLabel={label}>
       <table className="w-full min-w-xl text-sm" aria-label={label}>
         <thead>
           <tr className="border-t border-rule-subtle bg-surface-root text-2xs text-fg-secondary">
@@ -877,7 +878,7 @@ function CallsTable({ label, columns, children }: { label: string; columns: read
         </thead>
         <tbody>{children}</tbody>
       </table>
-    </div>
+    </ResponsiveTable>
   )
 }
 

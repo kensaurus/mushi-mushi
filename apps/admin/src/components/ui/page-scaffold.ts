@@ -86,21 +86,11 @@
  *
  * Auth / public pages (`LoginPage`, `PublicHomePage`, …) intentionally skip
  * PagePosture — see eslint `no-missing-page-posture` skipBasenames.
+ *
+ * Canonical: PageHeaderBar, PagePosture, PageHelpPopover. Optional: PageHeader.
+ * Start-here cluster (audit-page-scaffold --cluster): OverviewPage, ActivityPage,
+ * DashboardPage, ConnectPage, FeedbackPage.
  */
 
-export const PAGE_SCAFFOLD_CANONICAL = [
-  'PageHeaderBar',
-  'PagePosture',
-  'PageHelpPopover',
-] as const
-
-export const PAGE_SCAFFOLD_OPTIONAL = ['PageHeader'] as const
-
-/** Start-here cluster used by audit-page-scaffold --cluster and wave docs. */
-export const PAGE_SCAFFOLD_START_HERE = [
-  'OverviewPage',
-  'ActivityPage',
-  'DashboardPage',
-  'ConnectPage',
-  'FeedbackPage',
-] as const
+// Documentation only: nothing reads these lists, so they are no longer exported (knip, batch 8).
+export {}

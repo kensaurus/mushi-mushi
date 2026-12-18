@@ -55,6 +55,7 @@ function attentionLabel(s: Pick<ReleaseStation, 'count' | 'stuck' | 'failed' | '
  */
 export function ReleaseStations({ stations, href, stuckHref, testId = 'home-release-stations' }: { stations: ReleaseStation[]; href: string; stuckHref?: string; testId?: string }) {
   return (
+    // mushi-mushi-allowlist: each station keeps 8rem and the row fits as many as the width allows; no grid token does auto-fit
     <ol className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-x-4 gap-y-3" aria-label="Fixes on their way to a release" data-testid={testId}>
       {stations.map((s) => {
         const attention = attentionLabel(s)

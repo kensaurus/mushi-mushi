@@ -58,6 +58,7 @@ import { CursorCapsRow, MeterReasonForm, type UsagePatch } from './CursorUsageLi
 import { consoleDate } from '../../lib/format';
 import { relativeTime } from '../../lib/setupGuideSteps';
 import { keyCopiesSentence, orgAiKeysPath, type KeyCopies } from '../../lib/orgAiKeys';
+import { ResponsiveTable } from '../ResponsiveTable'
 
 /** Providers whose key may carry its own server address (byok_keys.base_url). */
 function hasBaseUrl(provider: string): boolean {
@@ -1208,6 +1209,7 @@ export function ByokPanel() {
         ) : null}
         {topForm && addProvider ? <div className="-mx-4 border-t border-rule-subtle px-4 py-3">{addForm(addProvider, true)}</div> : null}
         <div className="-mx-4 -mb-3">
+          <ResponsiveTable ariaLabel="Saved keys">
           <table className="w-full text-left text-sm max-sm:block sm:table-fixed">
             <caption className="sr-only">Saved keys and the services you can connect</caption>
             <thead className="border-t border-rule-subtle bg-surface max-sm:sr-only">
@@ -1239,6 +1241,7 @@ export function ByokPanel() {
               );
             })}
           </table>
+          </ResponsiveTable>
           {rows.some((r) => readOnlyKey(r.key)) ? (
             <div className="border-t border-rule-subtle px-4 py-2 text-sm text-fg-secondary" data-testid="byok-who-can">
               An owner or admin can change or remove shared keys.

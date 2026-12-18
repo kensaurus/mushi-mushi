@@ -81,7 +81,7 @@ export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selec
     // The wrapper is the container the columns read (container-query-self-trap).
     <div className="@container hidden sm:block">
       <ResponsiveTable ariaLabel={label}>
-        <table className="w-full min-w-[30rem] table-fixed border-separate border-spacing-0 text-sm" aria-label={label}>
+        <table className="w-full min-w-120 table-fixed border-separate border-spacing-0 text-sm" aria-label={label}>
           <ReportsTableHead srOnly={srOnlyHead} showStatus={showStatus} sort={sort} dir={dir} onSetSort={onSetSort} select={{ allSelected, someSelected, onToggle: onToggleSelectAll }} />
           <tbody ref={animated ? tbodyParent : undefined}>
             {rows.map((d, j) => (

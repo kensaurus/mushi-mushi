@@ -563,6 +563,7 @@ export function SafetyStopsPage() {
           <div className="grid grid-cols-1 items-start gap-[var(--page-gap,1.5rem)] lg:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]">
           <Section title="Pause switches">
+            {/* mushi-mushi-allowlist: this app and every app side by side while each keeps 14rem, one above the other in a narrow column; no grid token does auto-fit */}
             <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
               <SwitchEditor
                 testId="safety-switches-project"
@@ -599,6 +600,7 @@ export function SafetyStopsPage() {
           {data.widget && (
             <Section title="Widget on your sites">
               <p className="mb-3 text-sm text-fg" data-testid="safety-widget-status">{widgetStatusLine(data.widget)?.text}</p>
+              {/* mushi-mushi-allowlist: this app and every app side by side while each keeps 14rem, one above the other in a narrow column; no grid token does auto-fit */}
               <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
                 <WidgetSwitchEditor
                   testId="safety-widget-project"

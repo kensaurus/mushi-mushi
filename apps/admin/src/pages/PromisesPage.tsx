@@ -189,14 +189,14 @@ export function PromisesTable({ data, now }: { data: PromiseHealthData; now: num
           <caption className="sr-only">Each promise’s numbers for your users and for everyone, with target, window, newest data and state</caption>
           <thead className="text-2xs text-fg-secondary max-sm:sr-only">
             <tr className="border-y border-rule-subtle bg-surface-root">
-              <th scope="col" className="w-[22%] py-1.5 pr-3 pl-4 font-semibold">Promise and its deciding number</th>
-              <th scope="col" className="w-[13%] py-1.5 pr-3 font-semibold">{REPORTER_GROUP.end_user}</th>
-              <th scope="col" className="w-[11%] py-1.5 pr-3 font-semibold">Everyone</th>
-              <th scope="col" className="w-[10%] py-1.5 pr-3 font-semibold">Target</th>
-              <th scope="col" className="w-[12%] py-1.5 pr-3 font-semibold">Window</th>
-              <th scope="col" className="w-[8%] py-1.5 pr-3 font-semibold">Newest data</th>
+              <th scope="col" className="w-11/50 py-1.5 pr-3 pl-4 font-semibold">Promise and its deciding number</th>
+              <th scope="col" className="w-13/100 py-1.5 pr-3 font-semibold">{REPORTER_GROUP.end_user}</th>
+              <th scope="col" className="w-11/100 py-1.5 pr-3 font-semibold">Everyone</th>
+              <th scope="col" className="w-1/10 py-1.5 pr-3 font-semibold">Target</th>
+              <th scope="col" className="w-3/25 py-1.5 pr-3 font-semibold">Window</th>
+              <th scope="col" className="w-2/25 py-1.5 pr-3 font-semibold">Newest data</th>
               <th scope="col" className="py-1.5 pr-3 font-semibold">State</th>
-              <th scope="col" className="w-[8%] py-1.5 pr-4"><span className="sr-only">Its other numbers</span></th>
+              <th scope="col" className="w-2/25 py-1.5 pr-4"><span className="sr-only">Its other numbers</span></th>
             </tr>
           </thead>
           {data.promises.map((row) => (

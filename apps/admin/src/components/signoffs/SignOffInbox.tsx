@@ -277,6 +277,7 @@ export function SignOffDetail({
 
       {row.note ? <p className="text-xs text-fg-secondary">Note: {row.note}</p> : null}
       {/* The decisions stay in view while the pane is read; Revert it sits apart, at the far end (ADR 0147). */}
+      {/* mushi-mushi-allowlist: a sticky decision bar, not a card: opaque so the pane scrolls under it, its bottom corners the panel's own */}
       <div className="panel-bleed -mb-3 flex flex-wrap items-center gap-2 rounded-b-md border-t border-rule-subtle bg-surface-raised px-4 py-2 lg:sticky lg:bottom-0" data-testid="sign-off-decide">
       {heldUnread(row) ? (
         <>
