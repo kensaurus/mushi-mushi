@@ -10,7 +10,7 @@
  *          showed SQL query and Processing jobs to everyone, owner review 2026-12-18).
  */
 
-import { act, createElement } from 'react'
+import { act, createElement, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -30,7 +30,7 @@ const entryOf = (path: string) => NAV_REGISTRY.find((e) => e.path === path)!
 
 let container: HTMLDivElement
 let root: Root
-let Panel: () => JSX.Element
+let Panel: ComponentType
 
 beforeEach(async () => {
   window.localStorage.clear()
