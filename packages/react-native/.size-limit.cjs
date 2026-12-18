@@ -10,6 +10,9 @@ module.exports = [
     // ADR 0068): one GET /v1/sdk/config at start and a code-wins merge.
     // 2026-12-02: +0.2 kB for the EU AI Act Art. 50 lines: the assistant says it is an AI,
     // and the inbox says when an AI wrote the report titles (measured 23.88 kB).
-    limit: '24 KB',
+    // 2026-12-18: +0.6 kB for the person-bound reporter token (security fix: a new
+    // person on the device never opens or reuses the last person's reports; salted
+    // marks, a 30 s link window). Win the bytes back: docs/BACKLOG.md BL-272.
+    limit: '24.6 KB',
   },
 ]

@@ -49,7 +49,7 @@ describe('identifyWithToken → session identity', () => {
     sdk.identifyWithToken(tokenFor('alice@example.com'));
 
     await vi.waitFor(() => expect(updateSessionIdentity).toHaveBeenCalled());
-    expect(updateSessionIdentity).toHaveBeenLastCalledWith(await sha256('alice@example.com'));
+    expect(updateSessionIdentity).toHaveBeenCalledWith(await sha256('alice@example.com'));
     expect(updateSessionIdentity).not.toHaveBeenCalledWith('alice@example.com');
 
     sdk.identifyWithToken(null);

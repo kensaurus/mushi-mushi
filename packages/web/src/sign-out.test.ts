@@ -87,7 +87,7 @@ describe('after a sign-out', () => {
     expect(sent.headers.get('X-Mushi-User-Token')).toBeNull();
     expect(JSON.stringify(sent.body)).not.toMatch(/a@example\.com|user\.plan/);
     sdk.identifyWithToken(tokenFor('person-a', 2));
-    expect(await inboxDigest(sdk)).toBe(before);
+    await vi.waitFor(async () => expect(await inboxDigest(sdk)).toBe(before));
   });
 
   it('identifyWithToken(null) then another person: nothing of the last person stays', async () => {
@@ -191,7 +191,7 @@ describe('a new run on a device the last person used', () => {
     expect(await inboxDigest(sdk)).not.toBe(theirs);
     sdk.identify('person-b');
     expect(await inboxDigest(sdk)).not.toBe(theirs);
-    await vi.waitFor(() => expect(localStorage.getItem(`mushi:reporter-mark:${pid}:i`)).toMatch(/^s2:/));
+    await vi.waitFor(() => expect(localStorage.getItem(`mushi:reporter-marks:${pid}`)).toMatch(/^s2:/));
     expect(await inboxDigest(sdk)).not.toBe(theirs);
     expect(localStorage.getItem(`mushi:reporter-token:${pid}`)).not.toBe('mushi_last_person');
   });
@@ -208,13 +208,26 @@ describe('a new run on a device the last person used', () => {
     await vi.waitFor(() => expect(usedIt()).toBe(true));
   });
 
-  it('never opens them for a person named the other way', async () => {
+  it('a person named the other way: the last token is gone before their first report', async () => {
     const pid = '00000000-0000-0000-0000-0000000000d3';
     const theirs = await lastPersonWas(pid, 'person-a');
     const sdk = Mushi.init({ ...CONFIG, projectId: pid });
     sdk.identifyWithToken(tokenFor('person-b'));
-    await new Promise((r) => setTimeout(r, 30));
+    // No waiting: the report itself waits for the check.
+    const sent = await lastReport(sdk);
+    expect(sent.body.reporterToken).not.toBe('mushi_last_person');
+    expect(localStorage.getItem(`mushi:reporter-token:${pid}`)).not.toBe('mushi_last_person');
+    expect(sent.body.reporterToken).toBe(localStorage.getItem(`mushi:reporter-token:${pid}`));
     expect(await inboxDigest(sdk)).not.toBe(theirs);
+  });
+
+  it('the same person named the other way gets their reports back', async () => {
+    const pid = '00000000-0000-0000-0000-0000000000d6';
+    const theirs = await lastPersonWas(pid, 'person-a');
+    const sdk = Mushi.init({ ...CONFIG, projectId: pid });
+    sdk.identifyWithToken(tokenFor('person-a'));
+    expect((await lastReport(sdk)).body.reporterToken).toBe('mushi_last_person');
+    expect(await inboxDigest(sdk)).toBe(theirs);
   });
 
   it('opens them again when the same person signs in', async () => {

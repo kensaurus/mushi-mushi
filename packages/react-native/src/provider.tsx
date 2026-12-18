@@ -772,7 +772,6 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
         return { ok: false, failureKind: 'permanent' as const }
       }
 
-      ownerRef.current?.sent()
       const result = await client.submitReport(report)
       if (!result.ok) {
         // Credential failures (401/403) will never succeed on retry — skip the

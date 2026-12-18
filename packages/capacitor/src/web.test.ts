@@ -3,7 +3,7 @@
  * `configure({ projectId, apiKey })` without `endpoint` made every report()
  * throw. It now uses the same default as @mushi-mushi/web.
  */
-import { DEFAULT_API_ENDPOINT, reporterConfirmed } from '@mushi-mushi/core'
+import { DEFAULT_API_ENDPOINT, reporterConfirmed, reporterSettled } from '@mushi-mushi/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WebMushi } from './web'
 
@@ -91,16 +91,19 @@ describe('WebMushi person change', () => {
     await plugin.identifyWithToken({ token: tokenFor('b') })
     const b = stored()
     expect(b).not.toBe(visitor)
-    await vi.waitFor(() => expect(localStorage.getItem(`mushi:reporter-mark:${CONFIG.projectId}:t`)).toMatch(/^s2:/))
+    await reporterSettled(CONFIG.projectId)
     // A null token closes B's reports and forgets nothing (a failed refresh is the same person).
     await plugin.identifyWithToken({ token: null })
     expect(stored()).toBe(b)
     expect(reporterConfirmed(CONFIG.projectId)).toBe(false)
-    // Someone named the other way can't be told apart from B: the reports stay closed.
+    // Someone else next, named the other way: B's token is gone before their first report.
     await plugin.setUser({ user: { id: 'c' } })
-    expect(reporterConfirmed(CONFIG.projectId)).toBe(false)
+    await plugin.report({ description: 'Sent by C after B signed out' })
+    const c = stored()
+    expect(c).not.toBe(b)
+    expect(JSON.parse(bodies.at(-1)!).reporterToken).toBe(c)
     await plugin.setUser({ user: null })
-    expect(stored()).not.toBe(b)
+    expect(stored()).not.toBe(c)
   })
 })
 

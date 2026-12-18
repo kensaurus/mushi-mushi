@@ -25,9 +25,9 @@ import {
   createOfflineQueue,
   captureEnvironment,
   getReporterToken,
-  noteReportSent,
   onReporterTokenDropped,
   reporterConfirmed,
+  reporterSettled,
   resetReporterToken,
   unconfirmReporter,
   getDeviceFingerprintHash,
@@ -1625,6 +1625,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     // `consoleLogs` because they're the higher-signal "what just happened"
     // trail (vs. the high-volume raw console mirror), and the admin /reports
     // drawer shows them in different panes.
+    // A sign-in still being checked may replace the last person's token: wait for it.
+    await reporterSettled(projectId);
     const report: MushiReport = {
       id: newUuid(),
       projectId: config.projectId,
@@ -1869,7 +1871,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     // two-way receipt (Receipt #abc12345 + Track on Mushi link).
     // When the submit failed and was queued for retry, return the
     // queued-offline outcome so the widget can degrade gracefully.
-    if (result?.ok || queued) noteReportSent(projectId);
     if (result?.ok) {
       const serverId = (result.data?.reportId as string | undefined) ?? report.id;
       return { reportId: serverId, queuedOffline: false, screenshotDropped };
@@ -1885,24 +1886,34 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     updateEventIdentity(null);
     forgetRewards(projectId);
     clearTesterJwt();
-    // What they did, logged and loaded before this: the next report is another person's.
+    clearRunLog();
+    widget.forgetPerson();
+  }
+  /** What was done, logged and loaded on this page so far: the next report is another person's. */
+  function clearRunLog(): void {
     for (const buffer of [breadcrumbs, timelineCap, consoleCap, networkCap]) buffer?.clear();
     if (replayCap) {
       replayCap.destroy();
       replayCap = null;
       syncCaptureModules();
     }
-    widget.forgetPerson();
   }
+  /** Someone signed in on this page already (kept across identifyWithToken(null)). */
+  let signedInHere = false;
   /** Somebody signed in: when it is not the person this browser's reports belong to, start afresh. */
   function claimReporter(kind: 'i' | 't', id: string): void {
     const wasOpen = reporterConfirmed(projectId);
+    const earlier = signedInHere;
+    signedInHere = true;
     const token = claimReporterToken(projectId, kind, id, ({ token: changed }) => {
-      // Checked against the last run's mark. Another person's stored rewards and tester
-      // session go; what this run logged is this person's and stays.
+      // Another person than the stored marks name. Their stored rewards and tester session
+      // go. What this page logged is this person's, unless someone signed in here before.
       if (changed) {
+        if (earlier) clearRunLog();
+        // The last person's rewards consent goes; this person's rewards start again, asking first.
         forgetRewards(projectId);
         clearTesterJwt();
+        if (userInfo) wireRewardsForIdentifiedUser(userInfo.id, { email: userInfo.email, name: userInfo.name });
       }
       reportsOpened();
     });
@@ -2063,6 +2074,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       );
       const sentryCtxScrubbed = scrubSentryForWire(sentryCtx);
       const capturedEnvironment = captureEnvironment();
+      // A sign-in still being checked may replace the last person's token: wait for it.
+      await reporterSettled(projectId);
       const report: MushiReport = {
         id: newUuid(),
         projectId: config.projectId,

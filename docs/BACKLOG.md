@@ -11,6 +11,7 @@ parked work is visible in one place.
 - **Delta 2026-12-18 (second step everywhere):** 2 new (BL-274: recovery codes; BL-275: read grants no client uses).
 - **Delta 2026-12-17 (SDK scrub):** 2 new (BL-272: the native SDKs scrub fewer fields; BL-273: most times in a report are redacted).
 - **Delta 2026-12-14 (housekeeping pass):** 13 closed: 10 done with evidence (BL-107, BL-114, BL-163, BL-176, BL-199, BL-203, BL-210, BL-215, BL-225, BL-265) and 3 stale (BL-162, BL-191, BL-216) · 0 new · 0 merged (four suggested pairs were checked, BL-009/BL-082, BL-143/BL-146, BL-153/BL-156 and BL-253/BL-254; none is a duplicate) · updated with current facts: BL-015 (2 of 22 enterprise items shipped), BL-069, BL-070, BL-071 (38 keys), BL-080, BL-081 (11 Dependabot PRs), BL-128, BL-129, BL-132 (BL-191's Windows note), BL-152 (narrowed to the review follow-up path), BL-226, BL-234 (the open alerts changed), BL-238 (the note moved to the public self-hosting page) · BL-087, BL-088, BL-095, BL-099, BL-100, BL-101, BL-109, BL-110, BL-116 and BL-144 said an ADR was "(Rejected)" when they cite its Rejected section; reworded, no ADR status changed · header counts recomputed from the table (the old header said 132 open beside 185 rows, 174 relevant and 11 verify-done; and 41 closed beside 47 rows) · archived to `docs/archive/` (see its README): the 10-29 and 10-30 handovers, the four June 2026 audits, the finished Plan 016 and Plan 017 execplan files, and three superseded plans; source paths updated in BL-016, BL-129, BL-130, BL-180, BL-185, BL-186, BL-189, BL-205, BL-208 and BL-247 · plan drift fixed in `docs/execplans/PLANS.md` (Plan 017 `COMPLETE` with its `001000` backfill not re-checked, Plan 021 package published, Plan 023 in progress as draft PR #990, the gtm-phase3 status points at BL-006, and Plan 025, the Ops hub and Trust and focus registered), `ecosystem-loop.md` and the AGENTS.md code-health line: BL-247 narrowed, BL-125 notes the draft PR.
+- **Delta 2026-12-18 (person-bound reporter token):** 1 new (BL-272: win back the core and React Native bundle bytes the security fix added).
 - **Delta 2026-12-07 (who pays, #1417):** 1 new (BL-271: fixes started in the same second can land on one Cursor account).
 - **Delta 2026-12-01 (b6):** 1 new (BL-269: an agent's already-fixed verdict resolves a Sentry issue a person asked to keep open).
 - **Delta 2026-12-01 (Sentry intake you can trust, ADR 0076):** 2 new (BL-267: two foreign link rows left from the glot.it misfiles, removable with the operator backfill; BL-268: the Sentry intake settings route has no MCP tool or CLI command). MCP's no-PR verdict shipped in the same batch (`submit_fix_result` takes `verdict`).
@@ -60,7 +61,7 @@ parked work is visible in one place.
 |---|---|
 | deferred-plan-phase | 26 |
 | test-gap | 12 |
-| tech-debt | 38 |
+| tech-debt | 39 |
 | known-bug | 18 |
 | decision-needed | 19 |
 | unfinished-feature | 44 |
@@ -73,7 +74,7 @@ parked work is visible in one place.
 
 | Status | Open |
 |---|---|
-| relevant | 164 |
+| relevant | 165 |
 | verify-done | 8 |
 | stale (propose removal) | 0 |
 
@@ -302,6 +303,7 @@ parked work is visible in one place.
 | BL-273 | product | A clock, a compact stamp or epoch milliseconds in a report is redacted, because a national ID or a phone can look the same (rule of 2026-12-18); before a model call the end of `…T12:30:45.123-0500` is cut too. **Done when:** the SDK sends the times it knows as their own fields, or this is closed as not worth it. Changing the shared scrubber also needs a new `pnpm prompts:eval` run | relevant | low | `packages/server/supabase/functions/_shared/time-text.ts`; `packages/server/supabase/functions/_shared/pii-scrubber.ts` | — |
 | BL-274 | product | Recovery codes for two-step sign-in. Someone who loses every authenticator app cannot reach the console until an operator removes the factor in Supabase (Authentication > Users). Supabase Auth has no recovery codes, so they would be Mushi Mushi's: ten one-time codes shown once at enrolment and stored hashed; a code at the sign-in prompt removes the lost factor through a service-role route and signs the session in two-step; each use is audited and emailed. Until then a second authenticator app works (the console accepts a code from any of them) | relevant | med | `docs/adr/0093-identity-controls.md` (Consequences); `apps/admin/src/lib/mfa.ts`; `apps/admin/src/components/security/SignInSecondStepHost.tsx` | — |
 | BL-275 | tech-debt | Signed-in people can read 213 of 334 public tables (a default privilege grants SELECT on every new public table), 176 of them neither published to Realtime nor read directly by the console: in 24 h on 2026-12-17 people made 6 direct REST calls, to `report_presence`, `report_comments` and one HEAD on `reports`. Row security and the second-step policy hold them, but each grant is surface. **Done when:** SELECT is revoked from `authenticated` on the tables no client reads, the default privilege for new tables no longer grants it, and a test keeps a list of what people may read directly | relevant | low | migrations `20261218350000`–`20261218354000`; `scripts/check-second-step-policy.mjs`; production counts 2026-12-17 | — |
+| BL-272 | tech-debt | Bundle bytes owed after the person-bound reporter token (batch 9, a security fix): the size limits were raised to the measured size instead of trimming, `@mushi-mushi/core` 26.5 → 27.15 kB and `@mushi-mushi/react-native` 24 → 24.6 kB (lead, 2026-12-18). **Done when:** both packages measure under their old limits (26.5 kB, 24 kB) and the limits are lowered back. | relevant | low | `packages/core/package.json` `size-limit`; `packages/react-native/.size-limit.cjs` | — |
 
 ## Recently closed
 

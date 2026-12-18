@@ -8,7 +8,7 @@ import {
   parseIdentityToken,
   resetReporterToken,
   unconfirmReporter,
-  noteReportSent,
+  reporterSettled,
   type MushiApiClient,
   type MushiReport,
   type MushiReportCategory,
@@ -89,14 +89,13 @@ export class WebMushi extends WebPlugin implements MushiCapacitorPlugin {
         ...(this.currentUser ? { user: this.currentUser } : {}),
       },
       environment,
-      reporterToken: getReporterToken(cfg.projectId),
+      reporterToken: (await reporterSettled(cfg.projectId), getReporterToken(cfg.projectId)),
       // Only an image the app showed the reporter (see `captureScreenshot()`).
       ...(payload.screenshot?.startsWith('data:image/') ? { screenshotDataUrl: payload.screenshot } : {}),
     };
 
     const res = await client.submitReport(report);
     if (res.ok) {
-      noteReportSent(cfg.projectId);
       this.notifyListeners('reportSubmitted', {
         ...payload,
         context: environment,

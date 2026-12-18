@@ -136,10 +136,10 @@ export { captureEnvironment } from './environment';
 export {
   claimReporterToken,
   getReporterToken,
-  noteReportSent,
   onReporterTokenDropped,
   personMark,
   reporterConfirmed,
+  reporterSettled,
   resetReporterToken,
   unconfirmReporter,
 } from './reporter-token';

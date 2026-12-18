@@ -1,175 +1,224 @@
 /**
  * The reporter token opens one person's reports. A run starts not confirmed
- * while the last person's mark is stored, and only a sign-in naming that
- * person brings the stored token back.
+ * while a mark is stored; an id in the stored set confirms, whichever way the
+ * app named the person; the other way's id is linked only within 30 s of the
+ * confirming call, once per run; anyone else gets the stored token removed
+ * before their first report, and claims a fresh one.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   claimReporterToken,
   clearReporterTokensForTests,
+  endRunForTests,
   getReporterToken,
-  noteReportSent,
   personMark,
   reporterConfirmed,
+  reporterSettled,
   resetReporterToken,
   unconfirmReporter,
-  type ReporterClaimResult,
 } from './reporter-token';
 
 const P = '33333333-3333-3333-3333-333333333333';
 const TOKEN_KEY = `mushi:reporter-token:${P}`;
-const MARK_KEY = `mushi:reporter-mark:${P}:i`;
+const MARKS_KEY = `mushi:reporter-marks:${P}`;
+const stored = () => localStorage.getItem(TOKEN_KEY);
 
-/** The last run: Alice signed in with identify() and her token is stored. */
-function aliceWasHere(): void {
+let clock = 1_000;
+beforeEach(() => {
+  clearReporterTokensForTests(P);
+  localStorage.clear();
+  clock = 1_000;
+  vi.spyOn(performance, 'now').mockImplementation(() => clock);
+});
+afterEach(() => vi.restoreAllMocks());
+
+const settle = () => reporterSettled(P);
+
+/** The last run: Alice signed in with identify() under the old per-kind marks. */
+function aliceWasHereOldStyle(): void {
   localStorage.setItem(TOKEN_KEY, 'mushi_alice');
   localStorage.setItem(`mushi:reporter-owner:${P}:i`, personMark('alice'));
 }
 
-function claim(kind: 'i' | 't', id: string): { now: string | null; settled: Promise<ReporterClaimResult> } {
-  let done!: (r: ReporterClaimResult) => void;
-  const settled = new Promise<ReporterClaimResult>((r) => (done = r));
-  const now = claimReporterToken(P, kind, id, done);
-  return { now, settled };
-}
+const reload = () => endRunForTests(P);
 
-beforeEach(() => {
-  clearReporterTokensForTests(P);
-  localStorage.clear();
-  vi.restoreAllMocks();
-});
-
-describe('a run with the last person’s mark stored', () => {
+describe('a new run on a device someone used', () => {
   it('never hands out the stored token before a sign-in names that person', () => {
-    aliceWasHere();
+    aliceWasHereOldStyle();
     expect(reporterConfirmed(P)).toBe(false);
-    const t = getReporterToken(P);
-    expect(t).not.toBe('mushi_alice');
-    expect(getReporterToken(P)).toBe(t); // one token for the whole run
+    expect(getReporterToken(P)).not.toBe('mushi_alice');
   });
 
-  it('gives the same person their reports back', async () => {
-    aliceWasHere();
-    const { now, settled } = claim('i', 'alice');
-    expect(now).toBeNull();
-    await expect(settled).resolves.toEqual({ token: null, sameAfterReport: false });
+  it('Alice by identify, then Bob by token: her token and marks are gone before his first report', async () => {
+    aliceWasHereOldStyle();
+    claimReporterToken(P, 't', 'bob');
+    await settle(); // what the SDK awaits before sending a report
+    expect(stored()).not.toBe('mushi_alice');
+    expect(getReporterToken(P)).toBe(stored());
+    expect(localStorage.getItem(`mushi:reporter-owner:${P}:i`)).toBeNull();
+    expect(localStorage.getItem(MARKS_KEY)).toMatch(/^s2:[0-9a-f]{64}$/);
+  });
+
+  it('opens them for the same person, whichever way the app names them now (yen-yen)', async () => {
+    aliceWasHereOldStyle();
+    claimReporterToken(P, 't', 'alice');
+    await settle();
     expect(reporterConfirmed(P)).toBe(true);
     expect(getReporterToken(P)).toBe('mushi_alice');
-    // The old mark is replaced by a salted one that does not hold the id.
-    expect(localStorage.getItem(`mushi:reporter-owner:${P}:i`)).toBeNull();
-    const mark = localStorage.getItem(MARK_KEY)!;
-    expect(mark).toMatch(/^s2:[0-9a-f]{64}$/);
+    expect(localStorage.getItem(`mushi:reporter-owner:${P}:i`)).toBeNull(); // rewritten as one set
   });
 
-  it('never lets another person open them, also in the moment before the check ends', async () => {
-    aliceWasHere();
-    const { settled } = claim('i', 'bob');
-    // Bob's first inbox call goes out right away.
-    expect(getReporterToken(P)).not.toBe('mushi_alice');
-    const { token } = await settled;
-    expect(token).toBeTruthy();
-    expect(token).not.toBe('mushi_alice');
-    expect(getReporterToken(P)).toBe(token);
-    expect(localStorage.getItem(TOKEN_KEY)).toBe(token);
+  it('starts over for the same person under a different id (glot): no leak, only a new inbox', async () => {
+    claimReporterToken(P, 'i', 'glot-user-1');
+    await settle();
+    const alices = stored();
+    reload();
+    claimReporterToken(P, 't', 'auth-uid-1');
+    await settle();
+    expect(stored()).not.toBe(alices);
   });
 
-  it('never confirms through the other way of naming a person, until that way matched', async () => {
-    aliceWasHere(); // marked by identify()
-    claimReporterToken(P, 't', 'bob'); // the app names Bob by token
-    await new Promise((r) => setTimeout(r, 20));
-    expect(reporterConfirmed(P)).toBe(false);
-    expect(getReporterToken(P)).not.toBe('mushi_alice');
-    expect(localStorage.getItem(`mushi:reporter-mark:${P}:t`)).toBeNull();
-  });
-
-  it('marks the other way too once one way matched in this run', async () => {
-    aliceWasHere();
-    claimReporterToken(P, 't', 'alice@example.com');
-    await claim('i', 'alice').settled;
-    await vi.waitFor(() => expect(localStorage.getItem(`mushi:reporter-mark:${P}:t`)).toMatch(/^s2:/));
-    expect(getReporterToken(P)).toBe('mushi_alice');
-  });
-
-  it('counts a report sent before the same person signed in, and only then', async () => {
-    aliceWasHere();
-    noteReportSent(P);
-    await expect(claim('i', 'alice').settled).resolves.toMatchObject({ sameAfterReport: true });
-
-    clearReporterTokensForTests(P);
-    localStorage.clear();
-    aliceWasHere();
-    noteReportSent(P);
-    await expect(claim('i', 'bob').settled).resolves.toMatchObject({ sameAfterReport: false });
-  });
-
-  it('counts storage that cannot be read as a stored mark', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    expect(reporterConfirmed(P)).toBe(false);
-  });
-
-  it('stays closed while the mark can’t be read, and forgets nothing', async () => {
-    aliceWasHere();
+  it('keeps a mark it cannot read closed, and forgets nothing', async () => {
+    aliceWasHereOldStyle();
     const getItem = Storage.prototype.getItem;
-    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, k: string) {
-      if (k.includes('reporter-owner') || k.includes('reporter-mark')) throw new Error('blocked');
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, k: string) {
+      if (k.includes('reporter-owner') || k.includes('reporter-marks')) throw new Error('blocked');
       return getItem.call(this, k);
     });
-    let settled = false;
-    claimReporterToken(P, 'i', 'alice', () => (settled = true));
-    await new Promise((r) => setTimeout(r, 30));
-    expect(settled).toBe(false);
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
     expect(reporterConfirmed(P)).toBe(false);
-    expect(localStorage.getItem(TOKEN_KEY)).toBe('mushi_alice');
-    spy.mockRestore();
+    expect(stored()).toBe('mushi_alice');
   });
 
   it('treats a mark made with another device’s salt as another person', async () => {
     localStorage.setItem(TOKEN_KEY, 'mushi_alice');
-    localStorage.setItem(MARK_KEY, 's2:' + '0'.repeat(64));
-    const { token } = await claim('i', 'alice').settled;
-    expect(token).not.toBeNull();
-    expect(getReporterToken(P)).not.toBe('mushi_alice');
+    localStorage.setItem(MARKS_KEY, 's2:' + '0'.repeat(64));
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
+    expect(stored()).not.toBe('mushi_alice');
+  });
+});
+
+describe('linking a second name within one run', () => {
+  it('links the other way’s id within 30 s of the confirming call, and both open next run', async () => {
+    claimReporterToken(P, 'i', 'internal-a');
+    clock += 29_000;
+    claimReporterToken(P, 't', 'a@example.com');
+    await settle();
+    const token = getReporterToken(P);
+    expect(stored()).toBe(token);
+    for (const [kind, id] of [['t', 'a@example.com'], ['i', 'internal-a']] as const) {
+      reload();
+      expect(reporterConfirmed(P)).toBe(false);
+      claimReporterToken(P, kind, id);
+      await settle();
+      expect(getReporterToken(P)).toBe(token);
+    }
+  });
+
+  it('Alice, no reset, then Bob’s token after 31 s: Bob starts fresh', async () => {
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
+    const alices = stored();
+    clock += 31_000;
+    claimReporterToken(P, 't', 'bob');
+    await settle();
+    expect(stored()).not.toBe(alices);
+  });
+
+  it('links only once: a second id of the other way forgets', async () => {
+    claimReporterToken(P, 'i', 'alice');
+    claimReporterToken(P, 't', 'alice@example.com');
+    await settle();
+    const alices = stored();
+    expect(claimReporterToken(P, 't', 'bob')).not.toBeNull();
+    expect(stored()).not.toBe(alices);
+  });
+
+  it('links nothing after reset()', async () => {
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
+    resetReporterToken(P);
+    const fresh = stored();
+    claimReporterToken(P, 't', 'bob');
+    await settle();
+    expect(stored()).toBe(fresh); // nobody marked after the reset: Bob keeps the fresh token
+    reload();
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
+    expect(stored()).not.toBe(fresh); // Alice was never linked to Bob's token
+  });
+
+  it('never links without a monotonic clock', async () => {
+    vi.mocked(performance.now).mockImplementation(() => undefined as unknown as number);
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
+    const alices = stored();
+    claimReporterToken(P, 't', 'alice@example.com');
+    await settle();
+    expect(stored()).not.toBe(alices);
   });
 });
 
 describe('within one run', () => {
-  it('lets the first person to sign in keep a visitor’s token', async () => {
+  it('lets the first person to sign in on an unmarked device keep a visitor’s token', async () => {
     const visitor = getReporterToken(P);
-    const { now, settled } = claim('i', 'alice');
-    expect(now).toBeNull();
-    expect(reporterConfirmed(P)).toBe(true);
-    await settled;
+    expect(claimReporterToken(P, 'i', 'alice')).toBeNull();
+    await settle();
     expect(getReporterToken(P)).toBe(visitor);
   });
 
-  it('replaces the token at once when another person signs in', async () => {
-    const first = claim('i', 'alice');
-    await first.settled;
+  it('replaces the token at once when another id of the same way signs in', async () => {
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
     const alices = getReporterToken(P);
-    const { now } = claim('i', 'bob');
-    expect(now).toBeTruthy();
+    expect(claimReporterToken(P, 'i', 'bob')).toBeTruthy();
     expect(getReporterToken(P)).not.toBe(alices);
   });
 
-  it('stops opening the reports on identifyWithToken(null), and forgets nothing', async () => {
-    await claim('t', 'alice').settled;
+  it('identifyWithToken(null) closes the reports and forgets nothing; only her id reopens them', async () => {
+    claimReporterToken(P, 't', 'alice');
+    await settle();
     const alices = getReporterToken(P);
     unconfirmReporter(P);
     expect(getReporterToken(P)).not.toBe(alices);
-    expect(localStorage.getItem(TOKEN_KEY)).toBe(alices);
-    // Her next token refresh brings them back.
-    expect(claim('t', 'alice').now).toBeNull();
+    expect(stored()).toBe(alices);
+    claimReporterToken(P, 't', 'alice');
+    await settle();
     expect(getReporterToken(P)).toBe(alices);
   });
 
+  it('identifyWithToken(null) ends the run: another person next is not linked', async () => {
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
+    const alices = stored();
+    unconfirmReporter(P);
+    claimReporterToken(P, 't', 'bob');
+    await settle();
+    expect(stored()).not.toBe(alices);
+  });
+
+  it('identifyWithToken(null) on a device where nobody was ever marked leaves the visitor’s reports open', () => {
+    const visitor = getReporterToken(P);
+    unconfirmReporter(P);
+    expect(reporterConfirmed(P)).toBe(true);
+    expect(getReporterToken(P)).toBe(visitor);
+  });
+
+  it('identifyWithToken(null) with any mark stored closes the reports', () => {
+    aliceWasHereOldStyle();
+    unconfirmReporter(P);
+    expect(reporterConfirmed(P)).toBe(false);
+  });
+
   it('starts afresh on reset()', async () => {
-    await claim('i', 'alice').settled;
+    claimReporterToken(P, 'i', 'alice');
+    await settle();
     const alices = getReporterToken(P);
     const fresh = resetReporterToken(P);
     expect(fresh).not.toBe(alices);
     expect(getReporterToken(P)).toBe(fresh);
-    expect(localStorage.getItem(MARK_KEY)).toBeNull();
+    expect(localStorage.getItem(MARKS_KEY)).toBeNull();
   });
 });

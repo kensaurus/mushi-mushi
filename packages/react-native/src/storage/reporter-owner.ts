@@ -1,13 +1,7 @@
 /**
  * FILE: packages/react-native/src/storage/reporter-owner.ts
- * PURPOSE: The device's reporter token opens one person's reports. A run
- *          starts not confirmed while a mark of the last person is stored:
- *          until a sign-in names that person, every call gets a token for this
- *          run only. The token is replaced on sign-out and when a different
- *          person signs in, also after a restart. Marks are `s2:` + SHA-256 of
- *          a per-device salt and the id (old djb2 marks still compare), one per
- *          way of naming a person. Somebody signing in for the first time keeps
- *          the token, so the reports they sent before stay theirs.
+ * PURPOSE: Whose reports the device token opens. Same rules as core's
+ *          reporter-token.ts; the tests in __tests__/person-change.test.ts.
  */
 import { personMark, sha256Hex } from '@mushi-mushi/core'
 import { readReporterFlag, writeReporterFlag } from './reporter-flags'
@@ -24,117 +18,98 @@ export interface ReporterOwnerOptions {
   newToken: () => string
   /** Clear what is held in memory for the last person. */
   onForget: () => void
-  /** A report sent before signing in, then the same person signed in (a count only). */
-  onSameAfterReport?: () => void
   /** The reports opened or closed (the sheet says "Sign in to see your reports" while closed). */
   onChange?: (confirmed: boolean) => void
 }
 
 export interface ReporterOwner {
-  /** `kind`: how the app named them (`i` identify, `t` token); an app may use both, with different ids. */
+  /** `kind`: how the app named them (`i` identify, `t` token). */
   claim(kind: Kind, id: string): void
   forget(): void
-  /** A null identity token (a failed refresh or a sign-out): close the reports, forget nothing. */
+  /** A null identity token: the run ends and the reports close; nothing is forgotten. */
   unconfirm(): void
   /** The one token every person-scoped call uses. */
   token(): Promise<string>
   /** False while the last person's reports stay closed. */
   confirmed(): boolean
-  /** A report was sent. */
-  sent(): void
 }
+
+const now = (): number | undefined => (typeof globalThis.performance?.now === 'function' ? performance.now() : undefined)
 
 export function createReporterOwner(opts: ReporterOwnerOptions): ReporterOwner {
   const { projectId, token, ready } = opts
-  let confirmed = false
-  let marked = true
-  let out = false
-  let sentBefore = false
-  let runToken: string | undefined
-  let who: Partial<Record<Kind, string>> = {}
-  let ok: Partial<Record<Kind, boolean>> = {}
-  const note = () => opts.onChange?.(confirmed)
+  let run = { n: 0, confirmed: false, who: {} as Partial<Record<Kind, string>>, at: undefined as number | undefined, linked: false, runToken: undefined as string | undefined }
+  const note = () => opts.onChange?.(run.confirmed)
   const then = (work: () => Promise<void>) => {
     ready.current = ready.current.then(work).catch(() => {}).then(note)
   }
-  /** The stored mark: null when none, undefined when it can't be read (counts as another person's). */
-  const read = (kind: Kind) => readReporterFlag(projectId, `owner_${kind}`)
-  const markOf = async (id: string) => {
-    let salt = await readReporterFlag(projectId, 'salt')
-    if (!salt) await writeReporterFlag(projectId, 'salt', (salt = opts.newToken()))
-    return 's2:' + (await sha256Hex(salt + id))
+  async function marks(): Promise<{ set: string[]; i?: string | null; t?: string | null } | undefined> {
+    const [set, i, t] = await Promise.all([readReporterFlag(projectId, 'marks'), readReporterFlag(projectId, 'owner_i'), readReporterFlag(projectId, 'owner_t')])
+    if (set === undefined || i === undefined || t === undefined) return undefined
+    return { set: (set ?? '').split(' ').filter(Boolean), i, t }
+  }
+  async function writeMarks(set: string[]): Promise<boolean> {
+    const value = [...new Set(set)].slice(-4).join(' ')
+    for (const flag of ['owner_i', 'owner_t'] as const) await writeReporterFlag(projectId, flag, '')
+    await writeReporterFlag(projectId, 'marks', value)
+    return (await readReporterFlag(projectId, 'marks')) === value
+  }
+  const blank = (m: { set: string[]; i?: string | null; t?: string | null }) => !m.set.length && !m.i && !m.t
+  async function dropStored(fresh = opts.newToken()): Promise<void> {
+    token.current = fresh
+    await saveReporterToken(fresh, opts.secureStorage)
+    for (const flag of ['marks', 'owner_i', 'owner_t', 'has_reports'] as const) await writeReporterFlag(projectId, flag, '')
   }
 
-  // Start: open only when no mark is stored.
   then(async () => {
-    const [i, t] = await Promise.all([read('i'), read('t')])
-    marked = i !== null || t !== null
-    confirmed ||= !marked
+    const m = await marks()
+    run.confirmed = !!m && blank(m)
   })
 
-  async function replace(): Promise<void> {
-    token.current = opts.newToken()
-    await saveReporterToken(token.current, opts.secureStorage)
-    for (const flag of ['owner_i', 'owner_t', 'has_reports'] as const) await writeReporterFlag(projectId, flag, '')
+  function newRun(confirmed: boolean): void {
+    run = { n: run.n + 1, confirmed, who: {}, at: undefined, linked: false, runToken: undefined }
   }
 
   function forget(): void {
-    who = {}
-    ok = {}
-    confirmed = true
-    marked = out = sentBefore = false
-    runToken = undefined
+    newRun(true)
     const fresh = opts.newToken()
     token.current = fresh
-    // Again once the stored token has loaded: loading puts the old one back.
-    then(async () => {
-      token.current = fresh
-      await saveReporterToken(fresh, opts.secureStorage)
-      for (const flag of ['owner_i', 'owner_t', 'has_reports'] as const) await writeReporterFlag(projectId, flag, '')
-    })
+    then(() => dropStored(fresh))
     opts.onForget()
     note()
   }
 
   function claim(kind: Kind, id: string): void {
-    if (who[kind] === id) {
-      if (ok[kind]) confirmed = !(out = false)
-      return note()
-    }
-    if (who[kind] !== undefined) forget()
-    who[kind] = id
-    ok[kind] = false
+    const calledAt = now()
+    if (run.who[kind] === id) return
+    if (run.who[kind] !== undefined) forget()
+    run.who[kind] = id
+    const n = run.n
     const other: Kind = kind === 'i' ? 't' : 'i'
-    const sameRun = ok[other] && !out
     then(async () => {
-      if (who[kind] !== id) return
-      const own = await read(kind)
-      // A mark that can't be read: stay closed, change nothing (never forget on a read error).
-      if (own === undefined) return void (confirmed = false)
-      // No mark of this kind while the other kind's is unmatched: it can't tell who this is.
-      if (own === null && !sameRun && (await read(other)) !== null) return void (confirmed = false)
-      const mark = await markOf(id)
-      if (who[kind] !== id) return
-      const same = own === null || own === mark || own === personMark(id)
-      if (!same) {
-        await replace()
-        ok = {}
-        who = { [kind]: id }
+      let salt = await readReporterFlag(projectId, 'salt')
+      if (!salt) await writeReporterFlag(projectId, 'salt', (salt = opts.newToken()))
+      const mark = 's2:' + (await sha256Hex(salt + id))
+      const m = await marks()
+      if (run.n !== n || run.who[kind] !== id) return
+      if (!m) return void (run.confirmed = false)
+      const old = personMark(id)
+      const linkable =
+        run.confirmed && !run.linked && run.who[other] !== undefined && run.at !== undefined &&
+        calledAt !== undefined && calledAt - run.at <= 30_000
+      let set = m.set
+      if (set.includes(mark) || m.i === old || m.t === old || blank(m)) {
+        run.at ??= calledAt
+      } else if (linkable) {
+        run.linked = true
+      } else {
+        await dropStored()
+        set = []
+        run.who = { [kind]: id }
+        run.linked = false
+        run.at = calledAt
       }
-      await writeReporterFlag(projectId, `owner_${kind}`, mark)
-      const kept = (await read(kind)) === mark
-      if (who[kind] !== id) return
-      ok[kind] = kept
-      confirmed = kept || (!!sameRun && confirmed)
-      if (kept) out = false
-      marked ||= kept
-      if (kept && same && own !== null && sentBefore) opts.onSameAfterReport?.()
-      // The other kind waited for this one: now it is this person's too.
-      const o = who[other]
-      if (kept && o !== undefined && !ok[other] && (await read(other)) === null) {
-        delete who[other]
-        claim(other, o)
-      }
+      run.confirmed = await writeMarks([...set, mark])
     })
   }
 
@@ -142,19 +117,19 @@ export function createReporterOwner(opts: ReporterOwnerOptions): ReporterOwner {
     claim,
     forget,
     unconfirm() {
-      if (!marked && who.i === undefined && who.t === undefined) return
-      confirmed = false
-      out = true
-      for (const k of ['i', 't'] as const) if (!ok[k]) delete who[k]
+      const signedIn = !!(run.who.i ?? run.who.t)
+      newRun(false)
+      const n = run.n
+      then(async () => {
+        const m = await marks()
+        if (run.n === n && !signedIn && m && blank(m)) run.confirmed = true
+      })
       note()
     },
     async token() {
       await ready.current
-      return confirmed ? token.current : (runToken ??= opts.newToken())
+      return run.confirmed ? token.current : (run.runToken ??= opts.newToken())
     },
-    confirmed: () => confirmed,
-    sent() {
-      if (!confirmed) sentBefore = true
-    },
+    confirmed: () => run.confirmed,
   }
 }
