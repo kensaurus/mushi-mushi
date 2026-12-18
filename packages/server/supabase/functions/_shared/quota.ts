@@ -26,7 +26,7 @@
 import { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
 import { getPlan, type PricingPlan } from './plans.ts'
-import { diagnosisOverageBillable } from './billing-rules.ts'
+import { diagnosisOverageBillable, usageWindow } from './billing-rules.ts'
 import { countOrgUsage, resolveProjectBilling } from './org-billing.ts'
 
 const CACHE_TTL_MS = 60_000
@@ -93,8 +93,8 @@ export async function checkIngestQuota(
     return cached.verdict
   }
 
-  const { start, end } = periodWindow()
-  const periodResetsAt = end.toISOString()
+  // Before the team's plan is read, and when that read fails: the calendar month.
+  const periodResetsAt = periodWindow().end.toISOString()
 
   let billing: Awaited<ReturnType<typeof resolveProjectBilling>>
   try {
@@ -118,7 +118,12 @@ export async function checkIngestQuota(
     }
   }
   const { plan, liveSub: sub } = billing
-  const periodResetsActual = sub?.current_period_end ?? periodResetsAt
+  // The team's own Stripe period when it pays for metered overage; the calendar month otherwise.
+  const window = usageWindow(sub)
+  if (window.source === 'calendar_fallback') {
+    log.warn('Paid team has no current Stripe period stored; counting the calendar month', { projectId })
+  }
+  const periodResetsActual = window.end.toISOString()
 
   // Unlimited ingest (every plan today) → no count needed.
   if (plan.included_reports_per_month === null) {
@@ -134,8 +139,8 @@ export async function checkIngestQuota(
   }
 
   const { count: usageCount, error: countErr } = await countOrgUsage(db, billing.projectIds, 'reports_ingested', {
-    startIso: start.toISOString(),
-    endIso: end.toISOString(),
+    startIso: window.start.toISOString(),
+    endIso: window.end.toISOString(),
   })
 
   if (countErr) {
@@ -393,8 +398,8 @@ export async function checkDiagnosisQuota(
   const cached = diagnosisCache.get(projectId)
   if (cached && cached.expiresAt > Date.now()) return cached.verdict
 
-  const { start, end } = periodWindow()
-  const periodResetsAt = end.toISOString()
+  // Before the team's plan is read, and when that read fails: the calendar month.
+  const periodResetsAt = periodWindow().end.toISOString()
 
   // The plan, the subscription and the count are the team's: the plan's
   // diagnoses are shared by every app in the organization (docs/VISION.md §2.2).
@@ -422,6 +427,13 @@ export async function checkDiagnosisQuota(
     }
   }
   const { plan, liveSub: sub } = billing
+  // Counted over the same window Stripe meters the included diagnoses over: the team's Stripe
+  // period when it pays for metered overage, else the calendar month (lead, 2026-12-18). The spend
+  // cap is enforced on this window too.
+  const window = usageWindow(sub)
+  if (window.source === 'calendar_fallback') {
+    log.warn('Paid team has no current Stripe period stored; counting the calendar month', { projectId })
+  }
 
   // Real diagnoses = all − Phase-1 shadow rows (countOrgUsage). A single
   // `.not('metadata->>shadow','eq','true')` dropped every row WITHOUT a
@@ -431,16 +443,14 @@ export async function checkDiagnosisQuota(
     db,
     billing.projectIds,
     'diagnoses',
-    { startIso: start.toISOString(), endIso: end.toISOString() },
+    { startIso: window.start.toISOString(), endIso: window.end.toISOString() },
     { excludeShadow: true },
   )
 
-  // Annual subscriptions (no overage item) stop at the included quota, which
-  // resets with the calendar-month window, not at the yearly renewal date.
+  // Annual subscriptions (no overage item) stop at the included quota, which resets with the
+  // calendar month (usageWindow), not at the yearly renewal date.
   const overageBillable = diagnosisOverageBillable(sub)
-  const periodResetsActual = overageBillable
-    ? sub?.current_period_end ?? periodResetsAt
-    : periodResetsAt
+  const periodResetsActual = window.end.toISOString()
 
   // Effective spend cap: the team's override (on its subscription) wins, then
   // the plan default.

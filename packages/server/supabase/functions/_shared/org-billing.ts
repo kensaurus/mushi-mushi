@@ -36,6 +36,8 @@ const LIVE = new Set<string>(LIVE_SUBSCRIPTION_STATUSES)
 export interface OrgSubscription {
   status: string
   plan_id: string | null
+  /** The Stripe period the included diagnoses and the spend cap are counted over (usageWindow). */
+  current_period_start?: string | null
   current_period_end: string | null
   overage_subscription_item_id: string | null
   monthly_spend_cap_usd_override: number | null
@@ -58,7 +60,7 @@ export interface OrgBilling {
 }
 
 const SUB_COLUMNS =
-  'status, plan_id, current_period_end, overage_subscription_item_id, monthly_spend_cap_usd_override, stripe_subscription_id, stripe_price_id, cancel_at_period_end'
+  'status, plan_id, current_period_start, current_period_end, overage_subscription_item_id, monthly_spend_cap_usd_override, stripe_subscription_id, stripe_price_id, cancel_at_period_end'
 
 /** Pure: the plan id in force for an organization. */
 export function planIdForOrganization(input: {
