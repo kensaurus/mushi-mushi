@@ -314,7 +314,7 @@ interface PanelHeaderProps {
   level?: 'card' | 'section'
 }
 
-function PanelHeader({
+export function PanelHeader({
   title,
   action,
   icon,
