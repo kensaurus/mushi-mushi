@@ -23,7 +23,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 
-export interface OptionalPage {
+interface OptionalPage {
   /** Stable id; the old Labs ids, so saved choices carry over. */
   id: string
   path: string
@@ -175,7 +175,10 @@ export function syncSidebarPagesFromAccount(metadata: Record<string, unknown> | 
   if (Object.keys(local).length > 0) void pushToAccount(local)
 }
 
-/** Whether an optional page is listed, given the choices. A page that is not optional always is. */
+/**
+ * Whether an optional page is listed, given the choices. A page that is not optional always is.
+ * @internal Exported for tests.
+ */
 export function isOptionalPathShown(path: string, choices: SidebarChoices): boolean {
   const page = OPTIONAL_PAGES.find((p) => p.path === path)
   if (!page) return true
@@ -205,9 +208,4 @@ export function useSidebarPages(): {
   const choices = useSyncExternalStore(subscribe, read, read)
   const isShown = useCallback((id: string) => choices[id] ?? defaultShown(id), [choices])
   return { choices, isShown, setShown }
-}
-
-/** @internal For tests: forget the in-memory copy. */
-export function resetSidebarPagesCache(): void {
-  cached = null
 }

@@ -33,7 +33,7 @@ export type NavSectionId = 'start' | 'plan' | 'do' | 'check' | 'act' | 'workspac
  * Where a page sits in the sidebar (ADR 0148): the top-level page it is under. Operator is not a
  * page: it is the operators' own folded section at the foot of the sidebar.
  */
-export type NavParentId = 'home' | 'bugs' | 'fixes' | 'health' | 'settings' | 'operator'
+type NavParentId = 'home' | 'bugs' | 'fixes' | 'health' | 'settings' | 'operator'
 
 /** A headed run of pages under a parent. Every registry entry names one (`navGroup`). */
 export type NavGroupId =
@@ -87,7 +87,10 @@ export const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId; parent: NavParentId; ti
 
 const NAV_GROUP_BY_ID: ReadonlyMap<NavGroupId, (typeof NAV_GROUPS)[number]> = new Map(NAV_GROUPS.map((g) => [g.id, g] as const))
 
-/** The parent a registry entry sits under. */
+/**
+ * The parent a registry entry sits under.
+ * @internal Exported for tests.
+ */
 export function navParentOf(entry: Pick<NavRegistryEntry, 'navGroup'>): NavParentId {
   return NAV_GROUP_BY_ID.get(entry.navGroup)!.parent
 }
