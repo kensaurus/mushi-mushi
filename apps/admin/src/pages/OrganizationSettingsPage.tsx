@@ -1182,7 +1182,7 @@ export function OrganizationSettingsPage() {
             what is left and every column stays on screen. */}
         {/* Below 480px each member is a stacked row (email on its own line,
             then role, Active and remove), so the email never breaks mid-word. */}
-        <div className="panel-bleed -mb-3">
+        <div className="panel-bleed">
         <table className="block w-full text-sm min-[480px]:table min-[480px]:table-fixed" data-testid="org-roster-table">
           <thead className="hidden border-y border-rule-subtle bg-surface-root text-left text-2xs text-fg-secondary font-semibold min-[480px]:table-header-group">
             <tr>

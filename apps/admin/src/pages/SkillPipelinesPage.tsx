@@ -802,7 +802,7 @@ function CatalogTab({
                             <meta.Icon size={12} />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium text-fg line-clamp-1">{skillDisplayName(skill)}</p>
+                            <p className="text-sm font-semibold text-fg line-clamp-1">{skillDisplayName(skill)}</p>
                             {skillSlugIsSecondary(skill.slug, skillDisplayName(skill)) ? (
                               <p className="mt-0.5 text-xs text-fg-muted"><code>{skill.slug}</code></p>
                             ) : null}

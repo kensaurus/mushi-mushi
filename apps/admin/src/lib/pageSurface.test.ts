@@ -19,7 +19,7 @@ describe('one level of panel (ADR 0147)', () => {
   })
 
   it('draws a panel only outside every other section: never a box in a box', () => {
-    const rule = /\[data-page-surface='panels'\] :is\(\.layout-section, \.card-flat, \.panel\):not\(:is\(([^)]*)\) \*\) \{([^}]*)\}/.exec(css)
+    const rule = /\[data-page-surface='panels'\] :is\(\.layout-section, \.card-flat, \.panel(?:, \.page-block)?\):not\(:is\(([^)]*)\) \*\) \{([^}]*)\}/.exec(css)
     expect(rule, 'the panel rule and its :not()').not.toBeNull()
     for (const cls of ['.layout-section', '.layout-nested', '.card-flat', '.panel']) expect(rule?.[1]).toContain(cls)
     // Dense and flat: an edge instead of a shadow, and no corner over 6 px (--radius-md).
