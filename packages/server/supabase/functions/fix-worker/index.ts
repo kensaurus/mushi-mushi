@@ -234,6 +234,7 @@ import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRa
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
 import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
+import { restatesReport, type ReportWords } from '../_shared/no-change-reason.ts';
 
 /** The report columns the fix reads (one report, or each report of a combined fix). */
 const REPORT_FIX_COLUMNS =
@@ -1345,7 +1346,7 @@ ${
           llm_model: usedModel,
           llm_input_tokens: inputTokens,
           llm_output_tokens: outputTokens,
-        });
+        }, report as ReportWords);
       if (fix.files.length === 0) {
         llmSpan.end({ model: usedModel, inputTokens, outputTokens, latencyMs: Date.now() - llmStart });
         return await noChange(fix);
@@ -2797,7 +2798,8 @@ async function codeMapGapFor(db: ReturnType<typeof getServiceClient>, projectId:
  * reaches the linked Sentry issue. Before 2026-12-02 the prompt forced a
  * "smallest defensive null-guard" here instead, which hid symptoms.
  */
-async function recordNoChangeVerdict(
+/** @internal Exported so the no-change test can run this path and read the attempt row. */
+export async function recordNoChangeVerdict(
   db: ReturnType<typeof getServiceClient>,
   trace: { end: () => Promise<unknown> },
   dispatch: { id: string; report_id: string; project_id: string },
@@ -2805,8 +2807,11 @@ async function recordNoChangeVerdict(
   agent: string,
   fix: FixOutput,
   fields: Record<string, unknown>,
+  report: ReportWords,
 ): Promise<Response> {
-  const reason = fix.rationale.replace(/\s+/g, ' ').trim().slice(0, 400);
+  // An echo of the report is not the reason stored for the owner (818d37be).
+  const kept = fix.rationale.replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/).map((s) => s.trim()).filter((s) => s && !restatesReport(s, report))
+  const reason = (kept.join(' ') || 'Its answer only repeated the report.').slice(0, 400);
   // UW-IDX: a model that found nothing to change in a partly indexed repository says how much it saw.
   const gap = await codeMapGapFor(db, dispatch.project_id);
   const error = noPrErrorText({ category: 'needs_human', reason: gap ? `${reason} ${gap}` : reason });
