@@ -76,6 +76,7 @@ import {
   cursorKeyForNewWork,
   cursorKeyForRun,
   cursorKeyRestUntil,
+  onlyOtherPoolSpent,
   discloseCloudPr,
   cursorPayerOfError,
   resolveCursorApiKey,
@@ -1806,5 +1807,22 @@ describe('cancelling a fix still in its plan step (ADR 0140)', () => {
     const out = await cancelCloudAgentAttempt(db, { attemptId: 'a1', projectId: 'p1', kind: 'cursor_cloud' })
     expect(out.vendorCancelled).toBe(false)
     expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(1)
+  })
+})
+
+describe('onlyOtherPoolSpent: a full other pool does not lock the Cursor pool (2026-12-19)', () => {
+  const caps = { first: 97, other: 98 }
+  const usage = (first: number | null, other: number | null) => ({ at: '2026-12-19T07:08:02Z', first, other, total: null, resetAt: '2026-12-19T07:24:42Z', onDemand: null, firstModels: ['composer-2', 'grok-4.7', 'grok-4.7-xhigh'], plan: null }) as never
+  it('marks only the other pool when Claude is refused and the Cursor pool has room', () => {
+    expect(onlyOtherPoolSpent('claude-sonnet-5-5?context=1m', usage(83.4, 100), caps)).toBe(true)
+    expect(onlyOtherPoolSpent('gpt-6.1-terra', usage(83.4, 100), caps)).toBe(true)
+  })
+  it('rests the whole key when a Cursor-pool model is refused, or the Cursor pool is at its cap or unread', () => {
+    expect(onlyOtherPoolSpent('grok-4.7?reasoning_effort=xhigh', usage(83.4, 100), caps)).toBe(false)
+    expect(onlyOtherPoolSpent('auto', usage(83.4, 100), caps)).toBe(false)
+    expect(onlyOtherPoolSpent('claude-sonnet-5-5', usage(97.2, 100), caps)).toBe(false)
+    expect(onlyOtherPoolSpent('claude-sonnet-5-5', usage(null, 100), caps)).toBe(false)
+    expect(onlyOtherPoolSpent('claude-sonnet-5-5', null, caps)).toBe(false)
+    expect(onlyOtherPoolSpent(null, usage(83.4, 100), caps)).toBe(false)
   })
 })
