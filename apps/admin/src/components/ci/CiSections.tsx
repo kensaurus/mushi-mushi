@@ -73,7 +73,7 @@ function AdviceCard({ group, jobs }: { group: CiAdviceGroup; jobs: Map<string, C
       {/* text walls round 3 (owner, 2026-12-15): the explanation and the evidence open on request; the
           title, the places it applies to and the copy-ready fix stay on screen. */}
       {(group.detail || !group.evidenceRepeatsTargets) && (
-      <details className="text-2xs text-fg-muted" data-testid="ci-advice-why">
+      <details className="text-xs text-fg-muted" data-testid="ci-advice-why">
         <summary className="flex cursor-pointer list-none items-center gap-1 font-medium hover:text-fg-secondary [&::-webkit-details-marker]:hidden">
           <IconInfo size={12} className="shrink-0" />
           {/* Evidence that only names each chip again is dropped: then only the explanation is behind it. */}
@@ -118,7 +118,7 @@ function AdviceCard({ group, jobs }: { group: CiAdviceGroup; jobs: Map<string, C
       )}
       {group.fixable.length > FIX_BUTTONS_INLINE && (
         // One control for many workflows; each still opens its own draft PR inside (kept mounted, so states survive).
-        <details className="text-2xs" aria-label="Fix with a pull request" data-testid="ci-advice-fix-prs">
+        <details className="text-xs" aria-label="Fix with a pull request" data-testid="ci-advice-fix-prs">
           <summary className="cursor-pointer font-medium whitespace-nowrap text-fg-secondary hover:text-fg">
             Open draft fix PRs for {group.fixable.length} workflows
           </summary>
@@ -331,7 +331,7 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
       {/* The reason once, for every row below (it repeated on all seven, 2026-11-18). */}
       <div className="mb-1.5 flex flex-wrap items-start justify-between gap-2">
         {/* text walls round 3: the error and its recovery are one visible line (regression from #1498); the cause stays in the (i). */}
-        <HelpNote lead={<>The machine stopped before these jobs finished, so the code was never tested. Re-run them here.</>} className="text-2xs text-fg-secondary" data-testid="ci-infra-reason" label="Why the machine stopped">
+        <HelpNote lead={<>The machine stopped before these jobs finished, so the code was never tested. Re-run them here.</>} className="text-xs text-fg-secondary" data-testid="ci-infra-reason" label="Why the machine stopped">
             The machine lost touch with GitHub before these jobs finished (it crashed, ran out of memory or lost its network), so the code was never
             tested. Re-run them here.
           </HelpNote>
@@ -376,7 +376,7 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
                     </span>
                   )}
                   {j.infraDetail && !sameMessage(g.jobs) && (
-                    <details className="w-full text-2xs text-fg-muted">
+                    <details className="w-full text-xs text-fg-muted">
                       <summary className="cursor-pointer">GitHub’s message</summary>
                       <p className="mt-0.5">{j.infraDetail}</p>
                     </details>
@@ -385,7 +385,7 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
               ))}
             </ul>
             {sameMessage(g.jobs) && (
-              <details className="pl-5 text-2xs text-fg-muted">
+              <details className="pl-5 text-xs text-fg-muted">
                 <summary className="cursor-pointer">GitHub’s message{g.jobs.length > 1 ? ` (the same for all ${g.jobs.length})` : ''}</summary>
                 <p className="mt-0.5">{g.jobs[0].infraDetail}</p>
               </details>

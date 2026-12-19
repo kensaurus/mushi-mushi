@@ -26,7 +26,7 @@ export type DirectionAction = { kind: 'activate' | 'duplicate'; direction: strin
 
 function Heading({ children }: { children: ReactNode }) {
   return (
-    <h3 className="mt-5 border-t border-edge pt-2 text-2xs font-semibold text-fg-secondary">
+    <h3 className="mt-5 border-t border-edge pt-2 text-xs font-semibold text-fg-secondary">
       {children}
     </h3>
   )
@@ -176,7 +176,7 @@ export function DirectionCard({
                 role="img"
                 aria-label={`Swatch ${t.hex}`}
               />
-              <span className="flex min-w-0 flex-col text-2xs">
+              <span className="flex min-w-0 flex-col text-xs">
                 <span className="truncate text-fg" title={t.path}>
                   {t.path.replace(/^color\./, '')}
                 </span>
@@ -226,7 +226,7 @@ export function DirectionCard({
                 </DataTableCell>
                 <DataTableCell>
                   <span className="wrap-break-word text-fg-secondary">{p.use ?? `${p.fg} on ${p.bg}`}</span>
-                  {p.pass === null && p.problem && <span className="block text-2xs text-fg-muted">{p.problem}</span>}
+                  {p.pass === null && p.problem && <span className="block text-xs text-fg-muted">{p.problem}</span>}
                 </DataTableCell>
                 <DataTableCell align="right">
                   <span className="block tabular-nums" data-testid="direction-contrast-ratio">
@@ -322,9 +322,10 @@ export function DirectionCard({
           {!mine && (
             <div className="flex flex-wrap gap-2">
               {!direction.active && (
+                // Tinted: each direction column has one, and the board is one area (ADR 0130 section 7).
                 <Btn kind="save"
                   size="sm"
-                  variant="primary"
+                  variant="ghost"
                   disabled={busyElsewhere}
                   title={busyElsewhere ? 'Finish or discard the current change first' : 'Preview pointing mushi.recipe.json at this direction'}
                   onClick={() => {
@@ -372,7 +373,7 @@ function NoteList({ items, empty }: { items: Array<{ path: string; display: stri
       {items.map((m) => (
         <div key={m.path} className="flex min-w-0 items-baseline justify-between gap-3">
           <dt className="min-w-0 truncate text-2xs text-fg-muted">{m.path}</dt>
-          <dd className="shrink-0 text-2xs text-fg">{m.display}</dd>
+          <dd className="shrink-0 text-xs text-fg">{m.display}</dd>
         </div>
       ))}
     </dl>

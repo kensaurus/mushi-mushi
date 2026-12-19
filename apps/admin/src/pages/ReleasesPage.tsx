@@ -58,7 +58,6 @@ import { DeployTimeline, useDeployTimeline } from '../components/releases/Deploy
 import { SecurityProofPanel } from '../components/releases/SecurityProofPanel'
 import { ReleaseKitBuilder } from '../components/releases/ReleaseKitBuilder'
 import {
-  InlineProof,
   SignalChip,
 } from '../components/report-detail/ReportSurface'
 import {
@@ -217,10 +216,11 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
           >
             Generate draft with AI
           </Btn>
-          <InlineProof className="max-w-xs @2xl:text-right">
+          {/* A sentence, so body text at 14 px (ADR 0147), not a 12 px chip. */}
+          <p className="max-w-xs text-xs text-fg-muted @2xl:text-right">
             Scans fixed reports in the last {windowDays} days
             {projectName ? ` for ${projectName}` : ''}, drafts a changelog, and credits reporters.
-          </InlineProof>
+          </p>
         </div>
       </div>
     </Card>
@@ -361,7 +361,7 @@ function ReleaseDrawer({
         )}
 
         {release.fixed_report_ids.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-muted">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
             <span>Reports it fixes:</span>
             {release.fixed_report_ids.slice(0, 12).map((id) => (
               <Link key={id} to={`/reports/${id}`} className={`${LINK_ACCENT}`}>
@@ -427,9 +427,9 @@ function ReleaseDrawer({
             <h3 className="mb-2 text-xs font-semibold text-fg-secondary">
               Reporter credits ({credits.length})
             </h3>
-            <div className="space-y-1">
+            <div className="divide-y divide-rule-subtle border-y border-rule-subtle">
               {credits.map((credit) => (
-                <div key={credit.id} className="flex items-center justify-between rounded-md border border-edge-subtle p-2 text-sm">
+                <div key={credit.id} className="flex items-center justify-between py-1.5 text-sm">
                   <span className="font-medium">
                     {credit.display_name_at_time ?? `User-${credit.end_user_id?.slice(-4) ?? 'anon'}`}
                   </span>

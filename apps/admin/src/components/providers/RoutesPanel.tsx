@@ -19,7 +19,7 @@ import { paramChips } from '../../lib/providersView'
 import { chainStepStates, chainTitle, modelShort, providerName, scoutSuggestions, type AppChains, type ProviderHealth, type RouteChain } from '../../lib/routeChains'
 import { usePageData } from '../../lib/usePageData'
 import { useActiveOrgId } from '../OrgSwitcher'
-import { Btn, Callout } from '../ui'
+import { Btn, Callout, Card } from '../ui'
 import { Chip } from '../signal/Chip'
 import { StatusMark } from '../signal/StatusMark'
 import { healthStatus } from './RoutesOverview'
@@ -83,7 +83,7 @@ function ChainRow({ chain, health, cheaper, onOpen }: { chain: RouteChain; healt
         <ChainSteps chain={chain} health={health} />
       </button>
       {features.length > 1 && (
-        <details className="text-2xs text-fg-secondary">
+        <details className="text-xs text-fg-secondary">
           {/* 24px tall. A 12px line 4px under the row button fails axe target-size. */}
           <summary className="min-h-6 cursor-pointer select-none">Show features</summary>
           <p className="pt-0.5 break-words" data-testid="chain-features">
@@ -120,7 +120,7 @@ function CheaperModels({ apps, found, failed, appName, onOpen }: { apps: readonl
                 {s.chains.slice(0, 4).map((id) => {
                   const c = byId.get(id)
                   return c ? (
-                    <button key={id} type="button" className="text-2xs font-semibold text-accent underline-offset-2 hover:underline" onClick={() => onOpen(id)}>
+                    <button key={id} type="button" className="text-xs font-semibold text-accent underline-offset-2 hover:underline" onClick={() => onOpen(id)}>
                       {appName(c.app)} · {chainTitle(c)}
                     </button>
                   ) : null
@@ -134,7 +134,7 @@ function CheaperModels({ apps, found, failed, appName, onOpen }: { apps: readonl
         )}
         {found && found.smaller.length > 0 && (
           // Never offered as a swap: cheaper because it does less (2026-11-21).
-          <details className="mt-1.5 text-2xs text-fg-secondary" data-testid="routes-smaller">
+          <details className="mt-1.5 text-xs text-fg-secondary" data-testid="routes-smaller">
             <summary className="cursor-pointer select-none">
               Smaller, cheaper models ({found.smaller.length}): not like-for-like
             </summary>
@@ -196,13 +196,15 @@ export function RoutesPanel({ apps, health, appName, overview, report, onDismiss
       {apps.length === 0 ? (
         <p className="text-xs text-fg-muted">No routes yet.</p>
       ) : (
+        // One panel for the orders (ADR 0147); each app is a ruled group inside it, not a box.
+        <Card>
         <section aria-label="Fallback orders" className="flex flex-col gap-2">
           <h2 className="text-xs font-bold text-fg">
             Fallback orders <span className="font-normal text-fg-muted">· features with the same steps share one line; open one to change it for all of them</span>
           </h2>
           {apps.map((a) => (
-            <section key={a.app} aria-label={`${appName(a.app)} fallback orders`} className="overflow-hidden rounded-md border border-edge">
-              <h3 className="flex items-baseline justify-between gap-2 border-b border-edge-subtle bg-surface-overlay px-2.5 py-1 text-xs font-bold text-fg" title={a.app}>
+            <section key={a.app} aria-label={`${appName(a.app)} fallback orders`} className="border-t border-rule-subtle pt-1">
+              <h3 className="flex items-baseline justify-between gap-2 border-b border-edge-subtle py-1 text-xs font-bold text-fg" title={a.app}>
                 <span>{appName(a.app)}</span>
                 <span className="text-3xs font-normal text-fg-muted">
                   {a.features} feature{a.features === 1 ? '' : 's'} · {a.chains.length} order{a.chains.length === 1 ? '' : 's'}
@@ -219,6 +221,7 @@ export function RoutesPanel({ apps, health, appName, overview, report, onDismiss
             Every change is recorded on <Link to="/providers?tab=history" className="font-semibold text-accent">History</Link>.
           </p>
         </section>
+        </Card>
       )}
     </div>
   )

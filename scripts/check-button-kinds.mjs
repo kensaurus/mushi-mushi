@@ -58,7 +58,6 @@ export const KNOWN = new Map([
   ['pages/OnboardingPage.tsx', 4],
   ['pages/OrganizationSettingsPage.tsx', 2],
   ['pages/PublicIntegrationsPage.tsx', 2],
-  ['pages/QaCoveragePage.tsx', 2],
   ['pages/QueryPage.tsx', 4],
   ['pages/RepoPage.tsx', 1],
   ['pages/ReporterEmailLinkPage.tsx', 1],

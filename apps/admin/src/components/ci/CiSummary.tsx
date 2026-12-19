@@ -160,7 +160,7 @@ export function CiSummary({ overview }: { overview: CiOverview }) {
       <CiWeekHeat hourly={stats.hourly} hourlyFrom={stats.hourlyFrom} now={Date.parse(overview.generatedAt)} />
 
       <details className="group border-t border-edge-subtle pt-2">
-        <summary className="cursor-pointer text-2xs font-medium text-fg-secondary">What the colours and icons mean</summary>
+        <summary className="cursor-pointer text-xs font-medium text-fg-secondary">What the colours and icons mean</summary>
         <CiOutcomeLegend className="mt-2" />
       </details>
     </div>

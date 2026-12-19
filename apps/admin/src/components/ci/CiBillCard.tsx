@@ -71,7 +71,7 @@ function Connect({ bill }: { bill: CiBill }) {
         </li>
       </ol>
       {bill.owners.some((o) => o.lastError) && (
-        <ul className="flex flex-col gap-0.5 text-2xs text-fg-muted">
+        <ul className="flex flex-col gap-0.5 text-xs text-fg-muted">
           {bill.owners
             .filter((o) => o.lastError)
             .map((o) => (
@@ -181,11 +181,11 @@ export function CiBillCard({
 
           <div className="grid gap-3 md:grid-cols-2">
             <div className="min-w-0">
-              <h4 className="mb-1.5 text-2xs font-semibold text-fg-secondary">Charged per repo, last {bill.window.days} days</h4>
+              <h4 className="mb-1.5 text-xs font-semibold text-fg-secondary">Charged per repo, last {bill.window.days} days</h4>
               <RepoBars bill={bill} repoNames={repoNames} />
             </div>
             <div className="min-w-0">
-              <h4 className="mb-1.5 text-2xs font-semibold text-fg-secondary">Net per day</h4>
+              <h4 className="mb-1.5 text-xs font-semibold text-fg-secondary">Net per day</h4>
               <BarSparkline
                 values={bill.byDay.map((d) => d.netUsd)}
                 timestamps={bill.byDay.map((d) => `${d.day}T00:00:00Z`)}

@@ -1076,7 +1076,7 @@ export function FixesPage() {
           </div>
           <ul className="space-y-1">
             {mergeFailures.map(({ fix, reason }) => (
-              <li key={fix.id} className="flex items-baseline gap-1.5 text-2xs text-fg-secondary" data-testid="fixes-merge-failure">
+              <li key={fix.id} className="flex items-baseline gap-1.5 text-xs text-fg-secondary" data-testid="fixes-merge-failure">
                 <StatusMark status="failed" label="Did not merge" className="self-center" />
                 <a href={fix.pr_url} target="_blank" rel="noreferrer" className="hover:underline">
                   #{fix.pr_number ?? '?'}
@@ -1123,7 +1123,7 @@ export function FixesPage() {
           >
             <div className="space-y-3">
               {indexOff && (
-                <p className="text-xs text-fg-secondary" role="status" data-testid="fixes-codebase-unindexed-banner">
+                <p className="max-w-reading text-xs text-fg-secondary" role="status" data-testid="fixes-codebase-unindexed-banner">
                   <span aria-hidden="true" className="mr-1 text-warn">⚠</span>
                   <strong className="font-semibold text-fg">Autofix writes stub PRs until your code is indexed</strong>:{' '}
                   {codebaseStats?.codebase_index_enabled

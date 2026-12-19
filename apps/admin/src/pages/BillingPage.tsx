@@ -52,7 +52,7 @@ import { BillingSupportPanel } from '../components/billing/BillingSupportPanel'
 import { ChangePlanDialog, type ChangePlanTarget } from '../components/billing/ChangePlanDialog'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { EmptyState, SegmentedControl } from '../components/ui'
+import { Card, EmptyState, SegmentedControl } from '../components/ui'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PlanComparisonTable } from '../components/billing/PlanComparisonTable'
 import { PageLoadError } from '../components/PageLoadError'
@@ -432,13 +432,9 @@ export function BillingPage() {
                   }
                 : undefined
             }
+            // The seller note sits in the plans' own panel (ADR 0147), not loose on the page.
+            footer={activeProject?.billing_mode !== 'complimentary' ? <SellerNote /> : undefined}
           />
-        )}
-
-        {activeTab === 'plans' && activeProject?.billing_mode !== 'complimentary' && (
-          <div className="mt-3">
-            <SellerNote />
-          </div>
         )}
 
         {activeTab === 'plans' && (billing?.plans?.length ?? 0) === 0 && (
@@ -446,6 +442,13 @@ export function BillingPage() {
             title="Plan catalog unavailable"
             description="The API didn't return plan tiers — check billing_subscriptions migrations or reload."
           />
+        )}
+
+        {/* With no catalog the seller is still named, as before the plans became one panel. */}
+        {activeTab === 'plans' && (billing?.plans?.length ?? 0) === 0 && activeProject?.billing_mode !== 'complimentary' && (
+          <Card className="mt-3">
+            <SellerNote />
+          </Card>
         )}
 
         {activeTab === 'support' && <BillingSupportPanel projects={projects} />}

@@ -74,7 +74,7 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
 
   return (
     <div className="space-y-2" data-testid="store-uploads">
-      <h4 className="text-2xs font-semibold text-fg-secondary">To the stores</h4>
+      <h4 className="text-xs font-semibold text-fg-secondary">To the stores</h4>
       {data.storeTargets.length === 0 ? (
         // text walls round 3: the setup step is one visible line again (regression from #1498); the rest stays in the (i).
         <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="store-uploads-not-bound">
@@ -111,7 +111,7 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
                     {STORE_ACTION_LABEL[a.action] ?? a.action} <Badge tone={st.tone}>{st.label}</Badge>
                   </span>
                   <div className="flex gap-2">
-                    {a.status === 'pending_approval' && <Btn kind="save" size="sm" variant="success" disabled={busy || !orgPath} title="Approve exactly this payload for one hour" onClick={() => void decide(a, 'approve')}>Approve</Btn>}
+                    {a.status === 'pending_approval' && <Btn kind="save" size="sm" variant="ghost" disabled={busy || !orgPath} title="Approve exactly this payload for one hour" onClick={() => void decide(a, 'approve')}>Approve</Btn>}
                     {a.status === 'approved' && <Btn kind="send" variant="ghost" size="sm" disabled={busy || !orgPath} title="Send it to the store once" onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
                     {(a.status === 'pending_approval' || a.status === 'approved') && <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy || !orgPath} title="Close this request" onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
                   </div>

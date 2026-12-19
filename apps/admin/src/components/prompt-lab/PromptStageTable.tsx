@@ -207,7 +207,7 @@ export function PromptStageTable({
           <h3 className="text-xs font-semibold text-fg-secondary">{STAGE_LABELS[stage] ?? stage}</h3>
           <span className="text-2xs text-fg-faint tabular-nums">{prompts.length} versions</span>
         </div>
-        <ul className="divide-y divide-edge-subtle text-2xs" data-testid="prompt-stage-rows">
+        <ul className="divide-y divide-edge-subtle text-xs" data-testid="prompt-stage-rows">
           {prompts.map((p) => {
             const score = p.avg_judge_score
             return (
@@ -250,7 +250,7 @@ export function PromptStageTable({
         // overflow-x never had anything to scroll. The table keeps its
         // content width; this region scrolls.
         <div className="min-w-0 overflow-x-auto overscroll-x-contain">
-          <table className="w-full min-w-max text-2xs">
+          <table className="w-full min-w-max text-xs">
             <thead className="text-fg-faint">
               <tr>
                 <th className="whitespace-nowrap text-left font-normal px-2 py-1">State</th>

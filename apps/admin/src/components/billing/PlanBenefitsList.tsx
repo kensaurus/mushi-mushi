@@ -7,7 +7,6 @@
  *          without opening the plan comparison.
  */
 
-import { InlineProof } from '../report-detail/ReportSurface'
 import { seatEntitlementLabel, upgradeHintText, type UpgradePlanHint } from '../../lib/billingView'
 
 interface FeatureFlags {
@@ -101,12 +100,12 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       aria-label={`Entitlements on ${planName}`}
       className="border-t border-edge-subtle pt-2"
     >
-      <h4 className="mb-1.5 text-2xs font-semibold text-fg">What you get on {planName}</h4>
+      <h4 className="mb-1.5 text-xs font-semibold text-fg">What you get on {planName}</h4>
       <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
         {entitlements.map(e => (
           <li
             key={e.label}
-            className="flex items-baseline gap-1.5 text-2xs"
+            className="flex items-baseline gap-1.5 text-xs"
           >
             <span
               aria-hidden="true"
@@ -122,10 +121,10 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
         ))}
       </ul>
       {(planId === 'hobby' || planId === 'free_cloud') && upgradePlan && (
-        <InlineProof className="mt-2">
+        <p className="mt-2 text-xs text-fg-secondary">
           {upgradeHintText(upgradePlan)}{' '}
           <span className="text-brand">{upgradePlan.display_name} · ${Number(upgradePlan.monthly_price_usd)} a month, plus tax</span>.
-        </InlineProof>
+        </p>
       )}
     </section>
   )

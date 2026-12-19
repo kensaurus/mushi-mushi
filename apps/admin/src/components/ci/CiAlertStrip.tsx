@@ -29,11 +29,11 @@ function AlertBarRow({ bar, max }: { bar: CiAlertBar; max: number }) {
   return (
     <li {...link} className={`${link.className} grid grid-cols-subgrid col-span-3 items-center`} data-testid="ci-alert-bar">
       {/* Wraps, never cut: "the-wanting-mi…" had room to break (round 3). */}
-      <span className="min-w-0 text-2xs leading-tight font-semibold wrap-break-word text-fg">{bar.label}</span>
+      <span className="min-w-0 text-xs leading-tight font-semibold wrap-break-word text-fg">{bar.label}</span>
       <span className="relative block h-2 overflow-hidden rounded-xs bg-surface-overlay" aria-hidden="true">
         <span className={`ci-grow-x absolute inset-y-0 left-0 ${fill}`} style={{ width: `${Math.max(4, barPct(bar.value, max))}%` }} />
       </span>
-      <span className="text-right text-2xs font-bold text-fg tabular-nums">{bar.display}</span>
+      <span className="text-right text-xs font-bold text-fg tabular-nums">{bar.display}</span>
     </li>
   )
 }
