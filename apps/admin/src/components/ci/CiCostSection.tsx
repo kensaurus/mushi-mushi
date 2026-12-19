@@ -61,7 +61,7 @@ function Accounts({ data, scope }: { data: CiCompare; scope: 'project' | 'all' }
       {data.accounts.map((a) => {
         const used = a.includedMinutes > 0 ? Math.min(1, a.monthMinutes / a.includedMinutes) : 1
         return (
-          <li key={a.owner} className="rounded-md border border-edge-subtle p-2.5">
+          <li key={a.owner} className="border-t border-rule-subtle pt-2.5">
             <p className="text-xs font-semibold text-fg">
               {a.owner} <span className="font-normal text-fg-muted">· GitHub {a.plan}</span>
             </p>
@@ -221,7 +221,7 @@ function WhatIfs({ data }: { data: CiCompare }) {
           const saves = w.monthCostDelta < 0
           const to = w.to.machine ?? w.to.label
           return (
-            <li key={w.id} className="flex flex-col gap-1 rounded-md border border-edge-subtle p-2.5 text-xs">
+            <li key={w.id} className="flex flex-col gap-1 border-t border-rule-subtle pt-2.5 text-xs">
               <p className="font-medium text-fg">
                 Move {w.workflow} in <span>{w.repo}</span> to {w.to.runnerClass === 'github_hosted' ? 'GitHub-hosted' : to}
               </p>
@@ -235,7 +235,7 @@ function WhatIfs({ data }: { data: CiCompare }) {
                 {w.targetBusyShareAfter != null && ` · busy ${formatPercent(w.targetBusyShare)} → ${formatPercent(w.targetBusyShareAfter)}`}
               </p>
               {w.stays.length > 0 && (
-                <ul className="flex list-disc flex-col gap-0.5 pl-5 text-2xs text-fg-muted">
+                <ul className="flex list-disc flex-col gap-0.5 pl-5 text-xs text-fg-muted">
                   {w.stays.map((s) => (
                     <li key={s.job}>
                       <span className="text-fg-secondary">Stays: {s.job}</span> — {s.reason}
@@ -244,7 +244,7 @@ function WhatIfs({ data }: { data: CiCompare }) {
                 </ul>
               )}
               {w.warnings.map((warn) => (
-                <p key={warn} className="flex items-start gap-1 text-2xs text-warn-foreground">
+                <p key={warn} className="flex items-start gap-1 text-xs text-warn-foreground">
                   <IconAlertTriangle size={12} className="mt-px shrink-0" />
                   {warn}
                 </p>
@@ -336,7 +336,7 @@ export function CiCostSection({
         </div>
       )}
       {/* Reference, not action: about 3,500 px open. A native <details> keeps it in the page (find in page, screen readers) while folded. */}
-      <details className="group rounded-md border border-edge-subtle" data-testid="ci-cost-reference">
+      <details className="group border-t border-rule-subtle" data-testid="ci-cost-reference">
         <summary className="cursor-pointer list-none px-3 py-2 text-xs font-semibold text-fg hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
           <span className="mr-1 inline-block motion-safe:transition-transform group-open:rotate-90" aria-hidden>
             ›

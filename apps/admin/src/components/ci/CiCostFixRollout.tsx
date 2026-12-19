@@ -227,7 +227,7 @@ function RepoGroup({ repo, selected, onToggle }: { repo: CiRolloutRepo; selected
         <span className="min-w-0 flex-1">
           <span className="font-medium text-fg wrap-break-word">{repo.repo}</span>
           {repo.projectName && <span className="text-fg-muted"> · {repo.projectName}</span>}
-          <span className="block text-2xs text-fg-secondary">
+          <span className="block text-xs text-fg-secondary">
             {ready.length > 0 ? `${ready.length} ready: ${rolloutSavingText(repo.monthSavingUsd, repo.unpricedItems)}` : 'Nothing new to open here.'}
           </span>
         </span>
@@ -239,7 +239,7 @@ function RepoGroup({ repo, selected, onToggle }: { repo: CiRolloutRepo; selected
       )}
       <ul className="mt-1.5 flex flex-col gap-1 pl-5">
         {repo.items.map((i) => (
-          <li key={i.key} className="flex min-w-0 items-start gap-2 text-2xs">
+          <li key={i.key} className="flex min-w-0 items-start gap-2 text-xs">
             <input
               type="checkbox"
               className="mt-0.5 h-3 w-3 accent-brand"
@@ -318,7 +318,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium text-fg wrap-break-word">{r.repo}</span>
               {bundle?.prUrl && (
-                <a href={bundle.prUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-2xs text-brand hover:underline">
+                <a href={bundle.prUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand hover:underline">
                   {bundle.prNumber ? `PR #${bundle.prNumber}` : 'Pull request'}
                   <IconExternalLink size={11} />
                 </a>
@@ -328,7 +328,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
               {bundleResultText(r, bundle)}
             </p>
             {bundle && !isBundleInFlight(bundle) && (
-              <ul className="mt-1 flex flex-col gap-0.5 pl-3 text-2xs text-fg-secondary">
+              <ul className="mt-1 flex flex-col gap-0.5 pl-3 text-xs text-fg-secondary">
                 {bundle.items.map((j) => (
                   <li key={j.id} className={`wrap-break-word ${j.status === 'refused' || j.status === 'failed' ? 'text-danger' : ''}`}>
                     <span className="text-fg">{KIND_LABEL[j.kind] ?? j.kind}</span> in <code className="font-mono">{fileOf(j.workflowPath)}</code>: {bundleItemText(j)}
@@ -337,7 +337,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
               </ul>
             )}
             {r.skipped.length > 0 && (
-              <ul className="mt-1 flex flex-col gap-0.5 pl-3 text-2xs text-fg-muted">
+              <ul className="mt-1 flex flex-col gap-0.5 pl-3 text-xs text-fg-muted">
                 {r.skipped.map((s) => (
                   <li key={`${s.workflowPath}:${s.kind}`} className="wrap-break-word">
                     {KIND_LABEL[s.kind] ?? s.kind} in <code className="font-mono">{fileOf(s.workflowPath)}</code>: {s.message}{' '}
@@ -354,7 +354,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
         )
       })}
       {pending.length > 0 && polls >= BUNDLE_POLL_LIMIT && (
-        <li className="text-2xs text-fg-muted">Still opening. Reload the CI page in a few minutes to see each pull request on its fix card.</li>
+        <li className="text-xs text-fg-muted">Still opening. Reload the CI page in a few minutes to see each pull request on its fix card.</li>
       )}
     </ul>
   )

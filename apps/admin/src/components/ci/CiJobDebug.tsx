@@ -150,7 +150,7 @@ function Explanation({ state, dispatch }: { state: CiPanelState; dispatch: (e: C
   if (e) {
     const kind = EXPLANATION_KIND[e.kind]
     return (
-      <section className="rounded-md border border-edge bg-surface-raised px-2.5 py-2" data-testid="ci-debug-explanation">
+      <section className="border-l-2 border-rule-subtle py-1 pl-2.5" data-testid="ci-debug-explanation">
         <div className="mb-1 flex items-center gap-1.5">
           <StatusPill status={kind.status} label={kind.label} />
           <span className="ml-auto text-3xs text-fg-secondary">{e.source === 'ai' ? `AI · ${e.model ?? 'OpenAI'}` : 'From the job’s result'}</span>
@@ -297,7 +297,7 @@ function Actions({ state, dispatch, onChanged }: { state: CiPanelState; dispatch
               {a.repair.state === 'done' ? '✓ Sent to CI repair' : 'Send to CI repair'}
             </Btn>
           ))}
-        <a href={d.job.htmlUrl ?? d.job.runUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-2xs font-medium text-fg-secondary hover:text-fg hover:underline">
+        <a href={d.job.htmlUrl ?? d.job.runUrl} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-fg-secondary hover:text-fg hover:underline">
           Open on GitHub <IconExternalLink size={10} />
         </a>
       </div>
@@ -392,7 +392,7 @@ export function CiRerunRunButton({ jobIds, projectId, label = 'Re-run', onDone }
   }
   if (state.state === 'done') {
     return (
-      <span className="inline-flex items-center gap-1 text-2xs font-semibold text-st-passed-ink" role="status" data-testid="ci-rerun-run-done">
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-st-passed-ink" role="status" data-testid="ci-rerun-run-done">
         <StatusMark status="passed" size={9} /> {state.message}
       </span>
     )
