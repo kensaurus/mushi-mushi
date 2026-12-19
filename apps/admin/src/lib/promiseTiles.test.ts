@@ -90,6 +90,17 @@ describe('promise tile states', () => {
     expect(t.numbers.map((n) => [n.short, n.value])).toEqual([['Page load', '2.4 s'], ['Answer to a tap', '96 ms']])
   })
 
+  // Console review 2026-12-18: the label said "Good is 2.5 s" and a 4.0 s row read "Measured, no target".
+  it('N2 page load is held to its good line: over it needs you, under it meets, too few visits says so', () => {
+    const tile = (over: Partial<PromiseHealthMetric>) => promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', of: 54, windowFrom: 'visited', ...over })]), NOW)
+    expect(tileStateWords(tile({ value: 4000, state: 'needs_you' }))).not.toBe('Measured, no target')
+    expect(tile({ value: 4000, state: 'needs_you' }).state).toBe('needs_you')
+    expect(tile({ value: 1900, state: 'ok' }).state).toBe('meets')
+    const few = tile({ value: 6000, of: 6, state: 'not_checked', notMeasuredReason: 'too_few' })
+    expect(few.state).toBe('cant_tell')
+    expect(tileStateWords(few)).toContain('too few visits measured yet')
+  })
+
   it('N2 in an app whose SDK sends no page vitals says what it needs', () => {
     const t = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' })]), NOW)
     expect(tileStateWords(t)).toBe('Not measured: needs @mushi-mushi/web 1.48 or later in this app')

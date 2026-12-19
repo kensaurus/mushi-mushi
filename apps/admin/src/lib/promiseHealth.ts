@@ -21,6 +21,7 @@ import type { HeatScope } from './experienceView'
 import { populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
+import { vitalBarWords } from './vitalTargets'
 import type { AttentionSummary } from './attention'
 import type { BaselineAnswer } from './northStar'
 import { CAME_BACK, factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
@@ -206,9 +207,9 @@ const METRIC_LABEL: Record<string, string> = {
   journey_completion: 'Journeys finished',
   rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
   // Owner's recheck, 2026-12-16: ordinary visits are N2's numbers; a report only samples people already in trouble.
-  visit_lcp_p75: 'Time until the page showed its main content, in every visit that measured it (3 of 4 visits were at least this fast). Good is 2.5 s or less',
-  visit_inp_p75: 'Slowest answer to a tap in a visit, in every visit that measured it (3 of 4 visits were at least this fast). Good is 0.2 s or less',
-  visit_cls_p75: 'How much the page jumped in a visit, in every visit that measured it (3 of 4 visits jumped this much or less). Good is 0.1 or less',
+  visit_lcp_p75: `Time until the page showed its main content, in every visit that measured it (3 of 4 visits were at least this fast). Good is ${vitalBarWords('visit_lcp_p75')} or less`,
+  visit_inp_p75: `Slowest answer to a tap in a visit, in every visit that measured it (3 of 4 visits were at least this fast). Good is ${vitalBarWords('visit_inp_p75')} or less`,
+  visit_cls_p75: `How much the page jumped in a visit, in every visit that measured it (3 of 4 visits jumped this much or less). Good is ${vitalBarWords('visit_cls_p75')} or less`,
   inp_p95: 'Slowest answer to a tap, only for people who sent a report (95th percentile)',
   lcp_p75: 'Time until the page showed its main content, only for people who sent a report (75th percentile)',
   cls_p75: 'How much the page jumped, only for people who sent a report (75th percentile)',
@@ -523,7 +524,7 @@ export function metricNote(m: PromiseHealthMetric): string | null {
   if (m.state !== 'not_checked' || m.value == null) return null
   switch (m.notMeasuredReason) {
     case 'too_few':
-      return 'Not checked: too few fixes watched on each side to compare'
+      return isVisitVital(m.id) ? 'Not checked: too few visits measured yet' : 'Not checked: too few fixes watched on each side to compare'
     case 'first_reads_only':
       return 'Not checked: only first reads, which nobody has checked yet'
     case 'not_lately':
