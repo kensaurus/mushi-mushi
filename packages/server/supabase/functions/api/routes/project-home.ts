@@ -48,6 +48,8 @@ import {
   liveDeployFrom,
   buildWeek,
   dailyCounts,
+  dailyOriginCounts,
+  reportOrigin,
   ciSignal,
   setupSignal,
   type SetupInput,
@@ -89,7 +91,7 @@ import { readPipeline, type DispatcherProject } from './pipeline.ts'
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts'
 import { canApprove } from '../../_shared/approvals.ts'
 import { personFactors } from '../../_shared/person-proof-db.ts'
-import { isAgentAccount } from '../../_shared/fix-decisions.ts'
+import { agentUserIds, isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { authenticatorGate } from '../../_shared/owner-gates.ts'
 import { isLocalDevUrl } from '../../_shared/report-origin.ts'
 import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
@@ -326,9 +328,10 @@ export async function readProjectHome(
   // week, the week before, critical) is counted from them when the read was not capped, so it
   // stays exact. A capped or failed read falls back to the head count it replaces.
   const seriesP = Promise.all([
-    rows<{ created_at: string; severity: string | null }>(
+    // Who filed each (console review 2026-12-18 G2): the week's chart splits people, team and audits.
+    rows<{ created_at: string; severity: string | null; reporter_kind: string | null; source: string | null; metadata_source: string | null; filed_via: string | null; filed_by: string | null; proactive_trigger: string | null }>(
       'reports series',
-      db.from('reports').select('created_at, severity').eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(rowCap),
+      db.from('reports').select('created_at, severity, reporter_kind, source, proactive_trigger, metadata_source:custom_metadata->>source, filed_via:custom_metadata->>filed_via, filed_by:custom_metadata->>filed_by').eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(rowCap),
     ).catch(() => null),
     rows<{ merged_at: string | null }>(
       'merged series',
@@ -683,6 +686,7 @@ export async function readProjectHome(
           merged: mergedSeries ? dailyCounts(mergedSeries.map((r) => r.merged_at), priorStart) : null,
           sessions: sessionSeries ? dailyCounts(sessionSeries.map((r) => r.started_at), priorStart) : null,
         },
+        reportParts: reportSeries ? dailyOriginCounts(reportSeries.map((r) => ({ at: r.created_at, origin: reportOrigin(r, agentUserIds()) })), priorStart) : null,
       })
     })(),
   ))

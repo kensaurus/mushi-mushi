@@ -22,7 +22,17 @@ function axisTop(max: number): number {
   return top % 2 === 0 ? top : top + 1
 }
 
-export function DayColumns({ values, label, now = Date.now() }: { values: readonly number[]; /** What is counted: "Bug reports". */ label: string; now?: number }) {
+/** One part of each day's count, drawn stacked (bottom first) with its key. */
+export interface DayPart {
+  key: string
+  label: string
+  values: readonly number[]
+  barClass: string
+  textClass: string
+  glyph: string
+}
+
+export function DayColumns({ values, label, now = Date.now(), parts }: { values: readonly number[]; /** What is counted: "Bug reports". */ label: string; now?: number; /** Who filed each day's count, stacked; they add up to `values`. */ parts?: readonly DayPart[] }) {
   const days = daysEndingToday(values.length, now)
   const max = Math.max(0, ...values)
   const top = axisTop(max)
@@ -36,7 +46,7 @@ export function DayColumns({ values, label, now = Date.now() }: { values: readon
     </span>
   )
   return (
-    <div role="img" aria-label={`${label} per day, oldest first: ${values.map((v, i) => `${formatChartDayLabel(days[i] ?? '')} ${v}`).join(', ')}`} data-testid="day-columns">
+    <div role="img" aria-label={`${label} per day, oldest first: ${values.map((v, i) => `${formatChartDayLabel(days[i] ?? '')} ${v}${parts ? ` (${parts.map((p) => `${p.values[i] ?? 0} ${p.label}`).join(', ')})` : ''}`).join(', ')}`} data-testid="day-columns">
       <div className="relative h-28">
         {line(top, '-top-1')}
         {line(top / 2, 'top-1/2 -translate-y-1/2')}
@@ -44,8 +54,15 @@ export function DayColumns({ values, label, now = Date.now() }: { values: readon
         <div className="absolute inset-y-0 right-0 left-8 flex items-end gap-1">
           {values.map((v, i) => (
             // The whole column is the hover target, not only the bar.
-            <span key={days[i]} title={`${formatChartDayLabel(days[i] ?? '')}: ${v.toLocaleString('en-US')}`} className="relative flex h-full min-w-0 flex-1 items-end justify-center hover:bg-surface-overlay/60" data-day={i}>
-              <span className={`w-full max-w-6 rounded-t-xs ${v === 0 ? 'bg-rule-subtle' : i >= split ? 'bg-part-teal-2' : 'bg-part-teal-3'}`} style={{ height: v === 0 ? 2 : `max(3px, ${(v / top) * 100}%)` }} />
+            <span key={days[i]} title={`${formatChartDayLabel(days[i] ?? '')}: ${v.toLocaleString('en-US')}${parts && v > 0 ? ` (${parts.filter((p) => (p.values[i] ?? 0) > 0).map((p) => `${p.values[i]} ${p.label}`).join(', ')})` : ''}`} className="relative flex h-full min-w-0 flex-1 items-end justify-center hover:bg-surface-overlay/60" data-day={i}>
+              {parts && v > 0 ? (
+                // Stacked by who filed it, the people at the bottom; last week a step fainter.
+                <span className={`flex w-full max-w-6 flex-col-reverse gap-px ${i >= split ? '' : 'opacity-60'}`} style={{ height: `max(3px, ${(v / top) * 100}%)` }} data-stack>
+                  {parts.map((p) => ((p.values[i] ?? 0) > 0 ? <span key={p.key} className={`min-h-px w-full first:rounded-b-none last:rounded-t-xs ${p.barClass}`} style={{ flexGrow: p.values[i] }} data-part={p.key} /> : null))}
+                </span>
+              ) : (
+                <span className={`w-full max-w-6 rounded-t-xs ${v === 0 ? 'bg-rule-subtle' : i >= split ? 'bg-part-teal-2' : 'bg-part-teal-3'}`} style={{ height: v === 0 ? 2 : `max(3px, ${(v / top) * 100}%)` }} />
+              )}
               {i === peak && max > 0 ? (
                 <span aria-hidden="true" className="absolute text-2xs font-semibold tabular-nums text-fg" style={{ bottom: `calc(${(v / top) * 100}% + 2px)` }}>
                   {v.toLocaleString('en-US')}
@@ -64,6 +81,17 @@ export function DayColumns({ values, label, now = Date.now() }: { values: readon
           </span>
         ))}
       </div>
+      {parts ? (
+        <ul aria-hidden="true" className="mt-2 ml-8 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-secondary" data-testid="day-columns-key">
+          {parts.map((p) => (
+            <li key={p.key} className="inline-flex items-center gap-1">
+              <span className={`leading-none ${p.textClass}`}>{p.glyph}</span>
+              <span className="font-semibold tabular-nums text-fg">{p.values.slice(split).reduce((a, b) => a + b, 0).toLocaleString('en-US')}</span>
+              {p.label} this week
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   )
 }

@@ -14,7 +14,7 @@ import { Badge, Section } from '../ui'
 import { weekDelta, type HomeSection, type WeekRow } from '../../lib/projectHome'
 import { splitWeekRows } from '../../lib/homeView'
 import { HomeSectionBody } from './HomeSectionBody'
-import { DayColumns } from '../charts/DayColumns'
+import { DayColumns, type DayPart } from '../charts/DayColumns'
 
 const DELTA_TONE = { ok: 'ok', warn: 'warn', neutral: 'neutral' } as const
 
@@ -57,6 +57,18 @@ function WeekSpark({ label, daily }: { label: string; daily: readonly number[] }
   )
 }
 
+/**
+ * Who filed each day's reports, the app's people first (console review 2026-12-18 G2: one 60-report
+ * audit day flattened the rest). Tested ramps with a shape each (ADR 0147 §6).
+ */
+function originParts(p: NonNullable<WeekRow['dailyParts']>): DayPart[] {
+  return [
+    { key: 'people', label: 'from people', values: p.people, barClass: 'bg-part-teal-2', textClass: 'text-part-teal-2', glyph: '●' },
+    { key: 'team', label: 'from your team', values: p.team, barClass: 'bg-part-grey-2', textClass: 'text-part-grey-2', glyph: '■' },
+    { key: 'audits', label: 'from audits and agents', values: p.audits, barClass: 'bg-part-grey-1', textClass: 'text-part-grey-1', glyph: '▲' },
+  ]
+}
+
 /** "82 this week, 45 last week, +37" over the days themselves. */
 function LeadTrend({ row }: { row: WeekRow }) {
   const d = weekDelta(row)
@@ -69,7 +81,7 @@ function LeadTrend({ row }: { row: WeekRow }) {
         {row.label.toLowerCase()} this week, {row.lastWeek.toLocaleString('en-US')} last week
         <Badge tone={DELTA_TONE[d.tone]}>{d.text}</Badge>
       </p>
-      <DayColumns values={row.daily ?? []} label={row.label} />
+      <DayColumns values={row.daily ?? []} label={row.label} parts={row.dailyParts ? originParts(row.dailyParts) : undefined} />
     </div>
   )
 }
