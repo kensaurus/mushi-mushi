@@ -424,6 +424,10 @@ describe('BugStateBar: a failed fix says why and where', () => {
     expect(q('bug-state-repo-check-since')?.textContent).toMatch(/^Stopping fixes since 30 Nov or earlier/)
     // The main button already opens the details: no second link to them.
     expect(q('bug-state-see-details')).toBeNull()
+    // One filled button in the bar (ADR 0130 §7): Try again keeps the red Fix kind, tinted, not filled.
+    expect(container.querySelectorAll('[data-button-strength="main"]').length).toBe(1)
+    expect(retry.getAttribute('data-button-kind')).toBe('fix')
+    expect(retry.getAttribute('data-button-strength')).toBe('second')
     expect(comprehensionProblems(container)).toEqual([])
   })
 
