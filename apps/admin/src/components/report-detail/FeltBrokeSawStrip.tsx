@@ -91,7 +91,7 @@ const MARK_TONE = { ok: 'text-ok', off: 'text-fg-muted' } as const
 /** The evidence panels this report has, as in-page links. */
 function evidenceLinks(r: FeltBrokeSawReport): Array<{ href: string; label: string }> {
   const links: Array<{ href: string; label: string }> = []
-  if (r.screenshot_url) links.push({ href: '#report-user-report', label: 'Screenshot' })
+  if (r.screenshot_url) links.push({ href: '#report-screenshot', label: 'Screenshot' })
   if (r.sentry_event_id || r.sentry_issue_url || r.sentry_trace_id) links.push({ href: '#report-sentry', label: 'Sentry' })
   const meta = r.custom_metadata ?? {}
   if (Array.isArray(meta.replayEvents) || typeof meta.replayPath === 'string') links.push({ href: '#report-replay', label: 'Replay' })

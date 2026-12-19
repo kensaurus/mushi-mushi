@@ -61,7 +61,7 @@ vi.mock('../components/fixes/MergeFixPreflight', async () => stubs(await import(
 vi.mock('../components/pipeline/SendToWorkerButton', async () => stubs(await import('react'), 'SendToWorkerButton'))
 vi.mock('../components/reports/DispatchPreflightBanner', async () => stubs(await import('react'), 'DispatchPreflightBanner'))
 vi.mock('../components/report-detail/AcceptanceCheckLine', async () => stubs(await import('react'), 'AcceptanceCheckLine'))
-vi.mock('../components/report-detail/AgentTracePanel', async () => stubs(await import('react'), 'AgentTracePanel'))
+vi.mock('../components/report-detail/AgentTracePanel', async () => ({ ...stubs(await import('react'), 'AgentTracePanel'), agentTraceRows: () => [] }))
 vi.mock('../components/report-detail/BeforeAfterCard', async () => stubs(await import('react'), 'BeforeAfterCard'))
 vi.mock('../components/report-detail/BugGuardLine', async () => stubs(await import('react'), 'BugGuardLine'))
 vi.mock('../components/report-detail/BugStateBar', async () => stubs(await import('react'), 'BugStateBar'))
@@ -86,7 +86,7 @@ vi.mock('../components/report-detail/ReportReplayPlayer', async () => stubs(awai
 vi.mock('../components/report-detail/ReportShippedIn', async () => ({ ...stubs(await import('react'), 'ReportShippedIn'), foldMergedOf: () => null }))
 vi.mock('../components/report-detail/ReportTriageBar', async () => stubs(await import('react'), 'ReportTriageBar'))
 vi.mock('../components/report-detail/ReporterViewPanel', async () => stubs(await import('react'), 'ReporterViewPanel'))
-vi.mock('../components/report-detail/SentryContextPanel', async () => stubs(await import('react'), 'SentryContextPanel'))
+vi.mock('../components/report-detail/SentryContextPanel', async () => ({ ...stubs(await import('react'), 'SentryContextPanel'), sentryContextShows: () => false }))
 vi.mock('../components/report-detail/TesterSubmissionCard', async () => stubs(await import('react'), 'TesterSubmissionCard'))
 vi.mock('../components/report-detail/TimelineCard', async () => stubs(await import('react'), 'TimelineCard'))
 vi.mock('../components/report-detail/TraceWaterfall', async () => stubs(await import('react'), 'TraceWaterfall'))
@@ -145,6 +145,7 @@ let container: HTMLDivElement
 let root: Root
 beforeEach(() => {
   reads.guards = null
+  localStorage.clear()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -154,9 +155,9 @@ afterEach(() => {
   container.remove()
 })
 
-function render(report: ReportDetail = REPORT) {
+function render(report: ReportDetail = REPORT, url = '/reports/x') {
   act(() => {
-    root.render(createElement(MemoryRouter, null, createElement(ReportDetailView, { report, onTriage: vi.fn(async () => {}), saving: false, savedAt: null, onReload: vi.fn() })))
+    root.render(createElement(MemoryRouter, { initialEntries: [url] }, createElement(ReportDetailView, { report, onTriage: vi.fn(async () => {}), saving: false, savedAt: null, onReload: vi.fn() })))
   })
 }
 
@@ -174,12 +175,13 @@ describe('bug page order (North Star T9)', () => {
     // The title and the bug's one status stay above it.
     expect(before(el('[data-stub="BugStateBar"]'), strip)).toBe(true)
     expect(before(el('[data-stub="ReportDetailHeader"]'), strip)).toBe(true)
-    // Severity and Category: the labels derived from the breakdown, the triage row and the classification card.
+    // Severity and Category: the labels derived from the breakdown, the triage row and the classification
+    // row of Evidence (folded for a classified report, so its always-present anchor; console review P1).
     for (const later of [
       '[data-testid="derived-severity"]',
       '[data-testid="derived-category"]',
       '[data-stub="ReportTriageBar"]',
-      '[data-stub="ClassificationFields"]',
+      '#report-classification',
       '#report-fix-actions',
       '[data-stub="ReportFixActions"]',
       '[data-stub="DiagnosisFixHero"]',
@@ -200,5 +202,85 @@ describe('bug page order (North Star T9)', () => {
     reads.guards = { guards: [{ id: 'g1', state: 'active', testPath: 'e2e/save.spec.ts' }] }
     render({ ...REPORT })
     expect(el('[data-testid="fbs-rung"]').getAttribute('data-rung')).toBe('proven')
+  })
+})
+
+/** An Evidence row: whether it is open, and the words beside its name. */
+const row = (id: string) => {
+  const r = el(`[data-testid="evidence-${id}"]`)
+  return { open: r.getAttribute('data-open') === 'true', note: r.querySelector('button')!.textContent ?? '' }
+}
+
+describe('bug page folds (console review 2026-12-18, P1)', () => {
+  it('keeps the identifiers in a closed Developer details group, short and copyable when opened', () => {
+    render()
+    const show = el('[aria-label="Show Developer details"]')
+    expect(show.getAttribute('aria-expanded')).toBe('false')
+    expect(container.textContent).not.toContain('Report ID')
+    act(() => (show as HTMLButtonElement).click())
+    expect(el('[aria-label="Hide Developer details"]').getAttribute('aria-expanded')).toBe('true')
+    expect(container.textContent).toContain('Report ID')
+    expect(container.textContent).toContain('Project ID')
+    // Inline and copyable, never the dark 13 px block ADR 0147 §2 removed.
+    expect(container.querySelector('.mushi-code-block')).toBeNull()
+    expect(container.querySelector('[aria-label^="Copy"]')).not.toBeNull()
+  })
+
+  it('folds a quiet source with its count, and never folds one that shows an error', () => {
+    const quiet = {
+      ...REPORT,
+      screenshot_url: 'https://example.com/s.png',
+      console_logs: [
+        { level: 'log', message: 'saved', timestamp: 1 },
+        { level: 'info', message: 'list loaded', timestamp: 2 },
+      ],
+      network_logs: [{ method: 'GET', url: '/api/list', status: 200, duration: 80, timestamp: 3 }],
+    } as unknown as ReportDetail
+    render(quiet)
+    expect(row('console')).toEqual({ open: false, note: expect.stringContaining('2 lines') })
+    expect(row('network')).toEqual({ open: false, note: expect.stringContaining('1 request') })
+    expect(row('classification').open).toBe(false)
+    expect(row('user-report').open).toBe(false)
+    // What the reporter saw is needed to decide: open with content.
+    expect(row('screenshot').open).toBe(true)
+
+    const failing = {
+      ...quiet,
+      status: 'new',
+      classified_at: null,
+      stage1_classification: null,
+      stage2_analysis: null,
+      processing_error: 'stage1 timeout',
+      console_logs: [...(quiet.console_logs ?? []), { level: 'error', message: 'TypeError: total is undefined', timestamp: 4 }],
+      network_logs: [{ method: 'POST', url: '/api/save', status: 500, duration: 120, timestamp: 5 }],
+    } as unknown as ReportDetail
+    render(failing)
+    expect(row('console')).toEqual({ open: true, note: expect.stringContaining('1 error') })
+    expect(row('network')).toEqual({ open: true, note: expect.stringContaining('1 failed request') })
+    expect(row('classification').open).toBe(true)
+    expect(el('[data-testid="report-classification-to-pipeline"]')).toBeTruthy()
+  })
+
+  it('opens a closed row when a link points at it', () => {
+    render({ ...REPORT, console_logs: [{ level: 'log', message: 'saved', timestamp: 1 }] } as unknown as ReportDetail, '/reports/x#report-console-logs')
+    expect(row('console').open).toBe(true)
+    expect(el('#report-console-logs [data-stub="ConsoleLogs"]')).toBeTruthy()
+  })
+
+  it('fills one button per top-level section (ADR 0130 §7): a skill row\'s Run pipeline is tinted', () => {
+    render({
+      ...REPORT,
+      recommended_skills: [
+        { slug: 'enhance-web-ux', title: 'Page UX', rationale: 'Heuristics on the report page' },
+        { slug: 'audit-a11y', title: 'Accessibility', rationale: 'Contrast on the same page' },
+      ],
+    } as unknown as ReportDetail)
+    const sections = Array.from(container.querySelectorAll('.layout-section'))
+    expect(sections.length).toBeGreaterThan(3)
+    expect(container.querySelectorAll('[data-testid^="skill-row-"] button').length).toBeGreaterThanOrEqual(2)
+    for (const section of sections) {
+      const filled = section.querySelectorAll('[data-button-strength="main"]')
+      expect(filled.length, section.querySelector('h2, h3')?.textContent ?? section.className).toBeLessThanOrEqual(1)
+    }
   })
 })

@@ -78,7 +78,6 @@
   "components/readout/EndpointCodeRow.tsx": 1,
   "components/releases/SecurityProofPanel.tsx": 1,
   "components/repo/ProjectReposCard.tsx": 1,
-  "components/report-detail/ReportClassification.tsx": 1,
   "components/report-detail/ReportReplayPlayer.tsx": 1,
   "components/report-detail/ReporterViewPanel.tsx": 1,
   "components/reports/DispatchFixPreflight.tsx": 1,
