@@ -7,23 +7,21 @@
  *                    to the panel's edges
  *   SettingsRow      what it is and one 12 px line on the left, its control on
  *                    the right; a form that needs the room goes underneath
- *   SettingsFold     a closed group: its name, what it holds, Show
  *   Readout          a form's saved values in words, for who may not change them
  *   SettingValue     the saved choice in words, for someone who may not change it
  *   RowStatus        the shared ConnectionStatus chip plus the reason in
  *                    readable text
- *   DeveloperDetails a collapsed disclosure at the bottom of a page for
- *                    endpoints and raw values; remembers if it was opened
+ *
+ * SettingsFold and DeveloperDetails (closed groups) live in components/ui/DeveloperDetails.tsx.
  *
  * No panel inside a panel: rows are separated by a divider, never boxed, and
  * nothing stands before a row's name, so every name starts at the same place.
  */
 
 import type { ReactNode } from 'react'
-import { Btn, Card, InfoHint } from '../ui'
+import { Card, InfoHint } from '../ui'
 import { ConnectionStatus, type ConnectionState } from '../ui/ConnectionStatus'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
-import { usePersistentState } from '../../lib/usePersistentState'
 
 export function SettingsList({
   title,
@@ -236,66 +234,5 @@ function RowPurpose({ purpose }: { purpose: ReactNode }) {
       <span className="min-w-0">{lead}</span>
       {more ? <span className="shrink-0"><InfoHint content={more} /></span> : null}
     </div>
-  )
-}
-
-/** A closed group of settings most people never open: its name, what it holds, and Show. */
-export function SettingsFold({
-  id,
-  title,
-  holds,
-  open,
-  onToggle,
-  bodyId,
-  toggleTestId,
-  children,
-}: {
-  id?: string
-  title: string
-  holds: readonly string[]
-  open: boolean
-  onToggle: () => void
-  bodyId?: string
-  toggleTestId?: string
-  /** What it holds, when that belongs in this panel; leave it out when the group opens as panels of its own. */
-  children?: ReactNode
-}) {
-  return (
-    <Card id={id} className="scroll-mt-6">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-fg">{title}</h2>
-          {holds.length > 0 ? <div className="max-w-sm text-xs text-fg-faint">{holds.join(', ')}</div> : null}
-        </div>
-        <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={open} aria-controls={bodyId} aria-label={`${open ? 'Hide' : 'Show'} ${title}`} onClick={onToggle} data-testid={toggleTestId}>
-          {open ? 'Hide' : 'Show'}
-        </Btn>
-      </div>
-      {open && children ? <div className="-mx-4 mt-3 border-t border-rule-subtle px-4 pt-3">{children}</div> : null}
-    </Card>
-  )
-}
-
-/**
- * Endpoints, ids and raw values a developer may want, out of everyone
- * else's way. Collapsed until opened; remembers the choice per project.
- */
-export function DeveloperDetails({
-  storageKey,
-  projectId,
-  children,
-}: {
-  storageKey: string
-  projectId?: string | null
-  children: ReactNode
-}) {
-  const [open, setOpen] = usePersistentState(`${storageKey}:dev-details-open`, false, {
-    projectId,
-    validate: (v): v is boolean => typeof v === 'boolean',
-  })
-  return (
-    <SettingsFold title="Developer details" holds={[]} open={open} onToggle={() => setOpen(!open)}>
-      {children}
-    </SettingsFold>
   )
 }

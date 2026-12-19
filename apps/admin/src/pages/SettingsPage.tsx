@@ -50,7 +50,8 @@ import { SettingsIntegrationsReadout } from '../components/settings/SettingsInte
 import { SettingsStatusBanner, settingsTabCounts } from '../components/settings/SettingsStatusBanner';
 import { SettingsSectionJump } from '../components/settings/SettingsSectionJump';
 import { savedFixBranchInvalid } from '../components/settings/fixBranchField';
-import { DeveloperDetails, SettingsFold, SettingsList } from '../components/settings/SettingsRow';
+import { SettingsList } from '../components/settings/SettingsRow';
+import { DeveloperDetails, SettingsFold } from '../components/ui/DeveloperDetails';
 import { ByokPoolProvider, useByokPool } from '../components/settings/ByokPoolContext';
 import { hasWorkingPoolKey, summarizeKeys, type KeySummary } from '../components/settings/keyStatus';
 import {
