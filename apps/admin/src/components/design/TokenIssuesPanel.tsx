@@ -43,7 +43,7 @@ export function TokenIssuesPanel({ issues }: { issues: readonly RecipeIssue[] })
                 ))}
               </ul>
               <details className="mt-1.5">
-                <summary className="cursor-pointer text-2xs text-fg-muted hover:text-fg">Every note</summary>
+                <summary className="cursor-pointer text-xs text-fg-muted hover:text-fg">Every note</summary>
                 <div className="mt-1">
                   <RecipeIssueList issues={notes} />
                 </div>
