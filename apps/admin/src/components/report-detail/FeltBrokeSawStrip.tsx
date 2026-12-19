@@ -94,7 +94,8 @@ function evidenceLinks(r: FeltBrokeSawReport): Array<{ href: string; label: stri
   if (r.screenshot_url) links.push({ href: '#report-screenshot', label: 'Screenshot' })
   if (r.sentry_event_id || r.sentry_issue_url || r.sentry_trace_id) links.push({ href: '#report-sentry', label: 'Sentry' })
   const meta = r.custom_metadata ?? {}
-  if (Array.isArray(meta.replayEvents) || typeof meta.replayPath === 'string') links.push({ href: '#report-replay', label: 'Replay' })
+  // The same test as the page's Session replay row, so the link never points at a row that is not there.
+  if ((Array.isArray(meta.replayEvents) && meta.replayEvents.length > 0) || (typeof meta.replayPath === 'string' && meta.replayPath !== '')) links.push({ href: '#report-replay', label: 'Replay' })
   if ((r.network_logs?.length ?? 0) > 0 || (r.backend_spans?.length ?? 0) > 0) links.push({ href: '#report-network', label: 'Network and trace' })
   if ((r.console_logs?.length ?? 0) > 0) links.push({ href: '#report-console-logs', label: 'Console' })
   return links

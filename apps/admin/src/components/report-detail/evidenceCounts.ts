@@ -26,9 +26,10 @@ interface EvidenceCounts {
 type CountedReport = Pick<ReportDetail, 'console_logs' | 'network_logs' | 'performance_metrics' | 'repro_timeline'> &
   Partial<Pick<ReportDetail, 'backend_spans' | 'anomalies'>>
 
-/** A request failed: an HTTP error status, no response at all (0), or a transport error. */
+/** A request failed: an HTTP error status, or a transport error. Status 0 alone is not one: an opaque
+ *  no-cors response reads 0, and the panel draws it neutral. */
 function requestFailed(r: { status: number; error?: string }): boolean {
-  return r.status >= 400 || r.status === 0 || Boolean(r.error)
+  return r.status >= 400 || Boolean(r.error)
 }
 
 export function evidenceCounts(report: CountedReport): EvidenceCounts {

@@ -137,7 +137,7 @@ import { DiagnosisFixHero, Stage2AbsentNote } from '../components/report-detail/
 import { GenerateTestButton } from '../components/report-detail/GenerateTestButton'
 import { AcceptanceCheckLine } from '../components/report-detail/AcceptanceCheckLine'
 import { SendToWorkerButton } from '../components/pipeline/SendToWorkerButton'
-import { SentryContextPanel, sentryContextShows } from '../components/report-detail/SentryContextPanel'
+import { SentryContextPanel, sentryContextShows, sentryStillOpen } from '../components/report-detail/SentryContextPanel'
 import { sentryLastEventAt } from '../components/report-detail/sentryLastEvent'
 import { ReportReplayPlayer } from '../components/report-detail/ReportReplayPlayer'
 import { AgentTracePanel, agentTraceRows } from '../components/report-detail/AgentTracePanel'
@@ -728,6 +728,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
     lastEventAt: sentryLastEventAt(report),
   }
   const sentryShows = sentryContextShows(sentryProps)
+  // Closed here, still open in Sentry: the row's one action (Resolve or Archive in Sentry) needs you.
+  const sentryOpen = sentryStillOpen(report.status, report.sentry_links)
   const replayEvents = (report.custom_metadata?.replayEvents as unknown[] | undefined) ?? null
   const replayPath = (report.custom_metadata?.replayPath as string | undefined) ?? null
   const hasReplay = Boolean(replayEvents?.length) || Boolean(replayPath)
@@ -1182,7 +1184,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
             testId="evidence-performance"
             title="Performance metrics"
             icon={<IconGauge />}
-            note={[countWords(counts.vitals, 'metric'), counts.vitalsAboveNormal ? `${counts.vitalsAboveNormal} above normal` : null].filter(Boolean).join(' · ')}
+            note={counts.vitalsAboveNormal > 0 ? `${counts.vitalsAboveNormal} above normal` : countWords(counts.vitals, 'metric')}
+            needsYou={counts.vitalsAboveNormal > 0}
           >
             {/* Phase 4b: pass anomalies for σ-above-baseline provenance badges */}
             <PerformanceMetrics
@@ -1253,7 +1256,14 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         )}
 
         {sentryShows ? (
-          <EvidenceFold id="report-sentry" testId="evidence-sentry" title="Sentry context" icon={<IconBolt />}>
+          <EvidenceFold
+            id="report-sentry"
+            testId="evidence-sentry"
+            title="Sentry context"
+            icon={<IconBolt />}
+            note={sentryOpen ? 'Still open in Sentry' : null}
+            needsYou={sentryOpen}
+          >
             <SentryContextPanel {...sentryProps} bare />
           </EvidenceFold>
         ) : null}

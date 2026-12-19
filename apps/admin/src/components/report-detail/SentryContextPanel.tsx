@@ -71,6 +71,14 @@ function sentryCloseKind(status: string | null | undefined): 'resolve' | 'archiv
   return null
 }
 
+/**
+ * The report is closed and a linked Sentry issue is still open, so Sentry can be told here: the panel's
+ * one action. The bug page opens the Sentry row for it, as for any state that needs you.
+ */
+export function sentryStillOpen(reportStatus: string | null | undefined, links: ReadonlyArray<ReportSentryLink> | null | undefined): boolean {
+  return Boolean(sentryCloseKind(reportStatus)) && (links ?? []).some((l) => !l.resolved_at && !l.archived_at)
+}
+
 interface SentryCloseReply {
   kind: 'resolve' | 'archive'
   done: string[]
@@ -289,8 +297,7 @@ export function SentryContextPanel({
   // Sentry's own last seen when stored on a link; else what Mushi Mushi received.
   const seenInSentryAt = sentryLastSeenAt(links)
   const closeKind = sentryCloseKind(reportStatus)
-  const openLinks = links.filter((l) => !l.resolved_at && !l.archived_at)
-  const canClose = Boolean(reportId && closeKind && openLinks.length > 0)
+  const canClose = Boolean(reportId) && sentryStillOpen(reportStatus, links)
 
   async function closeInSentry() {
     if (!reportId) return

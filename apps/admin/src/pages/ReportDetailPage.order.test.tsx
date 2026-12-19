@@ -86,7 +86,7 @@ vi.mock('../components/report-detail/ReportReplayPlayer', async () => stubs(awai
 vi.mock('../components/report-detail/ReportShippedIn', async () => ({ ...stubs(await import('react'), 'ReportShippedIn'), foldMergedOf: () => null }))
 vi.mock('../components/report-detail/ReportTriageBar', async () => stubs(await import('react'), 'ReportTriageBar'))
 vi.mock('../components/report-detail/ReporterViewPanel', async () => stubs(await import('react'), 'ReporterViewPanel'))
-vi.mock('../components/report-detail/SentryContextPanel', async () => ({ ...stubs(await import('react'), 'SentryContextPanel'), sentryContextShows: () => false }))
+vi.mock('../components/report-detail/SentryContextPanel', async () => ({ ...stubs(await import('react'), 'SentryContextPanel'), sentryContextShows: () => false, sentryStillOpen: () => false }))
 vi.mock('../components/report-detail/TesterSubmissionCard', async () => stubs(await import('react'), 'TesterSubmissionCard'))
 vi.mock('../components/report-detail/TimelineCard', async () => stubs(await import('react'), 'TimelineCard'))
 vi.mock('../components/report-detail/TraceWaterfall', async () => stubs(await import('react'), 'TraceWaterfall'))
@@ -96,6 +96,7 @@ vi.mock('../components/report-detail/WorkflowStepOverride', async () => stubs(aw
 vi.mock('../components/report-detail/BreakdownCorrection', async () => stubs(await import('react'), 'BreakdownCorrection'))
 
 import { ReportDetailView } from './ReportDetailPage'
+import { comprehensionProblems } from '../lib/comprehension'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -243,6 +244,7 @@ describe('bug page folds (console review 2026-12-18, P1)', () => {
     expect(row('user-report').open).toBe(false)
     // What the reporter saw is needed to decide: open with content.
     expect(row('screenshot').open).toBe(true)
+    expect(comprehensionProblems(container)).toEqual([])
 
     const failing = {
       ...quiet,
@@ -259,6 +261,11 @@ describe('bug page folds (console review 2026-12-18, P1)', () => {
     expect(row('network')).toEqual({ open: true, note: expect.stringContaining('1 failed request') })
     expect(row('classification').open).toBe(true)
     expect(el('[data-testid="report-classification-to-pipeline"]')).toBeTruthy()
+    expect(comprehensionProblems(container)).toEqual([])
+
+    // A metric above its normal range is a threshold crossed: that row starts open too.
+    render({ ...quiet, performance_metrics: { lcp: 4000 }, anomalies: [{ metric_name: 'lcp', baseline_mean: 2000, baseline_std: 300, score: 6, threshold: 3, value: 4000, ts: '2026-12-10T00:00:00Z' }] } as unknown as ReportDetail)
+    expect(row('performance')).toEqual({ open: true, note: expect.stringContaining('1 above normal') })
   })
 
   it('opens a closed row when a link points at it', () => {

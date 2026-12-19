@@ -34,7 +34,7 @@ describe('evidenceCounts', () => {
     expect([c.consoleLines, c.consoleErrors]).toEqual([4, 2])
   })
 
-  it('counts a request as failed on an error status, no response, or a transport error', () => {
+  it('counts a request as failed on an error status or a transport error, not on an opaque 0', () => {
     const req = { method: 'GET', url: '/api', duration: 10, timestamp: 1 }
     const c = evidenceCounts({
       ...EMPTY,
@@ -46,7 +46,7 @@ describe('evidenceCounts', () => {
         { ...req, status: 200, error: 'aborted' },
       ],
     })
-    expect([c.networkRequests, c.networkFailed]).toEqual([5, 3])
+    expect([c.networkRequests, c.networkFailed]).toEqual([5, 2])
   })
 
   it('counts metrics, the ones above normal, and the repro steps', () => {
