@@ -12,7 +12,7 @@
 import { inferLevelFromMessage, normaliseConsoleLevel } from './reportLogFormat'
 import type { ReportDetail } from './types'
 
-export interface EvidenceCounts {
+interface EvidenceCounts {
   consoleLines: number
   consoleErrors: number
   networkRequests: number
