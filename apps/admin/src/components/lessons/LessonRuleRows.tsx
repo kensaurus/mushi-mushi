@@ -140,7 +140,7 @@ export function LessonRuleRows<T extends LessonRuleRow>({
               {r.rule_text.length > 140 || r.anti_pattern ? (
                 <button
                   type="button"
-                  className="text-2xs font-medium text-fg-secondary underline decoration-dotted underline-offset-2 hover:text-fg"
+                  className="text-xs font-medium text-fg-secondary underline decoration-dotted underline-offset-2 hover:text-fg"
                   aria-expanded={open}
                   onClick={() => toggle(r.id)}
                 >

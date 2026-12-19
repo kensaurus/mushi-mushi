@@ -754,7 +754,7 @@ function QuerySimTab({ lessonCount }: { lessonCount: number }) {
           Query lessons
         </Btn>
         {lessonCount === 0 && (
-          <span id="lessons-query-blocked" className="text-2xs text-fg-muted" data-testid="lessons-query-blocked">
+          <span id="lessons-query-blocked" className="text-xs text-fg-muted" data-testid="lessons-query-blocked">
             No lessons to match yet.
           </span>
         )}
