@@ -67,7 +67,7 @@ function PromiseTilesPlaceholder() {
 export function PromiseTilesView({ data, failed = false, now, projectId = null }: { data: PromiseHealthData | null; failed?: boolean; now: number; projectId?: string | null }) {
   const tiles = data ? promiseTiles(data.promises, now, data.predicted, data.attention) : []
   const metrics = new Map((data?.promises ?? []).flatMap((p) => p.metrics).map((m) => [m.id, m]))
-  const showTrend = anyKeptDay(data?.trends)
+  const showTrend = anyKeptDay(data?.trends, now)
   // Whose voice the numbers test, and a relabelling: notes, in the (i) beside the title rather than
   // five lines under the table (console review 2026-12-18 U6). Promises keeps them in full.
   const notes = data
