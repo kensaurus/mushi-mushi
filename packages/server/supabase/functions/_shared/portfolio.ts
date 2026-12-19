@@ -16,6 +16,7 @@ import type { ElementState, RecipeElementKey, RecipeElementSummary } from './rec
 import { RADAR_RULES } from './radar/types.ts'
 import { gateLabel } from './recipe-state.ts'
 import { cappedSeverity, evidenceTier, type EvidenceTier } from './finding-evidence.ts'
+import { latestStableSdk } from './sdk-version-compare.ts'
 
 // ── semver ───────────────────────────────────────────────────────────────────
 
@@ -47,6 +48,7 @@ export interface SdkVersionRow {
   package: string
   version: string
   deprecated: boolean | null
+  created_at?: string | null
 }
 
 /**
@@ -56,13 +58,7 @@ export interface SdkVersionRow {
  */
 export function latestSdkVersions(rows: readonly SdkVersionRow[]): Map<string, string> {
   const out = new Map<string, string>()
-  for (const r of rows) {
-    if (r.deprecated) continue
-    const p = parseSemver(r.version)
-    if (!p || p.pre) continue
-    const cur = out.get(r.package)
-    if (!cur || compareSemver(r.version, cur) > 0) out.set(r.package, r.version)
-  }
+  for (const [pkg, { latest }] of latestStableSdk(rows.filter((r) => parseSemver(r.version)))) out.set(pkg, latest.version)
   return out
 }
 
@@ -77,7 +73,13 @@ export interface SdkObservationRow {
  * package (never across packages). A project with no observation gets one
  * `unknown` entry; a package missing from the catalog is `unknown` too.
  */
-export function sdkSkew(projectIds: readonly string[], observations: readonly SdkObservationRow[], latest: ReadonlyMap<string, string>): SdkSkewEntry[] {
+export function sdkSkew(
+  projectIds: readonly string[],
+  observations: readonly SdkObservationRow[],
+  latest: ReadonlyMap<string, string>,
+  /** Behind only by a release out under a week (freshlyBehind): said, not flagged. */
+  isFresh: (pkg: string, version: string) => boolean = () => false,
+): SdkSkewEntry[] {
   const out: SdkSkewEntry[] = []
   for (const projectId of projectIds) {
     const mine = observations.filter((o) => o.project_id === projectId)
@@ -92,7 +94,8 @@ export function sdkSkew(projectIds: readonly string[], observations: readonly Sd
       } else if (!want) {
         out.push({ projectId, package: o.sdk_package, version: o.sdk_version, latest: null, status: 'unknown', reason: 'No released version of this package is in the catalog yet.' })
       } else if (compareSemver(o.sdk_version, want) < 0) {
-        out.push({ projectId, package: o.sdk_package, version: o.sdk_version, latest: want, status: 'behind', reason: `On ${o.sdk_version}; ${want} is out.` })
+        const fresh = isFresh(o.sdk_package, o.sdk_version)
+        out.push({ projectId, package: o.sdk_package, version: o.sdk_version, latest: want, status: 'behind', ...(fresh ? { fresh: true } : {}), reason: fresh ? `On ${o.sdk_version}; ${want} came out this week.` : `On ${o.sdk_version}; ${want} is out.` })
       } else {
         out.push({ projectId, package: o.sdk_package, version: o.sdk_version, latest: want, status: 'current', reason: `On the latest version (${want}).` })
       }

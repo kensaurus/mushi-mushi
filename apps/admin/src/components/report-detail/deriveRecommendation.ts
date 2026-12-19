@@ -9,7 +9,7 @@ import { machineGuessReason } from '../../lib/fixOffer'
 import { actBlocker, verdictFromError } from '../../lib/pdcaAct'
 import { isAgentOutOfUsageError } from '../../lib/agentOutOfUsage'
 import type { DispatchSetupSteps } from '../../lib/dispatchSetupSteps'
-import { consoleDate } from '../../lib/format'
+import { consoleDate, consoleClock } from '../../lib/format'
 
 /** The opt-in's name as the fix worker quotes it in a skip reason. */
 const WEB_SEARCH_SETTING_NAME = 'Search the web for known fixes'
@@ -105,7 +105,7 @@ function buildFixingMeta(
     const elapsed = nowMs - startedAt.getTime()
     meta.push({
       label: 'Started',
-      value: `${startedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} \u00b7 ${formatElapsed(elapsed)} elapsed`,
+      value: `${consoleClock(startedAt)} \u00b7 ${formatElapsed(elapsed)} elapsed`,
       tone: 'info',
     })
   }

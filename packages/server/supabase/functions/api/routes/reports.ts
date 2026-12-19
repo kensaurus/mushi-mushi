@@ -81,7 +81,7 @@ import { parseProvenanceFilter, PROVENANCE_COLUMNS } from '../../_shared/report-
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, CHECKED_BREAKDOWN_SOURCES, parseBreakdownByFilter, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 import { breakdownWordsOf } from '../../_shared/breakdown-words.ts';
-import { parseAuditFiledFilter, UNSORTED_FILING_FILTER, unsortedFilers, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER } from '../../_shared/security-findings.ts';
+import { loadSecurityFindings, parseAuditFiledFilter, parseFixStateFilter, UNSORTED_FILING_FILTER, unsortedFilers, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER, securityFixStates } from '../../_shared/security-findings.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
@@ -692,6 +692,19 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // `audit_filed=unsorted`: the audit filings Home's security line cannot sort yet (security-findings.ts).
     const auditFiled = parseAuditFiledFilter(c.req.query('audit_filed'));
     if (!auditFiled.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: auditFiled.message } }, 400);
+    // `fix_state=<state>` with `risk_kind=security`: the findings one of Home's security rows counts,
+    // by the same rule and the same read (securityFixStates), so the row and its list agree.
+    const fixState = parseFixStateFilter(c.req.query('fix_state'));
+    if (!fixState.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: fixState.message } }, 400);
+    let fixStateIds: string[] | null = null;
+    if (fixState.state) {
+      if (!riskKind.security) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'fix_state needs risk_kind=security.' } }, 400);
+      const loaded = await loadSecurityFindings(db, projectIds);
+      if (!loaded.ok && loaded.tooMany) return c.json({ ok: false, error: { code: 'TOO_MANY', message: 'Too many open security findings to sort by fix state. Pick one app.' } }, 400);
+      if (!loaded.ok) return dbError(c, loaded.error);
+      const wanted = fixState.state;
+      fixStateIds = [...securityFixStates(loaded.rows, loaded.attempts, new Date())].filter(([, s]) => s === wanted).map(([id]) => id);
+    }
     // `breakdown=<code>|<family letter>` (ADR 0131) and `reporter_kind`: how the experience
     // broke and who wrote the report. Home's "Where flow breaks" cells open the list with both.
     const breakdown = parseBreakdownFilter(c.req.query('breakdown'));
@@ -805,6 +818,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (endUserParam) query = query.eq('end_user_id', endUserParam);
       // No match is an empty list, never the whole list.
       if (verdictIds) query = query.in('id', verdictIds.length ? verdictIds : ['00000000-0000-0000-0000-000000000000']);
+      if (fixStateIds) query = query.in('id', fixStateIds.length ? fixStateIds : ['00000000-0000-0000-0000-000000000000']);
       return query;
     };
 

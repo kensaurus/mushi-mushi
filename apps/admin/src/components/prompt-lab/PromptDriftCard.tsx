@@ -30,7 +30,7 @@ export function PromptDriftCard() {
         {alerts.length > 0 && (
           <ul className="mb-2 space-y-1" data-testid="prompt-drift-alerts">
             {alerts.map((a) => (
-              <li key={`${a.stage}|${a.promptVersion}|${a.model}`} role="status" className="text-2xs text-warn leading-snug">
+              <li key={`${a.stage}|${a.promptVersion}|${a.model}`} role="status" className="text-xs text-warn leading-snug">
                 {a.message}
               </li>
             ))}
@@ -45,7 +45,7 @@ export function PromptDriftCard() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-2xs" data-testid="prompt-drift-rows">
+            <table className="w-full text-xs" data-testid="prompt-drift-rows">
               <thead>
                 <tr className="text-left text-fg-faint">
                   <th className="py-1 pr-2 font-normal">Step</th>

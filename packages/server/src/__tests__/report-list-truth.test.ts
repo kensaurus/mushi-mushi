@@ -112,7 +112,7 @@ describe('platform filter (#16)', () => {
   })
 
   it('the list route reads platform, sdkPackage and days, and applies them', () => {
-    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 13400)
+    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 14400)
     expect(list).toContain("c.req.query('platform')")
     expect(list).toContain("c.req.query('sdkPackage')")
     expect(list).toContain("c.req.query('days')")

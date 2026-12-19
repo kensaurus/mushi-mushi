@@ -74,7 +74,7 @@ export function AttentionBudgetDrawer({ projectId, attention, onSaved, marks }: 
     onSaved()
   }
   const week = weekReading(attention)
-  const backlogNotes = [backlogPaceWords(attention), agedOutWords(attention)].filter((w): w is string => w != null)
+  const backlogNotes = [backlogPaceWords(attention), agedOutWords(attention, { withTime: true })].filter((w): w is string => w != null)
   return (
     <section id="attention" aria-label="Your weekly reading time" className="layout-section space-y-2" data-testid="attention-budget">
       {/* Two numbers, never one against the other: the week's new reading, and the pile (ADR 0142). */}
@@ -112,7 +112,7 @@ export function AttentionBudgetDrawer({ projectId, attention, onSaved, marks }: 
           </>
         ) : null}
       </p>
-      <Drawer open={open} onClose={() => setOpen(false)} title="Your weekly reading time" ariaLabel="Your weekly reading time">
+      <Drawer padded open={open} onClose={() => setOpen(false)} title="Your weekly reading time" ariaLabel="Your weekly reading time">
         <HelpNote className="mb-2 text-xs text-fg-secondary" lead="How many minutes a week can you read fixes that need you?" label="What this changes">
           Mushi Mushi adds up the fixes it started in the last 7 days that are likely to need you. When they fill your time for new fixes, the next one waits, and the most urgent goes first. Part of your time stays for what already waits. Your own Fix it, and fixes unlikely to need you, never wait.
         </HelpNote>

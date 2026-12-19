@@ -3,7 +3,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { reportMessage } from '../../_shared/sentry.ts';
-import { compareSemver, resolveSdkFreshnessStatus } from '../../_shared/sdk-version-compare.ts';
+import { isSdkVersionDeprecated, latestStableSdk, resolveSdkFreshnessStatus } from '../../_shared/sdk-version-compare.ts';
 import {
   fetchLatestReportsBatch,
   fetchProjectSdkObservations,
@@ -361,20 +361,14 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       released_at: string;
     }
     const latestSdkVersions: Record<string, LatestSdk> = {};
-    for (const row of sdkCatalogRows ?? []) {
-      // Multiple catalogue rows per package (history). Pick the highest
-      // semver — released_at alone can lie when migrations backfill old rows.
-      const existing = latestSdkVersions[row.package];
-      const candidate: LatestSdk = {
-        version: row.version,
-        deprecated: !!row.deprecated,
-        deprecation_message:
-          (row as { deprecation_message?: string | null }).deprecation_message ?? null,
-        released_at: row.released_at,
+    // The newest stable release, as Home and All apps read it (console review 2026-12-18).
+    for (const [pkg, { latest }] of latestStableSdk(sdkCatalogRows ?? [])) {
+      latestSdkVersions[pkg] = {
+        version: latest.version,
+        deprecated: !!latest.deprecated,
+        deprecation_message: (latest as { deprecation_message?: string | null }).deprecation_message ?? null,
+        released_at: latest.released_at,
       };
-      if (!existing || compareSemver(candidate.version, existing.version) > 0) {
-        latestSdkVersions[row.package] = candidate;
-      }
     }
 
     const planBacklogMap: Record<string, number> = {};
@@ -563,7 +557,8 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         sdkPackage,
         sdkVersion,
         catalogVersion: latestForPackage?.version ?? null,
-        catalogDeprecated: !!latestForPackage?.deprecated,
+        // The catalog marks versions deprecated, never whole packages: the app's own version decides.
+        catalogDeprecated: isSdkVersionDeprecated(sdkCatalogRows ?? [], sdkPackage, sdkVersion),
       });
       // Repos for "About this project" surface. Primary first, others
       // trailing. We expose `github_app_connected` as a boolean rather

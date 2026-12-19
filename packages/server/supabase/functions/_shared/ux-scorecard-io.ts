@@ -101,6 +101,8 @@ const Facts = z.object({
   consoleErrors: z.number().int().min(0).max(10_000),
   cls: z.number().min(0).max(100),
   viewport: z.object({ width: z.number().int().min(200).max(4000), height: z.number().int().min(200).max(4000) }),
+  // How the words look (console review 2026-12-18): shares of the visible text elements, measured in the page.
+  look: z.object({ textNodes: z.number().int().min(0).max(1_000_000), smallText: z.number().min(0).max(1), red: z.number().min(0).max(1) }).optional(),
   // A phone screen whose words could not be read (the app never idles): judged from its picture alone.
   noText: z.literal('never_idle').optional(),
   /** The link the capture opened (`cheezu://changelog`), when it is not the route. */

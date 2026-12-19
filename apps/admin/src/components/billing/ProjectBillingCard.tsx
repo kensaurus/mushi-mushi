@@ -103,7 +103,7 @@ export function ProjectBillingCard({
                 </Badge>
                 {/* Plain text, sans: the mono "TIER" chip and the "No charges"
                     badge restated the banner (review 2026-11-18). */}
-                <span className="text-2xs font-medium text-fg-secondary">{planLabel} features</span>
+                <span className="text-xs font-medium text-fg-secondary">{planLabel} features</span>
               </>
             ) : (
               <>
@@ -351,7 +351,7 @@ export function PlanPicker({ plans, currentPlanId, currentInterval, busy, onPick
           const diagnosisRate = p.overage_unit_amount_decimal_diagnoses
 
           return (
-            <article key={p.id} className="rounded-md border border-edge-subtle p-3 bg-surface">
+            <article key={p.id} className="border-t border-rule-subtle pt-2">
               {/* Paid-screen rule (docs/DESIGN-SYSTEM.md): the amount billed, with its period, is the
                   most prominent price; the per-month figure and the saving sit under it, smaller. */}
               <header className="flex items-baseline justify-between gap-2">
@@ -464,7 +464,7 @@ function InvoicesSection({ projectId, hasCustomer, isComplimentary }: InvoicesSe
         <button
           type="button"
           onClick={invoicesQuery.reload}
-          className="rounded-sm bg-danger-muted/50 text-danger-foreground border border-danger/25 px-2 py-0.5 text-2xs hover:bg-danger-muted/40 motion-safe:transition-opacity"
+          className="rounded-sm bg-danger-muted/50 text-danger-foreground border border-danger/25 px-2 py-0.5 text-xs hover:bg-danger-muted/40 motion-safe:transition-opacity"
         >
           Retry
         </button>
@@ -490,7 +490,7 @@ function InvoicesSection({ projectId, hasCustomer, isComplimentary }: InvoicesSe
         Recent invoices
       </SignalChip>
       <ResponsiveTable ariaLabel="Recent invoices">
-      <table className="w-full text-2xs">
+      <table className="w-full text-xs">
         <thead className="text-fg-faint">
           <tr>
             <th scope="col" className="text-left font-medium pb-1">Number</th>

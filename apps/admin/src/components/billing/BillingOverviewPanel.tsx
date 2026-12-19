@@ -4,7 +4,7 @@
 
 import { NoAppState } from '../NoAppState'
 import { Link } from 'react-router-dom'
-import { ContainedBlock } from '../report-detail/ReportSurface'
+import { Card } from '../ui'
 import { ProjectBillingCard } from './ProjectBillingCard'
 import type { BillingProject, PlanCatalog } from './types'
 import type { useSetupStatus } from '../../lib/useSetupStatus'
@@ -72,7 +72,8 @@ export function BillingOverviewPanel({
           app card links there when the app sent no reports (review 2026-11-18). */}
 
       {activeProject && !setup.getStep('sentry_connected')?.complete && (
-        <ContainedBlock tone="muted" className="flex items-start gap-3">
+        // Its own panel on the page (ADR 0147): a loose ruled block read as part of the last app card.
+        <Card className="mt-3 flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-fg">Richer bug context with Sentry</p>
             <HelpNote className="mt-0.5">
@@ -80,11 +81,11 @@ export function BillingOverviewPanel({
             </HelpNote>
           </div>
           <Link to="/integrations/config" className="shrink-0">
-            <span className="text-2xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity underline-offset-2">
+            <span className="text-xs font-medium text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
               Connect →
             </span>
           </Link>
-        </ContainedBlock>
+        </Card>
       )}
     </>
   )

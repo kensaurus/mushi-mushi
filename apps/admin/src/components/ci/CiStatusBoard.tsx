@@ -120,7 +120,7 @@ export function MissingLabelsLine({ shared }: { shared: Map<string, string[]> })
   return (
     <ul className="mt-1.5 flex flex-col gap-1" data-testid="ci-machines-missing-shared">
       {[...shared].map(([label, names]) => (
-        <li key={label} className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-secondary">
+        <li key={label} className="flex flex-wrap items-center gap-1.5 text-xs text-fg-secondary">
           <span className="inline-flex items-center gap-1 rounded-sm border border-st-failed/55 bg-st-failed-soft px-1.5 py-px font-bold text-st-failed-ink" data-testid="ci-machine-missing-label">
             <StatusMark status="failed" size={9} />
             missing {label}
@@ -225,7 +225,7 @@ function FixLink({ job, fixLinks }: { job: RunningNow['job']; fixLinks?: CiFixLi
   const fix = job.prNumber != null ? fixLinks?.get(fixLinkKey(job.repo, job.prNumber)) : undefined
   if (!fix) return null
   return (
-    <Link to={`/reports/${fix.reportId}`} className={`text-2xs font-medium whitespace-nowrap ${LINK_ACCENT}`} data-testid="ci-live-fix-link">
+    <Link to={`/reports/${fix.reportId}`} className={`text-xs font-medium whitespace-nowrap ${LINK_ACCENT}`} data-testid="ci-live-fix-link">
       Open the fix in Mushi Mushi
     </Link>
   )
@@ -281,7 +281,7 @@ function WaitingRow({ w, fixLinks, hideOrigin = false }: { w: WaitingNow; fixLin
       {!hideOrigin && <span className={CHIP}>{w.app}</span>}
       {!hideOrigin && w.job.prNumber != null && <span className={`${CHIP}`}>#{w.job.prNumber}</span>}
       <FixLink job={w.job} fixLinks={fixLinks} />
-      <span className="ml-auto text-2xs font-bold text-st-waiting-ink tabular-nums">{durationWords(w.waitS)}</span>
+      <span className="ml-auto text-xs font-bold text-st-waiting-ink tabular-nums">{durationWords(w.waitS)}</span>
       <CiWhyButton jobId={w.job.id} label="Inspect" title="What it waits for, and Cancel run" />
     </li>
   )
@@ -344,7 +344,7 @@ function WaitingGroups({ groups, total, fixLinks, hideOrigin = false }: { groups
       ))}
       {hidden > 0 && (
         <li className="px-2.5 py-1">
-          <button type="button" className={`text-2xs font-medium ${LINK_ACCENT}`} onClick={() => setAll(true)} data-testid="ci-waiting-more">
+          <button type="button" className={`text-xs font-medium ${LINK_ACCENT}`} onClick={() => setAll(true)} data-testid="ci-waiting-more">
             Show {hidden} more waiting
           </button>
         </li>
@@ -380,7 +380,7 @@ function CauseCard({ c }: { c: FailureCause }) {
   const link = useCiLink(keys, keys[0] ?? c.key)
   const prs = new Set(c.hits.map((h) => h.group.key)).size
   return (
-    <li {...link} className={`${link.className} rounded-md border border-st-failed/55 bg-st-failed-soft px-2.5 py-2`} data-testid={`ci-cause-${c.key}`}>
+    <li {...link} className={`${link.className} border-l-2 border-st-failed py-1.5 pl-2.5`} data-testid={`ci-cause-${c.key}`}>
       <div className="flex min-w-0 items-center gap-1.5">
         <StatusMark status="failed" label="Failed" />
         <span className="truncate text-sm font-bold text-fg">{c.step}</span>
@@ -422,7 +422,7 @@ function SingleRow({ group: g, failure: f, step }: { group: FailureGroup; failur
       <span className={CHIP}>{g.app}</span>
       <span className={`${CHIP}`}>{g.prNumber != null ? `#${g.prNumber}` : g.branch ?? 'branch'}</span>
       <span className="truncate text-xs font-bold text-fg">{f.job.jobName}</span>
-      <span className="truncate text-2xs text-fg-secondary">{what}</span>
+      <span className="truncate text-xs text-fg-secondary">{what}</span>
       <span className="ml-auto flex items-center gap-1.5">
         <CiWhyButton jobId={f.job.id} />
         {f.job.htmlUrl && (
@@ -523,13 +523,13 @@ function AppTimeCard({ a, maxWait, maxRun, showDelay }: { a: CiStatus['apps'][nu
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="min-w-0 truncate text-xs font-semibold text-fg">{a.app}</span>
         {pass != null && (
-          <span className={`ml-auto shrink-0 text-2xs font-bold whitespace-nowrap tabular-nums ${pass < 80 ? 'text-st-failed-ink' : 'text-st-passed-ink'}`}>{pass}% pass</span>
+          <span className={`ml-auto shrink-0 text-xs font-bold whitespace-nowrap tabular-nums ${pass < 80 ? 'text-st-failed-ink' : 'text-st-passed-ink'}`}>{pass}% pass</span>
         )}
         {showDelay && <StatusPill status={d.status} label={d.word} className={pass == null ? 'ml-auto' : ''} />}
       </span>
       <span
         // mushi-mushi-allowlist: label / bar columns (auto + the rest of the row)
-        className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 text-2xs text-fg-secondary"
+        className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-0.5 text-xs text-fg-secondary"
       >
         <span>Wait (1 in 20)</span>
         <WaitBar a={a} maxWait={maxWait} />
@@ -547,12 +547,12 @@ function AppGroupSummary({ g, onOpenApp }: { g: CiAppGroup; onOpenApp?: (id: str
     <span className="flex items-center gap-2">
       {pass != null && <BarCell value={pass} max={100} tone={pass < 80 ? 'danger' : 'ok'} text={nw(`${pass}% pass`)} widthClass="w-14" />}
       {g.waitP95S != null && g.waitP95S >= 60 && (
-        <span className="text-2xs font-bold text-fg-secondary tabular-nums" title="1 job in 20 waits this long for a machine this week">
+        <span className="text-xs font-bold text-fg-secondary tabular-nums" title="1 job in 20 waits this long for a machine this week">
           1 in 20: {durationWords(g.waitP95S)}
         </span>
       )}
       {onOpenApp && (
-        <button type="button" className={`text-2xs font-medium ${LINK_ACCENT}`} onClick={() => onOpenApp(g.id)} aria-label={`Open ${g.name} only`} data-testid={`ci-app-open-${g.id}`}>
+        <button type="button" className={`text-xs font-medium ${LINK_ACCENT}`} onClick={() => onOpenApp(g.id)} aria-label={`Open ${g.name} only`} data-testid={`ci-app-open-${g.id}`}>
           Open →
         </button>
       )}
@@ -577,15 +577,15 @@ function AppGroupBody({ g, overview, status, now, fixLinks }: { g: CiAppGroup; o
         </ul>
       )}
       {g.singles.length > 0 && (
-        <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle" data-testid={`ci-app-broke-${g.id}`}>
+        <ul className="divide-y divide-edge-subtle border-y border-edge-subtle" data-testid={`ci-app-broke-${g.id}`}>
           {g.singles.slice(0, 8).map((s) => (
             <SingleRow key={`${s.group.key}|${s.failure.job.id}`} {...s} />
           ))}
-          {g.singles.length > 8 && <li className="px-2.5 py-1 text-2xs text-fg-secondary">+{g.singles.length - 8} more in the queue below</li>}
+          {g.singles.length > 8 && <li className="px-2.5 py-1 text-xs text-fg-secondary">+{g.singles.length - 8} more in the queue below</li>}
         </ul>
       )}
       {live && (
-        <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle" data-testid={`ci-app-live-${g.id}`}>
+        <ul className="divide-y divide-edge-subtle border-y border-edge-subtle" data-testid={`ci-app-live-${g.id}`}>
           {g.running.map((r) => (
             <RunningRow key={r.job.id} r={r} fixLinks={fixLinks} hideOrigin />
           ))}
@@ -751,7 +751,7 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
               <StatusMark status="idle" /> Nothing running or waiting.
             </p>
           ) : (
-            <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle" data-testid="ci-running-now">
+            <ul className="divide-y divide-edge-subtle border-y border-edge-subtle" data-testid="ci-running-now">
               {status.running.map((r) => (
                 <RunningRow key={r.job.id} r={r} fixLinks={fixLinks} hideOrigin={origin != null} />
               ))}
@@ -778,11 +778,11 @@ export function CiStatusBoard({ overview, fixLinks, groupByApp = false, alerts =
                 </ul>
               )}
               {singles.length > 0 && (
-                <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle">
+                <ul className="divide-y divide-edge-subtle border-y border-edge-subtle">
                   {singles.slice(0, 8).map((s) => (
                     <SingleRow key={`${s.group.key}|${s.failure.job.id}`} {...s} />
                   ))}
-                  {singles.length > 8 && <li className="px-2.5 py-1 text-2xs text-fg-secondary">+{singles.length - 8} more in the queue below</li>}
+                  {singles.length > 8 && <li className="px-2.5 py-1 text-xs text-fg-secondary">+{singles.length - 8} more in the queue below</li>}
                 </ul>
               )}
             </div>

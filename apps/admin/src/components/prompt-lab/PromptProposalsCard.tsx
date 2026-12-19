@@ -30,7 +30,7 @@ export function PromptProposalsCard({ proposals, prompts, onReview, onDismiss }:
         <ul className="divide-y divide-edge-subtle">
           {proposals.map((p) => (
             <li key={p.id} className="py-1.5 flex flex-wrap items-center gap-2" data-testid="prompt-proposal-row">
-              <span className="min-w-0 flex-1 text-2xs text-fg leading-snug">
+              <span className="min-w-0 flex-1 text-xs text-fg leading-snug">
                 {STAGE_LABELS[p.stage] ?? p.stage}: <span>{name(p.candidate_version_id)}</span> grades{' '}
                 {p.candidate_score.toFixed(2)} over {p.candidate_evals} reports
                 {p.active_score != null ? `, against ${p.active_score.toFixed(2)} for ${name(p.active_version_id)}` : ''}.

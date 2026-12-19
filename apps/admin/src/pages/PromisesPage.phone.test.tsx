@@ -90,3 +90,20 @@ describe('Promises table on a phone', () => {
     expect(container.querySelector('[data-testid="promises-also-need-you"]') != null).toBe(hidden)
   })
 })
+
+// Console review 2026-12-18 G1: each number's last 30 days, and every day as a table.
+describe('Promises trend', () => {
+  it('draws the kept days ending on today, with every day in a table under "Days"', () => {
+    const kept = [3, 2, 1].map((d, i) => ({ day: new Date(NOW - d * 86_400_000).toISOString().slice(0, 10), value: 0.7 + i * 0.03 }))
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, trends: { diagnosis_agreement: kept } }, now: NOW }))))
+    const trend = container.querySelector('[data-testid="promises-trend"]')!
+    expect(trend.querySelector('[data-testid="promise-trend"]')!.getAttribute('aria-label')).toBe('From 70% to 80% over 4 days')
+    const days = Array.from(trend.querySelectorAll('[data-testid="promises-trend-days"] tbody tr')).map((r) => r.textContent)
+    expect(days).toEqual(['2026-12-1370%', '2026-12-1473%', '2026-12-1576%', '2026-12-1680%'])
+  })
+
+  it('draws no trend when the kept days could not be read', () => {
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, trends: null }, now: NOW }))))
+    expect(container.querySelector('[data-testid="promises-trend"]')).toBeNull()
+  })
+})

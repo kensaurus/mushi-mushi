@@ -4,6 +4,7 @@
  * them (the authenticator app first: it unlocks the other two).
  */
 import { describe, expect, it, vi } from 'vitest'
+import { consoleDate } from './format'
 
 vi.mock('./supabase', () => ({ apiFetch: vi.fn(), supabase: {}, syncAccessToken: vi.fn() }))
 
@@ -72,7 +73,9 @@ describe('ownerGateRows', () => {
   it('a waiting authenticator app says when it counts (24 h after the email), in local time; never announced, the server words', () => {
     const [waiting] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: '2026-12-11T05:00:00Z', text: 'server', action: { label: 'Open Settings › Security', to: '/settings?tab=security' } }], null, decisions)
     expect(waiting.text).toMatch(/^Your new authenticator app counts from .+\. Confirm it from the email to use it now\.$/)
-    const local = new Date('2026-12-12T05:00:00Z').toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    // The console's English date and 24-hour clock, in this browser's time zone (review 2026-12-18, U5).
+    const local = consoleDate(new Date('2026-12-12T05:00:00Z'), { time: true })
+    expect(local).toMatch(/^1[12] Dec (?:2026 )?\d\d:00$/)
     expect(waiting.text).toContain(local)
     const [silent] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: null, text: 'Your new authenticator app does not count yet. Open Settings › Security to finish adding it.', action: { label: 'Open Settings › Security', to: '/settings?tab=security' } }], null, decisions)
     expect(silent.text).toBe('Your new authenticator app does not count yet. Open Settings › Security to finish adding it.')

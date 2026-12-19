@@ -141,7 +141,7 @@ function JobCard({ t, waitMax }: { t: CiJobType; waitMax: number }) {
           </span>
         )}
       </span>
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-2xs text-fg-secondary tabular-nums">
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-fg-secondary tabular-nums">
         <span className="whitespace-nowrap">{t.runs} runs</span>
         <span className="whitespace-nowrap">usually {formatSeconds(t.durationP50s)}</span>
         <span className="whitespace-nowrap">longest {formatSeconds(t.durationMaxS)}</span>

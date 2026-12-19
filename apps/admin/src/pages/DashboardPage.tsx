@@ -45,7 +45,7 @@ import { heldShipsGate, ownerGateRows } from '../lib/homeOwnerGates'
 import { useSignOffCounts } from '../lib/useSignOffCounts'
 import { SignOffHero } from '../components/home/SignOffHero'
 import { SecurityLine, useSecurityLine } from '../components/home/SecurityLine'
-import { securityNeed } from '../lib/securityLine'
+import { securityNeeds } from '../lib/securityLine'
 import { VoiceBar } from '../components/home/VoiceBar'
 import { ConfirmedTile } from '../components/home/ConfirmedTile'
 import { PromiseTiles, usePromiseTileReads } from '../components/home/PromiseTiles'
@@ -236,10 +236,10 @@ function HomeToday() {
   const firstSteps = activeGoal && data?.firstSteps
     ? firstStepsChecklist(data.firstSteps, data.activation, { otherNextStepShown })
     : activationChecklist(data?.activation, { otherNextStepShown })
-  // The security step a person can take leads every other gate (owner's review r5, 2026-12-17). The tiles
+  // The security steps a person can take lead every other gate (owner's review r5, 2026-12-17). The tiles
   // above say how many and how sure; a row here says what to do about it, once (ADR 0147).
-  const securityRow = activeProjectId ? securityNeed(security.data, activeProjectId) : null
-  const shownGates = securityRow ? [securityRow, ...gates] : gates
+  const securityRows = activeProjectId ? securityNeeds(security.data, activeProjectId) : []
+  const shownGates = [...securityRows, ...gates]
   const needsYouHasItems = shownGates.length > 0 || (needsYou?.status === 'ok' && (needsYou.data ?? []).length > 0)
 
   return (

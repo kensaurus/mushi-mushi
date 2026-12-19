@@ -309,11 +309,11 @@ export function BillingUsageBar({
                 report row. "last activity 18d ago" here sat beside Home's "32 bug reports came in
                 this week" (outside review §4.11): same words, two sources. */}
             {/* A no-charge account bills nothing: its reports are counted, never "billed" (Screens check 2026-12-04). */}
-            <h4 className="text-2xs font-semibold text-fg">
+            <h4 className="text-xs font-semibold text-fg">
               {reportWord.title} from {appName} · last 30 days
             </h4>
             {seriesSummary.total > 0 && (
-              <p className="text-2xs text-fg-muted tabular-nums">
+              <p className="text-xs text-fg-muted tabular-nums">
                 {seriesSummary.total.toLocaleString()} {reportWord.noun} report{seriesSummary.total === 1 ? '' : 's'}
                 <span aria-hidden="true" className="mx-1">·</span>
                 {seriesSummary.activeDays} active day{seriesSummary.activeDays === 1 ? '' : 's'}
@@ -330,7 +330,7 @@ export function BillingUsageBar({
                   ariaLabel={`Daily reports trend over the last 30 days. Total ${seriesSummary.total}, ${seriesSummary.activeDays} active days, peak ${seriesSummary.peakReports}${seriesSummary.peakDayLabel ? ` on ${seriesSummary.peakDayLabel}` : ''}.`}
                 />
               </div>
-              <p className="text-2xs text-fg-muted tabular-nums">
+              <p className="text-xs text-fg-muted tabular-nums">
                 {[
                   seriesSummary.avgPerActiveDay > 0 ? `${seriesSummary.avgPerActiveDay} / active day` : null,
                   seriesSummary.peakDayLabel && seriesSummary.peakReports > 0

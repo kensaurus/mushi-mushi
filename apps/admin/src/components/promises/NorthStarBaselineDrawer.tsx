@@ -47,7 +47,7 @@ export function NorthStarBaselineDrawer({ projectId, baseline, onSaved, marks }:
       </Btn>
       <SettingMarkChip marks={marks} keys={['north_star_baseline']} />
       {proof.dialog}
-      <Drawer open={open} onClose={() => setOpen(false)} title="North-star baseline" ariaLabel="North-star baseline">
+      <Drawer padded open={open} onClose={() => setOpen(false)} title="North-star baseline" ariaLabel="North-star baseline">
         <div className="flex flex-wrap items-end gap-2" data-testid="north-star-picker">
           <SelectField label="Baseline app" value={value} onChange={(e) => setValue(e.target.value)} className="w-64 max-w-full" data-testid="north-star-select">
             <option value="">Let the data pick (most reports from its users)</option>

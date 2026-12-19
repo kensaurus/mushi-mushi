@@ -34,7 +34,7 @@ import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
 import { latestRevokedSeen } from '../../_shared/revoked-key.ts'
-import { compareSemver, resolveSdkFreshnessStatus } from '../../_shared/sdk-version-compare.ts'
+import { isSdkVersionDeprecated, latestStableSdk, resolveSdkFreshnessStatus, type SdkCatalogRow } from '../../_shared/sdk-version-compare.ts'
 import { fetchLatestStampedSdkReports, fetchProjectSdkObservations, resolveProjectSdkIdentity } from '../../_shared/sdk-observation.ts'
 import {
   buildActivity,
@@ -48,6 +48,8 @@ import {
   liveDeployFrom,
   buildWeek,
   dailyCounts,
+  dailyOriginCounts,
+  reportOrigin,
   ciSignal,
   setupSignal,
   type SetupInput,
@@ -89,7 +91,7 @@ import { readPipeline, type DispatcherProject } from './pipeline.ts'
 import { loadFixQueue } from '../../_shared/fix-queue-load.ts'
 import { canApprove } from '../../_shared/approvals.ts'
 import { personFactors } from '../../_shared/person-proof-db.ts'
-import { isAgentAccount } from '../../_shared/fix-decisions.ts'
+import { agentUserIds, isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { authenticatorGate } from '../../_shared/owner-gates.ts'
 import { isLocalDevUrl } from '../../_shared/report-origin.ts'
 import { HOUSEKEEPING_ACTIONS } from '../../_shared/repo-housekeeping-acts.ts'
@@ -326,9 +328,10 @@ export async function readProjectHome(
   // week, the week before, critical) is counted from them when the read was not capped, so it
   // stays exact. A capped or failed read falls back to the head count it replaces.
   const seriesP = Promise.all([
-    rows<{ created_at: string; severity: string | null }>(
+    // Who filed each (console review 2026-12-18 G2): the week's chart splits people, team and audits.
+    rows<{ created_at: string; severity: string | null; reporter_kind: string | null; source: string | null; metadata_source: string | null; filed_via: string | null; filed_by: string | null; proactive_trigger: string | null }>(
       'reports series',
-      db.from('reports').select('created_at, severity').eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(rowCap),
+      db.from('reports').select('created_at, severity, reporter_kind, source, proactive_trigger, metadata_source:custom_metadata->>source, filed_via:custom_metadata->>filed_via, filed_by:custom_metadata->>filed_by').eq('project_id', id).eq('lane', 'bug').or(NOT_SAMPLE).gte('created_at', priorStart).order('created_at', { ascending: true }).limit(rowCap),
     ).catch(() => null),
     rows<{ merged_at: string | null }>(
       'merged series',
@@ -683,6 +686,7 @@ export async function readProjectHome(
           merged: mergedSeries ? dailyCounts(mergedSeries.map((r) => r.merged_at), priorStart) : null,
           sessions: sessionSeries ? dailyCounts(sessionSeries.map((r) => r.started_at), priorStart) : null,
         },
+        reportParts: reportSeries ? dailyOriginCounts(reportSeries.map((r) => ({ at: r.created_at, origin: reportOrigin(r, agentUserIds()) })), priorStart) : null,
       })
     })(),
   ))
@@ -744,14 +748,13 @@ export async function readProjectHome(
   // ── Access ──
   const accessP = timed('access', settle(
     (async () => {
-      const [orgMembers, projectMembers, observations, stamped, catalog, keys, repo] = await Promise.all([
+      const [orgMembers, projectMembers, observations, stamped, keys, repo] = await Promise.all([
         project.organization_id
           ? rows<{ user_id: string; role: string }>('organization_members', db.from('organization_members').select('user_id, role').eq('organization_id', project.organization_id).limit(200))
           : Promise.resolve([]),
         rows<{ user_id: string; role: string }>('project_members', db.from('project_members').select('user_id, role').eq('project_id', id).limit(200)),
         fetchProjectSdkObservations(db, [id]),
         fetchLatestStampedSdkReports(db, [id]),
-        rows<{ package: string; version: string; deprecated: boolean | null }>('sdk_versions', db.from('sdk_versions').select('package, version, deprecated')),
         keysP,
         repoP,
       ])
@@ -767,14 +770,14 @@ export async function readProjectHome(
         }),
       )
       const identity = resolveProjectSdkIdentity(observations[0], stamped[0])
-      // The catalogue keeps history: the highest semver of this package is the latest.
-      const latest = catalog
-        .filter((row) => row.package === identity.sdk_package)
-        .reduce<{ version: string; deprecated: boolean } | null>(
-          (best, row) => (!best || compareSemver(row.version, best.version) > 0 ? { version: row.version, deprecated: !!row.deprecated } : best),
-          null,
-        )
-      const status = resolveSdkFreshnessStatus({ sdkPackage: identity.sdk_package, sdkVersion: identity.sdk_version, catalogVersion: latest?.version ?? null, catalogDeprecated: !!latest?.deprecated })
+      // Only this app's package: one package's history is tens of rows, far under any row cap.
+      const catalog = identity.sdk_package
+        ? await rows<SdkCatalogRow>('sdk_versions', db.from('sdk_versions').select('package, version, deprecated, created_at').eq('package', identity.sdk_package).limit(1000))
+        : []
+      // "Latest" as All apps and the projects list read it: the newest stable release (console review
+      // 2026-12-18). Deprecated is the app's own version, as the catalog marks versions.
+      const latest = identity.sdk_package ? (latestStableSdk(catalog).get(identity.sdk_package)?.latest ?? null) : null
+      const status = resolveSdkFreshnessStatus({ sdkPackage: identity.sdk_package, sdkVersion: identity.sdk_version, catalogVersion: latest?.version ?? null, catalogDeprecated: isSdkVersionDeprecated(catalog, identity.sdk_package, identity.sdk_version) })
       const keyList: Array<{ label: string; kind: KeyKind; lastUsedAt: string | null; createdAt: string }> = keys.ok
         ? keys.value
             .filter((k) => k.is_active)

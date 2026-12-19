@@ -9,7 +9,7 @@ import { KpiTile, KpiTilePlaceholder } from '../ui'
 import { StackedShareBar } from '../charts/StackedShareBar'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { metricFact, type PromiseHealthData } from '../../lib/promiseHealth'
-import { factAttrs } from '../../lib/facts'
+import { factAttrs, STATE_WORDS, stateWord } from '../../lib/facts'
 import type { PageDataState } from '../../lib/usePageData'
 
 const LABEL = 'Confirmed fixed'
@@ -32,7 +32,7 @@ export function ConfirmedTile({ read }: { read: Pick<PageDataState<PromiseHealth
     <KpiTile
       mark={<StatusGlyph tone={back > 0 ? 'warn' : confirmed > 0 ? 'ok' : 'off'} />}
       label={LABEL}
-      help="Live is not fixed: a fix counts once a person, a test or your monitoring shows it works. Not seen: checked, nothing proves it either way. Too early: no chance to see it yet."
+      help={`Live is not fixed: a fix counts once a person, a test or your monitoring shows it works. ${STATE_WORDS.not_seen}: something looked again and did not see the problem, which is not proof. ${STATE_WORDS.no_chance}: nothing has looked since it shipped.`}
       value={confirmed.toLocaleString('en-US')}
       unit={`of ${of.toLocaleString('en-US')} shipped${metric.windowDays ? `, ${metric.windowDays} days` : ''}`}
       to={PROMISE_LINK}
@@ -45,8 +45,8 @@ export function ConfirmedTile({ read }: { read: Pick<PageDataState<PromiseHealth
         ariaLabel="Shipped fixes"
         segments={[
           { key: 'confirmed', label: 'confirmed', value: confirmed, barClass: 'bg-ok', textClass: 'text-ok', glyph: '●' },
-          { key: 'not_seen', label: 'not seen', value: n('not_seen'), barClass: 'bg-part-grey-2', textClass: 'text-part-grey-2', glyph: '◆' },
-          { key: 'no_chance', label: 'too early', value: n('no_chance'), barClass: 'bg-part-grey-3', textClass: 'text-part-grey-3', glyph: '○' },
+          { key: 'not_seen', label: stateWord('not_seen'), value: n('not_seen'), barClass: 'bg-part-grey-2', textClass: 'text-part-grey-2', glyph: '◆' },
+          { key: 'no_chance', label: stateWord('no_chance'), value: n('no_chance'), barClass: 'bg-part-grey-3', textClass: 'text-part-grey-3', glyph: '○' },
           { key: 'came_back', label: 'came back', value: back, barClass: 'bg-danger', textClass: 'text-danger', glyph: '▲' },
         ]}
       />

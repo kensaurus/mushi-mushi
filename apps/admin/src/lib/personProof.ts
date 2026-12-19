@@ -17,6 +17,7 @@
  */
 
 import { apiFetch, supabase, syncAccessToken } from './supabase'
+import { consoleDate } from './format'
 
 /** The server's code when an action needs a person's proof. */
 const PERSON_PROOF_REQUIRED = 'PERSON_PROOF_REQUIRED'
@@ -119,10 +120,10 @@ export function factorCountsFrom(f: Pick<PersonFactor, 'counts' | 'alertedAt' | 
 }
 
 function dateWords(d: Date): string {
-  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return consoleDate(d, { time: true })
 }
 
-/** "Counts as you", "Counts from Dec 11, 14:05", or "Counts 24 hours after the email". */
+/** "Counts as you", "Counts from 11 Dec 14:05", or "Counts 24 hours after the email". */
 export function factorStateWords(f: Pick<PersonFactor, 'counts' | 'alertedAt' | 'confirmedAt'>): string {
   if (f.counts) return 'Counts as you'
   const from = factorCountsFrom(f)
@@ -138,7 +139,7 @@ export function factorLabel(f: Pick<PersonFactor, 'type' | 'name'>): string {
 /** "Dec 10" for a factor's added date. */
 export function factorAddedWords(iso: string): string {
   const t = Date.parse(iso)
-  return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : 'an unknown date'
+  return Number.isFinite(t) ? consoleDate(t) : 'an unknown date'
 }
 
 /** The words when Supabase Auth does not offer passkeys here. */

@@ -80,14 +80,14 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
               {chosen.length > 0 && !all ? `Reject ${chosen.length} selected` : `Reject all ${n} shown`}
             </Btn>
           )}
-          <span className="text-2xs text-fg-muted">Read a lesson before you approve it: agents follow it when they diagnose and fix.</span>
+          <span className="text-xs text-fg-muted">Read a lesson before you approve it: agents follow it when they diagnose and fix.</span>
         </div>
       )}
       {lines && (
         <Callout tone={lines.tone} role="status" data-testid="lessons-approve-result">
           <p className="text-xs text-fg">{lines.headline}</p>
           {lines.failures.length > 0 && (
-            <ul className="mt-1 list-disc pl-4 text-2xs text-fg-secondary">
+            <ul className="mt-1 list-disc pl-4 text-xs text-fg-secondary">
               {lines.failures.map((f) => (
                 <li key={f}>{f}</li>
               ))}

@@ -24,6 +24,7 @@ import { Card, CopyButton } from '../ui'
 import { ContainedBlock, SignalChip } from '../report-detail/ReportSurface'
 import { HelpNote } from '../ui/HelpNote'
 import { LINK_ACCENT } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 /** The words the check report on the docs site uses (apps/docs/lib/production-check.ts). */
 const SEVERITY_WORD: Record<ClaimedSeverity, string> = {
@@ -73,7 +74,7 @@ export function ClaimedCheckCard({ checkId, apiBase, projectId, fetchImpl }: Cla
   const { check } = state
   const shown = worstFindings(check)
   const address = checkedAddress(check.url)
-  const when = new Date(check.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  const when = consoleDate(check.created_at)
 
   return (
     <Card className="p-5 space-y-3" data-testid="claimed-check">

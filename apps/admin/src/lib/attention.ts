@@ -40,11 +40,18 @@ export function minutesWords(minutes: number): string {
   return budgetWords(minutes).replace(/ a week$/, '')
 }
 
-/** What of the pile shipped over 30 days ago and was never read; null when nothing did, or an older server. */
-export function agedOutWords(a: AttentionSummary): string | null {
+/**
+ * What of the pile shipped over 30 days ago and was never read: "7 unread for over 30 days"; null when
+ * nothing did, or an older server. Short, because Home's promise row shows it on one line: the longer
+ * "7 shipped over 30 days ago and nobody ever read them (at least 35½ hours)" was cut to "7 shipped
+ * over 30 days ag…" (console review 2026-12-18, G6). `withTime` adds the reading time, for the
+ * places that have the room (the reading-time drawer).
+ */
+export function agedOutWords(a: AttentionSummary, opts: { withTime?: boolean } = {}): string | null {
   const n = a.debt?.agedOutCount ?? 0
   if (!a.debt || n === 0) return null
-  return `${n} shipped over 30 days ago and nobody ever read ${n === 1 ? 'it' : 'them'} (${atLeastWords(a.debt.agedOutMinutes ?? 0)})`
+  const words = `${n} unread for over 30 days`
+  return opts.withTime ? `${words} (${atLeastWords(a.debt.agedOutMinutes ?? 0)})` : words
 }
 
 /** How long the pile lasts at the time the owner keeps for it: "at 30 minutes a week, at least 17 weeks". */
