@@ -34,7 +34,7 @@ import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import { parseGithubRepoUrl } from '../../_shared/github.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
 import { latestRevokedSeen } from '../../_shared/revoked-key.ts'
-import { compareSemver, resolveSdkFreshnessStatus } from '../../_shared/sdk-version-compare.ts'
+import { isSdkVersionDeprecated, latestStableSdk, resolveSdkFreshnessStatus, type SdkCatalogRow } from '../../_shared/sdk-version-compare.ts'
 import { fetchLatestStampedSdkReports, fetchProjectSdkObservations, resolveProjectSdkIdentity } from '../../_shared/sdk-observation.ts'
 import {
   buildActivity,
@@ -744,14 +744,13 @@ export async function readProjectHome(
   // ── Access ──
   const accessP = timed('access', settle(
     (async () => {
-      const [orgMembers, projectMembers, observations, stamped, catalog, keys, repo] = await Promise.all([
+      const [orgMembers, projectMembers, observations, stamped, keys, repo] = await Promise.all([
         project.organization_id
           ? rows<{ user_id: string; role: string }>('organization_members', db.from('organization_members').select('user_id, role').eq('organization_id', project.organization_id).limit(200))
           : Promise.resolve([]),
         rows<{ user_id: string; role: string }>('project_members', db.from('project_members').select('user_id, role').eq('project_id', id).limit(200)),
         fetchProjectSdkObservations(db, [id]),
         fetchLatestStampedSdkReports(db, [id]),
-        rows<{ package: string; version: string; deprecated: boolean | null }>('sdk_versions', db.from('sdk_versions').select('package, version, deprecated')),
         keysP,
         repoP,
       ])
@@ -767,14 +766,14 @@ export async function readProjectHome(
         }),
       )
       const identity = resolveProjectSdkIdentity(observations[0], stamped[0])
-      // The catalogue keeps history: the highest semver of this package is the latest.
-      const latest = catalog
-        .filter((row) => row.package === identity.sdk_package)
-        .reduce<{ version: string; deprecated: boolean } | null>(
-          (best, row) => (!best || compareSemver(row.version, best.version) > 0 ? { version: row.version, deprecated: !!row.deprecated } : best),
-          null,
-        )
-      const status = resolveSdkFreshnessStatus({ sdkPackage: identity.sdk_package, sdkVersion: identity.sdk_version, catalogVersion: latest?.version ?? null, catalogDeprecated: !!latest?.deprecated })
+      // Only this app's package: one package's history is tens of rows, far under any row cap.
+      const catalog = identity.sdk_package
+        ? await rows<SdkCatalogRow>('sdk_versions', db.from('sdk_versions').select('package, version, deprecated, created_at').eq('package', identity.sdk_package).limit(1000))
+        : []
+      // "Latest" as All apps and the projects list read it: the newest stable release (console review
+      // 2026-12-18). Deprecated is the app's own version, as the catalog marks versions.
+      const latest = identity.sdk_package ? (latestStableSdk(catalog).get(identity.sdk_package)?.latest ?? null) : null
+      const status = resolveSdkFreshnessStatus({ sdkPackage: identity.sdk_package, sdkVersion: identity.sdk_version, catalogVersion: latest?.version ?? null, catalogDeprecated: isSdkVersionDeprecated(catalog, identity.sdk_package, identity.sdk_version) })
       const keyList: Array<{ label: string; kind: KeyKind; lastUsedAt: string | null; createdAt: string }> = keys.ok
         ? keys.value
             .filter((k) => k.is_active)

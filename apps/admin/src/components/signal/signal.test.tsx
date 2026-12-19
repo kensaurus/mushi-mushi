@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { AlertCards, type SignalAlert } from './AlertCards'
 import { BarCell, ThresholdBar, barPct } from './BarCell'
 import { Chip } from './Chip'
-import { HeatGrid, columnMax, heatCellClass, type HeatColumn, type HeatRow } from './HeatGrid'
+import { HeatGrid, columnDarkFrom, columnMax, heatCellClass, type HeatColumn, type HeatRow } from './HeatGrid'
 import { HighlightProvider } from './linkedHighlight'
 import { StageTrain } from './StageTrain'
 import { StatusGlyph } from './StatusGlyph'
@@ -150,6 +150,22 @@ describe('HeatGrid', () => {
     expect(heatCellClass(columns[0]!, rows[1]!.cells.bugs, 10)).toBe('ci-cell-0')
     expect(heatCellClass(columns[1]!, rows[1]!.cells.jobs, 4)).toBe('ci-nodata')
     expect(heatCellClass(columns[2]!, rows[0]!.cells.sdk, 0)).toContain('bg-danger-muted')
+  })
+
+  // Console review 2026-12-18 G4: scaled to the column's top, nearly every app was dark red.
+  it('a count column darkens only its worst two cells; a column with its own limit keeps it', () => {
+    const bugs: HeatColumn = { id: 'bugs', label: 'Open bugs', scale: 'bad' }
+    const age: HeatColumn = { id: 'age', label: 'Release age', scale: 'bad', max: 60 }
+    const many: HeatRow[] = [40, 35, 30, 25, 0].map((v, i) => ({ id: `r${i}`, label: `App ${i}`, cells: { bugs: { value: v }, age: { value: 70 } } }))
+    const from = columnDarkFrom(bugs, many)
+    expect(from).toBe(35)
+    const classes = many.map((r) => heatCellClass(bugs, r.cells.bugs, columnMax(bugs, many), from))
+    expect(classes).toEqual(['ci-fail-5', 'ci-fail-5', 'ci-fail-2', 'ci-fail-2', 'ci-cell-0'])
+    // Release age is held to 60 days, not to the other apps.
+    expect(columnDarkFrom(age, many)).toBe(0)
+    expect(heatCellClass(age, many[4]!.cells.age, 60, 0)).toBe('ci-fail-5')
+    // Two apps or fewer with a count: nothing to rank, the scale as before.
+    expect(columnDarkFrom(bugs, many.slice(0, 2))).toBe(0)
   })
 
   it('is a real table with a caption, a legend and shapes for states', () => {

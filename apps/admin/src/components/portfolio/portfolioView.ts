@@ -49,10 +49,13 @@ export function sdkLabel(entries: readonly SdkSkewEntry[], unreadable: readonly 
   if (entries.length === 0 || entries.every((e) => e.status === 'unknown')) {
     return { text: 'SDK unknown', tone: 'neutral', hint: entries[0]?.reason ?? 'No Mushi Mushi SDK has reported from this project yet.' }
   }
-  const behind = entries.filter((e) => e.status === 'behind')
+  const behind = entries.filter((e) => e.status === 'behind' && !e.fresh)
   if (behind.length > 0) {
     return { text: `SDK ${behind[0].version} → ${behind[0].latest}`, tone: 'warn', hint: behind.map((e) => `${e.package}: ${e.reason}`).join(' ') }
   }
+  // Behind only by this week's release (console review 2026-12-18 G4): said, not flagged.
+  const fresh = entries.find((e) => e.status === 'behind' && e.fresh)
+  if (fresh) return { text: `SDK ${fresh.version} · ${fresh.latest} is new`, tone: 'info', hint: entries.map((e) => `${e.package}: ${e.reason}`).join(' ') }
   const cur = entries.find((e) => e.status === 'current')!
   return { text: `SDK ${cur.version}`, tone: 'ok', hint: entries.map((e) => `${e.package}: ${e.reason}`).join(' ') }
 }

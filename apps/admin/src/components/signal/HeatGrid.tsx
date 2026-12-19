@@ -67,15 +67,41 @@ const STATE_CELL: Record<SignalTone, string> = {
 const LEGEND_HEAT = ['ci-heat-1', 'ci-heat-2', 'ci-heat-3', 'ci-heat-4', 'ci-heat-5', 'ci-heat-6']
 const LEGEND_BAD = ['ci-fail-1', 'ci-fail-2', 'ci-fail-3', 'ci-fail-4', 'ci-fail-5']
 
-/** The colour class of one cell (exported for tests). */
-export function heatCellClass(col: HeatColumn, cell: HeatCellValue | undefined, colMax: number): string {
+/**
+ * A count column with no limit of its own darkens only its worst cells (console review 2026-12-18,
+ * G4: scaled to each column's top, almost every app's cell was dark red, so red said nothing).
+ */
+const DARK_CELLS_PER_COLUMN = 2
+/** The lightest red step any other cell of such a column may take. */
+const LIGHT_STEP_CAP = 2
+
+/**
+ * The colour class of one cell (exported for tests). `darkFrom` (columnDarkFrom): a 'bad' cell
+ * below it stays on the light steps; 0 leaves the scale alone.
+ */
+export function heatCellClass(col: HeatColumn, cell: HeatCellValue | undefined, colMax: number, darkFrom = 0): string {
   if (!cell || cell.value == null) {
     if (col.scale === 'state' && cell?.tone) return STATE_CELL[cell.tone]
     return 'ci-nodata'
   }
   if (col.scale === 'state') return STATE_CELL[cell.tone ?? 'off']
-  if (col.scale === 'bad') return badnessClass(cell.value, colMax)
+  if (col.scale === 'bad') {
+    const cls = badnessClass(cell.value, colMax)
+    const step = Number(/^ci-fail-(\d)$/.exec(cls)?.[1] ?? 0)
+    return darkFrom > 0 && cell.value < darkFrom && step > LIGHT_STEP_CAP ? `ci-fail-${LIGHT_STEP_CAP}` : cls
+  }
   return heatClass(cell.value, colMax)
+}
+
+/**
+ * The value from which a 'bad' column's cells may take the dark steps: its DARK_CELLS_PER_COLUMN-th
+ * largest count. 0 (no cap) for other scales and for a column with a limit of its own (`max`, such
+ * as release age), which is judged against that limit instead.
+ */
+export function columnDarkFrom(col: HeatColumn, rows: readonly HeatRow[]): number {
+  if (col.scale !== 'bad' || col.max != null) return 0
+  const values = rows.map((r) => r.cells[col.id]?.value ?? 0).filter((v) => v > 0).sort((a, b) => b - a)
+  return values.length > DARK_CELLS_PER_COLUMN ? values[DARK_CELLS_PER_COLUMN - 1]! : 0
 }
 
 /** The largest value in a column (or its fixed max). */
@@ -90,12 +116,14 @@ function Row({
   row,
   columns,
   maxes,
+  darkFroms,
   index,
   renderLabel,
 }: {
   row: HeatRow
   columns: readonly HeatColumn[]
   maxes: number[]
+  darkFroms: number[]
   index: number
   renderLabel?: (row: HeatRow) => ReactNode
 }) {
@@ -109,7 +137,7 @@ function Row({
       </th>
       {columns.map((col, ci) => {
         const cell = row.cells[col.id]
-        const cls = heatCellClass(col, cell, maxes[ci] ?? 0)
+        const cls = heatCellClass(col, cell, maxes[ci] ?? 0, darkFroms[ci] ?? 0)
         const shown = cell?.display ?? (cell?.value == null ? '–' : String(cell.value))
         return (
           <td key={col.id} className="p-0.5 align-middle">
@@ -152,6 +180,7 @@ export function HeatGrid({
   className?: string
 }) {
   const maxes = columns.map((c) => columnMax(c, rows))
+  const darkFroms = columns.map((c) => columnDarkFrom(c, rows))
   const scales = new Set(columns.map((c) => c.scale))
   return (
     <div className={`flex min-w-0 flex-col gap-1.5 ${className}`} data-testid={testId}>
@@ -172,7 +201,7 @@ export function HeatGrid({
           </thead>
           <tbody>
             {rows.map((r, i) => (
-              <Row key={r.id} row={r} columns={columns} maxes={maxes} index={i} renderLabel={renderLabel} />
+              <Row key={r.id} row={r} columns={columns} maxes={maxes} darkFroms={darkFroms} index={i} renderLabel={renderLabel} />
             ))}
           </tbody>
         </table>

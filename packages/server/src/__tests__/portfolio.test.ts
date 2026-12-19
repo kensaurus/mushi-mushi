@@ -56,6 +56,15 @@ describe('sdkSkew', () => {
     expect(demo[0]).toMatchObject({ package: null, status: 'unknown' })
   })
 
+  // Console review 2026-12-18 G4: the day after a weekly release most apps read "behind".
+  it('says a release came out this week instead of flagging the app, when the check says so', () => {
+    const obs = [{ project_id: 'p1', sdk_package: '@mushi-mushi/web', sdk_version: '1.28.2' }]
+    const fresh = sdkSkew(['p1'], obs, latest, () => true)[0]!
+    expect(fresh).toMatchObject({ status: 'behind', fresh: true })
+    expect(fresh.reason).toBe('On 1.28.2; 1.29.0 came out this week.')
+    expect(sdkSkew(['p1'], obs, latest)[0]).not.toHaveProperty('fresh')
+  })
+
   it('never reports current for an unreadable version or a package missing from the catalog', () => {
     const out = sdkSkew(['p'], [
       { project_id: 'p', sdk_package: '@mushi-mushi/web', sdk_version: null },

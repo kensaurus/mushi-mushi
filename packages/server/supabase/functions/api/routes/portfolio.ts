@@ -32,6 +32,7 @@ import {
   type SdkObservationRow,
   type SdkVersionRow,
 } from '../../_shared/portfolio.ts'
+import { freshlyBehind, latestStableSdk } from '../../_shared/sdk-version-compare.ts'
 import type {
   CrossProjectFinding,
   PortfolioCard,
@@ -150,6 +151,15 @@ function latestRunsByProject(runs: readonly RunRow[]): RunRow[] {
 // "no release" / "healthy". The project list, gate runs, findings and open
 // reports throw instead: without them the page has nothing true to show.
 
+/** Behind only by a release out under a week (console review 2026-12-18 G4): said, not flagged. */
+function freshCheck(catalog: ReturnType<typeof latestStableSdk>): (pkg: string, version: string) => boolean {
+  const now = Date.now()
+  return (pkg, version) => {
+    const entry = catalog.get(pkg)
+    return !!entry && freshlyBehind(entry, version, now)
+  }
+}
+
 /** Row ceilings per read; past them the read is reported as truncated. */
 const MAX_RUN_ROWS = 20_000
 const MAX_FINDING_ROWS = 20_000
@@ -229,7 +239,7 @@ async function loadOpenFindings(db: Db, runs: readonly RunRow[], errs: ReadError
 }
 
 /** null when the SDK observations or the version catalog could not be read. */
-async function loadSdk(db: Db, projectIds: string[], errs: ReadErrors): Promise<{ observations: SdkObservationRow[]; latest: Map<string, string> } | null> {
+async function loadSdk(db: Db, projectIds: string[], errs: ReadErrors): Promise<{ observations: SdkObservationRow[]; latest: Map<string, string>; catalog: ReturnType<typeof latestStableSdk> } | null> {
   try {
     const [obs, versions] = await Promise.all([
       projectIds.length
@@ -247,7 +257,7 @@ async function loadSdk(db: Db, projectIds: string[], errs: ReadErrors): Promise<
       readAllPages<SdkVersionRow>(
         (from, to, count) => db
           .from('sdk_versions')
-          .select('package, version, deprecated', { count })
+          .select('package, version, deprecated, created_at', { count })
           .order('package', { ascending: true })
           .order('version', { ascending: true })
           .range(from, to),
@@ -260,7 +270,7 @@ async function loadSdk(db: Db, projectIds: string[], errs: ReadErrors): Promise<
     if (obs.truncated) {
       noteTruncated(errs, 'sdk', "Not every app's Mushi Mushi SDK version was read; some apps show no SDK.")
     }
-    return { observations: obs.rows, latest: latestSdkVersions(versions.rows) }
+    return { observations: obs.rows, latest: latestSdkVersions(versions.rows), catalog: latestStableSdk(versions.rows) }
   } catch (err) {
     noteFailed(errs, 'sdk', 'The Mushi Mushi SDK versions could not be read.', err instanceof Error ? err.message : String(err))
     return null
@@ -577,7 +587,7 @@ export async function buildPortfolio(
     timed('deploys', loadLastDeploys(db, pageIds).catch(() => null)),
   ])
   const findings = await timed('findings', loadOpenFindings(db, runs, errs))
-  const skew = sdk ? sdkSkew(pageIds, sdk.observations, sdk.latest) : []
+  const skew = sdk ? sdkSkew(pageIds, sdk.observations, sdk.latest, freshCheck(sdk.catalog)) : []
   const freshIcons = opts.forceIcons && iconTask ? await settleWithin(iconTask, ICON_FORCE_WAIT_MS) : null
 
   const composed = await composing
@@ -655,7 +665,7 @@ export async function buildPortfolioFindings(db: Db, deps: PortfolioRouteDeps, o
     organizationId: orgId,
     generatedAt: deps.compose.now().toISOString(),
     groups: groupRepeatedFindings(findings),
-    sdkSkew: sdk ? sdkSkew(ids, sdk.observations, sdk.latest) : [],
+    sdkSkew: sdk ? sdkSkew(ids, sdk.observations, sdk.latest, freshCheck(sdk.catalog)) : [],
     holes: presence ? integrationHoles(presence) : [],
     // A cross-project finding is shown only when the caller can see every project it names.
     crossProject: ((crossErr ? [] : cross ?? []) as CrossRow[])
