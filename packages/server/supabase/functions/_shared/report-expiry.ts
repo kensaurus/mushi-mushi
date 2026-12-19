@@ -88,7 +88,7 @@ async function readRows(db: SupabaseClient, ids: readonly string[]): Promise<Exp
   for (let i = 0; i < ids.length; i += CHUNK) {
     const { data, error } = await db
       .from('reports')
-      .select('id, project_id, status, created_at, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
+      .select('id, project_id, status, created_at, reopened_at, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
       .in('id', ids.slice(i, i + CHUNK))
     if (error) throw new Error(error.message)
     rows.push(...((data ?? []) as ExpiryReportRow[]))
@@ -202,7 +202,7 @@ export async function runAutoExpire(db: SupabaseClient, opts: { now: Date; proje
     .from('reports')
     // The reporter columns decide who is told (close-notice.ts): without them an end user's report
     // read as a machine's and the automatic expiry stayed silent.
-    .select('id, project_id, status, created_at, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
+    .select('id, project_id, status, created_at, reopened_at, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
     .in('project_id', projectIds)
     .eq('lane', 'bug')
     .in('status', [...EXPIRABLE_STATUSES])
