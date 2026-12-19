@@ -106,7 +106,6 @@
   "pages/LoginPage.tsx": 4,
   "pages/McpAuthPage.tsx": 2,
   "pages/PublicIntegrationsPage.tsx": 3,
-  "pages/QaCoveragePage.tsx": 2,
   "pages/ReleasesPage.tsx": 1,
   "pages/ResetPasswordPage.tsx": 2,
   "pages/SetupGatePage.tsx": 1,
