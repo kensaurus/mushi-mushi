@@ -188,4 +188,14 @@ describe('PromiseTilesView trend and notes', () => {
     expect(container.querySelector('[data-testid="promises-relabel-note"]')).toBeNull()
     expect(container.querySelector('[data-testid="north-star-line"]')).toBeNull()
   })
+
+  // Live walk 2026-12-19: before the first snapshot every row said "from today".
+  it('hides the 30-day column until any number has a kept day', async () => {
+    await render({ ...data, trends: {} })
+    expect(container.querySelector('[data-testid="promise-tile-trend"]')).toBeNull()
+    // After the first snapshot only today is kept, and today is drawn from the live value: still nothing.
+    await render({ ...data, trends: { closed_untold: [{ day: new Date(NOW).toISOString().slice(0, 10), value: 3 }] } })
+    expect(container.querySelector('[data-testid="promise-tile-trend"]')).toBeNull()
+    expect([...container.querySelectorAll('th')].some((th) => th.textContent === '30 days')).toBe(false)
+  })
 })

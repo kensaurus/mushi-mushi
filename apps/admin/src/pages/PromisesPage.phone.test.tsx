@@ -106,4 +106,9 @@ describe('Promises trend', () => {
     act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, trends: null }, now: NOW }))))
     expect(container.querySelector('[data-testid="promises-trend"]')).toBeNull()
   })
+
+  it('draws no trend before any day is kept', () => {
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, trends: {} }, now: NOW }))))
+    expect(container.querySelector('[data-testid="promises-trend"]')).toBeNull()
+  })
 })
