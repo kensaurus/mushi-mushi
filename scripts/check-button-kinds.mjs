@@ -193,7 +193,7 @@ export function scanAreas(source) {
   return { secondFilled, filledInRow, noVariant }
 }
 
-export const AREA_KEYS = ['secondFilled', 'filledInRow', 'noVariant']
+const AREA_KEYS = ['secondFilled', 'filledInRow', 'noVariant']
 const AREA_WORDS = {
   secondFilled: 'a second filled Btn in one area (one main action per area, ADR 0130 §7)',
   filledInRow: 'a filled Btn in a mapped row (every row would shout)',
