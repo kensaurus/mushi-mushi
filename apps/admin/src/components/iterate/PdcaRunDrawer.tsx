@@ -54,7 +54,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
   const scores = iterations.map((i) => i.score ?? 0)
 
   return (
-    <Drawer open={open} onClose={onClose} title={`Run: ${run.target_url}`} width="lg">
+    <Drawer padded open={open} onClose={onClose} title={`Run: ${run.target_url}`} width="lg">
       <div className="space-y-5 pb-8">
         <div className="flex flex-wrap items-center gap-3">
           {statusBadge(run.status)}

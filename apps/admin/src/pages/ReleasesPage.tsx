@@ -335,7 +335,7 @@ function ReleaseDrawer({
   }, [release.id, body, fulfilledTicketIds, ticketCount, persistDraft, onPublished, onClose, toast])
 
   return (
-    <Drawer open title={`v${release.version} — ${release.title}`} onClose={onClose} width="lg">
+    <Drawer padded open title={`v${release.version} — ${release.title}`} onClose={onClose} width="lg">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           {statusBadge(release.status)}

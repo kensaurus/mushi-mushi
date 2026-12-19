@@ -418,7 +418,7 @@ function LessonsTab({ onChanged, canEditProject, canApproveLessons }: { onChange
       )}
 
       {selectedLesson && (
-        <Drawer
+        <Drawer padded
           open={!!selectedLesson}
           title={selectedLesson.mistake_clusters?.name ?? 'Lesson detail'}
           onClose={() => setSelectedLesson(null)}

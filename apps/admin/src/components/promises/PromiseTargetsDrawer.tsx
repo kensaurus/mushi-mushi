@@ -83,7 +83,7 @@ export function PromiseTargetsDrawer({ projectId, data, onSaved, marks }: { proj
         {unset ? null : <SettingMarkChip marks={marks} keys={['promise_target_high', 'promise_target_other']} />}
       </p>
       {proof.dialog}
-      <Drawer open={open} onClose={() => setOpen(false)} title="Set up N6 targets" ariaLabel="Set up N6 targets">
+      <Drawer padded open={open} onClose={() => setOpen(false)} title="Set up N6 targets" ariaLabel="Set up N6 targets">
       <p className="mb-2 text-xs text-fg-secondary">
         {unset
           ? 'Until you save them, these two numbers read Needs you. The values below are a suggestion: 100% for high-risk fixes, 80% for the rest.'
