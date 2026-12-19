@@ -81,8 +81,11 @@ describe('Sign-offs: risk and "came back" are a mark and words in ink', () => {
   })
 
   it('a baseline-only fix is a caution mark, not red', () => {
-    show(createElement('ul', null, createElement(SignOffQueueRow, { row: row({ cameBack: false, riskTier: 3 }), open: false, onOpen: () => {} })))
+    show(createElement('ul', null, createElement(SignOffQueueRow, { row: row({ cameBack: false, riskTier: 3, agedOut: true }), open: false, onOpen: () => {} })))
     expect(q('fixes-held-row-undone')).toBeNull()
+    expect(q('fixes-held-row-aged')!.textContent).toBe('Over 30 days, never read')
+    expect(q('fixes-held-row-aged')!.querySelector('svg')!.getAttribute('data-tone')).toBe('warn')
+    for (const el of Array.from(q('fixes-held-row')!.querySelectorAll('span, p'))) expect(el.className, el.textContent ?? '').not.toMatch(TINTED_TEXT)
     expect(q('fixes-held-row-risk')!.textContent).toBe("High risk: a check's baseline")
     expect(q('fixes-held-row-risk')!.querySelector('svg')!.getAttribute('data-tone')).toBe('warn')
   })

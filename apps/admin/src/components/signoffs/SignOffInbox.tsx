@@ -122,7 +122,7 @@ export function SignOffQueueRow({
           {showState ? <StatusWord state={heldRowState(row)} className="mr-2" /> : null}
           {undone ? <><Marked tone="danger" testId="fixes-held-row-undone">{undone}</Marked>{' · '}</> : null}
           {row.high ? <><Marked tone={riskTone(row)} testId="fixes-held-row-risk">{riskTag(row) ?? ''}</Marked>{' · '}</> : null}
-          {row.agedOut ? <span className="font-medium text-warn-foreground">Over 30 days, never read · </span> : null}
+          {row.agedOut ? <><Marked tone="warn" testId="fixes-held-row-aged">Over 30 days, never read</Marked>{' · '}</> : null}
           {heldShipLine(row)}
           {/* The time only when known: the pane says why it is not, once, instead of on every row. */}
           {row.readBucket ? ` · ${signOffReadTime(row)}` : null}
