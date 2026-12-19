@@ -378,15 +378,11 @@
     "noVariant": 1
   },
   "pages/QaCoveragePage.tsx": {
-    "filledInRow": 1,
     "noVariant": 2
   },
   "pages/QueryPage.tsx": {
     "secondFilled": 1,
     "noVariant": 2
-  },
-  "pages/ReportDetailPage.tsx": {
-    "filledInRow": 1
   },
   "pages/ReporterEmailLinkPage.tsx": {
     "noVariant": 1

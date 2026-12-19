@@ -192,7 +192,7 @@ function PromiseRow({ tile, attention, trends, metrics, now }: { tile: PromiseTi
             <span className="text-2xs text-fg-faint">{n.target}</span>
           </span>
         ) : n?.value == null ? null : (
-          <span className="line-clamp-1 text-sm text-fg-faint" title={why ?? undefined} data-testid="promise-tile-reason">
+          <span className="line-clamp-2 text-sm text-fg-faint" title={why ?? undefined} data-testid="promise-tile-reason">
             {why ?? (n?.targeted ? n.target : 'no target set')}
           </span>
         )}
