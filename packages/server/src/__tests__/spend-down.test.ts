@@ -219,6 +219,22 @@ describe('spendDownProjectIds: the apps where this key is the resolver\'s first 
       expect(poolAtCap(ks(97, 50), 'other', NOW)).toBe(false)
     })
 
+    it('use it or lose it: the spend-down key whose plan resets first pays, from the meter, with no cron (2026-12-19)', () => {
+      const ends = (k: ReturnType<typeof kenji>, resetAt: string) => ({ ...k, usage_reading: { ...(k.usage_reading as object), resetAt } })
+      const late = ends(ks(10, 10), '2026-10-30T00:00:00Z')
+      const soon = ends(kenji(), '2026-10-22T00:00:00Z')
+      // ks is the owner's first key (priority 49) but kenji's credit ends first: kenji pays this tick.
+      expect(spendDownPayerFor(project(P1), [late, soon], NOW.getTime(), undefined, first)).toBe('kenji')
+      expect(spendDownProjectIds({ id: 'ks' }, [project(P1)], [late, soon], undefined, first)).toEqual([])
+      // At its cap, out of spend-down, of another scope, or with no reading: the owner's order stands.
+      expect(spendDownPayerFor(project(P1), [late, ends(kenji(97, 60), '2026-10-22T00:00:00Z')], NOW.getTime(), undefined, first)).toBe('ks')
+      expect(spendDownPayerFor(project(P1), [late, { ...soon, spend_down_enabled: false }], NOW.getTime(), undefined, first)).toBe('ks')
+      expect(spendDownPayerFor(project(P1), [late, { ...soon, organization_id: 'another-org' }], NOW.getTime(), undefined, first)).toBe('ks')
+      expect(spendDownPayerFor(project(P1), [{ ...late, usage_reading: null }, soon], NOW.getTime(), undefined, first)).toBe('ks')
+      // Without the spend-down tick (an owner's own dispatch), nothing changes either.
+      expect(spendDownPayerFor(project(P1), [late, soon], NOW.getTime())).toBe('ks')
+    })
+
     it('below the cap ("ahead" of pace or not) nothing is handed over: the first key keeps the app', () => {
       const keys = [ks(96.1, 50), kenji()]
       expect(spendDownProjectIds({ id: 'kenji' }, [project(P1)], keys, undefined, first)).toEqual([])
@@ -1645,6 +1661,18 @@ describe('isCursorKeyLimitError', () => {
     expect(isCursorKeyLimitError("Cursor run ERROR: You've hit your usage limit for this plan.")).toBe(true)
     expect(isCursorKeyLimitError('Usage limit reached. Upgrade to continue.')).toBe(true)
     expect(isCursorKeyLimitError('Cursor API 429 rate_limited: Too many requests')).toBe(false)
+  })
+
+  it('still knows a spent plan when Cursor renames the code or rewords the message', () => {
+    expect(isCursorKeyLimitError('Cursor API 402 payment_required: Add a payment method to continue.')).toBe(true)
+    expect(isCursorKeyLimitError('Cursor API 400 quota_exceeded: Monthly quota reached')).toBe(true)
+    expect(isCursorKeyLimitError('Cursor API 403 usage_exhausted: Included usage is used up')).toBe(true)
+    expect(isCursorKeyLimitError('Cursor API 400 plan_limit_reached: Upgrade your plan')).toBe(true)
+    expect(isCursorKeyLimitError('Cursor API 400 insufficient_credits: Not enough credits')).toBe(true)
+    // A rate limit, a 4020-ish id, a branch named "quota" and a plain 500 are not a spent plan.
+    expect(isCursorKeyLimitError('Cursor API 429 too_many_requests: Slow down')).toBe(false)
+    expect(isCursorKeyLimitError('Cursor API 500 internal_error: request 40213 failed')).toBe(false)
+    expect(isCursorKeyLimitError("Cursor API 400 validation_error: branch 'fix/quota' not found")).toBe(false)
   })
 })
 

@@ -38,8 +38,35 @@ export interface CursorUsage {
   onDemand: { enabled: boolean; spentCents: number } | null
   firstModels: string[] | null
   plan: string | null
-  /** The reading before this one in the same cycle (for pacing): when, and the used percents then. */
+  /** The reading before this one in the same cycle: when, and the used percents then. */
   prev?: { at: string; first: number | null; other: number | null } | null
+  /**
+   * How fast each pool is being used, in percent per millisecond, smoothed over about
+   * PACE_SMOOTH_MS (smoothedRate). Cursor bills a run when it ends, so one run landing in a
+   * 10-minute gap read as the day's rate and held spend-down back (2026-12-19: 44.9 points a
+   * day from one 20-minute gap; 19 over the 70 minutes around it).
+   */
+  rate?: { first: number | null; other: number | null } | null
+}
+
+/** The span the pacing rate remembers: a reading's weight halves in about 2 hours. */
+export const PACE_SMOOTH_MS = 3 * 3_600_000
+
+/**
+ * The smoothed use rate after a new reading (exponential moving average over PACE_SMOOTH_MS).
+ * A new cycle, or no earlier reading, starts again from nothing; the first gap seeds it.
+ */
+export function smoothedRate(before: CursorUsage | null, next: CursorUsage): CursorUsage['rate'] {
+  if (!before || before.resetAt !== next.resetAt) return null
+  const dt = Date.parse(next.at) - Date.parse(before.at)
+  if (!(dt > 0)) return before.rate ?? null
+  const weight = 1 - Math.exp(-dt / PACE_SMOOTH_MS)
+  const one = (now: number | null, then: number | null, old: number | null | undefined): number | null => {
+    if (now === null || then === null) return old ?? null
+    const step = Math.max(0, now - then) / dt
+    return old === null || old === undefined ? step : weight * step + (1 - weight) * old
+  }
+  return { first: one(next.first, before.first, before.rate?.first), other: one(next.other, before.other, before.rate?.other) }
 }
 
 export const CURSOR_KEY_CAP = 98
@@ -58,6 +85,7 @@ export function storedUsage(raw: unknown): CursorUsage | null {
   if (typeof r.at !== 'string' || !Number.isFinite(Date.parse(r.at))) return null
   const od = r.onDemand as { enabled?: unknown; spentCents?: unknown } | null | undefined
   const prev = r.prev as { at?: unknown; first?: unknown; other?: unknown } | null | undefined
+  const rate = r.rate as { first?: unknown; other?: unknown } | null | undefined
   return {
     at: r.at,
     first: num(r.first),
@@ -68,6 +96,7 @@ export function storedUsage(raw: unknown): CursorUsage | null {
     firstModels: Array.isArray(r.firstModels) ? (r.firstModels as unknown[]).filter((m): m is string => typeof m === 'string') : null,
     plan: typeof r.plan === 'string' ? r.plan : null,
     prev: prev && typeof prev.at === 'string' ? { at: prev.at, first: num(prev.first), other: num(prev.other) } : null,
+    rate: rate && typeof rate === 'object' ? { first: num(rate.first), other: num(rate.other) } : null,
   }
 }
 
