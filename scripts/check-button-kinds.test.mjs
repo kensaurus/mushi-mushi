@@ -6,7 +6,8 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkButtonKinds, HELD, KNOWN, scanFile } from './check-button-kinds.mjs'
+import { readFileSync } from 'node:fs'
+import { AREA_BASELINE, btnStrength, checkButtonKinds, compareAreas, HELD, KNOWN, mapRanges, nextAreaBaseline, scanAllAreas, scanAreas, scanFile } from './check-button-kinds.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -59,4 +60,68 @@ test('a file over its count fails, one under it is only a note, and held screens
   const held = checkButtonKinds(ROOT, unlisted, [file])
   assert.ok(held.waiting > 0)
   assert.ok(!held.violations.some((v) => v.includes(file)))
+})
+
+// One filled button per area (ADR 0130 §7; console review 2026-12-18, P6.2).
+test('filled is what strengthOf calls main: no variant is primary, ghost and link are not, an expression counts if any branch is', () => {
+  assert.deepEqual(btnStrength(' kind="save"'), { filled: true, explicit: false })
+  assert.deepEqual(btnStrength(' kind="save" variant="primary"'), { filled: true, explicit: true })
+  assert.deepEqual(btnStrength(' kind="open" variant="ghost"'), { filled: false, explicit: true })
+  assert.deepEqual(btnStrength(' kind="open" variant="link"'), { filled: false, explicit: true })
+  assert.equal(btnStrength(' kind="destructive" variant="primary"').filled, false)
+  assert.equal(btnStrength(' kind="destructive" variant="destructive"').filled, true)
+  assert.equal(btnStrength(` kind="send" variant={on ? 'primary' : 'ghost'}`).filled, true)
+  assert.equal(btnStrength(` kind="send" variant={on ? 'link' : 'ghost'}`).filled, false)
+  assert.deepEqual(btnStrength(' intent="fix"'), { filled: true, explicit: true })
+  assert.equal(btnStrength(' intent="neutral"').filled, false)
+  // An intent wins over a variant, as in Btn.
+  assert.equal(btnStrength(' intent="neutral" variant="primary"').filled, false)
+})
+
+test('a second filled Btn in one top-level area, a filled Btn in a mapped row, and a Btn with no variant', () => {
+  const src = `
+<Card>
+  <Btn kind="save" variant="primary">Save</Btn>
+  <Section>
+    <Btn kind="run">Run</Btn>
+  </Section>
+  <Btn kind="open" variant="ghost">Open</Btn>
+</Card>
+<section>
+  <Btn kind="save" variant="primary">Save</Btn>
+</section>
+{rows.map((r) => (
+  <li key={r.id}>Don't wait: <Btn kind="fix" variant="primary">Fix</Btn> <Btn kind="open" variant="link">Open</Btn></li>
+))}
+<Btn kind="bring" variant="ghost">Refresh</Btn>`
+  assert.deepEqual(scanAreas(src), { secondFilled: [5], filledInRow: [13], noVariant: [5] })
+  // A comment and a mapped row with only quiet buttons count nothing.
+  assert.deepEqual(scanAreas(`// <Card><Btn>a</Btn><Btn>b</Btn></Card>\n{xs.map((x) => <Btn kind="open" variant="ghost">{x}</Btn>)}`), { secondFilled: [], filledInRow: [], noVariant: [] })
+})
+
+test('a .map( range ends at its own parenthesis, past strings and JSX text with apostrophes', () => {
+  const src = "a.map((x) => f(')', \"(\", `)${x}`)) + b.map(() => <p>Don't (really)</p>) + c"
+  const [one, two] = mapRanges(src)
+  assert.equal(src.slice(one.start, one.end + 1), "((x) => f(')', \"(\", `)${x}`))")
+  assert.equal(src.slice(two.start, two.end + 1), "(() => <p>Don't (really)</p>)")
+})
+
+test('the real console matches its committed baseline, and a count may only go down', () => {
+  const baseline = JSON.parse(readFileSync(resolve(ROOT, AREA_BASELINE), 'utf8'))
+  const found = scanAllAreas(ROOT)
+  assert.deepEqual(compareAreas(found, baseline).over, [])
+  const [file, counts] = Object.entries(baseline).find(([, c]) => (c.noVariant ?? 0) > 0)
+  // One fewer allowed: the file fails. One more allowed: only a note.
+  assert.ok(compareAreas(found, { ...baseline, [file]: { ...counts, noVariant: counts.noVariant - 1 } }).over.some((v) => v.includes(file)))
+  assert.ok(compareAreas(found, { ...baseline, [file]: { ...counts, noVariant: counts.noVariant + 1 } }).lower.some((l) => l.includes(file)))
+  // A new file with a filled row is over a baseline that does not list it.
+  const planted = { ...found, 'pages/NewPage.tsx': { counts: { filledInRow: 1 }, lines: { secondFilled: [], filledInRow: [3], noVariant: [] } } }
+  assert.equal(compareAreas(planted, baseline).over.length, 1)
+})
+
+test('--write builds the baseline from the scan once, then only lowers it', () => {
+  const found = { 'a.tsx': { counts: { noVariant: 2, secondFilled: 1 } }, 'b.tsx': { counts: { filledInRow: 1 } } }
+  assert.deepEqual(nextAreaBaseline(found, null), { 'a.tsx': { secondFilled: 1, noVariant: 2 }, 'b.tsx': { filledInRow: 1 } })
+  const grown = { 'a.tsx': { counts: { noVariant: 3 } }, 'b.tsx': { counts: { filledInRow: 1 } }, 'c.tsx': { counts: { noVariant: 1 } } }
+  assert.deepEqual(nextAreaBaseline(grown, { 'a.tsx': { noVariant: 2, secondFilled: 1 }, 'b.tsx': { filledInRow: 1 } }), { 'a.tsx': { noVariant: 2 }, 'b.tsx': { filledInRow: 1 } })
 })
