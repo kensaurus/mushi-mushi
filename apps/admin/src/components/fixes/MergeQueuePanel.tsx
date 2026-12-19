@@ -434,7 +434,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       {(active.length > 0 || onTrain > 0 || merged.length > 0) && (
         <div className="space-y-1" data-testid="merge-queue-train">
           <StageTrain label="Merge queue" stages={stages} />
-          <p className="text-3xs text-fg-secondary">
+          <p className="max-w-reading text-xs text-fg-secondary">
             {batching
               ? `Batch: one merge batch ${intervalLabel(release?.intervalMinutes ?? 360)}, one CI run, one merge · security fixes and critical bugs skip the wait`
               : 'Each PR: branch updated, CI and an AI review “merge” on the final commit, then merged, one per repo at a time'}{' '}
