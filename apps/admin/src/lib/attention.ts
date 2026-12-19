@@ -41,7 +41,7 @@ export function minutesWords(minutes: number): string {
 }
 
 /**
- * What of the pile shipped over 30 days ago and was never read: "7 unread over 30 days"; null when
+ * What of the pile shipped over 30 days ago and was never read: "7 unread for over 30 days"; null when
  * nothing did, or an older server. Short, because Home's promise row shows it on one line: the longer
  * "7 shipped over 30 days ago and nobody ever read them (at least 35½ hours)" was cut to "7 shipped
  * over 30 days ag…" (console review 2026-12-18, G6). `withTime` adds the reading time, for the
@@ -50,7 +50,7 @@ export function minutesWords(minutes: number): string {
 export function agedOutWords(a: AttentionSummary, opts: { withTime?: boolean } = {}): string | null {
   const n = a.debt?.agedOutCount ?? 0
   if (!a.debt || n === 0) return null
-  const words = `${n} unread over 30 days`
+  const words = `${n} unread for over 30 days`
   return opts.withTime ? `${words} (${atLeastWords(a.debt.agedOutMinutes ?? 0)})` : words
 }
 
