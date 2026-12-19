@@ -47,3 +47,13 @@ export function trendBar(metricId: string, meter: { target: number | null } | nu
   if (metricId in VISIT_VITAL_GOOD) return VISIT_VITAL_GOOD[metricId as keyof typeof VISIT_VITAL_GOOD]
   return meter?.target ?? null
 }
+
+/**
+ * Whether any number has a kept day yet. Until the first daily snapshot there is nothing to draw, and a
+ * "from today" on every row read as noise (live walk 2026-12-19): the column and lines stay out until then.
+ */
+export function anyKeptDay(trends: Record<string, readonly TrendPoint[]> | null | undefined, now: number): boolean {
+  // A day kept today is replaced by the live value (trendPoints), so only an earlier day draws a trend.
+  const today = new Date(now).toISOString().slice(0, 10)
+  return !!trends && Object.values(trends).some((points) => points.some((p) => p.day < today))
+}

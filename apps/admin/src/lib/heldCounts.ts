@@ -38,10 +38,16 @@ export interface HeldCounts {
  * high-risk ones (a person reads it; never low risk: console walk r8, 2026-12-11, #2a), and the line
  * names the two parts so neither is called the other.
  */
-export function heldRiskWords(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnknownUnreviewed'>): string {
-  const unknown = Math.min(c.highUnreviewed, c.riskUnknownUnreviewed ?? 0)
-  const known = `${c.highUnreviewed - unknown} of them high risk`
-  return unknown > 0 ? `${known}, ${unknown} with no file list (risk unknown)` : known
+export function heldRiskWords(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnknownUnreviewed' | 'leadUnreviewed'>): string {
+  // The same number as Home's card and headline (signOffs.ts leadCount): fixes that only change a check's
+  // own baseline are said apart, once (live walk 2026-12-19: the card said 17 and this row said 18).
+  const lead = Math.min(c.highUnreviewed, c.leadUnreviewed ?? c.highUnreviewed)
+  const baseline = c.highUnreviewed - lead
+  const unknown = Math.min(lead, c.riskUnknownUnreviewed ?? 0)
+  const parts = [`${lead - unknown} of them high risk`]
+  if (baseline > 0) parts.push(`${baseline} more that only ${baseline === 1 ? 'changes' : 'change'} a check's own baseline`)
+  if (unknown > 0) parts.push(`${unknown} with no file list (risk unknown)`)
+  return parts.join(', ')
 }
 
 /**

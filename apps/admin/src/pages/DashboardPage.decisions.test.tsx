@@ -184,6 +184,30 @@ describe('Home: the owner\'s gates lead Needs you (review r7 S5)', () => {
 
   const gateIds = () => Array.from(container.querySelectorAll('[data-testid="home-owner-gates-list"] > li')).map((li) => li.getAttribute('data-testid'))
 
+  // Console review 2026-12-18 J2 (plan P0.4): the high-severity findings nobody started lead, then the fixes
+  // ready to merge, each opening exactly its own list.
+  it('shows the not-started high-severity row and the ready-to-merge row together, each with its own list', async () => {
+    security.data = { open: 32, reproduced: 0, verified: 0, suspected: 0, notRated: 32, held: 6, beingFixed: 0, fixWaiting: 3, waitingForRelease: 0, notStarted: 23, notStartedHigh: 20, notStartedCritical: 0 }
+    heldCounts.data = { counts: { shipped: 0, unreviewed: 0, high: 0, highUnreviewed: 0 } }
+    await mount(false, '2026-12-19T08:00:00Z')
+    expect(gateIds().slice(0, 2)).toEqual(['home-needs-you-security_high_not_started', 'home-needs-you-security_fixes_waiting'])
+    const href = (id: string) => container.querySelector(`[data-testid="home-needs-you-${id}"] a`)?.getAttribute('href') ?? ''
+    expect(href('security_high_not_started')).toContain('fix_state=not_started&severity=high')
+    expect(href('security_fixes_waiting')).toContain('fix_state=fix_waiting')
+  })
+
+  // Live walk 2026-12-19: the card said 17 high-risk and the Needs you row below it said 18.
+  it('the held-fixes row says the same high-risk count as the card above it', async () => {
+    security.data = null as never
+    heldCounts.data = { counts: { shipped: 62, unreviewed: 62, high: 21, highUnreviewed: 18, leadUnreviewed: 17 } }
+    await mount(false, '2026-12-19T08:00:00Z')
+    const row = container.querySelector('[data-testid="home-needs-you-gate_held_ships"]')?.textContent ?? ''
+    const card = container.querySelector('[data-testid="home-sign-off-hero"]')?.textContent ?? ''
+    expect(card).toContain('17')
+    expect(row).toContain('17 of them high risk')
+    expect(row).not.toContain('18 of them')
+  })
+
   // Owner's review r5 (2026-12-17): 24 held security findings were nowhere on Home.
   it('open security findings come first, above Sign-offs, and Home never says nothing needs you under them', async () => {
     security.data = { open: 30, reproduced: 0, verified: 0, suspected: 0, notRated: 30, held: 25, beingFixed: 0, fixWaiting: 3, waitingForRelease: 0, notStarted: 2 }

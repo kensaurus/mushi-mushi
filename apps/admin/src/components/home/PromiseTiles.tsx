@@ -22,7 +22,7 @@ import { consoleDate } from '../../lib/format'
 import { PROMISE_POPULATION_SENTENCE } from '../../lib/reporterVoice'
 import { promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseHealthMetric, type PromiseOwnerData, relabelWords } from '../../lib/promiseHealth'
 import { baselineLine, BUILDERS_LINE, showBuildersLine } from '../../lib/northStar'
-import { trendBar, trendPoints, type TrendPoint } from '../../lib/promiseTrend'
+import { anyKeptDay, trendBar, trendPoints, type TrendPoint } from '../../lib/promiseTrend'
 import { leadNumber, numberScopeBrief, numberScopeWords, promiseHealthPath, promiseTiles, TILE_STATE_TEXT, TILE_TONE, type PromiseTile, type TileState } from '../../lib/promiseTiles'
 import { ResponsiveTable } from '../ResponsiveTable'
 
@@ -67,6 +67,7 @@ function PromiseTilesPlaceholder() {
 export function PromiseTilesView({ data, failed = false, now, projectId = null }: { data: PromiseHealthData | null; failed?: boolean; now: number; projectId?: string | null }) {
   const tiles = data ? promiseTiles(data.promises, now, data.predicted, data.attention) : []
   const metrics = new Map((data?.promises ?? []).flatMap((p) => p.metrics).map((m) => [m.id, m]))
+  const showTrend = anyKeptDay(data?.trends, now)
   // Whose voice the numbers test, and a relabelling: notes, in the (i) beside the title rather than
   // five lines under the table (console review 2026-12-18 U6). Promises keeps them in full.
   const notes = data
@@ -101,14 +102,14 @@ export function PromiseTilesView({ data, failed = false, now, projectId = null }
                     <th scope="col" className="lg:w-1/4 py-1.5 pr-3 pl-4 font-semibold">Promise</th>
                     <th scope="col" className="lg:w-1/4 py-1.5 pr-3 font-semibold max-md:hidden">Measured by</th>
                     <th scope="col" className="lg:w-1/10 py-1.5 pr-4 text-right font-semibold">Now</th>
-                    <th scope="col" className="lg:w-1/12 py-1.5 pr-3 font-semibold max-lg:hidden">30 days</th>
+                    {showTrend ? <th scope="col" className="lg:w-1/12 py-1.5 pr-3 font-semibold max-lg:hidden">30 days</th> : null}
                     <th scope="col" className="lg:w-4/25 py-1.5 pr-3 font-semibold max-lg:hidden">Against target</th>
                     <th scope="col" className="lg:w-3/20 py-1.5 pr-4 font-semibold">State</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-rule-subtle">
                   {tiles.map((t) => (
-                    <PromiseRow key={t.promise} tile={t} attention={t.promise === 'N6' ? (data.attention ?? null) : null} trends={data.trends} metrics={metrics} now={now} />
+                    <PromiseRow key={t.promise} tile={t} attention={t.promise === 'N6' ? (data.attention ?? null) : null} trends={showTrend ? data.trends : null} metrics={metrics} now={now} />
                   ))}
                 </tbody>
               </table>
@@ -177,12 +178,14 @@ function PromiseRow({ tile, attention, trends, metrics, now }: { tile: PromiseTi
       <td className="max-w-40 py-2.5 pr-4 text-right font-semibold text-balance tabular-nums text-fg" title={n?.brief ? (n.value ?? undefined) : undefined} {...(n?.fact ? factAttrs(n.fact.id, n.fact.value) : {})}>
         {n ? (n.brief ?? n.value ?? '—') : '—'}
       </td>
-      <td className="py-2.5 pr-3 max-lg:hidden" data-testid="promise-tile-trend">
-        {/* Null trends: the kept days could not be read, so no line is drawn rather than a flat one. */}
-        {n && m && trends !== null && trends !== undefined ? (
-          <PromiseTrend points={trendPoints(trends[n.id], m.value, now)} unit={m.unit} bar={trendBar(n.id, n.meter)} dotClass={`fill-current ${TONE_INK[tone]}`} />
-        ) : null}
-      </td>
+      {/* Null trends: not read, or no day kept yet (the column is hidden then), so no line rather than a flat one. */}
+      {trends ? (
+        <td className="py-2.5 pr-3 max-lg:hidden" data-testid="promise-tile-trend">
+          {n && m ? (
+            <PromiseTrend points={trendPoints(trends[n.id], m.value, now)} unit={m.unit} bar={trendBar(n.id, n.meter)} dotClass={`fill-current ${TONE_INK[tone]}`} />
+          ) : null}
+        </td>
+      ) : null}
       <td className="py-2.5 pr-3 max-lg:hidden">
         {n?.meter && n.meter.target != null ? (
           <span className="flex min-h-5 items-center gap-2">

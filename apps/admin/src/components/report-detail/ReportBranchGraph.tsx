@@ -127,8 +127,18 @@ function badgeToneClass(
 
 const POLL_INTERVAL_MS = MIN_BACKGROUND_REFRESH_MS
 
+/**
+ * Open by default only while there is something to watch or act on: the fix is still running, or it
+ * failed. A finished fix's event log is history (live measure 2026-12-19: 149 of the bug page's 215
+ * small-text elements were this panel, open on a fix that had finished days before). A person's own
+ * choice, kept per fix, still wins.
+ */
+export function branchGraphOpenByDefault(fix: Pick<ReportFixAttempt, 'status'>): boolean {
+  return fix.status === 'queued' || fix.status === 'running' || fix.status === 'failed'
+}
+
 export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = null }: Props) {
-  const [open, setOpen] = useState(() => readOpen(fix.id, true))
+  const [open, setOpen] = useState(() => readOpen(fix.id, branchGraphOpenByDefault(fix)))
   const [events, setEvents] = useState<FixTimelineEvent[] | null>(null)
   const [baseBranch, setBaseBranch] = useState<string | null>(null)
   const [loadError, setLoadError] = useState(false)
