@@ -149,6 +149,11 @@ export interface PromiseHealthData {
   baseline?: BaselineAnswer | null
   /** The relabelling of an agent's filings on this app (r5-core, _shared/relabel-note.ts); null: none, or not read. */
   relabel?: RelabelNote | null
+  /**
+   * Each metric's kept days, oldest first, "your users" only (console review 2026-12-18 G1; the daily
+   * promise-snapshot). Null when it could not be read; older servers omit it.
+   */
+  trends?: Record<string, Array<{ day: string; value: number }>> | null
 }
 
 /** A number estimated from code, as the server sends it (_shared/promise-predicted.ts). */

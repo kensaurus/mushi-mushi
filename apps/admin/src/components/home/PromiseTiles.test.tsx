@@ -155,3 +155,37 @@ describe('PromiseTilesView, bars', () => {
     expect(tile('N2').textContent).toContain('no target set')
   })
 })
+
+// Console review 2026-12-18: G1 every promise showed only its current value; U6 five lines of notes under the table.
+describe('PromiseTilesView trend and notes', () => {
+  const days = (n: number, value = (i: number) => 0.6 + i * 0.01) => Array.from({ length: n }, (_, i) => ({ day: daysAgo(n - i).slice(0, 10), value: value(i) }))
+  const trendCell = (p: string) => tile(p).querySelector<HTMLElement>('[data-testid="promise-tile-trend"]')!
+
+  it('draws the kept days ending on the live value, as a line from seven days and as points before', async () => {
+    await render({ ...data, trends: { closed_untold: days(12, () => 5), diagnosis_agreement: days(3) } })
+    const line = trendCell('N3').querySelector('[data-testid="promise-trend"]')!
+    expect(line.getAttribute('data-shape')).toBe('line')
+    expect(line.getAttribute('data-points')).toBe('13')
+    expect(line.getAttribute('aria-label')).toBe('From 5 to 3 over 13 days')
+    expect(trendCell('N7').querySelector('[data-testid="promise-trend"]')!.getAttribute('data-shape')).toBe('points')
+    // N4 has no kept day yet: only today, said in words.
+    expect(trendCell('N4').querySelector('[data-testid="promise-trend-empty"]')!.textContent).toContain('from today')
+  })
+
+  it('draws the target line for a number held to one', async () => {
+    await render({ ...data, trends: { diagnosis_agreement: days(10) } })
+    expect(trendCell('N7').querySelector('[data-testid="promise-trend-bar"]')).not.toBeNull()
+  })
+
+  it('draws nothing when the kept days could not be read: never a flat line', async () => {
+    await render({ ...data, trends: null })
+    expect(container.querySelector('[data-testid="promise-trend"]')).toBeNull()
+    expect(container.querySelector('[data-testid="promise-trend-empty"]')).toBeNull()
+  })
+
+  it('keeps the notes in the (i) beside the title, not as lines under the table', async () => {
+    await render({ ...data, relabel: null, baseline: null })
+    expect(container.querySelector('[data-testid="promises-relabel-note"]')).toBeNull()
+    expect(container.querySelector('[data-testid="north-star-line"]')).toBeNull()
+  })
+})

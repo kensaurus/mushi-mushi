@@ -21,7 +21,9 @@
  *          one Home shows; its other numbers open under it, and the line says when one of them needs you.
  */
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
+import { PromiseTrendWithDays } from '../components/promises/PromiseTrend'
+import { trendBar, trendPoints } from '../lib/promiseTrend'
 import { Card } from '../components/ui'
 import { StackedShareBar } from '../components/charts/StackedShareBar'
 import { TONE_CHAR, type SignalTone } from '../components/signal/StatusGlyph'
@@ -233,6 +235,12 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
       return { id: m.id, users: tileNumber(m, now), everyone: m.audience && other ? tileNumber(other, now) : null, finding: metricFinding(m) }
     }),
   ]
+  // The kept days (console review 2026-12-18 G1), "your users" only; nothing when they could not be read.
+  const trendOf = (r: NumberRow): ReactNode => {
+    const m = row.metrics.find((x) => x.id === r.id)
+    if (!m || data.trends == null || r.users.state === 'planned') return null
+    return <PromiseTrendWithDays points={trendPoints(data.trends[r.id], m.value, now)} unit={m.unit} bar={trendBar(r.id, r.users.meter)} />
+  }
   const leadId = leadNumber(tile)?.id
   const lead = numbers.find((n) => n.id === leadId) ?? numbers[0] ?? null
   const rest = numbers.filter((n) => n !== lead)
@@ -250,7 +258,7 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
             </span>
           </span>
         </th>
-        {lead ? <NumberCells n={lead} /> : <td colSpan={5} className={CELL}>—</td>}
+        {lead ? <NumberCells n={lead} trend={trendOf(lead)} /> : <td colSpan={5} className={CELL}>—</td>}
         <td className={`${CELL} font-medium ${tone.ink}`} data-label="State: ">
           <span aria-hidden>{tone.mark} </span>
           {TILE_STATE_TEXT[tile.state]}
@@ -281,7 +289,7 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
         ? rest.map((n) => (
             <tr key={n.id} className="align-top hover:bg-surface-hover max-sm:block max-sm:py-1.5" data-testid="promises-row" data-metric={n.id} data-number-state={n.users.state}>
               <td className={`${CELL} text-fg sm:pl-11`}><NumberName n={n} className="text-sm text-fg" /></td>
-              <NumberCells n={n} />
+              <NumberCells n={n} trend={trendOf(n)} />
               <td colSpan={2} className={`${CELL} font-medium ${TILE_TONE[n.users.state].ink} sm:pr-4`} data-label="State: ">
                 {TILE_STATE_TEXT[n.users.state]}
                 {n.users.reason && (n.users.stale || n.users.state === 'not_measured' || n.users.state === 'cant_tell' || n.users.state === 'needs_you') ? (
@@ -312,7 +320,7 @@ function NumberName({ n, className }: { n: NumberRow; className: string }) {
 }
 
 /** Your users, Everyone, Target, Window, Newest data: the same five cells for every number. */
-function NumberCells({ n }: { n: NumberRow }) {
+function NumberCells({ n, trend = null }: { n: NumberRow; trend?: ReactNode }) {
   const { users, everyone } = n
   const isDebt = users.scope != null
   const fact = users.fact ? factAttrs(users.fact.id, users.fact.value) : {}
@@ -320,7 +328,10 @@ function NumberCells({ n }: { n: NumberRow }) {
     <>
       {!isDebt && countsReports(users.populationKind) ? (
         <>
-          <td className={`${CELL} tabular-nums text-fg`} data-label={`${REPORTER_GROUP.end_user}: `} data-testid="promises-users" {...fact}>{valueCell(users)}</td>
+          <td className={`${CELL} tabular-nums text-fg`} data-label={`${REPORTER_GROUP.end_user}: `} data-testid="promises-users" {...fact}>
+            {valueCell(users)}
+            {trend}
+          </td>
           <td className={`${CELL} tabular-nums text-fg`} data-label="Everyone: " data-testid="promises-everyone">
             {everyone ? valueCell(everyone, { sayWhy: true }) : <span className="text-fg-secondary">Counts {populationWords(users.populationKind).toLowerCase()} only</span>}
           </td>
@@ -332,6 +343,7 @@ function NumberCells({ n }: { n: NumberRow }) {
           {users.state !== 'planned' ? (
             <span className={!isDebt && users.population === populationWords('all_activity') ? 'sr-only' : 'text-2xs text-fg-faint'} data-meta> · {users.scope?.short ?? users.population}</span>
           ) : null}
+          {trend}
         </td>
       )}
       <td className={`${CELL} ${META}`} data-meta data-label="Target: ">{users.target ?? <NoTarget />}</td>
