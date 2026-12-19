@@ -393,10 +393,10 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       {release?.autoDecide && (
         // Decide for me as a picture: Opus's verdict splits each fix two ways (ADR 0055).
         <p
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary"
+          className="flex max-w-reading flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary"
           data-testid="auto-decide-note"
         >
-          <span className="text-2xs font-semibold text-fg">The AI review decides:</span>
+          <span className="text-xs font-semibold text-fg">The AI review decides:</span>
           <span className="inline-flex items-center gap-1">
             <StatusGlyph tone="ok" />
             <span className="font-semibold text-fg">merge</span> → queue
