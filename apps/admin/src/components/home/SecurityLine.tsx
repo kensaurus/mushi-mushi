@@ -11,6 +11,7 @@ import { KpiTile, KpiTilePlaceholder } from '../ui'
 import { StackedShareBar } from '../charts/StackedShareBar'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { usePageData, type PageDataState } from '../../lib/usePageData'
+import { stateWord } from '../../lib/facts'
 import { securityEvidence, securityLinePath, securityListPath, securitySteps, securityTone, securityUnit, unsortedListPath, unsortedWords, type SecurityLineData } from '../../lib/securityLine'
 
 /** Asked by the page beside its own read, so the first line is not the last to arrive. */
@@ -79,7 +80,7 @@ const LABEL = 'Security findings'
 
 const EVIDENCE_PARTS = [
   { key: 'reproduced', label: 'reproduced', barClass: 'bg-part-red-1', textClass: 'text-part-red-1', glyph: '▲' },
-  { key: 'verified', label: 'read twice', barClass: 'bg-part-red-2', textClass: 'text-part-red-2', glyph: '◆' },
+  { key: 'verified', label: stateWord('verified'), barClass: 'bg-part-red-2', textClass: 'text-part-red-2', glyph: '◆' },
   { key: 'suspected', label: 'suspected', barClass: 'bg-part-red-3', textClass: 'text-part-red-3', glyph: '●' },
   { key: 'notRated', label: 'not rated', barClass: 'bg-part-grey-3', textClass: 'text-part-grey-3', glyph: '○' },
 ] as const

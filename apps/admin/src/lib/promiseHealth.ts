@@ -23,7 +23,7 @@ import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
 import type { AttentionSummary } from './attention'
 import type { BaselineAnswer } from './northStar'
-import { CAME_BACK, factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
+import { CAME_BACK, STATE_WORDS, stateWord, factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
 
 /** The registered fact a promise metric is (lib/facts.ts), with its value; null for any other metric or no value. */
 export function metricFact(m: Pick<PromiseHealthMetric, 'id' | 'value' | 'of'>): { id: FactId; value: FactValue } | null {
@@ -222,7 +222,7 @@ const METRIC_LABEL: Record<string, string> = {
   self_repair_rate: 'Problems people got past on their own',
   told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
   // ADR 0139: Confirmed ÷ shipped (owner's console audit, 2026-12-16).
-  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the same problem was seen again after the fix went live. "Checked, not seen": something looked again and did not see it, which is not proof. "No chance yet": nothing has looked at all of it since',
+  confirmed_after_ship: `Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the same problem was seen again after the fix went live. "${STATE_WORDS.not_seen}": something looked again and did not see it, which is not proof. "${STATE_WORDS.no_chance}": nothing has looked at all of it since`,
   mismatch_reports: codeReports('mis'),
   not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
   comprehension_pages: 'Pages the reading check covers',
@@ -359,12 +359,12 @@ function fromWords(m: PromiseHealthMetric): string {
 
 /**
  * The fixes nobody confirmed, in words (owner's recheck, 2026-12-16: "5 of 74" read as 69 failures):
- * "6 came back · 43 checked, not seen · 20 no chance yet". Null for any other number and from an
+ * "6 came back · 43 checked, not seen again · 20 too new to check" (lib/facts.ts STATE_WORDS). Null for any other number and from an
  * older server.
  */
 export function unconfirmedWords(m: Pick<PromiseHealthMetric, 'id' | 'detail'>): string | null {
   if (m.id !== 'confirmed_after_ship') return null
-  const words = ([['came_back', CAME_BACK.words], ['not_seen', 'checked, not seen'], ['no_chance', 'no chance yet']] as const)
+  const words = ([['came_back', CAME_BACK.words], ['not_seen', stateWord('not_seen')], ['no_chance', stateWord('no_chance')]] as const)
     .flatMap(([key, label]) => (m.detail?.[key] ? [`${m.detail[key]} ${label}`] : []))
   return words.join(' · ') || null
 }
