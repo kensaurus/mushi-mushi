@@ -16,7 +16,7 @@ import { FixQualityPanel } from './FixQualityPanel'
 import { FixExpectation } from './FixExpectation'
 import { CLOUD_FIX_AGENTS } from '../../lib/fixVerification'
 import { isSuperseded, supersededLabel } from '../../lib/fixReportTruth'
-import { pluralizeWithCount } from '../../lib/format'
+import { pluralizeWithCount, consoleDate } from '../../lib/format'
 import { formatTokens } from '../charts'
 import type { FixAttempt } from './types'
 import { RelativeTime } from '../ui'
@@ -164,7 +164,7 @@ export function FixDetailPanel({
           </button>
         )}
         {fix.check_run_updated_at && (
-          <span className="text-fg-faint" title={`CI last synced: ${new Date(fix.check_run_updated_at).toLocaleString()}`}>
+          <span className="text-fg-faint" title={`CI last synced: ${consoleDate(fix.check_run_updated_at, { time: true })}`}>
             CI synced <RelativeTime value={fix.check_run_updated_at} />
           </span>
         )}

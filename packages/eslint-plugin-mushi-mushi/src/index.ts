@@ -56,6 +56,7 @@ import preferCardPrimitive from './rules/prefer-card-primitive.js'
 import noAllowlistJsxTextnode from './rules/no-allowlist-jsx-textnode.js'
 import noAdHocTintedChip from './rules/no-ad-hoc-tinted-chip.js'
 import noLayoutBox from './rules/no-layout-box.js'
+import noImplicitDateLocale from './rules/no-implicit-date-locale.js'
 
 const PLUGIN_NAME = 'mushi-mushi'
 
@@ -81,6 +82,7 @@ const rules: Record<string, Rule.RuleModule> = {
   'no-allowlist-jsx-textnode': noAllowlistJsxTextnode,
   'no-ad-hoc-tinted-chip': noAdHocTintedChip,
   'no-layout-box': noLayoutBox,
+  'no-implicit-date-locale': noImplicitDateLocale,
 }
 
 /**
@@ -127,6 +129,9 @@ const internalRules: Linter.RulesRecord = {
   [`${PLUGIN_NAME}/no-ad-hoc-tinted-chip`]: 'error',
   // The console is flat and ruled (ADR 0099); the console's config passes its per-file baseline.
   [`${PLUGIN_NAME}/no-layout-box`]: 'warn',
+  // Off here: the SDK widgets follow their host's locale on purpose. The console (English copy)
+  // turns it on in its own config (console review 2026-12-18, U5).
+  [`${PLUGIN_NAME}/no-implicit-date-locale`]: 'off',
 }
 
 /**

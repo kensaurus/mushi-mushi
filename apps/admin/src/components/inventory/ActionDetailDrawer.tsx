@@ -70,7 +70,7 @@ export function ActionDetailDrawer({
   const lastVerified = typeof meta?.last_verified === 'string' ? meta.last_verified : null
 
   return (
-    <Drawer open={open} onClose={onClose} title={title} width="lg" ariaLabel="Action detail">
+    <Drawer padded open={open} onClose={onClose} title={title} width="lg" ariaLabel="Action detail">
       <div className="space-y-5 text-xs">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-2">

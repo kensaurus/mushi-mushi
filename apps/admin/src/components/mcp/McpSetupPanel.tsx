@@ -27,6 +27,7 @@ import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import type { McpProjectRow, McpStats } from './types'
 import { HelpNote } from '../ui/HelpNote'
 import { CURSOR_CLIENT, VSCODE_CLIENT } from './mcp-clients'
+import { consoleClock } from '../../lib/format'
 
 export interface McpSetupPanelProps {
   stats: McpStats
@@ -392,7 +393,7 @@ export function McpSetupPanel({
                   </p>
                 )}
                 <p className="text-fg-muted">
-                  Tested at {new Date(connectionTestResult.testedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  Tested at {consoleClock(connectionTestResult.testedAt)}
                 </p>
               </div>
             </div>

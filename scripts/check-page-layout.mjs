@@ -87,7 +87,6 @@ export const SENTENCES_KNOWN = new Map([
   ['/personas', 12],
   ['/inventory', 10],
   ['/fullstack-audit', 25],
-  ['/releases?tab=draft [releases@new-draft]', 1],
 ])
 const DIST = join(ROOT, 'apps/admin/dist')
 const FIXTURES = join(ROOT, 'scripts/page-layout/fixtures')

@@ -8,7 +8,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SentryContextPanel } from './SentryContextPanel'
+import { SentryContextPanel, sentryContextShows, sentryStillOpen } from './SentryContextPanel'
 
 const html = (props: Parameters<typeof SentryContextPanel>[0]) => renderToStaticMarkup(createElement(SentryContextPanel, props))
 
@@ -170,5 +170,35 @@ describe('breadcrumb data scroll region', () => {
     } finally {
       restore()
     }
+  })
+})
+
+describe('SentryContextPanel in the bug page\'s Evidence fold (console review 2026-12-18, P1)', () => {
+  it('says whether it has anything to show, by the same rule it renders by', () => {
+    for (const props of [{}, { sentryLinks: [] }, { tags: {} }]) {
+      expect(sentryContextShows(props)).toBe(false)
+      expect(html(props)).toBe('')
+    }
+    for (const props of [{ sentryIssueUrl: 'https://acme.sentry.io/issues/4501/' }, { sentryEventId: 'e1' }, { tags: { route: '/save' } }, { lastEventAt: '2026-12-10T00:00:00Z' }]) {
+      expect(sentryContextShows(props)).toBe(true)
+      expect(html(props)).not.toBe('')
+    }
+  })
+
+  it('draws no heading of its own when bare, and keeps the link to Sentry', () => {
+    const out = html({ sentryIssueUrl: 'https://acme.sentry.io/issues/4501/', bare: true })
+    expect(out).not.toContain('Sentry context')
+    expect(out).toContain('Open in Sentry')
+    expect(html({ sentryIssueUrl: 'https://acme.sentry.io/issues/4501/' })).toContain('Sentry context')
+  })
+
+  it('needs you when the report is closed and a linked Sentry issue is still open', () => {
+    const open = { external_id: '4501', external_url: null, resolved_at: null }
+    const resolved = { ...open, resolved_at: '2026-12-10T00:00:00Z' }
+    expect(sentryStillOpen('dismissed', [open])).toBe(true)
+    expect(sentryStillOpen('fixed', [resolved, open])).toBe(true)
+    expect(sentryStillOpen('fixed', [resolved])).toBe(false)
+    expect(sentryStillOpen('new', [open])).toBe(false)
+    expect(sentryStillOpen('dismissed', null)).toBe(false)
   })
 })

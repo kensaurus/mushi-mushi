@@ -28,6 +28,7 @@ import type {
   RecipeLane,
 } from '../../lib/recipeTypes'
 import type { CHIP_TONE } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 export type StateGlyph = 'check' | 'triangle' | 'question' | 'ring' | 'cross'
 
@@ -251,7 +252,7 @@ export function describeLastChecked(
   }
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return { text: 'Check time unknown', title: iso }
-  return { text: `Checked ${formatRelative(d)}`, title: d.toLocaleString() }
+  return { text: `Checked ${formatRelative(d)}`, title: consoleDate(d, { time: true }) }
 }
 
 /** "2 problems to fix" / "Nothing open to fix": zero only means "nothing" for an element that was actually judged. */

@@ -95,7 +95,7 @@ export function AutoReleaseCard({ projectId }: { projectId: string }) {
             When you ship, Mushi Mushi drafts a release from the reports fixed since the last one and publishes it. Each
             reporter hears their bug is live. Nothing happens when no report was fixed.
           </HelpNote>
-          <details className="text-2xs text-fg-faint leading-snug">
+          <details className="text-xs text-fg-muted">
             <summary className="cursor-pointer hover:text-fg-secondary">What counts as shipping</summary>
             <p className="mt-1">
               A GitHub release is published, a production deploy succeeds, or your CI sends

@@ -18,11 +18,13 @@ interface Props {
   reportId: string
   events: unknown[] | null | undefined
   replayPath?: string | null
+  /** Inside the bug page's Evidence fold: the fold's row is the heading, so none here. */
+  bare?: boolean
 }
 
 type FetchState = 'idle' | 'loading' | 'error'
 
-export function ReportReplayPlayer({ reportId, events, replayPath }: Props) {
+export function ReportReplayPlayer({ reportId, events, replayPath, bare = false }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const replayerRef = useRef<{ play: () => void; pause: () => void; destroy?: () => void } | null>(null)
   const [playing, setPlaying] = useState(false)
@@ -108,10 +110,10 @@ export function ReportReplayPlayer({ reportId, events, replayPath }: Props) {
 
   if (!loadedEvents?.length && !replayPath) return null
 
-  return (
-    <Card className="p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-fg">Session replay</h3>
+  const content = (
+    <>
+      <div className={`flex items-center gap-2 ${bare ? '' : 'justify-between'}`}>
+        {bare ? null : <h3 className="text-sm font-semibold text-fg">Session replay</h3>}
         <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => setPlaying((p) => !p)} disabled={!loadedEvents?.length && fetchState !== 'idle'}>
           {playing ? 'Hide' : 'Play'} replay
         </Btn>
@@ -128,6 +130,7 @@ export function ReportReplayPlayer({ reportId, events, replayPath }: Props) {
             ? 'Stored replay could not be fetched — it may have expired with the retention window.'
             : `${loadedEvents?.length ?? 0} buffered events · inputs masked client-side`}
       </p>
-    </Card>
+    </>
   )
+  return bare ? <div className="space-y-3">{content}</div> : <Card className="p-4 space-y-3">{content}</Card>
 }

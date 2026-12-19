@@ -139,7 +139,8 @@ export type ComputedBy = 'request' | 'grader' | 'nightly'
  *   empty_window        its window had nothing to count;
  *   no_user_reports     counted over Your users, who sent no reports in the window;
  *   no_signed_in_check  N4's own displays: no signed-in Screens check of the Mushi Mushi app;
- *   too_few             it has a value it cannot be held to yet (too few watched fixes);
+ *   too_few             it has a value it cannot be held to yet (too few watched fixes, or fewer
+ *                       than VISIT_MIN_MEASURED measured visits);
  *   first_reads_only    a breakdown count with no checked breakdown behind it lately;
  *   risk_unknown        unread shipped fixes whose risk nobody knows;
  *   not_lately          its newest row is older than FRESH_DAYS;
@@ -478,6 +479,15 @@ function unreadable(id: string, unit: PromiseMetric['unit'], windowDays: number 
 
 const share = (k: number, n: number) => (n > 0 ? Math.round((k / n) * 1000) / 1000 : null)
 
+/**
+ * N2's "good" line for ordinary visits at the 75th percentile (web.dev, "How the Core Web Vitals metrics
+ * thresholds were defined", updated 2025-05-07). The console's words read the same numbers
+ * (apps/admin/src/lib/vitalTargets.ts; promise-health-vitals.test.ts keeps them equal).
+ */
+export const VISIT_VITAL_GOOD = { visit_lcp_p75: 2500, visit_inp_p75: 200, visit_cls_p75: 0.1 } as const
+/** Fewer measured visits than this: the value is shown, never judged. */
+export const VISIT_MIN_MEASURED = 20
+
 /** The p-th percentile by linear interpolation (Postgres' percentile_cont), rounded to 1 ms. */
 export function percentile(values: readonly number[], p: number): number | null {
   if (values.length === 0) return null
@@ -695,12 +705,17 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // N2 (owner's recheck, 2026-12-16): ordinary visits, whether or not anyone reported. The report
   // numbers below only sample people already in trouble, so they stay, named for that.
   const vv = input.visitVitals
-  const visit = (id: string, unit: 'ms' | 'score', values: readonly number[] | undefined): DraftMetric => {
+  const visit = (id: keyof typeof VISIT_VITAL_GOOD, unit: 'ms' | 'score', values: readonly number[] | undefined): DraftMetric => {
     if (!vv || !values) return unreadable(id, unit, 7)
     // percentile() rounds to whole numbers: a layout shift is taken in thousandths.
     const k = unit === 'score' ? 1000 : 1
     const p = percentile(values.map((v) => v * k), 0.75)
-    return metric(id, unit, p == null ? null : p / k, values.length, vv.windowDays, values.length > 0 ? vv.lastAt : null, now, null, { detail: { all_sessions: vv.sessions, ...(vv.measured != null ? { measured: vv.measured } : {}) } })
+    // Held to web.dev's "good" line (console review 2026-12-18: 4.0 s read as "Measured, no target").
+    // Under VISIT_MIN_MEASURED visits a p75 moves with one visit: a count, not a verdict (ADR 0147 §4).
+    const enough = values.length >= VISIT_MIN_MEASURED
+    const bar = VISIT_VITAL_GOOD[id]
+    const m = metric(id, unit, p == null ? null : p / k, values.length, vv.windowDays, values.length > 0 ? vv.lastAt : null, now, enough ? (v) => v <= bar : null, { detail: { all_sessions: vv.sessions, ...(vv.measured != null ? { measured: vv.measured } : {}) } })
+    return enough || m.value == null ? m : { ...m, state: 'not_checked', notMeasuredReason: 'too_few' }
   }
   const visits = [visit('visit_lcp_p75', 'ms', vv?.lcp), visit('visit_inp_p75', 'ms', vv?.inp), visit('visit_cls_p75', 'score', vv?.cls)]
 

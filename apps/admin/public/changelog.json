@@ -1,6 +1,24 @@
 {
   "entries": [
     {
+      "id": "2026-12-19-security-rows-open-their-own-list",
+      "date": "2026-12-19",
+      "title": "Each security row on Home opens exactly what it counts",
+      "summary": "Home's security rows now lead with the critical and high-severity findings nobody has started, then the fixes ready to merge. Each row opens the Bugs list on exactly the findings it counts, with a chip in the row's own words. Before, \"3 fixes ready\" opened every open finding."
+    },
+    {
+      "id": "2026-12-19-promise-trends-and-page-load-target",
+      "date": "2026-12-19",
+      "title": "Promises show their last 30 days, and slow pages now need you",
+      "summary": "Each promise number now has a small line of its last 30 days beside it, kept once a day; on Promises every day is also listed under Days. Page load, tap response and page jump are held to their good lines (2.5 s, 0.2 s and 0.1 for 3 of 4 visits), so a slow console reads Needs you instead of \"Measured, no target\"."
+    },
+    {
+      "id": "2026-12-19-calmer-console",
+      "date": "2026-12-19",
+      "title": "A calmer, easier-to-read console",
+      "summary": "The bug page reads at 14 px, with one Evidence area and the IDs folded under Developer details. Nine more pages moved onto the panel look. The weekly chart splits reports by who filed them, All apps darkens only the worst cells, an app one release behind for under a week reads \"new out\", and dates read in the console's language."
+    },
+    {
       "id": "2026-12-18-allowance-follows-your-billing-date",
       "date": "2026-12-18",
       "title": "Your included diagnoses reset on your billing date",

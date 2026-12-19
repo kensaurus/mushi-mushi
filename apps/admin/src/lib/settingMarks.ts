@@ -13,6 +13,7 @@
 import type { ApiResult } from './apiEnvelope'
 import { withPersonProof, type AskForProof } from './personProof'
 import { usePageData } from './usePageData'
+import { consoleDate } from './format'
 
 interface SettingMark {
   setAt: string
@@ -39,7 +40,7 @@ export function settingMarkWords(marks: SettingMarks | null | undefined, keys: r
   return {
     text: `Set by ${BY[newest.setBy]}, ${verified ? 'verified' : 'not verified'}`,
     verified,
-    title: Number.isFinite(when.getTime()) ? `Last set ${when.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : 'Last set: time not known',
+    title: Number.isFinite(when.getTime()) ? `Last set ${consoleDate(when, { time: true })}` : 'Last set: time not known',
   }
 }
 

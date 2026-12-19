@@ -673,7 +673,7 @@ function FindingDetailDrawer({
   promoted: boolean
 }) {
   return (
-    <Drawer open={open} onClose={onClose} title={`${finding.finding_type} — ${finding.path ?? 'N/A'}`}>
+    <Drawer padded open={open} onClose={onClose} title={`${finding.finding_type} — ${finding.path ?? 'N/A'}`}>
       <div className="space-y-5 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           {severityBadge(finding.severity)}

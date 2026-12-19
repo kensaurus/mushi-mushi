@@ -180,6 +180,12 @@ export interface WeekRow {
    * read every row behind it; the row then shows no chart.
    */
   daily?: number[]
+  /**
+   * Bug reports only: the same days split by who filed them (console review 2026-12-18 G2): the app's
+   * people, the team, and audits with agents and machines. They add up to `daily`. Absent on an older
+   * server or when not every row was read.
+   */
+  dailyParts?: Record<'people' | 'team' | 'audits', number[]>
 }
 
 export interface ActivityLine {

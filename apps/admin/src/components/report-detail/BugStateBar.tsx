@@ -201,10 +201,11 @@ function FailedExtras({ bugState, onDispatch, githubConnected, dispatchBlockedRe
   return (
     <>
       {block && fixGate === 'can' ? (
+        // The bar's second control: the red Fix kind, tinted. `intent` would fill it beside the main button (ADR 0130 §7).
         <Btn
           size="sm"
           className="shrink-0"
-          intent="fix"
+          kind="fix"
           variant="ghost"
           onClick={onDispatch}
           disabled={!githubConnected || Boolean(dispatchBlockedReason)}

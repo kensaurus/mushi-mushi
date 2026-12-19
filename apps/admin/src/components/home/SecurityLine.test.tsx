@@ -13,7 +13,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { comprehensionProblems } from '../../lib/comprehension'
 import { SecurityLine } from './SecurityLine'
-import { securityEvidence, securityNeed, securitySteps, securityUnit, type SecurityLineData } from '../../lib/securityLine'
+import { parseSecurityFixState, SECURITY_FIX_STATE_WORDS, securityEvidence, securityNeeds, securitySteps, securityUnit, type SecurityLineData } from '../../lib/securityLine'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -86,10 +86,36 @@ describe('Home security line', () => {
     expect(securityEvidence({ ...LIVE, reproduced: 3, verified: 20, suspected: 1, notRated: 6 })).toBe('3 reproduced · 20 read against the code by a second model · 1 only suspected · 6 not rated yet')
   })
 
-  it('puts the step a person can take in Needs you: a merge first, then what nobody started', () => {
-    expect(securityNeed(LIVE, 'p1')).toMatchObject({ id: 'security_fixes_waiting', count: 3, unit: 'fixes', text: 'Merge the security fixes that are ready' })
-    expect(securityNeed({ ...LIVE, fixWaiting: 0 }, 'p1')).toMatchObject({ id: 'security_not_started', count: 2, unit: 'findings' })
-    expect(securityNeed({ ...LIVE, fixWaiting: 0, notStarted: 0 }, 'p1')).toBeNull()
-    expect(securityNeed(null, 'p1')).toBeNull()
+  it('puts the steps a person can take in Needs you, most serious first, each opening exactly its own rows', () => {
+    // mushi-mushi live 2026-12-19: 32 open, 3 fixes written, 20 high-severity with no fix started (review J2).
+    const d: SecurityLineData = { ...LIVE, open: 32, fixWaiting: 3, notStarted: 27, notStartedHigh: 20, notStartedCritical: 0 }
+    const rows = securityNeeds(d, 'p1')
+    expect(rows.map((r) => [r.id, r.count, r.unit])).toEqual([
+      ['security_high_not_started', 20, 'findings'],
+      ['security_fixes_waiting', 3, 'fixes'],
+    ])
+    expect(rows[0]!.text).toBe('Start the high-severity security findings nobody has started')
+    expect(rows[0]!.action.to).toBe('/reports?project=p1&risk_kind=security&status=unresolved&fix_state=not_started&severity=high&sort=severity&dir=desc')
+    expect(rows[1]!.text).toBe('Merge the security fixes that are ready')
+    expect(rows[1]!.action.to).toBe('/reports?project=p1&risk_kind=security&status=unresolved&fix_state=fix_waiting&sort=severity&dir=desc')
+    // Critical leads when there is one.
+    expect(securityNeeds({ ...d, notStartedCritical: 1 }, 'p1')[0]).toMatchObject({ id: 'security_critical_not_started', count: 1, unit: 'finding' })
+    expect(securityNeeds({ ...d, notStartedCritical: 1 }, 'p1')[0]!.action.to).toContain('fix_state=not_started&severity=critical')
+  })
+
+  it('the landing list says what the row said', () => {
+    const to = securityNeeds({ ...LIVE, notStartedHigh: 0 }, 'p1')[0]!.action.to
+    const state = parseSecurityFixState(new URLSearchParams(to.split('?')[1]).get('fix_state'))
+    expect(state).toBe('fix_waiting')
+    expect(SECURITY_FIX_STATE_WORDS[state as 'fix_waiting']).toBe('security fixes ready to merge')
+    expect(parseSecurityFixState('made-up')).toBe('')
+  })
+
+  it('with nothing higher, the remaining new findings; with nothing at all, no row', () => {
+    // An older server sends no severity split: the plain row, as before.
+    expect(securityNeeds({ ...LIVE, fixWaiting: 0 }, 'p1')).toMatchObject([{ id: 'security_not_started', count: 2, unit: 'findings' }])
+    expect(securityNeeds({ ...LIVE, fixWaiting: 0 }, 'p1')[0]!.action.to).toContain('fix_state=not_started')
+    expect(securityNeeds({ ...LIVE, fixWaiting: 0, notStarted: 0 }, 'p1')).toEqual([])
+    expect(securityNeeds(null, 'p1')).toEqual([])
   })
 })

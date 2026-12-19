@@ -21,9 +21,10 @@ import type { HeatScope } from './experienceView'
 import { populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
+import { vitalBarWords } from './vitalTargets'
 import type { AttentionSummary } from './attention'
 import type { BaselineAnswer } from './northStar'
-import { CAME_BACK, factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
+import { CAME_BACK, STATE_WORDS, stateWord, factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
 
 /** The registered fact a promise metric is (lib/facts.ts), with its value; null for any other metric or no value. */
 export function metricFact(m: Pick<PromiseHealthMetric, 'id' | 'value' | 'of'>): { id: FactId; value: FactValue } | null {
@@ -148,6 +149,11 @@ export interface PromiseHealthData {
   baseline?: BaselineAnswer | null
   /** The relabelling of an agent's filings on this app (r5-core, _shared/relabel-note.ts); null: none, or not read. */
   relabel?: RelabelNote | null
+  /**
+   * Each metric's kept days, oldest first, "your users" only (console review 2026-12-18 G1; the daily
+   * promise-snapshot). Null when it could not be read; older servers omit it.
+   */
+  trends?: Record<string, Array<{ day: string; value: number }>> | null
 }
 
 /** A number estimated from code, as the server sends it (_shared/promise-predicted.ts). */
@@ -206,9 +212,9 @@ const METRIC_LABEL: Record<string, string> = {
   journey_completion: 'Journeys finished',
   rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
   // Owner's recheck, 2026-12-16: ordinary visits are N2's numbers; a report only samples people already in trouble.
-  visit_lcp_p75: 'Time until the page showed its main content, in every visit that measured it (3 of 4 visits were at least this fast). Good is 2.5 s or less',
-  visit_inp_p75: 'Slowest answer to a tap in a visit, in every visit that measured it (3 of 4 visits were at least this fast). Good is 0.2 s or less',
-  visit_cls_p75: 'How much the page jumped in a visit, in every visit that measured it (3 of 4 visits jumped this much or less). Good is 0.1 or less',
+  visit_lcp_p75: `Time until the page showed its main content, in every visit that measured it (3 of 4 visits were at least this fast). Good is ${vitalBarWords('visit_lcp_p75')} or less`,
+  visit_inp_p75: `Slowest answer to a tap in a visit, in every visit that measured it (3 of 4 visits were at least this fast). Good is ${vitalBarWords('visit_inp_p75')} or less`,
+  visit_cls_p75: `How much the page jumped in a visit, in every visit that measured it (3 of 4 visits jumped this much or less). Good is ${vitalBarWords('visit_cls_p75')} or less`,
   inp_p95: 'Slowest answer to a tap, only for people who sent a report (95th percentile)',
   lcp_p75: 'Time until the page showed its main content, only for people who sent a report (75th percentile)',
   cls_p75: 'How much the page jumped, only for people who sent a report (75th percentile)',
@@ -222,7 +228,7 @@ const METRIC_LABEL: Record<string, string> = {
   self_repair_rate: 'Problems people got past on their own',
   told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
   // ADR 0139: Confirmed ÷ shipped (owner's console audit, 2026-12-16).
-  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the same problem was seen again after the fix went live. "Checked, not seen": something looked again and did not see it, which is not proof. "No chance yet": nothing has looked at all of it since',
+  confirmed_after_ship: `Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the same problem was seen again after the fix went live. "${STATE_WORDS.not_seen}": something looked again and did not see it, which is not proof. "${STATE_WORDS.no_chance}": nothing has looked at all of it since`,
   mismatch_reports: codeReports('mis'),
   not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
   comprehension_pages: 'Pages the reading check covers',
@@ -359,12 +365,12 @@ function fromWords(m: PromiseHealthMetric): string {
 
 /**
  * The fixes nobody confirmed, in words (owner's recheck, 2026-12-16: "5 of 74" read as 69 failures):
- * "6 came back · 43 checked, not seen · 20 no chance yet". Null for any other number and from an
+ * "6 came back · 43 checked, not seen again · 20 too new to check" (lib/facts.ts STATE_WORDS). Null for any other number and from an
  * older server.
  */
 export function unconfirmedWords(m: Pick<PromiseHealthMetric, 'id' | 'detail'>): string | null {
   if (m.id !== 'confirmed_after_ship') return null
-  const words = ([['came_back', CAME_BACK.words], ['not_seen', 'checked, not seen'], ['no_chance', 'no chance yet']] as const)
+  const words = ([['came_back', CAME_BACK.words], ['not_seen', stateWord('not_seen')], ['no_chance', stateWord('no_chance')]] as const)
     .flatMap(([key, label]) => (m.detail?.[key] ? [`${m.detail[key]} ${label}`] : []))
   return words.join(' · ') || null
 }
@@ -523,7 +529,7 @@ export function metricNote(m: PromiseHealthMetric): string | null {
   if (m.state !== 'not_checked' || m.value == null) return null
   switch (m.notMeasuredReason) {
     case 'too_few':
-      return 'Not checked: too few fixes watched on each side to compare'
+      return isVisitVital(m.id) ? 'Not checked: too few visits measured yet' : 'Not checked: too few fixes watched on each side to compare'
     case 'first_reads_only':
       return 'Not checked: only first reads, which nobody has checked yet'
     case 'not_lately':
@@ -625,7 +631,7 @@ export interface RelabelNote {
 const RELABEL_NOTE_DAYS = 30
 
 /**
- * "On Dec 18, 58 reports an agent filed moved from Your team to Agents. Counts fell because of that
+ * "On 18 Dec, 58 reports an agent filed moved from Your team to Agents. Counts fell because of that
  * correction." (r5-core and the lead, 2026-12-17: a drop must never read as an improvement.) Null outside
  * the 30 days, or with nothing moved.
  */
@@ -633,7 +639,7 @@ export function relabelWords(note: RelabelNote | null | undefined, now: number):
   if (!note || note.moved <= 0) return null
   const at = Date.parse(note.at)
   if (!Number.isFinite(at) || now - at > RELABEL_NOTE_DAYS * 86_400_000 || at > now) return null
-  const day = new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  const day = consoleDate(at, { now: new Date(now) })
   const n = note.moved === 1 ? '1 report an agent filed' : `${note.moved.toLocaleString('en-US')} reports an agent filed`
   return `On ${day}, ${n} moved from Your team to Agents. Counts fell because of that correction.`
 }

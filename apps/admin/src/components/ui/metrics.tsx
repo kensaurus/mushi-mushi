@@ -8,6 +8,7 @@ import { Card } from './layout';
 import { Tooltip } from './misc';
 import { Modal } from '../Modal';
 import { CHIP_TONE } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 /* ── RelativeTime (humanised time + ISO tooltip) ────────────────────────── */
 
@@ -17,7 +18,7 @@ export function formatRelative(input: string | Date): string {
   const date = typeof input === 'string' ? new Date(input) : input
   const diffSec = (date.getTime() - Date.now()) / 1000
   const abs = Math.abs(diffSec)
-  if (!RTF) return date.toLocaleString()
+  if (!RTF) return consoleDate(date, { time: true })
   if (abs < 60) return RTF.format(Math.round(diffSec), 'second')
   if (abs < 3600) return RTF.format(Math.round(diffSec / 60), 'minute')
   if (abs < 86400) return RTF.format(Math.round(diffSec / 3600), 'hour')
@@ -30,7 +31,7 @@ export function formatRelative(input: string | Date): string {
 export function RelativeTime({ value, className = '' }: { value: string | Date; className?: string }) {
   const date = typeof value === 'string' ? new Date(value) : value
   return (
-    <Tooltip content={date.toLocaleString()}>
+    <Tooltip content={consoleDate(date, { time: true })}>
       <span className={`cursor-help ${className}`}>{formatRelative(date)}</span>
     </Tooltip>
   )

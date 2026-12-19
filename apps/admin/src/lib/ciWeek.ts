@@ -10,6 +10,7 @@
 
 import type { CiHourly } from './ciTypes'
 import { divergeClass as divergeScale } from '../components/signal/scale'
+import { consoleWeekday } from './format'
 
 const HOUR_MS = 3_600_000
 /** Below this the day's pass rate is flagged (ciStatus's "failing" uses the same 80%). */
@@ -58,7 +59,7 @@ export function buildWeekGrid(hourly: CiHourly[] | undefined, hourlyFrom: string
     d.setDate(d.getDate() - i)
     const start = d.getTime()
     const day: WeekDay = {
-      label: d.toLocaleDateString(undefined, { weekday: 'short' }),
+      label: consoleWeekday(d),
       start,
       hours: [],
       jobs: 0,

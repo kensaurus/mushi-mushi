@@ -558,7 +558,7 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
                     <BarSparkline
                       values={vals}
                       xLabels={pts.map((p) =>
-                        new Date(p.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+                        consoleDate(p.ts),
                       )}
                       barTitles={pts.map((p) => `${consoleDate(p.ts, { time: true })}: ${p.value}`)}
                       accent="bg-brand"

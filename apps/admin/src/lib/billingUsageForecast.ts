@@ -12,6 +12,8 @@
  *   Imported by BillingPage UsageBar and unit tests.
  */
 
+import { consoleDate } from './format'
+
 export interface UsageForecast {
   etaDays: number
   etaDate: Date
@@ -101,10 +103,7 @@ export function buildUsageForecast(
       : etaDays < 7
         ? 'warn'
         : 'muted'
-  const dateStr = etaDate.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-  })
+  const dateStr = consoleDate(etaDate)
   const label = !hitsThisPeriod
     ? `You won't hit your limit this period at the current rate`
     : etaDays === 0

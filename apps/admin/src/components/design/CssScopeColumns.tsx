@@ -33,7 +33,7 @@ export function CssScopeColumns({ scopes }: { scopes: CssScope[] }) {
         {scopes.map((scope, i) => (
           <div
             key={`${scope.path}|${scope.selector}|${i}`}
-            className="flex min-w-0 flex-col gap-2 rounded-md border border-edge-subtle p-2"
+            className="flex min-w-0 flex-col gap-2 border-t border-rule-subtle pt-2"
             data-testid="css-scope"
           >
             <header className="flex flex-col gap-1">
@@ -48,7 +48,7 @@ export function CssScopeColumns({ scopes }: { scopes: CssScope[] }) {
             ) : (
               <ul className="flex flex-col gap-1">
                 {scope.vars.map((v) => (
-                  <li key={v.name} className="flex min-w-0 items-start gap-2 text-2xs">
+                  <li key={v.name} className="flex min-w-0 items-start gap-2 text-xs">
                     {v.hex ? (
                       <span
                         className="mt-0.5 h-4 w-4 shrink-0 rounded-sm border border-edge"

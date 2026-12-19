@@ -60,6 +60,8 @@ interface Props {
    * Shown only when no link carries Sentry's own last seen (`last_seen_at`), which wins.
    */
   lastEventAt?: string | null
+  /** Inside the bug page's Evidence fold: no heading of its own, the fold's row is the heading. */
+  bare?: boolean
 }
 
 /** What closing a report's open Sentry issues does: mirrors sentryCloseKind in api/routes/report-sentry.ts. */
@@ -67,6 +69,14 @@ function sentryCloseKind(status: string | null | undefined): 'resolve' | 'archiv
   if (status === 'fixed' || status === 'resolved') return 'resolve'
   if (status === 'dismissed') return 'archive'
   return null
+}
+
+/**
+ * The report is closed and a linked Sentry issue is still open, so Sentry can be told here: the panel's
+ * one action. The bug page opens the Sentry row for it, as for any state that needs you.
+ */
+export function sentryStillOpen(reportStatus: string | null | undefined, links: ReadonlyArray<ReportSentryLink> | null | undefined): boolean {
+  return Boolean(sentryCloseKind(reportStatus)) && (links ?? []).some((l) => !l.resolved_at && !l.archived_at)
 }
 
 interface SentryCloseReply {
@@ -215,6 +225,39 @@ function formatRelative(ms: number, anchor: number): string {
   return `${delta >= 0 ? '+' : '−'}${Math.round(abs / 3600_000)}h`
 }
 
+type ShowsInput = Pick<
+  Props,
+  'mushiBreadcrumbs' | 'sentryContext' | 'sentryEventId' | 'sentryReplayId' | 'sentryTraceId' | 'sentryRelease' | 'sentryEnvironment' | 'sentryIssueUrl' | 'sentryLinks' | 'tags' | 'lastEventAt'
+>
+
+/**
+ * Whether the panel has anything to show. The bug page asks this before it draws the panel's
+ * Evidence row, so a folded row never opens onto nothing.
+ */
+export function sentryContextShows(p: ShowsInput): boolean {
+  const ctx = p.sentryContext
+  const ids = [
+    p.sentryEventId ?? ctx?.eventId,
+    p.sentryReplayId ?? ctx?.replayId,
+    p.sentryTraceId ?? ctx?.traceId,
+    p.sentryRelease ?? ctx?.release,
+    p.sentryEnvironment ?? ctx?.environment,
+    ctx?.transactionName,
+  ]
+  const links = p.sentryLinks ?? []
+  // A report imported from Sentry often carries only the issue link: it still
+  // needs this card, for the link and for "resolves when the fix merges".
+  return (
+    ids.some(Boolean) ||
+    unifyTimelines(p.mushiBreadcrumbs, ctx?.breadcrumbs).length > 0 ||
+    Boolean(p.tags && Object.keys(p.tags).length > 0) ||
+    Boolean(sentryIssueLink(p.sentryIssueUrl, links, ctx?.issueUrl)) ||
+    links.length > 0 ||
+    Boolean(p.lastEventAt) ||
+    Boolean(sentryLastSeenAt(links))
+  )
+}
+
 export function SentryContextPanel({
   mushiBreadcrumbs,
   sentryContext,
@@ -231,6 +274,7 @@ export function SentryContextPanel({
   onSentryClosed,
   hideNoBreadcrumbsNote = false,
   lastEventAt = null,
+  bare = false,
 }: Props) {
   const toast = useToast()
   const [closing, setClosing] = useState(false)
@@ -253,8 +297,7 @@ export function SentryContextPanel({
   // Sentry's own last seen when stored on a link; else what Mushi Mushi received.
   const seenInSentryAt = sentryLastSeenAt(links)
   const closeKind = sentryCloseKind(reportStatus)
-  const openLinks = links.filter((l) => !l.resolved_at && !l.archived_at)
-  const canClose = Boolean(reportId && closeKind && openLinks.length > 0)
+  const canClose = Boolean(reportId) && sentryStillOpen(reportStatus, links)
 
   async function closeInSentry() {
     if (!reportId) return
@@ -285,33 +328,27 @@ export function SentryContextPanel({
     [tags],
   )
 
-  // A report imported from Sentry often carries only the issue link: it still
-  // needs this card, for the link and for "resolves when the fix merges".
-  if (!hasSentry && unified.length === 0 && !hasTags && !issueUrl && links.length === 0 && !lastEventAt && !seenInSentryAt) {
+  if (!sentryContextShows({ mushiBreadcrumbs, sentryContext, sentryEventId, sentryReplayId, sentryTraceId, sentryRelease, sentryEnvironment, sentryIssueUrl, sentryLinks, tags, lastEventAt })) {
     // Don't render an empty card — the report didn't carry any
     // observability extras. The detail page already has enough chrome.
     return null
   }
 
-  return (
-    <Section
-      title="Sentry context"
-      icon={<IconBolt />}
-      action={
-        issueUrl ? (
-          <a
-            href={issueUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1 text-2xs text-fg-secondary hover:text-fg"
-            title="Open this trace in Sentry"
-          >
-            Open in Sentry
-            <IconExternalLink className="size-3" />
-          </a>
-        ) : undefined
-      }
+  const openInSentry = issueUrl ? (
+    <a
+      href={issueUrl}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="inline-flex items-center gap-1 text-2xs text-fg-secondary hover:text-fg"
+      title="Open this trace in Sentry"
     >
+      Open in Sentry
+      <IconExternalLink className="size-3" />
+    </a>
+  ) : undefined
+
+  const body = (
+    <>
       {seenInSentryAt ? (
         <p
           className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted"
@@ -528,6 +565,22 @@ export function SentryContextPanel({
           </span>
         </p>
       )}
+    </>
+  )
+
+  // In the bug page's Evidence fold the row is the heading: the link to Sentry leads the body.
+  if (bare) {
+    return (
+      <div data-testid="sentry-context">
+        {openInSentry ? <p className="mb-2">{openInSentry}</p> : null}
+        {body}
+      </div>
+    )
+  }
+
+  return (
+    <Section title="Sentry context" icon={<IconBolt />} action={openInSentry}>
+      {body}
     </Section>
   )
 }

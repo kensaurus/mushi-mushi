@@ -134,24 +134,24 @@ function ModelFooter({ model, latency, showInternals }: { model: string | null; 
 }
 
 /**
- * ScreenshotHero — promotes the user-captured screenshot to a full-width
- * hero strip immediately under the report header. The screenshot is the
- * single most useful piece of triage evidence; tucking it inside the
- * "User report" card buries it. (2026-04-19).
+ * ScreenshotHero — the user-captured screenshot, full width. The screenshot is
+ * the single most useful piece of triage evidence (2026-04-19), so it is the
+ * first row of the bug page's Evidence area and starts open. The row is its
+ * frame: no box of its own (ADR 0147 §1).
  */
 export function ScreenshotHero({ url, reportId, className = '' }: { url: string; reportId: string; className?: string }) {
   // The link lasts an hour: a failed load asks for a fresh one, once.
   const { src, onError } = useFreshScreenshot(reportId, url)
   if (!src) return null
   return (
-    <figure id="report-screenshot" className={`rounded-md border border-edge-subtle bg-surface-raised/40 overflow-hidden ${className}`}>
+    <figure className={`overflow-hidden ${className}`}>
       <ImageZoom
         src={src}
         onError={onError}
         alt="Bug report screenshot"
         thumbClassName="block w-full max-h-96 object-cover object-top"
       />
-      <figcaption className="flex items-center gap-1.5 px-3 py-1.5 text-2xs text-fg-faint border-t border-edge-subtle">
+      <figcaption className="flex items-center gap-1.5 pt-1.5 text-2xs text-fg-faint">
         <IconCamera />
         <span>What the reporter saw — click to zoom</span>
       </figcaption>

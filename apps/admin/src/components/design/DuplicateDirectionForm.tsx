@@ -105,7 +105,7 @@ export function DuplicateDirectionForm({ source, existingNames, locked, onSubmit
               const q = edits.get(editKey({ path: t.path }))
               return (
                 <li key={t.path} className="flex flex-col gap-1">
-                  <span className="flex items-center gap-2 text-2xs">
+                  <span className="flex items-center gap-2 text-xs">
                     <span
                       className="h-4 w-4 shrink-0 rounded-sm border border-edge"
                       style={{ background: t.hex ?? 'transparent' }}

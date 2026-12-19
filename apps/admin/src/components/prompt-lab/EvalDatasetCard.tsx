@@ -81,7 +81,7 @@ export function EvalDatasetCard({ labelled, recentSamples }: EvalDatasetCardProp
                     <RelativeTime value={s.created_at} className="shrink-0 text-2xs text-fg-faint" />
                     <button
                       type="button"
-                      className="shrink-0 text-2xs text-accent-foreground underline underline-offset-2 hover:text-accent"
+                      className="shrink-0 text-xs text-accent-foreground underline underline-offset-2 hover:text-accent"
                       aria-expanded={expanded}
                       onClick={() => toggle(s.id)}
                     >

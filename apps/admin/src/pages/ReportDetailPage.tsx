@@ -20,6 +20,12 @@
  * "Why Mushi Mushi thinks this" (the argument, then the evidence graph) starts closed. Dispatch
  * (Autofix) shows once GitHub is connected; before that, the collapsed
  * "let Mushi Mushi dispatch the fix" card says how to turn it on.
+ *
+ * Console review 2026-12-18 (P1, ADR 0147 §3): the page answers is it all right, what next, what
+ * changed, in that order. Every source of evidence (screenshot, the report, classification,
+ * console, network, timelines, Sentry, replay, agent trace) is a row of one Evidence area whose
+ * closed line says what it holds ("Console · 3 errors"); only the screenshot and a row that shows
+ * an error start open. The identifiers sit in the aside's closed Developer details group.
  */
 import { roundLongDecimals } from '../lib/format'
 import { reportSectionTitle, reportSourceKind } from '../lib/reportSourceKind'
@@ -76,6 +82,9 @@ import {
   IconSkills,
   IconClock,
   IconStory,
+  IconCamera,
+  IconBolt,
+  IconPlay,
 } from '../components/icons'
 import { ReportDetailHeader } from '../components/report-detail/ReportDetailHeader'
 import { BugStateBar } from '../components/report-detail/BugStateBar'
@@ -128,10 +137,12 @@ import { DiagnosisFixHero, Stage2AbsentNote } from '../components/report-detail/
 import { GenerateTestButton } from '../components/report-detail/GenerateTestButton'
 import { AcceptanceCheckLine } from '../components/report-detail/AcceptanceCheckLine'
 import { SendToWorkerButton } from '../components/pipeline/SendToWorkerButton'
-import { SentryContextPanel } from '../components/report-detail/SentryContextPanel'
+import { SentryContextPanel, sentryContextShows, sentryStillOpen } from '../components/report-detail/SentryContextPanel'
 import { sentryLastEventAt } from '../components/report-detail/sentryLastEvent'
 import { ReportReplayPlayer } from '../components/report-detail/ReportReplayPlayer'
-import { AgentTracePanel } from '../components/report-detail/AgentTracePanel'
+import { AgentTracePanel, agentTraceRows } from '../components/report-detail/AgentTracePanel'
+import { EvidenceFold } from '../components/report-detail/EvidenceFold'
+import { countWords, evidenceCounts } from '../components/report-detail/evidenceCounts'
 import { TraceWaterfall } from '../components/report-detail/TraceWaterfall'
 import { CodeFramePanel } from '../components/report-detail/CodeFramePanel'
 import { attemptEnded, deriveRecommendation, mergeHoldReason } from '../components/report-detail/deriveRecommendation'
@@ -159,6 +170,7 @@ import { useConfirmedDispatch } from '../components/report-detail/useConfirmedDi
 import { DispatchSetupLine } from '../components/report-detail/DispatchSetupLine'
 import { isReporterKeyHash, reportHasReporter } from '../components/report-detail/reporterPresence'
 import { HelpNote } from '../components/ui/HelpNote'
+import { DeveloperDetails } from '../components/ui/DeveloperDetails'
 import { foldForAttempt } from '../lib/foldView'
 
 // Same shape the API accepts (api/ids.ts isUuid): RFC 4122, version 1-5.
@@ -497,19 +509,17 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
           </select>
         </div>
 
+        <ul className="divide-y divide-rule-subtle">
         {displaySkills.map((skill) => {
           // This skill's URL, including ?project=, so a shared link opens the
           // report's app instead of the recipient's previous one (NN/g #5).
           const triageHref = skillTriagePermalink(report.id, projectId, skill.slug)
           return (
-            <div
+            // Rows on a hairline, not a box each (ADR 0147 §1); the skill a triage link named keeps a brand edge.
+            <li
               key={skill.slug}
-              className={[
-                'flex items-start gap-3 p-2.5 rounded-lg border',
-                preselectedSlug === skill.slug
-                  ? 'border-brand bg-brand/5'
-                  : 'border-edge-subtle bg-surface-overlay',
-              ].join(' ')}
+              className={['flex items-start gap-3 py-2.5', preselectedSlug === skill.slug ? 'border-l-2 border-brand pl-2' : ''].join(' ')}
+              data-testid={`skill-row-${skill.slug}`}
             >
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-fg">{skill.title || skill.slug}</p>
@@ -531,9 +541,10 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
                   />
                 </p>
               </div>
+              {/* A row's action is tinted: the list is one area (ADR 0130 §7), so no row's button is filled. */}
               <Btn kind="run"
                 type="button"
-                variant="primary"
+                variant="ghost"
                 size="sm"
                 onClick={() => startPipeline(skill.slug)}
                 loading={startingSlug === skill.slug}
@@ -541,9 +552,10 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
               >
                 {startingSlug === skill.slug ? 'Starting…' : 'Run pipeline →'}
               </Btn>
-            </div>
+            </li>
           )
         })}
+        </ul>
       </div>
     </Section>
   )
@@ -694,6 +706,35 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   const sourceKind = reportSourceKind({ source: report.source ?? null, custom_metadata: report.custom_metadata, environment: report.environment })
   // Evidence panels with nothing in them collapse into one "Not captured" line.
   const missing = missingCaptures(report)
+  // What each Evidence row holds, so a folded row still says it; a row that shows an error starts open.
+  const counts = evidenceCounts(report)
+  const classified = isReportClassified(report)
+  const classificationFailed = !classified && Boolean(report.processing_error)
+  const sentryProps = {
+    mushiBreadcrumbs: report.breadcrumbs,
+    sentryContext: report.custom_metadata?.sentry,
+    sentryEventId: report.sentry_event_id,
+    sentryReplayId: report.sentry_replay_id,
+    sentryTraceId: report.sentry_trace_id,
+    sentryRelease: report.sentry_release,
+    sentryEnvironment: report.sentry_environment,
+    sentryIssueUrl: report.sentry_issue_url,
+    sentryLinks: report.sentry_links,
+    tags: report.tags,
+    reportId: report.id,
+    reportStatus: report.status,
+    onSentryClosed: onReload,
+    hideNoBreadcrumbsNote: true,
+    lastEventAt: sentryLastEventAt(report),
+  }
+  const sentryShows = sentryContextShows(sentryProps)
+  // Closed here, still open in Sentry: the row's one action (Resolve or Archive in Sentry) needs you.
+  const sentryOpen = sentryStillOpen(report.status, report.sentry_links)
+  const replayEvents = (report.custom_metadata?.replayEvents as unknown[] | undefined) ?? null
+  const replayPath = (report.custom_metadata?.replayPath as string | undefined) ?? null
+  const hasReplay = Boolean(replayEvents?.length) || Boolean(replayPath)
+  const traceRows = agentTraceRows(report)
+  const traceFailed = traceRows.filter((r) => r.status !== 'success').length
   // Pipeline internals (model names, latency, stored field names, reporter
   // ids) are for the team running Mushi Mushi; a builder gets plain words.
   const entitlements = useEntitlements()
@@ -848,21 +889,20 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
                 <DeviceAndBuildPanel report={report} preflight={preflight} />
               </Section>
             )}
-            {/* Identifiers close the facts column: UUIDs are reference material for
-                support threads, not triage information — leading with them pushed
-                the plain-English diagnosis below the fold (UX-journeys audit F3). */}
-            <Section title="Identifiers">
-              <IdField label="Report ID" value={report.id} full tone="id" />
-              <IdField label="Project ID" value={report.project_id} full tone="id" />
+            {/* Identifiers close the facts column, folded: UUIDs are reference material for support
+                threads, not triage information (UX-journeys audit F3). Short and copyable, not the dark
+                13 px code blocks ADR 0147 §2 removed (console review 2026-12-18, P1). */}
+            <DeveloperDetails storageKey="report-detail" projectId={report.project_id}>
+              <IdField label="Report ID" value={report.id} />
+              <IdField label="Project ID" value={report.project_id} />
               {report.session_id ? (
-                <IdField label="Session ID" value={report.session_id} full />
+                <IdField label="Session ID" value={report.session_id} />
               ) : null}
               {report.reporter_token_hash ? (
                 isReporterKeyHash(report.reporter_token_hash) ? (
                   <IdField
                     label="Reporter token hash"
                     value={report.reporter_token_hash}
-                    full
                     tooltip="Opaque hash linking this report to a reporter identity — not PII."
                   />
                 ) : (
@@ -871,7 +911,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
                   <IdField label="Filed by" value={report.reporter_token_hash} prefixLength={64} tooltip="The intake that filed this report. No person's key." />
                 )
               ) : null}
-            </Section>
+            </DeveloperDetails>
           </>
         }
       >
@@ -1063,18 +1103,18 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
 
       </PageColumns>
 
-      {/* Screenshot hero — promoted out of the User-report section so it's
-          the first piece of evidence triagers see. audit P0. */}
-      {report.screenshot_url && (
-        <ScreenshotHero url={report.screenshot_url} reportId={report.id} />
-      )}
+      {/* What it rests on: every source in one Evidence area (console review 2026-12-18, P1; ADR 0147 §3).
+          Each row is one line with what it holds ("Console · 3 errors"). Only the screenshot (what the
+          reporter saw) and a row that shows an error start open; a link to a row's anchor opens it. */}
+      <Section id="report-evidence" title="Evidence" icon={<IconStory />}>
+        {report.screenshot_url ? (
+          <EvidenceFold id="report-screenshot" testId="evidence-screenshot" title="Screenshot" icon={<IconCamera />} defaultOpen>
+            <ScreenshotHero url={report.screenshot_url} reportId={report.id} />
+          </EvidenceFold>
+        ) : null}
 
-      {/* items-start: each card is as tall as its content; stretched to the
-          row's tallest card, the LLM classification and timeline cards were
-          mostly empty boxes (R2 sweep 2026-11-18). */}
-      <div className="grid grid-cols-1 items-start gap-[var(--page-gap,0.75rem)] lg:grid-cols-2">
         {/* The title follows where it came from: a code-audit finding read "User report" (live walk 2026-12-01). */}
-        <Section id="report-user-report" title={reportSectionTitle(sourceKind)} icon={<IconUser />}>
+        <EvidenceFold id="report-user-report" testId="evidence-user-report" title={reportSectionTitle(sourceKind)} icon={<IconUser />}>
           {report.user_category && (
             <div className="mb-2.5">
               <div className="flex items-center gap-1 text-xs text-fg-muted font-medium">
@@ -1102,21 +1142,27 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
               tooltip="What the reporter said they were trying to do when the issue happened."
             />
           )}
-          {/* A missing screenshot is on the one "Not captured" line below. */}
-        </Section>
+        </EvidenceFold>
 
-        <Section id="report-classification" title="LLM classification" icon={<IconIntelligence />}>
+        <EvidenceFold
+          id="report-classification"
+          testId="evidence-classification"
+          title="LLM classification"
+          icon={<IconIntelligence />}
+          note={classified ? (report.category ? categoryLabel(report.category) : null) : classificationFailed ? 'Failed' : 'Pending'}
+          failing={classificationFailed}
+        >
           {/* Same "classified?" answer as the story and the recommendation
               (REPORT A2): a Stage-2 diagnosis without a Stage-1 object is
               classified, not "pending". */}
-          {isReportClassified(report) ? (
+          {classified ? (
             <>
               <ClassificationFields report={report} showInternals={showInternals} />
               {/* Why there is no full diagnosis, and the setting that changes it (ADR 0069: moved
                   here from the diagnosis card, which keeps a one-line version). */}
               <Stage2AbsentNote report={report} />
             </>
-          ) : report.processing_error ? (
+          ) : classificationFailed ? (
             // The reason in plain words, the raw text and the Retry live in the Pipeline strip;
             // this card no longer repeats the raw error (console 2026-11-19).
             <Callout tone="danger" label="Classification failed">
@@ -1130,67 +1176,119 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
           ) : (
             <div className="text-fg-muted text-xs italic">Pending classification — refresh in a few seconds.</div>
           )}
-        </Section>
-
-        <KnownIssuesSection report={report} onReload={onReload} searchEnabled={report.known_issues_search_enabled} />
-
-        {/* Skill recommendations — shown when Stage 2 has classified */}
-        {(report.recommended_skills?.length || report.status === 'classified') && (
-          <RecommendedSkillsSection report={report} />
-        )}
+        </EvidenceFold>
 
         {!missing.includes('vitals') && (
-        <Section id="report-performance" title="Performance metrics" icon={<IconGauge />}>
-          {/* Phase 4b: pass anomalies for σ-above-baseline provenance badges */}
-          <PerformanceMetrics
-            metrics={report.performance_metrics}
-            anomalies={report.anomalies}
-          />
-        </Section>
+          <EvidenceFold
+            id="report-performance"
+            testId="evidence-performance"
+            title="Performance metrics"
+            icon={<IconGauge />}
+            note={counts.vitalsAboveNormal > 0 ? `${counts.vitalsAboveNormal} above normal` : countWords(counts.vitals, 'metric')}
+            needsYou={counts.vitalsAboveNormal > 0}
+          >
+            {/* Phase 4b: pass anomalies for σ-above-baseline provenance badges */}
+            <PerformanceMetrics
+              metrics={report.performance_metrics}
+              anomalies={report.anomalies}
+            />
+          </EvidenceFold>
         )}
 
         {!missing.includes('console') && (
-        <Section id="report-console-logs" title="Console logs" icon={<IconTerminal />}>
-          <ConsoleLogs logs={report.console_logs} />
-          {/* Phase 4d: stack-frame panel with GitHub deeplinks when a fix commit exists */}
-          <CodeFramePanel
-            consoleLogs={report.console_logs}
-            repoUrl={report.project?.repo_url}
-            commitSha={report.fix_attempts?.[0]?.commit_sha}
-          />
-        </Section>
+          <EvidenceFold
+            id="report-console-logs"
+            testId="evidence-console"
+            title="Console logs"
+            icon={<IconTerminal />}
+            note={counts.consoleErrors > 0 ? countWords(counts.consoleErrors, 'error') : countWords(counts.consoleLines, 'line')}
+            failing={counts.consoleErrors > 0}
+          >
+            <ConsoleLogs logs={report.console_logs} />
+            {/* Phase 4d: stack-frame panel with GitHub deeplinks when a fix commit exists */}
+            <CodeFramePanel
+              consoleLogs={report.console_logs}
+              repoUrl={report.project?.repo_url}
+              commitSha={report.fix_attempts?.[0]?.commit_sha}
+            />
+          </EvidenceFold>
         )}
 
         {!missing.includes('network') && (
-        <Section id="report-network" title="Network requests" icon={<IconNetwork />}>
-          <NetworkLogs logs={report.network_logs} projectId={report.project_id} />
-          {/* Phase 4a: trace waterfall — client requests + backend spans in causal order */}
-          {((report.network_logs?.some((r) => r.traceId)) || (report.backend_spans?.length ?? 0) > 0) && (
-            <div className="mt-2">
-              <p className="text-xs font-medium text-fg-faint mb-1">Trace waterfall (client → backend)</p>
-              <TraceWaterfall
-                networkRequests={report.network_logs}
-                backendSpans={report.backend_spans}
-              />
-            </div>
-          )}
-        </Section>
+          <EvidenceFold
+            id="report-network"
+            testId="evidence-network"
+            title="Network requests"
+            icon={<IconNetwork />}
+            note={
+              counts.networkFailed > 0
+                ? countWords(counts.networkFailed, 'failed request')
+                : counts.networkRequests > 0
+                  ? countWords(counts.networkRequests, 'request')
+                  : countWords(counts.backendSpans, 'backend span')
+            }
+            failing={counts.networkFailed > 0}
+          >
+            <NetworkLogs logs={report.network_logs} projectId={report.project_id} />
+            {/* Phase 4a: trace waterfall — client requests + backend spans in causal order */}
+            {((report.network_logs?.some((r) => r.traceId)) || (report.backend_spans?.length ?? 0) > 0) && (
+              <div className="mt-2">
+                <p className="text-xs font-medium text-fg-faint mb-1">Trace waterfall (client → backend)</p>
+                <TraceWaterfall
+                  networkRequests={report.network_logs}
+                  backendSpans={report.backend_spans}
+                />
+              </div>
+            )}
+          </EvidenceFold>
         )}
 
-        {/* Clock and story, not the console glyph: these lists were indistinguishable (NN/g #6). */}
-        <Section title="Unified timeline" icon={<IconClock />}>
+        {/* Clock and story, not the console glyph: these lists were indistinguishable (NN/g #6).
+            The unified timeline reads its own data, so its row has no count; it loads when opened. */}
+        <EvidenceFold testId="evidence-unified-timeline" title="Unified timeline" icon={<IconClock />}>
           <UnifiedTimelineCard reportId={report.id} />
-        </Section>
+        </EvidenceFold>
 
         {!missing.includes('repro') && (
-        <Section title="Repro timeline" icon={<IconStory />}>
-          <TimelineCard report={report} />
-        </Section>
+          <EvidenceFold testId="evidence-repro" title="Repro timeline" icon={<IconStory />} note={countWords(counts.reproSteps, 'step')}>
+            <TimelineCard report={report} />
+          </EvidenceFold>
         )}
+
+        {sentryShows ? (
+          <EvidenceFold
+            id="report-sentry"
+            testId="evidence-sentry"
+            title="Sentry context"
+            icon={<IconBolt />}
+            note={sentryOpen ? 'Still open in Sentry' : null}
+            needsYou={sentryOpen}
+          >
+            <SentryContextPanel {...sentryProps} bare />
+          </EvidenceFold>
+        ) : null}
+
+        {hasReplay ? (
+          <EvidenceFold id="report-replay" testId="evidence-replay" title="Session replay" icon={<IconPlay />}>
+            <ReportReplayPlayer events={replayEvents} reportId={report.id} replayPath={replayPath} bare />
+          </EvidenceFold>
+        ) : null}
+
+        {traceRows.length > 0 ? (
+          <EvidenceFold
+            testId="evidence-agent-trace"
+            title="Agent trace"
+            icon={<IconIntelligence />}
+            note={traceFailed > 0 ? countWords(traceFailed, 'failed call') : countWords(traceRows.length, 'model call')}
+            failing={traceFailed > 0}
+          >
+            <AgentTracePanel report={report} bare />
+          </EvidenceFold>
+        ) : null}
 
         {missing.length > 0 && (
           <p
-            className="flex items-center gap-2 text-xs text-fg-muted lg:col-span-2"
+            className="mt-2 flex items-center gap-2 text-xs text-fg-muted"
             data-testid="report-not-captured"
             title={[
               'The SDK records these while the widget session is open. Imports from Sentry and alarms carry none.',
@@ -1203,36 +1301,14 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
             </span>
           </p>
         )}
-      </div>
+      </Section>
 
-      <div className="scroll-mt-20 empty:hidden" id="report-sentry">
-        <SentryContextPanel
-          mushiBreadcrumbs={report.breadcrumbs}
-          sentryContext={report.custom_metadata?.sentry}
-          sentryEventId={report.sentry_event_id}
-          sentryReplayId={report.sentry_replay_id}
-          sentryTraceId={report.sentry_trace_id}
-          sentryRelease={report.sentry_release}
-          sentryEnvironment={report.sentry_environment}
-          sentryIssueUrl={report.sentry_issue_url}
-          sentryLinks={report.sentry_links}
-          tags={report.tags}
-          reportId={report.id}
-          reportStatus={report.status}
-          onSentryClosed={onReload}
-          hideNoBreadcrumbsNote
-          lastEventAt={sentryLastEventAt(report)}
-        />
-      </div>
+      <KnownIssuesSection report={report} onReload={onReload} searchEnabled={report.known_issues_search_enabled} />
 
-      <div className="grid scroll-mt-20 grid-cols-1 items-start gap-[var(--page-gap,0.75rem)] empty:hidden ff-medium:grid-cols-2" id="report-replay">
-        <ReportReplayPlayer
-          events={(report.custom_metadata?.replayEvents as unknown[] | undefined) ?? null}
-          reportId={report.id}
-          replayPath={(report.custom_metadata?.replayPath as string | undefined) ?? null}
-        />
-        <AgentTracePanel report={report} />
-      </div>
+      {/* Skill recommendations — shown when Stage 2 has classified */}
+      {(report.recommended_skills?.length || report.status === 'classified') && (
+        <RecommendedSkillsSection report={report} />
+      )}
 
       <div>
         <ReportComments

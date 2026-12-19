@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
-import { parseRiskKindFilter, SECURITY_REPORT_SOURCES, securityLine } from '../../supabase/functions/_shared/security-findings.ts'
+import { parseFixStateFilter, parseRiskKindFilter, SECURITY_REPORT_SOURCES, securityFixStates, securityLine } from '../../supabase/functions/_shared/security-findings.ts'
 import { isSecurityReason, SECURITY_REASON_WORDS } from '../../supabase/functions/_shared/security-words.ts'
 import { SECURITY_REASON_WORDS as SCRIPT_WORDS } from '../../../../scripts/backfill-agent-report-provenance.mjs'
 
@@ -72,7 +72,7 @@ const get = () => app.request(`/v1/admin/projects/${P}/security-line`)
 describe('GET /v1/admin/projects/:id/security-line', () => {
   it('counts the open security findings and what is being done, each one once', async () => {
     const body = (await (await get()).json()) as { data: Record<string, number> }
-    expect(body.data).toEqual({ open: 8, reproduced: 0, verified: 0, suspected: 0, notRated: 8, held: 1, beingFixed: 1, fixWaiting: 2, waitingForRelease: 1, notStarted: 3, unsorted: null })
+    expect(body.data).toEqual({ open: 8, reproduced: 0, verified: 0, suspected: 0, notRated: 8, held: 1, beingFixed: 1, fixWaiting: 2, waitingForRelease: 1, notStarted: 3, notStartedCritical: 0, notStartedHigh: 0, unsorted: null })
     const { held, beingFixed, fixWaiting, waitingForRelease, notStarted } = body.data as Record<string, number>
     expect(held! + beingFixed! + fixWaiting! + waitingForRelease! + notStarted!).toBe(body.data.open)
   })
@@ -98,6 +98,26 @@ describe('the rule', () => {
   it('a fix that is live no longer waits for a release', () => {
     const row = [{ id: 'a', status: 'classified', custom_metadata: null }]
     expect(securityLine(row, [attempt('a', { merged_at: 'x', live_at: 'y', pr_state: 'merged' })], new Date())).toMatchObject({ waitingForRelease: 0, notStarted: 1 })
+  })
+
+  it('names the not-started critical and high findings apart; a started or held one never counts there', () => {
+    const rows = [
+      { id: 'c', status: 'classified', custom_metadata: null, severity: 'critical' },
+      { id: 'h1', status: 'classified', custom_metadata: null, severity: 'high' },
+      { id: 'h2', status: 'classified', custom_metadata: null, severity: 'high' },
+      { id: 'h-written', status: 'fixing', custom_metadata: null, severity: 'high' },
+      { id: 'h-held', status: 'classified', custom_metadata: later('Security: ships by hand.'), severity: 'high' },
+      { id: 'm', status: 'classified', custom_metadata: null, severity: 'medium' },
+    ]
+    const line = securityLine(rows, [attempt('h-written')], new Date())
+    expect(line).toMatchObject({ notStarted: 4, notStartedCritical: 1, notStartedHigh: 2, fixWaiting: 1, held: 1 })
+    expect(Object.fromEntries(securityFixStates(rows, [attempt('h-written')], new Date()))).toEqual({ c: 'not_started', h1: 'not_started', h2: 'not_started', 'h-written': 'fix_waiting', 'h-held': 'held', m: 'not_started' })
+  })
+
+  it('refuses an unknown fix_state instead of listing everything', () => {
+    expect(parseFixStateFilter(undefined)).toEqual({ ok: true, state: null })
+    expect(parseFixStateFilter('fix_waiting')).toEqual({ ok: true, state: 'fix_waiting' })
+    expect(parseFixStateFilter('ready').ok).toBe(false)
   })
 
   it('splits by the stored evidence level; no level is not rated, never confirmed', () => {

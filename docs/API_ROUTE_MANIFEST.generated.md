@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-18 · **1130** routes, 30 middleware, 498 forwarders.
+> Generated: 2026-12-19 · **1130** routes, 30 middleware, 498 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -670,7 +670,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:id/security-check/scan` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess, startCheck | public | api-more | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | PUT | `/v1/admin/projects/:id/security-check/settings` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, projectAccess, putSettings | internal | api-more | `packages/server/supabase/functions/api/routes/security-check.ts` |
 | POST | `/v1/admin/projects/:id/security-check/verify` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess, startCheck | public | api-more | `packages/server/supabase/functions/api/routes/security-check.ts` |
-| GET | `/v1/admin/projects/:id/security-line` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/security-line.ts` |
+| GET | `/v1/admin/projects/:id/security-line` | `jwtAuth` | jwt | checked | loadSecurityFindings, userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/security-line.ts` |
 | GET | `/v1/admin/projects/:id/security-proof` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, getProof, projectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | GET | `/v1/admin/projects/:id/security-workflow` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, getWorkflow, projectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/security-proof.ts` |
 | POST | `/v1/admin/projects/:id/security-workflow/pr` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, openWorkflowPr, projectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/security-proof.ts` |
@@ -855,7 +855,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/reporter-outbox/:id/release` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerProjectIds, outboxRowProject | internal | api-loop | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | GET | `/v1/admin/reporter-updates-mode` | `adminOrApiKey` | adminOrApiKey | checked | callerProjectIds | internal | api-loop | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
 | PUT | `/v1/admin/reporter-updates-mode` | `jwtAuth` | jwt | checked | callerProjectIds | internal | api-loop | `packages/server/supabase/functions/api/routes/reporter-admin.ts` |
-| GET | `/v1/admin/reports` | `adminOrApiKey` | adminOrApiKey | checked | alreadyFixedReportIds, bugStateReportInput, listQuery, loadReportFixTruths, projectIds, scopedOwnedProjectIds | public | api | `packages/server/supabase/functions/api/routes/reports.ts` |
+| GET | `/v1/admin/reports` | `adminOrApiKey` | adminOrApiKey | checked | alreadyFixedReportIds, bugStateReportInput, listQuery, loadReportFixTruths, loadSecurityFindings, projectIds, scopedOwnedProjectIds | public | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | DELETE | `/v1/admin/reports/:id` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, deleteReport | internal | api | `packages/server/supabase/functions/api/routes/report-delete.ts` |
 | GET | `/v1/admin/reports/:id` | `adminOrApiKey` | adminOrApiKey | checked | bugStateReportInput, canAccessReportProject, loadReportFixTruths, reportNotFoundResponse, userCanAccessProject | public | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | PATCH | `/v1/admin/reports/:id` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |

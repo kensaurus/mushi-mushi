@@ -34,6 +34,9 @@ export default [
       'mushi-mushi/no-ad-hoc-tinted-chip': 'error',
       // The console is flat and ruled: no new rounded bordered layout boxes (ADR 0099).
       'mushi-mushi/no-layout-box': ['error', { baseline: layoutBoxBaseline }],
+      // The console's copy is English, so are its dates: never the browser's locale
+      // ("On 12月17日, …", console review 2026-12-18 U5). lib/format.ts consoleDate / consoleClock.
+      'mushi-mushi/no-implicit-date-locale': 'error',
       'mushi-mushi/no-card-elevated-outside-allowlist': [
         'warn',
         {

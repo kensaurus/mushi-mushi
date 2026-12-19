@@ -151,7 +151,7 @@ function RerunButton({ fixId }: { fixId: string }) {
       setMessage(rerunErrorText(res.error?.code, res.error?.message))
     }
   }
-  if (state === 'done') return <span className="text-2xs font-medium text-ok">{message}</span>
+  if (state === 'done') return <span className="text-xs font-medium text-ok">{message}</span>
   return (
     <>
       <button
@@ -164,7 +164,7 @@ function RerunButton({ fixId }: { fixId: string }) {
         <IconRerun size={11} />
         {state === 'busy' ? 'Re-running…' : 'Re-run tests'}
       </button>
-      {state === 'error' && message && <span className="w-full text-2xs text-danger">{message}</span>}
+      {state === 'error' && message && <span className="w-full text-xs text-danger">{message}</span>}
     </>
   )
 }
@@ -246,7 +246,7 @@ function JobCard({ job, column, now, fixLinks, focused, grouped = false }: { job
       </p>
       {hint && <p className={CARD_META}>{hint}</p>}
       {(job.htmlUrl || fix || debuggable) && (
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           {debuggable && <CiWhyButton jobId={job.id} />}
           {column === 'finished' && outcome === 'infra' && fix?.fixId && <RerunButton fixId={fix.fixId} />}
           {fix && (

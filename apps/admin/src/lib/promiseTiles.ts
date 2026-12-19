@@ -45,6 +45,7 @@ import { isMushiSelfProject } from './projectMushiEnv'
 import { unknownKnownRows } from './unknownKnowns'
 import { judgeShare, SHARE_VERDICT_WORDS, successesOf } from './uncertainty'
 import { isStaleAt } from './freshness'
+import { VISIT_VITAL_GOOD, vitalBarWords } from './vitalTargets'
 
 type PromiseId = PromiseHealthRow['promise']
 
@@ -114,6 +115,11 @@ const METRIC_TARGETS: Readonly<Record<string, MetricTarget>> = {
   high_risk_unread: NONE,
   held_shipped_without_person: NONE,
   ai_vs_hand_regression: { words: 'no more often than fixes by hand', passes: null },
+  // N2 (console review 2026-12-18): web.dev's "good" line at the 75th percentile, the same bars the
+  // server judges by. Before, the label said "Good is 2.5 s" and a 4.0 s row read "Measured, no target".
+  visit_lcp_p75: { words: `${vitalBarWords('visit_lcp_p75')} or less for 3 of 4 visits`, passes: (v) => v <= VISIT_VITAL_GOOD.visit_lcp_p75 },
+  visit_inp_p75: { words: `${vitalBarWords('visit_inp_p75')} or less for 3 of 4 visits`, passes: (v) => v <= VISIT_VITAL_GOOD.visit_inp_p75 },
+  visit_cls_p75: { words: `${vitalBarWords('visit_cls_p75')} or less for 3 of 4 visits`, passes: (v) => v <= VISIT_VITAL_GOOD.visit_cls_p75 },
   // r4 P1-9: "Fixes for unclear diagnoses that shipped" had "its evidence still holds", which nobody
   // could check; it has no target now, and how close it is to the clear rate is said as a finding.
 }
@@ -287,6 +293,7 @@ function notMeasuredReason(m: PromiseHealthMetric): string {
     if (m.of === 0) return `nothing to count in ${days} days`
     return 'Mushi Mushi could not read it'
   }
+  if (isVisitVital(m.id) && m.notMeasuredReason === 'too_few') return 'too few visits measured yet'
   if (m.id === 'ai_vs_hand_regression' || m.notMeasuredReason === 'too_few') return 'too few watched fixes to compare yet'
   if (m.id === 'high_risk_unread' && (m.detail?.unclassified ?? 0) > 0) return 'risk unknown for some unread fixes'
   return 'too little checked to hold it to its target'

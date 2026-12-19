@@ -63,6 +63,29 @@ export const CAME_BACK = {
   words: 'came back',
   scope: 'the same problem was seen again after the fix went live',
 } as const
+
+/**
+ * One set of words per state (console review 2026-12-18, G3): Home's legends, Promises' split and
+ * their (i) said "not seen" / "checked, not seen", "too early" / "no chance yet", and "read twice" for
+ * the same keys. Each key now reads one way everywhere; legends and mid-sentence uses take
+ * `stateWord`, which lowers the first letter.
+ *   - verified: a second read against the code agreed (security evidence, ADR 0133).
+ *   - not_seen: something looked again after the fix went live and did not see the problem. Not
+ *     proof (ADR 0139: confirmed is the only "fixed").
+ *   - no_chance: nothing has looked since the fix went live.
+ */
+export const STATE_WORDS = {
+  verified: 'Checked by a second read',
+  not_seen: 'Checked, not seen again',
+  no_chance: 'Too new to check',
+} as const
+
+/** A state's words inside a sentence or a legend: "checked, not seen again". */
+export function stateWord(key: keyof typeof STATE_WORDS): string {
+  const w = STATE_WORDS[key]
+  return w.charAt(0).toLowerCase() + w.slice(1)
+}
+
 export const BROKE_AFTER_MERGE = {
   name: 'Broke something after merging',
   scope: 'Shipped fixes the regression watch flagged: CI failed on the merge, an error rose, or the bug returned',

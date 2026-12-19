@@ -129,12 +129,12 @@ function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFi
       ))}
       {!all && fixes.length > FIRST_FIXES ? (
         <li>
-          <button type="button" onClick={() => setAll(true)} className={`text-2xs ${LINK_ACCENT}`}>
+          <button type="button" onClick={() => setAll(true)} className={`text-xs ${LINK_ACCENT}`}>
             {pluralizeWithCount(fixes.length - FIRST_FIXES + more, 'more fix', 'more fixes')}
           </button>
         </li>
       ) : more > 0 ? (
-        <li className="text-2xs text-fg-muted">{pluralizeWithCount(more, 'more fix', 'more fixes')} in this deploy</li>
+        <li className="text-xs text-fg-muted">{pluralizeWithCount(more, 'more fix', 'more fixes')} in this deploy</li>
       ) : null}
     </ul>
   )

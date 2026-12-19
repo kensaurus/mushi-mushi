@@ -134,7 +134,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
                 Save threshold
               </Btn>
               {score !== null && (
-                <span className={`text-2xs ${over ? 'text-warn' : 'text-fg-muted'}`}>
+                <span className={`text-xs ${over ? 'text-warn' : 'text-fg-muted'}`}>
                   Latest score {score}{over ? ', above the threshold' : ''}
                 </span>
               )}
@@ -173,7 +173,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
                 >
                   Send findings to agent
                 </Btn>
-                <span className="text-2xs text-fg-muted">
+                <span className="text-xs text-fg-muted">
                   The latest scan&apos;s findings, one report per file, {FILES_PER_SEND} files at a time. Token files are never sent.
                 </span>
               </div>

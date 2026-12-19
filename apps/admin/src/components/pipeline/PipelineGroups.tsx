@@ -27,6 +27,7 @@ import { SendToWorkerButton } from './SendToWorkerButton'
 import { AppGroupSection } from '../ui/app-group'
 import { groupByApp, type AppGroup } from '../../lib/groupByApp'
 import type { WorkerLane } from '../../lib/workers'
+import { consoleDate } from '../../lib/format'
 
 export interface PipelineGroupsProps {
   groups: PipelineGroup[]
@@ -358,11 +359,11 @@ function ItemRow({ item, group, props }: { item: PipelineItem; group: PipelineGr
           </a>
         )}
         {props.showApp && <Badge tone="neutral">{props.projectNames.get(item.projectId) ?? 'app'}</Badge>}
-        <span className="text-2xs tabular-nums text-fg-faint" title={new Date(item.since).toLocaleString()}>
+        <span className="text-2xs tabular-nums text-fg-faint" title={consoleDate(item.since, { time: true })}>
           {ageLabel(item.since, props.now)} in stage
         </span>
         {item.lastEventAt && (
-          <span className="text-2xs text-fg-faint" title={new Date(item.lastEventAt).toLocaleString()} data-testid={`pipeline-item-${item.id}-last-event`}>
+          <span className="text-2xs text-fg-faint" title={consoleDate(item.lastEventAt, { time: true })} data-testid={`pipeline-item-${item.id}-last-event`}>
             · last: {item.lastEventLabel ?? 'event'} ({ageLabel(item.lastEventAt, props.now)} ago)
           </span>
         )}

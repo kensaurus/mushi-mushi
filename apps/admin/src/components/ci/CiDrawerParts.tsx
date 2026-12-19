@@ -12,6 +12,7 @@ import { CI_OUTCOME_META, formatSeconds, type CiActivity } from '../../lib/ciVie
 import { CiJobOutcomeChip } from './CiJobOutcomeChip'
 import { Card } from '../ui'
 import { IconExternalLink } from '../icons'
+import { consoleWeekday } from '../../lib/format'
 
 export function DrawerSection({ title, children, hint }: { title: string; children: ReactNode; hint?: ReactNode }) {
   return (
@@ -41,7 +42,7 @@ export function StatTiles({ tiles }: { tiles: Array<{ label: string; value: stri
   return (
     <dl className="grid grid-cols-2 gap-2">
       {tiles.map((t) => (
-        <div key={t.label} className="min-w-0 rounded-md border border-edge-subtle bg-surface-raised px-2.5 py-2">
+        <div key={t.label} className="min-w-0 border-t border-rule-subtle pt-2">
           <dt className="truncate text-3xs text-fg-secondary font-semibold">{t.label}</dt>
           <dd className="text-sm font-semibold text-fg tabular-nums">{t.value}</dd>
           {t.hint && <dd className="truncate text-3xs text-fg-faint">{t.hint}</dd>}
@@ -55,7 +56,7 @@ export function StatTiles({ tiles }: { tiles: Array<{ label: string; value: stri
 export function Gauge({ label, used, total, note }: { label: string; used: number | null | undefined; total: number | null | undefined; note?: string }) {
   if (used == null || total == null || total <= 0) {
     return (
-      <div className="flex items-center justify-between gap-3 text-2xs">
+      <div className="flex items-center justify-between gap-3 text-xs">
         <span className="text-fg-muted">{label}</span>
         <span className="text-fg-faint">{note ?? 'Not reported'}</span>
       </div>
@@ -66,7 +67,7 @@ export function Gauge({ label, used, total, note }: { label: string; used: numbe
   const gb = (mb: number) => (mb / 1024).toFixed(1)
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-3 text-2xs">
+      <div className="flex items-center justify-between gap-3 text-xs">
         <span className="text-fg-muted">{label}</span>
         <span className="text-fg tabular-nums">
           {gb(used)} of {gb(total)} GB · {Math.round(pct)}%
@@ -95,7 +96,7 @@ const BAR_PARTS = [
 ] as const
 
 function weekday(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
+  return consoleWeekday(`${day}T00:00:00Z`, { timeZone: 'UTC' })
 }
 
 /** Finished jobs per day for the last 7 days, stacked by outcome. */
@@ -248,7 +249,7 @@ export function RecentJobs({
                 )}
                 <span className="shrink-0 text-fg-muted tabular-nums">{formatSeconds(j.durationSeconds)}</span>
               </div>
-              <div className="flex min-w-0 items-center gap-2 text-2xs">
+              <div className="flex min-w-0 items-center gap-2 text-xs">
                 <span className="min-w-0 flex-1 truncate text-fg-faint">
                   {showRunner && j.runnerName ? <span className="text-fg-muted">{j.runnerName} · </span> : null}
                   {j.repo}

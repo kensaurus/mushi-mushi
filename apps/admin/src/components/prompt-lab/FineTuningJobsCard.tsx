@@ -260,7 +260,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
         </HelpNote>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-2xs">
+          <table className="w-full text-xs">
             <thead className="text-fg-faint">
               <tr>
                 <th className="text-left font-normal px-2 py-1">Job</th>
@@ -283,7 +283,7 @@ export function FineTuningJobsCard({ jobs, webhookConfigured, onChange }: FineTu
                     <td className="px-2 py-1.5 text-fg-muted">
                       {job.id.slice(0, 8)}…
                       {job.rejected_reason && (
-                        <div className="text-2xs text-warn mt-0.5 whitespace-normal max-w-56">
+                        <div className="text-xs text-warn mt-0.5 whitespace-normal max-w-56">
                           {job.rejected_reason}
                         </div>
                       )}

@@ -393,10 +393,10 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       {release?.autoDecide && (
         // Decide for me as a picture: Opus's verdict splits each fix two ways (ADR 0055).
         <p
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary"
+          className="flex max-w-reading flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary"
           data-testid="auto-decide-note"
         >
-          <span className="text-2xs font-semibold text-fg">The AI review decides:</span>
+          <span className="text-xs font-semibold text-fg">The AI review decides:</span>
           <span className="inline-flex items-center gap-1">
             <StatusGlyph tone="ok" />
             <span className="font-semibold text-fg">merge</span> → queue
@@ -434,7 +434,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       {(active.length > 0 || onTrain > 0 || merged.length > 0) && (
         <div className="space-y-1" data-testid="merge-queue-train">
           <StageTrain label="Merge queue" stages={stages} />
-          <p className="text-3xs text-fg-secondary">
+          <p className="max-w-reading text-xs text-fg-secondary">
             {batching
               ? `Batch: one merge batch ${intervalLabel(release?.intervalMinutes ?? 360)}, one CI run, one merge · security fixes and critical bugs skip the wait`
               : 'Each PR: branch updated, CI and an AI review “merge” on the final commit, then merged, one per repo at a time'}{' '}
