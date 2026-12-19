@@ -107,7 +107,10 @@ export async function initMushiSelf(options?: {
           position: 'bottom-right',
           theme: 'auto',
           mode: 'simple',
-          locale: 'auto',
+          // The console is English (index.html lang="en"), so its own widget is too: 'auto' read
+          // navigator.language and showed a Japanese widget on an English page (console review
+          // 2026-12-18, U5). Host apps keep their own setting.
+          locale: 'en',
           trigger: 'auto',
           // The console ships the SDK it was built with: no "is there a newer one?" read per page load.
           outdatedBanner: 'off',
