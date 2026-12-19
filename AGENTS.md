@@ -118,6 +118,7 @@ Cron, billing, retention, and platform hygiene workers live alongside the 19 pip
 | `tremendous-redemption-worker` | Reward payout fulfillment |
 | `mistake-clusterer` / `mistake-summarizer` | Closed-loop mistake clustering + lesson summarization |
 | `release-builder` | Auto-drafts release notes / changelog credit |
+| `promise-snapshot` | Daily (23:40 UTC) keeps each app's N1–N7 numbers in `metric_series` (`promise.*`) for the Promises trend; 400-day retention |
 | `contract-graph-builder` / `drift-walker` | API contract graph + live-route drift crawl |
 | `prompt-auto-tune` | Classifier / prompt A-B tuning from judge feedback |
 | `library-modernizer` | Library modernization proposals |

@@ -76,6 +76,7 @@ import { finishWaitingErasures, holdFinishDeps } from '../_shared/legal-hold-fin
 import { removeStoredFiles } from '../_shared/storage-remove.ts'
 import { sweepTraceDeletions } from '../_shared/trace-deletions.ts'
 import { auditFinishedErasures } from '../_shared/erasure-audit.ts'
+import { sweepPromiseSeries } from '../_shared/promise-series.ts'
 
 // Ambient `Deno` so the file type-checks under both Deno (real Edge Function
 // runtime) and Node/Vitest (the unit tests for `deleteOldReportsBatch`).
@@ -158,13 +159,19 @@ const handler = async (req: Request): Promise<Response> => {
       rlog.error('hold_erasures_failed', { err: err instanceof Error ? err.message : String(err) })
       return { waiting: 0, notices: 0, finished: 0, failed: 1 }
     })
+    // Promise numbers past their 400 days (promise-series.ts). A failure never stops the sweep.
+    const promiseSeries = await sweepPromiseSeries(db, new Date()).catch((err) => {
+      rlog.error('promise_series_sweep_failed', { err: err instanceof Error ? err.message : String(err) })
+      return 0
+    })
     // Reports parked while restricted whose mark is gone: at most 20 go back to classification a run.
     const { data: requeued, error: requeueErr } = await db.rpc('requeue_parked_reports', { p_limit: 20 })
     if (requeueErr) rlog.warn('requeue_parked_failed', { err: requeueErr.message })
 
     await cron.finish({
-      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.fix_change_requests + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs,
+      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.fix_change_requests + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs + promiseSeries,
       metadata: {
+        promise_series_deleted: promiseSeries,
         local_shadow_results_deleted: localShadow.results,
         local_shadow_jobs_deleted: localShadow.jobs,
         llm_traces_deleted: traces.deleted,

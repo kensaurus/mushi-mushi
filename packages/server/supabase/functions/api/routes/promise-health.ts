@@ -26,6 +26,9 @@
  *          sets one, its number reads Needs you, "no target set by the owner": nothing picks it for them.
  *          The GET says `canSetTargets` so the console offers the control only to the owner.
  *
+ *          `trends` (console review 2026-12-18 G1): each metric's last 30 days as kept by promise-snapshot
+ *          (_shared/promise-series.ts), "your users" only, oldest first. Null when it could not be read.
+ *
  *          `readInCode` (ADR 0143): the app's open findings worked out from code or settings, by how sure
  *          each is. They are in no promise's count. Null when it could not be read.
  *
@@ -79,6 +82,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { buildPromiseHealth } from '../../_shared/promise-health.ts'
 import { loadPromiseHealthInputs } from '../../_shared/promise-health-db.ts'
+import { readPromiseTrends } from '../../_shared/promise-series.ts'
 import { readPredicted } from '../../_shared/promise-predicted.ts'
 import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
@@ -113,14 +117,16 @@ export function registerPromiseHealthRoutes(app: Hono<{ Variables: Variables }>)
     const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404)
     const now = new Date()
-    const [inputs, predicted, inCode] = await Promise.all([
+    const [inputs, predicted, inCode, trends] = await Promise.all([
       loadPromiseHealthInputs(db, projectId, now, { ownDisplays: c.req.query('own_displays') === '1' }),
       readPredicted(db, projectId, now.getTime()),
       readInCode(db, projectId).catch(() => null),
+      // The days kept by promise-snapshot, "your users" only (console review 2026-12-18 G1). Null: not read.
+      readPromiseTrends(db, projectId, now).catch(() => null),
     ])
     const everyone = buildPromiseHealth(inputs, now, 'everyone')
     // Predicted numbers ride beside the promises, never in their metrics: they never count toward a state.
-    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, readInCode: inCode, canSetTargets: access.role === 'owner' } })
+    return c.json({ ok: true, data: { projectId, ...buildPromiseHealth(inputs, now, 'users'), everyone: everyone.promises, predicted, readInCode: inCode, trends, canSetTargets: access.role === 'owner' } })
   })
 
   // The owner's side of the promise numbers, read apart so Home's tiles never wait on it (owner's console
