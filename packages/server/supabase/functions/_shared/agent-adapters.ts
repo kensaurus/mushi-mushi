@@ -43,7 +43,7 @@ import {
   type CursorKeyPick,
   type CursorKeySource,
 } from './cursor-keys.ts'
-import { creditsEndFor, storedUsage } from './cursor-usage.ts'
+import { capsOf, creditsEndFor, poolForModel, storedUsage, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 import { chosenAccountRefusal, payerLabel, payerNameFromRef, withPayerLine } from './cursor-payer.ts'
 import { payerNameFields, resolveChosenCursorKey } from './cursor-payer-db.ts'
 import { fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
@@ -326,12 +326,37 @@ export function cursorKeyRestUntil(now: number, previousRestUntil: string | null
   return refusedAgain && Number.isFinite(renews) && renews > short.getTime() ? new Date(renews) : short
 }
 
-/** Mark a key used up for new agents (Cursor refused it for its usage limit). */
-export async function markCursorKeyExhausted(db: SupabaseClient, keyId: string, reason: string): Promise<void> {
+/**
+ * Cursor refused a model its plan bills to the other pool (Claude, GPT, Gemini…) while the Cursor
+ * pool (Composer, Grok…) is still under its cap: only the other pool is spent. 2026-12-19: kensaurus
+ * read 83% Cursor, 100% others, and the whole key rested until its reset, so 17% that Grok 4.7
+ * could have used was lost. Then only the other pool is marked full; keyRoom keeps other-pool
+ * models off the key and Cursor-pool models go on using it.
+ *
+ * @internal Exported for tests only.
+ */
+export function onlyOtherPoolSpent(model: string | null | undefined, usage: CursorUsage | null, caps: KeyCaps): boolean {
+  if (!model || !usage) return false
+  if (poolForModel(model, usage) !== 'other') return false
+  const first = usage.first ?? null
+  return first !== null && first < caps.first
+}
+
+/** Mark a key used up for new agents (Cursor refused it for its usage limit), or only its other pool (onlyOtherPoolSpent). */
+export async function markCursorKeyExhausted(db: SupabaseClient, keyId: string, reason: string, model?: string | null): Promise<void> {
   // ADR 0109: with no renewal date typed in, the account's own reset from its meter.
-  let res = await db.from('byok_keys').select('exhausted_until, credits_expire_at, usage_reading').eq('id', keyId).maybeSingle()
+  let res = await db.from('byok_keys').select('exhausted_until, credits_expire_at, usage_reading, usage_cap_first, usage_cap_other').eq('id', keyId).maybeSingle()
   if (res.error) res = await db.from('byok_keys').select('exhausted_until, credits_expire_at').eq('id', keyId).maybeSingle()
-  const row = (res.data ?? {}) as { exhausted_until?: string | null; credits_expire_at?: string | null; usage_reading?: unknown }
+  const row = (res.data ?? {}) as { exhausted_until?: string | null; credits_expire_at?: string | null; usage_reading?: unknown; usage_cap_first?: unknown; usage_cap_other?: unknown }
+  const usage = storedUsage(row.usage_reading)
+  if (onlyOtherPoolSpent(model, usage, capsOf(row))) {
+    const { error } = await db
+      .from('byok_keys')
+      .update({ usage_reading: { ...usage, other: 100 }, last_error: reason.slice(0, 500) })
+      .eq('id', keyId)
+    if (error) alog.warn('Cursor key other pool not marked full', { keyId, err: error.message })
+    return
+  }
   const until = cursorKeyRestUntil(Date.now(), row.exhausted_until, creditsEndFor(row.credits_expire_at, storedUsage(row.usage_reading)))
   const { error } = await db
     .from('byok_keys')
@@ -557,7 +582,7 @@ const cursorAdapter: CloudAgentAdapter = {
           // A person chose who pays: never another key. Plain words, and not Cursor's limit text,
           // which spend-down would send again on another key.
           const limited = isCursorKeyLimitError(message)
-          if (limited && key.keyId) await markCursorKeyExhausted(input.db, key.keyId, message)
+          if (limited && key.keyId) await markCursorKeyExhausted(input.db, key.keyId, message, input.model ?? null)
           if (!limited && !isCursorKeyRefused(err)) throw err
           const refusal = new Error(chosenAccountRefusal(`${payerLabel(key.label)} ${limited ? 'is out of usage.' : 'was refused by Cursor.'}`))
           attachCursorPayer(refusal, await payerRef())
@@ -575,7 +600,7 @@ const cursorAdapter: CloudAgentAdapter = {
           continue
         }
         if (!key.keyId || !isCursorKeyLimitError(message)) throw err
-        await markCursorKeyExhausted(input.db, key.keyId, message)
+        await markCursorKeyExhausted(input.db, key.keyId, message, input.model ?? null)
         if (input.pinnedCursorKeyId) throw err
         const next = limitSwaps++ === 0
           ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null, skipLegacy: legacyRefused })
