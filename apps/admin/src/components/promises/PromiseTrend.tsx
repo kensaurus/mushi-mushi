@@ -9,6 +9,7 @@
 
 import { MIN_LINE_DAYS, trendValueWords, trendWords, type TrendPoint } from '../../lib/promiseTrend'
 import type { PromiseHealthMetric } from '../../lib/promiseHealth'
+import { ResponsiveTable } from '../ResponsiveTable'
 
 const W = 64
 const H = 20
@@ -54,7 +55,8 @@ export function PromiseTrendWithDays({ points, unit, bar, dotClass }: { points: 
       {points.length >= 2 ? (
         <details className="text-2xs text-fg-secondary">
           <summary className="cursor-pointer text-link hover:underline">Days</summary>
-          <table className="mt-1 tabular-nums" data-testid="promises-trend-days">
+          <ResponsiveTable className="mt-1" ariaLabel={trendWords(points, unit)}>
+          <table className="tabular-nums" data-testid="promises-trend-days">
             <caption className="sr-only">{trendWords(points, unit)}</caption>
             <tbody>
               {points.map((p) => (
@@ -65,6 +67,7 @@ export function PromiseTrendWithDays({ points, unit, bar, dotClass }: { points: 
               ))}
             </tbody>
           </table>
+          </ResponsiveTable>
         </details>
       ) : null}
     </span>
