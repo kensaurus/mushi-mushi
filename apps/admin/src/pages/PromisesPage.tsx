@@ -23,7 +23,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { PromiseTrendWithDays } from '../components/promises/PromiseTrend'
-import { trendBar, trendPoints } from '../lib/promiseTrend'
+import { anyKeptDay, trendBar, trendPoints } from '../lib/promiseTrend'
 import { Card } from '../components/ui'
 import { StackedShareBar } from '../components/charts/StackedShareBar'
 import { TONE_CHAR, type SignalTone } from '../components/signal/StatusGlyph'
@@ -235,10 +235,11 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
       return { id: m.id, users: tileNumber(m, now), everyone: m.audience && other ? tileNumber(other, now) : null, finding: metricFinding(m) }
     }),
   ]
-  // The kept days (console review 2026-12-18 G1), "your users" only; nothing when they could not be read.
+  // The kept days (console review 2026-12-18 G1), "your users" only; nothing when they could not be read
+  // or no day is kept yet (live walk 2026-12-19: "from today" on every row before the first snapshot).
   const trendOf = (r: NumberRow): ReactNode => {
     const m = row.metrics.find((x) => x.id === r.id)
-    if (!m || data.trends == null || r.users.state === 'planned') return null
+    if (!m || !anyKeptDay(data.trends) || r.users.state === 'planned') return null
     return <PromiseTrendWithDays points={trendPoints(data.trends[r.id], m.value, now)} unit={m.unit} bar={trendBar(r.id, r.users.meter)} />
   }
   const leadId = leadNumber(tile)?.id

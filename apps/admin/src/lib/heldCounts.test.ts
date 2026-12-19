@@ -36,3 +36,15 @@ describe('heldCountsLine', () => {
     expect(HELD_SCOPE).toContain('before a person read them')
   })
 })
+
+// Live walk 2026-12-19: Home's card said 17 high-risk and its Needs you row said 18.
+describe('heldRiskWords', () => {
+  it('says the same high-risk count as the card, and the baseline-only ones apart', async () => {
+    const { heldRiskWords } = await import('./heldCounts')
+    const { leadCount } = await import('./signOffs')
+    const c = { highUnreviewed: 18, leadUnreviewed: 17, riskUnknownUnreviewed: 0 }
+    expect(heldRiskWords(c)).toBe(`${leadCount(c)} of them high risk, 1 more that only changes a check's own baseline`)
+    expect(heldRiskWords({ highUnreviewed: 18 })).toBe('18 of them high risk')
+    expect(heldRiskWords({ highUnreviewed: 18, leadUnreviewed: 15, riskUnknownUnreviewed: 2 })).toBe("13 of them high risk, 3 more that only change a check's own baseline, 2 with no file list (risk unknown)")
+  })
+})
