@@ -1,0 +1,72 @@
+/**
+ * @vitest-environment jsdom
+ */
+
+/**
+ * Home's sign-off tile (console review 2026-12-18, N4a): the card said 18 while its headline, read by
+ * a screen reader, said 17. The tile shows the headline's number; the fix that only changes a check's
+ * own baseline is said once, in the (i), beside the reading time that covers it.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { SignOffHero } from './SignOffHero'
+import { signOffHeadline } from '../../lib/signOffs'
+import type { HeldCounts } from '../../lib/heldCounts'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+/** 18 unread high risk: 17 lead, 1 only changes a check's own baseline. */
+const COUNTS: HeldCounts = { shipped: 61, unreviewed: 61, high: 18, highUnreviewed: 18, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 17, highUnreadLeastMinutes: 520 }
+
+let container: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+const render = (counts: HeldCounts) =>
+  act(async () => root.render(createElement(MemoryRouter, null, createElement(SignOffHero, { state: { kind: 'ready', counts }, projectId: 'p1' }))))
+
+describe('Home sign-off tile', () => {
+  it('shows the number its headline says, and says the baseline-only fix once', async () => {
+    await render(COUNTS)
+    const tile = container.querySelector('[data-testid="home-sign-off-hero"]')!
+    const value = tile.querySelector('.text-3xl')!.textContent
+    expect(value).toBe('17')
+    const help = tile.querySelector('button')!.getAttribute('aria-label')!
+    expect(help.startsWith(signOffHeadline(COUNTS))).toBe(true)
+    expect(signOffHeadline(COUNTS)).toMatch(/^17 high-risk fixes/)
+    expect(help.match(/1 more that only changes a check's own baseline/g)).toHaveLength(1)
+    expect(help).not.toMatch(/\b18\b/)
+    // The baseline-only one can wait with the rest.
+    expect(tile.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes shipped past a hold that nobody read: read first 17, can wait 44')
+  })
+
+  // Console review 2026-12-18 (G6): "at least 35½ hours" broke across two lines inside the unit.
+  it('says the reading time on its own line, never broken inside the time, in the fact\'s one wording', async () => {
+    await render({ ...COUNTS, highUnreadLeastMinutes: 2_130 })
+    const tile = container.querySelector('[data-testid="home-sign-off-hero"]')!
+    expect(tile.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('high-risk')
+    const line = tile.querySelector<HTMLElement>('[data-testid="home-sign-off-time"]')!
+    expect(line.textContent).toBe('at least 35½ hours to read')
+    expect(line.dataset.fact).toBe('held.read_least_minutes')
+    expect(line.dataset.factValue).toBe('2130')
+    const time = line.querySelector('span')!
+    expect(time.textContent).toBe('at least 35½ hours')
+    expect(time.className).toContain('whitespace-nowrap')
+  })
+
+  it('an older server sends no tiers: every high-risk one leads', async () => {
+    const { leadUnreviewed: _drop, ...old } = COUNTS
+    await render(old)
+    expect(container.querySelector('[data-testid="home-sign-off-hero"] .text-3xl')!.textContent).toBe('18')
+  })
+})

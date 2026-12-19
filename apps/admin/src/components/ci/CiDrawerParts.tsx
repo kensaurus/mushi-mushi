@@ -12,6 +12,7 @@ import { CI_OUTCOME_META, formatSeconds, type CiActivity } from '../../lib/ciVie
 import { CiJobOutcomeChip } from './CiJobOutcomeChip'
 import { Card } from '../ui'
 import { IconExternalLink } from '../icons'
+import { consoleWeekday } from '../../lib/format'
 
 export function DrawerSection({ title, children, hint }: { title: string; children: ReactNode; hint?: ReactNode }) {
   return (
@@ -95,7 +96,7 @@ const BAR_PARTS = [
 ] as const
 
 function weekday(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
+  return consoleWeekday(`${day}T00:00:00Z`, { timeZone: 'UTC' })
 }
 
 /** Finished jobs per day for the last 7 days, stacked by outcome. */

@@ -26,6 +26,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Btn, InfoHint, Textarea } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
+import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
@@ -48,6 +49,24 @@ import {
   verdictWords,
   type HeldFixRow,
 } from '../../lib/heldFixes'
+
+/**
+ * A mark that something is wrong (ADR 0077: a state is a dot and a word, not tinted words; console
+ * review 2026-12-18, G5): the colour and the shape are on the glyph, the words stay in body ink.
+ * Tier 3 (only a check's own baseline) is a caution, not red.
+ */
+function riskTone(r: Pick<HeldFixRow, 'riskTier'>): SignalTone {
+  return r.riskTier === 3 ? 'warn' : 'danger'
+}
+
+function Marked({ tone, children, testId }: { tone: SignalTone; children: string; testId?: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 font-medium text-fg" data-mark={tone} data-testid={testId}>
+      <StatusGlyph tone={tone} />
+      {children}
+    </span>
+  )
+}
 
 /** One fix in the queue: pick it for "I read them: fine", or open it in the pane. */
 export function SignOffQueueRow({
@@ -101,9 +120,9 @@ export function SignOffQueueRow({
         {/* Why it comes first leads the line: what came back, then its risk, then the fix it is. */}
         <span className="block truncate text-xs text-fg-secondary max-sm:whitespace-normal">
           {showState ? <StatusWord state={heldRowState(row)} className="mr-2" /> : null}
-          {undone ? <span className="font-medium text-danger">{`${undone} · `}</span> : null}
-          {row.high ? <span className={`font-medium ${row.riskTier === 3 ? 'text-warn-foreground' : 'text-danger'}`}>{`${riskTag(row)} · `}</span> : null}
-          {row.agedOut ? <span className="font-medium text-warn-foreground">Over 30 days, never read · </span> : null}
+          {undone ? <><Marked tone="danger" testId="fixes-held-row-undone">{undone}</Marked>{' · '}</> : null}
+          {row.high ? <><Marked tone={riskTone(row)} testId="fixes-held-row-risk">{riskTag(row) ?? ''}</Marked>{' · '}</> : null}
+          {row.agedOut ? <><Marked tone="warn" testId="fixes-held-row-aged">Over 30 days, never read</Marked>{' · '}</> : null}
           {heldShipLine(row)}
           {/* The time only when known: the pane says why it is not, once, instead of on every row. */}
           {row.readBucket ? ` · ${signOffReadTime(row)}` : null}
@@ -196,11 +215,12 @@ export function SignOffDetail({
         <p className="text-xs text-fg-secondary">
           {heldShipLine(row)}
           {when ? `, ${when}` : ''}. {verdictWords(row.verdict)}. {heldPersonWords(row)}.
-          {heldUndoneWords(row) ? <span className="font-medium text-danger"> {heldUndoneWords(row)}.</span> : null}
+          {heldUndoneWords(row) ? <> <Marked tone="danger" testId="fixes-held-undone">{`${heldUndoneWords(row)}.`}</Marked></> : null}
         </p>
         {risk ? (
-          <p className="text-xs font-medium text-danger" data-testid="fixes-held-risk">
-            {risk}
+          <p className="flex items-start gap-1.5 text-xs font-medium text-fg" data-mark={riskTone(row)}>
+            <StatusGlyph tone={riskTone(row)} className="mt-0.5" />
+            <span data-testid="fixes-held-risk">{risk}</span>
           </p>
         ) : null}
         <p className="text-xs text-fg-secondary" data-testid="sign-off-read-time">

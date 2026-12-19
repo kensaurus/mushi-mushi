@@ -26,6 +26,7 @@ import {
 import { MiniInlineBar } from '../ui/metrics'
 import { apiFetch } from '../../lib/supabase'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { consoleClock } from '../../lib/format'
 
 function statusTone(status: number): BadgeTone {
   if (status >= 500) return 'danger'
@@ -349,11 +350,7 @@ export function ConsoleLogs({ logs }: { logs: ReportDetail['console_logs'] }) {
         const badge = LEVEL_BADGE[level]
         const time =
           log.timestamp > 0
-            ? new Date(log.timestamp).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-              })
+            ? consoleClock(log.timestamp, { seconds: true })
             : null
         return (
           <div

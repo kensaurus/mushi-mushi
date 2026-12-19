@@ -19,6 +19,7 @@ import {
 } from './reportRowAttribution'
 import { ebLabel } from '../../lib/experienceBreakdown'
 import { BREAKDOWN_MARK, FAMILY_ONLY_HINT, breakdownWords, isFirstRead } from '../../lib/experienceView'
+import { consoleDate } from '../../lib/format'
 
 /** The page the report came from, as a path ("/api/calendar"), or null. */
 function rowPagePath(row: ReportRow): string | null {
@@ -164,7 +165,7 @@ export function FiledBy({ row }: { row: ReportRow }) {
         </>
       )}
       {' · '}
-      <span className="whitespace-nowrap" title={new Date(row.created_at).toLocaleString()}>{agoWords(row.created_at)}</span>
+      <span className="whitespace-nowrap" title={consoleDate(row.created_at, { time: true })}>{agoWords(row.created_at)}</span>
       {shot.screenshot_url || shot.screenshot_path ? ' · with a screenshot' : null}
     </>
   )

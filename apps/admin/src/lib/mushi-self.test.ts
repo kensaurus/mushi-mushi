@@ -89,6 +89,17 @@ describe('mushi-self', () => {
     expect(web.init).toHaveBeenCalledWith(expect.objectContaining({ widget: expect.objectContaining({ outdatedBanner: 'off' }) }))
   })
 
+  // Console review 2026-12-18 (U5): a Japanese browser got a Japanese widget on the English console.
+  it('speaks the console\'s language, English, whatever the browser\'s language', async () => {
+    vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', 'proj-self')
+    vi.stubEnv('VITE_MUSHI_SELF_API_KEY', 'mushi_self_key')
+    const { initMushiSelf } = await freshModule()
+    await initMushiSelf()
+    expect(web.init).toHaveBeenCalledWith(expect.objectContaining({ widget: expect.objectContaining({ locale: 'en' }) }))
+    const html = readFileSync(join(__dirname, '..', '..', 'index.html'), 'utf8')
+    expect(html).toMatch(/<html lang="en"/)
+  })
+
   it('initialises with the console analytics surface and a visible launcher', async () => {
     vi.stubEnv('VITE_MUSHI_SELF_PROJECT_ID', 'proj-self')
     vi.stubEnv('VITE_MUSHI_SELF_API_KEY', 'mushi_self_key')

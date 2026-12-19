@@ -26,6 +26,7 @@ import { factorCountsFrom } from './personProof'
 import { heldRiskWords, type HeldCounts } from './heldCounts'
 import { factAttrs, factWords, heldNotReadSinceShip } from './facts'
 import { SIGN_OFFS_PATH } from './signOffs'
+import { consoleDate } from './format'
 
 /**
  * Needs you rows whose action needs "Verify it's you" (an authenticator app): approving a merge
@@ -68,11 +69,11 @@ export function heldShipsGate(data: HeldShipCounts | null, projectId: string): N
 
 const ORDER: Record<string, number> = { gate_authenticator: 0, gate_held_ships: 1, delegated_decisions: 2 }
 
-/** "Dec 11, 14:05" in this browser's time, the words Settings › Security uses (lib/personProof.ts). */
+/** "11 Dec 14:05" in this browser's time, the words Settings › Security uses (lib/personProof.ts). */
 function localWhen(iso: string): string | null {
   const t = Date.parse(iso)
   if (!Number.isFinite(t)) return null
-  return new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return consoleDate(t, { time: true })
 }
 
 /** One server gate as a Needs you row. A waiting authenticator app says when it counts, in local time. */

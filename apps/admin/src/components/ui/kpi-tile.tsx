@@ -38,11 +38,9 @@ export interface KpiTileProps {
   'data-testid'?: string
   /** Attributes that tie the number to its definition (lib/facts factAttrs). */
   fact?: Record<string, string | undefined>
-  /** The same, when the definition is of what `unit` says (a reading time beside a count). */
-  unitFact?: Record<string, string | undefined>
 }
 
-export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Open', help, children, 'data-testid': testId, fact, unitFact }: KpiTileProps) {
+export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Open', help, children, 'data-testid': testId, fact }: KpiTileProps) {
   return (
     <Card className="flex min-w-0 flex-col gap-2" data-testid={testId}>
       <div className="flex min-w-0 items-center gap-1.5">
@@ -61,7 +59,7 @@ export function KpiTile({ mark, label, value, unit, unread, to, linkLabel = 'Ope
         <span className="text-3xl leading-8 font-semibold tracking-tight tabular-nums text-fg" {...fact}>
           {value ?? '—'}
         </span>
-        <span className="min-w-0" {...unitFact}>{value == null ? unread : unit}</span>
+        <span className="min-w-0">{value == null ? unread : unit}</span>
       </p>
       {children}
     </Card>

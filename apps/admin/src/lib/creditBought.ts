@@ -6,6 +6,8 @@
  *          share is an upper bound, so it is said as "at most".
  */
 
+import { consoleDate } from './format'
+
 export const CREDIT_BOUGHT_PATH = '/v1/admin/byok/credit-bought'
 
 type Role = 'write' | 'review' | 'plan'
@@ -57,5 +59,5 @@ export function measuredWords(runs: AccountBought['runs']): string | null {
 
 /** "Dec 21": the day the account's meter resets. */
 export function resetWords(to: string): string {
-  return new Date(to).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return consoleDate(to, { timeZone: 'UTC' })
 }

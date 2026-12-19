@@ -16,7 +16,8 @@ describe('growthView (round-2 sweep 2026-11-18)', () => {
   })
 
   it('formats a bare UTC day in the short form', () => {
-    expect(shortDay('2026-11-18')).toBe(new Date(Date.UTC(2026, 10, 18)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }))
+    // A bare date is a UTC day, in the console's one English format whatever the browser's locale.
+    expect(shortDay('2026-11-18')).toBe('18 Nov')
   })
 })
 

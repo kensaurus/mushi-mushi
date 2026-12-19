@@ -85,7 +85,7 @@ describe('AttentionBudgetDrawer', () => {
     await show(set)
     expect(q('attention-budget-line')!.textContent).toBe("This week's new reading: at least 20 minutes of the 30 minutes for new fixes")
     expect(q('attention-backlog-line')!.textContent).toBe(
-      'Waiting for you to read: at least 8½ hours · at 30 minutes a week, at least 17 weeks · 5 shipped over 30 days ago and nobody ever read them (at least 3 hours) · Open Sign-offs',
+      'Waiting for you to read: at least 8½ hours · at 30 minutes a week, at least 17 weeks · 5 unread for over 30 days (at least 3 hours) · Open Sign-offs',
     )
     const bar = document.body.querySelector('[data-testid="stacked-share-bar"]')!
     expect(bar.getAttribute('aria-label')).toBe('Your 1 hour a week, in minutes: New fixes, last 7 days 20, Left for new ones 10, Kept for what already waits 30')

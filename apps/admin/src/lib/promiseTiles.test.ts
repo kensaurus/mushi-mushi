@@ -123,8 +123,8 @@ describe('promise tile states', () => {
 
   it('Confirmed after shipping says which of the rest came back, were looked at, or had no chance', () => {
     const shipped = (detail: Record<string, number>) => promiseTile(row('N4', [metric({ id: 'confirmed_after_ship', value: 0.068, of: 74, windowDays: 30, detail })]), NOW).numbers[0]!
-    expect(shipped({ confirmed: 5, shipped: 74, came_back: 6, not_seen: 37, no_chance: 26, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '6 came back · 37 checked, not seen · 26 no chance yet' })
-    expect(shipped({ confirmed: 5, shipped: 74, came_back: 0, not_seen: 0, no_chance: 69, asked: 0 }).rest).toBe('69 no chance yet')
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 6, not_seen: 37, no_chance: 26, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '6 came back · 37 checked, not seen again · 26 too new to check' })
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 0, not_seen: 0, no_chance: 69, asked: 0 }).rest).toBe('69 too new to check')
     expect(shipped({ confirmed: 74, shipped: 74, came_back: 0, not_seen: 0, no_chance: 0, asked: 0 }).rest).toBeNull()
     // An older server sends no split: nothing is guessed.
     expect(shipped({ confirmed: 5, shipped: 74 }).rest).toBeNull()
@@ -356,7 +356,7 @@ describe('supervision debt (N6 first number)', () => {
     expect(promiseTile(n6, NOW, null, attention(120, 0)).numbers[0]).toMatchObject({ state: 'meets' })
     const old = attention(120, 510)
     const aged = { ...old, debt: { ...old.debt!, agedOutCount: 5, agedOutMinutes: 180 } }
-    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 shipped over 30 days ago and nobody ever read them (at least 3 hours)')
+    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 unread for over 30 days')
   })
 
   it('a debt that could not be read is Not measured, never 0; other promises never show it', () => {

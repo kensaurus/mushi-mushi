@@ -74,7 +74,7 @@ export function AttentionBudgetDrawer({ projectId, attention, onSaved, marks }: 
     onSaved()
   }
   const week = weekReading(attention)
-  const backlogNotes = [backlogPaceWords(attention), agedOutWords(attention)].filter((w): w is string => w != null)
+  const backlogNotes = [backlogPaceWords(attention), agedOutWords(attention, { withTime: true })].filter((w): w is string => w != null)
   return (
     <section id="attention" aria-label="Your weekly reading time" className="layout-section space-y-2" data-testid="attention-budget">
       {/* Two numbers, never one against the other: the week's new reading, and the pile (ADR 0142). */}

@@ -17,7 +17,7 @@ import { VitalText } from '../signal/VitalText'
 import { useRowFlash } from '../../lib/useRowFlash'
 import { useStaggeredAppear } from '../../lib/useStaggeredAppear'
 import { reportDetailPath, reportPermalink } from '../../lib/reportUrl'
-import { trackerIdLast } from '../../lib/format'
+import { trackerIdLast, consoleDate } from '../../lib/format'
 import { statusLabel } from '../../lib/tokens'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { BreadcrumbPeek } from './BreadcrumbPeek'
@@ -153,7 +153,7 @@ function ReportRowViewInner({ row, index, isSelected, isCurrent, isCursor, showS
         </td>
       ) : null}
       <td className={`${REPORTS_CELL} text-right`}>
-        <time dateTime={row.created_at} title={new Date(row.created_at).toLocaleString()} aria-label={agoWords(row.created_at)} className="text-sm whitespace-nowrap tabular-nums text-fg-muted">
+        <time dateTime={row.created_at} title={consoleDate(row.created_at, { time: true })} aria-label={agoWords(row.created_at)} className="text-sm whitespace-nowrap tabular-nums text-fg-muted">
           {shortAge(row.created_at)}
         </time>
       </td>
