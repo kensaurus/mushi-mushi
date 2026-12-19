@@ -23,6 +23,7 @@ import {
 import type { RunStatus } from '../signal/StatusMark'
 import { StatusMark, StatusPill } from '../signal/StatusMark'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { Card } from '../ui'
 import { Btn } from '../ui'
 
 export const healthStatus = (h: ProviderHealth | undefined): RunStatus =>
@@ -82,6 +83,8 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
   const names = (list: string[]) => (list.length === 0 ? 'none' : list.join(', '))
 
   return (
+    // One panel (ADR 0147); inside it the cards, table and list are rules, not boxes.
+    <Card>
     <section aria-label="Overview" className="flex flex-col gap-2" data-testid="routes-overview">
       <p
         role="status"
@@ -102,12 +105,12 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
           const appsOn = new Set(routes.filter((r) => r.provider === p && r.enabled).map((r) => r.app)).size
           const isBusy = busy.has(switchPendingKey(p))
           return (
-            <li key={p} className="flex flex-col gap-1 rounded-md border border-edge bg-surface px-2.5 py-2" data-testid={`provider-card-${p}`} data-health={h.kind}>
+            <li key={p} className="flex flex-col gap-1 border-t border-rule-subtle pt-2" data-testid={`provider-card-${p}`} data-health={h.kind}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-bold text-fg">{providerName(p)}</span>
                 <StatusPill status={healthStatus(h)} label={h.word} strike={false} />
               </div>
-              <span className="text-2xs text-fg-secondary tabular-nums">
+              <span className="text-xs text-fg-secondary tabular-nums">
                 {appsOn === 1 ? '1 app tries it' : `${appsOn} apps try it`} · 24 h: {calls(t.calls)} · {formatMicroUsd(t.cost)}
               </span>
               {h.kind === 'no_check' ? (
@@ -115,7 +118,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
                   <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled aria-label={`Switch off ${providerName(p)} for every app (not available)`} data-testid={`provider-switch-${p}`}>
                     Switch off for every app
                   </Btn>
-                  <span className="text-3xs text-fg-muted">No account for it on kenji yet, so there is no health check or switch. Turn its steps off in each order instead.</span>
+                  <span className="text-xs text-fg-muted">No account for it on kenji yet, so there is no health check or switch. Turn its steps off in each order instead.</span>
                 </span>
               ) : (
                 // One loud button per page is the exception, not one per provider: switching
@@ -137,8 +140,8 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
       </ul>
 
       {/* Wide: app × provider table. */}
-      <div className="hidden overflow-x-auto rounded-md border border-edge sm:block">
-        <table className="w-full border-collapse text-2xs" data-testid="routes-matrix">
+      <div className="hidden overflow-x-auto sm:block">
+        <table className="w-full border-collapse text-xs" data-testid="routes-matrix">
           <caption className="sr-only">Each app's role for each provider in its default order, with the last 24 hours</caption>
           <thead>
             <tr className="bg-surface-overlay">
@@ -188,14 +191,14 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
       </div>
 
       {/* Phone: one line per app, its providers in the order they are tried. */}
-      <ul className="flex list-none flex-col divide-y divide-edge-subtle rounded-md border border-edge p-0 sm:hidden" aria-label="Each app's default order" data-testid="routes-matrix-phone">
+      <ul className="flex list-none flex-col divide-y divide-edge-subtle border-y border-rule-subtle p-0 sm:hidden" aria-label="Each app's default order" data-testid="routes-matrix-phone">
         {rows.map((r) => {
           const tried = providers
             .map((p) => ({ p, c: r.cells.get(p)! }))
             .filter((x) => x.c.role !== 'none')
             .sort((a, b) => ROLE_RANK[a.c.role] - ROLE_RANK[b.c.role])
           return (
-            <li key={r.app} className="flex flex-col gap-0.5 px-2.5 py-1.5">
+            <li key={r.app} className="flex flex-col gap-0.5 py-1.5">
               <span className="flex items-baseline justify-between gap-2">
                 <span className="text-xs font-bold text-fg">{appName(r.app)}</span>
                 <span className="text-3xs text-fg-muted tabular-nums">
@@ -203,7 +206,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
                   24 h {r.calls.toLocaleString('en-US')} · {formatMicroUsd(r.cost)}
                 </span>
               </span>
-              <span className="flex flex-wrap gap-x-2 gap-y-0.5 text-2xs">
+              <span className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs">
                 {tried.map(({ p, c }) => (
                   <span key={p} className="inline-flex items-center gap-1" title={cellTitle(appName(r.app), p, c, health.get(p))}>
                     <StatusMark status={cellStatus(c, health.get(p))} />
@@ -243,6 +246,7 @@ export function RoutesOverview({ routes, providers, health, rows, status, busy, 
         />
       )}
     </section>
+    </Card>
   )
 }
 
