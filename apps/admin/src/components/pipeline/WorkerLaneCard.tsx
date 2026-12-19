@@ -49,6 +49,7 @@ import {
 } from '../../lib/workers'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { LaneAgentPicker, laneAgentView } from './LaneAgentPicker'
+import { consoleDate } from '../../lib/format'
 
 /** Settings every lane shares, said once above the lanes; undefined where they differ. */
 export interface CommonLaneSettings {
@@ -72,7 +73,7 @@ export function commonLaneSettings(lanes: ReadonlyArray<Pick<WorkerLane, 'config
   return out.model === undefined && out.concurrency === undefined && out.stopAt === undefined ? null : out
 }
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+const shortDate = (iso: string) => consoleDate(iso)
 
 /** "All 20 lanes: 1 run at once · stop Dec 4.", or null when they share none of these. */
 export function commonSettingsLine(common: CommonLaneSettings, lanes: number): string | null {

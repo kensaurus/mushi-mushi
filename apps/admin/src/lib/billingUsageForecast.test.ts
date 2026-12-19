@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { consoleDate } from './format'
 import {
   buildUsageForecast,
   estimateDiagnosisBill,
@@ -73,7 +74,9 @@ describe('buildUsageForecast', () => {
       expect(forecast!.hitsThisPeriod).toBe(true)
       expect(forecast!.etaDays).toBe(15)
       expect(forecast!.etaDate.getTime()).toBe(now + 15 * 86_400_000)
-      const dateStr = forecast!.etaDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+      // The console's English date, never the browser's locale (review 2026-12-18, U5).
+      const dateStr = consoleDate(forecast!.etaDate)
+      expect(dateStr).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/)
       expect(forecast!.label).toBe(`At current rate, you'll hit your limit on ${dateStr} (15d away)`)
     } finally {
       vi.useRealTimers()

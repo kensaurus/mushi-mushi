@@ -33,6 +33,7 @@ import { CHIP_TONE, prStateTone } from '../lib/chipTone'
 import { readVizToken } from '../lib/vizTokens'
 import { foldCiEvents } from '../lib/ciEventFold'
 import { withAgentNames } from '../lib/fixAgentName'
+import { consoleClock } from '../lib/format'
 
 export interface FixTimelineEvent {
   // Lock-step with the DB constraint on `fix_events.kind`
@@ -444,10 +445,7 @@ export function FixGitGraph({
                     className={`shrink-0 rounded-sm ${CHIP_TONE.neutral} px-1 py-px text-3xs tabular-nums`}
                     title={new Date(e.at).toISOString()}
                   >
-                    {new Date(e.at).toLocaleTimeString(undefined, {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {consoleClock(e.at)}
                   </span>
                 </div>
                 {e.detail && (

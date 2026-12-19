@@ -36,6 +36,7 @@ import { ciJobKey, ciRepoKey, ciRunnerKey, useCiLink } from '../../lib/ciHighlig
 import { IconClock, IconCloud, IconServer } from '../icons'
 import { SegmentedControl } from '../ui'
 import { CI_OUTCOME_STYLE } from './ciOutcome'
+import { consoleClock } from '../../lib/format'
 
 type WindowId = '2h' | '6h' | '24h'
 
@@ -93,7 +94,7 @@ export function splitLaneLabel(label: string): { head: string; tail: string } {
 }
 
 function clock(t: number): string {
-  return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return consoleClock(t)
 }
 
 function barLabel(b: CiTimelineBar): string {

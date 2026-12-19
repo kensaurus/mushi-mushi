@@ -13,6 +13,7 @@ import { ageLabel, STAGE_PLAIN, type PipelineStage } from '../../lib/pipeline'
 import { stageTones } from '../../lib/pipelineSignals'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../signal/StatusGlyph'
 import { InfoHint } from '../ui/fields'
+import { consoleDate } from '../../lib/format'
 
 /**
  * @internal Exported for tests only. The Diagnosed box's stuck words. Only
@@ -169,7 +170,7 @@ export function PipelineFunnel({ stages, openers, selected, onSelect, now }: Pro
                     <span className="text-fg-faint">empty</span>
                   )}
                   {s.oldestAt && (
-                    <span className="text-fg-secondary tabular-nums" title={`Oldest since ${new Date(s.oldestAt).toLocaleString()}`}>
+                    <span className="text-fg-secondary tabular-nums" title={`Oldest since ${consoleDate(s.oldestAt, { time: true })}`}>
                       oldest {ageLabel(s.oldestAt, now)}
                     </span>
                   )}

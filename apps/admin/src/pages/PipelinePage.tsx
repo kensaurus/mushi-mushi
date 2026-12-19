@@ -81,6 +81,7 @@ import {
 } from '../lib/pipeline'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { COUNT_HINTS } from '../lib/countDefinitions'
+import { consoleDate } from '../lib/format'
 
 type Scope = 'project' | 'all'
 const SCOPE_OPTIONS = [
@@ -341,7 +342,7 @@ export function PipelinePage() {
   }, [trainAsk, reload, toast])
 
   const rejectedOf = (projectId: string) => data?.intake?.apps.find((a) => a.projectId === projectId)?.rejected ?? 0
-  const sinceLabel = (since: string) => new Date(`${since}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const sinceLabel = (since: string) => consoleDate(`${since}T00:00:00Z`, { timeZone: 'UTC' })
   const intakeRow = (p: PipelineData['projects'][number]) => {
     if (!data) return null
     const rej = data.intake?.apps.find((a) => a.projectId === p.id)

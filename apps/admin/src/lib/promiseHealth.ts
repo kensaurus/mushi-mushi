@@ -625,7 +625,7 @@ export interface RelabelNote {
 const RELABEL_NOTE_DAYS = 30
 
 /**
- * "On Dec 18, 58 reports an agent filed moved from Your team to Agents. Counts fell because of that
+ * "On 18 Dec, 58 reports an agent filed moved from Your team to Agents. Counts fell because of that
  * correction." (r5-core and the lead, 2026-12-17: a drop must never read as an improvement.) Null outside
  * the 30 days, or with nothing moved.
  */
@@ -633,7 +633,7 @@ export function relabelWords(note: RelabelNote | null | undefined, now: number):
   if (!note || note.moved <= 0) return null
   const at = Date.parse(note.at)
   if (!Number.isFinite(at) || now - at > RELABEL_NOTE_DAYS * 86_400_000 || at > now) return null
-  const day = new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  const day = consoleDate(at, { now: new Date(now) })
   const n = note.moved === 1 ? '1 report an agent filed' : `${note.moved.toLocaleString('en-US')} reports an agent filed`
   return `On ${day}, ${n} moved from Your team to Agents. Counts fell because of that correction.`
 }
