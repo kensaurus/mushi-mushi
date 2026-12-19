@@ -55,6 +55,7 @@ import { useActiveOrgRole } from '../lib/useActiveOrgRole'
 import { isReadOnlyRole } from '../lib/orgPermissions'
 import { PAGE_SIZE, withLocallySeen, type ReportRow, type SortDir, type SortField } from '../components/reports/types'
 import { pluralizeWithCount, reportHeadline } from '../lib/format'
+import { parseSecurityFixState, SECURITY_FIX_STATE_WORDS } from '../lib/securityLine'
 import { DogfoodNarrativeBanner } from '../components/DogfoodNarrativeBanner'
 import { SdkConnectivityEmptyState } from '../components/SdkHealthSummary'
 import { FirstDiagnosisInline } from '../components/onboarding/FirstDiagnosisScreen'
@@ -135,6 +136,7 @@ export function ReportsPage() {
   // Home's security line opens the findings it counts; any other value is dropped.
   const riskKind = searchParams.get('risk_kind') === 'security' ? 'security' : ''
   const auditFiled = searchParams.get('audit_filed') === 'unsorted' ? 'unsorted' : ''
+  const fixState = parseSecurityFixState(searchParams.get('fix_state'))
   // Checked breakdowns only (Home's grid in Checked mode, review r3); any other value is dropped.
   const breakdownBy = searchParams.get('breakdown_by') === 'checked' ? 'checked' : ''
   // `already_fixed`: the coding agent says the bug is already fixed (ADR 0104).
@@ -189,6 +191,7 @@ export function ReportsPage() {
     if (breakdownBy) p.set('breakdown_by', breakdownBy)
     if (riskKind) p.set('risk_kind', riskKind)
     if (auditFiled) p.set('audit_filed', auditFiled)
+    if (fixState) p.set('fix_state', fixState)
     if (days) p.set('days', days)
     if (verdict) p.set('verdict', verdict)
     if (q) p.set('q', q)
@@ -199,7 +202,7 @@ export function ReportsPage() {
     // The chips' counts from these same filters (lib/reportsListFilters chipStats).
     p.set('facets', '1')
     return p.toString()
-  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, breakdownBy, riskKind, auditFiled, days, verdict, q, sort, dir, page])
+  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, breakdownBy, riskKind, auditFiled, fixState, days, verdict, q, sort, dir, page])
 
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
@@ -501,7 +504,7 @@ export function ReportsPage() {
   // because `criticalQueuedCount` further down is filtered by status.
   const criticalOnPage = reports.filter((r) => r.severity === 'critical').length
   // The default Open list is not a filter the user applied ('' = every status).
-  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || riskKind || auditFiled || days || verdict || q)
+  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || riskKind || auditFiled || fixState || days || verdict || q)
   // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
   const sampleNote = sampleListNote(data?.testFallback)
   const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
@@ -757,6 +760,7 @@ export function ReportsPage() {
   if (breakdownBy) contextChips.push({ key: 'breakdown_by', label: 'Breakdown', value: 'checked only' })
   if (riskKind) contextChips.push({ key: 'risk_kind', label: 'Only', value: 'security findings' })
   if (auditFiled) contextChips.push({ key: 'audit_filed', label: 'Only', value: 'audit filings not sorted yet' })
+  if (fixState) contextChips.push({ key: 'fix_state', label: 'Only', value: SECURITY_FIX_STATE_WORDS[fixState] })
 
   const statusBannerShown = !reportsStatsLoading && isReportsBannerVisible(reportsStats) && !(emptyProject && setup.activeProject)
   // Nothing set up yet, and no app to diagnose: the one way on. With an app, SdkConnectivityEmptyState

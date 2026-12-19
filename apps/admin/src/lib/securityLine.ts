@@ -24,6 +24,9 @@ export interface SecurityLineData {
   fixWaiting: number
   waitingForRelease: number
   notStarted: number
+  /** Of notStarted, by severity; absent from an older server. */
+  notStartedCritical?: number
+  notStartedHigh?: number
   /** Audit filings nobody sorted yet, so not counted above; null: not read; absent: an older server. */
   unsorted?: number | null
 }
@@ -35,6 +38,29 @@ export function securityLinePath(projectId: string | null): string | null {
 /** The Bugs list on the rows the line counts, worst first. */
 export function securityListPath(projectId: string): string {
   return `/reports?project=${encodeURIComponent(projectId)}&risk_kind=security&status=unresolved&sort=severity&dir=desc`
+}
+
+/** A finding's furthest step, as `fix_state` on the Bugs list (server: _shared/security-findings.ts). */
+export const SECURITY_FIX_STATES = ['waiting_for_release', 'fix_waiting', 'being_fixed', 'held', 'not_started'] as const
+export type SecurityFixState = (typeof SECURITY_FIX_STATES)[number]
+
+/** The list's chip says what the Home row said, so the click lands where it promised. */
+export const SECURITY_FIX_STATE_WORDS: Record<SecurityFixState, string> = {
+  fix_waiting: 'security fixes ready to merge',
+  not_started: 'security findings nobody has started',
+  being_fixed: 'security findings being fixed now',
+  held: 'security findings held on purpose',
+  waiting_for_release: 'security fixes waiting for a release',
+}
+
+export function parseSecurityFixState(raw: string | null | undefined): SecurityFixState | '' {
+  return raw && (SECURITY_FIX_STATES as readonly string[]).includes(raw) ? (raw as SecurityFixState) : ''
+}
+
+/** The Bugs list on exactly the findings one Home row counts. */
+export function securityStatePath(projectId: string, state: SecurityFixState, severity?: 'critical' | 'high'): string {
+  const sev = severity ? `&severity=${severity}` : ''
+  return `/reports?project=${encodeURIComponent(projectId)}&risk_kind=security&status=unresolved&fix_state=${state}${sev}&sort=severity&dir=desc`
 }
 
 /** The Bugs list on the audit filings the line cannot sort yet. */
@@ -61,17 +87,31 @@ export function securityUnit(d: SecurityLineData): string {
   return d.reproduced > 0 ? `open, ${d.reproduced.toLocaleString('en-US')} reproduced` : 'open, none reproduced'
 }
 
-/** The step a person can take on them now, as the first row of Needs you; null when none waits for one. */
-export function securityNeed(d: SecurityLineData | null | undefined, projectId: string): NeedsYouItem | null {
-  if (!d) return null
-  const action = { label: 'Open', to: securityListPath(projectId) }
+/**
+ * The steps a person can take on them now, most serious first, as the first rows of Needs you.
+ * Each row opens the Bugs list on exactly the findings it counts (review 2026-12-18 J2: "3 fixes
+ * ready" opened all 32 findings, while 20 high-severity ones had no fix started).
+ */
+export function securityNeeds(d: SecurityLineData | null | undefined, projectId: string): NeedsYouItem[] {
+  if (!d) return []
+  const out: NeedsYouItem[] = []
+  const critical = d.notStartedCritical ?? 0
+  const high = d.notStartedHigh ?? 0
+  const findings = (n: number) => (n === 1 ? 'finding' : 'findings')
+  if (critical > 0) {
+    out.push({ id: 'security_critical_not_started', impact: 100, count: critical, unit: findings(critical), text: 'Start the critical security findings nobody has started', detail: 'Critical, and no fix has been started.', action: { label: 'Open', to: securityStatePath(projectId, 'not_started', 'critical') } })
+  }
+  if (high > 0) {
+    out.push({ id: 'security_high_not_started', impact: 100, count: high, unit: findings(high), text: 'Start the high-severity security findings nobody has started', detail: 'High severity, and no fix has been started.', action: { label: 'Open', to: securityStatePath(projectId, 'not_started', 'high') } })
+  }
   if (d.fixWaiting > 0) {
-    return { id: 'security_fixes_waiting', impact: 100, count: d.fixWaiting, unit: d.fixWaiting === 1 ? 'fix' : 'fixes', text: 'Merge the security fixes that are ready', detail: 'Written, and waiting for a person to read and merge.', action }
+    out.push({ id: 'security_fixes_waiting', impact: 100, count: d.fixWaiting, unit: d.fixWaiting === 1 ? 'fix' : 'fixes', text: 'Merge the security fixes that are ready', detail: 'Written, and waiting for a person to read and merge.', action: { label: 'Open', to: securityStatePath(projectId, 'fix_waiting') } })
   }
-  if (d.notStarted > 0) {
-    return { id: 'security_not_started', impact: 100, count: d.notStarted, unit: d.notStarted === 1 ? 'finding' : 'findings', text: 'Start or dismiss the new security findings', detail: 'Nobody has started a fix for these.', action }
+  // The rest of the new ones only when nothing above asks first: Needs you stays short.
+  if (out.length === 0 && d.notStarted > 0) {
+    out.push({ id: 'security_not_started', impact: 100, count: d.notStarted, unit: findings(d.notStarted), text: 'Start or dismiss the new security findings', detail: 'Nobody has started a fix for these.', action: { label: 'Open', to: securityStatePath(projectId, 'not_started') } })
   }
-  return null
+  return out
 }
 
 /** Red only for what someone checked or made happen (lib/findingEvidence.ts keeps the same rule). */
