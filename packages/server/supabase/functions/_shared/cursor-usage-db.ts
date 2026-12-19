@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
-import { freshUsage, keyRoom, poolForModel, storedUsage, type CursorPool, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
+import { freshUsage, keyRoom, poolForModel, smoothedRate, storedUsage, type CursorPool, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 import { storeMeasuredShares } from './model-router-meter.ts'
 
 const ulog = log.child('cursor-usage')
@@ -77,10 +77,17 @@ export function spendDownPace(u: CursorUsage | null, pool: CursorPool, now: Date
   if (r.state === 'at_cap') return { state: 'at_cap', why: `Its account has used ${Math.round(r.used)}% of its plan (this key stops at ${pool === 'other' ? caps.other : caps.first}%).` }
   if (r.state !== 'room' || !fresh.resetAt || !fresh.prev) return { state: 'go' }
   const left = Date.parse(fresh.resetAt) - now.getTime()
-  const dt = Date.parse(fresh.at) - Date.parse(fresh.prev.at)
-  const before = r.billed === 'other' ? fresh.prev.other : fresh.prev.first
-  if (left <= 0 || dt <= 0 || before === null) return { state: 'go' }
-  const rate = (r.used - before) / dt
+  if (left <= 0) return { state: 'go' }
+  // The smoothed rate (smoothedRate); a reading stored before it existed falls back to the last gap.
+  const smoothed = r.billed === 'other' ? fresh.rate?.other : fresh.rate?.first
+  let rate: number
+  if (typeof smoothed === 'number') rate = smoothed
+  else {
+    const dt = Date.parse(fresh.at) - Date.parse(fresh.prev.at)
+    const before = r.billed === 'other' ? fresh.prev.other : fresh.prev.first
+    if (dt <= 0 || before === null) return { state: 'go' }
+    rate = (r.used - before) / dt
+  }
   const target = r.headroom / left
   if (rate > 1.5 * target) {
     const perDay = (n: number) => `${(n * DAY_MS).toFixed(1)} points a day`
@@ -222,6 +229,7 @@ export async function refreshCursorUsage(
     read++
     const before = storedUsage(row.usage_reading)
     const usage: CursorUsage = { ...r.usage, prev: before && before.resetAt === r.usage.resetAt ? { at: before.at, first: before.first, other: before.other } : null }
+    usage.rate = smoothedRate(before, usage)
     const patch: Record<string, unknown> = { usage_reading: usage, usage_read_at: now.toISOString(), usage_read_error: null }
     if (onDemandRose(before, usage)) {
       // Billing past the plan: no new agent on it until it resets.
