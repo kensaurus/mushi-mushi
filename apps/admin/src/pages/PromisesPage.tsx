@@ -239,7 +239,7 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
   // or no day is kept yet (live walk 2026-12-19: "from today" on every row before the first snapshot).
   const trendOf = (r: NumberRow): ReactNode => {
     const m = row.metrics.find((x) => x.id === r.id)
-    if (!m || !anyKeptDay(data.trends, now) || r.users.state === 'planned') return null
+    if (!m || !data.trends || !anyKeptDay(data.trends, now) || r.users.state === 'planned') return null
     return <PromiseTrendWithDays points={trendPoints(data.trends[r.id], m.value, now)} unit={m.unit} bar={trendBar(r.id, r.users.meter)} />
   }
   const leadId = leadNumber(tile)?.id
