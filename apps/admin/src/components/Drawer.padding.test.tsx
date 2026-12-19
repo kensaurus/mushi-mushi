@@ -33,9 +33,9 @@ const body = () => document.querySelector('[data-drawer-body]')!
 
 describe('Drawer body inset', () => {
   it('padded gives the body the header inset; left off, the content pads itself', () => {
-    act(() => root.render(createElement(Drawer, { open: true, onClose: () => {}, title: 'T', padded: true }, createElement('p', null, 'x'))))
+    act(() => root.render(createElement(Drawer, { open: true, onClose: () => {}, title: 'T', padded: true, children: createElement('p', null, 'x') })))
     expect(body().className).toContain('px-4 py-3')
-    act(() => root.render(createElement(Drawer, { open: true, onClose: () => {}, title: 'T' }, createElement('p', null, 'x'))))
+    act(() => root.render(createElement(Drawer, { open: true, onClose: () => {}, title: 'T', children: createElement('p', null, 'x') })))
     expect(body().className).not.toContain('px-4')
   })
 
