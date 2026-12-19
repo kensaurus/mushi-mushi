@@ -8,7 +8,7 @@
 import { KpiTile, KpiTilePlaceholder } from '../ui'
 import { StackedShareBar } from '../charts/StackedShareBar'
 import { StatusGlyph } from '../signal/StatusGlyph'
-import { SIGN_OFFS_PATH, signOffDetail, signOffHeadline, signOffProgress, type SignOffCountsState } from '../../lib/signOffs'
+import { leadCount, SIGN_OFFS_PATH, signOffDetail, signOffHeadline, signOffProgress, type SignOffCountsState } from '../../lib/signOffs'
 import { factAttrs, heldReadLeast } from '../../lib/facts'
 
 const LABEL = 'Fixes nobody has read'
@@ -27,8 +27,10 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
     )
   }
   const { counts } = state
-  // Every high-risk one, as Needs you and Sign-offs count them; signOffHeadline says which to read first.
-  const lead = counts.highUnreviewed
+  // The number its headline says (console review 2026-12-18, N4a: the tile said 18 and the screen
+  // reader 17). A fix that only changes a check's own baseline is not in it: it can wait, and the
+  // (i) says it once, beside the reading time that covers it (signOffDetail).
+  const lead = leadCount(counts)
   const later = Math.max(0, counts.unreviewed - lead)
   const { time } = signOffProgress(counts)
   return (
