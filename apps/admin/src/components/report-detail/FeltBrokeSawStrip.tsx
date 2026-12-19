@@ -131,8 +131,10 @@ export function FeltBrokeSawStrip({
 
   return (
     <section aria-label="Felt, broke, saw" data-testid="felt-broke-saw">
+      {/* Values at 14 px; a label, and the marks' key under Broke, stay 12 px (ADR 0147 §2). On a phone
+          each part is a "label: value" row, as in the Bugs panel; three columns from `sm` up. */}
       <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3 [&>*]:min-w-0">
-        <div data-testid="fbs-felt">
+        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:block [&>dd]:col-start-2" data-testid="fbs-felt">
           <dt className="text-2xs font-semibold text-fg-secondary" data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind, report.known_by)}</dt>
           <dd>
             <ProvenanceTag report={report} />
@@ -155,7 +157,7 @@ export function FeltBrokeSawStrip({
           )}
         </div>
 
-        <div data-testid="fbs-broke">
+        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:block [&>dd]:col-start-2" data-testid="fbs-broke">
           <dt className="text-2xs font-semibold text-fg-secondary">Broke</dt>
           <dd
             className="font-semibold text-fg"
@@ -173,7 +175,7 @@ export function FeltBrokeSawStrip({
             {byPerson && <span className="font-normal text-fg-secondary" data-testid="fbs-by-person"> · set by a person</span>}
           </dd>
           {changed && (
-            <dd className="text-2xs text-fg-secondary" data-testid="fbs-first-read-changed" title={changed.why ?? undefined}>
+            <dd className="text-fg-secondary" data-testid="fbs-first-read-changed" title={changed.why ?? undefined}>
               {changed.text}
             </dd>
           )}
@@ -205,7 +207,7 @@ export function FeltBrokeSawStrip({
                       </span>
                       {/* G7: what would prove it wrong, one line; the whole of it on hover. */}
                       <span
-                        className="block truncate pl-4 text-2xs text-fg-secondary"
+                        className="block truncate pl-4 text-fg-secondary"
                         title={falsifier ?? undefined}
                         data-testid="fbs-falsifier"
                         data-stated={falsifier ? 'true' : 'false'}
@@ -223,7 +225,7 @@ export function FeltBrokeSawStrip({
           )}
         </div>
 
-        <div data-testid="fbs-saw">
+        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:block [&>dd]:col-start-2" data-testid="fbs-saw">
           {/* The rung key is the heading's tooltip, not a line under the list (text walls round 3). */}
           <dt className="flex items-center gap-1 text-2xs font-semibold text-fg-secondary">
             Saw
