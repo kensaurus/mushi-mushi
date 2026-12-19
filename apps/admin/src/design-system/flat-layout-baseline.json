@@ -63,7 +63,6 @@
   "components/portfolio/StorePanel.tsx": 1,
   "components/projects/ProjectsListPanel.tsx": 1,
   "components/projects/ProjectsSetupReadout.tsx": 1,
-  "components/prompt-lab/PromptScoreboard.tsx": 1,
   "components/readout/EndpointCodeRow.tsx": 1,
   "components/repo/ProjectReposCard.tsx": 1,
   "components/report-detail/ReportClassification.tsx": 1,

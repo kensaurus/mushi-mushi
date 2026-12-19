@@ -90,7 +90,7 @@ export function SyntheticReportsCard() {
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-2xs">
+          <table className="w-full text-xs">
             <thead className="text-fg-faint">
               <tr>
                 <th className="text-left font-normal px-2 py-1">Description</th>
