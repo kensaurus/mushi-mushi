@@ -50,6 +50,20 @@ describe('Home sign-off tile', () => {
     expect(tile.querySelector('[data-testid="stacked-share-bar"]')!.getAttribute('aria-label')).toBe('Fixes shipped past a hold that nobody read: read first 17, can wait 44')
   })
 
+  // Console review 2026-12-18 (G6): "at least 35½ hours" broke across two lines inside the unit.
+  it('says the reading time on its own line, never broken inside the time, in the fact\'s one wording', async () => {
+    await render({ ...COUNTS, highUnreadLeastMinutes: 2_130 })
+    const tile = container.querySelector('[data-testid="home-sign-off-hero"]')!
+    expect(tile.querySelector('.text-3xl')!.nextElementSibling!.textContent).toBe('high-risk')
+    const line = tile.querySelector<HTMLElement>('[data-testid="home-sign-off-time"]')!
+    expect(line.textContent).toBe('at least 35½ hours to read')
+    expect(line.dataset.fact).toBe('held.read_least_minutes')
+    expect(line.dataset.factValue).toBe('2130')
+    const time = line.querySelector('span')!
+    expect(time.textContent).toBe('at least 35½ hours')
+    expect(time.className).toContain('whitespace-nowrap')
+  })
+
   it('an older server sends no tiers: every high-risk one leads', async () => {
     const { leadUnreviewed: _drop, ...old } = COUNTS
     await render(old)

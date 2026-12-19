@@ -345,7 +345,7 @@ describe('supervision debt (N6 first number)', () => {
     expect(promiseTile(n6, NOW, null, attention(120, 0)).numbers[0]).toMatchObject({ state: 'meets' })
     const old = attention(120, 510)
     const aged = { ...old, debt: { ...old.debt!, agedOutCount: 5, agedOutMinutes: 180 } }
-    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 shipped over 30 days ago and nobody ever read them (at least 3 hours)')
+    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 unread over 30 days')
   })
 
   it('a debt that could not be read is Not measured, never 0; other promises never show it', () => {

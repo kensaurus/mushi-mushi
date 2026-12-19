@@ -39,12 +39,18 @@ export function SignOffHero({ state, projectId }: { state: SignOffCountsState; p
       label={LABEL}
       help={lead > 0 ? [signOffHeadline(counts), signOffDetail(counts)].filter(Boolean).join('. ') : undefined}
       value={lead.toLocaleString('en-US')}
-      unit={`high-risk${time ? `, ${time}` : ''}`}
+      unit="high-risk"
       to={`${SIGN_OFFS_PATH}?project=${encodeURIComponent(projectId)}`}
       linkLabel="Read"
       data-testid="home-sign-off-hero"
-      unitFact={time ? factAttrs('held.read_least_minutes', heldReadLeast(counts)) : undefined}
     >
+      {/* Its own line, never broken inside "at least 35½ hours" (console review 2026-12-18, G6): the
+          fact keeps its one wording (lib/facts.ts), so the time is never shortened to "35½ h". */}
+      {time ? (
+        <p className="text-sm text-fg-secondary" data-testid="home-sign-off-time" {...factAttrs('held.read_least_minutes', heldReadLeast(counts))}>
+          <span className="whitespace-nowrap">{time}</span> to read
+        </p>
+      ) : null}
       {counts.unreviewed > 0 ? (
         <StackedShareBar
           ariaLabel="Fixes shipped past a hold that nobody read"
