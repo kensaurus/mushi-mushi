@@ -100,6 +100,10 @@ function evidenceLinks(r: FeltBrokeSawReport): Array<{ href: string; label: stri
   return links
 }
 
+/** One part (Felt, Broke, Saw): a "label: value" row on a phone, a column from `sm` up. */
+// mushi-mushi-allowlist: the label column is the Bugs panel's 5.5rem, so values line up the same way
+const PART_ROW = 'grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:block [&>dd]:col-start-2'
+
 export function FeltBrokeSawStrip({
   report,
   onChanged,
@@ -134,7 +138,7 @@ export function FeltBrokeSawStrip({
       {/* Values at 14 px; a label, and the marks' key under Broke, stay 12 px (ADR 0147 §2). On a phone
           each part is a "label: value" row, as in the Bugs panel; three columns from `sm` up. */}
       <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3 [&>*]:min-w-0">
-        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:block [&>dd]:col-start-2" data-testid="fbs-felt">
+        <div className={PART_ROW} data-testid="fbs-felt">
           <dt className="text-2xs font-semibold text-fg-secondary" data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind, report.known_by)}</dt>
           <dd>
             <ProvenanceTag report={report} />
@@ -157,7 +161,7 @@ export function FeltBrokeSawStrip({
           )}
         </div>
 
-        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:block [&>dd]:col-start-2" data-testid="fbs-broke">
+        <div className={PART_ROW} data-testid="fbs-broke">
           <dt className="text-2xs font-semibold text-fg-secondary">Broke</dt>
           <dd
             className="font-semibold text-fg"
@@ -225,7 +229,7 @@ export function FeltBrokeSawStrip({
           )}
         </div>
 
-        <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:block [&>dd]:col-start-2" data-testid="fbs-saw">
+        <div className={PART_ROW} data-testid="fbs-saw">
           {/* The rung key is the heading's tooltip, not a line under the list (text walls round 3). */}
           <dt className="flex items-center gap-1 text-2xs font-semibold text-fg-secondary">
             Saw
