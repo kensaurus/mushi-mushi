@@ -80,7 +80,7 @@ export function BillingSupportPanel({ projects }: { projects: BillingProject[] }
         <div className="flex items-center gap-1.5">
           <a
             href={`mailto:${info.email}?subject=${encodeURIComponent('[Mushi Mushi support]')}`}
-            className="text-2xs text-accent-foreground hover:text-accent"
+            className="text-xs text-accent-foreground hover:text-accent"
           >
             {info.email}
           </a>
@@ -170,7 +170,7 @@ function SupportComposer({ projects, supportEmail, onSubmitted }: ComposerProps)
   }, [projectId, subject, body, category, supportEmail, toast, onSubmitted])
 
   return (
-    <form onSubmit={handleSubmit} className="border border-edge-subtle rounded-md p-3 bg-surface-raised space-y-2">
+    <form onSubmit={handleSubmit} className="space-y-2 border-t border-rule-subtle pt-3">
       <div className="grid gap-2 sm:grid-cols-2">
         <SelectField
           label="Project (optional)"
@@ -216,9 +216,9 @@ function SupportComposer({ projects, supportEmail, onSubmitted }: ComposerProps)
         maxLength={5000}
       />
       <div className="flex items-center justify-between">
-        <InlineProof className="border-0 bg-transparent px-0 py-0">
+        <p className="text-xs text-fg-muted">
           Sent to <span>{supportEmail}</span>. Don't include passwords or API keys.
-        </InlineProof>
+        </p>
         <Btn kind="send"
           type="submit"
           size="sm"
@@ -267,7 +267,7 @@ function TicketHistory({
               <button
                 type="button"
                 onClick={() => setOpenTicketId(t.id)}
-                className="w-full py-1.5 flex items-center justify-between gap-2 text-2xs text-left hover:bg-surface-overlay/40 motion-safe:transition-opacity rounded-sm px-1 -mx-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                className="w-full py-1.5 flex items-center justify-between gap-2 text-xs text-left hover:bg-surface-overlay/40 motion-safe:transition-opacity rounded-sm px-1 -mx-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
                 aria-label={`View ticket ${t.subject}`}
               >
                 <div className="min-w-0 flex-1">

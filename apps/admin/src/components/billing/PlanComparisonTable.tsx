@@ -16,7 +16,8 @@
  *          comparison lives on `/billing` by default, not behind a click.
  */
 
-import { Badge, Btn, InfoHint } from '../ui'
+import type { ReactNode } from 'react'
+import { Badge, Btn, Card, InfoHint } from '../ui'
 import { ContainedBlock } from '../report-detail/ReportSurface'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { ENTERPRISE_MAILTO, isSalesLedPlan } from '../../lib/salesContact'
@@ -229,6 +230,8 @@ interface Props {
   /** When provided, each plan column shows a "your usage" annotation under the
    *  price so the comparison doubles as a downgrade / upgrade fit check. */
   currentUsage?: CurrentUsage
+  /** Shown at the foot of the same panel (the seller note), so the plans stay one panel. */
+  footer?: ReactNode
 }
 
 interface FitVerdict {
@@ -286,6 +289,7 @@ export function PlanComparisonTable({
   busy = false,
   onSelectPlan,
   currentUsage,
+  footer,
 }: Props) {
   const wide = useMediaQuery('(min-width: 768px)', true)
   const sorted = [...plans]
@@ -295,10 +299,9 @@ export function PlanComparisonTable({
   const headProps = { currentPlanId, plans, busy, onSelectPlan, currentUsage }
 
   return (
-    <section
-      aria-labelledby="plans-heading"
-      className="border border-edge-subtle rounded-md p-3 bg-surface-raised/30"
-    >
+    // The panel is the shared Card (ADR 0147: one level of panel), not a hand-drawn box.
+    <Card>
+    <section aria-labelledby="plans-heading">
       <header className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <div>
           <h3 id="plans-heading" className="text-sm font-semibold text-fg">
@@ -354,7 +357,7 @@ export function PlanComparisonTable({
               key={`hdr-${p.id}`}
               role="columnheader"
               // Only the caller's plan is ringed, as the "Your plan is highlighted" line says.
-              className={`rounded-md bg-surface p-2 text-center ${isCurrent ? 'ring-2 ring-brand/40 shadow-sm' : ''}`}
+              className={`rounded-md bg-surface p-2 text-center ${isCurrent ? 'ring-2 ring-brand/40' : ''}`}
             >
               <PlanHead p={p} {...headProps} />
             </div>
@@ -368,7 +371,9 @@ export function PlanComparisonTable({
       </div>
       </div>
       )}
+      {footer ? <div className="mt-3">{footer}</div> : null}
     </section>
+    </Card>
   )
 }
 
@@ -410,13 +415,13 @@ function PlanHead({ p, currentPlanId, plans, busy, onSelectPlan, currentUsage, s
             aria-label={`Your usage on ${p.display_name}: ${summary}. ${fit.verdict.label}.`}
             title={`On ${p.display_name}: ${summary}.`}
           >
-            <span className="text-2xs tabular-nums">
+            <span className="text-xs tabular-nums">
               {currentUsage.apps.toLocaleString()} / {appsLimit} apps
             </span>
-            <span className="text-2xs tabular-nums">
+            <span className="text-xs tabular-nums">
               {currentUsage.diagnoses.toLocaleString()} / {diagLimit}
             </span>
-            <span className="text-3xs font-semibold">
+            <span className="text-xs font-semibold">
               <span aria-hidden="true" className="mr-0.5">{fit.verdict.glyph}</span>
               {fit.verdict.label}
             </span>
@@ -437,7 +442,7 @@ function PlanHead({ p, currentPlanId, plans, busy, onSelectPlan, currentUsage, s
       {isSalesLedPlan(p) && !isCurrent && (
         <a
           href={ENTERPRISE_MAILTO}
-          className="mt-2 block text-2xs text-accent-foreground hover:text-accent"
+          className="mt-2 block text-xs text-accent-foreground hover:text-accent"
         >
           Contact us →
         </a>
@@ -520,7 +525,7 @@ function RowCells({
     <>
       <div
         role="rowheader"
-        className={`py-1.5 text-2xs text-fg-muted ${isLastRow ? '' : 'border-b border-edge-subtle/60'}`}
+        className={`py-1.5 text-xs text-fg-muted ${isLastRow ? '' : 'border-b border-edge-subtle/60'}`}
       >
         {/* text walls round 3: the row's explanation is its (i) tooltip; a money or limit note stays visible. */}
         <span className="inline-flex items-center gap-1">
@@ -536,7 +541,7 @@ function RowCells({
           <div
             key={`${row.key}-${p.id}`}
             role="cell"
-            className={`py-1.5 text-center text-2xs ${isLastRow ? '' : 'border-b border-edge-subtle/60'} ${isCurrent ? 'bg-surface/50' : ''}`}
+            className={`py-1.5 text-center text-xs ${isLastRow ? '' : 'border-b border-edge-subtle/60'} ${isCurrent ? 'bg-surface/50' : ''}`}
             aria-label={`${p.display_name} ${row.label}: ${typeof value === 'boolean' ? (value ? 'included' : 'not included') : value}`}
           >
             {typeof value === 'boolean'

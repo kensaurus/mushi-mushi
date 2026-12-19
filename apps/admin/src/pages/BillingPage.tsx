@@ -432,13 +432,9 @@ export function BillingPage() {
                   }
                 : undefined
             }
+            // The seller note sits in the plans' own panel (ADR 0147), not loose on the page.
+            footer={activeProject?.billing_mode !== 'complimentary' ? <SellerNote /> : undefined}
           />
-        )}
-
-        {activeTab === 'plans' && activeProject?.billing_mode !== 'complimentary' && (
-          <div className="mt-3">
-            <SellerNote />
-          </div>
         )}
 
         {activeTab === 'plans' && (billing?.plans?.length ?? 0) === 0 && (
