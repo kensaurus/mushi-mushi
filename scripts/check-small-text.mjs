@@ -11,7 +11,7 @@
  *   node scripts/check-small-text.mjs          # check (exit 1 on a rise or an unlisted file over 0)
  *   node scripts/check-small-text.mjs --write  # lower the baseline to today's counts (and add new files)
  */
-import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -67,11 +67,23 @@ export function nextBaseline(now, baseline, { addNew = false } = {}) {
 
 const total = (o) => Object.values(o).reduce((a, b) => a + b, 0)
 
+/** The stored baseline, or null when there is none yet. Any other read error is thrown. */
+function readBaseline(path) {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'))
+  } catch (err) {
+    if (err && err.code === 'ENOENT') return null
+    throw err
+  }
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const now = scanSmallText()
-  const baseline = existsSync(BASELINE_PATH) ? JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) : {}
+  // One read, no exists-then-read race: a missing baseline is the first write.
+  const stored = readBaseline(BASELINE_PATH)
+  const baseline = stored ?? {}
   if (process.argv.includes('--write')) {
-    const next = nextBaseline(now, baseline, { addNew: !existsSync(BASELINE_PATH) })
+    const next = nextBaseline(now, baseline, { addNew: stored === null })
     writeFileSync(BASELINE_PATH, `${JSON.stringify(next, null, 2)}\n`)
     console.log(`check-small-text: ${relative(ROOT, BASELINE_PATH)} written, ${total(next)} 12 px classes in ${Object.keys(next).length} files.`)
     process.exit(0)

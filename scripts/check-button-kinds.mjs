@@ -27,7 +27,7 @@
  * Run: pnpm check:button-kinds. check-button-kinds.test.mjs keeps it honest.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { elements, lineAt, listTsx, read } from './ia-guards-lib.mjs'
@@ -269,7 +269,13 @@ export function checkButtonKinds(root, known = KNOWN, held = HELD) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
   const baselinePath = join(root, AREA_BASELINE)
-  const baseline = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null
+  // One read, no exists-then-read race: a missing baseline is null (the first --write builds it).
+  let baseline = null
+  try {
+    baseline = JSON.parse(readFileSync(baselinePath, 'utf8'))
+  } catch (err) {
+    if (!err || err.code !== 'ENOENT') throw err
+  }
   const found = scanAllAreas(root)
   if (process.argv.includes('--write')) {
     writeFileSync(baselinePath, `${JSON.stringify(nextAreaBaseline(found, baseline), null, 2)}\n`)
