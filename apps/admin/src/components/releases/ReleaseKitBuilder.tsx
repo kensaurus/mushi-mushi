@@ -202,14 +202,14 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
 
       <SegmentedControl<KitPreset> ariaLabel="Build the kit for" value={active} options={PRESET_OPTIONS} onChange={(p) => void choosePreset(p)} wrap disabled={busy === 'preset'} />
       {spec && (
-        <div className="rounded-sm border border-edge-subtle bg-surface p-2 text-2xs text-fg-muted" data-testid="preset-spec">
+        <div className="space-y-0.5 text-xs text-fg-muted" data-testid="preset-spec">
           <p className="font-medium text-fg">{spec.label}: {presetSpecText(spec)}</p>
           <p>{spec.output.note}</p>
           <p className="text-fg-faint">Goes to: {spec.destination}</p>
         </div>
       )}
 
-      <div className={`rounded-sm border p-2 text-2xs ${d.readiness.ready ? 'border-edge-subtle text-fg-muted' : 'border-warn/40 text-fg-secondary'}`} role="status">
+      <div className={`text-xs ${d.readiness.ready ? 'text-fg-muted' : 'border-l-2 border-warn pl-2 text-fg-secondary'}`} role="status">
         {d.readiness.screenshots} screenshot{d.readiness.screenshots === 1 ? '' : 's'} · {d.readiness.videos} video{d.readiness.videos === 1 ? '' : 's'}
         {d.readiness.ready ? ' · ready to export' : ''}
         {d.readiness.problems.length > 0 && (
@@ -249,7 +249,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
       )}
 
       {exported && (
-        <div className="space-y-1 rounded-sm border border-edge-subtle bg-surface p-2 text-2xs" data-testid="kit-export">
+        <div className="space-y-1 border-t border-rule-subtle pt-2 text-xs" data-testid="kit-export">
           <div className="flex flex-wrap items-center gap-1 text-fg-muted">
             <span>Kit URL, valid until</span>
             <RelativeTime value={exported.expiresAt} />
@@ -261,7 +261,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
       )}
 
       <div>
-        <h4 className="mb-1 text-2xs font-semibold text-fg-secondary">Before and after</h4>
+        <h4 className="mb-1 text-xs font-semibold text-fg-secondary">Before and after</h4>
         {pairs.length === 0 ? (
           <p className="text-xs text-fg-faint">No screenshots yet. "Copy baselines" brings in the screens that changed in this release.</p>
         ) : (
@@ -290,14 +290,14 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
       </div>
 
       <div>
-        <h4 className="mb-1 text-2xs font-semibold text-fg-secondary">Clips and recordings</h4>
+        <h4 className="mb-1 text-xs font-semibold text-fg-secondary">Clips and recordings</h4>
         {videos.length === 0 ? (
           <p className="text-xs text-fg-faint">No footage yet. Web apps: turn on clips below and run <code className="font-mono">mushi-ux clips</code>. Native apps: upload a screen recording.</p>
         ) : (
           <ul role="list" className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="kit-videos">
             {videos.map((v) => (
               <li key={v.id} className="space-y-1 rounded-sm border border-edge-subtle bg-surface p-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-2xs">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <Badge tone="neutral">{KIND_LABEL[v.kind]}</Badge>
                   <span className="truncate text-fg">{v.label ?? v.storage_path.split('/').pop()}</span>
                   {v.status !== 'ready' && <Badge tone={v.status === 'rejected' ? 'danger' : 'warn'}>{v.status === 'rejected' ? 'Rejected' : 'Uploading'}</Badge>}
