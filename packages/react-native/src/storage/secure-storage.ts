@@ -33,11 +33,15 @@ export type SecureStoreLike = {
   deleteItemAsync: (key: string) => Promise<void>
 }
 
-let loaders = { secure: () => loadSecureStoreModule(), async: () => loadAsyncStorageModule() }
+/** @internal Exported for tests only. AES-GCM and random bytes: the global WebCrypto, or react-native-quick-crypto's. */
+export type WebCryptoLike = { subtle: SubtleCrypto; getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> }
+
+const defaults = { secure: () => loadSecureStoreModule(), async: () => loadAsyncStorageModule(), crypto: () => loadWebCrypto() }
+let loaders = defaults
 
 /** @internal Exported for tests only: swap the storage modules (optional peers, absent in tests). */
-export function setStorageLoadersForTests(next: { secure: () => Promise<SecureStoreLike | null>; async: () => Promise<AsyncStorageLike | null> } | null): void {
-  loaders = next ?? { secure: () => loadSecureStoreModule(), async: () => loadAsyncStorageModule() }
+export function setStorageLoadersForTests(next: { secure: () => Promise<SecureStoreLike | null>; async: () => Promise<AsyncStorageLike | null>; crypto?: () => Promise<WebCryptoLike | null> } | null): void {
+  loaders = next ? { ...defaults, ...next } : defaults
 }
 
 const loadAsyncStorage = () => loaders.async()
@@ -60,6 +64,22 @@ async function loadSecureStoreModule(): Promise<SecureStoreLike | null> {
     // the package to be present in this workspace at type-check time.
     const mod = await import('expo-secure-store' as string)
     return (mod.default ?? mod) as SecureStoreLike
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Hermes has no WebCrypto. Without it, or `react-native-quick-crypto` (an optional peer), the
+ * offline queue is kept unencrypted on the device, as the docs say.
+ */
+async function loadWebCrypto(): Promise<WebCryptoLike | null> {
+  const g = globalThis.crypto
+  if (typeof g?.subtle?.importKey === 'function') return g as unknown as WebCryptoLike
+  try {
+    const mod = await import('react-native-quick-crypto' as string)
+    const q = (mod.default ?? mod) as Partial<WebCryptoLike>
+    return typeof q.subtle?.importKey === 'function' && q.getRandomValues ? (q as WebCryptoLike) : null
   } catch {
     return null
   }
@@ -88,40 +108,28 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return new Uint8Array()
 }
 
-function hasWebCrypto(): boolean {
-  return typeof globalThis.crypto?.subtle?.importKey === 'function'
-}
-
-async function getOrCreateQueueKey(secure: SecureStoreLike): Promise<CryptoKey | null> {
-  if (!hasWebCrypto()) return null
+async function getOrCreateQueueKey(secure: SecureStoreLike, c: WebCryptoLike): Promise<CryptoKey> {
   let rawB64 = await secure.getItemAsync(SECURE_QUEUE_CRYPTO_KEY)
   if (!rawB64) {
-    const raw = new Uint8Array(32)
-    globalThis.crypto.getRandomValues(raw)
-    rawB64 = bytesToBase64(raw)
+    rawB64 = bytesToBase64(c.getRandomValues(new Uint8Array(32)))
     await secure.setItemAsync(SECURE_QUEUE_CRYPTO_KEY, rawB64)
   }
-  const raw = base64ToBytes(rawB64)
-  return globalThis.crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
+  return c.subtle.importKey('raw', base64ToBytes(rawB64), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
 }
 
+/**
+ * The queue as stored. Plain when encryption is off or not installed (no SecureStore, or no
+ * WebCrypto / react-native-quick-crypto). When it is installed and still fails, this throws: the
+ * report is not stored, as on web, rather than kept in plain text after all.
+ */
 export async function encryptQueueBlob(plaintext: string, secureStorage: boolean): Promise<string> {
   if (!secureStorage) return plaintext
   const secure = await loadSecureStore()
-  if (!secure) return plaintext
-  // A key SecureStore will not keep must never cost the queue: store the report unencrypted
-  // (as with secureStorage off) rather than throw and lose it.
-  let key: CryptoKey | null
-  try {
-    key = await getOrCreateQueueKey(secure)
-  } catch {
-    return plaintext
-  }
-  if (!key) return plaintext
-  const iv = new Uint8Array(12)
-  globalThis.crypto.getRandomValues(iv)
-  const encoded = new TextEncoder().encode(plaintext)
-  const cipher = await globalThis.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoded)
+  const c = secure && (await loaders.crypto())
+  if (!secure || !c) return plaintext
+  const key = await getOrCreateQueueKey(secure, c)
+  const iv = c.getRandomValues(new Uint8Array(12))
+  const cipher = await c.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plaintext))
   const combined = new Uint8Array(iv.length + cipher.byteLength)
   combined.set(iv, 0)
   combined.set(new Uint8Array(cipher), iv.length)
@@ -136,20 +144,13 @@ export async function decryptQueueBlob(stored: string, _secureStorage: boolean):
   // queue (data loss). Plaintext blobs (no prefix) pass straight through.
   if (!stored.startsWith(ENCRYPTED_PREFIX)) return stored
   const secure = await loadSecureStore()
-  if (!secure || !hasWebCrypto()) return stored
-  let key: CryptoKey | null
-  try {
-    key = await getOrCreateQueueKey(secure)
-  } catch {
-    return stored
-  }
-  if (!key) return stored
+  const c = secure && (await loaders.crypto())
+  if (!secure || !c) return stored
   const combined = base64ToBytes(stored.slice(ENCRYPTED_PREFIX.length))
   if (combined.length < 13) return stored
-  const iv = combined.slice(0, 12)
-  const cipher = combined.slice(12)
   try {
-    const plain = await globalThis.crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher)
+    const key = await getOrCreateQueueKey(secure, c)
+    const plain = await c.subtle.decrypt({ name: 'AES-GCM', iv: combined.slice(0, 12) }, key, combined.slice(12))
     return new TextDecoder().decode(plain)
   } catch {
     return stored

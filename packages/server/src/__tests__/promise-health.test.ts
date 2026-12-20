@@ -70,6 +70,16 @@ describe('buildPromiseHealth', () => {
     expect(metricOf(h, 'journey_completion').metric.computed).toBe(false)
   })
 
+  it('a finding worked out from code is in no count, for either audience (ADR 0143)', () => {
+    const row = (reporter_kind: string, known_by: string | null, intent: string | null) => ({ reporter_kind, known_by, eb_primary: 'dead', eb_source: 'stage2', intent, created_at: daysAgo(1) })
+    const reports = [row('end_user', 'lived', 'Pay'), row('machine', null, 'Pay'), row('agent', 'inferred', null), row('agent', 'inferred', null)]
+    const breakdownGrades = [{ created_at: daysAgo(1), agreed: true, source: 'stage2', reporter_kind: 'machine', known_by: null }, { created_at: daysAgo(1), agreed: false, source: 'stage2', reporter_kind: 'agent', known_by: 'inferred' }]
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, reports }, NOW), 'intent_share').metric).toMatchObject({ value: 1, of: 1 })
+    const everyone = buildPromiseHealth({ ...EMPTY, reports, breakdownGrades }, NOW, 'everyone')
+    expect(metricOf(everyone, 'intent_share').metric).toMatchObject({ value: 1, of: 2 })
+    expect(metricOf(everyone, 'breakdown_agreement').metric).toMatchObject({ value: 1, of: 1 })
+  })
+
   it('breakdown coverage under 80% is Needs you, with the counts it was measured on', () => {
     const reports = [
       ...Array.from({ length: 3 }, (_, i) => ({ reporter_kind: 'end_user', eb_primary: i === 0 ? 'mis' : 'dead', eb_source: 'stage2', intent: 'Pay (expected: paid)', created_at: daysAgo(1) })),

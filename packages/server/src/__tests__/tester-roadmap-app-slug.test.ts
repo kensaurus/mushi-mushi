@@ -4,8 +4,9 @@
  *          links each to /roadmap/?app=<app slug> (F2, 2026-12-04). An app's
  *          slug need not match its project's (live: app "demo-app" belongs to
  *          project "glot-it"), so the public roadmap and its vote route
- *          resolve a public app's slug to its project. A paused or private
- *          app names no roadmap; a project's own slug keeps working.
+ *          resolve a public app's slug to its project. Only a published app
+ *          opens a roadmap: a project's own slug, a paused or private app
+ *          and an unknown slug all get the same 404, read or vote.
  */
 import { Hono } from 'hono'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -66,10 +67,17 @@ describe('public roadmap by marketplace app slug (F2)', () => {
     expect(body.tickets.map((t) => [t.id, t.vote_count])).toEqual([[T_SHOP, 2]])
   })
 
-  it("a project's own slug still works", async () => {
-    const res = await app.request('/v1/public/roadmap/shop-project')
-    expect(res.status).toBe(200)
-    expect(((await res.json()) as { project: { name: string } }).project.name).toBe('Shop')
+  it("a project's own slug opens no roadmap, published app or not, and says no more than an unknown slug", async () => {
+    const unknown = await app.request('/v1/public/roadmap/nope')
+    expect(unknown.status).toBe(404)
+    const unknownBody = await unknown.text()
+    for (const slug of ['shop-project', 'hidden-project']) {
+      const res = await app.request(`/v1/public/roadmap/${slug}`)
+      expect(res.status, slug).toBe(404)
+      const text = await res.text()
+      expect(text, slug).toBe(unknownBody)
+      expect(text).not.toContain('Dark mode')
+    }
   })
 
   it('a paused app and an unknown slug name no roadmap', async () => {
@@ -88,6 +96,18 @@ describe('public roadmap by marketplace app slug (F2)', () => {
     expect(db.table('feature_request_reporter_votes')).toEqual([
       expect.objectContaining({ request_id: T_SHOP, project_id: P_SHOP }),
     ])
+  })
+
+  it("a project's own slug cannot vote, published app or not", async () => {
+    for (const slug of ['shop-project', 'hidden-project']) {
+      const res = await app.request(`/v1/public/roadmap/${slug}/${T_SHOP}/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visitorId: 'visitor-1' }),
+      })
+      expect(res.status, slug).toBe(404)
+    }
+    expect(db.table('feature_request_reporter_votes')).toHaveLength(0)
   })
 
   it("a paused app's slug cannot vote", async () => {

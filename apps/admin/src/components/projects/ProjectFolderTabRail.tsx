@@ -317,7 +317,7 @@ export function ProjectFolderTabRail({ projects, activeId, onSelect }: ProjectFo
           aria-label="Apps"
           className="flex flex-col gap-0.5 bg-surface-root/50 p-1.5"
         >
-          <p className="px-2 pb-1 pt-0.5 text-2xs font-semibold text-fg-muted">
+          <p className="px-2 pb-1 pt-0.5 text-xs font-semibold text-fg-muted">
             Apps
           </p>
           <StuckSummary lines={stuck} className="px-2 pb-1" />

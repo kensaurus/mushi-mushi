@@ -188,7 +188,7 @@ export function PrivacyPostureBadge({ compact = false }: Props) {
               <div className="flex justify-between">
                 <span>AI key</span>
                 <span
-                  className={`font-mono ${
+                  className={`${
                     unknown
                       ? 'text-fg-secondary'
                       : isByok
@@ -206,19 +206,19 @@ export function PrivacyPostureBadge({ compact = false }: Props) {
               {data?.storage_provider && (
                 <div className="flex justify-between">
                   <span>Storage</span>
-                  <span className="font-mono text-fg-secondary">{data.storage_provider}</span>
+                  <span className="text-fg-secondary">{data.storage_provider}</span>
                 </div>
               )}
               {data?.region && (
                 <div className="flex justify-between">
                   <span>Region</span>
-                  <span className="font-mono text-fg-secondary">{data.region}</span>
+                  <span className="text-fg-secondary">{data.region}</span>
                 </div>
               )}
               {data?.retention_days != null && (
                 <div className="flex justify-between">
                   <span>Retention</span>
-                  <span className="font-mono text-fg-secondary">{data.retention_days}d</span>
+                  <span className="text-fg-secondary">{data.retention_days}d</span>
                 </div>
               )}
             </div>

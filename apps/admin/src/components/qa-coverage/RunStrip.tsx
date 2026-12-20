@@ -13,6 +13,7 @@
 
 import { StatusMark, STATUS_SOFT } from '../signal/StatusMark'
 import { stripDayStatus, type StripDayCounts } from '../../lib/qaSkipReason'
+import { consoleDate, consoleWeekday } from '../../lib/format'
 
 export type RunStripDay = StripDayCounts
 
@@ -25,7 +26,7 @@ export function dayTone(d: RunStripDay): DayTone {
 }
 
 function dayLabel(d: RunStripDay): string {
-  const date = new Date(`${d.day}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  const date = `${consoleWeekday(`${d.day}T12:00:00Z`, { timeZone: 'UTC' })} ${consoleDate(`${d.day}T12:00:00Z`, { timeZone: 'UTC' })}`
   const skipped = d.skipped ?? 0
   if (d.passed + d.failed === 0) return skipped > 0 ? `${date}: ${skipped} skipped, nothing checked` : `${date}: no runs`
   return `${date}: ${d.passed} passed, ${d.failed} failed${skipped > 0 ? `, ${skipped} skipped` : ''}`

@@ -38,7 +38,7 @@ function lanesLabel(local: DispatcherStatus['local']): string | null {
 }
 
 function since(iso: string | null, now: number): string {
-  return iso ? `${ageLabel(iso, now)} ago` : 'never (7 d)'
+  return iso ? `${ageLabel(iso, now)} ago` : 'never in 7 days'
 }
 
 export function FixOpeners({ dispatchers, now }: Props) {
@@ -50,7 +50,7 @@ export function FixOpeners({ dispatchers, now }: Props) {
         <thead className="text-fg-muted">
           <tr className="border-b border-edge-subtle">
             <th className="py-1.5 pr-3 font-medium">App</th>
-            <th className="py-1.5 pr-3 font-medium">Opens fixes (7 d)</th>
+            <th className="py-1.5 pr-3 font-medium">Opens fixes (7 days)</th>
             <th className="py-1.5 pr-3 font-medium">Server auto-fix</th>
             <th className="py-1.5 pr-3 font-medium">Local mushi work</th>
           </tr>
@@ -65,7 +65,7 @@ export function FixOpeners({ dispatchers, now }: Props) {
               <td className="py-1.5 pr-3 align-top text-fg-secondary">
                 <span className="block">
                   {d.autofixOn ? 'On' : 'Off'} · {d.server.agentKeys} agent key{d.server.agentKeys === 1 ? '' : 's'}
-                  {d.server.offKeys > 0 && <span className="text-fg-muted"> ({d.server.offKeys} off)</span>} · {d.server.dispatches24h} in 24h · last {since(d.server.lastAt, now)}
+                  {d.server.offKeys > 0 && <span className="text-fg-muted"> ({d.server.offKeys} off)</span>} · {d.server.dispatches24h} in 24 hours · last {since(d.server.lastAt, now)}
                 </span>
                 {d.problem && (
                   <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-medium text-danger-foreground" data-testid={`pipeline-opener-${d.projectId}-problem`}>
@@ -78,7 +78,7 @@ export function FixOpeners({ dispatchers, now }: Props) {
               </td>
               <td className="py-1.5 pr-3 align-top text-fg-secondary">
                 <span className="block">
-                  {d.local.runs24h} in 24h{d.local.running > 0 ? ` · ${d.local.running} running` : ''} · last {since(d.local.lastAt, now)}
+                  {d.local.runs24h} in 24 hours{d.local.running > 0 ? ` · ${d.local.running} running` : ''} · last {since(d.local.lastAt, now)}
                 </span>
                 {lanesLabel(d.local) && (
                   <Link to="/pipeline?tab=workers" className="block text-brand hover:underline max-sm:flex max-sm:min-h-10 max-sm:items-center" data-testid={`pipeline-opener-${d.projectId}-lanes`}>

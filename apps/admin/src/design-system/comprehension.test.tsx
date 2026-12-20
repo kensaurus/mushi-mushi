@@ -150,6 +150,25 @@ const COVERED_PAGE_TESTS = [
   'design-system/operatorDisplays.test.tsx',
 ] as const
 
+// Owner's console audit, 2026-12-16: counting words rewarded cryptic text. A code a first-timer
+// cannot read is a problem; a unit every reader knows is not.
+describe('comprehension checker: codes', () => {
+  it('flags day, hour and count codes and percentile codes', () => {
+    const el = html('<p>Your users · 7d · n3 · 12 Dec</p><p>Slowest tap (p95)</p><p>Deployed 37h ago</p>')
+    expect(comprehensionProblems(el)).toEqual([
+      'code: a time unit as a code: "7d"',
+      'code: a time unit as a code: "37h"',
+      'code: an "n" count: "n3"',
+      'code: a percentile code: "p95"',
+    ])
+  })
+
+  it('reads spelled-out words, known units and class-like text as fine', () => {
+    const el = html('<p>Your users · 7 days · 3 reports · 12 Dec</p><p>412 ms · 3 KB · 80%</p><p>no reports yet</p>')
+    expect(comprehensionProblems(el)).toEqual([])
+  })
+})
+
 describe('comprehension ratchet', () => {
   it.each(COVERED_PAGE_TESTS)('%s runs the comprehension check on its rendered page', (file) => {
     const src = readFileSync(resolve(__dirname, '..', file), 'utf8')

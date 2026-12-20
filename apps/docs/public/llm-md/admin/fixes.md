@@ -56,7 +56,7 @@ too old to pass your words to its agent, or a safety stop holds fixes, nothing
 closes: the message says what to update, and the pull request stays open.
 
 The **Needs you** count is the same number Home and the sidebar badge show. Machine
-guesses wait on the Signals tab of Bugs, and a bug whose PR was closed without
+guesses wait on the Signals page (`/signals`), and a bug whose PR was closed without
 merging goes back to waiting for a fix; neither is in Needs you.
 
 Inside **Needs you**, pull requests to review come first, then failed fixes, then
@@ -77,13 +77,16 @@ fixes, coding agents and merges (AI calls and triage keep running). Owners and a
 change them; everyone else sees the links. See [Automatic safety stops](/admin/safety-stops).
 
 A strip shows how the app's AI fixes were supervised over the last 30 days:
-**Shipped before a person read it** (shipped with nobody reading the diff first, out of all
-shipped), **Shipped with no decision** (shipped in a batch or merged outside, with no merge or fold
-decision recorded, out of all shipped), **N decisions, by** (every merge, fold, rejection and close
+**Shipped before anyone read the diff (all fixes)** (shipped with nobody reading the diff first,
+out of all shipped), **Shipped with no decision (all fixes)** (shipped in a batch or merged
+outside, with no merge or fold decision recorded, out of all shipped). Both count every fix, held
+or not; [Sign-offs](/admin/sign-offs) counts held fixes only, and a read after they shipped.
+Then **N decisions, by** (every merge, fold, rejection and close
 in the window, by a person, an agent folding fixes, a Mushi Mushi rule, or outside Mushi Mushi;
-the parts add up to N), **Regressed**
-(shipped fixes the regression watch flagged), **Fixed by hand** (fixes a person made in their
-own pull request) and **Regressed by maker** (AI fixes against hand fixes). With fewer than 10
+the parts add up to N), **Broke something after merging**
+(shipped fixes the regression watch flagged: CI failed on the merge, an error rose, or the bug
+returned; the Promises page's "came back" counts only the same problem seen again), **Fixed by hand** (fixes a person made in their
+own pull request) and **The same, by maker** (AI fixes against hand fixes). With fewer than 10
 watched fixes on a side, the cell says "few" next to the count. A number Mushi Mushi could not
 read says **Not checked yet**, never 0.
 
@@ -315,6 +318,20 @@ A draft from a local worker (or another agent Mushi did not start) is marked
 ready only when an owner or admin turns on **Ready worker drafts** in the merge
 queue on the Fixes page; otherwise it stays a draft until you mark it ready on
 GitHub. "Decide for me" and release trains never mark a draft ready themselves.
+"Decide for me" also never closes a high-risk fix, or one whose risk it cannot tell, because the AI
+review held it: it stays open until you read it. In early access, a low-risk fix the review holds
+goes back to a coding agent for up to two tries before it is closed.
+
+**What counts as high risk:** Mushi Mushi reads three things, and any one is enough. The files a fix
+changes (the database, sign-in, permissions, payments, tax and accounting, dependencies, CI, server
+functions). The lines it changes. And what the bug's report and diagnosis are about: money, tax and
+payroll, or who may see or change whose data. The AI review can raise the risk, never lower it.
+
+**Only the owner merges:** turn this on per app, in the merge queue on the Fixes page. Mushi Mushi
+then merges nothing there: not the queue, a release train, "Decide for me" or an AI agent's account.
+An owner merges from the fix, after a fresh check that it is them. It does not change who can merge
+on GitHub itself; use a branch protection rule for that. An owner or admin can turn it on. Only an
+owner can turn it off.
 
 **Review gate:** while the PR's latest Opus review says **hold**, the merge is
 refused unless an owner or admin overrides it in the console with a reason.
@@ -429,7 +446,7 @@ its latest commit and gives one verdict:
 | ------- | ---- | ------------ |
 | **Ship** | Nothing it checked got worse, and the model may ship this kind of change. | Queued as before. |
 | **Held** | A screen's score dropped, a design rule broke (a hex colour instead of a token, a removed focus outline or screen-reader name, a word your app bans), a first-time user test stalled, the AI review said do not merge, or the PR title says nothing ("fix: fix the reported bug"). | Not merged and not closed. Push a better commit (or rename the PR), or approve it. |
-| **Needs you** | It changes the database, CI, dependencies, sign-in, payments or agent instructions; or it changes screens or copy and your app does not let its model ship those on its own; or nothing checked its screens; or its model lost trust on its record. | Not merged on its own until you press **Approve this commit**, or merge it yourself. |
+| **Needs you** | It is high risk: it changes the database, CI, dependencies, sign-in, payments, tax rules or agent instructions, or its bug is about one of those or about whose data people can see; or it changes screens or copy and your app does not let its model ship those on its own; or nothing checked its screens; or its model lost trust on its record. | Not merged on its own until you press **Approve this commit**, or merge it yourself. |
 
 Checks Mushi Mushi could not run (no screen score yet, no user test) are
 listed as **Not checked** with every verdict; they never count as a pass. A

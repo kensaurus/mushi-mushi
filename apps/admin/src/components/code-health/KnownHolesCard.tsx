@@ -234,7 +234,7 @@ function RunLine({ view, pkgReason, eolReason }: { view: KnownHolesView; pkgReas
     <div className="flex flex-col gap-1 text-xs text-fg-muted">
       <p>
         Checked {when}
-        {run.commitSha ? <> at <span className="font-mono">{run.commitSha.slice(0, 7)}</span></> : null}
+        {run.commitSha ? <> at <code>{run.commitSha.slice(0, 7)}</code></> : null}
         {lockfiles > 0 ? `: ${lockfiles} lockfile${lockfiles === 1 ? '' : 's'}${run.packages != null ? `, ${run.packages} packages` : ''}` : ''}
         {run.runtimes.filter((r) => r.exact).length > 0 ? `, runtime ${run.runtimes.filter((r) => r.exact).map((r) => `${RUNTIME_LABEL[r.runtime] ?? r.runtime} ${r.version}`).join(', ')}` : ''}.
         {run.filed > 0 ? ` ${run.filed} report${run.filed === 1 ? '' : 's'} filed.` : ''}
@@ -269,8 +269,8 @@ function HoleRow({ g, busy, onDismiss, onReopen }: { g: KnownHoleGroup; busy: bo
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-fg">
           <span className="font-medium">{groupTitle(g)}</span>
-          <span className="font-mono text-xs text-fg-secondary">{g.installed.join(', ')}</span>
-          {g.target && <span className="text-xs text-fg-muted">→ <span className="font-mono">{g.target}</span></span>}
+          <span className="text-xs text-fg-secondary">{g.installed.join(', ')}</span>
+          {g.target && <span className="text-xs text-fg-muted">→ <code>{g.target}</code></span>}
         </span>
         <span className="flex flex-wrap items-center gap-1">
           {g.kev && <Badge tone="danger" title="On CISA's list of vulnerabilities attackers already use">Exploited</Badge>}
@@ -283,7 +283,7 @@ function HoleRow({ g, busy, onDismiss, onReopen }: { g: KnownHoleGroup; busy: bo
         {g.imported ? ', imported in your code' : ''}
         {g.epss != null && g.epss >= 0.01 ? `, ${(g.epss * 100).toFixed(0)}% chance of attack in 30 days (EPSS)` : ''}
         {' · '}
-        <span className="font-mono">{g.sources.map((s) => s.path).join(', ')}</span>
+        <code>{g.sources.map((s) => s.path).join(', ')}</code>
         {!g.target && ' · no fixed version published yet'}
       </p>
       {/* The advisories fold under one line: the upgrade and its buttons lead (2026-11-19). */}
@@ -310,7 +310,7 @@ function HoleRow({ g, busy, onDismiss, onReopen }: { g: KnownHoleGroup; busy: bo
         {g.dismissedReason && <span className="text-2xs text-fg-faint">Dismissed: {g.dismissedReason}</span>}
       </div>
       {g.status === 'open' && !g.reportId && g.target && !g.dev && (
-        <p className="text-2xs text-fg-faint">Not filed yet: the daily report limit was reached, or the next check files it. <Link to="/reports" className={LINK_ACCENT}>Reports</Link></p>
+        <p className="text-xs text-fg-faint">Not filed yet: the daily report limit was reached, or the next check files it. <Link to="/reports" className={LINK_ACCENT}>Reports</Link></p>
       )}
     </li>
   )

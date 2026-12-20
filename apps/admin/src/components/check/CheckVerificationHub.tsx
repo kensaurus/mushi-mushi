@@ -1,12 +1,11 @@
 /**
  * FILE: apps/admin/src/components/check/CheckVerificationHub.tsx
- * PURPOSE: Verification hub landing at `/health?hub=check` — groups the
- *          4 · Verify tools into the two buckets of the Advanced sidebar
- *          (App checks, AI quality).
+ * PURPOSE: Verification hub landing at `/health?hub=check` — the checks in the sidebar's own groups
+ *          (ADR 0148): Health › Tests, Health › Scans, and, for operators only, Operator.
  *
  * OVERVIEW:
- * - SegmentedControl switches system-health / quality-gates
- * - Each segment lists deep links from navRegistry (single source of truth)
+ * - SegmentedControl switches the groups
+ * - Each segment lists deep links from navRegistry (single source of truth), filtered by role
  *
  * DEPENDENCIES: navRegistry, PageHeaderBar, ui primitives
  */
@@ -14,57 +13,60 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../PageHeaderBar'
-import {
-  CHECK_SUB_GROUPS,
-  checkEntriesBySubGroup,
-  type CheckSubGroupId,
-} from '../../lib/navRegistry'
+import { navGroupEntries, type NavGroupId } from '../../lib/navRegistry'
+import { useEntitlements } from '../../lib/useEntitlements'
 import { Card, SegmentedControl, Btn } from '../ui'
 import { LINK_ACCENT } from '../../lib/chipTone'
 
-// Same order as the sidebar: verify the app, then the AI that triaged it.
-const SUB_GROUP_ORDER: CheckSubGroupId[] = ['system-health', 'ci', 'quality-gates']
+type HubGroup = Extract<NavGroupId, 'health-tests' | 'health-scans' | 'operator'>
+
+/** Same names and order as the sidebar. */
+const HUB_GROUPS: ReadonlyArray<{ id: HubGroup; label: string; hint: string }> = [
+  { id: 'health-tests', label: 'Tests', hint: 'Tests that use your app as a person would: scheduled tests, user stories and a first-time user test.' },
+  { id: 'health-scans', label: 'Scans', hint: 'Scans of your app and its data: security, journeys, content and its blueprint.' },
+  { id: 'operator', label: 'Operator', hint: 'Mushi Mushi’s own machinery: its health, jobs, CI runners, AI routes, grading and prompts.' },
+]
 
 export function CheckVerificationHub() {
-  const [activeGroup, setActiveGroup] = useState<CheckSubGroupId>('system-health')
+  const { isOperator, isSuperAdmin } = useEntitlements()
+  const [activeGroup, setActiveGroup] = useState<HubGroup>('health-tests')
 
-  const tabOptions = useMemo(
-    () =>
-      SUB_GROUP_ORDER.map((id) => ({
-        id,
-        label: CHECK_SUB_GROUPS[id].title,
-      })),
-    [],
-  )
+  const groups = useMemo(() => HUB_GROUPS.filter((g) => g.id !== 'operator' || isOperator), [isOperator])
+  const tabOptions = useMemo(() => groups.map((g) => ({ id: g.id, label: g.label })), [groups])
+  const current = groups.find((g) => g.id === activeGroup) ?? groups[0]!
 
   const entries = useMemo(
-    () => checkEntriesBySubGroup(activeGroup),
-    [activeGroup],
+    () =>
+      navGroupEntries(current.id).filter(
+        (e) => (!e.operatorOnly || isOperator) && (!e.superAdmin || isSuperAdmin),
+      ),
+    [current.id, isOperator, isSuperAdmin],
   )
 
-  const groupMeta = CHECK_SUB_GROUPS[activeGroup]
+  const groupMeta = current
 
   return (
     <div className="space-y-4" data-testid="mushi-check-verification-hub">
       <PageHeaderBar
         title="Verification hub"
-        description="Your app's tests, your builds and CI, and Mushi Mushi's own health, in one place."
+        description="Your app's tests and scans in one place."
         helpTitle="About verification"
         helpWhatIsIt="A grouped index of the 4 · Verify tools, so you can prove a fix works before you ship it without scanning a long flat list."
         helpUseCases={[
-          'After a fix PR: run Scheduled tests and the Full-stack audit from Your app',
-          'Before release: open Mushi Mushi health for schema changes and unusual spikes',
-          'Weekly: check Triage grading and Lessons under Mushi Mushi itself',
+          'After a fix PR: run Scheduled tests from Tests',
+          'Before release: run the Security check from Scans',
         ]}
-        helpHowToUse="Choose a tab, then open the tool you need. For Mushi Mushi’s own AI calls and jobs, open Mushi Mushi itself → Mushi Mushi health."
+        helpHowToUse="Choose a tab, then open the check you need."
       >
-        <Btn kind="open" to="/health" size="sm" variant="ghost">
+        {isOperator ? (
+          <Btn kind="open" to="/health" size="sm" variant="ghost">
             Open live health dashboard →
           </Btn>
+        ) : null}
       </PageHeaderBar>
 
       <SegmentedControl
-        value={activeGroup}
+        value={current.id}
         onChange={setActiveGroup}
         options={tabOptions}
         ariaLabel="Verification sub-groups"
@@ -89,7 +91,7 @@ export function CheckVerificationHub() {
         ))}
       </ul>
 
-      {activeGroup === 'system-health' ? (
+      {current.id === 'health-tests' && isOperator ? (
         <Card className="p-4">
           <p className="text-xs text-fg-muted">
             Need LLM call rates, cron job status, and provider probes?{' '}

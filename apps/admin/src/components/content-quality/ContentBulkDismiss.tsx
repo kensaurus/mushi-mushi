@@ -156,7 +156,7 @@ function BulkDismissDialog({ projectId, scope, onDone, onCancel }: DialogProps) 
         }}
       />
       {notice && (
-        <p role="alert" className="text-2xs text-danger leading-snug">
+        <p role="alert" className="text-xs text-danger leading-snug">
           {notice}
         </p>
       )}

@@ -45,6 +45,10 @@ const GATE_TITLES: Record<string, string> = {
   PERSON_PROOF_REQUIRED: "Verify it's you",
   // R4-2: an AI agent's own account never merges such a change (the owner's decision, 2026-12-10).
   AGENT_ACCOUNT: 'A person decides this',
+  // ADR 0088, amended 2026-12-17.
+  AGENT_NEEDS_SHIP: "An AI agent's account merges only what the quality gate says to ship",
+  OWNER_MERGES: 'Only the owner merges in this app',
+  OWNER_RULE_UNAVAILABLE: 'Mushi Mushi could not read who may merge here',
 }
 
 export function mergeGateTitle(code: string): string | null {

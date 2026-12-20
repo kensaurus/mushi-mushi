@@ -32,6 +32,7 @@ import { inOrder } from '../../lib/stepOrder'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
 import { HelpNote } from '../ui/HelpNote'
+import { consoleDate } from '../../lib/format'
 
 interface FoundAppId {
   id: string
@@ -128,7 +129,7 @@ export function loadState(q: { loading: boolean; error: string | null; hasData: 
   return 'failed'
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const day = (iso: string) => consoleDate(iso, { timeZone: 'UTC' })
 
 type TickId = 'key' | 'workflow' | 'capture'
 export type FixAction = 'setup' | 'merge' | 'open_pr' | 'capture' | null
@@ -479,7 +480,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
               {appIdChoices({ appIds: choices }).android.map((f) => (
                 <label key={f.id} className="flex items-center gap-2">
                   <input type="radio" name="screens-app-id" checked={appId === f.id} onChange={() => setAppId(f.id)} />
-                  <span className="font-mono text-fg">{f.id}</span>
+                  <span className="text-fg">{f.id}</span>
                   <span className="text-xs text-fg-muted">from {f.from}</span>
                 </label>
               ))}

@@ -178,7 +178,8 @@ export function findingView(r: SecReportRow, now: Date = new Date(), latestFix?:
 
 /** An advisor lint's named objects from its stored facts (check.ts mergeAdvisors), or null. @internal Exported for tests. */
 export function advisorTargetsOf(ruleId: unknown, facts: Record<string, unknown>): SecFindingView['advisorTargets'] {
-  if (ruleId !== 'supabase_advisor') return null
+  // A grouped tenancy finding names its tables or keys the same way (tenancy.ts).
+  if (ruleId !== 'supabase_advisor' && !(typeof ruleId === 'string' && ruleId.startsWith('tenant_'))) return null
   const names = Array.isArray(facts.targets) ? (facts.targets as unknown[]).filter((t): t is string => typeof t === 'string' && t.length > 0) : []
   if (names.length === 0) return null
   const total = typeof facts.targetCount === 'number' && facts.targetCount >= names.length ? facts.targetCount : names.length
@@ -277,8 +278,9 @@ export function settleStaleRun<T extends Record<string, unknown> | null>(row: T,
   }
 }
 
+/** The app's latest scan. A fix_live re-test judges one report only, so it is never "the latest scan". */
 export async function latestSecurityRun(db: Db, projectId: string, now: Date = new Date()): Promise<Record<string, unknown> | null> {
-  const { data } = await db.from('security_check_runs').select('id, status, trigger, started_at, finished_at, summary').eq('project_id', projectId).order('started_at', { ascending: false }).limit(1).maybeSingle()
+  const { data } = await db.from('security_check_runs').select('id, status, trigger, started_at, finished_at, summary').eq('project_id', projectId).neq('trigger', 'fix_live').order('started_at', { ascending: false }).limit(1).maybeSingle()
   return settleStaleRun((data as Record<string, unknown> | null) ?? null, now)
 }
 

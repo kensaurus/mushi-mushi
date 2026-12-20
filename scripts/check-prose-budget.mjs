@@ -16,6 +16,13 @@
  * over its count, or a new file with any finding, fails. `--update` rewrites the baseline but never
  * raises a count or adds a file: it can only shrink.
  *
+ * Codes (owner's console audit, 2026-12-16: counting words rewarded cryptic text, so "7d · n3" and
+ * "+1 baseline only" replaced sentences). A second finding is a unit code glued to a number in source:
+ * `${days}d`, `{n} d` in JSX, `n${count}`, or a percentile like "p95". Units every reader knows are
+ * allowed (CODE_UNITS_ALLOWED). It scans .ts and .tsx (chips are often worded in lib/), has its own
+ * shrink-only baseline (scripts/prose-codes-baseline.json), and a line may opt out with a comment
+ * `// mushi-mushi-allowlist: <reason>` right above it (an API parameter like "7d", not a word).
+ *
  * Run: pnpm check:prose-budget (part of check:design). check-prose-budget.test.mjs keeps it honest.
  */
 
@@ -28,6 +35,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 // TypeScript through the admin app, which depends on it (the workspace root does not list it).
 const ts = createRequire(join(ROOT, 'apps/admin/package.json'))('typescript')
 const BASELINE = join(ROOT, 'scripts', 'prose-budget-baseline.json')
+const CODES_BASELINE = join(ROOT, 'scripts', 'prose-codes-baseline.json')
 // Every file that renders a route or a drawer: the pages, their components, the .tsx helpers in lib
 // and the router itself (text walls round 3: App.tsx held a 20-word paragraph no scan saw).
 const DIRS = ['apps/admin/src/pages', 'apps/admin/src/components', 'apps/admin/src/lib']
@@ -77,6 +85,15 @@ function tagName(node) {
 }
 
 function insideAllowed(node) {
+  // A `lead` is the one line a HelpNote keeps on screen: it is body text, not the (i)'s explanation.
+  for (let n = node; n; n = n.parent) {
+    if (ts.isJsxAttribute(n) && n.name.getText() === 'lead') return false
+    if (n !== node && (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n))) {
+      const opening = ts.isJsxElement(n) ? n.openingElement : n
+      if (node.pos >= opening.pos && node.end <= opening.end) continue
+      break
+    }
+  }
   for (let n = node.parent; n; n = n.parent) {
     const name = tagName(n)
     if (name && ALLOWED_COMPONENTS.has(name.split('.').pop())) return true
@@ -135,6 +152,97 @@ export function findingsIn(source, fileName = 'x.tsx') {
   return out
 }
 
+/** Units a person reads without help: these may follow a number. Everything else is spelled out. */
+export const CODE_UNITS_ALLOWED = ['ms', 'KB', 'MB', 'GB', 'px', '%']
+/** A time unit glued to a number: "7d", "3 h", "2mo". Spell it: "7 days". */
+const TIME_CODE = /^\s?(?:d|w|h|mo|y)(?![A-Za-z0-9'’\-/:.[])/
+/** "n3", "n 20": spell what was counted ("3 reports"). */
+const N_BEFORE = /(?:^|[^A-Za-z0-9])n\s?$/
+/** A number written as a code anywhere in a literal. */
+const LITERAL_CODES = [
+  // Not a class list ("h-5 w-5", "mt-4 w-full"): a unit code is never followed by - / : . or [.
+  [/(?<![\w.\-/:[])\d+(?:\.\d+)?\s?(?:d|w|h|mo|y)(?![\w'’\-/:.[])/, 'a time unit as a code'],
+  [/(?<![\w])n\s?\d[\d,]*(?![\w])/, 'an "n" count'],
+  [/\bp(?:50|75|90|95|99)\b/, 'a percentile code'],
+]
+
+function optedOut(sf, node) {
+  const start = node.getFullStart()
+  const ranges = ts.getLeadingCommentRanges(sf.text, start) ?? []
+  if (ranges.some((r) => /mushi-mushi-allowlist:/.test(sf.text.slice(r.pos, r.end)))) return true
+  // The comment may sit above the statement or JSX attribute that holds the literal.
+  for (let n = node.parent, i = 0; n && i < 4; n = n.parent, i++) {
+    const rs = ts.getLeadingCommentRanges(sf.text, n.getFullStart()) ?? []
+    if (rs.some((r) => /mushi-mushi-allowlist:/.test(sf.text.slice(r.pos, r.end)))) return true
+  }
+  return false
+}
+
+/** Unit codes in one file's source: [{ line, text, what }]. */
+export function codeFindingsIn(source, fileName = 'x.tsx') {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, fileName.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.TSX)
+  const out = []
+  const add = (node, text, what) => {
+    if (optedOut(sf, node)) return
+    out.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, text: text.replace(/\s+/g, ' ').trim().slice(0, 60), what })
+  }
+  const literal = (node, text) => {
+    for (const [re, what] of LITERAL_CODES) if (re.test(text)) return add(node, text, what)
+  }
+  const visit = (node) => {
+    // Import paths, keys and type-level strings are not text anyone reads.
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isLiteralTypeNode(node)) return
+    // Class lists are not text anyone reads.
+    if (ts.isJsxAttribute(node) && /^(?:className|class)$/.test(node.name.getText())) return
+    if (ts.isTemplateExpression(node)) {
+      const parts = [node.head.text, ...node.templateSpans.map((x) => x.literal.text)]
+      // One finding per template: the glued unit if there is one, else a code in its words.
+      let glued = null
+      for (let i = 0; i < node.templateSpans.length && !glued; i++) {
+        if (TIME_CODE.test(parts[i + 1])) glued = 'a time unit glued to a number'
+        else if (N_BEFORE.test(parts[i])) glued = 'an "n" count'
+      }
+      if (glued) add(node, node.getText(sf), glued)
+      else literal(node, parts.join('1'))
+    } else if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && !ts.isPropertyAssignment(node.parent) && !ts.isElementAccessExpression(node.parent)) {
+      literal(node, node.text)
+    } else if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
+      const kids = node.children
+      for (let i = 1; i < kids.length; i++) {
+        if (ts.isJsxExpression(kids[i - 1]) && kids[i - 1].expression && ts.isJsxText(kids[i]) && TIME_CODE.test(kids[i].text)) add(kids[i], `{…}${kids[i].text}`, 'a time unit glued to a number')
+        if (ts.isJsxExpression(kids[i]) && kids[i].expression && ts.isJsxText(kids[i - 1]) && N_BEFORE.test(kids[i - 1].text)) add(kids[i - 1], `${kids[i - 1].text}{…}`, 'an "n" count')
+      }
+      for (const k of kids) if (ts.isJsxText(k)) literal(k, k.text)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  return out
+}
+
+function listSource(dir, acc = []) {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name)
+    if (statSync(p).isDirectory()) listSource(p, acc)
+    else if (/\.tsx?$/.test(p) && !/\.(test|spec|stories)\.tsx?$/.test(p) && !p.endsWith('.d.ts')) acc.push(p)
+  }
+  return acc
+}
+
+/** Every file's unit codes, keyed by repo-relative path. */
+export function scanCodes(root = ROOT) {
+  const result = new Map()
+  for (const d of DIRS) {
+    for (const file of [...listSource(join(root, d)), ...(d === DIRS[0] ? FILES.map((f) => join(root, f)) : [])]) {
+      const rel = relative(root, file).split('\\').join('/')
+      if (ALLOWED_FILES.has(rel)) continue
+      const found = codeFindingsIn(readFileSync(file, 'utf8'), rel)
+      if (found.length) result.set(rel, found)
+    }
+  }
+  return result
+}
+
 function listTsx(dir, acc = []) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
@@ -184,10 +292,22 @@ export function shrinkBaseline(found, baseline) {
 function main() {
   const found = scan()
   const baseline = JSON.parse(readFileSync(BASELINE, 'utf8'))
+  const codes = scanCodes()
+  const codesBaseline = JSON.parse(readFileSync(CODES_BASELINE, 'utf8'))
   if (process.argv.includes('--update')) {
     writeFileSync(BASELINE, `${JSON.stringify(shrinkBaseline(found, baseline), null, 2)}\n`)
-    console.log('prose-budget: baseline rewritten (counts can only go down).')
+    writeFileSync(CODES_BASELINE, `${JSON.stringify(shrinkBaseline(codes, codesBaseline), null, 2)}\n`)
+    console.log('prose-budget: baselines rewritten (counts can only go down).')
     return
+  }
+  const codeCheck = compare(codes, codesBaseline)
+  if (codeCheck.over.length) {
+    console.error(`✗ prose-budget: a unit code where words belong. Spell it ("7 days", "3 reports", "95th percentile"); only ${CODE_UNITS_ALLOWED.join(', ')} may follow a number.`)
+    for (const o of codeCheck.over) {
+      console.error(`  ${o.file}: ${o.now} (baseline ${o.was})`)
+      for (const f of o.list) console.error(`    :${f.line}  ${f.what}  "${f.text}"`)
+    }
+    process.exit(1)
   }
   const { over, shrunk } = compare(found, baseline)
   const total = [...found.values()].reduce((n, l) => n + l.length, 0)
@@ -199,7 +319,9 @@ function main() {
     }
     process.exit(1)
   }
-  console.log(`✓ prose-budget: ${total} known findings in ${found.size} files, none new.${shrunk.length ? ` ${shrunk.length} file(s) shrank: run node scripts/check-prose-budget.mjs --update to lock it in.` : ''}`)
+  const codeTotal = [...codes.values()].reduce((n, l) => n + l.length, 0)
+  const anyShrunk = shrunk.length + codeCheck.shrunk.length
+  console.log(`✓ prose-budget: ${total} known findings in ${found.size} files and ${codeTotal} known unit codes, none new.${anyShrunk ? ` ${anyShrunk} file(s) shrank: run node scripts/check-prose-budget.mjs --update to lock it in.` : ''}`)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main()

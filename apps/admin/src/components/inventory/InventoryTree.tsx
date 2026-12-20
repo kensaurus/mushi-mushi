@@ -53,7 +53,7 @@ export function InventoryTree({ rows, onRowClick }: Props) {
     () => col.columns([
       col.accessor('pagePath', {
         header: 'Page',
-        cell: (c) => <span className="font-mono text-2xs">{c.getValue()}</span>,
+        cell: (c) => <span className="text-2xs">{c.getValue()}</span>,
       }),
       col.accessor('elementId', {
         header: 'Element',
@@ -81,7 +81,7 @@ export function InventoryTree({ rows, onRowClick }: Props) {
             <div className="flex flex-wrap gap-1 max-w-64">
               {list.slice(0, 3).map((b, i) => (
                 <Badge
-                  key={i} className="font-mono"
+                  key={i}
                   title={`${b.method} ${b.path}`}
                 >
                   {b.method} {b.path.length > 18 ? `${b.path.slice(0, 18)}…` : b.path}
@@ -102,7 +102,7 @@ export function InventoryTree({ rows, onRowClick }: Props) {
           if (!list.length) {
             return (
               <Badge
-                tone="danger" className="font-mono"
+                tone="danger"
                 title="No verified_by entry — this action has no automated coverage declared in inventory.yaml"
               >
                 untested
@@ -114,7 +114,7 @@ export function InventoryTree({ rows, onRowClick }: Props) {
               {list.slice(0, 2).map((t, i) => (
                 <Badge
                   key={i}
-                  className={`${frameworkChip(t.framework)} font-mono`}
+                  className={`${frameworkChip(t.framework)}`}
                   title={`${t.file} :: ${t.name}${t.framework ? ` (${t.framework})` : ''}`}
                 >
                   {t.framework ?? 'test'}: {t.name.length > 22 ? `${t.name.slice(0, 22)}…` : t.name}
@@ -144,7 +144,7 @@ export function InventoryTree({ rows, onRowClick }: Props) {
   return (
     <div className="overflow-auto rounded-md border border-edge-subtle">
       <table className="w-full text-left text-2xs">
-        <thead className="bg-surface-overlay/50 text-fg-muted uppercase tracking-wider">
+        <thead className="bg-surface-overlay/50 text-fg-muted">
           {table.getHeaderGroups().map((hg) => (
             <tr key={hg.id}>
               {hg.headers.map((h) => (

@@ -121,7 +121,7 @@ export function FixQualityPanel({ fixId }: Props) {
 
   if (error && !view) {
     return (
-      <p className="text-2xs text-fg-muted" data-testid="fix-quality-error">
+      <p className="text-xs text-fg-muted" data-testid="fix-quality-error">
         Quality gate: could not load ({error}).{' '}
         <button type="button" className="text-accent-foreground underline underline-offset-2" onClick={() => void load()}>
           Try again
@@ -129,7 +129,7 @@ export function FixQualityPanel({ fixId }: Props) {
       </p>
     )
   }
-  if (!view) return <p className="text-2xs text-fg-faint">Loading the quality gate…</p>
+  if (!view) return <p className="text-xs text-fg-faint">Loading the quality gate…</p>
 
   const q = view.quality
   const meta = q ? VERDICT_META[q.verdict] : null
@@ -165,7 +165,7 @@ export function FixQualityPanel({ fixId }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h4 className="text-xs font-medium text-fg">Quality gate</h4>
-          <p className="text-2xs text-fg-muted" data-testid="fix-quality-made-by">
+          <p className="text-xs text-fg-muted" data-testid="fix-quality-made-by">
             Made by {madeByLine(view.madeBy)}
           </p>
         </div>
@@ -190,9 +190,9 @@ export function FixQualityPanel({ fixId }: Props) {
         </div>
       </div>
 
-      {!view.installed && <p className="text-2xs text-fg-muted">The quality gate is not set up on this server yet.</p>}
-      {view.installed && view.policy.mode === 'off' && <p className="text-2xs text-fg-muted">The quality gate is off for this app (Fixes → Merge queue → Quality gate).</p>}
-      {view.installed && view.policy.mode === 'warn' && <p className="text-2xs text-fg-muted">Warn only: this verdict is shown but stops nothing (Fixes → Merge queue → Quality gate).</p>}
+      {!view.installed && <p className="text-xs text-fg-muted">The quality gate is not set up on this server yet.</p>}
+      {view.installed && view.policy.mode === 'off' && <p className="text-xs text-fg-muted">The quality gate is off for this app (Fixes → Merge queue → Quality gate).</p>}
+      {view.installed && view.policy.mode === 'warn' && <p className="text-xs text-fg-muted">Warn only: this verdict is shown but stops nothing (Fixes → Merge queue → Quality gate).</p>}
 
       {q && meta ? (
         <div className="space-y-1" data-testid="fix-quality-verdict" data-verdict={q.verdict}>
@@ -241,21 +241,21 @@ export function FixQualityPanel({ fixId }: Props) {
             })}
           </ul>
           {notChecked.length > 0 && (
-            <p className="text-2xs text-fg-muted" data-testid="fix-quality-not-checked">
+            <p className="text-xs text-fg-muted" data-testid="fix-quality-not-checked">
               Not checked: {notChecked.join(' ')}
             </p>
           )}
         </div>
       ) : (
         view.installed && (
-          <p className="text-2xs text-fg-muted" data-testid="fix-quality-unchecked">
+          <p className="text-xs text-fg-muted" data-testid="fix-quality-unchecked">
             Not checked yet. Mushi checks a fix before "Decide for me" queues it{view.merged ? '' : ', or press Check again'}.
           </p>
         )
       )}
 
       {view.mergedVia && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           Shipped inside batch{' '}
           {view.mergedVia.url ? (
             <a href={view.mergedVia.url} target="_blank" rel="noopener noreferrer" className="text-accent-foreground underline underline-offset-2">
@@ -268,7 +268,7 @@ export function FixQualityPanel({ fixId }: Props) {
         </p>
       )}
       {view.revert?.url && !result && (
-        <p className="text-2xs text-fg-muted" data-testid="fix-quality-revert-open">
+        <p className="text-xs text-fg-muted" data-testid="fix-quality-revert-open">
           A revert is {view.revert.state === 'pr_merged' ? 'merged' : 'open'}:{' '}
           <a href={view.revert.url} target="_blank" rel="noopener noreferrer" className="text-accent-foreground underline underline-offset-2">
             open the revert PR ↗
@@ -279,13 +279,10 @@ export function FixQualityPanel({ fixId }: Props) {
       {confirmRevert && (
         <div className="space-y-1 rounded-sm border border-danger/40 p-2 text-2xs" data-testid="fix-quality-revert-confirm">
           {/* The question this confirm asks stays visible (text walls round 3, regression fix). */}
-          <div className="flex flex-wrap items-center gap-1">
-            <span>Open a PR that puts this fix&apos;s files back? Nothing changes until you merge it.</span>
-            <HelpNote>
+          <HelpNote lead={<>Open a PR that puts this fix&apos;s files back? Nothing changes until you merge it.</>}>
               The pull request puts this fix&apos;s files back as they were before it merged. Nothing changes until you merge that pull request on GitHub.
               {view?.mergedVia ? ' It shipped in a batch: Mushi Mushi first checks whether another fix of that batch changed the same files, and asks again if so.' : ''}
             </HelpNote>
-          </div>
           <Input
             id="fix-quality-revert-reason"
             label="Why revert it? (kept in the audit log)"
@@ -332,7 +329,7 @@ export function FixQualityPanel({ fixId }: Props) {
       )}
 
       {notice && (
-        <p role="status" data-testid="fix-quality-notice" className={`text-2xs ${notice.ok ? 'text-fg-secondary' : 'text-warn'}`}>
+        <p role="status" data-testid="fix-quality-notice" className={`text-xs ${notice.ok ? 'text-fg-secondary' : 'text-warn'}`}>
           <span aria-hidden="true">{notice.ok ? '✓ ' : '! '}</span>
           {notice.message}
         </p>

@@ -35,6 +35,7 @@ import { log } from './logger.ts'
 import { PR_CHECK_COLUMNS, type PrCheckRow } from './pr-check-read.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { privilegeChanges, type PolicyRef, type PolicyScan } from './rls-blast-radius.ts'
+import { fixAboutAreas } from './fix-about-db.ts'
 import { computeExpectation, withExpectationBlock, type Expectation } from './expectation-contract.ts'
 import { isApiPath, SPEC_CHECK_WINDOW_DAYS, type ApiContractState, type ApiFinding } from './api-contract-item.ts'
 import { isAgentPr } from './bug-guards.ts'
@@ -639,6 +640,8 @@ async function policyScanFor(db: SupabaseClient, projectId: string, files: reado
     .select('finished_at, summary')
     .eq('project_id', projectId)
     .eq('status', 'done')
+    // A fix_live re-test reads one report's finding only: not a scan of the app's policies.
+    .neq('trigger', 'fix_live')
     .order('finished_at', { ascending: false })
     .limit(1)
     .maybeSingle()
@@ -834,7 +837,7 @@ async function recordExpectation(
   try {
     const fix = await fixOfPr(db, row)
     if (!fix) return null
-    const e = computeExpectation({ files: files.files, filesComplete: files.complete, checks: result.checks, outcome: result.outcome })
+    const e = computeExpectation({ files: files.files, filesComplete: files.complete, checks: result.checks, outcome: result.outcome, about: await fixAboutAreas(db, [fix.id]) })
     const a = await db.from('pr_checks').update({ expectation: e }).eq('id', row.id)
     const b = await db.from('fix_attempts').update({ expectation: e }).eq('id', fix.id)
     if (a.error || b.error) plog.warn('expectation not stored', { checkId: row.id, err: String(a.error?.message ?? b.error?.message ?? '').slice(0, 200) })

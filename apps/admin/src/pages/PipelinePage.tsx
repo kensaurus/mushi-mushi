@@ -9,10 +9,11 @@
  * 3–7 d, 7–30 d, 30 d+; the server's per-group `ages`). Each stuck group
  * has one primary button and a "More" menu for the rest.
  * A status line names the biggest stuck group and offers its first action
- * the server would take. Below, the stuck groups in plain words ("12 PRs:
- * their own CI is red"), each with its items, their evidence and only the
- * fixes the server would not refuse (the rest disabled, with the reason);
- * then the release trains of the last 7 days per repo, who opens fixes
+ * the server would take. Below, one list of what is stuck (ADR 0147): a
+ * reason a row ("Their own CI is red") with its count, wait and button; the
+ * open row holds its items, their evidence and only the fixes the server
+ * would not refuse (the rest disabled, with the reason). Pressing a stage
+ * lists all of its groups; then the release trains of the last 7 days per repo, who opens fixes
  * (folded), and what intake and deploys report.
  *
  * Scope follows the header switcher (lib/projectScope.ts): one app, or "All
@@ -38,7 +39,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Btn, Callout, PageColumns, PageStatus, Section, SegmentedControl, type PageStatusMetrics } from '../components/ui'
 import { StackedShareBar } from '../components/charts/StackedShareBar'
-import { IconAlertTriangle, IconBolt, IconNetwork, IconReleases, IconShieldCheck } from '../components/icons'
+import { IconBolt, IconChevronRight, IconNetwork, IconReleases, IconShieldCheck } from '../components/icons'
 import { deployAge } from '../lib/deployAge'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useProjectScope, useSetProjectScopeMode } from '../lib/projectScope'
@@ -49,7 +50,7 @@ import { useNow } from '../lib/useNow'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { useToast } from '../lib/toast'
 import { FunnelLegend, PipelineFunnel } from '../components/pipeline/PipelineFunnel'
-import { PipelineGroups, isClosingAction, sectionOf, sectionRun } from '../components/pipeline/PipelineGroups'
+import { PipelineGroups, isClosingAction, sectionOf, sectionRun, type PipelineGroupsProps } from '../components/pipeline/PipelineGroups'
 import { PipelineSkeleton } from '../components/pipeline/PipelineSkeleton'
 import { PipelineActionDialog, type CloseListItem, type PendingAction } from '../components/pipeline/PipelineActionDialog'
 import { TrainHistory } from '../components/pipeline/TrainHistory'
@@ -61,7 +62,7 @@ import { groupPrimary, needYouAges, needsYouCount, stuckAges } from '../lib/pipe
 import { StuckAgeBar } from '../components/signal/StuckAgeBar'
 import { StuckCausesPanel } from '../components/pipeline/StuckCausesPanel'
 import { DismissedMeasure } from '../components/pipeline/DismissedMeasure'
-import { panelButtonGroupIds, startGroup, stuckCauses } from '../lib/stuckCauses'
+import { startGroup, stuckCauses } from '../lib/stuckCauses'
 import {
   ACTION_KIND, ACTION_META,
   ageLabel,
@@ -74,11 +75,13 @@ import {
   runPipelineAction,
   type ActionOutcome,
   type PipelineData,
+  type PipelineGroup,
   type PaceFigures,
   type ProveFixes,
 } from '../lib/pipeline'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { COUNT_HINTS } from '../lib/countDefinitions'
+import { consoleDate } from '../lib/format'
 
 type Scope = 'project' | 'all'
 const SCOPE_OPTIONS = [
@@ -169,11 +172,7 @@ export function PipelinePage() {
   // and only makes the status amber; red is for work that failed.
   const counted = useMemo(() => needsYouCount(stages), [stages])
   const needYou = counted.total
-  const stuckTotal = needYou
-  const groups = useMemo(() => {
-    if (stage) return stages.find((s) => s.id === stage)?.groups ?? []
-    return stages.flatMap((s) => s.groups.filter((g) => g.tone === 'stuck')).sort((a, b) => b.count - a.count)
-  }, [stages, stage])
+  const stuckGroups = useMemo(() => stages.flatMap((s) => s.groups.filter((g) => g.tone === 'stuck' || g.id === 'expired')).sort((a, b) => b.count - a.count), [stages])
   const showApp = scope === 'all'
   // "What's stuck": each stuck group as one cause with its one action (lib/stuckCauses.ts).
   const causes = useMemo(() => stuckCauses(stages, projectNames, new Set(workerLanes.map((l) => l.projectId))), [stages, projectNames, workerLanes])
@@ -196,9 +195,10 @@ export function PipelinePage() {
     const sec = sectionOf(stuckGroups, top.group.id)
     if (sec && sec.action === top.action) {
       const run = sectionRun(sec.groups)
-      return { action: top.action, ids: run.ids, reportIds: run.reportIds, target: `${sec.groups.length} groups: ${ACTION_META[top.action].label}`, key: `${top.action}:section`, section: true, groupIds: sec.groups.map((g) => g.id) }
+      return { listed: sec.groups.reduce((n, g) => n + g.items.length, 0), action: top.action, ids: run.ids, reportIds: run.reportIds, target: `${sec.groups.length} groups: ${ACTION_META[top.action].label}`, key: `${top.action}:section`, section: true, groupIds: sec.groups.map((g) => g.id) }
     }
     return {
+      listed: top.group.items.length,
       groupIds: [top.group.id],
       action: top.action,
       ids: top.ids,
@@ -217,7 +217,6 @@ export function PipelinePage() {
   const stuckReasons = useMemo(() => causes.filter((c) => !c.setAside).length, [causes])
   // One button and one count per group on the page: Start here's groups point up; the panel's own drop theirs from the list.
   const heroGroupIds = useMemo(() => new Set(heroRun?.groupIds ?? []), [heroRun])
-  const panelButtons = useMemo(() => panelButtonGroupIds(causes, heroGroupIds), [causes, heroGroupIds])
   const groupHref = useCallback(
     (groupId: string) => {
       const next = new URLSearchParams(searchParams)
@@ -259,10 +258,10 @@ export function PipelinePage() {
   const statusMetrics = [
     { label: 'Stuck', value: needYou, tone: counted.failing > 0 ? 'danger' : needYou > 0 ? 'warn' : 'neutral', hint: `${COUNT_HINTS.stuck} Includes bugs diagnosed over 3 days ago with no fix started. These are steps of fixes, not the bugs Home and Fixes say need you.` },
     ...(nobodyApps > 0
-      ? [{ label: 'Apps no one fixes, 24 h', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor the Mushi Mushi worker on your computer started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
+      ? [{ label: 'Apps no one fixes, 24 hours', value: nobodyApps, tone: 'warn', to: '#pipeline-openers', hint: 'Apps where neither the cloud agent nor the Mushi Mushi worker on your computer started a fix in the last 24 hours, while bugs wait for one. Who opens fixes, below, has each app.' }]
       : []),
     ...(rejectedTotal > 0
-      ? [{ label: 'Reports refused, 7 d', value: rejectedTotal, tone: 'danger', hint: 'Reports your app sent that the API refused (HTTP 400): they never reached the queue.' }]
+      ? [{ label: 'Reports refused, 7 days', value: rejectedTotal, tone: 'danger', hint: 'Reports your app sent that the API refused (HTTP 400): they never reached the queue.' }]
       : []),
   ] as unknown as PageStatusMetrics
 
@@ -343,7 +342,7 @@ export function PipelinePage() {
   }, [trainAsk, reload, toast])
 
   const rejectedOf = (projectId: string) => data?.intake?.apps.find((a) => a.projectId === projectId)?.rejected ?? 0
-  const sinceLabel = (since: string) => new Date(`${since}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const sinceLabel = (since: string) => consoleDate(`${since}T00:00:00Z`, { timeZone: 'UTC' })
   const intakeRow = (p: PipelineData['projects'][number]) => {
     if (!data) return null
     const rej = data.intake?.apps.find((a) => a.projectId === p.id)
@@ -373,6 +372,20 @@ export function PipelinePage() {
     )
   }
 
+  /** What a list of groups needs to draw its items and run their actions. */
+  const groupList = (groups: PipelineGroup[]): PipelineGroupsProps => ({
+    groups,
+    projectNames,
+    showApp,
+    now,
+    busyKey,
+    results,
+    onAction: (action, key) => setPending({ action, key }),
+    workerLanes,
+    focusGroupId: searchParams.get('group'),
+    topGroupId: top?.group.id ?? null,
+  })
+
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-pipeline">
       <PageHeaderBar
@@ -382,7 +395,7 @@ export function PipelinePage() {
         purpose="Each bug's stage, report to deploy"
         helpTitle="About fix progress"
         helpWhatIsIt="Every bug from report to deploy, where it is stuck, and the one button that moves it. Each bug moves from a report to a fix PR, an AI review, CI, a release batch, a merge and a deploy. This page shows how many are in each step now, which are stuck, and why."
-        helpHowToUse="Start with the coloured stage: ▲ red is the bottleneck, ◆ amber is nearly as stuck; the rest show their stuck count in plain ink. The age bar shows how long stuck work has waited. In the stuck groups, the one marked Start here is the one to do first. Each group's left edge shows how long its oldest item has waited: grey under 3 days, amber 3 to 7 days, red 7 to 30 days, deep red over 30 days, and the age is written beside it. ◆ means slow or waiting. Groups that take the same fix sit under one heading with one button for all of them. Open a group to see its PRs with the failing checks or review findings; More holds the rest (re-run, close with a reason). Every action asks first."
+        helpHowToUse="Start with the coloured stage: ▲ red is the bottleneck, ◆ amber is nearly as stuck; the rest show their stuck count in plain ink. The age bar shows how long stuck work has waited. What's stuck lists every reason once, the first to do on top, each with its count, its longest wait and its button. Open a reason to see its PRs with the failing checks or review findings, and the other things you can do. When one fix clears several reasons, the open row has one button for all of them. Press a stage to list everything in it. Every action asks first."
       >
         {tab === 'workers' ? null : page.isValidating && !page.loading ? (
           <span className="text-2xs text-fg-muted">Updating…</span>
@@ -470,6 +483,7 @@ export function PipelinePage() {
                           variant={ACTION_META[heroRun.action].variant === 'danger' ? 'ghost' : 'primary'}
                           loading={busyKey === heroRun.key}
                           disabled={busyKey != null && busyKey !== heroRun.key}
+                          title={heroRun.ids.length < heroRun.listed ? `${heroRun.ids.length} of ${heroRun.listed} can take it; the others are listed with the reason.` : undefined}
                           onClick={() =>
                             setPending({
                               action: { action: heroRun.action, fixIds: heroRun.ids, reportIds: heroRun.reportIds, target: heroRun.target },
@@ -499,19 +513,37 @@ export function PipelinePage() {
               },
             ]}
           />
-          {/* Who opens fixes is said once: while the "Apps no one fixes" tile shows, the pace row,
-              the Fix PR box and the card below don't repeat it (round-3 review, 2026-11-19). */}
-          {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
-
           {/* Every stuck group as one cause with one button (Home's and All apps' "Stuck N" open here). */}
-          <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun) || (!top && needYou > 0 && stuckReasons > 0)} startGroupId={top && !heroRun ? top.group.id : null} />
+          <div id="pipeline-stuck" className="scroll-mt-20">
+            <StuckCausesPanel causes={causes} now={now} workerLanes={workerLanes} showApps={showApp} onChanged={reload} groupHref={groupHref} heroGroupIds={heroGroupIds} leadInStatus={Boolean(top && !heroRun) || (!top && needYou > 0 && stuckReasons > 0)} startGroupId={top && !heroRun ? top.group.id : null} list={groupList(stuckGroups)} />
+          </div>
 
-          <section className="space-y-2" aria-label="Stages">
+          {/* Where the work stands: the stages, how long it has waited and the pace, in one panel (ADR 0147). */}
+          <section className="layout-section space-y-3" aria-label="Stages">
+            <h2 className="text-sm font-semibold text-fg">Where the bugs are now</h2>
             <PipelineFunnel stages={stages} openers={nobodyApps > 0 ? null : openers} selected={stage} onSelect={setStage} now={now} />
             <FunnelLegend stages={stages} selected={stage} />
             {/* One stuck group already shows its count and oldest age: the bar would say the same number again. */}
             {stuckGroupCount > 1 && <StuckAgeBar ages={ages} />}
+            {/* Who opens fixes is said once: while the "Apps no one fixes" tile shows, the pace row,
+                the Fix PR box and the card below don't repeat it (round-3 review, 2026-11-19). */}
+            {pace && <PaceRow pace={pace} openersInTile={nobodyApps > 0} />}
           </section>
+
+          {/* One stage's groups, moving ones too, right under the boxes that choose it. */}
+          {stage ? (
+            <Section
+              title={`${stages.find((s) => s.id === stage)?.label ?? 'Stage'}: every group`}
+              icon={<IconNetwork />}
+              action={
+                <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setStage(null)} data-testid="pipeline-show-all-stuck">
+                  Close
+                </Btn>
+              }
+            >
+              <PipelineGroups {...groupList(stages.find((s) => s.id === stage)?.groups ?? [])} focusGroupId={null} />
+            </Section>
+          ) : null}
 
           {!data.ciReadable && (
             <Callout tone="warn" label="CI jobs">
@@ -519,7 +551,7 @@ export function PipelinePage() {
             </Callout>
           )}
 
-          {/* Desktop (2026-12-10): the stuck groups and the merge batches in the main column; who opens
+          {/* Desktop (2026-12-10): the merge batches in the main column; who opens
               fixes, dismissed bugs and incoming reports beside them, instead of three more panels down
               the left. On a phone they follow, as before. */}
           <PageColumns
@@ -527,18 +559,19 @@ export function PipelinePage() {
             aside={
               <>
                 {data.dispatchers && data.dispatchers.length > 0 && (
-                  <details className="group rounded-md border border-edge-subtle bg-surface-raised" id="pipeline-openers" data-testid="pipeline-openers">
-                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-3 py-2 max-sm:min-h-10 text-xs font-medium text-fg">
-                      <IconBolt size={14} />
+                  <details className="group layout-section" id="pipeline-openers" data-testid="pipeline-openers">
+                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 text-sm font-semibold text-fg max-sm:min-h-10 [&::-webkit-details-marker]:hidden">
+                      <span className="text-fg-muted"><IconBolt size={16} /></span>
                       Who opens fixes
+                      <span className="ml-auto text-fg-muted motion-safe:transition-transform group-open:rotate-90 max-sm:hidden"><IconChevronRight size={16} /></span>
                       {openers && (
-                        <span className="font-normal text-fg-muted">
+                        <span className="basis-full text-xs font-normal text-fg-secondary">
                           {openerSummaryLine(openers, nobodyApps === 0)}
                           {data.dispatchers.some((d) => d.problem) ? ' · auto-fix cannot start on some apps' : ''}
                         </span>
                       )}
                     </summary>
-                    <div className="border-t border-edge-subtle px-3 py-2">
+                    <div className="mt-3 border-t border-rule-subtle pt-3">
                       {openerParts && (
                         <StackedShareBar
                           className="mb-2 max-w-md"
@@ -605,41 +638,6 @@ export function PipelinePage() {
             }
           >
           <Section
-            // The count is the status line's "Stuck"; the heading does not say it a third time (round-3 review, 2026-11-19).
-            title={stage ? `${stages.find((s) => s.id === stage)?.label ?? 'Stage'}: every group` : 'Stuck groups'}
-            id="pipeline-stuck"
-            icon={<IconAlertTriangle />}
-            action={
-              stage ? (
-                <Btn kind="open" size="sm" variant="ghost" onClick={() => setStage(null)} data-testid="pipeline-show-all-stuck">
-                  Show every stuck group
-                </Btn>
-              ) : undefined
-            }
-          >
-            {!stage && stuckTotal === 0 ? (
-              <p className="text-xs text-ok-foreground" data-testid="pipeline-none-stuck">
-                {nothingOpens ? 'Nothing already open is stuck.' : 'Nothing is stuck. Every item is moving.'}
-              </p>
-            ) : (
-              <PipelineGroups
-                groups={groups}
-                projectNames={projectNames}
-                showApp={showApp}
-                now={now}
-                busyKey={busyKey}
-                results={results}
-                onAction={(action, key) => setPending({ action, key })}
-                workerLanes={workerLanes}
-                focusGroupId={stage ? null : searchParams.get('group')}
-                topGroupId={stage ? null : (top?.group.id ?? null)}
-                heroRunsSection={!stage && heroRun?.section === true}
-                panelButtons={stage ? undefined : panelButtons}
-              />
-            )}
-          </Section>
-
-          <Section
             title="Merge batches, last 7 days"
             id="pipeline-trains"
             icon={<IconReleases />}
@@ -680,7 +678,7 @@ export function PipelinePage() {
         <ConfirmDialog confirmKind="send"
           title={trainAsk.projectIds.length > 1 ? 'Run every merge queue now' : 'Run the merge queue now'}
           body={`Mushi Mushi checks ${trainAsk.projectIds.length > 1 ? 'each app’s queue' : 'this app’s queue'} now: a merge batch leaves if its interval is up and approved, green PRs are ready. Otherwise it says when the next one may leave.`}
-          details={<span className="font-mono">{trainAsk.repo}</span>}
+          details={<span>{trainAsk.repo}</span>}
           confirmLabel="Run now"
           loading={trainBusy != null}
           onConfirm={() => void confirmTrain()}
@@ -717,11 +715,11 @@ export function PaceRow({ pace, openersInTile = false }: { pace: PaceFigures; op
   const quiet = openersInTile ? [] : pace.quietApps
   const started = pace.started24h != null && !(openersInTile && pace.started24h === 0)
   return (
-    <p className="-mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 px-1 text-xs" data-testid="pipeline-pace">
-      <span className="text-3xs font-bold tracking-wider text-fg-secondary uppercase">Pace</span>
-      <PaceFigure label="Merged, 7 d" value={pace.merged7} note={pace.rate} testId="pipeline-pace-merged" />
+    <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-rule-subtle pt-2 text-sm" data-testid="pipeline-pace">
+      <span className="font-medium text-fg-secondary">Pace</span>
+      <PaceFigure label="Merged, 7 days" value={pace.merged7} note={pace.rate} testId="pipeline-pace-merged" />
       {pace.clears && <PaceFigure label="Backlog clears in" value={`~${pace.clears}`} testId="pipeline-pace-clears" />}
-      {started && <PaceFigure label="Fixes started, 24 h" value={pace.started24h!} note={pace.startedBy} testId="pipeline-pace-started" />}
+      {started && <PaceFigure label="Fixes started, 24 hours" value={pace.started24h!} note={pace.startedBy} testId="pipeline-pace-started" />}
       {quiet.length > 0 && (
         <span className="text-fg-muted" title={quiet.join(', ')} data-testid="pipeline-pace-quiet">
           none for {quiet.length > 3 ? `${quiet.slice(0, 3).join(', ')} +${quiet.length - 3}` : quiet.join(', ')}

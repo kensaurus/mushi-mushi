@@ -14,9 +14,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import { ErrorAlert, InfoHint, SegmentedControl } from '../ui'
-import { IconShieldCheck } from '../icons'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { ErrorAlert, InfoHint, SegmentedControl, Skeleton } from '../ui'
+import { SettingsRow, SettingValue } from './SettingsRow'
 import { MODE_LABEL, MODE_NAME, type AcceptanceMode, type AcceptanceSettingsResponse } from '../../lib/acceptanceCheck'
 
 const MODES: readonly AcceptanceMode[] = ['off', 'review', 'auto']
@@ -58,45 +57,50 @@ export function AcceptanceCheckSettingsCard({ projectId, id }: { projectId: stri
   }
 
   if (!projectId) return null
-  const locked = !settings || !settings.ready || !settings.canChange || saving
+  // Who may not change it, or a server without it yet, reads the choice (ADR 0147: no dead buttons).
+  const readOnly = !settings || !settings.ready || !settings.canChange
   return (
-    <SettingsList id={id} title="Acceptance checks">
-      <SettingsRow
-        icon={<IconShieldCheck size={16} />}
-        title="Make one at triage"
-        purpose={
-          <span className="inline-flex flex-wrap items-center gap-x-1.5">
-            {/* Short name on screen, the rule in the (i) (text walls round 3); "a person approves" stays visible. */}
-            <span>Counts once a person approves</span>
-            <InfoHint content="Turns a report's acceptance criteria into a check that runs on your app. It counts as proof of a fix only after a person approves it. A reporter can list acceptance criteria (Acceptance: …). Mushi Mushi writes a check from them and runs it daily against your app's web address. It must fail before the fix goes live and pass after, so it can tell the bug from the fix. A check made at triage proves nothing until a person approves it once on the bug page or in the QA review queue. Off: only when someone asks on the bug page. Review: made, and runs once approved. Auto: made and run at once. Each check uses your AI budget once." />
-          </span>
-        }
-        action={
+    <SettingsRow
+      id={id}
+      title="Make an acceptance check at triage"
+      purpose={
+        <span className="inline-flex flex-wrap items-center gap-x-1.5">
+          {/* Short name on screen, the rule in the (i) (text walls round 3); "a person approves" stays visible. */}
+          <span>Counts once a person approves</span>
+          <InfoHint content="Turns a report's acceptance criteria into a check that runs on your app. It counts as proof of a fix only after a person approves it. A reporter can list acceptance criteria (Acceptance: …). Mushi Mushi writes a check from them and runs it daily against your app's web address. It must fail before the fix goes live and pass after, so it can tell the bug from the fix. A check made at triage proves nothing until a person approves it once on the bug page or in the QA review queue. Off: only when someone asks on the bug page. Review: made, and runs once approved. Auto: made and run at once. Each check uses your AI budget once." />
+        </span>
+      }
+      note={
+        settings ? (
+          <>
+            <span className="block" data-testid="acceptance-mode-line">
+              {MODE_LABEL[settings.mode]}{' '}
+              <a href={DOCS_HREF} target="_blank" rel="noreferrer" className="underline hover:text-fg-secondary">
+                How acceptance checks work
+              </a>
+            </span>
+            {!settings.ready ? (
+              <span className="block">This setting becomes available after the next server update.</span>
+            ) : !settings.canChange ? (
+              <span className="block">Only an owner or admin can change this.</span>
+            ) : null}
+          </>
+        ) : undefined
+      }
+      action={
+        readOnly ? (
+          settings ? <SettingValue>{MODE_NAME[settings.mode]}</SettingValue> : loadError ? null : <Skeleton className="h-8 w-40" />
+        ) : (
           <SegmentedControl
             ariaLabel="Make an acceptance check at triage"
-            size="sm"
-            value={settings?.mode ?? 'off'}
+            value={settings.mode}
             options={MODES.map((m) => ({ id: m, label: MODE_NAME[m] }))}
-            disabled={locked}
+            disabled={saving}
             onChange={(m) => void change(m)}
           />
-        }
-      >
-        {settings ? (
-          <p className="text-2xs text-fg-muted" data-testid="acceptance-mode-line">
-            {MODE_LABEL[settings.mode]}{' '}
-            <a href={DOCS_HREF} target="_blank" rel="noreferrer" className="underline hover:text-fg-secondary">
-              How acceptance checks work
-            </a>
-          </p>
-        ) : null}
-        {settings && !settings.ready ? (
-          <p className="text-2xs text-fg-faint">This setting becomes available after the next server update.</p>
-        ) : settings && !settings.canChange ? (
-          <p className="text-2xs text-fg-faint">Only an owner or admin can change this.</p>
-        ) : null}
-        {loadError ? <ErrorAlert title="Acceptance checks" message={loadError} onRetry={() => void load()} /> : null}
-      </SettingsRow>
-    </SettingsList>
+        )
+      }
+      below={loadError ? <ErrorAlert title="Acceptance checks" message={loadError} onRetry={() => void load()} /> : undefined}
+    />
   )
 }

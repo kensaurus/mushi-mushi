@@ -68,7 +68,12 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { SpendDownSection } from './SpendDownSection'
+import { SpendDownSection, useSpendDown } from './SpendDownSection'
+
+/** The keys table reads every plan once and opens one key's under its row. */
+function KeyPlan({ canManageShared }: { canManageShared: boolean }) {
+  return createElement(SpendDownSection, { canManageShared, status: useSpendDown('key-1'), keyId: 'key-1' })
+}
 
 const button = (text: string) => {
   const b = Array.from(document.body.querySelectorAll('button')).find((x) => x.textContent?.trim() === text)
@@ -100,7 +105,7 @@ describe('SpendDownSection', () => {
   async function render(canManageShared: boolean) {
     await act(async () =>
       root.render(
-        createElement(MemoryRouter, null, createElement(SpendDownSection, { canManageShared, keysToken: 'key-1' })),
+        createElement(MemoryRouter, null, createElement(KeyPlan, { canManageShared })),
       ),
     )
   }

@@ -16,6 +16,8 @@
  * policy — keep every mint call pointed at one of them.
  */
 
+import { insecureEndpointReason } from './endpoint.js'
+
 /** Public SDK key: bundled into the host app. Ingest only. */
 export const SDK_KEY_SCOPES = ['report:write'] as const
 
@@ -76,6 +78,9 @@ export async function probeKeyScope(
   projectId: string,
   doFetch: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<KeyScopeProbe> {
+  // The key goes in the headers: never over plain http:// to another machine.
+  const insecure = insecureEndpointReason(endpoint)
+  if (insecure) return { result: 'unreachable', message: insecure }
   let base = endpoint
   while (base.endsWith('/')) base = base.slice(0, -1)
   let res: Response

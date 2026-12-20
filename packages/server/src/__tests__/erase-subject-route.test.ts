@@ -81,9 +81,11 @@ function fakeDb() {
       }
       if (name === 'erase_subject_targets') return { data: targets, error: null };
       if (name === 'erase_subject_extras') return { data: extras, error: null };
-      if (name === 'erase_subject') {
+      if (name === 'trace_deletions_due') return { data: [], error: null };
+      if (name === 'trace_deletions_result') return { data: null, error: null };
+      if (name === 'erase_subject_queue_traces') {
         calls.push(`erase_identity=${String(args.p_erase_identity)}`);
-        return { data: eraseResult, error: null };
+        return { data: { erased: eraseResult, trace_ids: extras.langfuse_trace_ids ?? [] }, error: null };
       }
       return { data: null, error: { message: 'unexpected' } };
     },
@@ -155,7 +157,7 @@ describe('eraseSubject auth', () => {
     const { purpose: _p, ...identity } = eraseClaims;
     const r = await eraseSubject(tokenFor({ ...identity, email: 'a@example.com' }), deps());
     expect(r).toMatchObject({ status: 403, body: { error: { code: 'ERASE_PURPOSE_REQUIRED' } } });
-    expect(calls).not.toContain('rpc:erase_subject');
+    expect(calls).not.toContain('rpc:erase_subject_queue_traces');
   });
 
   it('429 when the per-project rate limit is spent', async () => {
@@ -170,7 +172,7 @@ describe('eraseSubject auth', () => {
     const r = await eraseSubject(tokenFor(eraseClaims), deps());
     expect(r).toMatchObject({ status: 500, body: { error: { code: 'ERASE_FAILED' } } });
     expect(calls).not.toContain('loadSecret');
-    expect(calls).not.toContain('rpc:erase_subject');
+    expect(calls).not.toContain('rpc:erase_subject_queue_traces');
   });
 });
 
@@ -185,7 +187,8 @@ describe('eraseSubject behaviour', () => {
           erased: { reports: 0, identity: null, subject_known: false },
           screenshots_deleted: 0,
           voice_audio_deleted: 0,
-          traces: { submitted: 0, status: 'nothing_to_delete' },
+          traces: { submitted: 0, pending: 0, status: 'nothing_to_delete' },
+          complete: true,
         },
       },
     });
@@ -201,7 +204,7 @@ describe('eraseSubject behaviour', () => {
     eraseResult = { reports: 3, subject_known: true };
     const r = await eraseSubject(tokenFor({ ...eraseClaims, erase_identity: true }), deps());
     expect(r.status).toBe(200);
-    const firstRowDelete = calls.indexOf('rpc:erase_subject');
+    const firstRowDelete = calls.indexOf('rpc:erase_subject_queue_traces');
     expect(calls.indexOf('delete:storage://supabase/screenshots/a.png')).toBeLessThan(
       firstRowDelete,
     );
@@ -223,18 +226,18 @@ describe('eraseSubject behaviour', () => {
       }),
     );
     expect(r).toMatchObject({ status: 502, body: { error: { code: 'STORAGE_DELETE_FAILED' } } });
-    expect(calls).not.toContain('rpc:erase_subject');
+    expect(calls).not.toContain('rpc:erase_subject_queue_traces');
   });
 
-  it('deletes voice-inbox audio and Langfuse traces before the rows (G-13)', async () => {
+  it('deletes voice-inbox audio before the rows, and Langfuse traces after them (G-13)', async () => {
     extras = { voice_audio_paths: ['p/v1.m4a', 'p/v2.m4a'], langfuse_trace_ids: ['t1', 't2'] };
     eraseResult = { reports: 1, voice_sessions: 2, subject_known: true };
     const r = await eraseSubject(tokenFor(eraseClaims), deps());
     expect(r).toMatchObject({ status: 200, body: { data: { voice_audio_deleted: 2, traces: { submitted: 2, status: 'deleted' } } } });
-    const rows = calls.indexOf('rpc:erase_subject');
+    const rows = calls.indexOf('rpc:erase_subject_queue_traces');
     expect(calls.indexOf('remove:voice-intake:p/v1.m4a,p/v2.m4a')).toBeGreaterThan(-1);
     expect(calls.indexOf('remove:voice-intake:p/v1.m4a,p/v2.m4a')).toBeLessThan(rows);
-    expect(calls.indexOf('traces:t1,t2')).toBeLessThan(rows);
+    expect(calls.indexOf('traces:t1,t2')).toBeGreaterThan(rows);
   });
 
   it('deletes session replays with the screenshots, before the rows', async () => {
@@ -248,7 +251,7 @@ describe('eraseSubject behaviour', () => {
     );
     expect(r).toMatchObject({ status: 200, body: { data: { screenshots_deleted: 2 } } });
     expect(deleted).toEqual(['storage://supabase/screenshots/p/a.png', 'storage://supabase/screenshots/p/replays/r1.json']);
-    expect(calls.indexOf('object:storage://supabase/screenshots/p/replays/r1.json')).toBeLessThan(calls.indexOf('rpc:erase_subject'));
+    expect(calls.indexOf('object:storage://supabase/screenshots/p/replays/r1.json')).toBeLessThan(calls.indexOf('rpc:erase_subject_queue_traces'));
   });
 
   it('a voice-audio delete failure stops before any row is deleted', async () => {
@@ -256,17 +259,20 @@ describe('eraseSubject behaviour', () => {
     audioRemoveError = { message: 'down' };
     const r = await eraseSubject(tokenFor(eraseClaims), deps());
     expect(r).toMatchObject({ status: 502, body: { error: { code: 'STORAGE_DELETE_FAILED' } } });
-    expect(calls).not.toContain('rpc:erase_subject');
+    expect(calls).not.toContain('rpc:erase_subject_queue_traces');
   });
 
-  it('a Langfuse delete failure stops before any row is deleted, so a retry finds the trace ids', async () => {
+  it('a Langfuse delete failure still erases the rest, and the answer says what waits', async () => {
     extras = { langfuse_trace_ids: ['t1'] };
     const r = await eraseSubject(
       tokenFor(eraseClaims),
       deps({ deleteTraces: async () => { throw new Error('Langfuse trace delete failed: 503'); } }),
     );
-    expect(r).toMatchObject({ status: 502, body: { error: { code: 'TRACE_DELETE_FAILED' } } });
-    expect(calls).not.toContain('rpc:erase_subject');
+    expect(r).toMatchObject({
+      status: 200,
+      body: { data: { complete: false, message: 'Deleted; 1 AI trace is still waiting to be deleted', traces: { submitted: 0, pending: 1, status: 'pending' } } },
+    });
+    expect(calls).toContain('rpc:erase_subject_queue_traces');
   });
 
   it('keeps the org-level identity unless erase_identity is set', async () => {
@@ -292,14 +298,14 @@ describe('legal hold (legal review L1)', () => {
     held = 'unreadable';
     const r = await eraseSubject(tokenFor(eraseClaims), deps());
     expect(r.status).toBe(409);
-    expect(calls).not.toContain('rpc:erase_subject');
+    expect(calls).not.toContain('rpc:erase_subject_queue_traces');
   });
 
   it('a hold set during the erasure: the database refusal becomes the same 409', async () => {
     const d = deps();
     const db = d.db as unknown as { rpc: (n: string, a: Record<string, unknown>) => Promise<unknown> };
     const rpc = db.rpc;
-    db.rpc = async (n, a) => (n === 'erase_subject' ? { data: null, error: { message: 'LEGAL_HOLD: this app is on legal hold; nothing was erased' } } : rpc(n, a));
+    db.rpc = async (n, a) => (n === 'erase_subject_queue_traces' ? { data: null, error: { message: 'LEGAL_HOLD: this app is on legal hold; nothing was erased' } } : rpc(n, a));
     const r = await eraseSubject(tokenFor(eraseClaims), d);
     expect(r).toMatchObject({ status: 409, body: { error: { code: 'LEGAL_HOLD' } } });
     expect(queued).toHaveLength(1);

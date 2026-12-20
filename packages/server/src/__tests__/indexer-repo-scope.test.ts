@@ -92,7 +92,8 @@ describe('projectIdsForRepo', () => {
       const ids = await projectIdsForRepo(db as never, 'acme/app')
       expect(ids.sort()).toEqual(['p-org', 'p-repos', 'p-settings'])
       expect(rpcCalls).toEqual([{ fn: 'repo_binding_candidates', args: { p_pattern: '%github.com/acme/app%' } }])
-      expect(queries.map((q) => q.table)).toEqual(['projects'])
+      // Then whether the organization's projects have a repository of their own.
+      expect(queries.map((q) => q.table)).toEqual(['projects', 'project_repos', 'project_settings'])
       expect(findQueries(queries, 'projects')[0]?.filters).toContainEqual({ method: 'in', args: ['organization_id', ['org-1']] })
     })
 
@@ -113,6 +114,34 @@ describe('projectIdsForRepo', () => {
       await expect(projectIdsForRepo(stalled.db as never, 'acme/app')).rejects.toBeInstanceOf(RepoLookupError)
       expect(stalled.rpcCalls).toHaveLength(2)
     })
+  })
+
+  it('an app with a repository of its own does not inherit the organization default', async () => {
+    const orgDefault = [{ organization_id: 'org-1', github_repo_url: 'https://github.com/acme/app' }]
+    const { db } = legacyDb((q) => {
+      const binding = q.filters.some((f) => f.method === 'ilike')
+      if (q.table === 'organization_integration_settings') return { data: orgDefault }
+      if (q.table === 'projects') return { data: ['p-none', 'p-repos', 'p-github', 'p-codebase', 'p-blank'].map((id) => ({ id })) }
+      if (binding) return { data: [] }
+      if (q.table === 'project_repos') return { data: [{ project_id: 'p-repos', repo_url: 'https://github.com/acme/other' }] }
+      return { data: [
+        { project_id: 'p-none', github_repo_url: null, codebase_repo_url: null },
+        { project_id: 'p-github', github_repo_url: 'https://github.com/acme/other', codebase_repo_url: null },
+        { project_id: 'p-codebase', github_repo_url: null, codebase_repo_url: 'https://github.com/acme/other' },
+        { project_id: 'p-blank', github_repo_url: ' ', codebase_repo_url: null },
+      ] }
+    })
+    expect((await projectIdsForRepo(db, 'acme/app')).sort()).toEqual(['p-blank', 'p-none'])
+  })
+
+  it('a failed read of their own repositories fails the delivery, so GitHub redelivers it', async () => {
+    const { db } = legacyDb((q) => {
+      if (q.table === 'organization_integration_settings') return { data: [{ organization_id: 'org-1', github_repo_url: 'https://github.com/acme/app' }] }
+      if (q.table === 'projects') return { data: [{ id: 'p1' }] }
+      if (q.table === 'project_repos' && !q.filters.some((f) => f.method === 'ilike')) return { data: null, error: { message: 'boom' } }
+      return { data: [] }
+    })
+    await expect(projectIdsForRepo(db, 'acme/app')).rejects.toThrow(/project_repos lookup failed: boom/)
   })
 
   it('escapes LIKE wildcards in the repository name', async () => {

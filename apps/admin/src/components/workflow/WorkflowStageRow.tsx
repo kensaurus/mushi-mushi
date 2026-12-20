@@ -112,7 +112,7 @@ export function WorkflowStageRow({
         )}
       </div>
       {actionLine && (
-        <p className="mt-1 text-2xs text-fg-muted leading-snug">
+        <p className="mt-1 text-xs text-fg-muted leading-snug">
           {actionHref ? (
             <Link to={actionHref} className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
               {actionLine}
@@ -124,15 +124,15 @@ export function WorkflowStageRow({
       )}
       {expanded && hasDetail && (
         <div className="mt-2 space-y-1 border-t border-edge-subtle/60 pt-2">
-          {plain && <p className="text-2xs text-fg-muted leading-relaxed">{plain}</p>}
+          {plain && <p className="text-xs text-fg-muted leading-relaxed">{plain}</p>}
           {clearsWhen && (
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               <span className="font-medium text-fg-secondary">{GUIDE_CLEAR_WHEN_LABEL}:</span>{' '}
               {clearsWhen}
             </p>
           )}
           {examples && examples.length > 0 && posture !== 'clear' && (
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               <span className="font-medium text-fg-secondary">Examples:</span>{' '}
               {examples.join(' · ')}
             </p>

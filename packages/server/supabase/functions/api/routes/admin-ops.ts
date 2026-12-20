@@ -25,7 +25,7 @@ import { orgCustomer, organizationIdForProject, resolveProjectBilling } from '..
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { notifyOperator } from '../../_shared/operator-notify.ts';
 import { SUPPORT_EMAIL, SUPPORT_URL } from '../../_shared/support.ts';
-import { blocksNewCheckout, isSalesLedPlan, salesLedCheckoutError } from '../../_shared/billing-rules.ts';
+import { blocksNewCheckout, isSalesLedPlan, retiredPlanCheckoutError, salesLedCheckoutError } from '../../_shared/billing-rules.ts';
 import {
   assertTargetProjectAccess,
   callerCanAccessProject,
@@ -47,6 +47,7 @@ import { canManageDataGovernance, manageableProjectIds } from '../../_shared/dat
 import { readReporterUpdateFunnel, type FunnelNotificationRow, type ReporterUpdateFunnel } from '../../_shared/reporter-update-funnel.ts';
 import { projectOrgRow } from '../../_shared/project-org.ts';
 import { clientIpOf } from '../../_shared/edge-proxy.ts';
+import { tracesPending, tracesWaitingText } from '../../_shared/trace-deletions.ts';
 
 const SUPPORT_CATEGORIES = ['billing', 'bug', 'feature', 'other'] as const;
 
@@ -1020,7 +1021,13 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       .order('created_at', { ascending: false })
       .limit(500);
     if (error) return dbError(c, error);
-    return c.json({ ok: true, data: { requests: data ?? [] } });
+    const requests = (data ?? []) as Array<{ id: string; status: string }>;
+    // The requests still show when the count cannot be read; the PATCH below then refuses to complete one.
+    const waiting = await tracesPending(db, requests.filter((r) => r.status === 'in_progress').map((r) => r.id)).catch((err) => {
+      log.error('dsar_traces_pending_failed', { err: String(err).slice(0, 200) });
+      return new Map<string, number>();
+    });
+    return c.json({ ok: true, data: { requests: requests.map((r) => (waiting.has(r.id) ? { ...r, traces_pending: waiting.get(r.id) } : r)) } });
   });
 
   app.post('/v1/admin/compliance/dsars', jwtAuth, async (c) => {
@@ -1082,6 +1089,15 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     }
     if (body.status === 'completed') updates.fulfilled_at = new Date().toISOString();
     if (body.status === 'completed') updates.fulfilled_by = userId;
+
+    if (body.status === 'completed') {
+      const { data: own, error: ownErr } = await db.from('data_subject_requests').select('id').eq('id', id).in('project_id', projectIds).maybeSingle();
+      if (ownErr) return dbError(c, ownErr);
+      const waiting = own ? (await tracesPending(db, [id])).get(id) ?? 0 : 0;
+      if (waiting > 0) {
+        return c.json({ ok: false, error: { code: 'TRACES_PENDING', message: `${tracesWaitingText(waiting)}. This request completes by itself when that is done.` } }, 409);
+      }
+    }
 
     const { data: updated, error } = await db
       .from('data_subject_requests')
@@ -1668,6 +1684,9 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
         400,
       );
     }
+    // A retired plan (Starter) still resolves for old subscriptions but is never sold again.
+    const retired = retiredPlanCheckoutError(plan);
+    if (retired) return c.json({ ok: false, error: retired }, 400);
     // Checked before Stripe config so the answer is the same on every server.
     if (isSalesLedPlan(plan)) {
       return c.json({ ok: false, error: salesLedCheckoutError(plan.display_name) }, 400);

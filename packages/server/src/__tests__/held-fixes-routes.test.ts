@@ -10,6 +10,9 @@
  *   - R4-2: "fine" needs a fresh passkey or authenticator proof (403 PERSON_PROOF_REQUIRED with the
  *     plain message otherwise, nothing recorded); one proof is one decision; "needs a fix" without
  *     proof is recorded as unverified; a batch the person saw listed takes one proof.
+ *   - ADR 0142: accepting without reading takes a shipped fix off the list as its own kind, at any
+ *     risk, with a person's proof, and never counts as a read; a random sample of the low and medium
+ *     risk ones is accepted only once every sampled fix was opened and none had a fault.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
@@ -20,6 +23,7 @@ let role = 'owner'
 let amr: Array<{ method: string; timestamp: number }> = []
 let factorCount = 1
 let rpcFails = false
+let marks: Array<{ fix_attempt_id: string; mark: string }> = []
 const usedProofs = new Set<string>()
 const checked = vi.hoisted(() => ({ calls: [] as unknown[] }))
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
@@ -66,6 +70,7 @@ beforeEach(() => {
   amr = [{ method: 'mfa/webauthn', timestamp: Math.floor(Date.now() / 1000) - 5 }, { method: 'password', timestamp: Math.floor(Date.now() / 1000) - 3600 }]
   factorCount = 1
   rpcFails = false
+  marks = []
   usedProofs.clear()
   db = makeFakeDb({
     fix_attempts: [
@@ -77,6 +82,7 @@ beforeEach(() => {
     ],
     fix_reviews: [review(LOW, 'hold'), review(HIGH, 'fix_first'), review(MERGED, 'merge'), review(OWN, 'hold')],
     fix_hold_decisions: [],
+    held_fix_samples: [],
     fix_verified_reads: [],
     fix_attention_events: [],
     fix_merge_queue: [],
@@ -95,12 +101,14 @@ beforeEach(() => {
         usedProofs.add(key)
         return { ok: true, proof_id: `proof-${usedProofs.size}` }
       }
+      if (fn === 'held_ship_marks') return marks
       if (fn !== 'record_hold_decision') return undefined
       const rows = db.table('fix_hold_decisions') as Array<Record<string, unknown>>
       const a = (db.table('fix_attempts') as Array<Record<string, unknown>>).find((x) => x.id === args.p_fix_attempt_id)!
       // Migration 20261217120000: a "fine" says how it was read, in the same statement.
       if (args.p_outcome === 'fine' && !args.p_read_via) throw new Error('record_hold_decision: fine needs read_via')
       if (rpcFails) throw new Error('connection reset')
+      if (String(args.p_outcome).startsWith('accepted_') && !a.shipped_at) return 'not_shipped'
       rows.push({ fix_attempt_id: args.p_fix_attempt_id, project_id: a.project_id, outcome: args.p_outcome, note: args.p_note, decided_by: args.p_user, decided_at: new Date().toISOString(), evidence: args.p_evidence, head_sha: a.commit_sha, read_via: args.p_outcome === 'fine' ? args.p_read_via : null })
       return 'inserted'
     },
@@ -128,7 +136,7 @@ describe('GET held-fixes', () => {
     const data = await list()
     expect(data.rows.map((r) => r.attemptId)).toEqual([HIGH, LOW])
     expect(data.rows[0]).toMatchObject({ high: true, areas: ['sign-in'], person: null, diffUrl: 'https://github.com/acme/app/pull/1414/files', reviewSummary: expect.stringContaining('sign-in redirect'), reportTitle: 'Sign-in loops back to the login page' })
-    expect(data.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 1, acknowledged: 0 })
+    expect(data.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 1, acknowledged: 0, highUnreadLeastMinutes: 30, agedOutUnread: 0, agedOutHigh: 0, agedOutLeastMinutes: 0, acceptedUnread: 0, acceptedSample: 0, reverted: 0 })
     // r4 P1-5: why it is high risk, and how serious (sign-in: tier 1).
     expect(data.rows[0]).toMatchObject({ riskTier: 1 })
   })
@@ -238,6 +246,119 @@ describe('POST held-fixes/:attemptId/decide', () => {
     role = 'owner'
     expect((await app().request(`/v1/admin/projects/${P}/held-fixes/${MERGED}/decide`, post({ outcome: 'fine' }))).status).toBe(409)
     expect(db.rpcCalls).toEqual([])
+  })
+})
+
+describe('ADR 0142: accepting without reading', () => {
+  const accept = (ids: string[], body: Record<string, unknown> = { personProof: true }) =>
+    app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ ...body, items: ids.map((attemptId) => ({ attemptId, outcome: 'accept_unread' })) }))
+
+  it('a high-risk fix is accepted on its own, with its own check; a batch of low and medium risk under one', async () => {
+    const batch = await accept([HIGH, LOW])
+    expect([batch.status, ((await batch.json()) as { error: { code: string } }).error.code]).toEqual([400, 'ONE_AT_A_TIME'])
+    expect(db.table('fix_hold_decisions')).toEqual([])
+    const one = await app().request(`/v1/admin/projects/${P}/held-fixes/${HIGH}/decide`, post({ outcome: 'accept_unread', personProof: true }))
+    expect(one.status).toBe(200)
+    amr = [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) - 1 }]
+    expect((await accept([LOW])).status).toBe(200)
+    const claims = (db.rpcCalls as Array<{ fn: string; args: Record<string, unknown> }>).filter((c) => c.fn === 'claim_person_proof')
+    expect(claims.map((c) => c.args)).toMatchObject([{ p_purpose: 'hold_accept_unread', p_items: [HIGH] }, { p_purpose: 'hold_accept_unread', p_items: [LOW] }])
+    expect((db.table('fix_hold_decisions') as Array<Record<string, unknown>>).map((d) => [d.outcome, d.evidence, d.read_via])).toEqual([['accepted_unread', 'person_verified', null], ['accepted_unread', 'person_verified', null]])
+    expect(db.table('fix_verified_reads')).toEqual([])
+    expect(checked.calls).toEqual([])
+    expect((db.table('fix_events') as Array<Record<string, unknown>>)[0]).toMatchObject({ label: 'A person accepted it without reading (not counted as read)' })
+    const data = await list()
+    expect(data.rows.map((r) => r.person)).toEqual(['accepted_unread', 'accepted_unread'])
+    expect(data.counts).toMatchObject({ unreviewed: 0, highUnreviewed: 0, highUnreadLeastMinutes: 0, acceptedUnread: 2 })
+  })
+
+  it('needs an owner or admin with a fresh proof, a shipped fix, and no other decision beside it', async () => {
+    expect((await accept([LOW], {})).status).toBe(200)
+    db.table('fix_hold_decisions').length = 0
+    amr = []
+    expect((await accept([LOW])).status).toBe(403)
+    amr = [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }]
+    role = 'member'
+    expect((await accept([LOW])).status).toBe(403)
+    role = 'owner'
+    const mixed = await app().request(`/v1/admin/projects/${P}/held-fixes/decide-batch`, post({ personProof: true, items: [{ attemptId: LOW, outcome: 'accept_unread' }, { attemptId: HIGH, outcome: 'fine' }] }))
+    expect(mixed.status).toBe(400)
+    ;(db.table('fix_attempts') as Array<Record<string, unknown>>).find((a) => a.id === LOW)!.shipped_at = null
+    const open = await accept([LOW])
+    expect([open.status, ((await open.json()) as { error: { code: string } }).error.code]).toEqual([409, 'NOT_SHIPPED'])
+    expect(db.table('fix_hold_decisions')).toEqual([])
+  })
+
+  it('a fix that shipped over 30 days ago stays on the list and in the minutes until someone settles it', async () => {
+    const old = { shipped_at: new Date(Date.now() - 40 * 86_400_000).toISOString() }
+    Object.assign((db.table('fix_attempts') as Array<Record<string, unknown>>).find((a) => a.id === HIGH)!, old)
+    marks = [{ fix_attempt_id: HIGH, mark: 'aged_out' }]
+    const data = await list()
+    expect(data.rows[0]).toMatchObject({ attemptId: HIGH, agedOut: true, person: null })
+    expect(data.counts).toMatchObject({ highUnreviewed: 1, highUnreadLeastMinutes: 30, agedOutUnread: 1, agedOutHigh: 1, agedOutLeastMinutes: 30 })
+    expect((await list('?view=counts')).counts).toEqual(data.counts)
+    // A merged revert settles it: nothing is left to read.
+    Object.assign((db.table('fix_attempts') as Array<Record<string, unknown>>).find((a) => a.id === HIGH)!, { shipped_at: shipped })
+    marks = [{ fix_attempt_id: HIGH, mark: 'reverted' }]
+    expect((await list()).counts).toMatchObject({ highUnreviewed: 0, highUnreadLeastMinutes: 0, reverted: 1 })
+  })
+})
+
+describe('ADR 0142: an acceptance sample', () => {
+  const url = `/v1/admin/projects/${P}/held-fixes/sample`
+  const ids = Array.from({ length: 44 }, (_, i) => `7000000e-0000-4000-8000-${String(i).padStart(12, '0')}`)
+  type Run = { id: string; population: number; sampleSize: number; atMost: number; readCount: number; state: string; attemptIds: string[] }
+  const view = async () => ((await (await app().request(url)).json()) as { data: { population: number; options: unknown[]; run: Run | null } }).data
+  const read = (id: string, outcome = 'fine', opened = true) => {
+    db.table('fix_hold_decisions').push({ fix_attempt_id: id, project_id: P, outcome, decided_by: 'user-a', decided_at: shipped, evidence: 'person_verified', head_sha: `head-${id.slice(-1)}`, read_via: outcome === 'fine' ? 'not_required' : null })
+    if (opened) db.table('fix_attention_events').push({ project_id: P, fix_attempt_id: id, source: 'console_view', actor_kind: 'person', dwell_bucket: 'lt5m', head_sha: `head-${id.slice(-1)}`, at: shipped, external_id: `v-${id}` })
+  }
+  beforeEach(() => {
+    // 44 low and medium risk ones, beside the high-risk one that is never sampled.
+    ;(db.table('fix_attempts') as unknown[]).push(...ids.map((id) => attempt(id)))
+    ;(db.table('fix_reviews') as unknown[]).push(...ids.map((id) => review(id, 'hold')))
+    db.table('fix_attempts').splice(db.table('fix_attempts').findIndex((a) => a.id === LOW), 1)
+  })
+  const start = async (limit: unknown) => app().request(url, post({ limit }))
+
+  it('offers what each limit costs, picks the sample itself, and never a high-risk fix', async () => {
+    expect(await view()).toEqual({ population: 44, options: [{ limit: 0.1, sampleSize: 19, atMost: 4 }, { limit: 0.05, sampleSize: 28, atMost: 2 }], run: null })
+    expect((await start(0.5)).status).toBe(400)
+    const run = ((await (await start(0.1)).json()) as { data: Run }).data
+    expect(run).toMatchObject({ population: 44, sampleSize: 19, atMost: 4, readCount: 0, state: 'reading' })
+    expect(new Set(run.attemptIds).size).toBe(19)
+    expect(run.attemptIds.every((id) => ids.includes(id))).toBe(true)
+    // One at a time: nobody starts over until a clean sample comes up.
+    expect((await start(0.1)).status).toBe(409)
+  })
+
+  it('accepts the rest only after every sampled diff was opened and said fine, with one proof', async () => {
+    const run = ((await (await start(0.1)).json()) as { data: Run }).data
+    for (const id of run.attemptIds.slice(0, 18)) read(id)
+    // Said fine without opening it: not read.
+    read(run.attemptIds[18]!, 'fine', false)
+    expect((await view()).run).toMatchObject({ readCount: 18, state: 'reading' })
+    const early = await app().request(`${url}/${run.id}/accept`, post({ personProof: true }))
+    expect(early.status).toBe(409)
+    expect((db.rpcCalls as Array<{ fn: string }>).filter((c) => c.fn === 'claim_person_proof')).toEqual([])
+    db.table('fix_attention_events').push({ project_id: P, fix_attempt_id: run.attemptIds[18], source: 'console_view', actor_kind: 'person', dwell_bucket: 'lt5m', head_sha: `head-${run.attemptIds[18]!.slice(-1)}`, at: shipped, external_id: 'late' })
+    expect((await view()).run).toMatchObject({ readCount: 19, state: 'ready' })
+    const res = await app().request(`${url}/${run.id}/accept`, post({ personProof: true }))
+    expect(res.status).toBe(200)
+    expect(((await res.json()) as { data: { accepted: number } }).data.accepted).toBe(25)
+    const counts = (await list()).counts
+    expect(counts).toMatchObject({ acceptedSample: 25, acceptedUnread: 0, unreviewed: 1, highUnreviewed: 1 })
+    expect((await view()).run).toBeNull()
+  })
+
+  it('one fault stops it: the rest has to be read before another sample', async () => {
+    const run = ((await (await start(0.05)).json()) as { data: Run }).data
+    for (const id of run.attemptIds.slice(1)) read(id)
+    read(run.attemptIds[0]!, 'needs_fix')
+    expect((await view()).run).toMatchObject({ state: 'fault_found' })
+    expect((await app().request(`${url}/${run.id}/accept`, post({ personProof: true }))).status).toBe(409)
+    const again = await start(0.1)
+    expect(((await again.json()) as { error: { code: string } }).error.code).toBe('READ_THE_REST')
   })
 })
 

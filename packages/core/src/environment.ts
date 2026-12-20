@@ -1,4 +1,5 @@
 import type { MushiEnvironment } from './types';
+import { scrubUrl } from './pii-scrubber';
 
 /**
  * Capture a snapshot of the runtime environment. Called once per
@@ -55,8 +56,8 @@ export function captureEnvironment(): MushiEnvironment {
       width: win?.innerWidth ?? 0,
       height: win?.innerHeight ?? 0,
     },
-    url: win?.location?.href ?? '',
-    referrer: doc?.referrer ?? '',
+    url: scrubUrl(win?.location?.href ?? ''),
+    referrer: scrubUrl(doc?.referrer ?? ''),
     timestamp: new Date().toISOString(),
     timezone: Intl?.DateTimeFormat?.()?.resolvedOptions?.()?.timeZone ?? 'UTC',
     connection: connection

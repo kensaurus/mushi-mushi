@@ -22,6 +22,7 @@ import type {
   MushiCrossAppReport,
   MushiCustomCategory,
   MushiLeaderboardEntry,
+  MushiReportCategory,
   MushiReportFeeling,
   MushiReporterComment,
   MushiReporterReport,
@@ -49,6 +50,7 @@ import {
 } from './widget-helpers';
 import type {
   AssistantTurn,
+  NotSentKind,
   PendingReply,
   ScreenshotErrorReason,
   WidgetCallbacks,
@@ -75,15 +77,11 @@ export interface WidgetRenderCtx {
   intent: string | null;
   /** The optional "What happened?" choice, or null (skipped). */
   feeling: MushiReportFeeling | null;
-  /** Host custom categories are revealed under "More…". */
-  showAllCategories: boolean;
   /** Current description text (kept in sync on input). */
   draftLength: number;
   canSend: boolean;
   /** Characters still needed before Send goes through (0 when ready). */
   charsNeeded: number;
-  /** The minimum length, for the meter ring. */
-  minLength: number;
   /** Send was pressed below the minimum: the meter turns red until it is met. */
   lengthNudge: boolean;
   /** Shake the meter once (the render right after the refused Send). */
@@ -114,7 +112,7 @@ export interface WidgetRenderCtx {
   lastSubmitFailureKind: WidgetSubmitOutcome['failureKind'];
   lastSubmitScreenshotDropped: boolean;
   /** The last submit was stopped on the device; shown on the report step. */
-  submitNotSent: 'blocked' | 'throttled' | null;
+  submitNotSent: NotSentKind | null;
   /** Reporter channels the host enabled and the server has configured. */
   channels: { email: boolean; push: boolean; emailPrefill: string };
   emailOptInOpen: boolean;
@@ -173,9 +171,6 @@ export interface ViewRegions {
 }
 
 const esc = escapeHtml;
-const BUILTIN_CHIPS = ['bug', 'slow', 'visual', 'confusing'] as const;
-/** Ring circumference for r = 8 (the meter's SVG). */
-const RING = 50.27;
 /** For a custom locale object written before `widget.hideLauncher` existed. */
 const HIDE_LAUNCHER_FALLBACK = 'Hide the bug button for this visit';
 
@@ -316,13 +311,13 @@ function promptFor(ctx: WidgetRenderCtx): string {
   const prompts = ctx.locale.panel.prompts ?? {};
   const id = ctx.chip;
   if (id === 'idea') return ctx.config.featureRequestDescription || prompts.idea || s3.featurePlaceholder;
-  if (id && id in prompts) return prompts[id as keyof typeof prompts] || s3.descriptionPlaceholder;
-  return prompts.other || s3.descriptionPlaceholder;
+  // Asked last and optional (owner's console audit, 2026-12-16). ① already asks what they were
+  // trying to do and ② what happened, so the free text never asks either again, whatever the type.
+  return ctx.locale.panel.details ?? en.panel.details ?? s3.descriptionPlaceholder;
 }
 
-/** The ring + "N more" under the textarea; a check and the shortcut once Send can go. */
+/** What is enough to send, under the textarea; a check and the shortcut once Send can go. */
 function renderMeter(ctx: WidgetRenderCtx): string {
-  const p = ctx.locale.panel;
   const max = ctx.draftLength > DESCRIPTION_MAX_LENGTH - 400
     ? `<span class="mushi-count-max">${ctx.draftLength}/${DESCRIPTION_MAX_LENGTH}</span>`
     : '';
@@ -330,10 +325,9 @@ function renderMeter(ctx: WidgetRenderCtx): string {
     const hint = esc(ctx.locale.step3.submitHint.replace('{key}', submitShortcutKey(readPlatform())));
     return `<span class="mushi-count ok" id="mushi-hint" data-role="hint">${icon('check')}<span>${hint}</span>${max}</span>`;
   }
-  const done = ctx.minLength > 0 ? Math.min(1, (ctx.minLength - ctx.charsNeeded) / ctx.minLength) : 0;
-  const offset = (RING * (1 - done)).toFixed(2);
-  const left = (p.charsLeft ?? '{n} more characters').replace('{n}', String(ctx.charsNeeded));
-  return `<span class="mushi-count${ctx.lengthNudge ? ' nudge' : ''}${ctx.nudgeShake ? ' shake' : ''}" id="mushi-hint" data-role="hint"><svg class="mushi-ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="mushi-ring-track" cx="10" cy="10" r="8"/><circle class="mushi-ring-fill" cx="10" cy="10" r="8" stroke-dasharray="${RING}" stroke-dashoffset="${offset}"/></svg><span>${esc(left)}</span>${max}</span>`;
+  // No minimum length any more (owner's console audit, 2026-12-16): Send needs one thing, said in words.
+  const need = needSomethingWords(ctx.locale);
+  return `<span class="mushi-count${ctx.lengthNudge ? ' nudge' : ''}${ctx.nudgeShake ? ' shake' : ''}" id="mushi-hint" data-role="hint"><span>${esc(need)}</span>${max}</span>`;
 }
 
 /**
@@ -343,7 +337,10 @@ function renderMeter(ctx: WidgetRenderCtx): string {
  * `intent` keeps its meaning. Slow, Looks wrong and Confusing keep their picks,
  * which say where or what, and the type already says how it felt.
  */
-function feelingReplacesIntents(ctx: WidgetRenderCtx): boolean {
+/** What decides whether "What happened?" shows: the widget asks it before it has a full render context. */
+export type FeelingCtx = Pick<WidgetRenderCtx, 'config' | 'chip' | 'locale' | 'resolveCustomCategory'>;
+
+function feelingReplacesIntents(ctx: FeelingCtx): boolean {
   return ctx.chip === 'bug' && ctx.config.feelingStep !== false && !ctx.resolveCustomCategory('bug');
 }
 
@@ -356,7 +353,7 @@ const BUG_INTENT_FOR_FEELING: Partial<Record<MushiReportFeeling, number>> = {
   lost_or_reverted: 3,
 };
 
-function intentOptions(ctx: WidgetRenderCtx): string[] {
+function intentOptions(ctx: FeelingCtx): string[] {
   const id = ctx.chip;
   if (!id || id === 'idea' || id === 'other') return [];
   const custom = ctx.resolveCustomCategory(id);
@@ -367,36 +364,54 @@ function intentOptions(ctx: WidgetRenderCtx): string[] {
 }
 
 /** "What happened?" shows when the picked type has no quick picks of its own, never for an Idea. */
-export function feelingShown(ctx: WidgetRenderCtx): boolean {
+export function feelingShown(ctx: FeelingCtx): boolean {
   return ctx.config.feelingStep !== false && ctx.chip !== 'idea' && intentOptions(ctx).length === 0;
 }
 
 /** The Bug quick pick an answer implies, in the reporter's language; undefined when none does. */
-export function intentFromFeeling(ctx: WidgetRenderCtx, feeling: MushiReportFeeling | null): string | undefined {
+export function intentFromFeeling(ctx: FeelingCtx, feeling: MushiReportFeeling | null): string | undefined {
   const index = feeling && feelingReplacesIntents(ctx) ? BUG_INTENT_FOR_FEELING[feeling] : undefined;
   return index === undefined ? undefined : ctx.locale.step2.intents.bug[index];
 }
 
 /**
- * The report-type chip ids, merged by id. Built-ins (and Idea) come first; a
- * host category whose id matches one of them overrides that slot in place
- * (chipLabel shows its label), so it is not listed again. The rest are the
- * host's own types, behind "More…", in first-seen order (the first definition
- * of an id wins, as resolveCustomCategory's `find` does).
+ * The host's own report types, in first-seen order (the first definition of an id wins, as
+ * resolveCustomCategory's `find` does). The built-in types are no longer offered as tiles: Mushi
+ * Mushi works them out (owner's console audit, 2026-12-16). An idea has its own link.
  */
-function reportTypeIds(config: WidgetRenderCtx['config']): { primary: string[]; more: string[] } {
-  const primary: string[] = [...BUILTIN_CHIPS];
-  if (config.featureRequestCard !== false) primary.push('idea');
-  // "Other" closes the 3×2 grid: an explicit "none of these" (ADR 0070).
-  primary.push('other');
-  const seen = new Set(primary);
-  const more: string[] = [];
+function hostTypeIds(config: WidgetRenderCtx['config']): string[] {
+  const seen = new Set<string>(['idea']);
+  const ids: string[] = [];
   for (const { id } of config.categories ?? []) {
     if (seen.has(id)) continue;
     seen.add(id);
-    more.push(id);
+    ids.push(id);
   }
-  return { primary, more };
+  return ids;
+}
+
+/** A "What happened?" answer in the reporter's words: the host's label, else the locale's. */
+export function feelingLabel(ctx: Pick<WidgetRenderCtx, 'config' | 'locale'>, id: MushiReportFeeling): string {
+  const step = ctx.config.feelingStep;
+  const copy = ctx.locale.panel.feeling ?? en.panel.feeling!;
+  const labels: Partial<Record<MushiReportFeeling, string>> = (typeof step === 'object' && step?.labels) || {};
+  // A host label from untyped config may not be a string: fall back, never throw in render.
+  const custom: unknown = labels[id];
+  return (typeof custom === 'string' && custom.trim()) || copy.choices[id] || en.panel.feeling!.choices[id];
+}
+
+/**
+ * The widget's first guess at the type when the reporter picked none; the classifier writes the
+ * final category. Not knowing what to do is confusion; every other answer says something broke.
+ */
+export function categoryFromFeeling(feeling: MushiReportFeeling | null): MushiReportCategory {
+  if (!feeling) return 'other';
+  return feeling === 'dont_know_what_to_do' ? 'confusing' : 'bug';
+}
+
+/** What is enough to send, in the reporter's language. */
+export function needSomethingWords(locale: WidgetRenderCtx['locale']): string {
+  return locale.panel.needSomething ?? en.panel.needSomething!;
 }
 
 /**
@@ -407,28 +422,38 @@ function reportTypeIds(config: WidgetRenderCtx['config']): { primary: string[]; 
  */
 function renderFeeling(ctx: WidgetRenderCtx): string {
   if (!feelingShown(ctx)) return '';
-  const step = ctx.config.feelingStep;
   const copy = ctx.locale.panel.feeling ?? en.panel.feeling!;
-  const labels: Partial<Record<MushiReportFeeling, string>> = (typeof step === 'object' && step?.labels) || {};
   const radios = MUSHI_REPORT_FEELINGS.map((id, i) => {
     const on = ctx.feeling === id;
     const tab = on || (!ctx.feeling && i === 0) ? '0' : '-1';
-    // A host label from untyped config may not be a string: fall back, never throw in render.
-    const custom: unknown = labels[id];
-    const label = (typeof custom === 'string' && custom.trim()) || copy.choices[id] || en.panel.feeling!.choices[id];
+    const label = feelingLabel(ctx, id);
     return `<button type="button" class="mushi-chip mushi-chip-sm" role="radio" aria-checked="${on}" tabindex="${tab}" data-action="feeling" data-value="${id}">${esc(label)}</button>`;
   }).join('');
   return `<div class="mushi-feeling" data-role="feeling-step"><p class="mushi-note" id="mushi-feeling-q">${esc(copy.question)}</p><div class="mushi-chips" role="radiogroup" aria-labelledby="mushi-feeling-q">${radios}</div></div>`;
 }
 
+/**
+ * The report screen in the reporter's order (owner's console audit, 2026-12-16; ADR 0141, superseding ADR 0070):
+ *   ① what were you trying to do (one line, optional),
+ *   ② what happened (the breakdown choices),
+ *   ③ anything else, in their words (optional).
+ * Mushi Mushi works out the kind of report from these; the type tiles no longer lead. A host's own
+ * types still show, after the words, and an idea is one link away.
+ */
 function reportView(ctx: WidgetRenderCtx): ViewRegions {
   const t = ctx.locale;
   const p = t.panel;
   const s3 = t.step3;
-  const { primary, more: extra } = reportTypeIds(ctx.config);
-  const ids = ctx.showAllCategories ? [...primary, ...extra] : primary;
-  const tiles = ids.map((id, i) => tile(ctx, id, i, ids.includes(ctx.chip ?? '') ? ctx.chip : null)).join('');
-  const more = extra.length && !ctx.showAllCategories ? `<div class="mushi-more-row">${btn('show-all-categories', esc(p.more), 'mushi-chip mushi-chip-sm mushi-chip-more')}</div>` : '';
+  const extra = hostTypeIds(ctx.config);
+  // Only a host's own types are offered as tiles, after the words; the built-in ones are derived.
+  const tiles = extra.map((id, i) => tile(ctx, id, i, extra.includes(ctx.chip ?? '') ? ctx.chip : null)).join('');
+  const hostTypes = extra.length ? `<div class="mushi-tiles mushi-tiles-host" role="radiogroup" aria-label="${esc(p.typeQuestion ?? p.title)}">${tiles}</div>` : '';
+  const ideaLink = ctx.config.featureRequestCard !== false
+    ? `<p class="mushi-note">${btn('chip', esc(ctx.chip === 'idea' ? (p.problemInstead ?? en.panel.problemInstead!) : (p.ideaInstead ?? en.panel.ideaInstead!)), 'mushi-link-btn', `data-category="idea" aria-pressed="${ctx.chip === 'idea'}"`)}</p>`
+    : '';
+  const trying = ctx.chip === 'idea'
+    ? ''
+    : `<input class="mushi-input mushi-trying" type="text" data-role="trying" maxlength="200" placeholder="${esc(p.trying ?? en.panel.trying!)}" aria-label="${esc(p.trying ?? en.panel.trying!)}" />`;
   const intents = intentOptions(ctx);
   const intentRow = intents.length
     ? `<div class="mushi-chips mushi-intents" role="radiogroup" aria-label="${esc(chipLabel(ctx, ctx.chip!))}">${intents
@@ -459,7 +484,7 @@ function reportView(ctx: WidgetRenderCtx): ViewRegions {
     ? `<p class="mushi-note mushi-screenshot-review" role="status" data-role="screenshot-review">${esc(s3.screenshotReview)}</p>`
     : '';
   const notSent = ctx.submitNotSent
-    ? `<p class="mushi-note mushi-error-inline" data-role="not-sent">${esc(ctx.submitNotSent === 'throttled' ? s3.notSentThrottled : s3.notSentBlocked)}</p>`
+    ? `<p class="mushi-note mushi-error-inline" data-role="not-sent">${esc(ctx.submitNotSent === 'throttled' ? s3.notSentThrottled : ctx.submitNotSent === 'not_saved' ? s3.notSentNotSaved : s3.notSentBlocked)}</p>`
     : '';
   const who = ctx.identifiedUser?.name ?? ctx.identifiedUser?.email;
   const privacyShort = p.privacyShort ?? 'Only the developer sees this';
@@ -468,9 +493,9 @@ function reportView(ctx: WidgetRenderCtx): ViewRegions {
   const privacy = `<span class="mushi-privacy" title="${esc(p.privacy)}">${icon('lock')}<span class="mushi-privacy-text" aria-hidden="true">${esc(privacyShort)}${who ? ` · ${esc(who)}` : ''}</span><span class="mushi-sr">${esc(p.privacy)}${who ? ` ${esc(who)}` : ''}</span></span>`;
   return {
     header: renderHeader(ctx, ctx.config.expandedTitle || p.title),
-    lead: `<div class="mushi-tiles" role="radiogroup" aria-label="${esc(p.typeQuestion ?? p.title)}">${tiles}</div>${more}${intentRow}<textarea class="mushi-textarea" data-role="description" rows="3" maxlength="${DESCRIPTION_MAX_LENGTH}" placeholder="${esc(promptFor(ctx))}" aria-label="${esc(promptFor(ctx))}" aria-describedby="mushi-hint"></textarea>`,
+    lead: `${trying}${renderFeeling(ctx)}${intentRow}<textarea class="mushi-textarea" data-role="description" rows="3" maxlength="${DESCRIPTION_MAX_LENGTH}" placeholder="${esc(promptFor(ctx))}" aria-label="${esc(promptFor(ctx))}" aria-describedby="mushi-hint"></textarea>`,
     meter: renderMeter(ctx),
-    body: `${review}<div class="mushi-attachments">${shot}${element}</div>${reason}${renderFeeling(ctx)}${notSent}${ctx.launcherDismissible ? `<p class="mushi-note">${btn('hide-launcher', esc(t.widget.hideLauncher ?? HIDE_LAUNCHER_FALLBACK), 'mushi-link-btn')}</p>` : ''}`,
+    body: `${review}<div class="mushi-attachments">${shot}${element}</div>${reason}${hostTypes}${ideaLink}${notSent}${ctx.launcherDismissible ? `<p class="mushi-note">${btn('hide-launcher', esc(t.widget.hideLauncher ?? HIDE_LAUNCHER_FALLBACK), 'mushi-link-btn')}</p>` : ''}`,
     footer: `${privacy}<button type="button" class="mushi-submit" data-action="submit" data-ready="${ctx.canSend}" aria-disabled="${ctx.submitting}"${ctx.submitting ? ' aria-busy="true"' : ''}>${esc(ctx.submitting ? t.widget.submitting : p.send)}${ctx.submitting ? '' : icon('send')}</button>`,
   };
 }
@@ -535,7 +560,10 @@ function receipt(ctx: WidgetRenderCtx): string {
       : s.queuedHint;
     return `<p class="mushi-note mushi-success-receipt mushi-warn" role="status">${esc(hint)}</p>`;
   }
-  const sla = esc((ctx.config.responseSlaLabel ?? '').trim() || s.slaDefault);
+  // Sent before the last person on this device signed in again: the replies open once they do.
+  const sla = ctx.callbacks.isReporterConfirmed?.() === false
+    ? esc(s.signInToFollow || 'Sent. Sign in to follow its progress.')
+    : esc((ctx.config.responseSlaLabel ?? '').trim() || s.slaDefault);
   if (!ctx.lastReportId) {
     return `<div class="mushi-success-receipt" role="status"><p class="mushi-success-sla">${icon('clock')}<span>${sla}</span></p><p class="mushi-note"><span class="mushi-spinner" aria-hidden="true"></span> ${esc(s.delivering)}</p></div>`;
   }

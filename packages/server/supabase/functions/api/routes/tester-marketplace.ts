@@ -35,6 +35,9 @@ import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
+import { isAgentAccount } from '../../_shared/fix-decisions.ts'
+import { AGENT_ACCOUNT, agentAccountMessage } from '../../_shared/person-proof.ts'
+import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { log } from '../../_shared/logger.ts'
 import { requireSuperAdmin } from '../../_shared/super-admin.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
@@ -53,7 +56,7 @@ import {
   redemptionsOpen,
   reviewerSharesTeamWithTester,
   validateRedeemRequestBody,
-  resolveBudgetProjectId,
+  giftCardBudget,
   checkGiftCardKycAndCap,
   giftCardLimitFromDbError,
   GIFT_CARD_LIMIT_ANSWERS,
@@ -272,21 +275,17 @@ function withheldWriteFailed(c: Context, action: 'approve' | 'deny', id: string,
 type RoadmapDb = ReturnType<typeof getServiceClient>
 
 /**
- * The project whose public roadmap `slug` names: a project's own slug, else a
- * public marketplace app's slug. The testers site links every app it lists to
- * /roadmap/?app=<app slug> (F2, 2026-12-04), and an app's slug need not match
- * its project's. A paused or private app names no roadmap.
+ * The project whose public roadmap `slug` names: only a marketplace app its
+ * owner published (visibility 'public'). The testers site links every app it
+ * lists to /roadmap/?app=<app slug> (F2, 2026-12-04), and an app's slug need
+ * not match its project's. A project's own slug, and a paused or private app,
+ * name no roadmap: they get the same 404 as an unknown slug. Showing an app's
+ * roadmap is the owner's choice, made by publishing the app.
  */
 export async function resolveRoadmapProject(
   supabase: RoadmapDb,
   slug: string,
 ): Promise<{ id: string; name: string; slug: string } | null> {
-  const { data: project } = await supabase
-    .from('projects')
-    .select('id, name, slug')
-    .eq('slug', slug)
-    .maybeSingle()
-  if (project) return project as { id: string; name: string; slug: string }
   const { data: app } = await supabase
     .from('published_apps')
     .select('project_id, name, slug')
@@ -1285,19 +1284,9 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
         return c.json({ ok: false, error: { code: kycGate.code, message: kycGate.message } }, kycGate.status as ContentfulStatusCode)
       }
 
-      const budgetProjectId = await resolveBudgetProjectId(supabase, tester.id)
-      if (budgetProjectId) {
-        const { data: budget } = await supabase.rpc('check_marketplace_budget', {
-          p_project_id: budgetProjectId,
-          p_requested_amount_usd: faceValueUsd,
-        })
-        if (budget?.would_exceed === true) {
-          return c.json({
-            ok: false,
-            error: { code: 'budget_exceeded', message: 'This app\'s monthly gift-card budget is exhausted.' },
-          }, 402)
-        }
-      }
+      // No budget, no gift card: a cap of 0 or an app that cannot be told refuses (ADR 0146).
+      const budget = await giftCardBudget(supabase, tester.id, faceValueUsd)
+      if (!budget.ok) return c.json({ ok: false, error: { code: budget.code, message: budget.message } }, budget.status)
     }
 
     const { data: existingRedemption } = await supabase
@@ -1505,6 +1494,10 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
   })
 
   // deno-lint-ignore no-explicit-any
+  /** The words a person gate uses for paying a tester (person-proof.ts PERSON_DOES). */
+  const PAY_A_TESTER = 'to pay a tester'
+  const RELEASE_A_PAYOUT = 'to release a withheld payout'
+
   const AWARD_LIMIT_MESSAGE: Record<string, string> = {
     report_limit: 'One report can earn at most 2,500 points.',
     app_month_limit: 'This app has given out its 10,000 points for this month. Accept it next month.',
@@ -1517,6 +1510,11 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
   ) {
     const id = c.req.param('id')!
     const userId = c.get('userId') as string
+    // Every verdict changes a real person's standing (points, or −10 reputation for spam): never an
+    // AI agent's own account (ADR 0146).
+    if (isAgentAccount(userId)) {
+      return c.json({ ok: false, error: { code: AGENT_ACCOUNT, message: agentAccountMessage(PAY_A_TESTER) } }, 403)
+    }
     const supabase = getServiceClient()
     const body = await c.req.json().catch(() => ({}))
     const parsed = ReviewSchema.safeParse(body)
@@ -1572,6 +1570,13 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
           error: { code: 'daily_cap_exceeded', message: 'Daily acceptance cap reached for this bounty tier.' },
         }, 429)
       }
+    }
+
+    // Paying is a money action: a fresh authenticator check for this submission, with no unverified
+    // fallback (ADR 0146). Asked last, so a refusal above never spends the check.
+    if (points > 0) {
+      const proof = await claimPersonProof(c, supabase, { purpose: 'bounty_award', items: [sub.id] })
+      if (!proof.ok) return c.json({ ok: false, error: proofRefusalBody(proof.code, PAY_A_TESTER) }, 403)
     }
 
     // Pay first: a refused award leaves the submission as it was, and a retry never pays twice.
@@ -1647,6 +1652,10 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
   // POST /v1/admin/tester-redemptions/:id/approve — approve a withheld redemption
   app.post('/v1/admin/tester-redemptions/:id/approve', jwtAuth, requireSuperAdmin, async (c) => {
     const id = c.req.param('id')!
+    // Releasing withheld money is a person's act (ADR 0146): never an AI agent's own account.
+    if (isAgentAccount(c.get('userId') as string)) {
+      return c.json({ ok: false, error: { code: AGENT_ACCOUNT, message: agentAccountMessage(RELEASE_A_PAYOUT) } }, 403)
+    }
     const supabase = getServiceClient()
     if (!(await redemptionsOpen(supabase))) {
       return c.json({ ok: false, error: { code: 'redemptions_closed', message: 'Redemptions are switched off, so nothing is paid out.' } }, 409)
@@ -1660,6 +1669,10 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
       .single()
 
     if (!redemption) return withheldNotFound(c)
+
+    // And a fresh authenticator check for this redemption, with no unverified fallback, before it moves.
+    const proof = await claimPersonProof(c, supabase, { purpose: 'redemption_release', items: [redemption.id] })
+    if (!proof.ok) return c.json({ ok: false, error: proofRefusalBody(proof.code, RELEASE_A_PAYOUT) }, 403)
 
     // Each write is checked: a silent failure here used to toast "approved"
     // while the redemption stayed withheld (or the gift card never re-queued).

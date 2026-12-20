@@ -194,7 +194,7 @@ function HealthBody({ payload }: { payload: DbHealthPayload }) {
       )}
       {h.hotspots && <HotspotLists hotspots={h.hotspots} />}
       {h.statsReset && (
-        <p className="text-2xs text-fg-faint">Read-rate counted since {consoleDate(h.statsReset)} (the database last restarted then).</p>
+        <p className="text-xs text-fg-faint">Read-rate counted since {consoleDate(h.statsReset)} (the database last restarted then).</p>
       )}
     </div>
   )

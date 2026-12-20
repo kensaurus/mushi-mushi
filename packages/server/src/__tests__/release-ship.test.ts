@@ -76,6 +76,11 @@ describe('prReference', () => {
   it('reads "folds / includes / ships #N" and a bullet that starts with #N in the body', () => {
     expect(prReference('Release', 'This folds #1214 and #1215 into one PR.', 1214)).toBe('listed')
     expect(prReference('Release', '- #1214 fix(repo): clean-up copy', 1214)).toBe('listed')
+    // A list line whose number is in bold, italics or code (Solo Boss #788, 2026-12-17: three fixes went unlinked).
+    for (const line of ['- **#1214, corporate tax return:** the formula', '* __#1214__ copy', '1. *#1214* copy', '- `#1214` copy', '- [x] **#1214** done'])
+      expect(prReference('Release', line, 1214), line).toBe('listed')
+    // Emphasis is not a list: a bold number in a sentence still needs a word like "folds".
+    expect(prReference('Release', 'See **#1214** for context.', 1214)).toBeNull()
     expect(prReference('Release', 'See #1214 for context.', 1214)).toBeNull()
   })
 

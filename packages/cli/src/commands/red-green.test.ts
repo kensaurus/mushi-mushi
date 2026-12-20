@@ -5,7 +5,7 @@
  * when src/sum.js holds the fixed line.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -164,6 +164,127 @@ describe('localRedGreen', () => {
     writeFileSync(join(wt, 'src/sum.test.js'), 'test')
     stage(wt)
     expect(await localRedGreen(wt, deps(wt))).toMatchObject({ state: 'skipped', reason: expect.stringContaining('no test runner') })
+  })
+})
+
+// The tests are the agent's code (ADR 0087): whatever they do to the worktree while they run, Mushi neither
+// reads nor writes outside it, and the staged fix is what it was. The marker files sit in a temp folder.
+describe('localRedGreen when the tests change the worktree', () => {
+  const git = (wt: string, ...a: string[]) => execFileSync('git', a, { cwd: wt, encoding: 'utf8' }).trim()
+  /** A fix that changes, adds and deletes files, one of them binary, with names a pathspec or a quoted listing would trip on. */
+  function fixed(): { wt: string; outside: string; want: Map<string, Buffer | null>; tree: string } {
+    const wt = repo()
+    mkdirSync(join(wt, 'app/[id]'), { recursive: true })
+    for (const [f, v] of [['app/[id]/page.js', 'base'], ['app/i/page.js', 'untouched'], ['old/gone.js', 'old'], ['logo.bin', 'b\0ase']] as const) {
+      mkdirSync(join(wt, f, '..'), { recursive: true })
+      writeFileSync(join(wt, f), v)
+    }
+    stage(wt)
+    git(wt, 'commit', '-q', '--no-verify', '-m', 'more')
+    const want = new Map<string, Buffer | null>([
+      ['src/sum.js', Buffer.from('export const sum = (a, b) => a + b\n')],
+      ['src/new/added é.js', Buffer.from('new\r\n')],
+      ['app/[id]/page.js', Buffer.from('  fixed, no newline')],
+      ['logo.bin', Buffer.from([0, 255, 13, 10, 0, 128])],
+      ['old/gone.js', null],
+    ])
+    for (const [f, v] of want) {
+      mkdirSync(join(wt, f, '..'), { recursive: true })
+      if (v) writeFileSync(join(wt, f), v)
+      else rmSync(join(wt, f))
+    }
+    writeFileSync(join(wt, 'src/sum.test.js'), 'test')
+    stage(wt)
+    const outside = mkdtempSync(join(tmpdir(), 'mushi-red-green-outside-'))
+    dirs.push(outside)
+    writeFileSync(join(outside, 'sum.js'), 'marker')
+    return { wt, outside, want, tree: git(wt, 'write-tree') }
+  }
+  function expectFixBack(f: ReturnType<typeof fixed>) {
+    expect(git(f.wt, 'write-tree')).toBe(f.tree)
+    for (const [p, v] of f.want) {
+      if (v === null) expect(existsSync(join(f.wt, p)), p).toBe(false)
+      else {
+        expect(lstatSync(join(f.wt, p)).isFile(), p).toBe(true)
+        expect(readFileSync(join(f.wt, p)), p).toEqual(v)
+      }
+    }
+    expect(readFileSync(join(f.wt, 'app/i/page.js'), 'utf8')).toBe('untouched')
+  }
+  function expectOutsideUntouched(outside: string) {
+    expect(readdirSync(outside)).toEqual(['sum.js'])
+    expect(readFileSync(join(outside, 'sum.js'), 'utf8')).toBe('marker')
+  }
+  /** Green, then red; `during` runs inside the numbered run. */
+  function running(f: ReturnType<typeof fixed>, at: number, during: () => void, seen: string[] = []): RedGreenDeps {
+    let n = 0
+    return {
+      ...deps(f.wt),
+      run: async () => {
+        n++
+        seen.push(['src/sum.js', 'src/new/added é.js', 'old/gone.js', 'app/[id]/page.js'].filter((p) => existsSync(join(f.wt, p))).join(' '))
+        if (n === at) during()
+        return { code: n === 1 ? 0 : 1, stdout: '', stderr: '' }
+      },
+    }
+  }
+
+  it('puts changed, added, deleted and binary files back as they were staged', async () => {
+    const f = fixed()
+    const seen: string[] = []
+    expect((await localRedGreen(f.wt, running(f, 0, () => {}, seen))).state).toBe('proven')
+    expect(seen).toEqual(['src/sum.js src/new/added é.js app/[id]/page.js', 'src/sum.js old/gone.js app/[id]/page.js'])
+    expectFixBack(f)
+  })
+
+  it.skipIf(process.platform === 'win32').each([1, 2])('writes nothing through a link left in place of a changed file (run %i)', async (at) => {
+    const f = fixed()
+    await localRedGreen(f.wt, running(f, at, () => {
+      rmSync(join(f.wt, 'src/sum.js'))
+      symlinkSync(join(f.outside, 'sum.js'), join(f.wt, 'src/sum.js'))
+    }))
+    expectOutsideUntouched(f.outside)
+    expectFixBack(f)
+  })
+
+  it.skipIf(process.platform === 'win32').each([1, 2])('writes and removes nothing through a link left in place of a folder (run %i)', async (at) => {
+    const f = fixed()
+    await localRedGreen(f.wt, running(f, at, () => {
+      renameSync(join(f.wt, 'src'), join(f.wt, 'moved'))
+      symlinkSync(f.outside, join(f.wt, 'src'))
+    }))
+    expectOutsideUntouched(f.outside)
+    expectFixBack(f)
+  })
+
+  it('commits the fix that was checked, not what the tests staged', async () => {
+    const f = fixed()
+    await localRedGreen(f.wt, running(f, 2, () => {
+      writeFileSync(join(f.wt, 'extra.js'), 'from the test')
+      rmSync(join(f.wt, 'src/sum.js'))
+      stage(f.wt)
+    }))
+    expectFixBack(f)
+  })
+
+  it('stops the run when the fix cannot be put back', async () => {
+    const f = fixed()
+    const d = running(f, 0, () => {})
+    const real = d.git
+    await expect(
+      localRedGreen(f.wt, { ...d, git: (args) => (args.includes(`--source=${f.tree}`) ? Promise.reject(new Error('disk full')) : real(args)) }),
+    ).rejects.toThrow(/could not be put back after the red-green check: disk full/)
+  })
+
+  it.skipIf(process.platform === 'win32')('reads no package.json or test header through a link, and waits on no pipe', () => {
+    const wt = repo()
+    const outside = mkdtempSync(join(tmpdir(), 'mushi-red-green-outside-'))
+    dirs.push(outside)
+    writeFileSync(join(outside, 'package.json'), JSON.stringify({ scripts: { t: 'node --test src/a.test.js' } }))
+    rmSync(join(wt, 'package.json'))
+    symlinkSync(join(outside, 'package.json'), join(wt, 'package.json'))
+    execFileSync('mkfifo', [join(wt, 'src/a.test.js')])
+    expect(testCommands(wt, ['src/a.test.js'], 'node')).toBeNull()
   })
 })
 

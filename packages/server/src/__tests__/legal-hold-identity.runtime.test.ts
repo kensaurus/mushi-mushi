@@ -24,6 +24,7 @@ const MIGRATIONS = resolve(__dirname, '../../supabase/migrations')
 const SQL = readFileSync(join(MIGRATIONS, '20261212600000_legal_hold_before_erasure.sql'), 'utf8')
 const ERASE_SQL = readFileSync(join(MIGRATIONS, '20261006120000_erase_subject.sql'), 'utf8')
 const SCOPE = ERASE_SQL.slice(ERASE_SQL.indexOf('create or replace function public.erase_subject_scope'), ERASE_SQL.indexOf('$fn$;', ERASE_SQL.indexOf('create or replace function public.erase_subject_scope')) + 5)
+const TRACES_SQL = readFileSync(join(MIGRATIONS, '20261218230000_trace_deletions.sql'), 'utf8')
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const ORG = id(1), A = id(11), B = id(12), EU = id(21), OWNER = id(31)
 const KEPT = 'kept: legal hold on another app'
@@ -117,6 +118,7 @@ beforeEach(async () => {
     insert into public.reports values ('${A}', 'u1', 'a.png'), ('${B}', 'u1', 'b.png');
   `)
   await pg.exec(SQL)
+  await pg.exec(TRACES_SQL)
 }, 60_000)
 afterEach(() => pg.close())
 
@@ -134,7 +136,7 @@ describe('erasing the identity while an app is on hold', () => {
   })
 
   it("B's hold arrives after the API check: the database keeps the identity too, and files and rows still match", async () => {
-    const r = await runSubjectErasure(client(), A, 'u1', true, { ...deps, deleteTraces: async () => (await hold(B), { submitted: 0, status: 'nothing_to_delete' as const }) })
+    const r = await runSubjectErasure(client(), A, 'u1', true, { ...deps, deleteObject: async (d, p, path) => (await hold(B), deps.deleteObject(d, p, path)) })
     expect(r).toMatchObject({ status: 200, body: { data: { erased: { identity: KEPT } } } })
     await filesMatchRows()
     expect(await identityLeft()).toBe(true)
@@ -291,6 +293,15 @@ describe('finishing erasures that waited for a hold', () => {
     }
     expect(await finishWaitingErasures(stop as never, inDays(8), { ...deps, tellOwner } as never)).toMatchObject({ finished: 0, failed: 0 })
     expect(files.size).toBe(2)
+  })
+
+  it('a trace that cannot be deleted: erased, but the request is not completed', async () => {
+    await wait(A, 'app_backend')
+    await run(0)
+    await pg.exec("create or replace function public.erase_subject_extras(p_project_id uuid, p_external_user_id text) returns jsonb language sql as $$ select '{\"langfuse_trace_ids\": [\"t1\"]}'::jsonb $$")
+    expect(await run(7, { deleteTraces: async () => Promise.reject(new Error('403')) })).toMatchObject({ finished: 0, failed: 0 })
+    expect([...files]).toEqual(['b.png'])
+    expect(await rows('select status, erased_at is not null as erased, fulfilled_at from public.data_subject_requests')).toEqual([{ status: 'in_progress', erased: true, fulfilled_at: null }])
   })
 
   it('a file that cannot be deleted leaves the request waiting', async () => {

@@ -88,6 +88,24 @@ export const FACTS_SCRIPT = `(() => {
     if (controls.length >= 100) break
   }
   const text = clean(main.innerText)
+  // How the words look (console review 2026-12-18): each visible element that holds text once, its size and ink.
+  let textNodes = 0
+  let small = 0
+  let red = 0
+  const seen = new Set()
+  const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const el = walker.currentNode.parentElement
+    if (!el || seen.has(el) || !(walker.currentNode.nodeValue || '').trim() || !visible(el)) continue
+    seen.add(el)
+    textNodes++
+    const cs = getComputedStyle(el)
+    if (parseFloat(cs.fontSize) < 14) small++
+    const ok = /oklch\\(\\s*([\\d.]+%?)\\s+([\\d.]+)\\s+([\\d.]+)/.exec(cs.color)
+    const rgb = /rgba?\\(\\s*([\\d.]+)[,\\s]+([\\d.]+)[,\\s]+([\\d.]+)/.exec(cs.color)
+    if (ok ? Number(ok[2]) >= 0.1 && (Number(ok[3]) <= 40 || Number(ok[3]) >= 345) : rgb ? Number(rgb[1]) > 120 && Number(rgb[1]) > 1.6 * Number(rgb[2]) && Number(rgb[1]) > 1.6 * Number(rgb[3]) : false) red++
+  }
+  const share = (n) => (textNodes ? Math.round((n / textNodes) * 1000) / 1000 : 0)
   const busy = !!document.querySelector('[aria-busy="true"]') || [...document.querySelectorAll('[class*="skeleton" i], .animate-pulse')].some(visible) || /\\b(loading|checking|reading|fetching|composing)\\b[^.\\n]{0,40}(…|\\.\\.\\.)/i.test(text)
   return {
     title: document.title,
@@ -98,6 +116,7 @@ export const FACTS_SCRIPT = `(() => {
     overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     busy,
     sig: text.length + ':' + text.slice(0, 400),
+    look: { textNodes, smallText: share(small), red: share(red) },
   }
 })()`
 
@@ -110,6 +129,7 @@ interface RawFacts {
   overflowX: boolean
   busy: boolean
   sig: string
+  look?: { textNodes: number; smallText: number; red: number }
 }
 
 async function readFacts(page: Page): Promise<RawFacts> {
@@ -212,6 +232,7 @@ export async function capturePage(
       consoleErrors: consoleErrors.length,
       cls: probes?.cls ?? 0,
       viewport: { width: input.viewport.width, height: input.viewport.height },
+      ...(f.look && f.look.textNodes > 0 ? { look: f.look } : {}),
     },
   }
 }
@@ -288,8 +309,8 @@ export function localScorer(via: Exclude<ScoreVia, 'server'>, model: string, cli
   }
 }
 
-async function api(cfg: SyncConfig, path: string, init: RequestInit = {}): Promise<{ ok: boolean; status: number; body: unknown }> {
-  const res = await fetch(`${cfg.endpoint}${path}`, {
+async function api(cfg: SyncConfig, path: string, init: RequestInit = {}, doFetch: typeof fetch = fetch): Promise<{ ok: boolean; status: number; body: unknown }> {
+  const res = await doFetch(`${cfg.endpoint}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}`, 'X-Mushi-Api-Key': cfg.apiKey, 'X-Mushi-Project': cfg.projectId, ...(init.headers ?? {}) },
   })
@@ -602,8 +623,8 @@ export interface ScorecardFileOutcome {
 }
 
 /** File the run's top root causes (the server plans: one per pattern, the run and app caps). */
-export async function fileScorecard(cfg: SyncConfig, runId: string, input: { causes?: readonly UxCause[]; dryRun?: boolean }): Promise<ScorecardFileOutcome> {
-  const r = await api(cfg, `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${runId}/file`, { method: 'POST', body: JSON.stringify({ ...(input.causes ? { causes: input.causes } : {}), dry_run: input.dryRun === true }) })
+export async function fileScorecard(cfg: SyncConfig, runId: string, input: { causes?: readonly UxCause[]; dryRun?: boolean }, doFetch: typeof fetch = fetch): Promise<ScorecardFileOutcome> {
+  const r = await api(cfg, `/v1/admin/projects/${cfg.projectId}/ux-scorecard/${runId}/file`, { method: 'POST', body: JSON.stringify({ ...(input.causes ? { causes: input.causes } : {}), dry_run: input.dryRun === true }) }, doFetch)
   if (!r.ok) throw new Error(`Causes not filed: ${apiError(r)}`)
   return ((r.body as { data?: ScorecardFileOutcome } | null)?.data ?? { filed: [], updated: [], skipped: [] }) as ScorecardFileOutcome
 }

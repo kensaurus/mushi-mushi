@@ -46,10 +46,10 @@ export function mergeRuntimeWidget(host: RNWidgetLook | undefined, runtime: Mush
   const accent = typeof widget?.accent === 'string' && HEX.test(widget.accent) ? widget.accent : undefined
   if (accent && !host?.theme?.accent) {
     const accentText = typeof widget?.accentText === 'string' ? widget.accentText : undefined
+    // The host's own text colour wins; otherwise the server's readable pair.
     out.theme = {
       ...host?.theme,
       accent,
-      // The host's own text colour wins; otherwise the server's readable pair.
       ...(host?.theme?.accentFg ? {} : accentText ? { accentFg: accentText } : {}),
     }
   }

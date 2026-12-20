@@ -190,22 +190,40 @@ describe('import scanning', () => {
   })
 
   it('stays linear on input that made the old pattern backtrack', () => {
-    // The old pattern took 3.8 s on 3,000 tabs and grew quadratically, so on
-    // 50,000 it would run for many minutes. A linear scan takes milliseconds;
-    // the 3 s ceiling leaves a slow CI runner plenty of room.
+    // Relative, not absolute: a slow CI runner slows a benign source of the same length as much as a
+    // hostile one (batch 5's CI took 3,179 ms against a 3,000 ms ceiling on an ordinary run). The old
+    // pattern took 3.8 s on 3,000 tabs and grew quadratically, about 11 s at these 5,000-character
+    // inputs, hundreds of times its benign twin, so max(100 ms, 20 x the benign time) still fails it.
+    const N = 5_000
     const hostile = [
-      `import	${'	'.repeat(50_000)}`,
-      `import	!${'	'.repeat(50_000)}`,
-      'import '.repeat(50_000),
-      `${'import x from '.repeat(20_000)}'${'a'.repeat(50_000)}`,
-      'require( '.repeat(20_000),
-      `import ${' '.repeat(50_000)}from${' '.repeat(50_000)}`,
+      `import\t${'\t'.repeat(N)}`,
+      `import\t!${'\t'.repeat(N)}`,
+      'import '.repeat(N / 7),
+      `${'import x from '.repeat(N / 14)}'${'a'.repeat(N)}`,
+      'require( '.repeat(N / 9),
+      `import ${' '.repeat(N / 2)}from${' '.repeat(N / 2)}`,
     ]
-    for (const src of hostile) {
-      const started = performance.now()
+    // Ordinary imports of the same length: the same scan, with something to find on every line.
+    const benign = (length: number) => "import a from './a'\n".repeat(Math.ceil(length / 20)).slice(0, length)
+    const run = (src: string) => {
       scanImportSpecifiers(src)
       fingerprintFile({ id: 'h', file_path: 'h.ts', symbol_name: null, content_preview: src } as IndexedFileRow)
-      expect(performance.now() - started).toBeLessThan(3_000)
     }
-  }, 60_000)
+    const fastest = (src: string) => {
+      let best = Infinity
+      for (let i = 0; i < 3; i++) {
+        const started = performance.now()
+        run(src)
+        best = Math.min(best, performance.now() - started)
+      }
+      return best
+    }
+    for (const src of hostile) {
+      run(src)
+      run(benign(src.length))
+      const baseline = fastest(benign(src.length))
+      const ms = fastest(src)
+      expect(ms, `${JSON.stringify(src.slice(0, 16))} (${src.length}): ${Math.round(ms)} ms, benign ${Math.round(baseline)} ms`).toBeLessThan(Math.max(100, 20 * baseline))
+    }
+  }, 120_000)
 })

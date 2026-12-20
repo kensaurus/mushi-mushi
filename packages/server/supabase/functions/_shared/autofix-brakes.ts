@@ -35,7 +35,7 @@
 
 import { allowsAutomaticFixes, automaticFixBlockedByMode, type AutofixMode } from './autofix-mode.ts'
 import { SOURCE_VALUES_BY_KIND, reportSourceKindOf } from './report-source-kind.ts'
-import { personOnly, putOffUntil } from './security-check/later.ts'
+import { personOnlyWhy, putOffUntil } from './security-check/later.ts'
 import { contentClaimOf, contentClaimReason } from './content-claim.ts'
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
@@ -208,17 +208,21 @@ export function decideAskCap(openAsks: number, cap = AI_ASK_CAP): BrakeVerdict {
 /**
  * The open-PR cap. `cap` is project_settings.autofix_max_open_prs: null means
  * no cap (the owner cleared it), undefined means the column is not there yet
- * (before its migration), which falls back to the default.
+ * (before its migration), which falls back to the default. `waitingForRead`: open PRs `openPrs`
+ * leaves out because they wait only for a person to read them (open-fix-prs-db.ts), said in the reason.
  */
-export function decideOpenPrCap(openPrs: number, cap: number | null | undefined): BrakeVerdict {
+export function decideOpenPrCap(openPrs: number, cap: number | null | undefined, waitingForRead = 0): BrakeVerdict {
   const limit = cap === undefined ? DEFAULT_AUTOFIX_MAX_OPEN_PRS : cap
   if (limit == null || openPrs < limit) return { allowed: true }
   const fixes = openPrs === 1 ? '1 Mushi Mushi fix is' : `${openPrs} Mushi Mushi fixes are`
+  const one = waitingForRead === 1
   return {
     allowed: false,
     brake: 'open_pr_cap',
     reason:
-      `Skipped: ${fixes} waiting for review; review those first. ` +
+      (waitingForRead > 0
+        ? `Skipped: ${fixes} open and not finished. ${waitingForRead} more ${one ? 'waits' : 'wait'} only for you to read and ${one ? 'does' : 'do'} not count. `
+        : `Skipped: ${fixes} waiting for review; review those first. `) +
       `Mushi Mushi starts new fixes on its own again below ${limit} open (Settings → General → Spend limits).`,
   }
 }
@@ -501,7 +505,9 @@ export function decideAutomaticFixGate(input: {
   // "Made outside your migrations": which objects to keep or remove is the person's call (ADR 0095).
   // A person marked this bug as waiting on the owner (waiting-on-owner.ts): no automatic retries.
   if (waitingOnOwner(input.report.custom_metadata ?? null)) return { allowed: false, brake: 'autonomy', reason: WAITING_ON_OWNER_REASON }
-  if (personOnly(input.report.custom_metadata ?? null)) return { allowed: false, brake: 'autonomy', reason: 'Skipped: only you can choose which of these objects to keep and which to remove. Choose on Security, then Fix it.' }
+  const personWhy = personOnlyWhy(input.report.custom_metadata ?? null)
+  if (personWhy === 'tenancy') return { allowed: false, brake: 'autonomy', reason: "Skipped: this fix changes who can read or write each tenant's data. Read the finding on Security, then Fix it yourself." }
+  if (personWhy) return { allowed: false, brake: 'autonomy', reason: 'Skipped: only you can choose which of these objects to keep and which to remove. Choose on Security, then Fix it.' }
   // Content, not code (a price, a translation, opening hours…): a person checks it, in every position of the dial.
   const claim = contentClaimOf(input.report)
   if (claim) return { allowed: false, brake: 'content_claim', reason: contentClaimReason(claim) }

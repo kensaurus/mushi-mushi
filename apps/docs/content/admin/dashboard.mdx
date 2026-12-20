@@ -45,14 +45,28 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 3. **Whose voice, last 30 days**: the reports by who wrote them (your users, your team, agents,
    machines and checks). Each part opens the Bugs list it counts. When your users wrote under 10%
    of them, one line says so: the promise numbers count your users only.
-4. **Seven promises**: one tile per promise, in one of six states (Meets target, Needs you,
-   Measured with no target, Not measured with its reason, Planned, Predicted), with at most two
+4. **Seven promises**: one tile per promise, in one of its states (Meets target, Partly checked,
+   Needs you, Can't tell yet, Measured with no target, Not measured with its reason, Planned,
+   Predicted), with at most two
    numbers. Each number says whose reports it counts, how many, over how many days and how new
    its data is. A number whose newest data is older than half its window needs you. The full table
    is [Promises](/admin/promises).
 5. **Where flow breaks**, then the health lights and the app card.
 
 A new app shows its setup steps instead of 3 to 5.
+
+## Security findings
+
+When security findings are open on the app, Home's first line says how many, how sure they are,
+and what is being done: held, fix written and waiting for a merge, being fixed, waiting for a
+release, or not started. Until a finding is rated it reads "not rated yet" and is never red. "Read
+against the code by a second model" is as far as a check goes; only "reproduced" means someone made
+it happen. **See them, worst first** opens the same findings on Bugs.
+
+Some findings were filed by audits before Mushi Mushi could tell which were security findings.
+While any of those are open, the line adds "+ N filed by audits, not sorted yet", linked to them,
+and never claims its count is complete. When none is counted but such filings exist, it says
+"none counted yet", never 0.
 
 ## App card
 
@@ -98,7 +112,7 @@ browser, such as "+3 since you last looked" or "12 fewer since you last looked".
 It compares the bugs count with the one this browser saw on your last visit, and
 says nothing the first time. "Needs you" always means this bugs count. Other
 pages use their own names: **Apps with work waiting** on Apps, and **Something to
-look at** on the dot beside a folded sidebar row (Bugs, Fixes, Health or Settings).
+look at** on the dot beside a folded sidebar row (Home, Bugs, Fixes, Health or Settings).
 
 The page list counts page views in the last 7 days. The week table's **App
 sessions** row counts the visits your app started, leaving out bots. "This week"

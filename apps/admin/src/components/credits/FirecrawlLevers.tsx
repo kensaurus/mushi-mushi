@@ -277,7 +277,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
           )}
         </ul>
       )}
-      <p className="flex items-center gap-1 text-2xs text-fg-muted">
+      <p className="flex items-center gap-1 text-xs text-fg-muted">
         How the watch and the audit file reports
         <InfoHint content="The watch checks pages daily for errors, 404s and blank screens; a broken page becomes a bug report after a second check confirms it. The audit reads every page on a schedule and files one report per failing rule; its reports are on Reports. Spend-down can send both to Cursor. Broken pages per app: Inventory → Discovery." />
       </p>

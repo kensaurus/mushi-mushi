@@ -11,9 +11,10 @@ import {
   propertiesWithinByteLimit,
   sanitizeEventProperties,
   scrubPii,
-  scrubUrl,
+  scrubReport,
   type MushiEventProperties,
   type MushiPropertyValue,
+  type MushiReport,
 } from '@mushi-mushi/core'
 import { MUSHI_SDK_PACKAGE, MUSHI_SDK_VERSION } from './version'
 
@@ -278,30 +279,22 @@ export class MushiNodeClient {
     const extraHeaders: Record<string, string> = {}
     if (inboundTraceparent) extraHeaders['traceparent'] = inboundTraceparent
 
-    const body = JSON.stringify({
+    // The same last scrub as the browser SDK's reports: text, metadata, tags and
+    // addresses; `userId` (who it is about) is kept.
+    const body = JSON.stringify(scrubReport({
       projectId: this.opts.projectId,
       category: payload.userCategory ?? this.opts.defaultCategory ?? 'bug',
-      description: scrubPii(payload.description),
+      description: payload.description,
       ...(payload.severity ? { severity: payload.severity } : {}),
       environment: buildNodeEnvironment({
-        url: payload.url ? scrubUrl(payload.url) : undefined,
+        url: payload.url,
         env: this.opts.environment,
         release: this.opts.release,
         traceContext: payload.traceContext,
       }),
       metadata: {
         ...(payload.metadata ?? {}),
-        error: payload.error
-          ? {
-              ...payload.error,
-              ...(payload.error.message !== undefined
-                ? { message: scrubPii(payload.error.message) }
-                : {}),
-              ...(payload.error.stack !== undefined
-                ? { stack: scrubPii(payload.error.stack) }
-                : {}),
-            }
-          : payload.error,
+        error: payload.error,
         userId: payload.userId,
         ...(payload.component ? { component: payload.component } : {}),
       },
@@ -309,7 +302,7 @@ export class MushiNodeClient {
       createdAt: new Date().toISOString(),
       sdkPackage: MUSHI_SDK_PACKAGE,
       sdkVersion: MUSHI_SDK_VERSION,
-    })
+    } as unknown as MushiReport))
 
     const maxRetries = this.opts.maxRetries ?? DEFAULT_MAX_RETRIES
     let retriesLeft = maxRetries

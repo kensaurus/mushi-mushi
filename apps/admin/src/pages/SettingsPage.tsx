@@ -1,8 +1,9 @@
 /**
  * FILE: apps/admin/src/pages/SettingsPage.tsx
- * PURPOSE: Tabbed shell for project settings. Each tab is one card holding a
- *          list of rows (components/settings/SettingsRow.tsx); endpoints and
- *          raw numbers sit in a collapsed "Developer details" at the bottom.
+ * PURPOSE: Tabbed shell for project settings. Each tab is a few panels, one
+ *          per topic, holding rows (components/settings/SettingsRow.tsx, ADR
+ *          0147), with at most one alert above them; endpoints and raw numbers
+ *          sit in a collapsed "Developer details" at the bottom.
  *
  *          Tab choice: the ?tab= link wins, then the tab you last used on this
  *          project (remembered in this browser), then Quick mode's pick.
@@ -10,18 +11,17 @@
  *          lib/settingsTabs.ts: the URL is rewritten to the new tab, with the
  *          section it pointed at as the #hash, and the page scrolls there.
  *
- *          The banner and the AI keys tab badge are worked out from the same
- *          saved-keys list the key rows use (ByokPoolProvider + keyStatus.ts),
- *          so the banner can never say "all good" while a row says otherwise.
- *          Sentry on that banner is the same verdict as Integrations
- *          (useSentryConnectionQuery), not only the saved DSN.
+ *          The count beside a tab and the AI keys alert are worked out from the
+ *          same saved-keys list the key rows use (ByokPoolProvider +
+ *          keyStatus.ts), so the two can never disagree. Each tab's alert is
+ *          about that tab only.
  */
 
 import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout';
-import { Btn, Card, PageScopeHint, SegmentedControl, StatCard, ErrorAlert } from '../components/ui';
+import { PageScopeHint, SegmentedControl, StatCard, ErrorAlert } from '../components/ui';
 import { PageHeaderBar } from '../components/PageHeaderBar';
 import { docsUrl } from '../lib/docsUrl';
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture';
@@ -43,16 +43,17 @@ import { VoiceIntakePanel } from '../components/settings/VoiceIntakePanel';
 import { SecuritySettingsPanel } from '../components/settings/SecuritySettingsPanel';
 import { HealthPanel } from '../components/settings/HealthPanel';
 import { DevToolsPanel } from '../components/settings/DevToolsPanel';
-import { LabsPanel } from '../components/settings/LabsPanel';
+import { SidebarPagesPanel } from '../components/settings/SidebarPagesPanel';
 import { DisplayPreferences } from '../components/DisplayPreferences';
 import { useFocusMode } from '../lib/focusMode';
 import { SettingsIntegrationsReadout } from '../components/settings/SettingsIntegrationsReadout';
-import { SettingsStatusBanner } from '../components/settings/SettingsStatusBanner';
+import { SettingsStatusBanner, settingsTabCounts } from '../components/settings/SettingsStatusBanner';
 import { SettingsSectionJump } from '../components/settings/SettingsSectionJump';
 import { savedFixBranchInvalid } from '../components/settings/fixBranchField';
-import { DeveloperDetails } from '../components/settings/SettingsRow';
+import { SettingsList } from '../components/settings/SettingsRow';
+import { DeveloperDetails, SettingsFold } from '../components/ui/DeveloperDetails';
 import { ByokPoolProvider, useByokPool } from '../components/settings/ByokPoolContext';
-import { hasWorkingPoolKey, keysNeedingAction, summarizeKeys, type KeySummary } from '../components/settings/keyStatus';
+import { hasWorkingPoolKey, summarizeKeys, type KeySummary } from '../components/settings/keyStatus';
 import {
   EMPTY_SETTINGS_STATS,
   SETTINGS_TAB_IDS,
@@ -67,6 +68,7 @@ import {
 } from '../lib/settingsTabs';
 import { useScrollToHash } from '../lib/useScrollToHash';
 import { useActiveProjectId } from '../components/ProjectSwitcher';
+import { useSettingMarks } from '../lib/settingMarks';
 import { useSetupStatus } from '../lib/useSetupStatus';
 import { usePageCopy } from '../lib/copy';
 import { usePublishPageContext } from '../lib/pageContext';
@@ -84,15 +86,12 @@ import {
   sdkTooltip,
 } from '../lib/statTooltips/settings';
 import { slackStatLabel } from '../components/settings/slackAlertStatus';
-import { useSentryConnectionQuery } from '../lib/useSentryConnection';
 import { settingsLinks } from '../lib/statCardLinks';
 import { useRealtimeReload } from '../lib/realtime';
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton';
 import { IconSettings } from '../components/icons';
 import { StartingPointSettings } from '../components/settings/StartingPointSettings';
 import { useStartingPointOn } from '../lib/startingPoint'
-import { HelpNote } from '../components/ui/HelpNote'
-;
 
 /** Sections behind the General tab's "Fixes and CI" toggle that links point at. */
 const FIXES_AND_CI_ANCHORS: readonly string[] = [
@@ -123,6 +122,8 @@ function SettingsPageBody({
   const navigate = useNavigate();
   const copy = usePageCopy('/settings');
   const activeProjectId = useActiveProjectId();
+  // Who set each spend limit, and whether that was verified (ADR 0144).
+  const settingMarks = useSettingMarks(activeProjectId);
   // Pull request review, verified merge, CI cost and CI policy are four long
   // cards most people never change; on a ~2,600-word General tab they wait
   // behind one toggle, and open by themselves when a link points at one of
@@ -181,10 +182,6 @@ function SettingsPageBody({
   );
 
   const pool = useByokPool(byokEnabled);
-  // Same Sentry verdict as the Integrations card and the Error tracking row.
-  // Quick mode waits until it has settled so it does not lock the
-  // "connect Sentry" tab before a Working verdict arrives.
-  const sentryConn = useSentryConnectionQuery(Boolean(activeProjectId));
   const keySummary: KeySummary | null = useMemo(() => {
     if (!byokEnabled || !pool.data) return null;
     return summarizeKeys(pool.data.keys ?? [], pool.data.legacyKeys ?? []);
@@ -221,8 +218,6 @@ function SettingsPageBody({
   // of them waits for that or it scrolls before the card exists.
   useScrollToHash(Boolean(statsData) && !entitlementsLoading && !poolPending && (active !== 'general' || generalLoaded));
 
-  // Same count as the banner title (keysNeedingAction): every key row that asks for something.
-  const keyProblems = keySummary ? keysNeedingAction(keySummary) : 0;
   const criticalCount =
     (keySummary ? keySummary.attention + keySummary.expiring : stats.byokKeysFailing) +
     (!hasAnthropicKey ? 1 : 0) +
@@ -237,15 +232,9 @@ function SettingsPageBody({
     criticalCount,
   });
 
-  const tabOptions = useMemo(
-    () =>
-      SETTINGS_TAB_IDS.map((id) => ({
-        id,
-        label: SETTINGS_TAB_LABELS[id],
-        count: id === 'byok' && keyProblems > 0 ? keyProblems : undefined,
-      })),
-    [keyProblems],
-  );
+  // What each tab needs from the person, beside its name: a tab never carries another tab's notice.
+  const tabCounts = settingsTabCounts(stats, keySummary, branchPatternInvalid);
+  const tabOptions = SETTINGS_TAB_IDS.map((id) => ({ id, label: SETTINGS_TAB_LABELS[id], count: tabCounts[id] }));
 
   if (!activeProjectId) {
     return (
@@ -270,7 +259,7 @@ function SettingsPageBody({
   }
 
   return (
-    <div className="space-y-6" data-testid="mushi-page-settings">
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-settings">
       <PageHeaderBar
         title={copy?.title ?? 'Settings'}
         icon={<IconSettings />}
@@ -304,25 +293,6 @@ function SettingsPageBody({
         </p>
       ) : null}
 
-      <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            children: (
-              <SettingsStatusBanner
-                stats={stats}
-                keySummary={keySummary}
-                hasAnthropicKey={hasAnthropicKey}
-                sentry={sentryConn.view}
-                onTab={setActive}
-                branchPatternInvalid={branchPatternInvalid}
-                onFixBranch={() => document.getElementById('fix-branch')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-              />
-            ),
-          },
-        ]}
-      />
-
       {/* The tabs scroll with their own fade and arrows (ui/strip-scroll). The mask that sat here
           stayed on below sm even with the strip scrolled to its end (walk r9). */}
       <div data-testid="settings-tab-strip">
@@ -341,35 +311,40 @@ function SettingsPageBody({
         aria-labelledby={`settings-tab-${active}`}
         className="min-w-0 space-y-4"
       >
+        {/* One alert for this tab, over its panels (ADR 0147). */}
+        <PagePosture
+          slots={[
+            {
+              priority: POSTURE_PRIORITY.status,
+              children: (
+                <SettingsStatusBanner
+                  tab={active}
+                  stats={stats}
+                  branchPatternInvalid={branchPatternInvalid}
+                  onFixBranch={() => document.getElementById('fix-branch')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+                />
+              ),
+            },
+          ]}
+        />
         {active === 'general' && (
           <>
             <SettingsSectionJump />
-            <GeneralPanel slackCanPost={stats.slackCanPost} />
-            {/* The General panel grows from a ~320px skeleton to ~3,600px when
-                its settings land; cards rendered below it were pushed off
-                screen (layout shift 0.53, measured 2026-10-24). They mount once
-                it has loaded, below the fold, where growth moves nothing. */}
+            {/* The General panel grows from a short skeleton when its settings land; cards rendered
+                below it were pushed off screen (layout shift 0.53, measured 2026-10-24). What it is
+                given mounts with its settings, and the rest once they have loaded. */}
+            <GeneralPanel slackCanPost={stats.slackCanPost}>
+              <AutofixModePanel />
+              <SpendLimitsPanel marks={settingMarks.marks} />
+            </GeneralPanel>
             {generalLoaded && (
               <>
-                <AutofixModePanel />
-                <SpendLimitsPanel />
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-edge-subtle px-4 py-3">
-                  {/* What the fold holds, as tags like Advanced's (text walls round 3). */}
-                  <p className="flex min-w-0 flex-wrap items-center gap-1 text-sm text-fg-secondary">
-                    <span className="mr-1 font-medium text-fg">Fixes and CI</span>
-                    {['PR review', 'Verified merge', 'CI cost', 'CI policy'].map((t) => (
-                      <span key={t} className="rounded-sm border border-edge-subtle px-1 text-2xs">{t}</span>
-                    ))}
-                  </p>
-                  <Btn kind="open" glyph="down"
-                    size="sm"
-                    variant="ghost"
-                    aria-expanded={showFixesAndCi}
-                    onClick={() => setShowFixesAndCi(!showFixesAndCi)}
-                  >
-                    {showFixesAndCi ? 'Hide' : 'Show'}
-                  </Btn>
-                </div>
+                <SettingsFold
+                  title="Fixes and CI"
+                  holds={['PR review', 'Verified merge', 'CI cost', 'CI policy']}
+                  open={showFixesAndCi}
+                  onToggle={() => setShowFixesAndCi(!showFixesAndCi)}
+                />
                 {showFixesAndCi && (
                   <>
                     <AgentPrReviewCard projectId={activeProjectId} />
@@ -390,8 +365,10 @@ function SettingsPageBody({
             <div id={SETTINGS_SECTION_IDS.firecrawl} className="scroll-mt-6 space-y-4">
               <FirecrawlPanel />
             </div>
-            <KnownIssuesSearchCard projectId={activeProjectId} id={SETTINGS_SECTION_IDS.knownIssuesSearch} />
-            <AcceptanceCheckSettingsCard projectId={activeProjectId} id={SETTINGS_SECTION_IDS.acceptanceChecks} />
+            <SettingsList title="On each bug">
+              <KnownIssuesSearchCard projectId={activeProjectId} id={SETTINGS_SECTION_IDS.knownIssuesSearch} />
+              <AcceptanceCheckSettingsCard projectId={activeProjectId} id={SETTINGS_SECTION_IDS.acceptanceChecks} />
+            </SettingsList>
             <div id={SETTINGS_SECTION_IDS.browserbase} className="scroll-mt-6 space-y-4">
               <BrowserbasePanel />
             </div>
@@ -415,14 +392,14 @@ function SettingsPageBody({
         )}
         {active === 'display' && (
           <>
-            <Card className="px-4 py-2" data-testid="settings-display">
-              <h2 className="pt-1 text-sm font-semibold text-fg">Display</h2>
-              <HelpNote>Saved in this browser. The same controls are in the menu under your name at the foot of the sidebar.</HelpNote>
-              <DisplayPreferences layout="page" focusMode={focusMode} onFocusChange={setFocusMode} />
-            </Card>
+            <div data-testid="settings-display">
+              <SettingsList title="Display" description="Saved in this browser. The same controls are in the menu under your name at the foot of the sidebar.">
+                <DisplayPreferences layout="page" focusMode={focusMode} onFocusChange={setFocusMode} />
+              </SettingsList>
+            </div>
             <StartingPointSettings applies={startingPointApplies} />
             <div id={SETTINGS_SECTION_IDS.sidebarPages} className="scroll-mt-6 space-y-4">
-              <LabsPanel />
+              <SidebarPagesPanel />
             </div>
           </>
         )}

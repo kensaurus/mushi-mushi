@@ -50,7 +50,7 @@ export function ContrastTiles({ pairs }: { pairs: ContrastPairResult[] }) {
       {pairs.map((p, i) => (
         <li
           key={`${p.fg}|${p.bg}|${i}`}
-          className="flex flex-col gap-2 rounded-md border border-edge-subtle p-2"
+          className="flex flex-col gap-2 border-t border-rule-subtle pt-2"
           data-testid="contrast-tile"
         >
           {p.fgHex && p.bgHex ? (
@@ -73,12 +73,12 @@ export function ContrastTiles({ pairs }: { pairs: ContrastPairResult[] }) {
             </span>
             <Verdict pair={p} />
           </div>
-          <span className="text-2xs text-fg-muted">Needs at least {p.min}:1{p.use ? ` · ${p.use}` : ''}</span>
-          <span className="flex flex-col gap-0.5 font-mono text-2xs text-fg-secondary">
+          <span className="text-xs text-fg-muted">Needs at least {p.min}:1{p.use ? ` · ${p.use}` : ''}</span>
+          <span className="flex flex-col gap-0.5 text-xs text-fg-secondary">
             <span className="wrap-break-word">fg {p.fg}{p.fgHex ? ` (${p.fgHex})` : ''}</span>
             <span className="wrap-break-word">bg {p.bg}{p.bgHex ? ` (${p.bgHex})` : ''}</span>
           </span>
-          {p.pass === null && p.problem && <span className="text-2xs text-fg-secondary">Why: {p.problem}</span>}
+          {p.pass === null && p.problem && <span className="text-xs text-fg-secondary">Why: {p.problem}</span>}
         </li>
       ))}
     </ul>

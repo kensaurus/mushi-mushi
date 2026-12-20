@@ -408,7 +408,7 @@ export function NotificationsPage() {
                         {/* No "classified" chip: the title already says "Bug diagnosed" (2026-11-19). */}
                         <div className="min-w-0 flex-1 basis-48">
                           <p className="text-xs font-medium text-fg">{sentRowTitle(n)}</p>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-fg-secondary">
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-secondary">
                             <span className="whitespace-nowrap">
                               <RelativeTime value={n.created_at} />
                             </span>
@@ -488,7 +488,7 @@ export function NotificationsPage() {
                   </li>
                 ))}
               </ul>
-              <p className="text-2xs text-fg-secondary">
+              <p className="text-xs text-fg-secondary">
                 Team alerts (Slack, Discord, Teams) are separate:{' '}
                 <Link to="/integrations/config#alerts" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
                   Alerts on Integrations

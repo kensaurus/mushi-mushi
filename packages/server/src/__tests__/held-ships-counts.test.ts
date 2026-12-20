@@ -12,10 +12,11 @@ type Mod = typeof import('../../supabase/functions/_shared/hold-decisions-db.ts'
 let loadHeldShips: Mod['loadHeldShips']
 let heldFindings: Mod['heldFindings']
 let heldReadBucket: Mod['heldReadBucket']
+let heldReadLeastMinutes: Mod['heldReadLeastMinutes']
 beforeAll(async () => {
   // As held-fixes-routes.test.ts: the shared modules read Deno.env.
   ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: (k: string) => process.env[k] } }
-  ;({ loadHeldShips, heldFindings, heldReadBucket } = await import('../../supabase/functions/_shared/hold-decisions-db.ts'))
+  ;({ loadHeldShips, heldFindings, heldReadBucket, heldReadLeastMinutes } = await import('../../supabase/functions/_shared/hold-decisions-db.ts'))
 })
 
 const P = '3000000e-0000-4000-8000-000000000000'
@@ -55,7 +56,7 @@ describe('loadHeldShips countsOnly (Home, review r7 S5)', () => {
     const from = vi.spyOn(db, 'from')
     const counts = await loadHeldShips(db as never, P, { now: NOW, countsOnly: true })
     expect(counts.counts).toEqual(full.counts)
-    expect(counts.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 1, acknowledged: 0 })
+    expect(counts.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 1, acknowledged: 0, highUnreadLeastMinutes: 30, agedOutUnread: 0, agedOutHigh: 0, agedOutLeastMinutes: 0, acceptedUnread: 0, acceptedSample: 0, reverted: 0 })
     expect(counts.rows).toEqual([])
     expect(full.rows).toHaveLength(2)
     const tables = from.mock.calls.map((c) => c[0])
@@ -72,12 +73,38 @@ describe('loadHeldShips countsOnly (Home, review r7 S5)', () => {
     s.fix_attempts.push(attempt(NOFILES, { files_changed: [] }), attempt(NULLFILES, { files_changed: null }))
     s.fix_reviews.push(review(NOFILES, 'hold'), review(NULLFILES, 'fix_first'))
     const full = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW })
-    expect(full.counts).toEqual({ shipped: 4, unreviewed: 4, high: 3, highUnreviewed: 3, riskUnknown: 2, riskUnknownUnreviewed: 2, leadUnreviewed: 3, acknowledged: 0 })
+    expect(full.counts).toEqual({ shipped: 4, unreviewed: 4, high: 3, highUnreviewed: 3, riskUnknown: 2, riskUnknownUnreviewed: 2, leadUnreviewed: 3, acknowledged: 0, highUnreadLeastMinutes: 50, agedOutUnread: 0, agedOutHigh: 0, agedOutLeastMinutes: 0, acceptedUnread: 0, acceptedSample: 0, reverted: 0 })
     const unknown = full.rows.filter((r) => r.riskUnknown)
     expect(unknown.map((r) => r.attemptId).sort()).toEqual([NOFILES, NULLFILES].sort())
     for (const r of unknown) expect(r).toMatchObject({ high: true, areas: [], highFiles: [] })
     // High risk and unknown come before the low-risk fix.
     expect(full.rows.at(-1)!.attemptId).toBe(LOW)
+  })
+
+  // Review 2026-12-16 (one fact, one place): Home said "≥2½ h" (10 minutes × the count) while Sign-offs
+  // said "at least 8½ hours" (each row's own time). Both now show this one sum.
+  it('sums each unread high-risk fix\'s own least reading time, the same sum the rows give', async () => {
+    const NOFILES = '6000000e-0000-4000-8000-000000000005'
+    const LONG = '6000000e-0000-4000-8000-000000000007'
+    const READ = '6000000e-0000-4000-8000-000000000008'
+    const s = seed()
+    ;(s.fix_attempts[1] as Record<string, unknown>).expectation = { version: 1, bucket: 'le30' }
+    s.fix_attempts.push(
+      attempt(NOFILES, { files_changed: [] }),
+      attempt(LONG, { files_changed: ['supabase/migrations/1_x.sql'], expectation: { version: 1, bucket: 'gt30' } }),
+      attempt(READ, { files_changed: ['src/lib/auth/a.ts'], expectation: { version: 1, bucket: 'gt30' } }),
+    )
+    s.fix_reviews.push(review(NOFILES, 'hold'), review(LONG, 'hold'), review(READ, 'hold'))
+    ;(s.fix_hold_decisions as unknown[]).push({ fix_attempt_id: READ, project_id: P, outcome: 'fine', evidence: 'person_verified', read_via: 'console', head_sha: 'head-8', decided_at: shipped })
+    const full = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW })
+    const counts = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW, countsOnly: true })
+    // le30 (30) + gt30 (30) + no file list (the 10-minute floor); the one a person read is not counted.
+    expect(full.counts.highUnreadLeastMinutes).toBe(70)
+    expect(counts.counts.highUnreadLeastMinutes).toBe(70)
+    const fromRows = full.rows.filter((r) => r.high && r.person === null).reduce((n, r) => n + heldReadLeastMinutes(r.readBucket), 0)
+    expect(fromRows).toBe(70)
+    // Not the count times the floor, which is what Home used to say.
+    expect(full.counts.highUnreviewed * 10).not.toBe(70)
   })
 
   it('a review read that fails throws: never "0 shipped past a hold" for a list it could not read', async () => {

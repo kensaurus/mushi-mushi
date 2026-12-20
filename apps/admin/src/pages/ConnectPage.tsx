@@ -297,7 +297,7 @@ export function ConnectPage() {
         {project ? (
           // Embedded: the step is the one frame; the SDK card and the key box
           // inside it drew two more (fresh-eyes 2026-11-18).
-          <SdkInstallCard projectId={project.id} projectSlug={project.slug} compact embedded />
+          <SdkInstallCard key={project.id} projectId={project.id} projectSlug={project.slug} compact embedded />
         ) : (
           fallback
         )}
@@ -396,7 +396,8 @@ export function ConnectPage() {
       {!activeProjectId ? <NoAppState purpose="connect its report button, your editor and GitHub" /> : null}
 
       {activeProjectId ? (
-      <ol className="divide-y divide-edge-subtle rounded-md border border-edge-subtle bg-surface" aria-label="Connect your app" data-testid="connect-steps">
+      <Card>
+      <ol className="panel-bleed -my-3 divide-y divide-rule-subtle" aria-label="Connect your app" data-testid="connect-steps">
         {steps.map((step, i) => {
           const open = expanded === step.key
           const isDone = done[step.key]
@@ -412,18 +413,18 @@ export function ConnectPage() {
                 aria-expanded={open}
                 aria-controls={`${step.id}-body`}
                 onClick={() => setChoice({ nav: location.key, step: open ? null : step.key })}
-                className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+                className="flex min-h-11 w-full min-w-0 items-center gap-2 px-4 py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
               >
                 <StatusMark status={mark} />
-                <span className="shrink-0 text-xs font-semibold text-fg">{`${i + 1}. ${step.label}`}</span>
+                <span className="shrink-0 text-sm font-semibold text-fg">{`${i + 1}. ${step.label}`}</span>
                 <span className="min-w-0 flex-1 truncate text-xs text-fg-muted">
                   {silent[step.key] ? `Silent for over a week: ${summary[step.key]}` : summary[step.key]}
                 </span>
                 {/* The verb names its step: three bare "Change" links read the same (scorecard 2026-12-02). */}
-                {verb ? <span className="shrink-0 text-2xs font-semibold text-brand">{verb}</span> : null}
+                {verb ? <span className="shrink-0 text-xs font-medium text-link">{verb}</span> : null}
               </button>
               {open ? (
-                <div id={`${step.id}-body`} className="border-t border-edge-subtle px-3 py-3">
+                <div id={`${step.id}-body`} className="border-t border-rule-subtle px-4 py-3">
                   {body[step.key]}
                 </div>
               ) : null}
@@ -431,6 +432,7 @@ export function ConnectPage() {
           )
         })}
       </ol>
+      </Card>
       ) : null}
 
       {project && sdkCheckedIn ? (
@@ -472,18 +474,18 @@ function SdkUpkeep({
     return (
       <div
         id={SDK_HEALTH_ANCHOR}
-        className="scroll-mt-chrome flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-edge-subtle px-3 py-2"
+        className="layout-section scroll-mt-chrome flex flex-wrap items-center gap-x-2 gap-y-1"
         data-testid="connect-sdk-ok"
       >
         <StatusMark status="passed" />
-        <span className="min-w-0 flex-1 text-xs text-fg-secondary">
+        <span className="min-w-0 flex-1 text-sm text-fg-secondary">
           <span className="font-semibold text-fg">SDK {project.sdk_version}</span> is up to date. Nothing is stopping bug reports.
         </span>
         <button
           type="button"
           aria-expanded={false}
           onClick={() => setDetails(true)}
-          className="text-2xs font-semibold text-brand hover:underline"
+          className="text-xs font-medium text-link hover:underline"
         >
           Details
         </button>
@@ -492,7 +494,7 @@ function SdkUpkeep({
   }
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-[var(--page-gap,1.5rem)] xl:grid-cols-2">
       <div id="connect-update" className="scroll-mt-chrome min-w-0">
         <Section title="Update center">
           <UpdateCenter project={project} preflight={preflight} />

@@ -168,7 +168,7 @@ export function FunnelBuilder({
             ))}
           </div>
         ) : (
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             {availableEvents.length === 0
               ? 'No events in this window yet — type one below or wait for the first Mushi.track() call.'
               : 'Every event seen in this window is already in the funnel.'}

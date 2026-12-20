@@ -34,10 +34,22 @@ import { createRequire } from 'node:module'
 const KEYCHAIN_SERVICE = 'mushi-cli'
 
 /**
- * Build the account name per profile so multi-profile flows are supported.
- * Format: "api-key:<profile>" → e.g. "api-key:default", "api-key:staging"
+ * One entry per profile and server: "api-key:<profile>@<server>". The server
+ * is part of the name, so a key can only be found by asking for the server it
+ * was saved for.
  */
-function accountName(profile = 'default'): string {
+function accountName(profile: string, server: string): string {
+  let origin = server
+  try {
+    origin = new URL(server).origin
+  } catch {
+    // Not a URL: found again only by the same text.
+  }
+  return `${oldAccountName(profile)}@${origin}`
+}
+
+/** Entries made before 2026-12-17 name no server. Their key is never read; saving a key removes them. */
+function oldAccountName(profile: string): string {
   return `api-key:${profile}`
 }
 
@@ -76,13 +88,15 @@ export function isKeychainEnabled(): boolean {
 }
 
 /**
- * Attempt to store `apiKey` in the OS keychain under the given profile.
+ * Attempt to store `apiKey` in the OS keychain for this profile and server.
  *
  * @returns true if the key was persisted to the keychain, false if the
  *          keychain is unavailable (caller must fall through to file storage).
  */
-export function trySaveKeyToKeychain(apiKey: string, profile = 'default'): boolean {
-  return saveSecret(accountName(profile), apiKey)
+export function trySaveKeyToKeychain(apiKey: string, profile: string, server: string): boolean {
+  const saved = saveSecret(accountName(profile, server), apiKey)
+  if (saved) deleteSecret(oldAccountName(profile))
+  return saved
 }
 
 function saveSecret(account: string, apiKey: string): boolean {
@@ -102,12 +116,17 @@ function saveSecret(account: string, apiKey: string): boolean {
 }
 
 /**
- * Attempt to read the API key for `profile` from the OS keychain.
+ * Attempt to read the API key saved for `profile` on `server` from the OS keychain.
  *
  * @returns The stored key string, or null if absent / unavailable.
  */
-export function tryLoadKeyFromKeychain(profile = 'default'): string | null {
-  return loadSecret(accountName(profile))
+export function tryLoadKeyFromKeychain(profile: string, server: string): string | null {
+  return loadSecret(accountName(profile, server))
+}
+
+/** Whether an entry from before servers were named is all this profile has in the keychain. */
+export function hasKeyWithNoServer(profile: string): boolean {
+  return loadSecret(oldAccountName(profile)) !== null
 }
 
 function loadSecret(account: string): string | null {
@@ -124,14 +143,7 @@ function loadSecret(account: string): string | null {
   }
 }
 
-/**
- * Remove the stored key for `profile` from the OS keychain.
- * Best-effort — errors are swallowed (key may not be present).
- */
-function tryDeleteKeyFromKeychain(profile = 'default'): void {
-  deleteSecret(accountName(profile))
-}
-
+/** Best-effort: errors are swallowed (the entry may not be there). */
 function deleteSecret(account: string): void {
   const EntryClass = getEntryClass()
   if (!EntryClass) return
@@ -152,16 +164,17 @@ function deleteSecret(account: string): void {
  * loadConfig() prefers the keychain over the file, so a new key written only
  * to the file lost to the old key still in the keychain: right after a
  * rotation revoked it, every command failed with the old key. When the
- * keychain holds an entry for this profile it gets the new key; if that write
- * fails, the stale entry is removed so the file's key is used. A profile with
- * no keychain entry is left without one.
+ * keychain holds an entry for this profile it gets the new key, for `server`;
+ * if that write fails, the stale entry is removed so the file's key is used. A
+ * profile with no keychain entry is left without one.
  *
  * @returns 'updated' | 'removed' | 'none' (no entry, or keychain unavailable)
  */
-export function syncKeychainAfterKeyChange(apiKey: string, profile = 'default'): 'updated' | 'removed' | 'none' {
-  if (tryLoadKeyFromKeychain(profile) === null) return 'none'
-  if (trySaveKeyToKeychain(apiKey, profile) && tryLoadKeyFromKeychain(profile) === apiKey) return 'updated'
-  tryDeleteKeyFromKeychain(profile)
+export function syncKeychainAfterKeyChange(apiKey: string, profile: string, server: string): 'updated' | 'removed' | 'none' {
+  if (tryLoadKeyFromKeychain(profile, server) === null && !hasKeyWithNoServer(profile)) return 'none'
+  if (trySaveKeyToKeychain(apiKey, profile, server) && tryLoadKeyFromKeychain(profile, server) === apiKey) return 'updated'
+  deleteSecret(accountName(profile, server))
+  deleteSecret(oldAccountName(profile))
   return 'removed'
 }
 

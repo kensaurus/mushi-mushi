@@ -82,7 +82,7 @@ function ConsoleHelpPanel() {
       <Btn kind="run" variant="ghost" size="sm" disabled={rebuilding || status?.schemaPending} onClick={() => void rebuild()}>
         {rebuilding ? 'Rebuilding…' : 'Rebuild console help index'}
       </Btn>
-      {message && <p className="text-2xs text-fg-muted mt-2">{message}</p>}
+      {message && <p className="text-xs text-fg-muted mt-2">{message}</p>}
     </Section>
   )
 }

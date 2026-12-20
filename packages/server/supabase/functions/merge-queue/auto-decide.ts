@@ -15,6 +15,9 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { recordFixDecision } from '../_shared/fix-decisions.ts'
 import { applyDeferredAlreadyFixed } from '../_shared/agent-verdict.ts'
 import type { GithubRepoRef, PullRequestDetails } from '../_shared/github.ts'
+import { fixRiskOf, storedPathRisk, type PathRisk } from '../_shared/fix-risk.ts'
+import { changeRisk } from '../_shared/quality-gate.ts'
+import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../_shared/owner-merges.ts'
 import { failuresOnBase, type ChecksView } from '../_shared/merge-queue.ts'
 import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
 import { activeAutoPause, countFixAttempts, fixBudgetSpent } from '../_shared/report-auto-budget.ts'
@@ -24,6 +27,7 @@ import {
   closeComment,
   decideFix,
   gateQueue,
+  keepForPerson,
   leaveToPerson,
   ownCi,
   pickKeeper,
@@ -52,6 +56,8 @@ export interface AutoDecideDeps {
   /** The head commit of a branch; absent → red CI is never checked against the base. */
   baseSha?: (token: string, ref: GithubRepoRef, branch: string) => Promise<string | null>
   requeueReview: typeof requeueReviewForNewHead
+  /** The PR's changed files, read only before a close: a high-risk fix waits for a person instead. */
+  files?: (token: string, ref: GithubRepoRef, n: number) => Promise<{ files: Array<{ filename: string }>; complete: boolean } | null>
   /**
    * The quality gate (ADR 0102) for a PR head that would be queued: its stored
    * or fresh verdict, and whether the gate is on for the app. Absent → no gate.
@@ -71,6 +77,8 @@ export interface AttemptRow {
   repo_id: string | null
   summary: string | null
   created_at: string
+  /** The stored expectation contract: its path risk stands in when GitHub's file list cannot be read. */
+  expectation?: unknown
 }
 
 export interface DecisionLine {
@@ -81,7 +89,7 @@ export interface DecisionLine {
   reason: string
 }
 
-const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, repo_id, summary, created_at'
+const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, repo_id, summary, created_at, expectation'
 
 async function fixEvent(db: SupabaseClient, a: AttemptRow, kind: 'merge_queue' | 'pr_state_changed', label: string, detail: string, decision: string) {
   const { error } = await db.from('fix_events').insert({
@@ -168,9 +176,12 @@ export async function runAutoDecide(
   const attempts = (rows ?? []) as AttemptRow[]
   if (attempts.length === 0) return { tally, decisions }
   const ids = attempts.map((a) => a.id)
+  // "Only the owner merges" wins over this switch: an approved fix there is never queued. One read an app.
+  const rules = new Map<string, ReturnType<typeof ownerMergesOnly>>()
+  const ownerRule = (p: string) => rules.get(p) ?? rules.set(p, ownerMergesOnly(db, p)).get(p)!
   const reportIds = [...new Set(attempts.map((a) => a.report_id).filter((x): x is string => !!x))]
 
-  const reviewCols = 'id, fix_attempt_id, status, verdict, head_sha, fixes_report, skip_reason, completed_at, comment_url, created_at, needs_human_decision'
+  const reviewCols = 'id, fix_attempt_id, status, verdict, head_sha, fixes_report, skip_reason, completed_at, comment_url, created_at, needs_human_decision, risk'
   const readReviews = async () => {
     // possibly_already_fixed arrives with migration 20261216160000; before it, every review reads as "no".
     const res = await db.from('fix_reviews').select(`${reviewCols}, possibly_already_fixed`).in('fix_attempt_id', ids).order('created_at', { ascending: false })
@@ -313,6 +324,13 @@ export async function runAutoDecide(
         decision = gateQueue(decision, q.row, q.gateOn)
       }
       decision = leaveToPerson(decision, a.agent)
+      if (decision.do === 'queue' && (await ownerRule(a.project_id)) !== 'off') decision = { do: 'wait', reason: OWNER_MERGES_MESSAGE }
+      // A high-risk fix waits for a person's read: never closed here (owner, 2026-12-17).
+      if (decision.do === 'close_redo' || decision.do === 'close_park') {
+        const listed = deps.files ? await deps.files(token, ref, a.pr_number).catch(() => null) : null
+        const path: PathRisk | null = listed ? changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: null })), listed.complete).tier : storedPathRisk(a.expectation)
+        decision = keepForPerson(decision, path === null ? 'unknown' : fixRiskOf({ path, review: rv?.risk as string | null | undefined }))
+      }
       line(decision)
       if (opts.dryRun) continue
 
@@ -370,7 +388,7 @@ export async function runAutoDecide(
           db,
           a,
           'pr_state_changed',
-          decision.do === 'close_superseded' ? 'Closed: superseded' : decision.do === 'close_park' ? 'Closed: waits for a person' : 'Closed: a new fix starts',
+          decision.do === 'close_superseded' ? 'Closed: superseded' : decision.do === 'close_park' ? 'Closed: waits for a person' : 'Closed: back in line for a new fix',
           decision.reason,
           decision.do,
         )

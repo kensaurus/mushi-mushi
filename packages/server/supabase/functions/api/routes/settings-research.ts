@@ -8,13 +8,14 @@
 
 import { isNotificationWebhookField, validateNotificationWebhookUrl } from '../../_shared/notification-webhook-url.ts';
 import type { Context, Hono } from 'npm:hono@4';
+import { askSettingGuard, sendSettingMarks, type SettingChange } from '../../_shared/setting-guard.ts';
 import { isSpendLimitField, SPEND_LIMIT_FIELDS, validateSpendLimit } from '../../_shared/autofix-budget.ts';
 import type { Variables } from '../types.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { requireOrgRole } from '../../_shared/org-role.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
-import { jwtAuth, adminOrApiKey, apiKeyAuth } from '../../_shared/auth.ts';
+import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit, auditableSettingChanges } from '../../_shared/audit-required.ts';
 import { brandFooterDefaultForProject } from '../../_shared/brand-footer.ts';
@@ -837,6 +838,18 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       updates[key] = value;
     }
 
+    // Raising or clearing a spend limit lets agents spend more: a person's check for exactly that (ADR 0144).
+    const limits = SPEND_LIMIT_FIELDS.filter((f) => f in updates);
+    let spend: SettingChange[] = [];
+    if (limits.length > 0) {
+      const { data: now, error: nowError } = await db.from('project_settings').select(limits.join(', ')).eq('project_id', project.id).maybeSingle();
+      if (nowError) return dbError(c, nowError);
+      const stored = (now ?? {}) as unknown as Record<string, number | string | null | undefined>;
+      spend = limits.map((f) => ({ key: 'ai_budget' as const, part: f, from: stored[f] == null ? null : Number(stored[f]), to: updates[f] as number | null }));
+    }
+    const guard = await askSettingGuard(c, project.id as string, spend);
+    if (guard instanceof Response) return guard;
+
     // Audit first (ADR 0090): which settings change, and to what, except
     // values that are secrets or secret-bearing URLs (only "set"/"cleared").
     if (Object.keys(updates).length > 0) {
@@ -856,6 +869,7 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
       .upsert({ project_id: project.id, ...updates }, { onConflict: 'project_id' });
 
     if (error) return dbError(c, error);
+    await sendSettingMarks(project.id as string, userId, spend, guard.proofId);
     return c.json({ ok: true });
   });
 
@@ -1290,28 +1304,20 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
     return integrations;
   }
 
-  // Combined route: accepts JWT (browser) or API key (CLI/MCP)
+  // JWT (console) or an API key with mcp:read (CLI/MCP). Access is checked
+  // for :pid itself: the caller must be able to open THAT project (a bound key
+  // only its own). Before 2026-12-16 the JWT path checked the caller's own
+  // first project instead, and the SDK key (report:write) was accepted.
   app.get(
     '/v1/admin/projects/:pid/integrations',
-    async (c, next) => {
-      const hasApiKey = !!(c.req.header('X-Mushi-Api-Key') || c.req.header('X-Mushi-Project'));
-      if (hasApiKey) return apiKeyAuth(c as never, next);
-      return jwtAuth(c as never, next);
-    },
+    adminOrApiKey({ scope: 'mcp:read' }),
     async (c) => {
       const pid = c.req.param('pid')!;
       const db = getServiceClient();
+      const userId = c.get('userId') as string;
 
-      // For API key auth: validate the project matches
-      const contextPid = c.get('projectId' as keyof typeof c.var) as string | undefined;
-      if (contextPid && contextPid !== pid) return c.json({ error: 'Forbidden' }, 403);
-
-      // For JWT auth: validate project ownership
-      if (!contextPid) {
-        const userId = c.get('userId') as string;
-        const resolvedProject = await resolveOwnedProject(c, db, userId);
-        if ('response' in resolvedProject) return resolvedProject.response;
-      }
+      const access = await callerCanAccessProject(c, db, userId, pid);
+      if (!access.allowed) return c.json({ error: 'Project not found or access denied' }, 403);
 
       const integrations = await handleIntegrationsList(pid, db);
       return c.json({ integrations });
@@ -1320,49 +1326,39 @@ export function registerSettingsResearchRoutes(app: Hono<{ Variables: Variables 
 
   // ── Per-project Slack test endpoint ────────────────────────────────────────
   // POST /v1/admin/projects/:pid/integrations/slack/test
-  // Used by `mushi slack test` and the console Send test button. JWT or API key (mcp:read).
+  // Used by `mushi slack test` and the console Send test button. JWT or API
+  // key (mcp:write: it posts a message). The platform bot and its default
+  // channel back only the operator's own projects (resolveProjectSlackBot),
+  // as on /v1/admin/settings/test-slack.
   app.post(
     '/v1/admin/projects/:pid/integrations/slack/test',
-    adminOrApiKey({ scope: 'mcp:read' }),
+    adminOrApiKey({ scope: 'mcp:write' }),
     async (c) => {
       const pid = c.req.param('pid')!;
       const userId = c.get('userId') as string;
       const db = getServiceClient();
 
-      // Resolve project: API key path uses contextPid; JWT path uses ownership check
-      const contextPid = (c.get as (k: string) => string | undefined)('projectId');
-      let projectId: string;
-      let projectName: string;
-      if (contextPid) {
-        if (contextPid !== pid)
-          return c.json({ ok: false, error: 'API key does not belong to this project' }, 403);
-        projectId = pid;
-        projectName = (c.get as (k: string) => string | undefined)('projectName') ?? 'your project';
-      } else {
-        const resolvedProject = await resolveOwnedProject(c, db, userId);
-        if ('response' in resolvedProject) return resolvedProject.response;
-        const project = resolvedProject.project;
-        projectId = project.id;
-        projectName = project.name ?? 'your project';
+      const access = await callerCanAccessProject(c, db, userId, pid);
+      if (!access.allowed) return c.json({ ok: false, error: 'Project not found or access denied' }, 403);
+      if (access.role === 'viewer') {
+        return c.json({ ok: false, error: 'Viewers cannot send Slack test messages. Ask an owner, admin or member.' }, 403);
       }
+      const projectId = pid;
+      const { data: projectRow } = await db.from('projects').select('name').eq('id', projectId).maybeSingle();
+      const projectName = (projectRow as { name?: string | null } | null)?.name ?? 'your project';
 
       const { data: settings } = await db
         .from('project_settings')
-        .select('slack_channel_id, slack_webhook_url, slack_bot_token_ref')
+        .select('slack_channel_id, slack_webhook_url')
         .eq('project_id', projectId)
         .maybeSingle();
       const ps = settings as Record<string, unknown> | null;
+      const slackBot = await resolveProjectSlackBot(db, projectId);
+      const botToken = slackBot?.token ?? null;
       const channelId =
-        (ps?.slack_channel_id as string | null) || Deno.env.get('SLACK_CHANNEL_ID') || null;
+        (ps?.slack_channel_id as string | null) ||
+        (slackBot?.source === 'operator' ? (Deno.env.get('SLACK_CHANNEL_ID') ?? null) : null);
       const webhookUrl = (ps?.slack_webhook_url as string | null) || null;
-
-      let botToken: string | null = null;
-      const tokenRef = ps?.slack_bot_token_ref as string | null;
-      if (tokenRef) {
-        const { data } = await db.rpc('vault_get_secret', { secret_id: tokenRef });
-        botToken = typeof data === 'string' ? data : null;
-      }
-      if (!botToken) botToken = Deno.env.get('SLACK_BOT_TOKEN') ?? null;
 
       if (botToken && channelId) {
         const res = await fetch('https://slack.com/api/chat.postMessage', {

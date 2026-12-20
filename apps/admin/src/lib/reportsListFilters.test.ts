@@ -31,7 +31,6 @@ import {
   chipStats,
   hiddenTestNote,
   sampleListNote,
-  shownNote,
 } from './reportsListFilters'
 
 describe('an app with no real report lists its sample (ADR 0075 §10)', () => {
@@ -261,10 +260,6 @@ describe('chip counts from the list (facets)', () => {
     expect(chipStats(undefined, null)).toBeNull()
   })
 
-  it('says how many rows a filter leaves, only while one the chips do not set is on', () => {
-    expect(shownNote(12, true)).toBe('12 shown')
-    expect(shownNote(12, false)).toBeNull()
-  })
 
   it('names the test reports the list leaves out, except under "From: Test"', () => {
     expect(hiddenTestNote({ hiddenTest: 3 }, '')).toBe('3 test reports hidden')
@@ -282,7 +277,7 @@ describe('the line under the Bugs title', () => {
     const live = { backlog: 10, sentry: 2, check: 1 }
     expect(bugsSourceLine(live)).toBe('Of the 13 bugs listed: 0 reported by people · 2 from Sentry · 11 from checks and backlog')
     expect(bugsPurpose(live)).not.toMatch(/your users ran into/i)
-    // The split is drawn by BugSourceBar; the subtitle keeps only how the list is ranked.
+    // The split is counted in the From filter; the subtitle keeps only how the list is ranked.
     expect(bugsPurpose(live)).toBe("Fix first lists bugs people ran into before check findings, numbers that don't agree and lost money or data first. Open one to see the proof and fix it.")
     expect(bugsSourceLine({ user: 1, alarm: 2 })).toBe('Of the 3 bugs listed: 1 reported by people · 0 from Sentry · 0 from checks and backlog · 2 from alarms and setup tasks')
     expect(bugsSourceLine(undefined)).toBeNull()

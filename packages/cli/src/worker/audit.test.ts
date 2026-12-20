@@ -2,7 +2,8 @@ import { mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { auditRefusal, checkSummary, evidenceLine, listScreens, nextScreen, parseProposals, patternReproduces, proposePrompt, readWorktreeFile, recheckSweep, safePath, safeRegex, scriptReproduces, vetoed } from './audit.js'
+import { auditRefusal, checkSummary, evidenceLine, listScreens, nextScreen, parseProposals, patternReproduces, proposePrompt, recheckSweep, safePath, safeRegex, scriptReproduces, vetoed } from './audit.js'
+import { readWorktreeFile } from './worktree-files.js'
 import { PLAIN_WRITING_RULES } from '../lib/plain-writing.js'
 
 describe('which screens an audit reads', () => {
@@ -191,9 +192,10 @@ describe('the daily recheck (ADR 0063)', () => {
 })
 
 describe('a code-read audit and the sandbox (ADR 0087)', () => {
-  it('refuses a Cursor audit with the sandbox off, and runs Claude Code or a sandboxed Cursor', () => {
+  it('refuses any audit with the sandbox off, and runs a sandboxed one', () => {
     expect(auditRefusal({ state: 'off' }, 'cursor')).toMatch(/needs the sandbox/)
-    expect(auditRefusal({ state: 'off' }, 'claude')).toBeNull()
+    expect(auditRefusal({ state: 'off' }, 'claude')).toMatch(/security work and needs the sandbox/)
     expect(auditRefusal({ state: 'bwrap' }, 'cursor')).toBeNull()
+    expect(auditRefusal({ state: 'bwrap' }, 'claude')).toBeNull()
   })
 })

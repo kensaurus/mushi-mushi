@@ -7,9 +7,6 @@ import { describe, expect, it } from 'vitest'
 import type { HeldCounts } from './heldCounts'
 import type { HeldFinding } from './heldFixes'
 import {
-  HIGH_RISK_READ_MINUTES,
-  atLeastWords,
-  highRiskReadTimeFromRows,
   leadCount,
   LOOK_FOR_MAX,
   signOffLookFor,
@@ -17,25 +14,29 @@ import {
   signOffWhy,
   signOffBadgeCount,
   signOffDetail,
-  signOffDetailShort,
   signOffHeadline,
-  signOffHeroShown,
   signOffOrder,
   signOffProgress,
   signOffsRedirect,
 } from './signOffs'
+import { atLeastWords } from './facts'
 
-const r = (attemptId: string, over: { cameBack?: boolean; high?: boolean } = {}) => ({ attemptId, cameBack: false, high: false, ...over })
-const counts = (over: Partial<HeldCounts> = {}): HeldCounts => ({ shipped: 61, unreviewed: 61, high: 17, highUnreviewed: 17, riskUnknown: 0, riskUnknownUnreviewed: 0, ...over })
+const r = (attemptId: string, over: { cameBack?: boolean; bugBack?: boolean; high?: boolean } = {}) => ({ attemptId, cameBack: false, high: false, ...over })
+// 17 unread high risk at 30 minutes or more each: the server's sum is 510 (8½ hours), never 17 × 10.
+const counts = (over: Partial<HeldCounts> = {}): HeldCounts => ({ shipped: 61, unreviewed: 61, high: 17, highUnreviewed: 17, riskUnknown: 0, riskUnknownUnreviewed: 0, highUnreadLeastMinutes: 510, ...over })
 
 describe('signOffOrder', () => {
+  it('only a real comeback leads; a merge that only broke something ranks with its own risk', () => {
+    const rows = [r('low'), r('broke-low', { cameBack: true, bugBack: false }), r('high', { high: true }), r('back', { cameBack: true, bugBack: true })]
+    expect(signOffOrder(rows).map((x) => x.attemptId)).toEqual(['back', 'high', 'low', 'broke-low'])
+  })
   it('came back first, then high risk, then the rest, each keeping the server order', () => {
-    const rows = [r('low-1'), r('high-1', { high: true }), r('back-low', { cameBack: true }), r('high-2', { high: true }), r('back-high', { cameBack: true, high: true }), r('low-2')]
+    const rows = [r('low-1'), r('high-1', { high: true }), r('back-low', { cameBack: true, bugBack: true }), r('high-2', { high: true }), r('back-high', { cameBack: true, bugBack: true, high: true }), r('low-2')]
     expect(signOffOrder(rows).map((x) => x.attemptId)).toEqual(['back-low', 'back-high', 'high-1', 'high-2', 'low-1', 'low-2'])
   })
 
   it('the fix a link opened stays first', () => {
-    const rows = [r('back', { cameBack: true }), r('high', { high: true }), r('low')]
+    const rows = [r('back', { cameBack: true, bugBack: true }), r('high', { high: true }), r('low')]
     expect(signOffOrder(rows, 'low').map((x) => x.attemptId)).toEqual(['low', 'back', 'high'])
   })
 })
@@ -44,9 +45,15 @@ describe('signOffProgress', () => {
   it('"0 of 17 high risk read" and how long the 17 take (G9)', () => {
     const p = signOffProgress(counts())
     expect(p.line).toBe('0 of 17 high risk read')
-    // A lower bound, said as one (r4 P1-4): 17 × 10 minutes is at least 2½ hours.
-    expect(p.time).toBe(`at least 2½ hours, at ${HIGH_RISK_READ_MINUTES} minutes or more each`)
+    // The server's sum of each fix's own lower bound (review 2026-12-16), the time Sign-offs shows too.
+    expect(p.time).toBe('at least 8½ hours')
     expect(p.otherUnread).toBe(44)
+  })
+
+  it('says no time when an older server sent no sum: never the count times a floor', () => {
+    const { highUnreadLeastMinutes: _drop, ...older } = counts()
+    expect(signOffProgress(older).time).toBeNull()
+    expect(signOffDetail(older)).toBe('44 more held fixes to read later')
   })
 
   it('counts the ones read, and says nothing about time when none is left', () => {
@@ -62,21 +69,12 @@ describe('signOffProgress', () => {
 })
 
 describe("Home's Sign-offs line", () => {
-  it('shows while a high-risk held fix is unread, on counts that arrived, with no setup step open', () => {
-    expect(signOffHeroShown({ kind: 'ready', counts: counts() }, { setupOpen: false })).toBe(true)
-    expect(signOffHeroShown({ kind: 'ready', counts: counts({ highUnreviewed: 0 }) }, { setupOpen: false })).toBe(false)
-    expect(signOffHeroShown({ kind: 'ready', counts: counts() }, { setupOpen: true })).toBe(false)
-    expect(signOffHeroShown({ kind: 'pending' }, { setupOpen: false })).toBe(false)
-    expect(signOffHeroShown({ kind: 'failed' }, { setupOpen: false })).toBe(false)
-    expect(signOffHeroShown({ kind: 'not_asked' }, { setupOpen: false })).toBe(false)
-  })
 
   it('says how many, how long, and what else waits', () => {
     expect(signOffHeadline(counts())).toBe('17 high-risk fixes shipped past a hold, and nobody read the diff since')
     expect(signOffHeadline(counts({ highUnreviewed: 1 }))).toBe('1 high-risk fix shipped past a hold, and nobody read the diff since')
-    expect(signOffDetail(counts())).toBe('Reading them takes at least 2½ hours, at 10 minutes or more each · 44 more held fixes to read later')
-    // The hero draws it in marks; the sentence is its tooltip (text walls round 2).
-    expect(signOffDetailShort(counts())).toBe('≥2.5 h · +44 to read later')
+    // Plain words, the same time as Sign-offs (review 2026-12-16: "≥2.5 h · +44" was count × 10, in marks).
+    expect(signOffDetail(counts())).toBe('at least 8½ hours to read these 17 · 44 more held fixes to read later')
   })
 })
 
@@ -160,14 +158,9 @@ describe('signOffWhy and signOffReadTime', () => {
 
 // Review r4 P1-4, P1-5 (2026-12-15).
 describe('reading time from the rows, and the lead count', () => {
-  it('adds up each unread high-risk fix\'s own reading time: 17 rows of 30 minutes or more is at least 8½ hours', () => {
-    const rows = Array.from({ length: 17 }, (_, i) => ({ high: true, person: null, readBucket: i % 2 ? ('le30' as const) : ('gt30' as const) }))
-    expect(highRiskReadTimeFromRows(rows)).toBe("at least 8½ hours, adding up each fix's reading time")
-    // A row with no bucket counts at the floor; a decided or low-risk row not at all.
-    expect(highRiskReadTimeFromRows([{ high: true, person: null, readBucket: null }, { high: true, person: 'cleared', readBucket: 'gt30' }, { high: false, person: null, readBucket: 'le30' }])).toBe("at least 10 minutes, adding up each fix's reading time")
-    // An acknowledged "fine" is still unread (r4 P0-1).
-    expect(highRiskReadTimeFromRows([{ high: true, person: 'acknowledged', readBucket: 'le30' }])).toBe("at least 30 minutes, adding up each fix's reading time")
-    expect(highRiskReadTimeFromRows([])).toBeNull()
+  it('says a sum of lower bounds as one, to the half hour below', () => {
+    expect(atLeastWords(510)).toBe('at least 8½ hours')
+    expect(atLeastWords(10)).toBe('at least 10 minutes')
     expect(atLeastWords(90)).toBe('at least 1½ hours')
     expect(atLeastWords(60)).toBe('at least 1 hour')
   })
@@ -176,6 +169,7 @@ describe('reading time from the rows, and the lead count', () => {
     expect(leadCount({ highUnreviewed: 17, leadUnreviewed: 16 })).toBe(16)
     expect(leadCount({ highUnreviewed: 17 })).toBe(17)
     expect(signOffHeadline({ highUnreviewed: 17, riskUnknownUnreviewed: 0, leadUnreviewed: 16 })).toBe('16 high-risk fixes shipped past a hold, and nobody read the diff since')
-    expect(signOffDetail(counts({ leadUnreviewed: 16 }))).toContain("1 more only change a check's own baseline or settings")
+    // The headline's 16 and the time's 17 add up on screen (live walk 2026-12-16).
+    expect(signOffDetail(counts({ leadUnreviewed: 16 }))).toBe("at least 8½ hours to read these 16 and 1 more that only changes a check's own baseline · 44 more held fixes to read later")
   })
 })

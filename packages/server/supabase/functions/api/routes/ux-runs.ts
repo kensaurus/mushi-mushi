@@ -26,6 +26,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { parsePrRepoRef } from '../../_shared/fix-merge.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
+import { MERGE_ON_PULL_REQUESTS, PERSON_PROOF_REQUIRED } from '../../_shared/person-proof.ts'
 import { canonicalPrUrl, parsePullRequestUrl } from '../../_shared/pr-substance.ts'
 import { fetchPullRequestDetails, type GithubRepoRef } from '../../_shared/github.ts'
 import { checkRuns, connectedRepoRefs, prTitle, repoTokenResolver, requiredChecks, sameRepo, stripCiSkips } from '../../_shared/github-pr-checks.ts'
@@ -485,6 +486,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
         token: ctx.token,
         ref: ctx.ref,
         number: ctx.number,
+        userId: ctx.userId,
         override: body.data.override === true,
         overrideReason: body.data.overrideReason?.trim() || null,
         confirmPendingReview: body.data.confirmPendingReview === true,
@@ -507,7 +509,7 @@ export function registerUxRunsRoutes(app: Hono<{ Variables: Variables }>): void 
     }
     if (!outcome.ok) {
       // Every gate that refused, and whether this person may merge anyway (ADR 0088).
-      return c.json({ ok: false, error: { code: outcome.code, message: outcome.message }, data: { review: outcome.review, gates: outcome.gates ?? [], overridable: outcome.overridable === true } }, outcome.status)
+      return c.json({ ok: false, error: { code: outcome.code, message: outcome.code === PERSON_PROOF_REQUIRED ? MERGE_ON_PULL_REQUESTS : outcome.message }, data: { review: outcome.review, gates: outcome.gates ?? [], overridable: outcome.overridable === true } }, outcome.status)
     }
     const result = outcome.result
     if (!result.merged) return jsonError(c, result.headMoved ? 'HEAD_MOVED' : 'MERGE_REJECTED', result.message ?? 'GitHub refused the merge.', 409)

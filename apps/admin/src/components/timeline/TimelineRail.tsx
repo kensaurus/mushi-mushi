@@ -71,10 +71,10 @@ export function TimelineRail({ points, selected, onSelect }: { points: TimelineP
                     if (move(e.key)) e.preventDefault()
                   }}
                   className={`flex w-36 flex-col items-start gap-1 rounded-md border px-2.5 pb-2 pt-1.5 text-left motion-safe:transition-transform motion-safe:duration-200 ${
-                    on ? 'border-brand/40 bg-surface-raised shadow-card motion-safe:-translate-y-0.5' : 'border-transparent hover:bg-surface-raised'
+                    on ? 'border-edge bg-surface-overlay' : 'border-transparent hover:bg-surface-hover'
                   }`}
                 >
-                  <span aria-hidden className={`mb-1 h-3 w-3 rounded-full ring-4 ring-surface ${DOT_TONE[tone] ?? 'bg-fg-muted'}`} />
+                  <span aria-hidden className={`mb-1 h-3 w-3 rounded-full ring-4 ring-surface-raised ${DOT_TONE[tone] ?? 'bg-fg-muted'}`} />
                   <span className="w-full truncate text-xs font-semibold text-fg">{p.label}</span>
                   <span className="text-2xs text-fg-muted">{formatRelative(p.at)}</span>
                   <span className="flex flex-wrap gap-x-2 text-2xs text-fg-secondary">

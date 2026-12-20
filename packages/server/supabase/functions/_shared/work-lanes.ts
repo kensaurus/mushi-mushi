@@ -227,6 +227,36 @@ export function hostMayRunCode(status: unknown, unsandboxedDecision?: string | n
 }
 
 /**
+ * True when the machine runs its coding agents without the sandbox, on purpose
+ * ("sandbox": "off", allowed by its owner): it may run code, but no security
+ * work (isSecurityWork, C2).
+ */
+export function hostRunsUnsandboxed(status: unknown): boolean {
+  return hostSandboxState(status) === 'off'
+}
+
+/** Report sources whose reports are security findings (security-findings.ts, plus the vulnerability watch). */
+const SECURITY_SOURCES = new Set(['security_check', 'security_advisory', 'security_scan', 'ai_scan', 'vuln-watch', 'vuln_watch'])
+
+/**
+ * Pure: a report that is security work: `risk_kind = 'security'` (ADR 0143),
+ * a security finding's source, the "security" category, or any security
+ * check record on it (C2). A security check record is not always about
+ * security (some holds are for another reason, such as a wrong repository);
+ * counting those too only keeps more reports off a machine without the
+ * sandbox, which is the safe side.
+ */
+export function isSecurityWork(r: { source?: string | null; category?: string | null; risk_kind?: string | null; custom_metadata?: unknown }): boolean {
+  const check = (r.custom_metadata as { security_check?: unknown } | null)?.security_check
+  return r.risk_kind === 'security' || SECURITY_SOURCES.has(r.source ?? '') || r.category?.toLowerCase() === 'security' || (!!check && typeof check === 'object')
+}
+
+/** Why a machine without the sandbox skipped security work (a security report, or an audit). */
+export function unsandboxedRefusal(hostname: string | null | undefined, what: 'security' | 'audit'): string {
+  return `${hostname || 'This machine'} runs its agents without the sandbox, so it ${what === 'audit' ? 'runs no code-read audit' : 'takes no security or high-risk report (one that names no file counts as high risk)'}. Turn the sandbox on, or use a sandboxed machine.`
+}
+
+/**
  * True when a lane takes code work now: not paused, not draining, not past its
  * stop date, and not "Captures only".
  */

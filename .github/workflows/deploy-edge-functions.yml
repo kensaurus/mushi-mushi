@@ -204,6 +204,17 @@ jobs:
           FUNCTIONS=$(node scripts/edge-fns-affected.mjs --order $FUNCTIONS)
           echo "::notice::Deploy order: $FUNCTIONS"
           for fn in $FUNCTIONS; do
+            # A function never goes up when one it forwards to did not: the old one still serves those paths
+            # itself, the new one would send them to code that is not there (404). It counts as failed, so
+            # the run is red. A rollback checks out older scripts, which may not know the flag.
+            if [ ${#FAILED[@]} -gt 0 ] && grep -q -- '--blocked-by' scripts/edge-fns-affected.mjs; then
+              BLOCKED_BY=$(node scripts/edge-fns-affected.mjs --blocked-by "$fn" "${FAILED[@]}")
+              if [ -n "$BLOCKED_BY" ]; then
+                echo "::error::not deployed: $fn (it forwards to $BLOCKED_BY, which did not deploy; the live $fn stays as it is)"
+                FAILED+=("$fn")
+                continue
+              fi
+            fi
             echo ""
             echo "::group::Deploy $fn"
             # No --verify-jwt / --no-verify-jwt flag here on purpose:
@@ -222,7 +233,7 @@ jobs:
             echo "::endgroup::"
           done
           if [ ${#FAILED[@]} -gt 0 ]; then
-            echo "::error::${#FAILED[@]} function(s) failed: ${FAILED[*]}"
+            echo "::error::${#FAILED[@]} function(s) not deployed: ${FAILED[*]}"
             exit 1
           fi
 
@@ -243,6 +254,26 @@ jobs:
           done
           echo "::error::/health returned HTTP $HTTP after 3 tries. Roll back: docs/runbooks/rollback-hosted.md"
           exit 1
+
+      # ADR 0093 on the live database (read-only): every table, view and owner-rights function that
+      # signed-in people can reach follows the second-step rule. Migrations are applied by hand and
+      # some are dated before ones already applied, so the file check in CI cannot see this.
+      - name: Check the second-step rule on the live database
+        if: ${{ steps.current.outputs.deploy == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: node scripts/check-second-step-live.mjs
+
+      # A migration file whose version production already applied under another name is skipped by
+      # db push as "applied" (two cursor fix branches, 2026-12-15). Read-only; the older ledger drift
+      # (BL-266) is reported by the full check, not here.
+      - name: Check no migration reuses a version production applied
+        if: ${{ steps.current.outputs.deploy == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+        run: node scripts/check-migration-ledger.mjs --taken-only
 
       # The console moved to its own origin on 2026-12-03: the allowlist names
       # https://mushi.kensaur.us only, so the old kensaur.us origin gets no

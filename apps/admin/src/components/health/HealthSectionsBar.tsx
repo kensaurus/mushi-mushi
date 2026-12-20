@@ -81,13 +81,12 @@ export function HealthSectionsBar({
   const [params, setParams] = useSearchParams()
   const value = resolveHealthSection(params)
   const options = healthSectionOptions(tabLabels, counts)
-  // Phone: the bar scrolls with SegmentedControl's own fade and arrows, never a raw scrollbar. Its
-  // old wrapper fade never showed: the control's inner strip was the one that scrolled (walk r9).
+  // Underline tabs, like every page's sections (ADR 0147). On a phone the row swipes with
+  // SegmentedControl's own fade and arrows, never a raw scrollbar.
   return (
     <div className="max-w-full" data-testid="health-sections">
       <SegmentedControl<HealthSection>
-        size="sm"
-        scrollable
+        appearance="tabs"
         ariaLabel={HEALTH_HUB.title}
         value={value}
         options={options}

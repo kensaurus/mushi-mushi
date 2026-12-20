@@ -64,11 +64,12 @@ export function ResponsiveTable({
     }
     recompute()
     el.addEventListener('scroll', recompute, { passive: true })
-    const ro = new ResizeObserver(recompute)
-    ro.observe(el)
+    // No ResizeObserver (an old browser, jsdom): the scroll listener still keeps the shadows right.
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(recompute) : null
+    ro?.observe(el)
     return () => {
       el.removeEventListener('scroll', recompute)
-      ro.disconnect()
+      ro?.disconnect()
     }
   }, [])
 

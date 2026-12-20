@@ -84,6 +84,7 @@ export function PricingStrip({ lang = 'en' }: { lang?: LandingLang } = {}) {
           )
         })}
       </ul>
+      <p className="landing-pricing__note">{copy.priceNote}</p>
       <Link
         className="landing-hero-cta landing-hero-cta--secondary"
         href={copy.href}

@@ -47,6 +47,9 @@ const transport = new StdioClientTransport({
     // DEFAULT_FEATURE_GROUPS; `all` opts into every tool so this gate can
     // assert catalog parity (every catalog tool is advertised).
     MUSHI_FEATURES: 'all',
+    // The offline endpoint cannot say what the key may do, and unread scopes
+    // serve the read tools only; name both scopes so every tool is listed.
+    MUSHI_SCOPES: 'mcp:read,mcp:write',
   },
 })
 

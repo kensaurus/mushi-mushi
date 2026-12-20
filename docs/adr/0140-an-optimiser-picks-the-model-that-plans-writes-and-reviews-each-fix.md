@@ -277,5 +277,16 @@ typed by the owner (λ_opp and pacing derive it from data); one shared dollar un
   intended behaviour: a dearer writer is tried through Thompson draws and takes over only when our
   outcomes show it is the better value.
 - The "Cursor models" pool starts with equal estimated costs until its runs are metered.
-- A follow-up's run is not metered on its own: its pick is stored, but the meter rise during it is
-  shared among the routed fix runs that overlap it.
+- A follow-up's run was not metered on its own until 2026-12-17 (below).
+
+**Amendment (2026-12-17): a run is charged only while it runs.**
+- Four runs whose end nobody stored (two skipped reviews, two writers) took 79 points of two
+  accounts' meters between them: each kept a share of every rise for two days. Runs beside them
+  were charged too little.
+- A run with no stored end now counts for two hours at most (the longest real one took 50 minutes).
+  It is then closed with `measure_note` `end_unknown`. A noted share is not a price, so costs and
+  pacing leave it out. A skipped review stops its Cursor run and closes its decision at once.
+- Changes a person asked for and review changes take their own share, in
+  `fix_change_requests.measured_pct` and `fix_review_followups.measured_pct`. Their cost no longer
+  lands on whatever review ran beside them.
+- The cap saved for a key holds for a key chosen by name too (review changes, conflict agents).

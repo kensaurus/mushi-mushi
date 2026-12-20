@@ -38,8 +38,35 @@ export interface CursorUsage {
   onDemand: { enabled: boolean; spentCents: number } | null
   firstModels: string[] | null
   plan: string | null
-  /** The reading before this one in the same cycle (for pacing): when, and the used percents then. */
+  /** The reading before this one in the same cycle: when, and the used percents then. */
   prev?: { at: string; first: number | null; other: number | null } | null
+  /**
+   * How fast each pool is being used, in percent per millisecond, smoothed over about
+   * PACE_SMOOTH_MS (smoothedRate). Cursor bills a run when it ends, so one run landing in a
+   * 10-minute gap read as the day's rate and held spend-down back (2026-12-19: 44.9 points a
+   * day from one 20-minute gap; 19 over the 70 minutes around it).
+   */
+  rate?: { first: number | null; other: number | null } | null
+}
+
+/** The span the pacing rate remembers: a reading's weight halves in about 2 hours. */
+export const PACE_SMOOTH_MS = 3 * 3_600_000
+
+/**
+ * The smoothed use rate after a new reading (exponential moving average over PACE_SMOOTH_MS).
+ * A new cycle, or no earlier reading, starts again from nothing; the first gap seeds it.
+ */
+export function smoothedRate(before: CursorUsage | null, next: CursorUsage): CursorUsage['rate'] {
+  if (!before || before.resetAt !== next.resetAt) return null
+  const dt = Date.parse(next.at) - Date.parse(before.at)
+  if (!(dt > 0)) return before.rate ?? null
+  const weight = 1 - Math.exp(-dt / PACE_SMOOTH_MS)
+  const one = (now: number | null, then: number | null, old: number | null | undefined): number | null => {
+    if (now === null || then === null) return old ?? null
+    const step = Math.max(0, now - then) / dt
+    return old === null || old === undefined ? step : weight * step + (1 - weight) * old
+  }
+  return { first: one(next.first, before.first, before.rate?.first), other: one(next.other, before.other, before.rate?.other) }
 }
 
 export const CURSOR_KEY_CAP = 98
@@ -58,6 +85,7 @@ export function storedUsage(raw: unknown): CursorUsage | null {
   if (typeof r.at !== 'string' || !Number.isFinite(Date.parse(r.at))) return null
   const od = r.onDemand as { enabled?: unknown; spentCents?: unknown } | null | undefined
   const prev = r.prev as { at?: unknown; first?: unknown; other?: unknown } | null | undefined
+  const rate = r.rate as { first?: unknown; other?: unknown } | null | undefined
   return {
     at: r.at,
     first: num(r.first),
@@ -68,6 +96,7 @@ export function storedUsage(raw: unknown): CursorUsage | null {
     firstModels: Array.isArray(r.firstModels) ? (r.firstModels as unknown[]).filter((m): m is string => typeof m === 'string') : null,
     plan: typeof r.plan === 'string' ? r.plan : null,
     prev: prev && typeof prev.at === 'string' ? { at: prev.at, first: num(prev.first), other: num(prev.other) } : null,
+    rate: rate && typeof rate === 'object' ? { first: num(rate.first), other: num(rate.other) } : null,
   }
 }
 
@@ -123,6 +152,27 @@ export function keyRoom(u: CursorUsage | null, pool: CursorPool, caps: KeyCaps =
   return { state: 'unknown' }
 }
 
+/**
+ * The Cursor pool is past its cap but not used up: Cursor still bills it (it turns to the other pool
+ * only at 100%), so a run counted on keyRoom's spill goes past the cap. 2026-12-16: six asks took a
+ * key from 98.2 to 99.9 against its 97 while its other pool did not move.
+ */
+export function pastCapNotFull(u: CursorUsage | null, pool: CursorPool, caps: KeyCaps): boolean {
+  const first = u?.first ?? u?.total ?? null
+  return pool === 'first' && first !== null && first < 100 && first >= caps.first - (u?.onDemand?.enabled ? 1 : 0)
+}
+
+/**
+ * Has this key reached the caps saved for it, for a run on `model`? Its Cursor pool pays until it is
+ * used up, so a run never counts on the other pool before that. No reading, or no saved cap: no.
+ */
+export function pastSavedCap(row: { usage_reading?: unknown; usage_cap_first?: unknown; usage_cap_other?: unknown }, model: string | null, now: Date): boolean {
+  if (row.usage_cap_first == null && row.usage_cap_other == null) return false
+  const usage = freshUsage(storedUsage(row.usage_reading), now)
+  const pool = poolForModel(model, usage)
+  return keyRoom(usage, pool, capsOf(row)).state === 'at_cap' || pastCapNotFull(usage, pool, capsOf(row))
+}
+
 /** One key that may serve the app, in the owner's order: `place` is (pool tier, priority), lower first. */
 export interface KeyCandidate {
   keyId: string
@@ -143,19 +193,21 @@ export interface KeyCandidate {
  */
 export function orderCursorKeys(cands: readonly KeyCandidate[], model: string | null | undefined, now: Date): { order: string[]; setAside: Map<string, string> } {
   const setAside = new Map<string, string>()
-  const room: Array<{ c: KeyCandidate; headroom: number; reset: number }> = []
+  const room: Array<{ c: KeyCandidate; headroom: number; reset: number; past: boolean }> = []
   const unknown: KeyCandidate[] = []
   for (const c of cands) {
     const u = freshUsage(c.usage, now)
-    const r = keyRoom(u, poolForModel(model, u), c.caps)
-    if (r.state === 'room') room.push({ c, headroom: r.headroom, reset: u?.resetAt ? Date.parse(u.resetAt) : Infinity })
+    const pool = poolForModel(model, u)
+    const r = keyRoom(u, pool, c.caps)
+    if (r.state === 'room') room.push({ c, headroom: r.headroom, reset: u?.resetAt ? Date.parse(u.resetAt) : Infinity, past: pastCapNotFull(u, pool, c.caps ?? { first: CURSOR_KEY_CAP, other: CURSOR_KEY_CAP }) })
     else if (r.state === 'at_cap') setAside.set(c.keyId, `its account has used ${Math.round(r.used)}% of its plan`)
     else unknown.push(c)
   }
   const place = (a: KeyCandidate, b: KeyCandidate) => a.place[0] - b.place[0] || a.place[1] - b.place[1]
   const turn = (c: KeyCandidate) => (c.lastPaidAt && Number.isFinite(Date.parse(c.lastPaidAt)) ? Date.parse(c.lastPaidAt) : 0)
   // Two keys with no reset date compare as Infinity - Infinity (NaN), which falls through to the next rule.
-  room.sort((a, b) => place(a.c, b.c) || turn(a.c) - turn(b.c) || a.reset - b.reset || b.headroom - a.headroom || a.c.keyId.localeCompare(b.c.keyId))
+  // A key past its cap pays only when no other key has room.
+  room.sort((a, b) => Number(a.past) - Number(b.past) || place(a.c, b.c) || turn(a.c) - turn(b.c) || a.reset - b.reset || b.headroom - a.headroom || a.c.keyId.localeCompare(b.c.keyId))
   unknown.sort((a, b) => place(a, b) || turn(a) - turn(b))
   return { order: [...room.map((x) => x.c.keyId), ...unknown.map((c) => c.keyId)], setAside }
 }

@@ -5,6 +5,7 @@
  *          and small display helpers its sections share.
  */
 
+import type { factAttrs } from './facts'
 import type { ActivationStepsPayload } from './activationChecklist'
 import type { FirstStepsPayload } from './firstStepsCopy'
 
@@ -73,10 +74,16 @@ export interface NeedsYouItem {
    * row links to GitHub, lib/delegatedDecisions.ts). Server rows are console routes.
    */
   action: ConnectHint & { external?: boolean }
-  /** The number in `text` (the Fixes queue row), for "+3 since you last looked". */
+  /** The number in `text` (the Fixes queue row), for "+3 since you last looked"; with `unit`, drawn in its own column. */
   count?: number
+  /** What `count` counts ("fixes"), for a row the console words itself: the number is then not in `text`. */
+  unit?: string
+  /** One short line under `text`: why it waits for a person. */
+  detail?: string
   /** What to do about each Cursor key, when automatic fixes are already stopped. */
   steps?: string[]
+  /** The registered fact `text` says (lib/facts.ts), so the row carries its id for the parity test. */
+  fact?: ReturnType<typeof factAttrs>
 }
 
 /**
@@ -173,6 +180,12 @@ export interface WeekRow {
    * read every row behind it; the row then shows no chart.
    */
   daily?: number[]
+  /**
+   * Bug reports only: the same days split by who filed them (console review 2026-12-18 G2): the app's
+   * people, the team, and audits with agents and machines. They add up to `daily`. Absent on an older
+   * server or when not every row was read.
+   */
+  dailyParts?: Record<'people' | 'team' | 'audits', number[]>
 }
 
 export interface ActivityLine {

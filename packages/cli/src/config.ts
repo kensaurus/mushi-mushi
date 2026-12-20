@@ -23,8 +23,8 @@ import { spawnSync } from 'child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { dirname, join } from 'path'
-import { normalizeEndpoint } from './endpoint.js'
-import { tryLoadKeyFromKeychain } from './keychain.js'
+import { CLOUD_API_ENDPOINT, normalizeEndpoint, sameOrigin } from './endpoint.js'
+import { hasKeyWithNoServer, tryLoadKeyFromKeychain } from './keychain.js'
 
 /**
  * An ingest-only (report:write) key minted for the SDK env vars, bound to the
@@ -42,6 +42,12 @@ export interface CliConfig {
   /** Private CLI + MCP key (report:write + mcp:read). Never written to app env. */
   apiKey?: string
   endpoint?: string
+  /**
+   * The server `apiKey` was saved for, written only when that is not
+   * `endpoint` (the endpoint was changed later). loadConfig gives the saved
+   * key out for that server and no other; saveConfig keeps this up to date.
+   */
+  apiKeyEndpoint?: string
   projectId?: string
   /** Public SDK ingest key for `projectId` (see {@link SavedSdkKey}). */
   sdkKey?: SavedSdkKey
@@ -96,13 +102,6 @@ function isMultiProfileFile(value: unknown): value is MultiProfileConfigFile {
 }
 
 /**
- * Resolve which profile name to use. Precedence (highest first):
- *   1. explicit argument (from the `--profile` flag)
- *   2. `MUSHI_PROFILE` env var
- *   3. the file's persisted `activeProfile`
- *   4. `DEFAULT_PROFILE`
- */
-/**
  * The saved SDK key for `projectId`, or undefined when none was saved or it
  * belongs to a different project.
  */
@@ -112,6 +111,14 @@ export function savedSdkKeyFor(config: CliConfig, projectId: string | undefined)
   return saved.projectId === projectId && typeof saved.key === 'string' && saved.key ? saved.key : undefined
 }
 
+/**
+ * Resolve which profile name to use. Precedence (highest first):
+ *   1. explicit argument (from the `--profile` flag)
+ *   2. `MUSHI_PROFILE` env var
+ *   3. the file's persisted `activeProfile`
+ *   4. `DEFAULT_PROFILE`
+ * @internal Exported for tests only.
+ */
 export function resolveProfileName(explicit?: string, fileActive?: string): string {
   const fromEnv = process.env['MUSHI_PROFILE']?.trim()
   return explicit?.trim() || fromEnv || fileActive || DEFAULT_PROFILE
@@ -171,7 +178,9 @@ export const CONFIG_PATH = resolveXdgConfigPath()
  *      load so subsequent reads use the canonical location.
  *
  * Env vars overlay the file so CI can pin a different project without
- * touching the dev's saved config.
+ * touching the dev's saved config. A command that takes --endpoint passes it
+ * as `opts.endpoint`; it wins over the env. The saved key is left out when the
+ * address is not the server it was saved for (see `overlay`).
  *
  * Supported env vars:
  *   MUSHI_API_KEY       — API key (matches the SDK's env var name)
@@ -179,17 +188,18 @@ export const CONFIG_PATH = resolveXdgConfigPath()
  *   MUSHI_API_ENDPOINT  — Backend edge-function URL
  *   MUSHI_ENDPOINT      — Alias for MUSHI_API_ENDPOINT (connect scripts)
  */
-export function loadConfig(path = CONFIG_PATH, opts: { profile?: string } = {}): CliConfig {
+export function loadConfig(path = CONFIG_PATH, opts: { profile?: string; endpoint?: string } = {}): CliConfig {
   let file: CliConfig = {}
+  let profile = resolveProfileName(opts.profile, undefined)
   if (existsSync(path)) {
     tightenPermissions(path)
     try {
       const parsed: unknown = JSON.parse(readFileSync(path, 'utf-8'))
       if (isMultiProfileFile(parsed)) {
         // v2 multi-profile file — pick the requested/active profile.
-        const name = resolveProfileName(opts.profile, parsed.activeProfile)
-        file = parsed.profiles[name] ?? {}
-      } else if (resolveProfileName(opts.profile, undefined) === DEFAULT_PROFILE) {
+        profile = resolveProfileName(opts.profile, parsed.activeProfile)
+        file = parsed.profiles[profile] ?? {}
+      } else if (profile === DEFAULT_PROFILE) {
         // Legacy flat file — the whole object IS the default profile.
         file = (parsed ?? {}) as CliConfig
       }
@@ -205,31 +215,79 @@ export function loadConfig(path = CONFIG_PATH, opts: { profile?: string } = {}):
     // we never have two stale credential files on disk.
     file = migrateLegacyConfig() ?? {}
   }
-  // OS keychain overlay: if the keychain has a key for this profile, prefer it
-  // over the file value (belt-and-suspenders: both stores are written on save,
-  // but the keychain is used first on read so the raw key isn't read from disk
-  // unless the keychain is unavailable). Env var still wins over both.
-  const profile = resolveProfileName(opts.profile, undefined)
-  const keychainKey = tryLoadKeyFromKeychain(profile)
+  // OS keychain overlay: if the keychain has a key for this profile and the
+  // server its key is for, prefer it over the file value (belt-and-suspenders:
+  // both stores are written on save, but the keychain is used first on read so
+  // the raw key isn't read from disk unless the keychain is unavailable). Env
+  // var still wins over both.
+  const keychainKey = tryLoadKeyFromKeychain(profile, keyServer(file))
   if (keychainKey) {
     file = { ...file, apiKey: keychainKey }
+  } else if (!file.apiKey && !process.env['MUSHI_API_KEY'] && !saidKeyUnused && hasKeyWithNoServer(profile)) {
+    // An entry from before servers were named, and nothing in the file to say whose it is: not guessed.
+    saidKeyUnused = true
+    process.stderr.write('note: the key in your keychain does not say which server it is for, so it is not used. Sign in again: mushi login\n')
   }
 
-  // Env vars overlay the file: a set env var always wins.
+  return overlay(file, opts.endpoint)
+}
+
+let saidKeyKept = false
+let saidKeyUnused = false
+
+/**
+ * The environment (and a command's own --endpoint) over the saved config: a
+ * set value always wins. The saved key and SDK key go only with the server
+ * they were saved for. Another address gets them only when they are given with
+ * it, so trying a second server never hands it the first one's key.
+ */
+function overlay(file: CliConfig, endpointFlag?: string, quiet = false): CliConfig {
   // A blank value counts as unset, so it can't hide the alias or the file.
-  const endpointFromEnv =
-    process.env['MUSHI_API_ENDPOINT']?.trim() || process.env['MUSHI_ENDPOINT']?.trim() || undefined
+  const override =
+    endpointFlag?.trim() || process.env['MUSHI_API_ENDPOINT']?.trim() || process.env['MUSHI_ENDPOINT']?.trim() || undefined
   const fromEnv: CliConfig = {
     ...(process.env['MUSHI_API_KEY'] ? { apiKey: process.env['MUSHI_API_KEY'] } : {}),
     ...(process.env['MUSHI_PROJECT_ID'] ? { projectId: process.env['MUSHI_PROJECT_ID'] } : {}),
     // Saved endpoints are normalized by assertEndpoint; the env value isn't,
     // so strip trailing slashes here (no `.../api//v1/...` in any caller).
-    ...(endpointFromEnv ? { endpoint: normalizeEndpoint(endpointFromEnv) } : {}),
+    ...(override ? { endpoint: normalizeEndpoint(override) } : {}),
     ...(process.env['MUSHI_CONSOLE_URL']
       ? { consoleUrl: process.env['MUSHI_CONSOLE_URL'].trim() }
       : {}),
   }
-  return { ...file, ...fromEnv }
+  const merged = { ...file, ...fromEnv }
+  const server = merged.endpoint ?? CLOUD_API_ENDPOINT
+  const savedFor = keyServer(file)
+  if (!file.apiKey || fromEnv.apiKey || sameOrigin(server, savedFor)) return merged
+  delete merged.apiKey
+  delete merged.sdkKey
+  if (!quiet && !saidKeyKept) {
+    saidKeyKept = true
+    process.stderr.write(
+      `note: your saved key is for ${savedFor}, so it is not sent to ${server}.\n` +
+        `      For that server, run: mushi login --endpoint ${server}   or set MUSHI_API_KEY.\n`,
+    )
+  }
+  return merged
+}
+
+/** The server a saved config's key belongs to: the one it was saved with, or Mushi Mushi Cloud when none was named. */
+export function keyServer(config: Pick<CliConfig, 'apiKeyEndpoint' | 'endpoint'>): string {
+  return config.apiKeyEndpoint || config.endpoint || CLOUD_API_ENDPOINT
+}
+
+/**
+ * `config` as it goes to disk over `prev`, saying which server its key is for.
+ * A new key belongs to the endpoint saved with it. The same key stays with its
+ * server when only the endpoint changes, unless the caller names the server
+ * (`apiKeyEndpoint`, what a login does).
+ */
+function withKeyServer(config: CliConfig, prev: CliConfig): CliConfig {
+  const { apiKeyEndpoint: named, ...rest } = config
+  if (!config.apiKey) return rest
+  const endpoint = config.endpoint ?? CLOUD_API_ENDPOINT
+  const server = named && named !== prev.apiKeyEndpoint ? named : config.apiKey === prev.apiKey ? keyServer(prev) : endpoint
+  return server === endpoint || sameOrigin(server, endpoint) ? rest : { ...rest, apiKeyEndpoint: server }
 }
 
 /**
@@ -239,25 +297,33 @@ export function loadConfig(path = CONFIG_PATH, opts: { profile?: string } = {}):
  * the same way.
  */
 export function peekConfig(path = CONFIG_PATH): CliConfig {
-  let file: CliConfig = {}
+  return overlay(readSaved(path), undefined, true)
+}
+
+/** What the file holds for the active profile, and nothing else: no env, no keychain. */
+function readSaved(path: string): CliConfig {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf-8'))
-    if (isMultiProfileFile(parsed)) {
-      file = parsed.profiles[resolveProfileName(undefined, parsed.activeProfile)] ?? {}
-    } else if (resolveProfileName(undefined, undefined) === DEFAULT_PROFILE) {
-      file = (parsed ?? {}) as CliConfig
-    }
+    if (isMultiProfileFile(parsed)) return parsed.profiles[resolveProfileName(undefined, parsed.activeProfile)] ?? {}
+    if (resolveProfileName(undefined, undefined) === DEFAULT_PROFILE) return (parsed ?? {}) as CliConfig
   } catch {
     // missing or malformed: nothing saved
   }
-  const endpointFromEnv =
-    process.env['MUSHI_API_ENDPOINT']?.trim() || process.env['MUSHI_ENDPOINT']?.trim() || undefined
-  return {
-    ...file,
-    ...(process.env['MUSHI_API_KEY'] ? { apiKey: process.env['MUSHI_API_KEY'] } : {}),
-    ...(process.env['MUSHI_PROJECT_ID'] ? { projectId: process.env['MUSHI_PROJECT_ID'] } : {}),
-    ...(endpointFromEnv ? { endpoint: normalizeEndpoint(endpointFromEnv) } : {}),
-  }
+  return {}
+}
+
+/** The profile a command without `--profile` works on: what `loadConfig` reads and `saveConfig` writes. */
+export function activeProfileName(path = CONFIG_PATH): string {
+  return listProfiles(path).active
+}
+
+/**
+ * Change some fields of the saved config and leave the rest as it is on disk.
+ * Saving a loadConfig() result instead would write this run's environment into
+ * the file: a MUSHI_API_ENDPOINT meant for one command would then stay.
+ */
+export function updateSavedConfig(patch: Partial<CliConfig>, path = CONFIG_PATH): void {
+  saveConfig({ ...readSaved(path), ...patch }, path)
 }
 
 /**
@@ -273,7 +339,7 @@ export function ensureClientId(path = CONFIG_PATH): string {
   }
   const clientId = `cli_${randomUUID().replace(/-/g, '')}`
   try {
-    saveConfig({ ...existing, clientId }, path)
+    updateSavedConfig({ clientId }, path)
   } catch {
     // best-effort — a non-persisted id still works for this run
   }
@@ -292,7 +358,7 @@ export function maybeShowTelemetryNotice(config: CliConfig, path = CONFIG_PATH):
   if (config.telemetryNoticeShown) return
   if (process.env.MUSHI_NO_TELEMETRY) {
     // Opted out via env before first run — still mark as shown to avoid noise
-    saveConfig({ ...config, telemetryNoticeShown: true }, path)
+    updateSavedConfig({ telemetryNoticeShown: true }, path)
     return
   }
 
@@ -302,7 +368,7 @@ export function maybeShowTelemetryNotice(config: CliConfig, path = CONFIG_PATH):
   console.log('  To opt out: export MUSHI_NO_TELEMETRY=1')
   console.log('')
 
-  saveConfig({ ...config, telemetryNoticeShown: true }, path)
+  updateSavedConfig({ telemetryNoticeShown: true }, path)
 }
 
 export function saveConfig(config: CliConfig, path = CONFIG_PATH, opts: { profile?: string } = {}): void {
@@ -333,7 +399,7 @@ export function saveConfig(config: CliConfig, path = CONFIG_PATH, opts: { profil
 
   if (!wantsProfile) {
     // Legacy flat write — unchanged behaviour for the common single-profile case.
-    writeFileSync(path, JSON.stringify(config, null, 2), { mode: SECURE_FILE_MODE })
+    writeFileSync(path, JSON.stringify(withKeyServer(config, (existing as CliConfig | null) ?? {}), null, 2), { mode: SECURE_FILE_MODE })
     tightenPermissions(path)
     return
   }
@@ -349,7 +415,7 @@ export function saveConfig(config: CliConfig, path = CONFIG_PATH, opts: { profil
       }
 
   const target = resolveProfileName(opts.profile, file.activeProfile)
-  file.profiles[target] = config
+  file.profiles[target] = withKeyServer(config, file.profiles[target] ?? {})
   writeFileSync(path, JSON.stringify(file, null, 2), { mode: SECURE_FILE_MODE })
   tightenPermissions(path)
 }

@@ -34,4 +34,19 @@ describe('VoiceRecorderCard', () => {
     const record = host.querySelector('[data-testid="voice-record-toggle"]')!
     expect(notice.compareDocumentPosition(record) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
+
+  it('a shared recording waits for Send: opening the page uploads nothing', () => {
+    const sent: File[] = []
+    const file = new File(['abc'], 'memo.m4a', { type: 'audio/mp4' })
+    const render = (disabled: boolean) =>
+      act(() => root.render(createElement(VoiceRecorderCard, { onFile: (f: File) => void sent.push(f), onTranscript: () => {}, busyStage: null, pendingFile: file, disabled })))
+    render(false)
+    const shared = host.querySelector('[data-testid="voice-shared-file"]')!
+    expect(shared.textContent).toContain('memo.m4a')
+    expect(sent).toEqual([])
+    act(() => shared.querySelector('button')!.click())
+    expect(sent).toEqual([file])
+    render(true)
+    expect(host.querySelector('[data-testid="voice-shared-file"] button')).toBeNull()
+  })
 })

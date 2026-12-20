@@ -45,6 +45,8 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { routeGuard } from '../_shared/route-guard.ts'
+import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
@@ -56,6 +58,23 @@ import { registerPluginsMarketplaceRoutes } from '../api/routes/plugins-marketpl
 import { registerByokKeysRoutes } from '../api/routes/byok-keys.ts'
 import { registerResearchRoutes } from '../api/routes/research.ts'
 import { registerFixRolesRoutes } from '../api/routes/fix-roles.ts'
+import { registerAuditPipelineRoutes } from '../api/routes/audit-pipelines.ts'
+import { registerSkillRunRoutes } from '../api/routes/skill-runs.ts'
+import { registerPromiseHealthRoutes } from '../api/routes/promise-health.ts'
+import { registerSecurityLineRoute } from '../api/routes/security-line.ts'
+import { registerCreditBoughtRoute } from '../api/routes/credit-bought.ts'
+import { registerDigestRoutes } from '../api/routes/digest.ts'
+import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
+import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
+import { registerRedemptionSwitchRoutes } from '../api/routes/redemption-switch.ts'
+import { registerReportFileRoutes } from '../api/routes/report-file.ts'
+import { registerEvolutionRoutes } from '../api/routes/evolution.ts'
+import { registerDbAdvisorsRoutes } from '../api/routes/db-advisors.ts'
+import { registerGrowthRoutes } from '../api/routes/growth.ts'
+import { registerSchemaRoutes } from '../api/routes/schemas.ts'
+import { registerBackendRoutes } from '../api/routes/backend.ts'
+import { registerPortfolioRoutes } from '../api/routes/portfolio.ts'
+import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 
 ensureSentry('api-repo')
 
@@ -63,6 +82,8 @@ const app = new Hono<{ Variables: Variables }>().basePath('/api-repo')
 
 app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
+// Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
+app.use('*', routeGuard('/api-repo', ROUTE_KEYS))
 app.use('/v1/*', stdioMcpUsage())
 
 // Codebase Atlas (ask, tour, domains, knowledge, impact, wiki sources).
@@ -85,6 +106,41 @@ registerByokKeysRoutes(app)
 registerResearchRoutes(app)
 // The models that plan, write and review an app's fixes (ADR 0140), here for its imports (the router).
 registerFixRolesRoutes(app)
+// Read-only audit pipelines (skill-audit-steps.ts): the payer and router modules are already here.
+registerAuditPipelineRoutes(app)
+// Skill runs (ADR 0042), from api-ext on 2026-12-16 (its upload budget).
+registerSkillRunRoutes(app)
+// Home's security line (owner's review r5, 2026-12-17).
+registerCreditBoughtRoute(app)
+registerSecurityLineRoute(app)
+// Promise health (Judge, Home's tiles, Promises), the owner's targets, the attention budget and its gate's
+// internal verdict, from api-more on 2026-12-16 (api-more at its upload budget; the debt reads the held
+// fixes through the quality gate's path rules).
+registerPromiseHealthRoutes(app)
+// The operator digest (ADR 0065), from api-ext on 2026-12-16 (api-ext at its upload budget).
+registerDigestRoutes(app)
+// The merge queue and an app's release settings (ADR 0041), from api-ext on 2026-12-17 (its upload budget).
+registerMergeQueueRoutes(app)
+// 2026-12-17, from api-loop (2.5 kB under its upload budget in batch 3): fine-tuning jobs and the OpenAI
+// fine-tuning webhook.
+registerFineTuningRoutes(app)
+// 2026-12-17 (ADR 0146): whether testers may spend points, beside the setting guard it calls.
+registerRedemptionSwitchRoutes(app)
+// 2026-12-17, from api (1.8 kB over its upload budget after batch 2): filing a report and adding evidence.
+registerReportFileRoutes(app)
+// 2026-12-17, batch 5 upload budgets (8 KB kept free for the route guard): from api, privacy status and
+// the judge's evolution history; from api-ext, database health.
+registerEvolutionRoutes(app)
+registerDbAdvisorsRoutes(app)
+// 2026-12-17, from api-more (its upload budget, before the route guard joins it in batch 6): the growth
+// funnel, the public JSON schemas and an app's backend view. All GET only.
+registerGrowthRoutes(app)
+registerSchemaRoutes(app)
+registerBackendRoutes(app)
+// 2026-12-18, from api (under the 8 KB kept free for the route guard, batch 7): the portfolio page's reads.
+registerPortfolioRoutes(app)
+// Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).
+registerDsarActionRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 

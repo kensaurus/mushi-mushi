@@ -178,7 +178,7 @@ function ChipCountSummary({
     <span className="inline-flex items-center gap-1.5">
       {first && (
         <span
-          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-2xs font-mono ${previewClass}`}
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-2xs ${previewClass}`}
         >
           {first.length > 22 ? `${first.slice(0, 22)}…` : first}
         </span>
@@ -210,7 +210,7 @@ function DetailColumn({
         {heading} <span className="text-fg-muted tabular-nums">{items.length}</span>
       </h4>
       {items.length === 0 ? (
-        <p className="text-2xs text-fg-faint italic">{empty}</p>
+        <p className="text-xs text-fg-faint italic">{empty}</p>
       ) : (
         <div className="flex flex-wrap gap-1">
           {items.map((item) => (

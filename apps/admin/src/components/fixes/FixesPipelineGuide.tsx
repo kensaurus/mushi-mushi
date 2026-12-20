@@ -87,7 +87,7 @@ export function FixesPipelineGuide({ topPriority, stats, flat = false }: Props) 
       <details className="group text-xs" data-testid="fixes-autofix-how">
         <summary className="cursor-pointer select-none text-2xs font-medium text-fg-muted hover:text-fg">How Autofix works</summary>
         <div className="mt-2 space-y-2">
-          <p className="text-2xs leading-relaxed text-fg-muted">{FIXES_EXPLAINER_SUMMARY}</p>
+          <p className="text-xs leading-relaxed text-fg-muted">{FIXES_EXPLAINER_SUMMARY}</p>
           {stages}
         </div>
       </details>
@@ -102,7 +102,7 @@ export function FixesPipelineGuide({ topPriority, stats, flat = false }: Props) 
       defaultOpen={isFixesGuideExpanded(topPriority ?? live.topPriority)}
     >
       {stages}
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Failed runs? Open the row for the error head, then retry or use{' '}
         <Link to="/mcp" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           MCP fix context

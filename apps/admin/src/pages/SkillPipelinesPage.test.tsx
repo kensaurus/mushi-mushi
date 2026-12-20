@@ -200,7 +200,8 @@ describe('SkillPipelinesPage catalog layout', () => {
   // every card. The id stays in the skill's detail panel, where a person copies it.
   it('names each skill in words and does not repeat its id on the card', () => {
     render()
-    const monoTexts = [...host.querySelectorAll('p.font-mono')].map((p) => p.textContent)
+    // The id would show in the code face (a <code>, or a mono line before 2026-12-18).
+    const monoTexts = [...host.querySelectorAll('p.font-mono, code')].map((p) => p.textContent)
     const names = [...host.querySelectorAll('p.font-semibold')].map((p) => p.textContent)
     expect(names).toContain('Workflow 1')
     expect(names).toContain('Workflow 0')
@@ -213,7 +214,7 @@ describe('SkillPipelinesPage catalog layout', () => {
     render()
     const card = [...host.querySelectorAll('button')].find((b) => b.querySelector('p.font-semibold')?.textContent === 'Workflow 0')
     expect(card).toBeTruthy()
-    expect(card!.querySelector('p.font-mono')).toBeNull()
+    expect(card!.querySelector('p.font-mono, code')).toBeNull()
   })
 })
 

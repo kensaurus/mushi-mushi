@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   apiFetch: vi.fn(),
   reload: vi.fn(),
   data: null as unknown,
+  error: null as string | null,
   paths: [] as string[],
 }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
@@ -42,7 +43,7 @@ vi.mock('../../lib/usePageData', () => ({
         reload: vi.fn(),
       }
     }
-    return { data: mocks.data, loading: false, error: null, reload: mocks.reload }
+    return { data: mocks.data, loading: false, error: mocks.error, reload: mocks.reload }
   },
 }))
 
@@ -128,6 +129,7 @@ describe('ReviewFollowupsSection', () => {
     mocks.apiFetch.mockReset()
     mocks.apiFetch.mockResolvedValue({ ok: true, data: {} })
     mocks.paths = []
+    mocks.error = null
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -148,10 +150,30 @@ describe('ReviewFollowupsSection', () => {
     expect(text).toContain("yen-yen: queued, waiting: The app's auto-fix limit is reached.")
   })
 
+  // Text walls round 5: the review status lives only in this section since round 3, so it never
+  // vanishes: a read that failed is a Not checked mark, and a week with nothing sent says so.
+  it('says it could not be read when the read failed, instead of rendering nothing', async () => {
+    mocks.data = null
+    mocks.error = 'Network error'
+    await render()
+    const unread = document.body.querySelector('[data-testid="review-followups-unread"]')
+    expect(unread).not.toBeNull()
+    expect(unread!.textContent).toContain('Review changes')
+    expect(unread!.querySelector('[data-status-word="not_checked"]')).not.toBeNull()
+    expect(unread!.textContent).toContain('could not be read')
+  })
+
+  it('shows "None sent" when follow-ups are on and nothing went out in the window', async () => {
+    mocks.data = { ...BASE, scoreboard: { ...BASE.scoreboard!, dispatched: 0, pushed: 0, noChange: 0 }, recent: [] }
+    await render()
+    expect(document.body.querySelector('[data-testid="review-followups-none"]')!.textContent).toBe('None sent in 7 days')
+    expect(document.body.textContent).not.toContain('Review changes, last 7 days')
+  })
+
   it('an admin picks the hirose key, a model from its list and a limit', async () => {
     mocks.data = BASE
     await render()
-    await act(async () => button('Change these settings').click())
+    await act(async () => button('Change').click())
     await act(async () => change(selectByLabel('Cursor key'), HIROSE))
     // The model list is read for the chosen key.
     expect(mocks.paths).toContain(`/v1/admin/byok/cursor/models?keyId=${HIROSE}`)
@@ -180,7 +202,7 @@ describe('ReviewFollowupsSection', () => {
   it('switching the key keeps the chosen models (2026-10-31: they were cleared without a word)', async () => {
     mocks.data = { ...BASE, settings: { ...BASE.settings, model: 'grok-4.7?reasoning_effort=xhigh', escalationModel: 'claude-opus-5-5' } }
     await render()
-    await act(async () => button('Change these settings').click())
+    await act(async () => button('Change').click())
     await act(async () => change(selectByLabel('Cursor key'), HIROSE))
     await act(async () => button('Save').click())
     const call = mocks.apiFetch.mock.calls.find(([url]) => url === '/v1/admin/byok/review-followups')!
@@ -196,7 +218,7 @@ describe('ReviewFollowupsSection', () => {
   it('choosing Other keeps the saved model until an id is typed', async () => {
     mocks.data = { ...BASE, settings: { ...BASE.settings, model: 'grok-4.7?reasoning_effort=xhigh' } }
     await render()
-    await act(async () => button('Change these settings').click())
+    await act(async () => button('Change').click())
     await act(async () => change(selectByLabel('Model'), CURSOR_MODEL_OTHER))
     const typed = Array.from(document.body.querySelectorAll('label'))
       .find((l) => l.textContent?.includes('Model id'))
@@ -212,7 +234,7 @@ describe('ReviewFollowupsSection', () => {
   it('choosing Other and typing an id saves that id', async () => {
     mocks.data = { ...BASE, settings: { ...BASE.settings, model: 'grok-4.7' } }
     await render()
-    await act(async () => button('Change these settings').click())
+    await act(async () => button('Change').click())
     await act(async () => change(selectByLabel('Model'), CURSOR_MODEL_OTHER))
     const typed = Array.from(document.body.querySelectorAll('label'))
       .find((l) => l.textContent?.includes('Model id'))
@@ -283,6 +305,9 @@ describe('review follow-up display names and marks', () => {
   it('reads a Cursor model spec as a name, not a query string', () => {
     expect(cursorModelName('grok-4.7?context=500k&reasoning_effort=xhigh')).toBe('Grok 4.7 (500k context, xhigh effort)')
     expect(cursorModelName('gpt-5.6-sol')).toBe('GPT 5.6 Sol')
+    expect(cursorModelName('claude-opus-5-5?effort=medium')).toBe('Claude Opus 5.5 (medium effort)')
+    expect(cursorModelName('grok-4.7?reasoning_effort=high&fast=true')).toBe('Grok 4.7 (high effort, fast)')
+    expect(cursorModelName('gpt-6.3-astra?fast=false')).toBe('GPT 6.3 Astra')
     expect(cursorModelName('')).toBe('')
   })
 

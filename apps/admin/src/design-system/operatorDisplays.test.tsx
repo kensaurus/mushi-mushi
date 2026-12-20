@@ -32,7 +32,7 @@ vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
 // Fixes › Shipped past a hold, from a server that sent the rows but not the counts.
 vi.mock('../lib/usePageData', () => ({
-  usePageData: () => ({ data: { projectId: 'p', days: 30, rows: [] }, loading: false, error: null, reload: () => {} }),
+  usePageData: (path: string | null) => ({ data: path?.endsWith('/sample') ? null : { projectId: 'p', days: 30, rows: [] }, loading: false, error: null, reload: () => {} }),
 }))
 
 import { comprehensionProblems, visibleText } from '../lib/comprehension'

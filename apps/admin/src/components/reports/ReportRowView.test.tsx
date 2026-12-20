@@ -1,19 +1,13 @@
 /**
  * @vitest-environment jsdom
- */
-
-/**
- * FILE: apps/admin/src/components/reports/ReportRowView.test.tsx
- * PURPOSE: Row actions on /reports (2026-10-04 console audit, group B):
- *   #76 "Open in new tab" keeps the deploy base path (a bare /reports/<id>
- *       404s on kensaur.us, where the console lives under /mushi-mushi/admin/);
- *   #18 Dismiss (in the row's More menu since 2026-11-22) only asks the page to
- *       dismiss — no request leaves the row.
+ *
+ * One bug on one line (ADR 0147): what stands in the row, what a click does with and without the side
+ * panel, and the row's menu. The next step, the source and the evidence are the panel's: BugPanel.test.tsx.
  */
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
@@ -22,6 +16,8 @@ vi.mock('../ProjectSwitcher', () => ({ useActiveProjectId: () => '11111111-1111-
 
 import { ReportRowView } from './ReportRowView'
 import type { ReportRow } from './types'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const ROW = {
   id: 'c0e99783-a48f-43bf-9fd9-84708dec1a3c',
@@ -39,251 +35,148 @@ const ROW = {
 
 let container: HTMLDivElement
 let root: Root
-
 beforeEach(() => {
-  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.stubEnv('BASE_URL', '/mushi-mushi/admin/')
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   apiFetch.mockReset()
 })
-
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
   vi.unstubAllEnvs()
 })
 
-async function render(onDismiss = vi.fn()) {
+type RowProps = Parameters<typeof ReportRowView>[0]
+let path = ''
+const Where = () => {
+  path = useLocation().pathname
+  return null
+}
+
+async function render(over: Partial<RowProps> = {}) {
+  const props: RowProps = {
+    row: ROW, index: 0, isSelected: false, isCurrent: false, isCursor: false, showStatus: false,
+    onToggleSelect: vi.fn(), onFocus: vi.fn(), onOpen: vi.fn(), onCopyLink: vi.fn(), onDismiss: vi.fn(), ...over,
+  }
   await act(async () => {
-    root.render(
-      createElement(
-        MemoryRouter,
-        null,
-        createElement(
-          'table',
-          null,
-          createElement(
-            'tbody',
-            null,
-            createElement(ReportRowView, {
-              row: ROW,
-              index: 0,
-              isSelected: false,
-              isCursor: false,
-              onToggleSelect: vi.fn(),
-              onFocus: vi.fn(),
-              onOpen: vi.fn(),
-              onCopyLink: vi.fn(),
-              onDismiss,
-              onDispatchFix: vi.fn(),
-            }),
-          ),
-        ),
-      ),
-    )
+    root.render(createElement(MemoryRouter, { initialEntries: ['/reports'] }, createElement(Where), createElement('table', null, createElement('tbody', null, createElement(ReportRowView, props)))))
   })
-  return { onDismiss }
+  return props
+}
+const cells = () => [...container.querySelectorAll('td')]
+const title = () => container.querySelector<HTMLAnchorElement>('[data-testid="report-row-title"]')!
+const click = (el: Element, init: MouseEventInit = {}) => act(async () => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...init })) })
+
+async function menu(): Promise<HTMLElement[]> {
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="report-row-more"]')!.click())
+  return [...document.body.querySelectorAll<HTMLElement>('[data-testid="report-row-more-menu"] [role="menuitem"]')]
 }
 
-/** The row's actions live in its More menu (console polish 2026-11-22); open it and pick one. */
-async function menuItem(text: string): Promise<HTMLElement | undefined> {
-  const more = container.querySelector<HTMLButtonElement>('[data-testid="report-row-more"]')
-  expect(more).not.toBeNull()
-  await act(async () => more!.click())
-  return Array.from(document.body.querySelectorAll<HTMLElement>('[data-testid="report-row-more-menu"] [role="menuitem"]')).find(
-    (el) => el.textContent?.trim() === text,
-  )
-}
+describe('what stands in a row', () => {
+  it('is the checkbox, the severity once, the title, how it broke, the age and one menu', async () => {
+    await render({ row: { ...ROW, eb_primary: 'wait', experience: { source: 'stage2' } } })
+    expect(cells()).toHaveLength(6)
+    expect(container.querySelectorAll('[data-testid="severity-pill"]')).toHaveLength(1)
+    expect(cells()[1]!.textContent).toBe('◆High')
+    // Nothing in front of the title: every title starts at the same place.
+    expect(cells()[2]!.textContent).toBe('Pay button dead')
+    expect(cells()[3]!.textContent).toBe('Kept waiting')
+    // No "Fix →" or "Triage →" per row.
+    expect([...container.querySelectorAll('button')].map((b) => b.getAttribute('aria-haspopup'))).toEqual(['menu'])
+  })
 
-describe('ReportRowView row actions', () => {
+  it('a finding nobody checked keeps its shape and word, without the colour (ADR 0143)', async () => {
+    await render({ row: { ...ROW, known_by: 'inferred', evidence_level: 'suspected' } })
+    const sev = container.querySelector('[data-testid="severity-unchecked"]')!
+    expect(sev.textContent).toBe('◆High')
+    expect(sev.innerHTML).not.toMatch(/text-(warn|danger)/)
+  })
+
+  it('a test or a setup task is not a bug: it says what it is in place of a severity', async () => {
+    const tag = () => cells()[1]!.querySelector<HTMLElement>('[data-testid="report-source-tag"]')
+    await render({ row: { ...ROW, metadata_source: 'admin_test_report' } })
+    expect(tag()?.dataset.sourceKind).toBe('test')
+    await render({ row: { ...ROW, source: 'sdk_health' } })
+    expect(tag()?.textContent).toBe('☐Setup task')
+    await render()
+    expect(tag()).toBeNull()
+  })
+
+  it('has at most one mark after the title: a reply before a return before a repeat', async () => {
+    const note = () => cells()[2]!.textContent!.replace('Pay button dead', '')
+    await render({ row: { ...ROW, status: 'reopened', last_reporter_reply_at: '2026-10-03T10:00:00Z' }, isVariant: true })
+    expect(note()).toBe('New reply')
+    await render({ row: { ...ROW, status: 'reopened' }, isVariant: true })
+    expect(note()).toBe('Reopened')
+    await render({ isVariant: true })
+    expect(note()).toBe('same bug')
+  })
+
+  it('says the status only where the tab does not', async () => {
+    await render({ showStatus: true, row: { ...ROW, status: 'fixed' } })
+    expect(cells()).toHaveLength(7)
+    expect(cells()[4]!.textContent).toBe('Live')
+  })
+})
+
+describe('a click', () => {
+  it('opens the report where there is no panel', async () => {
+    const props = await render()
+    await click(cells()[3]!)
+    expect(props.onOpen).toHaveBeenCalledTimes(1)
+    await click(title())
+    expect(path).toBe(`/reports/${ROW.id}`)
+  })
+
+  it('shows the bug in the panel where there is one; the keyboard and a new tab still follow the link', async () => {
+    const onSelect = vi.fn()
+    const props = await render({ onSelect })
+    await click(cells()[3]!)
+    await click(title())
+    expect(onSelect).toHaveBeenCalledTimes(2)
+    expect(props.onOpen).not.toHaveBeenCalled()
+    expect(path).toBe('/reports')
+    // Enter on the focused link arrives as a click with detail 0.
+    await click(title(), { detail: 0 })
+    expect(path).toBe(`/reports/${ROW.id}`)
+    expect(onSelect).toHaveBeenCalledTimes(2)
+  })
+
+  it('a passing mouse moves nothing beside the panel', async () => {
+    const over = () => act(async () => { container.querySelector('tr')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    const narrow = await render()
+    await over()
+    expect(narrow.onFocus).toHaveBeenCalled()
+    const wide = await render({ onSelect: vi.fn(), index: 1 })
+    await over()
+    expect(wide.onFocus).not.toHaveBeenCalled()
+  })
+})
+
+describe('the row menu', () => {
   it('opens the report in a new tab under the deploy base path', async () => {
     await render()
-    const link = (await menuItem('Open in new tab')) as HTMLAnchorElement | undefined
-    expect(link?.tagName).toBe('A')
-    expect(link!.getAttribute('href')).toContain(`/mushi-mushi/admin/reports/${ROW.id}`)
-    expect(link!.getAttribute('target')).toBe('_blank')
+    const link = (await menu()).find((i) => i.textContent === 'Open in new tab') as HTMLAnchorElement
+    expect(link.getAttribute('href')).toContain(`/mushi-mushi/admin/reports/${ROW.id}`)
+    expect(link.target).toBe('_blank')
   })
 
   it('Dismiss hands the dismiss to the page and sends nothing itself', async () => {
-    const { onDismiss } = await render()
-    const dismiss = await menuItem('Dismiss')
-    expect(dismiss).toBeDefined()
-    await act(async () => dismiss!.click())
-    expect(onDismiss).toHaveBeenCalledTimes(1)
+    const props = await render()
+    const dismiss = (await menu()).find((i) => i.textContent === 'Dismiss')!
+    await act(async () => dismiss.click())
+    expect(props.onDismiss).toHaveBeenCalledTimes(1)
     expect(apiFetch).not.toHaveBeenCalled()
   })
-})
 
-describe('ReportRowView dispatch gate', () => {
-  it('a feature request cannot be queued from the row', async () => {
-    const row = { ...ROW, status: 'classified', dispatch_block: 'The reporter filed this as a feature request.' } as ReportRow
-    await act(async () => {
-      root.render(
-        createElement(
-          MemoryRouter,
-          null,
-          createElement('table', null, createElement('tbody', null,
-            createElement(ReportRowView, {
-              row,
-              index: 0,
-              isSelected: false,
-              isCursor: false,
-              onToggleSelect: vi.fn(),
-              onFocus: vi.fn(),
-              onOpen: vi.fn(),
-              onCopyLink: vi.fn(),
-              onDismiss: vi.fn(),
-              onDispatchFix: vi.fn(),
-            }),
-          )),
-        ),
-      )
-    })
-    const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')
-    await act(async () => trigger?.click())
-    const queue = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Cannot start a fix yet')
-    expect(queue?.disabled).toBe(true)
-    expect(queue?.title).toBe('The reporter filed this as a feature request.')
-  })
-
-  it('a bug in another app explains that, and does not show the pinned checklist', async () => {
-    const row = { ...ROW, status: 'classified', project_id: '542b34e0-019e-41fe-b900-7b637717bb86', project_name: 'yen-yen' } as ReportRow
-    const preflight = {
-      loading: false,
-      ready: false,
-      checks: [],
-      failing: [{ key: 'github', ready: false, label: 'GitHub connected', hint: '', fixHref: '/connect' }],
-      error: null,
-      reload: () => {},
-      repoUrl: 'https://github.com/acme/pinned',
-    }
-    await act(async () => {
-      root.render(
-        createElement(
-          MemoryRouter,
-          null,
-          createElement('table', null, createElement('tbody', null,
-            createElement(ReportRowView, {
-              row,
-              index: 0,
-              isSelected: false,
-              isCursor: false,
-              onToggleSelect: vi.fn(),
-              onFocus: vi.fn(),
-              onOpen: vi.fn(),
-              onCopyLink: vi.fn(),
-              onDismiss: vi.fn(),
-              onDispatchFix: vi.fn(),
-              preflight: preflight as never,
-              dispatchScopeNote: 'This bug is in yen-yen. Open it to start a fix for that app.',
-            }),
-          )),
-        ),
-      )
-    })
-    const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')
-    await act(async () => trigger?.click())
-    const reason = document.body.querySelector('[data-testid="dispatch-block-reason"]')
-    expect(reason?.textContent).toContain('yen-yen')
-    expect(document.body.textContent).not.toContain('GitHub connected')
-  })
-})
-
-describe('ReportRowView sample reports', () => {
-  const renderRow = async (row: ReportRow) => {
-    await act(async () => {
-      root.render(
-        createElement(MemoryRouter, null, createElement('table', null, createElement('tbody', null,
-          createElement(ReportRowView, {
-            row,
-            index: 0,
-            isSelected: false,
-            isCursor: false,
-            onToggleSelect: vi.fn(),
-            onFocus: vi.fn(),
-            onOpen: vi.fn(),
-            onCopyLink: vi.fn(),
-            onDismiss: vi.fn(),
-            onDispatchFix: vi.fn(),
-          }),
-        ))),
-      )
-    })
-  }
-
-  const tag = () => container.querySelector('[data-testid="report-source-tag"]') as HTMLElement | null
-
-  it('labels a "Send a test report" sample so it is not mistaken for a user bug', async () => {
-    await renderRow({ ...ROW, metadata_source: 'admin_test_report' } as ReportRow)
-    expect(tag()?.dataset.sourceKind).toBe('test')
-    expect(tag()?.textContent).toContain('Test')
-  })
-
-  it('tags a real user report as one', async () => {
-    await renderRow(ROW)
-    expect(tag()?.dataset.sourceKind).toBe('user')
-    expect(tag()?.textContent).toContain('User report')
-  })
-
-  // Owner's walkthrough, 2026-11-17: alarms and setup tasks read as user bugs.
-  it('tags an AWS alarm and a setup task, each with its own glyph', async () => {
-    await renderRow({ ...ROW, source: 'cloudwatch' } as ReportRow)
-    expect(tag()?.textContent).toBe('▲Alarm')
-    await renderRow({ ...ROW, source: 'sdk_health' } as ReportRow)
-    expect(tag()?.textContent).toBe('☐Setup task')
-  })
-})
-
-// Live walk 2026-12-05: "+1 similar" was plain text. It now links to the same list with that
-// group opened (`expand=`), which lists exactly the reports it counts.
-describe('ReportRowView "+N similar"', () => {
-  async function renderGrouped(expanded: boolean, entry = '/reports?status=all') {
-    await act(async () => {
-      root.render(
-        createElement(
-          MemoryRouter,
-          { initialEntries: [entry] },
-          createElement('table', null, createElement('tbody', null,
-            createElement(ReportRowView, {
-              row: ROW,
-              index: 0,
-              isSelected: false,
-              isCursor: false,
-              variantCount: 2,
-              groupKey: 'g-1',
-              expanded,
-              onToggleGroup: vi.fn(),
-              onToggleSelect: vi.fn(),
-              onFocus: vi.fn(),
-              onOpen: vi.fn(),
-              onCopyLink: vi.fn(),
-              onDismiss: vi.fn(),
-              onDispatchFix: vi.fn(),
-            }),
-          )),
-        ),
-      )
-    })
-  }
-  const similar = () => Array.from(container.querySelectorAll('a')).find((a) => a.textContent?.trim() === '+1 similar')
-
-  it('is a link that opens the group, keeping the other filters', async () => {
-    await renderGrouped(false)
-    const link = similar()
-    expect(link).toBeDefined()
-    const href = new URL(link!.getAttribute('href')!, 'https://x.test')
-    expect(href.pathname).toBe('/reports')
-    expect(href.searchParams.get('expand')).toBe('g-1')
-    expect(href.searchParams.get('status')).toBe('all')
-    expect(link!.getAttribute('aria-expanded')).toBe('false')
-  })
-
-  it('once open, the same link closes the group again', async () => {
-    await renderGrouped(true, '/reports?expand=g-1,g-2')
-    const href = new URL(similar()!.getAttribute('href')!, 'https://x.test')
-    expect(href.searchParams.get('expand')).toBe('g-2')
-    expect(similar()!.getAttribute('aria-expanded')).toBe('true')
+  it('shows the reports folded behind the row, the quick view without a panel, and no Dismiss to a viewer', async () => {
+    const onToggle = vi.fn()
+    await render({ similar: { label: 'Show 2 similar', onToggle }, onPreview: vi.fn(), onDismiss: undefined })
+    const items = await menu()
+    expect(items.map((i) => i.textContent)).toEqual(['Quick view', 'Show 2 similar', 'Copy link', 'Open in new tab'])
+    await act(async () => items[1]!.click())
+    expect(onToggle).toHaveBeenCalledTimes(1)
   })
 })

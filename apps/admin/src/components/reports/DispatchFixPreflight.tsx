@@ -27,7 +27,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import type { PreflightCheck, PreflightState } from '../../lib/useDispatchPreflight'
 import { CHIP_TONE } from '../../lib/chipTone'
-import { Badge, Btn, btnClassName, IntentDot } from '../ui'
+import { Badge, Btn, btnClassName } from '../ui'
 import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
@@ -40,8 +40,6 @@ interface Props {
   preflight?: PreflightState
   /** GitHub repo URL the fix PR will land on. Sourced from platform integrations. */
   repoUrl?: string | null
-  /** Table row — shorter label, width-constrained trigger. Card = phone row, same label, 44px target. */
-  variant?: 'default' | 'table' | 'card'
   /** Why this report cannot be dispatched (e.g. a feature request), from
    *  `dispatchBlock()` — the same gate the report page uses. */
   blockReason?: string | null
@@ -62,7 +60,6 @@ export function DispatchFixPreflight({
   onOpenDetail,
   preflight,
   repoUrl,
-  variant = 'default',
   blockReason = null,
 }: Props) {
   const [open, setOpen] = useState(false)
@@ -150,19 +147,8 @@ export function DispatchFixPreflight({
     onConfirm()
   }
 
-  // `card` is the phone row: the table's short label on a 44px touch target.
-  const isTable = variant === 'table' || variant === 'card'
-  const isCard = variant === 'card'
-  const triggerLabel = busy
-    ? isTable
-      ? 'Sending…'
-      : 'Starting…'
-    : isTable
-      ? 'Fix →'
-      : 'Start a fix →'
-
   return (
-    <div className={isTable ? 'inline-flex min-w-0 max-w-full shrink-0' : 'inline-flex'}>
+    <div className="flex min-w-0 flex-1" data-tour-id="dispatch-fix-button">
       <button
         type="button"
         ref={triggerRef}
@@ -175,17 +161,12 @@ export function DispatchFixPreflight({
           setOpen((v) => !v)
         }}
         disabled={busy}
-        // Fix is the red intent (lib/actionIntent.ts): the same hue as a Critical chip. In a row
-        // (table, card) it is the quiet button every row has, with a red dot (ADR 0081); the
-        // bug page keeps the red fill.
-        className={btnClassName({
-          ...(isTable ? { variant: 'ghost' as const } : { intent: 'fix' as const }),
-          size: isCard ? 'md' : 'sm',
-          className: `shrink-0 disabled:cursor-wait ${isCard ? 'min-h-11 px-3' : isTable ? 'max-w-full truncate' : ''}`,
-        })}
+        // The page's one black button, its next step (ADR 0147 §7). Nothing starts on this click: the
+        // button that does, in the popover, keeps the red Fix (ADR 0130).
+        data-button-strength="main"
+        className={btnClassName({ variant: 'primary', size: 'md', className: 'w-full max-sm:min-h-11 disabled:cursor-wait' })}
       >
-        {isTable ? <IntentDot intent="fix" /> : null}
-        <span className="truncate">{triggerLabel}</span>
+        {busy ? 'Starting…' : 'Fix it'}
       </button>
 
       {open && typeof document !== 'undefined' && createPortal(
@@ -229,11 +210,8 @@ export function DispatchFixPreflight({
             <li className="flex items-start gap-1">
               <span aria-hidden="true" className="text-fg-faint mt-0.5">→</span>
               <span>
-                {/* The table row does not stream progress (it queues and
-                    reloads); the report page and the Fixes page do. */}
-                <span className="font-medium">
-                  {isTable ? 'Progress shows on the Fixes page.' : 'Status streams here.'}
-                </span>{' '}
+                {/* The list queues and reloads; the report page and the Fixes page stream progress. */}
+                <span className="font-medium">Progress shows on the Fixes page.</span>{' '}
                 <span className="text-fg-muted">
                   Queued → running → PR ready (typically 2–6 minutes).
                 </span>

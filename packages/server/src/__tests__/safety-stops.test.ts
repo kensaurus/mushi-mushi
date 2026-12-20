@@ -19,6 +19,8 @@ const fakeLog = vi.hoisted(() => {
 })
 const state = vi.hoisted(() => ({ db: null as unknown }))
 
+// The check itself is setting-marks.test.ts; here it lets the save through (ADR 0144).
+vi.mock('../../supabase/functions/_shared/setting-guard.ts', () => ({ askSettingGuard: async () => ({ proofId: null }), sendSettingMarks: async () => {} }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => ({ log: fakeLog, createLogger: () => fakeLog }))
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
 vi.mock('../../supabase/functions/_shared/team-notify.ts', () => ({ notifyTeamFixEvent: async () => {} }))

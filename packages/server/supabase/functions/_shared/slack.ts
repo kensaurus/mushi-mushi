@@ -856,23 +856,8 @@ export async function updateReportMessage(opts: {
   projectId?: string
   token?: string
 }): Promise<{ ok: boolean; error?: string }> {
-  let token = opts.token ?? null
-  if (!token && opts.db && opts.projectId) {
-    try {
-      const { data: ps } = await (opts.db as { from: (t: string) => { select: (c: string) => { eq: (k: string, v: string) => { maybeSingle: () => Promise<{ data: unknown }> } } } })
-        .from('project_settings')
-        .select('slack_bot_token_ref')
-        .eq('project_id', opts.projectId)
-        .maybeSingle()
-      const ref = (ps as Record<string, unknown> | null)?.slack_bot_token_ref as string | null
-      if (ref) {
-        const { data: secret } = await (opts.db as { rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown }> })
-          .rpc('vault_get_secret', { secret_id: ref })
-        if (typeof secret === 'string') token = secret
-      }
-    } catch { /* fall through to env */ }
-  }
-  if (!token) token = Deno.env.get('SLACK_BOT_TOKEN') ?? null
+  // The same rule as sendBotMessage: the operator's bot only serves the operator's own apps.
+  const token = opts.token ?? (await resolveSlackBotToken(opts.db, opts.projectId))
   const channel = opts.channel
   if (!token || !channel) return { ok: false, error: token ? 'no_channel' : 'no_bot_token' }
 

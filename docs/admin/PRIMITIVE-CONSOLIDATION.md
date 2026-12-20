@@ -42,7 +42,7 @@ Phase C inventory — **proposal only**. No files deleted in this pass. Tone tok
 | `ClaudeAgentBadge` / `CursorAgentBadge` | Fix pipeline agent attribution. |
 | `ReportSourceBadge` | Reporter SDK vs web vs native origin. |
 | `ClarifyChips` | Ask Mushi clarify-option picker (interactive, not a label). |
-| `FilterChipRail` / `ActiveFiltersRail` | Removable filter chips with dismiss affordance. |
+| `ActiveFiltersRail` | Removable filter chips with dismiss affordance. |
 | `CostDisplayChips` | LLM cost breakdown units ($, tok, model). |
 | `IntegrationCredentialChips` | Masked secret fingerprint rows. |
 | `NodeChip` | Graph canvas node type marker. |

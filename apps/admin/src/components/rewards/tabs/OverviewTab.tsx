@@ -62,7 +62,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
       <Section title="Tier distribution" icon={<IconRewards />}>
         {tierEntries.length > 0 && (
           // Scope said, so it never reads as the 30-day tester count above it.
-          <p className="mb-2 text-2xs text-fg-muted" data-testid="rewards-tier-scope">{tierHoldersLabel(totalHolders)}</p>
+          <p className="mb-2 text-xs text-fg-muted" data-testid="rewards-tier-scope">{tierHoldersLabel(totalHolders)}</p>
         )}
         {tierEntries.length === 0 ? (
           <EmptyState {...tierEmptyMessage(data?.active_contributors_30d ?? 0)} />
@@ -172,7 +172,7 @@ export function OverviewTab({ projectId = null }: { projectId?: string | null } 
                           {pairs.map((pair, i) => (
                             <span key={pair.key}>
                               {i > 0 ? ' · ' : ''}
-                              {pair.label}: <span className="font-mono">{pair.value}</span>
+                              {pair.label}: <span>{pair.value}</span>
                             </span>
                           ))}
                         </div>

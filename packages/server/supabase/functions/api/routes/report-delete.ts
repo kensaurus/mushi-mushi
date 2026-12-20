@@ -1,10 +1,12 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/report-delete.ts
  * PURPOSE: DELETE /v1/admin/reports/:id { confirm: true }. An owner or admin deletes one report for
- *          good. A signed-in person only, never an API key. Order, as in runSubjectErasure: what is
- *          outside Postgres first (screenshot, replay, voice audio, Langfuse traces), because the
- *          rows are the only record of it; any failure stops before a row is touched. Then the voice
- *          note (its link would only be nulled), then the report; comments, fixes and history cascade.
+ *          good. A signed-in person only, never an API key. Order, as in runSubjectErasure: the files
+ *          first (screenshot, replay, voice audio), because the rows are the only record of them; a
+ *          failure there keeps the report, and a retry finishes. Then one transaction queues the
+ *          Langfuse trace ids and deletes the voice note and the report (delete_report_queue_traces;
+ *          comments, fixes and history cascade). Langfuse last: what it refuses waits in the list,
+ *          is retried daily, and the answer says how many wait.
  *          Pull requests and issues in other services stay. An app on legal hold keeps every report
  *          (409 LEGAL_HOLD); a hold that cannot be read also keeps them (503 LEGAL_HOLD_UNREADABLE).
  */
@@ -12,15 +14,15 @@ import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
-import { HOLD_UNREADABLE, legalHoldFor } from '../../_shared/legal-hold.ts';
+import { HOLD_UNREADABLE, isLegalHoldError, legalHoldFor } from '../../_shared/legal-hold.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { reportsBeingFixed } from '../../_shared/fix-in-flight.ts';
-import { deleteLangfuseTraces } from '../../_shared/langfuse-delete.ts';
 import { log } from '../../_shared/logger.ts';
 import { deleteStoredObject, REPORT_OBJECT_COLUMNS, reportObjectPaths } from '../../_shared/report-objects.ts';
 import { VOICE_INTAKE_BUCKET } from '../../_shared/voice-intake.ts';
 import { callerCanAccessProject, dbError, parseUuidParam } from '../shared.ts';
 import { removeStoredFiles } from '../../_shared/storage-remove.ts';
+import { deleteQueuedTraces, tracesWaitingText, traceQueueReady } from '../../_shared/trace-deletions.ts';
 
 async function deleteReport(c: Context): Promise<Response> {
   const parsed = parseUuidParam(c as never);
@@ -48,6 +50,8 @@ async function deleteReport(c: Context): Promise<Response> {
     return fail(409, 'FIX_IN_PROGRESS', 'An agent is fixing this report. Stop the fix or wait for it, then delete the report.');
   }
 
+  if (!(await traceQueueReady(db))) return fail(503, 'DELETE_UNAVAILABLE', 'The report cannot be deleted right now. Nothing was deleted. Try again in a minute.');
+
   // Audit first (ADR 0090): nothing is removed without its record.
   const refused = await requireAudit(c, db, {
     projectId: report.project_id,
@@ -59,11 +63,8 @@ async function deleteReport(c: Context): Promise<Response> {
   });
   if (refused) return refused;
 
-  const [voice, calls] = await Promise.all([
-    db.from('voice_intake_sessions').select('audio_path').eq('project_id', report.project_id).eq('report_id', reportId),
-    db.from('llm_invocations').select('langfuse_trace_id').eq('project_id', report.project_id).eq('report_id', reportId),
-  ]);
-  if (voice.error || calls.error) return dbError(c as never, (voice.error ?? calls.error)!);
+  const voice = await db.from('voice_intake_sessions').select('audio_path').eq('project_id', report.project_id).eq('report_id', reportId);
+  if (voice.error) return dbError(c as never, voice.error);
   const present = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
   const audio = [...new Set([report.voice_audio_path, ...((voice.data ?? []) as Array<{ audio_path: string | null }>).map((v) => v.audio_path)].filter(present))];
   try {
@@ -72,17 +73,19 @@ async function deleteReport(c: Context): Promise<Response> {
       const { error: audioErr } = await removeStoredFiles(db, VOICE_INTAKE_BUCKET, audio);
       if (audioErr) throw new Error(`voice audio: ${audioErr.message}`);
     }
-    await deleteLangfuseTraces(((calls.data ?? []) as Array<{ langfuse_trace_id: string | null }>).map((l) => l.langfuse_trace_id).filter(present));
   } catch (err) {
     log.error('report delete: files not all deleted', { project_id: report.project_id, report_id: reportId, error: String(err).slice(0, 200) });
     return fail(503, 'FILE_REMOVAL_FAILED', "Could not delete all of this report's files. The report is still here. Try again in a minute.");
   }
 
-  const { error: voiceErr } = await db.from('voice_intake_sessions').delete().eq('project_id', report.project_id).eq('report_id', reportId);
-  if (voiceErr) return dbError(c as never, voiceErr);
-  const { error: delErr } = await db.from('reports').delete().eq('id', reportId).eq('project_id', report.project_id);
+  const { data: queued, error: delErr } = await db.rpc('delete_report_queue_traces', { p_project_id: report.project_id, p_report_id: reportId });
+  if (isLegalHoldError(delErr)) return fail(409, 'LEGAL_HOLD', 'This app was just put on legal hold, so the report was kept. Its files were already deleted.');
   if (delErr) return dbError(c as never, delErr);
-  return c.json({ ok: true, data: { id: reportId } });
+  const traces = await deleteQueuedTraces(db, (queued ?? []) as string[]);
+  return c.json({
+    ok: true,
+    data: { id: reportId, traces, ...(traces.pending > 0 ? { message: `Deleted; ${tracesWaitingText(traces.pending)}` } : {}) },
+  });
 }
 
 export function registerReportDeleteRoute(app: Hono<{ Variables: Variables }>): void {

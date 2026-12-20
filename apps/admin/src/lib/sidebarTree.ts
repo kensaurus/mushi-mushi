@@ -1,108 +1,80 @@
 /**
  * FILE: apps/admin/src/lib/sidebarTree.ts
  * PURPOSE: Where every console page sits in the sidebar (owner, 2026-10-27:
- *          "some of the pages and subpages are not showing on the sidebar").
+ *          "some of the pages and subpages are not showing on the sidebar";
+ *          owner, 2026-12-18: "the grouping the ordering is weird").
  *
- *          - The top level (BUILDER_CORE_NAV_PATHS: Home, then the owner's North
- *            Star order, 2026-12-14, P3) is always listed.
- *          - Every other page sits under one top-level page, folded until you
- *            open it or are in that family (NAV_CHILDREN, by cycle section:
- *            SECTION_PARENT), so /qa-coverage shows Health › Scheduled tests.
- *            "More pages" is gone (ADR 0069 amendment 2026-12-14, Proposed).
- *          - A Lab the user keeps in the sidebar is listed in the Labs group
- *            and leaves its parent's list.
+ *          - The top level (BUILDER_CORE_NAV_PATHS) is always listed, in the order of the job:
+ *            Home | Bugs, Signals | Fixes, Sign-offs | Screens, Health, Promises | Settings.
+ *          - Every other page sits under one top-level page, in one headed group, folded until you
+ *            open it or are in that family. The page's registry `navGroup` decides both (ADR 0148),
+ *            so the sidebar, "Choose sidebar pages", ⌘K and the breadcrumb read the same place.
+ *          - Mushi Mushi's own machinery sits in the Operator section, for operators only. Operator
+ *            is not a page, so it is not in NAV_CHILDREN (keyed by top-level path).
+ *          - An optional page the person hid (lib/sidebarPages.ts) has no row; it still opens by URL
+ *            and ⌘K.
  *
  *          sidebarTree.test.ts proves every sidebar-eligible registry page has
  *          a place, so a new page cannot go missing again.
  */
 
-import { LAB_FEATURES } from './labs'
+import { hiddenOptionalPaths, type SidebarChoices } from './sidebarPages'
 import {
   BUILDER_CORE_NAV_PATHS,
-  CHECK_GROUPS,
-  CHECK_SUB_GROUPS,
+  NAV_GROUPS,
+  NAV_PARENTS,
   NAV_REGISTRY,
-  NAV_SECTION_META,
-  type CheckSubGroupId,
+  navGroupEntries,
   type NavRegistryEntry,
-  type NavSectionId,
 } from './navRegistry'
-
-/**
- * The top-level page each cycle section's pages sit under (owner's North Star UI spec, 2026-12-14,
- * P3; ADR 0069 amendment, Proposed): set-up and account pages under Settings, the other bug pages
- * under Bugs, the other fix pages under Fixes, and the checks and the ship-and-watch pages under
- * Health (/checks). The rule is by section, so a new page has a place the day it is registered.
- */
-const SECTION_PARENT: Readonly<Record<NavSectionId, string>> = {
-  start: '/settings',
-  plan: '/reports',
-  do: '/fixes',
-  check: '/checks',
-  act: '/checks',
-  workspace: '/settings',
-}
 
 /** Pages the sidebar footer links to itself, so no parent lists them. */
 const FOOTER_NAV_PATHS: readonly string[] = ['/feedback']
 
 const TOP_LEVEL: ReadonlySet<string> = new Set(BUILDER_CORE_NAV_PATHS)
 
-/** A registry page that sits under a top-level page: a sidebar page, not top level, not in the footer. */
+/** A registry page that sits under a parent: a sidebar page, not top level, not in the footer. */
 function isSubPage(e: NavRegistryEntry): boolean {
   return e.inSidebar !== false && !TOP_LEVEL.has(e.path) && !FOOTER_NAV_PATHS.includes(e.path)
 }
 
-/** Health's group for a page: its CHECK_GROUPS group, a check of the app's own otherwise, or Ship & watch. */
-function healthGroupOf(e: NavRegistryEntry): CheckSubGroupId | 'act' {
-  if (e.sectionId === 'act') return 'act'
-  return CHECK_GROUPS.find((g) => g.paths.includes(e.path))?.id ?? 'system-health'
+/** A headed run of a parent's sub-pages, before the viewer's role and choices are applied. */
+interface ChildGroupDef {
+  id: string
+  title: string | null
+  paths: readonly string[]
 }
 
-/** Health's headed groups: the three check groups (CHECK_GROUPS order first), then Ship & watch. */
-function healthGroups(): Array<{ id: string; title: string; paths: string[] }> {
-  const subs = NAV_REGISTRY.filter((e) => isSubPage(e) && SECTION_PARENT[e.sectionId] === '/checks')
-  const ordered = (id: CheckSubGroupId | 'act') => {
-    const listed = CHECK_GROUPS.find((g) => g.id === id)?.paths ?? []
-    const inGroup = subs.filter((e) => healthGroupOf(e) === id).map((e) => e.path)
-    return [...listed.filter((p) => inGroup.includes(p)), ...inGroup.filter((p) => !listed.includes(p))]
-  }
-  return [
-    ...CHECK_GROUPS.map((g) => ({ id: g.id, title: CHECK_SUB_GROUPS[g.id].title, paths: ordered(g.id) })),
-    { id: 'act', title: NAV_SECTION_META.act.title, paths: ordered('act') },
-  ].filter((g) => g.paths.length > 0)
-}
-
-/**
- * Headed groups for a parent's sub-pages: Health by check group then Ship & watch, Settings by
- * section. Bugs and Fixes list theirs with no heading.
- */
-const NAV_CHILD_GROUPS: Readonly<Record<string, ReadonlyArray<{ id: string; title: string; paths: readonly string[] }>>> = {
-  '/checks': healthGroups(),
-  '/settings': (['start', 'workspace'] as const)
-    .map((id) => ({
-      id,
-      title: NAV_SECTION_META[id].title,
-      paths: NAV_REGISTRY.filter((e) => isSubPage(e) && e.sectionId === id).map((e) => e.path),
-    }))
-    .filter((g) => g.paths.length > 0),
-}
-
-/**
- * The sub-pages under each top-level page, every sidebar page that is not top level exactly once
- * (sidebarTree.test.ts proves it). Bugs, Fixes and Settings keep their own tabs at the top of the
- * page; these rows are other pages, never those tabs.
- */
-export const NAV_CHILDREN: Readonly<Record<string, readonly string[]>> = (() => {
-  const out: Record<string, string[]> = {}
-  for (const [parent, groups] of Object.entries(NAV_CHILD_GROUPS)) out[parent] = groups.flatMap((g) => [...g.paths])
-  for (const e of NAV_REGISTRY) {
-    const parent = SECTION_PARENT[e.sectionId]
-    if (!isSubPage(e) || NAV_CHILD_GROUPS[parent]) continue
-    ;(out[parent] ??= []).push(e.path)
+/** Each top-level page's groups, in NAV_GROUPS order; Operator is kept apart (OPERATOR_NAV_GROUPS). */
+const NAV_CHILD_GROUPS: Readonly<Record<string, readonly ChildGroupDef[]>> = (() => {
+  const out: Record<string, ChildGroupDef[]> = {}
+  for (const g of NAV_GROUPS) {
+    const parentPath = NAV_PARENTS[g.parent].path
+    if (!parentPath) continue
+    const paths = navGroupEntries(g.id).filter(isSubPage).map((e) => e.path)
+    if (paths.length > 0) (out[parentPath] ??= []).push({ id: g.id, title: g.title, paths })
   }
   return out
 })()
+
+/** The Operator section's groups (ADR 0148): Mushi Mushi's own machinery. */
+const OPERATOR_NAV_GROUPS: readonly ChildGroupDef[] = NAV_GROUPS.filter((g) => g.parent === 'operator').map((g) => ({
+  id: g.id,
+  title: g.title,
+  paths: navGroupEntries(g.id).filter(isSubPage).map((e) => e.path),
+}))
+
+/** Every path in the Operator section. @internal Exported for tests. */
+export const OPERATOR_NAV_PATHS: readonly string[] = OPERATOR_NAV_GROUPS.flatMap((g) => [...g.paths])
+
+/**
+ * The sub-pages under each top-level page, every sidebar page that is not top level, not in the
+ * footer and not an Operator page exactly once (sidebarTree.test.ts proves it). Bugs, Fixes and
+ * Settings keep their own tabs at the top of the page; these rows are other pages, never those tabs.
+ */
+export const NAV_CHILDREN: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  Object.entries(NAV_CHILD_GROUPS).map(([parent, groups]) => [parent, groups.flatMap((g) => [...g.paths])]),
+)
 
 export interface SidebarViewer {
   isOperator: boolean
@@ -160,38 +132,49 @@ export function activeParent(pathname: string, search: string): string | null {
   return top && NAV_CHILDREN[top] ? top : null
 }
 
-/** A headed run of sub-pages under a top-level page (Health › Your app, …); `title` null = no heading. */
+/** A headed run of sub-pages under a top-level page (Health › Tests, …); `title` null = no heading. */
 export interface SidebarChildGroup {
   id: string
   title: string | null
   entries: NavRegistryEntry[]
 }
 
+const BY_PATH: ReadonlyMap<string, NavRegistryEntry> = new Map(NAV_REGISTRY.map((e) => [e.path, e] as const))
+
+function groupsFor(defs: readonly ChildGroupDef[], viewer: SidebarViewer, hidden: ReadonlySet<string>): SidebarChildGroup[] {
+  return defs
+    .map((g) => ({
+      id: g.id,
+      title: g.title,
+      entries: g.paths
+        .map((p) => BY_PATH.get(p))
+        .filter((e): e is NavRegistryEntry => e != null && !hidden.has(e.path) && visibleToViewer(e, viewer)),
+    }))
+    .filter((g) => g.entries.length > 0)
+}
+
 /**
- * The sub-pages each top-level page lists for this viewer (spec P3): every page they may open that is
- * not top level, not a Lab kept in the Labs group, and not a Lab hidden while off. Keyed by parent;
- * a parent with nothing to list is left out.
+ * The sub-pages each top-level page lists for this viewer: every page they may open that is not
+ * top level and that they have not hidden (lib/sidebarPages.ts). Keyed by parent; a parent with
+ * nothing to list is left out.
  */
-export function sidebarChildren(viewer: SidebarViewer, pinnedLabIds: ReadonlySet<string>): Readonly<Record<string, SidebarChildGroup[]>> {
-  const pinned = new Set(LAB_FEATURES.filter((f) => pinnedLabIds.has(f.id)).map((f) => f.paths[0]))
-  // A Lab marked hiddenWhenOff has no row while it is off (housekeeping 2026-12-06): URL, ⌘K and
-  // Settings › Labs still open it.
-  const hiddenWhileOff = new Set(LAB_FEATURES.filter((f) => f.hiddenWhenOff && !pinnedLabIds.has(f.id)).flatMap((f) => f.paths))
-  const byPath = new Map(NAV_REGISTRY.map((e) => [e.path, e] as const))
-  const pick = (paths: readonly string[]) =>
-    paths
-      .map((p) => byPath.get(p))
-      .filter((e): e is NavRegistryEntry => e != null && !pinned.has(e.path) && !hiddenWhileOff.has(e.path) && visibleToViewer(e, viewer))
+export function sidebarChildren(viewer: SidebarViewer, choices: SidebarChoices): Readonly<Record<string, SidebarChildGroup[]>> {
+  const hidden = hiddenOptionalPaths(choices)
   const out: Record<string, SidebarChildGroup[]> = {}
-  for (const [parent, kids] of Object.entries(NAV_CHILDREN)) {
-    const headed = NAV_CHILD_GROUPS[parent]
-    const groups = headed
-      ? headed.map((g) => ({ id: g.id, title: g.title, entries: pick(g.paths) }))
-      : [{ id: parent, title: null, entries: pick(kids) }]
-    const shown = groups.filter((g) => g.entries.length > 0)
+  for (const [parent, defs] of Object.entries(NAV_CHILD_GROUPS)) {
+    const shown = groupsFor(defs, viewer, hidden)
     if (shown.length > 0) out[parent] = shown
   }
   return out
+}
+
+/**
+ * The Operator section's rows for this viewer (ADR 0148): empty for anyone who is not an operator,
+ * so a builder never sees the word. All users needs a super-admin.
+ */
+export function sidebarOperatorGroups(viewer: SidebarViewer, choices: SidebarChoices): SidebarChildGroup[] {
+  if (!viewer.isOperator && !viewer.isSuperAdmin) return []
+  return groupsFor(OPERATOR_NAV_GROUPS, viewer, hiddenOptionalPaths(choices))
 }
 
 /**

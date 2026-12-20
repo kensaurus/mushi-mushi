@@ -122,7 +122,7 @@ async function buildPrivacySafeDocument(privacy?: MushiPrivacyConfig): Promise<E
   // Media inside anything redacted, masked or blocked never has its pixels read.
   const hidden = [
     ALWAYS_REDACT_SELECTORS,
-    ...(privacy?.redactSelectors ?? DEFAULT_REDACT_SELECTORS),
+    ...(privacy?.redactSelectors ?? []),
     ...(privacy?.maskSelectors ?? []),
     ...(privacy?.blockSelectors ?? []),
   ];
@@ -145,11 +145,11 @@ async function buildPrivacySafeDocument(privacy?: MushiPrivacyConfig): Promise<E
   fillViewport(clone);
 
   // Redact: black-out matching elements, before mask/block. The always-on
-  // baseline (passwords, card fields, [data-private], [data-mushi-mask]) runs
-  // first; `redactSelectors` replaces only the [data-mushi-redact] default.
+  // baseline (passwords, card fields and the private markers) runs first;
+  // `redactSelectors` adds to it.
   const redactSelectors: readonly string[] = [
     ALWAYS_REDACT_SELECTORS,
-    ...(privacy?.redactSelectors ?? DEFAULT_REDACT_SELECTORS),
+    ...(privacy?.redactSelectors ?? []),
   ];
 
   for (const selector of redactSelectors) {
@@ -176,7 +176,6 @@ async function buildPrivacySafeDocument(privacy?: MushiPrivacyConfig): Promise<E
   return clone;
 }
 
-const DEFAULT_REDACT_SELECTORS: readonly string[] = ['[data-mushi-redact]'];
 
 /** Properties CSS animations commonly move; their current values are held in the capture. */
 const ANIMATED_PROPERTIES = [

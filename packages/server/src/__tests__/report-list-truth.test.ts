@@ -112,7 +112,7 @@ describe('platform filter (#16)', () => {
   })
 
   it('the list route reads platform, sdkPackage and days, and applies them', () => {
-    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 11000)
+    const list = routeBody(REPORTS, "app.get('/v1/admin/reports', adminOrApiKey()", 14400)
     expect(list).toContain("c.req.query('platform')")
     expect(list).toContain("c.req.query('sdkPackage')")
     expect(list).toContain("c.req.query('days')")
@@ -140,6 +140,8 @@ describe('severity sort (#74)', () => {
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS severity_rank/)
     expect(sql).toMatch(/WHEN 'critical' THEN 4/)
     expect(sql).toMatch(/WHEN 'low' THEN 1/)
+    // Anything else ranks NULL; the route sorts NULL last (report-list-paging.test.ts).
+    expect(sql).toMatch(/ELSE NULL/)
   })
 })
 

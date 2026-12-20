@@ -60,14 +60,11 @@ export function PlaceHoldDialog({ projectName, busy, extend = false, onConfirm, 
     >
       <div className="space-y-3 text-sm">
         {/* Text walls round 3 regression: what the action does stays on screen as one line. */}
-        <div className="flex items-start gap-1.5 text-xs text-fg-secondary">
-          <span>While the hold is on, nothing of this app is deleted.</span>
-          <HelpNote label="What a hold does">
+        <HelpNote lead={<>While the hold is on, nothing of this app is deleted.</>} className="text-xs text-fg-secondary" label="What a hold does">
             {extend ? 'The hold stays on. Keep it only while you still need this data for the matter it protects. ' : ''}
             No retention sweep, no erasure, and the app itself cannot be deleted. Erasure requests wait and are listed
             under Data requests. AI runs and notifications on its reports continue as usual.
           </HelpNote>
-        </div>
         {!extend && (
           <Textarea
             label="Why is this app on hold?"

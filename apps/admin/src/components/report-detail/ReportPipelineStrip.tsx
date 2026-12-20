@@ -101,11 +101,11 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
   if (!data) {
     if (!error && !children) return null
     return (
-      <Card className="mb-3 p-2.5" id="report-pipeline" data-testid="report-pipeline-strip">
+      <Card id="report-pipeline" data-testid="report-pipeline-strip">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold text-fg">Progress</h3>
           {error ? (
-            <p className="text-2xs text-fg-muted" data-testid="report-pipeline-error">
+            <p className="text-xs text-fg-muted" data-testid="report-pipeline-error">
               The progress trail did not load. <button type="button" className="font-medium text-brand hover:underline" onClick={() => asUserRetry(reload)}>Retry</button>
             </p>
           ) : null}
@@ -179,7 +179,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
           </div>
           {(callout.detail || data.jobs.length > 0) && (
             <details className="group mt-1" data-testid="report-pipeline-details">
-              <summary className="cursor-pointer list-none text-2xs text-fg-secondary hover:text-fg">
+              <summary className="cursor-pointer list-none text-xs text-fg-secondary hover:text-fg">
                 <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span> Details
               </summary>
               {callout.detail && (
@@ -203,7 +203,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
     ) : null
 
   return (
-    <Card className="mb-3 p-2.5" id="report-pipeline" data-testid="report-pipeline-strip">
+    <Card id="report-pipeline" data-testid="report-pipeline-strip">
       <div className="flex flex-wrap items-center gap-2" data-failing={data.failing ?? undefined}>
         <h3 className="text-sm font-semibold text-fg">Progress</h3>
         {stateInHeader ? null : <StatusPill status={verdict.status} label={verdict.label} />}
@@ -228,7 +228,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
               >
                 <span className="flex min-w-0 items-center gap-1">
                   <StatusMark status={s.state} size={11} label={`${s.label}: ${s.state}`} />
-                  <span className={`truncate text-3xs font-bold tracking-wider uppercase ${s.state === 'idle' ? 'text-fg-muted' : STATUS_INK[s.state]}`}>{s.label}</span>
+                  <span className={`truncate text-2xs font-semibold ${s.state === 'idle' ? 'text-fg-muted' : STATUS_INK[s.state]}`}>{s.label}</span>
                 </span>
                 <span className="mt-1 block h-1.5 overflow-hidden rounded-sm bg-surface-overlay" aria-hidden="true">
                   {widths[i]! > 0 && (
@@ -260,7 +260,7 @@ function StepsFold({ children }: { children: ReactNode }) {
   return (
     // Named group: the story inside has its own "Technical details" chevron.
     <details className="group/steps mt-1.5" data-testid="report-pipeline-steps">
-      <summary className="cursor-pointer list-none text-2xs text-fg-secondary hover:text-fg">
+      <summary className="cursor-pointer list-none text-xs text-fg-secondary hover:text-fg">
         <span className="inline-block transition-transform group-open/steps:rotate-90" aria-hidden="true">▸</span> Show each step
       </summary>
       <div className="mt-1.5">{children}</div>

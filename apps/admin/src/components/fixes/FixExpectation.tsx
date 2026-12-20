@@ -40,15 +40,15 @@ export function FixExpectation({ fixId }: { fixId: string }) {
       <p className="text-xs text-fg">
         <span className="font-medium">{REVIEW_TIME_WORDS[e.bucket]} to review.</span> {view.summary}
       </p>
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         <span className="font-medium">Not checked:</span> {e.notChecked.join('; ')}
       </p>
       {e.held.length > 0 && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           <span className="font-medium">Needs you:</span> {e.held.join('; ')}
         </p>
       )}
-      <p className="text-2xs text-fg-faint">The time comes from the change's size and risk only; this repo's own history is not used yet.</p>
+      <p className="text-xs text-fg-faint">The time comes from the change's size and risk only; this repo's own history is not used yet.</p>
     </section>
   )
 }

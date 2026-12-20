@@ -25,10 +25,10 @@ describe('connectPills', () => {
       now: NOW,
     })
     expect(pills.map((p) => [p.id, p.value, p.tone])).toEqual([
-      // "App checked in · 2m ago", not "App checked in · Heard 2m ago" (2026-11-22).
-      ['heartbeat', '2m ago', 'ok'],
+      // "App checked in · 2 minutes ago", not "App checked in · Heard 2 minutes ago" (2026-11-22).
+      ['heartbeat', '2 minutes ago', 'ok'],
       ['version', '0.24.4', 'ok'],
-      ['editor', '2 connected, last call 1h ago', 'ok'],
+      ['editor', '2 connected, last call 1 hour ago', 'ok'],
     ])
   })
 

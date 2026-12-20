@@ -57,6 +57,7 @@ const WRITERS: Record<string, { how: 'proof' | 'never_person'; why: string }> = 
   '_shared/fix-merge.ts': { how: 'proof', why: 'records the caller\'s decider; with none, mergeDecision/closeDecision mint no person (tested below)' },
   '_shared/fix-close.ts': { how: 'proof', why: 'passes the caller\'s decider through; none = unverified console' },
   '_shared/hold-decisions-db.ts': { how: 'proof', why: '"fine" refused without a proof id; evidence person_verified only with one' },
+  '_shared/held-fix-samples-db.ts': { how: 'proof', why: 'the rest of a clean sample: accepted_sample, stored only with the proof the route claimed' },
   '_shared/fix-supersede.ts': { how: 'never_person', why: 'a newer fix supersedes an older one: mushi_policy' },
   '_shared/fix-release-ship.ts': { how: 'never_person', why: 'a release train shipped it: a fold (release_scan)' },
   '_shared/repo-housekeeping-run.ts': { how: 'never_person', why: 'repo clean-up from an approved list: mushi_policy' },
@@ -185,7 +186,7 @@ describe('verified reads (what a service merge of a high-risk fix needs)', () =>
 
   it('every service merge reads them, never a view', () => {
     const src = (rel: string) => FILES.find((f) => f.rel === rel)!.lines.join('\n')
-    expect(src('_shared/gated-merge.ts')).toContain('verifiedOnly: service,')
+    expect(src('_shared/gated-merge.ts')).toContain('verifiedOnly: service || agentAccount,')
     expect(src('_shared/gated-merge.ts')).toContain('verifiedOnly: true,')
     expect(src('merge-queue/index.ts')).toContain('verifiedOnly: true')
   })

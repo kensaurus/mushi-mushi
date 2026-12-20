@@ -27,8 +27,8 @@ export function BillingSeatFaqCallout({ collapsible = false, ...ctx }: Props) {
       defaultOpen={ctx.teamsEnabled && ctx.seatLimit !== null && ctx.seatsUsed >= (ctx.seatLimit ?? 0) - 1}
     >
       <p className="text-xs font-semibold text-fg">{headline}</p>
-      <p className="text-2xs leading-relaxed text-fg-muted">{body}</p>
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs leading-relaxed text-fg-muted">{body}</p>
+      <p className="text-xs text-fg-faint">
         Manage invites and roles on{' '}
         <Link to="/organization/members" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Members

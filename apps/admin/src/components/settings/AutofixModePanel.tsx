@@ -16,13 +16,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { useActiveProjectId } from '../ProjectSwitcher'
-import { SegmentedControl } from '../ui'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { ErrorAlert, SegmentedControl } from '../ui'
+import { PanelSkeleton } from '../skeletons/PanelSkeleton'
+import { SettingsList, SettingsRow, SettingValue } from './SettingsRow'
 import { AUTOFIX_MODE_OPTIONS, autofixModeHelp, isAutofixMode, type AutofixMode } from './autofixMode'
 import { CursorTurns } from './CursorTurns'
 import { FixAgentChoice } from './FixAgentChoice'
 import { Details } from '../ui/Details'
-import { PurposeTag } from './ChipLine'
 import { FixRoleModels } from './FixRoleModels'
 
 interface AutofixState {
@@ -43,12 +43,17 @@ export function AutofixModePanel() {
   const [chosen, setChosen] = useState(false)
   const [canChange, setCanChange] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [readError, setReadError] = useState<string | null>(null)
   const [certifiedKinds, setCertifiedKinds] = useState<string[] | null>(null)
 
   const load = useCallback(async () => {
     if (!projectId) return
+    setReadError(null)
     const res = await apiFetch<AutofixState>(`/v1/admin/projects/${projectId}/autofix`)
-    if (!res.ok || !res.data) return
+    if (!res.ok || !res.data) {
+      setReadError(res.error?.message ?? 'Retry in a moment.')
+      return
+    }
     const m = res.data.autofix_mode
     // An older server sends only the switch. A position nobody chose is the safe one (ADR 0121):
     // on means "when I ask", never "on their own".
@@ -83,64 +88,84 @@ export function AutofixModePanel() {
     toast.success('Saved', autofixModeHelp(next))
   }
 
-  if (!projectId || !mode) return null
+  if (!projectId) return null
+  if (!mode) {
+    return readError ? (
+      <ErrorAlert message={`Couldn't load what Mushi Mushi does with a bug: ${readError}`} onRetry={() => void load()} />
+    ) : (
+      <PanelSkeleton rows={2} label="Loading the fix settings" />
+    )
+  }
 
+  const asks = canChange ? null : 'Only a project owner or admin can change this.'
   return (
     <SettingsList id="autofix-mode" title="Fixes" description="Nothing merges without you, in any setting.">
       <SettingsRow
         title="What Mushi Mushi does with a bug"
         purpose={chosen ? autofixModeHelp(mode) : 'Not chosen yet.'}
-      >
-        <SegmentedControl<AutofixMode>
-          ariaLabel="What Mushi Mushi does with a bug"
-          // Nothing selected until a position is stored (no option matches '').
-          value={chosen ? mode : ('' as AutofixMode)}
-          options={AUTOFIX_MODE_OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
-          onChange={(next) => void choose(next)}
-          disabled={!canChange || saving}
-          wrap
-        />
-        {!chosen && (
-          <p className="text-xs text-fg-muted" data-testid="autofix-not-chosen">
-            Until you pick, Mushi Mushi works as &ldquo;{AUTOFIX_MODE_OPTIONS.find((o) => o.id === mode)!.label}&rdquo;:{' '}
-            {autofixModeHelp(mode)}
-          </p>
-        )}
-        {mode === 'confident' && certifiedKinds && (
-          // The kinds sit in a fold under one line: a 25-word list ran on as a sentence (text walls round 3).
-          <div className="text-xs text-fg-muted" data-testid="autofix-certified-kinds">
-            {certifiedKinds.length > 0 ? (
-              <Details className="text-xs" summary="Starts fixes on its own for these kinds of report">
-                <ul className="list-disc space-y-0.5 pl-5">
-                  {certifiedKinds.map((k) => (
-                    <li key={k}>{k}</li>
-                  ))}
-                </ul>
-              </Details>
-            ) : (
-              'No kind of report has shipped often enough yet, so nothing starts on its own. Press Fix on a bug to start one.'
-            )}
-          </div>
-        )}
-        {!canChange && <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p>}
-      </SettingsRow>
+        note={asks}
+        action={
+          canChange ? (
+            <SegmentedControl<AutofixMode>
+              ariaLabel="What Mushi Mushi does with a bug"
+              // Nothing selected until a position is stored (no option matches '').
+              value={chosen ? mode : ('' as AutofixMode)}
+              options={AUTOFIX_MODE_OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
+              onChange={(next) => void choose(next)}
+              disabled={saving}
+              wrap
+              className="inline-flex"
+            />
+          ) : chosen ? (
+            <SettingValue>{AUTOFIX_MODE_OPTIONS.find((o) => o.id === mode)!.label}</SettingValue>
+          ) : null
+        }
+        below={
+          !chosen || (mode === 'confident' && certifiedKinds) ? (
+            <>
+              {!chosen && (
+                <p className="text-xs text-fg-faint" data-testid="autofix-not-chosen">
+                  Until you pick, Mushi Mushi works as &ldquo;{AUTOFIX_MODE_OPTIONS.find((o) => o.id === mode)!.label}&rdquo;:{' '}
+                  {autofixModeHelp(mode)}
+                </p>
+              )}
+              {mode === 'confident' && certifiedKinds && (
+                // The kinds sit in a fold under one line: a 25-word list ran on as a sentence (text walls round 3).
+                <div className="text-xs text-fg-faint" data-testid="autofix-certified-kinds">
+                  {certifiedKinds.length > 0 ? (
+                    <Details className="text-xs" summary="Starts fixes on its own for these kinds of report">
+                      <ul className="list-disc space-y-0.5 pl-5">
+                        {certifiedKinds.map((k) => (
+                          <li key={k}>{k}</li>
+                        ))}
+                      </ul>
+                    </Details>
+                  ) : (
+                    'No kind of report has shipped often enough yet, so nothing starts on its own. Press Fix on a bug to start one.'
+                  )}
+                </div>
+              )}
+            </>
+          ) : undefined
+        }
+      />
       {/* Diagnose only never writes a fix, so who writes them is asked only once fixes are on. */}
       {mode !== 'diagnose_only' && (
-        <SettingsRow
-          title="Who writes the fixes"
-          purpose={<PurposeTag tag="Default for Start a fix" full="The coding agent Start a fix and Answer and try again use. A Retry can pick another." />}
-        >
-          <FixAgentChoice
-            projectId={projectId}
-            cursorSettings={
-              <>
-                <CursorTurns projectId={projectId} />
-                {/* ADR 0140: Plan / Write / Review models, on the router's apps only. */}
-                <FixRoleModels projectId={projectId} />
-              </>
-            }
-          />
-        </SettingsRow>
+        <FixAgentChoice
+          projectId={projectId}
+          asRow
+          cursorRows={
+            <>
+              <SettingsRow
+                title="Share fixes between accounts"
+                purpose="Two or more Cursor accounts take turns paying."
+                action={<CursorTurns projectId={projectId} />}
+              />
+              {/* ADR 0140: Plan / Write / Review models, on the router's apps only. */}
+              <FixRoleModels projectId={projectId} />
+            </>
+          }
+        />
       )}
     </SettingsList>
   )

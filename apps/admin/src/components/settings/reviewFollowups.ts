@@ -184,6 +184,8 @@ export function cursorModelName(spec: string): string {
     .filter(Boolean)
     .map((w) => MODEL_WORD[w.toLowerCase()] ?? w.charAt(0).toUpperCase() + w.slice(1))
     .join(' ')
+    // Claude ids write the version with a dash: `claude-opus-5-5` is Opus 5.5.
+    .replace(/\b(\d) (\d)\b/g, '$1.$2')
   if (q < 0) return name
   const params = text
     .slice(q + 1)
@@ -192,6 +194,10 @@ export function cursorModelName(spec: string): string {
       const eq = part.indexOf('=')
       if (eq <= 0) return null
       const key = part.slice(0, eq)
+      // A switch reads as its word when on and as nothing when off: "true fast" and "false fast" were codes.
+      const value = part.slice(eq + 1)
+      if (value === 'false') return null
+      if (value === 'true') return PARAM_WORD[key] ?? key.replace(/_/g, ' ')
       return `${part.slice(eq + 1)} ${PARAM_WORD[key] ?? key.replace(/_/g, ' ')}`
     })
     .filter(Boolean)

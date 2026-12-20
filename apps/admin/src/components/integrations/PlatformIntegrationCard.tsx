@@ -492,7 +492,7 @@ export function PlatformIntegrationCard({
             />
           </div>
 
-          <p className="text-2xs text-fg-secondary mt-1.5 pl-2 border-l border-brand/20 leading-snug">{def.whyItMatters}</p>
+          <p className="text-xs text-fg-secondary mt-1.5 pl-2 border-l border-brand/20 leading-snug">{def.whyItMatters}</p>
 
           {requiredOk && !isEditing && (
             <IntegrationCredentialChips fields={fields} config={config} />
@@ -538,7 +538,7 @@ export function PlatformIntegrationCard({
               <span>Last probe <RelativeTime value={latestProbe.checked_at} /></span>
             )}
             {latestProbe?.latency_ms != null && (
-              <span className="font-mono">{latestProbe.latency_ms}ms</span>
+              <span>{latestProbe.latency_ms}ms</span>
             )}
             {sparkline.length > 1 && <HealthSparkline rows={sparkline.slice(0, 14)} />}
           </div>
@@ -557,7 +557,7 @@ export function PlatformIntegrationCard({
             />
           )}
           {def.docsUrl && (
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               Need a token?{' '}
               <a
                 href={def.docsUrl}
@@ -643,7 +643,7 @@ export function PlatformIntegrationCard({
                 )}
                 {/* Source coverage hint — shown when the draft is empty but covered */}
                 {isDraftEmpty && fieldSource === 'env' && (
-                  <p className="mt-0.5 text-2xs text-fg-faint leading-snug">
+                  <p className="mt-0.5 text-xs text-fg-faint leading-snug">
                     ↳ Provided by environment variable — leave empty to keep using it, or enter a value to override.
                   </p>
                 )}
