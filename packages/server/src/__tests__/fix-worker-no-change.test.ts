@@ -46,7 +46,7 @@ describe('fix-worker wiring for "no cause found"', () => {
   })
 
   // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
-  it('writes a filtered reason when the rationale only repeats the report', async () => {
+  it('keeps the full rationale in the notes, including a finding that contradicts the report', async () => {
     vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
     const { recordNoChangeVerdict } = await import('../../supabase/functions/fix-worker/index.ts')
     const db = makeFakeDb({
@@ -55,9 +55,10 @@ describe('fix-worker wiring for "no cause found"', () => {
     })
     const fix: FixOutput = {
       summary: 'No cause found',
-      rationale: 'Returns 500 when the handler throws.',
+      rationale: 'The handler never returns 500 when it throws.',
       files: [],
       needsHumanReview: true,
+      request: null,
     }
     const res = await recordNoChangeVerdict(
       db as never,
@@ -67,13 +68,42 @@ describe('fix-worker wiring for "no cause found"', () => {
       'claude',
       fix,
       {},
-      { summary: 'Returns 500 when the handler throws' },
     )
     expect(res.status).toBe(200)
     const row = db.table('fix_attempts')[0]
     expect(row?.failure_category).toBe('needs_human')
-    expect(String(row?.error)).toContain('Its answer only repeated the report.')
-    expect(String(row?.error)).not.toMatch(/handler throws/i)
+    expect(String(row?.error)).toContain('The handler never returns 500 when it throws.')
+    expect(String(row?.rationale)).toBe('The handler never returns 500 when it throws.')
+  })
+
+  it('stores the request ahead of a paraphrased echo, so the question is the request', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
+    const { recordNoChangeVerdict } = await import('../../supabase/functions/fix-worker/index.ts')
+    const db = makeFakeDb({
+      fix_attempts: [{ id: 'attempt-1' }],
+      fix_dispatch_jobs: [{ id: 'd1' }],
+    })
+    const fix: FixOutput = {
+      summary: 'No cause found',
+      rationale: 'An exception in the handler produces an HTTP 500. I checked api/orders.ts.',
+      files: [],
+      needsHumanReview: true,
+      request: 'Send the server log.',
+    }
+    const res = await recordNoChangeVerdict(
+      db as never,
+      { end: async () => {} },
+      { id: 'd1', report_id: 'r1', project_id: 'p1' },
+      'attempt-1',
+      'claude',
+      fix,
+      {},
+    )
+    expect(res.status).toBe(200)
+    const row = db.table('fix_attempts')[0]
+    expect(String(row?.error)).toContain('Request: Send the server log.')
+    expect(String(row?.error)).toContain('An exception in the handler produces an HTTP 500.')
+    expect(String(row?.error)).toContain('I checked api/orders.ts.')
   })
 })
 

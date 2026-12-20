@@ -1,42 +1,34 @@
 /**
- * FILE: packages/server/supabase/functions/_shared/no-change-reason.ts
- * PURPOSE: A fix agent that changes nothing must not hand the report back to
- *          the owner as the question. Its answer often only restated the
- *          symptom ("returns 500 when the handler throws"), and the bug page
- *          quoted that as "The coding agent needs your decision: …", which
- *          nobody can answer (report 818d37be).
- *
- * OVERVIEW:
- * - restatesReport: one sentence whose content words are the summary's own,
- *   unless it asks the owner for something (ASKS). bug-state.ts skips such
- *   sentences for the quote, prefers the agent's request after one, and says
- *   the agent found no cause when nothing else is left.
- *
- * USAGE: bug-state.ts (agentReasonHead, verdictLine).
- *
- * NOTES: Pure, no Deno globals: vitest imports it directly. Kept small: `api`
- *        bundles it through bug-state.ts and sits at its upload budget
- *        (scripts/deploy-edge-function.test.mjs). Word overlap only; a
- *        sentence that names anything the summary does not (a file, a log
- *        line, a version) keeps enough new words to pass. A paraphrase in
- *        other words is not caught: a looser rule (two shared words) also
- *        hid real reasons such as "The login button uses a disabled prop."
+ * The owner's question is an explicit request, never a sentence from the notes
+ * (report 818d37be). Pure: vitest imports it. `api` bundles it via bug-state.ts.
  */
 
-export interface ReportWords {
-  summary?: string | null
+const ASKS = /\?$|^(?:please |can you |could you )?(?:confirm|send|share|add|provide|attach|decide|choose|pick|tell|reproduce|check)\b/i
+
+const NOTHING = /^(?:i (?:didn['’]t|did not) change (?:anything|any files)|i changed nothing|i made no changes)\b/i
+
+function clip(s: string): string {
+  return s.length > 140 ? `${s.slice(0, 139).trimEnd()}…` : s
 }
 
-/** A sentence that asks the owner for something: a question, or a request verb first. */
-export const ASKS = /\?$|^(?:please |can you |could you )?(?:confirm|send|share|add|provide|attach|decide|choose|pick|tell|reproduce|check)\b/i
+function sentencesOf(text: string): string[] {
+  return text.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/).map((x) => x.trim()).filter(Boolean)
+}
 
-const words = (s: string) =>
-  s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 || /\d/.test(w)).map((w) => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w))
-
-/** True when at least 80% of the sentence's words are in the report summary; a request is never one. */
-export function restatesReport(sentence: string, report?: ReportWords | null): boolean {
-  if (ASKS.test(sentence)) return false
-  const said = words(sentence)
-  const known = new Set(words(report?.summary ?? ''))
-  return said.length > 1 && known.size > 1 && said.filter((w) => known.has(w)).length >= 0.8 * said.length
+/** The owner's question, or null when the agent asked for nothing. */
+export function ownerRequest(error: string | null | undefined): string | null {
+  const text = (error ?? '')
+    .replace(/^agent (?:says this needs a person|found nothing to change|says the code is in another repo|found nothing it can tie to code):\s*/i, '')
+    .replace(/^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*\w+[*_`]*[ \t]*[.:—–-]?\s*/i, '')
+    .replace(/[*_`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!text) return null
+  const marked = /(?:^|[.!?]\s+)request\s*[:：]\s*/i.exec(text)
+  if (marked) {
+    const one = sentencesOf(text.slice(marked.index + marked[0].length).trim())[0]
+    return one ? clip(one) : null
+  }
+  const asked = sentencesOf(text).find((s) => !NOTHING.test(s) && ASKS.test(s))
+  return asked ? clip(asked) : null
 }
