@@ -110,7 +110,7 @@ Paste this into Cursor or Claude Code:
 
 ```text
 Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run` and tell me what it will change. Then run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
 I approve it in my browser. It sends a test report at the end. If it prints
 code and names a file, add the code there. Then run `npx mushi-mushi doctor`
@@ -133,7 +133,7 @@ export function App() {
 
 Vue, Svelte, Angular, Node, mobile and plain JavaScript: [quickstarts](https://kensaur.us/mushi-mushi/docs/quickstart?src=github-readme). iOS, Android and Flutter SDKs are previews.
 
-**Before you deploy:** the command writes two settings to `.env.local`, which never reaches your host. Add them where your site is built (Vercel, Netlify and so on) and redeploy, or the button won't appear on the live site.
+**Before you deploy:** the command writes two settings to `.env.local` (`.env` on Node), which never reaches your host. Add them where your site is built (Vercel, Netlify and so on) and redeploy, or the button won't appear on the live site.
 
 </details>
 

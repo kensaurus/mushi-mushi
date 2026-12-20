@@ -61,7 +61,7 @@ function classifyAuthError(raw: string): string {
 /** Readable without an account, in this tab: the way back is the browser's own. */
 const EXPLORE_LINKS = [
   { label: 'See a sample diagnosis', href: docsUrl('/demo/diagnosis') },
-  { label: 'Read the docs', href: docsUrl() },
+  { label: 'Docs', href: docsUrl() },
   { label: 'What is Mushi Mushi?', href: getDocsBase().replace(/\/docs\/?$/, '/') },
 ] as const
 
@@ -282,7 +282,8 @@ export function LoginPage() {
   }[health]
 
   return (
-    <div className="min-h-full flex items-center justify-center overflow-y-auto bg-surface-root p-4">
+    // "safe": on a phone the form is taller than the screen, and plain centring puts its top where no scroll reaches.
+    <div className="min-h-full flex items-center-safe justify-center overflow-y-auto bg-surface-root p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-6">
           {/* The product's name as it is written everywhere else, and no

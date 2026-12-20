@@ -63,7 +63,7 @@ describe('the Terms line on the sign-in page', () => {
 describe('a visitor who followed a shared link', () => {
   it.each(['/login', '/signup'])('%s offers the sample, the docs and the home page without an account', async (path) => {
     const nav = (await show(path)).querySelector('[data-testid="login-explore"]')!
-    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['See a sample diagnosis', 'Read the docs', 'What is Mushi Mushi?'])
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['See a sample diagnosis', 'Docs', 'What is Mushi Mushi?'])
     // In tests the docs are a local address with no /docs prefix; docsUrl.test.ts covers the live one.
     const [sample, docs, home] = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href')!)
     expect(sample).toMatch(/\/demo\/diagnosis$/)
