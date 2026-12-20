@@ -25,6 +25,20 @@ export function startWithOf(ref: unknown): string | null {
   return r?.key_source === 'legacy' ? INTEGRATIONS : null
 }
 
+const SHA256_HEX = /^[0-9a-f]{64}$/
+
+/** SHA-256 of a Cursor key, hex. The key itself is never stored. */
+export async function legacyKeyFingerprint(key: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key))
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** The fingerprint recorded on a legacy-paid run, or null when the run did not record one. */
+export function legacyFingerprintOf(ref: unknown): string | null {
+  const hash = (ref as { legacy_key_sha256?: unknown } | null)?.legacy_key_sha256
+  return typeof hash === 'string' && SHA256_HEX.test(hash) ? hash : null
+}
+
 /** Someone else's universal key never shows its label (ADR 0031). */
 export const TEAMMATE_ACCOUNT = "A teammate's account"
 

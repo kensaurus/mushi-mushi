@@ -44,7 +44,7 @@ import {
   type CursorKeySource,
 } from './cursor-keys.ts'
 import { capsOf, creditsEndFor, poolForModel, storedUsage, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
-import { chosenAccountRefusal, payerLabel, payerNameFromRef, withPayerLine } from './cursor-payer.ts'
+import { chosenAccountRefusal, legacyKeyFingerprint, payerLabel, payerNameFromRef, withPayerLine } from './cursor-payer.ts'
 import { payerNameFields, resolveChosenCursorKey } from './cursor-payer-db.ts'
 import { fetchPullRequestCommits, fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
@@ -566,7 +566,14 @@ const cursorAdapter: CloudAgentAdapter = {
     let key = picked
     let legacyRefused = false
     let limitSwaps = 0
-    const payerRef = async () => ({ ...cursorPayerRef(key, legacyRefused), ...(await payerNameFields(input.db, key.keyId)), ...(chosen ? { key_chosen: true as const } : {}) })
+    const payerRef = async () => ({
+      ...cursorPayerRef(key, legacyRefused),
+      // The Integrations vault name stays the same when the key is replaced, so a later comment
+      // matches this fingerprint of the key that paid, never the name alone.
+      ...(key.source === 'legacy' ? { legacy_key_sha256: await legacyKeyFingerprint(key.key) } : {}),
+      ...(await payerNameFields(input.db, key.keyId)),
+      ...(chosen ? { key_chosen: true as const } : {}),
+    })
     for (;;) {
       try {
         const result = await cursorDispatchWithKey(input, { apiKey: key.key })

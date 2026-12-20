@@ -15,7 +15,8 @@ import { log as rootLog } from './logger.ts'
 import { readPullLive } from './work-asks.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { resolveChosenCursorKey } from './cursor-payer-db.ts'
-import { startWithOf } from './cursor-payer.ts'
+import { INTEGRATIONS, legacyFingerprintOf, legacyKeyFingerprint, startWithOf } from './cursor-payer.ts'
+import { resolveVaultRef } from './cursor-keys.ts'
 import {
   handleCommentAsk,
   type CommentAskDeps,
@@ -108,10 +109,14 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
     },
 
     async settle(deliveryId, outcome, reason, askId) {
-      const { error } = await db
-        .from('github_comment_asks')
-        .update({ outcome, reason: reason ? reason.slice(0, 1000) : null, ask_id: askId, updated_at: new Date().toISOString() })
-        .eq('delivery_id', deliveryId)
+      // The admission RPC already wrote queued + ask_id. A later failure must not
+      // clear that row: the hourly limit counts queued admissions.
+      const { error } = await db.rpc('settle_github_comment_ask', {
+        p_delivery_id: deliveryId,
+        p_outcome: outcome,
+        p_reason: reason ? reason.slice(0, 1000) : null,
+        p_ask_id: askId,
+      })
       if (error) log.warn('comment ask outcome not saved', { deliveryId, err: error.message })
     },
 
@@ -150,12 +155,24 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
       const startWith = startWithOf(fix.external_agent_ref)
       if (!startWith) return { ok: false }
       try {
-        const { data } = await db.from('project_settings').select('cursor_default_model').eq('project_id', projectId).maybeSingle()
-        const model = (data as { cursor_default_model?: string | null } | null)?.cursor_default_model ?? null
+        const { data, error } = await db.from('project_settings').select('cursor_default_model, cursor_api_key_ref').eq('project_id', projectId).maybeSingle()
+        if (error) return { ok: false }
+        const settings = data as { cursor_default_model?: string | null; cursor_api_key_ref?: string | null } | null
+        const model = settings?.cursor_default_model ?? null
+        if (startWith === INTEGRATIONS) {
+          const stored = legacyFingerprintOf(fix.external_agent_ref)
+          if (!stored) return { ok: false }
+          const secret = await resolveVaultRef(db as never, settings?.cursor_api_key_ref ?? null)
+          if (!secret) return { ok: false }
+          if ((await legacyKeyFingerprint(secret)) !== stored) return { ok: false }
+        }
         const chosen = await resolveChosenCursorKey(db as never, projectId, startWith, { repoUrl: `https://github.com/${repoFullName}`, model, viewerId: null })
         if (!chosen.ok) return { ok: false }
-        if (chosen.key.source === 'legacy') return { ok: true, payer: { keyId: null, kind: 'legacy' } }
-        if (!chosen.key.keyId) return { ok: false }
+        if (startWith === INTEGRATIONS) {
+          if (chosen.key.source !== 'legacy') return { ok: false }
+          return { ok: true, payer: { keyId: null, kind: 'legacy' } }
+        }
+        if (!chosen.key.keyId || chosen.key.keyId !== startWith) return { ok: false }
         return { ok: true, payer: { keyId: chosen.key.keyId, kind: 'pool' } }
       } catch {
         return { ok: false }

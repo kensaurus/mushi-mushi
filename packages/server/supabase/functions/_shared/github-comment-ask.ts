@@ -14,8 +14,9 @@
  *          - each delivery and each comment is recorded once (github_comment_asks, unique on both) and then
  *            the ask is created in one database transaction (admit_github_comment_ask). A redelivery after a
  *            crash resumes a row that has no ask, and no-ops once the ask exists. It is never lost and never doubled;
- *          - the account that paid for the fix pays, and only while it passes the console's own check; a comment
- *            never chooses a payer and never falls back to another account;
+ *          - the account that paid for the fix pays, and only while it passes the console's own check and still
+ *            matches the credential recorded on that run; a comment never chooses a payer and never falls back
+ *            to another account;
  *          - at most COMMENT_ASKS_PER_REPO_PER_HOUR accepted asks per repository per hour, counted in that
  *            same transaction.
  *          A refusal gets a short reply on the pull request that never quotes the comment. Bots get no reply,
