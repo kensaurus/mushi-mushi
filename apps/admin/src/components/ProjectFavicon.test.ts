@@ -19,16 +19,18 @@ describe('isCspLoadableImageUrl', () => {
     expect(isCspLoadableImageUrl('https://tsumagoi.kensaur.us/apple-touch-icon.png')).toBe(true)
     expect(isCspLoadableImageUrl('https://solo-boss.kensaur.us/favicon.svg')).toBe(true)
     expect(isCspLoadableImageUrl('https://talk.kensaur.us/pwa-192.png')).toBe(true)
+    expect(isCspLoadableImageUrl('https://kensaur.us/favicon.svg')).toBe(true)
   })
 
   it('still refuses hosts the policy does not allow', () => {
     expect(isCspLoadableImageUrl('https://example.vercel.app/favicon.ico')).toBe(false)
     expect(isCspLoadableImageUrl('https://evilkensaur.us/favicon.ico')).toBe(false)
     expect(isCspLoadableImageUrl('http://tsumagoi.kensaur.us/favicon.ico')).toBe(false)
+    expect(isCspLoadableImageUrl('http://kensaur.us/favicon.svg')).toBe(false)
   })
 
   it('stays in step with the CloudFront img-src directive', () => {
     const cf = readFileSync(join(__dirname, '..', '..', '..', '..', 'scripts', 'cloudfront-mushi-spa-response.js'), 'utf8')
-    expect(cf).toContain('https://*.kensaur.us')
+    expect(cf).toContain('https://kensaur.us https://*.kensaur.us')
   })
 })
