@@ -9,7 +9,10 @@ import { describe, expect, it } from 'vitest'
 
 const VERSION = '20261218110100'
 const NAME = `${VERSION}_tenant_project_fkeys.sql`
-const PREVIOUS = '20261218160000_tenant_project_fkeys.sql'
+const PREVIOUS = [
+  '20261218160000_tenant_project_fkeys.sql',
+  '20261219130000_tenant_project_fkeys.sql',
+]
 const sqlPath = resolve(__dirname, '../../supabase/migrations', NAME)
 const helmPath = resolve(__dirname, '../../../../deploy/helm/migrations', NAME)
 const sql = readFileSync(sqlPath, 'utf8')
@@ -20,8 +23,10 @@ describe(NAME, () => {
     expect(NAME).toBe('20261218110100_tenant_project_fkeys.sql')
     expect(existsSync(sqlPath)).toBe(true)
     expect(existsSync(helmPath)).toBe(true)
-    expect(existsSync(resolve(__dirname, '../../supabase/migrations', PREVIOUS))).toBe(false)
-    expect(existsSync(resolve(__dirname, '../../../../deploy/helm/migrations', PREVIOUS))).toBe(false)
+    for (const previous of PREVIOUS) {
+      expect(existsSync(resolve(__dirname, '../../supabase/migrations', previous))).toBe(false)
+      expect(existsSync(resolve(__dirname, '../../../../deploy/helm/migrations', previous))).toBe(false)
+    }
   })
 
   // mushi-report: ec70e4b8-2212-49a6-97a6-00245a252f66
