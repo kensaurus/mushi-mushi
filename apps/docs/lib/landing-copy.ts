@@ -450,8 +450,8 @@ export const LANDING_COMPARISON_ROWS: readonly LandingComparisonRow[] = [
   },
   {
     label: 'Closing the loop',
-    foil: 'Resolve by hand, from a commit that references the issue, or in a release; Seer, the paid AI debugging add-on, is on Team and above',
-    mushi: 'A draft PR from your agent; merging it resolves the linked Linear issue, and the linked Sentry issue once the Sentry plugin is on (Builder and above, or self-hosted)',
+    foil: 'Resolve by hand, from a commit that references the issue, or in a release. On paid plans Seer can draft the fix PR',
+    mushi: 'A draft PR from your agent; merging it resolves the linked Linear issue, and the linked Sentry issue once you add a Sentry token (every plan)',
   },
   {
     label: 'Reporter attribution',
@@ -572,7 +572,10 @@ export const LANDING_REAL_DIAGNOSIS = {
   title: 'Celebration screen shows +0 XP and haptic feedback is silent after lesson',
   severity: 'high',
   category: 'bug',
-  confidence: '0.82',
+  // ADR 0133: the evidence step, never the model's own number. The fixture has words only (no
+  // screenshot, console or network entries), so it is one kind of evidence.
+  evidence: 'One sign',
+  evidenceFrom: 'the user’s words',
   rootCause:
     '… The XP value passed to the CelebrationSheet is read from state or props before the XP award async operation resolves, resulting in a stale 0 value being displayed … The haptic \'tada\' feedback call is either gated on the XP value being non-zero, is invoked before the component is fully mounted, or … missing/unreachable on this code path entirely.',
   suggestedFix:

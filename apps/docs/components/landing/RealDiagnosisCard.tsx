@@ -28,7 +28,7 @@ export function RealDiagnosisCard() {
             category <strong>{D.category}</strong>
           </li>
           <li>
-            confidence <strong>{D.confidence}</strong>
+            evidence <strong>{D.evidence}</strong> · {D.evidenceFrom}
           </li>
         </ul>
         <dl className="landing-real-diagnosis__fields">
