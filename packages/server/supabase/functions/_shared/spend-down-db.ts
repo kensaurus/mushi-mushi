@@ -16,6 +16,7 @@ import { decideOpenPrCap, type BrakeVerdict } from './autofix-brakes.ts'
 import { readOpenFixPrs } from './open-fix-prs-db.ts'
 import {
   classifySpendDownRun,
+  startedAnAgent,
   SPEND_DOWN_SAMPLE_MAX_AGE_DAYS,
   SPEND_DOWN_SCOREBOARD_DAYS,
   spendDownOutrankNote,
@@ -135,7 +136,7 @@ export async function projectYieldSamples(
     .order('created_at', { ascending: false })
     .limit(YIELD_JOB_LOOKBACK)
   if (error) throw new Error(`spend-down: yield dispatch read failed: ${error.message}`)
-  const jobs = (data ?? []) as JobRow[]
+  const jobs = ((data ?? []) as JobRow[]).filter(startedAnAgent)
   const attemptIds = jobs.map((j) => j.fix_attempt_id).filter((id): id is string => !!id)
   const [attempts, reviews] = await Promise.all([
     yieldAttempts(db, attemptIds),
@@ -272,7 +273,7 @@ export async function keyScoreboardRuns(
       .range(page * PAGE, page * PAGE + PAGE - 1)
     if (error) throw new Error(`spend-down: scoreboard dispatch read failed: ${error.message}`)
     const rows = (data ?? []) as JobRow[]
-    jobs.push(...rows)
+    jobs.push(...rows.filter(startedAnAgent))
     if (rows.length < PAGE) break
   }
   const attemptIds = jobs.map((j) => j.fix_attempt_id).filter((id): id is string => !!id)

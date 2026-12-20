@@ -757,7 +757,8 @@ const OPEN_JOB_STATUSES = new Set(['queued', 'running'])
  *   - `validation_rejected` is a notes-only PR or a pre-PR guard stop, not a
  *     fix, so it is another failure even with a pr_url;
  *   - an agent verdict (already fixed, not actionable, ...) is a no-PR verdict;
- *   - then any PR counts as opened.
+ *   - then any PR counts as opened, also the open one a retry pushed to: only
+ *     its job names that PR (agent-adapters finishWithoutOwnPr).
  */
 export function classifySpendDownRun(
   job: { status: string | null; pr_url?: string | null },
@@ -768,10 +769,20 @@ export function classifySpendDownRun(
     if (attempt.failure_category === 'validation_rejected') return 'other_failure'
     if (attempt.failure_category && NO_RETRY_VERDICTS.has(attempt.failure_category)) return 'no_pr_verdict'
     if (nonEmptyText(attempt.pr_url)) return 'pr_opened'
+    if (attempt.status === 'completed_no_pr' && nonEmptyText(job.pr_url)) return 'pr_opened'
     return 'other_failure'
   }
   if (OPEN_JOB_STATUSES.has(job.status ?? '')) return 'in_flight'
   return nonEmptyText(job.pr_url) ? 'pr_opened' : 'other_failure'
+}
+
+/**
+ * A job fix-worker skipped before an agent started (the open-fix cap, a gate)
+ * ran nothing and spent nothing, so it is not a run. On 2026-12-20 the 7-day
+ * scoreboard showed 167 runs and 98 failures; about 90 of them were these.
+ */
+export function startedAnAgent(job: { status: string | null; fix_attempt_id?: string | null }): boolean {
+  return !!job.fix_attempt_id || job.status !== 'skipped'
 }
 
 /** One spend-down run of an app, as the stop-loss reads it. */

@@ -62,6 +62,8 @@ interface StatusEventPayload {
 
 const POLL_INTERVAL_MS = 2_500
 const POLL_MAX_MS = 10 * 60 * 1000
+/** A run that was asked not to open a pull request ends with no reason of its own. */
+const NO_PR_FALLBACK = 'The agent finished and opened no pull request. What it did is in this bug’s fix history.'
 
 export function useDispatchFix(reportId: string, projectId: string) {
   const [state, setState] = useState<DispatchState>({ status: 'idle' })
@@ -96,7 +98,7 @@ export function useDispatchFix(reportId: string, projectId: string) {
     }
     if (res.data.status === 'completed_no_pr') {
       reachedTerminal.current = true
-      setState({ status: 'completed_no_pr', dispatchId, error: res.data.error ?? 'Fix generated — GitHub App not installed' })
+      setState({ status: 'completed_no_pr', dispatchId, error: res.data.error ?? NO_PR_FALLBACK })
       return
     }
     if (res.data.status === 'failed' || res.data.status === 'cancelled') {
@@ -179,7 +181,7 @@ export function useDispatchFix(reportId: string, projectId: string) {
                   setState({ status: 'completed', dispatchId, prUrl: p.prUrl ?? undefined })
                 } else if (p.status === 'completed_no_pr') {
                   reachedTerminal.current = true
-                  setState({ status: 'completed_no_pr', dispatchId, error: p.error ?? 'Fix generated — GitHub App not installed' })
+                  setState({ status: 'completed_no_pr', dispatchId, error: p.error ?? NO_PR_FALLBACK })
                 } else if (p.status === 'failed' || p.status === 'cancelled') {
                   reachedTerminal.current = true
                   setState({ status: 'failed', dispatchId, error: p.error ?? `Fix ${p.status}` })
