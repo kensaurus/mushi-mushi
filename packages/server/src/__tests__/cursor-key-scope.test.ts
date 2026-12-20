@@ -16,7 +16,7 @@ const ORG = 'cccccccc-0000-4000-8000-000000000000'
 const OWNER = 'dddddddd-0000-4000-8000-000000000000'
 const STRANGER = 'eeeeeeee-0000-4000-8000-000000000000'
 const NOW = new Date('2026-12-15T16:00:00Z')
-const LATER = '2026-12-15T18:00:00Z'
+const LATER = '2999-01-01T00:00:00Z'
 
 const headerSrc = readFileSync(resolve(__dirname, '../../../../apps/admin/src/components/connections/ConnectionsView.tsx'), 'utf8')
 /** The same sentence ConnectionsView.attentionLine shows on Connections and on Home. */

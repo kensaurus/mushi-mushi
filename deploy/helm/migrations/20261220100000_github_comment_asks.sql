@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261218100000_github_comment_asks
+-- Migration: 20261220100000_github_comment_asks
 -- Purpose:   "/mushi change" on a Mushi fix's open pull request, from GitHub, starts
 --            the same ask for changes as the console's Ask for changes. The
 --            commenter's permission is checked with the app's installation
@@ -67,6 +67,7 @@ comment on table public.github_comment_asks is
   'One row per GitHub comment that asked Mushi Mushi for changes: the delivery and comment ids are unique (a redelivery is handled once), and the outcome says what happened. Service role only.';
 
 alter table public.github_comment_asks enable row level security;
+select public.require_second_step('public.github_comment_asks');
 do $$
 begin
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'github_comment_asks' and policyname = 'github_comment_asks_service') then

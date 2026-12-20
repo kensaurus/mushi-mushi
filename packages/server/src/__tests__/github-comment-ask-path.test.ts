@@ -389,7 +389,7 @@ describe('a /mushi change comment through the webhook and the worker', () => {
   })
 
   it('the migration admits under a repository lock, records the delivery before the ask, and caps the hour at five', () => {
-    const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261218110000_github_comment_ask_admit.sql'), 'utf8')
+    const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261220110000_github_comment_ask_admit.sql'), 'utf8')
     const liveSrc = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/github-comment-ask-live.ts'), 'utf8')
     const lock = sql.indexOf("pg_advisory_xact_lock(hashtextextended('github-comment-ask:'")
     const recorded = sql.indexOf('insert into public.github_comment_asks')

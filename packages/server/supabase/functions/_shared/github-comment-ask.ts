@@ -31,7 +31,7 @@ import { startWithOf } from './cursor-payer.ts'
 
 /** First line, after trimming, starts with this. The rest of the comment is the request. */
 const MUSHI_CHANGE = /^\/mushi[ \t]+change\b/i
-/** Also hardcoded in admit_github_comment_ask (migration 20261218110000). */
+/** Also hardcoded in admit_github_comment_ask (migration 20261220110000). */
 export const COMMENT_ASKS_PER_REPO_PER_HOUR = 5
 /** Roles that may already change the repository. */
 const WRITE_ROLES: ReadonlySet<string> = new Set(['admin', 'maintain', 'write'])
