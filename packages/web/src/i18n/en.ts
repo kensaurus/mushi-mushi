@@ -57,7 +57,10 @@ export const en: MushiLocale = {
     elementSelected: 'Element selected',
     elementCapturing: 'Click anything on the page…',
     elementFailed: "Couldn't select — describe it instead",
-    elementSelectorHint: 'Click, or Tab + Enter to pick · Esc to cancel',
+    elementSelectorHint: 'Click or Tab+Enter · Esc to cancel',
+    elementSelectorOpenHint: 'Tab/arrows, Enter, Esc.',
+    elementSelectorEmptyHint: 'Nothing selected.',
+    elementSelectorPosition: '{n}/{m}',
   },
   panel: {
     title: 'Send feedback',

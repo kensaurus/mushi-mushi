@@ -57,7 +57,7 @@ export const es: MushiLocale = {
     elementSelected: 'Elemento seleccionado',
     elementCapturing: 'Haz clic en cualquier elemento…',
     elementFailed: 'No se pudo seleccionar — descríbelo en su lugar',
-    elementSelectorHint: 'Clic en cualquier elemento · Esc para cancelar',
+    elementSelectorHint: 'Clic o Tab+Enter · Esc cancela',
   },
   panel: {
     title: 'Enviar comentarios',

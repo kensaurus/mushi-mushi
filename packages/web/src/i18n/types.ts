@@ -107,6 +107,12 @@ export interface MushiLocale {
     elementCapturing: string;
     elementFailed: string;
     elementSelectorHint: string;
+    /** Spoken when the keyboard picker opens. English is the fallback. */
+    elementSelectorOpenHint?: string;
+    /** Spoken when Enter is pressed with nothing highlighted. English is the fallback. */
+    elementSelectorEmptyHint?: string;
+    /** Spoken after the target name. `{n}` is the 1-based index, `{m}` the count. English is the fallback. */
+    elementSelectorPosition?: string;
     /** @deprecated Unused since 1.30. */
     optional?: string;
     /** @deprecated Unused since 1.30 — core `reporterCopy().ui.addWords`. */

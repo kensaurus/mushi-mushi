@@ -48,6 +48,20 @@ describe('getLocale', () => {
       expect(locale.step1.categories.other).toBeTruthy();
     }
   });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('has keyboard picker live-region copy in English, and every locale hint mentions Tab', () => {
+    const english = getLocale('en').step3;
+    expect(english.elementSelectorOpenHint).toBeTruthy();
+    expect(english.elementSelectorEmptyHint).toBeTruthy();
+    expect(english.elementSelectorPosition).toMatch(/\{n\}/);
+    expect(english.elementSelectorPosition).toMatch(/\{m\}/);
+    for (const code of getAvailableLocales()) {
+      const step3 = getLocale(code).step3;
+      expect(step3.elementSelectorHint, code).toMatch(/Tab/);
+      if (code !== 'en') expect(step3.elementSelectorHint, code).not.toBe(english.elementSelectorHint);
+    }
+  });
 });
 
 describe('getAvailableLocales', () => {

@@ -153,11 +153,11 @@ describe('createElementSelector', () => {
     const promise = selector.activate();
 
     const live = document.querySelector('[data-mushi-picker-live="true"]')!;
-    expect(live.textContent).toContain('Tab');
+    expect(live.textContent).toMatch(/Tab/);
 
     // Enter with nothing highlighted announces guidance instead of silently doing nothing.
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    expect(live.textContent).toContain('Nothing selected');
+    expect(live.textContent).toMatch(/Nothing selected/);
     expect(selector.isActive()).toBe(true);
 
     // First Tab collects candidates; subsequent key presses reuse the cache without recomputing styles.
@@ -182,5 +182,28 @@ describe('createElementSelector', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(await promise).toBeNull();
     styleSpy.mockRestore();
+  });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('announces open, empty, and position strings from the locale copy', async () => {
+    document.body.innerHTML = '<main><button id="a">First</button><button id="b">Second</button></main>';
+    const selector = createElementSelector(() => '', (t) => t, () => ({
+      openHint: 'Selector activo.',
+      emptyHint: 'Nada seleccionado.',
+      position: '{n} de {m}',
+    }));
+    const promise = selector.activate();
+    const live = document.querySelector('[data-mushi-picker-live="true"]')!;
+    expect(live.textContent).toBe('Selector activo.');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(live.textContent).toBe('Nada seleccionado.');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(live.textContent).toContain('1 de 2');
+    expect(live.textContent).not.toContain('1 of 2');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
   });
 });

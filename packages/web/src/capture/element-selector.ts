@@ -11,8 +11,16 @@ export interface ElementSelector {
 const PICKABLE =
   'a[href],button:not([disabled]),input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]),[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="radio"],[role="switch"],[contenteditable="true"],[data-testid],h1,h2,h3,h4,h5,h6,p,img,label,th,td,iframe';
 
-const OPEN_HINT = 'Picker active. Tab or arrows to move, Enter to select, Escape to cancel.';
-const EMPTY_HINT = 'Nothing selected. Press Tab or arrows to highlight an element.';
+const OPEN_HINT = 'Tab/arrows, Enter, Esc.';
+const EMPTY_HINT = 'Nothing selected.';
+const POSITION = '{n}/{m}';
+
+export interface ElementSelectorCopy {
+  openHint?: string;
+  emptyHint?: string;
+  /** `{n}` is the 1-based index, `{m}` the candidate count. */
+  position?: string;
+}
 
 /**
  * An element's text, for anything that leaves the page: none from inside a
@@ -33,6 +41,7 @@ export function publicText(el: Element, max: number, selector: string, scrub: (t
 export function createElementSelector(
   privateSelector: () => string = () => '',
   scrubText: (text: string) => string = (text) => text,
+  copy: () => ElementSelectorCopy = () => ({}),
 ): ElementSelector {
   let active = false;
   let overlay: HTMLDivElement | null = null;
@@ -193,6 +202,12 @@ export function createElementSelector(
     return !s || (s.display !== 'none' && s.visibility !== 'hidden');
   }
 
+  function pickerCopy() {
+    const c = copy();
+    return { openHint: c.openHint || OPEN_HINT, emptyHint: c.emptyHint || EMPTY_HINT, position: c.position || POSITION };
+  }
+
+  // Keyboard list: light DOM, document order. Shadow roots stay pointer-only.
   function getCandidates(): Element[] {
     if (cachedCandidates) return cachedCandidates;
     let nodes = Array.from(document.body.querySelectorAll(PICKABLE)).filter(isElementVisible);
@@ -214,7 +229,8 @@ export function createElementSelector(
     const rawAria = !holdsPrivate(target, privateSelector()) ? target.getAttribute('aria-label')?.trim() : undefined;
     const label = (rawAria ? scrubText(rawAria) : publicText(target, 200, privateSelector(), scrubText))?.slice(0, 80);
     const name = label ? `${role}: ${label}` : target.id ? `${role} #${target.id}` : role;
-    liveRegion.textContent = `${name} (${index + 1} of ${total})`;
+    const position = pickerCopy().position.replace('{n}', String(index + 1)).replace('{m}', String(total));
+    liveRegion.textContent = `${name} (${position})`;
   }
 
   function positionOverlay(target: Element) {
@@ -288,7 +304,7 @@ export function createElementSelector(
     if (e.key === 'Enter' || e.key === ' ') {
       swallow(e);
       if (hoveredElement?.isConnected) finish(captureElement(hoveredElement));
-      else if (liveRegion) liveRegion.textContent = EMPTY_HINT;
+      else if (liveRegion) liveRegion.textContent = pickerCopy().emptyHint;
     }
   }
 
@@ -311,7 +327,7 @@ export function createElementSelector(
       active = true;
       cachedCandidates = null;
       liveRegion = createLiveRegion();
-      liveRegion.textContent = OPEN_HINT;
+      liveRegion.textContent = pickerCopy().openHint;
       overlay = createOverlay();
       captureLayer = createCaptureLayer();
       captureLayer.focus({ preventScroll: true });

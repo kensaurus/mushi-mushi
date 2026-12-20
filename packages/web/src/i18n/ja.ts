@@ -57,7 +57,7 @@ export const ja: MushiLocale = {
     elementSelected: '場所を指定しました',
     elementCapturing: '該当する箇所をクリックしてください…',
     elementFailed: '選択できませんでした。文章でお知らせください。',
-    elementSelectorHint: '該当する箇所をクリック · Esc でキャンセル',
+    elementSelectorHint: 'クリックか Tab+Enter · Esc でキャンセル',
   },
   panel: {
     title: 'フィードバック',
