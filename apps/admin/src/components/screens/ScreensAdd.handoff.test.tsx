@@ -160,4 +160,18 @@ describe('an unconfirmed server handoff', () => {
     await act(async () => review().click());
     expect(mocks.forgetAttempt).toHaveBeenCalledTimes(1);
   });
+
+  // mushi-report: 7e8b054a-6842-4f4e-8d18-a85f225cedbe
+  it('shows why a close was refused while the server retries', async () => {
+    mocks.uploadScreens.mockImplementation(async (_projectId, _screens, _opts, onProgress) => {
+      onProgress({ step: 'grouping', done: 1, total: 1, server: true, closeError: 'The run is locked.' });
+      return { runId: 'r1', reviewed: 1, errors: [] };
+    });
+    act(() => {
+      root.render(createElement(ScreensAdd, { projectId: 'p1', appName: 'Shop', initial: prepared, onDone: vi.fn() }));
+    });
+    const review = () => [...host.querySelectorAll('button')].find((item) => item.textContent?.includes('Review'))!;
+    await act(async () => review().click());
+    expect(host.textContent).toContain('The check could not be closed: The run is locked.');
+  });
 });

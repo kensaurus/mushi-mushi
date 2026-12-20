@@ -280,6 +280,8 @@ export interface UxCheckingNow {
   address?: string | null
   known?: number | null
   version?: UxSiteCheckVersion | null
+  /** Why a folder review's last close request was refused, while it retries. */
+  closeError?: string | null
 }
 
 /** A run's platform; a missing or unknown one is a browser run. */
@@ -510,7 +512,8 @@ export function cancelSiteCheckPath(projectId: string, runId: string): string {
  * "Checking now: 6 of 25": pictures taken while it takes them, then pages
  * reviewed; "Checking now" before the pages are known.
  */
-export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | 'scored' | 'step' | 'handled'>): string {
+export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | 'scored' | 'step' | 'handled' | 'closeError'>): string {
+  if (c.closeError) return `The check could not be closed: ${c.closeError}`
   // The last minute groups the problems and closes the check (R12: "25 of 25" sat there saying nothing).
   if (c.step === 'group' || c.step === 'done') return 'Writing the summary…'
   if (!c.total) return 'Checking now'

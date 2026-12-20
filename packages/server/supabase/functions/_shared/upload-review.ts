@@ -173,6 +173,8 @@ export interface UploadReviewStatus {
   address: null
   known: number
   version: null
+  /** Why the last close request was refused, while the check is still retrying. */
+  closeError: string | null
 }
 
 /** Pure: how far the review got. `scored` is screens with a score. `handled` also counts the ones recorded as not reviewed. */
@@ -190,6 +192,7 @@ export function uploadReviewStatus(p: UploadReviewProgress): UploadReviewStatus 
     address: null,
     known: p.total,
     version: null,
+    closeError: p.finalizing?.closeError ?? null,
   }
 }
 

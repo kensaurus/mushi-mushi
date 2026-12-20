@@ -558,6 +558,8 @@ export interface UploadProgress {
    * finished (a score, or recorded as not reviewed).
    */
   scored?: number
+  /** Why the server's last close request was refused, while it retries. */
+  closeError?: string | null
 }
 
 /** The count on the upload line. `done` is screens finished; `scored` is named when it is lower. */
@@ -572,7 +574,7 @@ const REVIEW_POLL_MS = 3000
 /** Progress calls that may fail in a row before the page stops watching (the review goes on). */
 const REVIEW_POLL_MISSES = 5
 
-type ReviewAnswer = { status?: string; total?: number; scored?: number; handled?: number; failed?: Array<{ page: string; why: string }>; step?: string }
+type ReviewAnswer = { status?: string; total?: number; scored?: number; handled?: number; failed?: Array<{ page: string; why: string }>; step?: string; closeError?: string | null }
 
 /** What uploadScreens returns. `contact: 'lost'` means the review was not confirmed finished. */
 export interface FolderUploadResult {
@@ -655,6 +657,7 @@ async function reviewOnServer(
         total: n,
         server: true,
         ...(typeof d.handled === 'number' && typeof d.scored === 'number' ? { scored: d.scored } : {}),
+        ...(d.closeError ? { closeError: d.closeError } : {}),
       })
     } else if (++misses >= REVIEW_POLL_MISSES) {
       return { reviewed: 0, errors: [REVIEW_LOST], contact: 'lost' }

@@ -93,6 +93,17 @@ describe('a folder is reviewed on the server', () => {
     expect(r).toEqual({ runId: '20261213-100000-ab12', reviewed: 3, errors: [] })
   })
 
+  // mushi-report: 7e8b054a-6842-4f4e-8d18-a85f225cedbe
+  it('passes on why a close was refused while the server retries', async () => {
+    answers.push(
+      { status: 'running', total: 1, scored: 1, handled: 1, failed: [], step: 'done', closeError: 'The run is locked.' },
+      { status: 'done', total: 1, scored: 1, handled: 1, failed: [], step: 'done' },
+    )
+    const seen: UploadProgress[] = []
+    await uploadScreens('p1', [screen(1)], { platform: 'web', pollMs: 0 }, (p) => seen.push(p))
+    expect(seen.some((p) => p.closeError === 'The run is locked.')).toBe(true)
+  })
+
   it("says which screens the server could not review, and a check that did not finish", async () => {
     answers.push({ status: 'done', total: 2, scored: 1, handled: 2, failed: [{ page: '/p2', why: 'The model did not answer.' }], step: 'done' })
     const r = await uploadScreens('p1', [screen(1), screen(2)], { platform: 'web', pollMs: 0 }, () => {})

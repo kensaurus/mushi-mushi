@@ -261,7 +261,7 @@ export function ScreensAdd({
               <div className="h-2 overflow-hidden rounded-full bg-surface-overlay">
                 <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
               </div>
-              <p className="text-xs text-fg-secondary">{STEP_LABEL[progress.step]}{uploadProgressCount(progress)}</p>
+              <p className="text-xs text-fg-secondary">{progress.closeError ? `The check could not be closed: ${progress.closeError}` : `${STEP_LABEL[progress.step]}${uploadProgressCount(progress)}`}</p>
               {busy ? (
                 <HelpNote>
                   {progress.server

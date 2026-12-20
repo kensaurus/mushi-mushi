@@ -199,8 +199,17 @@ export async function checkpointUploadReviewFinalization(
   return data && (data as unknown[]).length ? { updatedAt: at, progress: next } : null
 }
 
+/** True when this caller still holds the close claim: same version, still running, close request still saved. */
+export async function holdsUploadReviewCloseClaim(db: Db, runId: string, expectedUpdatedAt: string): Promise<boolean> {
+  const { data, error } = await db.from('ux_runs').select('status, updated_at, current_progress').eq('id', runId).maybeSingle()
+  if (error) throw new Error(error.message)
+  const row = data as { status?: string; updated_at?: string; current_progress?: unknown } | null
+  if (!row || row.status !== 'running' || row.updated_at !== expectedUpdatedAt) return false
+  return !!readUploadReviewProgress(row.current_progress)?.finalizing
+}
+
 /** Close a durable finalization request, then release its budget and clear the marker. */
-async function finishUploadReviewFinalization(
+export async function finishUploadReviewFinalization(
   db: Db,
   run: RunRow,
   own: OwnCall,
@@ -208,10 +217,15 @@ async function finishUploadReviewFinalization(
   expectedUpdatedAt: string,
 ): Promise<StepResult> {
   const finalizing = progress.finalizing!
+  if (!(await holdsUploadReviewCloseClaim(db, run.id, expectedUpdatedAt))) {
+    const { data: now } = await db.from('ux_runs').select('status, current_progress').eq('id', run.id).maybeSingle()
+    const latest = readUploadReviewProgress((now as { current_progress?: unknown } | null)?.current_progress) ?? progress
+    return { outcome: 'held', status: (now as { status?: string } | null)?.status ?? run.status, progress: latest, updatedAt: null }
+  }
   const closed = await closeRun(run, own, finalizing.status, finalizing.causes, finalizing.error).catch((err: unknown) => ({ ok: false, data: undefined, message: String(err instanceof Error ? err.message : err) }))
   if (!closed.ok) {
-    const status = await recordCloseRefusal(db, run.id, expectedUpdatedAt, progress, closed.message ?? 'failed')
-    return { outcome: 'idle', status, progress, updatedAt: null }
+    const refused = await recordCloseRefusal(db, run.id, expectedUpdatedAt, progress, closed.message ?? 'failed')
+    return { outcome: 'idle', status: refused.status, progress: refused.progress, updatedAt: null }
   }
   const budgetReleased =
     !!closed.data &&
@@ -231,36 +245,36 @@ async function finishUploadReviewFinalization(
  * lease is the delay). After UPLOAD_REVIEW_CLOSE_MAX_TRIES the check fails with
  * the reason and gives its budget back, so it never reads as still running.
  */
-export async function recordCloseRefusal(db: Db, runId: string, expectedUpdatedAt: string, progress: UploadReviewProgress, message: string): Promise<string> {
+export async function recordCloseRefusal(db: Db, runId: string, expectedUpdatedAt: string, progress: UploadReviewProgress, message: string): Promise<{ status: string; progress: UploadReviewProgress }> {
   const finalizing = progress.finalizing!
   const attempts = (finalizing.attempts ?? 0) + 1
   const closeError = message.slice(0, 300)
   const at = versionAfter(expectedUpdatedAt)
   if (attempts >= UPLOAD_REVIEW_CLOSE_MAX_TRIES) {
-    const clean = { ...progress, leaseUntil: null } as UploadReviewProgress
-    delete clean.finalizing
+    // Keep the close request until the budget is released, so a later tick can still give it back.
+    const failed = { ...progress, leaseUntil: null, finalizing: { ...finalizing, attempts, closeError } }
     const { data } = await db
       .from('ux_runs')
-      .update({ status: 'failed', error: `The check could not be closed: ${closeError}`.slice(0, 1000), finished_at: at, updated_at: at, current_progress: clean })
+      .update({ status: 'failed', error: `The check could not be closed: ${closeError}`.slice(0, 1000), finished_at: at, updated_at: at, current_progress: failed })
       .eq('id', runId)
       .eq('updated_at', expectedUpdatedAt)
       .eq('status', 'running')
       .select('id')
-    if (!data || !(data as unknown[]).length) return 'running'
-    await releaseRunBudget(db, runId)
-    return 'failed'
+    if (!data || !(data as unknown[]).length) return { status: 'running', progress }
+    await completeUploadReviewFinalization(db, runId, 'failed', failed)
+    return { status: 'failed', progress: failed }
   }
   const waiting = { ...progress, finalizing: { ...finalizing, attempts, closeError }, leaseUntil: new Date(Date.now() + uploadReviewCloseDelayMs(attempts)).toISOString() }
   await db.from('ux_runs').update({ current_progress: waiting, updated_at: at }).eq('id', runId).eq('updated_at', expectedUpdatedAt).eq('status', 'running')
   dlog.warn('upload review close refused; trying again later', { run: runId, attempts, err: closeError })
-  return 'running'
+  return { status: 'running', progress: waiting }
 }
 
 /** Idempotent cleanup for a run whose result was saved before its worker exited. */
 export async function completeUploadReviewFinalization(
   db: Db,
   runId: string,
-  status: 'done' | 'stopped',
+  status: string,
   progress: UploadReviewProgress,
   budgetAlreadyReleased = false,
 ): Promise<boolean> {
@@ -316,7 +330,11 @@ export async function closeRun(run: RunRow, own: OwnCall, status: 'done' | 'stop
 
 export async function failRun(db: Db, run: RunRow, p: UploadReviewProgress, why: string): Promise<void> {
   const at = new Date().toISOString()
-  await db.from('ux_runs').update({ status: 'failed', error: why, finished_at: at, updated_at: at, current_progress: { ...p, leaseUntil: null } }).eq('id', run.id).eq('status', 'running')
+  // A close request saved after this read owns the result: do not overwrite it with a timeout.
+  let q = db.from('ux_runs').update({ status: 'failed', error: why, finished_at: at, updated_at: at, current_progress: { ...p, leaseUntil: null } }).eq('id', run.id).eq('status', 'running')
+  if (!p.finalizing) q = q.is('current_progress->finalizing', null)
+  const { data } = await q.select('id')
+  if (!data || !(data as unknown[]).length) return
   await releaseRunBudget(db, run.id)
 }
 

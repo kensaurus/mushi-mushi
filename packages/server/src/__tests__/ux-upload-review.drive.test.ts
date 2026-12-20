@@ -100,6 +100,7 @@ function setup(opts: {
   onGroup?: () => Promise<void>
   onPut?: (body: Record<string, unknown>) => Promise<void>
   beforeWrite?: (table: string, op: string, payload: Record<string, unknown> | Record<string, unknown>[] | null) => void
+  rpcError?: (fn: string) => { code: string; message: string } | null
   /** False once the tab has closed: another review request is the browser, and it must not run. */
   browserOpen?: () => boolean
 } = {}) {
@@ -107,6 +108,7 @@ function setup(opts: {
     { ux_runs: opts.runs ?? [run()], ux_surfaces: opts.pages ?? [] },
     {
       rpc: (fn) => (fn === 'release_llm_run_reservation' ? 0 : null),
+      rpcError: opts.rpcError,
       beforeWrite: opts.beforeWrite as never,
     },
   ) as FakeDb
@@ -209,7 +211,8 @@ describe('the rules of a folder review', () => {
 
   it("reads like a website check on Screens' running line, and a closed check names the screens left out", () => {
     const p: UploadReviewProgress = { ...newUploadReviewProgress('Shop', pages), done: ['/p1', '/p2'], failed: [{ key: '/p3', why: 'The model did not answer.' }] }
-    expect(uploadReviewStatus(p)).toMatchObject({ total: 6, captured: 6, scored: 2, handled: 3, step: 'score', failed: [{ page: '/p3', why: 'The model did not answer.' }] })
+    expect(uploadReviewStatus(p)).toMatchObject({ total: 6, captured: 6, scored: 2, handled: 3, step: 'score', failed: [{ page: '/p3', why: 'The model did not answer.' }], closeError: null })
+    expect(uploadReviewStatus({ ...p, grouped: true, finalizing: { status: 'done', causes: [], error: null, attempts: 1, closeError: 'The run is locked.' } }).closeError).toBe('The run is locked.')
     const resumed: UploadReviewProgress = newUploadReviewProgress('Shop', pages.map((x) => ({ ...x, status: 'pending', score: null })))
     const saved: UploadReviewPage[] = pages.map((x) => (x.key === '/p1' ? { ...x, status: 'baseline', score: 8 } : x))
     reconcileUploadReview(resumed, saved)
@@ -481,6 +484,7 @@ describe('Cancel and the tick', () => {
     await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
     expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'running' })
     expect(t.progress().finalizing).toMatchObject({ attempts: 1, closeError: 'The run is locked.' })
+    expect(uploadReviewStatus(t.progress()).closeError).toBe('The run is locked.')
     expect(Date.parse(t.progress().leaseUntil!)).toBeGreaterThan(Date.now() + 30_000)
     for (let i = 2; i <= UPLOAD_REVIEW_CLOSE_MAX_TRIES; i++) {
       expire()
@@ -513,6 +517,54 @@ describe('Cancel and the tick', () => {
     expect(await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())).toBe(0)
     expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation')).toHaveLength(1)
     expect(t.progress().finalizing).toBeUndefined()
+  })
+
+  // mushi-report: 7e8b054a-6842-4f4e-8d18-a85f225cedbe
+  it('a closer that lost its claim does not send the terminal PUT', async () => {
+    const progress: UploadReviewProgress = { ...newUploadReviewProgress('Shop', []), grouped: true, finalizing: { status: 'done', causes: [], error: null }, leaseUntil: new Date(Date.now() + 60_000).toISOString() }
+    const t = setup({ runs: [run({ current_progress: progress, updated_at: '2026-12-13T10:00:00.000Z' })] })
+    const held = await drive.finishUploadReviewFinalization(t.db as never, t.db.tables.ux_runs![0] as never, t.deps.ownAs('u1'), progress, '2026-12-13T10:00:00.000Z')
+    expect(held.outcome).toBe('stepped')
+    expect(t.calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+
+    const again: UploadReviewProgress = { ...newUploadReviewProgress('Shop', []), grouped: true, finalizing: { status: 'done', causes: [], error: null }, leaseUntil: new Date(Date.now() + 60_000).toISOString() }
+    const stolen = setup({ runs: [run({ current_progress: again, updated_at: '2026-12-13T10:05:00.000Z' })] })
+    const lost = await drive.finishUploadReviewFinalization(stolen.db as never, stolen.db.tables.ux_runs![0] as never, stolen.deps.ownAs('u1'), again, '2026-12-13T10:00:00.000Z')
+    expect(lost.outcome).toBe('held')
+    expect(stolen.calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
+    expect(stolen.db.tables.ux_runs![0]).toMatchObject({ status: 'running' })
+  })
+
+  it('the 3-hour timeout does not fail a review that saved a close request after the tick read it', async () => {
+    const old = new Date(Date.now() - 4 * 3600_000).toISOString()
+    const job = newUploadReviewProgress('Shop', [{ key: '/p01', label: 'Page 1', status: 'pending', score: null, shots: ['x'] }])
+    const t = setup({ runs: [run({ started_at: old, current_progress: job })] })
+    t.db.tables.ux_runs![0]!.current_progress = { ...job, grouped: true, finalizing: { status: 'done', causes: [{ title: 'cause' }], error: null } }
+    await drive.failRun(t.db as never, t.db.tables.ux_runs![0] as never, job, 'The review ran for more than 3 hours and was stopped. The screens it reviewed are kept.')
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'running' })
+    expect(t.progress().finalizing).toMatchObject({ status: 'done' })
+    expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation')).toHaveLength(0)
+  })
+
+  it('a permanent close failure keeps the close request until the budget is released', async () => {
+    let releaseFails = true
+    const progress: UploadReviewProgress = { ...newUploadReviewProgress('Shop', []), grouped: true, finalizing: { status: 'done', causes: [], error: null, attempts: UPLOAD_REVIEW_CLOSE_MAX_TRIES - 1 } }
+    const t = setup({
+      runs: [run({ current_progress: progress })],
+      rpcError: (fn) => (releaseFails && fn === 'release_llm_run_reservation' ? { code: 'XX000', message: 'budget still held' } : null),
+    })
+    t.deps.ownAs = () => async (path: string, body: unknown, method = 'POST') => {
+      t.calls.push({ actor: 'u1', path, body: body as Record<string, unknown>, method })
+      return { ok: false, message: 'The run is locked.' }
+    }
+    await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'failed', error: 'The check could not be closed: The run is locked.' })
+    expect(t.progress().finalizing).toMatchObject({ closeError: 'The run is locked.' })
+
+    releaseFails = false
+    await routes.tickUploadReviews(t.db as never, t.deps as never, new Date())
+    expect(t.progress().finalizing).toBeUndefined()
+    expect(t.db.rpcCalls.filter((c) => c.fn === 'release_llm_run_reservation').length).toBeGreaterThan(1)
   })
 
   it('the tick picks up a review no loop holds and stops one older than 3 hours', async () => {

@@ -27,7 +27,7 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { siteCheckStale } from '../../_shared/ux-site-check.ts'
 import { newUploadReviewProgress, readUploadReviewProgress, uploadReviewLeased, uploadReviewStatus, type UploadReviewProgress } from '../../_shared/upload-review.ts'
-import { checkpointUploadReviewFinalization, closeRun, completeUploadReviewFinalization, driveUploadReview, failRun, readPages, recordCloseRefusal, stepUploadReview, UPLOAD_REVIEW_RUN_COLUMNS, type RunRow, type UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
+import { checkpointUploadReviewFinalization, closeRun, completeUploadReviewFinalization, driveUploadReview, failRun, holdsUploadReviewCloseClaim, readPages, recordCloseRefusal, stepUploadReview, UPLOAD_REVIEW_RUN_COLUMNS, type RunRow, type UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
 export type { UploadReviewDeps } from '../../_shared/upload-review-drive.ts'
@@ -98,6 +98,7 @@ export async function cancelUploadReview(c: Ctx, db: Db, deps: UploadReviewDeps)
     if (claimed) {
       progress = claimed.progress
       run = { ...run, updated_at: claimed.updatedAt, current_progress: progress }
+      if (!(await holdsUploadReviewCloseClaim(db, run.id, claimed.updatedAt))) break
       const closed = await closeRun(run, deps.ownAs(c.get('userId') as string), 'stopped', [], null)
       const budgetReleased =
         !!closed.data &&
@@ -122,14 +123,14 @@ export async function cancelUploadReview(c: Ctx, db: Db, deps: UploadReviewDeps)
 
 /** The minute tick: every review no loop holds gets one again; one running past 3 hours is stopped with its reason. */
 export async function tickUploadReviews(db: Db, deps: UploadReviewDeps, now: Date): Promise<number> {
-  const { data, error } = await db.from('ux_runs').select(UPLOAD_REVIEW_RUN_COLUMNS).eq('kind', 'scorecard').in('status', ['running', 'done', 'stopped']).eq('current_progress->>kind', 'upload_review').or('status.eq.running,current_progress->finalizing.not.is.null').order('updated_at', { ascending: true }).limit(TICK_READ)
+  const { data, error } = await db.from('ux_runs').select(UPLOAD_REVIEW_RUN_COLUMNS).eq('kind', 'scorecard').in('status', ['running', 'done', 'stopped', 'failed']).eq('current_progress->>kind', 'upload_review').or('status.eq.running,current_progress->finalizing.not.is.null').order('updated_at', { ascending: true }).limit(TICK_READ)
   if (error) throw new Error(error.message)
   let picked = 0
   for (const run of (data ?? []) as RunRow[]) {
     const p = readUploadReviewProgress(run.current_progress)
     if (!p) continue
     if (run.status !== 'running') {
-      if (p.finalizing) await completeUploadReviewFinalization(db, run.id, p.finalizing.status, p)
+      if (p.finalizing) await completeUploadReviewFinalization(db, run.id, run.status, p)
       continue
     }
     // A saved close request is finished, never timed out: the review's result is already decided.
