@@ -82,7 +82,7 @@ Nothing gets ripped out: Sentry, Linear, Jira, GitHub Issues and Slack stay.
 | --- | --- | --- | --- | --- |
 | **Who presses the button** | Your users, in your live app | Nobody has to: it catches thrown errors. Users can send feedback too | A teammate or tester with the extension, or anyone you send a Recording Link | Mostly your client and your team, reviewing a site |
 | **What you get** | The likely cause in plain English, and a fix prompt | Errors, performance traces and releases | A video with console and network logs | A comment pinned to the page, with a screenshot |
-| **Help with the fix** | Your AI editor reads the diagnosis; an agent can draft the pull request | Seer, on paid plans: billed by use, $5 a month included | Your agent can read the recording's logs over MCP | Your agent can read the feedback over MCP (Userback: from its Team plan) |
+| **Help with the fix** | Your AI editor reads the diagnosis; an agent can draft the pull request | Seer, on paid plans: billed by use, $5 per billing cycle included | Your agent can read the recording's logs over MCP | Your agent can read the feedback over MCP (Userback: from its Team plan) |
 | **Free plan** | 3 apps, 300 diagnoses a month, no card | 5k errors, one user | 30 Jams a month, 5 creator seats | Userback only: 2 sites, feedback viewable for 7 days |
 | **Run it yourself** | Yes, free | Yes, without Seer | Not on its pricing page | Not on their pricing pages |
 
