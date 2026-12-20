@@ -522,7 +522,7 @@ export const WALKTHROUGH_BUG_TO_FIX_JA = {
 } as const
 
 /**
- * The diagnosis card. The report and the model's answer stay in English, as
+ * @internal Exported for tests. The diagnosis card. The report and the model's answer stay in English, as
  * written: diagnoses are English only, and a translation would not be what the
  * model said. Only the words around them are Japanese.
  */
