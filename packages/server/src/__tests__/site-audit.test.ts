@@ -107,6 +107,12 @@ describe('pageFindings', () => {
 
   it('matches a character-reference href to the decoded crawl URL', () => {
     expect(droppedLocaleLinks(enWhy(['/why'], '<a href="&#47;why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="&#x2F;why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="&sol;why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="&#47why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="/why" hreflang="&#106;a">日本語</a>'), 'en', enSiblings)).toEqual([])
+    const stored = pageHtmlForRules('<img alt="A > B" src="/c.jpg"><a href="&#47;why" hreflang="ja">日本語</a>', 'https://kensaur.us/en/why')
+    expect(droppedLocaleLinks(enWhy(['/why'], stored), 'en', enSiblings)).toEqual([])
   })
 
   it('still flags a plain link from /en/why to /pricing when /en/pricing exists', () => {
