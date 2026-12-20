@@ -152,6 +152,55 @@ describe('recipe-collector durable per-project queue', () => {
   })
 
   // mushi-report: 186662b9-0612-452e-a30f-4d2dce7e256a
+  it('uses the table claim only when useRpc is false, and treats a non-array RPC answer as an error', async () => {
+    const db = seed()
+    await q.enqueueDailyJobs(db as never, T0)
+
+    const tableClaim = await q.claimNextJob(db as never, T0, 300, { useRpc: false })
+    expect(tableClaim.ok && tableClaim.job?.project_id).toBe(P3)
+
+    const queued = seed()
+    await q.enqueueDailyJobs(queued as never, T0)
+    const rpcDb = {
+      from: queued.from.bind(queued),
+      rpc: async () => ({ data: { id: 'not-an-array' }, error: null }),
+    }
+    const quirk = await q.claimNextJob(rpcDb as never, T0, 300)
+    expect(quirk).toEqual({ ok: false, error: 'claim_next_recipe_collection_job returned a non-array' })
+    expect(queued.table('recipe_collection_jobs').every((r) => r.status === 'queued')).toBe(true)
+
+    const emptyRpc = {
+      from: queued.from.bind(queued),
+      rpc: async () => ({ data: [], error: null }),
+    }
+    expect(await q.claimNextJob(emptyRpc as never, T0, 300)).toEqual({ ok: true, job: null })
+  })
+
+  // mushi-report: 186662b9-0612-452e-a30f-4d2dce7e256a
+  it('pages past 100 disconnected stale snapshots so a later live connector still alerts', async () => {
+    const dead = Array.from({ length: 100 }, (_, i) => ({
+      id: `dead-${i}`,
+      project_id: P1,
+      connector_instance_id: INST_DISCONNECTED,
+      kind: 'llm_usage',
+      is_current: true,
+      observed_at: `2026-12-01T00:${String(i).padStart(2, '0')}:00Z`,
+    }))
+    const db = seed({
+      connector_snapshots: [
+        ...dead,
+        { id: 'live-late', project_id: P2, connector_instance_id: null, kind: 'supabase', is_current: true, observed_at: '2026-12-14T03:41:00Z' },
+      ],
+    })
+    const emitted: string[] = []
+    const count = await q.alertStaleConnectorSnapshots(db as never, T0, async (projectId) => {
+      emitted.push(projectId)
+    })
+    expect(count).toBe(1)
+    expect(emitted).toEqual([P2])
+  })
+
+  // mushi-report: 186662b9-0612-452e-a30f-4d2dce7e256a
   it('treats PGRST202 / 42883 missing-function errors as missing queue for deploy-before-migration safety', () => {
     expect(q.isMissingQueueTableError({ code: 'PGRST202', message: 'Could not find the function public.claim_next_recipe_collection_job' })).toBe(true)
     expect(q.isMissingQueueTableError({ code: '42883', message: 'function public.claim_next_recipe_collection_job(integer) does not exist' })).toBe(true)

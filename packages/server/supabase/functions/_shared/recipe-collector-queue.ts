@@ -156,24 +156,24 @@ export async function enqueueDailyJobs(
   return { ok: true, enqueued, runDate }
 }
 
-/** Claim at most one due job. Uses the atomic SQL RPC in production; table fallback in tests. */
+/** Claim at most one due job. Uses the atomic SQL RPC in production; table fallback only when `useRpc` is false (tests). */
 export async function claimNextJob(
   db: Db,
   now: Date,
   leaseSeconds = DEFAULT_LEASE_SECONDS,
   opts: { useRpc?: boolean } = {},
 ): Promise<{ ok: true; job: RecipeCollectionJob | null } | { ok: false; missingTable?: boolean; error: string }> {
-  if (opts.useRpc !== false) {
-    const rpcRes = await db.rpc('claim_next_recipe_collection_job', { p_lease_seconds: leaseSeconds })
-    if (rpcRes?.error) {
-      if (isMissingQueueTableError(rpcRes.error)) return { ok: false, missingTable: true, error: rpcRes.error.message }
-      return { ok: false, error: rpcRes.error.message }
-    }
-    if (Array.isArray(rpcRes?.data)) {
-      return { ok: true, job: (rpcRes.data[0] as RecipeCollectionJob | undefined) ?? null }
-    }
+  if (opts.useRpc === false) return claimNextJobFromTable(db, now, leaseSeconds)
+
+  const rpcRes = await db.rpc('claim_next_recipe_collection_job', { p_lease_seconds: leaseSeconds })
+  if (rpcRes?.error) {
+    if (isMissingQueueTableError(rpcRes.error)) return { ok: false, missingTable: true, error: rpcRes.error.message }
+    return { ok: false, error: rpcRes.error.message }
   }
-  return claimNextJobFromTable(db, now, leaseSeconds)
+  if (!Array.isArray(rpcRes?.data)) {
+    return { ok: false, error: 'claim_next_recipe_collection_job returned a non-array' }
+  }
+  return { ok: true, job: (rpcRes.data[0] as RecipeCollectionJob | undefined) ?? null }
 }
 
 async function claimNextJobFromTable(
@@ -296,22 +296,13 @@ type StaleSnapRow = {
  * current snapshot is older than 30 h (oldest first). Removed or disconnected
  * connectors are skipped so deleted bindings do not alert forever.
  */
-export async function alertStaleConnectorSnapshots(
+const STALE_SNAPSHOT_PAGE = 100
+
+async function liveStaleSnapshots(
   db: DbFrom,
-  now: Date,
-  emit: (projectId: string, input: OpsEventInput) => Promise<unknown>,
-): Promise<number> {
-  const cutoff = new Date(now.getTime() - STALE_CONNECTOR_SNAPSHOT_MS).toISOString()
-  const { data, error } = await db
-    .from('connector_snapshots')
-    .select('id, project_id, connector_instance_id, kind, observed_at, is_current')
-    .eq('is_current', true)
-    .lt('observed_at', cutoff)
-    .order('observed_at', { ascending: true })
-    .limit(100)
-  if (error) return 0
-  const rows = ((data ?? []) as StaleSnapRow[]).filter((r): r is StaleSnapRow & { project_id: string } => Boolean(r.project_id))
-  if (!rows.length) return 0
+  rows: Array<StaleSnapRow & { project_id: string }>,
+): Promise<Array<StaleSnapRow & { project_id: string }>> {
+  if (!rows.length) return []
 
   const instanceIds = [...new Set(rows.map((r) => r.connector_instance_id).filter((id): id is string => Boolean(id)))]
   const legacyProjectIds = [...new Set(rows.filter((r) => !r.connector_instance_id).map((r) => r.project_id))]
@@ -330,7 +321,7 @@ export async function alertStaleConnectorSnapshots(
     ((settingsRes.data ?? []) as Array<{ project_id: string; supabase_project_ref?: string | null; sentry_org_slug?: string | null; sentry_auth_token_ref?: string | null }>).map((s) => [s.project_id, s]),
   )
 
-  const isStillConnected = (row: StaleSnapRow & { project_id: string }): boolean => {
+  return rows.filter((row) => {
     if (row.connector_instance_id) {
       const inst = instById.get(row.connector_instance_id)
       if (!inst || inst.status === 'not_connected') return false
@@ -343,13 +334,41 @@ export async function alertStaleConnectorSnapshots(
       return Boolean(s?.sentry_org_slug || s?.sentry_auth_token_ref)
     }
     return true
+  })
+}
+
+export async function alertStaleConnectorSnapshots(
+  db: DbFrom,
+  now: Date,
+  emit: (projectId: string, input: OpsEventInput) => Promise<unknown>,
+): Promise<number> {
+  const cutoff = new Date(now.getTime() - STALE_CONNECTOR_SNAPSHOT_MS).toISOString()
+  const live: Array<StaleSnapRow & { project_id: string }> = []
+  let from = 0
+  while (live.length < STALE_SNAPSHOT_PAGE) {
+    const { data, error } = await db
+      .from('connector_snapshots')
+      .select('id, project_id, connector_instance_id, kind, observed_at, is_current')
+      .eq('is_current', true)
+      .lt('observed_at', cutoff)
+      .order('observed_at', { ascending: true })
+      .range(from, from + STALE_SNAPSHOT_PAGE - 1)
+    if (error) return 0
+    const page = ((data ?? []) as StaleSnapRow[]).filter((r): r is StaleSnapRow & { project_id: string } => Boolean(r.project_id))
+    if (!page.length) break
+    for (const row of await liveStaleSnapshots(db, page)) {
+      live.push(row)
+      if (live.length >= STALE_SNAPSHOT_PAGE) break
+    }
+    if (((data ?? []) as unknown[]).length < STALE_SNAPSHOT_PAGE) break
+    from += STALE_SNAPSHOT_PAGE
   }
+  if (!live.length) return 0
 
   const day = utcDayOf(now)
   const seen = new Set<string>()
   let n = 0
-  for (const row of rows) {
-    if (!isStillConnected(row)) continue
+  for (const row of live) {
     const key = `${row.project_id}:${row.kind}`
     if (seen.has(key)) continue
     seen.add(key)
