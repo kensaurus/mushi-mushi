@@ -12,6 +12,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8')
 const MIGRATION = read('../../supabase/migrations/20261217150100_recipe_collector_queue.sql')
 const HELM = read('../../../../deploy/helm/migrations/20261217150100_recipe_collector_queue.sql')
+const WAIT_400S = read('../../supabase/migrations/20261219110000_slow_daily_crons_wait_400s.sql')
+const CRON_RESTORE = read('../../supabase/migrations/20261220120000_recipe_collector_queue_cron.sql')
+const CRON_RESTORE_HELM = read('../../../../deploy/helm/migrations/20261220120000_recipe_collector_queue_cron.sql')
 
 const P1 = '1000000a-0000-4000-8000-000000000001'
 const P2 = '1000000b-0000-4000-8000-000000000002'
@@ -177,6 +180,26 @@ describe('migration 20261217150000 on real Postgres (PGlite)', () => {
         {
           jobname: 'mushi-recipe-collector-tick',
           schedule: '* * * * *',
+          command: "select mushi.cron_http_post('recipe-collector', jsonb_build_object('trigger', 'cron', 'mode', 'tick'), 150000) where mushi.recipe_collector_has_work();",
+        },
+      ])
+
+      // Master's later 400 s wait migration rewrites the daily job to HTTP.
+      await cronDb.exec(WAIT_400S)
+      const afterWait = (await cronDb.query<{ command: string }>(
+        `select command from cron.job where jobname = 'mushi-recipe-collector-daily'`,
+      )).rows[0]!
+      expect(afterWait.command).toContain("cron_http_post('recipe-collector'")
+
+      expect(CRON_RESTORE_HELM).toBe(CRON_RESTORE)
+      await cronDb.exec(CRON_RESTORE)
+      const restored = (await cronDb.query<{ jobname: string; command: string }>(
+        `select jobname, command from cron.job order by jobname`,
+      )).rows
+      expect(restored).toEqual([
+        { jobname: 'mushi-recipe-collector-daily', command: 'select mushi.enqueue_daily_recipe_collection();' },
+        {
+          jobname: 'mushi-recipe-collector-tick',
           command: "select mushi.cron_http_post('recipe-collector', jsonb_build_object('trigger', 'cron', 'mode', 'tick'), 150000) where mushi.recipe_collector_has_work();",
         },
       ])

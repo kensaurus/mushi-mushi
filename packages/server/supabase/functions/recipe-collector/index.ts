@@ -10,6 +10,9 @@
 //     is true (zero active leases, at least one due job). Each tick processes
 //     up to MAX_PROJECTS_PER_TICK projects sequentially inside TICK_START_BUDGET_MS.
 //   - POST `{"projectId": "<uuid>"}` refreshes one project immediately.
+//   - If the queue table or claim function is missing (function deployed
+//     before `supabase db push`), fall back to the pre-queue daily loop
+//     (25 projects, 60 s start budget) instead of returning 500.
 // Auth: requireServiceRoleAuth (internal only).
 // ============================================================
 
@@ -42,6 +45,9 @@ const clog = log.child('recipe-collector')
 const MAX_PROJECTS_PER_TICK = 3
 /** Stop starting another project in the same tick after 45 s so a single heavy project stays isolated. */
 const TICK_START_BUDGET_MS = 45_000
+/** Before the queue migration, keep master's daily cap so a deploy-before-migrate run still collects. */
+const FALLBACK_MAX_PROJECTS = 25
+const FALLBACK_START_BUDGET_MS = 60_000
 const ORG_START_BUDGET_MS = 90_000
 const SCAN_EVERY_HOURS = 20
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -100,7 +106,7 @@ async function collectOneProject(db: Db, projectId: string): Promise<ProjectColl
   return row
 }
 
-async function runFinalize(db: Db, runDate: string, projectIds: string[]) {
+async function runFinalize(db: Db, runDate: string, projectIds: string[], opts: { alertFailedJobs?: boolean } = {}) {
   const t0 = Date.now()
   const lookupIds = projectIds.length ? projectIds : ['00000000-0000-0000-0000-000000000000']
   const { data: orgRows } = await db.from('projects').select('organization_id').in('id', lookupIds)
@@ -145,24 +151,27 @@ async function runFinalize(db: Db, runDate: string, projectIds: string[]) {
   }
 
   // Alert on any project job that exhausted retries (including worker crashes/546s reclaimed as failed).
-  const { data: failedJobs } = await db
-    .from('recipe_collection_jobs')
-    .select('project_id, last_error')
-    .eq('run_date', runDate)
-    .eq('kind', 'project')
-    .eq('status', 'failed')
+  // The pre-migration fallback has no queue table, so it skips this read.
   let failedAlerts = 0
-  for (const fj of (failedJobs ?? []) as Array<{ project_id: string | null; last_error: string | null }>) {
-    if (!fj.project_id) continue
-    await emitRecipeJobFailed((pid, input) => emitOpsEvent(db, { projectId: pid, input }), fj.project_id, runDate, fj.last_error).catch(() => {})
-    failedAlerts++
+  if (opts.alertFailedJobs !== false) {
+    const { data: failedJobs } = await db
+      .from('recipe_collection_jobs')
+      .select('project_id, last_error')
+      .eq('run_date', runDate)
+      .eq('kind', 'project')
+      .eq('status', 'failed')
+    for (const fj of (failedJobs ?? []) as Array<{ project_id: string | null; last_error: string | null }>) {
+      if (!fj.project_id) continue
+      await emitRecipeJobFailed((pid, input) => emitOpsEvent(db, { projectId: pid, input }), fj.project_id, runDate, fj.last_error).catch(() => {})
+      failedAlerts++
+    }
   }
 
   // Stale connector snapshot alerting lives solely in ops-sweep.ts (hourly) so there is one emitter.
   return { orgs: orgIds.length, reconcile, repriced, failedAlerts }
 }
 
-async function handler(req: Request): Promise<Response> {
+export async function handler(req: Request): Promise<Response> {
   const authResp = requireServiceRoleAuth(req)
   if (authResp) return authResp
   const db = getServiceClient()
@@ -221,14 +230,17 @@ async function handler(req: Request): Promise<Response> {
             return json({ ok: false, error: discovered.error }, 500)
           }
           const results: ProjectCollectionRow[] = []
-          for (const target of discovered.projectIds.slice(0, MAX_PROJECTS_PER_TICK)) {
-            if (results.length > 0 && Date.now() - tickStart >= TICK_START_BUDGET_MS) break
+          const batch = discovered.projectIds.slice(0, FALLBACK_MAX_PROJECTS)
+          for (const target of batch) {
+            if (results.length > 0 && Date.now() - tickStart >= FALLBACK_START_BUDGET_MS) break
             const row = await collectOneProject(db, target)
             results.push(row)
             clog.info('recipe collection fallback project complete', { projectId: target, durationMs: row.durationMs, failed: row.failed })
           }
+          const runDate = now.toISOString().slice(0, 10)
+          const finalize = await runFinalize(db, runDate, results.map((r) => r.projectId), { alertFailedJobs: false })
           await cronRun.finish({ rowsAffected: results.length, metadata: { mode: 'fallback_batch', total: discovered.projectIds.length } })
-          return json({ ok: true, data: { total: discovered.projectIds.length, collected: results.length, results } })
+          return json({ ok: true, data: { total: discovered.projectIds.length, collected: results.length, results, finalize } })
         }
         await cronRun.fail(claimed.error)
         return json({ ok: false, error: claimed.error }, 500)

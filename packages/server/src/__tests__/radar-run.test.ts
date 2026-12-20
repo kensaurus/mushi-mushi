@@ -233,6 +233,38 @@ describe('connector-backed radar rules', () => {
     const finding = db.table('gate_findings').find((f) => f.rule_id === 'rpc_secret_reachable_by_anon')
     expect(String(finding?.message)).toContain('facts from 2026-09-30')
   })
+
+  // mushi-report: 186662b9-0612-452e-a30f-4d2dce7e256a
+  it('stores each radar run as a new gate_runs row, so a dated finding message does not rewrite the previous run', async () => {
+    const staleAt = '2026-09-30T03:41:00Z'
+    const facts = {
+      secretRpcs: [{ schema: 'public', name: 'get_secret', args: '', security_definer: true, anon_execute: true, public_execute: false, reads_secrets: true }],
+      buckets: [], functions: [], billedStorageBytes: null, pitrEnabled: null,
+    }
+    const db = seed({
+      connector_snapshots: [{
+        kind: 'supabase', project_id: P_A, is_current: true, ok: true, error: null, observed_at: staleAt,
+        snapshot: { observedAt: staleAt, elements: {}, resources: [], facts },
+      }],
+    })
+    await run.runRadar(db as never, P_A, deps() as never)
+    const firstRun = db.table('gate_runs')[0]
+    const firstFinding = db.table('gate_findings').find((f) => f.rule_id === 'rpc_secret_reachable_by_anon')
+    expect(firstFinding?.gate_run_id).toBe(firstRun.id)
+    expect(String(firstFinding?.message)).toContain('facts from 2026-09-30')
+
+    db.table('connector_snapshots')[0]!.observed_at = '2026-10-02T11:00:00Z'
+    ;(db.table('connector_snapshots')[0]!.snapshot as { observedAt: string }).observedAt = '2026-10-02T11:00:00Z'
+    await run.runRadar(db as never, P_A, deps() as never)
+
+    expect(db.table('gate_runs')).toHaveLength(2)
+    const findings = db.table('gate_findings').filter((f) => f.rule_id === 'rpc_secret_reachable_by_anon')
+    expect(findings).toHaveLength(2)
+    expect(findings[0]!.gate_run_id).toBe(firstRun.id)
+    expect(String(findings[0]!.message)).toContain('facts from 2026-09-30')
+    expect(findings[1]!.gate_run_id).toBe(db.table('gate_runs')[1]!.id)
+    expect(String(findings[1]!.message)).not.toContain('facts from')
+  })
 })
 
 describe('recordCiRadar and readRadar', () => {
