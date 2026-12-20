@@ -16,7 +16,17 @@
 const words = (...list: string[]): RegExp => new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${list.join('|')})(?![\\p{L}\\p{N}])`, 'u')
 
 const FIX_DONE = words('fix', 'fixes', 'fixed', 'arreglo', 'arreglado', 'corrección')
-const CHECKING = words('verify', 'verified', 'verifies', 'verification', 'confirm', 'confirmed', 'did', 'does', 'is', 'was', 'verifica', 'verificar', 'comprueba', 'comprobar')
+/**
+ * A question about a fix that exists: "did the login fix work", "is it fixed",
+ * "check that the fix worked". Here "fix" is a thing or "fixed"; in "fix login,
+ * it is broken" it is the request, and a check word elsewhere changes nothing.
+ * The gaps are short and stop at a comma, so a long text costs nothing.
+ */
+const THE_FIX = '(?:the|this|that|my|our|your|last|latest)(?: [\\p{L}\\p{N}]+){0,2} fix(?:es)?|fixed|(?:el|la|este|esta) (?:arreglo|corrección)|arreglad[oa]|corregid[oa]'
+const FIX_CHECKED = [
+  words(`(?:verify|verifies|confirm|check|test|did|does|do|has|have|is|was|are|were|see if|verificar?|comprueba|comprobar|confirmar?|funcionó|funciona|está)(?: [^,.;]{0,40})? (?:${THE_FIX})`),
+  words(`(?:${THE_FIX})(?: [^,.;]{0,20})? (?:works?|worked|working|holds?|held|live|landed|funcionó|funciona)`),
+] as const
 const FIX_VERB = words('fix', 'debug', 'arregla', 'arreglar')
 const BUG = words('bugs?', 'crash(?:es|ed)?', 'errors?', 'broken', 'errores', 'fallos?', 'roto')
 
@@ -26,10 +36,11 @@ const any = (...patterns: RegExp[]) => (text: string): boolean => patterns.some(
 
 const RULES: readonly Rule[] = [
   // "verify the fix", "did the fix work", 「直ったか確認」. Not "fix the bug".
-  ['verify', (t) => (FIX_DONE.test(t) && CHECKING.test(t) && !/(?:^| )(?:fix|arregla) (?:the|a|el|un) /u.test(t)) || any(
+  ['verify', any(
+    ...FIX_CHECKED,
     words('verify', 'verification', 'regressions?', 'still broken', 'came back', 'verificar', 'verificación'),
     /直った|直っている|修正.*確認|修复.*(?:验证|确认)|(?:验证|确认).*修复|ตรวจ.*แก้|แก้.*(?:หรือยัง|แล้วไหม)/u,
-  )(t)],
+  )],
   // "fix the bug on the install page" is about the bug.
   ['fix', (t) => FIX_VERB.test(t) && BUG.test(t)],
   ['setup', any(
@@ -52,7 +63,7 @@ const RULES: readonly Rule[] = [
  * the general orientation. `known` limits the answer to intents the server has.
  */
 export function matchMushiIntent(text: string, known: (key: string) => boolean = () => true): string {
-  const t = text.normalize('NFKC').toLowerCase().replace(/[\s_]+/g, ' ').trim()
+  const t = text.slice(0, 500).normalize('NFKC').toLowerCase().replace(/[\s_]+/g, ' ').trim()
   // An exact key always means itself ("status", "qa").
   if (t !== '' && known(t) && (t === 'status' || RULES.some(([key]) => key === t))) return t
   return RULES.find(([key, matches]) => known(key) && matches(t))?.[0] ?? 'status'

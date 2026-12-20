@@ -112,11 +112,13 @@ describe('matchMushiIntent', () => {
     ],
     verify: [
       'verify the fix', 'did the fix work?', 'is it fixed?', 'confirm the fix is live', 'was the checkout bug fixed', 'check for regressions',
+      'check that the fix worked', 'check if the login fix works', 'has the crash been fixed?', 'is the fix live', 'the fix works, right?', '¿funcionó el arreglo?',
       '直ったか確認して', '修正を確認', '验证修复', 'verifica el arreglo',
     ],
     fix: [
       'fix the top bug', 'fix the crash on checkout', 'why is checkout broken', 'diagnose the login error', 'triage new reports', 'debug this',
-      'fix the bug on the install page', 'Fix THE Bug!', 'fix_the_top_bug', 'バグを直して', 'このエラーの原因は?', '修复这个错误', 'arregla el error', 'แก้บั๊กนี้',
+      'fix the bug on the install page', 'Fix THE Bug!', 'fix login, it is broken', 'fix checkout, it does nothing', 'fix login so it works',
+      'is there a way to fix login', 'check what to fix next', 'does anyone know how to fix this', 'fix_the_top_bug', 'バグを直して', 'このエラーの原因は?', '修复这个错误', 'arregla el error', 'แก้บั๊กนี้',
     ],
     qa: ['run QA tests', 'show test coverage', 'テストを実行'],
     pipeline: ['run a skill', 'start the pipeline'],

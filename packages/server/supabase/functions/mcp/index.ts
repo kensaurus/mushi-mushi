@@ -2015,7 +2015,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         `Tip: \`use_mushi\` is read-only and never calls other tools itself. This connection lists ${listed.length} tools; find_tools searches the rest.`,
       ].join('\n')
 
-      return { content: [{ type: 'text', text: orientation }] }
+      return orientation
     },
   },
 
@@ -2673,9 +2673,12 @@ async function invokeToolAsResult(
     // LLM-generated text are wrapped in data delimiters so adversarial
     // instructions inside them cannot override the agent's behaviour.
     // A deprecated alias inherits its successor's treatment.
-    const text = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
+    const rendered = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
       ? JSON.stringify(data, null, 2)
       : wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins() })
+    // use_mushi answers in prose, which goes out as it is, not as a JSON string.
+    // Only for the tools that are not wrapped above.
+    const text = typeof data === 'string' && UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name) ? data : rendered
     // On a chat connection a result past ~150k characters overflows the
     // assistant's context: fail with how to narrow it instead (ADR 0097).
     // Editor connections keep their larger results (codebase digests).
