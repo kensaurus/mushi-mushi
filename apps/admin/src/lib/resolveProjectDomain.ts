@@ -37,7 +37,7 @@ export function projectInitialsChipClass(projectId: string): string {
  * The console's own hosting origin serves many apps under paths, so its root
  * favicon is never an app's icon (MUSHI_PUBLIC_ORIGIN; config, not a tenant list).
  */
-export const FAVICON_SHARED_HOSTS: readonly string[] = (() => {
+const FAVICON_SHARED_HOSTS: readonly string[] = (() => {
   try {
     return [new URL(RESOLVED_PUBLIC_ORIGIN).hostname.toLowerCase()]
   } catch {
@@ -215,7 +215,7 @@ export function summarizeProjectHeartbeat(
 }
 
 /** Best-effort origin from project API keys (projects list endpoint). */
-export function sdkOriginFromApiKeys(
+function sdkOriginFromApiKeys(
   keys: Array<{ is_active?: boolean; revoked?: boolean; last_seen_origin?: string | null }> | undefined,
 ): string | null {
   if (!keys?.length) return null
