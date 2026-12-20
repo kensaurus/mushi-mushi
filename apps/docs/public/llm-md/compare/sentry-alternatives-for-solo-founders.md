@@ -43,8 +43,9 @@ when you bring your own Anthropic key. Bugsnag includes an
 Preferred plan. Rollbar is cloud-only.
 
 **AI diagnosis and fixes.** Most of these now have something; what differs
-is the price and where it starts. Sentry's Seer is an add-on to Team or
-Business, priced per active contributor
+is the price and where it starts. Sentry's Seer comes with every paid
+plan and is billed by use, with a little credit included; the free plan has
+no root cause analysis or fixes
 ([Sentry's pricing docs](https://docs.sentry.io/pricing/)).
 [Rollbar Resolve](https://rollbar.com/resolve) works out what is wrong,
 writes a fix, runs your tests in an isolated environment and opens a pull
@@ -68,7 +69,8 @@ bugs from users; the output is the diagnosis and the fix, in the editor.
 
 ## What this page does not claim
 
-It does not claim Mushi Mushi is cheaper at scale, and it does not claim feature
+It does not claim Mushi Mushi is cheaper: Sentry Team costs about the same as
+Builder. It also does not claim feature
 parity with Sentry on tracing, profiling or platform coverage. If you need
 those, Sentry is the right answer and Mushi Mushi runs alongside it: a Sentry
 issue-alert webhook sends errors into Mushi Mushi's queue, and once you add a

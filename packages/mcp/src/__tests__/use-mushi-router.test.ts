@@ -9,11 +9,15 @@
  *          filtering.
  */
 
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, it, expect, afterEach } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMushiServer } from '../server.js'
 import { MUSHI_SERVER_INSTRUCTIONS, USE_MUSHI_INTENTS, routeUseMushiIntent } from '../catalog.js'
+import { matchMushiIntent } from '../intent-router.js'
 import { DEFAULT_FEATURE_GROUPS, type FeatureFilter } from '../feature-groups.js'
 
 let client: Client | null = null
@@ -95,6 +99,44 @@ describe('use_mushi on the lean default', () => {
     const text = await orientation(c, 'fix the top bug')
     expect(text).toContain(USE_MUSHI_INTENTS.fix!.hint)
     expect(text).not.toContain('not enabled on this connection')
+  })
+})
+
+// What people and agents really type. The router matched the intent's key as a
+// substring, so most of these answered with project status (outside audit, 2026-12-20).
+describe('matchMushiIntent', () => {
+  const PHRASES: Record<string, string[]> = {
+    setup: [
+      'setup Mushi', 'set up Mushi', 'setting up', 'help me install Mushi', 'check my installation', 'is the SDK connected?', 'get started',
+      'add an API key', 'fix my setup', 'test my installation', 'Mushiを設定して', 'インストールを手伝って', '安装 Mushi', 'configura Mushi', 'instalar Mushi', 'ติดตั้ง Mushi',
+    ],
+    verify: [
+      'verify the fix', 'did the fix work?', 'is it fixed?', 'confirm the fix is live', 'was the checkout bug fixed', 'check for regressions',
+      '直ったか確認して', '修正を確認', '验证修复', 'verifica el arreglo',
+    ],
+    fix: [
+      'fix the top bug', 'fix the crash on checkout', 'why is checkout broken', 'diagnose the login error', 'triage new reports', 'debug this',
+      'fix the bug on the install page', 'Fix THE Bug!', 'fix_the_top_bug', 'バグを直して', 'このエラーの原因は?', '修复这个错误', 'arregla el error', 'แก้บั๊กนี้',
+    ],
+    qa: ['run QA tests', 'show test coverage', 'テストを実行'],
+    pipeline: ['run a skill', 'start the pipeline'],
+    audit: ['audit my app', 'run an audit'],
+    design: ['use the design tokens', 'which color should I use', 'デザイントークン'],
+    status: ['', '   ', 'status', 'check project health', 'what should I work on today', 'something unrelated', 'hello', '今日は何をすべき?', 'prefix and suffix', 'latest news'],
+  }
+  it.each(Object.entries(PHRASES).flatMap(([key, list]) => list.map((text) => [text, key] as const)))('"%s" means %s', (text, key) => {
+    expect(matchMushiIntent(text)).toBe(key)
+  })
+
+  it('every intent is reachable by its own key, and only known intents are answered', () => {
+    for (const key of Object.keys(USE_MUSHI_INTENTS)) expect(matchMushiIntent(key), key).toBe(key)
+    expect(matchMushiIntent('verify the fix', (k) => k !== 'verify')).toBe('fix')
+  })
+
+  it('the hosted server runs the same file', () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const stdio = readFileSync(join(here, '../intent-router.ts'), 'utf8')
+    expect(readFileSync(join(here, '../../../server/supabase/functions/mcp/intent-router.ts'), 'utf8')).toBe(stdio)
   })
 })
 

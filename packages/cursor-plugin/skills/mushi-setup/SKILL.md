@@ -53,7 +53,9 @@ sign-in (device auth — no copy-paste) and waits for approval, picks the
 project named after this app (or creates it), installs the `mushi-mushi`
 package, writes framework-prefixed env vars (e.g.
 `VITE_MUSHI_PROJECT_ID` / `VITE_MUSHI_API_KEY`, or `NEXT_PUBLIC_MUSHI_*`) to
-`.env.local`, and prints the init snippet to paste.
+`.env.local` (`MUSHI_*` in `.env` for a Node server), and adds the init
+snippet or prints it to paste. With `--yes` it replaces existing Mushi Mushi
+settings without asking.
 
 Sign-in needs the user once: the command prints a URL and a code, then waits
 up to 10 minutes. If no browser opened on the user's machine, give them that

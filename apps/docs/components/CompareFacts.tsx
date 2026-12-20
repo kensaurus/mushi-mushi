@@ -13,10 +13,16 @@ import { JsonLd } from './JsonLd'
 const UNVERIFIED = 'unverified — check before publishing'
 
 /** The visible "Facts checked YYYY-MM-DD" line every compare page carries. */
-export function FactsChecked({ reviewedAt, nextReviewDue }: { reviewedAt: string; nextReviewDue: string }) {
+export function FactsChecked({ reviewedAt, nextReviewDue, sentryReviewedAt }: {
+  reviewedAt: string
+  nextReviewDue: string
+  /** Set on pages with Sentry facts: those were read again on their own day. */
+  sentryReviewedAt?: string
+}) {
   return (
     <p className="not-prose my-4 text-sm text-mushi-ink-muted">
-      Facts checked <time dateTime={reviewedAt}>{reviewedAt}</time> against the linked sources. Next review due{' '}
+      Facts checked <time dateTime={reviewedAt}>{reviewedAt}</time> against the linked sources
+      {sentryReviewedAt ? <> (Sentry&rsquo;s: <time dateTime={sentryReviewedAt}>{sentryReviewedAt}</time>)</> : null}. Next review due{' '}
       <time dateTime={nextReviewDue}>{nextReviewDue}</time>. Rows marked &ldquo;{UNVERIFIED}&rdquo; could not be
       confirmed on that date.
     </p>

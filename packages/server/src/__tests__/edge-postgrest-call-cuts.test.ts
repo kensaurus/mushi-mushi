@@ -561,3 +561,24 @@ describe('live streams ask again every 60 s, afresh (MB-106, lead 2026-12-07)', 
     expect(read('mcp/index.ts')).toMatch(/beats % 4 === 0 && !\(await stillWatching\(\)\)/)
   })
 })
+
+describe('the CLI is not the app (audit 2026-12-20)', () => {
+  const cli = (key: string, extra: Record<string, string> = {}) => ({ 'X-Mushi-Api-Key': key, 'X-Mushi-Cli-Version': '0.41.0', 'User-Agent': 'node', ...extra })
+
+  it('a report sent from a terminal records no check-in, and the app\'s next call still does', async () => {
+    const next = vi.fn(async () => {})
+    await auth.apiKeyAuth(sdkCtx(cli('mushi_cli_key'), '/v1/reports') as never, next)
+    await flush()
+    expect(next).toHaveBeenCalledTimes(1)
+    expect(keyWrites('last_seen_at')).toBe(0)
+    await auth.apiKeyAuth(sdkCtx({ ...SDK, 'X-Mushi-Api-Key': 'mushi_cli_key' }) as never, next)
+    await flush()
+    expect(keyWrites('last_seen_at')).toBe(1)
+  })
+
+  it('a page that claims to be the CLI still marks the key as seen in a browser', async () => {
+    await auth.apiKeyAuth(sdkCtx(cli('mushi_page_key', { Origin: 'https://app.example' }), '/v1/reports') as never, vi.fn(async () => {}))
+    await flush()
+    expect(keyWrites('browser_seen_at')).toBe(1)
+  })
+})

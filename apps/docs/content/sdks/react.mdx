@@ -23,7 +23,7 @@ import {
 | ----------------------- | ----------------------------------------------------- |
 | `<MushiProvider config>` | App-level boot; `config` takes the same options as `Mushi.init` |
 | `useMushi()`            | Returns `{ report, pulseTrigger, isReady, … }`; `report()` opens the widget |
-| `useMushiSdk()`         | The SDK instance (`captureEvent`, `captureException`, `identify`), or `null` before init |
+| `useMushiSdk()`         | The SDK instance (`captureEvent`, `captureException`, `identify`, `reset`), or `null` before init |
 | `useMushiReport()`      | Returns a function that opens the widget, optionally with a category |
 | `useReputation()`       | Current user's point totals (fetched once when the SDK is ready) |
 | `useTier()`             | Current user's tier object (fetched once when the SDK is ready) |
@@ -68,6 +68,31 @@ export function AuthWatcher() {
 
 Mount `<AuthWatcher />` inside `<MushiProvider>`; `sdk` is `null` until the
 provider has initialised, and the effect re-runs once it is ready.
+
+**Required:** call `reset()` when the user signs out, so the next person on the
+same browser never sees or reuses their reports:
+
+```tsx filename="components/sign-out-button.tsx"
+import { useMushiSdk } from 'mushi-mushi/react'
+import { signOut } from './auth'  // your own sign-out
+
+export function SignOutButton() {
+  const sdk = useMushiSdk()
+
+  async function handleSignOut() {
+    await signOut()
+    sdk?.reset()
+  }
+
+  return <button onClick={handleSignOut}>Sign out</button>
+}
+```
+
+- If your sign-out leaves the page, call `reset()` before it.
+- Call it only on sign-out, not every time `user` is empty: it starts a new
+  reporter, so a visitor who never signed in would lose sight of their own reports.
+
+See [On a shared browser](/security/what-leaves-the-browser#on-a-shared-browser).
 
 ---
 

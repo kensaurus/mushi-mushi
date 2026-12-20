@@ -14,15 +14,33 @@ interface IngestSetupStep {
 }
 
 export interface IngestSetupPayload {
+  project_id?: string
+  project_name?: string
   ready: boolean
   required_complete: number
   required_total: number
   steps: IngestSetupStep[]
   diagnostic?: {
     last_sdk_seen_at: string | null
+    last_sdk_origin?: string | null
+    last_sdk_user_agent?: string | null
     last_sdk_endpoint_host: string | null
     admin_endpoint_host: string | null
   }
+}
+
+/**
+ * Who made the last check-in the server recorded. It stamps every request made
+ * with the app's key, so a call from this CLI (Node's fetch: user agent `node`,
+ * no origin) also reads as "SDK installed". `unknown`: no check-in, or a server
+ * that doesn't say who made it.
+ */
+export function checkInSource(payload: IngestSetupPayload | null): 'app' | 'terminal' | 'unknown' {
+  const d = payload?.diagnostic
+  if (!d?.last_sdk_seen_at) return 'unknown'
+  if (d.last_sdk_origin) return 'app'
+  if (!d.last_sdk_user_agent) return 'unknown'
+  return /^(?:node|undici|mushi-cli)\b/i.test(d.last_sdk_user_agent) ? 'terminal' : 'app'
 }
 
 export interface HeartbeatWaitOptions {
@@ -33,6 +51,8 @@ export interface HeartbeatWaitOptions {
   maxAttempts?: number
   /** Ms between polls. Default 3000. */
   intervalMs?: number
+  /** A check-in already on record before the settings changed: wait for a newer one. */
+  ignoreSeenAt?: string | null
   /** Called after each poll with the latest payload. */
   onPoll?: (payload: IngestSetupPayload, attempt: number) => void
   fetch?: typeof globalThis.fetch
@@ -98,11 +118,14 @@ export async function waitForIngestReady(
       )
       if (lastPayload) {
         options.onPoll?.(lastPayload, attempt)
-        if (lastPayload.ready) {
+        const stale =
+          Boolean(options.ignoreSeenAt) && lastPayload.diagnostic?.last_sdk_seen_at === options.ignoreSeenAt
+        const fromApp = !stale && checkInSource(lastPayload) !== 'terminal'
+        if (fromApp && lastPayload.ready) {
           return { ok: true, payload: lastPayload, attempts: attempt, reason: 'ready' }
         }
         const sdkStep = lastPayload.steps.find((s) => s.id === 'sdk_installed')
-        if (sdkStep?.complete) {
+        if (fromApp && sdkStep?.complete) {
           return { ok: true, payload: lastPayload, attempts: attempt, reason: 'heartbeat' }
         }
       }
