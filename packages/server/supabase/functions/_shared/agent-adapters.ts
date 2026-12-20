@@ -1338,6 +1338,7 @@ export async function applyCloudAgentOutcome(
         label: `Agent pushed to pull request #${prNumberFromUrl(continued.prUrl)}, which was already open`,
         detail: continued.prUrl,
         payload: { continued_pr: continued.prUrl },
+        openPrUrl: continued.prUrl,
       })
       if (done.applied) {
         await db.from('reports').update({ processing_error: null }).eq('id', target.reportId).eq('project_id', target.projectId)
@@ -1438,7 +1439,7 @@ async function finishWithoutOwnPr(
   target: CloudAgentOutcomeTarget,
   outcome: Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>,
   now: string,
-  what: { branch: string | null; label: string; detail: string | null; payload: Record<string, unknown> },
+  what: { branch: string | null; label: string; detail: string | null; payload: Record<string, unknown>; openPrUrl?: string },
 ): Promise<CloudAgentOutcomeResult> {
   const { branch } = what
   const { data: closed, error } = await db
@@ -1457,9 +1458,10 @@ async function finishWithoutOwnPr(
     return { applied: false, reason: 'update_failed' }
   }
   if (!closed || closed.length === 0) return { applied: false, reason: 'not_open' }
+  // The job says where the work is (it has no unique pr_url; the attempt's would collide with the PR's owner).
   await db
     .from('fix_dispatch_jobs')
-    .update({ status: 'completed_no_pr', finished_at: now })
+    .update(what.openPrUrl ? { status: 'completed', pr_url: what.openPrUrl, finished_at: now } : { status: 'completed_no_pr', finished_at: now })
     .eq('fix_attempt_id', target.attemptId)
     .in('status', ['queued', 'running'])
   await insertFixEvent(db, {

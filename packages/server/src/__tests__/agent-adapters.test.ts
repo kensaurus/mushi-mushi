@@ -1720,6 +1720,7 @@ describe('a retry that pushed to its open PR', () => {
     expect(close.payload).toMatchObject({ status: 'completed_no_pr', branch_name: BRANCH })
     expect(close.payload).not.toHaveProperty('failure_category')
     expect(close.payload).not.toHaveProperty('pr_url')
+    expect(findQueries(queries, 'fix_dispatch_jobs', 'update')[0].payload).toMatchObject({ status: 'completed', pr_url: PR })
     expect(findQueries(queries, 'reports', 'update')[0].payload).toEqual({ processing_error: null })
     expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ status: 'ok', label: 'Agent pushed to pull request #7, which was already open', detail: PR })
     expect(findQueries(queries, 'fix_reviews')).toHaveLength(0)
