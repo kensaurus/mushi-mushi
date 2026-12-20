@@ -585,6 +585,20 @@ export const LANDING_REAL_DIAGNOSIS = {
     'Real classifier output from the public demo project, 2026-09-20, trimmed where marked with an ellipsis (numbering and headings inside the answer included). The report itself is a sample we wrote to resemble a real one. A diagnosis is a model’s reading and can be wrong; check it before you merge.',
   nextHref: '/quickstart/incident-loop',
   nextLabel: 'Pull a diagnosis into Cursor or Claude Code →',
+  labels: {
+    report: 'The report',
+    diagnosis: 'Mushi Mushi’s diagnosis',
+    classification: 'Classification',
+    severity: 'severity',
+    category: 'category',
+    evidence: 'evidence',
+    cause: 'Likely cause',
+    fix: 'Suggested fix',
+    editor: 'In your editor',
+  },
+  editorLead: 'Your AI assistant asks Mushi Mushi for the report (the',
+  editorRest:
+    'tool) and gets one fix prompt, ready to paste: this diagnosis, the steps to reproduce the bug, the suggested fix and the relevant code. You do not need an AI key of your own for this.',
 } as const
 
 export interface LandingMediatorLink {
