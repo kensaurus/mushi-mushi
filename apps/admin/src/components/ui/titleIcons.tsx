@@ -66,6 +66,7 @@ const PANELS: Record<string, Icon> = {
   'needs you': IconFlag, 'this week vs last week': IconAnomalies, 'seven promises': IconShieldCheck, 'promise health': IconShieldCheck,
   'where flow breaks': IconDrift, release: IconReleases, releases: IconReleases, pages: IconReports, screens: IconCamera,
   'access and details': IconKey, 'recent activity': IconClock,
+  'each app: sdk and stuck reports': IconProjects,
   // Integrations
   'your code': IconGit, alerts: IconBell, 'fix agent': IconTerminal, 'issue trackers': IconCatalog,
   'errors you already catch (optional)': IconAlertTriangle, 'connected sources': IconLink, 'native app ci secrets': IconLock,

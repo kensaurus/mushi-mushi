@@ -26,6 +26,7 @@ import {
 } from '../../lib/heartbeat'
 
 interface ProjectFolderTabItem {
+  icon_url?: string | null
   id: string
   name: string
   slug: string
@@ -107,6 +108,7 @@ function faviconSource(project: ProjectFolderTabItem) {
     project_slug: project.slug,
     sdk_origin: sdkOriginFromApiKeys(project.api_keys),
     repo_url: project.primary_repo?.repo_url ?? null,
+    icon_url: project.icon_url ?? null,
     shared_hosts: FAVICON_SHARED_HOSTS,
   }
 }

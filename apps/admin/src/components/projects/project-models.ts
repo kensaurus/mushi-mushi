@@ -131,6 +131,8 @@ export interface Project {
   id: string
   name: string
   slug: string
+  /** The app's own store icon; null when it has none. */
+  icon_url?: string | null
   created_at: string
   organization_id: string | null
   organization_role: OrgRole

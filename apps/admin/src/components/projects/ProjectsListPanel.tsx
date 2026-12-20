@@ -33,7 +33,7 @@ import { SdkVersionBadge } from '../SdkVersionBadge'
 import { SdkUpgradeCTA } from '../SdkUpgradeCTA'
 import { VerifySetupPanel } from '../VerifySetupPanel'
 import { ProjectFavicon } from '../ProjectFavicon'
-import { sdkOriginFromApiKeys } from '../../lib/resolveProjectDomain'
+import { FAVICON_SHARED_HOSTS, sdkOriginFromApiKeys } from '../../lib/resolveProjectDomain'
 import { plainIndexError } from '../../lib/githubAccess'
 import { repoFullName } from '../../lib/githubConnect'
 import { pluralize, consoleDate } from '../../lib/format'
@@ -251,6 +251,8 @@ export function ProjectsListPanel({
                       project_slug={project.slug}
                       sdk_origin={sdkOriginFromApiKeys(project.api_keys)}
                       repo_url={project.primary_repo?.repo_url ?? null}
+                      icon_url={project.icon_url ?? null}
+                      shared_hosts={FAVICON_SHARED_HOSTS}
                       size={16}
                     />
                     <h3 className="min-w-0 text-base font-semibold wrap-break-word text-fg" title={`Slug: ${project.slug}`}>

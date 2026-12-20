@@ -79,7 +79,9 @@ describe('BrandName', () => {
     const known = renderToStaticMarkup(<BrandName brand="langfuse">Langfuse</BrandName>)
     expect(known).toContain('data-brand="langfuse"')
     expect(known).toContain('aria-hidden="true"')
-    expect(known.replace(/<[^>]+>/g, '')).toBe('Langfuse')
+    const box = document.createElement('div')
+    box.innerHTML = known
+    expect(box.textContent).toBe('Langfuse')
     expect(renderToStaticMarkup(<BrandName brand={null}>kensaurus</BrandName>)).toBe('kensaurus')
   })
 })

@@ -22,6 +22,8 @@ import { BarCell } from '../signal/BarCell'
 import { Chip } from '../signal/Chip'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { resolveSdkDisplay } from '../../lib/sdkVersionCompare'
+import { FAVICON_SHARED_HOSTS, sdkOriginFromApiKeys } from '../../lib/resolveProjectDomain'
+import { panelIcon } from '../ui/titleIcons'
 
 type SdkDisplayKind = ReturnType<typeof resolveSdkDisplay>['kind']
 
@@ -111,7 +113,10 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
   return (
     <Card className="overflow-hidden p-0" data-testid="project-needs">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle px-3 py-2">
-        <h3 className="text-sm font-semibold text-fg">Each app: SDK and stuck reports</h3>
+        <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-fg">
+          {panelIcon('Each app: SDK and stuck reports')}
+          Each app: SDK and stuck reports
+        </h3>
         <BulkUpgradeToolbar bulk={bulk} />
       </div>
       <div role="table" aria-label="Each app: SDK and stuck reports" className="text-xs">
@@ -136,8 +141,10 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
                     project_id={project.id}
                     project_name={project.name}
                     project_slug={project.slug}
-                    sdk_origin={project.api_keys.find((k) => k.last_seen_origin)?.last_seen_origin ?? null}
+                    sdk_origin={sdkOriginFromApiKeys(project.api_keys)}
                     repo_url={project.primary_repo?.repo_url ?? null}
+                    icon_url={project.icon_url ?? null}
+                    shared_hosts={FAVICON_SHARED_HOSTS}
                     size={14}
                   />
                   {/* The name opens that app's Home, as the Apps cards do: it was plain
