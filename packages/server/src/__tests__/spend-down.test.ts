@@ -28,6 +28,7 @@ import {
 } from '../../supabase/functions/_shared/spend-down-db.ts'
 import {
   classifySpendDownRun,
+  startedAnAgent,
   effectiveStopLossResets,
   firstCursorKeyFor,
   previousPauseStates,
@@ -1234,6 +1235,18 @@ describe('classifySpendDownRun', () => {
       'other_failure',
     )
     expect(classifySpendDownRun({ status: 'failed' }, null)).toBe('other_failure')
+  })
+
+  it('a retry that pushed to the open PR has that PR on its job', () => {
+    expect(classifySpendDownRun({ status: 'completed', pr_url: 'https://github.com/a/b/pull/7' }, { status: 'completed_no_pr', pr_url: null })).toBe('pr_opened')
+    expect(classifySpendDownRun({ status: 'completed_no_pr' }, { status: 'completed_no_pr', pr_url: null })).toBe('other_failure')
+  })
+
+  it('a job skipped before an agent started is not a run; an agent verdict is', () => {
+    expect(startedAnAgent({ status: 'skipped', fix_attempt_id: null })).toBe(false)
+    expect(startedAnAgent({ status: 'skipped', fix_attempt_id: 'fa-1' })).toBe(true)
+    expect(startedAnAgent({ status: 'queued', fix_attempt_id: null })).toBe(true)
+    expect(startedAnAgent({ status: 'failed', fix_attempt_id: null })).toBe(true)
   })
 
   it('a draft PR attached to a running attempt is still in flight (attachPendingPr)', () => {
