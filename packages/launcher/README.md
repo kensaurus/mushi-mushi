@@ -18,7 +18,7 @@ One command. It signs you in through your browser, installs the report button an
 
 **[Check your live app free](https://kensaur.us/mushi-mushi/docs/check?src=npm-readme)** (no sign-up) · **[Add it to Lovable or Bolt with one prompt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=npm-readme)** · **[See a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=npm-readme)**
 
-Made for the solo builder who ships with Cursor, Claude Code, Lovable or Bolt. Sentry starts from the errors your code throws. Mushi Mushi starts from what a user saw, so it also catches the button that does nothing. You don't need Sentry or an AI key.
+Made for the solo builder who ships with Cursor, Claude Code, Lovable or Bolt. Sentry starts from the errors your code throws, and can take user feedback too. Mushi Mushi starts from what a user saw, even if nothing crashed. You don't need Sentry or an AI key.
 
 [![npm](https://img.shields.io/npm/v/mushi-mushi?color=cb3837&label=mushi-mushi)](https://www.npmjs.com/package/mushi-mushi)
 [![Licence](https://img.shields.io/npm/l/mushi-mushi?color=blue)](https://github.com/kensaurus/mushi-mushi/blob/master/LICENSE)
@@ -78,22 +78,22 @@ export function App() {
 }
 ```
 
-Each framework, step by step: [quickstarts](https://kensaur.us/mushi-mushi/docs/quickstart?src=npm-readme). Already on an `@mushi-mushi/*` package? It keeps working and getting updates.
+**If people sign in to your app,** call `reset()` from `useMushiSdk()` in your sign-out code. It is required, so the next person on that browser never sees the last one's reports ([example](https://kensaur.us/mushi-mushi/docs/sdks/react?src=npm-readme#identifying-users)). Each framework, step by step: [quickstarts](https://kensaur.us/mushi-mushi/docs/quickstart?src=npm-readme). Already on an `@mushi-mushi/*` package? It keeps working and getting updates.
 
 ## How it compares
 
 <!-- comparison:start (generated: pnpm gen:readme-comparison) -->
 |  | Mushi Mushi | Sentry | Jam | Marker.io, BugHerd, Userback |
 | --- | --- | --- | --- | --- |
-| **Who presses the button** | Your users, in your live app | Nobody has to: it catches the errors your code throws | A teammate or tester with the extension, or anyone you send a Recording Link | Mostly your client and your team, reviewing a site |
+| **Who presses the button** | Your users, in your live app | Nobody has to: it catches thrown errors. Users can send feedback too | A teammate or tester with the extension, or anyone you send a Recording Link | Mostly your client and your team, reviewing a site |
 | **What you get** | The likely cause in plain English, and a fix prompt | Errors, performance traces and releases | A video with console and network logs | A comment pinned to the page, with a screenshot |
-| **Help with the fix** | Your AI editor reads the diagnosis; an agent can draft the pull request | Seer, a paid add-on: $40 per active contributor a month | Your agent can read the recording's logs over MCP | Your agent can read the feedback over MCP (Userback: from its Team plan) |
+| **Help with the fix** | Your AI editor reads the diagnosis; an agent can draft the pull request | Seer, on paid plans: billed by use, $5 a month included | Your agent can read the recording's logs over MCP | Your agent can read the feedback over MCP (Userback: from its Team plan) |
 | **Free plan** | 3 apps, 300 diagnoses a month, no card | 5k errors, one user | 30 Jams a month, 5 creator seats | Userback only: 2 sites, feedback viewable for 7 days |
 | **Run it yourself** | Yes, free | Yes, without Seer | Not on its pricing page | Not on their pricing pages |
 
 Pick another tool when it fits better: [Sentry](https://kensaur.us/mushi-mushi/docs/compare/sentry-vs-mushi?src=npm-readme) if you want performance traces and release health, and you read stack traces. It also works alongside Mushi Mushi; [Jam](https://kensaur.us/mushi-mushi/docs/compare/jam-vs-mushi?src=npm-readme) if your own testers record bugs on video; [Marker.io, BugHerd or Userback](https://kensaur.us/mushi-mushi/docs/compare/agency-feedback-tools?src=npm-readme) if clients review a site you are building for them.
 
-<sub>Facts checked 2026-10-29 (Marker.io, BugHerd and Userback: 2026-11-11) on each vendor's own pages. Every source is on the [comparison pages](https://kensaur.us/mushi-mushi/docs/compare?src=npm-readme).</sub>
+<sub>Facts checked 2026-10-29 (Sentry: 2026-12-20; Marker.io, BugHerd and Userback: 2026-11-11) on each vendor's own pages. Every source is on the [comparison pages](https://kensaur.us/mushi-mushi/docs/compare?src=npm-readme).</sub>
 <!-- comparison:end -->
 
 ## More

@@ -4,7 +4,7 @@ description: Honest, dated comparisons of Mushi Mushi with Sentry, Jam, PostHog 
 ---
 
 import { FactsChecked } from '../../components/CompareFacts'
-import { FACTS_REVIEWED_AT, NEXT_REVIEW_DUE } from './_facts'
+import { FACTS_REVIEWED_AT, NEXT_REVIEW_DUE, SENTRY_FACTS_REVIEWED_AT } from './_facts'
 
 # Compare Mushi Mushi with the tools you already know
 
@@ -41,7 +41,7 @@ hardware minimums) link to their source. When a source page did not confirm a va
 "unverified — check before publishing" instead of guessing. The whole set is
 re-read quarterly; the date below is the last full pass.
 
-<FactsChecked reviewedAt={FACTS_REVIEWED_AT} nextReviewDue={NEXT_REVIEW_DUE} />
+<FactsChecked reviewedAt={FACTS_REVIEWED_AT} nextReviewDue={NEXT_REVIEW_DUE} sentryReviewedAt={SENTRY_FACTS_REVIEWED_AT} />
 
 If a number here is wrong, [open an issue](https://github.com/kensaurus/mushi-mushi/issues)
 with the link and we will fix the row, not argue about it.
