@@ -16,6 +16,7 @@ import { finalPolicies } from './__fixtures__/migration-policies.ts'
 
 const MIGRATION = '20261218150000_region_routing_reads.sql'
 const migrationsDir = resolve(__dirname, '../../supabase/migrations')
+const PROJECT_ID = '30000000-0000-4000-8000-000000000001'
 
 const state = vi.hoisted(() => ({ db: null as FakeDb | null }))
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
@@ -48,12 +49,12 @@ describe('GET /v1/region/resolve', () => {
 
   beforeEach(() => {
     clearRegionCache()
-    state.db = makeFakeDb({ region_routing: [{ project_id: 'p1', region: 'eu' }] })
+    state.db = makeFakeDb({ region_routing: [{ project_id: PROJECT_ID, region: 'eu' }] })
   })
 
   it('returns the project region read by the service client', async () => {
     const from = vi.spyOn(state.db!, 'from')
-    const res = await app.request('/v1/region/resolve?project_id=p1')
+    const res = await app.request(`/v1/region/resolve?project_id=${PROJECT_ID}`)
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ ok: true, region: 'eu', currentRegion: 'us' })
     expect(from).toHaveBeenCalledWith('region_routing')
