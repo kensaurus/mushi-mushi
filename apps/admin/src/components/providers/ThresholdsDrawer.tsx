@@ -67,7 +67,7 @@ export function ThresholdsDrawer({
   const bad = Object.entries(patch).some(([k, v]) => NUMERIC.has(k) && typeof v === 'number' && !Number.isFinite(v))
   const changed = Object.keys(patch).length
   return (
-    <Drawer
+    <Drawer padded
       open={!!account}
       onClose={() => {
         setDraft({})

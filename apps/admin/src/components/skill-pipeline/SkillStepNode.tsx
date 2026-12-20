@@ -53,7 +53,7 @@ function SkillStepNodeInner({ data }: NodeProps) {
       </p>
 
       {/* Slug */}
-      <p className="text-2xs text-fg-muted font-mono truncate">{node.skillSlug}</p>
+      <p className="text-xs text-fg-muted font-mono truncate">{node.skillSlug}</p>
 
       {/* PR link */}
       {node.prUrl && (
@@ -70,7 +70,7 @@ function SkillStepNodeInner({ data }: NodeProps) {
 
       {/* Notes */}
       {node.notes && (
-        <p className="text-2xs text-fg-muted italic line-clamp-2">{node.notes}</p>
+        <p className="text-xs text-fg-muted italic line-clamp-2">{node.notes}</p>
       )}
     </div>
   )

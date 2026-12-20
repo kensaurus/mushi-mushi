@@ -32,7 +32,7 @@ interface Pr {
   files?: string[] | null
 }
 
-function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string; state: string }>; earlierPrs?: Record<string, number>; repairing?: string[]; expectation?: unknown } = {}) {
+function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string; state: string }>; earlierPrs?: Record<string, number>; repairing?: string[]; expectation?: unknown; ownerMerges?: boolean } = {}) {
   const attempts = prs.map((p) => ({
     id: p.id,
     project_id: 'p1',
@@ -65,7 +65,7 @@ function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string;
     created_at: DAY_AGO,
   }))
   const { db, queries } = createFakeDb((q: FakeQuery) => {
-    if (q.table === 'project_settings') return { data: [{ project_id: 'p1' }] }
+    if (q.table === 'project_settings') return q.columns === 'owner_merges_only' ? { data: { owner_merges_only: opts.ownerMerges === true } } : { data: [{ project_id: 'p1' }] }
     if (q.table === 'fix_attempts' && q.op === 'select') {
       if (q.columns?.startsWith('id, project_id, report_id, agent')) return { data: attempts }
       if (q.columns?.startsWith('id, report_id, pr_url')) return { data: siblings }
@@ -131,6 +131,14 @@ describe('runAutoDecide', () => {
     expect(up.payload).toMatchObject({ fix_attempt_id: 'f1', state: 'queued', queued_by: null, repo: 'acme/app', pr_number: 11 })
     expect(up.options).toEqual({ onConflict: 'fix_attempt_id', ignoreDuplicates: true })
     expect(s.closed).toEqual([])
+  })
+
+  it('never queues an approved PR where only the owner merges', async () => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'merge' }], { ownerMerges: true })
+    const out = await runAutoDecide(s.db, s.deps)
+    expect(out.tally).toEqual({ wait: 1 })
+    expect(out.decisions[0]!.reason).toMatch(/^Only the owner merges in this app/)
+    expect(findQueries(s.queries, 'fix_merge_queue', 'upsert')).toEqual([])
   })
 
   // 2026-12-03: it queued agents' drafts, and the queue marked them ready and merged them.
@@ -240,7 +248,7 @@ describe('runAutoDecide', () => {
   })
 })
 
-// Owner, 2026-12-17: "High-risk fixes always wait for him." Decide for me had closed one that held a
+// Owner's choice, 2026-12-17: high-risk fixes always wait for the owner. Decide for me had closed one that held a
 // committed secret's removal, off his reading list, six hours after its review.
 describe('a fix that waits for a person is never closed', () => {
   const waits = async (pr: Partial<Pr>, opts: Parameters<typeof scenario>[1] = {}) => {

@@ -7,7 +7,8 @@
  * PRIVACY:
  *   - sendDefaultPii: false — never auto-attach IPs, cookies, or request bodies
  *   - replays disabled — org free-tier quota (errors-only capture retained)
- *   - beforeSend strips token-like query params from URLs before transport
+ *   - beforeSend and beforeBreadcrumb keep the names of query parameters and drop
+ *     their values (safePath.ts): some pages carry a one-time token there
  *
  * INSTRUMENTATION:
  *   - reactRouterV7BrowserTracingIntegration gives transaction names that match
@@ -27,6 +28,7 @@ import {
   useNavigationType,
 } from 'react-router-dom'
 import * as Sentry from '@sentry/react'
+import { safePath } from './safePath'
 import { makeFetchTransport } from '@sentry/react'
 
 // Sentry's transport-related types (Transport, Envelope, BrowserTransportOptions,
@@ -40,7 +42,6 @@ type Transport = ReturnType<typeof makeFetchTransport>
 type SendArg = Parameters<Transport['send']>[0]
 type SendResult = Awaited<ReturnType<Transport['send']>>
 
-const TOKEN_QUERY_RX = /([?&](?:api_key|apiKey|token|key|access_token|session)=)[^&]+/gi
 
 // ─── Self-disabling transport ───────────────────────────────────────────────
 //
@@ -161,12 +162,18 @@ export function initSentry(): void {
       'NetworkError when attempting to fetch resource',
       'Load failed',
     ],
+    beforeBreadcrumb(crumb) {
+      for (const key of ['url', 'from', 'to']) {
+        if (typeof crumb.data?.[key] === 'string') crumb.data[key] = safePath(crumb.data[key] as string)
+      }
+      return crumb
+    },
     beforeSend(event) {
       if (event.request?.url) {
-        event.request.url = event.request.url.replace(TOKEN_QUERY_RX, '$1[redacted]')
+        event.request.url = safePath(event.request.url)
       }
       if (event.request?.query_string && typeof event.request.query_string === 'string') {
-        event.request.query_string = event.request.query_string.replace(TOKEN_QUERY_RX, '$1[redacted]')
+        event.request.query_string = safePath(`?${event.request.query_string.replace(/^\?/, '')}`).slice(1)
       }
       // Drop React Fast Refresh re-registration artifacts. When a dev edits a
       // component during HMR, React Refresh briefly re-runs render with

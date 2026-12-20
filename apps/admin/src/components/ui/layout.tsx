@@ -24,6 +24,7 @@ import { flattenLayoutClasses } from '../../lib/flatLayout';
 import { InfoHint } from './fields';
 import { RelativeTime, formatRelative } from './metrics';
 import { noteUserInput, useIdleState } from '../../lib/userIdle';
+import { consoleDate } from '../../lib/format';
 
 
 /* ── LabelHelp ──────────────────────────────────────────────────────────────
@@ -314,7 +315,7 @@ interface PanelHeaderProps {
   level?: 'card' | 'section'
 }
 
-export function PanelHeader({
+function PanelHeader({
   title,
   action,
   icon,
@@ -685,7 +686,7 @@ export function FreshnessPill({ at, isValidating, channel, verb = 'Updated', cla
           // Under a minute it says "just now": each re-render moved "now" to "1 second ago", "3 seconds ago"…,
           // so the header kept changing while the page loaded (Screens check 2026-12-05: Home settled at 6.9 s).
           freshWithinMinute(at) ? (
-            <span title={new Date(at).toLocaleString()}>{verb} just now</span>
+            <span title={consoleDate(at, { time: true })}>{verb} just now</span>
           ) : (
             <>
               {verb} <RelativeTime value={at} className="cursor-default" />

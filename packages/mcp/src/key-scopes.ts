@@ -9,7 +9,9 @@
  * diagnose_setup itself needs mcp:read, so nothing said what was wrong. At
  * start-up the stdio server now asks /v1/sync/whoami for the key's scopes:
  * with no MCP scope it serves setup mode and explains the fix; with only
- * mcp:read it hides the write tools. Any failure keeps today's behaviour.
+ * mcp:read it hides the write tools. When the scopes cannot be read
+ * (offline, an older server, a failed check) only the read tools are served:
+ * an unread scope is never taken as permission to write.
  */
 import type { McpScope } from './catalog.js'
 
@@ -42,15 +44,21 @@ export async function fetchKeyScopes(opts: {
 }
 
 export type ScopeDecision =
-  | { kind: 'serve'; scopes: readonly McpScope[] }
+  | {
+      kind: 'serve'
+      scopes: readonly McpScope[]
+      /** The key's scopes could not be read, so only the read tools are served. */
+      unread?: true
+    }
   | { kind: 'sdk-key'; keyScopes: string[] }
 
 /**
  * What to serve for a key: `mcp:write` implies `mcp:read`; a key with
  * neither is an SDK key. `configured` (MUSHI_SCOPES) is the upper bound.
+ * Scopes that could not be read (null) serve the read tools only.
  */
 export function decideScopes(keyScopes: string[] | null, configured: readonly McpScope[]): ScopeDecision {
-  if (keyScopes === null) return { kind: 'serve', scopes: configured }
+  if (keyScopes === null) return { kind: 'serve', scopes: configured.filter((s) => s === 'mcp:read'), unread: true }
   const granted = new Set<McpScope>()
   if (keyScopes.includes('mcp:write')) {
     granted.add('mcp:read')

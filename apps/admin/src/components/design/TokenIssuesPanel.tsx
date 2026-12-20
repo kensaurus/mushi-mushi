@@ -27,9 +27,9 @@ export function TokenIssuesPanel({ issues }: { issues: readonly RecipeIssue[] })
       <div className="flex flex-col gap-2" data-testid="token-issues">
         {problems.length > 0 && <RecipeIssueList issues={problems} />}
         {notes.length > 0 && (
-          <div className="flex items-start gap-2 rounded-sm border border-edge-subtle px-2.5 py-1.5" data-testid="token-format-notes">
+          <div className="flex items-start gap-2" data-testid="token-format-notes">
             <details className="min-w-0 flex-1">
-              <summary className="cursor-pointer text-xs text-fg-secondary hover:text-fg">
+              <summary className="cursor-pointer text-sm text-fg-secondary hover:text-fg">
                 <StatusGlyph tone="off" className="mr-1 inline" />
                 <span className="font-semibold text-fg">{notes.length.toLocaleString()} token format note{notes.length === 1 ? '' : 's'}</span>
                 <span> · not breaking: written in an older format, still read correctly</span>
@@ -43,7 +43,7 @@ export function TokenIssuesPanel({ issues }: { issues: readonly RecipeIssue[] })
                 ))}
               </ul>
               <details className="mt-1.5">
-                <summary className="cursor-pointer text-2xs text-fg-muted hover:text-fg">Every note</summary>
+                <summary className="cursor-pointer text-xs text-fg-muted hover:text-fg">Every note</summary>
                 <div className="mt-1">
                   <RecipeIssueList issues={notes} />
                 </div>

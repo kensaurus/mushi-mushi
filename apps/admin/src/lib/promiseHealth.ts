@@ -21,9 +21,10 @@ import type { HeatScope } from './experienceView'
 import { populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { consoleDate } from './format'
+import { vitalBarWords } from './vitalTargets'
 import type { AttentionSummary } from './attention'
 import type { BaselineAnswer } from './northStar'
-import { factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
+import { CAME_BACK, STATE_WORDS, stateWord, factWords, heldShippedUnsigned, METRIC_FACT, FACTS, type FactId, type FactValue } from './facts'
 
 /** The registered fact a promise metric is (lib/facts.ts), with its value; null for any other metric or no value. */
 export function metricFact(m: Pick<PromiseHealthMetric, 'id' | 'value' | 'of'>): { id: FactId; value: FactValue } | null {
@@ -146,6 +147,13 @@ export interface PromiseHealthData {
    * baseline app and why. Null when it could not be read; older servers omit it.
    */
   baseline?: BaselineAnswer | null
+  /** The relabelling of an agent's filings on this app (r5-core, _shared/relabel-note.ts); null: none, or not read. */
+  relabel?: RelabelNote | null
+  /**
+   * Each metric's kept days, oldest first, "your users" only (console review 2026-12-18 G1; the daily
+   * promise-snapshot). Null when it could not be read; older servers omit it.
+   */
+  trends?: Record<string, Array<{ day: string; value: number }>> | null
 }
 
 /** A number estimated from code, as the server sends it (_shared/promise-predicted.ts). */
@@ -204,9 +212,9 @@ const METRIC_LABEL: Record<string, string> = {
   journey_completion: 'Journeys finished',
   rage_clicks_per_1000_sessions: 'Rage taps per 1,000 visits',
   // Owner's recheck, 2026-12-16: ordinary visits are N2's numbers; a report only samples people already in trouble.
-  visit_lcp_p75: 'Time until the page showed its main content, in every visit that measured it (3 of 4 visits were at least this fast). Good is 2.5 s or less',
-  visit_inp_p75: 'Slowest answer to a tap in a visit, in every visit that measured it (3 of 4 visits were at least this fast). Good is 0.2 s or less',
-  visit_cls_p75: 'How much the page jumped in a visit, in every visit that measured it (3 of 4 visits jumped this much or less). Good is 0.1 or less',
+  visit_lcp_p75: `Time until the page showed its main content, in every visit that measured it (3 of 4 visits were at least this fast). Good is ${vitalBarWords('visit_lcp_p75')} or less`,
+  visit_inp_p75: `Slowest answer to a tap in a visit, in every visit that measured it (3 of 4 visits were at least this fast). Good is ${vitalBarWords('visit_inp_p75')} or less`,
+  visit_cls_p75: `How much the page jumped in a visit, in every visit that measured it (3 of 4 visits jumped this much or less). Good is ${vitalBarWords('visit_cls_p75')} or less`,
   inp_p95: 'Slowest answer to a tap, only for people who sent a report (95th percentile)',
   lcp_p75: 'Time until the page showed its main content, only for people who sent a report (75th percentile)',
   cls_p75: 'How much the page jumped, only for people who sent a report (75th percentile)',
@@ -220,7 +228,7 @@ const METRIC_LABEL: Record<string, string> = {
   self_repair_rate: 'Problems people got past on their own',
   told_fixed_before_live: 'Reporters told "fixed" before the fix was live',
   // ADR 0139: Confirmed ÷ shipped (owner's console audit, 2026-12-16).
-  confirmed_after_ship: 'Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the problem was seen again after the fix went live. "Checked, not seen": something looked again and did not see it, which is not proof. "No chance yet": nothing has looked at all of it since',
+  confirmed_after_ship: `Shipped fixes a person or a re-check confirmed since (a lower bound: acceptance checks and quiet errors count on each bug page). "Came back": the same problem was seen again after the fix went live. "${STATE_WORDS.not_seen}": something looked again and did not see it, which is not proof. "${STATE_WORDS.no_chance}": nothing has looked at all of it since`,
   mismatch_reports: codeReports('mis'),
   not_fixed_replies: 'Reporters who said "not fixed" after a fixed notice',
   comprehension_pages: 'Pages the reading check covers',
@@ -234,7 +242,7 @@ const METRIC_LABEL: Record<string, string> = {
   decisions_by_person: 'Fix decisions made by a verified person',
   // r4 P0-1: a "fine" on a high-risk fix is a read only after its diff was opened.
   high_risk_fine_read: 'High-risk fixes said fine after opening the diff',
-  ai_vs_hand_regression: 'AI fixes that came back, against hand fixes',
+  ai_vs_hand_regression: 'AI fixes that broke something after merging, against hand fixes',
   shipped_clean_by_kind: 'Kinds of report with a shipped-clean rate',
   ambiguous_veto: 'Fixes for unclear diagnoses that shipped (upper bound)',
   breakdown_coverage: 'Reports with a breakdown',
@@ -278,7 +286,7 @@ const METRIC_SHORT: Record<string, string> = {
   held_shipped_without_person: FACTS['held.shipped_unsigned_30d'].name,
   decisions_by_person: 'Decisions by a verified person',
   high_risk_fine_read: 'High-risk "fine" after reading',
-  ai_vs_hand_regression: 'AI vs hand fixes reopened',
+  ai_vs_hand_regression: 'AI vs hand: broke something',
   shipped_clean_by_kind: 'Clean-ship rate by kind',
   ambiguous_veto: 'Unclear diagnoses shipped',
   diagnosis_agreement: 'Grader agreed: diagnoses',
@@ -357,12 +365,12 @@ function fromWords(m: PromiseHealthMetric): string {
 
 /**
  * The fixes nobody confirmed, in words (owner's recheck, 2026-12-16: "5 of 74" read as 69 failures):
- * "6 came back · 43 checked, not seen · 20 no chance yet". Null for any other number and from an
+ * "6 came back · 43 checked, not seen again · 20 too new to check" (lib/facts.ts STATE_WORDS). Null for any other number and from an
  * older server.
  */
 export function unconfirmedWords(m: Pick<PromiseHealthMetric, 'id' | 'detail'>): string | null {
   if (m.id !== 'confirmed_after_ship') return null
-  const words = ([['came_back', 'came back'], ['not_seen', 'checked, not seen'], ['no_chance', 'no chance yet']] as const)
+  const words = ([['came_back', CAME_BACK.words], ['not_seen', stateWord('not_seen')], ['no_chance', stateWord('no_chance')]] as const)
     .flatMap(([key, label]) => (m.detail?.[key] ? [`${m.detail[key]} ${label}`] : []))
   return words.join(' · ') || null
 }
@@ -455,8 +463,15 @@ export function metricValue(m: PromiseHealthMetric, speciesShown: boolean = FIRS
   }
 }
 
-/** Why no visit carries a page vital: the app's SDK does not send them yet. */
-export const VISIT_VITALS_MISSING = 'Not measured: needs a newer @mushi-mushi/web in this app'
+/**
+ * Why no visit carries this page vital. Live walk 2026-12-17: "Answer to a tap" told an app on the
+ * newest SDK to update it, when its visits were measured and nobody had tapped.
+ */
+export function visitVitalMissing(m: Pick<PromiseHealthMetric, 'id' | 'detail' | 'windowDays'>): string {
+  if (m.detail?.all_sessions === 0) return `no visits in ${m.windowDays ?? 7} days`
+  if ((m.detail?.measured ?? 0) === 0) return 'needs @mushi-mushi/web 1.48 or later in this app'
+  return m.id === 'visit_inp_p75' ? 'nobody tapped in the visits measured' : 'the browsers of these visits do not measure it'
+}
 
 /** "Produced lately" (server FRESH_DAYS), in words. */
 const FRESH_WORDS = '7 days'
@@ -467,7 +482,7 @@ const FRESH_WORDS = '7 days'
  */
 function notMeasuredWords(m: PromiseHealthMetric): string {
   const days = m.windowDays ?? 7
-  if (isVisitVital(m.id) && m.of === 0) return VISIT_VITALS_MISSING
+  if (isVisitVital(m.id) && m.of === 0) return `Not measured: ${visitVitalMissing(m)}`
   const reason = m.notMeasuredReason ?? (m.audience === 'users' && m.reports === 0 ? 'no_user_reports' : m.of === 0 ? 'empty_window' : 'not_lately')
   switch (reason) {
     case 'read_failed':
@@ -514,7 +529,7 @@ export function metricNote(m: PromiseHealthMetric): string | null {
   if (m.state !== 'not_checked' || m.value == null) return null
   switch (m.notMeasuredReason) {
     case 'too_few':
-      return 'Not checked: too few fixes watched on each side to compare'
+      return isVisitVital(m.id) ? 'Not checked: too few visits measured yet' : 'Not checked: too few fixes watched on each side to compare'
     case 'first_reads_only':
       return 'Not checked: only first reads, which nobody has checked yet'
     case 'not_lately':
@@ -602,6 +617,31 @@ export function metricScope(m: PromiseHealthMetric): string {
 export interface PromiseOwnerData {
   attention: AttentionSummary | null
   baseline: BaselineAnswer | null
+  /** Absent from an older server. */
+  relabel?: RelabelNote | null
+}
+
+/** When the relabelling ran on this app, and how many of its reports moved from your team to agents. */
+export interface RelabelNote {
+  at: string
+  moved: number
+}
+
+/** How long after the relabelling the pages say why their counts fell. */
+const RELABEL_NOTE_DAYS = 30
+
+/**
+ * "On 18 Dec, 58 reports an agent filed moved from Your team to Agents. Counts fell because of that
+ * correction." (r5-core and the lead, 2026-12-17: a drop must never read as an improvement.) Null outside
+ * the 30 days, or with nothing moved.
+ */
+export function relabelWords(note: RelabelNote | null | undefined, now: number): string | null {
+  if (!note || note.moved <= 0) return null
+  const at = Date.parse(note.at)
+  if (!Number.isFinite(at) || now - at > RELABEL_NOTE_DAYS * 86_400_000 || at > now) return null
+  const day = consoleDate(at, { now: new Date(now) })
+  const n = note.moved === 1 ? '1 report an agent filed' : `${note.moved.toLocaleString('en-US')} reports an agent filed`
+  return `On ${day}, ${n} moved from Your team to Agents. Counts fell because of that correction.`
 }
 
 /** The promise-owner path for an app, or null with no app. */
@@ -615,5 +655,5 @@ export function promiseOwnerPath(projectId: string | null): string | null {
  */
 export function withOwner(data: PromiseHealthData | null | undefined, owner: PromiseOwnerData | null | undefined): PromiseHealthData | null {
   if (!data) return null
-  return owner ? { ...data, attention: owner.attention, baseline: owner.baseline } : data
+  return owner ? { ...data, attention: owner.attention, baseline: owner.baseline, relabel: owner.relabel ?? null } : data
 }

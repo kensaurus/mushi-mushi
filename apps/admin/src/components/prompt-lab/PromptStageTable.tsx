@@ -207,14 +207,14 @@ export function PromptStageTable({
           <h3 className="text-xs font-semibold text-fg-secondary">{STAGE_LABELS[stage] ?? stage}</h3>
           <span className="text-2xs text-fg-faint tabular-nums">{prompts.length} versions</span>
         </div>
-        <ul className="divide-y divide-edge-subtle text-2xs" data-testid="prompt-stage-rows">
+        <ul className="divide-y divide-edge-subtle text-xs" data-testid="prompt-stage-rows">
           {prompts.map((p) => {
             const score = p.avg_judge_score
             return (
               <li key={p.id} className="space-y-1 py-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                   {renderState(p)}
-                  <span className="min-w-0 break-all font-mono text-2xs text-fg-muted" data-testid="prompt-version-id">{p.version}</span>
+                  <span className="min-w-0 break-all text-2xs text-fg-muted" data-testid="prompt-version-id">{p.version}</span>
                 </div>
                 <p className="flex flex-wrap items-center gap-x-3 text-fg-muted tabular-nums">
                   <GradeBar score={score} />
@@ -242,7 +242,7 @@ export function PromptStageTable({
         </span>
       </div>
       {prompts.length === 0 ? (
-        <p className="text-2xs text-fg-faint">No prompts registered for this stage.</p>
+        <p className="text-xs text-fg-faint">No prompts registered for this stage.</p>
       ) : (
         // A 390px card is narrower than version ids such as
         // v1-baseline-auto-20261028 plus the action buttons. `truncate`
@@ -250,7 +250,7 @@ export function PromptStageTable({
         // overflow-x never had anything to scroll. The table keeps its
         // content width; this region scrolls.
         <div className="min-w-0 overflow-x-auto overscroll-x-contain">
-          <table className="w-full min-w-max text-2xs">
+          <table className="w-full min-w-max text-xs">
             <thead className="text-fg-faint">
               <tr>
                 <th className="whitespace-nowrap text-left font-normal px-2 py-1">State</th>
@@ -277,7 +277,7 @@ export function PromptStageTable({
                       {/* The same mark as Triage grading, with the share in words. */}
                       {renderState(p)}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-1.5 font-mono text-2xs text-fg-muted" data-testid="prompt-version-id">
+                    <td className="whitespace-nowrap px-2 py-1.5 text-2xs text-fg-muted" data-testid="prompt-version-id">
                       {p.version}
                     </td>
                     <td className="px-2 py-1.5" title="Average grade from Triage grading; higher is better.">

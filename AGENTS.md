@@ -118,6 +118,7 @@ Cron, billing, retention, and platform hygiene workers live alongside the 19 pip
 | `tremendous-redemption-worker` | Reward payout fulfillment |
 | `mistake-clusterer` / `mistake-summarizer` | Closed-loop mistake clustering + lesson summarization |
 | `release-builder` | Auto-drafts release notes / changelog credit |
+| `promise-snapshot` | Daily (23:40 UTC) keeps each app's N1–N7 numbers in `metric_series` (`promise.*`) for the Promises trend; 400-day retention |
 | `contract-graph-builder` / `drift-walker` | API contract graph + live-route drift crawl |
 | `prompt-auto-tune` | Classifier / prompt A-B tuning from judge feedback |
 | `library-modernizer` | Library modernization proposals |
@@ -978,8 +979,8 @@ Reporter opens widget (capture.screenshot on-report/auto)
 | SdkInstallCard | `apps/admin/src/components/SdkInstallCard.tsx` | Checkbox + optional custom text for screenshot privacy caption |
 | ConfigHelp | `sdk-install.screenshot_sensitive_hint` in `configDocs.ts` | Operator docs + link to deep-dive |
 
-**Introduced in:** `@mushi-mushi/core` / `@mushi-mushi/web` **1.19.0** (current: **1.47.0** — see `docs/CHANGELOG.md`).
-`@mushi-mushi/react-native` **0.19.0** (current: **0.26.0**). Full doc:
+**Introduced in:** `@mushi-mushi/core` / `@mushi-mushi/web` **1.19.0** (current: **1.49.0** — see `docs/CHANGELOG.md`).
+`@mushi-mushi/react-native` **0.19.0** (current: **0.28.0**). Full doc:
 [`docs/SDK_SCREENSHOT_PREVIEW.md`](docs/SDK_SCREENSHOT_PREVIEW.md).
 
 ---

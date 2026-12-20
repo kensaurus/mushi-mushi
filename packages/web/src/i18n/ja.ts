@@ -42,6 +42,7 @@ export const ja: MushiLocale = {
     screenshotShareTab: 'このタブを共有して撮影',
     notSentBlocked: '送信できませんでした。送信前の確認で対象外と判断されました。入力内容は残っています。もう少し詳しく書いて、もう一度お試しください。',
     notSentThrottled: '送信できませんでした。短い時間に送信が続いています。入力内容は残っています。1 分ほど待ってから、もう一度お試しください。',
+    notSentNotSaved: '送信できませんでした。このブラウザでは、後で送るために安全に保存できません。入力内容は残っています。少し待ってから、もう一度お試しください。',
     screenshotReview: '下のスクリーンショットを確認してから、もう一度「送信」を押してください。',
     screenshotErrors: {
       permission: '画面の取得が許可されていません。許可してから、もう一度お試しください。',
@@ -116,6 +117,7 @@ export const ja: MushiLocale = {
       title: 'あなたの報告',
       loading: '報告を読み込み中…',
       aiTitlesNote: 'タイトルは AI が書いています。',
+      signInToSee: '報告を見るにはサインインしてください。',
     },
     roadmap: {
       title: 'コミュニティのアイデア',
@@ -180,6 +182,7 @@ export const ja: MushiLocale = {
       retryingHint: 'サーバーに接続できませんでした。自動的に再送します。',
       trackOnMushi: 'Mushi Mushi で確認',
       slaDefault: '進展があれば、ここでお知らせします。',
+      signInToFollow: '送信しました。サインインすると進み具合を確認できます。',
       screenshotDropped: 'スクリーンショットはサイズが大きすぎるため添付できませんでした。報告の文章のみ送信しました。',
     },
     featureRequest: {},

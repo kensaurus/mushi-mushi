@@ -104,6 +104,18 @@ overrides:
   'ws@>=8.0.0 <8.23.0': '>=8.23.0 <9'
   'ws@>=7.0.0 <7.5.14': '>=7.5.14 <8'
   'ws@>=6.0.0 <6.2.4': '>=6.2.4'
+  # glob: GHSA-c6wh-w8c3-cv3g and GHSA-qxr8-q827-836c are fixed only in 14.0.6;
+  # there is no fixed 13.x or 11.x, and every parent pins an older major (@expo/*
+  # 55 ask for ^13, workbox-build 7.4.1 for ^11), so this crosses a major on
+  # purpose. glob 14 keeps 13's exports and drops only the `debug` option; those
+  # parents gave the same output on 13.0.7 and 14.0.6 (2026-12-17).
+  # minimatch: GHSA-3924-r96c-gp9w is fixed in 11.0.10; parents still ask for ^10.
+  # The applied entries are package.json#pnpm.overrides (`glob@13`,
+  # `workbox-build>glob`, `minimatch@10`); these dormant ones keep the same floors.
+  # semver 6.3.2 (GHSA-rfgr-cjwv-66j6) needs none: its parents accept ^6.3.1.
+  'glob@>=13.0.0 <14.0.6': '>=14.0.6 <15'
+  'workbox-build>glob': '>=14.0.6 <15'
+  'minimatch@>=10.0.0 <11.0.10': '>=11.0.10 <12'
   'shell-quote@<=1.8.4': '1.10.0'
   'react-router@>=7.0.0 <7.15.0': '>=7.15.0'
   'brace-expansion': '5.0.9'
@@ -137,12 +149,13 @@ auditConfig:
     #     zod-to-json-schema: they validate model responses from the allowlisted
     #     AI hosts, not user input. NOT mitigated; leaves with the ai@5 move.
     #   - @cursor/sdk 1.0.28 (optional peer of packages/agents): zod used inside
-    #     the SDK, never on Mushi request bodies. NOT mitigated; leaves when it
-    #     moves to zod 4.
-    #   - apps__docs > @react-three/fiber > expo > @expo/cli: docs build only,
-    #     never untrusted input.
+    #     the SDK, never on Mushi request bodies. NOT mitigated; leaves with a
+    #     bump: 1.1.0 and later declare no zod (2026-12-17).
+    #   - apps__docs > @react-three/fiber > expo > @expo/cli 55: docs build only,
+    #     never untrusted input. Leaves with Expo 57, whose CLI declares no zod
+    #     (55 and 56 still ask for ^3.25.76).
     # Remove when packages/server and the edge functions move to zod 4 (with
-    # ai@5 / @ai-sdk/*@2), @cursor/sdk moves to zod 4, and @expo/cli leaves docs.
+    # ai@5 / @ai-sdk/*@2), and @cursor/sdk and @expo/cli are past those versions.
     - 'GHSA-mrhx-c7xc-m3w5'
     # react-router RSC-mode CSRF (GHSA-qwww-vcr4-c8h2): see the react-router
     # note under minimumReleaseAgeExclude. Admin uses BrowserRouter, not RSC.

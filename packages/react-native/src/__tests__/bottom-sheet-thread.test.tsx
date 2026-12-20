@@ -393,6 +393,24 @@ describe('MushiBottomSheet Ask tab AI notice', () => {
   })
 })
 
+describe('MushiBottomSheet while the last person on the device has not signed in again', () => {
+  it('says to sign in instead of "nothing yet", and only then', async () => {
+    mushi.listMyReports = vi.fn(async () => [])
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox', closedReports: true }
+    renderOnce()
+    await flush()
+    expect(screenText()).toContain('Sign in to see your reports.')
+    expect(screenText()).not.toContain(rc.ui.empty)
+
+    rt.slots = []
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox' }
+    renderOnce()
+    await flush()
+    expect(screenText()).toContain(rc.ui.empty)
+    expect(screenText()).not.toContain('Sign in to see your reports.')
+  })
+})
+
 describe('MushiBottomSheet AI notices (EU AI Act Art. 50)', () => {
   const byTestId = (id: string) => [...walk(tree)].find((el) => el.props.testID === id)
 

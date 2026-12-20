@@ -1,10 +1,10 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/fix-risk.ts
- * PURPOSE: One answer to "how risky is this fix, and does a person read it?" (owner, 2026-12-17: "a
- *          low-risk fix the reviewer holds goes back to the agent … High-risk fixes always wait for
- *          him"). Used by the attention budget (attention-budget-db.ts), the open-PR limit
- *          (open-fix-prs-db.ts), the review follow-ups (review-followup) and "Decide for me"
- *          (merge-queue/auto-decide.ts), so the four never disagree.
+ * PURPOSE: One answer to "how risky is this fix, and does a person read it?" (owner's choice, 2026-12-17:
+ *          low-risk holds go back to the agent, high-risk fixes always wait for the owner). Used by
+ *          the attention budget (attention-budget-db.ts), the open-PR limit (open-fix-prs-db.ts), the
+ *          review follow-ups (review-followup) and "Decide for me" (merge-queue/auto-decide.ts), so
+ *          the four never disagree.
  *
  *          Two sources, the stricter one wins: the files the fix changes (quality-gate.ts
  *          changeRisk, stored for an open PR in `fix_attempts.expectation`) and the AI review's own

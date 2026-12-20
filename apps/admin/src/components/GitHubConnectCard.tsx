@@ -290,7 +290,7 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
                         <span className="truncate">{r.fullName}</span>
                         {suggested && <Badge tone="ok" className="shrink-0">Matches this app</Badge>}
                       </p>
-                      <p className="text-2xs text-fg-muted">
+                      <p className="text-xs text-fg-muted">
                         {r.private ? 'Private' : 'Public'} · branch {r.defaultBranch}
                         {current ? ' · connected now' : ''}
                       </p>
@@ -311,12 +311,12 @@ export function GitHubConnectCard({ projectId, returnTo, currentRepoUrl, onConne
             </ul>
           )}
           {phase.list.unreachableInstallations.length > 0 && (
-            <p className="text-2xs text-warn">
+            <p className="text-xs text-warn">
               One GitHub account’s repositories could not be read right now; they are missing from this list. Refresh in a minute.
             </p>
           )}
           {phase.list.repos.length > 0 && phase.list.manageUrl && (
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-muted">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-muted">
               <span>
                 Not in the list?{' '}
                 <a className="underline underline-offset-2" href={phase.list.manageUrl} target="_blank" rel="noreferrer">

@@ -717,10 +717,12 @@ export interface MushiPrivacyConfig {
    * sensitive fields that should never appear in any form — passwords, PII,
    * financial data. Applied in addition to `maskSelectors`.
    *
-   * Always redacted, whatever this is set to: `input[type="password"]`,
-   * `input[autocomplete^="cc-"]`, `[data-private]`, `[data-mushi-mask]`.
-   * This list is added on top; it defaults to `['[data-mushi-redact]']`,
-   * and an empty array drops only that default.
+   * Always private, whatever this is set to: password and card fields, and
+   * any area marked `data-mushi-private` (the older `data-private`,
+   * `data-mushi-mask` and `data-mushi-redact` mean the same). Private areas
+   * are blacked out of screenshots, blocked in replays, and their text is
+   * left out of click text, the element picker and the discovery summary.
+   * This list is added on top and can't remove anything from that floor.
    */
   redactSelectors?: string[];
   /** Let reporters remove an attached screenshot before submitting. Defaults to true. */
@@ -1625,10 +1627,19 @@ export interface MushiSDKInstance {
    * the signature against the project's identity secret. Unlike `identify()`,
    * which is spoofable, claims from this token are trusted server-side.
    *
-   * Pass `null` (or call on logout) to clear the identity and fall back to the
-   * anonymous reporter token.
+   * Pass `null` on sign-out: the identity goes, and so does everything of that
+   * person on this browser (see `reset()`). Nothing happens when nobody was
+   * signed in.
    */
   identifyWithToken(token: string | null): void;
+
+  /**
+   * Call on sign-out when the app identifies people with `identify()` or
+   * `setUser()`. Starts a new anonymous reporter, so the next person on this
+   * browser does not see the last one's reports, rewards or Ask conversation.
+   * Identifying a different person does the same on its own.
+   */
+  reset(): void;
 
   /**
    * Publish the current screen's context so the in-SDK assistant can answer
@@ -1832,7 +1843,8 @@ export interface MushiCaptureEventInput {
 // ---------------------------------------------------------------------------
 
 export interface MushiApiClient {
-  submitReport(report: MushiReport): Promise<MushiApiResponse<{ reportId: string }>>;
+  /** `saved`: the report waited on the device, so it goes with an identity only when its author is signed in. */
+  submitReport(report: MushiReport, saved?: boolean): Promise<MushiApiResponse<{ reportId: string }>>;
   getReportStatus(reportId: string): Promise<MushiApiResponse<{ status: MushiReportStatus }>>;
   /** `fresh` bypasses the browser HTTP cache (used by `trackSessions: 'on-demand'`). */
   getSdkConfig(opts?: { fresh?: boolean }): Promise<MushiApiResponse<MushiRuntimeSdkConfig>>;

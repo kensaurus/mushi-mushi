@@ -90,13 +90,13 @@ describe('UpdateCenter', () => {
 // Lead's walk 2026-12-10: "In your app 1.46.0 · Latest 1.45.0 · Up to date". The app ran the -next
 // prerelease while stable waited out the 48 h npm soak; "Latest" read as older than what it runs.
 describe('UpdateCenter for an app ahead of the latest stable', () => {
-  it('says Latest stable and Ahead of stable (prerelease), never Up to date', () => {
+  it('says Latest stable and that the next version is not out yet, never a bare Up to date', () => {
     upgrade.state = { status: 'idle' }
     render({ id: 'p1', sdk_package: '@mushi-mushi/web', sdk_version: '1.46.0', sdk_latest_version: '1.45.0', sdk_status: 'up-to-date' })
     const table = host.querySelector('table')!
     expect(Array.from(table.querySelectorAll('th')).map((t) => t.textContent)).toContain('Latest stable')
-    expect(table.textContent).toContain('Ahead of stable (prerelease)')
-    expect(table.textContent).not.toContain('Up to date')
+    expect(table.textContent).toContain("Up to date (the next version isn't out yet)")
+    expect(table.textContent).not.toMatch(/Up to date(?! \(the next)/)
     expect(host.textContent).not.toContain('Upgrade to 1.45.0')
   })
 })

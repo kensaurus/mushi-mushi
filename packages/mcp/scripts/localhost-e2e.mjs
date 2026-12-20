@@ -178,10 +178,21 @@ function checkTrue(label, value) {
   else { console.error(`  ✗ ${label}`); failed++ }
 }
 
+/** A tool result's JSON: structuredContent, or the text block taken out of its <mushi-data> wrapper. */
+function toolJsonOf(result) {
+  if (result?.structuredContent) return result.structuredContent
+  const text = result?.content?.[0]?.text ?? '{}'
+  // indexOf, not a regex: the text is the server's answer.
+  const start = text.startsWith('<mushi-data ') ? text.indexOf('\n<content>\n') : -1
+  const end = text.lastIndexOf('\n</content>\n</mushi-data>')
+  return JSON.parse(start >= 0 && end > start ? text.slice(start + '\n<content>\n'.length, end) : text)
+}
+
 function jsonFromTool(res) {
   const content = res.content
   if (!Array.isArray(content) || content[0]?.type !== 'text') throw new Error('tool returned non-text content')
-  return JSON.parse(content[0].text)
+  // Every tool's text is wrapped in data delimiters unless the catalog lists it (UNWRAPPED_TOOLS).
+  return toolJsonOf(res)
 }
 
 // ---------------------------------------------------------------------------
@@ -271,13 +282,13 @@ async function run() {
     console.log('\nResources')
     const dashUri = await client.readResource({ uri: 'project://dashboard' })
     check('project://dashboard mime', dashUri.contents[0].mimeType, 'application/json')
-    check('project://dashboard payload', JSON.parse(dashUri.contents[0].text).pending, 3)
+    check('project://dashboard payload', toolJsonOf({ content: dashUri.contents }).pending, 3)
 
     const statsUri = await client.readResource({ uri: 'project://stats' })
-    check('project://stats payload', JSON.parse(statsUri.contents[0].text).total, 42)
+    check('project://stats payload', toolJsonOf({ content: statsUri.contents }).total, 42)
 
     const settingsUri = await client.readResource({ uri: 'project://settings' })
-    check('project://settings payload', JSON.parse(settingsUri.contents[0].text).stage1_model, 'claude-sonnet-4-6')
+    check('project://settings payload', toolJsonOf({ content: settingsUri.contents }).stage1_model, 'claude-sonnet-4-6')
 
     console.log('\nError surfacing (scope denial)')
     await client.close()

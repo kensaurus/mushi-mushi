@@ -210,6 +210,8 @@ describe('followupDispatchGate', () => {
     expect(followupDispatchGate({ ...base, livePr: { ...base.livePr!, headSha: NEW_HEAD } })).toMatchObject({ action: 'skip', reason: 'head_moved' })
     expect(followupDispatchGate({ ...base, orgEnabled: false })).toMatchObject({ action: 'skip', reason: 'followups_off' })
     expect(followupDispatchGate({ ...base, autofixEnabled: false })).toMatchObject({ action: 'skip', reason: 'autofix_off' })
+    // Nothing would review the change, so none is paid for (2026-12-17).
+    expect(followupDispatchGate({ ...base, noReviewLeft: true })).toEqual({ action: 'skip', reason: 'no_review_left' })
   })
   it('a re-review of the same head waits for its verdict; one of a pushed head skips', () => {
     expect(followupDispatchGate({ ...base, review: { ...base.review!, status: 'queued' } })).toMatchObject({ action: 'wait', reason: 'review_pending' })
@@ -639,7 +641,7 @@ describe('review-followup worker', () => {
     })
   })
 
-  // Owner, 2026-12-17: "a low-risk fix the reviewer holds goes back to the agent. It gets two tries."
+  // Owner's choice, 2026-12-17: a low-risk fix the reviewer holds goes back to the agent, for two tries.
   describe('a hold goes back to the agent only on a low-risk fix', () => {
     const held = (over: { risk?: string | null; expectation?: unknown; stage?: string; ring?: number; maybeFixed?: boolean } = {}) => {
       resetRolloutCache()

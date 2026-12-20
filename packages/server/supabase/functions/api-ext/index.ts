@@ -14,7 +14,7 @@
  *          Routes here: CI runners, placement and the real bill (Plan 022), CI cost fix PRs
  *          (ADR 0047) and their one-PR-per-repo bundles, inventory, Ask Mushi,
  *          verified fixes (Plan 024),
- *          the merge queue (ADR 0041), skill runs (ADR 0042), local review
+ *          the merge queue (ADR 0041; in api-repo since 2026-12-17), skill runs (ADR 0042), local review
  *          follow-ups for `mushi work` PRs (ADR 0032 amendment 2026-10-24),
  *          SDK health and its fix tasks, the pipeline view and its actions,
  *          the tester marketplace (tester portal, public marketplace and
@@ -48,6 +48,8 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { routeGuard } from '../_shared/route-guard.ts'
+import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { registerCiRoutes } from '../api/routes/ci.ts'
@@ -66,7 +68,6 @@ import { registerAnthropicModelRoutes } from '../api/routes/anthropic-models.ts'
 import { registerQaCoverageRoutes } from '../api/routes/qa-coverage.ts'
 import { registerFullstackAuditRoutes } from '../api/routes/fullstack-audit.ts'
 import { registerSiteAuditRoutes } from '../api/routes/site-audit.ts'
-import { registerMergeQueueRoutes } from '../api/routes/merge-queue.ts'
 import { registerSearchRankRoutes } from '../api/routes/search-rank.ts'
 import { registerLocalFollowupRoutes } from '../api/routes/local-followups.ts'
 import { registerSdkHealthRoutes } from '../api/routes/sdk-health.ts'
@@ -85,7 +86,6 @@ import { registerSetupGapsRoutes } from '../api/routes/setup-gaps.ts'
 import { registerHealthCheckRoutes } from '../api/routes/health-checks.ts'
 import { registerDoctorRoutes } from '../api/routes/doctor.ts'
 import { registerByokReviewFollowupRoutes } from '../api/routes/byok-review-followups.ts'
-import { registerDbAdvisorsRoutes } from '../api/routes/db-advisors.ts'
 import { registerByokSpendDownRoutes } from '../api/routes/byok-spend-down.ts'
 import { registerGithubConnectRoutes } from '../api/routes/github-connect.ts'
 import { registerReleaseBatchRoutes } from '../api/routes/release-batch.ts'
@@ -103,6 +103,8 @@ const app = new Hono<{ Variables: Variables }>().basePath('/api-ext')
 
 app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
+// Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
+app.use('*', routeGuard('/api-ext', ROUTE_KEYS))
 app.use('/v1/*', stdioMcpUsage())
 
 registerAskMushiRoutes(app)
@@ -123,7 +125,6 @@ registerAnthropicModelRoutes(app)
 registerQaCoverageRoutes(app)
 registerFullstackAuditRoutes(app)
 registerSiteAuditRoutes(app)
-registerMergeQueueRoutes(app)
 registerSearchRankRoutes(app)
 registerLocalFollowupRoutes(app)
 registerSdkHealthRoutes(app)
@@ -136,7 +137,6 @@ registerSetupGapsRoutes(app)
 registerHealthCheckRoutes(app)
 registerDoctorRoutes(app)
 registerByokReviewFollowupRoutes(app)
-registerDbAdvisorsRoutes(app)
 registerByokSpendDownRoutes(app)
 registerGithubConnectRoutes(app)
 registerReleaseBatchRoutes(app)

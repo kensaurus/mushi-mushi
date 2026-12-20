@@ -136,6 +136,22 @@ export async function verifyHs256<T = IdentityClaims>(token: string, secret: str
   }
 }
 
+/** How long after its expiry a token still says whose device this was. */
+const EXPIRED_GRACE_SECS = 24 * 60 * 60
+
+/**
+ * The person a genuine but just expired token names: the signature and the
+ * project are checked as always, only `exp` may be up to a day past. It proves
+ * nothing new, so it may only keep what the device's own token already opens
+ * (a tab left open overnight), never open more.
+ */
+export async function recentlySignedSubject(db: SupabaseClient, projectId: string, rawToken: string): Promise<string | null> {
+  const secret = await loadIdentitySecret(db, projectId)
+  const claims = secret ? await verifyHs256(rawToken, secret) : null
+  if (!claims?.sub || typeof claims.exp !== 'number' || claims.exp < Math.floor(Date.now() / 1000) - EXPIRED_GRACE_SECS) return null
+  return claims.projectId && claims.projectId !== projectId ? null : claims.sub
+}
+
 /**
  * Verify the forwarded identity token for an authenticated SDK request and
  * upsert the matching end_users row. Returns null when no token is present,

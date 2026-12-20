@@ -128,12 +128,12 @@ export function JudgeReviewRows({
                 ) : null}
               </div>
               {positions ? (
-                <p className="text-2xs text-fg-secondary" data-testid="judge-review-positions">
+                <p className="text-xs text-fg-secondary" data-testid="judge-review-positions">
                   {positions}
                 </p>
               ) : null}
               {reason ? (
-                <p className="truncate text-2xs text-fg-secondary" title={r.judge_reasoning ?? undefined} data-testid="judge-review-reason">
+                <p className="truncate text-xs text-fg-secondary" title={r.judge_reasoning ?? undefined} data-testid="judge-review-reason">
                   {reason}
                 </p>
               ) : null}

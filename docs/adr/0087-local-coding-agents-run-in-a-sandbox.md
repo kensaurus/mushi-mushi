@@ -52,11 +52,9 @@ judgement.
    - a read-only view of the machine; the home folder, `/tmp`, `/run` (the
      ssh agent, keyrings, WSL's Windows bridge), `/mnt`, `/media` and the
      person's clone checkout are hidden;
-   - the worktree is writable; the repo's git objects, refs and logs are
-     writable (a commit needs them) but its config, hooks folder,
-     `objects/info` (alternates) and worktree links are read-only; the git
-     config inside is a short copy with no remote credential, helper or
-     program;
+   - the worktree is writable, and so is the run's own git folder (see 7);
+     the clone's objects are read-only; the git config inside is a short copy
+     with no remote credential, helper or program;
    - its own PID, IPC and UTS namespaces (no reading another process's
      environment);
    - no network except an HTTPS proxy on a unix socket
@@ -110,11 +108,55 @@ judgement.
    made on and the stash may move; remote-tracking refs and new refs are put
    back quietly; any other ref that moved or vanished is put back and the run
    stops.
+   *Amended 2026-12-17: this check is gone, because the clone is no longer
+   shared.* Each run has git storage of its own, and nothing a run leaves is
+   read by host git or by another run (`worker/run-store.ts`):
+   - **The worker clone.** Mushi keeps its own bare clone per configured clone
+     (`~/.cache/mushi/clones`), made fresh from origin the first time. Only
+     host git writes it. The configured clone gives the address, the settings,
+     the hooks and the ignore list; its objects and refs are not read, so one
+     that ran agents before this is not trusted for anything they could write.
+   - **The run's git folder.** Objects, refs, logs, index and hooks, next to the
+     checkout, made by Mushi before any repo code runs and deleted with it. It
+     reads the worker clone's objects through `alternates`. The sandbox shows
+     those objects read-only; the run's `objects` folder is a mount of its own
+     (so it cannot be renamed and replaced by a link); the run's config and the
+     alternates line come read-only from Mushi's copies in a folder no sandbox
+     can write. No mount's source lies under a folder a run can rename. A run
+     that was killed is deleted unread by the next run on that path.
+   - **A run kept for a person** gets a new git folder made from the worker
+     clone at the commit the run started from: a fresh index, no hooks and
+     `core.hooksPath` off. Their git starts nothing the run left in its folder.
+   - **What comes back** is one commit. Git in the sandbox packs what is new
+     into a bundle; the host copies it as a plain file of bounded size and
+     checks that it is a git bundle (version 2 or 3, no `@filter`), and fetches
+     it into the push mirror, where git names each object by the hash of its
+     content and refuses a commit with anything missing. Malformed objects (a
+     `.git` entry in a tree) are refused only by git 2.47 and later; the hosts
+     Mushi pushes to check them again. The parents are then checked as in 5;
+     the mirror forgets the run's ref after the push and is tidied in the
+     foreground.
+   - **The base branch** comes from GitHub (`gh`) or from origin itself
+     (`ls-remote --symref`), and every branch is fetched by its full refspec,
+     never through the configured clone's own fetch setting.
+   - **Host git** has a time limit on every call, ignores `refs/replace`, and
+     does not tidy in the background; the worker clone is tidied by a foreground
+     `git gc --auto` before a run that keeps unreferenced objects for two
+     weeks whatever the clone's settings say.
+   - **The red-green check** (ADR 0083) swaps the base in and the fix back with
+     git in the sandbox, from trees taken before the tests run; the conflict lane
+     looks for markers in the index. What the host must still read in a checkout
+     (a `package.json`, a branch capture's pictures, ADR 0112) goes through
+     `worker/worktree-files.ts`: plain files of a bounded size, under plain
+     folders, opened without following a link.
 8. **Audit lanes are read-only for both agents.** The code-read audit shows
    the worktree and the repo's git folders read-only. Claude Code gets only
    Read, Grep and Glob with `dontAsk`; Cursor runs in `--mode ask`; and a
    Cursor audit does not run with the sandbox off (Cursor does not document
-   ask mode as blocking shell commands). Mushi writes no Cursor permission
+   ask mode as blocking shell commands). Amended 2026-12-17: no audit runs
+   with the sandbox off, with either agent, and a machine with the sandbox
+   off takes no security report either; the claim route and the worker both
+   refuse (work-lanes.ts isSecurityWork). Mushi writes no Cursor permission
    file for these runs: one in the run's home could be rewritten by the agent
    it is meant to limit, and one in the repo is the repo's own. The read-only
    mounts are the control.
@@ -156,6 +198,8 @@ judgement.
   git 2.41+ for `git hook run --to-stdin`. The error says which is missing.
 - A machine with an old CLI reports no sandbox state; the console shows "not
   reported", never "on".
+- The worker keeps a second copy of each repo's git history (the size of a
+  fresh clone), made once.
 - Installs download packages on every run (fresh home, no shared cache).
 - Repos that fetch from hosts beyond the default list need `sandboxAllowHosts`;
   the run's failure line names the hosts the proxy refused.
@@ -168,11 +212,7 @@ Residual risks, stated plainly:
   registry, a model API) can carry data the sandbox can see, which includes
   the repo's source, if code inside brings a credential of its own. A list of
   host names cannot close this; `sandboxAllowHosts` should stay short.
-- The clone's git objects are writable so commits work. Refs are checked
-  after each run; objects are not. Use a clone dedicated to the worker
-  (`mushi worker install --clone-root`), not your working copy.
-- Runs on the same clone at the same time can move each other's run
-  branches. The host still pushes only the commit id it checked; one clone
-  per lane avoids it.
+- (Closed 2026-12-17 by each run's own git storage: changed objects in the
+  clone, and runs that share a clone at the same time.)
 - `"sandbox": "off"` keeps only the environment scrub. It is visible in the
   heartbeat and the console, and should be temporary.

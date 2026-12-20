@@ -50,6 +50,7 @@ import {
 } from './widget-helpers';
 import type {
   AssistantTurn,
+  NotSentKind,
   PendingReply,
   ScreenshotErrorReason,
   WidgetCallbacks,
@@ -111,7 +112,7 @@ export interface WidgetRenderCtx {
   lastSubmitFailureKind: WidgetSubmitOutcome['failureKind'];
   lastSubmitScreenshotDropped: boolean;
   /** The last submit was stopped on the device; shown on the report step. */
-  submitNotSent: 'blocked' | 'throttled' | null;
+  submitNotSent: NotSentKind | null;
   /** Reporter channels the host enabled and the server has configured. */
   channels: { email: boolean; push: boolean; emailPrefill: string };
   emailOptInOpen: boolean;
@@ -483,7 +484,7 @@ function reportView(ctx: WidgetRenderCtx): ViewRegions {
     ? `<p class="mushi-note mushi-screenshot-review" role="status" data-role="screenshot-review">${esc(s3.screenshotReview)}</p>`
     : '';
   const notSent = ctx.submitNotSent
-    ? `<p class="mushi-note mushi-error-inline" data-role="not-sent">${esc(ctx.submitNotSent === 'throttled' ? s3.notSentThrottled : s3.notSentBlocked)}</p>`
+    ? `<p class="mushi-note mushi-error-inline" data-role="not-sent">${esc(ctx.submitNotSent === 'throttled' ? s3.notSentThrottled : ctx.submitNotSent === 'not_saved' ? s3.notSentNotSaved : s3.notSentBlocked)}</p>`
     : '';
   const who = ctx.identifiedUser?.name ?? ctx.identifiedUser?.email;
   const privacyShort = p.privacyShort ?? 'Only the developer sees this';
@@ -559,7 +560,10 @@ function receipt(ctx: WidgetRenderCtx): string {
       : s.queuedHint;
     return `<p class="mushi-note mushi-success-receipt mushi-warn" role="status">${esc(hint)}</p>`;
   }
-  const sla = esc((ctx.config.responseSlaLabel ?? '').trim() || s.slaDefault);
+  // Sent before the last person on this device signed in again: the replies open once they do.
+  const sla = ctx.callbacks.isReporterConfirmed?.() === false
+    ? esc(s.signInToFollow || 'Sent. Sign in to follow its progress.')
+    : esc((ctx.config.responseSlaLabel ?? '').trim() || s.slaDefault);
   if (!ctx.lastReportId) {
     return `<div class="mushi-success-receipt" role="status"><p class="mushi-success-sla">${icon('clock')}<span>${sla}</span></p><p class="mushi-note"><span class="mushi-spinner" aria-hidden="true"></span> ${esc(s.delivering)}</p></div>`;
   }

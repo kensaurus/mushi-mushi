@@ -75,7 +75,7 @@ export function PageFirstStep({
     )
   }
   return (
-    <Card className="border-dashed p-4 sm:p-5" data-testid={testId}>
+    <Card data-testid={testId}>
       <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
           {icon ? (
@@ -88,7 +88,7 @@ export function PageFirstStep({
           ) : null}
           <div className="min-w-0">
             <h3 className="text-sm font-semibold leading-snug text-fg">{title}</h3>
-            <p className="mt-1 max-w-prose text-xs leading-relaxed text-fg-muted text-pretty">{sentence}</p>
+            <p className="mt-1 max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty">{sentence}</p>
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">

@@ -72,7 +72,7 @@ export function GraphTableView({ nodes, edges, selectedNodeId, blastRadiusIds, o
                   >
                     <td className="px-1 py-1 text-fg-muted">{NODE_TYPE_LABELS[n.node_type] ?? n.node_type}</td>
                     <td className="px-1 py-1 text-fg break-words">{n.label}</td>
-                    <td className="px-1 py-1 text-right font-mono text-fg-faint">{occ ?? '—'}</td>
+                    <td className="px-1 py-1 text-right text-fg-faint">{occ ?? '—'}</td>
                     <td className="px-1 py-1 text-right">
                       <button
                         type="button"
@@ -136,9 +136,9 @@ export function GraphTableView({ nodes, edges, selectedNodeId, blastRadiusIds, o
                 return (
                   <tr key={e.id} className="border-t border-edge-subtle">
                     <td className="px-1 py-1 text-fg break-words">{src?.label ?? e.source_node_id}</td>
-                    <td className="px-1 py-1 text-fg-muted font-mono">{EDGE_LABELS[e.edge_type] ?? e.edge_type}</td>
+                    <td className="px-1 py-1 text-fg-muted">{EDGE_LABELS[e.edge_type] ?? e.edge_type}</td>
                     <td className="px-1 py-1 text-fg break-words">{tgt?.label ?? e.target_node_id}</td>
-                    <td className="px-1 py-1 text-right font-mono text-fg-faint">{e.weight}</td>
+                    <td className="px-1 py-1 text-right text-fg-faint">{e.weight}</td>
                   </tr>
                 )
               })}

@@ -120,18 +120,18 @@ function ProjectTimeline({ projectId }: { projectId: string }) {
 
           <MonthChanges data={d} />
 
-          <section aria-labelledby="tl-rail" className="flex flex-col gap-3">
+          <Card className="flex flex-col gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 id="tl-rail" className="text-sm font-semibold text-fg">
                 {d.rail === 'releases' ? 'Releases' : 'Checks'}
               </h2>
-              {d.rail === 'runs' && <p className="text-2xs text-fg-muted">No releases yet, so each check is a stop. Publish a release to group them.</p>}
+              {d.rail === 'runs' && <p className="text-xs text-fg-muted">No releases yet, so each check is a stop. Publish a release to group them.</p>}
             </div>
             <TimelineRail points={points} selected={selected} onSelect={setPicked} />
             {point && <PointDetail projectId={projectId} point={point} points={points} onPinned={q.reload} canEdit={canEdit} isOperator={isOperator} onShowScreens={showScreens} />}
-          </section>
+          </Card>
 
-          <section ref={screensRef} aria-labelledby="tl-screens" className="flex scroll-mt-4 flex-col gap-3">
+          <section ref={screensRef} aria-labelledby="tl-screens" className="layout-section flex scroll-mt-4 flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="tl-screens" className="text-sm font-semibold text-fg">
                 Screens
@@ -248,29 +248,26 @@ function MonthChanges({ data }: { data: TimelineData }) {
   const movers = m.movers
   if (!m.top_reports.length && !movers.length) return null
   return (
-    <section aria-labelledby="tl-month" className="flex flex-col gap-2">
-      <h2 id="tl-month" className="text-sm font-semibold text-fg">
-        What changed for your users this month
-      </h2>
-      <div className="grid gap-3 md:grid-cols-2">
+    <section aria-label="What changed for your users this month">
+      <div className="grid gap-[var(--page-gap,1rem)] md:grid-cols-2">
         {m.top_reports.length > 0 && (
-          <Card className="flex flex-col gap-1.5 p-3">
-            <h3 className="text-xs font-semibold text-fg">With a fix</h3>
+          <Card className="flex flex-col gap-1.5">
+            <h2 className="text-sm font-semibold text-fg">Bugs with a fix this month</h2>
             <ul className="flex flex-col gap-1">
               {m.top_reports.map((r) => (
                 <li key={r.id} className="truncate text-xs">
-                  <Link className="text-brand underline underline-offset-2" to={`/reports/${r.id}`}>
+                  <Link className="text-fg hover:underline" to={`/reports/${r.id}`}>
                     {r.title}
                   </Link>
                 </li>
               ))}
             </ul>
-            {m.reports_closed != null && m.reports_closed > m.top_reports.length && <p className="text-2xs text-fg-muted">and {m.reports_closed - m.top_reports.length} more</p>}
+            {m.reports_closed != null && m.reports_closed > m.top_reports.length && <p className="text-xs text-fg-muted">and {m.reports_closed - m.top_reports.length} more</p>}
           </Card>
         )}
         {movers.length > 0 && (
-          <Card className="flex flex-col gap-1.5 p-3">
-            <h3 className="text-xs font-semibold text-fg">Screens that moved after a new version</h3>
+          <Card className="flex flex-col gap-1.5">
+            <h2 className="text-sm font-semibold text-fg">Screens that moved after a new version</h2>
             <ul className="flex flex-col gap-1">
               {movers.map((mv) => (
                 <li key={mv.key} className="flex items-center justify-between gap-2 text-xs">
@@ -341,14 +338,14 @@ function PointDetail({
   }
 
   return (
-    <Card key={point.id} className="flex flex-col gap-3 p-3 motion-safe:animate-mushi-fade-in">
+    <Card key={point.id} className="flex flex-col gap-3 border-t border-rule-subtle pt-3 motion-safe:animate-mushi-fade-in">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-fg">
             {point.label}
             {point.title && point.title !== point.label && <span className="font-normal text-fg-secondary"> · {point.title}</span>}
           </p>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {formatRelative(point.at)}
             {point.status && point.kind === 'release' && point.status !== 'published' && ' · draft'}
           </p>
@@ -364,12 +361,12 @@ function PointDetail({
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="flex flex-col gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">{isRelease ? 'Bugs with a fix in this release' : 'Bugs with a fix since the last check'}</span>
+          <span className="text-xs font-medium text-fg-secondary">{isRelease ? 'Bugs with a fix in this release' : 'Bugs with a fix since the last check'}</span>
           {point.reports.length ? (
             <ul className="flex flex-col gap-0.5">
               {point.reports.map((r) => (
                 <li key={r.id} className="truncate text-xs">
-                  <Link className="text-brand underline underline-offset-2" to={`/reports/${r.id}`}>
+                  <Link className="text-fg hover:underline" to={`/reports/${r.id}`}>
                     {r.title}
                   </Link>
                 </li>
@@ -381,11 +378,11 @@ function PointDetail({
           )}
         </div>
         <div className="flex flex-col gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">Checks</span>
+          <span className="text-xs font-medium text-fg-secondary">Checks</span>
           <RunLinks runs={point.runs} isOperator={isOperator} onShowScreens={onShowScreens} />
         </div>
         <div className="flex flex-col gap-1">
-          <span className="text-2xs font-semibold uppercase tracking-wide text-fg-muted">Screens</span>
+          <span className="text-xs font-medium text-fg-secondary">Screens</span>
           <span className="text-xs text-fg-secondary">
             {point.improved_screens ? `${point.improved_screens} improved by the UX loop` : 'No kept UX change'}
             {judged && <span className="block text-2xs text-fg-muted">Scores: {judged}</span>}

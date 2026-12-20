@@ -268,10 +268,10 @@ function NoEventsYet() {
     <Card className="space-y-2 px-4 py-3" data-testid="analytics-empty">
       <p className="text-sm font-semibold text-fg">No events yet</p>
       <p className="text-xs text-fg-muted">
-        Call <span className="font-mono">track()</span> once from your app to fill in volume, funnels, paths, people and retention.
+        Call <code>track()</code> once from your app to fill in volume, funnels, paths, people and retention.
       </p>
       <CodeValue value={TRACK_SNIPPET} copyable />
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Do Not Track and Global Privacy Control browsers send nothing.{' '}
         <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-link underline underline-offset-2">
           Analytics SDK docs →
@@ -384,7 +384,7 @@ function FunnelsTab({ projectKey, availableEvents }: { projectKey: string; avail
           {result.data.breakdown?.length > 0 && (
             <div className="mt-4 space-y-4 border-t border-edge-subtle pt-4">
               <p className="text-xs font-semibold text-fg">
-                By <span className="font-mono">{def.breakdown}</span>
+                By <code>{def.breakdown}</code>
               </p>
               {result.data.breakdown.map((b) => (
                 <FunnelBars key={b.value} steps={b.steps} caption={b.value || '(empty)'} />
@@ -453,7 +453,7 @@ function PathsTab({ availableEvents }: { availableEvents: string[] }) {
                   </li>
                 ))}
               </ol>
-              <p className="mt-2 text-2xs text-fg-faint">
+              <p className="mt-2 text-xs text-fg-faint">
                 {fmt(paths.data.total)} sessions had {eventLabel(paths.data.from_event)}.
               </p>
             </>
@@ -517,7 +517,7 @@ function PeopleTab() {
                       <tr key={`${p.end_user_id ?? 'anon'}:${p.first_seen_at}:${label}`} className="border-b border-edge-subtle/60">
                         <DataTableCell>
                           <span className="flex items-center gap-2">
-                            <span className="truncate font-mono text-fg" title={label}>
+                            <span className="truncate text-fg" title={label}>
                               {label}
                             </span>
                             {p.external_user_id ? <Badge tone="ok">identified</Badge> : <Badge tone="neutral">anon</Badge>}
@@ -608,7 +608,7 @@ function RetentionTab({ availableEvents }: { availableEvents: string[] }) {
                   {retention.data.cohorts.map((c) => (
                     <tr key={c.week_start} className="border-b border-edge-subtle/60">
                       <DataTableCell>
-                        <span className="font-mono text-fg">{c.week_start}</span>
+                        <span className="text-fg">{c.week_start}</span>
                       </DataTableCell>
                       <DataTableCell align="right">
                         <span className="tabular-nums text-fg-muted">{fmt(c.size)}</span>

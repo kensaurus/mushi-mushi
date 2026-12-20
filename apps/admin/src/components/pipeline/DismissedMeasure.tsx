@@ -49,7 +49,7 @@ export function DismissedMeasure({ projectId }: Props) {
         </p>
         {/* How the old ones were split is read on request (text walls round 3); the chip says some are estimated. */}
         {m.estimateNote && (
-          <p className="flex items-center gap-1 text-2xs text-fg-muted" data-testid="pipeline-dismissed-estimate">
+          <p className="flex items-center gap-1 text-xs text-fg-muted" data-testid="pipeline-dismissed-estimate">
             <span className="rounded-sm border border-edge-subtle px-1">some kinds estimated</span>
             <InfoHint content={m.estimateNote} />
           </p>

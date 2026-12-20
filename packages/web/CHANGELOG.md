@@ -1,5 +1,81 @@
 # @mushi-mushi/web
 
+## 1.49.0
+
+### Minor Changes
+
+- 6c37984: The offline queue keeps a report only when it can encrypt it. Before, a browser that could not encrypt (no Web Crypto or no IndexedDB) stored the report in plain text. Now nothing is stored, and the widget says the report was not sent and keeps the person's text, so they can send it again. Apps that set `offline.encryptAtRest: false` keep plain storage, as before.
+
+  `enqueue()` now tells you whether the report was stored (`Promise<boolean>`). `captureEvent()` emits `report:failed` with the code `NOT_SAVED` when a report could not be kept.
+
+- 6c37984: Mark a private area with `data-mushi-private`. The older `data-private`, `data-mushi-mask` and `data-mushi-redact` mean the same and keep working. A private area is now private on every path: it is blacked out of screenshots and tab shares, blocked in replays (its images and canvases included), and its text is left out of clicks, the selected element and the page inventory summary. Lite replay records no test id from inside one.
+
+  `privacy.redactSelectors`, `maskSelectors` and `blockSelectors` add to this and can no longer remove anything from it. Before, setting your own `redactSelectors` dropped the `data-mushi-redact` default.
+
+  The page inventory (`discoverInventory`) now passes its page title, summary and request paths through the pattern scrubber.
+
+- a22e9a6: The reporter token on a device now opens only its own person's reports.
+
+  - When a person signed in on this device before, a new page load keeps their reports closed until a sign-in names them again. Until then every call uses a token for this page only, "Your reports" says "Sign in to see your reports.", and a report's receipt says "Sent. Sign in to follow its progress."
+  - Anyone else who signs in becomes a new reporter: the last person's stored token and marks are removed before their first report (a report waits for the check).
+  - The mark of who signed in is one set per device: `s2:` plus SHA-256 of a per-device salt and the id, whichever way the app named the person (`identify()`/`setUser()` or `identifyWithToken()`). Old marks still match and are rewritten. A second id named the other way is linked to the person only within 30 seconds (monotonic clock) of the sign-in that confirmed the page, once per page load.
+  - Storage that can't be read keeps the reports closed and removes nothing.
+  - `identifyWithToken(null)` now closes the reports and clears the signed-in identity, but forgets nothing else: a failed token refresh keeps this page's log, and the same person's next token opens the reports again. On a device where nobody was ever marked, a visitor's reports stay open.
+  - **`reset()` on sign-out is now required.** Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code.
+  - When a token is replaced, the web SDK ends that token's push subscription.
+  - Core: `claimReporterToken(projectId, kind, id, settled?)` takes a callback for the result of the check; new `reporterConfirmed`, `reporterSettled`, `unconfirmReporter` and `onReporterTokenDropped`.
+
+### Patch Changes
+
+- d1111e4: A `Date` or a `URL` in a report's metadata arrives as its text instead of an empty object. Tags, the category and the picked element's id, classes, path, test id and route now go through the same privacy scrub as the rest of the report, and so do the text and metadata sent by `@mushi-mushi/web/headless` and `@mushi-mushi/node`. A full ISO time with its zone is never mistaken for a phone number.
+- 6c37984: Every report gets one last scrub before it is sent or stored to send later, whichever SDK built it, and after your `beforeSend` / `beforeSendFeedback`. It covers the description, console and network lines, the timeline, breadcrumbs, the selected element's text and your `metadata`. Who the report is about (`user`, `userId`, `userEmail`, `userName`) is kept as you set it. Sign-in codes and tokens in an address quoted in text (`?code=…`, `?token=…`) are now scrubbed too, and an email, a JWT or a key in an address's path (`/users/jake@example.com`) is replaced. IDs in paths stay as they are, so routes still group. Capacitor's `report()` and React Native's offline queue use the same scrub. The page inventory's title, summary and request paths are scrubbed the same way.
+
+  New in `@mushi-mushi/core`: `scrubReport()` and `scrubDiscovery()`.
+
+- Updated dependencies [d1111e4]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [a22e9a6]
+  - @mushi-mushi/core@1.49.0
+
+## 1.48.0
+
+### Minor Changes
+
+- 689485f: Reports follow the person who sent them.
+
+  - `reset()` is new on the web and React Native SDKs. Call it on sign-out when you identify people with `identify()` or `setUser()`. `identifyWithToken(null)` does the same, and so does identifying a different person. The next person starts as a new reporter. A visitor who signs in for the first time keeps their earlier reports.
+  - A report saved offline is sent with its author's identity, or with none when that person is no longer signed in. Two apps on one origin keep their saved reports apart.
+  - React Native: a saved report that cannot be sent no longer drops the ones after it.
+  - Page addresses are sent without the values of sensitive parameters, also in a `#name=value` ending.
+  - The text of a clicked element follows your privacy selectors, as the element picker already did.
+  - The rewards badge shows the tier's name.
+
+  Upgrade notes:
+
+  - With `identify()` alone, reports sent before a sign-out no longer show in the widget after signing back in. Use `identifyWithToken()` if people should find them again.
+  - The rewards badge and the rewards question load on demand.
+
+- b3ee456: Sessions carry the page's load time, layout jumps and slowest answer to a tap (`lcp_ms`, `cls`, `inp_ms`), so the console can describe every visit and not only people who sent a report. Three numbers, no element, text or address; they follow the same consent and privacy gate as sessions, and `capture: { performance: false }` turns them off. Layout jumps are now counted as Web Vitals does (the worst burst), so a tab left open no longer adds up a large number.
+- 0611a07: The report screen now asks in the reporter's order: ① what were you trying to do (one line, optional), ② what happened (the existing choices), ③ anything else, in their own words (optional). The built-in type tiles no longer come first. Mushi Mushi works out the kind of report from the answers, and the classifier still writes the final category. A host's own `categories` show as tiles after the words, and "It's an idea, not a problem" is a link.
+
+  There is no minimum length any more. Send needs any one thing: a line in either box, a "What happened?" answer, a quick pick, a pointed-at element or a screenshot the reporter took. With no free text, the report's description is built from ① and ②, so it is never empty. The free-text box no longer asks "What happened?" a second time.
+
+  Upgrade notes:
+
+  - `widget.minDescriptionLength` is deprecated and ignored. Existing configs still type-check.
+  - The core pre-filter's default `minDescriptionLength` is now 1 (it was 10). A host that sets `preFilter.minDescriptionLength` keeps its own value.
+  - Tests or scripts that clicked `[data-category="bug"]` to start a report should fill `[data-role="trying"]` or pick `[data-action="feeling"]` instead. Host categories keep their `data-category` tiles.
+
+### Patch Changes
+
+- b3ee456: The launcher's attention dot no longer keeps the host page busy. Its pulse animated `box-shadow`, which the browser restyles and repaints on every frame for as long as the launcher is on screen (measured on a host page: about 235 style recalculations and 320 ms of main-thread time per second, against 3 and 7 with the launcher hidden). The ring is now its own pseudo-element that animates only `transform` and `opacity`, so it runs on the compositor, and it beats five times after the launcher mounts instead of forever. The dot stays visible afterwards; `pulseTrigger()` still calls attention on demand. If you overrode `.mushi-trigger::after` to quiet the old pulse, you can remove that override.
+- Updated dependencies [689485f]
+- Updated dependencies [b3ee456]
+- Updated dependencies [0611a07]
+  - @mushi-mushi/core@1.48.0
+
 ## 1.47.0
 
 ### Minor Changes

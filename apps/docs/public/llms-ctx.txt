@@ -290,7 +290,7 @@ Add to `.cursor/mcp.json` in your repo root:
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.36"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.38"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -327,7 +327,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.36"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.38"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -647,6 +647,8 @@ https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api
 
 Self-hosted and staging installs override via `apiEndpoint` / `MUSHI_API_ENDPOINT`. The CLI also accepts `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` as an alias.
 
+The CLI, the MCP server and the VS Code extension send a key only to an `https://` endpoint, or to plain `http://` on the same machine (`localhost`, `127.0.0.1`, `[::1]`). For a self-host on another machine, put it behind HTTPS. A devcontainer or LAN setup that cannot use HTTPS can set `MUSHI_ALLOW_INSECURE_HTTP=1`: it allows plain `http://` to a private-network address only (`10/8`, `172.16/12`, `192.168/16`, `*.local`, `host.docker.internal`) and warns each time; a public host over plain `http://` is always refused.
+
 ## Environment variable names
 
 | Stack | Project ID | API key |
@@ -918,6 +920,13 @@ The report button shows automatically after `Mushi.init`. Set
 `widget: { trigger: 'hidden' }` to keep it out of sight and open it only
 from your own buttons.
 
+### If people sign in to your app
+
+Call `mushi.identify(user.id)` (or `identifyWithToken(token)`) after sign-in,
+and **`mushi.reset()` on sign-out**. The reset is required: it is how the
+next person on the same browser starts with none of the last person's
+reports. See [Identifying users](/sdks/web#identifying-users--the-rewards-program).
+
 ## No bundler: script tag
 
 On a site with no build step (plain HTML, Rails or Django templates,
@@ -1011,7 +1020,7 @@ entry.
 
 ## Two transports
 
-- **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.36`. This is what
+- **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.38`. This is what
   `mushi setup --stdio` writes, and what `setup` always writes for Continue and
   Zed. Use it for any client that only runs local servers. Your client launches
   the server as a subprocess and pipes JSON-RPC over stdio.

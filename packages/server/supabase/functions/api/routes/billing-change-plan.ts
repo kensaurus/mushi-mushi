@@ -63,7 +63,7 @@ const REFUSAL_COPY: Record<PlanChangeRefusal, { status: 400 | 404 | 409; message
   },
   PLAN_NOT_SELF_SERVE: {
     status: 400,
-    message: `Only Indie and Pro can be changed here. For Enterprise, email ${SUPPORT_EMAIL}.`,
+    message: `Only Builder and Studio can be chosen here. For Enterprise, email ${SUPPORT_EMAIL}.`,
   },
   NO_CHANGE: {
     status: 400,

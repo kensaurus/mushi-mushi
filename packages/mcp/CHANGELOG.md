@@ -1,5 +1,62 @@
 # @mushi-mushi/mcp
 
+## 0.38.0
+
+### Minor Changes
+
+- 6c37984: Plain `http://` to another machine is now refused: the CLI and the MCP server send an API key or a sign-in token only to an `https://` endpoint, or to `http://` on the same machine (`localhost`, `127.0.0.0/8`, `[::1]`). This corrects the previous release's note that plain-http self-hosts keep working.
+
+  - For your own server on another machine, put it behind `https://` (a reverse proxy such as Caddy, or a tunnel) and set that address with `mushi config endpoint https://…` or `MUSHI_API_ENDPOINT`.
+  - For a devcontainer, a CI container or a LAN self-host you cannot put behind HTTPS, set `MUSHI_ALLOW_INSECURE_HTTP=1`. It allows plain `http://` to a private-network address only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `*.local`, `host.docker.internal`) and prints a warning, because anyone on that network can read the key. For the MCP server, put it in the server's `env` block.
+  - A public host over plain `http://` is refused, with or without the switch.
+
+  The refusal names the switch when the address is a private one. The VS Code extension follows the same rule (start VS Code with `MUSHI_ALLOW_INSECURE_HTTP=1` for a private-network address).
+
+- 6c37984: `get_recent_reports` now says how many sample, test and seed reports it left out (`hidden: { sample: n }`). When an app has no real report yet it returns those reports as the console's Bugs list does, each marked `sample: true`, with `samplesShown: true`. `triage_next_steps` reports the same count and never turns a sample into a step. `get_account_overview` gives each project's left-out sample count beside `recentReportCount`.
+- 6c37984: Every tool's text result is now wrapped in the `<mushi-data>` data delimiters by default, on the stdio and the hosted server. Only tools whose result is Mushi Mushi's own text (`use_mushi`, `find_tools`, `enable_toolset`, the docs tools, `check_sdk_version`), the ChatGPT connector's `search` and `fetch`, and the skill-pipeline tools (whose report part is already marked) are left plain; `UNWRAPPED_TOOLS` in the catalog says why for each. `structuredContent` is unchanged. Signed download or upload links stay whole only in the URL fields the API fills, and only on the deployment's own storage; the same link in report text is cut. A self-host whose storage has its own https domain sets `MUSHI_STORAGE_ORIGIN`, or its screenshot links are cut. A client that parsed a tool's text as JSON should read `structuredContent`, or the JSON inside `<content>`. Resources follow the same rule: `resources/read` text is wrapped too (`mimeType: text/plain`) unless `UNWRAPPED_RESOURCES` lists the resource, and none does today.
+
+  `search_reports` takes a `projectId` and declares its real output schema (`reportId`, `similarity`, `description`, `category`, `createdAt`, `reportGroupId`).
+
+### Patch Changes
+
+- 19f51c6: `get_report_detail` and `get_fix_context` now return how a report is known (`known_by`), how sure a machine finding is (`evidence_level`), whether it is a risk nobody may have felt yet (`risk_kind`) and what found it (`detector`).
+- 6c37984: `use_mushi` on a connection without `MUSHI_PROJECT_ID` now names the project the project tools use (the key's only project, or the one this folder's git remote points at), or says why none was chosen. `diagnose_setup` gives a reason whenever `healthOk` is false (`connection.healthReason`, with the HTTP status and the server's own message). When the server cannot read what its API key may do at start-up (offline, or an older server), it lists the read tools only and says so, instead of every tool; it stays read-only until it is restarted with the API reachable, or until `MUSHI_SCOPES` names the scopes.
+
+  A server pinned to one project (`MUSHI_PROJECT_ID` or the project `mushi login` saved, or `?project=` on the hosted URL) refuses a tool call that names another `projectId`, before the tool runs; leave `projectId` out, add a second server entry, or drop the pin to work across projects.
+
+- Updated dependencies [d1111e4]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [a22e9a6]
+  - @mushi-mushi/core@1.49.0
+
+## 0.37.0
+
+### Minor Changes
+
+- 689485f: The key `mushi login` saves is now used only for the server it was saved for. With `MUSHI_API_ENDPOINT`, `--endpoint` or `mushi config endpoint` naming another server, the CLI and the MCP server say so and ask you to sign in there (`mushi login --endpoint <url>`) or set `MUSHI_API_KEY` for it. A key given together with the address works as before, and so do plain `http:` servers of your own. An address set only in the environment is no longer written into the saved config by commands that save something else.
+
+  Keys in the OS keychain are now stored per profile and server, and the profile switched to with `mushi profile use` gets its own. With one profile nothing changes. A keychain entry from an older version with no key in the config file beside it is not used: the CLI asks you to run `mushi login` once.
+
+### Patch Changes
+
+- 45c6e20: `get_recent_reports`, `get_report_detail` and `get_fix_context` now return each report's `breakdown` object, as the hosted Mushi Mushi MCP does: what a person reads for the stored code (checked, a first read that may name only its family, or a check's prediction), with `eb_primary` and `eb_secondary` unchanged.
+- b48d949: The docs index the MCP server searches now includes the Promises page's weekly reading time and "Waiting for you to read".
+- 997eda1: The docs index the MCP server searches now covers the Promises page's north-star baseline and "Confirmed after shipping".
+- b3ee456: The docs search index knows the new "Page speed per session" section.
+- 689485f: The docs index the MCP server searches now covers signing out on a shared browser.
+- 7693a36: `search_mushi_docs` knows the console's new sidebar: the Checks page is now called Health, and pages that used to be under More pages are listed under Bugs, Fixes, Health or Settings.
+- aada27e: `search_mushi_docs` knows the new console pages: Sign-offs (fixes that shipped past a hold, riskiest first) and Promises (each promise's numbers for your users and for everyone).
+- 7693a36: The bundled docs index describes the Signals tab's source cards and 30-day strip per screen, and the Promises page's Predicted numbers for N4.
+- 30ccc3c: The docs index `search_mushi_docs` reads now includes the Security page's new Tenancy section.
+- 05a4c73: `get_journeys` returns every visit in the window and whether page changes are arriving; `get_timeline` describes the screens that rose or fell this month.
+- 689485f: `start_skill_pipeline` and `get_pipeline_run` now say which part of the packet came from the report: it is marked as data, apart from the skill's instructions.
+- Updated dependencies [689485f]
+- Updated dependencies [b3ee456]
+- Updated dependencies [0611a07]
+  - @mushi-mushi/core@1.48.0
+
 ## 0.36.2
 
 ### Patch Changes

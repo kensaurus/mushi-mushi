@@ -48,7 +48,7 @@ export const NO_TOKEN =
 const KEPT_SHOWN = 100
 
 /** Fix statuses after which the agent no longer pushes. Anything else counts as running. */
-const FIX_TERMINAL = new Set(['completed', 'failed', 'skipped_no_context', 'cancelled', 'canceled', 'no_change', 'superseded'])
+const FIX_TERMINAL = new Set(['completed', 'completed_no_pr', 'failed', 'skipped_no_context', 'cancelled', 'canceled', 'no_change', 'superseded'])
 
 export function isMissingTable(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false

@@ -129,12 +129,12 @@ function FixList({ fixes, more = 0, repoUrl, done = false }: { fixes: TimelineFi
       ))}
       {!all && fixes.length > FIRST_FIXES ? (
         <li>
-          <button type="button" onClick={() => setAll(true)} className={`text-2xs ${LINK_ACCENT}`}>
+          <button type="button" onClick={() => setAll(true)} className={`text-xs ${LINK_ACCENT}`}>
             {pluralizeWithCount(fixes.length - FIRST_FIXES + more, 'more fix', 'more fixes')}
           </button>
         </li>
       ) : more > 0 ? (
-        <li className="text-2xs text-fg-muted">{pluralizeWithCount(more, 'more fix', 'more fixes')} in this deploy</li>
+        <li className="text-xs text-fg-muted">{pluralizeWithCount(more, 'more fix', 'more fixes')} in this deploy</li>
       ) : null}
     </ul>
   )
@@ -306,7 +306,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
           </ListRows>
         )}
         {showAll && data.moreDeploys > 0 ? (
-          <p className="mt-1 text-2xs text-fg-muted" data-testid="release-deploys-unlisted">
+          <p className="mt-1 text-xs text-fg-muted" data-testid="release-deploys-unlisted">
             {pluralizeWithCount(data.moreDeploys, 'older deploy is', 'older deploys are')} counted above but not listed.
           </p>
         ) : null}
@@ -319,7 +319,7 @@ export function DeployTimeline({ data, loading, error }: { data: DeployTimelineD
       )}
 
       {data.unread && data.unread.length > 0 ? (
-        <p className="text-2xs text-warn-foreground">Could not read: {data.unread.join(', ')}. Refresh to try again.</p>
+        <p className="text-xs text-warn-foreground">Could not read: {data.unread.join(', ')}. Refresh to try again.</p>
       ) : null}
     </Card>
   )

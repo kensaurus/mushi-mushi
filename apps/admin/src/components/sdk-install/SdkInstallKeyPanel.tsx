@@ -309,7 +309,7 @@ export function SdkInstallKeyPanel({
             </Btn>
           )}
           {/* One line; what each mark means sits behind the (i). */}
-          <p className="flex items-center gap-1.5 text-2xs text-fg-muted" data-testid="sdk-key-legend">
+          <p className="flex items-center gap-1.5 text-xs text-fg-muted" data-testid="sdk-key-legend">
             <span>A key shows in full only once, when made or rotated.</span>
             <InfoHint content={KEY_LEGEND} />
           </p>

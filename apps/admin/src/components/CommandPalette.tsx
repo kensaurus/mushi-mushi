@@ -23,7 +23,7 @@ import {
   type PaletteGroup,
   type StaticRoute,
 } from '../lib/searchIndex'
-import { NAV_SECTION_META, type NavSectionId } from '../lib/navRegistry'
+import { NAV_PARENTS, NAV_PARENT_ORDER } from '../lib/navRegistry'
 import { usePageContext } from '../lib/pageContext'
 import { useRecentEntities } from '../lib/recentEntities'
 import {
@@ -99,17 +99,11 @@ function writeRecents(ids: string[]) {
   }
 }
 
-const PALETTE_GROUP_ORDER: PaletteGroup[] = ['Start', 'Plan', 'Do', 'Check', 'Act', 'Workspace']
-
-/** Palette headings use the same plain section names as the sidebar. */
-const PALETTE_GROUP_SECTION: Record<PaletteGroup, NavSectionId> = {
-  Start: 'start',
-  Plan: 'plan',
-  Do: 'do',
-  Check: 'check',
-  Act: 'act',
-  Workspace: 'workspace',
-}
+/**
+ * ⌘K groups follow the sidebar's parents, in sidebar order (ADR 0148): Home, Bugs, Fixes, Health,
+ * Settings, Operator. A builder's Operator group is empty, so it never shows.
+ */
+const PALETTE_GROUP_ORDER: readonly PaletteGroup[] = NAV_PARENT_ORDER
 
 const MAX_PAGE_RESULTS = 8
 
@@ -502,9 +496,9 @@ export function CommandPalette() {
       : []),
     {
       id: 'action:labs',
-      label: 'Display & sidebar settings',
-      hint: 'Theme, density, focus mode, and extra pages to keep in the sidebar',
-      keywords: ['labs', 'mode', 'advanced', 'sidebar', 'menu', 'more pages', 'all pages', 'theme', 'dark', 'light', 'density', 'compact', 'comfortable', 'focus', 'display', 'appearance'],
+      label: 'Choose sidebar pages',
+      hint: 'Show or hide pages in the sidebar; theme, density and focus mode are there too',
+      keywords: ['labs', 'keep pages in the sidebar', 'pin', 'hide', 'show', 'mode', 'advanced', 'sidebar', 'menu', 'more pages', 'all pages', 'display & sidebar settings', 'theme', 'dark', 'light', 'density', 'compact', 'comfortable', 'focus', 'display', 'appearance'],
       onSelect: () => handleSelect('action:labs', () => navigate('/settings?tab=display#sidebar-pages')),
     },
   ]
@@ -665,7 +659,7 @@ export function CommandPalette() {
         <Command.List className="overflow-y-auto flex-1 min-h-0 py-1 cmdk-list">
           <Command.Empty className="px-4 py-4 text-center text-xs text-fg-muted space-y-2">
             <p>Nothing matches. Try a page name or words from a bug report.</p>
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               Try asking: {PALETTE_SAMPLE_QUERIES.map((s) => `"${s}"`).join(' · ')}
             </p>
           </Command.Empty>
@@ -805,7 +799,7 @@ export function CommandPalette() {
               return (
                 <Command.Group
                   key={group}
-                  heading={NAV_SECTION_META[PALETTE_GROUP_SECTION[group]].title}
+                  heading={NAV_PARENTS[group].title}
                   className="cmdk-group"
                 >
                   {items.map((r) => (

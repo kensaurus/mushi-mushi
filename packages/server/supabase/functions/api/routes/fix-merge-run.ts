@@ -196,6 +196,7 @@ export async function runFixMerge(c: Context, db: Db, req: FixMergeRequest): Pro
       ref,
       number: attempt.pr_number,
       fixAttemptId: attempt.id,
+      userId: req.userId,
       override: req.mode === 'act' && req.override === true,
       overrideReason: req.mode === 'act' ? req.overrideReason ?? null : null,
       confirmPendingReview: false,

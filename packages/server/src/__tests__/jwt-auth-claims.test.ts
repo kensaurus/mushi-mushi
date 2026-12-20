@@ -19,7 +19,10 @@ const fakeLog = vi.hoisted(() => {
 vi.mock('../../supabase/functions/_shared/logger.ts', () => ({ log: fakeLog, createLogger: () => fakeLog }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 const dbAuth = vi.hoisted(() => ({ current: null as unknown }))
-vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => ({ auth: dbAuth.current }) }))
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({
+  // user_requires_mfa (ADR 0093): this person needs no second step.
+  getServiceClient: () => ({ auth: dbAuth.current, rpc: async () => ({ data: false, error: null }) }),
+}))
 
 import { jwtAuth, verifyUserToken, type ClaimsVerifier } from '../../supabase/functions/_shared/auth.ts'
 

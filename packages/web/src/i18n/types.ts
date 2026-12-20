@@ -84,6 +84,8 @@ export interface MushiLocale {
     notSentBlocked: string;
     /** The SDK's own send limiter refused the report; the text is kept. */
     notSentThrottled: string;
+    /** Offline or failing, and the browser could not keep the report encrypted to send later; the text is kept. */
+    notSentNotSaved: string;
     /** Shown after Send captured a screenshot the reporter hasn't seen yet: check it, then Send again. */
     screenshotReview: string;
     /** Why the last capture failed, shown under the attachment row. */
@@ -215,6 +217,8 @@ export interface MushiLocale {
       loading: string;
       /** Under the list when an AI wrote a row's title (EU AI Act Art. 50(2)). English is the fallback. */
       aiTitlesNote?: string;
+      /** The list while the last person on this device has not signed in again. English is the fallback. */
+      signInToSee?: string;
       /** @deprecated Unused since 1.30 — core `ui.empty`. */
       empty?: string;
       /** @deprecated Unused since 1.30. */
@@ -301,6 +305,8 @@ export interface MushiLocale {
       retryingHint: string;
       trackOnMushi: string;
       slaDefault: string;
+      /** After a report sent before signing in: its replies open once they sign in. English is the fallback. */
+      signInToFollow?: string;
       screenshotDropped: string;
     };
     featureRequest: {

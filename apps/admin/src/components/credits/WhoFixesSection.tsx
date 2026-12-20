@@ -64,7 +64,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
       <FixAgentChoice projectId={activeProjectId} />
     </section>
   ) : null
-  const caption = 'pb-1 text-2xs font-semibold tracking-wide text-fg-muted uppercase'
+  const caption = 'pb-1 text-xs font-semibold text-fg-muted'
 
   if (phone) {
     return (
@@ -127,7 +127,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
                   <span className="font-medium text-fg">{r.name}</span>
                   <StatusPill status={r.canFix ? 'passed' : 'failed'} label={r.canFix ? 'Can be fixed now' : 'Cannot be fixed now'} />
                 </p>
-                {r.why && <p className="text-2xs text-fg-secondary" data-testid={`who-fixes-app-${r.projectId}-why`}>{r.why}</p>}
+                {r.why && <p className="text-xs text-fg-secondary" data-testid={`who-fixes-app-${r.projectId}-why`}>{r.why}</p>}
                 <ol className="space-y-1" aria-label="Who fixes it, in order, and who pays">
                   {r.fixers.map((f, i) => (
                     <li key={f.id} className="flex items-baseline gap-1.5">
@@ -165,7 +165,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-160 text-left text-xs" data-testid="who-fixes-accounts">
-          <caption className="pb-1 text-left text-2xs font-semibold tracking-wide text-fg-muted uppercase">Accounts that pay</caption>
+          <caption className="pb-1 text-left text-xs font-semibold text-fg-muted">Accounts that pay</caption>
           <thead className="text-2xs text-fg-muted">
             <tr className="border-b border-rule">
               <th className="py-1 pr-3 font-medium">Account</th>
@@ -225,7 +225,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-200 text-left text-xs" data-testid="who-fixes-apps">
-          <caption className="pb-1 text-left text-2xs font-semibold tracking-wide text-fg-muted uppercase">Your apps</caption>
+          <caption className="pb-1 text-left text-xs font-semibold text-fg-muted">Your apps</caption>
           <thead className="text-2xs text-fg-muted">
             <tr className="border-b border-rule">
               <th className="py-1 pr-3 font-medium">App</th>

@@ -77,7 +77,7 @@ async function post(db: FakeDb, body: unknown) {
   let handler: Handler | undefined
   const payer = vi.fn(async () => ({ ok: true as const, keyId: PAYER, apiKey: 'crsr' }))
   const kick = vi.fn()
-  routes.registerAuditPipelineRoutes({ post: (_p: string, ...h: Handler[]) => { handler = h[h.length - 1] } } as never, {
+  routes.registerAuditPipelineRoutes({ post: (_p: string, ...h: Handler[]) => { handler = h[h.length - 1] }, get: () => {} } as never, {
     getServiceClient: () => db as never,
     payer: payer as never,
     repo: stepsDb.auditRepo,

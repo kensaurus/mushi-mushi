@@ -9,7 +9,7 @@ description: The Releases page in the Mushi Mushi console drafts a changelog for
 
 # Releases
 
-**Route:** `/releases`
+**Route:** `/releases` (sidebar: **Fixes › Releases**; optional, shown by default, hide it under Settings → Display & sidebar → Choose sidebar pages)
 
 The Releases page in Mushi Mushi drafts changelogs for each version of your app,
 crediting the reporters whose bug reports were fixed. Publishing tells each credited

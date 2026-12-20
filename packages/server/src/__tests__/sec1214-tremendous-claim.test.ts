@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 let db: FakeDb
-const h = vi.hoisted(() => ({ served: null as null | ((req: Request) => Promise<Response>) }))
+const h = vi.hoisted(() => ({ served: null as null | ((req: Request) => Promise<Response>), fresh: true }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -33,6 +33,9 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
   const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
     c.set('userId', 'admin-1')
     c.set('authMethod', 'jwt')
+    // A fresh authenticator check: releasing a withheld payout needs one (ADR 0146).
+    c.set('authSessionId', 's1')
+    c.set('authAmr', h.fresh ? [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) - 5 }] : [])
     await next()
   }
   return { requireServiceRoleAuth: () => null, jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
@@ -64,9 +67,12 @@ function seed(order: Partial<typeof ORDER>) {
       ],
       tremendous_orders: [{ ...ORDER, ...order }],
       tester_redemptions: [{ id: 'red-1', tester_id: 'tester-1', kind: 'gift_card', points_spent: 1000, status: 'pending' }],
+      // The app the gift card is charged to, with a monthly budget (ADR 0146).
+      tester_credit_ledger: [{ tester_id: 'tester-1', app_id: 'app-1', created_at: LONG_AGO }],
+      published_apps: [{ id: 'app-1', project_id: 'p-1' }],
     },
     // Both runs read the pending list before either claims anything.
-    { readDelayMs: (table) => (table === 'tremendous_orders' ? 20 : 0) },
+    { readDelayMs: (table) => (table === 'tremendous_orders' ? 20 : 0), rpc: (fn) => (fn === 'check_marketplace_budget' ? { cap: 100, closed: false, would_exceed: false } : fn === 'claim_person_proof' ? { ok: true, proof_id: 'proof-1' } : fn === 'person_factors' ? [{ id: 'f1' }] : null) },
   )
   ;(db as unknown as { auth: unknown }).auth = {
     admin: { getUserById: async () => ({ data: { user: { email: 'tester@example.com', banned_until: null } }, error: null }) },
@@ -138,6 +144,21 @@ describe('tremendous-redemption-worker claims each order before sending it', () 
 })
 
 describe('approving a withheld gift card', () => {
+  it('needs a fresh authenticator check, and moves nothing without one', async () => {
+    seed({ status: 'failed', external_id: 'TREM-OLD' })
+    db.table('tester_redemptions')[0].status = 'withheld'
+    h.fresh = false
+    const { registerTesterMarketplaceRoutes } = await import('../../supabase/functions/api/routes/tester-marketplace.ts')
+    const app = new Hono()
+    registerTesterMarketplaceRoutes(app as never)
+    const res = await app.request('/v1/admin/tester-redemptions/red-1/approve', { method: 'POST', headers: { Authorization: 'Bearer t' } })
+    h.fresh = true
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ ok: false, error: { code: 'PERSON_PROOF_REQUIRED' } })
+    expect(db.table('tester_redemptions')[0].status).toBe('withheld')
+    expect(order()).toMatchObject({ status: 'failed' })
+  })
+
   it('re-opens the order without clearing its external_id', async () => {
     seed({ status: 'failed', external_id: 'TREM-OLD', raw_payload: { attempts: 10 } as never })
     db.table('tester_redemptions')[0].status = 'withheld'

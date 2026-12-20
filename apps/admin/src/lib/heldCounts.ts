@@ -25,6 +25,11 @@ export interface HeldCounts {
    * time, summed by the server). Home and Sign-offs show this one number (lib/facts.ts). Older servers omit it.
    */
   highUnreadLeastMinutes?: number
+  /** ADR 0142: shipped over 30 days ago and never read; inside the counts above. Older servers omit these. */
+  agedOutUnread?: number
+  /** Accepted by a verified person without reading, alone or after a clean sample: never a read. */
+  acceptedUnread?: number
+  acceptedSample?: number
 }
 
 /**
@@ -33,10 +38,16 @@ export interface HeldCounts {
  * high-risk ones (a person reads it; never low risk: console walk r8, 2026-12-11, #2a), and the line
  * names the two parts so neither is called the other.
  */
-export function heldRiskWords(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnknownUnreviewed'>): string {
-  const unknown = Math.min(c.highUnreviewed, c.riskUnknownUnreviewed ?? 0)
-  const known = `${c.highUnreviewed - unknown} of them high risk`
-  return unknown > 0 ? `${known}, ${unknown} with no file list (risk unknown)` : known
+export function heldRiskWords(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnknownUnreviewed' | 'leadUnreviewed'>): string {
+  // The same number as Home's card and headline (signOffs.ts leadCount): fixes that only change a check's
+  // own baseline are said apart, once (live walk 2026-12-19: the card said 17 and this row said 18).
+  const lead = Math.min(c.highUnreviewed, c.leadUnreviewed ?? c.highUnreviewed)
+  const baseline = c.highUnreviewed - lead
+  const unknown = Math.min(lead, c.riskUnknownUnreviewed ?? 0)
+  const parts = [`${lead - unknown} of them high risk`]
+  if (baseline > 0) parts.push(`${baseline} more that only ${baseline === 1 ? 'changes' : 'change'} a check's own baseline`)
+  if (unknown > 0) parts.push(`${unknown} with no file list (risk unknown)`)
+  return parts.join(', ')
 }
 
 /**
@@ -47,18 +58,23 @@ export function heldRiskWords(c: Pick<HeldCounts, 'highUnreviewed' | 'riskUnknow
  *     shipped in the same 30 days (62, a part of the 78: both read fix_attempts.shipped_at).
  * This page's words say "since they shipped"; Supervision's say "before".
  */
-export function heldCountsLine(c: HeldCounts): { text: string; parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs> }> } {
+export function heldCountsLine(c: HeldCounts): { text: string; parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs>; repeats?: boolean }> } {
   const past = heldShippedPastHold(c)
   const notRead = heldNotReadSinceShip(c)
   // Each registered fact in its own part, so the page tags it (lib/facts.ts, review 2026-12-16).
-  const parts = [
-    { text: factWords('held.shipped_past_hold_30d', past), fact: factAttrs('held.shipped_past_hold_30d', past) },
-    { text: ', ' },
+  // None read yet: both facts are the same number, so the page draws it once (`repeats`: for screen readers only).
+  const repeats = c.unreviewed === c.shipped
+  const parts: Array<{ text: string; fact?: ReturnType<typeof factAttrs>; repeats?: boolean }> = [
+    { text: factWords('held.shipped_past_hold_30d', past), fact: factAttrs('held.shipped_past_hold_30d', past), repeats },
+    { text: ', ', repeats },
     { text: factWords('held.not_read_since_ship_30d', notRead), fact: factAttrs('held.not_read_since_ship_30d', notRead) },
     { text: `, ${heldRiskWords(c)}` },
   ]
+  if (c.agedOutUnread) parts.push({ text: `, ${c.agedOutUnread} shipped over 30 days ago` })
+  const accepted = (c.acceptedUnread ?? 0) + (c.acceptedSample ?? 0)
+  if (accepted > 0) parts.push({ text: ` · ${accepted} accepted without reading` })
   return { text: parts.map((p) => p.text).join(''), parts }
 }
 
 /** The line under it: where the held fixes sit among all shipped fixes. */
-export const HELD_SCOPE = "A part of the fixes shipped in the last 30 days. Fixes › Supervision counts the fixes shipped before a person read them; this page counts a read after shipping."
+export const HELD_SCOPE = "A part of the fixes shipped in the last 30 days, and older ones nobody read: none leaves the list by getting old. Fixes › Supervision counts the fixes shipped before a person read them; this page counts a read after shipping."

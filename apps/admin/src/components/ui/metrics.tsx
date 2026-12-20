@@ -8,6 +8,7 @@ import { Card } from './layout';
 import { Tooltip } from './misc';
 import { Modal } from '../Modal';
 import { CHIP_TONE } from '../../lib/chipTone'
+import { consoleDate } from '../../lib/format'
 
 /* ── RelativeTime (humanised time + ISO tooltip) ────────────────────────── */
 
@@ -17,7 +18,7 @@ export function formatRelative(input: string | Date): string {
   const date = typeof input === 'string' ? new Date(input) : input
   const diffSec = (date.getTime() - Date.now()) / 1000
   const abs = Math.abs(diffSec)
-  if (!RTF) return date.toLocaleString()
+  if (!RTF) return consoleDate(date, { time: true })
   if (abs < 60) return RTF.format(Math.round(diffSec), 'second')
   if (abs < 3600) return RTF.format(Math.round(diffSec / 60), 'minute')
   if (abs < 86400) return RTF.format(Math.round(diffSec / 3600), 'hour')
@@ -30,7 +31,7 @@ export function formatRelative(input: string | Date): string {
 export function RelativeTime({ value, className = '' }: { value: string | Date; className?: string }) {
   const date = typeof value === 'string' ? new Date(value) : value
   return (
-    <Tooltip content={date.toLocaleString()}>
+    <Tooltip content={consoleDate(date, { time: true })}>
       <span className={`cursor-help ${className}`}>{formatRelative(date)}</span>
     </Tooltip>
   )
@@ -240,7 +241,7 @@ export function RecommendedAction({
                 className={`inline-flex items-center gap-1 px-1.5 py-px rounded-sm text-2xs ${CHIP_TONE[m.tone ?? 'neutral']}`}
               >
                 <span className="font-semibold text-2xs opacity-70">{m.label}</span>
-                <span className="font-mono">{m.value}</span>
+                <span>{m.value}</span>
               </li>
             ))}
           </ul>
@@ -599,8 +600,8 @@ export function StatCard(props: StatCardProps) {
   // of linked and plain stats lines up (consistency pass 2026-12-06: Tester home's "Accepted" sat
   // flush beside three inset tiles).
   return (
-    <Card elevated className="py-4">
-      <div className="px-4" data-testid="stat-card-inset">
+    <Card elevated>
+      <div className="stat-inset px-4" data-testid="stat-card-inset">
         <StatCardBody {...props} linkTo={null} />
       </div>
     </Card>
@@ -625,7 +626,7 @@ function LinkedStatCard(props: StatCardProps & { to: string }) {
       <Link
         to={props.to}
         aria-label={spoken}
-        className="group/stat relative z-1 block rounded-[inherit] px-4 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60"
+        className="stat-inset group/stat relative z-1 block rounded-[inherit] px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/60"
       >
         <StatCardBody {...props} linkTo={linkText} />
       </Link>
@@ -690,7 +691,7 @@ function StatCardBody({ label, value, accent, delta, trend, detail, hint, toolti
           {value}
         </div>{' '}
         {delta && (
-          <span className={`text-3xs font-medium font-mono ${delta.positive ? 'text-ok' : 'text-danger'}`}>
+          <span className={`text-3xs font-medium ${delta.positive ? 'text-ok' : 'text-danger'}`}>
             {delta.positive ? '↑' : '↓'} {delta.value}
           </span>
         )}

@@ -15,16 +15,16 @@ export function ModelChip({
       content={
         <div className="max-w-56 space-y-1 text-left">
           <p className="text-xs font-medium text-fg">{model}</p>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             Provider model used for this call. Compare usage on Health and Cost.
           </p>
-          <p className="text-2xs text-brand">Open Health →</p>
+          <p className="text-xs text-brand">Open Health →</p>
         </div>
       }
     >
       <Link
         to="/health"
-        className={`inline-block truncate rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px font-mono text-2xs leading-snug hover:text-brand transition-opacity ${maxWidthClass}`}
+        className={`inline-block truncate rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px text-2xs leading-snug hover:text-brand transition-opacity ${maxWidthClass}`}
       >
         {model}
       </Link>

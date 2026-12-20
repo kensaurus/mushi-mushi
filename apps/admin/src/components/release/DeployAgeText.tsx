@@ -6,12 +6,13 @@
 
 import { Tooltip } from '../ui/misc'
 import { deployAge } from '../../lib/deployAge'
+import { consoleDate } from '../../lib/format'
 
 export function DeployAgeText({ at, now = Date.now() }: { at: string; now?: number }) {
   const age = deployAge(at, now)
   if (!age) return null
   return (
-    <Tooltip content={new Date(at).toLocaleString()}>
+    <Tooltip content={consoleDate(at, { time: true })}>
       <span className="cursor-help" data-testid="deploy-age">
         {age.words}
       </span>

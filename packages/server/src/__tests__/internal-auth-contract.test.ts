@@ -49,7 +49,7 @@ const PUBLIC_BY_DESIGN: Record<string, string> = {
   'api-ext': 'Per-route JWT / API-key auth via _shared/auth middlewares (routes forwarded from api)',
   // The second overflow half (api-ext over the deployment size limit, 2026-11-27):
   // UX runs, fresh-eyes, scorecard, timeline, captures, personas, security proof,
-  // release kits and fine-tuning, each route with its own gate on the forwarded headers.
+  // release kits, each route with its own gate on the forwarded headers.
   'api-loop': 'Per-route JWT / API-key auth via _shared/auth middlewares (routes forwarded from api)',
   // The third overflow half (2026-12-04 r2): the Security page's security check, AI and agents
   // scan and endpoint probes, each route with its own gate on the forwarded headers.

@@ -13,12 +13,12 @@ description: "Promises in the Mushi Mushi console shows each of the seven promis
 
 Mushi Mushi promises never to take a user's flow away from what they meant, and to show it when
 that happens ([the experience promise](/concepts/experience-promise)). Each of its seven promises
-has numbers. This page is one table of them:
+has numbers. Each promise is one line with the number that decides its state, the same one Home
+shows. Its other numbers open under it, and the line says when one of those needs you:
 
 | Column | What it shows |
 |---|---|
-| **Promise** | N1 to N7, its name and its state |
-| **Number** | What is counted |
+| **Promise and its deciding number** | N1 to N7, its name, and what is counted |
 | **Your users** | The number over reports your app's users sent, with how many it rests on |
 | **Everyone** | The same over every report: your team, agents and checks too. A number not counted from reports is the same in both |
 | **Target** | What it is held to, or "No target yet" |
@@ -61,6 +61,12 @@ marked **reporters only** come from reports, so they describe people already in 
 sends visit numbers after you update `@mushi-mushi/web`; see
 [Page speed per session](/sdks/analytics#page-speed-per-session).
 
+### When counts fall after a correction
+
+Reports an AI agent filed from audits used to count as your team's. When Mushi Mushi moves them to
+Agents, the counts for your team and for everyone fall. For 30 days after that, Promises and Home
+say when it happened and how many moved, so the drop never reads as an improvement.
+
 ### What waits for you to read
 
 N6 (people keep their judgement) starts with **Waiting for you to read**: the least time it takes
@@ -70,10 +76,24 @@ each at the lower bound of its reading time. Home's N6 tile shows the same numbe
 
 Under the table, **Set your weekly reading time** asks how many minutes a week you can read fixes
 that need you. Nothing is filled in for you. Until you set it, no fix waits for it, and N6 reads
-Needs you. Once it is set, a fix Mushi Mushi would start on its own that is likely to need you starts
-only while what already waits for you, plus that fix, fits in that time. Otherwise it waits, and
-Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes unlikely to need you,
-never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
+Needs you.
+
+Once it is set, the page shows two numbers that are never compared with each other:
+
+- **This week's new reading**: the fixes Mushi Mushi started on its own in the last 7 days that are
+  likely to need you, at the least time they take to read, out of the part of your week for new
+  fixes. A bar shows what they take, what is left, and what is kept for the fixes that already wait
+  (half, unless you change it under **Change your weekly reading time**).
+- **Waiting for you to read**: everything that already waits, how many weeks it lasts at the time you
+  keep for it, and how much of it shipped over 30 days ago with nobody ever reading it.
+
+Beside each setting, a mark says who set it and whether that was verified. A change that lets Mushi
+Mushi do more (more minutes, a smaller share for what waits, a lower target) asks you to verify it's
+you first. A change the other way saves at once.
+
+When the week's new reading fills its part, the next fix likely to need you waits, the most urgent
+goes first, and Home's N6 tile says **Waiting for your time**. Your own **Fix it**, and fixes
+unlikely to need you, never wait. "Likely" comes from the files the report names. A high-risk one (the database, sign-in,
 payments, dependencies, CI and similar), or a report that names no file, always counts. A low-risk
 one counts when half or more of the app's last 30 low-risk fixes needed a person, or when fewer than
 10 were reviewed. This rolls out to apps in the early-access ring first.
@@ -83,7 +103,7 @@ computes it yet) never counts toward its promise's state.
 
 ### Predicted numbers
 
-Under the table, N4 (displays agree with reality) also lists Health › Code size's weekly counts
+Under the table, N4 (displays agree with reality) also lists Code size's weekly counts (a view of Mushi Mushi health)
 of what the code lives with: errors caught and dropped, tests skipped, lint rules switched off by
 hand, type errors silenced, TODO and FIXME notes, and lines that say "known issue". They are
 **Predicted**, in purple: estimated from code, not measured. A prediction never counts toward a

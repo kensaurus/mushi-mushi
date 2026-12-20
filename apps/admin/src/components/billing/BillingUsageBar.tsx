@@ -5,8 +5,6 @@
 import { Link } from 'react-router-dom'
 import { Sparkline } from '../ui'
 import { formatLlmCost, consoleDate } from '../../lib/format'
-import { appUsageFacts } from '../../lib/billingView'
-import { formatSpendUsd } from '../../lib/costView'
 import { sdkHealthHref } from '../../lib/sdkHealth'
 import { buildUsageForecast, type PeriodCostInputs } from '../../lib/billingUsageForecast'
 import type { BillingProject } from './types'
@@ -17,8 +15,6 @@ export interface BillingUsageBarProps {
   pct: number | null
   periodStart: string | null
   periodEnd: string | null
-  /** §3: real $ spent on LLM calls this billing month. */
-  llmCostUsd?: number
   /** API-flagged: ingest is currently being rejected (Free) or overage-billed (paid). */
   overQuota: boolean
   /** ADR 0063: a free project on its own AI key: the diagnosis cap does not stop it. */
@@ -221,7 +217,6 @@ export function BillingUsageBar({
   pct,
   periodStart,
   periodEnd,
-  llmCostUsd,
   overQuota,
   byokUncapped = false,
   overageRate,
@@ -238,7 +233,8 @@ export function BillingUsageBar({
 }: BillingUsageBarProps) {
   // Phase 2: prefer diagnoses metering when the plan has a diagnoses limit.
   const usingDiagnoses = diagnosesLimit != null
-  const reportWord = complimentary ? { title: 'Counted reports', noun: 'counted' } : { title: 'Billed reports', noun: 'billed' }
+  // Reports are never billed, on any plan (review 2026-12-18: "Billed reports" on a paying team).
+  const reportWord = { title: 'Counted reports', noun: 'counted' }
   const displayCount = usingDiagnoses ? (diagnosesUsed ?? 0) : usage.reports
   const displayLimit = usingDiagnoses ? diagnosesLimit : limitReports
 
@@ -274,7 +270,6 @@ export function BillingUsageBar({
         ? 'warn'
         : 'muted'
   const forecastLine = [narrative, forecast?.label, forecast?.projectedCostLabel].filter(Boolean).join(' · ')
-  const appFacts = appUsageFacts(usage, llmCostUsd, formatSpendUsd, { includeFixes: false })
 
   return (
     <section
@@ -286,7 +281,7 @@ export function BillingUsageBar({
           in a grey box, cut to "at th…" at 390 (review 2026-11-18). */}
       {forecastLine && (
         <p
-          className={`text-2xs leading-snug text-pretty ${
+          className={`text-xs leading-snug text-pretty ${
             worstTone === 'danger' ? 'text-danger' : worstTone === 'warn' ? 'text-warn' : 'text-fg-muted'
           }`}
           data-testid="billing-usage-forecast"
@@ -314,11 +309,11 @@ export function BillingUsageBar({
                 report row. "last activity 18d ago" here sat beside Home's "32 bug reports came in
                 this week" (outside review §4.11): same words, two sources. */}
             {/* A no-charge account bills nothing: its reports are counted, never "billed" (Screens check 2026-12-04). */}
-            <h4 className="text-2xs font-semibold text-fg">
+            <h4 className="text-xs font-semibold text-fg">
               {reportWord.title} from {appName} · last 30 days
             </h4>
             {seriesSummary.total > 0 && (
-              <p className="text-2xs text-fg-muted tabular-nums">
+              <p className="text-xs text-fg-muted tabular-nums">
                 {seriesSummary.total.toLocaleString()} {reportWord.noun} report{seriesSummary.total === 1 ? '' : 's'}
                 <span aria-hidden="true" className="mx-1">·</span>
                 {seriesSummary.activeDays} active day{seriesSummary.activeDays === 1 ? '' : 's'}
@@ -335,7 +330,7 @@ export function BillingUsageBar({
                   ariaLabel={`Daily reports trend over the last 30 days. Total ${seriesSummary.total}, ${seriesSummary.activeDays} active days, peak ${seriesSummary.peakReports}${seriesSummary.peakDayLabel ? ` on ${seriesSummary.peakDayLabel}` : ''}.`}
                 />
               </div>
-              <p className="text-2xs text-fg-muted tabular-nums">
+              <p className="text-xs text-fg-muted tabular-nums">
                 {[
                   seriesSummary.avgPerActiveDay > 0 ? `${seriesSummary.avgPerActiveDay} / active day` : null,
                   seriesSummary.peakDayLabel && seriesSummary.peakReports > 0
@@ -358,7 +353,7 @@ export function BillingUsageBar({
           ) : (
             // One plain line, not a dashed box; whether the app is checking in
             // is SDK health's job (Connect), not Billing's (review 2026-11-18).
-            <p className="text-2xs text-fg-muted text-pretty" data-testid="billing-app-no-reports">
+            <p className="text-xs text-fg-muted text-pretty" data-testid="billing-app-no-reports">
               None.{' '}
               {projectId ? (
                 <Link to={sdkHealthHref(projectId)} className="text-fg underline underline-offset-2 hover:text-accent">
@@ -370,18 +365,14 @@ export function BillingUsageBar({
         </section>
       )}
 
-      {/* This app's own counts, flat. With the team meters shown, Fixes
-          merged is theirs only: "Fixes merged 191" beside "Fixes merged 0"
-          was two scopes with one label (review 2026-11-18). Zeros are grey. */}
-      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-edge-subtle/60 pt-2 text-2xs text-fg-muted">
-        <span>{appName} this period</span>
-        {appFacts.map((f) => (
-          <span key={f.label} title={f.label === 'AI cost' ? 'Spent on AI calls this billing month, from the cost recorded with each call' : undefined}>
-            <span aria-hidden="true" className="mr-2">·</span>
-            {f.label}{' '}
-            <span className={`tabular-nums font-medium ${f.zero ? 'text-fg-faint' : 'text-fg'}`}>{f.value}</span>
-          </span>
-        ))}
+      {/* No "AI cost" or "Classifier tokens" here: that was Mushi Mushi's own cost of running the AI,
+          not anything the team pays (review 2026-12-18). What the team's own AI key spent is on AI spend. */}
+      <p className="border-t border-edge-subtle/60 pt-2 text-xs text-fg-muted">
+        What your own AI key spent is on{' '}
+        <Link to="/team?view=spend" className="text-fg underline underline-offset-2 hover:text-accent">
+          AI spend
+        </Link>
+        .
       </p>
     </section>
   )

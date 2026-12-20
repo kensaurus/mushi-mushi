@@ -129,7 +129,7 @@ export function UxCloudRunCard({ projectId, embedded = false }: { projectId: str
           repeated the dropdown, in monospace). */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {models.error ? (
-          <p className="text-2xs text-fg-muted">Add a Cursor key under Settings → AI keys to list your models; any id still works under “Other”.</p>
+          <p className="text-xs text-fg-muted">Add a Cursor key under Settings → AI keys to list your models; any id still works under “Other”.</p>
         ) : (
           <span />
         )}

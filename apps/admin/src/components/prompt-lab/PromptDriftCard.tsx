@@ -30,14 +30,14 @@ export function PromptDriftCard() {
         {alerts.length > 0 && (
           <ul className="mb-2 space-y-1" data-testid="prompt-drift-alerts">
             {alerts.map((a) => (
-              <li key={`${a.stage}|${a.promptVersion}|${a.model}`} role="status" className="text-2xs text-warn leading-snug">
+              <li key={`${a.stage}|${a.promptVersion}|${a.model}`} role="status" className="text-xs text-warn leading-snug">
                 {a.message}
               </li>
             ))}
           </ul>
         )}
         {loading ? (
-          <p className="text-2xs text-fg-muted">Loading grades…</p>
+          <p className="text-xs text-fg-muted">Loading grades…</p>
         ) : rows.length === 0 ? (
           <EmptyState
             title="No grades yet"
@@ -45,7 +45,7 @@ export function PromptDriftCard() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-2xs" data-testid="prompt-drift-rows">
+            <table className="w-full text-xs" data-testid="prompt-drift-rows">
               <thead>
                 <tr className="text-left text-fg-faint">
                   <th className="py-1 pr-2 font-normal">Step</th>
@@ -60,8 +60,8 @@ export function PromptDriftCard() {
                 {rows.map((r) => (
                   <tr key={r.key}>
                     <td className="py-1 pr-2 text-fg-secondary">{STAGE_LABELS[r.stage] ?? r.stage}</td>
-                    <td className="py-1 pr-2 text-fg font-mono truncate max-w-48" title={r.version}>{r.version}</td>
-                    <td className="py-1 pr-2 text-fg-muted font-mono">{r.model}</td>
+                    <td className="py-1 pr-2 text-fg truncate max-w-48" title={r.version}>{r.version}</td>
+                    <td className="py-1 pr-2 text-fg-muted">{r.model}</td>
                     <td className="py-1 pr-2 text-right tabular-nums text-fg">{r.latestScore.toFixed(2)}</td>
                     <td className={`py-1 pr-2 ${r.change != null && r.change <= -0.05 ? 'text-warn' : 'text-fg-muted'}`}>{changeWords(r.change)}</td>
                     <td className="py-1 text-right tabular-nums text-fg-muted">{r.latestGrades}</td>

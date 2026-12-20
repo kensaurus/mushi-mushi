@@ -136,7 +136,7 @@ export function CrawlerSettingsCard({ projectId }: Props) {
   if (q.loading && !data) {
     return (
       <Card className="p-4">
-        <p className="text-2xs text-fg-muted">Loading crawler settings…</p>
+        <p className="text-xs text-fg-muted">Loading crawler settings…</p>
       </Card>
     )
   }
@@ -171,11 +171,11 @@ export function CrawlerSettingsCard({ projectId }: Props) {
           <SettingRow label="Auth">
             {data?.crawler_auth ? (
               <span className="flex items-center gap-2">
-                <Badge tone="info" className="font-mono">
+                <Badge tone="info">
                   {data.crawler_auth.type}
                 </Badge>
                 {data.crawler_auth.type === 'cookie' && data.crawler_auth.config.name && (
-                  <span className="text-fg-muted font-mono text-2xs">
+                  <span className="text-fg-muted text-2xs">
                     {data.crawler_auth.config.name}
                     {data.crawler_auth.config.domain ? ` @ ${data.crawler_auth.config.domain}` : ''}
                   </span>
@@ -190,11 +190,11 @@ export function CrawlerSettingsCard({ projectId }: Props) {
           </SettingRow>
           <SettingRow label="Synthetic monitor">
             {data?.synthetic_monitor_enabled ? (
-              <Badge tone="ok" className="font-mono">
+              <Badge tone="ok">
                 enabled · every {data.synthetic_monitor_cadence_minutes} min
               </Badge>
             ) : (
-              <Badge className="font-mono">
+              <Badge>
                 disabled
               </Badge>
             )}
@@ -208,11 +208,11 @@ export function CrawlerSettingsCard({ projectId }: Props) {
           </SettingRow>
           <SettingRow label="Allow mutations">
             {data?.synthetic_monitor_allow_mutations ? (
-              <Badge tone="warn" className="font-mono">
+              <Badge tone="warn">
                 mutations enabled
               </Badge>
             ) : (
-              <Badge className="font-mono">
+              <Badge>
                 read-only (safe)
               </Badge>
             )}
@@ -239,7 +239,7 @@ export function CrawlerSettingsCard({ projectId }: Props) {
                   key={t}
                   type="button"
                   onClick={() => setAuthType(t)}
-                  className={`text-2xs font-mono px-2 py-1 rounded-sm border ${
+                  className={`text-2xs px-2 py-1 rounded-sm border ${
                     authType === t
                       ? 'bg-brand/12 text-brand border border-brand/28'
                       : 'bg-surface-overlay text-fg-muted border-edge-subtle hover:bg-surface-overlay/80'
@@ -364,7 +364,7 @@ export function CrawlerSettingsCard({ projectId }: Props) {
 function SettingRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-3">
-      <span className="text-2xs uppercase text-fg-faint w-32 shrink-0 pt-0.5">{label}</span>
+      <span className="text-xs text-fg-faint w-32 shrink-0 pt-0.5">{label}</span>
       <span className="min-w-0 flex-1">{children}</span>
     </div>
   )
@@ -383,7 +383,7 @@ function Field({
     <div className="space-y-1">
       <label className="text-2xs font-semibold text-fg-secondary block">{label}</label>
       {children}
-      {hint && <p className="text-2xs text-fg-faint leading-relaxed">{hint}</p>}
+      {hint && <p className="text-xs text-fg-faint leading-relaxed">{hint}</p>}
     </div>
   )
 }

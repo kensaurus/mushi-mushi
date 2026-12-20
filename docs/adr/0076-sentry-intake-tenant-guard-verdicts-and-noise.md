@@ -131,3 +131,18 @@ There is one Signals mechanism, not a second one for Sentry:
   - It acts only when a report's latest attempt is the verdict.
   - It is idempotent through `sentry_verdict_notes`.
 - **Every customer gets verdict comments and `not_actionable` archiving on by default.** Both are turned off on the Sentry card (What Mushi files from Sentry → When a fix agent opens no pull request) or with `PUT /v1/admin/projects/:id/sentry/policy`.
+
+## Amendment (2026-12-17): a wrong repository is a routing mistake, not a verdict on the bug
+
+On 2026-12-16 five verified backend bugs were sent to their app's frontend repository. The agent said
+the code was in another repository, and that answer closed the reports.
+
+- **Choosing.** A dispatch that names no repository goes to the linked one its report points to
+  (`_shared/repo-target.ts`): the one the component names, else the only one the report names, else the
+  one whose folders alone hold its files. Otherwise the primary one, as before. It is kept on the job
+  as `routed_repo_id`, so the job still meets every automatic gate.
+- **Answered "another repository".** The same job goes once to an untried linked repository, with the
+  same instructions and payer. After that, or when none is left, the report goes back in line with the
+  reason. This answer never closes a report; `not_actionable` still does (flag `verdict_auto_close`).
+- **A local worker's answer** starts no cloud agent: the report goes back in line and names the
+  repository to try.

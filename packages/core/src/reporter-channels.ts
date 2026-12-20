@@ -123,7 +123,7 @@ export function reporterChannels(client: Pick<MushiApiClient, 'reporterRequest'>
  */
 export async function subscribeBrowserPush(
   channels: Pick<MushiReporterChannels, 'subscribePush'>,
-  reporterToken: string,
+  reporterToken: string | (() => Promise<string>),
   serviceWorkerPath: string | null | undefined,
   vapidPublicKey: string | null | undefined,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
@@ -140,7 +140,9 @@ export async function subscribeBrowserPush(
       userVisibleOnly: true,
       applicationServerKey: Uint8Array.from(raw, (ch) => ch.charCodeAt(0)),
     });
-    const res = await channels.subscribePush(reporterToken, sub.toJSON() as MushiPushSubscriptionJSON);
+    // Resolved after the permission prompt, which needs the click's user activation.
+    const token = typeof reporterToken === 'string' ? reporterToken : await reporterToken();
+    const res = await channels.subscribePush(token, sub.toJSON() as MushiPushSubscriptionJSON);
     return res.ok ? { ok: true } : { ok: false, reason: res.error?.code ?? 'error' };
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.name || 'error' : 'error' };

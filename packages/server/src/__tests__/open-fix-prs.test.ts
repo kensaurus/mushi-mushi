@@ -1,6 +1,6 @@
 /**
  * The open-PR cap leaves out PRs that wait only for a person to read them (open-fix-prs-db.ts; owner,
- * 2026-12-16: "Held PRs don't block"). Everything else still counts, and so does anything Mushi
+ * 2026-12-16: held PRs do not block). Everything else still counts, and so does anything Mushi
  * could not read: a failed read only ever starts fewer fixes.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'

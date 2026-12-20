@@ -37,6 +37,13 @@ export function ensureSentry(functionName?: string): void {
     tracesSampleRate: Number(Deno.env.get('SENTRY_TRACES_SAMPLE_RATE') ?? '0.05'),
     initialScope: functionName ? { tags: { function: functionName } } : undefined,
     beforeSend(event) {
+      // Sentry drops a tag named `function` on ingest (a reserved name in getsentry/relay), so no
+      // event ever said which edge function sent it. Callers keep writing `function`; it is sent
+      // as `edge_function`.
+      if (event.tags?.function !== undefined) {
+        const { function: edgeFunction, ...tags } = event.tags
+        event.tags = { ...tags, edge_function: edgeFunction }
+      }
       if (event.request?.url) {
         event.request.url = event.request.url.replace(TOKEN_QUERY_RX, '$1[redacted]')
       }

@@ -52,7 +52,10 @@ function kindOf(k: string | null | undefined): ReporterKind | null {
  * The Felt column's heading, from the stored reporter_kind (S2): "Felt — by your team",
  * "Observed — by an agent". Unknown (older rows): just "Felt".
  */
-export function feltHeading(reporterKind: string | null | undefined): string {
+export function feltHeading(reporterKind: string | null | undefined, knownBy?: string | null): string {
+  // "Felt" only for what someone lived (owner's review r5): a finding worked out from code is not.
+  if (knownBy === 'inferred') return 'Read in code — by an audit'
+  if (knownBy === 'observed' && kindOf(reporterKind) !== 'agent' && kindOf(reporterKind) !== 'machine') return 'Observed'
   const k = kindOf(reporterKind)
   return k ? `${KIND_WORDS[k].verb} — by ${KIND_WORDS[k].by}` : 'Felt'
 }

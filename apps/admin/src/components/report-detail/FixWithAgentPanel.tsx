@@ -127,7 +127,7 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
   return (
     // #fix-prompt: links that say "copy the fix prompt" land here.
     <div id="fix-prompt" className="scroll-mt-chrome">
-    <Card className="p-3 mb-3">
+    <Card>
       <h2 className="text-sm font-semibold text-fg">Fix it with your coding agent</h2>
       {/* One row: the primary copy, then the editor lanes as small secondary buttons. */}
       <div role="group" aria-label="Ways to fix it" className="mt-2 flex flex-wrap items-center gap-2">
@@ -214,7 +214,7 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
               </Btn>
             </div>
             {sentTo && (
-              <p className="mt-1.5 flex items-center gap-1 text-2xs font-medium text-ok-foreground" role="status" data-testid="fix-sent-to">
+              <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-ok-foreground" role="status" data-testid="fix-sent-to">
                 <span aria-hidden="true">✓</span> Sent to {sentTo}.
               </p>
             )}

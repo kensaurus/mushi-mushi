@@ -9,10 +9,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ canManage: true as boolean | null, fetch: vi.fn(), success: vi.fn(), error: vi.fn() }))
+const m = vi.hoisted(() => ({ canManage: true as boolean | null, fetch: vi.fn(), success: vi.fn(), error: vi.fn(), warn: vi.fn() }))
 vi.mock('../../lib/useOrgCanManage', () => ({ useActiveProjectCanManage: () => ({ canManage: m.canManage }) }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: m.fetch }))
-vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: m.success, error: m.error }) }))
+vi.mock('../../lib/toast', () => ({ useToast: () => ({ success: m.success, error: m.error, warn: m.warn }) }))
 import { DeleteReportMenu } from './DeleteReportMenu'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -66,6 +66,17 @@ describe('DeleteReportMenu', () => {
     expect(button('Delete report')!.disabled).toBe(true)
     await act(async () => finish({ ok: true, data: { id: 'r1' } }))
     expect(m.success).toHaveBeenCalledWith('Deleted', 'The pull request on GitHub stays.')
+    expect(document.body.textContent).toContain('the list')
+  })
+
+  it('says so when a trace still waits: deleted, but not complete', async () => {
+    m.fetch.mockResolvedValueOnce({ ok: true, data: { id: 'r1', message: 'Deleted; 1 AI trace is still waiting to be deleted' } })
+    await show()
+    await click(document.querySelector('[data-testid="report-more-actions"]')!)
+    await click(document.querySelector('[data-testid="report-delete"]')!)
+    await click(button('Delete report'))
+    expect(m.warn).toHaveBeenCalledWith('Deleted; 1 AI trace is still waiting to be deleted', expect.stringContaining('tries again every day'))
+    expect(m.success).not.toHaveBeenCalled()
     expect(document.body.textContent).toContain('the list')
   })
 

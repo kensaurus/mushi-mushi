@@ -192,7 +192,7 @@ export function ConnectorsCard({
             {/* "6 connected" once; a row carries a pill only when it is not connected (round 3: a green
                 "Connected" on all six rows). */}
             {data.instances.some((i) => i.status === 'connected') && (
-              <p className="flex items-center gap-1.5 text-2xs font-semibold text-fg-secondary" data-testid="connectors-count">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-fg-secondary" data-testid="connectors-count">
                 <StatusMark status="passed" />
                 {data.instances.filter((i) => i.status === 'connected').length} connected
               </p>
@@ -236,10 +236,10 @@ export function ConnectorsCard({
                         </span>
                       )}
                     </div>
-                    {i.status_reason && <p className="mt-0.5 text-2xs text-fg-muted">{i.status_reason}</p>}
+                    {i.status_reason && <p className="mt-0.5 text-xs text-fg-muted">{i.status_reason}</p>}
                     {panel === 'act' && (
                       <div className="mt-1.5 flex flex-col gap-2 rounded-sm border border-edge-subtle p-2.5" data-testid={`connector-act-${i.id}`}>
-                        <p className="text-2xs text-fg-muted">{copy.note}</p>
+                        <p className="text-xs text-fg-muted">{copy.note}</p>
                         <Textarea label={copy.label} rows={2} value={writeKey[i.id] ?? ''} onChange={(e) => setWriteKey({ ...writeKey, [i.id]: e.target.value })} spellCheck={false} />
                         <div className="flex gap-2">
                           <Btn kind="save" size="sm" disabled={busy || !(writeKey[i.id] ?? '').trim()} onClick={() => act(() => apiFetchMutate(`${path}/${i.id}`, { method: 'PATCH', body: JSON.stringify({ writeCredential: writeKey[i.id], enabledCapabilities: [...new Set([...i.enabled_capabilities, 'act'])] }) }), copy.done)}>Turn on</Btn>
@@ -303,7 +303,7 @@ export function ConnectorsCard({
               <SelectField label="Kind" value={kind} onChange={(e) => { setKind(e.target.value); setConfigValue('') }}>
                 {data.available.filter((a) => !a.legacyBacked).map((a) => <option key={a.kind} value={a.kind}>{a.title}</option>)}
               </SelectField>
-              <p className="text-2xs text-fg-muted">{data.available.find((a) => a.kind === kind)?.credentialNote}</p>
+              <p className="text-xs text-fg-muted">{data.available.find((a) => a.kind === kind)?.credentialNote}</p>
               <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Shown in this list" />
               {form?.configKey && (form.configOptions ? (
                 <SelectField label={form.configLabel} value={configValue} onChange={(e) => setConfigValue(e.target.value)}>

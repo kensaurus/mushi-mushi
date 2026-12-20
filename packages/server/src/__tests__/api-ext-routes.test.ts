@@ -61,7 +61,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
   { file: 'personas', register: 'registerPersonaRoutes', count: 3 },
   { file: 'security-proof', register: 'registerSecurityProofRoutes', count: 5 },
-  { file: 'fine-tuning', register: 'registerFineTuningRoutes', count: 9 },
   // 2026-11-30: api and api-ext over their upload budgets again, so rarely
   // called groups from both moved here (scripts/deploy-edge-function.test.mjs).
   { file: 'site-watch', register: 'registerSiteWatchRoutes', count: 2 },
@@ -80,8 +79,6 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
   // 2026-12-02: Prompt Lab governance (ADR 0089) carries the golden sets and the eval core.
   { file: 'prompt-lab-governance', register: 'registerPromptGovernanceRoutes', count: 5 },
-  // 2026-12-02: DSAR export/erase (G-14) added with api ~8 KB under its budget.
-  { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
   // ADR 0093: link a Slack user to your Mushi account (GET/POST …/link, GET …/links, DELETE …/links/:id).
   { file: 'slack-link', register: 'registerSlackLinkRoutes', count: 3 },
   // ADR 0093: GET/PATCH /v1/org/:id/security and the three SSO domain paths (api size budget).
@@ -153,8 +150,6 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   // Release 7.2 (2026-12-06): api within 11 KB of its budget; binding a Telegram chat and an
   // organization's app groups, both rarely called.
   { file: 'telegram-admin', register: 'registerTelegramAdminRoutes', count: 4 },
-  // Release 9, api upload budget: the growth funnel.
-  { file: 'growth', register: 'registerGrowthRoutes', count: 1 },
   { file: 'project-groups', register: 'registerProjectGroupRoutes', count: 3 },
   // r9: the app switcher's per-app Needs-you counts (one batch, the sidebar's rule).
   { file: 'needs-you-counts', register: 'registerNeedsYouCountsRoutes', count: 1 },
@@ -162,13 +157,10 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'community', register: 'registerCommunityRoutes', count: 5 },
   // Release 8 (2026-12-06): api under 20 KB of its budget again; the A2A Tasks surface (SSE flows through the proxy).
   { file: 'a2a-tasks', register: 'registerA2ATaskRoutes', count: 4 },
-  // Release 9: the public JSON schemas, moved from api to keep its upload budget. Which Cursor accounts
-  // take turns stays here beside settings-research's key guards.
+  // Which Cursor accounts take turns stays here beside settings-research's key guards.
   { file: 'cursor-turns', register: 'registerCursorTurnsRoutes', count: 1 },
-  { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
-  // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests and an app's backend views.
+  // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests.
   { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
-  { file: 'backend', register: 'registerBackendRoutes', count: 4 },
   // 2026-12-09, api and api-loop at their upload budgets: the Judge page's blind labels (ADR 0138: next, save)
   // and the bug page's acceptance check (D20: read and make on one path, approve, the triage setting).
   { file: 'breakdown-labels', register: 'registerBreakdownLabelRoutes', count: 2 },
@@ -195,11 +187,29 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'research', register: 'registerResearchRoutes', count: 5 },
   // 2026-12-16, from api-more (at its upload budget): Promise health, the owner's targets and the attention
   // budget (owner's console audit), whose debt reads held fixes through the quality gate's path rules.
-  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 5 },
+  { file: 'promise-health', register: 'registerPromiseHealthRoutes', count: 7 },
   // 2026-12-16, from api-ext (at its upload budget once the attention gate joined dispatch.ts): the operator digest.
   { file: 'digest', register: 'registerDigestRoutes', count: 3 },
   // 2026-12-16, from api-ext (its upload budget, when the read-only audit steps took it past): skill runs.
   { file: 'skill-runs', register: 'registerSkillRunRoutes', count: 3 },
+  // 2026-12-17, from api-loop (2.5 kB under its upload budget in batch 3): fine-tuning and its webhook.
+  { file: 'fine-tuning', register: 'registerFineTuningRoutes', count: 9 },
+  // 2026-12-17 (ADR 0146): the tester redemption switch, beside the setting guard.
+  { file: 'redemption-switch', register: 'registerRedemptionSwitchRoutes', count: 1 },
+  // 2026-12-17, from api (over its upload budget after batch 2): filing a report and adding evidence.
+  { file: 'report-file', register: 'registerReportFileRoutes', count: 2 },
+  // 2026-12-17, batch 5 upload budgets: from api and from api-ext.
+  { file: 'evolution', register: 'registerEvolutionRoutes', count: 3 },
+  { file: 'db-advisors', register: 'registerDbAdvisorsRoutes', count: 1 },
+  // 2026-12-17, from api-more (before the route guard joins it): the growth funnel, the public JSON schemas and
+  // an app's backend views.
+  { file: 'growth', register: 'registerGrowthRoutes', count: 1 },
+  { file: 'schemas', register: 'registerSchemaRoutes', count: 2 },
+  { file: 'backend', register: 'registerBackendRoutes', count: 4 },
+  // 2026-12-18, from api (batch 7 upload budget): the portfolio page's reads, GET only.
+  { file: 'portfolio', register: 'registerPortfolioRoutes', count: 2 },
+  // 2026-12-17, from api-loop (1.4 KB under its upload budget): export and erase for a data request (G-14).
+  { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -273,7 +283,7 @@ describe('route groups that run in api-repo', () => {
   // For one release, callers still on the previous `api` reach the moved groups through the function
   // that served them before (deploys and a rollback of api alone). A path missing here 404s then.
   it('api-more, api-ext and api-loop pass every moved path on to api-repo', () => {
-    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest', 'promise-health']], [ext, ['sdk-upgrade', 'digest', 'skill-runs']], [loop, ['ux-runs']]] as const) {
+    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest', 'promise-health']], [ext, ['sdk-upgrade', 'digest', 'skill-runs']], [loop, ['ux-runs', 'dsar-actions']]] as const) {
       expect(from).toContain("proxyToFunction(c.req.raw, 'api-repo'")
       const passed = [...from.matchAll(/'(\/v1\/[^']+)'/g)].map((m) => m[1])
       for (const f of files) {

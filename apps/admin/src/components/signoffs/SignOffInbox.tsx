@@ -24,8 +24,9 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Checkbox, InfoHint, Textarea } from '../ui'
+import { Btn, InfoHint, Textarea } from '../ui'
 import { StatusWord } from '../ui/StatusWord'
+import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { reportDetailPath } from '../../lib/reportUrl'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
@@ -41,12 +42,31 @@ import {
   heldPersonWords,
   heldRowState,
   heldShipLine,
+  heldUndoneWords,
   heldUnread,
   riskLine,
   riskTag,
   verdictWords,
   type HeldFixRow,
 } from '../../lib/heldFixes'
+
+/**
+ * A mark that something is wrong (ADR 0077: a state is a dot and a word, not tinted words; console
+ * review 2026-12-18, G5): the colour and the shape are on the glyph, the words stay in body ink.
+ * Tier 3 (only a check's own baseline) is a caution, not red.
+ */
+function riskTone(r: Pick<HeldFixRow, 'riskTier'>): SignalTone {
+  return r.riskTier === 3 ? 'warn' : 'danger'
+}
+
+function Marked({ tone, children, testId }: { tone: SignalTone; children: string; testId?: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 font-medium text-fg" data-mark={tone} data-testid={testId}>
+      <StatusGlyph tone={tone} />
+      {children}
+    </span>
+  )
+}
 
 /** One fix in the queue: pick it for "I read them: fine", or open it in the pane. */
 export function SignOffQueueRow({
@@ -55,6 +75,7 @@ export function SignOffQueueRow({
   onOpen,
   ticked = false,
   onTick,
+  showState = true,
 }: {
   row: HeldFixRow
   /** This fix is the one the pane shows. */
@@ -63,17 +84,31 @@ export function SignOffQueueRow({
   /** Ticked for "I read them: fine" (the page's one check for many). */
   ticked?: boolean
   onTick?: (on: boolean) => void
+  /** False under a filter whose rows all share one state. */
+  showState?: boolean
 }) {
   const title = row.reportTitle ?? 'Untitled bug'
+  const undone = heldUndoneWords(row)
   return (
     <li
-      className={`flex items-start gap-2 py-2 pl-1 pr-2 ${open ? 'bg-surface-raised' : ''}`}
+      className={`flex items-center gap-2 px-4 py-2 ${open ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
       data-testid="fixes-held-row"
       data-high={row.high ? 'yes' : 'no'}
       data-person={row.person ?? 'none'}
       data-open={open ? 'yes' : 'no'}
     >
-      {onTick ? <Checkbox label="Pick" checked={ticked} onChange={onTick} /> : null}
+      {/* The box has its own column on every row, so every title starts at the same x (ADR 0147). */}
+      <span className="flex w-5 shrink-0 items-center max-sm:min-h-10">
+        {onTick ? (
+          <input
+            type="checkbox"
+            checked={ticked}
+            onChange={(e) => onTick(e.target.checked)}
+            aria-label={`Pick: ${title}`}
+            className="size-4 rounded-sm border-edge accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          />
+        ) : null}
+      </span>
       <button
         type="button"
         onClick={onOpen}
@@ -81,14 +116,14 @@ export function SignOffQueueRow({
         className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand max-sm:min-h-10"
         data-testid="fixes-held-select"
       >
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <StatusWord state={heldRowState(row)} className="shrink-0" />
-          <span className="min-w-0 flex-1 basis-40 line-clamp-2 text-sm font-medium text-fg" data-testid="fixes-held-title">{title}</span>
-        </span>
-        <span className="mt-0.5 block text-xs text-fg-secondary">
+        <span className="block truncate text-sm font-medium text-fg max-sm:line-clamp-2 max-sm:whitespace-normal" title={title} data-testid="fixes-held-title">{title}</span>
+        {/* Why it comes first leads the line: what came back, then its risk, then the fix it is. */}
+        <span className="block truncate text-xs text-fg-secondary max-sm:whitespace-normal">
+          {showState ? <StatusWord state={heldRowState(row)} className="mr-2" /> : null}
+          {undone ? <><Marked tone="danger" testId="fixes-held-row-undone">{undone}</Marked>{' · '}</> : null}
+          {row.high ? <><Marked tone={riskTone(row)} testId="fixes-held-row-risk">{riskTag(row) ?? ''}</Marked>{' · '}</> : null}
+          {row.agedOut ? <><Marked tone="warn" testId="fixes-held-row-aged">Over 30 days, never read</Marked>{' · '}</> : null}
           {heldShipLine(row)}
-          {row.cameBack ? <span className="font-medium text-danger"> · Came back after shipping</span> : null}
-          {row.high ? <span className={`font-medium ${row.riskTier === 3 ? 'text-warn-foreground' : 'text-danger'}`}>{` · ${riskTag(row)}`}</span> : null}
           {/* The time only when known: the pane says why it is not, once, instead of on every row. */}
           {row.readBucket ? ` · ${signOffReadTime(row)}` : null}
         </span>
@@ -98,7 +133,18 @@ export function SignOffQueueRow({
 }
 
 /** The selected fix: why it was held, what to look at, and the decisions (spec §3.4). */
-export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; projectId: string; onDone: () => void }) {
+export function SignOffDetail({
+  row,
+  projectId,
+  onDone,
+  sampled = false,
+}: {
+  row: HeldFixRow
+  projectId: string
+  onDone: () => void
+  /** In the open sample: its read counts only with the diff opened, whatever its risk. */
+  sampled?: boolean
+}) {
   const [step, setStep] = useState<'idle' | 'note' | 'saving'>('idle')
   const proof = useVerifyItsYou()
   const [note, setNote] = useState('')
@@ -152,39 +198,40 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
       return next
     })
   return (
-    <section aria-label="Selected fix" className="min-w-0 space-y-3 rounded-sm border border-edge-subtle p-3" data-testid="sign-off-detail">
+    <section aria-label="Selected fix" className="layout-section min-w-0 space-y-3" data-testid="sign-off-detail">
       {proof.dialog}
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex items-center justify-between gap-3">
           <StatusWord state={heldRowState(row)} className="shrink-0" />
-          <Link to={reportDetailPath(row.reportId, projectId, { from: 'fixes' })} className="min-w-0 flex-1 basis-48 text-base font-semibold text-fg hover:underline">
-            {row.reportTitle ?? 'Untitled bug'}
-          </Link>
           {row.diffUrl ? (
             <Btn kind="open" size="sm" variant="link" href={row.diffUrl}>
               Open the diff
             </Btn>
           ) : null}
         </div>
+        <Link to={reportDetailPath(row.reportId, projectId, { from: 'fixes' })} className="block text-base font-semibold text-fg text-pretty hover:underline">
+          {row.reportTitle ?? 'Untitled bug'}
+        </Link>
         <p className="text-xs text-fg-secondary">
           {heldShipLine(row)}
           {when ? `, ${when}` : ''}. {verdictWords(row.verdict)}. {heldPersonWords(row)}.
-          {row.cameBack ? <span className="font-medium text-danger"> The bug came back after it shipped.</span> : null}
+          {heldUndoneWords(row) ? <> <Marked tone="danger" testId="fixes-held-undone">{`${heldUndoneWords(row)}.`}</Marked></> : null}
         </p>
         {risk ? (
-          <p className="text-xs font-medium text-danger" data-testid="fixes-held-risk">
-            {risk}
+          <p className="flex items-start gap-1.5 text-xs font-medium text-fg" data-mark={riskTone(row)}>
+            <StatusGlyph tone={riskTone(row)} className="mt-0.5" />
+            <span data-testid="fixes-held-risk">{risk}</span>
           </p>
         ) : null}
         <p className="text-xs text-fg-secondary" data-testid="sign-off-read-time">
           {signOffReadTime(row)}
         </p>
-        {row.high && row.prUrl && heldUnread(row) ? (
+        {row.prUrl && (sampled || (row.high && heldUnread(row))) ? (
           <div data-testid="sign-off-diff">
             {showDiff ? (
               <>
                 <FixDiffReader fixId={row.attemptId} prUrl={row.prUrl} onRead={() => setDiffRead(true)} />
-                <p className="mt-1 text-2xs text-fg-secondary" role="status">
+                <p className="mt-1 text-xs text-fg-secondary" role="status">
                   {diffRead ? 'Recorded as read. "I read it: fine" now counts as read.' : 'Keep it open for a minute: then it is recorded as read, and your "fine" counts.'}
                 </p>
               </>
@@ -224,7 +271,10 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
         ) : (
           <fieldset className="space-y-1.5">
             <legend className="text-sm font-semibold text-fg">
-              {lookFor.items.length === 1 ? 'Look for this in the diff' : `Look for these ${lookFor.items.length} things in the diff`}
+              <span className="inline-flex items-center gap-1.5">
+                {lookFor.items.length === 1 ? 'Look for this in the diff' : `Look for these ${lookFor.items.length} things in the diff`}
+                <InfoHint content="Tick them off as you read. The ticks are only for you: they save nothing and approve nothing." />
+              </span>
             </legend>
             {lookFor.items.map((item) => (
               <label key={item.key} className="flex cursor-pointer items-start gap-2 text-sm text-fg max-sm:min-h-10" data-testid="sign-off-look-item" data-source={item.source}>
@@ -241,18 +291,16 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
                 </span>
               </label>
             ))}
-            {/* A chip + (i), not a sentence (text walls round 3). */}
-            <p className="flex items-center gap-1 text-2xs text-fg-muted">
-              <span className="rounded-sm border border-edge-subtle px-1">ticks decide nothing</span>
-              <InfoHint content="The ticks are for your reading only. They stay on this page and decide nothing." />
-            </p>
           </fieldset>
         )}
       </div>
 
       {row.note ? <p className="text-xs text-fg-secondary">Note: {row.note}</p> : null}
+      {/* The decisions stay in view while the pane is read; Revert it sits apart, at the far end (ADR 0147). */}
+      {/* mushi-mushi-allowlist: a sticky decision bar, not a card: opaque so the pane scrolls under it, its bottom corners the panel's own */}
+      <div className="panel-bleed -mb-3 flex flex-wrap items-center gap-2 rounded-b-md border-t border-rule-subtle bg-surface-raised px-4 py-2 lg:sticky lg:bottom-0" data-testid="sign-off-decide">
       {heldUnread(row) ? (
-        <div className="flex flex-wrap items-start gap-2 border-t border-rule-subtle pt-2">
+        <>
           {step === 'note' || (step === 'saving' && note) ? (
             <div className="flex w-full max-w-xl flex-col gap-1.5">
               <Textarea
@@ -282,7 +330,7 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
               </Btn>
             </>
           )}
-        </div>
+        </>
       ) : null}
       {message ? (
         <p className="text-xs text-fg-secondary" role="status">
@@ -290,6 +338,7 @@ export function SignOffDetail({ row, projectId, onDone }: { row: HeldFixRow; pro
         </p>
       ) : null}
       {!row.pending ? <RevertIt row={row} /> : null}
+      </div>
     </section>
   )
 }
@@ -318,7 +367,7 @@ function RevertIt({ row }: { row: HeldFixRow }) {
   }
   const reasonOk = reason.trim().length >= 3 && reason.trim().length <= 300
   return (
-    <div className="border-t border-rule-subtle pt-2" data-testid="sign-off-revert">
+    <div className={open || result ? 'w-full border-t border-rule-subtle pt-2' : 'ml-auto'} data-testid="sign-off-revert">
       {proof.dialog}
       {result?.revertPrUrl ? (
         <p className="text-xs text-fg" role="status">

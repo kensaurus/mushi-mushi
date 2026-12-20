@@ -12,6 +12,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { leadNumber, promiseTile } from '../lib/promiseTiles'
 import { PromisesTable } from './PromisesPage'
 import type { PromiseHealthData } from '../lib/promiseHealth'
 
@@ -67,5 +68,47 @@ describe('Promises table on a phone', () => {
     expect(row.getAttribute('data-number-state')).toBe('cant_tell')
     expect(row.textContent).toContain("Can't tell yet")
     expect(row.textContent).toContain('could be 55% to 93% (target at least 80%)')
+  })
+
+  it('shows only the number that decides a promise, and says when one behind the toggle needs you (2026-12-18)', () => {
+    const base = data.promises[0]!.metrics[0]!
+    const two: PromiseHealthData = {
+      ...data,
+      promises: [{ ...data.promises[0]!, total: 2, metrics: [base, { ...base, id: 'breakdown_agreement', value: 0.36, of: 200 }] }],
+    }
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: two, now: NOW }))))
+    const rows = () => Array.from(container.querySelectorAll('[data-testid="promises-row"]'))
+    expect(rows()).toHaveLength(1)
+    // The same number Home leads with.
+    const tile = promiseTile(two.promises[0]!, NOW)
+    expect(rows()[0]!.getAttribute('data-metric')).toBe(leadNumber(tile)!.id)
+    const more = container.querySelector('[data-testid="promises-show-more"]') as HTMLButtonElement
+    expect(more.textContent).toContain('1 more')
+    act(() => more.click())
+    expect(rows()).toHaveLength(2)
+    const hidden = rows()[1]!.getAttribute('data-number-state') === 'needs_you'
+    expect(container.querySelector('[data-testid="promises-also-need-you"]') != null).toBe(hidden)
+  })
+})
+
+// Console review 2026-12-18 G1: each number's last 30 days, and every day as a table.
+describe('Promises trend', () => {
+  it('draws the kept days ending on today, with every day in a table under "Days"', () => {
+    const kept = [3, 2, 1].map((d, i) => ({ day: new Date(NOW - d * 86_400_000).toISOString().slice(0, 10), value: 0.7 + i * 0.03 }))
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, trends: { diagnosis_agreement: kept } }, now: NOW }))))
+    const trend = container.querySelector('[data-testid="promises-trend"]')!
+    expect(trend.querySelector('[data-testid="promise-trend"]')!.getAttribute('aria-label')).toBe('From 70% to 80% over 4 days')
+    const days = Array.from(trend.querySelectorAll('[data-testid="promises-trend-days"] tbody tr')).map((r) => r.textContent)
+    expect(days).toEqual(['2026-12-1370%', '2026-12-1473%', '2026-12-1576%', '2026-12-1680%'])
+  })
+
+  it('draws no trend when the kept days could not be read', () => {
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, trends: null }, now: NOW }))))
+    expect(container.querySelector('[data-testid="promises-trend"]')).toBeNull()
+  })
+
+  it('draws no trend before any day is kept', () => {
+    act(() => root.render(createElement(MemoryRouter, null, createElement(PromisesTable, { data: { ...data, trends: {} }, now: NOW }))))
+    expect(container.querySelector('[data-testid="promises-trend"]')).toBeNull()
   })
 })

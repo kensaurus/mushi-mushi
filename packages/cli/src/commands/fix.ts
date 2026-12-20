@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { loadConfig, type CliConfig } from '../config.js';
 import { apiCall, outputIsJson, requireConfig, requireUuid, type ApiError } from '../cli-shared.js';
 import { MushiCliError } from '../errors.js';
+import { assertEndpoint } from '../endpoint.js';
 
 /**
  * Exit status when a merge or fix dispatch waits for a person's OK (ADR 0088):
@@ -218,8 +219,7 @@ Examples:
     projectId?: string
   }) => {
     requireUuid(reportId, 'reportId')
-    const cfg = loadConfig()
-    if (opts.endpoint) cfg.endpoint = opts.endpoint
+    const cfg = loadConfig(undefined, { endpoint: opts.endpoint })
     if (opts.apiKey) cfg.apiKey = opts.apiKey
     if (opts.projectId) cfg.projectId = opts.projectId
     const targetRepoId = opts.repo ? await resolveTargetRepoId(opts.repo, cfg) : undefined
@@ -348,7 +348,8 @@ fixes
     if (!config.apiKey) { console.error('Run `mushi login` first'); process.exit(1) }
     if (!config.endpoint) { console.error('No endpoint configured. Run `mushi init`'); process.exit(1) }
 
-    const url = `${config.endpoint}/v1/admin/reports/${opts.reportId}/dispatch/stream`
+    // The key goes in the headers: never over plain http:// to another machine.
+    const url = `${assertEndpoint(config.endpoint)}/v1/admin/reports/${opts.reportId}/dispatch/stream`
     console.log(`Tailing dispatch stream for report ${opts.reportId}…`)
     console.log(`(Ctrl-C to stop)\n`)
 

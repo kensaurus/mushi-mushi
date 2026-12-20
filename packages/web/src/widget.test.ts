@@ -1220,6 +1220,23 @@ describe('MushiWidget — live-QA polish', () => {
     w.destroy();
   });
 
+  it('receipt: sent before signing in again, it says replies follow a sign-in', async () => {
+    vi.useFakeTimers();
+    const w = new MushiWidget({}, {
+      ...noopCallbacks,
+      onSubmit: () => Promise.resolve({ reportId: REPORT_ID, queuedOffline: false }),
+      isReporterConfirmed: () => false,
+    });
+    w.mount();
+    w.open({ featureRequest: true });
+    typeDescription(w, LONG);
+    submit(w);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(q(w, '.mushi-success-sla')!.textContent).toBe('Sent. Sign in to follow its progress.');
+    w.destroy();
+    vi.useRealTimers();
+  });
+
   // Items 6 + 7
   it('receipt: proper title, id, zoned date-time, Done, no Back, no auto-close', async () => {
     vi.useFakeTimers();
@@ -1269,6 +1286,25 @@ describe('MushiWidget — live-QA polish', () => {
 
     expect(q(w, '#mushi-title')!.textContent).toBe('Queued — retrying');
     expect(q(w, '[data-action="track-report"]')).toBeNull();
+    w.destroy();
+  });
+
+  it('a report that could not be kept says it was not sent, and keeps the text', async () => {
+    vi.useFakeTimers();
+    const w = new MushiWidget({}, {
+      ...noopCallbacks,
+      onReporterReportsRequest: () => Promise.resolve([]),
+      onSubmit: () => Promise.resolve({ reportId: null, queuedOffline: false, failureKind: 'not_saved' as const }),
+    });
+    w.mount();
+    w.open({ featureRequest: true });
+    typeDescription(w, LONG);
+    submit(w);
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(q(w, '[data-role="not-sent"]')?.textContent).toContain("This browser can't keep it safely to send later.");
+    expect(q<HTMLTextAreaElement>(w, 'textarea')?.value).toBe(LONG);
+    expect(q(w, '#mushi-title')?.textContent).not.toBe('Queued — retrying');
     w.destroy();
   });
 
@@ -1657,6 +1693,24 @@ describe('MushiWidget — reporter loop v2 (Phase 1)', () => {
     await vi.waitFor(() => expect(q(w, '[data-action="retry-list"]')).not.toBeNull());
     q<HTMLButtonElement>(w, '[data-action="retry-list"]')!.click();
     await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+    w.destroy();
+  });
+
+  it('says to sign in, not "nothing yet", while the last person on this device has not signed in again', async () => {
+    let confirmed = false;
+    const w = new MushiWidget({}, {
+      ...noopCallbacks,
+      onReporterReportsRequest: () => Promise.resolve([]),
+      isReporterConfirmed: () => confirmed,
+    });
+    w.mount();
+    w.openReporter();
+    await vi.waitFor(() => expect(q(w, '[data-mushi-sign-in]')?.textContent).toBe('Sign in to see your reports.'));
+    confirmed = true;
+    q<HTMLButtonElement>(w, '[data-action="back"]')!.click();
+    q<HTMLButtonElement>(w, '[data-action="reports"]')!.click();
+    await vi.waitFor(() => expect(q(w, '.mushi-empty')?.textContent).toBe('Nothing yet — your reports will show up here with updates.'));
+    expect(q(w, '[data-mushi-sign-in]')).toBeNull();
     w.destroy();
   });
 

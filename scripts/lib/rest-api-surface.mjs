@@ -54,12 +54,15 @@ export function contractOperations(spec) {
 }
 
 /**
- * A Hono path as an OpenAPI path: `:id` → `{id}`, and a constrained parameter
- * such as `:id{[^:]+}` (A2A's `tasks/:id{[^:]+}:cancel`) → `{id}`.
+ * A Hono path as an OpenAPI path: `:id` → `{id}`, a constrained parameter
+ * such as `:id{[^/:]+}` → `{id}`, and one whose pattern ends in an A2A action
+ * verb (`tasks/:id{[^/:]+:cancel}`, the whole segment is the parameter) →
+ * `{id}:cancel`.
  */
 export function openApiPath(honoPath) {
-  // Only a segment that starts with `:` is a parameter; `:cancel` after `}` is a literal verb suffix.
-  return honoPath.replace(/(?<=\/):([A-Za-z_][\w]*)(\{[^}]*\})?/g, '{$1}')
+  return honoPath
+    .replace(/(?<=\/):([A-Za-z_][\w]*)\{[^}]*?(:[a-z]+)\}/g, '{$1}$2')
+    .replace(/(?<=\/):([A-Za-z_][\w]*)(\{[^}]*\})?/g, '{$1}')
 }
 
 /** Route files each split function imports (directly or through another route file). */

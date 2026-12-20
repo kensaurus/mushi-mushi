@@ -405,7 +405,7 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
       </details>
 
       {githubAccess?.state === 'repo_no_access' && (
-        <p className="flex items-start gap-1.5 text-2xs text-warn-foreground" role="status" data-testid="codebase-access-missing">
+        <p className="flex items-start gap-1.5 text-xs text-warn-foreground" role="status" data-testid="codebase-access-missing">
           <span aria-hidden="true">{WARNING_SIGN}</span>
           <span>
             {githubAccessMissingSentence(githubAccess.repo)}{' '}
@@ -493,7 +493,7 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
               Use presets above to quickly add common source directories.
             </HelpNote>
           </div>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             Leave the install ID blank to fall back to the project&apos;s GitHub PAT.
           </p>
           {enableError && (
@@ -595,7 +595,7 @@ function AutofixToggleRow({
           </HelpNote>
         )}
         {!codebaseReady && isOn && (
-          <p className="text-2xs text-warn mt-0.5">
+          <p className="text-xs text-warn mt-0.5">
             Heads up: codebase indexing isn&apos;t finished yet {EM_DASH} fixes will be skipped with
             a &ldquo;no relevant code&rdquo; result until the sweep completes.
           </p>

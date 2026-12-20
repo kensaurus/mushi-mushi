@@ -1,3 +1,4 @@
+import { scrubDiscovery, scrubReport } from './report-scrub';
 import type {
   MushiApiClient,
   MushiApiResponse,
@@ -94,6 +95,8 @@ export interface ApiClientOptions {
    * backend can verify it and scope identity-bound features to that user.
    */
   getUserToken?: () => string | null | undefined;
+  /** The id of the person signed in now: a saved report by someone else goes without their token. */
+  getUserId?: () => string | null | undefined;
   /**
    * Same-origin (or absolute) proxy. When set, replaces `apiEndpoint` as the
    * request base so browser calls stay first-party. See `MushiConfig.tunnel`.
@@ -127,6 +130,11 @@ const DEFAULT_CIRCUIT_COOLDOWN_MS = 30_000;
 // Matches the ceiling of getBackoffDelay below.
 const MAX_INLINE_RETRY_WAIT_MS = 10_000;
 
+/** Who wrote a report: the id its sender put in `metadata.user`, or null. */
+export function reportAuthorId(report: unknown): string | null {
+  return (report as { metadata?: { user?: { id?: string } } } | undefined)?.metadata?.user?.id ?? null;
+}
+
 export function createApiClient(options: ApiClientOptions): MushiApiClient {
   const {
     projectId,
@@ -136,6 +144,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     timeout = DEFAULT_TIMEOUT,
     maxRetries = DEFAULT_MAX_RETRIES,
     getUserToken,
+    getUserId,
     sdkPackage,
     sdkVersion,
     circuitBreaker,
@@ -166,6 +175,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     internalKind?: MushiInternalRequestKind,
     extraHeaders?: Record<string, string>,
     cache?: RequestCache,
+    saved?: boolean,
   ): Promise<MushiApiResponse<T>> {
     // Reporter-inbox reads/replies sit outside the breaker in both directions:
     // a flaky inbox route must never trip it and push real report submissions
@@ -180,7 +190,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     const url = `${baseUrl}${path}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
-    const userToken = getUserToken?.() ?? null;
+    const userToken = saved && reportAuthorId(body) !== (getUserId?.() ?? null) ? null : getUserToken?.() ?? null;
     const headers = {
       ...buildSdkIngestHeaders({
         apiKey,
@@ -221,7 +231,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           const targetBase = target.replace(/\/v1\/.*$/, '').replace(/\/$/, '');
           if (targetBase !== baseUrl) {
             baseUrl = targetBase;
-            return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, cache);
+            return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, cache, saved);
           }
         }
       }
@@ -266,7 +276,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
         const canWaitInline = retryAfterMs === null || retryAfterMs <= MAX_INLINE_RETRY_WAIT_MS;
         if (unusable && retries > 0 && canWaitInline) {
           await sleep(retryAfterMs ?? getBackoffDelay(maxRetries - retries));
-          return request<T>(method, path, body, retries - 1, internalKind, extraHeaders);
+          return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved);
         }
         // A 5xx or 429 that survived all retries means the endpoint is
         // effectively unusable; any other 4xx means it's reachable (app-level
@@ -303,7 +313,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
         await sleep(getBackoffDelay(maxRetries - retries));
         // `extraHeaders` must ride along — dropping it here stripped the
         // Authorization header from every retried tester/community call.
-        return request<T>(method, path, body, retries - 1, internalKind, extraHeaders);
+        return request<T>(method, path, body, retries - 1, internalKind, extraHeaders, undefined, saved);
       }
 
       // Network error (timeout / DNS / refused) that exhausted retries —
@@ -350,7 +360,9 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
   }
 
   return {
-    async submitReport(report: MushiReport) {
+    async submitReport(sent: MushiReport, saved?: boolean) {
+      // The last scrub before a report leaves the SDK, whichever path built it (report-scrub.ts).
+      const report = scrubReport(sent);
       const guard = checkReportPayloadSize(report);
       if (!guard.ok) {
         return {
@@ -361,7 +373,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           },
         };
       }
-      return request<{ reportId: string }>('POST', '/v1/reports', report, maxRetries, 'report-submit');
+      return request<{ reportId: string }>('POST', '/v1/reports', report, maxRetries, 'report-submit', undefined, undefined, saved);
     },
 
     async getReportStatus(reportId: string) {
@@ -403,7 +415,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       return request<{ accepted: boolean }>(
         'POST',
         '/v1/sdk/discovery',
-        event,
+        scrubDiscovery(event),
         1,
         'discovery',
       );
@@ -484,7 +496,6 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       );
     },
 
-    // ─── Rewards program (P1) ──────────────────────────────────
 
     /** POST /v1/sdk/session — lightweight session lifecycle events.
      *  Best-effort (1 retry, no offline queue) — mirrors postDiscoveryEvent. */
@@ -520,7 +531,6 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           user_traits: opts?.userTraits,
           opted_in: opts?.optedIn,
           reporter_token_hash: opts?.reporterTokenHash,
-          // P2: JWT for monetary verification; omitted when null
           ...(opts?.hostJwt ? { host_jwt: opts.hostJwt } : {}),
           events,
         },
@@ -540,13 +550,18 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     },
 
     async getMyTier(userId) {
-      return request<MushiTierResult | null>(
+      const res = await request<MushiTierResult | null>(
         'GET',
         `/v1/sdk/me/tier?userId=${encodeURIComponent(userId)}`,
         undefined,
         1,
         'reporter-poll',
       );
+      // The server sends the row as it is stored.
+      const row = res.data as (MushiTierResult & { display_name?: string; points_threshold?: number }) | null | undefined;
+      return row
+        ? { ...res, data: { ...row, displayName: row.display_name ?? row.displayName, pointsThreshold: row.points_threshold ?? row.pointsThreshold } }
+        : res;
     },
 
     async getMyHistory(userId, opts) {
@@ -580,7 +595,6 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       );
     },
 
-    // ─── Cross-app community (in-widget tester identity) ──────────
 
     async sendMagicLink(email: string) {
       return request<{ ok: boolean }>(

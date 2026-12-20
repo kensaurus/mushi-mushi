@@ -50,7 +50,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
       title: 'About Sign-offs',
       whatIsIt:
         'When the AI review says hold or fix first, a person decides whether the fix ships. These fixes shipped inside a batch before anyone did. Only a person can clear them.',
-      useCases: ['Read the fixes that came back after shipping first', 'Then read the high-risk ones: server functions, payments, dependencies, deploy settings', 'Reopen a bug whose fix needs more work'],
+      useCases: ['Read the fixes whose bug came back first', 'Then read the high-risk ones: server functions, payments, dependencies, deploy settings', 'Reopen a bug whose fix needs more work'],
       howToUse: 'Open the diff and read it. Then choose I read it: fine, or Needs a fix with a note. Fine asks you to verify it’s you first. Agent accounts can read this page but their choices never count as a person’s.',
     },
   },
@@ -770,13 +770,12 @@ const PAGE_COPY: Record<string, PageCopy> = {
   '/billing': {
     title: 'Your plan & usage',
     description:
-      'Banner + BILLING SNAPSHOT first — Summary for usage + invoices, Plans to compare tiers, Support for billing tickets.',
+      'Your plan, what this month has used, and your invoices. Plans compares them; Support opens a ticket.',
     sections: { snapshot: 'Summary' },
     statLabels: {
       plan: 'Plan',
       reports: 'Reports · period',
       fixes: 'Fixes · period',
-      llmCogs: 'LLM COGS · month',
     },
     actionLabels: {
       upgrade: 'Upgrade plan',
@@ -796,11 +795,11 @@ const PAGE_COPY: Record<string, PageCopy> = {
       title: 'About billing',
       whatIsIt: 'Your plan and its usage. Free watches three apps with 300 diagnoses a month; Builder ($29) has 1,000 diagnoses and 90 days of history; Studio ($79) watches ten apps. Your own AI keys work on every plan.',
       useCases: [
-        'See reports used vs quota before new reports start returning HTTP 402',
-        'Upgrade via Stripe Checkout or manage card/invoices in the Billing Portal',
-        'Cross-check Mushi Mushi usage (reports, fixes, LLM COGS) against Stripe line items',
+        'See how many diagnoses are left this month before new ones pause',
+        'Upgrade with Stripe Checkout, or open Manage to change your card, get invoices or cancel',
+        'Check a Stripe invoice against the diagnoses counted here',
       ],
-      howToUse: 'Overview shows your project card with usage bar and invoices. Plans compares tiers. Support opens a ticket. Status banner explains quota and payment health at a glance.',
+      howToUse: 'Summary shows your plan, usage and invoices. Plans compares them. Manage opens Stripe, where you change your card or cancel.',
     },
   },
   '/organization/members': {
@@ -987,7 +986,7 @@ const PAGE_COPY: Record<string, PageCopy> = {
   '/reports': {
     title: 'Bugs',
     description:
-      'Status banner first — then Overview for the big picture, Queue to review bugs, Severity for 14-day trends.',
+      'Every bug in your app, worst first. Pick one to see what broke and what to do next.',
     sections: { snapshot: 'Summary' },
     statLabels: {
       total14d: 'Last 14 days',
@@ -1014,12 +1013,14 @@ const PAGE_COPY: Record<string, PageCopy> = {
       whatIsIt:
         "A list of bugs from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad they are and how many people they reach.",
       useCases: [
-        'Read the status banner — red = critical bugs waiting, green = queue current',
-        'Queue tab: navigate with j/k, bulk dismiss, send to auto-fix',
-        'Severity tab: 14-day sparklines — click a tile to filter the queue',
+        'Pick a tab for where the bugs stand, or a severity number to see only those',
+        'Press Age for the newest first',
+        'Click a bug to see it beside the list, then fix or dismiss it there',
+        'Tick several bugs to change them together',
+        'More holds the other filters, the last 14 days by severity, and your saved views',
       ],
       howToUse:
-        'Overview for posture + top priority. Queue for the sortable table. Severity for trends. Refresh reloads stats + list.',
+        'j and k move, Enter opens the full report, Space adds its screenshot and logs, x ticks a row, / searches, ? lists every key.',
     },
   },
   '/graph': {

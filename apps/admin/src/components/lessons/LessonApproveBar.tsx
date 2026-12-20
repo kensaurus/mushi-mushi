@@ -46,7 +46,7 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
           aria-label="Approve waiting lessons"
           data-testid="lessons-approve-bar"
           // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-          className="sticky top-1 z-20 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-brand/45 bg-surface-raised px-3 py-2"
+          className="panel-bleed sticky top-0 z-20 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-rule-subtle bg-brand-subtle px-4 py-2"
         >
           <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-fg-secondary hover:text-fg">
             <input
@@ -80,14 +80,14 @@ export function LessonApproveBar({ waitingIds, selected, onSelectAll, busy, onAp
               {chosen.length > 0 && !all ? `Reject ${chosen.length} selected` : `Reject all ${n} shown`}
             </Btn>
           )}
-          <span className="text-2xs text-fg-muted">Read a lesson before you approve it: agents follow it when they diagnose and fix.</span>
+          <span className="text-xs text-fg-muted">Read a lesson before you approve it: agents follow it when they diagnose and fix.</span>
         </div>
       )}
       {lines && (
         <Callout tone={lines.tone} role="status" data-testid="lessons-approve-result">
           <p className="text-xs text-fg">{lines.headline}</p>
           {lines.failures.length > 0 && (
-            <ul className="mt-1 list-disc pl-4 text-2xs text-fg-secondary">
+            <ul className="mt-1 list-disc pl-4 text-xs text-fg-secondary">
               {lines.failures.map((f) => (
                 <li key={f}>{f}</li>
               ))}

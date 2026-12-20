@@ -6,7 +6,7 @@
  *
  * WHY: report 156e1414 (a small console layout fix) had two fix PRs and six AI review runs,
  * about 59k tokens, and Decide for me then closed the second PR and started a third fix. The caps
- * were per pull request (REVIEW_AUTO_ROUND_CAP, 3 reviews) and per path (Decide for me's 3 PRs);
+ * were per pull request (fix-review-incremental.ts roundCapFor, 2 or 3 reviews) and per path (Decide for me's 3 PRs);
  * nothing counted across paths for one report. This follows the SRE retry-budget pattern: a
  * per-request cap plus a wider budget, then hand over instead of retrying
  * (https://sre.google/sre-book/handling-overload/).

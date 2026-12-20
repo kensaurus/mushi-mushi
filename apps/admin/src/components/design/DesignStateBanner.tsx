@@ -73,19 +73,19 @@ export function DesignStateBanner({ design, tokenIssueCount = 0 }: { design: Des
         <RecipeStateChip state={shown.state} />
         <span className="text-xs text-fg-secondary">{shown.reason}</span>
       </div>
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         {snap ? (
           <>
             Tokens read from {sourceLabel}
             {snapAt ? ` ${snapAt}` : ''}
             {snap.commitSha && (
-              <span className="ml-1 font-mono" title={snap.commitSha}>
+              <span className="ml-1" title={snap.commitSha}>
                 @ {snap.commitSha.slice(0, 7)}
               </span>
             )}
             {design.manifest.present && design.manifest.path && (
               <span className="ml-1">
-                via <span className="font-mono">{design.manifest.path}</span>
+                via <code>{design.manifest.path}</code>
               </span>
             )}
           </>

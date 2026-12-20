@@ -73,7 +73,7 @@ async function readReports(db: SupabaseClient, projectId: string, since: string)
   for (let from = 0; from < MAX_REPORTS; from += PAGE) {
     const { data, error } = await db
       .from('reports')
-      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, inp:performance_metrics->>inp, lcp:performance_metrics->>lcp, cls:performance_metrics->>cls, reporter_kind, created_at')
+      .select('eb_primary, eb_source:experience->>source, intent:experience->>intent, inp:performance_metrics->>inp, lcp:performance_metrics->>lcp, cls:performance_metrics->>cls, reporter_kind, known_by, created_at')
       .eq('project_id', projectId)
       .eq('lane', laneForKind('bugs'))
       .neq('status', 'dismissed')
@@ -96,7 +96,18 @@ async function readRepair(db: SupabaseClient, projectId: string, since: string):
     .eq('project_id', projectId)
     .or(`repaired_at.gte.${since},told_fixed_at.gte.${since}`)
     .limit(5000)
-  return error ? null : ((data ?? []) as HealthRepairRow[])
+  if (error) return null
+  const rows = (data ?? []) as HealthRepairRow[]
+  // A finding worked out from code is in no promise's count (ADR 0143): nobody ran into it, so fixing it
+  // repairs nobody's experience. Unreadable: nothing is counted rather than counting it.
+  const inferred = new Set<string>()
+  const ids = [...new Set(rows.map((r) => r.report_id).filter((v): v is string => !!v))]
+  for (const part of chunk(ids, ID_CHUNK)) {
+    const { data: found, error: readError } = await db.from('reports').select('id').in('id', part).eq('known_by', 'inferred')
+    if (readError) return null
+    for (const r of (found ?? []) as Array<{ id: string }>) inferred.add(r.id)
+  }
+  return rows.filter((r) => !r.report_id || !inferred.has(r.report_id))
 }
 
 /**
@@ -183,7 +194,7 @@ async function readHighRisk(db: SupabaseClient, projectId: string, since: string
  * stores the graded code, not who gave it). A failed source read leaves the source unknown, which
  * counts as a first read: never as checked.
  */
-async function readGrades(db: SupabaseClient, projectId: string, since: string): Promise<Array<{ created_at: string; agreed: boolean; source: string | null; reporter_kind: string | null }> | null> {
+async function readGrades(db: SupabaseClient, projectId: string, since: string): Promise<Array<{ created_at: string; agreed: boolean; source: string | null; reporter_kind: string | null; known_by: string | null }> | null> {
   const { data, error } = await db
     .from('classification_evaluations')
     .select('created_at, report_id, eb_agreed:suggested_correction->breakdown->agreed')
@@ -197,16 +208,16 @@ async function readGrades(db: SupabaseClient, projectId: string, since: string):
     if (agreed !== null) graded.push({ created_at: r.created_at, agreed, report_id: r.report_id ?? null })
   }
   const ids = [...new Set(graded.map((g) => g.report_id).filter((v): v is string => !!v))]
-  const sources = new Map<string, { eb_source: string | null; reporter_kind: string | null }>()
+  const sources = new Map<string, { eb_source: string | null; reporter_kind: string | null; known_by: string | null }>()
   const parts = await Promise.all(chunk(ids, ID_CHUNK).map((part) =>
-    db.from('reports').select('id, eb_source:experience->>source, reporter_kind').eq('project_id', projectId).in('id', part)))
-  for (const r of parts.flatMap((x) => (x.error ? [] : (x.data ?? []) as Array<{ id: string; eb_source: string | null; reporter_kind?: string | null }>))) {
-    sources.set(r.id, { eb_source: r.eb_source, reporter_kind: r.reporter_kind ?? null })
+    db.from('reports').select('id, eb_source:experience->>source, reporter_kind, known_by').eq('project_id', projectId).in('id', part)))
+  for (const r of parts.flatMap((x) => (x.error ? [] : (x.data ?? []) as Array<{ id: string; eb_source: string | null; reporter_kind?: string | null; known_by?: string | null }>))) {
+    sources.set(r.id, { eb_source: r.eb_source, reporter_kind: r.reporter_kind ?? null, known_by: r.known_by ?? null })
   }
   // A grade whose report was not read has no known writer: Everyone counts it, Your users does not.
   return graded.map((g) => {
     const r = g.report_id ? sources.get(g.report_id) : undefined
-    return { created_at: g.created_at, agreed: g.agreed, source: r?.eb_source ?? null, reporter_kind: r?.reporter_kind ?? null }
+    return { created_at: g.created_at, agreed: g.agreed, source: r?.eb_source ?? null, reporter_kind: r?.reporter_kind ?? null, known_by: r?.known_by ?? null }
   })
 }
 
@@ -272,6 +283,12 @@ async function readHeldShips(db: SupabaseClient, projectId: string, since: strin
     headSha: a.commit_sha,
     decision: decisions.get(a.id) ?? null,
   }))
+}
+
+/** How many fixes shipped past a hold before `before` and are still unread (held_ship_marks, ADR 0142). */
+async function readHeldAgedOut(db: SupabaseClient, projectId: string, before: string): Promise<number | null> {
+  const { data, error } = await db.rpc('held_ship_marks', { p_project: projectId, p_before: before })
+  return error ? null : ((data ?? []) as Array<{ mark: string }>).filter((m) => m.mark === 'aged_out').length
 }
 
 /**
@@ -467,7 +484,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
   const t = now.getTime()
   const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
   const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets] = await Promise.all([
+  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets, heldAgedOut] = await Promise.all([
     safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
@@ -484,6 +501,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     opts.ownDisplays ? safe(readOwnDisplays(db, projectId, iso(OWN_DISPLAYS_DAYS)), null) : Promise.resolve(undefined),
     safe(readHighRiskFines(db, projectId, iso(SUPERVISION_DAYS)), null),
     safe(readOwnerTargets(db, projectId), null),
+    safe(readHeldAgedOut(db, projectId, iso(SUPERVISION_DAYS)), null),
   ])
   const verifiedAt = repair ? await safe(readVerifiedAt(db, repair), null) : null
   return {
@@ -506,6 +524,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     ambiguousRefusal,
     rageSessions,
     visitVitals,
+    heldAgedOut,
     highRiskFines,
     ownerTargets,
     ...(ownDisplays === undefined ? {} : { ownDisplays }),

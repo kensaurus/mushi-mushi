@@ -4,14 +4,18 @@
  */
 
 import { NoAppState } from '../NoAppState'
-import { Btn, RelativeTime } from '../ui'
+import { Btn } from '../ui'
 import { usePageCopy } from '../../lib/copy'
 import { fmtBillingLimit } from '../../lib/billingUsageForecast'
+import { consoleDate } from '../../lib/format'
 import { StatusBannerShell } from '../StatusBannerShell'
-import type { BillingStats, BillingTabId } from './types'
+import { formatBillingMoney } from './billing-tokens'
+import type { BillingStats, BillingTabId, Invoice } from './types'
 
 interface Props {
   stats: BillingStats
+  /** The newest unpaid invoice, read only while a payment has failed. */
+  owedInvoice?: Pick<Invoice, 'amount_due' | 'currency' | 'created' | 'next_payment_attempt'> | null
   onManage?: () => void
   onUpgrade?: () => void
   onTab?: (tab: BillingTabId) => void
@@ -30,7 +34,7 @@ function isApproachingQuota(stats: BillingStats): boolean {
   return stats.approachingDiagnosisQuota ?? stats.approachingQuota
 }
 
-export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props) {
+export function BillingStatusBanner({ stats, owedInvoice = null, onManage, onUpgrade, onTab }: Props) {
   const copy = usePageCopy('/billing')
   const actions = copy?.actionLabels ?? {}
   const projectLabel = stats.projectName ?? 'active project'
@@ -50,11 +54,18 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
   }
 
   if (stats.pastDueProjects > 0 || stats.subscriptionStatus === 'past_due') {
+    // The amount, the date and what happens next, in Terms §8's words (review 2026-12-18: it said
+    // only "update payment method or ingest may stop").
+    const retry = owedInvoice?.next_payment_attempt ? ` Stripe tries again on ${consoleDate(owedInvoice.next_payment_attempt * 1000)}.` : ''
     return (
       <StatusBannerShell
         tone="danger"
-        title={'Payment failed — update your card'}
-        subtitle="Stripe couldn't charge the card on file — update payment method or ingest may stop."
+        title={
+          owedInvoice
+            ? `Payment of ${formatBillingMoney(owedInvoice.amount_due, owedInvoice.currency)}, due ${consoleDate(owedInvoice.created * 1000)}, failed.${retry}`
+            : 'A payment failed. Update your card.'
+        }
+        subtitle="Stripe retries for 14 days and emails you. Then the team moves to Free limits; your data stays."
         action={
           onManage ? (
             <Btn external kind="open" size="sm" variant="ghost" onClick={onManage}>
@@ -109,17 +120,13 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
   }
 
   if (stats.cancelAtPeriodEnd) {
+    // A date, not "in 12 days" (review 2026-12-18).
+    const ends = stats.renewsAt ?? stats.periodEnd
     return (
       <StatusBannerShell
         tone="warn"
-        title="Subscription cancels at period end"
-        subtitle={
-          stats.periodEnd ? (
-            <>Access continues until <RelativeTime value={stats.periodEnd} /></>
-          ) : (
-            'Reactivate in Stripe before the period ends to avoid downgrade.'
-          )
-        }
+        title={ends ? `${stats.planDisplayName} ends on ${consoleDate(ends)}` : `${stats.planDisplayName} ends at the end of this period`}
+        subtitle="It stays on until then and nothing more is charged. To keep it, renew it under Manage." 
         action={
           onManage ? (
             <Btn external kind="open" size="sm" variant="ghost" onClick={onManage}>
@@ -182,10 +189,12 @@ export function BillingStatusBanner({ stats, onManage, onUpgrade, onTab }: Props
       title={
         `${stats.planDisplayName} active`
       }
+      // Mushi Mushi's own AI cost is not the customer's bill, so it is not shown here (review
+      // 2026-12-18: "LLM COGS"). A paid plan says when it renews.
       subtitle={
         <>
           {limitLine} this period
-          {stats.llmCostUsdMonth > 0 ? ` · $${stats.llmCostUsdMonth.toFixed(4)} LLM COGS` : ''}
+          {stats.renewsAt ? ` · Renews ${consoleDate(stats.renewsAt)}` : ''}
         </>
       }
       action={

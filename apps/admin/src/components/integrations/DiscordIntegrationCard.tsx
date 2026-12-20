@@ -306,7 +306,7 @@ export function DiscordIntegrationCard({
             {saving ? 'Saving…' : connected ? 'Update' : 'Save'}
           </Btn>
         </div>
-        <p id="discord-url-hint" className="text-2xs text-fg-muted">
+        <p id="discord-url-hint" className="text-xs text-fg-muted">
           In Discord: <strong>Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL</strong>.
         </p>
       </div>

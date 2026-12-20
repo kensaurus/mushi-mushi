@@ -44,7 +44,7 @@ export const APPS_HUB: PageHub = {
   path: '/portfolio',
   title: 'Apps view',
   views: [
-    { id: 'all', label: 'Apps', legacyPath: null },
+    { id: 'all', label: 'All apps', legacyPath: null },
     // Every app's GitHub, Sentry, fix agent and Screens, each problem with its one fix (owner, 2026-12-01).
     { id: 'connections', label: 'Connections', legacyPath: null },
     // The ids Home used (`/dashboard?view=users`), so old links redirect as they are.

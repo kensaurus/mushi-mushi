@@ -11,6 +11,10 @@ import { createMushiServer } from '../server.js'
 import { TOOL_CATALOG } from '../catalog.js'
 import { TOOL_FEATURE_MAP } from '../feature-groups.js'
 import { journeysForAgent, journeyDaysOf, journeyRecordingBodyOf } from '../report-shapes.js'
+import { unwrapUntrustedJson } from '../wrap-untrusted.js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads whatever JSON the tool returned
+const toolJson = (text: string): any => unwrapUntrustedJson(text)
 
 const API_ENDPOINT = 'https://api.test.mushimushi.dev'
 const API_KEY = 'TEST-FIXTURE-NOT-A-REAL-SECRET'
@@ -105,7 +109,7 @@ describe('journeys tools', () => {
       url: `${API_ENDPOINT}/v1/admin/projects/${PROJECT_ID}/journeys/recording`,
       body: { hours: 24, sample_rate: 0.1 },
     })
-    const out = JSON.parse(textOf(res))
+    const out = toolJson(textOf(res))
     expect(out.recording.until).toBe('2026-11-14T00:00:00Z')
     expect(out.next).toContain('Recording is on')
   })
@@ -113,7 +117,7 @@ describe('journeys tools', () => {
   it('record_journeys stops with hours 0 and sends no sample rate when unset', async () => {
     const res = await client.callTool({ name: 'record_journeys', arguments: { hours: 0 } })
     expect(fetchMock.calls[0]!.body).toEqual({ hours: 0 })
-    expect(JSON.parse(textOf(res)).next).toContain('Recording is off')
+    expect(toolJson(textOf(res)).next).toContain('Recording is off')
   })
 
   it('record_journeys refuses a sample rate of 0 before calling the API', async () => {
@@ -164,7 +168,7 @@ describe('journeys tools', () => {
       url: `${API_ENDPOINT}/v1/admin/projects/${PROJECT_ID}/journeys/scan`,
       body: { base_url: 'https://habit.app' },
     })
-    const out = JSON.parse(textOf(res))
+    const out = toolJson(textOf(res))
     expect(out.scan.id).toBe('s2')
     expect(out.next).toContain('get_journeys')
   })

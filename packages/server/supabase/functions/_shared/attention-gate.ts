@@ -17,9 +17,9 @@ import { releaseFlagOn } from './rollout.ts'
 export const ATTENTION_VERDICT_PATH = '/v1/internal/attention-verdict'
 
 /** What the gate needs back: null lets the fix start; a string is why it waits. */
-export type AttentionAsk = (body: { projectId: string; reportIds: string[]; reserve: boolean }) => Promise<string | null>
+export type AttentionAsk = (body: { projectId: string; reportIds: string[]; reserve: boolean; claimed?: boolean }) => Promise<string | null>
 
-const UNREACHABLE = 'Waiting for your time: Mushi Mushi could not add up what waits for you to read, so it starts no fix that is likely to need you now. It tries again on the next run.'
+const UNREACHABLE = 'Waiting for your time: Mushi Mushi could not add up what it started for you to read this week, so it starts no fix that is likely to need you now. It tries again on the next run.'
 
 /** The same for several separate fixes: why each waits; one left out may start. */
 export type AttentionAskEach = (body: { projectId: string; reportIds: string[] }) => Promise<Record<string, string>>
@@ -75,12 +75,13 @@ async function gateStep(db: SupabaseClient, projectId: string): Promise<'off' | 
 
 /**
  * Why this automatic fix waits for the owner's time, or null to start it. Off without the flag. Several
- * report ids are one fix (one pull request): its reading time is reserved once.
+ * report ids are one fix (one pull request): its reading time is counted once. `claimed`: it has
+ * already started, so it is counted whatever is left.
  */
-export async function attentionWait(db: SupabaseClient, projectId: string, reportId: string | readonly string[]): Promise<string | null> {
+export async function attentionWait(db: SupabaseClient, projectId: string, reportId: string | readonly string[], claimed?: boolean): Promise<string | null> {
   const step = await gateStep(db, projectId)
   if (step === 'off') return null
-  return step === 'unread' ? UNREACHABLE : ask({ projectId, reportIds: typeof reportId === 'string' ? [reportId] : [...reportId], reserve: true })
+  return step === 'unread' ? UNREACHABLE : ask({ projectId, reportIds: typeof reportId === 'string' ? [reportId] : [...reportId], reserve: true, claimed })
 }
 
 /** Of several separate fixes, why each waits for the owner's time; one left out may start. */
@@ -90,11 +91,11 @@ export async function attentionWaits(db: SupabaseClient, projectId: string, repo
   return step === 'unread' ? Object.fromEntries(reportIds.map((id) => [id, UNREACHABLE])) : askEach({ projectId, reportIds })
 }
 
-/** A lane's own picks: which wait, and why; `started(id)` reserves a claimed pick's reading time. */
+/** A lane's own picks: which wait, and why; `started(id)` counts a claimed pick's reading time. */
 export async function attentionForLane(db: SupabaseClient, projectId: string, reportIds: string[]): Promise<{ held: Set<string>; reason: string | null; started: (reportId: string) => void }> {
   const waits = await attentionWaits(db, projectId, reportIds)
   const held = new Set(Object.keys(waits))
-  return { held, reason: reportIds.map((id) => waits[id]).find(Boolean) ?? null, started: (id) => void attentionWait(db, projectId, id).catch(() => null) }
+  return { held, reason: reportIds.map((id) => waits[id]).find(Boolean) ?? null, started: (id) => void attentionWait(db, projectId, id, true).catch(() => null) }
 }
 
 /** The report's fix started: it no longer waits (Home's "Waiting for your time"). Best effort. */

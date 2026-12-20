@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { PredictedMetric, PromiseHealthMetric, PromiseHealthRow } from './promiseHealth'
 import {
   isStale,
-  numberScopeShort,
+  numberScopeBrief,
   numberScopeWords,
   predictedWords,
   promiseTile,
@@ -20,6 +20,7 @@ import {
   tileState,
   tileStateWords,
   type TileState,
+  restsOnWords,
 } from './promiseTiles'
 
 const NOW = Date.parse('2026-12-14T12:00:00Z')
@@ -89,15 +90,41 @@ describe('promise tile states', () => {
     expect(t.numbers.map((n) => [n.short, n.value])).toEqual([['Page load', '2.4 s'], ['Answer to a tap', '96 ms']])
   })
 
+  // Console review 2026-12-18: the label said "Good is 2.5 s" and a 4.0 s row read "Measured, no target".
+  it('N2 page load is held to its good line: over it needs you, under it meets, too few visits says so', () => {
+    const tile = (over: Partial<PromiseHealthMetric>) => promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', of: 54, windowFrom: 'visited', ...over })]), NOW)
+    expect(tileStateWords(tile({ value: 4000, state: 'needs_you' }))).not.toBe('Measured, no target')
+    expect(tile({ value: 4000, state: 'needs_you' }).state).toBe('needs_you')
+    expect(tile({ value: 1900, state: 'ok' }).state).toBe('meets')
+    const few = tile({ value: 6000, of: 6, state: 'not_checked', notMeasuredReason: 'too_few' })
+    expect(few.state).toBe('cant_tell')
+    expect(tileStateWords(few)).toContain('too few visits measured yet')
+  })
+
   it('N2 in an app whose SDK sends no page vitals says what it needs', () => {
     const t = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' })]), NOW)
-    expect(tileStateWords(t)).toBe('Not measured: needs a newer @mushi-mushi/web in this app')
+    expect(tileStateWords(t)).toBe('Not measured: needs @mushi-mushi/web 1.48 or later in this app')
+  })
+
+  // Live walk 2026-12-17: an app on the newest SDK was told to update it, because nobody had tapped.
+  it('N2 blames the SDK only when no visit was measured', () => {
+    const missing = (id: string, detail: Record<string, number>) => promiseTile(row('N2', [metric({ id, unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window', windowFrom: 'visited', detail })]), NOW).numbers[0]!.reason
+    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 18 })).toBe('nobody tapped in the visits measured')
+    expect(missing('visit_lcp_p75', { all_sessions: 339, measured: 18 })).toBe('the browsers of these visits do not measure it')
+    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 0 })).toBe('needs @mushi-mushi/web 1.48 or later in this app')
+    expect(missing('visit_inp_p75', { all_sessions: 0, measured: 0 })).toBe('no visits in 7 days')
+  })
+
+  it('N2 says how many of all visits it rests on', () => {
+    const n = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: 1900, of: 18, windowFrom: 'visited', population: 'all_activity', detail: { all_sessions: 339, measured: 18 } })]), NOW).numbers[0]!
+    expect(restsOnWords(n)).toBe('from 18 of 339 visits')
+    expect(numberScopeBrief(n)).toBe('from 18 of 339 visits, 7 days')
   })
 
   it('Confirmed after shipping says which of the rest came back, were looked at, or had no chance', () => {
     const shipped = (detail: Record<string, number>) => promiseTile(row('N4', [metric({ id: 'confirmed_after_ship', value: 0.068, of: 74, windowDays: 30, detail })]), NOW).numbers[0]!
-    expect(shipped({ confirmed: 5, shipped: 74, came_back: 6, not_seen: 37, no_chance: 26, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '6 came back · 37 checked, not seen · 26 no chance yet' })
-    expect(shipped({ confirmed: 5, shipped: 74, came_back: 0, not_seen: 0, no_chance: 69, asked: 0 }).rest).toBe('69 no chance yet')
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 6, not_seen: 37, no_chance: 26, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '6 came back · 37 checked, not seen again · 26 too new to check' })
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 0, not_seen: 0, no_chance: 69, asked: 0 }).rest).toBe('69 too new to check')
     expect(shipped({ confirmed: 74, shipped: 74, came_back: 0, not_seen: 0, no_chance: 0, asked: 0 }).rest).toBeNull()
     // An older server sends no split: nothing is guessed.
     expect(shipped({ confirmed: 5, shipped: 74 }).rest).toBeNull()
@@ -315,17 +342,21 @@ describe('supervision debt (N6 first number)', () => {
     // Said apart from Home's this-app reading time (live walk 2026-12-16: "8½ hours" beside "29½ hours").
     expect(t.numbers[0]).toMatchObject({ value: 'at least 8½ hours across your 2 apps', state: 'needs_you', reason: 'set your weekly reading time', target: 'your weekly reading time: not set yet' })
     // Read now, over two windows: never a "newest data" date or one window it does not have.
-    expect(numberScopeShort(t.numbers[0]!)).toBe('read now')
+    expect(numberScopeBrief(t.numbers[0]!)).toBe('read now')
     expect(numberScopeWords(t.numbers[0]!)).toMatch(/30 days.*60 days.*read when this page loaded$/)
     expect(t.numbers[0]!.fact).toEqual({ id: 'supervision.debt_minutes', value: { value: 510 } })
     expect(t.state).toBe('needs_you')
   })
 
-  it('within the budget it meets; over it, it needs you and says by what', () => {
-    expect(promiseTile(n6, NOW, null, attention(600, 510)).numbers[0]).toMatchObject({ state: 'meets', target: 'within your 10 hours a week' })
-    const over = promiseTile(n6, NOW, null, attention(120, 510))
-    expect(over.numbers[0]).toMatchObject({ state: 'needs_you', reason: 'more than your 2 hours a week' })
-    expect(over.state).toBe('needs_you')
+  it('a pile is never set against the weekly time: it needs you until nothing is left, and says what got old (ADR 0142)', () => {
+    for (const budget of [120, 600]) {
+      const n = promiseTile(n6, NOW, null, attention(budget, 510)).numbers[0]!
+      expect(n).toMatchObject({ state: 'needs_you', target: 'nothing left to read', reason: null })
+    }
+    expect(promiseTile(n6, NOW, null, attention(120, 0)).numbers[0]).toMatchObject({ state: 'meets' })
+    const old = attention(120, 510)
+    const aged = { ...old, debt: { ...old.debt!, agedOutCount: 5, agedOutMinutes: 180 } }
+    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 unread for over 30 days')
   })
 
   it('a debt that could not be read is Not measured, never 0; other promises never show it', () => {

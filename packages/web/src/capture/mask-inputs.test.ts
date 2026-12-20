@@ -63,6 +63,10 @@ describe('tab-share masking (G-10)', () => {
     expect(tabShareMaskSelectors(undefined)).toContain(FORM_VALUE_SELECTOR);
   });
 
+  it.each(['data-mushi-private', 'data-private', 'data-mushi-mask', 'data-mushi-redact'])('paints over [%s], also when the host passes an empty redact list', (attr) => {
+    expect(tabShareMaskSelectors({ redactSelectors: [] }).join(',')).toContain(`[${attr}]`);
+  });
+
   it('leaves typed values only when the host sets unmaskInputs: true', () => {
     const list = tabShareMaskSelectors({ unmaskInputs: true });
     expect(list).not.toContain(FORM_VALUE_SELECTOR);

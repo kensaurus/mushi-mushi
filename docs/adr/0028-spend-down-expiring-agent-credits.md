@@ -255,3 +255,25 @@ uses the key the app would use). A model the list does not have stays a
 typed spec (Other). A list that fails to load, or comes back empty, is the
 text field. The API and CLI still take the spec directly.
 
+
+## Amendment 2026-12-19: the credit that ends first pays first; pacing reads a smoothed rate
+
+Owner, 2026-12-19: "why are we hard coding implementation like that? it should be
+plug n play and robust to the changing api and rules".
+
+- **Payer.** Among the spend-down keys of the resolver's first pick's own scope (same
+  app, organization or owner), the one whose account resets soonest pays for an app,
+  while it is under its cap of the tick's pool (`soonerEndingSpendDownKey`). The reset
+  comes from each account's meter, so the order follows every monthly cycle by itself.
+  It replaces the hourly pg_cron jobs that swapped two keys' priorities by id and date
+  (149 and 150, which remove themselves on 2026-12-21). An owner's own dispatches still
+  follow the priority they set; an app's own key still pays before its organization's.
+- **Pacing.** The pacer reads a rate smoothed over about three hours
+  (`smoothedRate`, stored on the reading as `rate`), not the last 10–20 minute gap.
+  Cursor bills a run when it ends, so one run in a short gap read as 44.9 points a day
+  against 19 over the hour around it, and spend-down waited.
+- **A spent pool, not a spent key.** A usage-limit refusal of a model the plan bills to
+  the other pool marks only that pool full while the Cursor pool has room (#1582). The
+  refusal is recognised by HTTP 402 and by the shape of the code
+  (`usage|quota|credit…_exceeded|exhausted|reached`), not only by Cursor's current
+  wording. A 429 rate limit is never a spent plan.

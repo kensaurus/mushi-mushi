@@ -32,7 +32,6 @@ import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
 import { buildReportFixPacket } from './report-agent-context.ts';
 import { inventoryAnchorOf } from './report-agent-context-helpers.ts';
-import { getStorageAdapter } from '../../_shared/storage.ts';
 import { signStoredObject } from '../../_shared/report-objects.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
@@ -78,9 +77,11 @@ import {
   reportWindowStartIso,
 } from '../../_shared/report-list-filters.ts';
 import { notParked } from '../../_shared/restricted-reports.ts';
+import { parseProvenanceFilter, PROVENANCE_COLUMNS } from '../../_shared/report-provenance.ts';
 import { BREAKDOWN_COLUMNS, BREAKDOWN_FIELDS, MIGRATION_PENDING_MESSAGE, REPORTER_KIND_PENDING_MESSAGE, isMissingColumnError, CHECKED_BREAKDOWN_SOURCES, parseBreakdownByFilter, parseBreakdownFilter, parseReporterKindFilter } from '../../_shared/experience-read.ts';
 import { liveConfirmation, parseBreakdownUpdate, personRelabel } from '../../_shared/assessment.ts';
 import { breakdownWordsOf } from '../../_shared/breakdown-words.ts';
+import { loadSecurityFindings, parseAuditFiledFilter, parseFixStateFilter, UNSORTED_FILING_FILTER, unsortedFilers, parseRiskKindFilter, RESOLVED_STATUSES, SECURITY_FINDING_OR_FILTER, securityFixStates } from '../../_shared/security-findings.ts';
 import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } from '../../_shared/live-proof.ts';
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
@@ -685,12 +686,34 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // the chips (open-bugs.ts), unless the person asks for test reports.
     const includeNonReal = sourceKindParam === 'test';
     const area = c.req.query('area')?.trim().slice(0, 60);
+    // `risk_kind=security`: the findings Home's security line counts (_shared/security-findings.ts).
+    const riskKind = parseRiskKindFilter(c.req.query('risk_kind'));
+    if (!riskKind.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: riskKind.message } }, 400);
+    // `audit_filed=unsorted`: the audit filings Home's security line cannot sort yet (security-findings.ts).
+    const auditFiled = parseAuditFiledFilter(c.req.query('audit_filed'));
+    if (!auditFiled.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: auditFiled.message } }, 400);
+    // `fix_state=<state>` with `risk_kind=security`: the findings one of Home's security rows counts,
+    // by the same rule and the same read (securityFixStates), so the row and its list agree.
+    const fixState = parseFixStateFilter(c.req.query('fix_state'));
+    if (!fixState.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: fixState.message } }, 400);
+    let fixStateIds: string[] | null = null;
+    if (fixState.state) {
+      if (!riskKind.security) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'fix_state needs risk_kind=security.' } }, 400);
+      const loaded = await loadSecurityFindings(db, projectIds);
+      if (!loaded.ok && loaded.tooMany) return c.json({ ok: false, error: { code: 'TOO_MANY', message: 'Too many open security findings to sort by fix state. Pick one app.' } }, 400);
+      if (!loaded.ok) return dbError(c, loaded.error);
+      const wanted = fixState.state;
+      fixStateIds = [...securityFixStates(loaded.rows, loaded.attempts, new Date())].filter(([, s]) => s === wanted).map(([id]) => id);
+    }
     // `breakdown=<code>|<family letter>` (ADR 0131) and `reporter_kind`: how the experience
     // broke and who wrote the report. Home's "Where flow breaks" cells open the list with both.
     const breakdown = parseBreakdownFilter(c.req.query('breakdown'));
     if (!breakdown.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: breakdown.message } }, 400);
     const reporterKindFilter = parseReporterKindFilter(c.req.query('reporter_kind'));
     if (!reporterKindFilter.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: reporterKindFilter.message } }, 400);
+    // How it is known, how sure it is, and whether it is a risk (ADR 0143).
+    const provenance = parseProvenanceFilter((name) => c.req.query(name));
+    if (!provenance.ok) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: provenance.message } }, 400);
     const breakdownCodes = breakdown.codes;
     const reporterKind = reporterKindFilter.kind;
     // `breakdown_by=checked` (review r3): only checked breakdowns, as Home's grid counts them.
@@ -721,7 +744,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         // `active`: everything but dismissed — what the severity KPI tiles count.
         else if (status === 'active') query = query.neq('status', 'dismissed');
         // `unresolved`: not fixed, resolved, verified or dismissed — the severity tiles' open count.
-        else if (status === 'unresolved') query = query.not('status', 'in', '(fixed,resolved,verified,dismissed)');
+        else if (status === 'unresolved') query = query.not('status', 'in', RESOLVED_STATUSES);
         else query = query.eq('status', status);
       }
       if (category) query = query.eq('category', category);
@@ -732,10 +755,19 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (area) query = query.eq('area_tag', area);
       if (breakdownCodes) query = breakdownCodes.length === 1 ? query.eq('eb_primary', breakdownCodes[0]) : query.in('eb_primary', breakdownCodes);
       if (reporterKind) query = query.eq('reporter_kind', reporterKind);
+      for (const [column, value] of Object.entries(provenance.filter)) query = query.eq(column, value);
+      if (auditFiled.unsorted) {
+        // No agent account configured: nobody can tell, so the list is empty rather than everyone's filings.
+        query = query.in('custom_metadata->>filed_by', unsortedFilers() ?? ['00000000-0000-0000-0000-000000000000']);
+        for (const [column, value] of UNSORTED_FILING_FILTER.eq) query = query.eq(column, value);
+        for (const column of UNSORTED_FILING_FILTER.isNull) query = query.is(column, null);
+      }
       if (breakdownBy.checkedOnly) query = query.in('experience->>source', [...CHECKED_BREAKDOWN_SOURCES]);
       if (windowDays != null) query = query.gte('created_at', reportWindowStartIso(windowDays));
       if (sdkPackageParam) query = query.eq('sdk_package', sdkPackageParam);
       const orGroups: string[] = [];
+      if (riskKind.security) orGroups.push(SECURITY_FINDING_OR_FILTER);
+      if (riskKind.dataLoss) query = query.eq('risk_kind', 'data_loss');
       if (search) {
         // Bilateral OR — summary or description matches the search prefix.
         const escaped = search.replace(/[%,()"]/g, '');
@@ -786,6 +818,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       if (endUserParam) query = query.eq('end_user_id', endUserParam);
       // No match is an empty list, never the whole list.
       if (verdictIds) query = query.in('id', verdictIds.length ? verdictIds : ['00000000-0000-0000-0000-000000000000']);
+      if (fixStateIds) query = query.in('id', fixStateIds.length ? fixStateIds : ['00000000-0000-0000-0000-000000000000']);
       return query;
     };
 
@@ -812,6 +845,9 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       .in('project_id', projectIds)
       .eq('lane', laneForKind(kindParam))
       .order(orderColumn, { ascending: sortDir === 'asc', nullsFirst: false })
+      // Ties need a fixed order, or a page can repeat a bug and leave another out.
+      .order('created_at', { ascending: false })
+      .order('id')
       .range(offset, offset + limit - 1);
     const query = applyFilters(listQuery());
 
@@ -843,7 +879,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // ADR 0075 §10: an app with no real report yet shows its test, sample and
     // seed reports (tagged Test), so the sample diagnosis is one click away.
     // They still enter no count: the chip counts (`facets`) stay real-only.
-    const otherFilters = Boolean(category || userCategory || component || reporter || area || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
+    const otherFilters = Boolean(category || userCategory || component || reporter || area || riskKind.security || riskKind.dataLoss || auditFiled.unsorted || breakdownCodes || breakdownBy.checkedOnly || reporterKind || windowDays != null || sdkPackageParam || search || platformParam || originParam || sourceKindParam || tagParam || traceParam || releaseParam || sentryEnvParam || sessionParam || endUserParam);
     const testFallback = showTestFallback(facets, { otherFilters, rows: (reports ?? []).length });
     if (testFallback) {
       const fb = (await applyFilters(listQuery(), { nonReal: true })) as ListResult;
@@ -875,7 +911,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if ((reports ?? []).length > 0) {
       const { data: ebRows, error: ebErr } = await db
         .from('reports')
-        .select(`${BREAKDOWN_COLUMNS}, reporter_kind`)
+        .select(`${BREAKDOWN_COLUMNS}, reporter_kind, ${PROVENANCE_COLUMNS}`)
         .in('id', (reports ?? []).map((r) => (r as { id: string }).id));
       if (ebErr && !isMissingColumnError(ebErr)) log.warn('reports list: breakdown read failed', { err: ebErr.message });
       for (const b of (ebRows ?? []) as unknown as Array<Record<string, unknown> & { id: string }>) breakdowns.set(b.id, b);
@@ -999,6 +1035,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return {
         ...r,
         ...Object.fromEntries(BREAKDOWN_FIELDS.map((f) => [f, eb?.[f] ?? null])),
+        ...Object.fromEntries(['known_by', 'evidence_level', 'evidence_checks', 'author_model', 'checked_by', 'risk_kind', 'detector'].map((f) => [f, eb?.[f] ?? null])),
         ...(breakdown ? { breakdown } : {}),
         project_name: projectNames.get((r as { project_id: string }).project_id) ?? null,
         dispatch_block,
@@ -1618,22 +1655,15 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No stored replay for this report' } }, 404);
     }
 
-    // replayPath is the canonical storage URL (storage://<provider>/<bucket>/<key>);
-    // signedUrl() takes the bare key. Accept a bare key too, just in case.
-    const keyMatch = replayPath.match(/^storage:\/\/[^/]+\/[^/]+\/(.+)$/);
-    const objectKey = keyMatch ? keyMatch[1] : replayPath;
-
-    try {
-      const adapter = await getStorageAdapter(report.project_id as string);
-      const url = await adapter.signedUrl(objectKey, 600);
-      return c.json({ ok: true, data: { url, expires_in: 600 } });
-    } catch (err) {
-      log.error('Replay signed URL failed', { reportId, err: String(err) });
+    const url = await signStoredObject(db, report.project_id as string, replayPath, 600);
+    if (!url) {
+      log.error('Replay signed URL failed', { reportId });
       return c.json(
         { ok: false, error: { code: 'STORAGE_ERROR', message: 'Could not sign replay URL' } },
         502,
       );
     }
+    return c.json({ ok: true, data: { url, expires_in: 600 } });
   });
 
   // Admin/MCP twin of POST /v1/sync/reports/:id/reply. Behind adminOrApiKey so

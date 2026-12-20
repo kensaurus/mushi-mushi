@@ -109,7 +109,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   private _head = false
   private _single: 'maybe' | 'strict' | null = null
   /** Sort keys in call order, as PostgREST applies `order=a.desc,b.asc`. */
-  private _order: Array<{ key: string; ascending: boolean }> = []
+  private _order: Array<{ key: string; ascending: boolean; nullsFirst?: boolean }> = []
   private returning = false
   private onConflict: string[] | null = null
   private ignoreDuplicates = false
@@ -220,7 +220,12 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     // Split on top-level commas only: `col.not.in.(a,b)` keeps its list.
     const parts = splitTopLevel(filters)
     const one = (part: string): ((r: Row) => boolean) => {
-      // `and(a,b)`: every member matches (PostgREST's nested logic tree).
+      // `and(a,b)`: every member matches, `or(a,b)`: any does (PostgREST's nested logic tree).
+      const any = /^or\((.*)\)$/.exec(part.trim())
+      if (any) {
+        const members = splitTopLevel(any[1]!).map(one)
+        return (r) => members.some((f) => f(r))
+      }
       const group = /^and\((.*)\)$/.exec(part.trim())
       if (group) {
         const members = splitTopLevel(group[1]!).map(one)
@@ -293,8 +298,9 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     this.filters.push((r) => String(readPath(r, key)) <= String(value))
     return this
   }
-  order(key: string, opts?: { ascending?: boolean }): this {
-    this._order.push({ key, ascending: opts?.ascending !== false })
+  /** `nullsFirst` is applied only when the query says it; without it a null sorts as an empty string. */
+  order(key: string, opts?: { ascending?: boolean; nullsFirst?: boolean }): this {
+    this._order.push({ key, ascending: opts?.ascending !== false, nullsFirst: opts?.nullsFirst })
     return this
   }
   limit(n: number): this {
@@ -324,9 +330,10 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     let out = rows
     if (this._order.length > 0) {
       out = [...out].sort((a, b) => {
-        for (const { key, ascending } of this._order) {
+        for (const { key, ascending, nullsFirst } of this._order) {
           const ar = readPath(a, key)
           const br = readPath(b, key)
+          if (nullsFirst !== undefined && (ar == null) !== (br == null)) return (ar == null) === nullsFirst ? -1 : 1
           // Numbers sort as numbers, as Postgres does for integer columns ("9" < "59").
           const cmp0 = typeof ar === 'number' && typeof br === 'number' ? ar - br : String(ar ?? '').localeCompare(String(br ?? ''))
           const cmp = ascending ? cmp0 : -cmp0
@@ -453,6 +460,14 @@ export class FakeDb {
     if (error) return { data: null, error }
     if (fn === 'mushi_accessible_project_ids') return this.accessibleProjectIdsFn(args)
     if (fn === 'project_access_role') return this.projectAccessRole(args)
+    // migration 20261218340000 (ADR 0093): a suite's own yes or no wins; else the seeded teams decide. Nobody
+    // here has a second factor (auth.mfa_factors is proved on Postgres in second-step-rule.runtime.test.ts).
+    if (fn === 'user_requires_mfa') {
+      const custom = this.options.rpc?.(fn, args)
+      if (typeof custom === 'boolean') return { data: custom, error: null }
+      const strict = new Set(this.table('organizations').filter((o) => o.require_mfa === true).map((o) => o.id))
+      return { data: this.table('organization_members').some((m) => m.user_id === args.p_user_id && strict.has(m.organization_id)), error: null }
+    }
     // migration 20261212600300 (MB-106): the membership change itself. The keys, apps and audit
     // rows its trigger moves are proved on Postgres in team-removal-takes-access.runtime.test.ts.
     // migration 20261212600300: the team's owner while still one of its owners, else its oldest other owner.

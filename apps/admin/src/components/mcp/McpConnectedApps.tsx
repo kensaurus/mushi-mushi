@@ -118,7 +118,7 @@ export function McpConnectedApps({ projectId, onRemoved }: { projectId?: string;
                 {row.host ? <span className="ml-1.5 text-2xs font-normal text-fg-muted">from {row.host}</span> : null}
               </p>
               {/* Text walls round 3: three chips, not one sentence per row; sr-only keeps the words. */}
-              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-2xs text-fg-muted">
+              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-fg-muted">
                 <span className="sr-only">
                   {connectionReach(row)} · {row.can_write ? 'can read and make changes' : 'read only'} · {lastUsed(row)}
                 </span>

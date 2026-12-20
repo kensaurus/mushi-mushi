@@ -84,7 +84,7 @@ describe('the api works it out once, for both transports', () => {
     expect(reports.match(/breakdownWordsOf\(/g) ?? []).toHaveLength(2)
     expect(reports.match(/\.\.\.\(breakdown \? \{ breakdown \} : \{\}\)/g) ?? []).toHaveLength(2)
     // The list reads reporter_kind for the rule without adding it to each row.
-    expect(reports).toContain('.select(`${BREAKDOWN_COLUMNS}, reporter_kind`)')
+    expect(reports).toContain('.select(`${BREAKDOWN_COLUMNS}, reporter_kind, ${PROVENANCE_COLUMNS}`)')
   })
 
   it('the hosted MCP no longer works it out itself', () => {
