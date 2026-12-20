@@ -144,7 +144,7 @@ export const SENTRY_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'Can Sentry catch a bug that throws no error?',
-    a: 'Yes, if you add its User Feedback widget: people can write in without an error having happened. The difference is what comes next. In Mushi Mushi each user report gets a plain-English diagnosis and a fix prompt on every plan, Free included.',
+    a: 'Yes, if you add its User Feedback widget: people can write in without an error having happened. The difference is what comes next. Mushi Mushi writes a plain-English diagnosis and a fix prompt for each bug, on every plan, up to the plan\'s diagnoses (300 a month on Free).',
   },
   {
     q: 'Is Mushi Mushi cheaper than Sentry?',
@@ -700,7 +700,7 @@ export const README_COMPARISON = {
       label: 'Help with the fix',
       cells: [
         { text: 'Your AI editor reads the diagnosis; an agent can draft the pull request', basis: MUSHI.whatItIs },
-        { text: 'Seer, on paid plans: billed by use, $5 a month included', basis: basisOf(SENTRY, 'Seer (AI debugging agent)') },
+        { text: 'Seer, on paid plans: billed by use, $5 per billing cycle included', basis: basisOf(SENTRY, 'Seer (AI debugging agent)') },
         { text: 'Your agent can read the recording\'s logs over MCP', basis: basisOf(JAM, 'Agent access') },
         { text: 'Your agent can read the feedback over MCP (Userback: from its Team plan)', basis: [MARKER, BUGHERD, USERBACK].map((v) => basisOf(v, 'AI')).join(' ') },
       ],
