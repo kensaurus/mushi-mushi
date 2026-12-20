@@ -89,6 +89,7 @@ import {
 } from '../../supabase/functions/_shared/agent-adapters.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { isSpendDownPinnedKeyUnavailable, spendDownDispatchMetadata } from '../../supabase/functions/_shared/spend-down.ts'
+import { decidePrGate } from '../../supabase/functions/_shared/fix-review-db.ts'
 import { cursorAutoCreatePrForDispatch, deterministicCursorAgentId } from '../../supabase/functions/_shared/cursor-cloud.ts'
 
 const REPORT = '0f7f2b1a-1111-4222-8333-444455556666'
@@ -1622,6 +1623,25 @@ describe('one PR per bug for cloud agents (ADR 0075 §6)', () => {
     expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'removed' })
   })
 
+  it("the PR's hold moves with it: it still blocks, and the retry's review can clear it", async () => {
+    const hold = { id: 'rv', fix_attempt_id: 'old', repo: 'o/r', pr_number: 7, status: 'skipped', skip_reason: 'round_cap', verdict: 'hold', head_sha: 'aaa' }
+    const db = makeFakeDb({
+      fix_attempts: [
+        { id: 'old', project_id: 'p1', report_id: REPORT, pr_url: PR },
+        { id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null },
+      ],
+      fix_merge_queue: [],
+      fix_reviews: [hold],
+    })
+    await takeOverPrFromSameReport(db as never, { attemptId: 'new', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
+    const [review] = db.table('fix_reviews')
+    expect(review).toMatchObject({ fix_attempt_id: 'new', status: 'queued', verdict: 'hold', skip_reason: null })
+    const gate = (row: unknown) =>
+      decidePrGate({ rows: [row as never], attemptIds: ['new'], error: null }, 'bbb', { override: false, overrideReason: null, confirmPendingReview: false, authMethod: 'jwt', role: 'owner' })
+    expect(gate(review)).toMatchObject({ ok: false, code: 'REVIEW_HOLD' })
+    expect(gate({ ...review, status: 'completed', verdict: 'merge', head_sha: 'bbb' })).toMatchObject({ ok: true })
+  })
+
   it('never moves the PR back to an older attempt', async () => {
     const db = makeFakeDb({
       fix_attempts: [
@@ -1685,27 +1705,33 @@ describe('a retry that pushed to its open PR', () => {
     expect(res).toEqual({ kind: 'unread', reason: 'pull commits fetch 502' })
   })
 
-  it('completes the attempt on that PR and its branch, not on the branch Cursor names', async () => {
+  it('closes the retry as done and leaves the PR and its review with the attempt that opened it', async () => {
     const { db, queries } = attemptDb(REF)
     const takeOverPr = vi.fn(async () => {})
     const res = await applyCloudAgentOutcome(
       db,
       TARGET,
       { kind: 'completed_no_pr', summary: 'Web sign-in now returns to the tool.', branch: 'cursor/never-pushed-2c4e' },
-      {
-        continuedPr: async () => ({ kind: 'pushed', prUrl: PR, branch: BRANCH }),
-        takeOverPr,
-        supersede: async () => {},
-        disclose: async () => {},
-        inspectPr: async () => ({ kind: 'read', complete: true, files: [{ filename: 'a.ts', status: 'modified', additions: 3, deletions: 1, patch: '+x' }] }),
-      },
+      { continuedPr: async () => ({ kind: 'pushed', prUrl: PR, branch: BRANCH }), takeOverPr },
     )
     expect(res).toEqual({ applied: true })
-    expect(takeOverPr).toHaveBeenCalledWith(db, TARGET, PR)
-    const done = findQueries(queries, 'fix_attempts', 'update').find((q) => (q.payload as { status?: string }).status === 'completed')
-    expect(done?.payload).toMatchObject({ pr_url: PR, branch_name: BRANCH })
-    expect(findQueries(queries, 'fix_dispatch_jobs', 'update')[0].payload).toMatchObject({ status: 'completed', pr_url: PR })
-    expect(mocks.notifyTeamFixEvent).not.toHaveBeenCalledWith(db, PROJECT, REPORT, 'fix_failed', expect.anything())
+    expect(takeOverPr).not.toHaveBeenCalled()
+    const close = findQueries(queries, 'fix_attempts', 'update')[0]
+    expect(close.payload).toMatchObject({ status: 'completed_no_pr', branch_name: BRANCH })
+    expect(close.payload).not.toHaveProperty('failure_category')
+    expect(close.payload).not.toHaveProperty('pr_url')
+    expect(findQueries(queries, 'reports', 'update')[0].payload).toEqual({ processing_error: null })
+    expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ status: 'ok', label: 'Agent pushed to pull request #7, which was already open', detail: PR })
+    expect(findQueries(queries, 'fix_reviews')).toHaveLength(0)
+    expect(mocks.notifyTeamFixEvent).not.toHaveBeenCalled()
+  })
+
+  it("the agent's own verdict wins over a commit on the PR", async () => {
+    const { db, queries } = attemptDb(REF)
+    const continuedPr = vi.fn(async () => ({ kind: 'pushed' as const, prUrl: PR, branch: BRANCH }))
+    await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'Mushi verdict: needs_human. Needs a product decision.' }, { continuedPr })
+    expect(continuedPr).not.toHaveBeenCalled()
+    expect(findQueries(queries, 'fix_attempts', 'update')[0].payload).toMatchObject({ failure_category: 'needs_human' })
   })
 
   it('leaves the attempt open when GitHub did not answer, so the next tick asks again', async () => {

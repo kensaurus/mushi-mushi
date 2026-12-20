@@ -728,7 +728,7 @@ export async function fetchPullRequestFiles(
   return { files, complete: false }
 }
 
-/** A PR's commits (`GET /pulls/:n/commits`): when each was made, and how many parents it has. Null when the PR is gone. */
+/** A PR's commits (`GET /pulls/:n/commits`): when each was made, and how many parents it has. Null when the PR is gone or this token may not read it. */
 export async function fetchPullRequestCommits(
   token: string,
   ref: GithubRepoRef,
@@ -741,7 +741,7 @@ export async function fetchPullRequestCommits(
       `https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls/${pullNumber}/commits?per_page=100&page=${page}`,
       { headers: githubAuthHeaders(token) },
     )
-    if (res.status === 404) return null
+    if ([401, 403, 404].includes(res.status)) return null
     if (!res.ok) throw new Error(`pull commits fetch ${res.status}`)
     const body = await res.json() as Array<{ commit?: { committer?: { date?: string } | null }; parents?: unknown[] }>
     if (!Array.isArray(body)) throw new Error('pull commits fetch returned a non-array body')

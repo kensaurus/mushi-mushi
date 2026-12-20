@@ -938,8 +938,9 @@ export type ContinuedPr = { kind: 'pushed'; prUrl: string; branch: string } | { 
  * A retry is told to push to its bug's open PR (buildCloudAgentPrompt step 1).
  * Cursor then reports no PR, only a branch of its own that was never pushed,
  * so "finished without a PR" is checked against that PR: a commit of its own
- * since the dispatch means the PR is this run's result. On 2026-12-17..20
- * three of three such runs were filed as failed with their fix on the PR.
+ * since the dispatch means the run did its work. The PR and its review stay
+ * with the attempt that opened it: the push already queued a new review there.
+ * On 2026-12-17..20 three of three such runs were filed as failed.
  * @internal Exported for unit tests; applyCloudAgentOutcome calls it.
  */
 export async function findContinuedPr(
@@ -1122,21 +1123,10 @@ export async function applyCloudAgentOutcome(
   const now = new Date().toISOString()
   // "Finished, no PR" on an attempt that already holds the PR the agent
   // opened while working: that PR is the result, so it gets judged.
-  const continued: ContinuedPr =
-    rawOutcome.kind === 'completed_no_pr' && !target.pendingPrUrl
-      ? await (deps.continuedPr ?? findContinuedPr)(db, target)
-      : { kind: 'none' }
-  if (continued.kind === 'unread') {
-    // The attempt stays open; agent-status-poll asks again (and gives up after 24 h).
-    alog.warn('Could not tell whether the run pushed to its open PR; trying again next tick', { attemptId: target.attemptId, reason: continued.reason })
-    return { applied: false, reason: 'pr_unread' }
-  }
   const preliminary: CloudAgentOutcome =
     rawOutcome.kind === 'completed_no_pr' && target.pendingPrUrl
       ? { kind: 'pr_opened', prUrl: target.pendingPrUrl, summary: rawOutcome.summary ?? null, agentFinished: true }
-      : rawOutcome.kind === 'completed_no_pr' && continued.kind === 'pushed'
-        ? { kind: 'pr_opened', prUrl: continued.prUrl, branch: continued.branch, summary: rawOutcome.summary ?? null, agentFinished: true }
-        : rawOutcome
+      : rawOutcome
   // ADR 0030: store one spelling per PR (claimAttemptForPr, attachPendingPr
   // and the review queue all key on it). A vendor URL that is not a GitHub
   // PR is not attached at all.
@@ -1273,7 +1263,7 @@ export async function applyCloudAgentOutcome(
       project_id: target.projectId,
       kind: 'pr_opened',
       status: 'ok',
-      label: continued.kind === 'pushed' ? 'Cloud agent pushed to the open PR' : 'Draft PR opened by cloud agent',
+      label: 'Draft PR opened by cloud agent',
       detail: outcome.prUrl,
       dedupe_key: `cloud-pr:${target.attemptId}`,
       payload: { agent: target.agent, prUrl: outcome.prUrl, branch: outcome.branch ?? null, contentCheck },
@@ -1326,8 +1316,34 @@ export async function applyCloudAgentOutcome(
   // A branch-only run (`mushi fix --no-auto-pr`, cursor_auto_create_pr off)
   // finishing without a PR did what it was asked: it is not a failure, and it
   // does not count against the bug's tries. An explicit verdict still wins.
-  if (!isFailure && !noPr?.category && (await attemptIsBranchOnly(db, target.attemptId))) {
-    return await applyBranchOnlyFinish(db, target, outcome as Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>, now)
+  if (outcome.kind === 'completed_no_pr' && !noPr?.category) {
+    if (await attemptIsBranchOnly(db, target.attemptId)) {
+      const branch = outcome.branch ?? null
+      return await finishWithoutOwnPr(db, target, outcome, now, {
+        branch,
+        label: branch ? `Agent pushed ${branch}; no pull request was asked for` : 'Agent finished; no pull request was asked for',
+        detail: branch,
+        payload: { branch_only: true },
+      })
+    }
+    const continued = await (deps.continuedPr ?? findContinuedPr)(db, target)
+    if (continued.kind === 'unread') {
+      // The attempt stays open; agent-status-poll asks again (and gives up after 24 h).
+      alog.warn('Could not tell whether the run pushed to its open PR; trying again next tick', { attemptId: target.attemptId, reason: continued.reason })
+      return { applied: false, reason: 'pr_unread' }
+    }
+    if (continued.kind === 'pushed') {
+      const done = await finishWithoutOwnPr(db, target, outcome, now, {
+        branch: continued.branch,
+        label: `Agent pushed to pull request #${prNumberFromUrl(continued.prUrl)}, which was already open`,
+        detail: continued.prUrl,
+        payload: { continued_pr: continued.prUrl },
+      })
+      if (done.applied) {
+        await db.from('reports').update({ processing_error: null }).eq('id', target.reportId).eq('project_id', target.projectId)
+      }
+      return done
+    }
   }
   const errorText = isFailure ? outcome.error.slice(0, 1000) : noPrErrorText(noPr!).slice(0, 1000)
   const failureCategory = isFailure
@@ -1416,20 +1432,21 @@ async function attemptIsBranchOnly(db: SupabaseClient, attemptId: string): Promi
   return (data as { external_agent_ref?: { auto_create_pr?: unknown } | null } | null)?.external_agent_ref?.auto_create_pr === false
 }
 
-/** The branch-only run finished: close the attempt and job as done without a PR, say which branch. */
-async function applyBranchOnlyFinish(
+/** A run that did its work but opened no PR of its own (branch-only, or pushed to the open one): close the attempt and job as done. */
+async function finishWithoutOwnPr(
   db: SupabaseClient,
   target: CloudAgentOutcomeTarget,
   outcome: Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>,
   now: string,
+  what: { branch: string | null; label: string; detail: string | null; payload: Record<string, unknown> },
 ): Promise<CloudAgentOutcomeResult> {
-  const branch = outcome.branch ?? null
+  const { branch } = what
   const { data: closed, error } = await db
     .from('fix_attempts')
     .update({
       status: 'completed_no_pr',
       ...(outcome.summary ? { summary: outcome.summary.slice(0, 2000) } : {}),
-      ...(branch ? { branch } : {}),
+      ...(branch ? { branch, branch_name: branch } : {}),
       completed_at: now,
     })
     .eq('id', target.attemptId)
@@ -1450,10 +1467,10 @@ async function applyBranchOnlyFinish(
     project_id: target.projectId,
     kind: 'branch',
     status: 'ok',
-    label: branch ? `Agent pushed ${branch}; no pull request was asked for` : 'Agent finished; no pull request was asked for',
-    detail: branch,
+    label: what.label,
+    detail: what.detail,
     dedupe_key: `cloud-final:${target.attemptId}`,
-    payload: { agent: target.agent, branch_only: true, ...(branch ? { branch } : {}) },
+    payload: { agent: target.agent, ...what.payload, ...(branch ? { branch } : {}) },
   })
   return { applied: true }
 }
