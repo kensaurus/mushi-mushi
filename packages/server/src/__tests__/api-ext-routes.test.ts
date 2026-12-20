@@ -26,7 +26,7 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'landing-visits', register: 'registerLandingVisitRoutes', count: 2 },
   { file: 'health-checks', register: 'registerHealthCheckRoutes', count: 1 },
   { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
-  { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 1 },
+  { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 2 },
   // Moved from api-loop for its size budget (2026-12-04).
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
   // ADR 0076: GET/PUT …/sentry/policy (one path) and POST /v1/admin/sentry/verdict-backfill.

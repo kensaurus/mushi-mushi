@@ -114,7 +114,7 @@ describe('the groups under each top-level page', () => {
 
 describe('the Operator section (ADR 0148)', () => {
   it("holds only Mushi Mushi's own machinery, in this order", () => {
-    expect(OPERATOR_NAV_PATHS).toEqual(['/health', '/queue', '/ci', '/providers', '/judge', '/prompt-lab', '/skills', '/query', '/users'])
+    expect(OPERATOR_NAV_PATHS).toEqual(['/health', '/queue', '/ci', '/providers', '/revenue', '/judge', '/prompt-lab', '/skills', '/query', '/users'])
   })
 
   it('places only operator-only or super-admin pages there, palette views included', () => {

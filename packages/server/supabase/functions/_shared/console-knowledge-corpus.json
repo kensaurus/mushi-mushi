@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-18T11:08:52.386Z",
+  "generatedAt": "2026-12-20T15:20:58.248Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -370,6 +370,15 @@
       "route_path": "/providers",
       "kind": "page",
       "content_hash": "46cebb97bbd23aa022b102bc502da9f0375d5b067c7c9a96c8456763535fad46"
+    },
+    {
+      "doc_path": "pages/revenue.md",
+      "section": "main",
+      "title": "Payments & revenue",
+      "body": "# Payments & revenue\n\nWhat every app earned and gave back, from the web, the App Store and Google Play: payments, refunds, subscriptions, and anyone charged and not given what they bought.\n\nRoute: /revenue\nSection: operator\n\nKeywords: revenue, payments, sales, income, earnings, money, refunds, subscriptions, stripe, revenuecat, app store, google play, kensaurus\n\nUse this page when the user asks about: revenue, payments, sales, income, earnings, money",
+      "route_path": "/revenue",
+      "kind": "page",
+      "content_hash": "193e4adb61702d35126cf45befe5a37fa721c1bd4da70be2981e1be9e214f70f"
     },
     {
       "doc_path": "pages/health.md",
