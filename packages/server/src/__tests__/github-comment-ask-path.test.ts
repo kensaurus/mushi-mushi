@@ -437,6 +437,18 @@ describe('a /mushi change comment through the webhook and the worker', () => {
     expect(liveSrc).not.toContain('@cursor')
   })
 
+  it('the live admission method is not named admit, so the route manifest still lists the capture checks', () => {
+    const liveSrc = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/github-comment-ask-live.ts'), 'utf8')
+    const handlerSrc = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/github-comment-ask.ts'), 'utf8')
+    const manifest = readFileSync(resolve(__dirname, '../../../../docs/API_ROUTE_MANIFEST.generated.md'), 'utf8')
+    expect(liveSrc).toContain('async admitCommentAsk(')
+    expect(liveSrc).not.toMatch(/async admit\s*\(/)
+    expect(handlerSrc).toContain('admitCommentAsk(input:')
+    expect(handlerSrc).not.toMatch(/\badmit\(input:/)
+    expect(manifest).toContain('queueWorkerCapture')
+    expect(manifest).toContain('queueWebCapture')
+  })
+
   it('a redelivery that fails after the ask was queued leaves the queued row and its ask id', async () => {
     const db = database()
     expect((await handleIssueCommentDelivery(comment(), DELIVERY)).outcome).toBe('queued')
