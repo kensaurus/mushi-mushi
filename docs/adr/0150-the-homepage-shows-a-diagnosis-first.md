@@ -10,8 +10,9 @@ Builds on: ADR [0075](0075-sell-the-diagnosis-three-rings-diagnose-only-by-defau
 
 ## Context
 
-An outside audit of v1.49.0 found that the thing Mushi Mushi sells, a plain-English diagnosis, was about five
-screens down the homepage on a phone. A visitor read how it works before seeing what they would get.
+An outside audit of v1.49.0 said a visitor has to scroll far before seeing the thing Mushi Mushi sells, a
+plain-English diagnosis. Measured on 2026-12-20, the homepage showed none: only a link to a sample, under
+"How it works", which itself began 2.9 screens down on a phone (393 x 659) and 1.5 on a desktop (1440 x 900).
 
 ## Decision
 
@@ -20,6 +21,13 @@ screens down the homepage on a phone. A visitor read how it works before seeing 
 2. **The hero does not change.** It keeps its two actions and no links, so the card sits outside it.
 3. **The card keeps its label.** It shows a real answer from the model to a report the team wrote, and says both.
    On the Japanese page the report and the answer stay in English, as written.
+
+## Consequences
+
+- The diagnosis starts 3.0 screens down on a phone and 1.6 on a desktop (3.1 and 1.6 in Japanese). The hero's
+  install box, about 1,000 px tall on a phone, is what still sits above it. Moving that box is a separate decision
+  for the owner, because ADR 0056 put it in the hero.
+- "How it works" moves down by the height of the card, to 5.0 screens on a phone.
 
 ## Rejected
 
