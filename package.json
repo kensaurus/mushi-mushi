@@ -472,6 +472,9 @@
         "node": false
       },
       "packages/web": {
+        "entry": [
+          "scripts/*.mjs!"
+        ],
         "vite": {
           "config": [
             "ask-harness/vite.config.ts"
