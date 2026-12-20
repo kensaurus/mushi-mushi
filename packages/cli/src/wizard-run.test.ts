@@ -92,6 +92,8 @@ async function wizard(options: InitOptions = {}): Promise<string> {
 
 function vanillaApp(): void {
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'demo' }))
+  // Pins npm: without a lockfile the wizard follows whatever started this test run.
+  writeFileSync(join(dir, 'package-lock.json'), '{}')
   writeFileSync(join(dir, 'index.html'), '<script src="src/main.js"></script>')
   mkdirSync(join(dir, 'src'))
   writeFileSync(join(dir, 'src/main.js'), "console.log('app')\n")
