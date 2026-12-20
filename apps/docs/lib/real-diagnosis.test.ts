@@ -5,12 +5,20 @@
  * model's answer is marked with an ellipsis.
  */
 import { describe, expect, it } from 'vitest'
+import fixtures from '../../../packages/server/supabase/functions/_shared/demo-report-fixtures.json'
 import { LANDING_REAL_DIAGNOSIS } from './landing-copy'
 
 describe('landing real-diagnosis card', () => {
   it('says the report is a sample and the diagnosis can be wrong', () => {
     expect(LANDING_REAL_DIAGNOSIS.provenance).toMatch(/sample we wrote/i)
     expect(LANDING_REAL_DIAGNOSIS.provenance).toMatch(/can be wrong/i)
+  })
+
+  it('shows the evidence step the fixture supports, not a confidence number', () => {
+    const fixture = fixtures.find((r) => r.id === 'celebration-zero-xp-streak')
+    expect(fixture).toMatchObject({ consoleLogs: [], networkLogs: [], breadcrumbs: [] })
+    expect(LANDING_REAL_DIAGNOSIS).toMatchObject({ evidence: 'One sign' })
+    expect(LANDING_REAL_DIAGNOSIS).not.toHaveProperty('confidence')
   })
 
   it('marks every trim with an ellipsis', () => {

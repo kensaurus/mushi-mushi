@@ -35,10 +35,11 @@ fix it" becomes a one-line instruction.
 
 ## What makes this different from error monitoring
 
-Error monitors capture what the code threw. Mushi Mushi captures what the **user
-felt** — including bugs that never throw: wrong copy, dead links, a flow that
-silently no-ops. In AI-built apps they are common, and they're invisible to
-a stack-trace tool.
+Error monitors start from what the code threw. Mushi Mushi starts from what the
+**user saw**, so it also covers bugs that throw nothing: wrong copy, dead links,
+a button that does nothing. A stack trace can't show you those. Some monitors,
+Sentry included, have a feedback widget for them too; Mushi Mushi goes on to
+write the likely cause and a fix prompt for each report.
 
 ## Set it up
 

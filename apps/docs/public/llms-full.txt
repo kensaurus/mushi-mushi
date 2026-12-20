@@ -3444,17 +3444,22 @@ The self-host path is free, and always will be: [see the guide](/self-hosting).
 
 ## Compared to Sentry + Seer
 
-| | Sentry Team + Seer | Mushi Mushi Builder |
+For one developer, the price is about the same. What you get for it differs.
+
+| | Sentry Team | Mushi Mushi Builder |
 |---|---|---|
-| Base plan | Team: $26 / mo billed annually, $29 monthly | $29 / mo for 3 apps ($290 a year) |
-| AI diagnosis | Seer add-on: + $40 / active contributor / mo | Included |
-| Solo dev total | **$66–69 / mo** plus any pay-as-you-go | **$29 / mo** |
-| Catches non-crash friction | Via its User Feedback widget and Session Replay | Yes: a report widget (shake on mobile) with screenshot and console/network tail, then a diagnosis |
-| Bugs in your editor | Sentry MCP server: issues and Seer analysis in Cursor / Claude Code | Mushi Mushi MCP server: diagnosis, fix prompt and lessons; no second LLM key |
+| Price | $26 / mo billed annually, $29 monthly | $29 / mo, or $290 a year |
+| Made for | Errors, traces and releases: 50,000 errors included | Bugs your users report: 3 apps, 1,000 diagnoses a month |
+| AI diagnosis | Seer, billed by use: $5 of credit included per billing cycle, then token cost plus 5% | Included, then $0.03 each up to a cap you set |
+| AI on the free plan | No root cause analysis or fix generation | 300 diagnoses a month |
+| People on the plan | Unlimited | 1 seat (Studio has 5) |
+| Bugs with no error | User Feedback widget and Session Replay | Report button (shake on mobile) with a screenshot and logs, then a diagnosis of each report |
+| In your editor | Sentry MCP server: issues and Seer analysis | Mushi Mushi MCP server: diagnosis, fix prompt and lessons |
+| AI when you self-host | Not available | With your own AI key |
 
-Sentry prices from [sentry.io/pricing](https://sentry.io/pricing/) and [Sentry's pricing docs](https://docs.sentry.io/pricing/), checked 2026-10-29. Seer is an add-on to the Team or Business plan, billed as its own monthly charge. An active contributor is anyone who opens two or more pull requests in a month to a Seer-enabled repo; the $66–69 total assumes one of them. Seer is not available in self-hosted Sentry ([self-hosted docs](https://develop.sentry.dev/self-hosted/)).
+Sentry facts are from [sentry.io/pricing](https://sentry.io/pricing/), [its pricing docs](https://docs.sentry.io/pricing/), [its User Feedback docs](https://docs.sentry.io/platforms/javascript/user-feedback/) and [its self-hosted docs](https://develop.sentry.dev/self-hosted/), checked 2026-12-20. Sentry doesn't publish a price per Seer run, so we can't say how many runs $5 buys.
 
-Sentry + Seer is strong at code-thrown errors, tracing, breadcrumbs and session replay, and Seer is an AI debugging agent for those issues. Mushi Mushi starts from user-felt friction that never triggers an error, ingests Sentry's errors too, and turns each into a plain-English diagnosis and a paste-ready fix prompt in your editor. A diagnosis is an LLM's reading and can be wrong; check it before you merge.
+**Pick Sentry** for error tracking, tracing and release health, or when several people need access. **Pick Mushi Mushi** when your users tell you about bugs and you want each one explained, with a fix prompt ready for your editor. Many apps can use both: Mushi Mushi also takes in Sentry's errors. A diagnosis is an AI's reading and can be wrong; check it before you merge.
 
 ## Frequently asked questions
 
@@ -3842,8 +3847,9 @@ when you bring your own Anthropic key. Bugsnag includes an
 Preferred plan. Rollbar is cloud-only.
 
 **AI diagnosis and fixes.** Most of these now have something; what differs
-is the price and where it starts. Sentry's Seer is an add-on to Team or
-Business, priced per active contributor
+is the price and where it starts. Sentry's Seer comes with every paid
+plan and is billed by use, with a little credit included; the free plan has
+no root cause analysis or fixes
 ([Sentry's pricing docs](https://docs.sentry.io/pricing/)).
 [Rollbar Resolve](https://rollbar.com/resolve) works out what is wrong,
 writes a fix, runs your tests in an isolated environment and opens a pull
@@ -3867,7 +3873,8 @@ bugs from users; the output is the diagnosis and the fix, in the editor.
 
 ## What this page does not claim
 
-It does not claim Mushi Mushi is cheaper at scale, and it does not claim feature
+It does not claim Mushi Mushi is cheaper: Sentry Team costs about the same as
+Builder. It also does not claim feature
 parity with Sentry on tracing, profiling or platform coverage. If you need
 those, Sentry is the right answer and Mushi Mushi runs alongside it: a Sentry
 issue-alert webhook sends errors into Mushi Mushi's queue, and once you add a
@@ -3933,14 +3940,16 @@ on the [Sentry plugin page](/plugins/sentry), and there is a
 [migration guide](/migrations/sentry-to-mushi) for the enrich-or-standalone
 decision.
 
-Three things to know before you compare bills. Seer is an add-on to the
-Team or Business plan, priced per active contributor and billed
-as its own monthly charge, separate from pay-as-you-go; the price and what
-counts as an active contributor are in the Sentry table above, from
-[Sentry's pricing docs](https://docs.sentry.io/pricing/). Seer is not
-available in Sentry self-hosted, so the AI layer is cloud-only on their
-side. And Mushi Mushi's diagnosis runs on every plan, including self-hosted with
-your own LLM key.
+Three things to know before you compare bills:
+
+- **For one developer the price is about the same.** Sentry Team and Mushi Mushi
+  Builder cost nearly the same a month. Don't choose on that.
+- **The AI is paid for differently.** Seer comes with Sentry's paid plans and is
+  billed by use: some credit is included, then you pay for each action
+  ([Sentry's pricing docs](https://docs.sentry.io/pricing/)). Mushi Mushi
+  includes a set number of diagnoses a month on every plan, Free included.
+- **Self-hosted Sentry has no Seer.** Self-hosted Mushi Mushi writes the
+  diagnosis with your own AI key.
 
 ## Pick Sentry if
 
@@ -4291,10 +4300,11 @@ fix it" becomes a one-line instruction.
 
 ## What makes this different from error monitoring
 
-Error monitors capture what the code threw. Mushi Mushi captures what the **user
-felt** — including bugs that never throw: wrong copy, dead links, a flow that
-silently no-ops. In AI-built apps they are common, and they're invisible to
-a stack-trace tool.
+Error monitors start from what the code threw. Mushi Mushi starts from what the
+**user saw**, so it also covers bugs that throw nothing: wrong copy, dead links,
+a button that does nothing. A stack trace can't show you those. Some monitors,
+Sentry included, have a feedback widget for them too; Mushi Mushi goes on to
+write the likely cause and a fix prompt for each report.
 
 ## Set it up
 
@@ -12541,7 +12551,7 @@ import {
 | ----------------------- | ----------------------------------------------------- |
 | `<MushiProvider config>` | App-level boot; `config` takes the same options as `Mushi.init` |
 | `useMushi()`            | Returns `{ report, pulseTrigger, isReady, … }`; `report()` opens the widget |
-| `useMushiSdk()`         | The SDK instance (`captureEvent`, `captureException`, `identify`), or `null` before init |
+| `useMushiSdk()`         | The SDK instance (`captureEvent`, `captureException`, `identify`, `reset`), or `null` before init |
 | `useMushiReport()`      | Returns a function that opens the widget, optionally with a category |
 | `useReputation()`       | Current user's point totals (fetched once when the SDK is ready) |
 | `useTier()`             | Current user's tier object (fetched once when the SDK is ready) |
@@ -12586,6 +12596,31 @@ export function AuthWatcher() {
 
 Mount `<AuthWatcher />` inside `<MushiProvider>`; `sdk` is `null` until the
 provider has initialised, and the effect re-runs once it is ready.
+
+**Required:** call `reset()` when the user signs out, so the next person on the
+same browser never sees or reuses their reports:
+
+```tsx filename="components/sign-out-button.tsx"
+import { useMushiSdk } from 'mushi-mushi/react'
+import { signOut } from './auth'  // your own sign-out
+
+export function SignOutButton() {
+  const sdk = useMushiSdk()
+
+  async function handleSignOut() {
+    await signOut()
+    sdk?.reset()
+  }
+
+  return <button onClick={handleSignOut}>Sign out</button>
+}
+```
+
+- If your sign-out leaves the page, call `reset()` before it.
+- Call it only on sign-out, not every time `user` is empty: it starts a new
+  reporter, so a visitor who never signed in would lose sight of their own reports.
+
+See [On a shared browser](/security/what-leaves-the-browser#on-a-shared-browser).
 
 ---
 
@@ -15968,10 +16003,13 @@ paste-ready fix you can hand to your editor's agent via MCP.
 | Unhandled exception capture | ✅ best-in-class | ✅ (basic) |
 | Performance / tracing / release health | ✅ | ❌ (keep Sentry) |
 | User-triggered bug reports (widget) | ✅ (User Feedback) | ✅ feedback-first (shake on the mobile SDKs) |
-| Plain-English AI diagnosis per report | Seer (paid add-on, $40 per active contributor/mo) | ✅ included, BYOK on self-host |
-| Paste-ready fix prompt via MCP | Sentry MCP: issue lookup, status updates, and Seer root cause + suggested fix (Seer add-on) | ✅ full fix-dispatch loop |
+| AI diagnosis | Seer, on paid plans: billed by use, $5 of credit included per billing cycle | ✅ on every plan; your own AI key when you self-host |
+| Fix help in your editor | Sentry MCP: issue lookup, status updates, and Seer root cause + suggested fix (paid plans) | ✅ diagnosis and fix prompt over MCP |
 | Self-host | complex (Sentry self-hosted) | ✅ Supabase / Docker / Helm |
 | Open source | FSL | MIT SDKs / AGPLv3 server |
+
+Sentry's plans and Seer billing are from [sentry.io/pricing](https://sentry.io/pricing/)
+and [its pricing docs](https://docs.sentry.io/pricing/), checked 2026-12-20.
 
 ## Option 1: Enrich (run both, link events)
 
@@ -22801,6 +22839,11 @@ description: How Mushi Mushi turns a one-sentence user complaint into a diagnosi
   marks the draft ready. Only "merge" does; "fix first" and "hold" leave the PR
   a draft.
 
+  **Correction, 2026-12-20.** "Sentry sees what your code throws" below is too
+  simple. Sentry also has a [User Feedback widget](https://docs.sentry.io/platforms/javascript/user-feedback/)
+  that takes reports when nothing threw. The difference is what happens to a
+  report next.
+
 > Sentry sees what your code throws. Mushi Mushi sees what your users *feel*.
 
 This is the post I would have wanted to read a year ago, when I was staring at a Sentry dashboard that was perfectly green while three people in a row told me the login button on iPad Safari "did nothing." No exception. No 5xx. No console error. Just a user, frustrated.
@@ -23904,6 +23947,9 @@ description: A sample Mushi Mushi diagnosis you can read without signing up. A u
 A user writes one line: the checkout button does nothing on their phone.
 This is what you get back from Mushi Mushi, from their words to a prompt your AI
 can fix it from.
+
+A diagnosis says how much evidence it rests on, not how confident the AI feels.
+[Evidence, not confidence](/concepts/evidence-not-confidence) explains the steps.
 
 ## Get this for your own app
 
@@ -25239,8 +25285,8 @@ don't merge what they write without checking it.
 
 **What hurts**
 
-- Error tools tell you what the code threw, not what the person on the other end
-  saw. Triage still eats your mornings.
+- Error tools start from what the code threw, not from what the person on the
+  other end saw. Triage still eats your mornings.
 - Agent-written pull requests pile up, and each one needs a careful read.
 - CI is slow or expensive, and when it fails you can't tell whether it was your
   code or the machine.
