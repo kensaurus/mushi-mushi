@@ -4,13 +4,15 @@
  * the report is a sample and the diagnosis can be wrong, and every trim of the
  * model's answer is marked with an ellipsis.
  */
-import { createElement } from 'react'
+import { createElement, type FunctionComponent } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import fixtures from '../../../packages/server/supabase/functions/_shared/demo-report-fixtures.json'
 import { RealDiagnosisCard } from '../components/landing/RealDiagnosisCard'
 import { LANDING_REAL_DIAGNOSIS } from './landing-copy'
-import { LANDING_REAL_DIAGNOSIS_JA } from './landing-copy-ja'
+import { LANDING_REAL_DIAGNOSIS_JA, type LandingLang } from './landing-copy-ja'
+
+const Card: FunctionComponent<{ lang?: LandingLang }> = RealDiagnosisCard
 
 describe('landing real-diagnosis card', () => {
   it('says the report is a sample and the diagnosis can be wrong', () => {
@@ -29,7 +31,7 @@ describe('landing real-diagnosis card', () => {
     expect(LANDING_REAL_DIAGNOSIS_JA.provenance).toContain('サンプル')
     expect(LANDING_REAL_DIAGNOSIS_JA.provenance).toContain('間違うこともあります')
     for (const key of ['report', 'title', 'rootCause', 'suggestedFix'] as const) expect(LANDING_REAL_DIAGNOSIS_JA[key]).toBe(LANDING_REAL_DIAGNOSIS[key])
-    const html = renderToStaticMarkup(createElement(RealDiagnosisCard, { lang: 'ja' }))
+    const html = renderToStaticMarkup(createElement(Card, { lang: 'ja' }))
     expect(html).toContain(LANDING_REAL_DIAGNOSIS_JA.provenance)
     expect(html).toContain(LANDING_REAL_DIAGNOSIS_JA.labels.cause)
     expect(html.match(/lang="en"/g)?.length).toBeGreaterThanOrEqual(4)
