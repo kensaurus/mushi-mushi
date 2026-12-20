@@ -1,19 +1,13 @@
 import type { MushiSelectedElement } from '@mushi-mushi/core';
 import { MUSHI_COLORS_LIGHT } from '@mushi-mushi/core';
 import { holdsPrivate } from './private';
+import type { KeyboardPickerSession } from './element-selector-keyboard';
 
 export interface ElementSelector {
   activate(): Promise<MushiSelectedElement | null>;
   deactivate(): void;
   isActive(): boolean;
 }
-
-const PICKABLE =
-  'a[href],button:not([disabled]),input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]),[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="radio"],[role="switch"],[contenteditable="true"],[data-testid],h1,h2,h3,h4,h5,h6,p,img,label,th,td,iframe';
-
-const OPEN_HINT = 'Tab/arrows, Enter, Esc.';
-const EMPTY_HINT = 'Nothing selected.';
-const POSITION = '{n}/{m}';
 
 export interface ElementSelectorCopy {
   openHint?: string;
@@ -46,11 +40,12 @@ export function createElementSelector(
   let active = false;
   let overlay: HTMLDivElement | null = null;
   let captureLayer: HTMLDivElement | null = null;
-  let liveRegion: HTMLDivElement | null = null;
   let hoveredElement: Element | null = null;
-  let cachedCandidates: Element[] | null = null;
-  let domObserver: MutationObserver | null = null;
   let resolvePromise: ((el: MushiSelectedElement | null) => void) | null = null;
+  let keyboard: KeyboardPickerSession | null = null;
+  let keyboardLoad: Promise<void> | null = null;
+  let session = 0;
+  const pendingKeys: KeyboardEvent[] = [];
 
   /**
    * Walk up the DOM until we find an ancestor with `data-testid`.
@@ -148,17 +143,6 @@ export function createElementSelector(
    * It also stops the page's own handlers from firing mid-pick (the old code
    * only cancelled `click`, so mousedown/pointerdown still leaked through).
    */
-  function createLiveRegion(): HTMLDivElement {
-    const el = document.createElement('div');
-    el.setAttribute('role', 'status');
-    el.setAttribute('aria-live', 'polite');
-    el.setAttribute('aria-atomic', 'true');
-    el.dataset.mushiPickerLive = 'true';
-    el.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap';
-    document.body.appendChild(el);
-    return el;
-  }
-
   function createCaptureLayer(): HTMLDivElement {
     const el = document.createElement('div');
     el.tabIndex = -1;
@@ -169,19 +153,24 @@ export function createElementSelector(
     return el;
   }
 
+  function liveRegionEl(): Element | null {
+    return document.querySelector('[data-mushi-picker-live="true"]');
+  }
+
   function isOwnUi(el: Element): boolean {
     return (
       el === captureLayer ||
       el === overlay ||
-      el === liveRegion ||
+      el === liveRegionEl() ||
       Boolean(el.closest('#mushi-mushi-widget,#mushi-selector-hint'))
     );
   }
 
   function resolveTargetAt(x: number, y: number): Element | null {
     let target: Element | null = null;
+    const live = liveRegionEl();
     for (const el of document.elementsFromPoint(x, y)) {
-      if (el === captureLayer || el === overlay || el === liveRegion || el.id === 'mushi-selector-hint') continue;
+      if (el === captureLayer || el === overlay || el === live || el.id === 'mushi-selector-hint') continue;
       if (el.closest('#mushi-mushi-widget')) return null;
       target = el;
       break;
@@ -194,43 +183,6 @@ export function createElementSelector(
       hops++;
     }
     return target;
-  }
-
-  function isElementVisible(el: Element): boolean {
-    if (isOwnUi(el) || el.closest('[hidden],[aria-hidden="true"]')) return false;
-    const s = window.getComputedStyle?.(el);
-    return !s || (s.display !== 'none' && s.visibility !== 'hidden');
-  }
-
-  function pickerCopy() {
-    const c = copy();
-    return { openHint: c.openHint || OPEN_HINT, emptyHint: c.emptyHint || EMPTY_HINT, position: c.position || POSITION };
-  }
-
-  // Keyboard list: light DOM, document order. Shadow roots stay pointer-only.
-  function getCandidates(): Element[] {
-    if (cachedCandidates) return cachedCandidates;
-    let nodes = Array.from(document.body.querySelectorAll(PICKABLE)).filter(isElementVisible);
-    if (!nodes.length) {
-      nodes = Array.from(document.body.querySelectorAll('*')).filter(
-        (el) => !el.children.length && isElementVisible(el) && Boolean(el.textContent?.trim()),
-      );
-    }
-    const sized = nodes.filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 || r.height > 0;
-    });
-    return (cachedCandidates = sized.length ? sized : nodes);
-  }
-
-  function announceTarget(target: Element, index: number, total: number) {
-    if (!liveRegion) return;
-    const role = target.getAttribute('role') || target.tagName.toLowerCase();
-    const rawAria = !holdsPrivate(target, privateSelector()) ? target.getAttribute('aria-label')?.trim() : undefined;
-    const label = (rawAria ? scrubText(rawAria) : publicText(target, 200, privateSelector(), scrubText))?.slice(0, 80);
-    const name = label ? `${role}: ${label}` : target.id ? `${role} #${target.id}` : role;
-    const position = pickerCopy().position.replace('{n}', String(index + 1)).replace('{m}', String(total));
-    liveRegion.textContent = `${name} (${position})`;
   }
 
   function positionOverlay(target: Element) {
@@ -268,6 +220,41 @@ export function createElementSelector(
     finish(captureElement(target));
   }
 
+  function isKeyboardNavKey(e: KeyboardEvent): boolean {
+    return (
+      e.key === 'Tab' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowRight' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'Enter' ||
+      e.key === ' '
+    );
+  }
+
+  function loadKeyboard(mySession: number) {
+    keyboardLoad ??= import('./element-selector-keyboard').then(({ startKeyboardPicker }) => {
+      if (!active || session !== mySession) return;
+      keyboard = startKeyboardPicker({
+        isActive: () => active,
+        isOwnUi,
+        hovered: () => hoveredElement,
+        setHovered: (el) => {
+          hoveredElement = el;
+        },
+        positionOverlay,
+        captureElement,
+        finish,
+        privateSelector,
+        scrubText,
+        copy,
+      });
+      const queued = pendingKeys.splice(0);
+      for (const ev of queued) keyboard.handleKeyDown(ev);
+    });
+    return keyboardLoad;
+  }
+
   function handleKeyDown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -275,36 +262,13 @@ export function createElementSelector(
       finish(null);
       return;
     }
-    if (
-      e.key === 'Tab' ||
-      e.key === 'ArrowDown' ||
-      e.key === 'ArrowRight' ||
-      e.key === 'ArrowUp' ||
-      e.key === 'ArrowLeft'
-    ) {
-      e.preventDefault();
-      e.stopPropagation();
-      const candidates = getCandidates();
-      if (candidates.length === 0) return;
-      const backward = e.key === 'ArrowUp' || e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey);
-      const current = hoveredElement ? candidates.indexOf(hoveredElement) : -1;
-      const nextIdx =
-        current === -1
-          ? backward
-            ? candidates.length - 1
-            : 0
-          : (current + (backward ? -1 : 1) + candidates.length) % candidates.length;
-      const next = candidates[nextIdx]!;
-      hoveredElement = next;
-      next.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-      positionOverlay(next);
-      announceTarget(next, nextIdx, candidates.length);
-      return;
-    }
-    if (e.key === 'Enter' || e.key === ' ') {
-      swallow(e);
-      if (hoveredElement?.isConnected) finish(captureElement(hoveredElement));
-      else if (liveRegion) liveRegion.textContent = pickerCopy().emptyHint;
+    if (!isKeyboardNavKey(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (keyboard) keyboard.handleKeyDown(e);
+    else {
+      pendingKeys.push(e);
+      void loadKeyboard(session);
     }
   }
 
@@ -325,26 +289,12 @@ export function createElementSelector(
     return new Promise((resolve) => {
       resolvePromise = resolve;
       active = true;
-      cachedCandidates = null;
-      liveRegion = createLiveRegion();
-      liveRegion.textContent = pickerCopy().openHint;
+      const mySession = ++session;
+      pendingKeys.length = 0;
       overlay = createOverlay();
       captureLayer = createCaptureLayer();
       captureLayer.focus({ preventScroll: true });
-
-      if (typeof MutationObserver !== 'undefined') {
-        domObserver = new MutationObserver((records) => {
-          if (records.some((r) => !(r.target instanceof Element) || !isOwnUi(r.target))) {
-            cachedCandidates = null;
-          }
-        });
-        domObserver.observe(document.body, {
-          childList: true,
-          subtree: true,
-          attributes: true,
-          attributeFilter: ['hidden', 'aria-hidden', 'disabled', 'style', 'class'],
-        });
-      }
+      void loadKeyboard(mySession);
 
       captureLayer.addEventListener('mousemove', handleMouseMove);
       captureLayer.addEventListener('click', handleClick);
@@ -359,12 +309,12 @@ export function createElementSelector(
   function deactivate() {
     if (!active) return;
     active = false;
+    session++;
     hoveredElement = null;
-    cachedCandidates = null;
-    if (domObserver) {
-      domObserver.disconnect();
-      domObserver = null;
-    }
+    pendingKeys.length = 0;
+    keyboardLoad = null;
+    keyboard?.destroy();
+    keyboard = null;
     document.removeEventListener('keydown', handleKeyDown, true);
     window.removeEventListener('scroll', handleScroll, { capture: true });
 
@@ -376,10 +326,6 @@ export function createElementSelector(
     if (overlay) {
       overlay.remove();
       overlay = null;
-    }
-    if (liveRegion) {
-      liveRegion.remove();
-      liveRegion = null;
     }
   }
 

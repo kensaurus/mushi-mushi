@@ -134,7 +134,7 @@
     {
       "name": "Core SDK bundle (minified + gzipped)",
       "path": "dist/index.js",
-      "limit": "99 KB",
+      "limit": "97.5 KB",
       "gzip": true
     },
     {
@@ -173,6 +173,12 @@
       "name": "On-demand chunk: trackSessions 'on-demand' recording (gzipped)",
       "path": "dist/chunks/journey-recording-*.js",
       "limit": "1 KB",
+      "gzip": true
+    },
+    {
+      "name": "On-demand chunk: keyboard element picker (gzipped)",
+      "path": "dist/chunks/element-selector-keyboard-*.js",
+      "limit": "2.5 KB",
       "gzip": true
     },
     {

@@ -2,6 +2,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createElementSelector } from './element-selector';
 import { privateSelector } from './private';
 
+async function waitForKeyboardPicker() {
+  await vi.waitFor(() => {
+    expect(document.querySelector('[data-mushi-picker-live="true"]')).not.toBeNull();
+  });
+}
+
 describe('createElementSelector', () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="app"><button class="btn">Click me</button></div>';
@@ -104,6 +110,7 @@ describe('createElementSelector', () => {
     `;
     const selector = createElementSelector();
     const promise = selector.activate();
+    await waitForKeyboardPicker();
 
     // Tab moves highlight to the first visible page element, skipping the widget host.
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
@@ -135,6 +142,7 @@ describe('createElementSelector', () => {
     document.body.innerHTML = '<section data-private><button id="secret-btn">Account balance $4200</button></section>';
     const selector = createElementSelector(() => '[data-private]');
     const promise = selector.activate();
+    await waitForKeyboardPicker();
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     const live = document.querySelector('[aria-live="polite"]');
@@ -151,6 +159,7 @@ describe('createElementSelector', () => {
     const styleSpy = vi.spyOn(window, 'getComputedStyle');
     const selector = createElementSelector();
     const promise = selector.activate();
+    await waitForKeyboardPicker();
 
     const live = document.querySelector('[data-mushi-picker-live="true"]')!;
     expect(live.textContent).toMatch(/Tab/);
@@ -193,6 +202,7 @@ describe('createElementSelector', () => {
       position: '{n} de {m}',
     }));
     const promise = selector.activate();
+    await waitForKeyboardPicker();
     const live = document.querySelector('[data-mushi-picker-live="true"]')!;
     expect(live.textContent).toBe('Selector activo.');
 
@@ -202,6 +212,37 @@ describe('createElementSelector', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     expect(live.textContent).toContain('1 de 2');
     expect(live.textContent).not.toContain('1 of 2');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
+  });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('walks interactive elements and headings, skipping paragraphs, and leaves shadow roots to the pointer', async () => {
+    document.body.innerHTML = `
+      <main>
+        <h1 id="title">Checkout</h1>
+        <p id="blurb">A long paragraph a keyboard user should not have to tab through.</p>
+        <button id="pay">Pay now</button>
+        <div id="host"></div>
+      </main>
+    `;
+    const host = document.getElementById('host')!;
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<button id="shadow-btn">Inside shadow</button>';
+
+    const selector = createElementSelector();
+    const promise = selector.activate();
+    await waitForKeyboardPicker();
+    const live = document.querySelector('[data-mushi-picker-live="true"]')!;
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(live.textContent).toContain('Checkout');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(live.textContent).toContain('Pay now');
+    expect(live.textContent).not.toContain('paragraph');
+    expect(live.textContent).not.toContain('Inside shadow');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(await promise).toBeNull();
