@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-19 · **1130** routes, 30 middleware, 498 forwarders.
+> Generated: 2026-12-20 · **1131** routes, 30 middleware, 499 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 609 |
+| `jwtAuth` | 610 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 28 |
@@ -43,7 +43,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 360 |
 | `apiKey` | 62 |
-| `jwt` | 644 |
+| `jwt` | 645 |
 | `public` | 56 |
 | `service` | 8 |
 
@@ -54,14 +54,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
-| `operator` | 19 |
+| `operator` | 20 |
 | `service` | 5 |
 | `signature` | 10 |
 | `token` | 16 |
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1063 |
+| `internal` | 1064 |
 | `public` | 67 |
 
 ## Routes by path
@@ -355,6 +355,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/judge/stats` | `jwtAuth` | jwt | checked | callerProjectIds, readSubstantiveDisagreements, resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/judge.ts` |
 | GET | `/v1/admin/kensaurus/ops` | `jwtAuth` | jwt | operator | Operator-only ops dashboard (deps.requireOperator) | internal | api-ext | `packages/server/supabase/functions/api/routes/kensaurus-ops.ts` |
 | POST | `/v1/admin/kensaurus/ops` | `jwtAuth` | jwt | operator | Operator-only ops change (deps.requireOperator) | internal | api-ext | `packages/server/supabase/functions/api/routes/kensaurus-ops.ts` |
+| GET | `/v1/admin/kensaurus/revenue` | `jwtAuth` | jwt | operator | Operator-only payments and revenue (deps.requireOperator) | internal | api-ext | `packages/server/supabase/functions/api/routes/kensaurus-ops.ts` |
 | GET | `/v1/admin/lessons` | `adminOrApiKey` | adminOrApiKey | checked | intersectOrgAndProjectScope | internal | api-loop | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/:id` | `jwtAuth` | jwt | checked | assertLessonRowAccess, assertTargetProjectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | PATCH | `/v1/admin/lessons/:id` | `jwtAuth` | jwt | checked | assertLessonRowAccess, assertTargetProjectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/lessons.ts` |
@@ -1318,6 +1319,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/inventory` | api | api-ext |
 | ALL | `/v1/admin/inventory/*` | api | api-ext |
 | ALL | `/v1/admin/kensaurus/ops` | api | api-ext |
+| ALL | `/v1/admin/kensaurus/revenue` | api | api-ext |
 | ALL | `/v1/admin/lessons` | api | api-loop |
 | ALL | `/v1/admin/lessons/:id` | api | api-loop |
 | ALL | `/v1/admin/lessons/:id/approve` | api | api-loop |
