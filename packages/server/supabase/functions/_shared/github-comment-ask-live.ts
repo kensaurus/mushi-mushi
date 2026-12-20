@@ -184,7 +184,7 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
       return live ? { open: live.open, headSha: live.headSha, headRepoId: live.headRepoId, baseRepoId: live.baseRepoId, mergeable: live.mergeable } : null
     },
 
-    async admit(input) {
+    async admitCommentAsk(input) {
       const { data, error } = await db.rpc('admit_github_comment_ask', {
         p_delivery_id: input.deliveryId,
         p_comment_id: input.commentId,

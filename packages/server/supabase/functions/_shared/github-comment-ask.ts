@@ -153,7 +153,7 @@ export interface CommentAskDeps {
    * Reserves the hourly slot and creates the ask, in one transaction. A second call for the same
    * comment returns the ask that already exists.
    */
-  admit(input: {
+  admitCommentAsk(input: {
     deliveryId: string
     commentId: number
     projectId: string
@@ -264,7 +264,7 @@ export async function handleCommentAsk(
   if (!live.headRepoId || live.headRepoId !== live.baseRepoId) return refuse('the branch is gone or in a fork', "The pull request's branch is gone or in a fork, so nobody can add to it. Nothing was started.")
   if (live.mergeable === false) return refuse('the pull request conflicts', 'The pull request conflicts with its base branch. Resolve that on GitHub first. Nothing was started.')
 
-  const admitted = await deps.admit({
+  const admitted = await deps.admitCommentAsk({
     deliveryId,
     commentId,
     projectId: fix.project_id,

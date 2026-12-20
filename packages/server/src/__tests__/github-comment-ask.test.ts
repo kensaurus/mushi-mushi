@@ -67,7 +67,7 @@ function deps(over: Partial<CommentAskDeps> = {}): CommentAskDeps & { calls: Cal
     flagOn: async () => true,
     payerFor: async () => ({ ok: true, payer: { keyId: 'key-main', kind: 'pool' } }),
     readPull: async () => ({ open: true, headSha: 'abc1234', headRepoId: 1, baseRepoId: 1, mergeable: true }),
-    admit: async () => ({ status: 'queued', askId: 'ask-1' }),
+    admitCommentAsk: async () => ({ status: 'queued', askId: 'ask-1' }),
     kick: async () => {},
     reply: async () => {},
     ...over,
@@ -99,8 +99,8 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     const d = deps()
     const out = await handleCommentAsk(payload(), DELIVERY, d)
     expect(out).toEqual({ outcome: 'queued', reason: '', askId: 'ask-1' })
-    expect(called(d, 'admit')).toBe(1)
-    const input = (d.calls.admit![0] as [Parameters<CommentAskDeps['admit']>[0]])[0]
+    expect(called(d, 'admitCommentAsk')).toBe(1)
+    const input = (d.calls.admitCommentAsk![0] as [Parameters<CommentAskDeps['admitCommentAsk']>[0]])[0]
     expect(input).toMatchObject({
       projectId: PROJECT,
       prUrl: PR_URL,
@@ -123,7 +123,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     const body = '/mushi change use key-other, not the original account. keep the pin.'
     const out = await handleCommentAsk(payload({ comment: { id: 9001, body, user: { login: 'reviewer', id: 42, type: 'User' } } }), DELIVERY, d)
     expect(out.outcome).toBe('queued')
-    const input = (d.calls.admit![0] as [Parameters<CommentAskDeps['admit']>[0]])[0]
+    const input = (d.calls.admitCommentAsk![0] as [Parameters<CommentAskDeps['admitCommentAsk']>[0]])[0]
     expect(input.payer).toEqual({ keyId: 'key-main', kind: 'pool' })
     expect(called(d, 'payerFor')).toBe(1)
   })
@@ -134,12 +134,12 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     const kept = deps()
     const ok = await handleCommentAsk(payload({ comment: { id: 9001, body: `/mushi change ${long}`, user: { login: 'reviewer', id: 42, type: 'User' } } }), DELIVERY, kept)
     expect(ok.outcome).toBe('queued')
-    expect((kept.calls.admit![0] as [Parameters<CommentAskDeps['admit']>[0]])[0].body).toBe(long)
+    expect((kept.calls.admitCommentAsk![0] as [Parameters<CommentAskDeps['admitCommentAsk']>[0]])[0].body).toBe(long)
 
     const over = deps()
     const refused = await handleCommentAsk(payload({ comment: { id: 9004, body: `/mushi change ${'x'.repeat(8001)}`, user: { login: 'reviewer', id: 42, type: 'User' } } }), DELIVERY, over)
     expect(refused.outcome).toBe('refused')
-    expect(called(over, 'admit')).toBe(0)
+    expect(called(over, 'admitCommentAsk')).toBe(0)
   })
 
   it('an organization admin with a read role may ask, through the active admin membership', async () => {
@@ -160,7 +160,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
       const d = deps(over)
       const org = payload({ repository: { full_name: 'acme/app', owner: { login: 'acme', type: 'Organization' } } })
       expect((await handleCommentAsk(org, DELIVERY, d)).outcome).toBe('refused')
-      expect(called(d, 'admit')).toBe(0)
+      expect(called(d, 'admitCommentAsk')).toBe(0)
       expect(called(d, 'kick')).toBe(0)
     }
   })
@@ -170,7 +170,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     const org = payload({ repository: { full_name: 'acme/app', owner: { login: 'acme', type: 'Organization' } } })
     const out = await handleCommentAsk(org, DELIVERY, d)
     expect(out.outcome).toBe('refused')
-    expect(called(d, 'admit')).toBe(0)
+    expect(called(d, 'admitCommentAsk')).toBe(0)
     expect(called(d, 'kick')).toBe(0)
     expect(d.calls.reply).toEqual([['acme', 'app', 1415, PERMISSION_REFUSAL]])
   })
@@ -179,7 +179,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     const d = deps({ collaboratorRole: async () => 'none' })
     expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('refused')
     expect(called(d, 'payerFor')).toBe(0)
-    expect(called(d, 'admit')).toBe(0)
+    expect(called(d, 'admitCommentAsk')).toBe(0)
   })
 
   it('a bot account starts no work and gets no reply, even when it writes the command', async () => {
@@ -189,14 +189,14 @@ describe('a GitHub comment that asks Mushi for changes', () => {
       expect(out.outcome).toBe('ignored')
       expect(called(d, 'claim')).toBe(0)
       expect(called(d, 'reply')).toBe(0)
-      expect(called(d, 'admit')).toBe(0)
+      expect(called(d, 'admitCommentAsk')).toBe(0)
     }
   })
 
   it('a failed permission call is refused, not guessed', async () => {
     const d = deps({ collaboratorRole: async () => 'failed' })
     expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('refused')
-    expect(called(d, 'admit')).toBe(0)
+    expect(called(d, 'admitCommentAsk')).toBe(0)
     expect(d.calls.reply?.[0]?.[3]).toBe(PERMISSION_REFUSAL)
   })
 
@@ -205,7 +205,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     const out = await handleCommentAsk(payload(), DELIVERY, d)
     expect(out.outcome).toBe('duplicate')
     expect(called(d, 'collaboratorRole')).toBe(0)
-    expect(called(d, 'admit')).toBe(0)
+    expect(called(d, 'admitCommentAsk')).toBe(0)
     expect(called(d, 'reply')).toBe(0)
     expect(called(d, 'kick')).toBe(0)
   })
@@ -215,7 +215,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
       const d = deps({ prior: async () => ({ outcome, askId: null }) })
       expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('queued')
       expect(called(d, 'claim')).toBe(0)
-      expect(called(d, 'admit')).toBe(1)
+      expect(called(d, 'admitCommentAsk')).toBe(1)
     }
   })
 
@@ -226,7 +226,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
       claim: async () => 'conflict',
     })
     expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('duplicate')
-    expect(called(d, 'admit')).toBe(0)
+    expect(called(d, 'admitCommentAsk')).toBe(0)
     expect(called(d, 'reply')).toBe(0)
   })
 
@@ -235,7 +235,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
       const d = deps()
       expect((await handleCommentAsk(payload({ action }), DELIVERY, d)).outcome).toBe('ignored')
       expect(called(d, 'claim')).toBe(0)
-      expect(called(d, 'admit')).toBe(0)
+      expect(called(d, 'admitCommentAsk')).toBe(0)
     }
   })
 
@@ -243,7 +243,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     const d = deps({ payerFor: async () => ({ ok: false }) })
     const out = await handleCommentAsk(payload(), DELIVERY, d)
     expect(out.outcome).toBe('refused')
-    expect(called(d, 'admit')).toBe(0)
+    expect(called(d, 'admitCommentAsk')).toBe(0)
     expect(d.calls.reply?.[0]?.[3]).toBe(PAYER_REFUSAL)
     expect(PAYER_REFUSAL).toContain('Use Ask for changes in the Mushi Mushi console')
   })
@@ -251,7 +251,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
   it('a fix that no account paid for is refused the same way', async () => {
     const d = deps({ fixesFor: async () => [{ ...fix, external_agent_ref: null }] })
     expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('refused')
-    expect(called(d, 'admit')).toBe(0)
+    expect(called(d, 'admitCommentAsk')).toBe(0)
   })
 
   it('a comment without the command, including @cursor, is ignored before anything is stored', async () => {
@@ -275,7 +275,7 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     const d = deps({ fixesFor: async () => [fix, { ...fix, id: 'other-fix', project_id: 'other-project' }] })
     const out = await handleCommentAsk(payload(), DELIVERY, d)
     expect(out.outcome).toBe('refused')
-    expect(called(d, 'admit')).toBe(0)
+    expect(called(d, 'admitCommentAsk')).toBe(0)
     expect(d.calls.reply?.[0]?.[3]).toBe(AMBIGUOUS_REFUSAL)
     expect((d.calls.claim?.[0] as [Parameters<CommentAskDeps['claim']>[0]])[0].projectId).toBeNull()
   })
@@ -283,12 +283,12 @@ describe('a GitHub comment that asks Mushi for changes', () => {
   it('the app that does not continue pull requests yet refuses, and admits nothing', async () => {
     const d = deps({ flagOn: async () => false })
     expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('refused')
-    expect(called(d, 'admit')).toBe(0)
+    expect(called(d, 'admitCommentAsk')).toBe(0)
   })
 
   it('a repository at its hourly limit is refused, and the limit is five', async () => {
     expect(COMMENT_ASKS_PER_REPO_PER_HOUR).toBe(5)
-    const d = deps({ admit: async () => ({ status: 'limited' }) })
+    const d = deps({ admitCommentAsk: async () => ({ status: 'limited' }) })
     expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('refused')
     expect(called(d, 'kick')).toBe(0)
   })
@@ -302,18 +302,18 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     for (const live of cases) {
       const d = deps({ readPull: async () => ({ open: true, headSha: 'abc', headRepoId: 1, baseRepoId: 1, mergeable: true, ...live }) })
       expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('refused')
-      expect(called(d, 'admit')).toBe(0)
+      expect(called(d, 'admitCommentAsk')).toBe(0)
     }
   })
 
   it('a second active ask on the pull request is refused, not queued twice', async () => {
-    const d = deps({ admit: async () => ({ status: 'busy' }) })
+    const d = deps({ admitCommentAsk: async () => ({ status: 'busy' }) })
     expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('refused')
     expect(called(d, 'kick')).toBe(0)
   })
 
   it('an admission that fails is refused rather than left half started', async () => {
-    const d = deps({ admit: async () => ({ status: 'failed' }) })
+    const d = deps({ admitCommentAsk: async () => ({ status: 'failed' }) })
     expect((await handleCommentAsk(payload(), DELIVERY, d)).outcome).toBe('refused')
     expect(called(d, 'kick')).toBe(0)
   })
