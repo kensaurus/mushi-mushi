@@ -509,13 +509,16 @@ your browser, installs the SDK and writes your settings to `.env.local`.
 npx mushi-mushi
 ```
 
-**You'll see:** a report button in your app, and a new project in the [console](https://mushi.kensaur.us).
+It ends with a checklist of what is done and the next step for anything left,
+such as a few lines of code to paste.
+
+**You'll see:** a new project in the [console](https://mushi.kensaur.us) and, once the code is in and your app is running, a report button.
 
 Prefer your AI editor to run it? Paste this into Cursor or Claude Code:
 
 ```text
 Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run` and tell me what it will change. Then run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
 I approve it in my browser. It sends a test report at the end. If it prints
 code and names a file, add the code there. Then run `npx mushi-mushi doctor`
@@ -527,7 +530,9 @@ No SDK fits your stack? File reports with [one curl](/quickstart/http-api).
 ### Send your first report
 
 Tap the report button in your app and write one sentence. Or say yes when the
-wizard offers to send a test report.
+wizard offers to send a test report. That one comes from your terminal, so it
+checks your key and our server; only a report from your app shows that the
+button works.
 
 **You'll see:** the report in the console with a title, severity and likely cause, in about 10 seconds.
 
@@ -1270,19 +1275,26 @@ new project. The SDK API key is minted automatically.
 ### 4. SDK installed
 
 The wizard installs the SDK package and writes the project ID and the SDK key
-to `.env.local` (or `.env` if that is the file you have), named with your
+to `.env.local` (or `.env` if that is the file you have, or for a Node server),
+named with your
 framework's prefix: for example `VITE_MUSHI_PROJECT_ID` and
 `VITE_MUSHI_API_KEY`, `NEXT_PUBLIC_MUSHI_…` on Next.js, `EXPO_PUBLIC_MUSHI_…`
 on Expo. It adds `MUSHI_API_ENDPOINT` only when you point it at a self-hosted
 server.
 
-**You'll see:** a next-steps checklist in the terminal, and the Mushi Mushi settings in `.env.local`.
+If the install fails, the wizard says so, prints the command to run and exits
+with status 1.
+
+**You'll see:** the code to add to your app, and the Mushi Mushi settings in `.env.local`.
 
 ### 5. Wire Cursor MCP (optional but recommended)
 
-At the end the wizard asks whether to run `mushi connect --write-env
---wire-ide --wait` now. Say yes. It writes `.cursor/mcp.json` and waits for the
-first SDK heartbeat to confirm the connection is live.
+The wizard asks whether to set up Cursor and wait for your app to check in.
+Say yes, then start your app. It writes `.cursor/mcp.json` and waits up to two
+minutes for the app's first heartbeat. A call from the terminal does not count.
+
+The last thing it prints is a checklist: dependencies, settings, code, app
+connected, test report. "Setup complete." appears only when all five were seen.
 
 To run it later by hand, pass the key, project ID and endpoint yourself
 (`mushi connect` does not read them from the saved login):
@@ -1338,7 +1350,7 @@ sequenceDiagram
   Browser->>CLI: Token arrives automatically
   CLI->>Dev: Approved — pick or create a project
   CLI->>App: Install SDK + write .env.local
-  CLI->>Dev: Next steps checklist
+  CLI->>Dev: Checklist of what is done and what is left
 ```
 
 ### What happens in the terminal
@@ -1416,7 +1428,7 @@ have two terminals waiting, only the newest poll wins. Close the stale one and
 run the wizard again.
 
 **Re-running the wizard:** If credentials are already saved, the CLI validates
-them with `GET /v1/sync/whoami` before reinstalling anything.
+them with the server before reinstalling anything.
 
 ## Console URLs
 
@@ -1481,6 +1493,7 @@ CLI and MCP; pass the ingest key separately with `MUSHI_SDK_KEY` or `--sdk-key`.
 | 401 / whoami failure | Wrong key or revoked key | Mint a new key on [Set up → Test it](https://mushi.kensaur.us/onboarding?tab=verify) |
 | "Browser sign-in timed out" | 10-minute code expired before approval | Run `npx mushi-mushi` again; a new code is generated |
 | `--write-env` unknown or ignored | An older global CLI | Upgrade: `npm i -g @mushi-mushi/cli@latest`, or use `npx mushi-mushi connect` |
+| The wizard exits with status 1 after "Install failed" | The package manager failed or was not found | Run the command it prints, then run the wizard again |
 | Non-interactive hang in CI | TTY prompts with partial flags | Pass `--yes --project-id <uuid> --api-key mushi_xxx` |
 | Browser says connected, terminal still waiting | Stale browser tab, wrong terminal window, or superseded poll from a second login | Close old `/cli-auth` tabs. Use the terminal that started the most recent `npx mushi-mushi`. Run the wizard again if needed. |
 | Browser stuck on "waiting" after Approve | CLI has not claimed the token yet (slow network) or terminal was closed | Keep the terminal open. After ~45s the browser shows stale-tab help. |
@@ -9576,7 +9589,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 
 | Command | Purpose |
 | ------- | ------- |
-| `mushi init` | Wizard: prerequisite step, framework detect, install SDK, write `.env.local`, whoami verify, optional test report |
+| `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), optional test report, and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
 | `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
 | `mushi setup` | Wire Cursor/Claude MCP from saved config; **not** SDK install (run `login` first) |
@@ -9757,9 +9770,17 @@ mushi fixes review <fixId> --show
 
 # The verified-merge gates for the PR's current head (ADR 0035)
 mushi fixes verify <fixId>
-mushi fixes verify <fixId> --rerun   # re-check now, then show
+mushi fixes verify <fixId> --rerun   # ask for a re-check; the result takes a few minutes
 mushi fixes verify <fixId> --json
 ```
+
+With `--json`, `status` says what `verification` is:
+
+| `status` | `verification` |
+| --- | --- |
+| `checked` | The current result |
+| `queued` | A re-check was accepted and its result is not in yet: the result from before it, or `null` |
+| `not_checked` | `null`: no result, and none was asked for |
 
 **Merge prerequisites:** the fix attempt must be `completed` with an open PR (`pr_url`
 + `pr_number`). Draft PRs are auto-readied via GitHub GraphQL before merge (same as the
@@ -11350,18 +11371,28 @@ npx mushi-mushi
 `npx` runs a tool from npm (the public library of JavaScript packages)
 without installing it for good.
 
-**You'll see:** a browser page asking you to approve the sign-in, then the code to add to your app, and an offer to send a test report.
+**You'll see:** a browser page asking you to approve the sign-in, then the code to add to your app, an offer to send a test report, and a checklist of what is done and what is left.
 
 ## What it does, step by step
 
 1. **Finds your framework** from your `package.json` (React, Next.js, Vue, Svelte, Angular, Expo and more; the full list is [below](#what-it-detects)).
 2. **Signs you in** through your browser, and makes a project and a key that can only send reports.
 3. **Installs `mushi-mushi`** with the package manager your lockfile uses. React Native and Capacitor apps get their own package, `@mushi-mushi/react-native` or `@mushi-mushi/capacitor`.
-4. **Writes two settings** (your project ID and key) to `.env.local`, or to `.env` if you already have one. Each name gets the prefix your framework needs, such as `VITE_` or `NEXT_PUBLIC_`.
+4. **Writes two settings** (your project ID and key) to `.env.local`, or to `.env` if you already have one. Each name gets the prefix your framework needs, such as `VITE_` or `NEXT_PUBLIC_`. A Node server gets plain `MUSHI_` names in `.env`, or in the file your start script loads with `--env-file`.
 5. **Shows the code to add.** For a plain JavaScript app it offers to add it for you and asks first (with `--yes` it adds it). For React, Next.js, Vue and the others it prints the code and one line naming the file to paste it into, because that code has to wrap your app and a wizard that rewrites your components can break them.
-6. **Offers to send a test report**, so you see your first report in the [console](https://mushi.kensaur.us).
+6. **Offers to send a test report**, so you see your first report in the [console](https://mushi.kensaur.us). It goes straight from your terminal: it checks your key and our server, not the code in your app.
+7. **Ends with a checklist.** A line is ticked only when the wizard saw it happen, and each open line has its next step:
+   - dependencies installed
+   - settings written
+   - SDK added to your app's code
+   - app connected (your app itself has checked in)
+   - test report received
 
-Apart from that offer, it doesn't change your app's code. It warns you if
+"Setup complete." appears only when all five are ticked. On a first run the
+app has not started yet, so that line stays open: start your app, then run
+`npx mushi-mushi doctor`.
+
+Apart from step 5, it doesn't change your app's code. It warns you if
 the env file is not in `.gitignore`. Run again, it asks before replacing a
 Mushi Mushi setting that is already there, except with `--yes`
 ([details](#running-it-again)).
@@ -11377,7 +11408,7 @@ Paste this into Cursor, Claude Code or any AI editor that can run commands:
 
 ```text
 Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run` and tell me what it will change. Then run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
 I approve it in my browser. It sends a test report at the end. If it prints
 code and names a file, add the code there. Then run `npx mushi-mushi doctor`
@@ -11385,7 +11416,10 @@ and tell me which file you changed and what doctor says.
 ```
 
 `--yes` takes the default answers, which an AI editor's terminal needs because
-it cannot answer questions. It still opens the browser sign-in for you.
+it cannot answer questions. It replaces Mushi Mushi settings already in your env
+file, and adds the code to a plain JavaScript app, without asking.
+`--dry-run --yes` lists those changes first. It still opens the browser sign-in
+for you.
 
 ## Start a new app with Mushi Mushi in it
 
@@ -11431,6 +11465,7 @@ short `mushi` command.
 
 ```bash
 npx mushi-mushi --dry-run                      # show what it would do: no sign-in, no install, no writes
+npx mushi-mushi --dry-run --yes                # the same, for a run with --yes
 npx mushi-mushi --framework next               # skip framework detection
 npx mushi-mushi --project-id <project-uuid> --api-key mushi_xxx
 npx mushi-mushi --skip-install                 # print the install command, don't run it
@@ -11446,6 +11481,10 @@ npx mushi-mushi --help
 In CI, pass `--yes --project-id <project-uuid> --api-key mushi_xxx`. Without
 a terminal to answer questions, the wizard exits with a clear error instead
 of waiting.
+
+The exit status is 1 when the install or the sign-in fails. When the install
+fails, the wizard still writes your settings, leaves your code alone, and
+prints the command to run.
 
 ## What it detects
 
@@ -11469,9 +11508,10 @@ order, and takes the first match:
 | Create React App (`cra`) | `react-scripts` dependency |
 | React (`react`) | `react` dependency |
 | Express, Fastify, Hono (`express`, `fastify`, `hono`) | the server framework's dependency (`hono` or `@hono/hono` for Hono) |
+| Node without a web framework (`node`) | a `start` or `dev` script that runs `node`, `tsx`, `ts-node` or `nodemon`, a `bin` entry, or NestJS, Koa or hapi, and no bundler or `index.html` |
 | Vanilla (`vanilla`) | fallback |
 
-With no matching dependency it falls back to config files
+With no matching dependency it falls back, before the last two rows, to config files
 (`next.config.*`, `nuxt.config.*`, `svelte.config.js`, `angular.json`,
 `remix.config.*`, `astro.config.*`).
 
@@ -11479,15 +11519,17 @@ The package manager comes from the lockfile (`bun.lockb` or `bun.lock`,
 `pnpm-lock.yaml`, `yarn.lock`, `package-lock.json`). Env-var prefixes come
 from the framework: `NEXT_PUBLIC_…`, `NUXT_PUBLIC_…`, `EXPO_PUBLIC_…`,
 `REACT_APP_…` (Create React App), `PUBLIC_…` (Astro) and `VITE_…` for the
-other browser frameworks. Server frameworks, bare React Native and Remix get
+other browser frameworks. Node servers, bare React Native and Remix get
 plain `MUSHI_…` names.
 
 ## Running it again
 
 Running the wizard a second time is safe:
 
-- If `MUSHI_*` settings already exist in the env file, the wizard asks before
-  replacing them. With `--yes` (and in non-interactive shells) it replaces them.
+- If your project ID, key or endpoint is already in the env file, the wizard
+  asks before replacing it. With `--yes` (and in non-interactive shells) it
+  replaces it and names what it replaced. Other `MUSHI_*` settings stay.
+- If your code already uses Mushi Mushi, it is left alone.
 - The install step runs again; pass `--skip-install` to print the install
   command instead. When Mushi Mushi is already a dependency, the wizard
   suggests `npx mushi-mushi --audit`, which runs health checks instead of the
@@ -11495,6 +11537,8 @@ Running the wizard a second time is safe:
 
 ## Troubleshooting
 
+- **The install failed?** Run the command the wizard prints, then run the wizard again.
+- **"App connected" stays open?** Open your app and run `npx mushi-mushi doctor`. It can take 5 minutes to show.
 - **Wrong framework detected?** Pass `--framework <id>` with an id from the table above.
 - **Monorepo?** `cd` into the package first, or pass `--cwd apps/web`.
 - **An old version runs?** `npx mushi-mushi@latest`, or clear the cache with `npm cache clean --force`.

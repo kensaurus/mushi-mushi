@@ -47,7 +47,7 @@ Connect your GitHub repository so the diagnosis can name your files. It is an AI
 
 ## What the command changes
 
-It adds `mushi-mushi` to your `package.json` and writes two settings to `.env.local`. It doesn't change your app's code (for a plain JavaScript app it offers to, and asks first). `npx mushi-mushi --dry-run` shows the list and changes nothing.
+It adds `mushi-mushi` to your `package.json` and writes two settings to `.env.local` (`.env` for a Node server). It doesn't change your app's code, except in a plain JavaScript app, where it offers to and asks first. With `--yes`, or where nobody can answer, such as an AI editor's terminal, it makes that edit and replaces old Mushi Mushi settings without asking. `npx mushi-mushi --dry-run --yes` lists what `--yes` does and changes nothing.
 
 **Before you deploy:** `.env.local` never reaches your host. Add the two settings where your site is built (Vercel, Netlify and so on) and redeploy, or the button won't appear on the live site.
 
@@ -62,7 +62,7 @@ Your project ID and key are on the console's **Set up** page.
 | Svelte, SvelteKit | `mushi-mushi` | `mushi-mushi/svelte` |
 | Angular 17+ | `mushi-mushi` | `mushi-mushi/angular` |
 | Astro, Solid, plain JavaScript | `mushi-mushi` | `mushi-mushi` |
-| Node (Express, Fastify, Hono) | `mushi-mushi` | `mushi-mushi/node` |
+| Node (Express, Fastify, Hono, or none) | `mushi-mushi` | `mushi-mushi/node` |
 | React Native, Expo | `@mushi-mushi/react-native` | `@mushi-mushi/react-native` |
 | Capacitor, Ionic | `@mushi-mushi/capacitor` | `@mushi-mushi/capacitor` |
 

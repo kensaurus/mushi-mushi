@@ -60,7 +60,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 
 | Command | Purpose |
 | ------- | ------- |
-| `mushi init` | Wizard: prerequisite step, framework detect, install SDK, write `.env.local`, whoami verify, optional test report |
+| `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), optional test report, and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
 | `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
 | `mushi setup` | Wire Cursor/Claude MCP from saved config; **not** SDK install (run `login` first) |
@@ -241,9 +241,17 @@ mushi fixes review <fixId> --show
 
 # The verified-merge gates for the PR's current head (ADR 0035)
 mushi fixes verify <fixId>
-mushi fixes verify <fixId> --rerun   # re-check now, then show
+mushi fixes verify <fixId> --rerun   # ask for a re-check; the result takes a few minutes
 mushi fixes verify <fixId> --json
 ```
+
+With `--json`, `status` says what `verification` is:
+
+| `status` | `verification` |
+| --- | --- |
+| `checked` | The current result |
+| `queued` | A re-check was accepted and its result is not in yet: the result from before it, or `null` |
+| `not_checked` | `null`: no result, and none was asked for |
 
 **Merge prerequisites:** the fix attempt must be `completed` with an open PR (`pr_url`
 + `pr_number`). Draft PRs are auto-readied via GitHub GraphQL before merge (same as the
