@@ -169,6 +169,18 @@ describe('a failed install is a failure', () => {
     expect(h.spawned[0]!.args.slice(-2)).toEqual(['install', 'mushi-mushi'])
   })
 
+  it('never spawns npm.cmd on Windows, whatever computer runs this test', async () => {
+    vanillaApp()
+    const real = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { ...real, value: 'win32' })
+    try {
+      await wizard()
+    } finally {
+      Object.defineProperty(process, 'platform', real)
+    }
+    expect(h.spawned.filter((s) => s.cmd.endsWith('.cmd') || s.shell !== false)).toEqual([])
+  })
+
   it('--skip-install without the SDK on disk is still to do, not a failure', async () => {
     vanillaApp()
     const out = await wizard({ skipInstall: true })

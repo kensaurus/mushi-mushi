@@ -255,6 +255,13 @@ describe('--dry-run (finding 4)', () => {
   })
 })
 
+describe('--framework node', () => {
+  it('is accepted and listed in the help', () => {
+    expect(parseArgs(['--framework', 'node']).framework).toBe('node')
+    expect(FLAGS_HELP).toMatch(/force a framework \(.*\bnode\b/)
+  })
+})
+
 describe('sample bug from the app (finding 6)', () => {
   it('every framework has a snippet that sends a real report', () => {
     for (const id of FRAMEWORK_IDS) {
