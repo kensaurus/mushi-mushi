@@ -46,7 +46,7 @@ import {
 import { capsOf, creditsEndFor, poolForModel, storedUsage, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 import { chosenAccountRefusal, payerLabel, payerNameFromRef, withPayerLine } from './cursor-payer.ts'
 import { payerNameFields, resolveChosenCursorKey } from './cursor-payer-db.ts'
-import { fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
+import { fetchPullRequestCommits, fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
 import { classifyNoPrSummary, noPrErrorText } from './cloud-agent-no-pr.ts'
 import { generateCursorCloudBranchName, validateFixBranchName } from './github-pr.ts'
@@ -54,7 +54,8 @@ import { notifyTeamFixEvent } from './team-notify.ts'
 import { dispatchPluginEventDetached } from './plugins.ts'
 import { enqueueFixReview } from './fix-review-db.ts'
 import { moveCombinedReportsToFixing } from './fix-together-fanout.ts'
-import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
+import { prGainedWork, transferFixPr, type FixPrTransferDb, type PrCommit, type ReportFixPrRow } from './fix-pr-reuse.ts'
+import { isOpenFixPr } from './autofix-brakes.ts'
 import { applyNoPrVerdict } from './no-pr-verdict.ts'
 import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
@@ -874,7 +875,7 @@ export interface CloudAgentOutcomeTarget {
 
 export interface CloudAgentOutcomeResult {
   applied: boolean
-  reason?: 'already_has_pr' | 'pr_url_conflict' | 'not_open' | 'update_failed' | 'invalid_pr_url'
+  reason?: 'already_has_pr' | 'pr_url_conflict' | 'not_open' | 'update_failed' | 'invalid_pr_url' | 'pr_unread'
   /** The PR only adds notes (markdown / TODO comments), or the finished
    *  agent's PR changes nothing: the attempt is flagged needs-investigation
    *  and the report is NOT moved to fixing. */
@@ -895,6 +896,8 @@ export interface CloudAgentOutcomeDeps {
   inspectPr?: (db: SupabaseClient, projectId: string, prUrl: string) => Promise<CloudPrInspection>
   /** Moves the PR from an older attempt of the same report; injectable for tests. */
   takeOverPr?: (db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string) => Promise<void>
+  /** The open PR this run was told to push to, when it did; injectable for tests. */
+  continuedPr?: (db: SupabaseClient, target: CloudAgentOutcomeTarget) => Promise<ContinuedPr>
   /** Closes the report's older open PRs; injectable for tests. */
   supersede?: (db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string) => Promise<void>
   /** Marks the PR AI-generated (label and first line); injectable for tests. */
@@ -926,6 +929,56 @@ export async function takeOverPrFromSameReport(db: SupabaseClient, target: Cloud
   if (Number.isFinite(mineAt) && Number.isFinite(holderAt) && mineAt < holderAt) return
   const moved = await transferFixPr(db as unknown as FixPrTransferDb, { fromAttemptId: holder.id, toAttemptId: target.attemptId, now: new Date() })
   if (!moved.ok) alog.warn('PR not moved to the retry', { from: holder.id, to: target.attemptId, err: moved.error })
+}
+
+/** `unread`: GitHub or the database did not answer, so the run is not judged yet. */
+export type ContinuedPr = { kind: 'pushed'; prUrl: string; branch: string } | { kind: 'none' } | { kind: 'unread'; reason: string }
+
+/**
+ * A retry is told to push to its bug's open PR (buildCloudAgentPrompt step 1).
+ * Cursor then reports no PR, only a branch of its own that was never pushed,
+ * so "finished without a PR" is checked against that PR: a commit of its own
+ * since the dispatch means the PR is this run's result. On 2026-12-17..20
+ * three of three such runs were filed as failed with their fix on the PR.
+ * @internal Exported for unit tests; applyCloudAgentOutcome calls it.
+ */
+export async function findContinuedPr(
+  db: SupabaseClient,
+  target: CloudAgentOutcomeTarget,
+  deps: {
+    loadPrs?: (db: SupabaseClient, projectId: string, reportId: string) => Promise<ReportFixPrRow[] | null>
+    loadCommits?: (db: SupabaseClient, projectId: string, prUrl: string) => Promise<PrCommit[] | null>
+  } = {},
+): Promise<ContinuedPr> {
+  const { data, error } = await db.from('fix_attempts').select('external_agent_ref').eq('id', target.attemptId).maybeSingle()
+  if (error) return { kind: 'unread', reason: error.message }
+  const ref = (data as { external_agent_ref?: { branch_name?: unknown; dispatched_at?: unknown; auto_create_pr?: unknown } | null } | null)?.external_agent_ref
+  const branch = typeof ref?.branch_name === 'string' ? ref.branch_name : ''
+  const dispatchedAt = typeof ref?.dispatched_at === 'string' ? ref.dispatched_at : ''
+  if (!branch || !dispatchedAt || ref?.auto_create_pr === false) return { kind: 'none' }
+  try {
+    const rows = await (deps.loadPrs ?? loadReportPrs)(db, target.projectId, target.reportId)
+    if (!rows) return { kind: 'unread', reason: "the report's pull requests could not be read" }
+    const held = rows.find((r) => r.id !== target.attemptId && isOpenFixPr(r) && (r.branch === branch || r.branch_name === branch))
+    if (!held?.pr_url) return { kind: 'none' }
+    const commits = await (deps.loadCommits ?? loadPrCommits)(db, target.projectId, held.pr_url)
+    return commits && prGainedWork(commits, dispatchedAt) ? { kind: 'pushed', prUrl: held.pr_url, branch } : { kind: 'none' }
+  } catch (err) {
+    return { kind: 'unread', reason: String(err instanceof Error ? err.message : err).slice(0, 200) }
+  }
+}
+
+async function loadReportPrs(db: SupabaseClient, projectId: string, reportId: string): Promise<ReportFixPrRow[] | null> {
+  // Loaded on use, for the reason supersedeAfterCloudPr gives.
+  const { loadReportFixPrs } = await import('./fix-supersede.ts')
+  return await loadReportFixPrs(db as never, projectId, reportId)
+}
+
+/** Null when no token is stored or the PR is gone: there is nothing to wait for. */
+async function loadPrCommits(db: SupabaseClient, projectId: string, prUrl: string): Promise<PrCommit[] | null> {
+  const pr = parsePullRequestUrl(prUrl)
+  const token = pr ? await cloudPrToken(db, projectId, pr) : null
+  return pr && token ? await fetchPullRequestCommits(token, { owner: pr.owner, repo: pr.repo }, pr.number) : null
 }
 
 /** The project's GitHub token for a PR's repo (inspectCloudAgentPr's order). */
@@ -1069,10 +1122,21 @@ export async function applyCloudAgentOutcome(
   const now = new Date().toISOString()
   // "Finished, no PR" on an attempt that already holds the PR the agent
   // opened while working: that PR is the result, so it gets judged.
+  const continued: ContinuedPr =
+    rawOutcome.kind === 'completed_no_pr' && !target.pendingPrUrl
+      ? await (deps.continuedPr ?? findContinuedPr)(db, target)
+      : { kind: 'none' }
+  if (continued.kind === 'unread') {
+    // The attempt stays open; agent-status-poll asks again (and gives up after 24 h).
+    alog.warn('Could not tell whether the run pushed to its open PR; trying again next tick', { attemptId: target.attemptId, reason: continued.reason })
+    return { applied: false, reason: 'pr_unread' }
+  }
   const preliminary: CloudAgentOutcome =
     rawOutcome.kind === 'completed_no_pr' && target.pendingPrUrl
       ? { kind: 'pr_opened', prUrl: target.pendingPrUrl, summary: rawOutcome.summary ?? null, agentFinished: true }
-      : rawOutcome
+      : rawOutcome.kind === 'completed_no_pr' && continued.kind === 'pushed'
+        ? { kind: 'pr_opened', prUrl: continued.prUrl, branch: continued.branch, summary: rawOutcome.summary ?? null, agentFinished: true }
+        : rawOutcome
   // ADR 0030: store one spelling per PR (claimAttemptForPr, attachPendingPr
   // and the review queue all key on it). A vendor URL that is not a GitHub
   // PR is not attached at all.
@@ -1209,7 +1273,7 @@ export async function applyCloudAgentOutcome(
       project_id: target.projectId,
       kind: 'pr_opened',
       status: 'ok',
-      label: 'Draft PR opened by cloud agent',
+      label: continued.kind === 'pushed' ? 'Cloud agent pushed to the open PR' : 'Draft PR opened by cloud agent',
       detail: outcome.prUrl,
       dedupe_key: `cloud-pr:${target.attemptId}`,
       payload: { agent: target.agent, prUrl: outcome.prUrl, branch: outcome.branch ?? null, contentCheck },

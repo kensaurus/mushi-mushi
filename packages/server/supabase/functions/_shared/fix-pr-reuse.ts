@@ -139,6 +139,21 @@ export function supersedeComment(newPr: { url: string; number: number }): string
   ].join('\n')
 }
 
+export interface PrCommit {
+  committedAt: string | null
+  parentCount: number
+}
+
+/**
+ * Did a run started at `startedAt` add its own commit to the PR? A merge from
+ * the base branch is upkeep, not a fix, so it does not count.
+ */
+export function prGainedWork(commits: readonly PrCommit[], startedAt: string | null | undefined): boolean {
+  const start = Date.parse(startedAt ?? '')
+  if (!Number.isFinite(start)) return false
+  return commits.some((c) => c.parentCount < 2 && Date.parse(c.committedAt ?? '') >= start)
+}
+
 // ── Taking a PR over ─────────────────────────────────────────────────────────
 
 type DbResult = PromiseLike<{ error: { message: string; code?: string } | null }>

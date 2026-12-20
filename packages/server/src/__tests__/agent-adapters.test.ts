@@ -43,6 +43,7 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   resolveProjectGithubToken: (...args: unknown[]) => mocks.resolveProjectGithubToken(...args),
   prNumberFromUrl: (url: string) => Number(url.split('/pull/')[1]?.split('/')[0]) || null,
   fetchPullRequestFiles: (...args: unknown[]) => mocks.fetchPullRequestFiles(...args),
+  fetchPullRequestCommits: async () => null,
 }))
 vi.mock('../../supabase/functions/_shared/github-pr.ts', () => ({
   generateCursorCloudBranchName: (reportId: string, category?: string | null) =>
@@ -82,6 +83,7 @@ import {
   resolveCursorApiKey,
   resolveCursorApiKeyWithSource,
   stopCursorAgentLatestRun,
+  findContinuedPr,
   takeOverPrFromSameReport,
   validateAgentOverride,
 } from '../../supabase/functions/_shared/agent-adapters.ts'
@@ -1640,6 +1642,77 @@ describe('one PR per bug for cloud agents (ADR 0075 §6)', () => {
     })
     await takeOverPrFromSameReport(db as never, { attemptId: 'new', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
     expect(db.table('fix_attempts').find((r) => r.id === 'other')).toMatchObject({ pr_url: PR })
+  })
+})
+
+// 2026-12-17..20: three of three retries pushed their fix to the bug's open PR and were filed as failed.
+describe('a retry that pushed to its open PR', () => {
+  const PR = 'https://github.com/o/r/pull/7'
+  const BRANCH = 'cursor/mushi-mushi-fix-0f7f2b1a-6a1b'
+  const REF = { branch_name: BRANCH, dispatched_at: '2026-12-19T20:18:15.284Z' }
+  const openPr = { id: 'old', pr_url: PR, pr_state: 'draft', merged_at: null, branch_name: BRANCH }
+  const attemptDb = (ref: Record<string, unknown>) =>
+    createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: { external_agent_ref: ref } }
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+      return { data: null }
+    })
+  const find = (commits: Array<{ committedAt: string; parentCount: number }> | null, ref: Record<string, unknown> = REF, pr: Record<string, unknown> = openPr) =>
+    findContinuedPr(attemptDb(ref).db, TARGET, { loadPrs: async () => [pr as never], loadCommits: async () => commits })
+  const fixCommit = { committedAt: '2026-12-19T20:22:49Z', parentCount: 1 }
+
+  it('finds the PR when it gained a commit since the dispatch', async () => {
+    expect(await find([{ committedAt: '2026-12-19T08:10:41Z', parentCount: 1 }, fixCommit])).toEqual({ kind: 'pushed', prUrl: PR, branch: BRANCH })
+  })
+
+  it('a merge from main, an older commit or an unreadable PR is not a result', async () => {
+    expect(await find([{ committedAt: '2026-12-19T20:19:36Z', parentCount: 2 }])).toEqual({ kind: 'none' })
+    expect(await find([{ committedAt: '2026-12-19T08:10:41Z', parentCount: 1 }])).toEqual({ kind: 'none' })
+    expect(await find(null)).toEqual({ kind: 'none' })
+  })
+
+  it('never claims a closed PR, a PR on another branch, or the PR of a branch-only run', async () => {
+    expect(await find([fixCommit], REF, { ...openPr, pr_state: 'closed' })).toEqual({ kind: 'none' })
+    expect(await find([fixCommit], { ...REF, branch_name: 'mushi/fix-0f7f2b' })).toEqual({ kind: 'none' })
+    expect(await find([fixCommit], { ...REF, auto_create_pr: false })).toEqual({ kind: 'none' })
+  })
+
+  it('a GitHub error is unread, not "none"', async () => {
+    const res = await findContinuedPr(attemptDb(REF).db, TARGET, {
+      loadPrs: async () => [openPr as never],
+      loadCommits: async () => { throw new Error('pull commits fetch 502') },
+    })
+    expect(res).toEqual({ kind: 'unread', reason: 'pull commits fetch 502' })
+  })
+
+  it('completes the attempt on that PR and its branch, not on the branch Cursor names', async () => {
+    const { db, queries } = attemptDb(REF)
+    const takeOverPr = vi.fn(async () => {})
+    const res = await applyCloudAgentOutcome(
+      db,
+      TARGET,
+      { kind: 'completed_no_pr', summary: 'Web sign-in now returns to the tool.', branch: 'cursor/never-pushed-2c4e' },
+      {
+        continuedPr: async () => ({ kind: 'pushed', prUrl: PR, branch: BRANCH }),
+        takeOverPr,
+        supersede: async () => {},
+        disclose: async () => {},
+        inspectPr: async () => ({ kind: 'read', complete: true, files: [{ filename: 'a.ts', status: 'modified', additions: 3, deletions: 1, patch: '+x' }] }),
+      },
+    )
+    expect(res).toEqual({ applied: true })
+    expect(takeOverPr).toHaveBeenCalledWith(db, TARGET, PR)
+    const done = findQueries(queries, 'fix_attempts', 'update').find((q) => (q.payload as { status?: string }).status === 'completed')
+    expect(done?.payload).toMatchObject({ pr_url: PR, branch_name: BRANCH })
+    expect(findQueries(queries, 'fix_dispatch_jobs', 'update')[0].payload).toMatchObject({ status: 'completed', pr_url: PR })
+    expect(mocks.notifyTeamFixEvent).not.toHaveBeenCalledWith(db, PROJECT, REPORT, 'fix_failed', expect.anything())
+  })
+
+  it('leaves the attempt open when GitHub did not answer, so the next tick asks again', async () => {
+    const { db, queries } = attemptDb(REF)
+    const res = await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'x' }, { continuedPr: async () => ({ kind: 'unread', reason: '502' }) })
+    expect(res).toEqual({ applied: false, reason: 'pr_unread' })
+    expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(0)
   })
 })
 

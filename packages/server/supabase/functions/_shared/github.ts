@@ -728,6 +728,31 @@ export async function fetchPullRequestFiles(
   return { files, complete: false }
 }
 
+/** A PR's commits (`GET /pulls/:n/commits`): when each was made, and how many parents it has. Null when the PR is gone. */
+export async function fetchPullRequestCommits(
+  token: string,
+  ref: GithubRepoRef,
+  pullNumber: number,
+): Promise<Array<{ committedAt: string | null; parentCount: number }> | null> {
+  const commits: Array<{ committedAt: string | null; parentCount: number }> = []
+  // GitHub lists oldest first and stops at 250 commits.
+  for (let page = 1; page <= 3; page++) {
+    const res = await fetchWithTimeout(
+      `https://api.github.com/repos/${ref.owner}/${ref.repo}/pulls/${pullNumber}/commits?per_page=100&page=${page}`,
+      { headers: githubAuthHeaders(token) },
+    )
+    if (res.status === 404) return null
+    if (!res.ok) throw new Error(`pull commits fetch ${res.status}`)
+    const body = await res.json() as Array<{ commit?: { committer?: { date?: string } | null }; parents?: unknown[] }>
+    if (!Array.isArray(body)) throw new Error('pull commits fetch returned a non-array body')
+    for (const c of body) {
+      commits.push({ committedAt: c.commit?.committer?.date ?? null, parentCount: c.parents?.length ?? 0 })
+    }
+    if (body.length < 100) break
+  }
+  return commits
+}
+
 /**
  * Convert a draft PR to "ready for review" so CI can run and the merge API
  * accepts squash-merge. GitHub blocks merge on draft PRs even when checks pass.
