@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * The hero's install box, its second action (ADR 0056): pick what you build
+ * The install box, the landing's second action (ADR 0056; below the diagnosis since ADR 0150): pick what you build
  * with (Lovable or Bolt, Claude Code, Cursor, other), then
  * three numbered steps — connect the editor, paste one prompt that has the AI
  * set Mushi Mushi up and send a test report, ask it to fix a real bug. The steps are
