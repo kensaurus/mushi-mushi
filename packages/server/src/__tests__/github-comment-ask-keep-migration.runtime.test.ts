@@ -28,13 +28,14 @@ beforeAll(async () => {
     create table public.work_lanes (id uuid primary key); create table public.byok_keys (id uuid primary key);
     create table public.project_settings (project_id uuid); create table public.work_hosts (takes text[]);
     create table public.project_retention_policies (project_id uuid primary key, legal_hold boolean);
+    create or replace function public.require_second_step(regclass) returns void language sql as $$ select $$;
     insert into projects values ('${P1}'), ('${P2}');
     insert into reports values ('${R1}', '${P1}'), ('${R2}', '${P2}');
     insert into fix_attempts values ('${F1}', '${P1}', '${R1}', null), ('${F2}', '${P2}', '${R2}', null);
   `)
   await db.exec(sql('20261212300400_fix_change_requests.sql'))
-  await db.exec(sql('20261218100000_github_comment_asks.sql'))
-  await db.exec(sql('20261218110000_github_comment_ask_admit.sql'))
+  await db.exec(sql('20261220100000_github_comment_asks.sql'))
+  await db.exec(sql('20261220110000_github_comment_ask_admit.sql'))
   await db.exec(sql('20261220120000_github_comment_ask_keep.sql'))
   await db.exec(sql('20261220120000_github_comment_ask_keep.sql'))
 })

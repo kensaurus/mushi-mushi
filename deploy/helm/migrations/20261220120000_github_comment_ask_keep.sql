@@ -9,7 +9,7 @@
 --                                      while the row has no ask, under the
 --                                      same repository lock as admission
 --
--- DEPLOY ORDER: apply after 20261218110000, then the code. The code calls
+-- DEPLOY ORDER: apply after 20261220110000, then the code. The code calls
 -- settle_github_comment_ask by name.
 --
 -- ADDITIVE: one foreign-key action change, one function. Nothing is deleted.

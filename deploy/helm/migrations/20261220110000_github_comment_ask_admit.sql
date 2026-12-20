@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261218110000_github_comment_ask_admit
+-- Migration: 20261220110000_github_comment_ask_admit
 -- Purpose:   A "/mushi change" comment is admitted in one transaction: the
 --            delivery and the comment are recorded first (both unique), then
 --            the ask is created. A redelivery finds that row and either
@@ -12,7 +12,7 @@
 --   uq_fix_change_requests_comment        one ask per GitHub comment
 --   admit_github_comment_ask(...)         the transaction
 --
--- DEPLOY ORDER: apply after 20261218100000, then the code. The code calls
+-- DEPLOY ORDER: apply after 20261220100000, then the code. The code calls
 -- this function by name.
 --
 -- ADDITIVE: one nullable column, one partial unique index, one function.

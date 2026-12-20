@@ -55,7 +55,7 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
   },
   projects: { migration: '20261207200000_projects_no_live_site', columns: ['no_live_site'] },
   github_comment_asks: {
-    migration: '20261218100000_github_comment_asks',
+    migration: '20261220100000_github_comment_asks',
     columns: ['id', 'delivery_id', 'comment_id', 'project_id', 'repo', 'pr_url', 'commenter_login', 'commenter_id', 'outcome', 'reason', 'ask_id', 'created_at', 'updated_at'],
   },
   project_settings: {
