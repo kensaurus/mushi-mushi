@@ -102,21 +102,38 @@ async function byoAdapterFor(projectId: string, parsed: { provider: string; buck
  */
 export const REPORT_OBJECT_LINK_MAX_SECS = 3600
 
-/** A link to one stored object, valid at most an hour; null when there is no object or it cannot be signed. */
-export async function signStoredObject(db: Db, projectId: string, storagePath: string | null | undefined, ttlSecs = REPORT_OBJECT_LINK_MAX_SECS): Promise<string | null> {
+/**
+ * `not_own`: the path on the row is not this app's, so storage was never asked.
+ * `gone`: storage answered that the file is not there. `failed`: anything else.
+ */
+export type StoredObjectLink = { url: string } | { url: null; why: 'not_own' | 'gone' } | { url: null; why: 'failed'; error: string }
+
+/** Storage's answer for a missing file. A missing bucket is also a 404, and is a real failure. */
+const isObjectGone = (e: { message?: string; statusCode?: string | number }): boolean =>
+  String(e.statusCode) === '404' && /^object not found$/i.test(e.message ?? '')
+
+/** A link to one stored object, valid at most an hour, or why there is none. Never throws. */
+export async function linkStoredObject(db: Db, projectId: string, storagePath: string | null | undefined, ttlSecs = REPORT_OBJECT_LINK_MAX_SECS): Promise<StoredObjectLink> {
   const ttl = Math.max(60, Math.min(ttlSecs, REPORT_OBJECT_LINK_MAX_SECS))
+  const failed = (error: string): StoredObjectLink => ({ url: null, why: 'failed', error: error.slice(0, 200) })
   try {
     const parsed = await ownObject(projectId, storagePath)
-    if (!parsed) return null
+    if (!parsed) return { url: null, why: 'not_own' }
     if (parsed.provider === 'supabase') {
       const { data, error } = await db.storage.from(parsed.bucket).createSignedUrl(parsed.key, ttl)
-      return error || !data?.signedUrl ? null : toPublicSupabaseUrl(data.signedUrl)
+      if (error) return isObjectGone(error as { message?: string; statusCode?: string }) ? { url: null, why: 'gone' } : failed(error.message)
+      return data?.signedUrl ? { url: toPublicSupabaseUrl(data.signedUrl) } : failed('storage returned no link')
     }
     const adapter = await byoAdapterFor(projectId, parsed)
-    return adapter ? await adapter.signedUrl(parsed.key, ttl) : null
-  } catch {
-    return null
+    return adapter ? { url: await adapter.signedUrl(parsed.key, ttl) } : failed(`no configured adapter for ${parsed.provider} bucket`)
+  } catch (err) {
+    return failed(String(err))
   }
+}
+
+/** A link to one stored object, valid at most an hour; null when there is no object or it cannot be signed. */
+export async function signStoredObject(db: Db, projectId: string, storagePath: string | null | undefined, ttlSecs = REPORT_OBJECT_LINK_MAX_SECS): Promise<string | null> {
+  return (await linkStoredObject(db, projectId, storagePath, ttlSecs)).url
 }
 
 /** Largest screenshot read for the AI image check. */
