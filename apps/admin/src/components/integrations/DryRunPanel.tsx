@@ -65,7 +65,7 @@ export function DryRunPanel({ projectId }: { projectId: string }) {
       <div className="flex items-center justify-between gap-2">
         <div>
           <h4 className="text-xs font-semibold text-fg">Practice run</h4>
-          <p className="text-2xs text-fg-muted mt-0.5">
+          <p className="text-xs text-fg-muted mt-0.5">
             Walks a fix through every step without calling the AI or opening a pull request.
           </p>
         </div>
@@ -81,7 +81,7 @@ export function DryRunPanel({ projectId }: { projectId: string }) {
       </div>
 
       {error && (
-        <p className="text-2xs bg-danger-muted/50 text-danger-foreground border border-danger/25 rounded px-2 py-1">
+        <p className="text-xs bg-danger-muted/50 text-danger-foreground border border-danger/25 rounded px-2 py-1">
           {error}
         </p>
       )}
@@ -111,7 +111,7 @@ export function DryRunPanel({ projectId }: { projectId: string }) {
               </div>
             </div>
           ))}
-          <p className="text-2xs text-fg-faint italic pt-1">{result.note}</p>
+          <p className="text-xs text-fg-faint italic pt-1">{result.note}</p>
         </div>
       )}
     </Card>

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { consoleDate } from './format'
 import {
   buildUsageForecast,
   estimateDiagnosisBill,
@@ -29,8 +30,11 @@ describe('estimateDiagnosisBill', () => {
     expect(estimateDiagnosisBill(indie, 200)).toEqual({ total: 15, capped: false })
   })
 
-  it('adds overage and respects spend cap', () => {
-    expect(estimateDiagnosisBill(indie, 2000)).toEqual({ total: 50, capped: true })
+  it('adds overage and caps the overage, not the whole bill, at the spend cap', () => {
+    // 1,500 over at $0.03 is $45, under the $50 cap.
+    expect(estimateDiagnosisBill(indie, 2000)).toEqual({ total: 60, capped: false })
+    // Far past it: the base plus the whole cap.
+    expect(estimateDiagnosisBill(indie, 5000)).toEqual({ total: 65, capped: true })
   })
 })
 
@@ -70,7 +74,9 @@ describe('buildUsageForecast', () => {
       expect(forecast!.hitsThisPeriod).toBe(true)
       expect(forecast!.etaDays).toBe(15)
       expect(forecast!.etaDate.getTime()).toBe(now + 15 * 86_400_000)
-      const dateStr = forecast!.etaDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+      // The console's English date, never the browser's locale (review 2026-12-18, U5).
+      const dateStr = consoleDate(forecast!.etaDate)
+      expect(dateStr).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/)
       expect(forecast!.label).toBe(`At current rate, you'll hit your limit on ${dateStr} (15d away)`)
     } finally {
       vi.useRealTimers()

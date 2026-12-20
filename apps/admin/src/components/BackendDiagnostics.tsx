@@ -152,7 +152,7 @@ export function BackendDiagnostics({ compact, className = '' }: BackendDiagnosti
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-fg">{check.label}</span>
                 {check.latencyMs !== undefined && check.status === 'pass' && (
-                  <span className="text-2xs font-mono text-fg-faint">{check.latencyMs}ms</span>
+                  <span className="text-2xs text-fg-faint">{check.latencyMs}ms</span>
                 )}
               </div>
               <p className="text-xs text-fg-muted">{check.description}</p>

@@ -46,6 +46,8 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'compliance.dsar.exported' | 'compliance.dsar.erased'
   // "Erase anyway" under a legal hold, with the typed reason.
   | 'compliance.dsar.erased_despite_hold'
+  // An erased request completed by itself: its last waiting trace was deleted (erasure-audit.ts).
+  | 'compliance.dsar.completed'
   // The owner was told that a hold ended; waiting erasures run 7 days later (legal-hold-finish.ts).
   | 'compliance.dsar.hold_ended_notice'
   | 'compliance.soc2.evidence_refreshed'
@@ -98,6 +100,7 @@ export type AuditAction = 'report.created' | 'report.classified' | 'report.triag
   | 'report.deleted'
   | 'report.reporter_replied'
   // A person corrected how the experience broke (ADR 0133): a calibration label.
+  | 'report.evidence_set'
   | 'report.breakdown_relabelled'
   // Prompt governance (ADR 0089). Approvals and promotions are written by
   // approve_prompt_rollout in SQL as 'prompt.traffic_approved' / 'prompt.promoted'.

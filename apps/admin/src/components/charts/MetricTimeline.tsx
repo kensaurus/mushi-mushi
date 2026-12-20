@@ -58,7 +58,7 @@ function defaultFormat(v: number): string {
 }
 
 function shortDate(ms: number): string {
-  return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return consoleDate(ms)
 }
 
 /** @internal Exported for tests only. Maps time and value to percentages of the plot. */

@@ -26,6 +26,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import { notifyOperator, type NotifyArgs } from '../../_shared/operator-notify.ts'
+import { putOffUntil } from '../../_shared/security-check/later.ts'
 import { AUTOMATED_REPORT_SOURCES } from '../../_shared/team-card-gate.ts'
 import {
   emitOpsEvent,
@@ -268,14 +269,16 @@ export async function sendWeeklyFindings(db: Db, settings: OpsSettingsRow, token
   if (!names.size) return 0
   const { data, error } = await db
     .from('reports')
-    .select('id, project_id, title, summary, severity, source, status')
+    .select('id, project_id, title, summary, severity, source, status, custom_metadata')
     .in('project_id', [...names.keys()])
     .in('source', [...AUTOMATED_REPORT_SOURCES])
     .in('severity', ['low', 'medium'])
     .gte('created_at', new Date(now.getTime() - 7 * 24 * 60 * 60_000).toISOString())
     .limit(1000)
   if (error) return 0
-  const rows = (data as Array<{ id: string; project_id: string; title: string | null; summary: string | null; status: string | null }> | null) ?? []
+  // A finding on hold is not described in a channel (team-card-gate.ts).
+  const rows = ((data as Array<{ id: string; project_id: string; title: string | null; summary: string | null; status: string | null; custom_metadata?: Record<string, unknown> | null }> | null) ?? [])
+    .filter((r) => putOffUntil(r.custom_metadata, now) === null)
   if (!rows.length) return 0
   const base = adminBase(deps)
   const byApp = new Map<string, typeof rows>()

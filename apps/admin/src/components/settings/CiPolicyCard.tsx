@@ -20,9 +20,8 @@ import type { CiPolicyResponse } from '../../lib/ciPlacementTypes'
 import { draftFromPolicy, parsePolicyDraft, type PolicyDraft } from '../../lib/ciPlacementView'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { ErrorAlert, Input, ResultChip, Textarea, Toggle } from '../ui'
-import { IconLock, IconServer, IconShield } from '../icons'
 import { SettingsFormFooter } from './SettingsFormFooter'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { Readout, SettingsList, SettingsRow, SettingValue } from './SettingsRow'
 
 export function CiPolicyCard({ projectId }: { projectId: string | null }) {
   const path = projectId ? `/v1/admin/ci/policy?project_id=${encodeURIComponent(projectId)}` : '/v1/admin/ci/policy'
@@ -76,6 +75,8 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
   }
 
   const disabled = readOnly || !data.writable
+  // Who may not change it, or a server that cannot save it yet, reads it in words (ADR 0147: no dead controls).
+  const locked = disabled
   return (
     <div data-testid="ci-policy-card" className="space-y-2">
       <SettingsList
@@ -84,83 +85,101 @@ export function CiPolicyCard({ projectId }: { projectId: string | null }) {
         description="Your CI agreement, as Mushi Mushi enforces it when someone asks to change where CI runs. Mushi Mushi never fills this in for you: copy it from your agreement."
       >
         {!data.writable && (
-          <p className="py-2 text-sm text-fg-muted" data-testid="ci-policy-not-writable">
+          <div className="py-3 text-xs text-fg-faint" data-testid="ci-policy-not-writable">
             Saving becomes possible after the next database update.
-          </p>
+          </div>
         )}
         {data.writable && readOnly && (
-          <p className="py-2 text-sm text-fg-muted" data-testid="ci-policy-readonly">
+          <div className="py-3 text-xs text-fg-faint" data-testid="ci-policy-readonly">
             Team owners and admins change the CI policy.
-          </p>
+          </div>
         )}
         {data.writable && !data.policy && !readOnly && (
           <p className="py-2 text-sm text-fg-muted">Nothing recorded yet. Import from your CI agreement: fill in the rows below and save.</p>
         )}
 
         <SettingsRow
-          icon={<IconShield size={16} />}
           title="No paid GitHub-hosted minutes on private repos"
           tag="Only an owner turns it off"
           purpose="When on, Mushi Mushi refuses any change that would send a private repo's jobs to GitHub-hosted runners, at the request and again when it runs. Only an owner can turn it off."
           action={
+            locked ? (
+              <SettingValue>{draft.noPaidHostedOnPrivate ? 'On' : 'Off'}</SettingValue>
+            ) : (
             <Toggle
               ariaLabel="No paid GitHub-hosted minutes on private repos"
               checked={draft.noPaidHostedOnPrivate}
               disabled={disabled || (draft.noPaidHostedOnPrivate && !data.canLift && !!data.policy?.noPaidHostedOnPrivate)}
               onChange={(next) => change('noPaidHostedOnPrivate', next)}
             />
+            )
           }
         >
-          <div className="max-w-xl">
-            <Textarea
-              label="Repos allowed on GitHub-hosted anyway (one owner/repo per line)"
-              rows={2}
-              value={draft.hostedAllowedRepos}
-              placeholder={'e.g. your-org/web-app\nyour-org/api'}
-              disabled={disabled}
-              error={edits ? errors.hostedAllowedRepos : undefined}
-              onChange={(e) => change('hostedAllowedRepos', e.target.value)}
-            />
+          <div>
+            {locked ? (
+              <Readout items={[['Repos allowed on GitHub-hosted anyway', draft.hostedAllowedRepos]]} />
+            ) : (
+              <Textarea
+                label="Repos allowed on GitHub-hosted anyway (one owner/repo per line)"
+                rows={2}
+                value={draft.hostedAllowedRepos}
+                placeholder={'e.g. your-org/web-app\nyour-org/api'}
+                disabled={disabled}
+                error={edits ? errors.hostedAllowedRepos : undefined}
+                onChange={(e) => change('hostedAllowedRepos', e.target.value)}
+              />
+            )}
           </div>
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconLock size={16} />}
           title="External controllers"
           tag="Other CI dispatcher"
           purpose="Another tool that decides where some repos' CI runs (a dispatcher that flips labels). Mushi Mushi shows those repos read-only and never competes with it."
         >
-          <div className="max-w-xl">
-            <Textarea
-              label="One per line: name | owner | owner/repo, owner/repo"
-              rows={2}
-              value={draft.externalControllers}
-              placeholder="e.g. label bot | your-org | your-org/web-app, your-org/api"
-              disabled={disabled}
-              error={edits ? errors.externalControllers : undefined}
-              onChange={(e) => change('externalControllers', e.target.value)}
-            />
+          <div>
+            {locked ? (
+              <Readout items={[['External controllers', draft.externalControllers]]} />
+            ) : (
+              <Textarea
+                label="One per line: name | owner | owner/repo, owner/repo"
+                rows={2}
+                value={draft.externalControllers}
+                placeholder="e.g. label bot | your-org | your-org/web-app, your-org/api"
+                disabled={disabled}
+                error={edits ? errors.externalControllers : undefined}
+                onChange={(e) => change('externalControllers', e.target.value)}
+              />
+            )}
           </div>
         </SettingsRow>
 
-        <SettingsRow icon={<IconServer size={16} />} title="Standby runners" tag="Fallback-only runners"
+        <SettingsRow title="Standby runners" tag="Fallback-only runners"
           purpose="Runners or labels that are only a fallback. Mushi Mushi never sends jobs to them. Use * for any characters.">
-          <div className="max-w-xl">
-            <Textarea
-              label="One runner name or label per line"
-              rows={2}
-              value={draft.standbyRunners}
-              placeholder="e.g. my-laptop-*"
-              disabled={disabled}
-              error={edits ? errors.standbyRunners : undefined}
-              onChange={(e) => change('standbyRunners', e.target.value)}
-            />
+          <div>
+            {locked ? (
+              <Readout items={[['Standby runners', draft.standbyRunners]]} />
+            ) : (
+              <Textarea
+                label="One runner name or label per line"
+                rows={2}
+                value={draft.standbyRunners}
+                placeholder="e.g. my-laptop-*"
+                disabled={disabled}
+                error={edits ? errors.standbyRunners : undefined}
+                onChange={(e) => change('standbyRunners', e.target.value)}
+              />
+            )}
           </div>
         </SettingsRow>
 
         <SettingsRow title="Where this comes from" purpose="Shown with every refusal, so people know which agreement said no.">
-          <div className="max-w-xl">
-            <Input label="Source" value={draft.sourceNote} placeholder="e.g. CI notes in the wiki, 2026-01-15" disabled={disabled} error={edits ? errors.sourceNote : undefined} onChange={(e) => change('sourceNote', e.target.value)} />
+          <div>
+            {locked ? (
+              <Readout items={[['Source', draft.sourceNote]]} />
+            ) : (
+              <Input label="Source" value={draft.sourceNote} placeholder="e.g. CI notes in the wiki, 2026-01-15" disabled={disabled} error={edits ? errors.sourceNote : undefined} onChange={(e) => change('sourceNote', e.target.value)} />
+            )}
           </div>
         </SettingsRow>
       </SettingsList>

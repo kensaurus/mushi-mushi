@@ -10,6 +10,10 @@ import { createMushiServer } from '../server.js'
 import { TOOL_CATALOG } from '../catalog.js'
 import { TOOL_FEATURE_MAP } from '../feature-groups.js'
 import { changedWidgetKeys, widgetSettingsBody, widgetSettingsView } from '../widget-settings.js'
+import { unwrapUntrustedJson } from '../wrap-untrusted.js'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a test reads whatever JSON the tool returned
+const toolJson = (text: string): any => unwrapUntrustedJson(text)
 
 const API_ENDPOINT = 'https://api.test.mushimushi.dev'
 const API_KEY = 'TEST-FIXTURE-NOT-A-REAL-SECRET'
@@ -78,14 +82,14 @@ describe('widget settings tools', () => {
   it('reads the console route', async () => {
     const res = await client.callTool({ name: 'get_widget_settings', arguments: {} })
     expect(calls.map((c) => [c.method, c.url.replace(API_ENDPOINT, '')])).toEqual([['GET', PATH]])
-    expect(JSON.parse((res.content as Array<{ text: string }>)[0]!.text).widget.accent).toBe('auto')
+    expect(toolJson((res.content as Array<{ text: string }>)[0]!.text).widget.accent).toBe('auto')
   })
 
   it('reads, writes, and returns before, after and what changed', async () => {
     const res = await client.callTool({ name: 'set_widget_settings', arguments: { accent: '#3b5bdb', position: 'bottom-left' } })
     expect(calls.map((c) => [c.method, c.url.replace(API_ENDPOINT, '')])).toEqual([['GET', PATH], ['PUT', PATH]])
     expect(calls[1]!.body).toEqual({ widget: { accent: '#3b5bdb', position: 'bottom-left' } })
-    const out = JSON.parse((res.content as Array<{ text: string }>)[0]!.text)
+    const out = toolJson((res.content as Array<{ text: string }>)[0]!.text)
     expect(out.before.widget.accent).toBe('auto')
     expect(out.after.widget).toMatchObject({ accent: '#3b5bdb', accentText: '#ffffff', position: 'bottom-left' })
     expect(out.changed).toEqual(['position', 'accent', 'accentText'])

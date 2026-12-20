@@ -113,7 +113,7 @@ export function SecurityProofPanel({ projectId, releaseId, canEdit }: Props) {
           )}
           {load.proof.state === 'not_pinned' && <PinCommit projectId={projectId} releaseId={releaseId} canEdit={canEdit} onPinned={() => void reload()} />}
           {load.proof.commitSha && (
-            <div className="flex flex-wrap items-center gap-2 text-2xs text-fg-muted">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
               <span>Prove this commit from your terminal:</span>
               <CodeValue value={proveCommand(load.proof.commitSha)} inline />
             </div>
@@ -136,7 +136,7 @@ function LanePipeline({ lanes, open, onToggle }: { lanes: LaneProof[]; open: Sec
             {i < lanes.length - 1 && (
               <span aria-hidden className={`absolute right-0 top-4 hidden h-px w-3 sm:block ${connectorClass(l.tone, lanes[i + 1].tone)}`} />
             )}
-            <div className={`flex w-full min-w-0 flex-col gap-1 rounded-md border p-2 ${open === l.lane ? 'border-accent/40 bg-surface' : 'border-edge-subtle bg-surface'}`}>
+            <div className={`flex w-full min-w-0 flex-col gap-1 border-t-2 pt-2 ${open === l.lane ? 'border-accent' : 'border-rule-subtle'}`}>
               <div className="flex items-center gap-1.5">
                 <span
                   aria-hidden
@@ -146,7 +146,7 @@ function LanePipeline({ lanes, open, onToggle }: { lanes: LaneProof[]; open: Sec
                 {!l.required && <span className="text-3xs text-fg-faint">optional</span>}
               </div>
               <Badge tone={TONE_BADGE[l.tone]}>{LANE_STATE_LABEL[l.state]}</Badge>
-              <span className="text-2xs text-fg-muted">{findingsText || (l.state === 'passed' ? 'No findings' : '—')}</span>
+              <span className="text-xs text-fg-muted">{findingsText || (l.state === 'passed' ? 'No findings' : '—')}</span>
               <span className="text-3xs text-fg-faint">
                 {l.run ? <>Last run <RelativeTime value={l.run.finished_at} /></> : 'Never ran for this release'}
               </span>
@@ -170,20 +170,20 @@ function LanePipeline({ lanes, open, onToggle }: { lanes: LaneProof[]; open: Sec
 function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: ReturnType<typeof laneFindings> }) {
   if (!lane) return null
   return (
-    <div id={`lane-detail-${lane.lane}`} className="space-y-2 rounded-md border border-edge-subtle bg-surface p-3" data-testid="lane-detail">
+    <div id={`lane-detail-${lane.lane}`} className="space-y-2 border-t border-rule-subtle pt-3" data-testid="lane-detail">
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="font-semibold text-fg">{lane.label}</span>
         <span className="text-fg-faint">{LANE_TOOL[lane.lane]}</span>
         {lane.run?.run_url && (
-          <a href={lane.run.run_url} target="_blank" rel="noreferrer" className={`text-2xs ${LINK_ACCENT}`}>
+          <a href={lane.run.run_url} target="_blank" rel="noreferrer" className={`text-xs ${LINK_ACCENT}`}>
             Open the CI run
           </a>
         )}
       </div>
-      <p className="text-2xs text-fg-muted">{lane.detail}</p>
-      {lane.run?.target_url && <p className="text-2xs text-fg-muted">Scanned {lane.run.target_url}</p>}
+      <p className="text-xs text-fg-muted">{lane.detail}</p>
+      {lane.run?.target_url && <p className="text-xs text-fg-muted">Scanned {lane.run.target_url}</p>}
       {findings.length === 0 ? (
-        <p className="text-2xs text-fg-faint">No findings stored for this lane.</p>
+        <p className="text-xs text-fg-faint">No findings stored for this lane.</p>
       ) : (
         <ul role="list" className="flex flex-col divide-y divide-edge-subtle">
           {findings.map((f) => {
@@ -196,8 +196,8 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
                   <span className="min-w-0 text-xs text-fg">{f.title}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-3xs text-fg-faint">
-                  <span className="font-mono">{f.rule_id}</span>
-                  {where && <span className="font-mono">{where}</span>}
+                  <code>{f.rule_id}</code>
+                  {where && <code>{where}</code>}
                   {why && <span>{why}</span>}
                   {f.report_id && (
                     <Link to={`/reports/${f.report_id}`} className={LINK_ACCENT}>
@@ -250,7 +250,7 @@ function PinCommit({ projectId, releaseId, canEdit, onPinned }: { projectId: str
       <Btn kind="save" type="submit" size="sm" loading={busy} disabled={!canEdit || busy} title={canEdit ? 'Pin this release to the commit it ships' : 'Viewers cannot change releases.'}>
         Pin commit
       </Btn>
-      <p id={`${id}-hint`} className="w-full text-3xs text-fg-faint">Auto-release pins it from the deploy. A release you drafted by hand needs it once.</p>
+      <p id={`${id}-hint`} className="w-full text-xs text-fg-muted">Auto-release pins it from the deploy. A release you drafted by hand needs it once.</p>
     </form>
   )
 }

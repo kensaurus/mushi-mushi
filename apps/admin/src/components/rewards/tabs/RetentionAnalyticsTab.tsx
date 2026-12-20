@@ -23,7 +23,7 @@ export function RetentionAnalyticsTab() {
 
   return (
     <Section title="Retention impact" icon={<IconDashboard />}>
-      <p className="text-2xs text-fg-muted mb-4">
+      <p className="text-xs text-fg-muted mb-4">
         Median days between first and last visit: testers who reached the top tier vs everyone else.
       </p>
 
@@ -73,7 +73,7 @@ export function RetentionAnalyticsTab() {
             </div>
           )}
 
-          <p className="text-2xs text-fg-faint">Recounted daily from each tester&apos;s first and last visit.</p>
+          <p className="text-xs text-fg-faint">Recounted daily from each tester&apos;s first and last visit.</p>
         </div>
       )}
     </Section>

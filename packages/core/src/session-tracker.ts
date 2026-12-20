@@ -120,6 +120,7 @@ function userAgent(): string | null {
   return navigator.userAgent ?? null;
 }
 
+/** `reporter_token_hash` is an old wire name: the value is the raw token, hashed by the server. */
 function buildPayload(
   kind: MushiSessionEventPayload['kind'],
   extra?: Partial<MushiSessionEventPayload>,
@@ -129,7 +130,6 @@ function buildPayload(
     session_id: getSessionId(),
     ts: now(),
     page_view_count: _pageViewCount,
-    // Wire name kept for older servers; the value is the raw token (hashed server-side).
     reporter_token_hash: _reporterToken,
     user_id_hash: _userIdHash,
     user_agent: userAgent(),
@@ -377,8 +377,14 @@ export function trackPageView(route?: string): void {
   recordPageView(route ?? currentRoute());
 }
 
-/** Set the identity heartbeats carry: a SHA-256 hex of the host user id, never the raw id. */
-export function updateSessionIdentity(userIdHash: string | null): void {
+/**
+ * Set the identity heartbeats carry: a SHA-256 hex of the host user id, never the raw id.
+ * `undefined` keeps the user and changes only the reporter token.
+ */
+export function updateSessionIdentity(userIdHash: string | null | undefined, reporterToken?: string): void {
+  // A new person on this browser: their session is not tied to the last one's reports.
+  if (reporterToken) _reporterToken = reporterToken;
+  if (userIdHash === undefined) return;
   // The server links a signed-in user on the first page_view after sign-in
   // (heartbeats never verify), so let the next navigation through even when
   // it keeps the pathname.

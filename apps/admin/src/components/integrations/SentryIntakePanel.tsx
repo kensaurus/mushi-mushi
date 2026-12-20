@@ -91,7 +91,7 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
       <div className="space-y-1">
         <p className="text-xs font-medium text-fg">What Mushi Mushi files from Sentry</p>
         {filteredTotal === 0 ? (
-          <p className="text-2xs text-fg-faint leading-snug">Nothing was left out of Bugs in the last {days} days.</p>
+          <p className="text-xs text-fg-faint leading-snug">Nothing was left out of Bugs in the last {days} days.</p>
         ) : (
           <div className="text-2xs text-fg-muted leading-snug">
             <p>

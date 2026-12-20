@@ -102,6 +102,40 @@ describe('rage clicks per session reach the session requests', () => {
     });
   }
 
+  it('page vitals go with the session requests, as numbers, and not when capture.performance is off', async () => {
+    const observe = (type: string, entry: object) => {
+      vi.stubGlobal('PerformanceObserver', class {
+        static supportedEntryTypes = ['layout-shift'];
+        constructor(private cb: (list: { getEntries: () => object[] }) => void) {}
+        observe(o: { type: string }) {
+          if (o.type === type) this.cb({ getEntries: () => [entry] });
+        }
+        disconnect() {}
+      });
+    };
+    observe('largest-contentful-paint', { startTime: 1234.5, element: document.getElementById('dead') });
+    Mushi.init({ ...CONFIG, proactive: PROMPT_OFF });
+    await settle();
+    hide();
+    await settle();
+    const bodies = sessionBodies(fetchSpy);
+    expect(bodies[0]).not.toHaveProperty('lcp_ms');
+    expect(bodies.find((b) => b.kind === 'session_end')).toMatchObject({ lcp_ms: 1235, cls: 0 });
+    expect(JSON.stringify(bodies)).not.toMatch(/BUTTON|"dead"/);
+
+    destroyQuietly();
+    fetchSpy.mockClear();
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', writable: true, configurable: true });
+    Mushi.init({ ...CONFIG, proactive: PROMPT_OFF, capture: { performance: false } });
+    await settle();
+    hide();
+    await settle();
+    const off = sessionBodies(fetchSpy).find((b) => b.kind === 'session_end');
+    expect(off).toBeDefined();
+    expect(off).not.toHaveProperty('lcp_ms');
+    expect(off).not.toHaveProperty('cls');
+  });
+
   it('clicks made while consent was denied are never sent after it is granted again', async () => {
     const sdk = Mushi.init({ ...CONFIG, proactive: PROMPT_OFF });
     await settle();

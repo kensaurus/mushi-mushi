@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createElementSelector } from './element-selector';
+import { privateSelector } from './private';
 
 describe('createElementSelector', () => {
   beforeEach(() => {
@@ -69,6 +70,12 @@ describe('createElementSelector', () => {
       document.body.innerHTML = '<section data-private><p id="p">members-only post</p></section>';
       const el = await pick(document.getElementById('p')!, () => PRIVATE);
       expect(el?.tagName).toBe('p');
+      expect(el?.textContent).toBeUndefined();
+    });
+
+    it.each(['data-mushi-private', 'data-mushi-redact'])('is dropped inside %s, with the SDK\'s private selector', async (attr) => {
+      document.body.innerHTML = `<section ${attr}><p id="p">members-only post</p></section>`;
+      const el = await pick(document.getElementById('p')!, () => privateSelector({ redactSelectors: [] }));
       expect(el?.textContent).toBeUndefined();
     });
 

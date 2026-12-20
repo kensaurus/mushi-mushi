@@ -16,15 +16,18 @@
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Who wrote a report (server `_shared/reporter-kind.ts` REPORTER_KINDS, stored in `reports.reporter_kind`). */
-type ReporterKind = 'end_user' | 'operator' | 'agent' | 'machine'
+type ReporterKind = 'end_user' | 'operator' | 'tester' | 'agent' | 'machine'
 
 /**
  * Each kind in words: `who` stands alone (the Reporter row), `by` follows "by" (the Felt strip, the
- * diagnosis map). A user or the team felt it; an agent or a monitor observed it.
+ * diagnosis map). A user, the team or a paid tester felt it; an agent or a monitor observed it.
+ * A paid tester (Mushi Bounties, reports.tester_id) is not one of the app's users (owner's console
+ * audit, 2026-12-16): their reports leave "Your users".
  */
 const KIND_WORDS: Readonly<Record<ReporterKind, { who: string; by: string; verb: 'Felt' | 'Observed' }>> = {
   end_user: { who: 'A user', by: 'a user', verb: 'Felt' },
   operator: { who: 'Someone on your team', by: 'your team', verb: 'Felt' },
+  tester: { who: 'A paid tester', by: 'a paid tester', verb: 'Felt' },
   agent: { who: 'An agent', by: 'an agent', verb: 'Observed' },
   machine: { who: 'A monitor or check', by: 'a monitor or check', verb: 'Observed' },
 }
@@ -36,6 +39,7 @@ const KIND_WORDS: Readonly<Record<ReporterKind, { who: string; by: string; verb:
 export const REPORTER_GROUP: Readonly<Record<ReporterKind, string>> = {
   end_user: 'Your users',
   operator: 'Your team',
+  tester: 'Paid testers',
   agent: 'Agents',
   machine: 'Machines and checks',
 }
@@ -48,7 +52,10 @@ function kindOf(k: string | null | undefined): ReporterKind | null {
  * The Felt column's heading, from the stored reporter_kind (S2): "Felt — by your team",
  * "Observed — by an agent". Unknown (older rows): just "Felt".
  */
-export function feltHeading(reporterKind: string | null | undefined): string {
+export function feltHeading(reporterKind: string | null | undefined, knownBy?: string | null): string {
+  // "Felt" only for what someone lived (owner's review r5): a finding worked out from code is not.
+  if (knownBy === 'inferred') return 'Read in code — by an audit'
+  if (knownBy === 'observed' && kindOf(reporterKind) !== 'agent' && kindOf(reporterKind) !== 'machine') return 'Observed'
   const k = kindOf(reporterKind)
   return k ? `${KIND_WORDS[k].verb} — by ${KIND_WORDS[k].by}` : 'Felt'
 }

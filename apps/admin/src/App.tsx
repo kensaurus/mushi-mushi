@@ -20,8 +20,9 @@ import { EditorialErrorState } from './components/EditorialErrorState'
 import { NOT_FOUND_GUIDE } from './lib/fieldGuide'
 import { ToastProvider } from './lib/toast'
 import { UpgradePromptHost } from './components/billing/UpgradePrompt'
+import { CheckoutReturnRedirect } from './components/CheckoutReturnRedirect'
 import { TwoStepRequiredHost } from './components/security/TwoStepRequiredHost'
-import { SignInSecondStepHost } from './components/security/SignInSecondStepHost'
+import { SecondStepGate, SignInSecondStepHost } from './components/security/SignInSecondStepHost'
 import { loginPathForLocation } from './lib/authRedirect'
 import { PAYOUT_SETUP_PATHS } from './lib/payoutSetupReturn'
 import { mcpManualRedirectTarget } from './lib/mcpManualRedirect'
@@ -232,12 +233,16 @@ function PasswordRecoveryGate({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
+function PageLoading() {
+  return <div className="flex h-full min-h-0 items-center justify-center"><Loading text="Loading…" /></div>
+}
+
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth()
   const location = useLocation()
-  if (loading) return <div className="flex h-full min-h-0 items-center justify-center"><Loading text="Loading…" /></div>
+  if (loading) return <PageLoading />
   if (!session) return <Navigate to={loginPathForLocation(location)} replace state={{ from: location }} />
-  return <>{children}</>
+  return <SecondStepGate fallback={<PageLoading />}>{children}</SecondStepGate>
 }
 
 /**
@@ -249,7 +254,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 function TesterRoute({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth()
   const location = useLocation()
-  if (loading) return <div className="flex h-full min-h-0 items-center justify-center"><Loading text="Loading…" /></div>
+  if (loading) return <PageLoading />
   // Wave 9 self-host gate: marketplace is cloud-only.
   if (envStatus.mode === 'self-hosted') {
     return (
@@ -269,7 +274,7 @@ function TesterRoute({ children }: { children: ReactNode }) {
     )
   }
   if (!session) return <Navigate to={`/login?as=tester&next=${encodeURIComponent(location.pathname)}`} replace />
-  return <>{children}</>
+  return <SecondStepGate fallback={<PageLoading />}>{children}</SecondStepGate>
 }
 
 function ResilienceLayer() {
@@ -321,10 +326,10 @@ export function App() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <ResilienceLayer />
       <MushiSelfMount />
-      <RouteViewTracker />
       <UpgradePromptHost />
       <TwoStepRequiredHost />
-      <SignInSecondStepHost />
+      <SignInSecondStepHost>
+      <SecondStepGate><RouteViewTracker /></SecondStepGate>
       <PasswordRecoveryGate>
       {/* Outer ErrorBoundary — catches render errors on PUBLIC pages too
           (PublicHomePage, LoginPage, ResetPasswordPage, the invite-accept
@@ -384,16 +389,18 @@ export function App() {
         <Route
           path="/invite/accept"
           element={
-            <Suspense fallback={<Loading text="Loading invite..." />}>
-              <AcceptInvitePage />
-            </Suspense>
+            <SecondStepGate fallback={<PageLoading />}>
+              <Suspense fallback={<Loading text="Loading invite..." />}>
+                <AcceptInvitePage />
+              </Suspense>
+            </SecondStepGate>
           }
         />
         {/* Public marketing page — not auth-gated; takes precedence over the
             auth-gated /integrations route inside ProtectedRoute because React
             Router v6 picks the more-specific match over `/*`. The admin
             integration config is available at /integrations/config. */}
-        <Route path="/integrations" element={<IntegrationsRouteGate />} />
+        <Route path="/integrations" element={<SecondStepGate fallback={<PageLoading />}><IntegrationsRouteGate /></SecondStepGate>} />
         {/* Mushi Bounties — tester portal shell mirrors admin Layout; purple portal theme. */}
         <Route
           path="/tester"
@@ -431,8 +438,8 @@ export function App() {
                   ))}
                   <Route path="/team" element={<TeamPage />} />
                   {/* Stripe Checkout returns here (STRIPE_SUCCESS_URL / STRIPE_CANCEL_URL defaults); lib/billingFunnel.ts. */}
-                  <Route path="/billing/success" element={<Navigate to="/team?view=billing&checkout=success" replace />} />
-                  <Route path="/billing/cancel" element={<Navigate to="/team?view=billing&checkout=cancelled" replace />} />
+                  <Route path="/billing/success" element={<CheckoutReturnRedirect outcome="success" />} />
+                  <Route path="/billing/cancel" element={<CheckoutReturnRedirect outcome="cancelled" />} />
                   <Route path="/dashboard" element={<FirstRunGate><DashboardPage /></FirstRunGate>} />
                   <Route path="/console" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/reports" element={<FirstRunGate><ReportsPage /></FirstRunGate>} />
@@ -531,6 +538,7 @@ export function App() {
       </Routes>
       </ErrorBoundary>
       </PasswordRecoveryGate>
+      </SignInSecondStepHost>
       </div>
       </div>
       </ToastProvider>

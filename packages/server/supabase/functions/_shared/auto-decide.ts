@@ -20,7 +20,11 @@
  *            - "merge" and CI not red → queue it (trains merge it, ADR 0044);
  *            - "merge" with red CI, or "fix first" → give the follow-up and
  *              CI-repair agents (ADR 0032) their time, then close and redo;
- *            - "hold" → close and redo after a short grace;
+ *            - "hold" → close and redo after a short grace, once no follow-up agent is at work
+ *              (a low-risk hold gets the same two rounds as "fix first", review-followup);
+ *            - but a high-risk fix, or one whose risk is not known, is never closed for what its
+ *              review or CI says: it waits for a person to read it (keepForPerson; the
+ *              owner's choice, 2026-12-17);
  *          and a redo is a fresh fix with the review's findings in its
  *          prompt, at most MAX_PR_ATTEMPTS_PER_REPORT pull requests per
  *          report; after that the report waits for a person. Decide for me
@@ -36,6 +40,7 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
+import { keptForPerson, type FixRisk } from './fix-risk.ts'
 import { PERSON_DECIDES_WHY, scopeIsOnlyObjection } from './scope-decision.ts'
 import { AUTO_FIX_ATTEMPTS_PER_REPORT, fixBudgetSpent } from './report-auto-budget.ts'
 
@@ -114,10 +119,27 @@ export type Decision =
   | { do: 'rereview'; reason: string }
   | { do: 'queue'; reason: string }
   | { do: 'close_superseded'; reason: string }
-  | { do: 'close_redo'; reason: string }
-  | { do: 'close_park'; reason: string }
+  /** `lowRiskOnly`: closed only when the fix is low risk; any other waits for a person (keepForPerson). */
+  | { do: 'close_redo'; reason: string; lowRiskOnly?: true }
+  | { do: 'close_park'; reason: string; lowRiskOnly?: true }
   /** The AI review says merge, but the quality gate (ADR 0102) holds it or wants a person: neither queued nor closed. */
   | { do: 'hold_quality'; reason: string }
+
+/**
+ * A fix that waits for a person's read is never closed on its own (owner, 2026-12-17). High risk, or a
+ * risk Mushi Mushi could not tell, turns a close for the review's or CI's sake into a wait. A close
+ * because the report is done, or a better pull request for it is open, stays. A close for want of a
+ * review (`lowRiskOnly`) is for low-risk fixes alone.
+ */
+export function keepForPerson(decision: Decision, risk: FixRisk): Decision {
+  if (decision.do !== 'close_redo' && decision.do !== 'close_park') return decision
+  if (decision.lowRiskOnly && risk === 'medium') {
+    return { do: 'wait', reason: 'The automatic reviews of this pull request are used up and its newest commit is not reviewed, so a person decides: press Re-run review, merge it or close it.' }
+  }
+  if (!keptForPerson(risk)) return decision
+  const why = risk === 'high' ? 'This fix is high risk' : 'Mushi Mushi could not tell how risky this fix is'
+  return { do: 'wait', reason: `${why}, so it waits for a person to read it. Mushi Mushi neither closes it nor starts another fix.` }
+}
 
 function age(at: string | null, now: Date): number {
   const t = at ? Date.parse(at) : NaN
@@ -152,6 +174,14 @@ export function decideFix(input: DecideInput): Decision {
 
   if (!review) return { do: 'wait', reason: 'No review yet.' }
   if (review.status === 'queued' || review.status === 'running') return { do: 'wait', reason: 'The AI review is running.' }
+  // No automatic review is left, so nothing would ever move this pull request. A low-risk fix goes back in
+  // line (D31: it never lands on the owner's list); keepForPerson leaves any other to a person.
+  if (review.status === 'skipped' && review.verdict && (review.skipReason === 'round_cap' || review.skipReason === 'report_review_cap')) {
+    if (input.repairActive) return { do: 'wait', reason: 'An agent is making changes to it.' }
+    if (age(review.completedAt, now) < HOLD_GRACE_MS) return { do: 'wait', reason: 'Its automatic reviews are used up; Mushi Mushi acts on it a few hours later, so a person can ask for another.' }
+    const closed = closeOrPark('The automatic reviews of this pull request are used up, and its newest commit is not reviewed.', input)
+    return closed.do === 'close_redo' || closed.do === 'close_park' ? { ...closed, lowRiskOnly: true } : closed
+  }
   if (review.status === 'skipped') return { do: 'wait', reason: `The review was skipped (${review.skipReason ?? 'no reason'}); it runs again when it can.` }
   if (review.status === 'failed' || !review.verdict) return { do: 'wait', reason: 'The review did not finish.' }
   if (review.headSha && pr.headSha && review.headSha !== pr.headSha) {
@@ -171,7 +201,8 @@ export function decideFix(input: DecideInput): Decision {
     if (input.repairActive || reviewAge < REPAIR_GRACE_MS) return { do: 'wait', reason: 'The AI review asked for changes; an agent making the review changes gets its turn first.' }
     return closeOrPark('The AI review still asks for changes after the window for review changes.', input)
   }
-  // hold
+  // hold: a low-risk one goes back to the agent first (review-followup), and no close while it works.
+  if (input.repairActive) return { do: 'wait', reason: 'The AI review held it, and an agent is making the changes it asked for.' }
   if (reviewAge < HOLD_GRACE_MS) return { do: 'wait', reason: 'The AI review says do not merge; Mushi Mushi acts on it a few hours after the review.' }
   return closeOrPark(
     review.fixesReport === false ? 'The AI review says this pull request does not fix the report.' : 'The AI review says do not merge this pull request as it is.',

@@ -25,6 +25,7 @@
 
 import type { HeldCounts } from './heldCounts'
 import type { PromiseHealthMetric } from './promiseHealth'
+import { minutesWords, type AttentionSummary } from './attention'
 
 export type FactId =
   | 'held.read_least_minutes'
@@ -33,6 +34,8 @@ export type FactId =
   | 'held.shipped_unsigned_30d'
   | 'fixes.shipped_no_decision_30d'
   | 'fixes.shipped_before_read_30d'
+  | 'supervision.debt_minutes'
+  | 'supervision.week_minutes'
 
 export interface FactValue {
   value: number
@@ -50,10 +53,48 @@ interface FactDef {
   words: (v: FactValue) => string
 }
 
+/**
+ * "Came back", one meaning everywhere it is counted (owner's review r5, 2026-12-17): the SAME problem
+ * was seen again after its fix went live. N4's split counts it (server _shared/looked-again.ts).
+ * The regression watch counts something else, anything that broke after a merge, CI on the merge
+ * included (ADR 0035), and is never called "came back" or "regressed" beside it.
+ */
+export const CAME_BACK = {
+  words: 'came back',
+  scope: 'the same problem was seen again after the fix went live',
+} as const
+
+/**
+ * One set of words per state (console review 2026-12-18, G3): Home's legends, Promises' split and
+ * their (i) said "not seen" / "checked, not seen", "too early" / "no chance yet", and "read twice" for
+ * the same keys. Each key now reads one way everywhere; legends and mid-sentence uses take
+ * `stateWord`, which lowers the first letter.
+ *   - verified: a second read against the code agreed (security evidence, ADR 0133).
+ *   - not_seen: something looked again after the fix went live and did not see the problem. Not
+ *     proof (ADR 0139: confirmed is the only "fixed").
+ *   - no_chance: nothing has looked since the fix went live.
+ */
+export const STATE_WORDS = {
+  verified: 'Checked by a second read',
+  not_seen: 'Checked, not seen again',
+  no_chance: 'Too new to check',
+} as const
+
+/** A state's words inside a sentence or a legend: "checked, not seen again". */
+export function stateWord(key: keyof typeof STATE_WORDS): string {
+  const w = STATE_WORDS[key]
+  return w.charAt(0).toLowerCase() + w.slice(1)
+}
+
+export const BROKE_AFTER_MERGE = {
+  name: 'Broke something after merging',
+  scope: 'Shipped fixes the regression watch flagged: CI failed on the merge, an error rose, or the bug returned',
+} as const
+
 const outOf = (v: FactValue) => (v.of == null ? `${v.value}` : `${v.value} of ${v.of}`)
 
 /**
- * @internal Exported for tests. "at least 8½ hours" for a lower bound in minutes: a sum of lower
+ * "at least 8½ hours" for a lower bound in minutes: a sum of lower
  * bounds is said as one, to the half hour below, never rounded up past what was summed (r4 P1-4).
  */
 export function atLeastWords(minutes: number): string {
@@ -74,13 +115,13 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
   'held.shipped_past_hold_30d': {
     id: 'held.shipped_past_hold_30d',
     name: 'Held fixes shipped past a hold',
-    scope: 'Fixes the AI review held that shipped inside a batch in the last 30 days.',
+    scope: 'Fixes the AI review held that shipped inside a batch in the last 30 days, and older ones nobody read.',
     words: (v) => `${v.value} held ${v.value === 1 ? 'fix' : 'fixes'} shipped past a hold`,
   },
   'held.not_read_since_ship_30d': {
     id: 'held.not_read_since_ship_30d',
     name: 'Held fixes not read since shipping',
-    scope: 'Of the held fixes shipped past a hold in 30 days, the ones no person has read since they shipped.',
+    scope: 'Of the held fixes shipped past a hold, however long ago, the ones no person has read since they shipped.',
     words: (v) => `${v.value} not read since shipping`,
   },
   'held.shipped_unsigned_30d': {
@@ -96,6 +137,23 @@ export const FACTS: Readonly<Record<FactId, FactDef>> = {
     name: 'Shipped with no decision (all fixes)',
     scope: 'Every fix shipped in 30 days, held or not, with no merge or fold decision recorded (a batch ship, or a PR merged outside).',
     words: outOf,
+  },
+  'supervision.debt_minutes': {
+    id: 'supervision.debt_minutes',
+    name: 'Waiting for you to read',
+    scope: "The least time it takes to read what waits on you, across your apps: held high-risk fixes nobody read since they shipped (Sign-offs), and open pull requests the AI review held. Each at its reading time's lower bound.",
+    words: (v) => atLeastWords(v.value),
+  },
+  'supervision.week_minutes': {
+    id: 'supervision.week_minutes',
+    name: "This week's new reading",
+    scope: 'The fixes Mushi Mushi started on its own in the last 7 days that are likely to need you, at the least time they take to read, out of the part of your week for new fixes. What already waits is not in it.',
+    words: ({ value, of = 0 }) =>
+      value === 0
+        ? `none of the ${minutesWords(of)} for new fixes used`
+        : value > of
+          ? `${atLeastWords(value)}, over the ${minutesWords(of)} for new fixes`
+          : `${atLeastWords(value)} of the ${minutesWords(of)} for new fixes`,
   },
   'fixes.shipped_before_read_30d': {
     id: 'fixes.shipped_before_read_30d',
@@ -153,4 +211,14 @@ export function shippedNoDecision(s: { noDecision?: number; shipped: number }): 
 /** fixes.shipped_before_read_30d (Fixes › Supervision). */
 export function shippedBeforeRead(s: { shippedUnread: number | null; shipped: number }): FactValue | null {
   return s.shippedUnread === null ? null : { value: s.shippedUnread, of: s.shipped }
+}
+
+/** supervision.debt_minutes: the server's one sum (attention-budget-db.ts ownerDebt); null when not read. */
+export function supervisionDebt(a: Pick<AttentionSummary, 'debt'> | null | undefined): FactValue | null {
+  return a?.debt ? { value: a.debt.minutes } : null
+}
+
+/** supervision.week_minutes: the week as the gate reads it; null while no time is set, or when not read. */
+export function weekReading(a: Pick<AttentionSummary, 'week'> | null | undefined): FactValue | null {
+  return a?.week ? { value: a.week.usedMinutes, of: a.week.forNewMinutes } : null
 }

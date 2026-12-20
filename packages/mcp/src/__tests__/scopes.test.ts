@@ -203,6 +203,9 @@ describe('structured tool output (MCP 2025-06-18)', () => {
     expect(res.structuredContent).toEqual({
       reports: [{ id: 'r1', status: 'classified' }],
       total: 42,
+      // An api without facets: the sample count is unknown, not 0.
+      hidden: { sample: null },
+      samplesShown: false,
     })
     // Text content is still present for older clients — wrapped as untrusted
     // data, because report rows carry reporter-authored text. Strip the
@@ -218,20 +221,24 @@ describe('structured tool output (MCP 2025-06-18)', () => {
     expect(JSON.parse(envelope?.[1] ?? '')).toEqual({
       reports: [{ id: 'r1', status: 'classified' }],
       total: 42,
+      hidden: { sample: null },
+      samplesShown: false,
     })
   })
 
   it('search_reports exposes results array as structuredContent', async () => {
     fetchStub.enqueue({
       ok: true,
-      data: { results: [{ id: 'r1', similarity: 0.9 }] },
+      // The similarity route's real row shape (api/routes/reports.ts).
+      data: { results: [{ reportId: 'r1', similarity: 0.9, description: 'Pay does nothing', category: 'bug', createdAt: '2026-12-01T00:00:00Z', reportGroupId: null }] },
     })
     const res = await client.callTool({
       name: 'search_reports',
       arguments: { query: 'checkout flake' },
     })
+    expect(res.isError).toBeFalsy()
     expect(res.structuredContent).toEqual({
-      results: [{ id: 'r1', similarity: 0.9 }],
+      results: [{ reportId: 'r1', similarity: 0.9, description: 'Pay does nothing', category: 'bug', createdAt: '2026-12-01T00:00:00Z', reportGroupId: null }],
     })
   })
 

@@ -23,7 +23,8 @@
  */
 
 import { join } from 'node:path'
-import { patternReproduces, readWorktreeFile, safePath, safeRegex } from '../worker/audit.js'
+import { patternReproduces, safePath, safeRegex } from '../worker/audit.js'
+import { readWorktreeFile } from '../worker/worktree-files.js'
 import { absentHeldByWrapper, auditCategory, auditPatternKey, patternRoot } from '../worker/audit-patterns.js'
 
 /** checkSummary cuts its text at 300 characters; a check that long may have lost its end. */

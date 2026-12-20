@@ -43,6 +43,7 @@ import {
   type McpOAuthClientId,
 } from '@mushi-mushi/mcp/clients'
 import { RESOLVED_MCP_HTTP_URL, RESOLVED_MCP_OAUTH_URL } from '../lib/env'
+import { useForApp } from '../lib/useForApp'
 import { useToast } from '../lib/toast'
 import { getOrMintMcpKey, getPublishedMcpPinSpec, scopesForAccess, type McpAccess } from '../lib/mcpConnect'
 import { Btn, CodeValue } from './ui'
@@ -112,7 +113,7 @@ export function ClientConnectButton({
 }: ClientConnectButtonProps) {
   const toast = useToast()
   const [loading, setLoading] = useState(false)
-  const [result, setResult] = useState<McpBuildResult | null>(null)
+  const [result, setResult] = useForApp<McpBuildResult>(projectId ?? 'none')
   const [showBlock, setShowBlock] = useState(expanded)
   const [access, setAccess] = useState<McpAccess>('read_write')
   const accessId = useId()
@@ -161,7 +162,7 @@ export function ClientConnectButton({
         pinSpec: await pinPromise,
       }
       const built = client.build(input)
-      setResult(built)
+      setResult(built, projectId ?? 'none')
 
       if (built.kind === 'deeplink') {
         window.open(built.url, '_self')

@@ -452,7 +452,7 @@ export function ContentQualityPage() {
         {!loading && items.length > 0 && (
           <>
             {/* Column guide — only visible when table is populated */}
-            <p className="mb-2 text-2xs text-fg-muted">
+            <p className="mb-2 text-xs text-fg-muted">
               Click any row to view the full asset context and trigger regeneration.
             </p>
 
@@ -513,7 +513,7 @@ export function ContentQualityPage() {
                         <span className="inline-flex items-center gap-1.5 text-2xs font-semibold text-fg-secondary">
                           <GroupIcon size={14} className="text-fg-muted" />
                           <span className="capitalize">{group.type.replace(/_/g, ' ')}</span>
-                          {group.lang && <span className="font-mono uppercase text-fg-muted">{group.lang}</span>}
+                          {group.lang && <span className="uppercase text-fg-muted">{group.lang}</span>}
                           <span className="font-normal text-fg-muted">· {group.rows.length}</span>
                         </span>
                       </td>

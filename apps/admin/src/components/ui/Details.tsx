@@ -5,7 +5,7 @@
  *          behind a summary that says what is behind it ("100 policies",
  *          "Command", "Machine details"), never in a status line. Closed by
  *          default (NN/g progressive disclosure). Page-level developer values
- *          use DeveloperDetails (components/settings/SettingsRow.tsx).
+ *          use DeveloperDetails (components/ui/DeveloperDetails.tsx).
  *
  * The comprehension guard (lib/comprehension.ts) does not read the text of a
  * closed <details>, so ids here never count as "raw ids in a status".

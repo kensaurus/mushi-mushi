@@ -163,6 +163,25 @@ export async function askBrakeForReport(db: Db, projectId: string, reportId: str
 }
 
 /**
+ * The same for one pull request that fixes several reports: the floor for each, then the cap once (it
+ * will be one ask), on a report the cap applies to. Checked one by one, three reports would reserve
+ * three places and refuse themselves.
+ */
+export async function askBrakeForReports(db: Db, projectId: string, reportIds: readonly string[]): Promise<BrakeVerdict> {
+  if (reportIds.length === 1) return askBrakeForReport(db, projectId, reportIds[0]!)
+  if (!(await askCapOn(db, projectId))) return { allowed: true }
+  const { data, error } = await db.from('reports').select(ASK_REPORT_COLUMNS).in('id', reportIds as string[]).eq('project_id', projectId)
+  const reports = (data ?? []) as unknown as DiagnosisReportRow[]
+  if (error || reports.length < reportIds.length) return { allowed: false, brake: 'ask_cap', reason: 'Mushi Mushi could not read the reports, so it writes no draft now; it tries again on the next run.' }
+  for (const r of reports) {
+    const floor = decideSourceDraft(r)
+    if (!floor.allowed) return floor
+  }
+  const capped = reports.find((r) => !askExempt(r))
+  return capped ? verdictFor(db, projectId, capped) : { allowed: true }
+}
+
+/**
  * A lane's own picks (ranked open reports, never its queue): which the floor
  * or the cap hold, and the one sentence the claim answers when nothing else is
  * free. Writes nothing: lanes poll. `started()` reserves the place once a held

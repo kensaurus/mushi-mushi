@@ -21,7 +21,7 @@ import { PageLoadError } from '../components/PageLoadError'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { shouldHideGuideWhenBannerActive, COMMON_HEALTHY_PRIORITIES } from '../lib/pagePostureHelpers'
-import { Card, Badge, Btn, Input, EmptyState, RelativeTime, SegmentedControl, Tooltip } from '../components/ui'
+import { Card, Badge, Btn, Input, EmptyState, RelativeTime, Section, SegmentedControl, Tooltip } from '../components/ui'
 import { IconCheck, IconClose } from '../components/icons'
 import {
   ContainedBlock,
@@ -33,7 +33,7 @@ import { AnomaliesStatusBanner, isAnomaliesStatusBannerCritical } from '../compo
 import { AnomaliesDetectionGuide } from '../components/anomalies/AnomaliesDetectionGuide'
 import { AnomaliesSnapshotStrip } from '../components/anomalies/AnomaliesSnapshotStrip'
 import { AnomaliesReadout } from '../components/anomalies/AnomaliesReadout'
-import { SpikesOverview } from '../components/anomalies/SpikesOverview'
+import { spikeKind, SpikesOverview } from '../components/anomalies/SpikesOverview'
 import {
   EMPTY_ANOMALIES_STATS,
   type AnomaliesStats,
@@ -75,8 +75,13 @@ const METHOD_CLS: Record<string, string> = {
   'release-regression': CHIP_TONE.danger,
 }
 
+/** "21", "157.8": up to three digits after the point, none when there are none. */
+function plainNumber(v: number): string {
+  return v.toLocaleString('en-US', { maximumFractionDigits: Math.abs(v) >= 100 ? 1 : 3 })
+}
+
 function methodBadge(m: string) {
-  return <Badge tone={chipToneKeyOf(METHOD_CLS[m])}>{m}</Badge>
+  return <Badge tone={chipToneKeyOf(METHOD_CLS[m])}>{spikeKind(m)}</Badge>
 }
 
 function listRows<T>(payload: T[] | { data: T[] } | null | undefined): T[] {
@@ -124,7 +129,7 @@ export function AnomaliesPage() {
     errorCode: anomalyErrorCode,
     reload: reloadAnomalies,
   } = usePageData<{ data: AnomalyDetection[]; total: number }>(
-    projectId && activeTab === 'anomalies' ? `/v1/admin/anomalies?project_id=${projectId}&limit=100` : null,
+    projectId && (activeTab === 'anomalies' || (activeTab === 'overview' && stats.openAnomalies > 0)) ? `/v1/admin/anomalies?project_id=${projectId}&limit=100` : null,
     { deps: [projectId, activeTab] },
   )
 
@@ -312,7 +317,19 @@ export function AnomaliesPage() {
         <div className="space-y-4">
           {/* The metrics themselves, with releases and spikes on them: the
               status sentence above already says how many spikes wait. */}
-          {projectId && stats.metricPointCount > 0 && <SpikesOverview projectId={projectId} onConfirm={confirm} onDismiss={dismiss} />}
+          {projectId && stats.metricPointCount > 0 && (
+            <SpikesOverview
+              projectId={projectId}
+              onConfirm={confirm}
+              onDismiss={dismiss}
+              // No points to draw for any metric, but spikes wait: list them here, not behind a tab.
+              otherwise={
+                stats.openAnomalies > 0 ? (
+                  <AnomaliesTab anomalies={anomalies} loading={anomalyLoading} error={anomalyError} errorCode={anomalyErrorCode} onRetry={reloadAnomalies} onConfirm={confirm} onDismiss={dismiss} projectId={projectId} noMetrics={false} />
+                ) : null
+              }
+            />
+          )}
           <AnomaliesReadout
             stats={stats}
             fetchedAt={statsFetchedAt}
@@ -382,45 +399,37 @@ function AnomaliesTab({
   }
 
   return (
-    <Card className="overflow-hidden">
+    <Section title="Spikes to check">
+      <div className="panel-bleed overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-edge-subtle bg-surface-overlay text-xs text-fg-muted">
-            <th className="px-3 py-2 text-left">Metric</th>
-            <th className="px-3 py-2 text-left">Method</th>
-            <th className="px-3 py-2 text-right">Score</th>
-            <th className="px-3 py-2 text-right">Value</th>
-            <th className="px-3 py-2 text-right">Baseline</th>
-            <th className="px-3 py-2 text-left">Detected</th>
-            <th className="px-3 py-2" />
+          <tr className="border-y border-rule-subtle bg-surface-root text-2xs text-fg-secondary">
+            <th scope="col" className="py-1.5 pr-3 pl-4 text-left font-semibold">Metric</th>
+            <th scope="col" className="px-3 py-1.5 text-left font-semibold">How it was found</th>
+            <th scope="col" className="px-3 py-1.5 text-right font-semibold">Score</th>
+            <th scope="col" className="px-3 py-1.5 text-right font-semibold">Value</th>
+            <th scope="col" className="px-3 py-1.5 text-right font-semibold">Usual value</th>
+            <th scope="col" className="px-3 py-1.5 text-left font-semibold">Found</th>
+            <th scope="col" className="py-1.5 pr-4 pl-3"><span className="sr-only">Decide</span></th>
           </tr>
         </thead>
         <tbody>
           {anomalies.map((a) => (
-            <tr key={a.id} className="border-b border-edge-subtle last:border-0 hover:bg-surface-overlay/50 transition-opacity">
-              <td className="px-3 py-2 font-mono text-xs">{a.metric_name}</td>
-              <td className="px-3 py-2">{methodBadge(a.method)}</td>
-              <td className="px-3 py-2 text-right">
-                <SignalChip tone={a.score >= 3 ? 'danger' : a.score >= 2 ? 'warn' : 'info'}>
-                  {a.score.toFixed(2)}
-                </SignalChip>
+            <tr key={a.id} className="border-b border-rule-subtle last:border-0 hover:bg-surface-hover">
+              <td className="py-1.5 pr-3 pl-4"><code className="text-xs text-fg">{a.metric_name}</code></td>
+              <td className="px-3 py-1.5">{methodBadge(a.method)}</td>
+              <td className="px-3 py-1.5 text-right">
+                {/* How far off it is: a bar is one hue, so the state stays with the decision. */}
+                <span className="font-medium tabular-nums">{a.score.toFixed(1)}</span>
               </td>
-              <td className="px-3 py-2 text-right tabular-nums text-xs">{a.value.toFixed(3)}</td>
-              <td className="px-3 py-2 text-right tabular-nums text-xs">
-                {a.baseline_mean != null ? (
-                  <SignalChip tone="neutral" className="font-mono">
-                    μ={a.baseline_mean.toFixed(3)}
-                  </SignalChip>
-                ) : (
-                  '—'
-                )}
+              <td className="px-3 py-1.5 text-right tabular-nums">{plainNumber(a.value)}</td>
+              <td className="px-3 py-1.5 text-right tabular-nums text-xs">
+                {a.baseline_mean != null ? plainNumber(a.baseline_mean) : '—'}
               </td>
-              <td className="px-3 py-2 text-xs">
-                <SignalChip tone="neutral">
-                  <RelativeTime value={a.detected_at} />
-                </SignalChip>
+              <td className="px-3 py-1.5 text-xs">
+                <RelativeTime value={a.detected_at} />
               </td>
-              <td className="px-3 py-2">
+              <td className="px-3 py-1.5">
                 <div className="flex gap-1 justify-end flex-wrap">
                   {a.status === 'open' && (
                     <>
@@ -459,7 +468,8 @@ function AnomaliesTab({
           ))}
         </tbody>
       </table>
-    </Card>
+      </div>
+    </Section>
   )
 }
 
@@ -512,21 +522,19 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
       {!projectId && <NoAppState purpose="see its metric alerts" />}
       {projectId && (
         <>
-          <Card className="p-5 space-y-4 max-w-lg">
-            <SignalChip tone="neutral" className="uppercase tracking-wider font-medium">
-              Ingest a data point
-            </SignalChip>
-            <div className="grid grid-cols-2 gap-3">
+          <Card className="space-y-3">
+            <h2 className="text-sm font-semibold text-fg">Add a data point</h2>
+            <div className="grid max-w-lg grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <SignalChip tone="neutral" className="text-xs">Metric name</SignalChip>
+                <span className="text-xs font-medium text-fg-secondary">Metric name</span>
                 <Input value={form.metric_name} onChange={(e) => setForm((f) => ({ ...f, metric_name: e.target.value }))} placeholder="error_rate" />
               </label>
               <label className="block space-y-1">
-                <SignalChip tone="neutral" className="text-xs">Value</SignalChip>
+                <span className="text-xs font-medium text-fg-secondary">Value</span>
                 <Input type="number" step="any" value={form.value} onChange={(e) => setForm((f) => ({ ...f, value: e.target.value }))} placeholder="0.042" />
               </label>
               <label className="block space-y-1 col-span-2">
-                <SignalChip tone="neutral" className="text-xs">Timestamp (UTC)</SignalChip>
+                <span className="text-xs font-medium text-fg-secondary">Timestamp (UTC)</span>
                 <Input type="datetime-local" value={form.ts} onChange={(e) => setForm((f) => ({ ...f, ts: e.target.value }))} />
               </label>
             </div>
@@ -546,13 +554,11 @@ function MetricsTab({ metrics, loading, error, errorCode, onRetry, projectId, on
                 const min = Math.min(...vals)
                 return (
                   <Card key={name} className="p-4">
-                    <SignalChip tone="brand" className="font-mono mb-2">
-                      {name}
-                    </SignalChip>
+                    <h2 className="mb-2 text-sm font-semibold text-fg"><code>{name}</code></h2>
                     <BarSparkline
                       values={vals}
                       xLabels={pts.map((p) =>
-                        new Date(p.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+                        consoleDate(p.ts),
                       )}
                       barTitles={pts.map((p) => `${consoleDate(p.ts, { time: true })}: ${p.value}`)}
                       accent="bg-brand"
@@ -628,10 +634,8 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
   }
 
   return (
-    <Card className="max-w-lg space-y-4 p-6">
-      <SignalChip tone="neutral" className="uppercase tracking-wider font-semibold">
-        Check now
-      </SignalChip>
+    <Card className="space-y-3">
+      <h2 className="text-sm font-semibold text-fg">Check now</h2>
       <HelpNote>
         Looks for spikes in your numbers now, including ones that started with a release. What it finds is listed below.
       </HelpNote>
@@ -643,13 +647,13 @@ function CheckNowCard({ projectId, onDone, hasMetrics }: { projectId: string; on
         </div>
       ) : (
       <>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid max-w-lg grid-cols-2 gap-4">
         <label className="block space-y-1">
-          <SignalChip tone="neutral">Metric name (optional)</SignalChip>
+          <span className="text-xs font-medium text-fg-secondary">Metric name (optional)</span>
           <Input value={form.metric_name} onChange={(e) => setForm((f) => ({ ...f, metric_name: e.target.value }))} placeholder="all metrics" />
         </label>
         <label className="block space-y-1">
-          <SignalChip tone="neutral">Lookback (hours)</SignalChip>
+          <span className="text-xs font-medium text-fg-secondary">Lookback (hours)</span>
           <Input type="number" min={1} max={720} value={form.lookback_hours} aria-invalid={lookbackHours == null} onChange={(e) => setForm((f) => ({ ...f, lookback_hours: e.target.value }))} />
         </label>
       </div>

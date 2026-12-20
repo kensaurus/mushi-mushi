@@ -8,7 +8,8 @@
  */
 
 import { useState } from 'react'
-import { Btn, Card, InfoHint } from '../ui'
+import { Btn } from '../ui'
+import { SettingsList, SettingsRow } from './SettingsRow'
 import { StartingPointPicker } from '../onboarding/StartingPointPicker'
 import { GOAL_OPTIONS, setStartingPoint, useStartingPoint } from '../../lib/startingPoint'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
@@ -19,33 +20,35 @@ export function StartingPointSettings({ applies }: { applies: boolean }) {
   if (!applies && !goal) return null
   const current = GOAL_OPTIONS.find((o) => o.id === goal)
   return (
-    <Card className="px-4 py-3" id={SETTINGS_SECTION_IDS.startingPoint} data-testid="settings-starting-point">
-      <h2 className="text-sm font-semibold text-fg">Starting point</h2>
-      {changing ? (
-        <div className="mt-2">
-          <StartingPointPicker
-            compact
-            initial={goal}
-            submitLabel="Save"
-            testId="settings-starting-point-picker"
-            onCancel={() => setChanging(false)}
-            onChoose={async (g) => {
-              await setStartingPoint(g, 'settings')
-              setChanging(false)
-            }}
-          />
-        </div>
-      ) : (
-        <div className="mt-1 flex flex-wrap items-center gap-3">
-          <p className="flex items-center gap-1 text-xs text-fg-muted" data-testid="settings-starting-point-current">
-            {current ? current.label : 'Not picked yet.'}
-            <InfoHint content="First steps on Home follow it; pages and the sidebar stay the same." />
-          </p>
-          <Btn kind="open" size="sm" variant="ghost" onClick={() => setChanging(true)} data-testid="settings-starting-point-change">
-            {current ? 'Change' : 'Pick one'}
-          </Btn>
-        </div>
-      )}
-    </Card>
+    <div data-testid="settings-starting-point">
+      <SettingsList id={SETTINGS_SECTION_IDS.startingPoint} title="Starting point" description="First steps on Home follow it; pages and the sidebar stay the same.">
+        <SettingsRow
+          title="What Mushi Mushi should do first"
+          purpose={<span data-testid="settings-starting-point-current">{current ? current.label : 'Not picked yet.'}</span>}
+          action={
+            changing ? null : (
+              <Btn kind="open" size="sm" variant="ghost" onClick={() => setChanging(true)} data-testid="settings-starting-point-change">
+                {current ? 'Change' : 'Pick one'}
+              </Btn>
+            )
+          }
+          below={
+            changing ? (
+              <StartingPointPicker
+                compact
+                initial={goal}
+                submitLabel="Save"
+                testId="settings-starting-point-picker"
+                onCancel={() => setChanging(false)}
+                onChoose={async (g) => {
+                  await setStartingPoint(g, 'settings')
+                  setChanging(false)
+                }}
+              />
+            ) : undefined
+          }
+        />
+      </SettingsList>
+    </div>
   )
 }

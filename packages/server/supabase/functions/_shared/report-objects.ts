@@ -16,6 +16,9 @@ import { toPublicSupabaseUrl } from './public-url.ts'
 import { parseStoragePath } from './subject-erasure.ts'
 import { asksTableMissing } from './person-changes-db.ts'
 import { removeStoredFiles } from './storage-remove.ts'
+import { log as rootLog } from './logger.ts'
+
+const log = rootLog.child('report-objects')
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -30,18 +33,58 @@ export function reportObjectPaths(row: { screenshot_path?: string | null; replay
   return [row.screenshot_path, row.replay_path].filter((p): p is string => typeof p === 'string' && p.length > 0)
 }
 
-/** Delete one stored screenshot (`storage://<provider>/<bucket>/<key>`). Throws on failure. */
-export async function deleteStoredObject(db: Db, projectId: string, storagePath: string): Promise<void> {
+type StoredObject = NonNullable<ReturnType<typeof parseStoragePath>>
+
+/** Where reports' files go unless the app has storage of its own (storage.ts). */
+const DEFAULT_BUCKET = 'screenshots'
+
+/** Ingest writes `<project>/<uuid>.png` and `<project>/replays/<uuid>.json` (api/helpers.ts). */
+const OBJECT_NAME = /^(?:replays\/)?[\w-]+\.\w+$/
+
+/**
+ * The stored object, when it belongs to this app; null otherwise. The path on
+ * a report row decides nothing by itself: every read and delete below runs
+ * with the service role, so each goes through here first. The key must sit in
+ * the app's own folder. On Supabase the folder is at the top and the bucket is
+ * the app's (or the default one, where uploads go when its own storage cannot
+ * be reached); in the app's own S3 or GCS bucket a path prefix may come first.
+ * Throws when the app's storage settings cannot be read.
+ */
+async function ownObject(projectId: string, storagePath: string | null | undefined): Promise<StoredObject | null> {
   const parsed = parseStoragePath(storagePath)
-  if (!parsed) throw new Error('unrecognised storage path')
-  if (parsed.provider === 'supabase') {
-    const { error } = await removeStoredFiles(db, parsed.bucket, [parsed.key])
-    if (error) throw new Error(`supabase remove failed: ${error.message}`)
-    return
+  if (!parsed || !projectId) return null
+  const folder = `${projectId}/`
+  const at = parsed.key.indexOf(folder)
+  const supabase = parsed.provider === 'supabase'
+  if (at !== 0 && (supabase || at < 0 || parsed.key[at - 1] !== '/')) return null
+  if (!OBJECT_NAME.test(parsed.key.slice(at + folder.length))) return null
+  if (supabase && parsed.bucket !== DEFAULT_BUCKET) {
+    const settings = await getStorageSettings(projectId, { strict: true })
+    if (settings?.provider !== 'supabase' || settings.bucket !== parsed.bucket) return null
   }
-  const adapter = await byoAdapterFor(projectId, parsed)
-  if (!adapter) throw new Error(`no configured adapter for ${parsed.provider} bucket`)
-  await adapter.delete(parsed.key)
+  return parsed
+}
+
+/**
+ * Delete one stored screenshot or replay (`storage://<provider>/<bucket>/<key>`).
+ * Throws on failure. A path that is not this app's is left alone and logged,
+ * and the answer is false: it must not stop the delete of the report.
+ */
+export async function deleteStoredObject(db: Db, projectId: string, storagePath: string): Promise<boolean> {
+  const own = await ownObject(projectId, storagePath)
+  if (!own) {
+    log.warn('stored path is not in the app\'s folder: left alone', { projectId })
+    return false
+  }
+  if (own.provider === 'supabase') {
+    const { error } = await removeStoredFiles(db, own.bucket, [own.key])
+    if (error) throw new Error(`supabase remove failed: ${error.message}`)
+    return true
+  }
+  const adapter = await byoAdapterFor(projectId, own)
+  if (!adapter) throw new Error(`no configured adapter for ${own.provider} bucket`)
+  await adapter.delete(own.key)
+  return true
 }
 
 /** BYO storage: only the project's configured bucket is reachable. */
@@ -61,10 +104,10 @@ export const REPORT_OBJECT_LINK_MAX_SECS = 3600
 
 /** A link to one stored object, valid at most an hour; null when there is no object or it cannot be signed. */
 export async function signStoredObject(db: Db, projectId: string, storagePath: string | null | undefined, ttlSecs = REPORT_OBJECT_LINK_MAX_SECS): Promise<string | null> {
-  const parsed = parseStoragePath(storagePath)
-  if (!parsed) return null
   const ttl = Math.max(60, Math.min(ttlSecs, REPORT_OBJECT_LINK_MAX_SECS))
   try {
+    const parsed = await ownObject(projectId, storagePath)
+    if (!parsed) return null
     if (parsed.provider === 'supabase') {
       const { data, error } = await db.storage.from(parsed.bucket).createSignedUrl(parsed.key, ttl)
       return error || !data?.signedUrl ? null : toPublicSupabaseUrl(data.signedUrl)
@@ -84,10 +127,10 @@ const MAX_IMAGE_BYTES = 5_000_000
  * the image itself, never a link it could keep. Null when missing or too large.
  */
 export async function readStoredImage(db: Db, projectId: string, storagePath: string | null | undefined): Promise<{ bytes: Uint8Array; mediaType: string } | null> {
-  const parsed = parseStoragePath(storagePath)
-  if (!parsed) return null
-  const mediaType = /\.png$/i.test(parsed.key) ? 'image/png' : /\.webp$/i.test(parsed.key) ? 'image/webp' : 'image/jpeg'
   try {
+    const parsed = await ownObject(projectId, storagePath)
+    if (!parsed) return null
+    const mediaType = /\.png$/i.test(parsed.key) ? 'image/png' : /\.webp$/i.test(parsed.key) ? 'image/webp' : 'image/jpeg'
     let blob: Blob | null = null
     if (parsed.provider === 'supabase') {
       const { data, error } = await db.storage.from(parsed.bucket).download(parsed.key)
@@ -137,8 +180,8 @@ export async function deleteProjectScreenshots(
     const supabase = new Map<string, string[]>()
     const other: string[] = []
     for (const path of rows.flatMap(reportObjectPaths)) {
-      const parsed = parseStoragePath(path)
-      if (parsed?.provider === 'supabase') supabase.set(parsed.bucket, [...(supabase.get(parsed.bucket) ?? []), parsed.key])
+      const own = await ownObject(projectId, path)
+      if (own?.provider === 'supabase') supabase.set(own.bucket, [...(supabase.get(own.bucket) ?? []), own.key])
       else other.push(path)
     }
     for (const [bucket, keys] of supabase) {
@@ -151,8 +194,7 @@ export async function deleteProjectScreenshots(
     }
     for (const path of other) {
       try {
-        await deleteObject(db, projectId, path)
-        deleted++
+        if ((await deleteObject(db, projectId, path)) !== false) deleted++
       } catch {
         failed++
       }
@@ -172,13 +214,14 @@ export const EXPORT_LINK_TTL_SECS = 3600
  */
 export async function signScreenshotLinks(
   db: Db,
+  projectId: string,
   rows: ReadonlyArray<{ report_id: string; path: string }>,
 ): Promise<Array<{ report_id: string; url: string | null; expires_in: number | null; note?: string }>> {
   const out: Array<{ report_id: string; url: string | null; expires_in: number | null; note?: string }> = []
   for (const row of rows) {
-    const parsed = parseStoragePath(row.path)
+    const parsed = await ownObject(projectId, row.path)
     if (!parsed || parsed.provider !== 'supabase') {
-      out.push({ report_id: row.report_id, url: null, expires_in: null, note: 'Stored in the app owner\'s own bucket; ask them for a copy.' })
+      out.push({ report_id: row.report_id, url: null, expires_in: null, note: parsed ? 'Stored in the app owner\'s own bucket; ask them for a copy.' : 'This file could not be found.' })
       continue
     }
     const { data, error } = await db.storage.from(parsed.bucket).createSignedUrl(parsed.key, EXPORT_LINK_TTL_SECS)
@@ -199,7 +242,7 @@ export async function exportSubjectData(db: Db, projectId: string, externalUserI
   const out = { ...((data ?? {}) as Record<string, unknown>) }
   const paths = Array.isArray(out.screenshot_paths) ? (out.screenshot_paths as Array<{ report_id: string; path: string }>) : []
   delete out.screenshot_paths
-  out.screenshots = await signScreenshotLinks(db, paths)
+  out.screenshots = await signScreenshotLinks(db, projectId, paths)
   // What the team asked to change in the fixes of this person's reports (fix_change_requests, MB-007):
   // no staff names, and marked internal like a team comment, so the app's owner can leave it out. A
   // combined fix's ask is about other people's reports too: the owner reads it before passing it on.

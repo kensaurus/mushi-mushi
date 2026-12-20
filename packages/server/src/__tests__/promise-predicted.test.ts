@@ -54,7 +54,7 @@ describe('the promise-health route', () => {
   it('sends predictions beside the promises, never into a promise state', () => {
     const route = readFileSync(resolve(ROOT, 'api/routes/promise-health.ts'), 'utf8')
     expect(route).toMatch(/readPredicted\(db, projectId/)
-    expect(route).toMatch(/everyone: everyone\.promises, predicted, canSetTargets: /)
+    expect(route).toMatch(/everyone: everyone\.promises, predicted, readInCode: inCode, trends, canSetTargets: /)
     // buildPromiseHealth (the states) never sees them.
     expect(route).not.toMatch(/buildPromiseHealth\([^)]*predicted/)
   })

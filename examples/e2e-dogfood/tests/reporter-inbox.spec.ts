@@ -66,8 +66,8 @@ async function openToDetailsStep(page: Page) {
   await page.waitForTimeout(2500)
   await openMushiWidget(page)
   await shadowWaitFor(page, '.mushi-panel.open')
-  await shadowWaitFor(page, '[data-category="bug"]')
-  await shadowClick(page, '[data-category="bug"]')
+  // One screen: ① what were you trying to do, ② what happened, ③ anything else. No type to pick first.
+  await shadowWaitFor(page, '[data-role="trying"]')
   await shadowWaitFor(page, '.mushi-textarea', 8000)
 }
 

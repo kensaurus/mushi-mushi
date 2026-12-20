@@ -22,7 +22,8 @@ import { releaseFlagOn } from '../_shared/rollout.ts';
 import { loadFixOutcomeStrata, spendDownPurposeFor } from '../_shared/fix-outcome-strata-db.ts';
 import type { CertifyPurpose } from '../_shared/fix-outcome-strata.ts';
 import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
-import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
+import { decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
+import { readOpenFixPrs } from '../_shared/open-fix-prs-db.ts';
 import { storeAutoPause } from '../_shared/report-auto-budget-db.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
 
@@ -297,24 +298,16 @@ async function autofixBrakeVerdict(
     }
   }
 
-  const { data: openRows, error: openErr } = await db
-    .from('fix_attempts')
-    .select('pr_url, pr_number, pr_state, merged_at, status')
-    .eq('project_id', projectId)
-    .not('pr_url', 'is', null)
-    .is('merged_at', null)
-    .or('pr_state.in.(open,draft),pr_state.is.null')
-    .limit(1000);
-  if (openErr) {
-    log.warn('autofix brake: open fix PRs not counted', { projectId, err: openErr.message });
+  const open = await readOpenFixPrs(db as never, projectId);
+  if ('error' in open) {
+    log.warn('autofix brake: open fix PRs not counted', { projectId, err: open.error });
     return {
       allowed: false,
       brake: 'open_pr_cap',
       reason: 'Skipped: could not count the Mushi Mushi fixes waiting for review; the next dispatch tries again.',
     };
   }
-  const openPrs = countOpenFixPrs((openRows ?? []) as unknown as OpenFixPrRow[]);
-  const capVerdict = decideOpenPrCap(openPrs, cap);
+  const capVerdict = decideOpenPrCap(open.counted, cap, open.waitingForRead);
   if (!capVerdict.allowed) return capVerdict;
 
   // The connected repo's branch, then the branch saved on the GitHub card,

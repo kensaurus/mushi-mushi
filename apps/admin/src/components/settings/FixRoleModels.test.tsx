@@ -4,8 +4,8 @@
 
 /**
  * Plan / Write / Review models under "Who writes the fixes" (ADR 0140): nothing unless the
- * release flag is on; each role "Auto" unless set; the last pick as a mark (model, quality bar,
- * λ chip) with its numbers in the tooltip, never as a sentence; a choice saves { role, model }.
+ * release flag is on; a row per role, "Auto" unless set; the model the last fix used by its name, and
+ * why behind the (i) in words, never a symbol (owner, 2026-12-18); a choice saves { role, model }.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -69,29 +69,39 @@ describe('FixRoleModels', () => {
     expect(container.querySelector('[data-testid="fix-role-models"]')).toBeNull()
   })
 
-  it('shows Auto or the saved model per role, and the last pick as a mark with λ', async () => {
+  it('shows Auto or the saved model per role, and the last model by its name with why in words', async () => {
     state.get = ON
     await render()
     const selects = [...container.querySelectorAll('select')]
-    expect(selects.map((s) => s.getAttribute('aria-label'))).toEqual(['Plan model', 'When to plan', 'Write model', 'Review model'])
+    expect(selects.map((s) => s.getAttribute('aria-label'))).toEqual(['When to plan', 'Plan model', 'Write model', 'Review model'])
     expect(selects.map((s) => s.value)).toEqual(['', '', 'claude-opus-5-5?effort=medium', ''])
-    const plan = container.querySelector('[data-testid="fix-role-plan"]')!
-    expect(plan.textContent).toContain('gpt-6.1-terra')
-    // λ is never 0: credit rolls over.
-    expect(plan.querySelector('[data-testid="fix-role-lambda"]')!.textContent).toBe('λ 0.165')
-    // A skipped plan step is struck through and says so to a screen reader.
-    expect(plan.querySelector('code')!.className).toContain('line-through')
-    expect(plan.querySelector('[aria-label^="Last pick"]')!.getAttribute('aria-label')).toContain('plan skipped')
-    // A set role shows no optimiser mark.
-    expect(container.querySelector('[data-testid="fix-role-write"] [data-testid="fix-role-lambda"]')).toBeNull()
-    // No sentence restates the numbers: the row is labels, pickers and marks.
-    expect(container.querySelector('[data-testid="fix-role-models"]')!.textContent!.split(/\s+/).length).toBeLessThan(30)
+    // A skipped plan step says so; its (i) says why.
+    const plan = container.querySelector('[data-testid="fix-role-last-plan"]')!
+    expect(plan.textContent).toContain('Skipped last time')
+    const why = plan.querySelector('[aria-label]')!.getAttribute('aria-label')!
+    expect(why).toContain('Mushi Mushi picked GPT 6.1 Terra on')
+    expect(why).toContain('about 29 in 100 of its fixes to pass')
+    expect(why).toContain('A run costs $0.66.')
+    expect(why).toContain('No plan was written')
+    // A set role shows no last pick.
+    expect(container.querySelector('[data-testid="fix-role-last-write"]')).toBeNull()
+    // No symbol and no model id is read on screen.
+    const shown = container.querySelector('[data-testid="fix-role-models"]')!.textContent!
+    expect(shown).not.toMatch(/[λθ]|p̂|gpt-|claude-|gemini-/)
+  })
+
+  it('names the last model in use, and a viewer reads the choice instead of a dead control', async () => {
+    state.get = { ...ON, can_change: false, roles: { ...ON.roles, plan: { ...ON.roles.plan, last: { ...LAST, plan_ran: true } } } }
+    await render()
+    expect(container.querySelector('[data-testid="fix-role-last-plan"]')!.textContent).toContain('Last used GPT 6.1 Terra')
+    expect(container.querySelectorAll('select')).toHaveLength(0)
+    expect(container.querySelector('[data-testid="fix-role-write"]')!.textContent).toContain('Claude Opus 5.5')
   })
 
   it('saves a choice, and Auto saves null', async () => {
     state.get = ON
     await render()
-    const [plan, , write] = [...container.querySelectorAll('select')]
+    const [, plan, write] = [...container.querySelectorAll('select')]
     await act(async () => {
       plan!.value = 'gemini-4-neon'
       plan!.dispatchEvent(new Event('change', { bubbles: true }))
@@ -116,10 +126,10 @@ describe('FixRoleModels', () => {
 
   it('marks an estimated cost, never presents it as a price', async () => {
     const { costText } = await import('./FixRoleModels')
-    expect(costText({ cost_value: 12, cost_source: 'estimated', cost_unit: 'usd' })).toBe('$12.00 est.')
+    expect(costText({ cost_value: 12, cost_source: 'estimated', cost_unit: 'usd' })).toBe('about $12.00')
     expect(costText({ cost_value: 4.21, cost_source: 'list_price', cost_unit: 'usd' })).toBe('$4.21')
     // A metered pool is priced in its own percent, never shown as dollars.
-    expect(costText({ cost_value: 0.1, cost_source: 'list_price', cost_unit: 'pct' })).toBe('0.10% of pool')
-    expect(costText({ cost_value: null, cost_source: null })).toBe('–')
+    expect(costText({ cost_value: 0.1, cost_source: 'list_price', cost_unit: 'pct' })).toBe("0.10% of the account's credit")
+    expect(costText({ cost_value: null, cost_source: null })).toBeNull()
   })
 })

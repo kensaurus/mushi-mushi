@@ -169,7 +169,7 @@ export function QueryPromptLibrary({
         />
       </div>
 
-      <p className="text-2xs text-fg-faint mb-2 leading-relaxed">{cat.blurb}</p>
+      <p className="text-xs text-fg-faint mb-2 leading-relaxed">{cat.blurb}</p>
 
       <ul className="space-y-1">
         {cat.prompts.map((p) => (

@@ -25,7 +25,8 @@ import { useState } from 'react'
 import { Section, SegmentedControl } from '../ui'
 import { InfoHint } from '../ui/fields'
 import { StatusWord } from '../ui/StatusWord'
-import { promiseTile, TILE_STATE_TEXT, TILE_TONE, tileStateWords } from '../../lib/promiseTiles'
+import { debtNumber, promiseTile, TILE_STATE_TEXT, TILE_TONE, tileStateWords } from '../../lib/promiseTiles'
+import type { AttentionSummary } from '../../lib/attention'
 import { usePageData } from '../../lib/usePageData'
 import { factAttrs } from '../../lib/facts'
 import { HEAT_SCOPES, type HeatScope } from '../../lib/experienceView'
@@ -44,7 +45,10 @@ import {
   metricSplit,
   metricValue,
   noUserReportsLine,
+  promiseOwnerPath,
+  withOwner,
   type PromiseHealthData,
+  type PromiseOwnerData,
   type PromiseHealthMetric,
   type PromiseHealthRow,
 } from '../../lib/promiseHealth'
@@ -52,8 +56,9 @@ import {
 export function PromiseHealthSection({ projectId }: { projectId: string | null }) {
   const path = projectId ? `/v1/admin/projects/${projectId}/promise-health${isMushiSelfProject(projectId) ? '?own_displays=1' : ''}` : null
   const q = usePageData<PromiseHealthData>(path)
+  const owner = usePageData<PromiseOwnerData>(promiseOwnerPath(projectId))
   if (!projectId || (!q.data && !q.error)) return null
-  return <PromiseHealthView data={q.data ?? null} failed={Boolean(q.error) && !q.data} />
+  return <PromiseHealthView data={withOwner(q.data, owner.data)} failed={Boolean(q.error) && !q.data} />
 }
 
 const POPULATION_SHORT = { your_users: 'Users', everyone: 'Everyone', all_activity: 'All activity' } as const
@@ -156,8 +161,10 @@ function FindingChip({ m, finding }: { m: PromiseHealthMetric; finding: string }
 }
 
 /** One promise: its state in the tiles' words and mark (r4 P0-2), then its numbers. */
-function PromiseRow({ p, noUserReportsSaid, now }: { p: PromiseHealthRow; noUserReportsSaid: boolean; now: number }) {
-  const tile = promiseTile(p, now)
+function PromiseRow({ p, noUserReportsSaid, now, attention }: { p: PromiseHealthRow; noUserReportsSaid: boolean; now: number; attention: AttentionSummary | null }) {
+  // The same state as Home and Promises, N6's supervision debt included (owner's console audit, 2026-12-16).
+  const tile = promiseTile(p, now, undefined, attention)
+  const debt = p.promise === 'N6' && attention ? debtNumber(attention) : null
   const tone = TILE_TONE[tile.state]
   // The same "Users · 7d" under every number is said once, beside the promise (group repeats).
   const chips = [...new Set(p.metrics.filter((m) => m.computed && !isPlanned(m)).map(compactScope))]
@@ -174,6 +181,13 @@ function PromiseRow({ p, noUserReportsSaid, now }: { p: PromiseHealthRow; noUser
         {sharedScope ? <span aria-hidden className="text-2xs tabular-nums text-fg-muted">{sharedScope}</span> : null}
       </div>
       <ul className="mt-1 space-y-0.5 pl-1">
+        {debt ? (
+          <li className="flex flex-wrap items-baseline gap-x-2 text-xs" data-testid="promise-health-metric" data-metric={debt.id} {...(debt.fact ? factAttrs(debt.fact.id, debt.fact.value) : {})}>
+            <span className="text-fg-secondary" title={debt.label}>{debt.short}</span>
+            <span className={`font-medium tabular-nums ${debt.state === 'needs_you' ? 'text-danger' : 'text-fg'}`}>{debt.value ?? '—'}</span>
+            <span className="text-fg-secondary">{debt.target}{debt.reason ? ` · ${debt.reason}` : ''}</span>
+          </li>
+        ) : null}
         {p.metrics.map((m) => (
           <MetricLine key={m.id} m={m} noUserReportsSaid={noUserReportsSaid} sharedScope={sharedScope} />
         ))}
@@ -200,7 +214,7 @@ export function PromiseHealthView({ data, failed = false, now = Date.now() }: { 
       }
     >
       {/* The how-to-read sits in a tooltip: a 76-word paragraph led this section (owner, 2026-12-15). */}
-      <p className="mb-1 flex items-center gap-1 text-2xs text-fg-muted" data-testid="promise-health-legend">
+      <p className="mb-1 flex items-center gap-1 text-xs text-fg-muted" data-testid="promise-health-legend">
         <span>Last {data?.freshDays ?? 7} days · Users / Everyone / All activity</span>
         <InfoHint
           content={`Each promise, the numbers that check it, and whether each produced a value in the last ${data?.freshDays ?? 7} days. A planned number is listed but not counted. A first read is Mushi Mushi's quick sort of a report that nobody has checked yet. Each number says whose rows it counts. Numbers are counted when you open this page; the grader's and the nightly ones say when they last ran.${canSwitch ? (scope === 'users' ? " Numbers from reports count your app's users only." : " Numbers from reports count everyone's: your team's, agents' and machines' too.") : ''}`}
@@ -221,7 +235,7 @@ export function PromiseHealthView({ data, failed = false, now = Date.now() }: { 
           ) : null}
           <ul className="divide-y divide-edge-subtle" data-testid="promise-health" data-audience={canSwitch ? scope : 'everyone'}>
             {promises.map((p) => (
-              <PromiseRow key={p.promise} p={p} noUserReportsSaid={noUserReports != null} now={now} />
+              <PromiseRow key={p.promise} p={p} noUserReportsSaid={noUserReports != null} now={now} attention={data?.attention ?? null} />
             ))}
           </ul>
         </>

@@ -24,10 +24,10 @@ export type ScreenshotFailureReason = 'taint' | 'timeout' | 'unsupported' | 'csp
 
 /**
  * Always blacked out of every screenshot — DOM capture and tab share alike —
- * before any pixel is produced. `redactSelectors` adds to this list and can't
- * remove from it: a host passing its own list used to drop password redaction.
+ * before any pixel is produced: the private floor (capture/private.ts).
+ * `redactSelectors` adds to it and can't remove from it.
  */
-export const ALWAYS_REDACT_SELECTORS ='input[type="password"],input[autocomplete^="cc-"],[data-private],[data-mushi-mask]';
+export { ALWAYS_PRIVATE as ALWAYS_REDACT_SELECTORS } from './private';
 
 /**
  * The capture code lives in ./screenshot-dom and loads on the first

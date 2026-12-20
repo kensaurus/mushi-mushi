@@ -38,6 +38,7 @@ const fix = {
 
 describe('ReportBranchGraph', () => {
   it('lists the branch, CI and PR as hairline rows with no box inside the section', () => {
+    window.localStorage.setItem(`mushi.report-branchgraph.open:${fix.id}`, '1')
     const host = parse(renderToStaticMarkup(<MemoryRouter><ReportBranchGraph fix={fix} /></MemoryRouter>))
     const rows = host.querySelector('[data-detail-rows]')!
     expect(rows.getAttribute('data-detail-rows')).toBe('flat')
@@ -75,8 +76,11 @@ const shippedSplit = {
 // Closed unmerged and folded, before the batch merged: no merged_via yet.
 const foldedOnly = { ...fix, pr_number: 1676, pr_state: 'closed', merged_at: null } as unknown as ReportFixAttempt
 
-const render = (f: ReportFixAttempt, foldedInto: { number: number; url: string | null } | null = null) =>
-  parse(renderToStaticMarkup(<MemoryRouter><ReportBranchGraph fix={f} foldedInto={foldedInto} /></MemoryRouter>))
+/** These cases read the opened panel: a finished fix starts folded (branchGraphOpenByDefault), so open it as a person's saved choice would. */
+const render = (f: ReportFixAttempt, foldedInto: { number: number; url: string | null } | null = null) => {
+  window.localStorage.setItem(`mushi.report-branchgraph.open:${f.id}`, '1')
+  return parse(renderToStaticMarkup(<MemoryRouter><ReportBranchGraph fix={f} foldedInto={foldedInto} /></MemoryRouter>))
+}
 
 describe('ReportBranchGraph, a closed worker PR', () => {
   it('names the PR it shipped in, calls its own PR closed, and shows no CI result for it', () => {
@@ -169,3 +173,14 @@ describe('ReportBranchGraph names the agent once', () => {
     expect(host.querySelector('[data-detail-rows]')!.textContent).not.toMatch(/Agentmcp/)
   })
 })
+
+describe('branchGraphOpenByDefault', () => {
+  it('opens while the fix runs or after it failed, and starts folded once it finished', async () => {
+    const { branchGraphOpenByDefault } = await import('./ReportBranchGraph')
+    expect(branchGraphOpenByDefault({ status: 'running' } as never)).toBe(true)
+    expect(branchGraphOpenByDefault({ status: 'queued' } as never)).toBe(true)
+    expect(branchGraphOpenByDefault({ status: 'failed' } as never)).toBe(true)
+    expect(branchGraphOpenByDefault({ status: 'completed' } as never)).toBe(false)
+  })
+})
+

@@ -28,7 +28,7 @@ const P = '22222222-2222-4222-8222-222222222222'
 const page = vi.hoisted(() => ({ data: null as unknown }))
 
 vi.mock('./usePageData', () => ({
-  usePageData: () => ({ data: page.data, loading: false, error: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() }),
+  usePageData: (path: string | null) => ({ data: path?.endsWith('/sample') ? null : page.data, loading: false, error: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() }),
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => P }))
 vi.mock('../components/PageHeaderBar', () => ({ PageHeaderBar: () => null }))
@@ -41,6 +41,7 @@ import { PromiseTilesView } from '../components/home/PromiseTiles'
 import { NeedsYouCard } from '../components/home/NeedsYouCard'
 import { FixesHeldPage } from '../pages/FixesHeldPage'
 import { PromisesTable } from '../pages/PromisesPage'
+import { AttentionBudgetDrawer } from '../components/promises/AttentionBudgetDrawer'
 import { PromiseHealthView } from '../components/judge/PromiseHealthSection'
 import { FixSupervisionStrip } from '../components/fixes/FixSupervisionStrip'
 
@@ -107,12 +108,14 @@ const metric = (over: Partial<PromiseHealthMetric>): PromiseHealthMetric => ({
 })
 const promiseRow = (promise: PromiseHealthRow['promise'], metrics: PromiseHealthMetric[]): PromiseHealthRow => ({ promise, state: 'ok', measured: metrics.length, total: metrics.length, metrics })
 
-/** GET …/promise-health: N6's held-fix number is 61 of the 75 fixes shipped. */
+/** GET …/promise-health: N6's held-fix number is 61 of the 75 fixes shipped; the owner's debt is 580 minutes. */
 const promises: PromiseHealthData = {
   projectId: P,
   generatedAt: daysAgo(0),
   freshDays: 7,
   audience: 'users',
+  // 520 from the held fixes that shipped (the Sign-offs sum) + 2 open held PRs (60): not the 520 alone.
+  attention: { gateOn: true, budgetMinutes: 120, week: { budgetMinutes: 120, backlogShare: 0.5, forNewMinutes: 60, usedMinutes: 20, leftMinutes: 40, started: 2 }, debt: { minutes: 580, heldShippedMinutes: 520, openHeldMinutes: 60, openHeld: 2, apps: 1 }, waiting: 3, record: { likely: true, basis: '21 of the last 30 reviewed fixes needed a person', needed: 21, of: 30 }, canSet: true },
   promises: [
     promiseRow('N6', [
       metric({ id: 'decisions_by_person' }),
@@ -139,12 +142,18 @@ const PAGES: Record<string, () => ReactElement> = {
     createElement(
       'div',
       null,
-      createElement(SignOffHero, { counts, projectId: P }),
+      createElement(SignOffHero, { state: { kind: 'ready', counts }, projectId: P }),
       createElement(NeedsYouCard, { section: { status: 'ok', data: [], connect: null, error: null }, gates: [heldShipsGate({ counts }, P)!] }),
       createElement(PromiseTilesView, { data: promises, now: NOW }),
     ),
   signoffs: () => createElement(FixesHeldPage),
-  promises: () => createElement(PromisesTable, { data: promises, now: NOW }),
+  promises: () =>
+    createElement(
+      'div',
+      null,
+      createElement(PromisesTable, { data: promises, now: NOW }),
+      createElement(AttentionBudgetDrawer, { projectId: P, attention: promises.attention!, onSaved: () => {} }),
+    ),
   judge: () => createElement(PromiseHealthView, { data: promises, now: NOW }),
   fixes: () => createElement(FixSupervisionStrip, { data: supervision }),
 }
@@ -154,9 +163,12 @@ const SHOWN_ON: Readonly<Record<FactId, readonly string[]>> = {
   'held.read_least_minutes': ['home', 'signoffs'],
   'held.shipped_past_hold_30d': ['signoffs'],
   'held.not_read_since_ship_30d': ['home', 'signoffs'],
-  'held.shipped_unsigned_30d': ['home', 'promises', 'judge'],
+  // Home's N6 tile leads with the debt (which counts these held fixes) and keeps verified decisions.
+  'held.shipped_unsigned_30d': ['promises', 'judge'],
   'fixes.shipped_no_decision_30d': ['fixes'],
   'fixes.shipped_before_read_30d': ['fixes'],
+  'supervision.debt_minutes': ['home', 'promises', 'judge'],
+  'supervision.week_minutes': ['home', 'promises'],
 }
 
 let container: HTMLDivElement
@@ -185,6 +197,8 @@ async function collect(): Promise<Seen[]> {
     await act(async () => {
       root.render(createElement(MemoryRouter, null, el()))
     })
+    // Promises keeps each promise's other numbers behind its toggle (ADR 0147): they are on the page, opened.
+    for (const b of Array.from(container.querySelectorAll<HTMLButtonElement>('[data-testid="promises-show-more"]'))) await act(async () => b.click())
     for (const node of Array.from(container.querySelectorAll<HTMLElement>('[data-fact]'))) {
       seen.push({ page: name, id: node.dataset.fact as FactId, value: node.dataset.factValue ?? '', text: node.textContent ?? '' })
     }
@@ -230,4 +244,45 @@ describe('one fact, one place (review 2026-12-16)', () => {
     expect(FACTS['fixes.shipped_before_read_30d'].name).toMatch(/before/)
     expect(FACTS['held.not_read_since_ship_30d'].name).toMatch(/since shipping/)
   })
+})
+
+// ── Reading size (lead's ruling on the owner's console audit, 2026-12-16) ──────────────────────
+// A sentence a person must read is body text, text-sm (ADR 0078). jsdom has no layout, so the size
+// is the nearest size class: text-2xs / text-[≤13px] is small (text-xs is 14 px since ADR 0147); none is the page's body.
+// The same exclusions as scripts/page-layout/sentences.mjs (check:page-layout C9), which measures
+// the built console in a browser.
+const SMALL_SIZE = /(?:^|\s)(?:text-2xs|text-3xs|text-\[(?:1[0-3]|[0-9])(?:\.\d+)?px\])(?:\s|$)/
+const ANY_SIZE = /(?:^|\s)text-(?:3xs|2xs|xs|sm|base|lg|xl|2xl|3xl|\[\d+(?:\.\d+)?px\])(?:\s|$)/
+const SKIP = '[data-meta], label, th, dt, caption, legend, button, [role="button"], [role="tab"], select, option, input, textarea, code, pre, kbd, [hidden], [aria-hidden="true"], .sr-only'
+const INLINE_TAGS = new Set(['A', 'ABBR', 'B', 'BDI', 'CODE', 'EM', 'I', 'KBD', 'MARK', 'Q', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'TIME', 'U', 'VAR'])
+
+function smallSentencesIn(rootEl: HTMLElement): string[] {
+  const groups = new Map<Element, number>()
+  const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT)
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const p = n.parentElement
+    if (!p || p.closest(SKIP)) continue
+    // A closed explanation (HelpNote's <details>) is read on request, not on the page.
+    if (p.closest('details:not([open])') && !p.closest('summary')) continue
+    const words = (n.nodeValue ?? '').split(/\s+/).filter((w) => /\p{L}/u.test(w)).length
+    if (!words) continue
+    let sized: Element | null = p
+    while (sized && sized !== rootEl && !ANY_SIZE.test(sized.getAttribute('class') ?? '')) sized = sized.parentElement
+    if (!sized || !SMALL_SIZE.test(sized.getAttribute('class') ?? '')) continue
+    let block: Element = p
+    while (block !== rootEl && INLINE_TAGS.has(block.tagName) && block.parentElement) block = block.parentElement
+    groups.set(block, (groups.get(block) ?? 0) + words)
+  }
+  return [...groups].filter(([, w]) => w >= 7).map(([b]) => (b.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80))
+}
+
+describe('a sentence a person must read is body text (check:page-layout C9)', () => {
+  for (const name of ['home', 'promises'] as const) {
+    it(`${name}: no 7-word sentence under 14 px; scope lines say data-meta`, async () => {
+      await act(async () => {
+        root.render(createElement(MemoryRouter, null, PAGES[name]!()))
+      })
+      expect(smallSentencesIn(container)).toEqual([])
+    })
+  }
 })

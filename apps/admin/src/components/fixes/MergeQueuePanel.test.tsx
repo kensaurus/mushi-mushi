@@ -232,6 +232,16 @@ describe('MergeQueuePanel', () => {
     expect(mocks.saved).toEqual([{ readyLocalDrafts: true }])
   })
 
+  it('"Only the owner merges" is off by default and saves as one switch', async () => {
+    mocks.saved = []
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: true }])
+    const sw = host.querySelector('button[role="switch"][aria-label="Let nothing merge in this app except an owner, who is asked to verify it is them"]') as HTMLButtonElement
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    await act(async () => sw.click())
+    expect(mocks.saved).toEqual([{ ownerMergesOnly: true }])
+  })
+
   it('shows the proof state of a row, and a held row that no CI tested says so (ADR 0083)', async () => {
     await render()
     await answer([

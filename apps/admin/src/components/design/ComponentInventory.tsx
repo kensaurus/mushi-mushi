@@ -19,7 +19,7 @@ export function ComponentInventory({ components }: { components: DesignComponent
       {components.map((c) => (
         <li key={`${c.name}:${c.file}`} className="flex flex-wrap items-baseline gap-2 text-xs">
           <span className="font-medium text-fg">{c.name}</span>
-          <span className="font-mono text-2xs text-fg-faint wrap-break-word">{c.file}</span>
+          <span className="text-2xs text-fg-faint wrap-break-word">{c.file}</span>
         </li>
       ))}
     </ul>

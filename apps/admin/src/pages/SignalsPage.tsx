@@ -50,11 +50,12 @@ export function SignalsPage() {
         helpHowToUse="Open a signal to read its evidence, then promote or dismiss it."
       />
       <SegmentedControl
+        appearance="tabs"
         value="signals"
         onChange={(next) => {
           if (next === 'bugs') navigate('/reports')
         }}
-        ariaLabel="Bugs or signals"
+        ariaLabel="Bugs and signals sections"
         options={[
           { id: 'bugs', label: 'Bugs' },
           { id: 'signals', label: 'Signals', count: openSignals || undefined },

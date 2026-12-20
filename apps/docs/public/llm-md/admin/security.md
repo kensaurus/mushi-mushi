@@ -9,7 +9,7 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 # Security check
 
-**Route:** `/security` (sidebar: **Health › Your app › Security**)
+**Route:** `/security` (sidebar: **Health › Scans › Security**)
 
 > **Scenario:** You built your app with an AI coding tool on Supabase. You want
 > to know whether anyone with your app's public key can read your users' data,

@@ -15,6 +15,7 @@
  */
 
 import type { PipelineStage } from './pipeline-view.ts'
+import { reporterKindOf, type ReporterKindInput } from './reporter-kind.ts'
 import { revokedKeyInUse } from './revoked-key.ts'
 import { canonicalRoute } from './app-sessions.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
@@ -1021,6 +1022,12 @@ export interface WeekRow {
    * wrong shape. Added 2026-11-18 for Home's per-row sparkline.
    */
   daily?: number[]
+  /**
+   * The same days split by who filed them (reports only; console review 2026-12-18 G2: one 60-report
+   * audit day flattened every other day). people + team + audits = daily, day by day. Absent when the
+   * rows could not all be read.
+   */
+  dailyParts?: Record<ReportOrigin, number[]>
 }
 
 /** Days in a week row's series: last week and this week. */
@@ -1044,6 +1051,28 @@ export function dailyCounts(timestamps: ReadonlyArray<string | null | undefined>
   return out
 }
 
+/**
+ * Who filed a report, in three groups for the week's chart: the app's people (end users, paid testers),
+ * the team, and audits and agents with the machines (reporter-kind.ts). An AI agent's own account is an
+ * agent's whatever its stored kind says: the database cannot read MUSHI_AGENT_USER_IDS, so its console
+ * filings are stored as the team's (reporter-kind.ts rule 6).
+ */
+export type ReportOrigin = 'people' | 'team' | 'audits'
+export const REPORT_ORIGINS: readonly ReportOrigin[] = ['people', 'team', 'audits']
+
+export function reportOrigin(row: ReporterKindInput & { filed_by?: string | null }, agentIds: ReadonlySet<string>): ReportOrigin {
+  if (row.filed_by && agentIds.has(row.filed_by)) return 'audits'
+  const kind = reporterKindOf(row)
+  return kind === 'end_user' || kind === 'tester' ? 'people' : kind === 'operator' ? 'team' : 'audits'
+}
+
+/** dailyCounts per origin; the three add up to dailyCounts of every row. */
+export function dailyOriginCounts(rows: ReadonlyArray<{ at: string | null | undefined; origin: ReportOrigin }>, start: string, days: number = WEEK_SERIES_DAYS): Record<ReportOrigin, number[]> {
+  const out = {} as Record<ReportOrigin, number[]>
+  for (const o of REPORT_ORIGINS) out[o] = dailyCounts(rows.filter((r) => r.origin === o).map((r) => r.at), start, days)
+  return out
+}
+
 export function buildWeek(c: {
   reports: [number, number]
   critical: [number, number]
@@ -1051,13 +1080,15 @@ export function buildWeek(c: {
   sessions: [number, number] | null
   /** Per-row daily series (dailyCounts); a row left out or null gets none. */
   daily?: Partial<Record<WeekRow['id'], number[] | null>>
+  /** The reports' days by origin (dailyOriginCounts); null when not read. */
+  reportParts?: Record<ReportOrigin, number[]> | null
 }): WeekRow[] {
   const series = (id: WeekRow['id']) => {
     const d = c.daily?.[id]
     return d && d.length > 0 ? { daily: d } : {}
   }
   const rows: WeekRow[] = [
-    { id: 'reports', label: 'Bug reports', thisWeek: c.reports[0], lastWeek: c.reports[1], moreIsBetter: false, href: '/reports?days=7', ...series('reports') },
+    { id: 'reports', label: 'Bug reports', thisWeek: c.reports[0], lastWeek: c.reports[1], moreIsBetter: false, href: '/reports?days=7', ...series('reports'), ...(c.reportParts && series('reports').daily ? { dailyParts: c.reportParts } : {}) },
     { id: 'critical', label: 'Critical bugs', thisWeek: c.critical[0], lastWeek: c.critical[1], moreIsBetter: false, href: '/reports?days=7&severity=critical', ...series('critical') },
     { id: 'merged', label: 'Fixes merged', thisWeek: c.merged[0], lastWeek: c.merged[1], moreIsBetter: true, href: FIXES_MERGED_HREF, ...series('merged') },
   ]

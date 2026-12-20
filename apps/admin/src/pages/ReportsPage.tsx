@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { reportDetailPath, reportPermalink } from '../lib/reportUrl'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
@@ -11,8 +11,10 @@ import { usePublishPageContext } from '../lib/pageContext'
 import { apiFetch } from '../lib/supabase'
 import { useToast } from '../lib/toast'
 import { useUndoableBulk } from '../lib/useUndoableBulk'
-import { useHotkeys } from '../lib/useHotkeys'
+import { pressedOnControl, useHotkeys } from '../lib/useHotkeys'
 import { useSetupStatus } from '../lib/useSetupStatus'
+import { fixGateFor } from '../lib/fixGate'
+import { useEntitlements } from '../lib/useEntitlements'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { combinedFetchScope, useProjectScopeMode } from '../lib/projectScope'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
@@ -22,27 +24,23 @@ import {
   RecommendedAction,
   Btn,
   FreshnessPill,
-  SegmentedControl,
 } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { BulkBar } from '../components/reports/BulkBar'
-import { PhoneCollapse } from '../components/reports/PhoneCollapse'
 import { SendToWorkerButton } from '../components/pipeline/SendToWorkerButton'
 import { FixTogetherButton } from '../components/reports/FixTogetherButton'
 import { usePageCopy } from '../lib/copy'
 import { HelpOverlay } from '../components/reports/HelpOverlay'
 import { ReportsFilterBar, type ContextChip } from '../components/reports/ReportsFilterBar'
 import { ReportsQuickFilters } from '../components/reports/ReportsQuickFilters'
-import { BreakdownFilterChips } from '../components/reports/BreakdownFilterChips'
 import { BREAKDOWNS_RECORDED_FROM, breakdownFilterLabel, sanitizeBreakdown } from '../lib/experienceView'
 import { ReportPreviewDrawer } from '../components/reports/ReportPreviewDrawer'
+import { BugSidePanel } from '../components/reports/BugSidePanel'
 import { SavedViewsRow } from '../components/SavedViewsRow'
 import { ReportsKpiStrip } from '../components/reports/ReportsKpiStrip'
-import { BugSourceBar } from '../components/reports/BugSourceBar'
 import { FixFirstQueue } from '../components/reports/FixFirstQueue'
-import { ReportsStatusBanner, reportsBannerCoversQueue } from '../components/reports/ReportsStatusBanner'
+import { ReportsStatusBanner } from '../components/reports/ReportsStatusBanner'
 import { ReportsSentryImport } from '../components/reports/ReportsSentryImport'
 import { ReportsFileIssue } from '../components/reports/ReportsFileIssue'
 import {
@@ -50,10 +48,14 @@ import {
   type ReportsStats,
 } from '../components/reports/ReportsStatsTypes'
 import { isReportsBannerVisible, TRIAGE_SEVERITY_DEFINITIONS } from '../lib/reportsExplainer'
-import { ReportsTable } from '../components/reports/ReportsTable'
-import { orderReportsByApp } from '../lib/reportsByApp'
+import { ReportsTable, ReportsTableSkeleton } from '../components/reports/ReportsTable'
+import { buildListBlocks, toggleExpandParam } from '../components/reports/reportDisplayRows'
+import { useWideBody } from '../lib/useWideBody'
+import { useActiveOrgRole } from '../lib/useActiveOrgRole'
+import { isReadOnlyRole } from '../lib/orgPermissions'
 import { PAGE_SIZE, withLocallySeen, type ReportRow, type SortDir, type SortField } from '../components/reports/types'
-import { pluralize, pluralizeWithCount, reportHeadline } from '../lib/format'
+import { pluralizeWithCount, reportHeadline } from '../lib/format'
+import { parseSecurityFixState, SECURITY_FIX_STATE_WORDS } from '../lib/securityLine'
 import { DogfoodNarrativeBanner } from '../components/DogfoodNarrativeBanner'
 import { SdkConnectivityEmptyState } from '../components/SdkHealthSummary'
 import { FirstDiagnosisInline } from '../components/onboarding/FirstDiagnosisScreen'
@@ -64,11 +66,18 @@ import { DismissReportDialog } from '../components/reports/DismissReportDialog'
 import { CloseReasonSelect } from '../components/reports/CloseReasonSelect'
 import { reporterNoticeChoice, reporterNoticeFields, reporterNoticeReady } from '../lib/closeReasons'
 import { FixedHowField } from '../components/reports/FixedHowField'
-import { toggleExpandParam } from '../components/reports/reportDisplayRows'
-import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, openChipNote, otherTabsMatch, resolveStatusParam, sampleListNote, sanitizeListFilters, shownNote, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
+import { bugsPurpose, bulkConfirmCopy, defaultSortDir, DEFAULT_REPORT_STATUS, hiddenTestNote, kpiTileFilter, otherTabsMatch, resolveStatusParam, sampleListNote, sanitizeListFilters, STATUS_CHIPS, statusParamValue, type ReportListFacets } from '../lib/reportsListFilters'
 import { humanizeDispatchError } from '../lib/dispatchConfirm'
-import { OTHER_APP_BULK_REASON, otherAppDispatchNote, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
+import { OTHER_APP_BULK_REASON, otherAppDispatchNote, preflightForReportRow, selectionCrossesPinnedApp } from '../components/reports/allAppsRowActions'
 import { StartingPointHint } from '../components/onboarding/StartingPointHint'
+
+/**
+ * From this body width the bug in hand sits beside the list; under it, a drawer over it. 58rem is a 1280 px
+ * laptop with the sidebar open, where titles keep about 440 px. A status column would take them under
+ * 380 px, so a list that has one waits for 64rem.
+ */
+const PANEL_FROM_REM = 58
+const PANEL_FROM_REM_WITH_STATUS = 64
 
 export function ReportsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -76,6 +85,7 @@ export function ReportsPage() {
   const toast = useToast()
   const undoable = useUndoableBulk()
   const activeProjectId = useActiveProjectId()
+  const entitlements = useEntitlements()
   const allApps = useProjectScopeMode() === 'all'
   // enumeration omits X-Mushi-Project-Id so the list and the tiles count
   // every app, not the last concrete one kept under All apps.
@@ -87,16 +97,18 @@ export function ReportsPage() {
   const preflight = useDispatchPreflight(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/reports')
+  const readOnly = isReadOnlyRole(useActiveOrgRole().role)
   // Bugs: people's reports, thrown errors, promoted guesses. Signals (machine guesses, ADR 0075 §7)
-  // is its own page.
-  // Review r4 P2-11b (2026-12-15): Signals is its own page, /signals (SignalsPage); an old
-  // `/reports?view=signals` link opens it. This page is Bugs.
-  const view = 'bugs' as const
+  // is its own page (SignalsPage, r4 P2-11b); an old `/reports?view=signals` link opens it.
   const oldSignalsLink = searchParams.get('view') === 'signals'
 
   // Opens on Open (waiting on a decision); `?status=all` lists every bug.
   // '' means every status below (lib/reportsListFilters resolveStatusParam).
   const status = resolveStatusParam(searchParams.get('status'))
+  // A tab that is one state already says it on every row; Open, All and a link's wider filter do not.
+  // In Open, a bug that came back is marked on its row.
+  const showStatus = status !== 'open' && !STATUS_CHIPS.some((b) => b.value !== '' && b.value === status)
+  const [bodyRef, wide] = useWideBody<HTMLDivElement>(showStatus ? PANEL_FROM_REM_WITH_STATUS : PANEL_FROM_REM)
   const category = searchParams.get('category') ?? ''
   const userCategory = searchParams.get('user_category') ?? ''
   const severity = searchParams.get('severity') ?? ''
@@ -120,14 +132,19 @@ export function ReportsPage() {
   const breakdown = sanitizeBreakdown(searchParams.get('breakdown'))
   // Who wrote it (Home's "Your users" cells set end_user); unknown values are dropped.
   const reporterKindParam = searchParams.get('reporter_kind') ?? ''
-  const reporterKind = ['end_user', 'operator', 'agent', 'machine'].includes(reporterKindParam) ? reporterKindParam : ''
+  const reporterKind = ['end_user', 'operator', 'tester', 'agent', 'machine'].includes(reporterKindParam) ? reporterKindParam : ''
+  // Home's security line opens the findings it counts; any other value is dropped.
+  const riskKind = searchParams.get('risk_kind') === 'security' ? 'security' : ''
+  const auditFiled = searchParams.get('audit_filed') === 'unsorted' ? 'unsorted' : ''
+  const fixState = parseSecurityFixState(searchParams.get('fix_state'))
   // Checked breakdowns only (Home's grid in Checked mode, review r3); any other value is dropped.
   const breakdownBy = searchParams.get('breakdown_by') === 'checked' ? 'checked' : ''
   // `already_fixed`: the coding agent says the bug is already fixed (ADR 0104).
   const verdict = searchParams.get('verdict') === 'already_fixed' ? 'already_fixed' : ''
   // `days` (created in the last N days) is set by the severity KPI tiles and
   // the critical banners so the list counts what the tile counted.
-  const sort = (searchParams.get('sort') as SortField | null) ?? 'created_at'
+  // Worst first (ADR 0147 §3); one press on Age is newest first. The API breaks ties by newest, then id.
+  const sort = (searchParams.get('sort') as SortField | null) ?? 'severity'
   const dir = (searchParams.get('dir') as SortDir | null) ?? 'desc'
   const page = Math.max(0, Number(searchParams.get('page') ?? '0') || 0)
   const q = searchParams.get('q') ?? ''
@@ -172,6 +189,9 @@ export function ReportsPage() {
     if (breakdown) p.set('breakdown', breakdown)
     if (reporterKind) p.set('reporter_kind', reporterKind)
     if (breakdownBy) p.set('breakdown_by', breakdownBy)
+    if (riskKind) p.set('risk_kind', riskKind)
+    if (auditFiled) p.set('audit_filed', auditFiled)
+    if (fixState) p.set('fix_state', fixState)
     if (days) p.set('days', days)
     if (verdict) p.set('verdict', verdict)
     if (q) p.set('q', q)
@@ -182,7 +202,7 @@ export function ReportsPage() {
     // The chips' counts from these same filters (lib/reportsListFilters chipStats).
     p.set('facets', '1')
     return p.toString()
-  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, breakdownBy, days, verdict, q, sort, dir, page])
+  }, [status, category, userCategory, severity, platform, sdkPackage, origin, source, component, reporter, endUser, session, area, breakdown, reporterKind, breakdownBy, riskKind, auditFiled, fixState, days, verdict, q, sort, dir, page])
 
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
@@ -230,11 +250,10 @@ export function ReportsPage() {
   const markSeenLocally = useCallback((reportId: string) => {
     setSeenLocally((prev) => new Map(prev).set(reportId, new Date().toISOString()))
   }, [])
-  // All apps: rows in app blocks (worst app first), so j/k and Enter walk them as drawn.
-  const reports = useMemo(() => {
-    const rows = withLocallySeen(data?.reports ?? [], seenLocally)
-    return allApps ? orderReportsByApp(rows) : rows
-  }, [data, seenLocally, allApps])
+  const reports = useMemo(() => withLocallySeen(data?.reports ?? [], seenLocally), [data, seenLocally])
+  // The rows as drawn, folded groups and app blocks included: the table draws them and the keys walk them.
+  const blocks = useMemo(() => buildListBlocks(reports, { byApp: allApps, groupCollapse, expandedGroups }), [reports, allApps, groupCollapse, expandedGroups])
+  const drawn = useMemo(() => blocks.flatMap((b) => b.rows), [blocks])
   const total = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
@@ -455,9 +474,9 @@ export function ReportsPage() {
   )
 
   const openCursor = useCallback(() => {
-    const r = reports[cursor]
+    const r = drawn[cursor]?.row
     if (r) navigate(reportDetailPath(r.id, activeProjectId))
-  }, [cursor, reports, navigate, activeProjectId])
+  }, [cursor, drawn, navigate, activeProjectId])
 
   // Publish page context so Ask Mushi, the hotkeys modal, and command
   // palette all see the user's current filters, the number of matches,
@@ -465,7 +484,7 @@ export function ReportsPage() {
   // closures over `reports` / `cursor` stay fresh; the registry dedupes
   // via a JSON key in `usePublishPageContext`.
   const previewId = searchParams.get('preview') ?? ''
-  const focusedReport = reports[cursor] ?? null
+  const focusedReport = drawn[cursor]?.row ?? null
   const selection = previewId
     ? {
         kind: 'report',
@@ -485,30 +504,10 @@ export function ReportsPage() {
   // because `criticalQueuedCount` further down is filtered by status.
   const criticalOnPage = reports.filter((r) => r.severity === 'critical').length
   // The default Open list is not a filter the user applied ('' = every status).
-  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || days || verdict || q)
-  // Beside the chips: how many rows a filter the chips do not set leaves, and
-  // the test reports the list leaves out, with the way to see them (the
-  // new-project sample is one of them).
-  const shown = shownNote(total, Boolean(category || userCategory || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || days || verdict || q))
+  const hasFilters = Boolean((status !== DEFAULT_REPORT_STATUS && status) || category || userCategory || severity || platform || sdkPackage || origin || source || component || reporter || endUser || session || area || breakdown || reporterKind || breakdownBy || riskKind || auditFiled || fixState || days || verdict || q)
   // An app with no real report lists its test rows instead (ADR 0075 §10): nothing is hidden then.
   const sampleNote = sampleListNote(data?.testFallback)
   const hiddenTest = sampleNote ? null : hiddenTestNote(data?.facets, source)
-  // Under the Open chip: what it adds up to and what it leaves out (Fixing).
-  const openNote = status === 'open' && !shown ? openChipNote(data?.facets) : null
-  const chipNote = shown || hiddenTest || openNote ? (
-    <span className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid="reports-chip-note">
-      {openNote && <span className="tabular-nums" data-testid="reports-open-note">{openNote}</span>}
-      {shown && <span className="tabular-nums">{shown}</span>}
-      {hiddenTest && (
-        <>
-          <span>{hiddenTest}</span>
-          <button type="button" className="text-fg-secondary underline-offset-2 hover:underline" onClick={() => setFilter('source', 'test')}>
-            Show them
-          </button>
-        </>
-      )}
-    </span>
-  ) : null
   // A project with no reports at all and nothing filtered: the page is the
   // "get your first report" state, so the filter rails and the second and
   // third "Send test report" buttons stay out of it (re-audit 2026-11-11).
@@ -589,7 +588,7 @@ export function ReportsPage() {
   const moveCursor = useCallback(
     (delta: number) => {
       setCursor((c) => {
-        const next = Math.max(0, Math.min(reports.length - 1, c + delta))
+        const next = Math.max(0, Math.min(drawn.length - 1, c + delta))
         // Scroll the focused row into view if it falls off-screen.
         requestAnimationFrame(() => {
           document
@@ -599,40 +598,58 @@ export function ReportsPage() {
         return next
       })
     },
-    [reports.length],
+    [drawn.length],
   )
+
+  // The bug in hand: the one somebody opened (`?preview=`, which reads the whole report), else the row
+  // the keyboard is on, shown from the list's own data.
+  const setPreview = useCallback(
+    (id: string | null, opts?: { replace: boolean }) => {
+      const next = new URLSearchParams(searchParams)
+      if (id) next.set('preview', id)
+      else next.delete('preview')
+      setSearchParams(next, opts)
+    },
+    [searchParams, setSearchParams],
+  )
+  useEffect(() => {
+    const at = previewId ? drawn.findIndex((d) => d.row.id === previewId) : -1
+    if (at >= 0) setCursor(at)
+  }, [previewId, drawn])
+  const walk = (delta: number) => {
+    markQueueEngaged()
+    // Beside the panel, moving on leaves the opened bug: the panel follows the keyboard.
+    if (wide && previewId) setPreview(null, { replace: true })
+    moveCursor(delta)
+  }
 
   useHotkeys(
     [
       {
         key: 'j',
         description: 'Next report',
-        handler: () => {
-          markQueueEngaged()
-          moveCursor(1)
-        },
+        handler: () => walk(1),
       },
       {
         key: 'k',
         description: 'Previous report',
-        handler: () => {
-          markQueueEngaged()
-          moveCursor(-1)
-        },
+        handler: () => walk(-1),
       },
       {
         key: 'x',
         description: 'Toggle selection',
         handler: () => {
           markQueueEngaged()
-          const r = reports[cursor]
+          const r = drawn[cursor]?.row
           if (r) toggleSelect(r.id)
         },
       },
       {
         key: 'Enter',
         description: 'Open report',
-        handler: () => {
+        handler: (e) => {
+          // On a link or a button, Enter is that control's.
+          if (pressedOnControl(e, { links: true })) return
           markQueueEngaged()
           openCursor()
         },
@@ -641,14 +658,12 @@ export function ReportsPage() {
         key: ' ',
         description: 'Preview report (keeps list scroll)',
         handler: (e) => {
+          // Space presses a button; before, the page took it from every one.
+          if (pressedOnControl(e)) return
           e.preventDefault()
           markQueueEngaged()
-          const r = reports[cursor]
-          if (!r) return
-          const next = new URLSearchParams(searchParams)
-          if (next.get('preview') === r.id) next.delete('preview')
-          else next.set('preview', r.id)
-          setSearchParams(next)
+          const r = drawn[cursor]?.row
+          if (r) setPreview(previewId === r.id ? null : r.id)
         },
       },
       {
@@ -743,65 +758,17 @@ export function ReportsPage() {
   if (area) contextChips.push({ key: 'area', label: 'Area', value: area })
   if (reporterKind) contextChips.push({ key: 'reporter_kind', label: 'Written by', value: reporterKind === 'end_user' ? 'your users' : reporterKind })
   if (breakdownBy) contextChips.push({ key: 'breakdown_by', label: 'Breakdown', value: 'checked only' })
-
-  const queuedCount = reports.filter((r) => r.status === 'queued' || r.status === 'new').length
-  const criticalQueuedCount = reports.filter(
-    (r) => (r.status === 'queued' || r.status === 'new') && r.severity === 'critical',
-  ).length
+  if (riskKind) contextChips.push({ key: 'risk_kind', label: 'Only', value: 'security findings' })
+  if (auditFiled) contextChips.push({ key: 'audit_filed', label: 'Only', value: 'audit filings not sorted yet' })
+  if (fixState) contextChips.push({ key: 'fix_state', label: 'Only', value: SECURITY_FIX_STATE_WORDS[fixState] })
 
   const statusBannerShown = !reportsStatsLoading && isReportsBannerVisible(reportsStats) && !(emptyProject && setup.activeProject)
-  // The status banner already says how many wait for review or are critical;
-  // a second card saying "3 reports are waiting for triage" repeated it
-  // (fresh-eyes sweep 2026-11-18). One strip.
-  const bannerCoversQueue = reportsBannerCoversQueue(reportsStats, statusBannerShown)
-
-  const recommendation = (() => {
-    if (loading || error) return null
-    if (total === 0 && !hasFilters) {
-      // When we can diagnose the project, SdkConnectivityEmptyState renders
-      // below with the actual answer ("your SDK hasn't checked in for 8
-      // days") and its own CTA. Emitting this generic card too gave an empty
-      // page three stacked banners that all said "no reports yet" — the
-      // diagnostic strictly dominates, so yield to it.
-      if (setup.activeProject) return null
-      return {
-        title: 'No reports yet',
-        description:
-          'Install the SDK in your app and trigger a test report to see the pipeline come alive.',
-        cta: { label: 'Open setup wizard', to: '/onboarding' },
-        tone: 'info' as const,
-      }
-    }
-    if (bannerCoversQueue) return null
-    if (criticalQueuedCount > 0) {
-      return {
-        title: `${pluralizeWithCount(criticalQueuedCount, 'critical report')} ${pluralize(criticalQueuedCount, 'needs', 'need')} triage`,
-        description:
-          'High-severity reports are still pending. Open them to confirm classification and start a fix.',
-        cta: {
-          label: 'Show critical untriaged',
-          onClick: () => {
-            const next = new URLSearchParams(searchParams)
-            next.set('status', 'new')
-            next.set('severity', 'critical')
-            next.delete('page')
-            setSearchParams(next)
-          },
-        },
-        tone: 'urgent' as const,
-      }
-    }
-    if (queuedCount > 0 && (!status || status === DEFAULT_REPORT_STATUS)) {
-      return {
-        title: `${pluralizeWithCount(queuedCount, 'report')} ${pluralize(queuedCount, 'is', 'are')} waiting for triage`,
-        description:
-          'Filter to the new bucket to confirm classification and decide who fixes them.',
-        cta: { label: 'Filter to untriaged', onClick: () => setFilter('status', 'new') },
-        tone: 'info' as const,
-      }
-    }
-    return null
-  })()
+  // Nothing set up yet, and no app to diagnose: the one way on. With an app, SdkConnectivityEmptyState
+  // below gives the actual answer.
+  const firstStep =
+    !loading && !error && total === 0 && !hasFilters && !setup.activeProject
+      ? { title: 'No reports yet', description: 'Install the SDK in your app and trigger a test report to see the pipeline come alive.', cta: { label: 'Open setup wizard', to: '/onboarding' } }
+      : null
 
   const handleOpen = useCallback(
     (r: ReportRow) => {
@@ -870,54 +837,38 @@ export function ReportsPage() {
     [toast, reload, navigate, allApps, activeProjectId],
   )
 
-  const setView = (next: 'bugs' | 'signals') => {
-    // Two pages (r4 P2-11b): Signals is /signals, Bugs is /reports.
-    if (next === 'signals') navigate('/signals')
-  }
-  // One tab strip: the Signals count is the server's (open guesses still in their 14 days).
-  const viewTabs = (
-    <SegmentedControl
-      value={view}
-      onChange={setView}
-      ariaLabel="Bugs or signals"
-      options={[
-        { id: 'bugs', label: 'Bugs' },
-        { id: 'signals', label: 'Signals', count: reportsStats.openSignals || undefined },
-      ]}
-    />
-  )
-
   if (oldSignalsLink) return <Navigate to="/signals" replace />
 
-  // The list's header: one element at one place in the tree, so a search that empties the
-  // list never remounts it (the field would lose focus while you type).
+  // One element at one place in the tree, so a search that empties the list never remounts it (the
+  // field would lose focus while you type).
   const filterBar = (
     <ReportsFilterBar
-      embedded
       searchInput={searchInput}
       onSearchInputChange={setSearchInput}
       searchInputRef={searchInputRef}
-      status={status}
-      category={category}
-      severity={severity}
-      platform={platform}
-      sdkPackage={sdkPackage}
-      origin={origin}
-      source={source}
-      days={days}
-      verdict={verdict}
+      filters={{ status, severity, breakdown, source, category, platform, sdkPackage, origin, verdict, days }}
+      facets={data?.facets}
       contextChips={contextChips}
-      hasFilters={hasFilters}
       onSetFilter={setFilter}
       onClearAll={() => {
         setSearchInput('')
         setSearchParams({})
       }}
-      quickFilters={
-        <>
-          <ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} inline facets={data?.facets ?? null} note={chipNote} />
-          <BreakdownFilterChips value={breakdown} onSetFilter={setFilter} />
-        </>
+      recent={
+        <ReportsKpiStrip
+          scope={fetchScope}
+          activeSeverity={severity}
+          onFilter={(sev, windowDays) => {
+            // The count is non-dismissed reports of that severity from the window; open exactly that list.
+            const next = new URLSearchParams(searchParams)
+            for (const [k, v] of Object.entries(kpiTileFilter(sev || null, windowDays, { status, days }))) {
+              if (v) next.set(k, v)
+              else next.delete(k)
+            }
+            next.delete('page')
+            setSearchParams(next)
+          }}
+        />
       }
       savedViews={
         <SavedViewsRow
@@ -935,11 +886,24 @@ export function ReportsPage() {
 
   const listLoading = loading || (total === 0 && !hasFilters && status === DEFAULT_REPORT_STATUS && reportsStatsLoading)
   const listShowsTable = !listLoading && !error && !noOpenButSomeClosed && reports.length > 0
+  // The track is there from the first frame, so the list never narrows when its rows land.
+  const panelShown = wide === true && !emptyProject && (listLoading || listShowsTable)
+  const inHand = drawn.find((d) => d.row.id === previewId) ?? (previewId ? null : (drawn[cursor] ?? null))
+  const bugActions = (row: ReportRow | null) => ({
+    ...(row ? preflightForReportRow(preflight, allApps ? (activeProjectId ?? '') : null, row) : {}),
+    readOnly,
+    // The bug's own app role; a bug of another app keeps the button and the server decides.
+    fixGate: fixGateFor(row?.project_id, activeProjectId, entitlements),
+    dispatchBusy: Boolean(row && dispatching.has(row.id)),
+    onOpen: handleOpen,
+    onDismiss: handleDismiss,
+    onDispatchFix: handleDispatchFix,
+  })
   // An empty list under a status chip: the same filters may match under another status.
   const otherTabs = otherTabsMatch(status, severity, data?.facets ?? null)
   const listBody = (
     listLoading ? (
-      <TableSkeleton rows={8} columns={6} showFilters={false} label="Loading reports" />
+      <ReportsTableSkeleton showStatus={showStatus} sort={sort} dir={dir} />
     ) : error ? (
       <PageLoadError error={error} resource="reports" onRetry={reload} />
     ) : noOpenButSomeClosed ? (
@@ -988,7 +952,7 @@ export function ReportsPage() {
         }
       />
     ) : reports.length === 0 ? (
-      // RecommendedAction above already shows the generic "No reports yet"
+      // `firstStep` above already shows the generic "No reports yet"
       // headline. Slot a connectivity diagnostic underneath so users get
       // the *answer* — "your SDK is reaching the wrong backend" / "your
       // SDK has never authenticated" — instead of just being told to
@@ -1035,10 +999,10 @@ export function ReportsPage() {
       // disengages so the global sidebar-collapse hotkey wins again.
       <div data-mushi-reports-queue>
         {sampleNote && (
-          <p className="px-3 pt-2 text-xs text-fg-muted" role="note" data-testid="reports-sample-note">{sampleNote}</p>
+          <p className="px-4 py-2 text-sm text-fg-muted" role="note" data-testid="reports-sample-note">{sampleNote}</p>
         )}
         <ReportsTable
-          reports={reports}
+          blocks={blocks}
           total={total}
           page={page}
           totalPages={totalPages}
@@ -1046,11 +1010,10 @@ export function ReportsPage() {
           dir={dir}
           selected={selected}
           cursor={cursor}
+          currentId={panelShown ? (inHand?.row.id ?? null) : null}
           allSelected={allSelected}
           someSelected={someSelected}
-          dispatching={dispatching}
-          groupCollapse={groupCollapse}
-          expandedGroups={expandedGroups}
+          showStatus={showStatus}
           onToggleGroup={toggleGroup}
           onToggleSelectAll={toggleSelectAll}
           onToggleSelect={toggleSelect}
@@ -1058,27 +1021,37 @@ export function ReportsPage() {
           onSetCursor={setCursor}
           onSetPage={setPage}
           onOpen={handleOpen}
+          onSelect={panelShown ? (r) => setPreview(r.id, { replace: true }) : undefined}
+          onPreview={panelShown ? undefined : (r) => setPreview(r.id)}
           onCopyLink={handleCopyLink}
-          onDismiss={handleDismiss}
-          onDispatchFix={handleDispatchFix}
-          preflight={preflight}
-          preflightProjectId={allApps ? activeProjectId ?? '' : null}
-          groupedByApp={allApps}
-          bare
+          onDismiss={readOnly ? undefined : handleDismiss}
+          footNote={
+            <>
+              {hiddenTest && (
+                <span>
+                  {hiddenTest}.{' '}
+                  <Btn kind="open" glyph="none" variant="link" size="sm" onClick={() => setFilter('source', 'test')} className="text-2xs!">Show them</Btn>
+                </span>
+              )}
+              {(reportsStats.openSignals ?? 0) > 0 && (
+                <Link to="/signals" className="inline-flex min-h-8 items-center tabular-nums hover:text-fg hover:underline max-sm:min-h-10">
+                  {(reportsStats.openSignals ?? 0).toLocaleString('en-US')} signals ›
+                </Link>
+              )}
+            </>
+          }
         />
       </div>
     )
   )
 
   return (
-    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-reports">
+    <div ref={bodyRef} className={PAGE_CONTENT_STACK} data-testid="mushi-page-reports">
       <PageHeaderBar
         title={copy?.title ?? 'Bugs'}
         icon={<IconReports />}
         projectScope={allApps ? 'All apps' : projectName}
         description={copy?.description ?? 'User-felt friction reports waiting for review. Sort by severity, start fixes, or dismiss noise.'}
-        // Six words on screen; how Fix first ranks is the help's first line (text walls round 3).
-        purpose="Ranked: bugs people hit first"
         helpTitle={copy?.help?.title ?? 'About bugs'}
         helpWhatIsIt={`${bugsPurpose(data?.facets?.bySourceKind)} ${copy?.help?.whatIsIt ?? "Every bug from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad it is and how many people it reaches. Confirm severity, then send it to a fix or dismiss it."}`}
         helpUseCases={[
@@ -1090,13 +1063,12 @@ export function ReportsPage() {
           // The severity guide used to be its own panel under the banner.
           ...TRIAGE_SEVERITY_DEFINITIONS.map((sev) => `${sev.label}: ${sev.plain} ${sev.triageHint}`),
         ]}
-        helpHowToUse={copy?.help?.howToUse ?? 'Use j/k to move, x to select, Enter to open, / to search, ? for the full cheat sheet. Click a column header to sort. Select rows to reveal bulk actions.'}
+        helpHowToUse={copy?.help?.howToUse ?? 'Click a bug to see it beside the list, or its full report on a small screen. j/k move, Enter opens, Space previews, x selects, / searches, ? lists every key.'}
       >
         <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
         {!allApps && activeProjectId && (
           <Btn kind="open" glyph="down"
             type="button"
-            // "Open the worst" (Fix first) is the page's one dark button (live walk 2026-12-01: two).
             variant="ghost"
             size="sm"
             onClick={() => setFileIssueOpen((v) => !v)}
@@ -1123,29 +1095,6 @@ export function ReportsPage() {
             read as two helps (R2 sweep 2026-11-18). */}
       </PageHeaderBar>
 
-      {/* The view tabs and the severity counts share one line (ADR 0081): the counts were four tiles. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        {viewTabs}
-        <BugSourceBar bySourceKind={data?.facets?.bySourceKind} />
-        <PhoneCollapse label="Severity counts" testId="reports-kpi-collapse">
-          <ReportsKpiStrip
-            scope={fetchScope}
-            activeSeverity={severity}
-            onFilter={(sev, windowDays) => {
-              // The count is non-dismissed reports of that severity
-              // from the window; open exactly that list.
-              const next = new URLSearchParams(searchParams)
-              for (const [k, v] of Object.entries(kpiTileFilter(sev || null, windowDays, { status, days }))) {
-                if (v) next.set(k, v)
-                else next.delete(k)
-              }
-              next.delete('page')
-              setSearchParams(next)
-            }}
-          />
-        </PhoneCollapse>
-      </div>
-
       {fileIssueOpen && !allApps && activeProjectId && (
         <ReportsFileIssue projectId={activeProjectId} projectName={projectName ?? null} onClose={() => setFileIssueOpen(false)} onFiled={reloadAll} />
       )}
@@ -1169,57 +1118,13 @@ export function ReportsPage() {
         ]}
       />
 
-      {/* Which bug to fix first: worst severity, most people hit, no fix on the way (journeys 2026-10-27). */}
-      {/* The area line ("The most reported area is …") is Fix first's second line, not a card (ADR 0081). */}
-      <FixFirstQueue scope={fetchScope} narrative={<DogfoodNarrativeBanner inline />} />
-
-      {recommendation && (
-        <RecommendedAction
-          title={recommendation.title}
-          description={recommendation.description}
-          // With bugs listed, "Open the worst" (Fix first) is the page's one
-          // main button and this card's step is a quiet link (journeys 2026-10-27).
-          cta={total > 0 ? undefined : recommendation.cta}
-          actions={total > 0 && recommendation.cta ? [{ ...recommendation.cta, tone: 'ghost' }] : undefined}
-          tone={recommendation.tone}
-        />
+      {wide === false && (
+        <div className="mt-2">
+          <FixFirstQueue scope={fetchScope} narrative={<DogfoodNarrativeBanner inline />} />
+        </div>
       )}
 
-      <BulkBar
-        count={selected.size}
-        busy={bulkBusy}
-        disabledReason={
-          allApps && selectionCrossesPinnedApp(reports, selected, activeProjectId)
-            ? OTHER_APP_BULK_REASON
-            : null
-        }
-        onClear={clearSelection}
-        onSetStatus={(v) => requestBulk('set_status', v)}
-        onSetSeverity={(v) => requestBulk('set_severity', v)}
-        onDismiss={() => requestBulk('dismiss')}
-        onCloseFixed={() => {
-          setBulkNote('')
-          setPendingBulk({ action: 'close_fixed' })
-        }}
-        extra={
-          bulkWorkerProjectId ? (
-            <>
-              {/* ADR 0111: the selected findings in one pull request, the bar's one main action. */}
-              <FixTogetherButton
-                projectId={bulkWorkerProjectId}
-                reportIds={[...selected]}
-                titleOf={(id) => {
-                  const r = reports.find((x) => x.id === id)
-                  // The same headline the list row shows (ReportRowView), not the raw description.
-                  return reportHeadline(r?.title || r?.summary || r?.description?.slice(0, 120) || '') || id.slice(0, 8)
-                }}
-                onStarted={reloadAll}
-              />
-              <SendToWorkerButton projectId={bulkWorkerProjectId} reportIds={[...selected]} data-testid="bulk-send-to-worker" />
-            </>
-          ) : null
-        }
-      />
+      {firstStep && <RecommendedAction {...firstStep} tone="info" />}
 
       {pendingBulk && (
         <ConfirmDialog confirmKind="send"
@@ -1255,7 +1160,11 @@ export function ReportsPage() {
         <DismissReportDialog
           report={dismissTarget}
           onClose={() => setDismissTarget(null)}
-          onDismissed={reload}
+          onDismissed={() => {
+            // The next bug takes its place, in the list and in the panel.
+            if (previewId === dismissTarget.id) setPreview(null, { replace: true })
+            reload()
+          }}
         />
       )}
 
@@ -1269,22 +1178,76 @@ export function ReportsPage() {
       {emptyProject ? (
         listBody
       ) : (
-        // One surface for the list (ADR 0081): the filter bar is its header, the rows or the
-        // empty line its body, the pager its footer. The filter card used to float above it.
-        <Card data-testid="reports-list">
+        <>
+          <ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} />
           {filterBar}
-          {listShowsTable ? listBody : <div className="px-3 py-2">{listBody}</div>}
-        </Card>
+          <BulkBar
+            count={selected.size}
+            busy={bulkBusy}
+            disabledReason={
+              readOnly
+                ? 'Only an owner or member can start a fix or dismiss it.'
+                : allApps && selectionCrossesPinnedApp(reports, selected, activeProjectId)
+                  ? OTHER_APP_BULK_REASON
+                  : null
+            }
+            onClear={clearSelection}
+            onSetStatus={(v) => requestBulk('set_status', v)}
+            onSetSeverity={(v) => requestBulk('set_severity', v)}
+            onDismiss={() => requestBulk('dismiss')}
+            onCloseFixed={() => {
+              setBulkNote('')
+              setPendingBulk({ action: 'close_fixed' })
+            }}
+            extra={
+              bulkWorkerProjectId ? (
+                <>
+                  {/* ADR 0111: the selected findings in one pull request, the bar's one main action. */}
+                  <FixTogetherButton
+                    projectId={bulkWorkerProjectId}
+                    reportIds={[...selected]}
+                    titleOf={(id) => {
+                      const r = reports.find((x) => x.id === id)
+                      // The same headline the list row shows (ReportRowView), not the raw description.
+                      return reportHeadline(r?.title || r?.summary || r?.description?.slice(0, 120) || '') || id.slice(0, 8)
+                    }}
+                    onStarted={reloadAll}
+                  />
+                  <SendToWorkerButton projectId={bulkWorkerProjectId} reportIds={[...selected]} data-testid="bulk-send-to-worker" />
+                </>
+              ) : null
+            }
+          />
+          {/* mushi-mushi-allowlist: the list takes the spare width; the side panel stays between its two sizes (ADR 0147) */}
+          <div className={panelShown ? 'grid grid-cols-[minmax(0,1fr)_clamp(18.75rem,29%,var(--container-aside))] items-start gap-[var(--page-gap,1rem)]' : undefined}>
+            <Card data-testid="reports-list" className="min-w-0 overflow-hidden">
+              {listShowsTable || listLoading ? <div className="panel-bleed -my-3">{listBody}</div> : listBody}
+            </Card>
+            {panelShown && (
+              <BugSidePanel
+                loading={listLoading}
+                previewId={previewId || null}
+                inHand={inHand}
+                activeProjectId={activeProjectId}
+                showApp={allApps}
+                onSeen={markSeenLocally}
+                {...bugActions(inHand?.row ?? null)}
+              >
+                <FixFirstQueue beside scope={fetchScope} narrative={<DogfoodNarrativeBanner inline />} />
+              </BugSidePanel>
+            )}
+          </div>
+        </>
       )}
 
       <ReportPreviewDrawer
-        previewId={searchParams.get('preview')}
+        previewId={wide === null || panelShown ? null : previewId || null}
+        row={inHand?.row ?? null}
+        activeProjectId={activeProjectId}
+        showApp={allApps}
         onSeen={markSeenLocally}
-        onClose={() => {
-          const next = new URLSearchParams(searchParams)
-          next.delete('preview')
-          setSearchParams(next)
-        }}
+        onClose={() => setPreview(null)}
+        {...bugActions(inHand?.row ?? null)}
       />
 
       {showHelp && <HelpOverlay onClose={() => setShowHelp(false)} />}

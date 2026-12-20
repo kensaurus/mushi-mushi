@@ -103,6 +103,18 @@ describe('planExpiry', () => {
     expect(isStale(undefined, daysAgo(29), NOW)).toBe(false)
     expect(isStale(h({ completed_at: daysAgo(2) }), daysAgo(90), NOW)).toBe(false)
   })
+
+  // Live 2026-12-19: three reports reopened after a code review were set aside 29 minutes later,
+  // because their last fix run was weeks old.
+  it('a reopen counts as progress: a report reopened today never expires on its own', () => {
+    expect(isStale(h({ completed_at: daysAgo(35) }), daysAgo(60), NOW, daysAgo(0))).toBe(false)
+    expect(isStale(h({ completed_at: daysAgo(35) }), daysAgo(60), NOW, daysAgo(31))).toBe(true)
+    expect(isStale(undefined, daysAgo(60), NOW, null)).toBe(true)
+    const history = new Map<string, ReportHistory>([['reopened', h({ status: 'completed', pr_url: 'u', pr_state: 'closed', completed_at: daysAgo(35) }, 3)]])
+    const plan = planExpiry([{ ...row('reopened', 'reopened'), reopened_at: daysAgo(0) }], history, { now: NOW, by: 'auto', auto: true })
+    expect(plan.expire).toEqual([])
+    expect(plan.refused[0]!.message).toBe('It moved in the last 30 days.')
+  })
 })
 
 describe('unexpireTarget', () => {

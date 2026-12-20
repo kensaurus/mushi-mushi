@@ -15,6 +15,8 @@ import type { FindingGroup, IntegrationHole, KindSource, PortfolioCardProblem, P
 import type { ElementState, RecipeElementKey, RecipeElementSummary } from './recipe-types.ts'
 import { RADAR_RULES } from './radar/types.ts'
 import { gateLabel } from './recipe-state.ts'
+import { cappedSeverity, evidenceTier, type EvidenceTier } from './finding-evidence.ts'
+import { latestStableSdk } from './sdk-version-compare.ts'
 
 // ── semver ───────────────────────────────────────────────────────────────────
 
@@ -46,6 +48,7 @@ export interface SdkVersionRow {
   package: string
   version: string
   deprecated: boolean | null
+  created_at?: string | null
 }
 
 /**
@@ -55,13 +58,7 @@ export interface SdkVersionRow {
  */
 export function latestSdkVersions(rows: readonly SdkVersionRow[]): Map<string, string> {
   const out = new Map<string, string>()
-  for (const r of rows) {
-    if (r.deprecated) continue
-    const p = parseSemver(r.version)
-    if (!p || p.pre) continue
-    const cur = out.get(r.package)
-    if (!cur || compareSemver(r.version, cur) > 0) out.set(r.package, r.version)
-  }
+  for (const [pkg, { latest }] of latestStableSdk(rows.filter((r) => parseSemver(r.version)))) out.set(pkg, latest.version)
   return out
 }
 
@@ -76,7 +73,13 @@ export interface SdkObservationRow {
  * package (never across packages). A project with no observation gets one
  * `unknown` entry; a package missing from the catalog is `unknown` too.
  */
-export function sdkSkew(projectIds: readonly string[], observations: readonly SdkObservationRow[], latest: ReadonlyMap<string, string>): SdkSkewEntry[] {
+export function sdkSkew(
+  projectIds: readonly string[],
+  observations: readonly SdkObservationRow[],
+  latest: ReadonlyMap<string, string>,
+  /** Behind only by a release out under a week (freshlyBehind): said, not flagged. */
+  isFresh: (pkg: string, version: string) => boolean = () => false,
+): SdkSkewEntry[] {
   const out: SdkSkewEntry[] = []
   for (const projectId of projectIds) {
     const mine = observations.filter((o) => o.project_id === projectId)
@@ -91,7 +94,8 @@ export function sdkSkew(projectIds: readonly string[], observations: readonly Sd
       } else if (!want) {
         out.push({ projectId, package: o.sdk_package, version: o.sdk_version, latest: null, status: 'unknown', reason: 'No released version of this package is in the catalog yet.' })
       } else if (compareSemver(o.sdk_version, want) < 0) {
-        out.push({ projectId, package: o.sdk_package, version: o.sdk_version, latest: want, status: 'behind', reason: `On ${o.sdk_version}; ${want} is out.` })
+        const fresh = isFresh(o.sdk_package, o.sdk_version)
+        out.push({ projectId, package: o.sdk_package, version: o.sdk_version, latest: want, status: 'behind', ...(fresh ? { fresh: true } : {}), reason: fresh ? `On ${o.sdk_version}; ${want} came out this week.` : `On ${o.sdk_version}; ${want} is out.` })
       } else {
         out.push({ projectId, package: o.sdk_package, version: o.sdk_version, latest: want, status: 'current', reason: `On the latest version (${want}).` })
       }
@@ -108,6 +112,8 @@ export interface OpenFindingRow {
   rule_id: string
   severity: string
   message: string | null
+  /** The detector's own `evidence.tier`, when it set one. */
+  tier?: string | null
 }
 
 const SEV_RANK: Record<string, number> = { error: 3, warn: 2, info: 1 }
@@ -118,18 +124,20 @@ const SEV_RANK: Record<string, number> = { error: 3, warn: 2, info: 1 }
  * file header). Sorted by severity, then by how many projects it touches.
  */
 export function groupRepeatedFindings(rows: readonly OpenFindingRow[], minProjects = 2): FindingGroup[] {
-  const byRule = new Map<string, { gate: string; projects: Set<string>; count: number; severity: FindingGroup['severity']; sample: string }>()
+  const byRule = new Map<string, { gate: string; projects: Set<string>; count: number; severity: FindingGroup['severity']; evidence: EvidenceTier; sample: string }>()
   for (const r of rows) {
     if (r.severity === 'info' || !SEV_RANK[r.severity]) continue
     const key = r.rule_id
     const g = byRule.get(key)
-    const sev = r.severity as FindingGroup['severity']
+    const evidence = evidenceTier(r.rule_id, { gate: r.gate, own: r.tier })
+    const sev = cappedSeverity(r.severity as FindingGroup['severity'], evidence)
     if (!g) {
-      byRule.set(key, { gate: r.gate, projects: new Set([r.project_id]), count: 1, severity: sev, sample: r.message ?? '' })
+      byRule.set(key, { gate: r.gate, projects: new Set([r.project_id]), count: 1, severity: sev, evidence, sample: r.message ?? '' })
       continue
     }
     g.projects.add(r.project_id)
     g.count++
+    if (evidence === 'checked') g.evidence = 'checked'
     if (SEV_RANK[sev] > SEV_RANK[g.severity]) {
       g.severity = sev
       g.sample = r.message ?? g.sample
@@ -145,13 +153,16 @@ export function groupRepeatedFindings(rows: readonly OpenFindingRow[], minProjec
       gate: g.gate,
       gateLabel: gateLabel(g.gate),
       severity: g.severity,
+      evidence: g.evidence,
       projectIds,
       findingCount: g.count,
       sampleMessage: g.sample.slice(0, 300),
       suggestedFix: `The ${ruleId} finding is open in ${projectIds.length} projects. Call list_portfolio_findings for the list, then in each repo: list_gate_findings with gate "${g.gate}", fix the ${ruleId} cases the same way, and open one draft PR per repo.`,
     })
   }
-  return groups.sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || b.projectIds.length - a.projectIds.length || a.ruleId.localeCompare(b.ruleId))
+  // Checked before suspected at the same severity.
+  const sure = (g: FindingGroup) => (g.evidence === 'checked' ? 1 : 0)
+  return groups.sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || sure(b) - sure(a) || b.projectIds.length - a.projectIds.length || a.ruleId.localeCompare(b.ruleId))
 }
 
 /** A rule id's title from the existing rule catalog; null when the catalog has none (the console then shows the finding's own message). */

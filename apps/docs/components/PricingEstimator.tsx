@@ -5,7 +5,6 @@ import { useState } from 'react'
 import {
   ANNUAL_DISCOUNT_MONTHS,
   MAX_SLIDER,
-  POPULAR_TIER_ID,
   TIERS,
   annualTotalUsd,
   displayBaseUsd,
@@ -114,20 +113,6 @@ export function PricingEstimator() {
             }}
           >
             {t.name} · {t.apps === 1 ? '1 app' : `${t.apps} apps`}
-            {t.id === POPULAR_TIER_ID && (
-              <span
-                style={{
-                  marginLeft: 6,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                  opacity: t.id === activeTierId ? 0.9 : 0.7,
-                }}
-              >
-                Popular
-              </span>
-            )}
           </button>
         ))}
       </div>
@@ -217,6 +202,7 @@ export function PricingEstimator() {
           <span>Estimated total</span>
           <span>${total.toFixed(2)} / mo</span>
         </div>
+        <div style={{ fontSize: 14, marginTop: 4 }}>Plus tax where it applies.</div>
         {diagnoses <= activeTier.included && (
           <div style={{ fontSize: 12, color: VIZ.muted, marginTop: 4 }}>
             Within your included {activeTier.included.toLocaleString()} diagnoses — no overage.

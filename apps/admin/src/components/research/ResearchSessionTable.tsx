@@ -110,7 +110,7 @@ export function ResearchSessionTable({
           ]}
           onChange={onAgeFilterChange}
         />
-        <span className="font-mono text-3xs text-fg-faint">
+        <span className="text-3xs text-fg-faint">
           {filtered.length}/{sessions.length} shown
         </span>
       </div>
@@ -161,7 +161,7 @@ export function ResearchSessionTable({
                     <td className="px-3 py-2">
                       <Badge className={MODE_TONE[s.mode]}>{s.mode}</Badge>
                     </td>
-                    <td className="px-3 py-2 font-mono text-2xs">{s.result_count}</td>
+                    <td className="px-3 py-2 text-2xs">{s.result_count}</td>
                     <td className="px-3 py-2 text-2xs text-fg-muted">
                       <RelativeTime value={s.created_at} />
                     </td>

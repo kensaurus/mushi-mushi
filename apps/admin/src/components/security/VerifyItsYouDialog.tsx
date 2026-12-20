@@ -39,6 +39,7 @@ import {
   type ProofAsk,
 } from '../../lib/personProof'
 import { HelpNote } from '../ui/HelpNote'
+import { consoleDate } from '../../lib/format'
 
 /** Items listed in the dialog before it scrolls. */
 const ITEMS_SHOWN_MAX = 50
@@ -194,7 +195,7 @@ export function VerifyItsYouDialog({ request, onDone }: Props) {
             </span>
             <HelpNote label="When it counts">
               Your {pendingFirst.type === 'webauthn' ? 'passkey' : 'authenticator app'} is new. It counts 24 hours after Mushi Mushi emailed you about it, or as soon as you confirm it from that email.
-              {countsFrom ? ` It counts from ${countsFrom.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}.` : ''}
+              {countsFrom ? ` It counts from ${consoleDate(countsFrom, { time: true })}.` : ''}
             </HelpNote>
           </div>
         ) : adding ? (

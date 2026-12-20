@@ -45,7 +45,7 @@ export function GitHubAppInstallButton({ projectId, hasInstallation = false, cla
     // Hiding the button entirely made a misconfigured deploy look like the
     // feature doesn't exist — surface the missing env var instead.
     return (
-      <p className={`text-2xs text-fg-muted ${className}`}>
+      <p className={`text-xs text-fg-muted ${className}`}>
         GitHub App install unavailable: <code>VITE_GITHUB_APP_SLUG</code> is not set for this console.
         Self-hosted? Use the PAT option below.
       </p>
@@ -64,7 +64,7 @@ export function GitHubAppInstallButton({ projectId, hasInstallation = false, cla
         <Badge tone="ok">App connected</Badge>
       )}
       {!hasInstallation && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           You sign in to GitHub, then pick the repository Mushi Mushi opens PRs on.
         </p>
       )}
@@ -83,7 +83,7 @@ export function GitHubPatDisclosure({ children }: { children: React.ReactNode })
         Use a PAT instead (legacy / self-hosted)
       </summary>
       <div className="mt-2 pl-2 border-l border-edge-subtle">
-        <p className="mb-1 text-2xs text-warn">
+        <p className="mb-1 text-xs text-warn">
           Personal Access Tokens are less secure than GitHub Apps — they use your personal
           permissions and expire on rotation. Use the GitHub App above unless you can't accept
           a public webhook callback URL.

@@ -44,28 +44,28 @@ export function DisplayPreferences({
   const { theme, setTheme } = useTheme()
   const { density, setDensity } = useDensity()
   const [tableRows, setTableRows] = useTableDensity()
-  const row = layout === 'menu' ? 'flex items-center justify-between gap-2 px-2 py-1' : 'flex flex-wrap items-center justify-between gap-3 py-2'
+  const row = layout === 'menu' ? 'flex items-center justify-between gap-2 px-2 py-1' : 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-2.5'
   const name = layout === 'menu' ? 'text-2xs font-medium text-fg-secondary' : 'text-sm font-medium text-fg'
 
   return (
-    <div className={layout === 'menu' ? 'space-y-0.5' : 'divide-y divide-edge-subtle'} data-testid={`display-preferences-${layout}`}>
+    <div className={layout === 'menu' ? 'space-y-0.5' : '-mx-4 divide-y divide-rule-subtle'} data-testid={`display-preferences-${layout}`}>
       <div className={row}>
         <span className={name}>Theme</span>
-        <SegmentedControl value={theme} options={THEMES} onChange={setTheme} ariaLabel="Theme" size="sm" />
+        <SegmentedControl value={theme} options={THEMES} onChange={setTheme} ariaLabel="Theme" size={layout === 'menu' ? 'sm' : 'md'} />
       </div>
       <div className={row}>
         <span className={name}>Density</span>
-        <SegmentedControl value={density} options={DENSITIES} onChange={setDensity} ariaLabel="Density" size="sm" />
+        <SegmentedControl value={density} options={DENSITIES} onChange={setDensity} ariaLabel="Density" size={layout === 'menu' ? 'sm' : 'md'} />
       </div>
       <div className={row}>
         <span className={name}>Table rows</span>
-        <SegmentedControl value={tableRows} options={TABLE_ROWS} onChange={setTableRows} ariaLabel="Table rows" size="sm" />
+        <SegmentedControl value={tableRows} options={TABLE_ROWS} onChange={setTableRows} ariaLabel="Table rows" size={layout === 'menu' ? 'sm' : 'md'} />
       </div>
       <div className={row}>
         <span className={name}>
           Focus mode
           {layout === 'page' ? (
-            <span className="block text-xs font-normal text-fg-muted">Hides the sidebar and header. Ctrl/Cmd + . toggles it, Esc exits.</span>
+            <span className="block text-xs font-normal text-fg-faint">Hides the sidebar and header. Ctrl/Cmd + . toggles it, Esc exits.</span>
           ) : null}
         </span>
         <Toggle ariaLabel="Focus mode" label={focusMode ? 'On' : 'Off'} checked={focusMode} onChange={onFocusChange} />

@@ -104,7 +104,7 @@ export function FlowsSection({ flows, totalSessions }: { flows: Array<{ pages: s
               <span className="pt-0.5 text-right text-2xs font-bold text-fg-secondary tabular-nums" aria-hidden="true">
                 {i + 1}
               </span>
-              <span className="flex min-w-0 flex-wrap items-center gap-1 font-mono text-2xs text-fg" aria-hidden="true">
+              <span className="flex min-w-0 flex-wrap items-center gap-1 text-2xs text-fg" aria-hidden="true">
                 {f.pages.map((p, j) => (
                   <span key={`${p}-${j}`} className="flex min-w-0 items-center gap-1">
                     {j > 0 && <span className="text-fg-secondary">→</span>}

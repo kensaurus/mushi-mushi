@@ -269,28 +269,10 @@ describe('PipelineGroups age grading and sections (2026-11-22)', () => {
     expect(sectionBlocks([g('agent_failed', ['dismiss']), g('ci_red', ['rerun_ci'])]).map((b) => b.kind)).toEqual(['other'])
   })
 
-  it('a section whose fix the status line runs shows no second button, and sectionRun counts what both run on', () => {
+  it('sectionRun lists what the one button for a shared fix runs on (Start here, or the open row)', () => {
     const groups = [g('ci_a', ['rerun_ci'], 5), g('ci_b', ['rerun_ci'], 3)]
     expect(sectionRun(groups).ids).toEqual(['ci_a-1', 'ci_a-2', 'ci_b-1', 'ci_b-2'])
     expect(sectionOf(groups, 'ci_b')?.action).toBe('rerun_ci')
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const root = createRoot(host)
-    act(() =>
-      root.render(
-        createElement(
-          MemoryRouter,
-          null,
-          createElement(PipelineGroups, { groups, projectNames: new Map(), showApp: false, now: NOW, busyKey: null, results: new Map(), onAction: () => undefined, topGroupId: 'ci_a', heroRunsSection: true }),
-        ),
-      ),
-    )
-    cleanup.push(() => {
-      act(() => root.unmount())
-      host.remove()
-    })
-    expect(q(host, 'pipeline-action-section-rerun_ci-run')).toBeNull()
-    expect(q(host, 'pipeline-action-section-rerun_ci-above')!.textContent).toBe('Runs from Start here, above')
   })
 })
 

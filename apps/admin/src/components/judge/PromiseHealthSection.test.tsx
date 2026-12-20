@@ -196,6 +196,11 @@ describe('PromiseHealthView', () => {
     expect(metricValue(m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 25 }))).toBe('0, from 25 visits that count rage taps (no target yet)')
     // Review r8 #13: against every visit this week, as Signals says "23 of 942 sessions".
     expect(metricValue(m('rage_clicks_per_1000_sessions', { unit: 'rate', value: 0, of: 27, detail: { rage_clicks: 0, all_sessions: 952 } }))).toBe('0, from 27 of 952 visits that count rage taps (no target yet)')
+    // Ordinary visits and reporters are never said alike (owner's recheck, 2026-12-16).
+    expect(metricValue(m('visit_lcp_p75', { unit: 'ms', value: 2440, of: 151, detail: { all_sessions: 206 } }))).toBe('2.4 s, from 151 of 206 visits')
+    expect(metricValue(m('visit_cls_p75', { unit: 'score', value: 0.04, of: 1 }))).toBe('0.04, from 1 visit')
+    expect(metricValue(m('lcp_p75', { unit: 'ms', value: 4800, of: 8 }))).toBe('4.8 s, from 8 reports')
+    expect(metricValue(m('visit_lcp_p75', { unit: 'ms', value: null, of: 0, state: 'not_checked' }))).toBe('Not measured: needs @mushi-mushi/web 1.48 or later in this app')
     expect(metricValue(m('mushi_own_displays', { value: 1, of: 1, windowDays: 14 }))).toBe('1 open, from 1 finding in the newest signed-in check')
   })
 

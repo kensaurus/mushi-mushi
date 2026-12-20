@@ -35,6 +35,30 @@ export interface ReleaseFlag {
 
 export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
+    name: 'attention_budget',
+    description: "Once you set how many minutes a week you can read fixes, Mushi Mushi starts on its own only as many fixes likely to need you as you can read in a week. While fixes already wait for you, half of that time is kept for them. The rest waits as \"Waiting for your time\". Your own Fix it, and fixes unlikely to need you, never wait. A checked high or critical security fix may start in a full week, two open at most.",
+    // attention-budget-db.ts (ADR 0142). It only holds fixes back.
+    stage: 'ring0',
+    added: '2026-12-16',
+    removeBy: '2027-01-15',
+  },
+  {
+    name: 'low_risk_holds_to_agent',
+    description: "When the AI review holds a low-risk fix, a coding agent gets up to two tries to make the changes it asked for, instead of the fix waiting for you. If the review still holds it, Decide for me closes the pull request and puts the bug back in line. High-risk fixes always wait for you.",
+    // review-followup (owner, 2026-12-17). It starts agents the app pays for, so it is never a silent default.
+    stage: 'ring0',
+    added: '2026-12-17',
+    removeBy: '2027-01-16',
+  },
+  {
+    name: 'held_prs_do_not_count',
+    description: "The limit on open fixes leaves out a fix that only waits for you to read it: its CI is green, and the AI review holds it or the quality gate wants a person. Fixes still being worked on count as before.",
+    // open-fix-prs-db.ts (owner, 2026-12-16). It lets more automatic fixes start, so it is never a silent default.
+    stage: 'ring0',
+    added: '2026-12-16',
+    removeBy: '2027-01-15',
+  },
+  {
     name: 'scan_closes_advisory',
     description: 'When the dependency scan reads every lockfile and finds each package of a known-hole report upgraded past the hole, Mushi Mushi closes the report and says which version it found. A report reopens when the hole comes back.',
     // vuln-watch-db.ts (R11, lead 2026-12-07). It closes report status by itself, hence owner only.
@@ -121,7 +145,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'verdict_auto_close',
-    description: "When the coding agent finds nothing in the code to change, or says the code lives in another repository, the bug closes with the agent's notes kept, instead of waiting in Needs you. Reopen it to send it again.",
+    description: "When the coding agent finds nothing in the code to change, the bug closes with the agent's notes kept, instead of waiting in Needs you. Reopen it to send it again.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',

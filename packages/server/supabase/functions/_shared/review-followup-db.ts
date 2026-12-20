@@ -230,6 +230,8 @@ export async function enqueueReviewFollowup(
     requireEnabled?: boolean
     /** CI on the reviewed head; a "merge" review queues a CI repair only on a code failure. */
     ci?: CiHeadState | null
+    /** A "hold" on a low-risk fix of an app that sends those back to the agent. */
+    lowRiskHold?: boolean
   },
   now: Date = new Date(),
 ): Promise<{ queued: boolean; reason?: FollowupReason; error?: string }> {
@@ -243,7 +245,7 @@ export async function enqueueReviewFollowup(
       if (error) return { queued: false, error: error.message }
       prior = (data ?? []) as PriorFollowup[]
     }
-    const decision = followupTrigger({ review: input.review, attempt: input.attempt, prior, ci: input.ci ?? null })
+    const decision = followupTrigger({ review: input.review, attempt: input.attempt, prior, ci: input.ci ?? null, lowRiskHold: input.lowRiskHold })
     if (!decision.queue) return { queued: false, reason: decision.reason }
     const at = now.toISOString()
     const { data, error } = await db

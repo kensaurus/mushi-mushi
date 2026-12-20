@@ -36,35 +36,6 @@ export function seatEntitlementLabel({ teams, seatLimit, limitKnown }: SeatEntit
   return limitKnown ? 'Unlimited' : null
 }
 
-export interface AppUsageFact {
-  label: string
-  value: string
-  /** A zero count is drawn grey. */
-  zero: boolean
-}
-
-/**
- * The app card's own counts: what the team meters above don't already say.
- * Fixes merged only when the team meters are hidden (Quick mode); then it is
- * this app's count, under the app's name.
- */
-export function appUsageFacts(
-  usage: { tokens: number; fixes?: number; fixesSucceeded?: number },
-  llmCostUsd: number | null | undefined,
-  formatUsd: (n: number) => string,
-  { includeFixes = false }: { includeFixes?: boolean } = {},
-): AppUsageFact[] {
-  const facts: AppUsageFact[] = []
-  if (includeFixes) {
-    // Merged fix PRs from any agent; `fixes` counts only the server agent's runs (1c802df2).
-    const merged = usage.fixesSucceeded ?? usage.fixes ?? 0
-    facts.push({ label: 'Fixes merged', value: merged.toLocaleString(), zero: merged <= 0 })
-  }
-  facts.push({ label: 'Classifier tokens', value: usage.tokens.toLocaleString(), zero: usage.tokens <= 0 })
-  if (llmCostUsd != null) facts.push({ label: 'AI cost', value: formatUsd(llmCostUsd), zero: llmCostUsd <= 0 })
-  return facts
-}
-
 /** The next paid plan, read from the live plan rows (never a literal). */
 export interface UpgradePlanHint {
   display_name: string
@@ -74,7 +45,7 @@ export interface UpgradePlanHint {
   feature_flags: Record<string, unknown>
 }
 
-/** "Get 1,000 diagnoses a month, 90 days of history, an audit log and email support" from a plan row. Pure. */
+/** "Get 1,000 diagnoses a month, 90 days of history and email support" from a plan row. Pure. */
 export function upgradeHintText(p: UpgradePlanHint): string {
   const parts: string[] = []
   if (p.included_diagnoses_per_month != null) parts.push(`${p.included_diagnoses_per_month.toLocaleString()} diagnoses a month`)

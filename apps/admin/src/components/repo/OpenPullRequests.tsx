@@ -23,11 +23,15 @@
  * "Mushi check" (ADR 0116) shows on each row when the app has it on: its word,
  * why, Check again, Check this pull request now and Override with a reason. In
  * block mode a Hold or Not checked keeps Merge off and the row in Hold.
+ *
+ * One line a row (ADR 0147): number and title, the checks as marks with a word, then Merge. The
+ * branch, the author, why Merge is off and the whole Mushi check open with the row; GitHub's
+ * "Details" link (#mushi-check-<id>) opens its row.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Btn, Callout, Card, SelectField } from '../ui'
+import { Badge, Btn, Callout, Card, ListRow, ListRows, SelectField } from '../ui'
 import { InfoHint } from '../ui/fields'
 import { StatusMark, type RunStatus } from '../signal/StatusMark'
 import { IconExternalLink } from '../icons'
@@ -40,8 +44,8 @@ import { reviewTone, type FixReviewState } from '../../lib/fixReview'
 import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
 import { AskForChanges } from '../fixes/AskForChanges'
-import { MushiCheckLine } from './MushiCheckLine'
-import { mushiCheckBlocker, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
+import { MushiCheckLine, shortReason } from './MushiCheckLine'
+import { mushiCheckBlocker, mushiCheckState, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
 import { StartingPointHint } from '../onboarding/StartingPointHint'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { withPersonProof } from '../../lib/personProof'
@@ -260,11 +264,11 @@ export function OpenPullRequests({
                 <span className="font-normal tabular-nums text-fg-muted">{mine.length}</span>
                 <InfoHint content={g.hint} />
               </h3>
-              <ul className="flex flex-col divide-y divide-edge-subtle">
+              <ListRows aria-label={g.title} className="mt-1">
                 {mine.map((pr) => (
                   <OpenPullRequestRow key={`${pr.repo}#${pr.number}`} projectId={projectId} pr={pr} showRepo={multiRepo} onMerged={reload} primary={g.id === 'mergeable'} mushiMode={mushiMode} />
                 ))}
-              </ul>
+              </ListRows>
             </section>
           )
         })}
@@ -370,51 +374,79 @@ function OpenPullRequestRow({
     setError((res.ok ? res.data?.message : res.error?.message) ?? 'GitHub did not merge the PR.')
   }
 
+  // The stored check in one word, or "Not checked" while the app has it on; the open row holds the rest.
+  const mushi = merged || pr.draft ? null : pr.mushiCheck ? mushiCheckState(pr.mushiCheck, mushiMode) : mushiMode && mushiMode !== 'off' ? { word: 'Not checked' as const, tone: 'neutral' as const, line: 'This pull request was open before Mushi check was on.' } : null
+  const mushiWhy = pr.mushiCheck && mushi && mushi.word !== 'OK' ? shortReason(mushi.line) : null
+  const linked = pr.mushiCheck != null && typeof window !== 'undefined' && window.location.hash === `#mushi-check-${pr.mushiCheck.id}`
+
+  const linkedId = linked ? pr.mushiCheck!.id : null
+  useEffect(() => {
+    if (linkedId) document.getElementById(`mushi-check-${linkedId}`)?.scrollIntoView?.({ block: 'center' })
+  }, [linkedId])
+
   return (
-    <li className="flex flex-col gap-2 py-2.5">
-      {proof.dialog}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <a href={pr.url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1 text-xs font-medium text-fg hover:underline">
-          <span className="min-w-0 wrap-break-word sm:truncate">
-            #{pr.number} {pr.title}
-          </span>
-          <IconExternalLink className="h-3 w-3 shrink-0" />
+    <>
+    <ListRow
+      toggleLabel={`More on #${pr.number} ${pr.title}`}
+      defaultOpen={linked}
+      title={
+        <a href={pr.url} target="_blank" rel="noreferrer" title={pr.title} className="text-fg hover:underline">
+          #{pr.number} {withoutBugId(pr.title)}
+          <IconExternalLink className="ml-1 inline h-3 w-3" />
         </a>
-        <span className="flex flex-wrap items-center gap-1.5">
+      }
+      sub={mushiWhy}
+      meta={
+        <>
           {pr.draft && <span title="Draft: mark it ready on GitHub first."><Badge tone="neutral">Draft</Badge></span>}
-          <span title={checksPassedText(checks.filter((c) => c.result === 'pass').length, checks.length, pr.baseRef)}><Badge tone={ci.tone}>{ci.label}</Badge></span>
-          {ci.optionalFailing && <span title="A check GitHub does not require failed."><Badge tone="neutral">Optional ✕</Badge></span>}
           {pr.review && (
             <Badge tone={reviewTone({ state: pr.review.state, verdict: pr.review.verdict ?? null })}>
               {pr.review.fixId ? <Link to={fixDeepLinkPath(pr.review.fixId)} className="hover:underline">{pr.review.label}</Link> : pr.review.label}
             </Badge>
           )}
+          {mushi && <span title={mushi.line}><Badge tone={mushi.tone}>Mushi check: {mushi.word}</Badge></span>}
+          {ci.optionalFailing && <span title="A check GitHub does not require failed."><Badge tone="neutral">Optional ✕</Badge></span>}
+          <span title={checksPassedText(checks.filter((c) => c.result === 'pass').length, checks.length, pr.baseRef)}><Badge tone={ci.tone}>{ci.label}</Badge></span>
+        </>
+      }
+      actions={
+        <>
+          {/* A review path beside Merge (user walk 2026-12-06): the same dialog as the fix panel, for a Mushi Mushi fix PR. */}
+          {!merged && pr.review?.fixId && (
+            <AskForChanges fix={askForChangesFix(projectId, pr, pr.review.fixId)} onDone={onMerged} />
+          )}
           {merged ? (
             <Badge tone="ok">Merged</Badge>
           ) : blocker != null ? (
-            // One word for why Merge is off (its sentence in the tooltip): a disabled ghost Merge read as clickable (owner, 2026-12-15).
+            // Why is a chip on the row already (Draft, CI failing, a held review), in words in the tooltip and in the open row.
             <span className="whitespace-nowrap text-2xs text-fg-muted" title={blocker} data-testid="open-pr-merge-off">
-              Merge off · {blockerWord ?? 'Blocked'}
+              Merge off<span className="sr-only"> · {blockerWord ?? 'Blocked'}</span>
             </span>
           ) : (
             <Btn kind="send" glyph="merge" size="sm" variant={primary ? 'primary' : 'ghost'} className="whitespace-nowrap" disabled={merging} aria-expanded={confirming} onClick={() => { setConfirming(true); setError(null); setRefusal(null); setOverride(false); setOverrideReason('') }}>
               Merge
             </Btn>
           )}
-          {/* A review path beside Merge (user walk 2026-12-06): the same dialog as the fix panel, for a Mushi Mushi fix PR. */}
-          {!merged && pr.review?.fixId && (
-            <AskForChanges fix={askForChangesFix(projectId, pr, pr.review.fixId)} onDone={onMerged} />
+        </>
+      }
+      detail={
+        <div className="flex flex-col gap-1.5">
+          <p className="text-sm text-fg-secondary wrap-break-word">
+            {showRepo ? `${pr.repo} · ` : ''}
+            <code>{pr.headRef}</code> → <code>{pr.baseRef}</code>
+            {pr.author ? ` · ${pr.author}` : ''} · updated {formatRelative(pr.updatedAt)}
+          </p>
+          {blocker && !merged ? <p className="text-sm text-fg-secondary">Merge is off. {blocker}</p> : null}
+          {!merged && !pr.draft && (
+            <MushiCheckLine projectId={projectId} repo={pr.repo} number={pr.number} check={pr.mushiCheck} mode={mushiMode} onChanged={onMerged} />
           )}
-        </span>
-      </div>
-      <p className="text-2xs text-fg-muted">
-        {showRepo ? `${pr.repo} · ` : ''}
-        {pr.headRef} → {pr.baseRef}
-        {pr.author ? ` · ${pr.author}` : ''} · updated {formatRelative(pr.updatedAt)}
-      </p>
-      {!merged && !pr.draft && (
-        <MushiCheckLine projectId={projectId} repo={pr.repo} number={pr.number} check={pr.mushiCheck} mode={mushiMode} onChanged={onMerged} />
-      )}
+        </div>
+      }
+    />
+    {proof.dialog}
+    {(confirming && !merged && blocker == null) || error ? (
+    // Under its row, across the list: the confirmation belongs to the button just pressed.
+    <li className="border-t-0! pb-2.5 sm:col-span-full">
       {confirming && !merged && blocker == null && (
         <Callout tone="warn">
           <div className="flex flex-col gap-2">
@@ -449,5 +481,12 @@ function OpenPullRequestRow({
       )}
       {error && <Callout tone="danger">{error}</Callout>}
     </li>
+    ) : null}
+    </>
   )
+}
+
+/** "fix: … (MUSHI-ec70e4b8-…)" without the bug's id: the whole title is the link's tooltip and opens with GitHub. */
+function withoutBugId(title: string): string {
+  return title.replace(/\s*\(MUSHI-[0-9a-f-]{8,}\)\s*$/i, '')
 }

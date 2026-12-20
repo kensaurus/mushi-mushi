@@ -1,20 +1,183 @@
-import { describe, expect, it } from 'vitest'
-import { ownReportsOrFilter } from '../../supabase/functions/api/routes/reporter-inbox.ts'
+/**
+ * "Your reports" belong to a person, not to a browser. SDKs before the
+ * sign-out fix keep one reporter token through a sign-out, so on a shared
+ * browser the token alone would open the last person's reports, replies and
+ * screenshots. The rule lives in api/routes/reporter-own.ts; here the inbox
+ * routes run for real on a fake database.
+ */
+import { createHmac } from 'node:crypto'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Hono } from 'hono'
+import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
 
-const HASH = 'rk1_' + 'a'.repeat(64)
-const PERSON = '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
+const P = '1000000c-0000-4000-8000-000000000000'
+const T = 'rk1_' + 'a'.repeat(64)
+const T_NEW = 'rk1_' + 'b'.repeat(64)
+const T_OTHER = 'rk1_' + 'c'.repeat(64)
+const A = '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
+const B = '4f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
+const NAMED = '5f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
 
-describe('"Your reports" by token or verified identity (2026-11-16)', () => {
-  it('matches the device token or the verified person', () => {
-    expect(ownReportsOrFilter(HASH, PERSON)).toBe(`reporter_token_hash.eq.${HASH},end_user_id.eq.${PERSON}`)
+let db: FakeDb
+let tokenHash = T
+
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  return { log: noop }
+})
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
+  apiKeyAuth: async (c: { set: (k: string, v: string) => void }, next: () => Promise<void>) => {
+    c.set('projectId', P)
+    await next()
+  },
+}))
+vi.mock('../../supabase/functions/_shared/storage.ts', () => ({ getStorageAdapter: async () => ({}), getStorageSettings: async () => null }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+// A token verifies as `ok:<person>`; the expired ones below go through the real signature check.
+vi.mock('../../supabase/functions/_shared/end-user-identity.ts', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  verifyEndUserToken: async (_db: unknown, _p: string, raw: string) => (raw.startsWith('ok:') ? { endUserId: raw.slice(3), externalUserId: 'x', organizationId: 'o' } : null),
+}))
+
+const SECRET = 'identity-secret-for-tests' // gitleaks:allow
+const b64 = (v: string | Buffer) => Buffer.from(v).toString('base64url')
+/** An identity token that expired `ago` seconds ago, signed with `key`. */
+function expired(sub: string, { ago = 600, key = SECRET, projectId = P } = {}): string {
+  const body = `${b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${b64(JSON.stringify({ sub, projectId, exp: Math.floor(Date.now() / 1000) - ago }))}`
+  return `${body}.${b64(createHmac('sha256', key).update(body).digest())}`
+}
+
+let app: Hono
+let own: typeof import('../../supabase/functions/api/routes/reporter-own.ts')
+beforeAll(async () => {
+  ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
+  own = await import('../../supabase/functions/api/routes/reporter-own.ts')
+  const { registerReporterInboxRoutes } = await import('../../supabase/functions/api/routes/reporter-inbox.ts')
+  app = new Hono()
+  registerReporterInboxRoutes(app as never, async () => ({ ok: true, tokenHash }))
+})
+
+const report = (id: string, token: string, person: string | null, extra: Row = {}): Row => ({
+  id, project_id: P, status: 'classified', title: `Report ${id}`, reporter_token_hash: token, end_user_id: person, created_at: `2026-12-0${id.length}T00:00:00Z`, ...extra,
+})
+const note = (id: string, reportId: string, token: string): Row => ({
+  id, project_id: P, report_id: reportId, reporter_token_hash: token, status: 'sent', notification_type: 'comment_reply', payload: { message: `about ${reportId}` }, read_at: null, created_at: '2026-12-05T00:00:00Z',
+})
+
+beforeEach(() => {
+  tokenHash = T
+  db = makeFakeDb({
+    end_users: [
+      { id: A, external_user_id: 'person-a', jwt_verified_at: '2026-12-01T00:00:00Z' },
+      { id: B, external_user_id: 'person-b', jwt_verified_at: '2026-12-01T00:00:00Z' },
+      { id: NAMED, external_user_id: 'named-only', jwt_verified_at: null },
+    ],
+    reports: [report('a', T, A), report('anon', T, null), report('named', T, NAMED), report('b-phone', T_OTHER, B)],
+    reporter_report_follows: [],
+    reporter_notifications: [note('n-a', 'a', T), note('n-anon', 'anon', T), note('n-b', 'b-phone', T_OTHER)],
+    report_comments: [],
+    project_settings: [{ project_id: P, assistant_identity_secret_ref: 'vault://s1' }],
+  })
+  ;(db as unknown as { rpc: unknown }).rpc = async (fn: string) => (fn === 'vault_get_secret' ? { data: SECRET, error: null } : { data: null, error: null })
+})
+
+const call = async (path: string, identity?: string, method = 'GET') => {
+  const res = await app.request(path, { method, headers: identity ? { 'X-Mushi-User-Token': identity } : {} })
+  return { status: res.status, json: (await res.json()) as Record<string, any> }
+}
+const listed = async (identity?: string) => ((await call('/v1/reporter/reports', identity)).json.data.reports as Array<{ id: string }>).map((r) => r.id).sort()
+
+describe('whose reports the inbox shows on a shared browser', () => {
+  it('the person signed in: their own, on this browser and their phone, plus what nobody is linked to here', async () => {
+    expect(await listed(`ok:${A}`)).toEqual(['a', 'anon'])
+    expect(await listed(`ok:${B}`)).toEqual(['anon', 'b-phone'])
   })
 
-  it('without a verified person, matches the token only (null = token filter)', () => {
-    expect(ownReportsOrFilter(HASH, null)).toBeNull()
+  it('after a sign-out: never the last person\'s reports', async () => {
+    expect(await listed()).toEqual(['anon', 'named'])
+    expect((await call('/v1/reporter/reports/a')).status).toBe(404)
+    expect((await call('/v1/reporter/reports/a', `ok:${B}`)).status).toBe(404)
+    expect((await call('/v1/reporter/reports/a', `ok:${A}`)).status).toBe(200)
   })
 
-  it('never builds a filter from a value that could break out of it', () => {
-    expect(ownReportsOrFilter(HASH, `${PERSON}),reporter_token_hash.neq.x`)).toBeNull()
-    expect(ownReportsOrFilter('x,end_user_id.neq.0', PERSON)).toBeNull()
+  it('an app that only names its users keeps its list', async () => {
+    expect(await listed()).toContain('named')
+  })
+
+  it('a forged, foreign or long expired identity opens nothing', async () => {
+    const unsigned = `h.${b64(JSON.stringify({ sub: 'person-a' }))}.s`
+    for (const bad of [unsigned, expired('person-a', { key: 'guess' }), expired('person-a', { projectId: 'another-app' }), expired('person-a', { ago: 25 * 3600 })]) {
+      expect(await listed(bad)).toEqual(['anon', 'named'])
+      expect((await call('/v1/reporter/reports/a', bad)).status).toBe(404)
+    }
+  })
+
+  it('an app with no identity secret keeps its list: another app of the organization verified the person', async () => {
+    db.table('project_settings')[0]!.assistant_identity_secret_ref = null
+    expect(await listed()).toEqual(['a', 'anon', 'named'])
+  })
+
+  it('a genuine identity that just expired keeps its own person\'s reports on this browser, and nobody else\'s', async () => {
+    expect(await listed(expired('person-a'))).toEqual(['a', 'anon', 'named'])
+    expect(await listed(expired('person-b'))).toEqual(['anon', 'named'])
+    expect(await listed('not-a-token')).toEqual(['anon', 'named'])
+  })
+
+  it('signing in again after a new token still finds the earlier reports, their updates and the reply thread', async () => {
+    tokenHash = T_NEW
+    expect(await listed()).toEqual([])
+    expect(await listed(`ok:${A}`)).toEqual(['a'])
+    expect((await call('/v1/reporter/updates', `ok:${A}`)).json.data).toMatchObject({ unread_total: 1, latest: [{ report_id: 'a' }] })
+    expect((await call('/v1/reporter/reports/a/read', `ok:${A}`, 'POST')).json.data.unread_total).toBe(0)
+  })
+})
+
+describe('whose updates it shows', () => {
+  it('the badge and the preview leave out the last person\'s updates', async () => {
+    const out = (await call('/v1/reporter/updates')).json.data
+    expect(out.unread_total).toBe(1)
+    expect(out.latest.map((l: { report_id: string }) => l.report_id)).toEqual(['anon'])
+    expect((await call('/v1/reporter/updates', `ok:${A}`)).json.data.unread_total).toBe(2)
+  })
+
+  it('"mark all read" leaves the last person\'s updates unread', async () => {
+    expect((await call('/v1/reporter/notifications/read-all', undefined, 'POST')).status).toBe(200)
+    const unread = db.table('reporter_notifications').filter((n) => !n.read_at).map((n) => n.id)
+    expect(unread).toEqual(['n-a', 'n-b'])
+  })
+
+  it('a followed report is shown under the follower\'s own id', async () => {
+    db.table('reports').push(report('canon', T_OTHER, B))
+    db.table('reporter_report_follows').push({ project_id: P, report_id: 'canon', source_report_id: 'anon', reporter_token_hash: T })
+    db.table('reporter_notifications').push(note('n-canon', 'canon', T), note('n-canon-b', 'canon', T_OTHER))
+    const out = (await call('/v1/reporter/updates')).json.data
+    expect(out.unread_total).toBe(2)
+    expect(new Set(out.latest.map((l: { report_id: string }) => l.report_id))).toEqual(new Set(['anon']))
+  })
+})
+
+describe('one report, for a reply or a reopen', () => {
+  it('opens for its person from another device, with the thread\'s own key', async () => {
+    const { report: row } = await own.ownReport(db as never, { projectId: P, tokenHash: T_NEW, endUserId: A, expiredSub: null }, P, 'a')
+    expect(row).toMatchObject({ id: 'a', reporter_token_hash: T })
+  })
+
+  it('does not open for the next person, or for a token of another browser', async () => {
+    expect((await own.ownReport(db as never, { projectId: P, tokenHash: T, endUserId: null, expiredSub: null }, P, 'a')).report).toBeNull()
+    expect((await own.ownReport(db as never, { projectId: P, tokenHash: T, endUserId: B, expiredSub: null }, P, 'a')).report).toBeNull()
+    expect((await own.ownReport(db as never, { projectId: P, tokenHash: T_NEW, endUserId: null, expiredSub: 'person-a' }, P, 'a')).report).toBeNull()
+  })
+})
+
+describe('the candidate filter', () => {
+  it('matches the verified person, or the token on a report nobody is linked to', () => {
+    expect(own.ownReportsOrFilter({ tokenHash: T, endUserId: A })).toBe(`end_user_id.eq.${A},and(reporter_token_hash.eq.${T},end_user_id.is.null)`)
+    expect(own.ownReportsOrFilter({ tokenHash: T, endUserId: null })).toBeNull()
+  })
+
+  it('is never built from a value that could break out of it', () => {
+    expect(own.ownReportsOrFilter({ tokenHash: T, endUserId: `${A}),reporter_token_hash.neq.x` })).toBeNull()
+    expect(own.ownReportsOrFilter({ tokenHash: 'x,end_user_id.neq.0', endUserId: A })).toBeNull()
   })
 })

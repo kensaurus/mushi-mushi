@@ -695,9 +695,9 @@ describe('GET /home: window counts from the series rows', () => {
   it('the series path and the head-count path give the same numbers', async () => {
     const fromSeries = (await setup().app.call('GET', '/v1/admin/projects/:id/home')).body.data!
     const fromCounts = (await setup({ seriesRowCap: 1 }).app.call('GET', '/v1/admin/projects/:id/home')).body.data!
-    // The whole answer (errors, waiting, week, activity) except the sparklines, which a capped series
-    // drops by design (the cap of 1 here).
-    const noDaily = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'daily' ? undefined : x)))
+    // The whole answer (errors, waiting, week, activity) except the per-day series (the sparklines and
+    // their split by who filed, dailyParts), which a capped series drops by design (the cap of 1 here).
+    const noDaily = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'daily' || k === 'dailyParts' ? undefined : x)))
     expect(noDaily(fromSeries)).toEqual(noDaily(fromCounts))
     expect(JSON.stringify(fromSeries)).toContain('daily')
   })

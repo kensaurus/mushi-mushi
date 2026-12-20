@@ -35,7 +35,7 @@ import { formatUsd } from './portfolioView'
 import { HelpNote } from '../ui/HelpNote'
 import { CATEGORY_LABEL, CONNECT_PAYMENTS_PATH, costCell, costImporterCommand, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, payersConnectHint, pct, priceSourceText, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
 
-const TD = 'px-2 py-1.5 text-right font-mono tabular-nums'
+const TD = 'px-2 py-1.5 text-right tabular-nums'
 const TH = 'whitespace-nowrap px-2 py-1 text-right align-bottom text-xs font-semibold text-fg-secondary'
 const INPUT = 'w-24 rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm'
 
@@ -80,7 +80,7 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
         {typeof line.inputs?.followUp === 'string' && <span className="block text-2xs text-fg-secondary" data-testid="break-even-followup">To fix: {line.inputs.followUp}.</span>}
         {binding && (
           <span className="block text-2xs text-fg-muted" data-testid="break-even-binding">
-            Project <span className="font-mono">{binding.ref}</span>{binding.observedAt ? ` · read ${shortDate(binding.observedAt)}` : ''}
+            Project <code>{binding.ref}</code>{binding.observedAt ? ` · read ${shortDate(binding.observedAt)}` : ''}
             {line.projectId && <> · <Link className="text-link hover:underline" to={`/settings?tab=general&project=${line.projectId}#supabase`}>Wrong project? Change it in the app’s settings</Link></>}
           </span>
         )}

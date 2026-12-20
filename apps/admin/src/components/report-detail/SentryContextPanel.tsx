@@ -28,6 +28,7 @@ import type {
   ReportSentryLink,
 } from './types'
 import { sentryLastSeenAt } from './sentryLastEvent'
+import { sentryIssueLink } from '../../lib/sentryIssueLink'
 import { consoleDate } from '../../lib/format'
 
 interface Props {
@@ -59,6 +60,8 @@ interface Props {
    * Shown only when no link carries Sentry's own last seen (`last_seen_at`), which wins.
    */
   lastEventAt?: string | null
+  /** Inside the bug page's Evidence fold: no heading of its own, the fold's row is the heading. */
+  bare?: boolean
 }
 
 /** What closing a report's open Sentry issues does: mirrors sentryCloseKind in api/routes/report-sentry.ts. */
@@ -66,6 +69,14 @@ function sentryCloseKind(status: string | null | undefined): 'resolve' | 'archiv
   if (status === 'fixed' || status === 'resolved') return 'resolve'
   if (status === 'dismissed') return 'archive'
   return null
+}
+
+/**
+ * The report is closed and a linked Sentry issue is still open, so Sentry can be told here: the panel's
+ * one action. The bug page opens the Sentry row for it, as for any state that needs you.
+ */
+export function sentryStillOpen(reportStatus: string | null | undefined, links: ReadonlyArray<ReportSentryLink> | null | undefined): boolean {
+  return Boolean(sentryCloseKind(reportStatus)) && (links ?? []).some((l) => !l.resolved_at && !l.archived_at)
 }
 
 interface SentryCloseReply {
@@ -214,6 +225,39 @@ function formatRelative(ms: number, anchor: number): string {
   return `${delta >= 0 ? '+' : '−'}${Math.round(abs / 3600_000)}h`
 }
 
+type ShowsInput = Pick<
+  Props,
+  'mushiBreadcrumbs' | 'sentryContext' | 'sentryEventId' | 'sentryReplayId' | 'sentryTraceId' | 'sentryRelease' | 'sentryEnvironment' | 'sentryIssueUrl' | 'sentryLinks' | 'tags' | 'lastEventAt'
+>
+
+/**
+ * Whether the panel has anything to show. The bug page asks this before it draws the panel's
+ * Evidence row, so a folded row never opens onto nothing.
+ */
+export function sentryContextShows(p: ShowsInput): boolean {
+  const ctx = p.sentryContext
+  const ids = [
+    p.sentryEventId ?? ctx?.eventId,
+    p.sentryReplayId ?? ctx?.replayId,
+    p.sentryTraceId ?? ctx?.traceId,
+    p.sentryRelease ?? ctx?.release,
+    p.sentryEnvironment ?? ctx?.environment,
+    ctx?.transactionName,
+  ]
+  const links = p.sentryLinks ?? []
+  // A report imported from Sentry often carries only the issue link: it still
+  // needs this card, for the link and for "resolves when the fix merges".
+  return (
+    ids.some(Boolean) ||
+    unifyTimelines(p.mushiBreadcrumbs, ctx?.breadcrumbs).length > 0 ||
+    Boolean(p.tags && Object.keys(p.tags).length > 0) ||
+    Boolean(sentryIssueLink(p.sentryIssueUrl, links, ctx?.issueUrl)) ||
+    links.length > 0 ||
+    Boolean(p.lastEventAt) ||
+    Boolean(sentryLastSeenAt(links))
+  )
+}
+
 export function SentryContextPanel({
   mushiBreadcrumbs,
   sentryContext,
@@ -230,6 +274,7 @@ export function SentryContextPanel({
   onSentryClosed,
   hideNoBreadcrumbsNote = false,
   lastEventAt = null,
+  bare = false,
 }: Props) {
   const toast = useToast()
   const [closing, setClosing] = useState(false)
@@ -252,8 +297,7 @@ export function SentryContextPanel({
   // Sentry's own last seen when stored on a link; else what Mushi Mushi received.
   const seenInSentryAt = sentryLastSeenAt(links)
   const closeKind = sentryCloseKind(reportStatus)
-  const openLinks = links.filter((l) => !l.resolved_at && !l.archived_at)
-  const canClose = Boolean(reportId && closeKind && openLinks.length > 0)
+  const canClose = Boolean(reportId) && sentryStillOpen(reportStatus, links)
 
   async function closeInSentry() {
     if (!reportId) return
@@ -273,7 +317,7 @@ export function SentryContextPanel({
       setClosing(false)
     }
   }
-  const issueUrl = sentryIssueUrl ?? sentryContext?.issueUrl ?? links.find((l) => l.external_url)?.external_url ?? null
+  const issueUrl = sentryIssueLink(sentryIssueUrl, links, sentryContext?.issueUrl)
 
   const hasSentry =
     Boolean(eventId || replayId || traceId || release || environment || transactionName)
@@ -284,36 +328,30 @@ export function SentryContextPanel({
     [tags],
   )
 
-  // A report imported from Sentry often carries only the issue link: it still
-  // needs this card, for the link and for "resolves when the fix merges".
-  if (!hasSentry && unified.length === 0 && !hasTags && !issueUrl && links.length === 0 && !lastEventAt && !seenInSentryAt) {
+  if (!sentryContextShows({ mushiBreadcrumbs, sentryContext, sentryEventId, sentryReplayId, sentryTraceId, sentryRelease, sentryEnvironment, sentryIssueUrl, sentryLinks, tags, lastEventAt })) {
     // Don't render an empty card — the report didn't carry any
     // observability extras. The detail page already has enough chrome.
     return null
   }
 
-  return (
-    <Section
-      title="Sentry context"
-      icon={<IconBolt />}
-      action={
-        issueUrl ? (
-          <a
-            href={issueUrl}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1 text-2xs text-fg-secondary hover:text-fg"
-            title="Open this trace in Sentry"
-          >
-            Open in Sentry
-            <IconExternalLink className="size-3" />
-          </a>
-        ) : undefined
-      }
+  const openInSentry = issueUrl ? (
+    <a
+      href={issueUrl}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="inline-flex items-center gap-1 text-2xs text-fg-secondary hover:text-fg"
+      title="Open this trace in Sentry"
     >
+      Open in Sentry
+      <IconExternalLink className="size-3" />
+    </a>
+  ) : undefined
+
+  const body = (
+    <>
       {seenInSentryAt ? (
         <p
-          className="mb-2 flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted"
+          className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted"
           data-testid="sentry-last-event"
           title={`${consoleDate(seenInSentryAt, { time: true })}. Sentry's own last event for this issue, as of the last time Mushi Mushi heard from Sentry about it.`}
         >
@@ -323,7 +361,7 @@ export function SentryContextPanel({
         </p>
       ) : lastEventAt && (
         <p
-          className="mb-2 flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted"
+          className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-fg-muted"
           data-testid="sentry-last-event"
           title={`${consoleDate(lastEventAt, { time: true })}. Mushi Mushi records the event it filed this from, and a later one only when it reopens a fixed report; Sentry may have seen newer events.`}
         >
@@ -342,12 +380,12 @@ export function SentryContextPanel({
                   href={link.external_url}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="font-mono text-fg-secondary hover:text-fg hover:underline"
+                  className="text-fg-secondary hover:text-fg hover:underline"
                 >
                   {link.external_id}
                 </a>
               ) : (
-                <span className="font-mono text-fg-secondary">{link.external_id}</span>
+                <span className="text-fg-secondary">{link.external_id}</span>
               )}
               {link.resolved_at ? (
                 <Badge tone="ok" title={consoleDate(link.resolved_at, { time: true })}>
@@ -425,7 +463,7 @@ export function SentryContextPanel({
           <div className="flex flex-wrap gap-1">
             {tagEntries.map(([k, v]) => (
               <Badge
-                key={k} className="font-mono"
+                key={k}
                 title={`Filter all reports where ${k} = ${String(v)}`}
               >
                 <span className="text-fg-muted">{k}</span>
@@ -468,20 +506,20 @@ export function SentryContextPanel({
                 />
                 <div className="flex flex-wrap items-baseline gap-1.5">
                   {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-                  <span className="text-2xs font-mono text-fg-faint min-w-[3rem]">
+                  <span className="text-2xs text-fg-faint min-w-[3rem]">
                     {formatRelative(c.ts, lastTs)}
                   </span>
-                  <span className="text-2xs font-mono text-fg-muted">
+                  <span className="text-2xs text-fg-muted">
                     {SOURCE_LABEL[c.source]}
                   </span>
                   {c.category && (
-                    <Badge className="font-mono">
+                    <Badge>
                       {c.category}
                     </Badge>
                   )}
                   {c.level && c.level !== 'info' && (
                     <span
-                      className={`inline-flex items-center gap-1 text-2xs font-mono ${LEVEL_TONE[c.level] ?? 'text-fg-muted'}`}
+                      className={`inline-flex items-center gap-1 text-2xs ${LEVEL_TONE[c.level] ?? 'text-fg-muted'}`}
                     >
                       {c.level === 'error' || c.level === 'warning' ? (
                         <IconAlertTriangle className="size-3" />
@@ -511,7 +549,7 @@ export function SentryContextPanel({
       )}
 
       {!unified.length && !hasTags && hasSentry && !hideNoBreadcrumbsNote && (
-        <p className="text-2xs text-fg-faint italic mt-1">
+        <p className="text-xs text-fg-faint italic mt-1">
           No breadcrumbs were captured for this report — Sentry IDs only.
         </p>
       )}
@@ -519,7 +557,7 @@ export function SentryContextPanel({
       {issueUrl && (
         // One text run beside the icon: as an inline-flex row each text node
         // became its own squeezed column at 390px (sweep 2026-11-18).
-        <p className="mt-3 flex items-start gap-1 text-2xs text-fg-muted" data-testid="sentry-backlink-note">
+        <p className="mt-3 flex items-start gap-1 text-xs text-fg-muted" data-testid="sentry-backlink-note">
           <IconLink className="size-3 mt-0.5 shrink-0" />
           <span className="min-w-0">
             Bidirectional link: this report's id is also tagged on the Sentry scope as{' '}
@@ -527,6 +565,22 @@ export function SentryContextPanel({
           </span>
         </p>
       )}
+    </>
+  )
+
+  // In the bug page's Evidence fold the row is the heading: the link to Sentry leads the body.
+  if (bare) {
+    return (
+      <div data-testid="sentry-context">
+        {openInSentry ? <p className="mb-2">{openInSentry}</p> : null}
+        {body}
+      </div>
+    )
+  }
+
+  return (
+    <Section title="Sentry context" icon={<IconBolt />} action={openInSentry}>
+      {body}
     </Section>
   )
 }

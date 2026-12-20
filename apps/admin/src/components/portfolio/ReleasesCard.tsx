@@ -131,7 +131,7 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
                     {rows.map((r) => (
                       <li key={r.projectId} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                         <span className="min-w-0 font-semibold wrap-break-word text-fg">{r.name}</span>
-                        {r.live && <span className="font-mono text-2xs text-fg-secondary">{r.live.version}</span>}
+                        {r.live && <span className="text-2xs text-fg-secondary">{r.live.version}</span>}
                         {r.live?.rolloutPct != null && r.live.rolloutPct < 100 && <span className="text-2xs text-fg-secondary tabular-nums">{r.live.rolloutPct}%</span>}
                         {!unknown && (
                           <span className="ml-auto flex gap-2 text-2xs text-fg-secondary tabular-nums">
@@ -183,7 +183,7 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
                       <td className="px-2 py-1">
                         {r.live ? (
                           <span className="flex items-center gap-2">
-                            <span className="font-mono text-fg-secondary">{r.live.version}</span>
+                            <span className="text-fg-secondary">{r.live.version}</span>
                             {r.live.rolloutPct !== null && (
                               <BarCell value={r.live.rolloutPct} max={100} tone={r.live.rolloutPct >= 100 ? 'ok' : 'info'} text={`${r.live.rolloutPct}%`} widthClass="w-12" />
                             )}
@@ -209,11 +209,11 @@ export function ReleasesCard({ orgId }: { orgId: string }) {
             </table>
           </div>
           {!cols.native && appRows.some((r) => STAGE[r.stage] && r.stage !== 'unknown') && (
-            <p className="text-2xs text-fg-secondary" data-testid="releases-no-native">
+            <p className="text-xs text-fg-secondary" data-testid="releases-no-native">
               No native changes waiting: nothing needs a store build.
             </p>
           )}
-          {data.note && <p className="text-2xs text-fg-faint">{data.note}</p>}
+          {data.note && <p className="text-xs text-fg-faint">{data.note}</p>}
         </div>
         )
       })()}

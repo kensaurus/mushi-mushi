@@ -27,7 +27,7 @@
 import { EXPIRY_WARNING_DAYS, type ConnectionState } from '../ui/ConnectionStatus'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { isRuntimeEligiblePoolKey, type PoolKey, type PoolKeyStatus, type PoolTestStatus } from './byokPool'
-import { consoleDate } from '../../lib/format'
+import { consoleDate, consoleClock } from '../../lib/format'
 
 /** A key from the old one-key-per-provider columns, as GET /v1/admin/byok/keys lists it. */
 export interface LegacyKey {
@@ -67,10 +67,10 @@ export interface KeyStatusView {
 const DAY_MS = 24 * 60 * 60 * 1000
 
 function formatClock(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return consoleClock(iso)
 }
 
-/** A time today ("11:37 AM"), or the date when it is later ("Nov 19, 2026"). */
+/** A time today ("11:37"), or the date when it is later ("19 Nov"). */
 function formatUntil(iso: string, now: number): string {
   return new Date(iso).toDateString() === new Date(now).toDateString() ? formatClock(iso) : formatDay(iso)
 }
@@ -276,11 +276,6 @@ export interface KeySummary {
  */
 export function keysNeedingAction(summary: KeySummary): number {
   return summary.attention + summary.expiring + summary.checking + summary.replaced + summary.duplicate
-}
-
-/** Replaced keys and second copies: tidy-up that breaks nothing. */
-export function keysToTidy(summary: KeySummary): number {
-  return summary.replaced + summary.duplicate
 }
 
 /** Counts across every saved key, for the page banner and the tab badge. */

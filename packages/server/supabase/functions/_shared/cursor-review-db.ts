@@ -158,8 +158,25 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
   }
 }
 
+/**
+ * The review was skipped (its pull request closed, a limit was reached): stop the Cursor run it still
+ * has and close its decision, so it takes no share of later meter rises. Best effort, never throws.
+ */
+export async function endCursorReview(db: SupabaseClient, input: Pick<CursorReviewTurnInput, 'reviewId' | 'attemptId' | 'projectId' | 'now'>, deps: CursorReviewDeps = {}): Promise<void> {
+  try {
+    const { data, error } = await db.from('fix_reviews').select('cursor_review').eq('id', input.reviewId).maybeSingle()
+    if (error) return
+    const prior = parseCursorReviewState((data as { cursor_review?: unknown } | null)?.cursor_review)
+    if (prior?.status !== 'running') return
+    await supersedeRun(db, input, prior, deps)
+    await db.from('fix_reviews').update({ cursor_review: { ...prior, status: 'fallback', why: 'the review was skipped', finished_at: input.now.toISOString() } }).eq('id', input.reviewId)
+  } catch (err) {
+    clog.warn('Cursor run of a skipped review not stopped (it ends on its own)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
+  }
+}
+
 /** Cancels a superseded Cursor review run (best effort) and closes its router decision at this moment. */
-async function supersedeRun(db: SupabaseClient, input: CursorReviewTurnInput, prior: CursorReviewState, deps: CursorReviewDeps): Promise<void> {
+async function supersedeRun(db: SupabaseClient, input: Pick<CursorReviewTurnInput, 'reviewId' | 'attemptId' | 'projectId' | 'now'>, prior: CursorReviewState, deps: CursorReviewDeps): Promise<void> {
   try {
     const apiKey = prior.key_id ? await (deps.keyFor ?? ((p, k) => keyForProject(db, p, k)))(input.projectId, prior.key_id) : null
     if (apiKey && prior.agent_id && prior.run_id) {
@@ -168,7 +185,7 @@ async function supersedeRun(db: SupabaseClient, input: CursorReviewTurnInput, pr
   } catch (err) {
     clog.warn('Superseded Cursor review run not cancelled (it ends on its own)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
   }
-  if (!prior.decision_id) return
+  if (!prior.decision_id) return markRouterRunFinished(db, { attemptId: input.attemptId, role: 'review', reviewId: input.reviewId }, null, input.now)
   const { error } = await db
     .from('model_router_decisions')
     .update({ run_finished_at: input.now.toISOString() })

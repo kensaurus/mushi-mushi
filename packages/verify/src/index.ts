@@ -4,6 +4,7 @@ import { chromium, type Page } from '@playwright/test'
 import pixelmatch from 'pixelmatch'
 import { PNG } from 'pngjs'
 import { createClient } from '@supabase/supabase-js'
+import { isOwnStorage, MAX_STEP_CHARS, MAX_STEPS, reportPageOnDeployment, stepDestination } from './addresses.js'
 
 export interface VerifyOptions {
   reportId: string
@@ -56,6 +57,14 @@ export interface VerifyResult {
   fixAttemptId?: string
 }
 
+const NOTHING_CHECKED = 'Nothing was checked: every step was skipped (see each step\'s reason).'
+
+/** How the run ended. A run whose every step was skipped says nothing about the fix, so it did not pass. @internal Exported for tests only. */
+export function verdict(results: ReadonlyArray<Record<string, unknown>>, visualDiffScore: number): VerifyResult['status'] {
+  if (results.some((r) => r.success === false) || visualDiffScore >= 0.1) return 'failed'
+  return results.length > 0 && results.every((r) => r.skipped === true) ? 'error' : 'passed'
+}
+
 export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
   const db = createClient(options.supabaseUrl, options.supabaseServiceKey)
 
@@ -70,7 +79,8 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
   const pageUrl = report.environment?.url
   if (!pageUrl) throw new Error('Report has no page URL')
 
-  const targetUrl = new URL(new URL(pageUrl).pathname, options.deploymentUrl).href
+  const targetUrl = reportPageOnDeployment(pageUrl, options.deploymentUrl)
+  const where = { deploymentUrl: options.deploymentUrl, pageUrl }
   // Caller-supplied steps win over the reproduction steps stored on the
   // report — the plan's "attach-time steps" pattern. If neither side
   // provides anything, we settle for a smoke-check on the page (one
@@ -85,19 +95,23 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
 
     const interactionResults: Record<string, unknown>[] = []
 
-    for (const step of attachedSteps) {
+    for (const step of (attachedSteps as Array<string | VerifyStep>).slice(0, MAX_STEPS)) {
       const result = typeof step === 'string'
-        ? await executeStep(page, step)
-        : await executeParsedStep(page, step)
+        ? await executeStep(page, step, where)
+        : await executeParsedStep(page, step, where)
       interactionResults.push(result)
+    }
+    for (const step of (attachedSteps as Array<string | VerifyStep>).slice(MAX_STEPS)) {
+      interactionResults.push({ step: typeof step === 'string' ? step.slice(0, MAX_STEP_CHARS) : step, skipped: true, reason: `Only the first ${MAX_STEPS} steps are replayed.` })
     }
 
     const afterScreenshot = await page.screenshot({ type: 'png', fullPage: true })
     let visualDiffScore = 0
 
-    if (report.screenshot_url) {
+    if (report.screenshot_url && isOwnStorage(report.screenshot_url, options.supabaseUrl)) {
       try {
-        const beforeRes = await fetch(report.screenshot_url)
+        // No redirect: it could lead off the storage server that was just checked.
+        const beforeRes = await fetch(report.screenshot_url, { redirect: 'error' })
         const beforeBuffer = Buffer.from(await beforeRes.arrayBuffer())
         visualDiffScore = compareScreenshots(beforeBuffer, afterScreenshot)
       } catch {
@@ -105,14 +119,15 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
       }
     }
 
-    const allPassed = interactionResults.every(r => r.success !== false)
-    const status: VerifyResult['status'] = allPassed && visualDiffScore < 0.1 ? 'passed' : 'failed'
+    const status = verdict(interactionResults, visualDiffScore)
+    const errorMessage = status === 'error' ? NOTHING_CHECKED : undefined
 
     await db.from('fix_verifications').insert({
       report_id: options.reportId,
       verification_status: status,
       visual_diff_score: visualDiffScore,
       interaction_results: interactionResults,
+      ...(errorMessage ? { error_message: errorMessage } : {}),
       fix_attempt_id: options.fixAttemptId ?? null,
     })
 
@@ -127,6 +142,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
         .update({
           verify_steps: {
             status,
+            ...(errorMessage ? { errorMessage } : {}),
             visualDiffScore,
             attachedSteps: (attachedSteps as Array<string | VerifyStep>).map((s) =>
               typeof s === 'string' ? { raw: s } : s,
@@ -139,7 +155,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerifyResult> {
         .then(() => undefined, () => undefined)
     }
 
-    return { status, visualDiffScore, interactionResults, fixAttemptId: options.fixAttemptId }
+    return { status, visualDiffScore, interactionResults, ...(errorMessage ? { errorMessage } : {}), fixAttemptId: options.fixAttemptId }
   } catch (err) {
     const errorMessage = String(err)
     await db.from('fix_verifications').insert({
@@ -194,21 +210,132 @@ interface ParsedStep {
   value?: string
 }
 
+/**
+ * `<verb> [that] <target> is|to be|be visible`, in linear time: step text comes from reports and is
+ * hostile. One regex with a lazy target between whitespace runs backtracked on a step of spaces
+ * (176 ms at 300 characters in CI). Each pattern here does fixed work per position.
+ */
+function visibleAssertTarget(s: string): string | null {
+  const head = /^(?:assert|verify|expect|check)\s+(?:that\s+)?/i.exec(s)
+  if (!head) return null
+  const rest = s.slice(head[0].length)
+  const end = /\svisible$/i.exec(rest)
+  if (!end) return null
+  const body = rest.slice(0, end.index).trimEnd()
+  const verb = /\s(?:to be|is|be)$/i.exec(body)
+  if (!verb) return null
+  const target = body.slice(0, verb.index).trim()
+  return target || null
+}
+
+/** A line terminator: `.` in the patterns these helpers replace never matched one. */
+const LINE_BREAK = /[\n\r\u2028\u2029]/
+
+/**
+ * The separator ` <word> ` (any whitespace either side, word case-insensitive) starting at
+ * whitespace position `at`, as [start, end) with `end` after the trailing whitespace; null when
+ * there is none there. `runEnd` maps each whitespace run's start to its end.
+ */
+function separatorAt(s: string, at: number, words: readonly string[], runEnd: ReadonlyMap<number, number>): [number, number] | null {
+  const wordStart = runEnd.get(at)
+  if (wordStart === undefined) return null
+  for (const w of words) {
+    const after = wordStart + w.length
+    if (s.slice(wordStart, after).toLowerCase() === w && runEnd.has(after)) return [at, runEnd.get(after)!]
+  }
+  return null
+}
+
+/** Each whitespace run's start mapped to its end, in one pass. */
+function whitespaceRuns(s: string): Map<number, number> {
+  const runs = new Map<number, number>()
+  for (let i = 0; i < s.length; ) {
+    if (!/\s/.test(s[i]!)) {
+      i++
+      continue
+    }
+    let j = i
+    while (j < s.length && /\s/.test(s[j]!)) j++
+    runs.set(i, j)
+    i = j
+  }
+  return runs
+}
+
+/**
+ * `type|fill|enter ["value"|value] in|into <target>`, in linear time: step text comes from reports
+ * and is hostile. The single pattern this replaces had a lazy group between whitespace runs and
+ * grew with the cube of the length (750 ms at 2,000 characters). Each run is looked at once.
+ * @internal Exported for tests only.
+ */
+export function typeStepParts(s: string): { value: string; target: string } | null {
+  const head = /^(?:type|fill|enter)\s+/i.exec(s)
+  if (!head) return null
+  const body = s.slice(head[0].length)
+  const prefix = /^(?:in|into)\s+/i.exec(body)
+  for (const b of prefix ? [body.slice(prefix[0].length), body] : [body]) {
+    const runs = whitespaceRuns(b)
+    const split = (valueEnd: number, value: string) => {
+      const sep = separatorAt(b, valueEnd, ['in', 'into'], runs)
+      const target = sep ? b.slice(sep[1]) : ''
+      return sep && target && !LINE_BREAK.test(value) && !LINE_BREAK.test(target) ? { value, target: target.trim() } : null
+    }
+    // "value" or 'value': the first closing quote with a separator right after it.
+    if (b[0] === '"' || b[0] === "'") {
+      for (let j = 2; j < b.length; j++) {
+        if (b[j] !== '"' && b[j] !== "'") continue
+        const hit = split(j + 1, b.slice(1, j))
+        if (hit) return hit
+      }
+    }
+    // A bare value: up to the first separator.
+    for (const [start] of runs) {
+      if (start < 1) continue
+      const hit = split(start, b.slice(0, start))
+      if (hit) return hit
+    }
+  }
+  return null
+}
+
+/**
+ * `type|fill|enter <target> with "value"`, in linear time (the pattern it replaces grew with the
+ * cube of the length, like typeStepParts'). The value runs to a closing quote at the very end.
+ * @internal Exported for tests only.
+ */
+export function fillWithParts(s: string): { target: string; value: string } | null {
+  const head = /^(?:type|fill|enter)\s+/i.exec(s)
+  if (!head) return null
+  const b = s.slice(head[0].length)
+  const last = b[b.length - 1]
+  if (last !== '"' && last !== "'") return null
+  const runs = whitespaceRuns(b)
+  for (const [start] of runs) {
+    if (start < 1) continue
+    const sep = separatorAt(b, start, ['with'], runs)
+    if (!sep) continue
+    const open = b[sep[1]]
+    if ((open !== '"' && open !== "'") || sep[1] + 2 >= b.length) continue
+    const target = b.slice(0, start)
+    const value = b.slice(sep[1] + 1, -1)
+    if (!LINE_BREAK.test(target) && !LINE_BREAK.test(value)) return { target: target.trim(), value }
+  }
+  return null
+}
+
 export function parseStep(step: string): ParsedStep {
+  // Report text: a step longer than any sentence is not parsed, so no pattern below ever sees one.
+  if (step.length > MAX_STEP_CHARS) return { action: 'observe' }
   const s = step.trim()
   const lc = s.toLowerCase()
 
   // type|fill|enter "something" in|into <target>
-  const typeMatch = s.match(/^(?:type|fill|enter)\s+(?:in\s+|into\s+)?(?:["'](.+?)["']|(.+?))\s+(?:in|into)\s+(.+?)$/i)
-  if (typeMatch) {
-    return { action: 'type', value: typeMatch[1] ?? typeMatch[2], target: typeMatch[3].trim() }
-  }
+  const typed = typeStepParts(s)
+  if (typed) return { action: 'type', value: typed.value, target: typed.target }
 
   // fill|type <target> with "value"
-  const fillWithMatch = s.match(/^(?:type|fill|enter)\s+(.+?)\s+with\s+["'](.+?)["']$/i)
-  if (fillWithMatch) {
-    return { action: 'type', target: fillWithMatch[1].trim(), value: fillWithMatch[2] }
-  }
+  const filled = fillWithParts(s)
+  if (filled) return { action: 'type', target: filled.target, value: filled.value }
 
   // press Enter / press Escape
   const pressMatch = s.match(/^press\s+(.+?)$/i)
@@ -219,9 +346,9 @@ export function parseStep(step: string): ParsedStep {
   if (selectMatch) return { action: 'select', value: selectMatch[1], target: selectMatch[2].trim() }
 
   // assert / verify / expect "something" (is visible | to be visible | visible)
-  const assertMatch = s.match(/^(?:assert|verify|expect|check)\s+(?:that\s+)?["'](.+?)["']/i)
-    ?? s.match(/^(?:assert|verify|expect|check)\s+(?:that\s+)?(.+?)\s+(?:is|to be|be)\s+visible$/i)
-  if (assertMatch) return { action: 'assertText', value: assertMatch[1].trim() }
+  const assertValue = s.match(/^(?:assert|verify|expect|check)\s+(?:that\s+)?["'](.+?)["']/i)?.[1]
+    ?? visibleAssertTarget(s)
+  if (assertValue != null) return { action: 'assertText', value: assertValue.trim() }
 
   // wait for <target> / wait 3s
   const waitForMatch = s.match(/^wait\s+for\s+(.+?)$/i)
@@ -238,9 +365,12 @@ export function parseStep(step: string): ParsedStep {
     return { action: 'click', target: s.replace(/^click\s*(on\s*)?/i, '').trim() }
   }
 
-  if (lc.startsWith('navigate') || lc.startsWith('go to') || lc.startsWith('open ')) {
-    const urlMatch = s.match(/^(?:navigate\s*to|go\s*to|open)\s+(.+?)$/i)
-    if (urlMatch) return { action: 'navigate', target: urlMatch[1].trim() }
+  // The verb, then the rest of the step as it is: one pass, nothing to backtrack over.
+  const verb = /^(?:navigate|go to|open)\b/i.exec(s)?.[0]
+  if (verb) {
+    let rest = s.slice(verb.length).trimStart()
+    if (verb.toLowerCase() === 'navigate' && /^to\s/i.test(rest)) rest = rest.slice(2).trimStart()
+    if (rest) return { action: 'navigate', target: rest.trimEnd() }
   }
 
   return { action: 'observe' }
@@ -252,19 +382,23 @@ export function parseStep(step: string): ParsedStep {
  * want to skip the natural-language parser. Kept internal to the package
  * until a downstream consumer asks for it.
  */
-async function executeParsedStep(page: Page, parsed: VerifyStep): Promise<Record<string, unknown>> {
+async function executeParsedStep(page: Page, parsed: VerifyStep, where: Where): Promise<Record<string, unknown>> {
   // Reuse executeStep's dispatcher by rehydrating a synthetic raw string
   // for logging, then forwarding directly — this keeps a single source of
   // truth for the Playwright interactions.
   const raw = JSON.stringify(parsed)
-  return runAction(page, raw, parsed)
+  return runAction(page, raw, parsed, where)
 }
 
-async function executeStep(page: Page, step: string): Promise<Record<string, unknown>> {
-  return runAction(page, step, parseStep(step))
+async function executeStep(page: Page, step: string, where: Where): Promise<Record<string, unknown>> {
+  return runAction(page, step, parseStep(step), where)
 }
 
-async function runAction(page: Page, step: string, parsed: VerifyStep): Promise<Record<string, unknown>> {
+/** The app under test, and the page the report came from: the only places a step may open (addresses.ts). */
+type Where = { deploymentUrl: string; pageUrl?: string }
+
+/** Run one step. @internal Exported for tests only. */
+export async function runAction(page: Page, step: string, parsed: VerifyStep, where: Where): Promise<Record<string, unknown>> {
   try {
     switch (parsed.action) {
       case 'click': {
@@ -277,8 +411,11 @@ async function runAction(page: Page, step: string, parsed: VerifyStep): Promise<
         return { step, success: true, action: 'click', parsed }
       }
       case 'navigate': {
-        await page.goto(parsed.target ?? '', { waitUntil: 'networkidle', timeout: 15000 })
-        return { step, success: true, action: 'navigate', parsed }
+        const to = stepDestination(parsed.target ?? '', where)
+        // Neither passed nor failed: the step says nothing about the fix.
+        if ('skipped' in to) return { step, action: 'navigate', parsed, skipped: true, reason: to.skipped }
+        await page.goto(to.url, { waitUntil: 'networkidle', timeout: 15000 })
+        return { step, success: true, action: 'navigate', parsed, url: to.url }
       }
       case 'type': {
         const input = page.locator(parsed.target ?? '').first()

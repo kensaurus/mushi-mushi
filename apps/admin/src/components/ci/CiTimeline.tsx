@@ -36,6 +36,7 @@ import { ciJobKey, ciRepoKey, ciRunnerKey, useCiLink } from '../../lib/ciHighlig
 import { IconClock, IconCloud, IconServer } from '../icons'
 import { SegmentedControl } from '../ui'
 import { CI_OUTCOME_STYLE } from './ciOutcome'
+import { consoleClock } from '../../lib/format'
 
 type WindowId = '2h' | '6h' | '24h'
 
@@ -93,7 +94,7 @@ export function splitLaneLabel(label: string): { head: string; tail: string } {
 }
 
 function clock(t: number): string {
-  return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return consoleClock(t)
 }
 
 function barLabel(b: CiTimelineBar): string {
@@ -258,7 +259,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
       <p className="flex flex-wrap items-center gap-x-2 text-xs text-fg-muted" data-testid="ci-timeline">
         No jobs in the last {WINDOW_OPTIONS.find((o) => o.id === win)!.label}.
         {win !== '24h' && (
-          <button type="button" className="text-2xs font-medium text-fg-secondary underline underline-offset-2 hover:text-fg" onClick={() => setWin('24h')}>
+          <button type="button" className="text-xs font-medium text-fg-secondary underline underline-offset-2 hover:text-fg" onClick={() => setWin('24h')}>
             Look back 24 h
           </button>
         )}
@@ -354,7 +355,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
       {quiet.length > 0 && (
         <button
           type="button"
-          className="self-start text-2xs text-fg-secondary underline decoration-dotted underline-offset-2 hover:text-fg"
+          className="self-start text-xs text-fg-secondary underline decoration-dotted underline-offset-2 hover:text-fg"
           aria-expanded={showQuiet}
           onClick={() => setShowQuiet((v) => !v)}
           data-testid="ci-timeline-quiet-toggle"
@@ -364,7 +365,7 @@ export function CiTimeline({ jobs }: { jobs: CiJob[] }) {
         </button>
       )}
 
-      <p className="min-h-5 text-2xs text-fg-secondary" aria-live="polite">
+      <p className="min-h-5 text-xs text-fg-secondary" aria-live="polite">
         {inspect ? barLabel(inspect) : 'Point at or tab to a bar to see the job.'}
       </p>
     </div>

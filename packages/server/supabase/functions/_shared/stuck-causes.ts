@@ -115,9 +115,12 @@ export interface ExpiredMeta {
  * True when the report saw no fix activity for STALE_EXPIRE_DAYS.
  * @internal Exported for unit tests only.
  */
-export function isStale(h: ReportHistory | null | undefined, reportCreatedAt: string, now: Date): boolean {
-  const at = Date.parse(h ? lastProgressAt(h) : reportCreatedAt)
-  return Number.isFinite(at) && now.getTime() - at >= STALE_EXPIRE_DAYS * 86_400_000
+export function isStale(h: ReportHistory | null | undefined, reportCreatedAt: string, now: Date, reopenedAt?: string | null): boolean {
+  // A reopen is progress: a report reopened today is new work, however old its last fix attempt (live
+  // 2026-12-19: three reports reopened after a code review were set aside 29 minutes later).
+  const times = [Date.parse(h ? lastProgressAt(h) : reportCreatedAt), reopenedAt ? Date.parse(reopenedAt) : NaN].filter(Number.isFinite)
+  if (times.length === 0) return false
+  return now.getTime() - Math.max(...times) >= STALE_EXPIRE_DAYS * 86_400_000
 }
 
 /** A report row an expiry or its Undo reads. */
@@ -126,6 +129,8 @@ export interface ExpiryReportRow {
   project_id: string
   status: string
   created_at: string
+  /** When it was last reopened; a reopen counts as progress (isStale). */
+  reopened_at?: string | null
   closed_reason?: string | null
   custom_metadata?: Record<string, unknown> | null
 }
@@ -166,7 +171,7 @@ export function planExpiry(
       out.refused.push({ id: r.id, message: cause === 'verdict' ? 'The coding agent answered this one: close it with that answer instead.' : 'Only work Mushi Mushi gave up on expires on its own.' })
       continue
     }
-    if (opts.auto && !isStale(h, r.created_at, opts.now)) {
+    if (opts.auto && !isStale(h, r.created_at, opts.now, r.reopened_at)) {
       out.refused.push({ id: r.id, message: `It moved in the last ${STALE_EXPIRE_DAYS} days.` })
       continue
     }

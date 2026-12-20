@@ -666,7 +666,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/ingest/metrics': {
         post: {
           summary: 'Code-health and bundle-size metrics from CI (feeds the code_health gate)',
-          description: 'Strict body: unknown top-level keys are rejected. At least one metric or one finding. 60 a minute per project.',
+          description: 'Strict body: unknown top-level keys are rejected. At least one metric or one finding. 60 a minute per project. Needs a key only CI holds: 403 CI_KEY_REQUIRED for a key a web page or app has sent.',
           operationId: 'ingestMetrics',
           tags: ['ingest'],
           security: [{ mushiApiKey: ['report:write'] }],
@@ -947,7 +947,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               description: 'How the experience broke (ADR 0131): a code (ack, wait, con, reg, dup, exp, mis, dead, void, lang, hab, body, other, none) or a family letter (T, R, F, W, B, O, N).',
               schema: { type: 'string' },
             },
-            { name: 'reporter_kind', in: 'query', schema: { type: 'string', enum: ['end_user', 'operator', 'agent', 'machine'] } },
+            { name: 'reporter_kind', in: 'query', schema: { type: 'string', enum: ['end_user', 'operator', 'tester', 'agent', 'machine'] } },
             { name: 'limit', in: 'query', schema: { type: 'integer', maximum: 100 } },
           ],
           responses: { '200': { description: 'Report list' }, '409': { description: 'Breakdown filter before its database update (MIGRATION_PENDING)' } },

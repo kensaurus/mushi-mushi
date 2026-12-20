@@ -543,7 +543,7 @@ function ThisWeekNarrative({ latest, projectName, stats }: ThisWeekNarrativeProp
         />
         {stats.lastJobStatus === 'failed' && stats.lastJobError && (
           <ContainedBlock tone="warn">
-            <p className="text-2xs text-danger">Last job failed: {stats.lastJobError}</p>
+            <p className="text-xs text-danger">Last job failed: {stats.lastJobError}</p>
           </ContainedBlock>
         )}
       </Card>
@@ -559,7 +559,7 @@ function ThisWeekNarrative({ latest, projectName, stats }: ThisWeekNarrativeProp
     <Card className="p-4" data-testid="insights-this-week">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-sm font-semibold text-fg">{week ? `Week of ${week}` : 'Latest digest'}</h3>
-        {latest?.llm_model && <span className="font-mono text-2xs text-fg-faint">{latest.llm_model}</span>}
+        {latest?.llm_model && <span className="text-2xs text-fg-faint">{latest.llm_model}</span>}
       </div>
       {body ? (
         <ProseBlock value={body} mode="excerpt" tone="muted" />

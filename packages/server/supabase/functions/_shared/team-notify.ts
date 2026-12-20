@@ -14,6 +14,9 @@
  * `project_settings.slack_channel_id` (bot path, threaded) with
  * `slack_webhook_url` fallback, plus `discord_webhook_url` and
  * `teams_webhook_url`. Everything here is fail-soft — callers fire-and-forget.
+ *
+ * A report on hold is not announced (team-card-gate.ts reportHeld), also when a
+ * person starts its fix or its reporter writes back.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -22,6 +25,7 @@ import { log } from './logger.ts'
 import { sendBotMessage, sendSlackText } from './slack.ts'
 import { sendDiscordNotification } from './discord.ts'
 import { sendTeamsNotification } from './teams.ts'
+import { reportHeld } from './team-card-gate.ts'
 import { notifyVoiceSessionsForReport } from './voice-return.ts'
 
 const teamNotifyLog = log.child('team-notify')
@@ -125,6 +129,7 @@ export async function notifyTeamFixEvent(
   event: TeamFixEvent,
   details: TeamFixDetails = {},
 ): Promise<void> {
+  if (await reportHeld(db, reportId).catch(() => true)) return
   await notifyTeamChannels(db, projectId, reportId, event, details)
   try {
     await notifyVoiceSessionsForReport(db, projectId, reportId, event, {

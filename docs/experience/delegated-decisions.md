@@ -16,6 +16,10 @@ platform operator only: one row with how many wait, how many are over 14 days, a
 oldest entry (D30, amended 2026-12-11). Nothing is reverted. The console reads a copy of this file;
 after editing it, run `pnpm gen:delegated-decisions`.
 
+What the owner said in chat is recorded here by the lead. It reads "recorded by the lead, not
+verified" in the console until the owner confirms the entry there with their authenticator (ADR
+[0144](../adr/0144-letting-agents-do-more-needs-a-persons-check.md)).
+
 Each entry records who decided it, after MADR 4.0 (`status`, `decision-makers`, `consulted`;
 https://adr.github.io/madr/): **Status** is *proposed* until the owner accepts it; **Decision-makers**
 says who actually decided (the owner, or the lead acting on the owner's delegation); **Consulted**
@@ -543,6 +547,45 @@ D29 reworded. The owner may still change any entry; a change becomes a new or am
 - **Lead's answer (2026-12-11):** confirm, corrected (the text now matches the amendment).
 - **Owner:** accept / change
 - **Amended 2026-12-11 (review r7 S5, lead, on the owner's delegation):** the row counts every decision still waiting and says how many are over 14 days, and it leads Needs you with the person's other gates instead of sitting below the bugs.
+
+### D31. "Likely to need a person" is judged by the fix's risk, and a low-risk hold is the agent's work (2026-12-16, amended 2026-12-17)
+
+- **Decision:** For the attention budget (release flag `attention_budget`), a fix Mushi Mushi
+  would start on its own is judged by what its report says and the files it names (the quality
+  gate's one risk rule; ADR 0102, amended 2026-12-17). A report about tax, accounting, money or who
+  may see whose data is high risk whatever files it names:
+  - **high risk**, or a security finding: always likely to need a person;
+  - **no file named**: unknown, so always likely. Unknown is never treated as low;
+  - **low risk**: likely when half or more of the app's last 30 reviewed fixes for low-risk reports
+    needed a person. Fewer than 10 such fixes is no record yet, so it counts as likely.
+
+  A past fix needed a person when it was high or unknown risk, or when the AI review held it and it
+  was not low risk. Its risk is the stricter of its files' and the review's own; when no file list
+  is stored, the stored expectation contract's risk and the review's stand in. "Fix first" is the
+  agent's work. A medium-risk hold keeps its old rule: it counts as a person's read while it is open,
+  and Decide for me, where it is on, closes it six hours after the review. The reading time is the 10-minute high-risk floor. Supervision debt counts held
+  high-risk fixes nobody read since they shipped (Sign-offs) and open pull requests that wait for a
+  person by the same rule, each at its reading-time lower bound, across the owner's apps.
+- **Amended by ADR [0142](../adr/0142-reading-time-is-compared-with-new-reading.md) (Proposed,
+  2026-12-17):** the weekly time is compared with the week's new reading, not with supervision debt,
+  which is shown and never compared. A security finding is high risk whoever filed it.
+- **The owner's decision:** the owner chose the option "Back to the agent" on 2026-12-17, from a
+  question the lead wrote. The option means that a low-risk fix the reviewer holds goes back to the
+  agent for two tries. If it still fails, the pull request is closed and the report goes back in the
+  queue, so it never lands on the owner's reading list. High-risk fixes always wait for the owner.
+- **Limits:** two rounds of review changes per pull request (ADR 0032), and two fix attempts per
+  report on every automatic path (`report-auto-budget.ts`). After that the report stays open and
+  Mushi Mushi starts nothing more on it until a person does, or it is reopened.
+- **Why:** judged per app, a copy fix inherited the record of database fixes. On 2026-12-16 every
+  one of the owner's nine apps counted as likely, so no fix started, low-risk ones included.
+- **Written in:** `packages/server/supabase/functions/_shared/fix-risk.ts`, `report-risk.ts`, `risk-words.ts`,
+  `attention-budget.ts`, `attention-budget-db.ts`; ADR 0032, 0055 and 0124, amended 2026-12-17.
+- **Status:** accepted — the risk rule and the low-risk path by the owner, 2026-12-17; the share
+  (50%), the window (30 fixes), the minimum (10) and the floor (10 minutes) are the lead's
+- **Decision-makers:** the owner (2026-12-17); lead (Claude), on the owner's console audit of 2026-12-16
+- **Consulted:** none
+- **Lead's answer (2026-12-17):** the numbers are the owner's to change.
+- **Owner:** accept / change
 
 ## Text and publishing
 

@@ -31,6 +31,7 @@ import { screenPairFor } from './screen-pair-db.ts'
 import { pagesAwaitingLook, PAIRWISE_WAIT_MS } from './screen-pairwise.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { guardCheckFor } from './bug-guards-db.ts'
+import { fixAboutAreas } from './fix-about-db.ts'
 import { queueBranchCapture } from './branch-capture-queue.ts'
 
 /** A stored verdict for a head is reused for this long; a newer score or test may change it after. */
@@ -40,6 +41,7 @@ export interface QualityAttempt {
   id: string
   project_id: string
   branch: string | null
+  /** The attempt's own model; left out when the caller did not read it (fixMadeBy then does). */
   llm_model?: string | null
 }
 
@@ -81,7 +83,12 @@ export async function loadQualityPolicy(db: SupabaseClient, projectId: string): 
   return qualityPolicyFromRow({ ...((data ?? {}) as Record<string, unknown>), ...(prErr ? {} : ((pr ?? {}) as Record<string, unknown>)) })
 }
 
-/** The model and coding agent behind a fix: the attempt's own model, else the claim that produced it. */
+/**
+ * The model and coding agent behind a fix: the attempt's own model, else the claim that produced it.
+ * A caller that did not read the attempt's model gets it read here: "Decide for me" and the verified
+ * merge left it out, so every cloud fix they judged said "does not know which model wrote it" and
+ * went to a person (2026-12-16).
+ */
 export async function fixMadeBy(
   db: SupabaseClient,
   attempt: QualityAttempt,
@@ -97,7 +104,12 @@ export async function fixMadeBy(
     lane = (l as { name?: string } | null)?.name ?? null
   }
   const asked = claim && (claim.asked_model || claim.asked_agent) ? { model: claim.asked_model ?? null, agent: claim.asked_agent ?? null } : null
-  return { model: attempt.llm_model?.trim() || claim?.model?.trim() || null, agent: claim?.agent ?? null, lane, asked }
+  let own = attempt.llm_model
+  if (own === undefined) {
+    const { data: a } = await db.from('fix_attempts').select('llm_model').eq('id', attempt.id).maybeSingle()
+    own = (a as { llm_model?: string | null } | null)?.llm_model ?? null
+  }
+  return { model: own?.trim() || claim?.model?.trim() || null, agent: claim?.agent ?? null, lane, asked }
 }
 
 async function runsFor(db: SupabaseClient, projectId: string, kind: 'scorecard' | 'fresh_eyes', headSha: string, branch: string | null) {
@@ -290,18 +302,20 @@ export async function evaluateFixQuality(
   const listed = await input.files()
   const madeBy = await fixMadeBy(db, attempt)
   const pairwise = await releaseFlagOn(db, attempt.project_id, 'pairwise_screen_hold')
-  const [screenPair, journeys, modelRecord, aiReview, guard] = await Promise.all([
+  const [screenPair, journeys, modelRecord, aiReview, guard, about] = await Promise.all([
     screenPairFor(db, attempt.project_id, attempt.id, headSha),
     journeysFor(db, attempt.project_id, headSha, attempt.branch),
     madeBy.model ? modelRecordFor(db, attempt.project_id, madeBy.model, now) : Promise.resolve(null),
     aiReviewFor(db, attempt.id, headSha),
     // ADR 0129 §3 (flag fix_guard_gate): null when off; advisory in warn.
     guardCheckFor(db, attempt, headSha),
+    fixAboutAreas(db, [attempt.id]),
   ])
   const result = evaluateQuality({
     // Mushi could not list the files: nothing is known, so treat it as an unread screen change.
     files: listed?.files ?? [],
     filesComplete: listed ? listed.complete : false,
+    about,
     model: madeBy.model,
     screenPair,
     journeys,

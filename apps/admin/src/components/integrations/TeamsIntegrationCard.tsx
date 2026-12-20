@@ -312,7 +312,7 @@ export function TeamsIntegrationCard({ projectId, teamsConfigured, latestProbe, 
             {saving ? 'Saving…' : connected ? 'Update' : 'Save'}
           </Btn>
         </div>
-        <p id="teams-url-hint" className="text-2xs text-fg-muted">
+        <p id="teams-url-hint" className="text-xs text-fg-muted">
           Supports both Power Automate &ldquo;Post to a channel&rdquo; and legacy Office 365 Connector webhooks.
         </p>
       </div>

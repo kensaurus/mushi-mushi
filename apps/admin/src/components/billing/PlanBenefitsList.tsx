@@ -7,7 +7,6 @@
  *          without opening the plan comparison.
  */
 
-import { InlineProof } from '../report-detail/ReportSurface'
 import { seatEntitlementLabel, upgradeHintText, type UpgradePlanHint } from '../../lib/billingView'
 
 interface FeatureFlags {
@@ -45,7 +44,7 @@ interface Entitlement {
 export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retentionDays, seatLimit, seatLimitKnown = false }: Props) {
   const entitlements: Entitlement[] = [
     {
-      label: 'Report retention',
+      label: 'History kept',
       included: true,
       meta: `${retentionDays} days`,
     },
@@ -58,7 +57,7 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
         seatEntitlementLabel({ teams: Boolean(flags.teams), seatLimit, limitKnown: seatLimitKnown }) ?? undefined,
     },
     {
-      label: 'Bring your own LLM key',
+      label: 'Use your own AI key',
       included: Boolean(flags.byok),
     },
     {
@@ -71,7 +70,7 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       included: true,
     },
     {
-      label: 'Weekly intelligence reports',
+      label: 'Weekly report across your apps',
       included: Boolean(flags.intelligence_reports),
     },
     {
@@ -79,7 +78,9 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       included: Boolean(flags.sso),
     },
     {
-      label: 'SOC 2 evidence pack',
+      // The public pricing page's words: evidence collection, not a certification.
+      label: 'SOC 2 evidence collection',
+      meta: 'not a certification',
       included: Boolean(flags.soc2),
     },
     {
@@ -88,7 +89,7 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       included: Boolean(flags.self_hosted),
     },
     {
-      label: 'Support SLA',
+      label: 'Support reply target',
       included: Boolean(flags.sla_hours),
       meta: flags.sla_hours ? `${flags.sla_hours}h response` : undefined,
     },
@@ -99,12 +100,12 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
       aria-label={`Entitlements on ${planName}`}
       className="border-t border-edge-subtle pt-2"
     >
-      <h4 className="mb-1.5 text-2xs font-semibold text-fg">What you get on {planName}</h4>
+      <h4 className="mb-1.5 text-xs font-semibold text-fg">What you get on {planName}</h4>
       <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
         {entitlements.map(e => (
           <li
             key={e.label}
-            className="flex items-baseline gap-1.5 text-2xs"
+            className="flex items-baseline gap-1.5 text-xs"
           >
             <span
               aria-hidden="true"
@@ -120,10 +121,10 @@ export function PlanBenefitsList({ planId, planName, upgradePlan, flags, retenti
         ))}
       </ul>
       {(planId === 'hobby' || planId === 'free_cloud') && upgradePlan && (
-        <InlineProof className="mt-2">
+        <p className="mt-2 text-xs text-fg-secondary">
           {upgradeHintText(upgradePlan)}{' '}
-          <span className="text-brand">{upgradePlan.display_name} · ${Number(upgradePlan.monthly_price_usd)}/mo</span>.
-        </InlineProof>
+          <span className="text-brand">{upgradePlan.display_name} · ${Number(upgradePlan.monthly_price_usd)} a month, plus tax</span>.
+        </p>
       )}
     </section>
   )

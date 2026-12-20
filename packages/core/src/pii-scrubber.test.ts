@@ -107,3 +107,30 @@ describe('scrubUrl', () => {
     expect(scrubUrl('')).toBe('');
   });
 });
+
+describe('scrubUrl on a fragment of name=value pairs', () => {
+  it('takes the token out, and keeps ordinary values', () => {
+    expect(scrubUrl('https://x.dev/cb#access_token=abc&expires_in=3600')).toBe('https://x.dev/cb#access_token=[Scrubbed]&expires_in=3600');
+    expect(scrubUrl('https://x.dev/#/cb#refresh_token=abc')).toBe('https://x.dev/#/cb#refresh_token=[Scrubbed]');
+  });
+
+  it('leaves anchors and hash routes alone', () => {
+    for (const url of ['https://x.dev/pricing#plans', 'https://x.dev/#/orders/7?tab=items', '/a#', '/list?tag=dragons#top']) expect(scrubUrl(url)).toBe(url);
+  });
+});
+
+describe('scrubUrl, paths', () => {
+  it('cleans an email, a JWT or a key in a path segment', () => {
+    expect(scrubUrl('/users/jake@example.com/orders')).toBe('/users/[REDACTED_EMAIL]/orders');
+    expect(scrubUrl('https://a.test/users/jake%40example.com?tab=1')).toBe('https://a.test/users/[REDACTED_EMAIL]?tab=1');
+    expect(scrubUrl('/reset/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl')).toBe('/reset/[REDACTED_JWT]');
+    expect(scrubUrl('/#/profile/jake@example.com?tab=x')).toBe('/#/profile/[REDACTED_EMAIL]?tab=x');
+  });
+
+  it.each(['/orders/2024-1234-5678', '/api/v2/items/4111111111111111', '/u/550e8400-e29b-41d4-a716-446655440000', '/r/192.168.0.1/status', '/articles/how-to-train-your-dragon'])(
+    'keeps a real ID path as it is: %s',
+    (path) => {
+      expect(scrubUrl(path)).toBe(path);
+    },
+  );
+});

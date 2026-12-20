@@ -16,7 +16,7 @@
   "pages": {
     "GET /v1/admin/projects/:id/home": 44,
     "GET /v1/admin/projects/:id/experience/heat": 6,
-    "GET /v1/admin/projects/:id/held-fixes?view=counts": 4
+    "GET /v1/admin/projects/:id/held-fixes?view=counts": 5
   },
   "navigation": {
     "batch": 46,

@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/reporter-kind.ts
- * PURPOSE: Who wrote a report, in four words: an end user of the app, a
- *          member of the team (operator), an agent, or a machine. "People's
+ * PURPOSE: Who wrote a report, in five words: an end user of the app, a
+ *          member of the team (operator), a paid tester, an agent, or a machine. "People's
  *          reports first" (the Fixes queue) and the precision ledger read it.
  *
  *          reportSourceKindOf says where a report came from (a user, Sentry, a
@@ -14,7 +14,11 @@
  *          The rules, in order:
  *            1. a stored `reporter_kind` wins;
  *            2. a console test report is the operator's; a report filed in the
- *               console is the operator's, one filed with an API key an agent's;
+ *               console is the operator's, one filed with an API key an agent's,
+ *               and one filed by an AI agent's own account an agent's whatever
+ *               door it used (2026-12-17: an agent files through a console
+ *               session too, and 280 of its findings read as the team's). The
+ *               filing route decides it at insert, for the reason in rule 6;
  *            3. Sentry, alarms and setup tasks are machines; a check is a
  *               machine, except an agent's walk (fresh eyes, skill runs, the
  *               older audit loop); a backlog import is an agent's;
@@ -34,6 +38,13 @@
  *               reporter_user_id (api/helpers.ts); it matches a member only
  *               when it equals that member's auth.users id.
  *
+ *            7. an end user's report (rule 4) linked to a paid tester
+ *               (reports.tester_id, Mushi Bounties) is the tester's (owner's
+ *               console audit, 2026-12-16: paid testers are not the app's
+ *               users, so their reports leave "Your users" and get their own
+ *               colour). It is checked before rule 6: tester_id is set by the
+ *               server when the tester's submission is ingested, while
+ *               reporter_user_id is only what the SDK claims.
  *          reporter_user_id is what the SDK claims (metadata.user), not
  *          proven. Accepted (lead, on the owner's delegation, review r7): a
  *          forged id can only relabel the forger's own report. It leaves "Your
@@ -43,7 +54,9 @@
  *          Migration 20261207140000 fills `reports.reporter_kind` on insert
  *          with the same rules (reports_reporter_kind_fill); 20261216200000
  *          adds rule 6's team check (report_reporter_on_team), also when a
- *          report is linked to its reporter after insert. The database cannot
+ *          report is linked to its reporter after insert; 20261218120000 adds
+ *          rule 7 (tester_id), on insert and when the link is set after insert.
+ *          The database cannot
  *          read MUSHI_AGENT_USER_IDS (a secret), so the agent half of rule 6
  *          is decided only at insert, in TS (api/helpers.ts ingestReport sets
  *          the kind itself); in SQL an agent account is a member, so its
@@ -53,7 +66,7 @@
 
 import { reportSourceKindOf } from './report-source-kind.ts'
 
-export const REPORTER_KINDS = ['end_user', 'operator', 'agent', 'machine'] as const
+export const REPORTER_KINDS = ['end_user', 'operator', 'tester', 'agent', 'machine'] as const
 export type ReporterKind = (typeof REPORTER_KINDS)[number]
 
 /** Sources a person of the app writes through (the widget, the SDK, voice notes, store reviews). */
@@ -88,6 +101,8 @@ export interface ReporterKindInput {
   reporter_on_team?: boolean | null
   /** Rule 6: the reporter is an AI agent's own account (fix-decisions.ts isAgentAccount). */
   reporter_is_agent?: boolean | null
+  /** Rule 7: the report is linked to a paid tester (reports.tester_id is set). */
+  tester_linked?: boolean | null
 }
 
 export function isReporterKind(v: unknown): v is ReporterKind {
@@ -98,7 +113,7 @@ export function reporterKindOf(row: ReporterKindInput): ReporterKind {
   if (isReporterKind(row.reporter_kind)) return row.reporter_kind
   const meta = row.metadata_source ?? ''
   if (meta === 'admin_test_report') return 'operator'
-  if (meta === 'admin_file') return row.filed_via === 'console' ? 'operator' : 'agent'
+  if (meta === 'admin_file') return row.filed_via === 'console' && !row.reporter_is_agent ? 'operator' : 'agent'
   if (AGENT_METADATA_PREFIXES.some((p) => meta.startsWith(p))) return 'agent'
 
   const source = row.source ?? ''
@@ -112,13 +127,14 @@ export function reporterKindOf(row: ReporterKindInput): ReporterKind {
   if (SEEDED_METADATA_SOURCES.has(meta)) return 'machine'
   const trigger = row.proactive_trigger ?? ''
   if (AUTO_CAPTURE_TRIGGERS.has(trigger) || trigger.startsWith('node-')) return 'machine'
+  if (row.tester_linked) return 'tester'
   if (row.reporter_is_agent) return 'agent'
   if (row.reporter_on_team) return 'operator'
   return 'end_user'
 }
 
-/** A person wrote it: an end user of the app or a member of the team. */
+/** A person wrote it: an end user of the app, a member of the team or a paid tester. */
 export function reportedByPerson(row: ReporterKindInput): boolean {
   const k = reporterKindOf(row)
-  return k === 'end_user' || k === 'operator'
+  return k === 'end_user' || k === 'operator' || k === 'tester'
 }

@@ -15,25 +15,28 @@ import {
   signOffBadgeCount,
   signOffDetail,
   signOffHeadline,
-  signOffHeroShown,
   signOffOrder,
   signOffProgress,
   signOffsRedirect,
 } from './signOffs'
 import { atLeastWords } from './facts'
 
-const r = (attemptId: string, over: { cameBack?: boolean; high?: boolean } = {}) => ({ attemptId, cameBack: false, high: false, ...over })
+const r = (attemptId: string, over: { cameBack?: boolean; bugBack?: boolean; high?: boolean } = {}) => ({ attemptId, cameBack: false, high: false, ...over })
 // 17 unread high risk at 30 minutes or more each: the server's sum is 510 (8½ hours), never 17 × 10.
 const counts = (over: Partial<HeldCounts> = {}): HeldCounts => ({ shipped: 61, unreviewed: 61, high: 17, highUnreviewed: 17, riskUnknown: 0, riskUnknownUnreviewed: 0, highUnreadLeastMinutes: 510, ...over })
 
 describe('signOffOrder', () => {
+  it('only a real comeback leads; a merge that only broke something ranks with its own risk', () => {
+    const rows = [r('low'), r('broke-low', { cameBack: true, bugBack: false }), r('high', { high: true }), r('back', { cameBack: true, bugBack: true })]
+    expect(signOffOrder(rows).map((x) => x.attemptId)).toEqual(['back', 'high', 'low', 'broke-low'])
+  })
   it('came back first, then high risk, then the rest, each keeping the server order', () => {
-    const rows = [r('low-1'), r('high-1', { high: true }), r('back-low', { cameBack: true }), r('high-2', { high: true }), r('back-high', { cameBack: true, high: true }), r('low-2')]
+    const rows = [r('low-1'), r('high-1', { high: true }), r('back-low', { cameBack: true, bugBack: true }), r('high-2', { high: true }), r('back-high', { cameBack: true, bugBack: true, high: true }), r('low-2')]
     expect(signOffOrder(rows).map((x) => x.attemptId)).toEqual(['back-low', 'back-high', 'high-1', 'high-2', 'low-1', 'low-2'])
   })
 
   it('the fix a link opened stays first', () => {
-    const rows = [r('back', { cameBack: true }), r('high', { high: true }), r('low')]
+    const rows = [r('back', { cameBack: true, bugBack: true }), r('high', { high: true }), r('low')]
     expect(signOffOrder(rows, 'low').map((x) => x.attemptId)).toEqual(['low', 'back', 'high'])
   })
 })
@@ -66,14 +69,6 @@ describe('signOffProgress', () => {
 })
 
 describe("Home's Sign-offs line", () => {
-  it('shows while a high-risk held fix is unread, on counts that arrived, with no setup step open', () => {
-    expect(signOffHeroShown({ kind: 'ready', counts: counts() }, { setupOpen: false })).toBe(true)
-    expect(signOffHeroShown({ kind: 'ready', counts: counts({ highUnreviewed: 0 }) }, { setupOpen: false })).toBe(false)
-    expect(signOffHeroShown({ kind: 'ready', counts: counts() }, { setupOpen: true })).toBe(false)
-    expect(signOffHeroShown({ kind: 'pending' }, { setupOpen: false })).toBe(false)
-    expect(signOffHeroShown({ kind: 'failed' }, { setupOpen: false })).toBe(false)
-    expect(signOffHeroShown({ kind: 'not_asked' }, { setupOpen: false })).toBe(false)
-  })
 
   it('says how many, how long, and what else waits', () => {
     expect(signOffHeadline(counts())).toBe('17 high-risk fixes shipped past a hold, and nobody read the diff since')

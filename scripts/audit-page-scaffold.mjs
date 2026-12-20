@@ -53,7 +53,6 @@ const SKIP = new Set([
   'McpAuthPage.tsx',
   'PublicHomePage.tsx',
   'PublicIntegrationsPage.tsx',
-  'ReportDetailPage.tsx',
   'ResetPasswordPage.tsx',
   'SetupGatePage.tsx',
   'TesterSubmissionsReviewPage.tsx',

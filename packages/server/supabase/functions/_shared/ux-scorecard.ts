@@ -126,6 +126,13 @@ export interface UxPageFacts {
   cls: number
   viewport: { width: number; height: number }
   /**
+   * How the page's words look, measured (console review 2026-12-18): of the visible text elements in the
+   * main content, the share set under 14 px and the share in a red ink. A number, never a gate: red that
+   * is everywhere says nothing, and 12 px is for units and caveats (ADR 0147). Absent on a phone capture
+   * and from an older CLI.
+   */
+  look?: { textNodes: number; smallText: number; red: number }
+  /**
    * A phone screen whose words could not be read: the app never went idle (an animation loops), so the
    * dump never came even with animations stopped. It is judged from its picture alone (2026-12-05).
    */
@@ -257,6 +264,7 @@ export function pageUserPrompt(f: UxPageFacts, ctx: UxPagePromptContext): string
     `Settled after: ${f.settleMs == null ? 'not measured on this page' : `${(f.settleMs / 1000).toFixed(1)} s`}`,
     f.axe ? `Accessibility (axe): ${f.axe.critical} critical, ${f.axe.serious} serious${f.axe.rules.length ? ` (${f.axe.rules.slice(0, 8).join(', ')})` : ''}` : 'Accessibility (axe): not measured on this page',
     `Scrolls sideways: ${f.overflowX ? 'yes' : 'no'}; console errors: ${f.consoleErrors}; layout shift: ${f.cls.toFixed(2)}`,
+    f.look ? `Text under 14 px: ${Math.round(f.look.smallText * 100)}% of ${f.look.textNodes} text elements; red text: ${Math.round(f.look.red * 100)}%` : null,
     ctx.otherPages.length ? `The app's other pages: ${ctx.otherPages.slice(0, 80).join(' | ')}` : null,
   ].filter((x): x is string => !!x)
   const images = ctx.images?.length

@@ -156,6 +156,7 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
         }
       />
       {notice && <ResultChip tone={notice.ok ? 'success' : 'error'}>{notice.message}</ResultChip>}
+      <Card className="flex flex-col gap-2.5">
       <ul aria-label="Credits by expiry date" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {liveFirst(cards).map((c) => (
           <li key={c.id} className="min-w-0">
@@ -169,8 +170,9 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
         </p>
       ) : null}
       {cards.some((c) => c.provider === 'cursor') && (
-        <p className="text-2xs text-fg-muted">Cursor doesn&apos;t report a balance, so its cards count fixes instead of credits.</p>
+        <p className="text-xs text-fg-muted">Cursor doesn&apos;t report a balance, so its cards count fixes instead of credits.</p>
       )}
+      </Card>
     </div>
   )
 }
@@ -229,7 +231,7 @@ function CountdownCard({ card }: { card: CreditCountdown }) {
           )}
         </p>
       </div>
-      <p className="mt-0.5 text-2xs text-fg-muted">
+      <p className="mt-0.5 text-xs text-fg-muted">
         {card.daysLeft === 0 ? (card.verb === 'expires' ? 'Credits ended' : 'Resets today') : `${card.verb === 'expires' ? 'Expires' : 'Resets'} ${card.date}`}
       </p>
       <div

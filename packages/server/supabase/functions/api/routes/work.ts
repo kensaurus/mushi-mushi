@@ -113,6 +113,9 @@ import {
   CAPTURES_ONLY_QUEUE_REFUSAL,
   codeWorkRefusal,
   hostMayRunCode,
+  hostRunsUnsandboxed,
+  isSecurityWork,
+  unsandboxedRefusal,
   laneTakesCodeWork,
   mayQueueOnAppLanes,
   sandboxRequiredRefusal,
@@ -129,6 +132,8 @@ import { selfPickBlock } from '../../_shared/autofix-brakes.ts'
 import { repeatedAgentVerdict } from '../../_shared/repeated-verdict.ts'
 import { waitingOnOwner } from '../../_shared/waiting-on-owner.ts'
 import { askCapForLane } from '../../_shared/ask-cap-db.ts'
+import { attentionForLane } from '../../_shared/attention-gate.ts'
+import { REPORT_TIER_COLUMNS, reportTier, type ReportText } from '../../_shared/report-risk.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
 import { loadFixOutcomeStrata } from '../../_shared/fix-outcome-strata-db.ts'
 import type { FixOutcomeStrata } from '../../_shared/fix-outcome-strata.ts'
@@ -398,6 +403,9 @@ interface CandidateReport {
   severity: string | null
   status: string
   source: string | null
+  category?: string | null
+  /** 'security' or 'data_loss' (ADR 0143, migration 20261218210000). */
+  risk_kind?: string | null
   created_at: string
   report_group_id: string | null
   /** 'signal': a machine guess no person promoted (ADR 0075 §7). */
@@ -424,7 +432,7 @@ interface CandidateReport {
 }
 
 const CANDIDATE_COLUMNS =
-  'id, project_id, severity, status, source, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, reopened_at, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
+  'id, project_id, severity, status, source, category, risk_kind, created_at, report_group_id, lane, description, signal_promoted_at, summary, title, confidence, proactive_trigger, custom_metadata, reopened_at, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform'
 
 /**
  * A lane picks an open report on its own only when fixes for its kind of report
@@ -436,6 +444,22 @@ const CANDIDATE_COLUMNS =
 export function laneMayPick(r: CandidateReport, opts: { publicReportsWait?: boolean; strata?: FixOutcomeStrata | null } = {}): boolean {
   if (r.signal_promoted_at) return true
   return selfPickBlock(candidateDiagnosis(r), opts) == null
+}
+
+/**
+ * C2: the ids among `ids` a machine without the sandbox may not take: security
+ * reports (isSecurityWork) and reports whose fix tier is high or unknown
+ * (report-risk.ts reportTier: a report naming no file is unknown, and unknown
+ * counts as high). Read in one query: a queued combined fix and a pull request
+ * to continue name reports the candidate rows do not carry.
+ */
+async function unsandboxedHeldIds(db: Db, ids: readonly string[]): Promise<Set<string>> {
+  const unique = [...new Set(ids)]
+  if (unique.length === 0) return new Set()
+  const { data, error } = await db.from('reports').select(`${REPORT_TIER_COLUMNS}, category, risk_kind, custom_metadata`).in('id', unique)
+  if (error) throw new Error(`reports read failed: ${error.message}`)
+  const rows = (data ?? []) as unknown as Array<ReportText & { id: string; category: string | null; risk_kind: string | null; custom_metadata: unknown }>
+  return new Set(rows.filter((r) => isSecurityWork(r) || reportTier(r) !== 'low').map((r) => r.id))
 }
 
 /** A candidate as the floor and the ask cap read it (ask-cap-db.ts). */
@@ -879,6 +903,10 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // The model and coding agent this claim runs with (ADR 0102): lanes change model, the claim keeps the one that did the work.
   const madeBy = laneMadeBy(lane, cfg)
   if (cfg.mode === 'conflicts') return claimConflictMode(c, db, lane, now, leaseUntil, cfg, madeBy)
+  // C2: a machine running its agents without the sandbox runs no code-read audit (security work).
+  if (cfg.mode === 'audit' && hostRunsUnsandboxed(host.status)) {
+    return c.json({ ok: true, data: { claim: null, reason: unsandboxedRefusal(host.hostname, 'audit'), sandbox: 'required' } })
+  }
   if (cfg.mode === 'audit') return claimAuditMode(c, db, lane, host, now, leaseUntil, cfg, madeBy)
 
   const queuedAsks: Array<{ askId: string; reportId: string }> = []
@@ -888,6 +916,23 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   } catch (e) {
     wlog.warn('claim candidates unreadable', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
     return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
+  }
+  // C2: a machine running its agents without the sandbox takes no security or high-risk report
+  // (unknown risk counts as high): not from the queue, not on its own, not as part of a combined
+  // fix, not as a pull request to continue.
+  let securityHeld = 0
+  if (hostRunsUnsandboxed(host.status)) {
+    let security: Set<string>
+    try {
+      security = await unsandboxedHeldIds(db, [...candidates.flatMap((r) => [r.id, ...(r.combined ?? [])]), ...queuedAsks.map((q) => q.reportId)])
+    } catch (e) {
+      wlog.warn('security check of claim candidates failed', { laneId: lane.id, err: e instanceof Error ? e.message : String(e) })
+      return err(c, 'DB_ERROR', 'Could not read what the lane may take. Try again in a minute.', 503)
+    }
+    const before = candidates.length + queuedAsks.length
+    candidates = candidates.filter((r) => !security.has(r.id) && !(r.combined ?? []).some((id) => security.has(id)))
+    queuedAsks.splice(0, queuedAsks.length, ...queuedAsks.filter((q) => !security.has(q.reportId)))
+    securityHeld = before - candidates.length - queuedAsks.length
   }
   // What a person asked to change in an open pull request goes first (MB-007).
   for (const q of (host.takes ?? []).includes(CONTINUE_PR_TAKE) ? queuedAsks : []) {
@@ -907,6 +952,11 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   // wait while their source rarely ships or enough of Mushi's own fixes wait on a person. Said, not skipped.
   const asks = await askCapForLane(db as never, lane.project_id, candidates.filter((r) => !r.fromQueue).map(laneAskRow))
   if (asks.held.size) candidates = candidates.filter((r) => r.fromQueue || !asks.held.has(r.id))
+  // The owner's attention budget (release flag attention_budget): the lane's own picks wait too while
+  // what already waits for the owner is over their weekly time. Its queue (a person's choice) never does.
+  const ownPicks = candidates.filter((r) => !r.fromQueue).map((r) => r.id)
+  const attention = await attentionForLane(db as never, lane.project_id, ownPicks)
+  if (attention.held.size) candidates = candidates.filter((r) => r.fromQueue || !attention.held.has(r.id))
   const won = await claimFirstFree(candidates, async (r) => {
     // Ask for changes: the claim keeps the person's text, so a machine failure puts it back in the queue with it.
     const base = { kind: 'fix', lane_id: lane.id, host_id: host.id, project_id: lane.project_id, report_id: r.id, status: 'active', from_queue: r.fromQueue, lease_until: leaseUntil, claimed_at: now.toISOString(), ...(r.personAnswer ? { person_answer: r.personAnswer } : {}) }
@@ -924,6 +974,8 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (!won) {
     // Nothing else free, and the lane's own picks wait: say why (never a silent "nothing to work on").
     if (asks.reason) return c.json({ ok: true, data: { claim: null, reason: asks.reason, readyToDraft: asks.held.size } })
+    if (attention.reason) return c.json({ ok: true, data: { claim: null, reason: attention.reason, readyToDraft: attention.held.size } })
+    if (securityHeld > 0) return c.json({ ok: true, data: { claim: null, reason: unsandboxedRefusal(host.hostname, 'security') } })
     const reason = cfg.mode === 'skill'
       ? "Nothing to work on: no skill-run round waits in this lane's queue."
       : takesQueueOnly(lane.min_severity)
@@ -932,7 +984,10 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     return c.json({ ok: true, data: { claim: null, reason } })
   }
   if (won.candidate.fromQueue) await db.from('work_queue').delete().eq('lane_id', lane.id).eq('report_id', won.candidate.id)
-  else asks.started(laneAskRow(won.candidate))
+  else {
+    asks.started(laneAskRow(won.candidate))
+    attention.started(won.candidate.id)
+  }
   const combined = won.candidate.combined?.length
     ? await claimCombinedChildren(db, { claimId: won.claimId, reportId: won.candidate.id, laneId: lane.id, hostId: host.id, projectId: lane.project_id, leaseUntil, now, madeBy }, won.candidate.combined)
     : []

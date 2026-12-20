@@ -13,7 +13,7 @@ import type { OpsSnapshot } from '../../lib/kensaurusOpsTypes'
 import { buildHourlyBars, buildSpendGrid, cellKey, formatMicroUsd, hourlyEmptyText, marginChange, spendEmptyLine } from '../../lib/providersView'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { heatClass } from '../../lib/ciWeek'
-import { SegmentedControl } from '../ui'
+import { Card, SegmentedControl } from '../ui'
 import { Chip } from '../signal/Chip'
 import { ChangeChip } from '../signal/AgeChips'
 
@@ -35,8 +35,8 @@ const APP_FILL = ['bg-viz-heat-3', 'bg-viz-heat-5', 'bg-viz-heat-2', 'bg-viz-hea
 
 function Kpi({ label, value, tone = 'plain', testId }: { label: string; value: string; tone?: 'plain' | 'bad'; testId?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-edge bg-surface px-2.5 py-1.5" data-testid={testId}>
-      <span className="text-3xs font-bold tracking-wider text-fg-secondary uppercase">{label}</span>
+    <div className="flex min-w-0 flex-col gap-0.5 border-t border-rule-subtle pt-1.5" data-testid={testId}>
+      <span className="text-xs font-semibold text-fg-secondary">{label}</span>
       <span className={`text-lg leading-none font-extrabold tabular-nums ${tone === 'bad' ? 'text-danger-foreground' : 'text-fg'}`}>{value}</span>
     </div>
   )
@@ -53,7 +53,8 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
   const empty = grid.apps.length === 0
   const liability = digest?.liability_micro ?? 0
   return (
-    <div className="flex flex-col gap-3" data-testid="providers-spend">
+    // One panel for the tab (ADR 0147); the figures are ruled cells inside it.
+    <Card className="flex flex-col gap-3" data-testid="providers-spend">
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl<Window> value={win} options={WINDOWS} onChange={setWin} ariaLabel="Spend window" size="sm" />
       </div>
@@ -75,8 +76,8 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <Kpi label="Cost" value={formatMicroUsd(t.cost)} tone={t.cost > t.sell ? 'bad' : 'plain'} />
         <Kpi label="Sold" value={formatMicroUsd(t.sell)} />
-        <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-edge bg-surface px-2.5 py-1.5">
-          <span className="text-3xs font-bold tracking-wider text-fg-secondary uppercase">Margin</span>
+        <div className="flex min-w-0 flex-col gap-0.5 border-t border-rule-subtle pt-1.5">
+          <span className="text-xs font-semibold text-fg-secondary">Margin</span>
           <span className="text-lg leading-none">
             <MarginChip value={t.margin} />
           </span>
@@ -86,8 +87,8 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
       )}
 
       {empty ? null : (
-        <div className="overflow-x-auto rounded-md border border-edge">
-          <table className="w-full border-collapse text-2xs" data-testid="spend-grid">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-xs" data-testid="spend-grid">
             <thead>
               <tr className="bg-surface-overlay">
                 <th className="px-2 py-1 text-left font-bold text-fg-secondary" scope="col">
@@ -159,7 +160,7 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
       {!(empty && hourlyEmpty) && (
       <section aria-label="Cost per hour, last 48 hours" className="flex flex-col gap-1.5" data-testid="spend-hourly">
         <div className="flex flex-wrap items-center gap-2 text-3xs text-fg-secondary">
-          <span className="font-bold tracking-wider uppercase">48 h per hour</span>
+          <span className="font-semibold">48 h per hour</span>
           {/* The legend only names what a chart draws; no bars, no legend. */}
           {!hourlyEmpty && hourly.apps.map((a, i) => (
             <span key={a} className="inline-flex items-center gap-1">
@@ -202,6 +203,6 @@ export function SpendPanel({ snapshot, appName = (a: string) => a }: { snapshot:
         ))}
       </section>
       )}
-    </div>
+    </Card>
   )
 }

@@ -212,7 +212,7 @@ import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { guardProse } from '../_shared/prose-guard.ts';
 import { noPrErrorText } from '../_shared/cloud-agent-no-pr.ts';
-import { applyNoPrVerdict } from '../_shared/agent-verdict.ts';
+import { applyNoPrVerdict } from '../_shared/no-pr-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
 import { validateEdgeSpec } from '../_shared/spec-validation.ts';
 import { buildUserPrompt } from '../_shared/fix-worker-prompt.ts';
@@ -227,6 +227,8 @@ import { finishAsk } from '../_shared/person-changes-db.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
 import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
 import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede.ts';
+import { dispatchRepoId } from '../_shared/repo-target.ts';
+import { routeDispatchToRepo } from '../_shared/repo-target-db.ts';
 import { personAnswerBlock } from '../_shared/person-answer.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
@@ -375,6 +377,8 @@ Deno.serve(
       });
     }
     const ask = gate.ask;
+    // No repository named: read it from the report, before anything asks which one (2026-12-17).
+    if (!ask) await routeDispatchToRepo(db as never, dispatch);
 
     // ---- 2. Resolve requested agent + insert fix_attempts row ----------------
     // V5.3 §2.10: the fix-worker is the REST/LLM dispatch path (one of the
@@ -446,7 +450,7 @@ Deno.serve(
     if (requestedAgent === 'cursor_cloud') {
       const { data: reachSettings } = await db.from('project_settings').select('github_repo_url, codebase_repo_url, github_default_branch').eq('project_id', dispatch.project_id).maybeSingle();
       const meta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
-      const reachRepo = await resolveRepo(db, dispatch.project_id, (reachSettings ?? null) as Record<string, unknown> | null, typeof meta.target_repo_id === 'string' ? meta.target_repo_id : null).catch(() => null);
+      const reachRepo = await resolveRepo(db, dispatch.project_id, (reachSettings ?? null) as Record<string, unknown> | null, dispatchRepoId(meta)).catch(() => null);
       const block = reachRepo ? await cursorReachBlock(db, dispatch.project_id, `https://github.com/${reachRepo.owner}/${reachRepo.repo}`).catch(() => null) : null;
       if (block) {
         log.info('Cursor fix not started: no key reaches the repo', { dispatchId: dispatch.id, repo: `${reachRepo!.owner}/${reachRepo!.repo}` });
@@ -761,7 +765,7 @@ Deno.serve(
       // hint in `dispatch_metadata`. Honor it so we run the fix against
       // the matching repo's URL + scope, not the project primary.
       const dispatchMeta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
-      const targetRepoId = typeof dispatchMeta.target_repo_id === 'string' ? dispatchMeta.target_repo_id : null;
+      const targetRepoId = dispatchRepoId(dispatchMeta);
       const repo = await resolveRepo(db, dispatch.project_id, settings, targetRepoId);
       if (!repo) {
         throw new Error(
@@ -2346,7 +2350,7 @@ async function dispatchToCloudAgent(
       'No Cursor model is chosen for this app, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud, then try again.',
     );
   }
-  const targetRepoId = typeof dispatchMeta.target_repo_id === 'string' ? dispatchMeta.target_repo_id : null;
+  const targetRepoId = dispatchRepoId(dispatchMeta);
   const repo = await resolveRepo(db, dispatch.project_id, settings, targetRepoId);
   if (!repo) {
     throw new Error(
