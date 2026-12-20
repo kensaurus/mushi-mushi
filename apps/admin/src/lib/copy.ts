@@ -767,6 +767,20 @@ const PAGE_COPY: Record<string, PageCopy> = {
       howToUse: 'Filter by type or unread, expand payloads to inspect JSON, mark read when verified. Reporter updates must be on (Setup tab).',
     },
   },
+  '/revenue': {
+    title: 'Payments & revenue',
+    description: 'Every payment in every app and Tsumagoi, from the web and the app stores.',
+    help: {
+      title: 'About Payments & revenue',
+      whatIsIt: 'Web payments come straight from Stripe. App Store and Google Play purchases come from the records RevenueCat sends us. Amounts stay in the currency they were paid in, so yen and dollars are never added together.',
+      useCases: [
+        'See what each app earned and gave back this month',
+        'Find anyone who paid and did not get what they bought',
+        'Open a payment in Stripe to refund it',
+      ],
+      howToUse: 'Read the line at the top first. To refund or look up a payment, open it in Stripe or the store from its row or from the links at the bottom. Test purchases are marked and never counted.',
+    },
+  },
   '/billing': {
     title: 'Your plan & usage',
     description:
