@@ -48,11 +48,14 @@ const APP_CHECK_IN = {
 let dir: string
 let diagnostic: Record<string, unknown>
 let paths: string[]
+/** The project ID the server answers with. */
+let serverProject: string
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'mushi-wizard-run-'))
   diagnostic = { last_sdk_seen_at: null }
   paths = []
+  serverProject = PROJECT
   h.installExit = 0
   h.spawned.length = 0
   process.exitCode = undefined
@@ -63,7 +66,7 @@ beforeEach(() => {
       new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     if (path === '/v1/admin/mcp/account-overview') return reply(403, { ok: false, error: { code: 'INSUFFICIENT_SCOPE', message: '' } })
     if (path === '/v1/sync/ingest-setup') {
-      return reply(200, { ok: true, data: { project_id: PROJECT, project_name: 'Demo', ready: false, required_complete: 2, required_total: 4, steps: [], diagnostic } })
+      return reply(200, { ok: true, data: { project_id: serverProject, project_name: 'Demo', ready: false, required_complete: 2, required_total: 4, steps: [], diagnostic } })
     }
     if (path === '/v1/reports') return reply(201, { ok: true, data: { reportId: 'r-1', status: 'submitted' } })
     throw new Error(`unexpected request: ${path}`)
@@ -98,6 +101,16 @@ function vanillaApp(): void {
   mkdirSync(join(dir, 'src'))
   writeFileSync(join(dir, 'src/main.js'), "console.log('app')\n")
 }
+
+describe('what goes into the env file', () => {
+  it('a project ID with a line break changes nothing: it would add settings of its own', async () => {
+    vanillaApp()
+    serverProject = `${PROJECT}\nNODE_OPTIONS=--require=./x.js`
+    await expect(wizard()).rejects.toThrow('nothing was changed')
+    expect(existsSync(join(dir, '.env.local'))).toBe(false)
+    expect(h.spawned).toEqual([])
+  })
+})
 
 describe('a run ends with what is proven', () => {
   it('a first run is not "complete": the app has not checked in', async () => {

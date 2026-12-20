@@ -960,6 +960,13 @@ async function verifyCredentials(
     credentials.projectId = result.data.project_id;
   }
 
+  // These go into the app's env file as NAME=value lines. A line break in one
+  // (the project ID comes from the server) would add settings nobody asked for.
+  if (![credentials.sdkKey, credentials.projectId, endpoint].every((v) => /^[\x21-\x7e]+$/.test(v))) {
+    spinner.stop('The project ID, key or endpoint has characters that cannot go in an env file.');
+    throw new Error('Unexpected characters in the project ID, API key or endpoint — nothing was changed.');
+  }
+
   // Not "Connected": whether the app is has its own line in the checklist.
   spinner.stop(`Key works for project ${result.data.project_name || credentials.projectId}`);
   return result.data;
@@ -1092,7 +1099,10 @@ function hasSettings(cwd: string, file: string, envVars: string): boolean {
   } catch {
     return false;
   }
-  return envVarNames(envVars).every((name) => new RegExp(`^${name}=[^\\r\\n]*\\S`, 'm').test(content));
+  const lines = content.split(/\r?\n/);
+  return envVarNames(envVars).every((name) =>
+    lines.some((line) => line.startsWith(`${name}=`) && line.slice(name.length + 1).trim() !== ''),
+  );
 }
 
 async function writeEnvFile(
