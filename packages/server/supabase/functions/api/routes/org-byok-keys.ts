@@ -109,8 +109,8 @@ export function registerOrgByokKeyRoutes(app: Hono<{ Variables: Variables }>): v
       if (!check.dead) {
         const message =
           check.code === 'KEY_STILL_WORKS'
-            ? `Mushi tested this key just now and ${providerName(row.provider_slug)} accepted it. A working key for all apps can only be removed by its owner.`
-            : `Mushi could not confirm this key is dead (${check.detail}). Nothing was removed. Try again later, or ask its owner.`
+            ? `Mushi Mushi tested this key just now and ${providerName(row.provider_slug)} accepted it. A working key for all apps can only be removed by its owner.`
+            : `Mushi Mushi could not confirm this key is dead (${check.detail}). Nothing was removed. Try again later, or ask its owner.`
         return c.json({ ok: false, error: { code: check.code, message } }, check.code === 'KEY_STILL_WORKS' ? 409 : 503)
       }
       deadDetail = check.detail
@@ -128,7 +128,7 @@ export function registerOrgByokKeyRoutes(app: Hono<{ Variables: Variables }>): v
       },
     })
     if (auditError) {
-      return c.json({ ok: false, error: { code: 'AUDIT_UNAVAILABLE', message: 'Nothing was removed. Mushi could not record this change in the audit log. Try again in a minute.' } }, 503)
+      return c.json({ ok: false, error: { code: 'AUDIT_UNAVAILABLE', message: 'Nothing was removed. Mushi Mushi could not record this change in the audit log. Try again in a minute.' } }, 503)
     }
 
     const { error } = await db.from('byok_keys').delete().eq('id', keyId).or(orgKeyFilter(ctx.scope))

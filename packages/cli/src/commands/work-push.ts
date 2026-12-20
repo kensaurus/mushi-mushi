@@ -9,10 +9,11 @@
  *            1. the repo's pre-push hook runs like every other piece of repo
  *               code, in the sandbox with no credentials (`git hook run`, fed
  *               the same lines git would give it);
- *            2. the host takes only the commit's id, checks its parents are
- *               the ones the run started from, and
- *            3. pushes that id from a bare mirror Mushi owns: its objects come
- *               from the clone (alternates), its config is written by Mushi
+ *            2. the host takes the commit into a bare mirror Mushi owns
+ *               (takeCommit, run-store.ts), checks its parents are the ones
+ *               the run started from, and
+ *            3. pushes it from there: the rest of the mirror's objects come
+ *               from the worker clone (alternates), its config is written by Mushi
  *               (no hooks, no fsmonitor), so the credential exists only for
  *               the network transfer and no repo script ever runs beside it.
  *
@@ -43,37 +44,45 @@ function q(v: string): string {
 }
 
 /** @internal Exported for tests. The mirror's whole config: Mushi's, never the clone's. */
-function mirrorConfig(o: { noHooksDir: string; objectFormat: string | null }): string {
+function mirrorConfig(o: { noHooksDir: string; objectFormat: string | null; partial: boolean }): string {
   const sha256 = o.objectFormat === 'sha256'
   return [
     '[core]',
-    `\trepositoryformatversion = ${sha256 ? 1 : 0}`,
+    `\trepositoryformatversion = ${sha256 || o.partial ? 1 : 0}`,
     '\tbare = true',
     `\thooksPath = ${q(o.noHooksDir)}`,
     '\tfsmonitor = false',
-    ...(sha256 ? ['[extensions]', '\tobjectformat = sha256'] : []),
+    ...(sha256 || o.partial ? ['[extensions]'] : []),
+    ...(sha256 ? ['\tobjectformat = sha256'] : []),
+    // A clone made without every file's content: what it left out on purpose is not missing.
+    ...(o.partial ? ['\tpartialclone = origin', '[remote "origin"]', '\tpromisor = true'] : []),
     '',
   ].join('\n')
 }
 
 /**
- * The bare mirror for a clone: `~/.cache/mushi/push/<name>-<hash>.git`, its
- * objects read through alternates from the clone's own. Its config is
- * rewritten on every call.
+ * The bare mirror a run's commit is pushed from: `~/.cache/mushi/push/…`. It
+ * reads the worker clone's objects (`source`, run-store.ts) through
+ * alternates and holds what takeCommit brought in. Its config is rewritten on
+ * every call.
  */
-export async function ensureMirror(o: { repoDir: string; commonDir: string; noHooksDir: string; run: RunFn; root?: string }): Promise<string> {
-  const id = createHash('sha256').update(o.commonDir).digest('hex').slice(0, 10)
-  const dir = join(o.root ?? join(homedir(), '.cache', 'mushi', 'push'), `${basename(o.repoDir).replace(/[^\w.-]/g, '_')}-${id}.git`)
+export async function ensureMirror(o: { source: string; noHooksDir: string; run: RunFn; root?: string }): Promise<string> {
+  const id = createHash('sha256').update(o.source).digest('hex').slice(0, 10)
+  const dir = join(o.root ?? join(homedir(), '.cache', 'mushi', 'push'), `${basename(o.source, '.git').replace(/[^\w.-]/g, '_')}-${id}.git`)
   if (!existsSync(join(dir, 'objects'))) {
     mkdirSync(dir, { recursive: true })
     const init = await o.run('git', ['-c', `core.hooksPath=${o.noHooksDir}`, 'init', '--bare', '--quiet', dir], { timeoutMs: 60_000, env: hostGitEnvNoCreds() })
     if (init.code !== 0) throw new MushiCliError('E_INTERNAL', `git init of the push mirror failed: ${tail(init, 300)}`)
   }
-  // The clone's object format is the clone's config, read before any agent ran (the host trusts it; the sandbox cannot write it).
-  const fmt = await o.run('git', ['config', '--get', 'extensions.objectformat'], { cwd: o.repoDir, timeoutMs: 30_000, env: hostGitEnvNoCreds() })
-  writeFileSync(join(dir, 'config'), mirrorConfig({ noHooksDir: o.noHooksDir, objectFormat: fmt.code === 0 ? fmt.stdout.trim() || null : null }))
+  const setting = async (key: string) => {
+    const r = await o.run('git', ['config', '--get', key], { cwd: o.source, timeoutMs: 30_000, env: hostGitEnvNoCreds() })
+    return r.code === 0 ? r.stdout.trim() || null : null
+  }
+  writeFileSync(join(dir, 'config'), mirrorConfig({ noHooksDir: o.noHooksDir, objectFormat: await setting('extensions.objectformat'), partial: (await setting('extensions.partialclone')) !== null }))
   mkdirSync(join(dir, 'objects', 'info'), { recursive: true })
-  writeFileSync(join(dir, 'objects', 'info', 'alternates'), `${join(o.commonDir, 'objects')}\n`)
+  // What runs brought in and was pushed is tidied away here, in the foreground (hostGitRun).
+  await o.run('git', ['-c', `core.hooksPath=${o.noHooksDir}`, '-c', 'gc.autoDetach=false', '-c', 'gc.pruneExpire=2.weeks.ago', '--git-dir', dir, 'gc', '--auto', '--quiet'], { timeoutMs: 10 * 60_000, env: hostGitEnvNoCreds() })
+  writeFileSync(join(dir, 'objects', 'info', 'alternates'), `${join(o.source, 'objects').replace(/\\/g, '/')}\n`)
   return dir
 }
 
@@ -87,7 +96,7 @@ export function githubRepo(url: string): string | null {
 export function hostGitEnvNoCreds(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base }
   for (const k of Object.keys(env)) if (/^(?:GH_|GITHUB_|MUSHI_|CURSOR_API_KEY(?:_[A-Z0-9_]+)?$|SSH_AUTH_SOCK$|GIT_ASKPASS$)/i.test(k)) delete env[k]
-  return { ...env, GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' }
+  return { ...env, GIT_TERMINAL_PROMPT: '0', GIT_NO_REPLACE_OBJECTS: '1', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' }
 }
 
 /** Read the mirror: object ids only, no credentials. */
@@ -135,9 +144,9 @@ function prePushFailure(detail: string): MushiCliError {
  */
 export async function runPrePushHook(
   box: RunFn,
-  o: { wt: string; adminDir: string; url: string; lines: string; log: (line: string) => void; detail?: (r: { stdout: string; stderr: string }) => string | null },
+  o: { wt: string; store: string; url: string; lines: string; log: (line: string) => void; detail?: (r: { stdout: string; stderr: string }) => string | null },
 ): Promise<void> {
-  const stdinFile = join(o.adminDir, 'MUSHI_PRE_PUSH')
+  const stdinFile = join(o.store, 'MUSHI_PRE_PUSH')
   // A fresh file, never through a link the sandbox may have left at that name.
   rmSync(stdinFile, { force: true })
   writeFileSync(stdinFile, o.lines, { flag: 'wx' })

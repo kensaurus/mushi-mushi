@@ -9,7 +9,7 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 # Security check
 
-**Route:** `/security` (sidebar: **Security**, between Fixes and Connect)
+**Route:** `/security` (sidebar: **Health › Scans › Security**)
 
 > **Scenario:** You built your app with an AI coding tool on Supabase. You want
 > to know whether anyone with your app's public key can read your users' data,
@@ -174,6 +174,56 @@ functions.
 - **Grants are not compared.** Supabase grants table and function access to
   its roles by default, so a live grant cannot be told apart from one a
   migration made.
+
+## Tenancy
+
+For an app where many customers share one database (companies, workspaces,
+teams), Mushi checks that each customer's rows stay with that customer. It
+reads your catalog only, like the rules above.
+
+**The tenancy model.** Mushi looks for the column that names the tenant
+(`company_id`, `workspace_id`, `organization_id`, `project_id`, …): the one that
+at least three tables point at one table with a foreign key. The Security page
+shows it with **Confirm** and **No tenants**. Until you confirm it, tenancy
+findings are only shown, never filed. An app with no such column has no tenancy
+findings: the per-user rules above cover it. On a database other apps share,
+only the tables your own migrations create are judged, and login roles and
+functions (they belong to the whole database) are shown, not filed.
+
+| Rule | What it finds | Severity |
+| --- | --- | --- |
+| Policy does not check the tenant | A client policy on a tenant table that checks neither the tenant column nor the row's owner | High when it changes or deletes rows, or reads personal-looking columns; else Medium |
+| Access decided by user_metadata | A policy, or a function that reads a tenant or role key, that uses `user_metadata`, which every user can change | High |
+| Writes can name another tenant | A client write policy that checks the row's owner but not the tenant column | Medium |
+| Tenant data without row level security | A tenant table no client can reach, with row level security off | Medium |
+| Server role skips row level security | A login role of your own (not Supabase's) that is a superuser, has `BYPASSRLS`, or owns tenant tables without `FORCE ROW LEVEL SECURITY` | Medium |
+| Unique across all tenants | A unique key a person types (a slug, an email, a name, an integer number) that leaves out the tenant column | Low |
+| Foreign key can cross tenants | A key between two tenant tables that leaves out the tenant column, on a table a client can write. A key only your server writes is counted, not filed | Low |
+| No index on the tenant | A tenant table with no index that starts with the tenant column, the owner column, or the column its policies filter on | Low |
+| Tenant column without a foreign key | A tenant table whose tenant column has no foreign key to the tenant table, so offboarding cannot find its rows | Low |
+
+Each rule with many tables is one finding that lists them. A fix that changes
+who reaches which tenant's data starts only when a person starts it; the index
+fix can run on its own.
+
+**Shown, never filed.** When the catalog cannot tell, Mushi says so instead of
+guessing:
+
+- a policy that calls a function of your own is *not judged*;
+- a policy only the service role passes, or only a role in `app_metadata`
+  (which only your server sets), grants clients nothing new;
+- a policy that shows every caller the same rows (`visibility = 'public'`) is
+  public by design;
+- a table a trigger fills the tenant column on is not judged by the write and
+  key rules;
+- audit, archive and history tables, and child rows deleted with their parent
+  row, are not offboarding findings;
+- tables whose rows stay when their tenant is deleted (no `ON DELETE CASCADE`)
+  are counted: some apps must keep records.
+
+**Closed means proven** here too: a tenancy finding closes when the same model,
+read again, no longer shows it. If you change the model, open findings stay as
+they are until you close them.
 
 ## What "nothing found" means
 

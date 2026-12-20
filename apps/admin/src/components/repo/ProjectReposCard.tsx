@@ -19,6 +19,7 @@ import { REPO_ROLES, repoRoleMeta, type RepoRole } from '../../lib/repoRoles'
 import { RepoIndexStatus } from './RepoIndexStatus'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { repoActionErrorMessage } from '../../lib/repoBranches'
+import { HelpNote } from '../ui/HelpNote'
 
 interface ProjectRepo {
   id: string
@@ -155,7 +156,7 @@ export function ProjectReposCard({ projectId }: Props) {
   }
 
   if (loading) {
-    return <Card className="p-3"><p className="text-2xs text-fg-faint">Loading repos…</p></Card>
+    return <Card className="p-3"><p className="text-xs text-fg-faint">Loading repos…</p></Card>
   }
   if (error) {
     return <ErrorAlert message={error} onRetry={load} />
@@ -179,7 +180,7 @@ export function ProjectReposCard({ projectId }: Props) {
       </div>
 
       {repos.length === 0 && !showForm && (
-        <p className="text-2xs text-fg-faint italic">
+        <p className="text-xs text-fg-faint italic">
           No repos linked yet — add your primary repo to enable auto-fix PRs.
         </p>
       )}
@@ -245,7 +246,7 @@ export function ProjectReposCard({ projectId }: Props) {
               </ActionPillRow>
             </div>
             {repo.path_globs && repo.path_globs.length > 0 && (
-              <p className="text-2xs text-fg-faint font-mono">globs: {repo.path_globs.join(', ')}</p>
+              <p className="text-xs text-fg-faint">globs: {repo.path_globs.join(', ')}</p>
             )}
 
             {editingId === repo.id && (
@@ -279,7 +280,7 @@ export function ProjectReposCard({ projectId }: Props) {
       )}
 
       {actionError && !showForm ? (
-        <p role="alert" className="text-2xs text-danger">{actionError}</p>
+        <p role="alert" className="text-xs text-danger">{actionError}</p>
       ) : null}
 
       {removeTarget ? (
@@ -297,12 +298,12 @@ export function ProjectReposCard({ projectId }: Props) {
       ) : null}
 
       {repos.length > 0 && !showForm && (
-        <p className="text-2xs text-fg-faint leading-relaxed">
+        <HelpNote>
           <strong>Multi-repo tip:</strong> add a backend repo to fan out fix PRs across all
           codebases in one fix. Set <code>path_globs</code> (e.g.{' '}
           <code>src/**,api/**</code>) so the fix worker targets the right files. The same globs
           also limit which files the codebase index holds.
-        </p>
+        </HelpNote>
       )}
     </Card>
   )
@@ -401,7 +402,7 @@ function RepoForm({
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-2xs text-danger">{error}</p>
+        <p role="alert" className="text-xs text-danger">{error}</p>
       ) : null}
       <ActionPillRow>
         <Btn kind="save" glyph="plus"

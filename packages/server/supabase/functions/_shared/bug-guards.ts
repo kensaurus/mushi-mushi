@@ -366,7 +366,7 @@ export function guardsItem(files: readonly GuardPrFile[], guards: readonly LiveG
   if (scan.unread.length > 0) {
     return { status: 'not_checked', label: `Bug guards: ${scan.unread.length} not checked`, detail: `GitHub sent no diff for ${scan.unread.slice(0, 3).join(', ')}, which guards a fixed bug, so it was not checked.`, evidence }
   }
-  const moved = scan.renamed.length > 0 ? ` ${scan.renamed.length} moved; Mushi follows ${scan.renamed.length === 1 ? 'it' : 'them'}.` : ''
+  const moved = scan.renamed.length > 0 ? ` ${scan.renamed.length} moved; Mushi Mushi follows ${scan.renamed.length === 1 ? 'it' : 'them'}.` : ''
   return { status: 'pass', label: 'Bug guards: kept', detail: `The tests that guard fixed bugs still run and check as much as before.${moved}`, evidence }
 }
 

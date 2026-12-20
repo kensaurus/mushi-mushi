@@ -22,6 +22,7 @@ import { uxMergeBlocker, uxRequiredChecks, type UxCheckResult, type UxPullReques
 import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
 import { asUserRetry } from '../../lib/userRetry'
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
+import { HelpNote } from '../ui/HelpNote'
 
 type MergeMethod = 'squash' | 'merge' | 'rebase'
 type PrState = UxPullRequest['state']
@@ -134,7 +135,7 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
         <div className="flex flex-col gap-1">
           <h3 className="text-xs font-medium text-fg">Required checks</h3>
           {checks.length === 0 ? (
-            <p className="text-2xs text-fg-muted">{baseRef} has no required checks.</p>
+            <p className="text-xs text-fg-muted">{baseRef} has no required checks.</p>
           ) : (
             <ul className="flex flex-col gap-0.5 text-xs">
               {checks.map((c) => (
@@ -150,7 +151,7 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
               ))}
             </ul>
           )}
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {data.mergeable === true ? 'GitHub can merge it.' : data.mergeable === false ? 'GitHub cannot merge it yet.' : 'GitHub is still working out whether it can merge.'}
             {polling ? ' Checking again every 30 seconds.' : ''}
           </p>
@@ -175,9 +176,9 @@ export function UxRunPullRequest({ projectId, runId, run, onMerged }: Props) {
       {confirming && state !== 'merged' && blocker == null && (
         <Callout tone="warn">
           <div className="flex flex-col gap-2">
-            <p className="text-xs text-fg">
+            <HelpNote>
               Merge PR #{number} into {baseRef} with {METHOD_PHRASE[method]}? Your repository’s CI runs on {baseRef} after the merge; for a mobile app this can start a store release.
-            </p>
+            </HelpNote>
             <div className="flex flex-wrap items-end gap-2">
               <SelectField label="Merge method" value={method} disabled={merging} onChange={(e) => setMethod(e.target.value as MergeMethod)}>
                 <option value="squash">Squash</option>

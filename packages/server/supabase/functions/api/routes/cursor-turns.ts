@@ -24,7 +24,7 @@ import { canToggleAutofix } from '../../_shared/autofix-toggle.ts'
 import { cursorTurnKeyIds } from '../../_shared/cursor-keys.ts'
 import { listCursorPayers } from '../../_shared/cursor-payer-db.ts'
 import { callerCanAccessProject, dbError, resolveOwnedProject } from '../shared.ts'
-import { manageKeyOwner, sharedKeyWriteGuard } from './settings-research.ts'
+import { manageKeyOwner, sharedKeyWriteGuard } from './byok-key-guards.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -57,7 +57,7 @@ export function registerCursorTurnsRoutes(app: Hono<{ Variables: Variables }>, d
       )
       return c.json({ ok: true, data: { accounts, can_change: canChange } })
     } catch {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi could not read the Cursor accounts. Try again.' } }, 503)
+      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi Mushi could not read the Cursor accounts. Try again.' } }, 503)
     }
   })
 
@@ -81,7 +81,7 @@ export function registerCursorTurnsRoutes(app: Hono<{ Variables: Variables }>, d
       before = await cursorTurnKeyIds(db, projectId)
       serving = new Set((await listCursorPayers(db, projectId, { repoUrl: null, model: null })).map((p) => p.id))
     } catch {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi could not read the Cursor accounts. Nothing was saved. Try again.' } }, 503)
+      return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi Mushi could not read the Cursor accounts. Nothing was saved. Try again.' } }, 503)
     }
     for (const id of keyIds) {
       if (!serving.has(id)) return c.json({ ok: false, error: { code: 'KEY_NOT_IN_PROJECT', message: 'One of these accounts does not serve this app.' } }, 400)

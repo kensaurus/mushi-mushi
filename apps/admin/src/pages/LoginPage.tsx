@@ -39,6 +39,7 @@ import {
 } from '../lib/signupAttribution'
 import { Mascot } from '../components/mascot/Mascot'
 import { TermsNotice } from '../components/TermsNotice'
+import { HelpNote } from '../components/ui/HelpNote'
 import { loginGuide } from '../lib/fieldGuide'
 
 type HealthStatus = 'checking' | 'ok' | 'error' | 'unknown'
@@ -287,10 +288,10 @@ export function LoginPage() {
             </p>
           )}
           {track === 'tester' && (mode === 'signup' || mode === 'magic') && !success && (
-            <p className="text-xs text-fg-secondary mt-2 leading-relaxed max-w-xs mx-auto" data-testid="tester-region">
+            <HelpNote className="mt-2 mx-auto" data-testid="tester-region">
               New testers: Bounties is not open to people who live in the EU or EEA for now, because of new EU rules on
               platform work.
-            </p>
+            </HelpNote>
           )}
         </div>
 
@@ -309,11 +310,11 @@ export function LoginPage() {
               </span>
             </div>
             <h2 className="text-sm font-semibold text-center">Check your email</h2>
-            <p className="text-xs text-fg-muted text-center">
+            <HelpNote>
               We sent a confirmation link to <strong className="text-fg">{email}</strong>.
               Click the link to activate your account, then come back here to sign in.
-            </p>
-            <p className="text-2xs text-fg-faint text-center">
+            </HelpNote>
+            <p className="text-xs text-fg-faint text-center">
               Didn't receive it? Check your spam folder or{' '}
               <Btn kind="open"
                 type="button"
@@ -374,16 +375,16 @@ export function LoginPage() {
             </div>
             <div className="space-y-1 text-center">
               <h2 className="text-sm font-semibold">Check your inbox</h2>
-              <p className="text-xs text-fg-muted">
+              <HelpNote>
                 We sent a sign-in link to <strong className="text-fg">{email}</strong>. Keep this tab open, then follow
                 the email link to land in your dashboard.
-              </p>
+              </HelpNote>
             </div>
             <div className="rounded-sm border border-edge-subtle bg-surface-raised/50 px-3 py-2">
-              <p className="text-2xs text-fg-faint">
+              <HelpNote>
                 Tip: if the link opens a new tab, every other signed-out tab will sync automatically once the session is
                 active.
-              </p>
+              </HelpNote>
             </div>
             <div className="flex gap-2">
               <Btn kind="open"
@@ -545,7 +546,7 @@ export function LoginPage() {
               <div className="rounded-sm border border-edge-subtle bg-surface-raised/40 px-3 py-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-2xs text-fg-secondary font-semibold">Last used email</p>
+                    <p className="text-xs text-fg-secondary font-semibold">Last used email</p>
                     <p className="truncate text-xs font-medium text-fg-secondary">{rememberedEmail}</p>
                   </div>
                   <Btn kind="quiet"
@@ -703,7 +704,7 @@ export function LoginPage() {
               </div>
             )}
 
-            <p className="text-center text-2xs text-fg-faint">
+            <p className="text-center text-xs text-fg-faint">
               {mode === 'forgot' ? (
                 <>
                   Remember your password?{' '}
@@ -736,7 +737,7 @@ export function LoginPage() {
             </p>
 
             {mode === 'signup' && (
-              <p className="text-center text-2xs text-fg-faint">
+              <p className="text-center text-xs text-fg-faint">
                 {cloud
                   ? LOGIN_HERO.signupReassurance
                   : (

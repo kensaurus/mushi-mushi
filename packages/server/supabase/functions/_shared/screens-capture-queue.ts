@@ -308,7 +308,7 @@ export function parseBuildReady(raw: unknown): Parsed<BuildReady> {
   const unknown = Object.keys(b).find((k) => !['runId', 'githubRunId', 'artifact', 'appId'].includes(k))
   if (unknown) return { ok: false, message: `Unknown field "${unknown.slice(0, 40)}".` }
   const runId = b.runId == null || b.runId === '' ? null : typeof b.runId === 'string' && RUN_ID_RE.test(b.runId) ? b.runId : undefined
-  if (runId === undefined) return { ok: false, message: 'runId is the run id Mushi sent (like 20261201-101500-ab12).' }
+  if (runId === undefined) return { ok: false, message: 'runId is the run id Mushi Mushi sent (like 20261201-101500-ab12).' }
   const githubRunId = typeof b.githubRunId === 'string' && /^\d{1,19}$/.test(b.githubRunId) ? Number(b.githubRunId) : b.githubRunId
   if (!isInt(githubRunId)) return { ok: false, message: "githubRunId is the workflow run's id (github.run_id)." }
   if (b.artifact !== undefined && b.artifact !== CAPTURE_APK_ARTIFACT) return { ok: false, message: `The artifact must be named ${CAPTURE_APK_ARTIFACT}.` }
@@ -429,7 +429,7 @@ export function uxRunAfterCaptureClaim(outcome: string, detail: string | null, r
   const why = (detail ?? '').replace(/\s+/g, ' ').trim().slice(0, 600)
   switch (outcome) {
     case 'ran':
-      return { status: 'failed', error: why ? `The screens were taken but did not all reach Mushi: ${why}` : 'The screens were taken but did not reach Mushi.' }
+      return { status: 'failed', error: why ? `The screens were taken but did not all reach Mushi Mushi: ${why}` : 'The screens were taken but did not reach Mushi Mushi.' }
     case 'stopped':
       return { status: 'stopped', error: why || 'The computer stopped before the capture finished.' }
     case 'skipped':
@@ -490,7 +490,7 @@ export function captureRunnerLine(r: Runner, version: string | null): string {
     case 'outdated':
       return cliCanCapture(version)
         ? `Your worker${on} needs Android Studio's emulator. Install it, then restart the worker.`
-        : `The Mushi CLI on${on || ' your computer'} is too old to take captures. Update it there.`
+        : `The Mushi Mushi CLI on${on || ' your computer'} is too old to take captures. Update it there.`
   }
 }
 
@@ -513,7 +513,7 @@ export function webCaptureRunnerLine(r: Runner): string {
     case 'paused':
       return `Every lane for this app on${on || ' your computer'} is paused. Turn one back on on Pipeline, Workers.`
     case 'outdated':
-      return `The Mushi CLI on${on || ' your computer'} is too old to open the pages. Update it there.`
+      return `The Mushi Mushi CLI on${on || ' your computer'} is too old to open the pages. Update it there.`
   }
 }
 

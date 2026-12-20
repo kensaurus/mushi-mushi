@@ -1,4 +1,5 @@
 import { CHIP_TONE } from '../../lib/chipTone'
+import { consoleClock } from '../../lib/format'
 
 /** Strip ANSI SGR sequences from SDK / terminal log lines. */
 function stripAnsi(text: string): string {
@@ -85,15 +86,7 @@ export const TIMELINE_KIND_PILL: Record<TimelineKind, string> = {
 }
 
 export function formatTimelineTime(ts: number): string {
-  try {
-    return new Date(ts).toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  } catch {
-    return String(ts)
-  }
+  return consoleClock(ts, { seconds: true }) || String(ts)
 }
 
 export function formatTimelineOffset(ts: number, baseTs: number): string {

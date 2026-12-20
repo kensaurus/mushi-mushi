@@ -295,6 +295,8 @@ const state = vi.hoisted(() => ({
   waits: [] as string[],
   internalOk: true,
   selfHosted: false,
+  /** Every Firecrawl screenshot throws this (FIRECRAWL_NO_CREDITS, FIRECRAWL_AUTH_FAILED). */
+  shotError: null as string | null,
 }))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
@@ -312,6 +314,7 @@ vi.mock('../../supabase/functions/_shared/firecrawl.ts', () => ({
   resolveFirecrawl: async () => (state.firecrawl ? { key: 'k', source: 'env', provider: { kind: state.selfHosted ? 'firecrawl_compatible' : 'firecrawl', baseUrl: 'https://api.firecrawl.dev' } } : null),
   firecrawlMapOwnSite: async () => state.links,
   firecrawlScreenshotOwnSite: async (_db: unknown, _p: string, url: string, _site: string, shot: { wait?: string }) => {
+    if (state.shotError) throw new Error(state.shotError)
     const wait = shot.wait ?? 'normal'
     state.waits.push(wait)
     const path = new URL(url).pathname
@@ -375,6 +378,7 @@ beforeEach(() => {
   state.waits = []
   state.internalOk = true
   state.selfHosted = false
+  state.shotError = null
 })
 
 describe('POST …/ux-site-check', () => {
@@ -845,5 +849,43 @@ describe('a single-page app with one title and header on every page', () => {
     } finally {
       globalThis.fetch = realFetch
     }
+  })
+})
+
+// Completion review 2026-12-14 (T4/M3): Firecrawl out of credits, or refusing the key, ended the check
+// as failed ("The check stopped: …"), or as a check of pages none of which were captured. Nothing
+// about the site was learned: the check did not run, and says why.
+describe('a check Firecrawl stops did not run', () => {
+  const RUN_ID = '20261214-100000-dnr1'
+  const run = (progress: unknown, extra: Record<string, unknown> = {}) => ({ id: 'run1', project_id: P, local_run_id: RUN_ID, kind: 'scorecard', status: 'running', start_url: 'https://app.example.com/', started_at: '2026-12-14T10:00:00Z', updated_at: '2026-12-14T10:00:00Z', current_progress: progress, ...extra })
+  const pages = ['https://app.example.com/', 'https://app.example.com/pricing']
+  const advance = (call: ReturnType<typeof setup>['call']) => call('POST /v1/admin/projects/:pid/ux-site-check/:runId/advance', {}, { runId: RUN_ID })
+
+  it('out of credits at the first call (the not-found probe): stopped with the reason, never failed', async () => {
+    state.shotError = 'FIRECRAWL_NO_CREDITS'
+    const { db, call } = setup({ runs: [run({ ...newSiteCheckProgress(pages, 'phone'), probed: false, captured: 0 })] })
+    const r = await advance(call)
+    expect(r.body.data).toMatchObject({ status: 'stopped', didNotRun: 'The Firecrawl account is out of credits.' })
+    const row = db.tables.ux_runs![0]!
+    expect(row.status).toBe('stopped')
+    expect(row.error).toBe('Did not run: The Firecrawl account is out of credits.')
+    expect(String(row.error)).not.toMatch(/The check stopped/)
+  })
+
+  it('a refused key while taking pictures stops the whole check, not one page at a time', async () => {
+    state.shotError = 'FIRECRAWL_AUTH_FAILED'
+    const { db, call } = setup({ runs: [run({ ...newSiteCheckProgress(pages, 'phone'), probed: true })] })
+    const r = await advance(call)
+    expect(r.body.data).toMatchObject({ status: 'stopped', didNotRun: expect.stringMatching(/^Firecrawl rejected the key/) })
+    expect(db.tables.ux_runs![0]!.status).toBe('stopped')
+    expect((r.body.data!.failed as unknown[]).length).toBe(0)
+  })
+
+  it('a later look at the stopped check still says why it did not run; a cancel says nothing', async () => {
+    const p = { ...newSiteCheckProgress(pages, 'phone'), probed: true }
+    const { call } = setup({ runs: [run(p, { status: 'stopped', error: 'Did not run: The Firecrawl account is out of credits.' })] })
+    expect((await advance(call)).body.data).toMatchObject({ status: 'stopped', didNotRun: 'The Firecrawl account is out of credits.' })
+    const cancelled = setup({ runs: [run(p, { status: 'stopped', error: null })] })
+    expect((await advance(cancelled.call)).body.data).toMatchObject({ status: 'stopped', didNotRun: null })
   })
 })

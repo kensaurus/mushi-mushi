@@ -44,7 +44,7 @@ A key that can read reports is refused for .env.local; it still works for the CL
       waitTimeout: string
       json?: boolean
     }) => {
-      const saved = loadConfig()
+      const saved = loadConfig(undefined, { endpoint: opts.endpoint })
       // The setup wizard and `mushi login` already saved a key: use it, so the
       // command the wizard prints works as it is.
       const apiKey = process.env.MUSHI_API_KEY ?? opts.apiKey ?? saved.apiKey

@@ -36,6 +36,15 @@ export const SEC_RULE_IDS = [
   'secret_key_in_client',
   'bucket_public_listing',
   'live_only',
+  'tenant_rls_off',
+  'tenant_policy_unscoped',
+  'tenant_write_unbound',
+  'tenant_user_metadata',
+  'tenant_unique_global',
+  'tenant_fk_cross',
+  'tenant_no_index',
+  'tenant_no_root_fk',
+  'tenant_rls_bypass_role',
 ] as const
 export type SecRuleId = (typeof SEC_RULE_IDS)[number]
 
@@ -268,7 +277,7 @@ export interface SecFinding {
   ruleId: SecRuleId
   /** One open report per key (reports.pattern_key). Advisors that say the same thing share it. */
   key: string
-  target: { kind: 'table' | 'view' | 'bucket' | 'site' | 'advisor' | 'drift'; name: string }
+  target: { kind: 'table' | 'view' | 'bucket' | 'site' | 'advisor' | 'drift' | 'tenancy'; name: string }
   /** Before any override or live test. Never critical (decideSeverity). */
   baseSeverity: SecSeverity
   severity: SecSeverity
@@ -290,7 +299,7 @@ export interface SecFinding {
 }
 
 /** The checks one run tried, for "what was not checked". */
-export type SecCheckId = 'tables' | 'policies' | 'storage' | 'advisors' | 'served_keys' | 'anon_read' | 'cross_user_read' | 'anon_list' | 'drift'
+export type SecCheckId = 'tables' | 'policies' | 'storage' | 'advisors' | 'served_keys' | 'anon_read' | 'cross_user_read' | 'anon_list' | 'drift' | 'tenancy'
 
 export const SEC_CHECK_LABELS: Readonly<Record<SecCheckId, string>> = {
   tables: 'Tables and row level security',
@@ -302,6 +311,7 @@ export const SEC_CHECK_LABELS: Readonly<Record<SecCheckId, string>> = {
   cross_user_read: 'Live test: one user reads another',
   anon_list: 'Live test: list files with the public key',
   drift: 'Policies and functions made outside your migrations',
+  tenancy: "Each tenant's data stays with that tenant",
 }
 
 // ── Severity ─────────────────────────────────────────────────────────────────
@@ -829,6 +839,25 @@ export function evaluateSnapshot(s: SecuritySnapshot): SecFinding[] {
 
 // ── Per-app overrides ────────────────────────────────────────────────────────
 
+/** A person's choice, stored in security_check_settings.overrides.tenancy (console only, audited). */
+export type TenancyChoice =
+  | { column: string; root: string; confirmed: true; at?: string | null }
+  | { none: true; at?: string | null }
+
+/** Parse an untrusted stored choice; anything malformed is no choice. */
+export function parseTenancyChoice(raw: unknown): TenancyChoice | null {
+  if (!raw || typeof raw !== 'object') return null
+  const r = raw as Record<string, unknown>
+  const at = typeof r.at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.at) ? r.at : null
+  if (r.none === true) return { none: true, at }
+  const ident = /^[a-z_][a-z0-9_]{0,62}$/
+  if (r.confirmed === true && typeof r.column === 'string' && ident.test(r.column) && typeof r.root === 'string' && ident.test(r.root)) {
+    return { column: r.column, root: r.root, confirmed: true, at }
+  }
+  return null
+}
+
+
 /** One app's choices, set by a person in the console (audited). */
 export interface SecurityOverrides {
   rules?: Partial<Record<SecRuleId, { enabled?: boolean; severity?: SecSeverity; reason?: string | null }>>
@@ -838,6 +867,8 @@ export interface SecurityOverrides {
    * accepted. A target that shows up later is not covered, so the finding opens again.
    */
   accepted?: Array<{ target: string; reason?: string | null; at?: string | null; only?: string[] | null }>
+  /** The tenancy model a person confirmed, or that the app has no tenants (tenancy.ts). */
+  tenancy?: TenancyChoice | null
 }
 
 /** Parse untrusted JSON into overrides; unknown rules and "critical" are dropped. */
@@ -858,7 +889,7 @@ export function parseOverrides(raw: unknown): SecurityOverrides {
   for (const a of Array.isArray(o.accepted) ? o.accepted.slice(0, 200) : []) {
     const t = (a as Record<string, unknown>)?.target
     const at = (a as Record<string, unknown>)?.at
-    if (typeof t === 'string' && /^(table|view|bucket|site|advisor|drift):.{1,200}$/.test(t)) {
+    if (typeof t === 'string' && /^(table|view|bucket|site|advisor|drift|tenancy):.{1,200}$/.test(t)) {
       out.accepted!.push({
         target: t,
         reason: typeof (a as Record<string, unknown>).reason === 'string' ? String((a as Record<string, unknown>).reason).slice(0, 300) : null,
@@ -870,6 +901,9 @@ export function parseOverrides(raw: unknown): SecurityOverrides {
       })
     }
   }
+  // Every writer of the overrides goes through here, so the tenancy choice is kept with them.
+  const tenancy = parseTenancyChoice(o.tenancy)
+  if (tenancy) out.tenancy = tenancy
   return out
 }
 
@@ -889,7 +923,7 @@ export function finalizeFindings(findings: readonly SecFinding[], overrides: Sec
     let message = f.message
     let facts = f.facts
     // An advisor lint (or a list of live-only objects) accepted for named targets covers those targets only.
-    if (accepted && ov?.enabled !== false && acc?.only && (f.target.kind === 'advisor' || f.target.kind === 'drift')) {
+    if (accepted && ov?.enabled !== false && acc?.only && (f.target.kind === 'advisor' || f.target.kind === 'drift' || f.target.kind === 'tenancy')) {
       const targets = Array.isArray(f.facts.targets) ? (f.facts.targets as string[]) : []
       const count = typeof f.facts.targetCount === 'number' ? f.facts.targetCount : targets.length
       const added = targets.filter((t) => !acc.only!.includes(t))
@@ -939,7 +973,7 @@ export function reportForSecFinding(f: SecFinding): { summary: string; descripti
     typeof f.facts.remediation === 'string' ? `Supabase's steps: ${f.facts.remediation}` : null,
     f.migration ? `\nProposed migration (add it as a migration file in your repo, then apply it with your normal migration step):\n\`\`\`sql\n${f.ruleId === 'live_only' ? compactDriftDraft(f.migration) : f.migration}\n\`\`\`` : null,
     '',
-    `How Mushi re-tests it: ${rule.retest}`,
+    `How Mushi Mushi re-tests it: ${rule.retest}`,
   ].filter((l): l is string => l !== null)
   return {
     summary: f.title.slice(0, 200),

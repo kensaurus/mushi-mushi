@@ -14,6 +14,9 @@
  * `project_settings.slack_channel_id` (bot path, threaded) with
  * `slack_webhook_url` fallback, plus `discord_webhook_url` and
  * `teams_webhook_url`. Everything here is fail-soft — callers fire-and-forget.
+ *
+ * A report on hold is not announced (team-card-gate.ts reportHeld), also when a
+ * person starts its fix or its reporter writes back.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -22,6 +25,7 @@ import { log } from './logger.ts'
 import { sendBotMessage, sendSlackText } from './slack.ts'
 import { sendDiscordNotification } from './discord.ts'
 import { sendTeamsNotification } from './teams.ts'
+import { reportHeld } from './team-card-gate.ts'
 import { notifyVoiceSessionsForReport } from './voice-return.ts'
 
 const teamNotifyLog = log.child('team-notify')
@@ -56,6 +60,15 @@ const EVENT_EMOJI: Record<TeamEvent, string> = {
   fix_failed: '❌', // ❌
   fix_merged: '✅', // ✅
   reporter_replied: '\u{1F4AC}', // 💬
+}
+
+/** The Discord embed title per event: what happened, never "New … report" (owner 2026-12-14). */
+const EVENT_TITLE: Record<TeamEvent, string> = {
+  fix_dispatched: 'Fix started',
+  fix_pr_opened: 'Fix ready for review',
+  fix_failed: 'Fix attempt failed',
+  fix_merged: 'Fix merged',
+  reporter_replied: 'The reporter replied',
 }
 
 /**
@@ -116,6 +129,7 @@ export async function notifyTeamFixEvent(
   event: TeamFixEvent,
   details: TeamFixDetails = {},
 ): Promise<void> {
+  if (await reportHeld(db, reportId).catch(() => true)) return
   await notifyTeamChannels(db, projectId, reportId, event, details)
   try {
     await notifyVoiceSessionsForReport(db, projectId, reportId, event, {
@@ -229,6 +243,7 @@ async function notifyTeamChannels(
     if (s.discord_webhook_url) {
       tasks.push(
         sendDiscordNotification(s.discord_webhook_url, {
+          title: `${EVENT_EMOJI[event]} ${EVENT_TITLE[event]} in ${projectName}`,
           projectName,
           category: r?.category ?? 'bug',
           severity: r?.severity ?? undefined,

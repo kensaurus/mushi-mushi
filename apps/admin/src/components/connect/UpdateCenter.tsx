@@ -4,12 +4,13 @@
  * Every line here comes from real state (see lib/updateCenterView.ts): the
  * version your app reports vs the latest stable release, and the latest upgrade job.
  * A version newer than stable (a -next prerelease during the npm soak) reads
- * "Ahead of stable (prerelease)", never "Up to date" beside an older "Latest"
+ * AHEAD_OF_STABLE_TEXT, never a bare "Up to date" beside an older "Latest"
  * (lead's walk, 2026-12-10).
  * When the app is current there is no upgrade button; when an upgrade PR is
  * already open it is shown with its CI state instead of offering a new one.
  */
 
+import { AHEAD_OF_STABLE_TEXT } from '../../lib/sdkVersionCompare'
 import { Link } from 'react-router-dom'
 import { Btn, Tooltip, CopyButton, HelpBanner } from '../ui'
 import { JobStatusPill } from '../ui/job-status-pill'
@@ -27,6 +28,7 @@ import {
   IconAlertTriangle,
   IconArrowRight,
 } from '../icons'
+import { HelpNote } from '../ui/HelpNote'
 
 interface UpdateCenterProject {
   id: string
@@ -51,8 +53,7 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
   if (view.packages.length === 0) {
     return (
       <p className="text-xs text-fg-muted">
-        Not checked yet — no app has reported its Mushi Mushi SDK version. It shows up after your app
-        checks in or sends its first report.
+        Not checked yet: it shows once an app checks in or sends its first report.
       </p>
     )
   }
@@ -72,12 +73,12 @@ function VersionTable({ view }: { view: UpdateCenterView }) {
       <tbody>
         {view.packages.map((p) => (
           <tr key={p.package} className="border-t border-edge-subtle">
-            <td className="py-1.5 pr-3 font-mono whitespace-nowrap">{p.package}</td>
-            <td className="py-1.5 pr-3 font-mono">{p.installed ?? 'not checked yet'}</td>
-            <td className="py-1.5 pr-3 font-mono">{p.latest ?? 'not checked yet'}</td>
+            <td className="py-1.5 pr-3 whitespace-nowrap">{p.package}</td>
+            <td className="py-1.5 pr-3">{p.installed ?? 'not checked yet'}</td>
+            <td className="py-1.5 pr-3">{p.latest ?? 'not checked yet'}</td>
             <td className="py-1.5">
               {p.ahead ? (
-                <StatusPill status="passed" label="Ahead of stable (prerelease)" />
+                <StatusPill status="passed" label={AHEAD_OF_STABLE_TEXT} />
               ) : p.current === true ? (
                 <StatusPill status="passed" label="Up to date" />
               ) : p.current === false ? (
@@ -171,10 +172,10 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
         </p>
       )}
       {view.mode === 'awaiting_lockfile' && (
-        <p className="text-xs text-fg-muted">
+        <HelpNote>
           The version bump is pushed. Your Mushi lockfile workflow is refreshing the lockfile; the
           upgrade PR opens on its own within about 30 minutes.
-        </p>
+        </HelpNote>
       )}
       {view.mode === 'pr_open' && state.prUrl && (
         <div className="space-y-1.5">
@@ -185,10 +186,10 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
             </span>
             <StatusPill status={ci.status} label={ci.label} />
           </p>
-          <p className="text-2xs text-fg-muted">
-            Review and merge it on GitHub. Lockfile: your Mushi lockfile workflow refreshes it on
-            the PR branch; without one, run your package manager after merging.
-          </p>
+          {/* Text walls round 3 regression: the required step stays on screen as one line. */}
+          <HelpNote lead={<>Review and merge it on GitHub, then run your package manager if no lockfile workflow did.</>} className="text-xs text-fg-secondary" label="About the lockfile">
+              Your Mushi Mushi lockfile workflow refreshes the lockfile on the PR branch; without one, run your package manager after merging.
+            </HelpNote>
         </div>
       )}
       {view.mode === 'pr_merged' && (
@@ -321,7 +322,7 @@ export function UpdateCenter({ project, preflight }: UpdateCenterProps) {
 
       {state.plan && state.plan.length > 0 && view.mode !== 'up_to_date' && view.mode !== 'pr_merged' && (
         <div>
-          <p className="text-2xs text-fg-muted mb-1">What the upgrade PR changes in your repo</p>
+          <p className="text-xs text-fg-muted mb-1">What the upgrade PR changes in your repo</p>
           <BumpPlanTable bumps={state.plan} />
         </div>
       )}

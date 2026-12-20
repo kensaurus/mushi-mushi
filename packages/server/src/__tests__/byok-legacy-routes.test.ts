@@ -73,6 +73,9 @@ beforeAll(async () => {
   )
   app = new Hono()
   registerSettingsResearchRoutes(app as never)
+  // The AI key routes moved to byok-keys.ts (served by api-repo) on 2026-12-14.
+  const { registerByokKeysRoutes } = await import('../../supabase/functions/api/routes/byok-keys.ts')
+  registerByokKeysRoutes(app as never)
 })
 
 const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }))
@@ -511,5 +514,48 @@ describe('vault_delete_secret_by_name_if_unused (migration 20261116090000)', () 
     expect(sql).toContain(
       'revoke all on function public.vault_delete_secret_by_name_if_unused(text) from public, anon, authenticated;',
     )
+  })
+})
+
+// 2026-12-14: the Firecrawl and Browserbase slots share one helper (byok-keys.ts legacySlot*). They used
+// to answer a bad key with different codes (VALIDATION_ERROR vs INVALID_KEY); the console reads both the same.
+describe('Firecrawl and Browserbase slots: one helper for store, probe and clear', () => {
+  const SLOTS = [
+    { provider: 'firecrawl', path: '/v1/admin/byok/firecrawl', key: 'fc-FAKE-slot-0000-0001', host: 'api.firecrawl.dev' },
+    { provider: 'browserbase', path: '/v1/admin/byok/browserbase', key: 'bb_FAKE_slot_0000_0001', host: 'api.browserbase.com' },
+  ] as const
+
+  it.each(SLOTS)('$provider: a bad key is 400 INVALID_KEY with a sentence, and nothing is stored', async ({ path }) => {
+    seed({})
+    const { status, json } = await call('PUT', path, { key: 'short' })
+    expect(status).toBe(400)
+    expect(json.error.code).toBe('INVALID_KEY')
+    expect(json.error.message).toMatch(/too short/)
+    expect(rpc('vault_store_secret')).toHaveLength(0)
+  })
+
+  it.each(SLOTS)('$provider: a good key is stored in Vault, probed and written to its columns', async ({ provider, path, key, host }) => {
+    seed({})
+    const { status, json } = await call('PUT', path, { key })
+    expect(status).toBe(200)
+    expect(rpc('vault_store_secret')).toEqual([
+      { fn: 'vault_store_secret', args: { secret_name: `mushi/byok/${P}/${provider}`, secret_value: key } },
+    ])
+    expect(String(fetchMock.mock.calls[0][0])).toContain(host)
+    expect(json.data.validation.status).toBe('ok')
+    const row = settingsRow()
+    expect(row[`byok_${provider}_key_ref`]).toBe(`vault://mushi/byok/${P}/${provider}`)
+    expect(row[`byok_${provider}_key_hint`]).toBeTruthy()
+    expect(row[`byok_${provider}_key_hint`]).not.toContain(key)
+    expect(row[`byok_${provider}_key_last_used_at`]).toBeNull()
+    expect(row[`byok_${provider}_test_status`]).toBe('ok')
+    expect(db.tables.byok_audit_log?.map((r) => (r as { action: string }).action)).toEqual(['rotated', 'tested'])
+  })
+
+  it.each(SLOTS)('$provider: testing with no stored key is 404 KEY_NOT_CONFIGURED', async ({ path }) => {
+    seed({})
+    const { status, json } = await call('POST', `${path}/test`)
+    expect(status).toBe(404)
+    expect(json.error.code).toBe('KEY_NOT_CONFIGURED')
   })
 })

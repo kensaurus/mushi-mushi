@@ -31,6 +31,8 @@ import { useRecheckOnFocus } from '../../lib/useRecheckOnFocus'
 import { inOrder } from '../../lib/stepOrder'
 import { WorkerUpdateHint } from '../pipeline/WorkerUpdateHint'
 import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
+import { consoleDate } from '../../lib/format'
 
 interface FoundAppId {
   id: string
@@ -91,9 +93,9 @@ interface SetupResult {
 export function automationLine(a: Pick<Automation, 'repo' | 'connected' | 'installed'> | null): string {
   if (!a) return ''
   if (!a.repo) return "Link your app's GitHub repo first. Until then, drop screenshots below."
-  if (!a.connected) return `Connect GitHub for ${a.repo} so Mushi can add the capture workflow. Until then, drop screenshots below.`
+  if (!a.connected) return `Connect GitHub for ${a.repo} so Mushi Mushi can add the capture workflow. Until then, drop screenshots below.`
   if (a.installed) return `The capture workflow is in ${a.repo}. Each capture records the app's version and build.`
-  return `Mushi adds a small workflow to ${a.repo}: it opens your app on an emulator, takes each screen and sends it here.`
+  return `Mushi Mushi adds a small workflow to ${a.repo}: it opens your app on an emulator, takes each screen and sends it here.`
 }
 
 /** Pure: the setup pull request while it still matters (open or merged). @internal Exported for tests. */
@@ -127,7 +129,7 @@ export function loadState(q: { loading: boolean; error: string | null; hasData: 
   return 'failed'
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+const day = (iso: string) => consoleDate(iso, { timeZone: 'UTC' })
 
 type TickId = 'key' | 'workflow' | 'capture'
 export type FixAction = 'setup' | 'merge' | 'open_pr' | 'capture' | null
@@ -309,7 +311,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
       body: JSON.stringify(pickedAppId ? { appId: pickedAppId } : {}),
     })
     setBusy(null)
-    if (!r.ok || !r.data) return setError(r.error?.message ?? 'Mushi could not set it up. Try again.')
+    if (!r.ok || !r.data) return setError(r.error?.message ?? 'Mushi Mushi could not set it up. Try again.')
     setResult(r.data)
     if (r.data.needsAppId?.[0] && !appId) setAppId(r.data.needsAppId[0].id)
     q.reload()
@@ -405,7 +407,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
               </span>
             ) : null}
           </h3>
-          <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">A small workflow in your app's repo builds it. A computer of yours with Android Studio's emulator takes each screen and sends it here.</p>
+          <HelpNote className="mt-0.5">A small workflow in your app's repo builds it. A computer of yours with Android Studio's emulator takes each screen and sends it here.</HelpNote>
           {view?.computer ? (
             <p className="mt-1 flex items-center gap-1.5 text-sm text-fg" data-testid="screens-auto-capture-computer">
               <span aria-hidden="true" className={`size-2 rounded-full ${view.computer.on ? 'bg-ok' : 'bg-warn'}`} />
@@ -424,7 +426,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
       {stateNow === 'failed' ? (
         <div className="flex flex-wrap items-center gap-3" role="alert" data-testid="screens-auto-capture-error">
           <p className="min-w-0 flex-1 text-sm text-fg">
-            <span className="font-medium">Mushi could not check your repo.</span>{' '}
+            <span className="font-medium">Mushi Mushi could not check your repo.</span>{' '}
             <span className="text-fg-secondary">{q.errorMessage ?? 'The server did not answer.'}</span>
           </p>
           <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => q.reload()} data-testid="screens-auto-capture-retry">
@@ -478,7 +480,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
               {appIdChoices({ appIds: choices }).android.map((f) => (
                 <label key={f.id} className="flex items-center gap-2">
                   <input type="radio" name="screens-app-id" checked={appId === f.id} onChange={() => setAppId(f.id)} />
-                  <span className="font-mono text-fg">{f.id}</span>
+                  <span className="text-fg">{f.id}</span>
                   <span className="text-xs text-fg-muted">from {f.from}</span>
                 </label>
               ))}
@@ -491,7 +493,7 @@ export function ScreensAutoCapture({ projectId, retry }: { projectId: string; re
           ) : choices ? (
             <label className="flex flex-wrap items-end gap-2 text-sm text-fg-secondary">
               <span className="flex flex-col gap-1">
-                Mushi did not find your app's id in the repo. Enter it once:
+                Mushi Mushi did not find your app's id in the repo. Enter it once:
                 <input value={appId} onChange={(e) => setAppId(e.target.value)} placeholder="com.example.app" className="rounded-sm border border-edge-subtle bg-surface px-2 py-1 text-sm text-fg" />
               </span>
               <Btn kind="save" size="sm" variant="primary" onClick={() => void setup(appId.trim())} loading={busy === 'setup'} disabled={!appId.trim() || !!busy}>

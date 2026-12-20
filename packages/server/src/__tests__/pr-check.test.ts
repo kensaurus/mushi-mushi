@@ -39,7 +39,7 @@ describe('evaluatePrCheck', () => {
     expect(r.checks.find((c) => c.id === 'screens')!.status).toBe('not_needed')
     const out = checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'https://mushi.example/x' })
     expect(out.conclusion).toBe('success')
-    expect(out.title).toBe('OK: No screen changed, and nothing Mushi checked got worse.')
+    expect(out.title).toBe('OK: No screen changed, and nothing Mushi Mushi checked got worse.')
   })
 
   it('a screen change with no capture is Not checked, never a pass, with the reason', () => {

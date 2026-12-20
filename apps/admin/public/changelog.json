@@ -1,6 +1,579 @@
 {
   "entries": [
     {
+      "id": "2026-12-19-security-rows-open-their-own-list",
+      "date": "2026-12-19",
+      "title": "Each security row on Home opens exactly what it counts",
+      "summary": "Home's security rows now lead with the critical and high-severity findings nobody has started, then the fixes ready to merge. Each row opens the Bugs list on exactly the findings it counts, with a chip in the row's own words. Before, \"3 fixes ready\" opened every open finding."
+    },
+    {
+      "id": "2026-12-19-promise-trends-and-page-load-target",
+      "date": "2026-12-19",
+      "title": "Promises show their last 30 days, and slow pages now need you",
+      "summary": "Each promise number now has a small line of its last 30 days beside it, kept once a day; on Promises every day is also listed under Days. Page load, tap response and page jump are held to their good lines (2.5 s, 0.2 s and 0.1 for 3 of 4 visits), so a slow console reads Needs you instead of \"Measured, no target\"."
+    },
+    {
+      "id": "2026-12-19-calmer-console",
+      "date": "2026-12-19",
+      "title": "A calmer, easier-to-read console",
+      "summary": "The bug page reads at 14 px, with one Evidence area and the IDs folded under Developer details. Nine more pages moved onto the panel look. The weekly chart splits reports by who filed them, All apps darkens only the worst cells, an app one release behind for under a week reads \"new out\", and dates read in the console's language."
+    },
+    {
+      "id": "2026-12-18-allowance-follows-your-billing-date",
+      "date": "2026-12-18",
+      "title": "Your included diagnoses reset on your billing date",
+      "summary": "On a paid monthly plan, the included diagnoses and the spend cap now count from the day your plan renews, the same period Stripe bills. They used to reset on the 1st of the month, so the console and your invoice could disagree. Your billing date does not change. Free and annual plans still reset on the 1st."
+    },
+    {
+      "id": "2026-12-18-billing-plain-and-honest",
+      "date": "2026-12-18",
+      "title": "Billing says who sells, what you pay and what happens next",
+      "summary": "Plan cards list apps, seats, history and support in plain words, and say how to cancel. The seller and its terms sit beside the plans. A failed payment shows the amount, the date and what happens next. An annual plan shows the yearly price and an allowance that resets monthly. The projected bill no longer shows less than you can be billed. Free is no longer told to set a spend cap. Phones get stacked plans, and the message after paying stays until you close it."
+    },
+    {
+      "id": "2026-12-18-billing-return-from-checkout",
+      "date": "2026-12-18",
+      "title": "Billing no longer freezes after you pay, and offers only plans on sale",
+      "summary": "Coming back from Stripe after paying froze the Billing tab, or left a blank page if you had opened the console before. The page now handles the return once and says the payment arrived. The plan picker no longer lists the retired Starter and Hobby plans."
+    },
+    {
+      "id": "2026-12-17-security-fix-checked-once-live",
+      "date": "2026-12-17",
+      "title": "A security fix is checked again once it is live",
+      "summary": "When the fix for a security finding reaches your live app, Mushi Mushi checks that one finding again. It closes as proven when the problem is gone, or says the fix is live but the problem is still there. The check at merge time often ran before the deploy. \"Live\" now means the deploy finished, not when its first steps did, and a fix that adds a tenant key beside the old one counts as fixed.",
+      "upgrade": {
+        "change": "A security finding whose fix reached your live app is checked once more and closes as proven if it is gone. Fixes read as live a few minutes later than before, when the deploy really finished.",
+        "default": "safer",
+        "turnOff": "There is no separate switch. It only re-checks findings whose fix already merged, and it never files a new finding."
+      }
+    },
+    {
+      "id": "2026-12-17-cli-origin-mask",
+      "date": "2026-12-17",
+      "title": "The CLI sign-in page masks every IPv6 address correctly, and keeps an approved sign-in's origin to its approver",
+      "summary": "A shortened IPv6 address now masks to its real first three groups, and an IPv4 address written as IPv6 masks like IPv4. Once a CLI sign-in is approved, only the person who approved it sees when and from where it started."
+    },
+    {
+      "id": "2026-12-17-new-outside-addresses-wait",
+      "date": "2026-12-17",
+      "title": "A fix that adds an outside address or script waits for you",
+      "summary": "A fix that adds a new outside web address, a script or frame, a live connection, or a package loaded from the internet now waits for you to read it, even when everything else about it is low risk. File names can't show this, so Mushi Mushi reads the changed lines. Links in docs, tests and comments, and addresses the file already used, don't count.",
+      "upgrade": {
+        "change": "Fixes that add a new way out of your app wait for you instead of merging on their own.",
+        "default": "safer",
+        "turnOff": "There is no switch. Read the fix and merge it yourself."
+      }
+    },
+    {
+      "id": "2026-12-17-tester-payouts-need-a-person",
+      "date": "2026-12-17",
+      "title": "Paying a tester needs a person, and a gift card needs a budget",
+      "summary": "An AI agent's own account can no longer accept, rate or mark a tester's submission as spam. Accepting one that pays points asks for your authenticator, for that submission. Opening point redemption is an operator's, with the same check, and the database refuses it otherwise. An app with no monthly gift-card budget pays no gift cards: a budget of 0 used to mean no limit.",
+      "upgrade": {
+        "change": "Reviews that pay a tester ask for a fresh authenticator code. Raising an app's gift-card budget asks for one too. Gift cards stop for any app whose budget is 0.",
+        "default": "safer",
+        "turnOff": "There is no switch. Set a monthly gift-card budget on the app's marketplace settings to pay gift cards."
+      }
+    },
+    {
+      "id": "2026-12-17-cli-sign-in-origin",
+      "date": "2026-12-17",
+      "title": "The CLI sign-in page says when and from where the sign-in started",
+      "summary": "Before you approve a CLI sign-in, the page says when it started and from roughly which address, for example \"Started 2 minutes ago from 203.0.113.x\". Approve only if you started it yourself: a code someone else sent you is a way into your account. The full address is never shown."
+    },
+    {
+      "id": "2026-12-17-unsorted-audit-filings",
+      "date": "2026-12-17",
+      "title": "Home says when it cannot count every security finding yet",
+      "summary": "Some findings were filed by audits before Mushi Mushi could tell which were security findings. While any are open, Home's security line adds \"+ N filed by audits, not sorted yet\", linked to them, instead of a count that looks complete. Merge without CI, worker drafts, release flags and each spend limit now also say who set them and whether that was verified. When reports an agent filed move from Your team to Agents, Promises and Home say so for 30 days: counts fall because of that correction."
+    },
+    {
+      "id": "2026-12-17-credit-bought",
+      "date": "2026-12-17",
+      "title": "Spend credits shows what each Cursor account's credit bought",
+      "summary": "For each account this period: pull requests written, approved, shipped and confirmed; what each pool's credit went to (writing, reviewing, planning, and what no run claims); the credit per shipped fix, at most; and what is stuck, with links."
+    },
+    {
+      "id": "2026-12-17-retired-plans-not-sold",
+      "date": "2026-12-17",
+      "title": "Retired plans can no longer be bought, and upgrade prompts say tax is extra",
+      "summary": "Checkout now refuses a plan that is no longer sold, such as the old Starter plan, with a message that points to Builder and Studio. Teams already on an old plan keep its limits. Upgrade prompts that quote a price now say it is in US dollars, plus tax where it applies. The change-plan error names Builder and Studio instead of the retired Indie and Pro."
+    },
+    {
+      "id": "2026-12-17-billing-tax-and-no-popular-badge",
+      "date": "2026-12-17",
+      "title": "Prices say when tax is added, and no plan is labelled popular",
+      "summary": "Plan prices on the Billing page and the public pricing pages now say they are in US dollars, plus tax where it applies; Stripe adds the tax at checkout. The plan-change dialog says any tax appears on the Stripe invoice. The \"Most popular\" badge on Builder is gone from the console and the pricing estimator, because no figure backs it; Builder keeps its filled button as the recommended upgrade. In the plan table only your own plan is outlined now."
+    },
+    {
+      "id": "2026-12-17-settings-need-you",
+      "date": "2026-12-17",
+      "title": "Letting Mushi Mushi do more on its own now needs your authenticator",
+      "summary": "If you have an authenticator app set up, raising your weekly reading time or an AI spend limit, lowering a target, turning on Decide for me or merging without CI, picking the baseline app and joining or leaving early access each ask for a fresh code, used once for that change. Turning any of them down never asks. An agent using your browser can no longer loosen them for you.",
+      "upgrade": {
+        "change": "Saves that let agents do more are refused without a fresh code when your account has an authenticator app. An API key can no longer make them.",
+        "default": "safer",
+        "turnOff": "There is no switch. An account with no authenticator app saves as before, and the setting reads not verified."
+      }
+    },
+    {
+      "id": "2026-12-17-audit-filing-limit",
+      "date": "2026-12-17",
+      "title": "Audits no longer file more than your app can fix",
+      "summary": "An audit may file as many findings a day as your app closed a day over the last week, and at least one. The rest stay with the audit run, counted as found, not filed. A checked security hole or data loss is always filed."
+    },
+    {
+      "id": "2026-12-17-how-it-is-known",
+      "date": "2026-12-17",
+      "title": "Findings read in code no longer count as bugs your team felt",
+      "summary": "Every new report now stores how it is known (someone ran into it, it was measured, or it was worked out from code) apart from who filed it, and every machine finding how sure it is: suspected, verified by a different AI model family, or reproduced. Findings worked out from code leave the promise numbers and Where flow breaks, so those counts drop. An agent's own account now files as an agent."
+    },
+    {
+      "id": "2026-12-17-week-against-week",
+      "date": "2026-12-17",
+      "title": "Your weekly reading time no longer stops everything while a pile waits",
+      "summary": "Mushi Mushi compared your weekly reading time with everything already waiting for you, so with a big pile no fix likely to need you could start. In early access it now compares the week with the fixes it started in the last 7 days, and keeps half of the week for what already waits. The most urgent fix starts first. Fixes nobody read no longer drop off the list after 30 days: they stay until someone settles them.",
+      "upgrade": {
+        "change": "In early access with a weekly reading time set, a few automatic fixes that were waiting start again: at most what half of your week can read while anything waits. Fixes shipped more than 30 days ago that nobody read are back in Sign-offs and in the totals.",
+        "default": "opt-in",
+        "turnOff": "Set a lower weekly reading time on Promises, or leave early access (Get Mushi Mushi changes first)."
+      }
+    },
+    {
+      "id": "2026-12-17-tax-and-whose-data-are-high-risk",
+      "date": "2026-12-17",
+      "title": "Fixes about tax, money or whose data people see always wait for you",
+      "summary": "Mushi Mushi used to judge a fix's risk mostly by file names, so a change to a yearly tax limit could read as ordinary code. It now also reads what the bug is about and the lines the fix changes. A fix about tax, payroll, refunds, or who may see or change whose data is high risk and waits for you to read it. There is also a new setting per app, Only the owner merges. With it on, nothing merges there except an owner, after a check that it is you.",
+      "upgrade": {
+        "change": "More fixes ask for your read: those about tax and accounting, refunds, or who can see whose data. Most apps will see few or none.",
+        "default": "safer",
+        "turnOff": "There is no switch for the risk rule. Only the owner merges is off until you turn it on, in the merge queue on the Fixes page."
+      }
+    },
+    {
+      "id": "2026-12-17-two-reviews-and-fair-costs",
+      "date": "2026-12-17",
+      "title": "Two automatic reviews per fix, and each run is charged only for its own time",
+      "summary": "The AI review now looks at a pull request twice on its own, not three times. A low-risk fix gets a third look. Most third reviews changed nothing, so the credit goes to other fixes. When no look is left, Decide for me closes a low-risk fix and puts the bug back in line; any other fix waits for you. Mushi Mushi also measures Cursor credit better: a run that ended without telling anyone no longer keeps taking a share of the bill, and changes you ask for are measured on their own. The usage cap you save for a Cursor account now also holds for review changes and merge conflicts.",
+      "upgrade": {
+        "change": "Automatic reviews per pull request drop from three to two, and stay at three for a low-risk fix. A Cursor account with a saved cap stops at it for review changes too.",
+        "default": "safer",
+        "turnOff": "Press Re-run review on a fix for another look at any time. Change or clear an account's cap in Settings, AI keys."
+      }
+    },
+    {
+      "id": "2026-12-17-setting-marks",
+      "date": "2026-12-17",
+      "title": "Settings that let Mushi Mushi do more say who set them, and ask you to verify",
+      "summary": "Your weekly reading time, N6 targets, the baseline app, Decide for me and early access now show \"Set by the owner, verified\" or \"Not verified\". A change that lets Mushi Mushi do more on its own asks you to verify it's you first. A change that makes it do less saves at once."
+    },
+    {
+      "id": "2026-12-17-read-in-code",
+      "date": "2026-12-17",
+      "title": "A finding read in code says so, and is red only once checked",
+      "summary": "Bugs rows and the bug page now say \"Read in code · Suspected\" (or Verified, Reproduced, Not yet rated) for a finding an audit worked out from code. Its heading no longer says \"Felt\", which is kept for what someone lived. Its severity is shown in colour only once it was verified or reproduced."
+    },
+    {
+      "id": "2026-12-17-budget-in-words",
+      "date": "2026-12-17",
+      "title": "Your reading time, in words you can't misread",
+      "summary": "Promises now shows this week's new reading against your weekly time, with a bar, and what already waits as its own number: how many weeks it lasts, and how much of it nobody ever read. The two are never compared. Sign-offs can pick a random sample of the low and medium risk fixes and says what reading it proves. An app on a version that isn't released yet now reads \"Up to date (the next version isn't out yet)\"."
+    },
+    {
+      "id": "2026-12-17-billing-says-what-you-pay",
+      "date": "2026-12-17",
+      "title": "Billing shows what you pay, and every plan claim matches the plan",
+      "summary": "An annual plan now leads with the amount billed each year; the monthly figure is under it, smaller. The billing terms (renewal, how to cancel, currency) are in normal reading size next to the plans. Plans are called Free, Builder, Studio and Enterprise everywhere; the old \"Pro\" and all-caps tags are gone. SOC 2 is described as evidence collection, not a certification, as on the public pricing page. The audit log is shown as included on every plan, which it is. Support says the reply time your plan has, and Free points to community support. After paying, the message says the payment was received and the plan updates within a minute. The Stripe payment page now shows Mushi Mushi and its icon."
+    },
+    {
+      "id": "2026-12-17-reports-follow-the-person",
+      "date": "2026-12-17",
+      "title": "Reports follow the person who sent them",
+      "summary": "When someone signs out of your app, or another person signs in on the same browser, the widget starts a new reporter. People you sign in with a signed token find their own reports again on any device.",
+      "upgrade": {
+        "change": "After you update the SDK, identifyWithToken(null) and the new reset() start a new reporter, and so does identifying a different person. With identify() alone, reports sent before a sign-out no longer show in the widget.",
+        "default": "safer",
+        "turnOff": "There is no switch. Use identifyWithToken() so people find their earlier reports after they sign in again."
+      }
+    },
+    {
+      "id": "2026-12-17-deletion-says-what-waits",
+      "date": "2026-12-17",
+      "title": "Deleting a report or a person finishes, and says what still waits",
+      "summary": "If the AI trace store does not delete a trace, the report or the person's data is deleted anyway. You see how many traces still wait, Mushi Mushi tries again every day, and a data request is marked completed only when none is left.",
+      "upgrade": {
+        "change": "The answer of POST /v1/sdk/erase-subject has a new field, complete. It is false while a trace waits. The error TRACE_DELETE_FAILED is no longer sent.",
+        "default": "safer",
+        "turnOff": "There is no switch. Call it again, or wait: the daily retry finishes it."
+      }
+    },
+    {
+      "id": "2026-12-17-shared-voice-waits",
+      "date": "2026-12-17",
+      "title": "A recording you share to the console waits for Send",
+      "summary": "The Voice page used to upload a shared recording as soon as it opened. It now shows the file's name and size, and uploads it when you press Send."
+    },
+    {
+      "id": "2026-12-17-agent-account-never-a-person",
+      "date": "2026-12-17",
+      "title": "An AI agent's own account merges only what the quality gate says to ship",
+      "summary": "An AI agent can sign in to the console with its own account. Until now its merge counted as a person's, so it could merge a fix that was waiting for you to look at it. Now it merges a fix only when the quality gate says to ship that exact commit, on every way to merge. It can no longer approve a fix the gate stopped, approve another agent's merge request, or merge anyway. Your own merges work as before.",
+      "upgrade": {
+        "change": "Merges by an AI agent's own account are refused unless the quality gate says ship on that commit. Only accounts your server lists as AI agents are affected.",
+        "default": "safer",
+        "turnOff": "There is no switch. Merge the fix yourself, or approve it so the merge queue can."
+      }
+    },
+    {
+      "id": "2026-12-17-fixes-pick-the-repo",
+      "date": "2026-12-17",
+      "title": "With several linked repositories, a fix goes to the one the report names, and a wrong guess no longer closes the bug",
+      "summary": "When an app has more than one linked repository, Mushi Mushi now reads the report to choose where the fix goes: the repository it names, or the one whose folders hold its files. When that is not clear, the primary one is used, as before. If the coding agent says the code is in another repository, the same fix goes once to the next linked one. If none has the code, the bug goes back in line with the reason; it used to be closed. Screen fixes judged by the quality gate also name the model that wrote them again.",
+      "upgrade": {
+        "change": "In an app with several linked repositories, a fix may start in a repository other than the primary one, and one that went to the wrong repository starts once more in the next. Bugs no longer close because the code is in another repository.",
+        "default": "safer",
+        "turnOff": "Choose the repository when you start a fix, or unlink the ones Mushi Mushi should not touch in Integrations."
+      }
+    },
+    {
+      "id": "2026-12-17-one-came-back",
+      "date": "2026-12-17",
+      "title": "\"Came back\" means one thing, and Promises is easier to scan",
+      "summary": "\"Came back\" now always means the same problem was seen again after its fix went live. Fixes' \"Regressed\" counted something wider, so it is now called \"Broke something after merging\". Sign-offs tells the two apart. On Promises each number has a short name, with its definition behind the (i). What to do next on Fixes is in normal reading size, and small links on Home are easier to hit. N2 names the SDK version it needs."
+    },
+    {
+      "id": "2026-12-17-security-on-home",
+      "date": "2026-12-17",
+      "title": "Home says first when security findings are open",
+      "summary": "The first line on Home now counts the open security findings of the app and says what is being done: a fix waits for a merge, not started, held on purpose, being fixed, or waiting for a release. One button opens them in Bugs, worst first. They are not rated yet, so the line says some may be false alarms. It counts what a security scan or an advisory found and what was held for a security reason."
+    },
+    {
+      "id": "2026-12-17-visits-of-all",
+      "date": "2026-12-17",
+      "title": "Page speed says how many of your visits it rests on",
+      "summary": "N2 now says \"from 18 of 339 visits\" on Home and Promises, so a thin sample looks thin. When nobody tapped in the visits measured, it says that; it wrongly asked you to update the SDK."
+    },
+    {
+      "id": "2026-12-17-high-risk-fixes-wait-for-you",
+      "date": "2026-12-17",
+      "title": "High-risk fixes always wait for you; a held low-risk fix goes back to the agent",
+      "summary": "Decide for me no longer closes a high-risk fix, or one whose risk it cannot tell, because the AI review held it: the fix stays open until you read it. High risk means it changes the database, sign-in, payments, dependencies, CI, server functions or similar. In early access, a low-risk fix the review holds goes back to a coding agent for up to two tries. If the review still holds it, Decide for me closes the pull request and puts the bug back in line; after two fixes Mushi Mushi stops on its own. Your weekly reading time now looks at each fix's risk, so high-risk work waiting for you no longer stops low-risk fixes.",
+      "upgrade": {
+        "change": "With Decide for me on, high-risk fixes the AI review holds stay open instead of closing after six hours. In early access, held low-risk fixes start up to two rounds of review changes on your Cursor key.",
+        "default": "safer",
+        "turnOff": "Close a fix yourself on the Fixes page. To stop the extra rounds, leave early access (Get Mushi Mushi changes first) or turn review changes off."
+      }
+    },
+    {
+      "id": "2026-12-17-home-tiles-sooner",
+      "date": "2026-12-17",
+      "title": "Home's seven promises fill in sooner",
+      "summary": "The promise tiles waited for the rest of Home before they asked for their own numbers, so on a slow start they stayed grey for about five seconds. Home now asks for both at once."
+    },
+    {
+      "id": "2026-12-17-target-spacing",
+      "date": "2026-12-17",
+      "title": "A tap lands on the control you aimed at",
+      "summary": "In a few spots a tap could land on the control next door: merge batches on Fixes, the fix links in Releases, numbers with a small (i) under them, and notes under a button or a switch. They now keep clear of each other, and no text or mark got bigger. Every page is checked for this on a desktop and on a phone."
+    },
+    {
+      "id": "2026-12-17-unconfirmed-split",
+      "date": "2026-12-17",
+      "title": "Confirmed after shipping says which fixes came back and which nothing has looked at",
+      "summary": "\"5 of 74 confirmed\" looked like 69 failures. It now splits the rest in three: came back (the problem was seen again after the fix went live), checked, not seen (a check looked again and did not find it, a good sign but not proof), and no chance yet (nothing has looked at all of it since)."
+    },
+    {
+      "id": "2026-12-17-visits-page-speed",
+      "date": "2026-12-17",
+      "title": "Page speed now describes every visit, not only people who sent a report",
+      "summary": "Promise N2 shows how long pages took to load, how fast they answered a tap and how much they jumped, for ordinary visits. The old numbers came only from reports, so they described people already in trouble; they stay, marked reporters only. Your app sends the new numbers after you update @mushi-mushi/web; until then N2 says what it needs.",
+      "upgrade": {
+        "change": "After you update @mushi-mushi/web, each session sends three numbers: page load time, layout jumps and slowest answer to a tap. No element, text or address.",
+        "default": "opt-in",
+        "turnOff": "Set capture: { performance: false } in Mushi.init."
+      }
+    },
+    {
+      "id": "2026-12-17-suspected-findings",
+      "date": "2026-12-17",
+      "title": "A guess is no longer drawn as an alarm: findings nobody checked say Suspected",
+      "summary": "Some checks read the real thing (a grant, a key's answer, a certificate), and some work it out from words in code or from a setting nobody declared. The second kind now shows a quiet grey mark and the word Suspected on Apps, App blueprint and Full-stack audit, sits below the checked problems, and never counts as serious. Secret function open to anyone turns red only when anyone can call the function, it can really read the vault, and it never looks at who is calling."
+    },
+    {
+      "id": "2026-12-16-held-prs-do-not-block",
+      "date": "2026-12-16",
+      "title": "A fix that only waits for you to read it no longer stops new fixes",
+      "summary": "In early access, a fix that only waits for you to read stays out of the limit on open fixes: its CI is green, and the AI review holds it or the quality gate wants a person. A few of those used to stop an app's automatic fixes. Fixes still being worked on count as before. A fix that an AI agent starts with its own console account now waits for your weekly reading time, like the ones Mushi Mushi starts on its own; yours never do. And a Cursor account you choose to pay is held to the usage cap you saved for it.",
+      "upgrade": {
+        "change": "An app in early access with fixes that only wait for you to read may start new automatic fixes where it was paused before.",
+        "default": "opt-in",
+        "turnOff": "Leave early access (Get Mushi Mushi changes first), or lower Fixes waiting for review in Settings, General, Spend limits."
+      }
+    },
+    {
+      "id": "2026-12-16-reporter-intent-first",
+      "date": "2026-12-16",
+      "title": "The report button asks what people were trying to do first, and paid testers get their own colour",
+      "summary": "The report screen in the web SDK now asks, in order: what were you trying to do, what happened, and anything else, all optional. There are no type tiles to pick first and no minimum length: one line or one answer is enough, and Mushi Mushi works out the kind of report. Reports from paid testers (Mushi Bounties) no longer count as your users; they show as Paid testers, in magenta, on Home and in Bugs. The new screen reaches your app when you update @mushi-mushi/web.",
+      "upgrade": {
+        "change": "After you update @mushi-mushi/web to 1.48 or later, your report button asks what people were trying to do first, has no type tiles and no minimum length. Reports from paid testers count as Paid testers, not your users.",
+        "default": "opt-in",
+        "turnOff": "Stay on @mushi-mushi/web 1.47. A host that sets preFilter.minDescriptionLength keeps its own minimum."
+      }
+    },
+    {
+      "id": "2026-12-16-body-targets-speed",
+      "date": "2026-12-16",
+      "title": "Home loads its promises without waiting, every control is easier to press, and N2 shows page load and jumps",
+      "summary": "Home's promise tiles no longer wait for what waits for you to read: that arrives on its own, and the tiles keep their space while they load, so the page stops jumping. Every link and button in a page is at least 24 × 24 px to press, with nothing on screen growing; the Bugs list's tick boxes too. A health light whose last check is too old no longer shows green. N2 now shows how long pages took to show their main content and how much they jumped, from the reports people sent."
+    },
+    {
+      "id": "2026-12-16-north-star-baseline",
+      "date": "2026-12-16",
+      "title": "Home and Promises say whose voice the promise numbers test",
+      "summary": "Above the promises, one line names your north-star baseline: the app whose numbers stand for your users, by default your app with the most reports from its users in 30 days. As the owner you can pick another on Promises. On Mushi Mushi's own app the line also says its users are its builders. N4 now shows “Confirmed after shipping”: of the fixes shipped in 30 days, how many a person or a re-check has confirmed so far."
+    },
+    {
+      "id": "2026-12-16-supervision-debt-and-reading-time",
+      "date": "2026-12-16",
+      "title": "Home and Promises show what waits for you to read, and you can set your weekly reading time",
+      "summary": "N6 now starts with “Waiting for you to read”: the least time it takes to read held high-risk fixes nobody read since they shipped, plus open pull requests the AI review held, across your apps. On Promises, “Set your weekly reading time” lets you say how many minutes a week you can read fixes. Until you set it, nothing changes. Once it is set, on apps in the early-access ring, a fix Mushi Mushi would start on its own that is likely to need you waits while what already waits for you is more than that time, and Home says “Waiting for your time”. Your own Fix it never waits.",
+      "upgrade": {
+        "change": "On apps in the early-access ring, once you set your weekly reading time, a fix Mushi Mushi would start on its own that is likely to need you waits while what already waits for you is more than that time. Your own Fix it never waits.",
+        "default": "opt-in",
+        "turnOff": "On Promises, open Set your weekly reading time and press Clear it. With no weekly reading time set, nothing waits."
+      }
+    },
+    {
+      "id": "2026-12-16-keys-and-slack-act-as-you",
+      "date": "2026-12-16",
+      "title": "Slack commands, CI pushes and rewards consent · each needs the right account or key",
+      "summary": "/mushi commands in Slack act as your linked Mushi Mushi account, as the buttons do: list and open need membership of the app, resolve, reply and voice need a role above viewer, and an unlinked Slack account gets a one-time link. In a workspace connected to several apps, run them in the channel bound to the app. Pushes from CI (code health, source maps, recipe and radar results) need a key only your CI holds: a key your app or website also sends is refused, so mint one under Projects › SDK ingest key and save it as MUSHI_INGEST_KEY. `mushi index` and the per-app Slack test need a key that can make changes (`mushi login --upgrade-scope`). Changing a person's rewards consent needs proof of who they are (your sign-in token, or a signed X-Mushi-User-Token), and an app set up to verify its users earns points only on activity that carries that proof."
+    },
+    {
+      "id": "2026-12-16-security-tenancy-check",
+      "date": "2026-12-16",
+      "title": "Security · each customer's data stays with that customer",
+      "summary": "For apps where many customers share one database, Security reads which column names the customer (company_id, workspace_id, …) and checks nine rules: policies and writes on that column, user_metadata, unique keys, foreign keys, indexes, offboarding keys and server roles that skip row level security. Each rule is one mark on the Findings view. Nothing is filed until you confirm the column there; what the check cannot judge is shown, never filed.",
+      "upgrade": {
+        "change": "Scans of apps with a tenant column show a Tenancy card on Security › Findings. Tenancy findings are filed only after you press Confirm there, and their fixes never start on their own (except adding an index).",
+        "default": "opt-in",
+        "turnOff": "Press No tenants on the Tenancy card, or turn a tenancy rule off for the app."
+      }
+    },
+    {
+      "id": "2026-12-16-honest-uncertainty-plain-words",
+      "date": "2026-12-16",
+      "title": "Promises and Triage grading say “Can't tell yet” when a number is within noise of its target",
+      "summary": "A share held to a target, such as the grader agreeing with 12 of 15 diagnoses against 80%, is now read with its 95% range. It meets the target only when the whole range does, needs you when the whole range is below, and otherwise says “Can't tell yet” with the range, for example “could be 55% to 93%”. Before, 12 of 15 showed green and 11 of 14 amber. Numbers say their units in words (“7 days”, “3 reports”, “no reports yet”, “3 days ago”), every (i) opens on a tap, and the Promises table fits a phone."
+    },
+    {
+      "id": "2026-12-16-one-fact-one-place",
+      "date": "2026-12-16",
+      "title": "Home, Sign-offs, Promises and Fixes say each held-fix number the same way",
+      "summary": "The time to read the unread high-risk held fixes is now one number on Home and Sign-offs: each fix's own reading time at its lower bound, added up. Home used to say 10 minutes per fix, which was too low. Two counts that looked alike are named apart: “Shipped with no decision (all fixes)” on Fixes, and “Shipped past a hold, unsigned (held only)” on Home, Promises and Judge. Fixes now says “Shipped before anyone read the diff (all fixes)”, and Sign-offs says how many held fixes were “not read since shipping”."
+    },
+    {
+      "id": "2026-12-16-review-changes-status-and-lead-lines",
+      "date": "2026-12-16",
+      "title": "Settings · Review changes always says where it stands",
+      "summary": "Under Settings › AI keys, Review changes now says “None sent in 7 d” when follow-ups are on and nothing went out, and “Not checked · could not be read” when its read fails, instead of disappearing. Lines you must act on that sit beside an (i), such as a key shown once or a setup step, all use one shared layout now."
+    },
+    {
+      "id": "2026-12-16-review-worth-by-evidence",
+      "date": "2026-12-16",
+      "title": "Fixes · the Cursor review runs without an AI key, and follow-ups pick their model by value",
+      "summary": "On apps in early access, a fix's pull request is reviewed on Cursor credit even when the app has no AI key; it is skipped as \"no reviewer available\" only when neither path can review. A review follow-up now picks its model the way a fix does, on the same account and credit pool. How much catching problems is worth on risky changes now comes from how often merged fixes of that risk later came back; until there is enough history it counts the same as on any change. Settings › Fixes shows it on the review's last pick. The writer is the model with the most quality per credit; a dearer one is tried now and then and takes over only when its results are better value.",
+      "upgrade": {
+        "change": "Only on apps in early access whose Mushi Mushi operator turned it on: a pull request on an app with no AI key gets the Cursor review instead of none, and review follow-ups no longer run the app's saved Cursor model unless a person set a follow-up model.",
+        "default": "unchanged",
+        "turnOff": "Set a model for review follow-ups in Settings › Fixes, or leave early access (Get Mushi Mushi changes first)."
+      }
+    },
+    {
+      "id": "2026-12-16-fewer-words-round-4",
+      "date": "2026-12-16",
+      "title": "Console · the last long pages say less",
+      "summary": "All attempts says a repeated summary once (↑ same summary) and shows bug guards as a count and a bar. Settings › AI keys draws key status as short facts, Security › Encryption says a partial read as “80 files read (its limit) · none found” with the full sentence on hover, and Ops shows each event body on one line."
+    },
+    {
+      "id": "2026-12-15-fewer-words-round-3b",
+      "date": "2026-12-15",
+      "title": "Console · Home and the bug report say less",
+      "summary": "Home’s promise tiles use the same short metric names as Triage grading, with the full name on hover. On a bug report, the status line no longer repeats the pull request the status already names, and the key to the evidence marks moved into the (i) beside Saw."
+    },
+    {
+      "id": "2026-12-15-fix-models-budgeted",
+      "date": "2026-12-15",
+      "title": "Fixes · a pricier model has to earn its cost",
+      "summary": "On apps in early access, the model that writes a fix is the one with the most quality per credit (a dearer one takes over only once its results show it is the better value), a plan step runs only for kinds of bug where planning has paid off, and the review weighs catching problems by how risky the change is. Credit always has a price (unused credit rolls over). Spend-down picks its model the same way. Settings › Fixes shows each pick with its chance of shipping and its range, its cost, and the price of credit.",
+      "upgrade": {
+        "change": "Only on apps in early access whose Mushi Mushi operator turned it on: fixes run on the model with the best value for money, a plan step runs only when it pays, and spend-down no longer runs one fixed model.",
+        "default": "unchanged",
+        "turnOff": "Pick a model for each role, or set planning to Always or Never, in Settings › Fixes; or leave early access (Get Mushi Mushi changes first)."
+      }
+    },
+    {
+      "id": "2026-12-15-fewer-words-round-3",
+      "date": "2026-12-15",
+      "title": "Console · every page says less, and the warnings are back on screen",
+      "summary": "Long explanations on the remaining pages moved behind the (i): Health › Safety stops, Apps › Weekly insights › Jobs, CI › Speed and cost, MCP Setup and Catalog, Security, Settings › AI keys and Display, Triage grading, Ops and Billing › Plans now show a short name, a mark and one line per row, with the full text one click away. Lines you must act on came back out of the (i): a key or secret shown only once, a delete that cannot be undone, payout and identity-check limits, and setup steps such as connecting a repository."
+    },
+    {
+      "id": "2026-12-15-fix-models-chosen-by-evidence",
+      "date": "2026-12-15",
+      "title": "Fixes · the models that plan, write and review are chosen by evidence",
+      "summary": "On apps in early access, a read-only Cursor agent plans each fix before the coding agent writes it, and the pull request is reviewed on Cursor credit by a model of another family, with the paid AI review as the backup. Each model is picked by what has shipped, the published benchmarks and what the account's credit is worth before it resets: credit that would expire unused costs nothing, so the strongest model wins. Settings › Fixes shows Plan, Write and Review, each on Auto, with the last pick and why.",
+      "upgrade": {
+        "change": "Only on apps in early access whose Mushi Mushi operator turned it on: each Cursor fix also starts a read-only plan agent and a Cursor review agent, paid from Cursor accounts with spend-down on. Every other app works as before.",
+        "default": "unchanged",
+        "turnOff": "Pick a model for each role in Settings › Fixes to stop the optimiser choosing it, or leave early access (Get Mushi Mushi changes first) to turn the plan and Cursor review off."
+      }
+    },
+    {
+      "id": "2026-12-15-fewer-words-round-2",
+      "date": "2026-12-15",
+      "title": "Console · Home, Sign-offs and Settings say less",
+      "summary": "Home opens on the count and its button: the sign-off estimate reads like \"≥30 min · +3 to read later\", Whose voice is a count and a time, and each promise number shows \"Your users · 7d · n3 · 12 Dec\" with the words in its tooltip. A status line that only repeats the numbers under it is gone in every colour. Sign-offs shows the first line of the AI review with Show the review, and each setting explains itself behind the (i) beside its name."
+    },
+    {
+      "id": "2026-12-15-fewer-words-on-the-console",
+      "date": "2026-12-15",
+      "title": "Console · fewer words: states are marks, the rest is one click away",
+      "summary": "Pull requests now shows its numbers without a sentence repeating them, one control row for Mushi check with a count of setup gaps, group headers with a mark and a count, and on each row one short reason and one main action (Check again and Override sit behind ⋯). A blocked pull request says why in a word instead of a greyed Merge button. Triage grading, Signals and Fixes moved their explanations into the (i) beside each heading, and a new check keeps new console copy short."
+    },
+    {
+      "id": "2026-12-15-sign-offs-read-first-and-one-promise-state",
+      "date": "2026-12-15",
+      "title": "Sign-offs · a high-risk fix is read before it counts, and every page shows a promise the same way",
+      "summary": "In Sign-offs, one verification for many fixes now covers low-risk fixes only. A high-risk fix is decided on its own, and its \"I read it: fine\" counts as read only after its diff was open for a minute in the pane or reviewed on GitHub. Without that it is saved as acknowledged and still waits. The reading time adds up each fix's own time, each row says why it is high risk, and Revert it opens a revert pull request. Home, Promises and Judge now show each promise in the same state: Meets target only when every number with a target was measured. Signals has its own page at /signals.",
+      "upgrade": {
+        "change": "A batch \"I read them: fine\" that includes a high-risk or unknown-risk fix is refused, and a high-risk \"fine\" given without opening the diff no longer clears its hold or lets the merge queue merge it.",
+        "default": "safer",
+        "turnOff": "No switch. Open the fix's diff in the Sign-offs pane for a minute, or review it on GitHub, then say fine again."
+      }
+    },
+    {
+      "id": "2026-12-14-server-product-name",
+      "date": "2026-12-14",
+      "title": "Everywhere · Server messages name the product Mushi Mushi",
+      "summary": "Error messages, reasons, Slack, Discord, Telegram and email text, pull request comments and pages from the server say Mushi Mushi, never Mushi alone. Names other tools match stay as they are: the GitHub checks Mushi check and Mushi verify, the Mushi screens workflow, the Mushi report and Mushi verdict lines, the Mushi worker task on Windows and the assistant Ask Mushi. Only wording changed."
+    },
+    {
+      "id": "2026-12-14-checks-that-did-not-run",
+      "date": "2026-12-14",
+      "title": "Screens · A website check Firecrawl stops says Did not run, never failed",
+      "summary": "When the Firecrawl account is out of credits, or Firecrawl refuses the key, a Screens website check stops at once and says Did not run, with the reason, in the card, in the line above the screens and in the checks list. Before, each page read Not captured and the check went on, or it ended as failed with The check stopped. Nothing about your site was learned, so it is never shown as failed. The free Production Check does the same when its own Firecrawl account is out of capacity: the report says the check did not run and that nothing on your site was checked."
+    },
+    {
+      "id": "2026-12-14-payout-return-and-gift-card-release",
+      "date": "2026-12-14",
+      "title": "Rewards · Payout setup ends on a real page, and a released gift card keeps the yearly cap",
+      "summary": "After payout setup on Stripe, your app's users land on a page that says setup is finished and that it can take a few minutes to show, or that the setup link ran out and how to get a new one. Before, they landed on Not found. Releasing a withheld gift-card redemption now checks the yearly gift-card cap and the identity check, as a new redemption does. One that would pass either limit stays withheld and the reviewer sees which limit.",
+      "upgrade": {
+        "change": "Approving a withheld gift card that would pass the yearly cap, or needs a cleared identity check, is refused with the limit and stays withheld.",
+        "default": "safer",
+        "turnOff": "No switch. Clear the tester's identity check first, or deny the redemption to give the points back."
+      }
+    },
+    {
+      "id": "2026-12-14-console-words-and-badge",
+      "date": "2026-12-14",
+      "title": "Console · The Sign-offs count survives a reload, and the bug page reads as sentences",
+      "summary": "The Sign-offs count in the sidebar stays after a full page reload, for 15 minutes, without an extra request on any page. On a bug's page, Felt shows a monitor's or an agent's intent as the sentence it is, not Trying to The app attempted. Console text names the product Mushi Mushi (the assistant keeps its name, Ask Mushi, and the GitHub check its name, Mushi check), including Home's Update the Mushi Mushi SDK row and the Signals intro. Home's voice bar, the Your users switch and the Promises table take their group names from one place."
+    },
+    {
+      "id": "2026-12-14-signals-over-time-and-predicted",
+      "date": "2026-12-14",
+      "title": "Console · Signals over 30 days per screen, and what the code predicts for N4",
+      "summary": "The Signals tab shows each source as a card (rage clicks from the web SDK, Sentry's rage and dead clicks, the slow pages and other issues Sentry keeps out of Bugs, the code audit) that says Collecting or Not run yet, never Failed, with how many of this week's sessions the web SDK saw. Below the list, a strip of the last 30 days per screen tells a day nobody watched (dashed) from a watched, quiet day (grey), with light amber for 1 to 2 signals and dark amber for 3 or more, and counts days of 30, never a percentage. A signal still leaves the list after 14 days, but its day stays in the strip. On Home and Promises, N4 also shows Health › Code size's counts (errors caught and dropped, tests skipped, lint rules switched off, type errors silenced, TODO notes, known issues) in purple as Predicted, estimated from code, not measured; they never change a promise's state."
+    },
+    {
+      "id": "2026-12-14-bug-page-felt-broke-saw-first",
+      "date": "2026-12-14",
+      "title": "Console · The bug page starts with how it broke, and its status is one sentence",
+      "summary": "On a bug's page, Felt · Broke · Saw now comes right under the status and the title, before Severity, Category and the fix tools. Felt quotes the reporter's own words when a person wrote them. Broke leads with the breakdown, and each hypothesis has one line on what would prove it wrong, built from the test and prediction the diagnosis stored. Where it stored neither, the line says No falsifier stated yet. Saw starts with the evidence rung: ○ not reproduced, ◐ reproduced, or ● a test failed before the fix and passed after it. Category and Severity sit small under the strip as labels derived from the breakdown. When a checked breakdown disagrees with the category, the breakdown wins and the old category shows struck through. The status reads as one sentence, such as Diagnosed · fix PR #1442 closed, not merged. Why Mushi Mushi thinks this opens with the claim, its grounds, how sure it is and what would prove it wrong. A row the diagnosis stored nothing for is left out."
+    },
+    {
+      "id": "2026-12-14-sidebar-eight-rows",
+      "date": "2026-12-14",
+      "title": "Console · The sidebar is Home and eight rows, with every page under one of them",
+      "summary": "The sidebar lists Home, then Promises, Sign-offs, Bugs, Fixes, Signals, Screens, Health and Settings. Signals opens the Signals tab of Bugs. Health is the page that was called Checks. More pages is gone: every other page is folded under the row it belongs to. Security and every check are under Health, Connect and the account pages under Settings, and Bug clusters and the fix tools under Bugs and Fixes. A row opens while you are on one of its pages, and a dot on a folded row names what under it needs you. No address changed, and operator-only pages show only to operators, as before."
+    },
+    {
+      "id": "2026-12-14-sign-offs-detail-pane",
+      "date": "2026-12-14",
+      "title": "Sign-offs · Open a held fix to see why it was held and what to look at",
+      "summary": "Sign-offs is a queue now. Pick a fix to open it beside the list. You see why the AI review held it, in the review's own words, and up to three things to look at in the diff: the review's findings, blockers first, then the high-risk files none of them named. Each fix also says how long its diff takes to read. The checkboxes are for your reading only and decide nothing. I read it: fine and Needs a fix work as before."
+    },
+    {
+      "id": "2026-12-14-money-paths-need-proof",
+      "date": "2026-12-14",
+      "title": "Rewards · Payouts and checkouts need proof and cannot be paid twice",
+      "summary": "Payout setup (POST /v1/sdk/me/payout/onboard) now needs proof on every call that the request is for that user: the host JWT in X-Mushi-Host-Jwt when the app has a host auth provider, otherwise X-Mushi-User-Token signed by your backend. A verification from an earlier request no longer counts, and the server refuses payout setup when APP_URL is not set. Opening a new checkout closes the team's other open checkouts, so only the newest one can be paid. Reward payouts are held when the monthly budget cannot be read, the lowest budget across a team's apps applies, and payouts held for the budget go out once it allows. A bonus-points award now counts once (it was added to the total twice).",
+      "upgrade": {
+        "change": "Payout setup needs X-Mushi-Host-Jwt or X-Mushi-User-Token on each call; an older unpaid checkout link stops working when a newer one opens; payouts are held when the budget check fails.",
+        "default": "safer",
+        "turnOff": "No switch. Send the identity header from your backend when you call payout setup, and finish the newest checkout."
+      }
+    },
+    {
+      "id": "2026-12-14-outbound-public-only",
+      "date": "2026-12-14",
+      "title": "Rewards · Webhooks and agent push notices go only to public addresses",
+      "summary": "Reward webhooks and A2A push notices are sent only to public https addresses. A URL that names, or resolves to, a private, loopback, link-local or cloud metadata address is refused when it is saved and again before each delivery, and a redirect is never followed. Cursor webhooks older than one hour, or without a timestamp, are ignored; the status poller still picks up the change. Per-IP limits on self-hosted servers without Cloudflare now use the last X-Forwarded-For hop, the one a caller cannot write.",
+      "upgrade": {
+        "change": "Webhook and push URLs on private or internal addresses stop receiving events; stale or undated Cursor webhooks are ignored.",
+        "default": "safer",
+        "turnOff": "No switch. Point the webhook at a public https URL."
+      }
+    },
+    {
+      "id": "2026-12-14-ci-bill-owners-admins",
+      "date": "2026-12-14",
+      "title": "CI · Only team owners and admins push a CI bill",
+      "summary": "mushi runner bill --push now needs a team owner or admin, like the spend ledger, and refuses negative quantities, prices and amounts (GitHub reports a discount in its own column).",
+      "upgrade": {
+        "change": "Team members can no longer push CI bill rows; negative amounts are refused.",
+        "default": "safer",
+        "turnOff": "No switch. Ask a team owner or admin to push the bill, or give the person the admin role."
+      }
+    },
+    {
+      "id": "2026-12-14-self-host-key-refs-gcs",
+      "date": "2026-12-14",
+      "title": "Self-hosting · Raw AI key references and GCS view links are refused",
+      "summary": "A stored AI key reference that is not a vault:// reference is refused unless MUSHI_ALLOW_RAW_KEY_REFS=1 is set (local development only). Google Cloud Storage view links are refused, because they carried a one-hour access token in the URL: use the bucket's S3-compatible HMAC keys with the S3 provider instead.",
+      "upgrade": {
+        "change": "Raw key references stop resolving; GCS buckets show no view links.",
+        "default": "safer",
+        "turnOff": "Set MUSHI_ALLOW_RAW_KEY_REFS=1 for local development only; for GCS, switch the bucket to the S3 provider with HMAC keys."
+      }
+    },
+    {
+      "id": "2026-12-14-mushi-tells-the-truth-about-itself",
+      "date": "2026-12-14",
+      "title": "Console · A check that did not run no longer reads as failed, and every grade says whose and when",
+      "summary": "When Firecrawl is out of credits or refuses the key, Home's Site up light, the live-site watch and QA stories now say Did not run with the reason, never Last check failed; a QA story stopped that way no longer counts as a failure. On Triage grading, the header's agreement says it counts everyone's reports, and the time beside it is when the grader last graded, not when you opened the page; past half the 14-day window it says the numbers are stale and why. Every Promise health number says whose rows it counts (Your users or Everyone) and, when it has no value, why. The bug page's Reporter row now names a report your team wrote the same way as its Felt line."
+    },
+    {
+      "id": "2026-12-14-sign-offs-and-promises",
+      "date": "2026-12-14",
+      "title": "Console · Sign-offs and Promises in the sidebar; Home leads with what only you can clear",
+      "summary": "Held fixes that shipped with nobody deciding have their own page, Sign-offs, with a count in the sidebar. It lists the fixes that came back after shipping first, then the high-risk ones, and says how many of the high-risk ones a person read and how long the rest take. While a high-risk one is unread, Home starts with it. Below Needs you, Home shows who wrote the last 30 days' reports (your users, your team, agents, machines) and the seven promises, each in one of six states with at most two numbers that say whose reports, how many, over how many days and how new the data is. Promises is a table with Your users and Everyone side by side. The screenshot of your live site is no longer on Home."
+    },
+    {
+      "id": "2026-12-14-spend-down-sends-only-what-runs",
+      "date": "2026-12-14",
+      "title": "Spend-down · It sends only fixes that will run, and says why when it sends none",
+      "summary": "Spend-down no longer sends a report the fix runner would refuse: a report from your app's public widget that your team has not queued, one whose automatic fix budget is spent, or one skipped in the last 6 hours. A spend-down fix is now judged by the bound ADR 0134 sets for prepaid credits (a kind of report whose fixes ship at least one time in three), as the spend-down settings already said, instead of the stricter bound for automatic fixes. An app that sent nothing says why on AI keys. While a Firecrawl account has no credits, QA stories that only load a page and check its text keep running through a page reader on the hosted operator's own apps.",
+      "upgrade": {
+        "change": "Only for keys whose owners turned spend-down on: a spend-down fix is certified at the one-in-three bound for prepaid credits, and reports the fix runner would refuse are no longer sent.",
+        "default": "opt-in",
+        "turnOff": "Turn spend-down off for the key in Settings > AI keys. Automatic fixes outside spend-down keep the stricter bound."
+      }
+    },
+    {
       "id": "2026-12-12-sdk-upgrades-not-held-by-lockfile",
       "date": "2026-12-12",
       "title": "Console · An SDK upgrade PR is no longer held for a fix it does not contain",

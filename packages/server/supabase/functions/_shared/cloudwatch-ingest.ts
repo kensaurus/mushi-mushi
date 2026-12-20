@@ -135,7 +135,7 @@ export function buildCloudWatchReport(projectId: string, alarm: CloudWatchAlarm,
     metric ? `Metric: ${metric}` : null,
     alarm.StateChangeTime ? `Changed at: ${alarm.StateChangeTime}` : null,
     link ? `Alarm: ${link}` : null,
-    'Filed by Mushi from an AWS CloudWatch alarm (SNS). No user reported this. When the alarm returns to OK the report is annotated, not closed: close it once the cause is understood.',
+    'Filed by Mushi Mushi from an AWS CloudWatch alarm (SNS). No user reported this. When the alarm returns to OK the report is annotated, not closed: close it once the cause is understood.',
   ]
     .filter(Boolean)
     .join('\n\n');

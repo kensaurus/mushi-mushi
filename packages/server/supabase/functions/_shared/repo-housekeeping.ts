@@ -244,7 +244,7 @@ export function branchCandidates(
       continue
     }
     if (rows.some((r) => r.active)) {
-      kept.push({ key, reason: 'A Mushi run on this branch is still going.' })
+      kept.push({ key, reason: 'A Mushi Mushi run on this branch is still going.' })
       continue
     }
     if (pending.has(key)) {
@@ -289,14 +289,14 @@ export function branchCandidates(
  * read it") on 307 rows (live walk 2026-12-01).
  */
 function whyNoClosedPull(facts: RepoFacts, numbers: number[], branch: string): string {
-  if (numbers.length === 0) return 'Mushi recorded no pull request for it.'
+  if (numbers.length === 0) return 'Mushi Mushi recorded no pull request for it.'
   const open = facts.openPulls.find((p) => numbers.includes(p.number))
   if (open) return `Its pull request #${open.number} is still open on GitHub.`
   const other = numbers.map((n) => facts.closedPulls.get(n)).find((p): p is GhPull => !!p)
   if (other && other.headRef === branch) return `Pull request #${other.number} came from a fork with the same branch name, so this branch is not its own.`
   if (other) return `Pull request #${other.number} was opened from another branch (${other.headRef}), so this branch is not its own.`
   const unread = numbers.find((n) => facts.unreadPulls?.has(n))
-  if (unread) return `Not checked this time: pull request #${unread} is older than the ones Mushi reads in one go. Refresh after a clean-up to check more.`
+  if (unread) return `Not checked this time: pull request #${unread} is older than the ones Mushi Mushi reads in one go. Refresh after a clean-up to check more.`
   const missing = numbers.find((n) => facts.missingPulls?.has(n))
   if (missing) return `GitHub did not find pull request #${missing}, or did not answer.`
   return `Pull request #${numbers[0]} is not closed on GitHub.`
@@ -327,7 +327,7 @@ export function prCandidates(
     if (!isHeadOf(pull, repo, pull.headRef)) continue
     const key = prKey(a.prNumber)
     if (a.active || opts.activeBranches.has(pull.headRef)) {
-      kept.push({ key, reason: 'A Mushi run on this pull request is still going.' })
+      kept.push({ key, reason: 'A Mushi Mushi run on this pull request is still going.' })
       continue
     }
     if (opts.riding.has(a.prNumber)) {
@@ -417,7 +417,7 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 export function housekeepingPayloadProblem(action: string, payload: unknown): string | null {
   if (!isObj(payload) || typeof payload.repo !== 'string' || !REPO_FULL_RE.test(payload.repo)) return 'The payload names no repository.'
   if (action === 'set_delete_branch_on_merge') {
-    return payload.setting === 'delete_branch_on_merge' && payload.value === true ? null : 'Mushi only turns on "Automatically delete head branches".'
+    return payload.setting === 'delete_branch_on_merge' && payload.value === true ? null : 'Mushi Mushi only turns on "Automatically delete head branches".'
   }
   const items = payload.items
   if (!Array.isArray(items) || items.length === 0) return 'The payload has no items.'

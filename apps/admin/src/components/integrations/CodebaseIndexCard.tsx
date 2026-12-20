@@ -62,6 +62,7 @@ import {
 } from '../../lib/codebaseCoverage'
 import { githubAccessMissingSentence, plainIndexError, type GithubAccess } from '../../lib/githubAccess'
 import { repoFullName } from '../../lib/githubConnect'
+import { HelpNote } from '../ui/HelpNote'
 import { MIN_BACKGROUND_REFRESH_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 const SUPPORTED_EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'pyi', 'go', 'rs']
@@ -351,10 +352,10 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
         </div>
       </div>
 
-      <p className="text-2xs text-fg-secondary pl-2 border-l-2 border-brand/30 leading-snug">
+      <HelpNote>
         Lets the fix agent read your repo&apos;s real files instead of guessing. Without it, a fix
         attempt can only leave notes on what to look at.
-      </p>
+      </HelpNote>
 
       {/* What gets indexed disclosure */}
       <details className="text-2xs text-fg-muted">
@@ -404,7 +405,7 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
       </details>
 
       {githubAccess?.state === 'repo_no_access' && (
-        <p className="flex items-start gap-1.5 text-2xs text-warn-foreground" role="status" data-testid="codebase-access-missing">
+        <p className="flex items-start gap-1.5 text-xs text-warn-foreground" role="status" data-testid="codebase-access-missing">
           <span aria-hidden="true">{WARNING_SIGN}</span>
           <span>
             {githubAccessMissingSentence(githubAccess.repo)}{' '}
@@ -487,12 +488,12 @@ export function CodebaseIndexCard({ projectId, canManage = true, githubAccess = 
                 )
               })}
             </div>
-            <p className="text-2xs text-fg-muted mt-1">
+            <HelpNote className="mt-1">
               Comma-separated glob patterns. Leave blank to index all supported extensions.
               Use presets above to quickly add common source directories.
-            </p>
+            </HelpNote>
           </div>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             Leave the install ID blank to fall back to the project&apos;s GitHub PAT.
           </p>
           {enableError && (
@@ -584,17 +585,17 @@ function AutofixToggleRow({
             {enabled == null ? '\u2014' : isOn ? 'On' : 'Off'}
           </Badge>
         </div>
-        <p className="text-2xs text-fg-secondary leading-snug mt-0.5">
+        <HelpNote className="mt-0.5">
           Whether Mushi Mushi starts fixes for sorted bugs. Turn it off to pause every fix button without
           removing your GitHub or AI keys.
-        </p>
+        </HelpNote>
         {enabled != null && !canToggle && (
-          <p className="text-2xs text-fg-muted mt-0.5">
+          <HelpNote className="mt-0.5">
             Only a project owner or admin can turn autofix on or off. Ask one of them to change it.
-          </p>
+          </HelpNote>
         )}
         {!codebaseReady && isOn && (
-          <p className="text-2xs text-warn mt-0.5">
+          <p className="text-xs text-warn mt-0.5">
             Heads up: codebase indexing isn&apos;t finished yet {EM_DASH} fixes will be skipped with
             a &ldquo;no relevant code&rdquo; result until the sweep completes.
           </p>

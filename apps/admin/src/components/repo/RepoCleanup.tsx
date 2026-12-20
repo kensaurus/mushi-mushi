@@ -54,6 +54,7 @@ import {
 } from '../../lib/repoCleanup'
 import { consoleDate } from '../../lib/format'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
 import { asUserRetry } from '../../lib/userRetry'
 
 type Notice = { tone: 'info' | 'danger'; text: string } | null
@@ -287,7 +288,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
           </button>
         </div>
         {showHow && (
-          <p id="repo-cleanup-how-panel" className="max-w-prose text-2xs text-fg-muted" data-testid="repo-cleanup-how-panel">
+          <p id="repo-cleanup-how-panel" className="max-w-prose text-xs text-fg-muted" data-testid="repo-cleanup-how-panel">
             {howCleanupWorks(data.limits)} {data.raceNote}
           </p>
         )}
@@ -302,7 +303,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
           <span role="status" className="text-xs">{notice.text}</span>
         </Callout>
       )}
-      {error && <p className="text-2xs text-fg-muted" role="status">Could not refresh just now; this is the list from before. {error}</p>}
+      {error && <p className="text-xs text-fg-muted" role="status">Could not refresh just now; this is the list from before. {error}</p>}
 
       {lastRuns.length > 0 && (
         <Card className="p-3" data-testid="repo-cleanup-last-run">
@@ -332,7 +333,7 @@ export function RepoCleanup({ projectId }: { projectId: string }) {
           <ul className="flex flex-col divide-y divide-edge-subtle">
             {waiting.map((a) => (
               <ActionRow key={a.id} action={a}>
-                {!data.canDecide && <p className="text-2xs text-fg-faint">An owner or admin of the team decides.</p>}
+                {!data.canDecide && <p className="text-xs text-fg-faint">An owner or admin of the team decides.</p>}
                 {data.canDecide && (
                   <div className="flex flex-wrap gap-2">
                     {a.status === 'pending_approval' && (
@@ -447,7 +448,7 @@ function ActionRow({ action, children }: { action: CleanupAction; children?: Rea
         <span className="text-xs font-medium text-fg">{actionTitle(action)}</span>
         <Badge tone={st.tone}>{label}</Badge>
       </div>
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Asked {formatRelative(action.requestedAt)}
         {action.expiresAt && action.status === 'approved' ? ` · approval ends ${consoleDate(action.expiresAt, { time: true })}` : ''}
         {action.reason ? ` · ${action.reason}` : ''}
@@ -459,7 +460,7 @@ function ActionRow({ action, children }: { action: CleanupAction; children?: Rea
           {results.map((r) => (
             <li key={r.key} className="flex flex-wrap items-baseline gap-2 text-2xs">
               <Badge tone={OUTCOME[r.outcome]?.tone ?? 'neutral'}>{OUTCOME[r.outcome]?.label ?? r.outcome}</Badge>
-              <span className="font-mono text-fg-secondary">{r.branch ?? (r.prNumber ? `#${r.prNumber}` : r.key)}</span>
+              <span className="text-fg-secondary">{r.branch ?? (r.prNumber ? `#${r.prNumber}` : r.key)}</span>
               <span className="text-fg-muted">{r.detail}</span>
             </li>
           ))}
@@ -536,7 +537,7 @@ function ActionBar({ testId, ticked, notice, children }: { testId: string; ticke
         {children}
       </div>
       {notice && (
-        <p role="status" className={`text-2xs ${notice.tone === 'danger' ? 'text-danger' : 'text-fg-muted'}`}>
+        <p role="status" className={`text-xs ${notice.tone === 'danger' ? 'text-danger' : 'text-fg-muted'}`}>
           {notice.text}
         </p>
       )}
@@ -563,17 +564,21 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
         {repo.defaultBranch && <span className="text-2xs text-fg-faint">default branch {repo.defaultBranch}</span>}
       </div>
       {/* The reason is stated once at the top of the tab (cleanupBlockers). */}
-      {repo.error && <p className="text-2xs text-fg-muted">Not read: see the note at the top.</p>}
-      {repo.truncated && <p className="text-2xs text-fg-muted">GitHub listed more than Mushi Mushi reads at once; run another clean-up after this one to see the rest.</p>}
+      {repo.error && <p className="text-xs text-fg-muted">Not read: see the note at the top.</p>}
+      {/* text walls round 3: the instruction is on screen again (regression from #1498). */}
+      {repo.truncated && <p className="text-xs text-fg-secondary" data-testid="repo-cleanup-truncated">GitHub listed more than Mushi Mushi reads at once: run another clean-up to see the rest.</p>}
 
       {!repo.error && (
         <section className="flex flex-col gap-1.5">
           <h4 className="text-xs font-medium text-fg">Branches you can delete ({repo.branches.length})</h4>
           {repo.branches.length === 0 ? (
-            <p className="text-2xs text-fg-muted">Nothing to delete: every branch Mushi Mushi made is gone or still in use.{repo.gone > 0 ? ` ${repo.gone} are already gone from GitHub.` : ''}</p>
+            <p className="text-xs text-fg-muted">Nothing to delete: every branch Mushi Mushi made is gone or still in use.{repo.gone > 0 ? ` ${repo.gone} are already gone from GitHub.` : ''}</p>
           ) : (
             <>
-              <p className="text-2xs text-fg-muted" data-testid="repo-cleanup-branch-note">Nothing is ticked for you. Tick the ones you want gone; a deleted branch can be restored from this tab.</p>
+              {/* Before a delete, on screen as one line (text walls round 3: it sat behind an (i)). */}
+              <p className="text-xs text-fg-secondary" data-testid="repo-cleanup-branch-note">
+                Nothing is ticked for you; a deleted branch can be restored from this tab.
+              </p>
               <ul className="flex flex-col gap-1">
                 {repo.branches.map((b) => (
                   <li key={b.key} className="flex flex-col gap-0.5">
@@ -581,7 +586,16 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
                       <Checkbox label={`${b.branch} at ${shortSha(b.headSha)}`} checked={ticked(b)} disabled={!canRequest} onChange={(on) => onChoose(repo.repo, [b.key], on)} />
                       {b.shippedIn ? <Badge tone="ok">Shipped in #{b.shippedIn}</Badge> : null}
                     </div>
-                    <span className="pl-5 text-2xs text-fg-muted">{b.reason}</span>
+                    {/* "PR number · closed, not merged · date": the same 16-word sentence stood under every
+                        branch (90 at 390 px, text walls round 3); the sentence is the tooltip and the
+                        screen-reader text. */}
+                    <span className="pl-5 text-2xs tabular-nums text-fg-muted" title={b.reason} data-testid="repo-cleanup-branch-why">
+                      <span aria-hidden>
+                        #{b.prNumber} · {b.shippedIn ? 'shipped' : b.prState === 'merged' ? 'merged' : 'closed, not merged'}
+                        {b.closedAt ? ` · ${consoleDate(b.closedAt)}` : ''}
+                      </span>
+                      <span className="sr-only">{b.reason}</span>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -611,8 +625,8 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
                   </Btn>
                 )}
               </ActionBar>
-              {chosenBranches.length > maxItems && <p className="text-2xs text-warn">At most {maxItems} go in one clean-up. Untick {chosenBranches.length - maxItems}.</p>}
-              {repo.branches.length > maxItems && <p className="text-2xs text-fg-muted">At most {maxItems} go in one clean-up. Run another for the rest after this one.</p>}
+              {chosenBranches.length > maxItems && <p className="text-xs text-warn">At most {maxItems} go in one clean-up. Untick {chosenBranches.length - maxItems}.</p>}
+              {repo.branches.length > maxItems && <p className="text-xs text-fg-muted">At most {maxItems} go in one clean-up. Run another for the rest after this one.</p>}
             </>
           )}
         </section>
@@ -622,10 +636,10 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
         <section className="flex flex-col gap-1.5">
           <h4 className="text-xs font-medium text-fg">Fix pull requests to close ({repo.prs.length})</h4>
           {repo.prs.length === 0 ? (
-            <p className="text-2xs text-fg-muted">None: no open Mushi Mushi fix is replaced by a newer one, held by the AI review, or without new commits for {staleDays} days.</p>
+            <HelpNote>None: no open Mushi Mushi fix is replaced by a newer one, held by the AI review, or without new commits for {staleDays} days.</HelpNote>
           ) : (
             <>
-              <p className="text-2xs text-fg-muted">A fix whose CI passes is never listed, and nothing is ticked for you.</p>
+              <p className="text-xs text-fg-muted">A fix whose CI passes is never listed, and nothing is ticked for you.</p>
               <ul className="flex flex-col gap-1">
                 {repo.prs.map((p) => (
                   <li key={p.key} className="flex flex-col gap-0.5">
@@ -654,7 +668,7 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
                   </Btn>
                 )}
               </ActionBar>
-              {chosenPrs.length > maxItems && <p className="text-2xs text-warn">At most {maxItems} go in one clean-up. Untick {chosenPrs.length - maxItems}.</p>}
+              {chosenPrs.length > maxItems && <p className="text-xs text-warn">At most {maxItems} go in one clean-up. Untick {chosenPrs.length - maxItems}.</p>}
             </>
           )}
         </section>
@@ -663,28 +677,32 @@ function RepoCard({ repo, canRequest, canDecide, busy, staleDays, maxItems, onAs
       {!repo.error && repo.deleteBranchOnMerge === false && (
         <section className="flex flex-col gap-1">
           <h4 className="text-xs font-medium text-fg">Delete branches when a pull request merges</h4>
-          <p className="text-2xs text-fg-muted">
-            GitHub can delete a pull request’s branch as soon as it merges, so branches stop piling up. This turns on “Automatically delete head branches” for {repo.repo}; Mushi Mushi never turns it off.
-            {!repo.canChangeSetting && ' The stored GitHub token cannot change repository settings: it needs "Administration: Read and write" on this repository.'}
-          </p>
+          {/* text walls round 3: what the action does (and why it cannot) is on screen again (regression from #1498); the why stays in the (i). */}
+          <div className="flex items-start gap-1 text-2xs text-fg-secondary" data-testid="repo-cleanup-setting-note">
+            <span>
+              This turns on “Automatically delete head branches” for {repo.repo}; Mushi Mushi never turns it off.
+              {!repo.canChangeSetting && ' The stored GitHub token needs "Administration: Read and write" on this repository.'}
+            </span>
+            <HelpNote>GitHub can delete a pull request’s branch as soon as it merges, so branches stop piling up.</HelpNote>
+          </div>
           <div>
             <Btn kind="send" size="sm" variant="ghost" disabled={busy || !canRequest || !repo.canChangeSetting || repo.settingPending} onClick={() => onAsk(repo.repo, 'set_delete_branch_on_merge')}>
               {repo.settingPending ? 'Waiting for a decision' : 'Ask to turn it on'}
             </Btn>
           </div>
           {barNotice[`${repo.repo}|set_delete_branch_on_merge`] && (
-            <p role="status" className="text-2xs text-fg-muted">{barNotice[`${repo.repo}|set_delete_branch_on_merge`]!.text}</p>
+            <p role="status" className="text-xs text-fg-muted">{barNotice[`${repo.repo}|set_delete_branch_on_merge`]!.text}</p>
           )}
         </section>
       )}
-      {repo.deleteBranchOnMerge === true && <p className="text-2xs text-fg-muted">GitHub deletes merged branches here on its own (“Automatically delete head branches” is on).</p>}
+      {repo.deleteBranchOnMerge === true && <p className="text-xs text-fg-muted">GitHub deletes merged branches here on its own (“Automatically delete head branches” is on).</p>}
 
       {repo.keptCount > 0 && (
         <DisclosurePanel title="Kept, and why" trailing={<span className="text-2xs font-normal text-fg-faint">{repo.keptCount}</span>}>
           <ul className="flex flex-col gap-0.5 px-3 py-2">
             {repo.kept.map((k) => (
               <li key={k.key} className="text-2xs">
-                <span className="font-mono text-fg-secondary">{k.key.replace(/^branch:/, '').replace(/^pr:/, '#')}</span> <span className="text-fg-muted">{k.reason}</span>
+                <span className="text-fg-secondary">{k.key.replace(/^branch:/, '').replace(/^pr:/, '#')}</span> <span className="text-fg-muted">{k.reason}</span>
               </li>
             ))}
           </ul>
@@ -705,7 +723,7 @@ function RestoreCard({ items, canRequest, busy, onRestore }: {
   return (
     <DisclosurePanel title="Restore a deleted branch" trailing={<span className="text-2xs font-normal text-fg-faint">{items.length}</span>}>
       <div className="flex flex-col gap-2 px-3 py-2">
-        <p className="text-2xs text-fg-muted">Mushi Mushi recreates the branch at the commit it pointed at when Mushi Mushi deleted it. It never overwrites a branch that exists again under the same name.</p>
+        <HelpNote>Mushi Mushi recreates the branch at the commit it pointed at when Mushi Mushi deleted it. It never overwrites a branch that exists again under the same name.</HelpNote>
         <ul className="flex flex-col gap-1">
           {items.map((i) => (
             <li key={i.id}>
@@ -723,7 +741,7 @@ function RestoreCard({ items, canRequest, busy, onRestore }: {
             </li>
           ))}
         </ul>
-        {repos.length > 1 && <p className="text-2xs text-warn">Restore branches of one repository at a time.</p>}
+        {repos.length > 1 && <p className="text-xs text-warn">Restore branches of one repository at a time.</p>}
         <div>
           <Btn kind="send" size="sm" variant="ghost" disabled={busy || !canRequest || chosen.size === 0 || repos.length > 1} onClick={async () => { if (await onRestore([...chosen])) setChosen(new Set()) }}>
             Ask to restore {chosen.size} branch{chosen.size === 1 ? '' : 'es'}

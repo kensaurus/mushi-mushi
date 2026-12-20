@@ -1,15 +1,15 @@
-# Checks
+# Health
 
 Source: https://kensaur.us/mushi-mushi/docs/admin/checks
 
 ---
-title: Checks
-description: The Checks page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.
+title: Health
+description: The Health page in the Mushi Mushi console shows every automatic check on this app with its state, when it last ran and its open count, failing checks first.
 ---
 
-# Checks
+# Health
 
-**Route:** `/checks` (sidebar: More pages → Verify → Checks. It is a Lab: switch it on under **Settings → Display & sidebar → Labs** to keep it in the sidebar)
+**Route:** `/checks` (sidebar: **Health**; it was called Checks until 2026-12-14, and every check page is listed under it)
 
 Is my app OK, and which check is red? Every automatic check Mushi Mushi runs on this app, in one grid, failing checks first. A sentence at the top names the checks that need you, with one button to open the first.
 
@@ -22,7 +22,7 @@ Each card has a dot and a state:
 | Green | Pass | A finished run was read and found nothing. Shown with when it last ran. |
 | Grey | Not run yet, Not set up, Status unavailable | Never a pass. Not set up comes with a Set up link. |
 
-An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Labs: their cards appear once you switch them on under Settings → Display & sidebar → Labs. When Checks is in the sidebar, it lists every check under Checks while you are on one of them.
+An Upgrade pill means the check needs a higher plan. AI prompts and CI runners are Operator pages: their cards show only to Mushi Mushi operators. In the sidebar, Health lists every check under **Tests** and **Scans** while you are on one of them.
 
 ## The checks
 

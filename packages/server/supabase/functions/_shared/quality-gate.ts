@@ -32,6 +32,7 @@
 
 import { DEFAULT_SCREEN_DROP, JUDGE_NOISE, pairVerdict, type PairPage } from './screen-pair.ts'
 import { isCheckConfigPath } from './check-config-paths.ts'
+import { changedAreas } from './risk-words.ts'
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
 export type QualityCheckId = 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey' | 'guard'
@@ -310,7 +311,7 @@ export function modelCheck(model: string | null | undefined, ui: boolean, policy
     return { id: 'model', status: 'not_needed', label: name ? `Model: ${name}` : 'Model: unknown', detail: 'No screen or copy change, so any model may ship it after the code review.', evidence: { model: name } }
   }
   if (!name) {
-    return { id: 'model', status: 'needs_person', label: 'Model: unknown', detail: 'Mushi does not know which model wrote this screen change, so a person looks before it ships.', evidence: { model: null } }
+    return { id: 'model', status: 'needs_person', label: 'Model: unknown', detail: 'Mushi Mushi does not know which model wrote this screen change, so a person looks before it ships.', evidence: { model: null } }
   }
   if (modelTrustedForUi(name, policy)) {
     return { id: 'model', status: 'pass', label: `Model: ${name}`, detail: 'This app lets this model ship screen and copy changes on its own.', evidence: { model: name } }
@@ -340,11 +341,17 @@ function pathWords(path: string): string[] {
  * database, sign-in, permissions or payments" read as one vague list when an rls test path matched).
  */
 const SIGN_IN_WORDS = new Set(['auth', 'authn', 'oauth', 'sso', 'saml', 'login', 'logout', 'signin', 'signup', 'session', 'sessions', 'password', 'passwords'])
-const PERMISSION_WORDS = new Set(['authz', 'permission', 'permissions', 'rbac', 'acl', 'acls', 'rls'])
+const PERMISSION_WORDS = new Set(['authz', 'permission', 'permissions', 'rbac', 'acl', 'acls', 'rls', 'ownership', 'tenant', 'tenants', 'tenancy', 'role', 'roles'])
 const SECRET_WORDS = new Set(['secret', 'secrets', 'crypto'])
 const PAYMENT_WORDS = new Set([
   'payment', 'payments', 'billing', 'stripe', 'checkout', 'invoice', 'invoices', 'wallet', 'wallets', 'ledger', 'ledgers',
   'subscription', 'subscriptions', 'purchase', 'purchases', 'revenuecat', 'paywall', 'iap', 'entitlement', 'entitlements',
+  'refund', 'refunds', 'payout', 'payouts',
+])
+/** Tax, payroll and accounting, the romaji of Japanese filings included (owner, 2026-12-17). */
+const TAX_WORDS = new Set([
+  'tax', 'taxes', 'vat', 'payroll', 'payslip', 'payslips', 'withholding', 'depreciation', 'accounting', 'bookkeeping',
+  'etax', 'eltax', 'hotei', 'chosho', 'kyuyo', 'gensen', 'nenmatsu', 'shohizei', 'hojinzei', 'shotokuzei', 'juminzei',
 ])
 const hasWord = (words: ReadonlySet<string>) => (p: string) => pathWords(p).some((w) => words.has(w))
 
@@ -365,6 +372,7 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
   { test: hasWord(PERMISSION_WORDS), what: 'permissions' },
   { test: hasWord(SECRET_WORDS), what: 'secrets' },
   { test: hasWord(PAYMENT_WORDS), what: 'payments' },
+  { test: hasWord(TAX_WORDS), what: 'tax and accounting' },
   // 2026-12-05: config that can silence a check, or carries security headers,
   // access rules or server code, ships only with a person's eye on it.
   {
@@ -381,6 +389,39 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
   },
 ]
 
+/**
+ * How serious a high-risk area is (review r4 P1-5, 2026-12-15): every high-risk path still needs a
+ * person, but "high risk" for a check's baseline file and for a payment path are not the same claim.
+ *   1  sign-in, permissions, secrets, payments, tax and accounting, the database, server functions, access rules, headers
+ *   2  dependencies, CI, deploy and app configuration, instructions for coding agents
+ *   3  checks and build config (a check's own baseline or settings)
+ * Home's lead count and the Sign-offs headline count tiers 1 and 2 only; tier 3 is listed, named apart.
+ */
+export type RiskSeverity = 1 | 2 | 3
+const AREA_SEVERITY: Readonly<Record<string, RiskSeverity>> = {
+  'the database': 1,
+  'sign-in': 1,
+  permissions: 1,
+  secrets: 1,
+  payments: 1,
+  'tax and accounting': 1,
+  'server functions': 1,
+  'access rules': 1,
+  'security headers': 1,
+  dependencies: 2,
+  'outside addresses, scripts or packages': 2,
+  CI: 2,
+  'deploy and app configuration': 2,
+  'instructions for coding agents': 2,
+  'checks and build config': 3,
+}
+
+/** The most serious tier among a change's high-risk areas (an area this list does not know counts as 1). Null: none. */
+export function riskSeverity(areas: readonly string[]): RiskSeverity | null {
+  if (areas.length === 0) return null
+  return areas.reduce<RiskSeverity>((best, a) => Math.min(best, AREA_SEVERITY[a] ?? 1) as RiskSeverity, 3)
+}
+
 const LOW_RISK = /\.(css|scss|sass|less|md|mdx|txt|png|jpe?g|gif|webp|avif|svg|ico)$/i
 
 /** The risk of one changed path, and what it touches when high. */
@@ -393,15 +434,25 @@ export function pathRisk(path: string): { tier: RiskTier; what: string | null } 
 
 const TIER_RANK: Record<RiskTier, number> = { low: 0, medium: 1, high: 2 }
 
-/** The highest risk among the files; an unread file list counts as high. */
-export function changeRisk(files: readonly ChangedFile[], complete: boolean): { tier: RiskTier; high: Array<{ file: string; what: string }> } {
+/** Where an area came from when the report, not a file, names it. */
+const THE_REPORT = 'the report'
+
+/**
+ * The highest risk among the files; an unread file list counts as high. A file is judged by its path,
+ * then by its changed lines when the caller has the diff (risk-words.ts). `about`: the sensitive areas
+ * the bug's report and diagnosis name (fix-about-db.ts). They can only raise the risk.
+ */
+export function changeRisk(files: readonly ChangedFile[], complete: boolean, about: readonly string[] = []): { tier: RiskTier; high: Array<{ file: string; what: string }> } {
   const high: Array<{ file: string; what: string }> = []
   let tier: RiskTier = files.length === 0 ? 'medium' : 'low'
   for (const f of files) {
     const r = pathRisk(f.filename)
     if (r.tier === 'high') high.push({ file: f.filename, what: r.what ?? 'a sensitive area' })
     if (TIER_RANK[r.tier] > TIER_RANK[tier]) tier = r.tier
+    if (!isTestPath(f.filename)) for (const what of changedAreas(f)) if (what !== r.what) high.push({ file: f.filename, what })
   }
+  for (const what of about) if (!high.some((h) => h.what === what)) high.push({ file: THE_REPORT, what })
+  if (high.length > 0) tier = 'high'
   if (!complete) tier = 'high'
   return { tier, high }
 }
@@ -411,18 +462,24 @@ function listWords(words: readonly string[]): string {
   return words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
 }
 
-export function riskCheck(files: readonly ChangedFile[], complete: boolean): QualityCheck {
-  const { tier, high } = changeRisk(files, complete)
+export function riskCheck(files: readonly ChangedFile[], complete: boolean, about: readonly string[] = []): QualityCheck {
+  const { tier, high } = changeRisk(files, complete, about)
   if (!complete) {
-    return { id: 'risk', status: 'needs_person', label: 'Risk: unknown', detail: 'Mushi could not read every file this change touches, so a person looks first.', evidence: { tier } }
+    return { id: 'risk', status: 'needs_person', label: 'Risk: unknown', detail: 'Mushi Mushi could not read every file this change touches, so a person looks first.', evidence: { tier } }
   }
   if (tier === 'high') {
-    const areas = [...new Set(high.map((h) => h.what))]
+    const inFiles = high.filter((h) => h.file !== THE_REPORT)
+    const said = [...new Set(high.filter((h) => h.file === THE_REPORT).map((h) => h.what))]
+    const named = [...new Set(inFiles.map((h) => h.file))]
+    const why = [
+      ...(named.length ? [`it changes ${listWords([...new Set(inFiles.map((h) => h.what))])} (${named[0]}${named.length > 1 ? ` and ${named.length - 1} more` : ''})`] : []),
+      ...(said.length ? [`its report is about ${listWords(said)}`] : []),
+    ].join(', and ')
     return {
       id: 'risk',
       status: 'needs_person',
       label: 'Risk: high',
-      detail: `It changes ${listWords(areas)} (${high[0]!.file}${high.length > 1 ? ` and ${high.length - 1} more` : ''}), so a person looks first, whichever model wrote it.`,
+      detail: `${why[0]!.toUpperCase()}${why.slice(1)}, so a person looks first, whichever model wrote it.`,
       evidence: { tier, high: high.slice(0, 20) },
     }
   }
@@ -458,7 +515,7 @@ export function isGenericTitle(title: string): boolean {
 
 export function titleCheck(title: string | null | undefined): QualityCheck {
   if (title === null || title === undefined) {
-    return { id: 'title', status: 'not_checked', label: 'Title: not read', detail: 'Mushi did not read the pull request title.' }
+    return { id: 'title', status: 'not_checked', label: 'Title: not read', detail: 'Mushi Mushi did not read the pull request title.' }
   }
   const shown = title.trim().slice(0, 80)
   if (isGenericTitle(title)) {
@@ -889,7 +946,7 @@ export function screensCheck(
       label: 'Screens: not scored',
       detail: policy.requireScreens
         ? "This app needs a screen score before a screen change ships, and this change has none. Score this fix's screens, or look yourself."
-        : "This change's screens were not captured against its base yet, so Mushi could not compare before and after.",
+        : "This change's screens were not captured against its base yet, so Mushi Mushi could not compare before and after.",
     }
   }
   // A look that timed out is no longer awaited (side_by_side_timed_out): needsPairwise stays empty, so the
@@ -924,7 +981,7 @@ function sideBySideWords(notChecked: ReadonlyArray<{ path: string; why: string }
   if (split.length > 0) {
     return {
       label: `Screens: not conclusive on ${split[0]} — ${CHECK_YOURSELF}`,
-      why: `Side by side, the old screen of ${split.slice(0, 3).join(', ')} did not win, so Mushi cannot say it got worse. Check the screens yourself before approving.`,
+      why: `Side by side, the old screen of ${split.slice(0, 3).join(', ')} did not win, so Mushi Mushi cannot say it got worse. Check the screens yourself before approving.`,
     }
   }
   return null
@@ -962,6 +1019,8 @@ export interface QualityInput {
   files: readonly ChangedFile[]
   /** False when GitHub had more files than Mushi read. */
   filesComplete: boolean
+  /** The sensitive areas the bug's report names (fix-about-db.ts); they can only raise the risk. */
+  about?: readonly string[]
   model: string | null
   /** The fix's own base/head screen capture (ADR 0112); null when none exists for this head. */
   screenPair: readonly PairPage[] | null
@@ -1012,7 +1071,7 @@ export function evaluateQuality(input: QualityInput): QualityResult {
   const journey = journeyCheck(input.journeys, ui)
   const checks: QualityCheck[] = [
     modelCheck(input.model, ui, policy, input.modelRecord ?? null),
-    riskCheck(input.files, input.filesComplete),
+    riskCheck(input.files, input.filesComplete, input.about),
     titleCheck(input.title),
     aiReviewCheck(input.aiReview ?? null, input.aiReviewPersonDecides === true),
     designRulesCheck(input.files, ui, policy),
@@ -1022,9 +1081,9 @@ export function evaluateQuality(input: QualityInput): QualityResult {
   if (input.guard) checks.push(input.guard)
   // The verdict reads only checks that count: an advisory one (the guard check in warn) is shown.
   const counted = checks.filter((c) => !c.advisory)
-  const riskTier = changeRisk(input.files, input.filesComplete).tier
+  const riskTier = changeRisk(input.files, input.filesComplete, input.about).tier
   const notChecked = counted.filter((c) => c.status === 'not_checked').map((c) => c.detail)
-  if (!input.filesComplete) notChecked.unshift('The pull request has more files than Mushi read, so some were not checked.')
+  if (!input.filesComplete) notChecked.unshift('The pull request has more files than Mushi Mushi read, so some were not checked.')
   if (policy.mode === 'off') {
     return { verdict: 'ship', reasons: ['The quality gate is off for this app.'], checks, uiTouched: ui, riskTier, notChecked }
   }
@@ -1042,7 +1101,7 @@ export function evaluateQuality(input: QualityInput): QualityResult {
   }
   return {
     verdict: 'ship',
-    reasons: [ui ? 'Nothing Mushi checked got worse, and this model may ship screen changes here.' : `No screen or copy change, and its risk is ${riskTier}.`],
+    reasons: [ui ? 'Nothing Mushi Mushi checked got worse, and this model may ship screen changes here.' : `No screen or copy change, and its risk is ${riskTier}.`],
     checks,
     uiTouched: ui,
     riskTier,

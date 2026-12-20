@@ -39,7 +39,8 @@ vi.mock('../../../lib/toast', () => ({
   useToast: () => ({ success: mocks.toastSuccess, error: mocks.toastError, info: vi.fn(), warn: vi.fn() }),
 }))
 
-import { IdentityProvidersSection, SettingsTab } from './panels'
+import { IdentityProvidersSection } from './IdentityProvidersSection'
+import { SettingsTab } from './panels'
 
 let container: HTMLDivElement
 let root: Root

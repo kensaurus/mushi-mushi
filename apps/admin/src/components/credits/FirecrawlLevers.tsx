@@ -165,8 +165,9 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                     )}
                   </p>
                 ) : !a.firecrawlReady ? (
-                  <p className="text-xs text-fg-muted">
-                    This app has no Firecrawl key it can use. Add one, or share yours with all your apps, in{' '}
+                  // text walls round 3: the setup step is one visible line again (regression from #1498).
+                  <p className="text-xs text-fg-secondary" data-testid="firecrawl-no-key">
+                    This app has no Firecrawl key it can use. Add or share one in{' '}
                     <Link className="text-brand underline underline-offset-2" to="/settings?tab=tools">Settings → Web tools</Link>.
                   </p>
                 ) : (
@@ -276,7 +277,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
           )}
         </ul>
       )}
-      <p className="flex items-center gap-1 text-2xs text-fg-muted">
+      <p className="flex items-center gap-1 text-xs text-fg-muted">
         How the watch and the audit file reports
         <InfoHint content="The watch checks pages daily for errors, 404s and blank screens; a broken page becomes a bug report after a second check confirms it. The audit reads every page on a schedule and files one report per failing rule; its reports are on Reports. Spend-down can send both to Cursor. Broken pages per app: Inventory → Discovery." />
       </p>

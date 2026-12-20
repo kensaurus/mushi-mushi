@@ -236,9 +236,9 @@ export async function openVerifyWorkflowPr(input: {
     body: [
       'Adds `.github/workflows/mushi-verify.yml`.',
       '',
-      'On pull requests from coding-agent branches (`cursor/`, `mushi/`, `copilot/`) it runs the tests the PR adds or changes twice: on the PR, where they must pass, and on the base branch\'s code, where they must fail. The result is a check run named **Mushi verify**. Mushi merges an agent PR on its own only when that proof passes and its other checks agree (ADR 0035).',
+      'On pull requests from coding-agent branches (`cursor/`, `mushi/`, `copilot/`) it runs the tests the PR adds or changes twice: on the PR, where they must pass, and on the base branch\'s code, where they must fail. The result is a check run named **Mushi verify**. Mushi Mushi merges an agent PR on its own only when that proof passes and its other checks agree (ADR 0035).',
       '',
-      'The workflow needs no Mushi secret. Add your toolchain setup (install step) where the comment says, as your CI does.',
+      'The workflow needs no Mushi Mushi secret. Add your toolchain setup (install step) where the comment says, as your CI does.',
     ].join('\n'),
     files: [{ path: VERIFY_WORKFLOW_PATH, contents: input.yaml, reason: 'add the Mushi verify workflow' }],
     markReady: true,

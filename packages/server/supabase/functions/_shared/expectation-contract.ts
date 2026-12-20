@@ -53,13 +53,22 @@ export interface Expectation {
    * replaces it when the check runs.
    */
   from?: 'file_list'
+  /**
+   * The risk rules it was judged by. 2 (2026-12-17): the changed lines and the bug's report count, not
+   * only the file names. Absent: an older contract; expectation-fill.ts judges an open fix's again.
+   */
+  riskRules?: number
 }
+
+export const RISK_RULES = 2
 
 export interface ExpectationInput {
   files: ReadonlyArray<{ filename: string; patch: string | null }>
   filesComplete: boolean
   checks: readonly PrCheckItem[]
   outcome: PrCheckOutcome
+  /** The sensitive areas the bug's report names (fix-about-db.ts). */
+  about?: readonly string[]
 }
 
 const ORDER: readonly ReviewBucket[] = ['le2', 'le10', 'le30', 'gt30']
@@ -85,7 +94,9 @@ const CHANGE_WORDS: Record<ChangeType, string> = {
 }
 
 /** Never empty: no Mushi check reads the logic of a change. */
-export const NOT_CHECKED_CORRECTNESS = 'Whether the change is right: Mushi checks screens, rules and risk, not the logic. CI and you do.'
+export const NOT_CHECKED_CORRECTNESS = 'Whether the change is right: Mushi Mushi checks screens, rules and risk, not the logic. CI and you do.'
+/** The same line as expectations stored before 2026-12-14 carry it (fix_attempts.expectation). */
+const LEGACY_NOT_CHECKED_CORRECTNESS = 'Whether the change is right: Mushi checks screens, rules and risk, not the logic. CI and you do.'
 
 const DOC_FILE = /\.(md|mdx|txt|rst|adoc)$/i
 const CONFIG_AREAS = new Set(['checks and build config', 'security headers', 'access rules', 'deploy and app configuration', 'instructions for coding agents'])
@@ -139,22 +150,42 @@ export function computeExpectation(input: ExpectationInput): Expectation {
   const checked = input.checks.filter((c) => c.status === 'pass').map((c) => c.label)
   const held = input.checks.filter((c) => c.status === 'fail').map((c) => c.label)
   const notChecked = input.checks.filter((c) => c.status === 'not_checked').map((c) => c.label)
-  if (!input.filesComplete) notChecked.push('Some changed files: GitHub listed more than Mushi reads')
+  if (!input.filesComplete) notChecked.push('Some changed files: GitHub listed more than Mushi Mushi reads')
   else if (input.files.some((f) => f.patch === null)) notChecked.push('Files GitHub sent no diff for (binary or too large)')
-  return contractOf(input.files.map((f) => f.filename), input.filesComplete, lines, checked, held, notChecked, input.outcome)
+  return contractOf(input.files.map((f) => ({ filename: f.filename, patch: f.patch })), input.filesComplete, lines, checked, held, notChecked, input.outcome, input.about)
+}
+
+/** Areas whose review never reads as "about 2 minutes". */
+const MOST_SENSITIVE: ReadonlySet<string> = new Set(['permissions', 'payments', 'tax and accounting', 'sign-in', 'secrets'])
+
+/**
+ * An older contract judged again by today's rules: the areas the bug's report names are added, and the
+ * risk and the reading time go up with them. Nothing is ever lowered.
+ */
+export function raiseForReport(e: Expectation, about: readonly string[]): Expectation {
+  if (about.length === 0) return { ...e, riskRules: RISK_RULES }
+  return {
+    ...e,
+    risk: 'high',
+    riskAreas: [...new Set([...(e.riskAreas ?? []), ...about])],
+    bucket: about.some((a) => MOST_SENSITIVE.has(a)) ? 'gt30' : atLeast(e.bucket, 'le30'),
+    riskRules: RISK_RULES,
+  }
 }
 
 /** The contract from its parts; `notChecked` gets the line no Mushi check can remove. */
 function contractOf(
-  paths: readonly string[],
+  changed: ReadonlyArray<{ filename: string; patch: string | null }>,
   complete: boolean,
   lines: number | null,
   checked: string[],
   held: string[],
   notChecked: string[],
   outcome: PrCheckOutcome | null,
+  about: readonly string[] = [],
 ): Expectation {
-  const risk = changeRisk(paths.map((filename) => ({ filename, patch: null })), complete)
+  const paths = changed.map((f) => f.filename)
+  const risk = changeRisk(changed, complete, about)
   const riskAreas = [...new Set(risk.high.map((h) => h.what))]
   const changeType = changeTypeOf(paths)
   notChecked.push(NOT_CHECKED_CORRECTNESS)
@@ -162,16 +193,16 @@ function contractOf(
   let bucket = sizeBucket(paths.length, lines)
   if (risk.tier === 'medium') bucket = atLeast(bucket, 'le10')
   if (risk.tier === 'high') bucket = atLeast(bucket, 'le30')
-  if (changeType === 'migration' || riskAreas.some((a) => a === 'permissions' || a === 'payments' || a === 'sign-in' || a === 'secrets')) bucket = 'gt30'
+  if (changeType === 'migration' || riskAreas.some((a) => MOST_SENSITIVE.has(a))) bucket = 'gt30'
   // Anything Mushi did not check (beyond the logic, which it never checks) is the reviewer's to check.
   if (notChecked.length > 1) bucket = atLeast(bucket, 'le10')
   if (held.length > 0 || outcome === 'hold') bucket = atLeast(bucket, 'le30')
 
-  return { version: 1, changeType, files: paths.length, lines, risk: risk.tier, riskAreas, checked, held, notChecked, bucket, basis: 'size_and_risk' }
+  return { version: 1, changeType, files: paths.length, lines, risk: risk.tier, riskAreas, checked, held, notChecked, bucket, basis: 'size_and_risk', riskRules: RISK_RULES }
 }
 
 /** The not-checked line of a contract made from a fix's own file list. */
-export const NOT_CHECKED_OWN_PR = "This fix's own pull request: Mushi's check never read its diff"
+export const NOT_CHECKED_OWN_PR = "This fix's own pull request: Mushi Mushi's check never read its diff"
 
 /** A fix's recorded file list, cleaned; empty when it recorded none (null, [] or only blanks). */
 function fileList(files: readonly (string | null)[] | null | undefined): string[] {
@@ -184,11 +215,11 @@ function fileList(files: readonly (string | null)[] | null | undefined): string[
  * the check (quality-gate.ts changeRisk). Null when it recorded no files: an empty list says
  * nothing about the change, and is never read as "medium".
  */
-export function expectationFromFileList(files: readonly (string | null)[] | null | undefined, linesChanged: number | null | undefined): Expectation | null {
+export function expectationFromFileList(files: readonly (string | null)[] | null | undefined, linesChanged: number | null | undefined, about: readonly string[] = []): Expectation | null {
   const paths = fileList(files)
   if (paths.length === 0) return null
   const lines = typeof linesChanged === 'number' && Number.isFinite(linesChanged) && linesChanged >= 0 ? Math.round(linesChanged) : null
-  return { ...contractOf(paths, true, lines, [], [], [NOT_CHECKED_OWN_PR], null), from: 'file_list' }
+  return { ...contractOf(paths.map((filename) => ({ filename, patch: null })), true, lines, [], [], [NOT_CHECKED_OWN_PR], null, about), from: 'file_list' }
 }
 
 const RISK_TIERS: ReadonlySet<string> = new Set(['low', 'medium', 'high'])
@@ -221,7 +252,7 @@ export function expectationSummary(e: Expectation): string {
 
 /** One line for the console: time first, what was not checked beside it. */
 export function expectationSentence(e: Expectation): string {
-  const gaps = e.notChecked.filter((n) => n !== NOT_CHECKED_CORRECTNESS)
+  const gaps = e.notChecked.filter((n) => n !== NOT_CHECKED_CORRECTNESS && n !== LEGACY_NOT_CHECKED_CORRECTNESS)
   const notChecked = gaps.length ? `Not checked: ${gaps.slice(0, 2).join('; ')}, and whether the change is right.` : 'Not checked: whether the change is right.'
   return `Review ${BUCKET_WORDS[e.bucket]}. ${expectationSummary(e)} ${notChecked}`
 }
@@ -239,7 +270,7 @@ export function expectationMarkdown(e: Expectation): string {
     `- **Not checked:** ${e.notChecked.map(md).join('; ')}`,
   ]
   if (e.held.length) lines.push(`- **Held:** ${e.held.map(md).join('; ')}`)
-  if (e.checked.length) lines.push(`- **Checked by Mushi:** ${e.checked.map(md).join('; ')}`)
+  if (e.checked.length) lines.push(`- **Checked by Mushi Mushi:** ${e.checked.map(md).join('; ')}`)
   lines.push('', "_The time comes from the change's size and risk only; this repo's own history is not used yet._")
   return lines.join('\n')
 }

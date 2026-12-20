@@ -13,6 +13,7 @@
 import { EB_CODES, EB_FAMILY, EB_FAMILY_LABEL, ebLabel, isEbCode, type EbCode, type EbFamily } from './experienceBreakdown'
 import { FIRST_READ_SPECIES_SHOWN } from './firstReadAgreement'
 import { fromCheck, type AssessableReport } from './assessment'
+import { populationWords } from './population'
 
 /** The families a person can filter on, in the taxonomy's order. "No impact" is not a breakdown. */
 export const BREAKDOWN_FAMILIES = ['T', 'R', 'F', 'W', 'B', 'O'] as const satisfies readonly EbFamily[]
@@ -43,7 +44,7 @@ export function breakdownFilterLabel(value: string): string | null {
 // ---- Home: "Where flow breaks" -------------------------------------------------------------
 
 /** Who wrote it, as stored; `unknown` = the column is empty (older rows): only Everyone counts it. */
-type HeatReporterKind = 'end_user' | 'operator' | 'agent' | 'machine' | 'unknown'
+type HeatReporterKind = 'end_user' | 'operator' | 'tester' | 'agent' | 'machine' | 'unknown'
 
 /** One group from GET /v1/admin/projects/:id/experience/heat.
  * @internal Exported for tests.
@@ -126,8 +127,9 @@ export type HeatScope = 'users' | 'everyone'
  * Promise health (review r7 S2) show these two choices, Your users first and by default.
  */
 export const HEAT_SCOPES = [
-  { id: 'users', label: 'Your users' },
-  { id: 'everyone', label: 'Everyone' },
+  { id: 'users', label: populationWords('your_users') },
+  // r4 P0-3: the population words come from population.ts only.
+  { id: 'everyone', label: populationWords('everyone') },
 ] as const satisfies ReadonlyArray<{ id: HeatScope; label: string }>
 
 /**
@@ -320,6 +322,52 @@ export const HYPOTHESIS_MARK: Readonly<Record<HypothesisMark, { glyph: string; l
 /** The Broke column's key: when ○ becomes ●, in one line. */
 export const BROKE_MARK_LINE = '○ not tested. ● only once the check that found it failed before the fix and passed after it.'
 
+/** What the strip says for a hypothesis that stores neither a test nor a prediction (North Star G7). */
+export const NO_FALSIFIER_LINE = 'No falsifier stated yet'
+
+/**
+ * What would prove a hypothesis wrong, in one line (North Star G7, the owner's spec 2026-12-14).
+ * Built only from what the diagnosis stored: `test` is "the check that would prove it wrong" and
+ * `predicts` is "what we would see if it is right" (server experience-breakdown.ts LayerHypothesis,
+ * docs/experience/breakdowns.md "Layer trace"). Both are the model's own words, so they are quoted.
+ * Null when neither is stored: nothing is invented, and the strip says NO_FALSIFIER_LINE.
+ */
+export function falsifierLine(h: Pick<LayerHypothesisView, 'predicts' | 'test'>): string | null {
+  const test = h.test?.trim() || null
+  const predicts = h.predicts?.trim() || null
+  if (test && predicts) return `Wrong if “${test}” does not show “${predicts}”`
+  if (test) return `Would be proved wrong by: “${test}”`
+  if (predicts) return `Wrong if this is not seen: “${predicts}”`
+  return null
+}
+
+/**
+ * First words of an intent that is already a sentence with its own subject ("The app attempted to
+ * fetch…", "A visitor reads the page…"): the diagnosis writes those for monitor and agent reports.
+ */
+const SENTENCE_SUBJECTS = new Set([
+  'a', 'an', 'the', 'this', 'that', 'these', 'those', 'i', "i'm", 'we', 'they', 'he', 'she', 'it', 'you',
+  'my', 'our', 'their', 'your', 'someone', 'somebody', 'nobody', 'no', 'there', 'user', 'users', 'visitor', 'visitors', 'customer',
+])
+
+/**
+ * The Felt column's "what they were trying to do" line (completion review 2026-12-14: a monitor's
+ * report read "Trying to The app attempted to fetch word-sync data."). A verb phrase ("sign in to my
+ * account", "Save a new display name") follows "Trying to", its first word in lower case unless it is
+ * an acronym or a name with capitals inside ("iPad"); a sentence that has its own subject, or a bare
+ * reference such as "backlog:BL-014", is shown as it is, with no lead. Null when there is no intent.
+ */
+export function feltIntentLine(intent: string | null | undefined): { lead: string | null; text: string } | null {
+  let text = intent?.trim() ?? ''
+  if (!text) return null
+  const first = (text.split(/\s+/)[0] ?? '').replace(/[,:;.!?]+$/, '').toLowerCase()
+  if (SENTENCE_SUBJECTS.has(first) || /^\S*:\S+$/.test(text)) return { lead: null, text }
+  // "to sign in" and "Trying to sign in" both say it once.
+  text = text.replace(/^(?:trying\s+)?to\s+/i, '')
+  if (/^[A-Z][a-z]+\b/.test(text)) text = text.charAt(0).toLowerCase() + text.slice(1)
+  return { lead: 'Trying to ', text }
+}
+
 /** What the diagnosis itself said of an untested cause, for its hover; null when it said nothing. */
 export function modelVerdictHint(h: Pick<LayerHypothesisView, 'test_result'>): string | null {
   if (h.test_result === 'supports') return 'The diagnosis expects this to hold; nothing has tested it.'
@@ -416,20 +464,6 @@ export function breakdownWords(r: BreakdownReport, speciesShown: boolean = FIRST
 
 /** Why a first read shows only its family, for a hover. */
 export const FAMILY_ONLY_HINT = 'First reads show only the kind of break until they match checked ones often enough.'
-
-/**
- * Who the Felt column speaks for, from the stored reporter_kind (S2): a user or the team felt it;
- * an agent or a monitor or check observed it. Unknown (older rows): just "Felt".
- */
-export function feltHeading(reporterKind: string | null | undefined): string {
-  switch (reporterKind) {
-    case 'end_user': return 'Felt — by a user'
-    case 'operator': return 'Felt — by your team'
-    case 'agent': return 'Observed — by an agent'
-    case 'machine': return 'Observed — by a monitor or check'
-    default: return 'Felt'
-  }
-}
 
 /**
  * "First read changed from X on 10 Dec" for the newest replaced first read, or null when none was

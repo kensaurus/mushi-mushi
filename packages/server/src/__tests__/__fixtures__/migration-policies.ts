@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const MIGRATIONS_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../supabase/migrations')
+const MIGRATIONS_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../supabase/migrations')
 
 export interface FinalPolicy {
   table: string

@@ -10,6 +10,7 @@ import {
   decideFix,
   gateQueue,
   HOLD_GRACE_MS,
+  keepForPerson,
   MAX_PR_ATTEMPTS_PER_REPORT,
   ownCi,
   pickKeeper,
@@ -51,6 +52,21 @@ describe('decideFix', () => {
     expect(decideFix(input({ superseded: true })).do).toBe('close_superseded')
   })
 
+  it('a fix whose automatic reviews are used up: low risk goes back in line, any other waits for a person', () => {
+    for (const skipReason of ['round_cap', 'report_review_cap']) {
+      const capped = (over: Partial<DecideInput> = {}, completedAt = ago(7 * 3600_000)) => decideFix(input(over, { status: 'skipped', verdict: 'fix_first', headSha: 'h0', skipReason, completedAt }))
+      expect(keepForPerson(capped(), 'low')).toMatchObject({ do: 'close_redo', reason: expect.stringContaining('automatic reviews of this pull request are used up') })
+      for (const risk of ['medium', 'high', 'unknown'] as const) expect(keepForPerson(capped(), risk).do, risk).toBe('wait')
+      // Two fixes a bug, then Mushi stops on its own.
+      expect(keepForPerson(capped({ fixAttempts: 2 }), 'low').do).toBe('close_park')
+      // A person gets the same few hours as after a hold, and an agent at work is left alone.
+      expect(capped({}, ago(3600_000)).do).toBe('wait')
+      expect(capped({ repairActive: true }).do).toBe('wait')
+    }
+    // A medium-risk hold on its current commit closes as before: only the used-up case is new.
+    expect(keepForPerson(decideFix(input({}, { verdict: 'hold', completedAt: ago(7 * 3600_000) })), 'medium').do).toBe('close_redo')
+  })
+
   it('waits for a review that is missing, running, skipped or failed', () => {
     expect(decideFix(input({ review: null })).do).toBe('wait')
     expect(decideFix(input({}, { status: 'running', verdict: null })).do).toBe('wait')
@@ -79,6 +95,11 @@ describe('decideFix', () => {
     const notFix = decideFix(input({}, { verdict: 'hold', fixesReport: false, completedAt: ago(HOLD_GRACE_MS + 1) }))
     expect(notFix.do).toBe('close_redo')
     expect(notFix.reason).toContain('does not fix the report')
+    // Decide for me starts no agent itself: the close never promises a fix that no path may start
+    // (report f22ee9ef, 2026-12-15: "starts a new fix", and nothing did).
+    expect(notFix.reason).not.toContain('starts a new fix')
+    expect(notFix.reason).toContain('back in line for a new fix')
+    expect(notFix.reason).toContain('waits for a person')
     // "accept ADR 0043 first" holds are never merged: closed and redone without the flagged part.
     expect(decideFix(input({}, { verdict: 'hold', fixesReport: true, completedAt: ago(HOLD_GRACE_MS + 1) })).do).toBe('close_redo')
   })

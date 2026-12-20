@@ -62,14 +62,17 @@ const form = (params: Record<string, string | number | boolean | undefined>) => 
 const stripeFetch = async <T>(
   cfg: StripeConfig,
   path: string,
-  init: { method: string; body?: URLSearchParams } = { method: 'GET' },
+  // `idempotencyKey`: Stripe replays the first response for a retried POST with the same key.
+  // `stripeVersion`: a per-request API version, for a parameter the pinned version lacks.
+  init: { method: string; body?: URLSearchParams; idempotencyKey?: string; stripeVersion?: string } = { method: 'GET' },
 ): Promise<T> => {
   const res = await fetchWithTimeout(`${STRIPE_API}${path}`, {
     method: init.method,
     headers: {
       Authorization: `Bearer ${cfg.secretKey}`,
       'Content-Type': 'application/x-www-form-urlencoded',
-      'Stripe-Version': '2025-08-27.basil',
+      'Stripe-Version': init.stripeVersion ?? '2025-08-27.basil',
+      ...(init.idempotencyKey ? { 'Idempotency-Key': init.idempotencyKey } : {}),
     },
     body: init.body?.toString(),
   })
@@ -129,6 +132,8 @@ export interface CheckoutSession {
   id: string
   url: string
   customer: string
+  /** Unix seconds. */
+  created?: number
 }
 
 export interface CheckoutLineItem {
@@ -179,7 +184,20 @@ export const checkoutTerms = (supportEmail: string): string => {
   ].join('\n\n')
 }
 
-export const createCheckoutSession = (
+/**
+ * Who the hosted Checkout page says the buyer is paying (paid-trust 2026-12-17). Every kensaurus app
+ * shares one Stripe account, so without this the page shows the company name and logo, not the
+ * product the buyer chose. The legal name still appears in Stripe's terms and on the receipt.
+ * `branding_settings` needs API version 2025-09-30.clover or later; only this request uses it.
+ */
+export const CHECKOUT_BRANDING = {
+  displayName: 'Mushi Mushi',
+  /** Square 512 px PNG served by the public docs site. */
+  iconUrl: 'https://kensaur.us/mushi-mushi/docs/icon-512.png',
+} as const
+export const CHECKOUT_STRIPE_VERSION = '2025-09-30.clover'
+
+export const createCheckoutSession = async (
   cfg: StripeConfig,
   args: CreateCheckoutSessionArgs,
 ): Promise<CheckoutSession> => {
@@ -219,6 +237,13 @@ export const createCheckoutSession = (
     'custom_text[submit][message]': checkoutTerms(supportEmail),
     'custom_text[after_submit][message]':
       `Receipt + login link will arrive at the email you entered. Questions? ${supportEmail}`,
+    'branding_settings[display_name]': CHECKOUT_BRANDING.displayName,
+    'branding_settings[icon][type]': 'url',
+    'branding_settings[icon][url]': CHECKOUT_BRANDING.iconUrl,
+    // Clover makes `flexible` the default billing mode for new subscriptions. Keep the mode new
+    // subscriptions had on the pinned version; a plan change migrates to flexible when it needs to
+    // (billing-change-plan.ts), so this request changes only the branding.
+    'subscription_data[billing_mode][type]': 'classic',
   })
   args.lineItems.forEach((item, i) => {
     body.set(`line_items[${i}][price]`, item.price)
@@ -227,7 +252,22 @@ export const createCheckoutSession = (
     }
   })
   if (args.promotionCode) body.set('discounts[0][promotion_code]', args.promotionCode)
-  return stripeFetch(cfg, '/checkout/sessions', { method: 'POST', body })
+  const session = await stripeFetch<CheckoutSession>(cfg, '/checkout/sessions', { method: 'POST', body, stripeVersion: CHECKOUT_STRIPE_VERSION })
+  // One payable checkout per team (the customer is the team's, ADR 0057). Two
+  // tabs, or two apps of one team, could each open a session and pay both:
+  // the ALREADY_SUBSCRIBED check only sees subscriptions, not open sessions.
+  // After creating ours, expire this customer's OLDER open plan checkouts
+  // (created earlier; same second: lower id). Two requests at once then never
+  // expire each other: the newest always survives and every older one closes.
+  // A failure throws: the caller answers 502 and this session's URL is never
+  // handed out. Plan checkouts only: a one-time payment opened elsewhere stays payable.
+  const open = await stripeFetch<{ data?: Array<{ id: string; mode?: string; created?: number }> }>(cfg, `/checkout/sessions?customer=${encodeURIComponent(args.customer)}&status=open&limit=100`)
+  const mine = session.created ?? Infinity
+  for (const s of open.data ?? []) {
+    const older = (s.created ?? 0) < mine || ((s.created ?? 0) === mine && s.id < session.id)
+    if (s.id !== session.id && s.mode === 'subscription' && older) await stripeFetch(cfg, `/checkout/sessions/${encodeURIComponent(s.id)}/expire`, { method: 'POST' })
+  }
+  return session
 }
 
 export interface PortalSession {
@@ -420,21 +460,22 @@ export const verifyStripeSignature = async (args: {
   now?: number
 }): Promise<boolean> => {
   if (!args.signatureHeader) return false
-  const parts = Object.fromEntries(
-    args.signatureHeader.split(',').map((p) => {
-      const [k, v] = p.split('=')
-      return [k.trim(), (v ?? '').trim()]
-    }),
-  )
-  const t = Number(parts['t'])
-  const v1 = parts['v1']
-  if (!t || !v1) return false
+  // While a signing secret is being rolled, Stripe sends one `v1` per secret in the same
+  // header. Keep every one: the old code kept only the last, so a valid event could fail.
+  let t = 0
+  const v1: string[] = []
+  for (const p of args.signatureHeader.split(',')) {
+    const [k, v = ''] = p.split('=').map((x) => x.trim())
+    if (k === 't') t = Number(v)
+    else if (k === 'v1' && v) v1.push(v)
+  }
+  if (!t || !v1.length) return false
 
   const now = args.now ?? Math.floor(Date.now() / 1000)
   if (Math.abs(now - t) > TOLERANCE_SECONDS) return false
 
   const expected = await hmacSha256Hex(args.secret, `${t}.${args.rawBody}`)
-  return constantTimeEqual(expected, v1)
+  return v1.some((s) => constantTimeEqual(expected, s))
 }
 
 export const stripeFromEnv = (): StripeConfig => ({
@@ -468,10 +509,13 @@ export interface StripeConnectAccount {
 
 export const createConnectAccount = (
   cfg: StripeConfig,
-  args: { email?: string; country?: string; endUserId: string; metadata?: Record<string, string> },
+  // `idempotencyKey` (optional): pass one derived from the end user so a retry after a lost
+  // response returns the same account instead of creating a second one.
+  args: { email?: string; country?: string; endUserId: string; metadata?: Record<string, string>; idempotencyKey?: string },
 ): Promise<StripeConnectAccount> =>
   stripeFetch(cfg, '/accounts', {
     method: 'POST',
+    idempotencyKey: args.idempotencyKey,
     body: form({
       type: 'express',
       ...(args.email ? { email: args.email } : {}),

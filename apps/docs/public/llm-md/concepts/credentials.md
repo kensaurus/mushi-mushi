@@ -68,6 +68,8 @@ https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api
 
 Self-hosted and staging installs override via `apiEndpoint` / `MUSHI_API_ENDPOINT`. The CLI also accepts `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api` as an alias.
 
+The CLI, the MCP server and the VS Code extension send a key only to an `https://` endpoint, or to plain `http://` on the same machine (`localhost`, `127.0.0.1`, `[::1]`). For a self-host on another machine, put it behind HTTPS. A devcontainer or LAN setup that cannot use HTTPS can set `MUSHI_ALLOW_INSECURE_HTTP=1`: it allows plain `http://` to a private-network address only (`10/8`, `172.16/12`, `192.168/16`, `*.local`, `host.docker.internal`) and warns each time; a public host over plain `http://` is always refused.
+
 ## Environment variable names
 
 | Stack | Project ID | API key |

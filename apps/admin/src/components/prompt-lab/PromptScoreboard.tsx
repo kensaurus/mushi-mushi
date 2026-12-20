@@ -8,6 +8,7 @@
 
 import type { ReactNode } from 'react'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { Card } from '../ui'
 import { STAGE_LABELS, type PromptVersion } from './types'
 import { stepTest } from './promptLabCounts'
 import { trafficWords } from './VersionStateMark'
@@ -39,7 +40,7 @@ function VersionCell({ p, anyGrades }: { p: PromptVersion; anyGrades: boolean })
   const g = grade(p, anyGrades)
   return (
     <>
-      <span className="font-mono text-fg-muted">{p.version}</span>
+      <span className="text-fg-muted">{p.version}</span>
       {g ? <> · <span className="tabular-nums">{g}</span></> : null}
     </>
   )
@@ -144,6 +145,8 @@ export function PromptScoreboard({
   // "no grades yet" on every version said one fact five times (round-2 review, 2026-11-18).
   const anyGrades = stages.some((s) => (grouped[s] ?? []).some((p) => p.avg_judge_score != null))
   return (
+    // The panel is the shared Card (ADR 0147); the table inside it is ruled, not a second box.
+    <Card>
     <section aria-labelledby="prompt-scoreboard" className="min-w-0 space-y-2" data-testid="prompt-scoreboard">
       <div className="flex items-center gap-1.5">
         <h2 id="prompt-scoreboard" className="text-sm font-semibold text-fg">
@@ -151,7 +154,7 @@ export function PromptScoreboard({
         </h2>
         {headingExtra}
       </div>
-      <div className="min-w-0 rounded-md border border-edge-subtle bg-surface-raised">
+      <div className="min-w-0 border-t border-rule-subtle">
         <div aria-hidden className={`${ROW_GRID} hidden border-b border-edge-subtle font-medium text-fg-muted sm:grid`} data-testid="prompt-scoreboard-head">
           <span>Prompt</span>
           <span>In use</span>
@@ -185,5 +188,6 @@ export function PromptScoreboard({
         )}
       </div>
     </section>
+    </Card>
   )
 }

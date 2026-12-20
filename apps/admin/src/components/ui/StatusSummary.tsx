@@ -9,7 +9,8 @@
 
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Callout } from './fields'
+import { InsideCardContext } from '../../lib/insideCard'
+import { StatusGlyph } from '../signal/StatusGlyph'
 import { StatusWord } from './StatusWord'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import type { StatusWordState } from '../../lib/statusWords'
@@ -36,6 +37,8 @@ export interface StatusSummaryProps {
   'data-testid'?: string
 }
 
+const GLYPH = { info: 'info', warn: 'warn', danger: 'danger', neutral: 'ok' } as const
+
 function RowLink({ to, children }: { to: string; children: ReactNode }) {
   const cls = `shrink-0 text-xs ${LINK_ACCENT}`
   if (to.startsWith('#')) return <a href={to} className={cls}>{children}</a>
@@ -44,9 +47,16 @@ function RowLink({ to, children }: { to: string; children: ReactNode }) {
 
 export function StatusSummary({ label, tone, headline, rows, 'data-testid': testId = 'status-summary' }: StatusSummaryProps) {
   return (
-    <Callout tone={tone} label={label}>
+    // A panel, never a tinted block: each row says its own state, and a whole table on amber said
+    // "needs you" for the rows that are fine too (ADR 0147).
+    <section aria-label={label} className="layout-section" data-tone={tone}>
+      <InsideCardContext.Provider value>
       <div data-status-region={testId} className="min-w-0">
-        <span className="block font-medium wrap-break-word" data-testid={`${testId}-headline`}>{headline}</span>
+        <h2 className="text-sm font-semibold text-fg">{label}</h2>
+        <p className="mt-1 flex items-start gap-1.5 text-sm text-fg">
+          <StatusGlyph tone={GLYPH[tone]} className="mt-1" />
+          <span className="min-w-0 wrap-break-word" data-testid={`${testId}-headline`}>{headline}</span>
+        </p>
         <ul className="mt-2 divide-y divide-rule-subtle" data-testid={`${testId}-rows`}>
           {rows.map((r) => (
             // Columns from sm: the part, its word, its reason, its link. On a phone the reason wraps under them.
@@ -59,6 +69,7 @@ export function StatusSummary({ label, tone, headline, rows, 'data-testid': test
           ))}
         </ul>
       </div>
-    </Callout>
+      </InsideCardContext.Provider>
+    </section>
   )
 }

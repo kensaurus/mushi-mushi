@@ -133,7 +133,7 @@ export async function adoptOutsideFixPr(
         pr_state: cand.draft ? 'draft' : 'open',
         branch: cand.headRef,
         commit_sha: cand.headSha,
-        summary: 'A pull request opened outside Mushi names this report.',
+        summary: 'A pull request opened outside Mushi Mushi names this report.',
         started_at: now.toISOString(),
         completed_at: now.toISOString(),
       })

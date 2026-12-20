@@ -188,7 +188,7 @@ export function renderRegisterMarkdown(input: {
   const lines: string[] = []
   lines.push(`# Accounts and resilience register — ${cell(input.organizationName ?? 'team')}`)
   lines.push('')
-  lines.push(`Exported from Mushi on ${input.generatedAt.slice(0, 10)}. Names and metadata only: no passwords, keys or recovery codes are kept in Mushi or in this file. Everything below is what the owner declared; Mushi cannot see a provider's own 2FA or renewal setting.`)
+  lines.push(`Exported from Mushi Mushi on ${input.generatedAt.slice(0, 10)}. Names and metadata only: no passwords, keys or recovery codes are kept in Mushi Mushi or in this file. Everything below is what the owner declared; Mushi Mushi cannot see a provider's own 2FA or renewal setting.`)
   lines.push('')
   lines.push('## Accounts')
   lines.push('')

@@ -183,7 +183,8 @@ Mushi Mushi stores only a SHA-256 hash of the email (the host app owns the raw P
 - `react-native-view-shot` >= 3.8 (optional: screenshot capture; v5+ for New Architecture / Fabric)
 - `@react-native-community/netinfo` >= 11 (optional: send queued reports when the connection returns)
 - `expo-sensors` >= 13 (optional: shake trigger only)
-- `expo-secure-store` >= 13 (optional: encrypts the offline queue and keeps the anonymous reporter token in secure storage)
+- `expo-secure-store` >= 13 (optional: keeps the anonymous reporter token in secure storage)
+- `react-native-quick-crypto` >= 0.7 (optional: with `expo-secure-store`, encrypts the offline queue. Without both, the queue is kept unencrypted on the device)
 
 ## Changelog highlights
 
@@ -204,4 +205,4 @@ MIT
 <!-- mushi-readme-stats-footer -->
 ---
 
-<sub>Monorepo scale (October 2026): 83 edge functions · 751 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>
+<sub>Monorepo scale (October 2026): 84 edge functions · 788 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>

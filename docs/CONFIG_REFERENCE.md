@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_130 configuration knobs across 19 sections · last regenerated 2026-12-10._
+_130 configuration knobs across 19 sections · last regenerated 2026-12-14._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -707,7 +707,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `integrations.sentry.verdict_comments`
 
-**Summary** — When a fix agent ends without a pull request, Mushi comments on the linked Sentry issue with the agent’s reason and the report link.
+**Summary** — When a fix agent ends without a pull request, Mushi Mushi comments on the linked Sentry issue with the agent’s reason and the report link.
 
 **How it works** — Once per Sentry issue and verdict (“needs a person”, “nothing in the code explains it”, “the code is in another repo”), whichever agent reached it: cloud agents, `mushi work` and MCP. A failed comment is tried again on the next verdict and shows on the report’s fix timeline. Needs a Sentry token with event:write.
 
@@ -715,7 +715,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Where it lives** — table `project_settings.sentry_verdict_comments` · endpoint `PUT /v1/admin/projects/:id/sentry/policy` · read by `agent-status-poll / cursor-webhook (cloud agents)`, `api edge function (PATCH /v1/admin/fixes/:id)`
 
-**When to change** — Turn off when your team does not want Mushi writing in Sentry.
+**When to change** — Turn off when your team does not want Mushi Mushi writing in Sentry.
 
 ### Archive it in Sentry when nothing in the code explains it
 
@@ -723,7 +723,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `integrations.sentry.archive_not_actionable`
 
-**Summary** — When a fix agent finds nothing in the code it can tie the issue to, Mushi archives the Sentry issue until it escalates.
+**Summary** — When a fix agent finds nothing in the code it can tie the issue to, Mushi Mushi archives the Sentry issue until it escalates.
 
 **How it works** — Sentry brings an archived issue back if it gets worse. A “needs a person” or “wrong repo” verdict never archives. An issue that belongs to another app’s Sentry project is never touched.
 
@@ -901,7 +901,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Cursor model slug for agent runs Mushi Mushi starts.
 
-**How it works** — Passed as the model on each Cursor Cloud Agent run: fixes, review changes, merge conflicts, skill-pipeline steps and the story mapper. When empty, no Cursor agent starts, and the fix or step says why: Mushi never lets Cursor pick a model nobody chose.
+**How it works** — Passed as the model on each Cursor Cloud Agent run: fixes, review changes, merge conflicts, skill-pipeline steps and the story mapper. When empty, no Cursor agent starts, and the fix or step says why: Mushi Mushi never lets Cursor pick a model nobody chose.
 
 **Default** — `none (a model must be chosen)`
 
@@ -1293,15 +1293,15 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `compliance.residency.region`
 
-**Summary** — Mushi Cloud stores every project in Tokyo, Japan (AWS ap-northeast-1). A self-hosted instance stores data wherever you run it.
+**Summary** — Mushi Mushi Cloud stores every project in Tokyo, Japan (AWS ap-northeast-1). A self-hosted instance stores data wherever you run it.
 
-**How it works** — Mushi Cloud runs one database and one file store, both in Tokyo. Reports, screenshots, logs and model-call records all live there. Model providers and other subprocessors you enable may process data elsewhere; the privacy policy lists them. Earlier versions showed a per-project region pin (us / eu / jp); it changed no storage, so it is no longer offered.
+**How it works** — Mushi Mushi Cloud runs one database and one file store, both in Tokyo. Reports, screenshots, logs and model-call records all live there. Model providers and other subprocessors you enable may process data elsewhere; the privacy policy lists them. Earlier versions showed a per-project region pin (us / eu / jp); it changed no storage, so it is no longer offered.
 
-**Default** — `Tokyo (Mushi Cloud)`
+**Default** — `Tokyo (Mushi Mushi Cloud)`
 
 **Where it lives** — table `projects.data_residency_region` · endpoint `GET /v1/admin/residency` · read by `Compliance page (read only)`
 
-**When to change** — There is nothing to change on Mushi Cloud. If your contract needs data in another region, self-host Mushi in that region.
+**When to change** — There is nothing to change on Mushi Mushi Cloud. If your contract needs data in another region, self-host Mushi Mushi in that region.
 
 **Learn more** — [Configuration reference](https://github.com/kensaurus/mushi-mushi/blob/master/docs/CONFIG_REFERENCE.md)
 
@@ -1943,7 +1943,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — The widget's brand colour: the Send button, focus rings and the launcher's underline. Auto matches your site.
 
-**How it works** — Auto (the default) uses your site's `--mushi-accent` or `accent-color` when it finds one with enough contrast, else the widget's own. A custom colour is one hex code; Mushi picks black or white text for it, whichever reads better (never under 3:1), and installed SDKs pick it up at their next start, with no redeploy. Also settable with `mushi widget set --accent` or the MCP tool `set_widget_settings`. If your app's code sets this, your code's value wins (ADR 0068).
+**How it works** — Auto (the default) uses your site's `--mushi-accent` or `accent-color` when it finds one with enough contrast, else the widget's own. A custom colour is one hex code; Mushi Mushi picks black or white text for it, whichever reads better (never under 3:1), and installed SDKs pick it up at their next start, with no redeploy. Also settable with `mushi widget set --accent` or the MCP tool `set_widget_settings`. If your app's code sets this, your code's value wins (ADR 0068).
 
 **Default** — `auto`
 

@@ -66,14 +66,14 @@
     "id": "D10",
     "title": "No release flag for the diff-read gate",
     "date": "2026-12-08",
-    "status": "accepted",
+    "status": "proposed",
     "anchor": "d10-no-release-flag-for-the-diff-read-gate"
   },
   {
     "id": "D11",
     "title": "The thresholds for fixes with no person",
     "date": "2026-12-08",
-    "status": "accepted",
+    "status": "proposed",
     "anchor": "d11-the-thresholds-for-fixes-with-no-person"
   },
   {
@@ -122,7 +122,7 @@
     "id": "D20",
     "title": "E4: Sentry is the only stop signal; an acceptance check counts when it failed first and a person approved it",
     "date": "2026-12-09",
-    "status": "accepted",
+    "status": "proposed",
     "anchor": "d20-e4-sentry-is-the-only-stop-signal-an-acceptance-check-counts-when-it-failed-first-and-a-person-approved-it-2026-12-09-changed-the-same-night-review-r2"
   },
   {
@@ -136,7 +136,7 @@
     "id": "D22",
     "title": "A hold clears only with a person's decision",
     "date": "2026-12-09",
-    "status": "accepted",
+    "status": "proposed",
     "anchor": "d22-a-hold-clears-only-with-a-persons-decision-2026-12-09-changed-2026-12-10-review-r3"
   },
   {
@@ -178,14 +178,14 @@
     "id": "D28",
     "title": "A batch carrying an undecided held fix fails the Mushi check in every mode but Off",
     "date": "2026-12-10",
-    "status": "accepted",
+    "status": "proposed",
     "anchor": "d28-a-batch-carrying-an-undecided-held-fix-fails-the-mushi-check-in-every-mode-but-off-2026-12-10"
   },
   {
     "id": "D29",
     "title": "A decision counts as a person's only with a fresh second-factor check",
     "date": "2026-12-10",
-    "status": "accepted",
+    "status": "proposed",
     "anchor": "d29-a-decision-counts-as-a-persons-only-with-a-fresh-second-factor-check-2026-12-10-reworded-2026-12-11"
   },
   {
@@ -194,6 +194,13 @@
     "date": "2026-12-10",
     "status": "accepted",
     "anchor": "d30-decisions-left-proposed-for-14-days-come-back-to-the-owner-2026-12-10"
+  },
+  {
+    "id": "D31",
+    "title": "\"Likely to need a person\" is judged by the fix's risk, and a low-risk hold is the agent's work",
+    "date": "2026-12-16",
+    "status": "accepted",
+    "anchor": "d31-likely-to-need-a-person-is-judged-by-the-fixs-risk-and-a-low-risk-hold-is-the-agents-work-2026-12-16-amended-2026-12-17"
   },
   {
     "id": "D16",

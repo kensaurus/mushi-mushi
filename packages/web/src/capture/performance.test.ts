@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPerformanceCapture } from './performance.js';
+import { createPerformanceCapture, visitVitals } from './performance.js';
 
 interface FakeObserverInstance {
   callback: PerformanceObserverCallback;
@@ -183,5 +183,74 @@ describe('createPerformanceCapture — INP', () => {
     cap.destroy();
     const disconnectedCount = observers.filter(o => o.disconnected).length;
     expect(disconnectedCount).toBe(before);
+  });
+});
+
+// Promise N2 reads ordinary visits (2026-12-17): these numbers go with the session requests.
+describe('visitVitals', () => {
+  const shift = (startTime: number, value: number, hadRecentInput = false) => ({ entryType: 'layout-shift', name: '', startTime, value, hadRecentInput }) as unknown as PerformanceEntry;
+
+  function supported(types: string[]) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).PerformanceObserver.supportedEntryTypes = types;
+  }
+
+  function hiddenAt(...times: number[]) {
+    const entries = times.map((startTime) => ({ entryType: 'visibility-state', name: 'hidden', startTime }));
+    Object.defineProperty(performance, 'getEntriesByType', { configurable: true, value: (type: string) => (type === 'visibility-state' ? entries : []) });
+  }
+
+  afterEach(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    delete (performance as any).getEntriesByType;
+  });
+
+  it('counts the worst burst of shifts, not the sum over a long visit', () => {
+    const cap = createPerformanceCapture();
+    const cls = findObserverFor('layout-shift');
+    cls.emit([shift(300, 0.05), shift(900, 0.05)]);
+    for (let i = 1; i <= 20; i++) cls.emit([shift(i * 10_000, 0.04)]);
+    cls.emit([shift(300_000, 0.9, true)]);
+    expect(cap.getMetrics().cls).toBeCloseTo(0.1);
+  });
+
+  it('ends a burst after 5 seconds even when shifts keep coming', () => {
+    const cap = createPerformanceCapture();
+    const cls = findObserverFor('layout-shift');
+    for (let t = 0; t <= 10_000; t += 500) cls.emit([shift(t, 0.01)]);
+    expect(cap.getMetrics().cls).toBeCloseTo(0.11);
+  });
+
+  it('is a measured 0 for a page that never shifted, and nothing where the browser cannot tell', () => {
+    supported(['layout-shift']);
+    expect(visitVitals({}).cls).toBe(0);
+    supported([]);
+    expect(visitVitals({}).cls).toBeUndefined();
+  });
+
+  it('takes the first input when every answer was under the event threshold, so fast pages count too', () => {
+    const cap = createPerformanceCapture();
+    findObserverFor('first-input').emit([makeEventTiming({ interactionId: 1, duration: 16 })]);
+    expect(cap.getMetrics().inp).toBe(16);
+    findObserverFor('event').emit([makeEventTiming({ interactionId: 2, duration: 220 })]);
+    expect(cap.getMetrics()).toMatchObject({ inp: 220, inpAttribution: { eventType: 'pointerdown' } });
+  });
+
+  it('leaves out the load time of a page that was in the background before it painted', () => {
+    hiddenAt(0);
+    expect(visitVitals({ lcp: 90_000, inp: 48 })).toMatchObject({ lcp_ms: undefined, inp_ms: 48 });
+    hiddenAt(5_000);
+    expect(visitVitals({ lcp: 1_234.6 }).lcp_ms).toBe(1235);
+  });
+
+  it('sends three rounded numbers and nothing else', () => {
+    expect(Object.keys(visitVitals({ lcp: 1, cls: 0.12345, inp: 2.4, inpAttribution: { targetSelector: '#secret' } as never })).sort()).toEqual(['cls', 'inp_ms', 'lcp_ms']);
+    expect(visitVitals({ cls: 0.12345 }).cls).toBe(0.123);
+  });
+
+  it('never throws in a browser without PerformanceObserver', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    delete (globalThis as any).PerformanceObserver;
+    expect(visitVitals({})).toEqual({ lcp_ms: undefined, cls: undefined, inp_ms: undefined });
   });
 });

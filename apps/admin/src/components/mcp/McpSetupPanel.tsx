@@ -25,7 +25,9 @@ import type { validateMcpJsonSyntax } from '../../lib/mcpPageHelpers'
 import { mcpKeyStep } from '../../lib/mcpSetupView'
 import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import type { McpProjectRow, McpStats } from './types'
+import { HelpNote } from '../ui/HelpNote'
 import { CURSOR_CLIENT, VSCODE_CLIENT } from './mcp-clients'
+import { consoleClock } from '../../lib/format'
 
 export interface McpSetupPanelProps {
   stats: McpStats
@@ -152,7 +154,7 @@ export function McpSetupPanel({
             title="Paste the snippet"
             body={
               <>
-                Put the <span className="font-mono text-fg-secondary">.cursor/mcp.json</span> block in your editor, then restart it.
+                Put the <code className="text-fg-secondary">.cursor/mcp.json</code> block in your editor, then restart it.
               </>
             }
           />
@@ -162,7 +164,7 @@ export function McpSetupPanel({
             title="Ask the agent"
             body={
               <>
-                Type <span className="font-mono text-fg-secondary">"list mushi tools"</span> and check the list comes back.
+                Type <span className="text-fg-secondary">"list mushi tools"</span> and check the list comes back.
               </>
             }
           />
@@ -176,12 +178,13 @@ export function McpSetupPanel({
               </Btn>
             </div>
           )}
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
+            {/* Text walls round 3: the how is in the Connect page itself. */}
             Faster:{' '}
             <Link to="/connect" className="text-accent-foreground hover:text-accent underline underline-offset-2">
               Connect
             </Link>{' '}
-            makes a key and adds it to your editor in one click.
+            does steps 1 and 2 in one click.
           </p>
           <div className="flex flex-wrap items-start gap-2">
             {activeProjectId ? (
@@ -235,11 +238,9 @@ export function McpSetupPanel({
       <Card className="p-5 space-y-4" data-testid="mcp-install">
         <div>
           <h3 className="text-sm font-semibold text-fg">Configuration values</h3>
-          <ContainedBlock tone="muted" className="mt-2">
-            <p className="text-xs text-fg-muted">
-              These settings connect your editor to <span className="font-mono text-fg-secondary">{displayName}</span>.
-            </p>
-          </ContainedBlock>
+          <p className="mt-1 text-xs text-fg-muted">
+            For <span className="text-fg-secondary">{displayName}</span>
+          </p>
         </div>
 
         <div className="rounded-md border border-edge-subtle bg-surface-raised">
@@ -263,7 +264,7 @@ export function McpSetupPanel({
             <div className="px-3 pb-3 pt-1 space-y-2">
               <ContainedBlock tone="muted">
                 <InlineProof className="border-0 bg-transparent px-0 py-0 text-2xs leading-snug">
-                  Paste your <SignalChip tone="neutral" className="font-mono">package.json</SignalChip> for monorepo install guidance.
+                  Paste your <SignalChip tone="neutral">package.json</SignalChip> for monorepo install guidance.
                 </InlineProof>
               </ContainedBlock>
               <textarea
@@ -312,7 +313,7 @@ export function McpSetupPanel({
             <div className="px-3 pb-3 space-y-1.5">
               {monorepoNote && (
                 <div className="rounded-sm border border-info/30 bg-info-muted/10 px-2 py-1.5">
-                  <p className="text-2xs text-info font-semibold mb-0.5">Monorepo install guidance</p>
+                  <p className="text-xs text-info font-semibold mb-0.5">Monorepo install guidance</p>
                   <pre className="text-2xs text-fg-secondary whitespace-pre-wrap font-mono leading-snug">{monorepoNote}</pre>
                 </div>
               )}
@@ -392,7 +393,7 @@ export function McpSetupPanel({
                   </p>
                 )}
                 <p className="text-fg-muted">
-                  Tested at {new Date(connectionTestResult.testedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  Tested at {consoleClock(connectionTestResult.testedAt)}
                 </p>
               </div>
             </div>
@@ -451,8 +452,9 @@ export function McpSetupPanel({
           >
             {snippet}
           </pre>
+          {/* Text walls round 3: an optional fallback, so it opens behind the (i). */}
           {projectIdNote ? (
-            <p className="mt-1 text-2xs text-fg-muted" data-testid="mcp-snippet-project-note">{projectIdNote}</p>
+            <HelpNote className="mt-1" label="If it picks the wrong app" data-testid="mcp-snippet-project-note">{projectIdNote}</HelpNote>
           ) : null}
         </div>
 
@@ -465,11 +467,11 @@ export function McpSetupPanel({
           data-testid="mcp-json-helper"
         >
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div>
+            <div className="flex items-center gap-1.5">
               <h3 className="text-sm font-semibold text-fg">mcp.json syntax helper</h3>
-              <p className="text-xs text-fg-muted">
+              <HelpNote>
                 Paste the block Cursor is using. We check JSON shape, stdio/HTTP fields, and Mushi Mushi env names.
-              </p>
+              </HelpNote>
             </div>
             <Btn kind="bring" glyph="refresh"
               size="sm"
@@ -511,12 +513,12 @@ export function McpSetupPanel({
               </Badge>
             </div>
             <ContainedBlock tone="muted" className="mt-2">
-              <p className="text-xs text-fg-muted leading-relaxed">
+              <HelpNote>
                 Each Mushi Mushi project uses its own API key and gets a uniquely-named MCP server entry
-                (<span className="font-mono text-fg-secondary">mushi-{'{'}name{'}'}-{'{'}id{'}'}</span>).
+                (<span className="text-fg-secondary">mushi-{'{'}name{'}'}-{'{'}id{'}'}</span>).
                 Click <strong>Add to Cursor</strong> for each project below — all of them will appear
                 simultaneously in your IDE so you can triage bugs across all your apps in one session.
-              </p>
+              </HelpNote>
             </ContainedBlock>
           </div>
           <div className="space-y-2">
@@ -538,7 +540,7 @@ export function McpSetupPanel({
                         <Badge>active</Badge>
                       )}
                     </div>
-                    <p className="text-2xs text-fg-faint font-mono break-words mt-0.5">{serverSlug}</p>
+                    <p className="text-xs text-fg-faint break-words mt-0.5">{serverSlug}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <ClientConnectButton
@@ -566,13 +568,11 @@ export function McpSetupPanel({
               )
             })}
           </div>
-          <ContainedBlock tone="muted">
-            <p className="text-2xs text-fg-muted">
-              Once connected, call <span className="font-mono text-fg-secondary">get_account_overview</span> on
-              any server to see all your projects and their health. Ask the agent:
-              <em className="not-italic text-fg-secondary"> "What are my most urgent bugs across all projects?"</em>
-            </p>
-          </ContainedBlock>
+          <HelpNote label="Ask across all projects">
+            Once connected, call <code className="text-fg-secondary">get_account_overview</code> on
+            any server to see all your projects and their health. Ask the agent:
+            <em className="not-italic text-fg-secondary"> "What are my most urgent bugs across all projects?"</em>
+          </HelpNote>
         </Card>
       )}
 
@@ -580,9 +580,9 @@ export function McpSetupPanel({
       <Card className="p-5 space-y-3" data-testid="mcp-connected-apps-section">
         <div>
           <h3 className="text-sm font-semibold text-fg">Connected apps</h3>
-          <p className="mt-0.5 text-xs text-fg-muted">
-            Editors and AI apps you signed in to Mushi from. Remove one to cut it off everywhere at once.
-          </p>
+          <HelpNote className="mt-0.5">
+            Editors and AI apps you signed in to Mushi Mushi from. Remove one to cut it off everywhere at once.
+          </HelpNote>
         </div>
         <McpConnectedApps onRemoved={() => setKeysEpoch((n) => n + 1)} />
       </Card>
@@ -600,23 +600,23 @@ export function McpSetupPanel({
         <McpAccountKeyCard compact />
         <div className="space-y-2" data-testid="mcp-account-keys-section">
           <h4 className="text-xs font-semibold text-fg">Account keys</h4>
-          <p className="text-2xs text-fg-muted">
+          <HelpNote>
             Keys that reach all your projects, or the ones you picked when you connected an MCP client. They are not on any
             project's Keys page — revoke them here.
-          </p>
+          </HelpNote>
           <McpAccountKeysList key={keysEpoch} />
         </div>
       </Card>
 
       {/* The app's own report button is Set up's job: one place for the SDK snippet, not a second
           copy here (re-check 2026-12-01, R21). */}
-      <p className="text-xs text-fg-secondary" data-testid="mcp-sdk-pointer">
+      <HelpNote data-testid="mcp-sdk-pointer">
         This page connects your coding agent. To add the report button to your app, use{' '}
         <Link to={activeProjectId ? `/onboarding?tab=sdk&project=${activeProjectId}` : '/onboarding?tab=sdk'} className="font-medium text-accent-foreground underline underline-offset-2 hover:text-accent">
           Set up
         </Link>
         . The app has its own key there, which only sends reports.
-      </p>
+      </HelpNote>
     </div>
   )
 }

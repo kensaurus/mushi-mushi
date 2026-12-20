@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { heldPersonWords, riskLine } from './heldFixes'
+import { heldPickable } from './heldFixes'
 
 describe('heldPersonWords', () => {
   it('names a verified person', () => {
@@ -28,5 +29,15 @@ describe('riskLine for a fix with no stored file list (r8 #2a)', () => {
   it('says the risk is unknown and to read the diff, never "High risk" with no areas', () => {
     expect(riskLine({ high: true, riskUnknown: true, areas: [], highFiles: [] })).toBe('Risk unknown: no file list was stored for this fix. Read the diff.')
     expect(riskLine({ high: false, areas: [], highFiles: [] })).toBeNull()
+  })
+})
+
+// Review r4 P0-1 (2026-12-15): one check for many is for low-risk fixes only.
+describe('heldPickable', () => {
+  it('only an undecided low-risk fix can be picked for "I read them: fine"', () => {
+    expect(heldPickable({ person: null, high: false })).toBe(true)
+    expect(heldPickable({ person: null, high: true })).toBe(false)
+    expect(heldPickable({ person: 'cleared', high: false })).toBe(false)
+    expect(heldPickable({ person: 'acknowledged', high: true })).toBe(false)
   })
 })

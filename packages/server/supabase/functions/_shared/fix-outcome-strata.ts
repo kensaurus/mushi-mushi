@@ -131,7 +131,15 @@ export interface StratumVerdict {
   look_first: boolean
   auto_certified: boolean
   spend_certified: boolean
+  /** Distinct apps among the kind's fixes. Absent from older readers. */
+  projects?: number
 }
+
+/**
+ * Who may start a fix with no person, and at which bound (ADR 0134 §4). `spend_down_wide`: spend-down
+ * on an operator's own app while MUSHI_SPEND_DOWN_WIDE_UNTIL holds (amendment, 2026-12-15).
+ */
+export type CertifyPurpose = 'auto' | 'spend_down' | 'spend_down_wide'
 
 /** Kinds by strataKey. An empty map is "nothing measured yet". */
 export type FixOutcomeStrata = ReadonlyMap<string, StratumVerdict>
@@ -196,11 +204,36 @@ export function lookFirstSentence(reason: LookFirstReason, source: string | null
  * May Mushi Mushi start this fix with no person? Only for a kind certified for that purpose, and
  * never for a report no model read or Stage 2 called ambiguous. Missing strata mean no (fail closed).
  */
-export function certifiedFor(r: StrataReportRow, strata: FixOutcomeStrata | null | undefined, purpose: 'auto' | 'spend_down'): boolean {
+export function certifiedFor(r: StrataReportRow, strata: FixOutcomeStrata | null | undefined, purpose: CertifyPurpose): boolean {
   if (diagnosisMethodOf(r) === 'none' || modelSaidAmbiguous(r)) return false
   const s = stratumOf(strata, r)
   if (!s) return false
-  return purpose === 'auto' ? s.auto_certified : s.spend_certified
+  if (purpose === 'auto') return s.auto_certified
+  return s.spend_certified || (purpose === 'spend_down_wide' && spendWideKind(s))
+}
+
+/**
+ * The wider spend-down rule (ADR 0134 amendment, 2026-12-15, owner's approval for prepaid credits
+ * that expire): the kind's measured rate itself reaches tauSpend, not its 90% lower bound, from at
+ * least minN fixes over minProjects apps. Still never a report no model read or Stage 2 called ambiguous.
+ * @internal Exported for tests.
+ */
+export function spendWideKind(s: StratumVerdict): boolean {
+  if (s.n < STRATA_RULES.minN || s.n <= 0) return false
+  if (typeof s.projects === 'number' && s.projects < STRATA_RULES.minProjects) return false
+  return s.shipped_ok / s.n >= STRATA_RULES.tauSpend
+}
+
+const SPEND_WIDE_MAX_DAYS = 14
+
+/**
+ * MUSHI_SPEND_DOWN_WIDE_UNTIL "<ISO time>": spend-down's wider rule holds until then (fix-outcome-strata.ts
+ * spendWideKind). A time more than SPEND_WIDE_MAX_DAYS ahead, or one that cannot be read, holds nothing,
+ * so a forgotten value can never widen it for good.
+ */
+export function spendWideOn(now: Date, v?: string | null): boolean {
+  const t = Date.parse((v ?? '').trim())
+  return Number.isFinite(t) && now.getTime() < t && t - now.getTime() <= SPEND_WIDE_MAX_DAYS * 86_400_000
 }
 
 // ── Exact binomial bounds (Clopper–Pearson) ──────────────────────────────────

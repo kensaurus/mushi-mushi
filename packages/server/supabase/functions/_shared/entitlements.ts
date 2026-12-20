@@ -38,6 +38,7 @@ import { getServiceClient } from './db.ts'
 import { getPlan, listPlans, type PricingPlan } from './plans.ts'
 import { resolveOrgPlan, resolveProjectBilling } from './org-billing.ts'
 import { log } from './logger.ts'
+import { getUserRole, SUPER_ADMIN_ROLE } from './super-admin.ts'
 import { isSalesLedPlan, SALES_CONTACT_EMAIL } from './billing-rules.ts'
 import { projectOrgRow } from './project-org.ts'
 
@@ -235,11 +236,11 @@ export function requireFeature(flag: FeatureFlag) {
       entitlement = { ...entitlement, plan, hasFeature: (f) => plan.feature_flags?.[f] === true }
     }
 
-    // v2 dogfood: inventory routes also open for named accounts without waiting
-    // for Stripe plan rows to refresh in every dev DB snapshot.
+    // v2 dogfood: inventory routes also open for the operator (super_admin role)
+    // without waiting for Stripe plan rows to refresh in every dev DB snapshot.
     if (
       entitlement.hasFeature(flag) ||
-      (flag === 'inventory_v2' && INVENTORY_V2_DOGFOOD_EMAILS.has((c.get('userEmail') as string | undefined)?.toLowerCase?.() ?? ''))
+      (flag === 'inventory_v2' && (await isInventoryDogfoodUser(c.get('userId') as string | undefined)))
     ) {
       c.set('entitlement', entitlement)
       c.set('projectId', entitlement.projectId)
@@ -306,5 +307,14 @@ export const GATED_ROUTES: ReadonlyArray<{
   { prefix: '/v1/admin/inventory', flag: 'inventory_v2', except: ['/v1/admin/inventory/:projectId/findings'] },
 ]
 
-/** Primary dogfood account — Pro-shaped inventory API before tier rollout. */
-export const INVENTORY_V2_DOGFOOD_EMAILS = new Set(['kensaurus@gmail.com'])
+/**
+ * Operator dogfood: inventory_v2 opens for the `super_admin` role before the
+ * plan rows grant it. The role lives in app_metadata, which only the service
+ * role can set (super-admin.ts). Until 2026-12-14 this was an email match on
+ * the session ('kensaurus@gmail.com' hard-coded), which tied a paid feature to
+ * an address instead of an authorization claim. A failed role read answers
+ * false (fail closed).
+ */
+export async function isInventoryDogfoodUser(userId: string | null | undefined): Promise<boolean> {
+  return !!userId && (await getUserRole(userId)) === SUPER_ADMIN_ROLE
+}

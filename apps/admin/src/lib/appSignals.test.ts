@@ -133,6 +133,14 @@ describe('rankingSentence', () => {
     expect(out.more).toBe(1)
   })
 
+  // Console review 2026-12-18 G4: the day after a weekly release, every app was "behind".
+  it('an app one release behind, that release out this week, is "new", with no SDK chore', () => {
+    const r = rankApps([card({ name: 'a', sdk: [{ projectId: 'a', package: 'x', version: '1.48.0', latest: '1.49.0', status: 'behind', fresh: true, reason: '' }] })], NONE, NOW)[0]!
+    expect(r.sdk).toBe('new')
+    expect(r.sdkNote).toBe('x 1.48.0; 1.49.0 came out this week')
+    expect(r.reasons.map((x) => x.id)).not.toContain('sdk')
+  })
+
   it('never says an app needs you when only chores are left', () => {
     const chores = rankApps([card({ name: 'a', sdk: [{ projectId: 'a', package: 'x', version: '1', latest: '2', status: 'behind', reason: '' }] }), card({ name: 'b' })], NONE, NOW)
     const out = rankingSentence(chores)

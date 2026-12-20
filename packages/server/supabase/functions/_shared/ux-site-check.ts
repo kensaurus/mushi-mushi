@@ -205,7 +205,7 @@ export function lookAlikeNote(otherKey: string, redirected: boolean): string {
 }
 
 /** Why a page has no picture when Mushi's own report sheet stayed over it on both tries (R1). */
-export const SITE_CHECK_SHEET_NOTE = "Mushi's own report sheet stayed open over this page on both tries, so its picture was not kept."
+export const SITE_CHECK_SHEET_NOTE = "Mushi Mushi's own report sheet stayed open over this page on both tries, so its picture was not kept."
 
 export const SITE_CHECK_VIEWPORTS = {
   phone: { width: 412, height: 915 },

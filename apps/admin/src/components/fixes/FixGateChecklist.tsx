@@ -79,12 +79,12 @@ export function FixGateChecklist({ fixId }: Props) {
         <div className="min-w-0">
           <h4 className="text-xs font-medium text-fg">Merge checks</h4>
           {verification && (
-            <p className="text-2xs text-fg-muted" data-testid="fix-gate-summary">
+            <p className="text-xs text-fg-muted" data-testid="fix-gate-summary">
               {gatesSummary(gates)}
               {shortSha ? (
                 <>
                   {' '}
-                  on commit <span className="font-mono">{shortSha}</span>
+                  on commit <code>{shortSha}</code>
                 </>
               ) : null}
             </p>
@@ -103,9 +103,9 @@ export function FixGateChecklist({ fixId }: Props) {
         </Btn>
       </div>
 
-      {loading && !verification && !error && <p className="text-2xs text-fg-faint">Loading the merge checks…</p>}
+      {loading && !verification && !error && <p className="text-xs text-fg-faint">Loading the merge checks…</p>}
       {error && !verification && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           Merge checks: could not load ({error}).{' '}
           <button
             type="button"
@@ -117,8 +117,9 @@ export function FixGateChecklist({ fixId }: Props) {
         </p>
       )}
       {!loading && !error && !verification && (
-        <p className="text-2xs text-fg-muted" data-testid="fix-gate-unchecked">
-          Not checked yet. Mushi Mushi checks a cloud agent&apos;s pull request once the AI review has checked its latest commit.
+        // A "Not checked" reason stays on screen (T6; text walls round 3, regression fix).
+        <p className="text-xs text-fg-secondary" data-testid="fix-gate-unchecked">
+          Not checked yet: it runs once the AI review has checked the latest commit.
         </p>
       )}
 
@@ -188,7 +189,7 @@ export function FixGateChecklist({ fixId }: Props) {
         <p
           role="status"
           data-testid="fix-gate-notice"
-          className={`text-2xs ${notice.ok ? 'text-fg-secondary' : 'text-warn'}`}
+          className={`text-xs ${notice.ok ? 'text-fg-secondary' : 'text-warn'}`}
         >
           <span aria-hidden="true">{notice.ok ? '✓ ' : '! '}</span>
           {notice.message}

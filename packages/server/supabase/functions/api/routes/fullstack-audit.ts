@@ -29,7 +29,7 @@ import { resolveSupabasePat, getSupabaseAdvisors, getLogs, listTables } from '..
 import { resolveOwnedProject } from '../shared.ts'
 import { log } from '../../_shared/logger.ts'
 import { runInBackground } from '../../_shared/background.ts'
-import { INVENTORY_V2_DOGFOOD_EMAILS, resolvePlanForScope } from '../../_shared/entitlements.ts'
+import { isInventoryDogfoodUser, resolvePlanForScope } from '../../_shared/entitlements.ts'
 import { parseInventoryYaml } from '../../_shared/inventory.ts'
 import { gatesRunRateLimiter, pickCrawlBaseUrl, reconcileRateLimiter } from '../../_shared/inventory-guards.ts'
 import type { Variables } from '../types.ts'
@@ -107,7 +107,7 @@ const GATE_TITLES: Record<string, string> = {
   ci_drift: 'CI drift',
   deploy_drift: 'Deploy drift',
   env_drift: 'Env var drift',
-  radar: 'Mushi setup checks',
+  radar: 'Mushi Mushi setup checks',
   portfolio_radar: 'App hole checks',
   portfolio_radar_ci: 'App hole checks (host CI)',
   portfolio_radar_vulns: 'Known holes in dependencies',
@@ -371,7 +371,7 @@ async function refreshStaleInventoryGates(
   args: {
     projectId: string
     organizationId: string | null
-    userEmail: string | null
+    userId: string | null
     canWrite: boolean
     crawlerBaseUrl: string | null
     latestByGate: ReadonlyMap<string, Pick<GateRunRow, 'started_at' | 'completed_at'>> | null
@@ -382,10 +382,9 @@ async function refreshStaleInventoryGates(
     readCurrentInventoryApp(db, projectId),
     resolvePlanForScope(db, { organizationId: args.organizationId, projectId }),
   ])
-  const email = args.userEmail?.toLowerCase() ?? ''
   const entitled =
     (plan.feature_flags as Record<string, unknown> | undefined)?.inventory_v2 === true ||
-    (email !== '' && INVENTORY_V2_DOGFOOD_EMAILS.has(email))
+    (await isInventoryDogfoodUser(args.userId))
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 
@@ -609,7 +608,7 @@ export function registerFullstackAuditRoutes(parent: Hono<{ Variables: Variables
     const gateRefresh = await refreshStaleInventoryGates(db, {
       projectId,
       organizationId: (project as { organization_id?: string | null }).organization_id ?? null,
-      userEmail: (c.get('userEmail') as string | undefined) ?? null,
+      userId: (c.get('userId') as string | undefined) ?? null,
       // The same write rule as POST …/inventory/:id/reconcile and /gates/run:
       // a key needs mcp:write, and a viewer may not start runs.
       canWrite:

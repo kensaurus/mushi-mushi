@@ -674,7 +674,7 @@ function MessageRow({ message, shikiTheme, onCopy, onClarifyPick, disabled }: Me
   )
   if (isSystem) {
     return (
-      <p className="ask-mushi-system-msg text-center italic text-2xs px-2 py-1">
+      <p className="ask-mushi-system-msg text-center italic text-xs px-2 py-1">
         {message.content}
       </p>
     )
@@ -907,14 +907,14 @@ function HistoryPopover({
         <EmptySectionMessage text="No recent threads on this page." />
       )}
       {deleteError && (
-        <p className="mt-1 text-2xs text-danger" role="alert">
+        <p className="mt-1 text-xs text-danger" role="alert">
           {deleteError}
         </p>
       )}
       {confirmId && (
         <ConfirmDialog confirmKind="destructive"
           title="Delete this thread?"
-          body="Your messages in it and Mushi's answers go for good."
+          body="Your messages in it and Mushi Mushi's answers go for good."
           confirmLabel="Delete thread"
           tone="danger"
           loading={deleting}

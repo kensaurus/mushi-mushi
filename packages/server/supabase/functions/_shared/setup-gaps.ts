@@ -171,7 +171,7 @@ export interface RepoAccessInput {
 function sourceWords(s: TokenSource): string {
   switch (s) {
     case 'app':
-      return 'The Mushi GitHub App'
+      return 'The Mushi Mushi GitHub App'
     case 'pat_classic':
       return 'Your GitHub token'
     case 'pat_fine_grained':
@@ -194,7 +194,7 @@ export function noRepoGap(projectId: string): SetupGap {
     audience: 'app_owner',
     status: 'gap',
     title: 'GitHub repo',
-    summary: 'No GitHub repo is connected, so Mushi cannot open fix pull requests or read CI for this app.',
+    summary: 'No GitHub repo is connected, so Mushi Mushi cannot open fix pull requests or read CI for this app.',
     fixHref: FIX_HREFS.github,
   }
 }
@@ -203,17 +203,17 @@ export function noRepoGap(projectId: string): SetupGap {
 export function githubAccessGap(input: RepoAccessInput): SetupGap {
   const base = { id: `github_access:${input.repo}`, projectId: input.projectId, audience: 'app_owner' as const, title: `GitHub access: ${input.repo}`, fixHref: FIX_HREFS.github }
   if (input.source === 'none') {
-    return { ...base, status: 'gap', summary: `No GitHub connection for ${input.repo}: Mushi cannot open fix pull requests or read CI there.` }
+    return { ...base, status: 'gap', summary: `No GitHub connection for ${input.repo}: Mushi Mushi cannot open fix pull requests or read CI there.` }
   }
   if (input.source === 'platform') {
     return {
       ...base,
       status: 'unknown',
-      summary: `This app has no GitHub token of its own for ${input.repo}; Mushi uses its own fallback token, so what your access can do is not checked. Connect GitHub.`,
+      summary: `This app has no GitHub token of its own for ${input.repo}; Mushi Mushi uses its own fallback token, so what your access can do is not checked. Connect GitHub.`,
     }
   }
   if (input.readError || !input.abilities) {
-    return { ...base, status: 'unknown', summary: `Mushi could not check what its GitHub access can do in ${input.repo} (${input.readError ?? 'no answer'}).` }
+    return { ...base, status: 'unknown', summary: `Mushi Mushi could not check what its GitHub access can do in ${input.repo} (${input.readError ?? 'no answer'}).` }
   }
   const a = input.abilities
   const who = sourceWords(input.source)
@@ -224,7 +224,7 @@ export function githubAccessGap(input: RepoAccessInput): SetupGap {
     a.secrets === 'yes'
       ? ' It can write CI secrets.'
       : a.secrets === 'no'
-        ? " It can't write CI secrets; Mushi gives you copy-paste commands for those instead."
+        ? " It can't write CI secrets; Mushi Mushi gives you copy-paste commands for those instead."
         : ''
   const workflowsLine =
     a.workflows === 'yes'
@@ -242,7 +242,7 @@ export function githubAccessGap(input: RepoAccessInput): SetupGap {
     return {
       ...base,
       status: 'unknown',
-      summary: `${who} in ${input.repo} can read, but Mushi can't tell whether it may ${list} without writing, and it never writes to check.${extra}`,
+      summary: `${who} in ${input.repo} can read, but Mushi Mushi can't tell whether it may ${list} without writing, and it never writes to check.${extra}`,
     }
   }
   return { ...base, status: 'ok', summary: `${who} in ${input.repo} can ${can.join(', ')}.${extra}` }
@@ -261,8 +261,8 @@ export interface FollowupKeyInput {
 export function followupKeyGap(input: FollowupKeyInput): SetupGap {
   const base = { id: 'review_followup_key', projectId: input.projectId, audience: 'app_owner' as const, title: 'Review changes key', fixHref: FIX_HREFS.followups }
   const s = input.settings
-  if (!s) return { ...base, status: 'unknown', summary: 'Mushi could not read the review changes settings.' }
-  if (!s.enabled && s.offReason) return { ...base, status: 'gap', summary: `Mushi turned review changes off: ${s.offReason} Pick another Cursor key to turn them back on.` }
+  if (!s) return { ...base, status: 'unknown', summary: 'Mushi Mushi could not read the review changes settings.' }
+  if (!s.enabled && s.offReason) return { ...base, status: 'gap', summary: `Mushi Mushi turned review changes off: ${s.offReason} Pick another Cursor key to turn them back on.` }
   if (!s.enabled) return { ...base, status: 'ok', summary: 'Review changes are off (your choice). The apps on your own computer can take them.' }
   if (s.keyId && input.keyStatus === null) return { ...base, status: 'gap', summary: 'Review changes are on, but the Cursor key they use was deleted. They will not start.' }
   if (s.keyId && input.keyStatus && input.keyStatus !== 'active') {
@@ -305,7 +305,7 @@ export interface DispatchInput {
 export function autofixKeyGap(input: DispatchInput): SetupGap {
   const base = { id: 'autofix_agent_key', projectId: input.projectId, audience: 'app_owner' as const, title: 'Auto-fix agent key', fixHref: FIX_HREFS.cursorKeys }
   const d = input.dispatcher
-  if (!d) return { ...base, status: 'unknown', summary: 'Mushi could not read the auto-fix setting and its Cursor keys.' }
+  if (!d) return { ...base, status: 'unknown', summary: 'Mushi Mushi could not read the auto-fix setting and its Cursor keys.' }
   if (!d.autofixOn) return { ...base, status: 'ok', summary: 'Auto-fix is off (your choice).' }
   // Out of credits (2026-11-07 on): the remedy is not "pick a key", it is
   // another agent until the credits come back (console audit 2026-11-11).
@@ -375,13 +375,13 @@ export function deployGap(
   hasMergedFix = true,
 ): SetupGap {
   const base = { id: 'deploy_events', projectId, audience: 'app_owner' as const, title: 'Deploy events', fixHref: FIX_HREFS.deploys }
-  if (lastDeployAt === undefined) return { ...base, status: 'unknown', summary: 'Mushi could not read the deploy events.' }
+  if (lastDeployAt === undefined) return { ...base, status: 'unknown', summary: 'Mushi Mushi could not read the deploy events.' }
   if (lastDeployAt === null && !hasMergedFix) {
     // A new app: nothing has shipped, so nothing is missing yet.
     return { ...base, status: 'ok', summary: 'No fix has shipped yet. Once one does, send deploy events so reporters hear their fix is live.' }
   }
   if (lastDeployAt === null) {
-    return { ...base, status: 'gap', summary: 'Mushi has never seen a deploy of this app, so reporters are not told when their fix goes live.' }
+    return { ...base, status: 'gap', summary: 'Mushi Mushi has never seen a deploy of this app, so reporters are not told when their fix goes live.' }
   }
   const days = Math.floor((now.getTime() - Date.parse(lastDeployAt)) / DAY)
   if (days >= DEPLOY_SILENCE_DAYS) {
@@ -407,7 +407,7 @@ const SLACK_CHANNEL_DEAD = /\b(channel_not_found|is_archived|not_in_channel)\b/
 
 export function slackGap(input: SlackInput, now: Date): SetupGap {
   const base = { id: 'slack_bot_token', projectId: input.projectId, audience: 'app_owner' as const, title: 'Slack bot token', fixHref: FIX_HREFS.slack }
-  if (input.connected === null) return { ...base, status: 'unknown', summary: 'Mushi could not read whether Slack is connected.' }
+  if (input.connected === null) return { ...base, status: 'unknown', summary: 'Mushi Mushi could not read whether Slack is connected.' }
   const row = input.latest
   // Checked before `connected`: an operator-owned app posts with the env
   // bot token and has no slack_bot_token_ref, so it reads as "not
@@ -415,15 +415,15 @@ export function slackGap(input: SlackInput, now: Date): SetupGap {
   // (MUSHI-MUSHI-SERVER-3A, glot.it / the-wanting-mind / yen-yen, 2026-10-31).
   const channelDead = row && row.status === 'down' ? SLACK_CHANNEL_DEAD.exec(row.message ?? '') : null
   if (row && channelDead && now.getTime() - Date.parse(row.checked_at) <= SLACK_PROBE_STALE_MS) {
-    return { ...base, status: 'gap', summary: `Slack cannot post to this app's channel (${channelDead[1]}), so Mushi's Slack messages are skipped. Invite the Mushi bot to the channel, or pick another one.` }
+    return { ...base, status: 'gap', summary: `Slack cannot post to this app's channel (${channelDead[1]}), so Mushi Mushi's Slack messages are skipped. Invite the Mushi Mushi bot to the channel, or pick another one.` }
   }
   if (!input.connected) return { ...base, status: 'ok', summary: 'Slack is not connected (optional).' }
   if (!row || now.getTime() - Date.parse(row.checked_at) > SLACK_PROBE_STALE_MS) {
-    return { ...base, status: 'unknown', summary: 'Slack is connected, but Mushi has not checked its token in the last day.' }
+    return { ...base, status: 'unknown', summary: 'Slack is connected, but Mushi Mushi has not checked its token in the last day.' }
   }
   const dead = SLACK_TOKEN_DEAD.exec(row.message ?? '')
   if (row.status === 'down' && dead) {
-    return { ...base, status: 'gap', summary: `Slack no longer accepts the bot token (${dead[1]}), so Mushi's Slack messages fail. Reconnect Slack.` }
+    return { ...base, status: 'gap', summary: `Slack no longer accepts the bot token (${dead[1]}), so Mushi Mushi's Slack messages fail. Reconnect Slack.` }
   }
   if (row.status === 'ok') return { ...base, status: 'ok', summary: 'Slack accepts the bot token.' }
   return { ...base, status: 'unknown', summary: `The last Slack check did not pass: ${(row.message ?? row.status).slice(0, 160)}` }
@@ -450,7 +450,7 @@ export interface LlmBudgetInput {
  */
 export function llmBudgetGap(projectId: string, state: LlmBudgetInput | undefined): SetupGap {
   const base = { id: 'llm_budget', projectId, audience: 'app_owner' as const, title: 'Monthly AI budget', fixHref: FIX_HREFS.budget }
-  if (!state) return { ...base, status: 'unknown', summary: 'Mushi could not read this month\'s AI spend.' }
+  if (!state) return { ...base, status: 'unknown', summary: 'Mushi Mushi could not read this month\'s AI spend.' }
   if (state.budgetUsd == null) return { ...base, status: 'ok', summary: 'No monthly AI budget is set.' }
   const money = (n: number) => `$${n.toFixed(2)}`
   const estimated = unpricedEstimateNote(state)
@@ -458,7 +458,7 @@ export function llmBudgetGap(projectId: string, state: LlmBudgetInput | undefine
     return {
       ...base,
       status: 'gap',
-      summary: `This app spent ${money(state.spendUsd)} of its ${money(state.budgetUsd)} monthly AI budget, so Mushi stopped triaging and fixing its bugs until ${state.resetsAt.slice(0, 10)}. Raise the budget to start again now.${estimated}`,
+      summary: `This app spent ${money(state.spendUsd)} of its ${money(state.budgetUsd)} monthly AI budget, so Mushi Mushi stopped triaging and fixing its bugs until ${state.resetsAt.slice(0, 10)}. Raise the budget to start again now.${estimated}`,
     }
   }
   return { ...base, status: 'ok', summary: `${money(state.spendUsd)} of ${money(state.budgetUsd)} spent this month.${estimated}` }

@@ -860,7 +860,7 @@ const INTEGRATIONS: ConfigDoc[] = [
     id: 'integrations.sentry.verdict_comments',
     label: 'Say why on the Sentry issue, with a link to the report',
     summary:
-      'When a fix agent ends without a pull request, Mushi comments on the linked Sentry issue with the agent’s reason and the report link.',
+      'When a fix agent ends without a pull request, Mushi Mushi comments on the linked Sentry issue with the agent’s reason and the report link.',
     howItWorks:
       'Once per Sentry issue and verdict (“needs a person”, “nothing in the code explains it”, “the code is in another repo”), whichever agent reached it: cloud agents, `mushi work` and MCP. A failed comment is tried again on the next verdict and shows on the report’s fix timeline. Needs a Sentry token with event:write.',
     default: { value: 'on' },
@@ -870,13 +870,13 @@ const INTEGRATIONS: ConfigDoc[] = [
       endpoint: 'PUT /v1/admin/projects/:id/sentry/policy',
       readBy: ['agent-status-poll / cursor-webhook (cloud agents)', 'api edge function (PATCH /v1/admin/fixes/:id)'],
     },
-    whenToChange: 'Turn off when your team does not want Mushi writing in Sentry.',
+    whenToChange: 'Turn off when your team does not want Mushi Mushi writing in Sentry.',
   },
   {
     id: 'integrations.sentry.archive_not_actionable',
     label: 'Archive it in Sentry when nothing in the code explains it',
     summary:
-      'When a fix agent finds nothing in the code it can tie the issue to, Mushi archives the Sentry issue until it escalates.',
+      'When a fix agent finds nothing in the code it can tie the issue to, Mushi Mushi archives the Sentry issue until it escalates.',
     howItWorks:
       'Sentry brings an archived issue back if it gets worse. A “needs a person” or “wrong repo” verdict never archives. An issue that belongs to another app’s Sentry project is never touched.',
     default: { value: 'on' },
@@ -1064,7 +1064,7 @@ const INTEGRATIONS: ConfigDoc[] = [
     label: 'Cursor default model',
     summary: 'Cursor model slug for agent runs Mushi Mushi starts.',
     howItWorks:
-      'Passed as the model on each Cursor Cloud Agent run: fixes, review changes, merge conflicts, skill-pipeline steps and the story mapper. When empty, no Cursor agent starts, and the fix or step says why: Mushi never lets Cursor pick a model nobody chose.',
+      'Passed as the model on each Cursor Cloud Agent run: fixes, review changes, merge conflicts, skill-pipeline steps and the story mapper. When empty, no Cursor agent starts, and the fix or step says why: Mushi Mushi never lets Cursor pick a model nobody chose.',
     default: { value: 'none (a model must be chosen)' },
     backend: {
       table: 'project_settings',
@@ -1503,10 +1503,10 @@ const COMPLIANCE: ConfigDoc[] = [
     id: 'compliance.residency.region',
     label: 'Where data is stored',
     summary:
-      'Mushi Cloud stores every project in Tokyo, Japan (AWS ap-northeast-1). A self-hosted instance stores data wherever you run it.',
+      'Mushi Mushi Cloud stores every project in Tokyo, Japan (AWS ap-northeast-1). A self-hosted instance stores data wherever you run it.',
     howItWorks:
-      'Mushi Cloud runs one database and one file store, both in Tokyo. Reports, screenshots, logs and model-call records all live there. Model providers and other subprocessors you enable may process data elsewhere; the privacy policy lists them. Earlier versions showed a per-project region pin (us / eu / jp); it changed no storage, so it is no longer offered.',
-    default: { value: 'Tokyo (Mushi Cloud)' },
+      'Mushi Mushi Cloud runs one database and one file store, both in Tokyo. Reports, screenshots, logs and model-call records all live there. Model providers and other subprocessors you enable may process data elsewhere; the privacy policy lists them. Earlier versions showed a per-project region pin (us / eu / jp); it changed no storage, so it is no longer offered.',
+    default: { value: 'Tokyo (Mushi Mushi Cloud)' },
     backend: {
       table: 'projects',
       column: 'data_residency_region',
@@ -1514,7 +1514,7 @@ const COMPLIANCE: ConfigDoc[] = [
       readBy: ['Compliance page (read only)'],
     },
     whenToChange:
-      'There is nothing to change on Mushi Cloud. If your contract needs data in another region, self-host Mushi in that region.',
+      'There is nothing to change on Mushi Mushi Cloud. If your contract needs data in another region, self-host Mushi Mushi in that region.',
     learnMore: {
       label: 'Configuration reference',
       href: 'https://github.com/kensaurus/mushi-mushi/blob/master/docs/CONFIG_REFERENCE.md',
@@ -2188,7 +2188,7 @@ const SDK_INSTALL: ConfigDoc[] = [
     summary:
       "The widget's brand colour: the Send button, focus rings and the launcher's underline. Auto matches your site.",
     howItWorks:
-      "Auto (the default) uses your site's `--mushi-accent` or `accent-color` when it finds one with enough contrast, else the widget's own. A custom colour is one hex code; Mushi picks black or white text for it, whichever reads better (never under 3:1), and installed SDKs pick it up at their next start, with no redeploy. Also settable with `mushi widget set --accent` or the MCP tool `set_widget_settings`. If your app's code sets this, your code's value wins (ADR 0068).",
+      "Auto (the default) uses your site's `--mushi-accent` or `accent-color` when it finds one with enough contrast, else the widget's own. A custom colour is one hex code; Mushi Mushi picks black or white text for it, whichever reads better (never under 3:1), and installed SDKs pick it up at their next start, with no redeploy. Also settable with `mushi widget set --accent` or the MCP tool `set_widget_settings`. If your app's code sets this, your code's value wins (ADR 0068).",
     default: { value: 'auto' },
     whenToChange:
       "Set it when the widget should carry your brand colour and your site does not expose one through `--mushi-accent` or `accent-color`.",

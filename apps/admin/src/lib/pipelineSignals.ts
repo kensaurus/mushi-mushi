@@ -27,7 +27,8 @@ import { actionableIds, REPORT_ACTIONS, type PipelineAction, type PipelineGroup,
 export type AgeBuckets = [number, number, number, number]
 
 /** Bar segment names, in order. */
-export const AGE_BUCKET_LABELS = ['0–3 d', '3–7 d', '7–30 d', '30 d+'] as const
+// In words (review 2026-12-16): "0–3 days", never "0–3 d".
+export const AGE_BUCKET_LABELS = ['0–3 days', '3–7 days', '7–30 days', '30+ days'] as const
 
 const DAY = 86_400_000
 

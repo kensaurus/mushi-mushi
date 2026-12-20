@@ -20,6 +20,7 @@ import { classifyIngestRateLimitError } from './ingest-rate-limit.ts';
 import { buildDryRunResult, type DispatchReadiness } from './dispatch-dry-run.ts';
 import { loadIntegrationSignals } from '../../_shared/setup-signals.ts';
 import { sdkLiveVerdict, type SdkOriginRow } from '../../_shared/sdk-live.ts';
+import { clientIpOf } from '../../_shared/edge-proxy.ts';
 
 /**
  * Console test reports per user per hour. Each one runs the real Stage-1
@@ -171,7 +172,7 @@ export function registerProjectIntegrationsRoutes(app: Hono<{ Variables: Variabl
         ready: hasGithub,
         label: 'GitHub repo connected',
         hint: repoUrl
-          ? 'The repo is set, but Mushi has no GitHub token or App install to open pull requests with. Install the GitHub App or add a token.'
+          ? 'The repo is set, but Mushi Mushi has no GitHub token or App install to open pull requests with. Install the GitHub App or add a token.'
           : 'Connect a GitHub repository so the fix worker can open pull requests.',
         fixHref: '/integrations/config#platform-card-github',
       },
@@ -332,8 +333,8 @@ export function registerProjectIntegrationsRoutes(app: Hono<{ Variables: Variabl
       );
     }
 
-    const ipAddress =
-      c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? c.req.header('x-real-ip');
+    // Cloudflare's header, else the rightmost hop: never the hop the caller wrote.
+    const ipAddress = clientIpOf((n) => c.req.header(n)) ?? undefined;
     const userAgent = c.req.header('user-agent') ?? 'mushi-admin';
 
     // projectId in the body is schema-required; ingestReport actually uses the

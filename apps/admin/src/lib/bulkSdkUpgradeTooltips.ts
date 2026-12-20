@@ -254,7 +254,7 @@ export function buildPrJobTooltip(input: {
         {
           kind: 'shows',
           label: 'Refreshing lockfile',
-          body: 'The bump is pushed to a mushi/sdk-upgrade-* branch. The Mushi lockfile workflow in your repo regenerates the lockfile; the PR opens after it pushes, or after 30 minutes with a note.',
+          body: 'The bump is pushed to a mushi/sdk-upgrade-* branch. The Mushi Mushi lockfile workflow in your repo regenerates the lockfile; the PR opens after it pushes, or after 30 minutes with a note.',
         },
       ],
     }

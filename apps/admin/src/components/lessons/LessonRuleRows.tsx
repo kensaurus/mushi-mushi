@@ -2,7 +2,7 @@
  * FILE: apps/admin/src/components/lessons/LessonRuleRows.tsx
  * PURPOSE: Rules in use as dense rows (console UX overhaul, 2026-11-19; they were tall cards):
  *
- *   ▲  Never call the payments API without an idempotency key…  [More]   Seen ▇▇▇░ 12×   Last seen 3d   Retire  ›
+ *   ▲  Never call the payments API without an idempotency key…  [More]   Seen ▇▇▇░ 12×   Last seen 3d   ⋯  ›
  *
  *   - severity is a glyph with its word on hover (critical ▲ red, warning ◆ amber, note ■ blue);
  *   - "Seen N×" names the count; the bar beside it is that count on one scale for the whole list;
@@ -17,6 +17,7 @@ import { useState } from 'react'
 import { Btn, RelativeTime } from '../ui'
 import { IconChevronRight } from '../icons'
 import { BarCell } from '../signal/BarCell'
+import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 
 export interface LessonRuleRow {
@@ -97,13 +98,13 @@ export function LessonRuleRows<T extends LessonRuleRow>({
     })
 
   return (
-    <ul className="list-none divide-y divide-edge-subtle rounded-md border border-edge p-0" data-testid="lesson-rule-rows">
+    <ul className="panel-bleed list-none divide-y divide-rule-subtle border-t border-rule-subtle p-0" data-testid="lesson-rule-rows">
       {rows.map((r) => {
         const sev = lessonSeverity(r.severity)
         const open = expanded.has(r.id)
         const waiting = lessonWaitsForApproval(r)
         return (
-          <li key={r.id} className="flex min-w-0 items-start gap-2 bg-surface px-2.5 py-1.5 hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
+          <li key={r.id} className="flex min-w-0 items-start gap-3 px-4 py-2 hover:bg-surface-hover" data-testid="lesson-rule-row" data-severity={r.severity} data-waiting={waiting ? 'true' : undefined}>
             {selected && onToggleSelect && canApprove ? (
               waiting ? (
                 <input
@@ -123,23 +124,23 @@ export function LessonRuleRows<T extends LessonRuleRow>({
             </span>
             <div className="min-w-0 flex-1">
               {appOf && appOf(r) ? (
-                <p className="text-2xs font-semibold text-fg-secondary" data-testid="lesson-app">
+                <p className="text-xs font-semibold text-fg-secondary" data-testid="lesson-app">
                   {appOf(r)}
                 </p>
               ) : null}
-              <p className={`text-xs font-medium text-fg ${open ? 'whitespace-pre-line' : 'line-clamp-2'}`} data-testid="lesson-rule-text">
+              <p className={`max-w-reading text-sm font-medium text-fg ${open ? 'whitespace-pre-line' : 'line-clamp-2'}`} data-testid="lesson-rule-text">
                 {r.rule_text}
               </p>
               {waiting ? (
-                <p className="mt-0.5 text-2xs font-medium text-warn" data-testid="lesson-waiting">
+                <p className="mt-0.5 text-xs font-medium text-warn" data-testid="lesson-waiting">
                   Waiting for approval. Agents don't see it yet.
                 </p>
               ) : null}
-              {open && r.anti_pattern ? <p className="mt-0.5 text-2xs text-fg-secondary">Avoid: {r.anti_pattern}</p> : null}
+              {open && r.anti_pattern ? <p className="mt-0.5 text-xs text-fg-secondary">Avoid: {r.anti_pattern}</p> : null}
               {r.rule_text.length > 140 || r.anti_pattern ? (
                 <button
                   type="button"
-                  className="text-2xs font-medium text-fg-secondary underline decoration-dotted underline-offset-2 hover:text-fg"
+                  className="text-xs font-medium text-fg-secondary underline decoration-dotted underline-offset-2 hover:text-fg"
                   aria-expanded={open}
                   onClick={() => toggle(r.id)}
                 >
@@ -168,31 +169,35 @@ export function LessonRuleRows<T extends LessonRuleRow>({
                 Approve
               </Btn>
             ) : null}
-            <Btn kind="destructive"
-              size="sm"
-              variant="ghost"
-              className="shrink-0"
-              disabled={retiring === r.id || !canEdit}
-              title={
-                canEdit
-                  ? r.retired_at
-                    ? 'Use this rule again'
-                    : waiting
-                      ? 'Agents never read this lesson'
-                      : 'Stop using this rule'
-                  : 'Viewers can read lessons but cannot change them.'
-              }
-              onClick={() => onRetire(r)}
-            >
-              {lessonRemoveVerb(r)}
-            </Btn>
+            {/* Retiring is rare: it waits in ⋯, so seven red buttons do not outshout seven rules (ADR 0147). */}
+            <MoreActionsMenu
+              label={r.rule_text.slice(0, 60)}
+              testId="lesson-row-more"
+              actions={[
+                {
+                  key: 'remove',
+                  label: lessonRemoveVerb(r),
+                  danger: !r.retired_at,
+                  busy: retiring === r.id,
+                  disabled: !canEdit,
+                  title: canEdit
+                    ? r.retired_at
+                      ? 'Use this rule again'
+                      : waiting
+                        ? 'Agents never read this lesson'
+                        : 'Stop using this rule'
+                    : 'Viewers can read lessons but cannot change them.',
+                  onSelect: () => onRetire(r),
+                },
+              ]}
+            />
             <button
               type="button"
-              className="mt-0.5 shrink-0 rounded-sm text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 max-sm:size-10"
               aria-label="Open rule details"
               onClick={() => onOpen(r)}
             >
-              <IconChevronRight className="h-4 w-4" />
+              <IconChevronRight size={16} />
             </button>
           </li>
         )

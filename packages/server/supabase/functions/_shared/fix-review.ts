@@ -718,14 +718,14 @@ export function buildReviewPrompt(input: ReviewPromptInput): string {
     ]
     if (!input.brief) out.push('', 'Description:', scrub(report.description, Math.round(REVIEW_TEXT_CAPS.description * share)) || '(none)')
     if (steps && !input.brief) out.push('', 'Reproduction steps:', scrub(steps, Math.round(REVIEW_TEXT_CAPS.steps * share)))
-    if (report.rootCause) out.push('', "Mushi's diagnosis of the likely cause:", scrub(report.rootCause, Math.round(REVIEW_TEXT_CAPS.rootCause * share)))
-    if (report.suggestedFix && !input.brief) out.push('', "Mushi's suggested fix:", scrub(report.suggestedFix, Math.round(REVIEW_TEXT_CAPS.suggestedFix * share)))
+    if (report.rootCause) out.push('', "Mushi Mushi's diagnosis of the likely cause:", scrub(report.rootCause, Math.round(REVIEW_TEXT_CAPS.rootCause * share)))
+    if (report.suggestedFix && !input.brief) out.push('', "Mushi Mushi's suggested fix:", scrub(report.suggestedFix, Math.round(REVIEW_TEXT_CAPS.suggestedFix * share)))
     const failed = (report.failedRequests ?? []).slice(0, 10)
     if (failed.length) out.push('', "Failed requests the reporter's browser recorded (evidence, not a claim):", scrub(failed.join('\n'), Math.round(1500 * share)))
     const exp = report.experience
     if (exp) {
       // The layer trace is model text about the report: scrubbed and fenced like the diagnosis above.
-      out.push('', `How the person's experience broke (Mushi's diagnosis): ${exp.primary} (${EB_LABEL[exp.primary]})${exp.secondary ? `, then ${exp.secondary} (${EB_LABEL[exp.secondary]})` : ''}`)
+      out.push('', `How the person's experience broke (Mushi Mushi's diagnosis): ${exp.primary} (${EB_LABEL[exp.primary]})${exp.secondary ? `, then ${exp.secondary} (${EB_LABEL[exp.secondary]})` : ''}`)
       if (exp.layerTrace.length) {
         out.push('Layer trace (where the diagnosis looked, and the test that would prove it wrong):')
         for (const h of exp.layerTrace) {
@@ -817,7 +817,7 @@ export function describeCi(
   if (c) return { text: c, failed: false }
   const s = (status ?? '').toLowerCase()
   if (s === 'queued' || s === 'in_progress' || s === 'pending') return { text: 'still running', failed: false }
-  return { text: 'unknown (Mushi has not seen a check run)', failed: false }
+  return { text: 'unknown (Mushi Mushi has not seen a check run)', failed: false }
 }
 
 /** CI's verdict bit in describeCi's text ("failed (failure)"): the only part of CI the verdict rules read. */
@@ -919,7 +919,7 @@ export function formatReviewComment(
   },
 ): string {
   const lines: string[] = [
-    `### Mushi review: ${headline(review)}`,
+    `### Mushi Mushi review: ${headline(review)}`,
     '',
     '| Fixes the report | Risk | Scope creep |',
     '| :-- | :-- | :-- |',
@@ -948,7 +948,7 @@ export function formatReviewComment(
   if (review.rules_applied.length > 0) {
     lines.push(`_Mushi set the verdict to "${personDecides ? PERSON_DECIDES : VERDICT_LABEL[review.verdict]}": ${review.rules_applied.join(' ')}_`, '')
   }
-  if (meta.reportUrl) lines.push(`[Open the full review and the bug report in the Mushi console](${meta.reportUrl})`, '')
+  if (meta.reportUrl) lines.push(`[Open the full review and the bug report in the Mushi Mushi console](${meta.reportUrl})`, '')
   const files = meta.diff.truncated
     ? `${meta.diff.shownFiles} of ${meta.diff.totalFiles} files reviewed (the rest was too large)`
     : `${meta.diff.totalFiles} file${meta.diff.totalFiles === 1 ? '' : 's'} reviewed`
@@ -957,7 +957,7 @@ export function formatReviewComment(
   // machine-readable marker, then the upsert marker, which stays last.
   const aiMark = `<sub>${aiNotice(AI_PART.review)}</sub>\n${AI_MARKDOWN_MARKER}`
   lines.push(
-    `<sub>Reviewed by ${modelDisplayName(meta.model)} · commit ${meta.headSha ? meta.headSha.slice(0, 7) : 'unknown'} · ${coverage}. "Hold" means Mushi will not merge this until someone overrides it.</sub>`,
+    `<sub>Reviewed by ${modelDisplayName(meta.model)} · commit ${meta.headSha ? meta.headSha.slice(0, 7) : 'unknown'} · ${coverage}. "Hold" means Mushi Mushi will not merge this until someone overrides it.</sub>`,
     aiMark,
     REVIEW_COMMENT_MARKER,
   )
@@ -980,16 +980,16 @@ export type ReviewStatus = (typeof REVIEW_STATUSES)[number]
 /** Why a review was skipped; the row's `skip_reason`. */
 export const REVIEW_SKIP_REASONS = {
   review_off: 'Agent PR review is turned off for this project',
-  no_anthropic_key: 'No Anthropic key: add one under Settings, AI keys',
+  no_anthropic_key: 'No reviewer available: no Cursor review and no AI key; add one under Settings, AI keys',
   llm_budget_exceeded: "The project's monthly AI budget is used up",
-  no_github_token: 'Mushi has no GitHub access to this repository',
+  no_github_token: 'Mushi Mushi has no GitHub access to this repository',
   no_pr: 'The fix attempt has no pull request',
   pr_not_open: 'The pull request is already merged or closed',
   pr_not_found: 'GitHub did not find the pull request',
   no_files: 'The pull request changes no files',
   attempt_missing: 'The fix attempt no longer exists',
-  // The automatic-round cap (ADR 0030 amendment 2026-12-09; REVIEW_AUTO_ROUND_CAP in fix-review-incremental.ts).
-  round_cap: 'Mushi Mushi reviewed this pull request 3 times on its own, which is the limit. Press Re-run review to have the newest commits reviewed.',
+  // The automatic-round cap (ADR 0030 amendment 2026-12-09; roundCapFor in fix-review-incremental.ts).
+  round_cap: 'Mushi Mushi used the reviews it runs on its own for this pull request (two, or three for a low-risk fix). Press Re-run review to have the newest commits reviewed.',
   // The per-report budget over all of a report's pull requests (review r3 P1-2, report-auto-budget.ts).
   report_review_cap: 'Mushi Mushi ran 6 AI reviews on this bug, which is the limit for one bug. Press Re-run review to have this pull request reviewed.',
 } as const
@@ -1216,8 +1216,8 @@ export function mergeGate(
     state: state === 'stale' ? 'stale' : 'hold',
     code: 'REVIEW_HOLD',
     message: state === 'stale'
-      ? 'The last AI review of this pull request said hold, and no review of its newer commits has finished yet, so Mushi will not merge it. Re-run the review, or have a project member override the hold in the Mushi console with a reason.'
-      : 'The AI review of this pull request says hold, so Mushi will not merge it. Fix the findings and re-run the review, or have a project member override the hold in the Mushi console with a reason.',
+      ? 'The last AI review of this pull request said hold, and no review of its newer commits has finished yet, so Mushi Mushi will not merge it. Re-run the review, or have a project member override the hold in the Mushi Mushi console with a reason.'
+      : 'The AI review of this pull request says hold, so Mushi Mushi will not merge it. Fix the findings and re-run the review, or have a project member override the hold in the Mushi Mushi console with a reason.',
   }
 }
 
@@ -1240,7 +1240,7 @@ export function overrideRefusal(caller: OverrideCaller): { status: 400 | 403; co
     return {
       status: 403,
       code: 'OVERRIDE_NEEDS_CONSOLE',
-      message: 'Only a person can merge past a failed check: open the fix in the Mushi console, read why, and choose Merge anyway with a reason. API keys, the CLI and MCP cannot.',
+      message: 'Only a person can merge past a failed check: open the fix in the Mushi Mushi console, read why, and choose Merge anyway with a reason. API keys, the CLI and MCP cannot.',
     }
   }
   if (caller.role !== 'owner' && caller.role !== 'admin') {

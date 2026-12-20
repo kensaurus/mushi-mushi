@@ -105,7 +105,7 @@ describe('pairVerdict', () => {
     expect(r.notChecked.map((n) => n.why).sort()).toEqual(['broken', 'no_base', 'sign_in', 'unscored'])
     expect(r.line).toBe('Screens: not checked on 4 of 5 pages')
     expect(r.detail).toContain('1 of 5 compared, none worse. 4 not checked:')
-    expect(r.detail).toContain('A page Mushi could not compare is never a pass.')
+    expect(r.detail).toContain('A page Mushi Mushi could not compare is never a pass.')
   })
 
   it('nothing captured is Needs you, not a pass', () => {

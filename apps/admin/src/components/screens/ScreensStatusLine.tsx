@@ -1,12 +1,12 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensStatusLine.tsx
- * PURPOSE: One status line above the Screens map. A check that is out of
+ * PURPOSE: One status line between the check's numbers and the Screens map. A check that is out of
  *          date, one whose budget ran out, one that stopped early, and
  *          screens that look like the launch screen share that line and
  *          one main action. The other notices are muted text under it.
  *
  * DEPENDENCIES: ScreensScoreTheRest, screensProvenance, uxScorecard dates
- * USAGE: ScreensPage, above the check's numbers
+ * USAGE: ScreensPage, under the check's numbers (ADR 0147: numbers, then the notice)
  */
 
 import type { ReactNode } from 'react'
@@ -108,9 +108,9 @@ export function ScreensStatusLine({
   if (lead === 'alike') return <ScreensScoreAnyway {...scoreProps} keys={alike} line primary={!quiet} notes={extras} />
   if (lead === 'launch' && launch) {
     return (
-      <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-launch-only">
+      <div data-tone="warn" className="notice flex flex-col gap-1" role="status" data-testid="screens-launch-only">
         <p className="text-sm font-medium text-fg">{launch.line}</p>
-        <p className="text-xs text-fg-muted">
+        <p className="text-sm text-fg-secondary">
           {launch.next}{' '}
           <a href={LAUNCH_ONLY_DOCS} target="_blank" rel="noreferrer" className="font-medium text-brand underline">
             Show the steps
@@ -121,8 +121,8 @@ export function ScreensStatusLine({
   }
   if (lead === 'early' && early) {
     return (
-      <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stopped-early">
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
+      <div data-tone="warn" className="notice flex flex-col gap-1" role="status" data-testid="screens-stopped-early">
+        <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
           <span className="font-medium" title={early.detail}>
             {early.line}
           </span>
@@ -137,13 +137,13 @@ export function ScreensStatusLine({
   const detail = [
     moved && again ? again.line : null,
     again?.scoresNote ?? null,
-    moved ? `Mushi last heard from your app there on ${screensDate(moved.lastSeenTo)}, and at the old address on ${screensDate(moved.lastSeenFrom)}.` : null,
+    moved ? `Mushi Mushi last heard from your app there on ${screensDate(moved.lastSeenTo)}, and at the old address on ${screensDate(moved.lastSeenFrom)}.` : null,
   ]
     .filter(Boolean)
     .join(' ')
   return (
-    <div className="flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3" role="status" data-testid="screens-stale">
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
+    <div data-tone="warn" className="notice flex flex-col gap-1" role="status" data-testid="screens-stale">
+      <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">{moved ? `This check looked at ${plainAddress(moved.from)}. Your app runs at ${plainAddress(moved.to)} now.` : again!.line}</span>
         <Btn kind="run" glyph="refresh" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => (moved ? onCheckMoved(moved.to) : onCheckAgain())} data-testid="screens-check-again">
           {moved ? `Check ${plainAddress(moved.to)}` : 'Check again'}
@@ -158,5 +158,5 @@ export function ScreensStatusLine({
 function mutedLine(parts: ReactNode[]) {
   const present = parts.filter((p) => p != null && p !== false && p !== '')
   if (!present.length) return null
-  return <p className="text-xs text-fg-muted">{present}</p>
+  return <p className="text-sm text-fg-secondary">{present}</p>
 }

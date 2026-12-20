@@ -104,6 +104,9 @@ describe('LessonRuleRows', () => {
     act(() => more.click())
     expect(host.querySelector('[data-testid="lesson-rule-text"]')!.className).not.toContain('line-clamp-2')
     expect(host.textContent).toContain('Avoid: Retrying a charge blindly')
+    // Retire waits in the row's ⋯ (ADR 0147: one visible action a row).
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Retire')).toBe(false)
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="lesson-row-more"]')!.click())
     const retire = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Retire')!
     act(() => retire.click())
     expect(onRetire).toHaveBeenCalledTimes(1)

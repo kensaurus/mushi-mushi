@@ -1,5 +1,6 @@
 import type { MushiApiClient, MushiOfflineConfig, MushiReport } from './types';
 import { createLogger } from './logger';
+import { scrubReport } from './report-scrub';
 import {
   encryptJson,
   decryptJson,
@@ -15,6 +16,8 @@ const queueLog = createLogger({ scope: 'mushi:queue', level: 'warn' });
 //     without decrypting every row) plus the encrypted payload blob.
 interface EncryptedRecord {
   id: string;
+  /** Missing on rows an older version saved: the project is then read from the report. */
+  projectId?: string;
   queuedAt: string;
   payload: EncryptedPayload;
 }
@@ -41,7 +44,8 @@ const MAX_DELIVERY_ATTEMPTS = 8;
 const MAX_QUEUE_AGE_MS = 24 * 60 * 60 * 1000;
 
 export interface OfflineQueue {
-  enqueue(report: MushiReport): Promise<void>;
+  /** False when the report was not stored: the queue is off or full, there is no storage, or it could not be encrypted. */
+  enqueue(report: MushiReport): Promise<boolean>;
   flush(client: MushiApiClient): Promise<{ sent: number; failed: number }>;
   size(): Promise<number>;
   clear(): Promise<void>;
@@ -51,7 +55,8 @@ export interface OfflineQueue {
 
 type StorageBackend = 'indexeddb' | 'localstorage' | 'none';
 
-export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueue {
+/** @param projectId The app's own project: two apps on one origin share the store, never their reports. */
+export function createOfflineQueue(config: MushiOfflineConfig = {}, projectId?: string): OfflineQueue {
   const { enabled = true, maxQueueSize = 50, syncOnReconnect = true, encryptAtRest = true } = config;
 
   let syncCleanup: (() => void) | null = null;
@@ -66,19 +71,23 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
   let inFlight: Promise<{ sent: number; failed: number }> | null = null;
   let followUp: Promise<{ sent: number; failed: number }> | null = null;
 
-  async function wrapForStorage(report: MushiReport): Promise<StoredRow> {
+  /**
+   * The row to store, or null when it must not be stored. A report that cannot
+   * be encrypted is not kept in plain text: the caller says it was not sent, and
+   * the person still has their text. Plain storage happens only when the host
+   * turned encryption off itself (`offline.encryptAtRest: false`).
+   */
+  async function wrapForStorage(report: MushiReport): Promise<StoredRow | null> {
     const queuedAt = new Date().toISOString();
     if (!encryptAtRest) {
       return { ...report, queuedAt } as MushiReport;
     }
     try {
       const payload = await encryptJson(report);
-      return { id: report.id, queuedAt, payload } satisfies EncryptedRecord;
+      return { id: report.id, projectId: report.projectId, queuedAt, payload } satisfies EncryptedRecord;
     } catch (err) {
-      // Encryption failure is non-fatal — queue integrity matters more than
-      // at-rest confidentiality. We fall back to plaintext and warn.
-      queueLog.warn('Offline queue: encryption failed, storing plaintext', { err: String(err) });
-      return { ...report, queuedAt } as MushiReport;
+      queueLog.warn('Offline queue: the report could not be encrypted, so it was not stored', { err: String(err) });
+      return null;
     }
   }
 
@@ -96,6 +105,10 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
 
   function isEncryptedRecord(row: StoredRow): row is EncryptedRecord {
     return !!(row as EncryptedRecord).payload && isEncryptedPayload((row as EncryptedRecord).payload);
+  }
+
+  function isOwn(row: { projectId?: string }): boolean {
+    return !projectId || !row.projectId || row.projectId === projectId;
   }
 
   // The delivery-attempt counter lives on the OUTER row (alongside `id` /
@@ -175,12 +188,12 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
     });
   }
 
-  async function idbEnqueue(report: MushiReport): Promise<void> {
+  /** One write transaction, resolved when it has committed. */
+  async function idbWrite(work: (store: IDBObjectStore) => void): Promise<void> {
     const db = await openDb();
-    const row = await wrapForStorage(report);
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(row);
+      work(tx.objectStore(STORE_NAME));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -193,48 +206,6 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
       const request = tx.objectStore(STORE_NAME).getAll();
       request.onsuccess = () => resolve(request.result as StoredRow[]);
       request.onerror = () => reject(request.error);
-    });
-  }
-
-  async function idbDelete(id: string): Promise<void> {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  }
-
-  // Overwrite an existing row in place (keyed by `id`) — used to persist the
-  // incremented attempt counter after a transient failure.
-  async function idbPutRow(row: StoredRow): Promise<void> {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).put(row);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  }
-
-  async function idbSize(): Promise<number> {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const request = tx.objectStore(STORE_NAME).count();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-  }
-
-  async function idbClear(): Promise<void> {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      tx.objectStore(STORE_NAME).clear();
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
     });
   }
 
@@ -261,13 +232,15 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
   // a `keyPath: 'id'` store replaces an existing row. A bare push let one
   // report id occupy two localStorage rows; lsUpdateRow only advances the
   // first, so the duplicate stayed at attempts 0 and re-flushed forever.
-  async function lsEnqueue(report: MushiReport): Promise<void> {
+  async function lsEnqueue(report: MushiReport): Promise<boolean> {
     const rows = lsRead();
     const row = await wrapForStorage(report);
+    if (!row) return false;
     const idx = rows.findIndex((r) => (r as { id: string }).id === report.id);
     if (idx >= 0) rows[idx] = row;
     else rows.push(row);
     lsWrite(rows);
+    return true;
   }
 
   function lsDelete(id: string): void {
@@ -301,7 +274,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
   // backstop. No cross-backend fallback (see note above).
   async function removeRow(backend: StorageBackend, rowId: string): Promise<void> {
     try {
-      if (backend === 'indexeddb') await idbDelete(rowId);
+      if (backend === 'indexeddb') await idbWrite((store) => store.delete(rowId));
       else lsDelete(rowId);
     } catch (err) {
       queueLog.debug('Offline queue: row removal failed (will age out)', {
@@ -317,7 +290,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
   // fallback (see note above).
   async function persistRow(backend: StorageBackend, row: StoredRow): Promise<boolean> {
     try {
-      if (backend === 'indexeddb') await idbPutRow(row);
+      if (backend === 'indexeddb') await idbWrite((store) => store.put(row));
       else lsUpdateRow(row);
       return true;
     } catch (err) {
@@ -354,8 +327,8 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
     return { backend: 'localstorage', rows: lsRead() };
   }
 
-  /** Persist a new row, reporting which store accepted it. */
-  async function writeRow(report: MushiReport): Promise<StorageBackend> {
+  /** Persist a new row. False when nothing was stored. */
+  async function writeRow(report: MushiReport): Promise<boolean> {
     const backend = detectBackend();
     // No storage at all (SSR, a locked-down webview): there is nowhere to put
     // the row. Bail before the localStorage path, whose every step throws and
@@ -363,32 +336,35 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
     // its key and so warns on each enqueue about falling back to plaintext.
     if (backend === 'none') {
       queueLog.debug('Offline queue: no storage backend, dropping report', { id: report.id });
-      return backend;
+      return false;
     }
     if (backend === 'indexeddb') {
+      const row = await wrapForStorage(report);
+      // Not encryptable here means not encryptable in localStorage either.
+      if (!row) return false;
       try {
-        await idbEnqueue(report);
-        return backend;
+        await idbWrite((store) => store.put(row));
+        return true;
       } catch {
         backendType = 'localstorage';
       }
     }
-    await lsEnqueue(report);
-    return 'localstorage';
+    return lsEnqueue(report);
   }
 
   // --- Unified interface ---
 
-  async function enqueue(report: MushiReport): Promise<void> {
-    if (!enabled) return;
+  async function enqueue(report: MushiReport): Promise<boolean> {
+    if (!enabled) return false;
 
     const currentSize = await size();
     if (currentSize >= maxQueueSize) {
       queueLog.warn('Offline queue full — dropping report', { maxQueueSize });
-      return;
+      return false;
     }
 
-    await writeRow(report);
+    // Scrubbed before it is stored, also when stored encrypted (report-scrub.ts).
+    return writeRow(scrubReport(report));
   }
 
   function getBackoffDelay(attempt: number): number {
@@ -424,7 +400,7 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
     }
     rows = fresh;
 
-    const batch = rows.slice(0, BATCH_SIZE);
+    const batch = rows.filter(isOwn).slice(0, BATCH_SIZE);
     let sent = 0;
     let failed = 0;
 
@@ -440,7 +416,14 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
         continue;
       }
 
-      const result = await client.submitReport(report);
+      // Another app's row, saved by an older version: label it, and its own queue sends it.
+      if (!isOwn(report)) {
+        (row as EncryptedRecord).projectId = report.projectId;
+        await persistRow(backend, row);
+        continue;
+      }
+
+      const result = await client.submitReport(report, true);
 
       if (result.ok) {
         keyWait = 0;
@@ -500,14 +483,6 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
           /invalid payload|description must be at least|validation/i.test(
             result.error.message,
           ));
-      const transient =
-        !permanent &&
-        (result.error?.code === 'NETWORK_ERROR' ||
-          result.error?.code === 'HTTP_429' ||
-          result.error?.code === 'HTTP_502' ||
-          result.error?.code === 'HTTP_503' ||
-          result.error?.code === 'HTTP_504' ||
-          (typeof result.error?.code === 'string' && result.error.code.startsWith('HTTP_5')));
       if (permanent) {
         await removeRow(backend, rowId);
       } else {
@@ -536,7 +511,6 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
               id: rowId,
               attempts: nextAttempts,
               code: result.error?.code,
-              classified: transient ? 'transient' : 'unclassified',
             });
           } else {
             // The bumped counter could not be saved (e.g. an IndexedDB write
@@ -592,33 +566,12 @@ export function createOfflineQueue(config: MushiOfflineConfig = {}): OfflineQueu
   }
 
   async function size(): Promise<number> {
-    const backend = detectBackend();
-    if (backend === 'indexeddb') {
-      try {
-        return await idbSize();
-      } catch {
-        // Same fallback as readRows: an IndexedDB failure moves the session to
-        // localStorage so later reads and writes agree on where rows live.
-        backendType = 'localstorage';
-      }
-    }
-    return lsRead().length;
+    return (await readRows()).rows.filter(isOwn).length;
   }
 
   async function clear(): Promise<void> {
-    const backend = detectBackend();
-    if (backend === 'indexeddb') {
-      try {
-        await idbClear();
-      } catch {
-        // fall through
-      }
-    }
-    try {
-      localStorage.removeItem(LS_KEY);
-    } catch {
-      // unavailable
-    }
+    const { backend, rows } = await readRows();
+    for (const row of rows.filter(isOwn)) await removeRow(backend, (row as { id: string }).id);
   }
 
   function startAutoSync(client: MushiApiClient): void {

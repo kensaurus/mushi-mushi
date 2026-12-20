@@ -1087,7 +1087,7 @@ export function registerPipelineRoutes(app: Hono<{ Variables: Variables }>, deps
     }
     const cloudCache: CloudReadyCache = new Map();
     const results: ActionResult[] = [];
-    const author = 'Mushi console';
+    const author = 'Mushi Mushi console';
     // Who closes (ADR 0124): a verified person when the console sent one fresh passkey or authenticator
     // proof for this batch (R4-2: the dialog listed every fix before the prompt; one verification, one
     // batch); otherwise unverified, or automation. Never refused for want of proof: recorded as it is.

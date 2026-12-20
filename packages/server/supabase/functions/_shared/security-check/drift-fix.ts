@@ -78,7 +78,7 @@ export function driftOwnershipRefusal(d: DriftDraft): string | null {
   const mine = new Set(d.owned)
   const foreign = d.removed.filter((t) => !mine.has(t))
   if (!foreign.length) return null
-  return `${foreign.slice(0, 3).join(', ')}${foreign.length > 3 ? ` and ${foreign.length - 3} more` : ''} ${foreign.length === 1 ? 'is' : 'are'} not this app's: Mushi drops only objects the scan found to be this app's own. Scan again, then choose.`
+  return `${foreign.slice(0, 3).join(', ')}${foreign.length > 3 ? ` and ${foreign.length - 3} more` : ''} ${foreign.length === 1 ? 'is' : 'are'} not this app's: Mushi Mushi drops only objects the scan found to be this app's own. Scan again, then choose.`
 }
 
 const VERSIONED = /^(\d{4,})_[^/]+\.sql$/
@@ -188,7 +188,7 @@ export function migrationCountEdits(files: ReadonlyArray<{ path: string; text: s
  * saved before that). A read error counts as shared. Null when the database is the app's own.
  */
 export async function driftSharedDbRefusal(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<string | null> {
-  const shared = "This app shares its Supabase database with another app, so some of these objects may be that app's. Mushi does not write this migration; add what you are sure of by hand."
+  const shared = "This app shares its Supabase database with another app, so some of these objects may be that app's. Mushi Mushi does not write this migration; add what you are sure of by hand."
   const mine = await db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle()
   if (mine.error) return shared
   const ref = (mine.data as { supabase_project_ref?: string | null } | null)?.supabase_project_ref ?? null
@@ -209,12 +209,12 @@ export function driftFixOutput(d: DriftDraft, targets: { primary: string; mirror
   const decided = d.removed.length
     ? `On the Security page a person chose to remove ${d.removed.length} (${list(d.removed)}) and keep ${d.kept.length}.`
     : `Nobody chose to remove any, so all ${d.kept.length} are written down as they are live.`
-  const reason = 'Mushi\'s draft from your live database, unchanged'
+  const reason = 'Mushi Mushi\'s draft from your live database, unchanged'
   return {
     summary: driftFixTitle(d),
     rationale: [
       `These policies and functions exist in your live database but in no migration, so a fresh database, a branch or a restore would differ from it. ${decided}`,
-      'The SQL is the draft Mushi read from your live catalog, unchanged: kept objects are written down as they are live (no live change), removed ones are dropped.',
+      'The SQL is the draft Mushi Mushi read from your live catalog, unchanged: kept objects are written down as they are live (no live change), removed ones are dropped.',
       'Review the drops, merge, then apply the migration with your normal migration step.',
       counts.files.length && counts.from != null
         ? `It also updates the migration count (${counts.from} to ${counts.from + 1}) in ${list(counts.files.map((f) => `${f.path}:${f.lines.join(',')}`))}.`

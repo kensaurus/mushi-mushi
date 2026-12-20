@@ -182,13 +182,15 @@ import {
   applyCloudAgentOutcome,
   buildCloudAgentPrompt,
   cloudAgentBranchName,
-  getCloudAgentAdapter,
   isDispatchableCloudAgent,
   cursorPayerOfError,
   cursorReachBlock,
   pinnedCursorKeyIdFromDispatch,
-  recordCloudAgentDispatched,
 } from '../_shared/agent-adapters.ts';
+import { startCloudWriter } from '../_shared/cloud-writer-start.ts';
+import { decidePlanStep, markRouterRunStarted, pickRoleModel, recordRouterDecision, reportKindOf, routerFlagOn, type RolePick } from '../_shared/model-router-db.ts';
+import { startPlanStep } from '../_shared/fix-plan-phase-db.ts';
+import { planBlock } from '../_shared/fix-plan-phase.ts';
 import { isChosenAccountRefusal } from '../_shared/cursor-payer.ts';
 import { cursorAutoCreatePrForDispatch, cursorModelForDispatch } from '../_shared/cursor-cloud.ts';
 import { confirmBaseRef, fetchRepoTreeWithBranchFallback } from '../_shared/github-branch.ts';
@@ -210,28 +212,23 @@ import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { withPlainWriting } from '../_shared/plain-writing.ts';
 import { guardProse } from '../_shared/prose-guard.ts';
 import { noPrErrorText } from '../_shared/cloud-agent-no-pr.ts';
-import { applyNoPrVerdict } from '../_shared/agent-verdict.ts';
+import { applyNoPrVerdict } from '../_shared/no-pr-verdict.ts';
 import { sentryFixesTrailers, sentryShortIdsForReport } from '../_shared/sentry-resolve-back.ts';
 import { validateEdgeSpec } from '../_shared/spec-validation.ts';
 import { buildUserPrompt } from '../_shared/fix-worker-prompt.ts';
+import { runFixGates, savedBranch, stampReportAutofixBlocked } from './fix-gates.ts';
 import { reportForModel } from '../_shared/report-for-model.ts';
 import { withAiGeneratedLabel, withAiGeneratedLine, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts';
 import { loadFixRecipeBlock } from '../_shared/fix-recipe-block.ts';
 import { PRIOR_ATTEMPTS_MAX, priorAttemptsBlock } from '../_shared/prior-attempts.ts';
 import type { FollowupFinding } from '../_shared/review-followup.ts';
 import { sanitizeForLLM } from '../_shared/sanitize.ts';
-import { localWorkClaims, reportHasActiveWorkClaim } from '../_shared/work-claims.ts';
-import { askForDispatch, finishAsk } from '../_shared/person-changes-db.ts';
-import { safetyCheck } from '../_shared/safety-stops.ts';
-import { releaseFlagOn } from '../_shared/rollout.ts';
-import { loadFixOutcomeStrata } from '../_shared/fix-outcome-strata-db.ts';
-import { createHealthGate, pauseReason } from '../_shared/health-gate.ts';
-import { countOpenFixPrs, decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTriggeredWorkflowPaths, type BrakeVerdict, type CiRunRow, type DiagnosisReportRow, type OpenFixPrRow, type PriorFixAttemptRow } from '../_shared/autofix-brakes.ts';
-import { storeAutoPause } from '../_shared/report-auto-budget-db.ts';
-import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
+import { finishAsk } from '../_shared/person-changes-db.ts';
 import { decideFixSize } from '../_shared/fix-size-guard.ts';
 import { pickReusableFixPr, shortFixBranchName, transferFixPr, type FixPrTransferDb } from '../_shared/fix-pr-reuse.ts';
 import { loadReportFixPrs, supersedeOlderFixPrs } from '../_shared/fix-supersede.ts';
+import { dispatchRepoId } from '../_shared/repo-target.ts';
+import { routeDispatchToRepo } from '../_shared/repo-target-db.ts';
 import { personAnswerBlock } from '../_shared/person-answer.ts';
 import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRagQuery, togetherReportIdsOf, togetherReportView } from '../_shared/fix-together.ts';
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
@@ -242,7 +239,7 @@ import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
 const REPORT_FIX_COLUMNS =
   'id, source, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
   'stage1_classification, stage2_analysis, reproduction_steps, environment, console_logs, network_logs, ' +
-  'judge_score, custom_metadata, lane';
+  'judge_score, custom_metadata, lane, stage1_model, stage2_model';
 
 const SYSTEM_PROMPT = `You are a senior staff engineer fixing one specific bug report.
 
@@ -362,124 +359,26 @@ Deno.serve(
     });
     tagLangfuseTrace(trace.id);
 
-    // ---- 1b. A local worker holds the report (ADR 0048) ----------------------
-    // dispatchFixForReport and spend-down already skip a claimed report; this
-    // is the last check before an agent starts, for a claim taken between
-    // the dispatch and now. An unreadable lease counts as held.
-    // A job for what a person asked to change (MB-007): its own ask holds the report, so only a local
-    // worker's claim stops it; an ask that ended meanwhile does not run.
-    const asked = await askForDispatch(db, dispatch);
-    const ask = asked?.ok ? asked.ask : null;
-    const held = ask ? await hasLocalClaim(db, dispatch.report_id) : await reportHasActiveWorkClaim(db, dispatch.report_id);
-    if (held !== false || asked?.ok === false) {
-      const reason = asked?.ok === false
-        ? asked.reason
-        : held
-        ? 'Skipped: an agent is working on this report right now (a local worker, or changes a person asked for).'
-        : 'Skipped: could not read the local worker lease; the next dispatch tries again.';
-      await db
-        .from('fix_dispatch_jobs')
-        .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
-        .eq('id', dispatch.id);
-      log.info('job.skipped_local_claim', { dispatchId: dispatch.id, reportId: dispatch.report_id, held });
+    // ---- 1b–1d. Gates before an agent starts (fix-gates.ts) ------------------
+    // A held report, a safety stop, the health gate and the auto-fix brakes.
+    // Each writes its own skip (or requeue) on the job; the response is here.
+    const gate = await runFixGates(db, dispatch, log);
+    if (!gate.run) {
       await trace.end();
-      return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {
+      if (gate.outcome === 'requeued') {
+        return new Response(JSON.stringify({ ok: false, retry: true, error: gate.reason }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true, skipped: true, reason: gate.reason }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       });
     }
-
-    // ---- 1b'. Safety stops and kill switches (ADR 0092) ---------------------
-    // Every dispatch, a person's included: a job queued before a stop opened
-    // (or before a switch was turned off) does not start. Fails closed.
-    const safety = await safetyCheck(db, dispatch.project_id, 'fix', { log });
-    if (!safety.allowed && safety.code === 'SAFETY_UNAVAILABLE') {
-      // The check could not be read: do not start, but do not drop the job
-      // either. Back to queued; the dispatch sweeper sends it again.
-      await db
-        .from('fix_dispatch_jobs')
-        .update({ status: 'queued', started_at: null })
-        .eq('id', dispatch.id)
-        .eq('status', 'running');
-      log.warn('job.safety_unavailable_requeued', { dispatchId: dispatch.id, projectId: dispatch.project_id });
-      await trace.end();
-      return new Response(JSON.stringify({ ok: false, retry: true, error: safety.reason }), {
-        status: 503,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-    if (!safety.allowed) {
-      const reason = `Skipped: ${safety.reason}`.slice(0, 500);
-      await db
-        .from('fix_dispatch_jobs')
-        .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
-        .eq('id', dispatch.id);
-      log.info('job.skipped_safety_stop', { dispatchId: dispatch.id, projectId: dispatch.project_id, code: safety.code });
-      await trace.end();
-      return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-
-    // ---- 1c. Stop the line (health gate, ADR 0054 Proposed) -----------------
-    // An automatic dispatch only: a person's dispatch (console, CLI, MCP) runs
-    // as before. Off unless mushi_runtime_config.health_gate_mode says
-    // otherwise; in observe it only records; in enforce a Health check that
-    // stops auto-fix for this app skips the job before an agent starts, the
-    // same way as a held report above. Spend-down dispatches arrive here too,
-    // so observe mode counts them in both places.
-    if (dispatchTrigger(dispatch.dispatch_metadata) === 'automatic') {
-      const gate = await createHealthGate(db, 'fix-worker');
-      const health = await gate.check(dispatch.project_id, 'autofix');
-      if (health.withhold) {
-        const reason = `Skipped: ${pauseReason(health)}`.slice(0, 500);
-        await db
-          .from('fix_dispatch_jobs')
-          .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
-          .eq('id', dispatch.id);
-        log.info('job.skipped_health_gate', { dispatchId: dispatch.id, projectId: dispatch.project_id, checks: health.pausing.map((c) => c.key) });
-        await trace.end();
-        return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      // ---- 1d. Auto-fix brakes (_shared/autofix-brakes.ts) -----------------
-      // Too many Mushi PRs already wait for review, or the default branch is
-      // red so no fix PR can go green: an automatic dispatch waits. Before
-      // the fix_attempts insert and the cloud-agent hand-off, so neither path
-      // opens a PR. A person's dispatch never reaches this block.
-      // The dial and the certified-kind rules come first (ADR 0075 §5, §6;
-      // ADR 0134): only "Draft fixes for confident diagnoses" starts fixes on
-      // its own, only for a kind of report whose fixes usually ship, and an
-      // uncertified one whose first fix failed is never retried on its own
-      // (the report says "Needs you").
-      // A sibling repo's job continues a fix that already passed the gate
-      // (cross-repo fan-out), so only the brakes below apply to it.
-      const dial: BrakeVerdict = isSiblingDispatch(dispatch)
-        ? { allowed: true }
-        : await automaticFixGateVerdict(db, dispatch.project_id, dispatch.report_id, log);
-      const brake = dial.allowed ? await autofixBrakeVerdict(db, dispatch.project_id, log) : dial;
-      if (!brake.allowed) {
-        const reason = brake.reason.slice(0, 500);
-        await db
-          .from('fix_dispatch_jobs')
-          .update({ status: 'skipped', error: reason, finished_at: new Date().toISOString() })
-          .eq('id', dispatch.id);
-        await stampReportAutofixBlocked(db, dispatch.report_id, reason);
-        // Review r3 P1-2: the per-report budget is spent (or a review thinks it may be fixed): the
-        // bug says "Your decision" with the counts, and every other automatic path reads the stop.
-        if (!brake.allowed && brake.pause) await storeAutoPause(db, { reportId: dispatch.report_id, projectId: dispatch.project_id, why: brake.pause });
-        log.info('job.skipped_autofix_brake', { dispatchId: dispatch.id, projectId: dispatch.project_id, brake: brake.brake });
-        await trace.end();
-        return new Response(JSON.stringify({ ok: true, skipped: true, reason }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-    }
+    const ask = gate.ask;
+    // No repository named: read it from the report, before anything asks which one (2026-12-17).
+    if (!ask) await routeDispatchToRepo(db as never, dispatch);
 
     // ---- 2. Resolve requested agent + insert fix_attempts row ----------------
     // V5.3 §2.10: the fix-worker is the REST/LLM dispatch path (one of the
@@ -500,7 +399,9 @@ Deno.serve(
     const rawOverride = ((dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {})
       .agent_override;
     // The app's choice is set in the console (fix-agent.ts); one rule for both (fix-agent-choice.ts).
-    const requestedAgent = resolveRequestedAgent(rawOverride, requestedSettings?.autofix_agent);
+    const requestedAgent = resolveRequestedAgent(rawOverride, requestedSettings?.autofix_agent, {
+      cursorPayerChosen: typeof ((dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {}).cursor_key_id === 'string',
+    });
 
     // Agents the fix-worker can actually execute today. 'claude_code' is the
     // migration default and maps to the LLM path (Anthropic primary, OpenAI
@@ -549,7 +450,7 @@ Deno.serve(
     if (requestedAgent === 'cursor_cloud') {
       const { data: reachSettings } = await db.from('project_settings').select('github_repo_url, codebase_repo_url, github_default_branch').eq('project_id', dispatch.project_id).maybeSingle();
       const meta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
-      const reachRepo = await resolveRepo(db, dispatch.project_id, (reachSettings ?? null) as Record<string, unknown> | null, typeof meta.target_repo_id === 'string' ? meta.target_repo_id : null).catch(() => null);
+      const reachRepo = await resolveRepo(db, dispatch.project_id, (reachSettings ?? null) as Record<string, unknown> | null, dispatchRepoId(meta)).catch(() => null);
       const block = reachRepo ? await cursorReachBlock(db, dispatch.project_id, `https://github.com/${reachRepo.owner}/${reachRepo.repo}`).catch(() => null) : null;
       if (block) {
         log.info('Cursor fix not started: no key reaches the repo', { dispatchId: dispatch.id, repo: `${reachRepo!.owner}/${reachRepo!.repo}` });
@@ -864,7 +765,7 @@ Deno.serve(
       // hint in `dispatch_metadata`. Honor it so we run the fix against
       // the matching repo's URL + scope, not the project primary.
       const dispatchMeta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
-      const targetRepoId = typeof dispatchMeta.target_repo_id === 'string' ? dispatchMeta.target_repo_id : null;
+      const targetRepoId = dispatchRepoId(dispatchMeta);
       const repo = await resolveRepo(db, dispatch.project_id, settings, targetRepoId);
       if (!repo) {
         throw new Error(
@@ -1401,7 +1302,7 @@ ${
       // A drift finding's fix is its draft, written unchanged: no model call (drift-fix.ts).
       const driftReads = new Map<string, BaseFileState>();
       const driftFix = async (): Promise<FixOutput | Response> => {
-        usedModel = 'none (Mushi draft)';
+        usedModel = 'none (Mushi Mushi draft)';
         const stop = (why: string) => {
           llmSpan.end({ model: usedModel, inputTokens: 0, outputTokens: 0, latencyMs: Date.now() - llmStart });
           return blockFixAttempt(db, trace, dispatch, fixAttemptId, why.slice(0, 450), { files_changed: [], llm_model: usedModel });
@@ -1413,14 +1314,14 @@ ${
         if (sharedDb) return await stop(sharedDb);
         const notOwned = driftOwnershipRefusal(driftDraft!);
         if (notOwned) return await stop(notOwned);
-        if (!ghToken || !base) return await stop('Mushi could not read the repo to place the migration file. Reconnect GitHub (Connect, GitHub), then press Fix it again.');
+        if (!ghToken || !base) return await stop('Mushi Mushi could not read the repo to place the migration file. Reconnect GitHub (Connect, GitHub), then press Fix it again.');
         const { data: prior } = await db.from('fix_attempts').select('summary, pr_state, pr_number').eq('report_id', dispatch.report_id).not('pr_number', 'is', null);
         const again = driftRetryBlock(driftDraft!, (prior ?? []) as Array<{ summary: string | null; pr_state: string | null; pr_number: number | null }>);
         if (again) return await stop(again);
         // Its migration file gets a new timestamp each time: on top of the open PR it would be there twice.
         if (reuse) return await stop(`Pull request #${reuse.prNumber} already holds a draft for this finding. Merge it, or close it and press Fix it again for a new draft.`);
         const { tree } = await fetchRepoTreeWithBranchFallback({ token: ghToken, owner: repo.owner, repo: repo.repo, branch: base.sha });
-        if (tree.truncated) return await stop(`${repo.owner}/${repo.repo} is too large for GitHub to list in one read, so Mushi could not find its migrations folder. Add the draft from the Security page as a migration by hand.`);
+        if (tree.truncated) return await stop(`${repo.owner}/${repo.repo} is too large for GitHub to list in one read, so Mushi Mushi could not find its migrations folder. Add the draft from the Security page as a migration by hand.`);
         const blobs = (tree.tree ?? []).filter((e) => e.type === 'blob').map((e) => e.path);
         const targets = driftMigrationTargets(blobs, new Date());
         if (!targets) return await stop(`No migrations folder with versioned SQL files (like 20260101000000_name.sql) in ${repo.owner}/${repo.repo}. Add the draft from the Security page as a migration by hand.`);
@@ -1694,7 +1595,7 @@ ${
       const prSpan = trace.span('github.pr');
       // The edits were written on the PR found before the model ran: if that changed, they do not fit.
       if ((await pickOpenPr())?.prUrl !== pickedPr?.prUrl) {
-        throw new Error("This report's pull request was opened or closed while Mushi was writing this fix. Nothing was pushed; try again.");
+        throw new Error("This report's pull request was opened or closed while Mushi Mushi was writing this fix. Nothing was pushed; try again.");
       }
       const prBranch =
         reuse?.branch ??
@@ -1736,7 +1637,7 @@ ${
       // or for a first try, the branch gets a PR the usual way.
       const refreshed = reuse
         ? await refreshOpenPullRequest(ghToken, { owner: repo.owner, repo: repo.repo }, reuse.prNumber, {
-            append: `### Added by a Mushi retry (AI-generated)\n\n${fix.summary}\n\n${prFiles.map((f) => `- \`${f.path}\``).join('\n')}`,
+            append: `### Added by a Mushi Mushi retry (AI-generated)\n\n${fix.summary}\n\n${prFiles.map((f) => `- \`${f.path}\``).join('\n')}`,
             labels,
           })
         : ({ open: false } as const);
@@ -2357,7 +2258,7 @@ async function markCrossRepoSpan(
   // know "this is half the change". GitHub Issues API works for PRs.
   if (primaryRepoRow) {
     const body = [
-      `**Mushi: cross-repo coordination**`,
+      `**Mushi Mushi: cross-repo coordination**`,
       ``,
       `This bug appears to span multiple repos in this project. Sibling fixes have been queued for:`,
       ``,
@@ -2439,14 +2340,17 @@ async function dispatchToCloudAgent(
 ): Promise<Response> {
   const { dispatch, settings, report, requestedAgent, fixAttemptId, inventoryAnchor, trace } = ctx;
   const dispatchMeta = (dispatch.dispatch_metadata as Record<string, unknown> | null) ?? {};
+  // ADR 0140: on the router's apps the optimiser picks the writer's model (and starts a plan step).
+  const routed = requestedAgent === 'cursor_cloud' && (await routerFlagOn(db, dispatch.project_id));
   // Never Cursor's account default: it may be a cheaper model than anyone chose,
-  // and the fix would carry no model record (ADR 0102). Refused before any call.
-  if (requestedAgent === 'cursor_cloud' && !cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model)) {
+  // and the fix would carry no model record (ADR 0102). Refused before any call
+  // (on the router's apps, after the router had its turn, below).
+  if (!routed && requestedAgent === 'cursor_cloud' && !cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model)) {
     throw new Error(
-      'No Cursor model is chosen for this app, and Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud, then try again.',
+      'No Cursor model is chosen for this app, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud, then try again.',
     );
   }
-  const targetRepoId = typeof dispatchMeta.target_repo_id === 'string' ? dispatchMeta.target_repo_id : null;
+  const targetRepoId = dispatchRepoId(dispatchMeta);
   const repo = await resolveRepo(db, dispatch.project_id, settings, targetRepoId);
   if (!repo) {
     throw new Error(
@@ -2538,7 +2442,8 @@ async function dispatchToCloudAgent(
   // "Answer and try again": the person's answer follows the earlier tries it answers (person-answer.ts).
   const answerBlock = personAnswerBlock(dispatch.dispatch_metadata);
   const withEarlier = answerBlock ? `${withPrior.trimEnd()}\n\n${answerBlock}` : withPrior;
-  const prompt = buildCloudAgentPrompt(togetherNote ? `${withEarlier.trimEnd()}\n\n${togetherNote}` : withEarlier, {
+  const core = togetherNote ? `${withEarlier.trimEnd()}\n\n${togetherNote}` : withEarlier;
+  const promptCtx = {
     reportId: dispatch.report_id,
     repoOwner: repo.owner,
     repoName: repo.repo,
@@ -2547,36 +2452,151 @@ async function dispatchToCloudAgent(
     kind: requestedAgent,
     existingPr: reusable ? { number: reusable.prNumber, url: reusable.prUrl, branch: reusable.branch } : null,
     autoCreatePR,
-  });
+  };
   const repoUrl = `https://github.com/${repo.owner}/${repo.repo}`;
+  // Spend-down stored the key it is billing. Pin it so the Cursor call does
+  // not resolve the pool again and land on a quota-held key.
+  const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
+  // "Who pays" (#1417): the account the person chose. The adapter checks it and never swaps it.
+  const chosenCursorKeyId = typeof dispatchMeta.cursor_key_id === 'string' ? dispatchMeta.cursor_key_id : null;
   // A per-dispatch model (CLI --model, spend-down) wins over the project default.
-  const model = cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model);
+  let model = cursorModelForDispatch(requestedAgent, dispatchMeta, settings?.cursor_default_model);
+  // ADR 0140: the dispatch's own model, else the app's writer setting, else the optimiser. When the
+  // router cannot pick (no evidence, no model list), the app's saved Cursor model runs, as before.
+  let writeDecisionId: string | null = null;
+  // Spend-down's pool choice (spendDownPlan), a hint the optimiser picks within (ADR 0140 amendment).
+  const spendDownPool = dispatchMeta.spend_down_pool === 'first' || dispatchMeta.spend_down_pool === 'other' ? dispatchMeta.spend_down_pool : null;
+  if (routed) {
+    const override = typeof dispatchMeta.model_override === 'string' && dispatchMeta.model_override.trim() ? dispatchMeta.model_override.trim() : null;
+    const writePick = await pickRoleModel(db, { projectId: dispatch.project_id, role: 'write', attemptId: fixAttemptId, override, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null, anyActive: true, poolHint: spendDownPool, reportId: dispatch.report_id })
+      .catch((err): RolePick => ({ ok: false, role: 'write', why: err instanceof Error ? err.message : String(err) }));
+    if (writePick.ok) {
+      model = writePick.spec;
+      writeDecisionId = await recordRouterDecision(db, { projectId: dispatch.project_id, attemptId: fixAttemptId, pick: writePick, reportKind: reportKindOf(report) });
+    } else {
+      log.warn("Router picked no writer model; the app's saved Cursor model runs", { fixAttemptId, why: writePick.why });
+    }
+    if (!model) {
+      throw new Error(
+        'No Cursor model is chosen for this app, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations → Cursor Cloud, then try again.',
+      );
+    }
+  }
   const now = new Date().toISOString();
+  const name = `Mushi Mushi fix ${dispatch.report_id.slice(0, 8)}`;
 
   await db
     .from('fix_attempts')
     .update({ branch_name: branchName, started_at: now })
     .eq('id', fixAttemptId);
 
-  const adapter = getCloudAgentAdapter(requestedAgent);
+  const target = {
+    attemptId: fixAttemptId,
+    projectId: dispatch.project_id,
+    reportId: dispatch.report_id,
+    agent: requestedAgent,
+  };
+  const notifyRequested = (externalAgentId: string, externalRunId: string | null, statusUrl: string | null, prUrl: string | null) => {
+    dispatchPluginEventDetached(db, dispatch.project_id, 'fix.requested', {
+      report: {
+        id: dispatch.report_id,
+        status: typeof report.status === 'string' ? report.status : 'classified',
+      },
+      fix: {
+        id: fixAttemptId,
+        status: 'requested',
+        agent: requestedAgent,
+        externalAgentId,
+        externalRunId,
+        statusUrl,
+        branch: branchName,
+        pullRequestUrl: prUrl ?? undefined,
+      },
+      reportId: dispatch.report_id,
+      dispatchId: dispatch.id,
+      attemptId: fixAttemptId,
+      agent: requestedAgent,
+      externalAgentId,
+      prUrl,
+    }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.requested', err: String(e) }));
+
+    if (typeof dispatchMeta.source !== 'string') {
+      void notifyTeamFixEvent(db, dispatch.project_id, dispatch.report_id, 'fix_dispatched', {
+        branch: branchName,
+      }).catch((e) =>
+        log.warn('Team fix notification failed', { event: 'fix_dispatched', err: String(e) }),
+      );
+    }
+  };
+
+  // ADR 0140 plan step: a read-only agent plans first; agent-status-poll starts the writer with
+  // the plan once it ends (fix-plan-phase-db.ts). A planner that was picked but could not start:
+  // the writer runs now without a plan, and its prompt says so.
+  let planNote = '';
+  if (routed && model) {
+    const planPick = await pickRoleModel(db, { projectId: dispatch.project_id, role: 'plan', attemptId: fixAttemptId, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null, poolHint: spendDownPool })
+      .catch((err): RolePick => ({ ok: false, role: 'plan', why: err instanceof Error ? err.message : String(err) }));
+    // The plan step is a bandit of its own per kind of report: it runs only when its sampled
+    // uplift pays for the planner's credit (ADR 0140 amendment).
+    const planStep = planPick.ok ? await decidePlanStep(db, { projectId: dispatch.project_id, attemptId: fixAttemptId, report, planPick, namedKeyId: chosenCursorKeyId ?? pinnedCursorKeyId ?? null, poolHint: spendDownPool }).catch(() => null) : null;
+    if (planPick.ok && planStep && !planStep.run) {
+      await recordRouterDecision(db, { projectId: dispatch.project_id, attemptId: fixAttemptId, pick: planPick, reportKind: planStep.kind, plan: { ran: false, uplift: planStep.uplift, threshold: planStep.threshold } });
+      log.info('Plan step skipped', { fixAttemptId, kind: planStep.kind, uplift: planStep.uplift, threshold: planStep.threshold, why: planStep.why });
+    } else if (planPick.ok && planStep) {
+      try {
+        const plan = await startPlanStep(db, {
+          writer: {
+            dispatchId: dispatch.id,
+            projectId: dispatch.project_id,
+            reportId: dispatch.report_id,
+            attemptId: fixAttemptId,
+            repoUrl,
+            baseRef,
+            branchName,
+            core,
+            promptCtx,
+            model,
+            name,
+            autoCreatePR,
+            ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
+            ...(chosenCursorKeyId ? { chosenCursorKeyId } : {}),
+            writeDecisionId,
+          },
+          pick: planPick,
+          decision: { reportKind: planStep.kind, plan: { ran: true, uplift: planStep.uplift, threshold: planStep.threshold } },
+        });
+        notifyRequested(plan.agent_id, plan.run_id, null, null);
+        log.info('cloud.plan_started', { dispatchId: dispatch.id, fixAttemptId, planModel: plan.model, writerModel: model, planAgentId: plan.agent_id });
+        return new Response(
+          JSON.stringify({ ok: true, dispatched: true, phase: 'plan', agent: requestedAgent, fixAttemptId, planAgentId: plan.agent_id, planModel: plan.model, writerModel: model }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      } catch (err) {
+        const why = err instanceof Error ? err.message : String(err);
+        log.warn('Plan step not started; the writer runs without a plan', { fixAttemptId, why });
+        planNote = planBlock({ status: 'failed', model: planPick.spec, error: `it did not start: ${why.slice(0, 200)}` });
+      }
+    } else {
+      // No planner could be picked (no evidence or model list yet, no spend-down account): the
+      // writer runs exactly as before the flag, with no "no plan" note (none was attempted).
+      log.info('No plan step for this fix', { fixAttemptId, why: planPick.ok ? 'the plan bandit could not be read' : planPick.why });
+    }
+  }
+
+  const prompt = buildCloudAgentPrompt(planNote ? `${core.trimEnd()}\n\n${planNote}` : core, promptCtx);
   const dispatchSpan = trace.span('cloud.dispatch');
-  // Spend-down stored the key it is billing. Pin it so the Cursor call does
-  // not resolve the pool again and land on a quota-held key.
-  const pinnedCursorKeyId = pinnedCursorKeyIdFromDispatch(dispatchMeta);
-  // "Who pays" (#1417): the account the person chose. The adapter checks it and never swaps it.
-  const chosenCursorKeyId = typeof dispatchMeta.cursor_key_id === 'string' ? dispatchMeta.cursor_key_id : null;
-  const result = await adapter.dispatch({
-    db,
+  const { result } = await startCloudWriter(db, {
     projectId: dispatch.project_id,
     reportId: dispatch.report_id,
     dispatchId: dispatch.id,
     attemptId: fixAttemptId,
+    agent: requestedAgent,
     repoUrl,
     baseRef,
     prompt,
     branchName,
     model,
-    name: `Mushi fix ${dispatch.report_id.slice(0, 8)}`,
+    name,
     autoCreatePR,
     ...(pinnedCursorKeyId ? { pinnedCursorKeyId } : {}),
     ...(chosenCursorKeyId ? { chosenCursorKeyId } : {}),
@@ -2586,101 +2606,11 @@ async function dispatchToCloudAgent(
     externalAgentId: result.externalAgentId,
     externalRunId: result.externalRunId ?? null,
   });
-
-  const attemptUpdate: Record<string, unknown> = {
-    status: 'running',
-    branch_name: branchName,
-    external_agent_ref: {
-      ...(result.ref ?? {}),
-      kind: requestedAgent,
-      external_agent_id: result.externalAgentId,
-      external_run_id: result.externalRunId ?? null,
-      status_url: result.statusUrl ?? null,
-      branch_name: branchName,
-      dispatched_at: now,
-    },
-  };
-  // The model the agent was asked to run (Cursor model id plus params), so
-  // the Fix card says what ran instead of leaving it blank.
-  // GitHub's agent picks its own model: name the agent, so the record never reads as blank.
-  if (model) attemptUpdate.llm_model = model.slice(0, 200);
-  else if (requestedAgent === 'github_cloud_agent') attemptUpdate.llm_model = 'github-copilot-agent';
-  if (requestedAgent === 'cursor_cloud') {
-    attemptUpdate.cursor_agent_id = result.externalAgentId;
-    if (result.externalRunId) attemptUpdate.cursor_run_id = result.externalRunId;
-  } else {
-    attemptUpdate.github_task_id = result.externalAgentId;
-    attemptUpdate.github_task_url = result.statusUrl ?? null;
-  }
-  const { error: attemptUpdateErr } = await db
-    .from('fix_attempts')
-    .update(attemptUpdate)
-    .eq('id', fixAttemptId);
-  if (attemptUpdateErr) {
-    // The vendor agent is already running; losing its id would orphan it.
-    throw new Error(`Cloud agent dispatched (${result.externalAgentId}) but fix_attempts update failed: ${attemptUpdateErr.message}`);
+  if (writeDecisionId) {
+    await markRouterRunStarted(db, writeDecisionId, result.externalAgentId, (result.ref as { key_id?: string | null } | undefined)?.key_id ?? null).catch(() => null);
   }
 
-  // Keep the job 'running' (sweeper-safe) and expose the vendor pointer to
-  // the console / A2A GET without a join.
-  await db
-    .from('fix_dispatch_jobs')
-    .update({
-      dispatch_metadata: {
-        ...dispatchMeta,
-        cloud_agent: {
-          kind: requestedAgent,
-          externalAgentId: result.externalAgentId,
-          externalRunId: result.externalRunId ?? null,
-          statusUrl: result.statusUrl ?? null,
-          branchName,
-          // Which key paid (Cursor): its byok_keys id, or null for the Integrations / env key.
-          ...(result.ref && 'key_source' in result.ref
-            ? { keyId: result.ref.key_id ?? null, keySource: result.ref.key_source }
-            : {}),
-        },
-      },
-    })
-    .eq('id', dispatch.id);
-
-  const target = {
-    attemptId: fixAttemptId,
-    projectId: dispatch.project_id,
-    reportId: dispatch.report_id,
-    agent: requestedAgent,
-  };
-  await recordCloudAgentDispatched(db, target, result);
-
-  dispatchPluginEventDetached(db, dispatch.project_id, 'fix.requested', {
-    report: {
-      id: dispatch.report_id,
-      status: typeof report.status === 'string' ? report.status : 'classified',
-    },
-    fix: {
-      id: fixAttemptId,
-      status: 'requested',
-      agent: requestedAgent,
-      externalAgentId: result.externalAgentId,
-      externalRunId: result.externalRunId ?? null,
-      statusUrl: result.statusUrl ?? null,
-      branch: branchName,
-      pullRequestUrl: result.prUrl ?? undefined,
-    },
-    reportId: dispatch.report_id,
-    dispatchId: dispatch.id,
-    attemptId: fixAttemptId,
-    agent: requestedAgent,
-    externalAgentId: result.externalAgentId,
-    prUrl: result.prUrl ?? null,
-  }).catch((e) => log.warn('Plugin dispatch failed', { event: 'fix.requested', err: String(e) }));
-
-  if (typeof dispatchMeta.source !== 'string') {
-    void notifyTeamFixEvent(db, dispatch.project_id, dispatch.report_id, 'fix_dispatched', {
-      branch: branchName,
-    }).catch((e) =>
-      log.warn('Team fix notification failed', { event: 'fix_dispatched', err: String(e) }),
-    );
-  }
+  notifyRequested(result.externalAgentId, result.externalRunId ?? null, result.statusUrl ?? null, result.prUrl ?? null);
 
   // Rare: the vendor already reports a PR (an agent_id_conflict reuse of a
   // run that finished between invokes). Close the loop right away.
@@ -2783,35 +2713,6 @@ async function failDispatch(
 }
 
 /**
- * Make a blocked/failed auto-fix visible in triage (2026-08-16 audit P0-2).
- *
- * Every skip/fail branch used to write only fix_dispatch_jobs /
- * fix_attempts — never the report — so a dispatched-and-skipped report was
- * indistinguishable from one nobody touched, and triage_issue recommended
- * dispatch_fix in an infinite loop. reports.status stays untouched (the
- * 14-value CHECK has no "blocked" state and widening it ripples through six
- * surfaces); the structured `processing_error` column carries the reason
- * instead. Consumers: triage_issue (MCP) and the console report views.
- * The success path clears it.
- */
-async function stampReportAutofixBlocked(
-  db: ReturnType<typeof getServiceClient>,
-  reportId: string,
-  reason: string,
-): Promise<void> {
-  const { error } = await db
-    .from('reports')
-    .update({ processing_error: `autofix_blocked: ${reason}`.slice(0, 500) })
-    .eq('id', reportId);
-  if (error) {
-    rootLog.child('fix-worker').warn('Failed to stamp autofix_blocked on report', {
-      reportId,
-      error: error.message,
-    });
-  }
-}
-
-/**
  * Short fix branches (`mushi/fix-…`) other reports in the project already
  * recorded, so a new report never takes one (fix-pr-reuse.ts
  * pickShortFixBranchName). When the read fails the shorter names count as
@@ -2835,170 +2736,6 @@ async function fixBranchesOfOtherReports(
 }
 
 /**
- * The dial and the low-confidence rules for an automatic dispatch
- * (decideAutomaticFixGate in _shared/autofix-brakes.ts). Any read that fails
- * skips this dispatch: a failed read is never "allowed"; the next one tries
- * again. Before migration 20261130181500 the mode comes from autofix_enabled.
- */
-async function automaticFixGateVerdict(
-  db: ReturnType<typeof getServiceClient>,
-  projectId: string,
-  reportId: string,
-  log: Logger,
-): Promise<BrakeVerdict> {
-  const unread = (what: string, err: string): BrakeVerdict => {
-    log.warn('autofix gate: read failed, skipping', { projectId, reportId, what, err });
-    return { allowed: false, brake: 'autonomy', reason: `Skipped: could not read ${what}; the next dispatch tries again.` };
-  };
-  let settings: Record<string, unknown> | null;
-  {
-    const first = await db.from('project_settings').select('autofix_mode, autofix_enabled').eq('project_id', projectId).maybeSingle();
-    const err = first.error as { code?: string; message: string } | null;
-    if (err && (err.code === '42703' || err.code === 'PGRST204' || /autofix_mode/.test(err.message))) {
-      const legacy = await db.from('project_settings').select('autofix_enabled').eq('project_id', projectId).maybeSingle();
-      if (legacy.error) return unread('the autofix setting', legacy.error.message);
-      settings = (legacy.data as Record<string, unknown> | null) ?? null;
-    } else if (err) {
-      return unread('the autofix setting', err.message);
-    } else {
-      settings = (first.data as Record<string, unknown> | null) ?? null;
-    }
-  }
-  const mode = effectiveAutofixMode(settings);
-
-  const { data: reportRow, error: reportErr } = await db
-    .from('reports')
-    .select('source, proactive_trigger, confidence, custom_metadata, reopened_at, summary, title, description, stage1_model, stage2_model, stage2_confidence:stage2_analysis->confidence, stage2_content_claim:stage2_analysis->>contentClaim, env_platform:environment->>platform')
-    .eq('id', reportId)
-    .eq('project_id', projectId)
-    .maybeSingle();
-  if (reportErr) return unread('the report', reportErr.message);
-  const r = (reportRow ?? {}) as Record<string, unknown>;
-  const report: DiagnosisReportRow = {
-    source: (r.source as string | null) ?? null,
-    platform: typeof r.env_platform === 'string' ? r.env_platform : null,
-    proactive_trigger: (r.proactive_trigger as string | null) ?? null,
-    confidence: typeof r.confidence === 'number' ? r.confidence : null,
-    custom_metadata: (r.custom_metadata as Record<string, unknown> | null) ?? null,
-    reopened_at: typeof r.reopened_at === 'string' ? r.reopened_at : null,
-    stage2_analysis: { confidence: r.stage2_confidence, contentClaim: r.stage2_content_claim },
-    summary: (r.summary as string | null) ?? null,
-    title: (r.title as string | null) ?? null,
-    description: (r.description as string | null) ?? null,
-    stage1_model: typeof r.stage1_model === 'string' ? r.stage1_model : null,
-    stage2_model: typeof r.stage2_model === 'string' ? r.stage2_model : null,
-  };
-
-  const { data: attempts, error: attemptsErr } = await db
-    .from('fix_attempts')
-    .select('status, failure_category, error, pr_url, pr_state, merged_at, shipped_at, created_at')
-    .eq('project_id', projectId)
-    .eq('report_id', reportId)
-    .order('created_at', { ascending: false })
-    .limit(50);
-  if (attemptsErr) return unread("the report's earlier fixes", attemptsErr.message);
-
-  // ADR 0075 amendment (2026-12-06): public reports wait for the team, ring 0 first (ADR 0122).
-  const publicReportsWait = await releaseFlagOn(db, projectId, 'public_reports_wait');
-  // ADR 0134: only a kind of report whose fixes provably ship more often than not starts on its own.
-  const strata = await loadFixOutcomeStrata(db);
-  return decideAutomaticFixGate({ mode, report, attempts: (attempts ?? []) as unknown as PriorFixAttemptRow[], publicReportsWait, strata });
-}
-
-/** Newest default-branch CI runs read for the red-branch brake (all workflows). */
-const BRAKE_CI_RUNS_READ = 300;
-
-/**
- * The two auto-fix brakes for an automatic dispatch (_shared/autofix-brakes.ts).
- *   - Open-PR cap: an unreadable count skips this dispatch (a failed read is
- *     never "0 open"); the next dispatch tries again.
- *   - Red default branch: no CI rows, or an unreadable CI table, never blocks.
- */
-async function autofixBrakeVerdict(
-  db: ReturnType<typeof getServiceClient>,
-  projectId: string,
-  log: Logger,
-): Promise<BrakeVerdict> {
-  // Before migration 20261130090000 the cap column does not exist: default cap.
-  let cap: number | null | undefined;
-  let settings: Record<string, unknown> | null = null;
-  {
-    const first = await db
-      .from('project_settings')
-      .select('autofix_max_open_prs, github_default_branch')
-      .eq('project_id', projectId)
-      .maybeSingle();
-    const err = first.error as { code?: string; message: string } | null;
-    if (err && (err.code === '42703' || err.code === 'PGRST204' || /autofix_max_open_prs/.test(err.message))) {
-      const legacy = await db.from('project_settings').select('github_default_branch').eq('project_id', projectId).maybeSingle();
-      settings = (legacy.data as Record<string, unknown> | null) ?? null;
-      cap = undefined;
-    } else {
-      settings = (first.data as Record<string, unknown> | null) ?? null;
-      const raw = settings?.autofix_max_open_prs;
-      cap = raw === undefined ? undefined : typeof raw === 'number' ? raw : null;
-    }
-  }
-
-  const { data: openRows, error: openErr } = await db
-    .from('fix_attempts')
-    .select('pr_url, pr_number, pr_state, merged_at, status')
-    .eq('project_id', projectId)
-    .not('pr_url', 'is', null)
-    .is('merged_at', null)
-    .or('pr_state.in.(open,draft),pr_state.is.null')
-    .limit(1000);
-  if (openErr) {
-    log.warn('autofix brake: open fix PRs not counted', { projectId, err: openErr.message });
-    return {
-      allowed: false,
-      brake: 'open_pr_cap',
-      reason: 'Skipped: could not count the Mushi fixes waiting for review; the next dispatch tries again.',
-    };
-  }
-  const openPrs = countOpenFixPrs((openRows ?? []) as unknown as OpenFixPrRow[]);
-  const capVerdict = decideOpenPrCap(openPrs, cap);
-  if (!capVerdict.allowed) return capVerdict;
-
-  // The connected repo's branch, then the branch saved on the GitHub card,
-  // then main: the same order resolveRepo uses for the PR base.
-  const { data: primary } = await db
-    .from('project_repos')
-    .select('default_branch')
-    .eq('project_id', projectId)
-    .eq('is_primary', true)
-    .maybeSingle();
-  const defaultBranch =
-    ((primary as { default_branch?: string | null } | null)?.default_branch || savedBranch(settings) || 'main');
-
-  const { data: runs, error: runsErr } = await db
-    .from('ci_workflow_runs')
-    .select('repo, name, workflow_path, event, head_branch, status, conclusion, started_at, completed_at')
-    .eq('project_id', projectId)
-    .eq('status', 'completed')
-    .order('started_at', { ascending: false, nullsFirst: false })
-    .limit(BRAKE_CI_RUNS_READ);
-  if (runsErr) {
-    log.warn('autofix brake: CI runs not read, not pausing', { projectId, err: runsErr.message });
-    return { allowed: true };
-  }
-  if (!runs || runs.length === 0) return { allowed: true };
-  // Which workflows run on PRs, from the GitHub connector's workflow files.
-  // Unreadable or absent: every workflow counts.
-  const { data: snap } = await db
-    .from('connector_snapshots')
-    .select('workflow_files:snapshot->facts->workflowFiles')
-    .eq('project_id', projectId)
-    .eq('kind', 'github')
-    .eq('is_current', true)
-    .eq('ok', true)
-    .limit(1)
-    .maybeSingle();
-  const prWorkflowPaths = prTriggeredWorkflowPaths((snap as unknown as { workflow_files?: unknown } | null)?.workflow_files);
-  return decideBaseBranchRed(runs as unknown as CiRunRow[], defaultBranch, { prWorkflowPaths });
-}
-
-/**
  * Stop an attempt at a pre-PR guard (review gate, blind-write guard). Same
  * shape as the context-floor gate: the attempt keeps what the model proposed
  * so a human can read it, the dispatch and report say why, nothing touches
@@ -3006,12 +2743,6 @@ async function autofixBrakeVerdict(
  * `validation_rejected` is in the fix_attempts.failure_category CHECK and in
  * EXPECTED_FAILURE_CATEGORIES, so this never pages Sentry.
  */
-/** A local worker's own claim on the report, an active ask for changes left out; null when unreadable. */
-async function hasLocalClaim(db: ReturnType<typeof getServiceClient>, reportId: string): Promise<boolean | null> {
-  const res = await localWorkClaims(db, [reportId]);
-  return 'error' in res ? null : res.ids.has(reportId);
-}
-
 async function blockFixAttempt(
   db: ReturnType<typeof getServiceClient>,
   trace: { end: () => Promise<unknown> },
@@ -3174,14 +2905,6 @@ async function resolveRepo(
     scopeDirectory,
     pathGlobs: globs && globs.length > 0 ? globs.filter((g) => typeof g === 'string') : null,
   };
-}
-
-/** project_settings.github_default_branch when it is a plausible ref name. */
-export function savedBranch(settings: Record<string, unknown> | null): string | null {
-  const b = settings?.github_default_branch
-  if (typeof b !== 'string') return null
-  const t = b.trim()
-  return t && /^[A-Za-z0-9._/-]{1,200}$/.test(t) && !t.includes('..') ? t : null
 }
 
 function parseGithubUrl(url: string): { owner: string; repo: string } | null {
@@ -3763,6 +3486,6 @@ function buildPrBody(
  */
 function reportConsoleLink(reportId: string): string {
   const adminBase = Deno.env.get('ADMIN_BASE_URL')?.replace(/\/$/, '') ?? null;
-  return adminBase ? `[Open report in the Mushi console](${adminBase}/reports/${encodeURIComponent(reportId)})` : '';
+  return adminBase ? `[Open report in the Mushi Mushi console](${adminBase}/reports/${encodeURIComponent(reportId)})` : '';
 }
 

@@ -2,15 +2,29 @@ import type { ReactNode } from 'react'
 import { Btn, ListRow, ROW_SUB_CUT } from '../ui'
 import { Card } from '../../components/ui'
 import { gateLabel, ruleLabel } from '../../lib/gateLabels'
+import { isSuspected, SUSPECTED_HINT } from '../../lib/findingEvidence'
 
 export interface GateFinding {
   id: string
   message: string
   severity?: string
+  /** `suspected`: inferred from text or a missing declaration, never drawn red. Absent on an older server (then checked). */
+  evidence?: 'checked' | 'suspected'
   file_path?: string | null
   line?: number | null
   rule_id?: string | null
   gate?: string
+}
+
+/** A suspected finding is quiet whatever its severity (lib/findingEvidence.ts). */
+function inkFor(f: GateFinding): string {
+  return isSuspected(f) || f.severity === 'info' ? 'text-fg-muted' : f.severity === 'error' ? 'text-danger' : 'text-warn'
+}
+
+/** The severity as a word that starts a line: "Suspected", "Warn". */
+function severityWord(f: GateFinding): string {
+  const w = isSuspected(f) ? 'suspected' : f.severity ?? 'info'
+  return w.charAt(0).toUpperCase() + w.slice(1)
 }
 
 export function GateFindingCard({
@@ -32,11 +46,11 @@ export function GateFindingCard({
   const body = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className={`font-mono uppercase ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}>
+        <span className={inkFor(f)}>
           {inGroup ? null : <>{f.gate ? gateLabel(f.gate) : 'gate'} · </>}
-          {f.severity ?? 'info'}
+          {severityWord(f)}
           {f.rule_id ? (
-            <span className="font-sans normal-case" title={f.rule_id}> · {ruleLabel(f.rule_id)}</span>
+            <span title={f.rule_id}> · {ruleLabel(f.rule_id)}</span>
           ) : null}
         </span>
         {f.file_path && onOpenFile && (
@@ -53,7 +67,7 @@ export function GateFindingCard({
       </div>
       <p className="text-fg-secondary leading-snug">{f.message}</p>
       {f.file_path && (
-        <p className="text-fg-faint font-mono truncate">
+        <p className="text-fg-faint truncate">
           {f.file_path}
           {f.line != null ? `:${f.line}` : ''}
         </p>
@@ -72,10 +86,10 @@ export function GateFindingCard({
         toggleLabel={`More on: ${f.message}`}
         mark={
           <span
-            className={`max-w-40 truncate text-2xs uppercase tracking-wide sm:max-w-52 ${f.severity === 'error' ? 'text-danger' : f.severity === 'info' ? 'text-fg-muted' : 'text-warn'}`}
-            title={f.rule_id ?? undefined}
+            className={`max-w-40 truncate text-2xs sm:max-w-52 ${inkFor(f)}`}
+            title={isSuspected(f) ? SUSPECTED_HINT : f.rule_id ?? undefined}
           >
-            {f.severity ?? 'info'}
+            {severityWord(f)}
             {f.rule_id ? ` · ${ruleLabel(f.rule_id)}` : ''}
           </span>
         }
@@ -92,7 +106,7 @@ export function GateFindingCard({
           </>
         }
         detail={
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {f.gate ? gateLabel(f.gate) : 'Check'}
             {f.rule_id ? ` · rule ${f.rule_id}` : ''}
           </p>

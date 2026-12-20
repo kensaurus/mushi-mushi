@@ -210,7 +210,7 @@ export function parseRecipeManifest(text: string): ManifestParse {
   }
   for (const key of Object.keys(parsed.data.design?.rules ?? {})) {
     if (!(DESIGN_RULE_IDS as readonly string[]).includes(key)) {
-      issues.push({ severity: 'info', code: 'UNKNOWN_RULE', message: `design.rules.${key} is not a rule Mushi knows; it is ignored.`, file: RECIPE_MANIFEST_PATH })
+      issues.push({ severity: 'info', code: 'UNKNOWN_RULE', message: `design.rules.${key} is not a rule Mushi Mushi knows; it is ignored.`, file: RECIPE_MANIFEST_PATH })
     }
   }
   return { ok: true, manifest: parsed.data, issues }
@@ -242,7 +242,7 @@ const ALWAYS_DENIED: ReadonlyArray<{ glob: string; reason: string }> = [
   { glob: '.git/**', reason: 'git internals' },
   { glob: '.github/**', reason: 'workflow files need the workflow scope and are off in v1' },
   { glob: '**/.github/**', reason: 'workflow files need the workflow scope and are off in v1' },
-  { glob: '{**/,}{pnpm-lock.yaml,package-lock.json,yarn.lock,bun.lockb,deno.lock,Cargo.lock,Gemfile.lock,poetry.lock,composer.lock}', reason: 'lockfiles are never edited by Mushi' },
+  { glob: '{**/,}{pnpm-lock.yaml,package-lock.json,yarn.lock,bun.lockb,deno.lock,Cargo.lock,Gemfile.lock,poetry.lock,composer.lock}', reason: 'lockfiles are never edited by Mushi Mushi' },
   { glob: '**/*.{png,jpg,jpeg,gif,webp,avif,ico,pdf,zip,gz,woff,woff2,ttf,otf,mp4,mov,mp3,wasm,jar,keystore,p8,p12,pem,key}', reason: 'binary or key material' },
 ]
 

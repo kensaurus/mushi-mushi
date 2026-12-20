@@ -568,7 +568,7 @@ const WAITING_GROUP_IDS = {
 function waitingGroup(cause: WaitingCause, h: ReportHistory): { id: string; stage: PipelineStageId; text: string; actions: PipelineAction[] } | null {
   switch (cause) {
     case 'parked':
-      return { id: WAITING_GROUP_IDS.parked, stage: 'triaged', text: `Mushi tried ${MAX_PR_ATTEMPTS_PER_REPORT} or more fixes, closed each one and stopped`, actions: ['expire', 'dismiss'] }
+      return { id: WAITING_GROUP_IDS.parked, stage: 'triaged', text: `Mushi Mushi tried ${MAX_PR_ATTEMPTS_PER_REPORT} or more fixes, closed each one and stopped`, actions: ['expire', 'dismiss'] }
     case 'pr_closed':
       return { id: WAITING_GROUP_IDS.pr_closed, stage: 'triaged', text: 'their fix PR was closed and no new fix started', actions: ['expire', 'dismiss'] }
     case 'repo_check':
@@ -911,10 +911,10 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       groups.add('review_no_key', { stage: 'review', tone: 'stuck', noun: PR, text: 'not reviewed: no working Claude key in Settings, AI keys', actions: ['re_review'], settings: CLAUDE_KEY_SETTING }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
-    // Three automatic reviews is the limit (ADR 0030 amendment 2026-12-09): a newer commit
+    // Two automatic reviews is the limit, three on a low-risk fix (ADR 0030 amendment 2026-12-17): a newer commit
     // waits for a person to press Re-run, so it is stuck here, never shown as reviewed.
     if (rv.status === 'skipped' && rv.skip_reason === 'round_cap') {
-      groups.add('review_capped', { stage: 'review', tone: 'stuck', noun: PR, text: 'reviewed 3 times on its own; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] }, itemOf(a, rv.completed_at ?? rv.created_at))
+      groups.add('review_capped', { stage: 'review', tone: 'stuck', noun: PR, text: 'automatic reviews used up; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] }, itemOf(a, rv.completed_at ?? rv.created_at))
       continue
     }
     // The bug's review budget (review r3 P1-2): 6 AI reviews over all of its pull requests.
@@ -1095,8 +1095,8 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
   // not its doing, or it is a security fix, or it shipped inside a batch PR (any regression).
   // Each row says why; nothing runs until a person reads it.
   for (const h of input.heldReverts ?? []) {
-    const fix = clip(h.fix_title, 120) ?? (h.fix_pr_number ? `fix #${h.fix_pr_number}` : 'a Mushi fix')
-    groups.add('revert_held', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi held a revert: a person decides', actions: ['keep_fix'] }, {
+    const fix = clip(h.fix_title, 120) ?? (h.fix_pr_number ? `fix #${h.fix_pr_number}` : 'a Mushi Mushi fix')
+    groups.add('revert_held', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi Mushi held a revert: a person decides', actions: ['keep_fix'] }, {
       id: h.id,
       projectId: h.project_id,
       reportId: h.report_id,
@@ -1120,8 +1120,8 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
   // since 7-8 Nov, 2026-12-01). Closing a weeks-old one keeps the fix on main.
   for (const rv of input.reverts ?? []) {
     const n = Number(/\/pull\/(\d+)/.exec(rv.revert_pr_url)?.[1]) || null
-    const fix = clip(rv.fix_title, 120) ?? (rv.fix_pr_number ? `fix #${rv.fix_pr_number}` : 'a Mushi fix')
-    groups.add('revert_open', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi opened a revert and nobody acted', actions: ['close_revert'] }, {
+    const fix = clip(rv.fix_title, 120) ?? (rv.fix_pr_number ? `fix #${rv.fix_pr_number}` : 'a Mushi Mushi fix')
+    groups.add('revert_open', { stage: 'merged', tone: 'stuck', noun: PR, text: 'Mushi Mushi opened a revert and nobody acted', actions: ['close_revert'] }, {
       id: rv.id,
       projectId: rv.project_id,
       reportId: rv.report_id,

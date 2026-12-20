@@ -164,7 +164,7 @@ async function resolveOpenAiUncached(projectId?: string): Promise<ResolvedOpenAi
       // Zero data retention: Mushi's own key can't promise it (ADR 0096).
       if ((await projectOpenRouterPrivacy(db, projectId)) === 'zero_retention') {
         throw new Error(
-          "Embeddings need the project's own AI key: its AI privacy setting is zero data retention, which Mushi's own key can't promise.",
+          "Embeddings need the project's own AI key: its AI privacy setting is zero data retention, which Mushi Mushi's own key can't promise.",
         )
       }
     } catch (err) {

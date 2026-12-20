@@ -19,6 +19,8 @@ const fakeLog = vi.hoisted(() => {
 })
 const state = vi.hoisted(() => ({ db: null as unknown }))
 
+// The check itself is setting-marks.test.ts; here it lets the save through (ADR 0144).
+vi.mock('../../supabase/functions/_shared/setting-guard.ts', () => ({ askSettingGuard: async () => ({ proofId: null }), sendSettingMarks: async () => {} }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => ({ log: fakeLog, createLogger: () => fakeLog }))
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
 vi.mock('../../supabase/functions/_shared/team-notify.ts', () => ({ notifyTeamFixEvent: async () => {} }))
@@ -105,7 +107,7 @@ describe('parseSafetyAnswer fails closed', () => {
 describe('the LLM kill switch', () => {
   it('the platform switch wins, a project switch names the app, no row is "on"', async () => {
     const db = makeFakeDb({ automation_switches: [{ project_id: null, llm_paused: true, reason: 'provider incident' }] })
-    await expect(safety.assertLlmNotPaused(db as never, P)).rejects.toThrow(/every app by the Mushi operator: provider incident/)
+    await expect(safety.assertLlmNotPaused(db as never, P)).rejects.toThrow(/every app by the Mushi Mushi operator: provider incident/)
     safety.resetLlmSwitchCache()
     const own = makeFakeDb({ automation_switches: [{ project_id: OTHER, llm_paused: true }, { project_id: P, llm_paused: true, reason: null }] })
     await expect(safety.assertLlmNotPaused(own as never, P)).rejects.toBeInstanceOf(safety.LlmPausedError)
@@ -243,7 +245,7 @@ describe('notifications', () => {
     expect(await sweep.notifySafetyStopsWith(db as never, P, [STOP], d)).toBe(1)
     expect(await sweep.notifySafetyStopsWith(db as never, P, [STOP], d)).toBe(0)
     expect(d.email).toHaveBeenCalledTimes(1)
-    expect(d.email).toHaveBeenCalledWith('owner@example.test', 'Safety stop: Mushi paused automatic work for My app', expect.stringContaining('/health?view=safety&project='))
+    expect(d.email).toHaveBeenCalledWith('owner@example.test', 'Safety stop: Mushi Mushi paused automatic work for My app', expect.stringContaining('/health?view=safety&project='))
     expect(d.slack).toHaveBeenCalledWith(P, 'C1', expect.stringContaining('resets the stop with a reason'))
   })
 
@@ -497,7 +499,9 @@ describe('every path that starts or merges work asks (source ratchet)', () => {
   const FN = resolve(__dirname, '../../supabase/functions')
   const SITES: Array<{ file: string; call: string; before: string }> = [
     // The fix worker asks before the health gate and before any model or git work.
-    { file: 'fix-worker/index.ts', call: "safetyCheck(db, dispatch.project_id, 'fix'", before: '1c. Stop the line' },
+    { file: 'fix-worker/fix-gates.ts', call: "safetyCheck(db, dispatch.project_id, 'fix'", before: '1c. Stop the line' },
+    // …and the worker runs those gates before it records an attempt or starts an agent.
+    { file: 'fix-worker/index.ts', call: 'await runFixGates(db, dispatch, log)', before: ".from('fix_attempts')" },
     { file: '_shared/dispatch.ts', call: "safetyCheck(db, input.projectId, 'dispatch'", before: ".from('fix_dispatch_jobs')" },
     { file: 'api/routes/fix-dispatch.ts', call: "safetyCheck(db, body.projectId, 'dispatch'", before: ".from('fix_dispatch_jobs')" },
     { file: 'api/routes/work.ts', call: "safetyCheck(db as never, projectId, 'lane'", before: '' },

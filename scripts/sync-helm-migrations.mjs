@@ -62,14 +62,14 @@ if (sources.length === 0) {
 const drift = [];
 const updates = [];
 
-// The chart writes one ConfigMap per calendar month (YYYYMM prefix; see
+// The chart writes one ConfigMap per ten days (YYYYMMD prefix; see
 // deploy/helm/templates/_helpers.tpl) because the Kubernetes API caps a
-// single ConfigMap at 1 MiB. Fail before any one month gets close to it.
+// single ConfigMap at 1 MiB. Fail before any one shard gets close to it.
 const SHARD_LIMIT_KIB = 900;
 function shardSizesKiB() {
   const sizes = new Map();
   for (const name of sources) {
-    const shard = name.slice(0, 6);
+    const shard = name.slice(0, 7);
     sizes.set(shard, (sizes.get(shard) ?? 0) + readFileSync(join(SRC, name)).length);
   }
   return [...sizes].map(([shard, bytes]) => [shard, Math.round(bytes / 1024)]).sort();
@@ -142,7 +142,7 @@ console.log(`Synced ${sources.length} migration file(s) (${kib} KiB) → ${rel(D
 if (updates.length) console.log(`  + updated: ${updates.length}`);
 if (stale.length) console.log(`  - removed: ${stale.length}`);
 console.log(
-  `  Helm ConfigMaps: ${shards.length} monthly shard(s); largest ${largest[0]} at ${largest[1]} KiB (limit ${SHARD_LIMIT_KIB} KiB, 1 MiB cap)`,
+  `  Helm ConfigMaps: ${shards.length} ten-day shard(s); largest ${largest[0]} at ${largest[1]} KiB (limit ${SHARD_LIMIT_KIB} KiB, 1 MiB cap)`,
 );
 if (oversizedShards.length) {
   for (const [shard, size] of oversizedShards) {

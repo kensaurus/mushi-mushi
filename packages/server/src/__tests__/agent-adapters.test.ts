@@ -43,6 +43,7 @@ vi.mock('../../supabase/functions/_shared/github.ts', () => ({
   resolveProjectGithubToken: (...args: unknown[]) => mocks.resolveProjectGithubToken(...args),
   prNumberFromUrl: (url: string) => Number(url.split('/pull/')[1]?.split('/')[0]) || null,
   fetchPullRequestFiles: (...args: unknown[]) => mocks.fetchPullRequestFiles(...args),
+  fetchPullRequestCommits: async () => null,
 }))
 vi.mock('../../supabase/functions/_shared/github-pr.ts', () => ({
   generateCursorCloudBranchName: (reportId: string, category?: string | null) =>
@@ -65,6 +66,7 @@ import {
   ALLOWED_AGENT_OVERRIDES,
   applyCloudAgentOutcome,
   buildCloudAgentPrompt,
+  cancelCloudAgentAttempt,
   cloudAgentBranchName,
   getCloudAgentAdapter,
   inspectCloudAgentPr,
@@ -75,16 +77,19 @@ import {
   cursorKeyForNewWork,
   cursorKeyForRun,
   cursorKeyRestUntil,
+  onlyOtherPoolSpent,
   discloseCloudPr,
   cursorPayerOfError,
   resolveCursorApiKey,
   resolveCursorApiKeyWithSource,
   stopCursorAgentLatestRun,
+  findContinuedPr,
   takeOverPrFromSameReport,
   validateAgentOverride,
 } from '../../supabase/functions/_shared/agent-adapters.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 import { isSpendDownPinnedKeyUnavailable, spendDownDispatchMetadata } from '../../supabase/functions/_shared/spend-down.ts'
+import { decidePrGate } from '../../supabase/functions/_shared/fix-review-db.ts'
 import { cursorAutoCreatePrForDispatch, deterministicCursorAgentId } from '../../supabase/functions/_shared/cursor-cloud.ts'
 
 const REPORT = '0f7f2b1a-1111-4222-8333-444455556666'
@@ -183,7 +188,7 @@ describe('prompt + branch conventions', () => {
     const prompt = buildCloudAgentPrompt('## Bug Report\nx', { reportId: REPORT, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: 'b', kind: 'cursor_cloud' })
     expect(prompt.split(PLAIN_WRITING_RULES)).toHaveLength(2)
     expect(prompt.indexOf(PLAIN_WRITING_RULES)).toBeLessThan(prompt.indexOf(FIX_AGENT_CONTRACT))
-    expect(prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\nMushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`)).toBe(true)
+    expect(prompt.endsWith(`${FIX_AGENT_CONTRACT}\n\nMushi Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`)).toBe(true)
   })
 
   it('never asks for a speculative NEEDS_INVESTIGATION PR (cloud prompt and fix-worker prompt)', () => {
@@ -903,7 +908,10 @@ describe('branch-only Cursor runs (mushi fix --no-auto-pr, cursor_auto_create_pr
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
     expect(src).toContain('cursor_auto_create_pr')
     expect(src).toContain('const autoCreatePR = cursorAutoCreatePrForDispatch(requestedAgent, dispatchMeta, settings?.cursor_auto_create_pr);')
-    expect(src.match(/^\s+autoCreatePR,$/gm)?.length).toBe(2)
+    // The prompt context, the plan step's writer inputs (ADR 0140) and the writer's start.
+    expect(src.match(/^\s+autoCreatePR,$/gm)?.length).toBe(3)
+    const start = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/cloud-writer-start.ts'), 'utf-8')
+    expect(start).toContain('    autoCreatePR: input.autoCreatePR,')
   })
 })
 
@@ -1027,7 +1035,9 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf-8')
     expect(src).toContain('const cloudPayer = cursorPayerOfError(err);')
     expect(src).toContain("...(cloudPayer ? { external_agent_ref: { kind: 'cursor_cloud', ...cloudPayer } } : {}),")
-    expect(src).toContain('keySource: result.ref.key_source')
+    // The dispatch's pointer is written by the shared writer start (fix-worker and the plan step).
+    expect(readFileSync(resolve(__dirname, '../../supabase/functions/_shared/cloud-writer-start.ts'), 'utf-8')).toContain('keySource: result.ref.key_source')
+    expect(src).toContain('await startCloudWriter(db, {')
   })
 
   it('a run is read back with its own key: never the Integrations key once Cursor refused it, or for a pool or server run', async () => {
@@ -1122,7 +1132,7 @@ describe('cursor_cloud adapter', () => {
     expect(body.repos).toEqual([{ url: 'https://github.com/o/r', startingRef: 'main' }])
     // Cursor v1 rejects envVars next to a client agentId; the ids ride in the prompt.
     expect(body).not.toHaveProperty('envVars')
-    expect(String((body.prompt as { text?: string } | string | undefined) && JSON.stringify(body.prompt))).toMatch(/Mushi ids for this fix: project /)
+    expect(String((body.prompt as { text?: string } | string | undefined) && JSON.stringify(body.prompt))).toMatch(/Mushi Mushi ids for this fix: project /)
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer crsr_pool')
   })
 
@@ -1613,6 +1623,25 @@ describe('one PR per bug for cloud agents (ADR 0075 §6)', () => {
     expect(db.table('fix_merge_queue')[0]).toMatchObject({ state: 'removed' })
   })
 
+  it("the PR's hold moves with it: it still blocks, and the retry's review can clear it", async () => {
+    const hold = { id: 'rv', fix_attempt_id: 'old', repo: 'o/r', pr_number: 7, status: 'skipped', skip_reason: 'round_cap', verdict: 'hold', head_sha: 'aaa' }
+    const db = makeFakeDb({
+      fix_attempts: [
+        { id: 'old', project_id: 'p1', report_id: REPORT, pr_url: PR },
+        { id: 'new', project_id: 'p1', report_id: REPORT, pr_url: null },
+      ],
+      fix_merge_queue: [],
+      fix_reviews: [hold],
+    })
+    await takeOverPrFromSameReport(db as never, { attemptId: 'new', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
+    const [review] = db.table('fix_reviews')
+    expect(review).toMatchObject({ fix_attempt_id: 'new', status: 'queued', verdict: 'hold', skip_reason: null })
+    const gate = (row: unknown) =>
+      decidePrGate({ rows: [row as never], attemptIds: ['new'], error: null }, 'bbb', { override: false, overrideReason: null, confirmPendingReview: false, authMethod: 'jwt', role: 'owner' })
+    expect(gate(review)).toMatchObject({ ok: false, code: 'REVIEW_HOLD' })
+    expect(gate({ ...review, status: 'completed', verdict: 'merge', head_sha: 'bbb' })).toMatchObject({ ok: true })
+  })
+
   it('never moves the PR back to an older attempt', async () => {
     const db = makeFakeDb({
       fix_attempts: [
@@ -1633,6 +1662,84 @@ describe('one PR per bug for cloud agents (ADR 0075 §6)', () => {
     })
     await takeOverPrFromSameReport(db as never, { attemptId: 'new', projectId: 'p1', reportId: REPORT, agent: 'cursor_cloud' }, PR)
     expect(db.table('fix_attempts').find((r) => r.id === 'other')).toMatchObject({ pr_url: PR })
+  })
+})
+
+// 2026-12-17..20: three of three retries pushed their fix to the bug's open PR and were filed as failed.
+describe('a retry that pushed to its open PR', () => {
+  const PR = 'https://github.com/o/r/pull/7'
+  const BRANCH = 'cursor/mushi-mushi-fix-0f7f2b1a-6a1b'
+  const REF = { branch_name: BRANCH, dispatched_at: '2026-12-19T20:18:15.284Z' }
+  const openPr = { id: 'old', pr_url: PR, pr_state: 'draft', merged_at: null, branch_name: BRANCH }
+  const attemptDb = (ref: Record<string, unknown>) =>
+    createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: { external_agent_ref: ref } }
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: [{ id: 'fa-1' }] }
+      return { data: null }
+    })
+  const find = (commits: Array<{ committedAt: string; parentCount: number }> | null, ref: Record<string, unknown> = REF, pr: Record<string, unknown> = openPr) =>
+    findContinuedPr(attemptDb(ref).db, TARGET, { loadPrs: async () => [pr as never], loadCommits: async () => commits })
+  const fixCommit = { committedAt: '2026-12-19T20:22:49Z', parentCount: 1 }
+
+  it('finds the PR when it gained a commit since the dispatch', async () => {
+    expect(await find([{ committedAt: '2026-12-19T08:10:41Z', parentCount: 1 }, fixCommit])).toEqual({ kind: 'pushed', prUrl: PR, branch: BRANCH })
+  })
+
+  it('a merge from main, an older commit or an unreadable PR is not a result', async () => {
+    expect(await find([{ committedAt: '2026-12-19T20:19:36Z', parentCount: 2 }])).toEqual({ kind: 'none' })
+    expect(await find([{ committedAt: '2026-12-19T08:10:41Z', parentCount: 1 }])).toEqual({ kind: 'none' })
+    expect(await find(null)).toEqual({ kind: 'none' })
+  })
+
+  it('never claims a closed PR, a PR on another branch, or the PR of a branch-only run', async () => {
+    expect(await find([fixCommit], REF, { ...openPr, pr_state: 'closed' })).toEqual({ kind: 'none' })
+    expect(await find([fixCommit], { ...REF, branch_name: 'mushi/fix-0f7f2b' })).toEqual({ kind: 'none' })
+    expect(await find([fixCommit], { ...REF, auto_create_pr: false })).toEqual({ kind: 'none' })
+  })
+
+  it('a GitHub error is unread, not "none"', async () => {
+    const res = await findContinuedPr(attemptDb(REF).db, TARGET, {
+      loadPrs: async () => [openPr as never],
+      loadCommits: async () => { throw new Error('pull commits fetch 502') },
+    })
+    expect(res).toEqual({ kind: 'unread', reason: 'pull commits fetch 502' })
+  })
+
+  it('closes the retry as done and leaves the PR and its review with the attempt that opened it', async () => {
+    const { db, queries } = attemptDb(REF)
+    const takeOverPr = vi.fn(async () => {})
+    const res = await applyCloudAgentOutcome(
+      db,
+      TARGET,
+      { kind: 'completed_no_pr', summary: 'Web sign-in now returns to the tool.', branch: 'cursor/never-pushed-2c4e' },
+      { continuedPr: async () => ({ kind: 'pushed', prUrl: PR, branch: BRANCH }), takeOverPr },
+    )
+    expect(res).toEqual({ applied: true })
+    expect(takeOverPr).not.toHaveBeenCalled()
+    const close = findQueries(queries, 'fix_attempts', 'update')[0]
+    expect(close.payload).toMatchObject({ status: 'completed_no_pr', branch_name: BRANCH })
+    expect(close.payload).not.toHaveProperty('failure_category')
+    expect(close.payload).not.toHaveProperty('pr_url')
+    expect(findQueries(queries, 'fix_dispatch_jobs', 'update')[0].payload).toMatchObject({ status: 'completed', pr_url: PR })
+    expect(findQueries(queries, 'reports', 'update')[0].payload).toEqual({ processing_error: null })
+    expect(findQueries(queries, 'fix_events', 'insert')[0].payload).toMatchObject({ status: 'ok', label: 'Agent pushed to pull request #7, which was already open', detail: PR })
+    expect(findQueries(queries, 'fix_reviews')).toHaveLength(0)
+    expect(mocks.notifyTeamFixEvent).not.toHaveBeenCalled()
+  })
+
+  it("the agent's own verdict wins over a commit on the PR", async () => {
+    const { db, queries } = attemptDb(REF)
+    const continuedPr = vi.fn(async () => ({ kind: 'pushed' as const, prUrl: PR, branch: BRANCH }))
+    await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'Mushi verdict: needs_human. Needs a product decision.' }, { continuedPr })
+    expect(continuedPr).not.toHaveBeenCalled()
+    expect(findQueries(queries, 'fix_attempts', 'update')[0].payload).toMatchObject({ failure_category: 'needs_human' })
+  })
+
+  it('leaves the attempt open when GitHub did not answer, so the next tick asks again', async () => {
+    const { db, queries } = attemptDb(REF)
+    const res = await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'x' }, { continuedPr: async () => ({ kind: 'unread', reason: '502' }) })
+    expect(res).toEqual({ applied: false, reason: 'pr_unread' })
+    expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(0)
   })
 })
 
@@ -1776,5 +1883,46 @@ describe('cursorKeyForNewWork: keys ordered by what each account still has (ADR 
     expect(await cursorKeyForNewWork(one.db, PROJECT)).toMatchObject({ keyId: 'spare' })
     const both = poolDb([{ id: 'ayako', priority: 1, usage_reading: full }, { id: 'spare', priority: 2, usage_reading: full }])
     expect(await cursorKeyForNewWork(both.db, PROJECT)).toBeNull()
+  })
+})
+
+describe('cancelling a fix still in its plan step (ADR 0140)', () => {
+  it("stops the planner's run with the key that started it, and cancels the attempt", async () => {
+    const { db, queries } = createFakeDb((q) => {
+      if (q.table === 'fix_attempts' && q.op === 'select') return { data: { fix_plan: { status: 'running', agent_id: 'bc-plan', run_id: 'run-plan', key_id: 'kenji' } } }
+      if (q.table === 'byok_keys') return { data: { vault_secret_id: 'sec-1', provider_slug: 'cursor' } }
+      return { data: null }
+    })
+    ;(db as unknown as { rpc: unknown }).rpc = async () => ({ data: 'crsr_kenji', error: null })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"id":"run-plan"}', { status: 200 }))
+    const out = await cancelCloudAgentAttempt(db, { attemptId: 'a1', projectId: 'p1', kind: 'cursor_cloud', externalAgentId: null, externalRunId: null })
+    expect(out.vendorCancelled).toBe(true)
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toContain('/v1/agents/bc-plan/runs/run-plan/cancel')
+    expect(findQueries(queries, 'fix_attempts', 'update')[0]!.payload).toMatchObject({ status: 'cancelled' })
+    fetchSpy.mockRestore()
+  })
+
+  it('reads no planner before the migration and still cancels', async () => {
+    const { db, queries } = createFakeDb((q) => (q.table === 'fix_attempts' && q.op === 'select' ? { error: { code: '42703', message: 'column fix_attempts.fix_plan does not exist' } } : { data: null }))
+    const out = await cancelCloudAgentAttempt(db, { attemptId: 'a1', projectId: 'p1', kind: 'cursor_cloud' })
+    expect(out.vendorCancelled).toBe(false)
+    expect(findQueries(queries, 'fix_attempts', 'update')).toHaveLength(1)
+  })
+})
+
+describe('onlyOtherPoolSpent: a full other pool does not lock the Cursor pool (2026-12-19)', () => {
+  const caps = { first: 97, other: 98 }
+  const usage = (first: number | null, other: number | null) => ({ at: '2026-12-19T07:08:02Z', first, other, total: null, resetAt: '2026-12-19T07:24:42Z', onDemand: null, firstModels: ['composer-2', 'grok-4.7', 'grok-4.7-xhigh'], plan: null }) as never
+  it('marks only the other pool when Claude is refused and the Cursor pool has room', () => {
+    expect(onlyOtherPoolSpent('claude-sonnet-5-5?context=1m', usage(83.4, 100), caps)).toBe(true)
+    expect(onlyOtherPoolSpent('gpt-6.1-terra', usage(83.4, 100), caps)).toBe(true)
+  })
+  it('rests the whole key when a Cursor-pool model is refused, or the Cursor pool is at its cap or unread', () => {
+    expect(onlyOtherPoolSpent('grok-4.7?reasoning_effort=xhigh', usage(83.4, 100), caps)).toBe(false)
+    expect(onlyOtherPoolSpent('auto', usage(83.4, 100), caps)).toBe(false)
+    expect(onlyOtherPoolSpent('claude-sonnet-5-5', usage(97.2, 100), caps)).toBe(false)
+    expect(onlyOtherPoolSpent('claude-sonnet-5-5', usage(null, 100), caps)).toBe(false)
+    expect(onlyOtherPoolSpent('claude-sonnet-5-5', null, caps)).toBe(false)
+    expect(onlyOtherPoolSpent(null, usage(83.4, 100), caps)).toBe(false)
   })
 })

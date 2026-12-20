@@ -103,7 +103,7 @@ describe('one status line above the screens', () => {
       ],
     })
     mount()
-    const bars = [...host.querySelectorAll('[role="status"]')].filter((el) => el.className.includes('border-l-2'))
+    const bars = [...host.querySelectorAll('[role="status"]')].filter((el) => el.classList.contains('notice'))
     expect(bars).toHaveLength(1)
     const lead = bars[0]!
     expect(lead.textContent).toContain('Your last check is 12 days old')

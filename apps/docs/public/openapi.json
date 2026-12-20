@@ -101,7 +101,7 @@
         }
       },
       "LoadFrozen": {
-        "description": "LOAD_FROZEN: the Mushi operator froze heavy work while the database is under strain (_shared/load-freeze-gate.ts). Nothing started; try again when GET /health reports loadFreeze false.",
+        "description": "LOAD_FROZEN: the Mushi Mushi operator froze heavy work while the database is under strain (_shared/load-freeze-gate.ts). Nothing started; try again when GET /health reports loadFreeze false.",
         "content": {
           "application/json": {
             "schema": {
@@ -1266,7 +1266,7 @@
     "/v1/ingest/metrics": {
       "post": {
         "summary": "Code-health and bundle-size metrics from CI (feeds the code_health gate)",
-        "description": "Strict body: unknown top-level keys are rejected. At least one metric or one finding. 60 a minute per project.",
+        "description": "Strict body: unknown top-level keys are rejected. At least one metric or one finding. 60 a minute per project. Needs a key only CI holds: 403 CI_KEY_REQUIRED for a key a web page or app has sent.",
         "operationId": "ingestMetrics",
         "tags": [
           "ingest"
@@ -2046,6 +2046,7 @@
               "enum": [
                 "end_user",
                 "operator",
+                "tester",
                 "agent",
                 "machine"
               ]
@@ -2737,7 +2738,7 @@
     },
     "/v1/admin/projects/{id}/sentry/policy": {
       "get": {
-        "summary": "What Mushi does with this app’s Sentry issues",
+        "summary": "What Mushi Mushi does with this app’s Sentry issues",
         "description": "data: { policy, filtered, filteredTotal, since, days }: the noise policy and verdict handling, and what intake left out in the last 30 days, per reason (sentry-policy.ts, ADR 0076).",
         "operationId": "getSentryPolicy",
         "tags": [
@@ -2941,7 +2942,7 @@
     "/v1/admin/fixes/{id}/verification": {
       "get": {
         "summary": "Is this fix proven on its current head commit",
-        "description": "data: { headSha, gates, passed, secondJudge, autoMerge, regressions, mergedAt, mergeSha, evaluatedAt }. 404 NOT_FOUND until Mushi first checks the fix (verify.ts, ADR 0035). MCP get_fix_verification.",
+        "description": "data: { headSha, gates, passed, secondJudge, autoMerge, regressions, mergedAt, mergeSha, evaluatedAt }. 404 NOT_FOUND until Mushi Mushi first checks the fix (verify.ts, ADR 0035). MCP get_fix_verification.",
         "operationId": "getFixVerification",
         "tags": [
           "fixes"

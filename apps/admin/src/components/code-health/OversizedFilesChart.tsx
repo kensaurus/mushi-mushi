@@ -55,7 +55,7 @@ export function OversizedFilesChart({
           return (
             <li key={f.id} className="min-w-0" data-over={over ? 'true' : 'false'}>
               <div className="flex min-w-0 items-baseline justify-between gap-2 text-xs">
-                <span className="min-w-0 truncate font-mono text-fg" title={f.path}>
+                <span className="min-w-0 truncate text-fg" title={f.path}>
                   {fileName(f.path)}
                 </span>
                 <span className={`shrink-0 tabular-nums ${over ? 'font-semibold text-danger' : 'text-warn'}`}>
@@ -74,7 +74,7 @@ export function OversizedFilesChart({
         })}
       </ul>
       {sorted.length > shown.length ? (
-        <p className="text-2xs text-fg-faint">{sorted.length - shown.length} more files are listed below.</p>
+        <p className="text-xs text-fg-faint">{sorted.length - shown.length} more files are listed below.</p>
       ) : null}
     </figure>
   )

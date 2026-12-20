@@ -387,7 +387,7 @@ export function FeedbackPage() {
       {!nothingSent && activeTab === 'overview' && (
         <>
           <Card className="border-dashed border-edge-subtle bg-surface-raised/20 p-3">
-            <p className="text-2xs leading-relaxed text-fg-muted">
+            <p className="text-xs leading-relaxed text-fg-muted">
               End-user bug reports from your app appear under{' '}
               <Link to="/reports" className="font-medium text-accent-foreground hover:text-accent">
                 Reports
@@ -495,7 +495,7 @@ export function FeedbackPage() {
 
       {isSuperAdmin && activeTab === 'overview' && (
         <ContainedBlock tone="muted" className="border-dashed">
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             Operators can link tickets to releases when publishing on{' '}
             <Link to="/releases" className="font-medium text-accent-foreground hover:text-accent">
               Releases
@@ -561,7 +561,7 @@ function TicketRow({
               </Badge>
             )}
             {shipped && release && (
-              <Badge className="shrink-0 font-mono text-3xs">v{release.version}</Badge>
+              <Badge className="shrink-0 text-3xs">v{release.version}</Badge>
             )}
           </div>
           <InlineProof className="truncate border-0 bg-transparent px-0 py-0">

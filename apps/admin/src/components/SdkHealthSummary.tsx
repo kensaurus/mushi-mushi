@@ -63,6 +63,7 @@ import { sdkPlatformHintFromUserAgent, sdkOriginKind } from '../lib/sdkClientPla
 import { CHIP_TONE } from '../lib/chipTone'
 import { SDK_COLD_MS, SDK_HEALTHY_MS, freshestHeartbeatKey, isSdkKeyScopes } from '../lib/heartbeat'
 import { consoleDate } from '../lib/format'
+import { HelpNote } from './ui/HelpNote'
 
 // Heartbeat columns mirror the server-side select in
 // routes/billing-projects-queue-graph.ts on /v1/admin/projects.
@@ -413,8 +414,8 @@ function SdkKeyHumanRow({
           </div>
           <p className="mt-1 text-xs leading-relaxed text-fg-secondary">{summary}</p>
           {showMismatch ? (
-            <p className="mt-1 text-2xs text-danger">
-              Expected backend: <span className="font-mono">{adminHost}</span>
+            <p className="mt-1 text-xs text-danger">
+              Expected backend: <code>{adminHost}</code>
             </p>
           ) : null}
         </div>
@@ -853,7 +854,7 @@ export function SdkHealthSummary({
         )
       )}
       {otherKeyCount > 0 && (
-        <p className="px-3 pt-1.5 text-2xs text-fg-muted" data-testid="sdk-health-other-keys">
+        <p className="px-3 pt-1.5 text-xs text-fg-muted" data-testid="sdk-health-other-keys">
           {otherKeyCount} other {otherKeyCount === 1 ? 'key is' : 'keys are'} not listed: editor, CI or ops keys, not the app&apos;s SDK.
         </p>
       )}
@@ -1045,14 +1046,14 @@ export function SdkConnectivityEmptyState({
         onTestReportSent={onTestReportSent}
         hideTestCta={hideTestCta}
       />
-      <p className="text-2xs text-fg-faint">
+      <HelpNote>
         For per-key detail (which API key is active, when each was last seen, where it was last
         reaching us from), see{' '}
         <Link to="/projects" className="underline underline-offset-2 hover:text-fg">
           Projects
         </Link>
         .
-      </p>
+      </HelpNote>
     </Card>
   )
 }

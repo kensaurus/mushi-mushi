@@ -175,7 +175,7 @@ export function testWeakeningItem(
       return {
         status: 'fail',
         label: `Tests: weakened in ${scan.hits.length} ${scan.hits.length === 1 ? 'place' : 'places'}`,
-        detail: `${first.message} (${where})${more} A Mushi fix never weakens a test; a person decides.`,
+        detail: `${first.message} (${where})${more} A Mushi Mushi fix never weakens a test; a person decides.`,
         hits: scan.hits.slice(0, 40),
       }
     }

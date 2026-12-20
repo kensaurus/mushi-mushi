@@ -374,7 +374,9 @@ export function RepoPage() {
       {
         id: 'branches' as const,
         label: 'Pull requests',
-        count: repoStats.totalBranches > 0 ? repoStats.totalBranches : undefined,
+        // The open pull requests this tab lists, not fix branches (owner 2026-12-15: 133 here, 133 in the
+        // header and 200 in the footer for one thing).
+        count: prCounts && prCounts.open > 0 ? prCounts.open : undefined,
       },
       {
         id: 'activity' as const,
@@ -384,7 +386,7 @@ export function RepoPage() {
       // Repo clean-up (ADR 0051): this page is itself a Lab (Pull requests), so the tab is opt-in.
       { id: 'cleanup' as const, label: 'Clean up' },
     ],
-    [copy?.tabLabels, repoStats.totalBranches, activity],
+    [copy?.tabLabels, prCounts, activity],
   )
 
   // No app, nothing to read: `load` returns before its first read, so the skeleton stayed up for good
@@ -395,7 +397,7 @@ export function RepoPage() {
   if (error && !overview) return <ErrorAlert message={error} onRetry={reload} />
   if (!overview) return <TableSkeleton rows={6} columns={4} label="Loading repo view" />
 
-  const { repo, counts, branches } = overview
+  const { repo, branches } = overview
   const hasRepo = Boolean(repo.repo_url)
 
   const activityPanel = (
@@ -411,7 +413,7 @@ export function RepoPage() {
       {activity ? (
         activity.length === 0 && activityError ? (
           <div className="space-y-2">
-            <p className="text-2xs text-danger">{activityError}</p>
+            <p className="text-xs text-danger">{activityError}</p>
             <Btn
               type="button"
               variant="ghost"
@@ -423,7 +425,7 @@ export function RepoPage() {
             </Btn>
           </div>
         ) : activity.length === 0 ? (
-          <p className="text-2xs text-fg-faint">No repo activity yet.</p>
+          <p className="text-xs text-fg-faint">No repo activity yet.</p>
         ) : (
           <div className="space-y-2">
             <SegmentedControl<ActivityKind | 'all'>
@@ -455,7 +457,7 @@ export function RepoPage() {
           </div>
         )
       ) : (
-        <p className="text-2xs text-fg-faint">Loading activity…</p>
+        <p className="text-xs text-fg-faint">Loading activity…</p>
       )}
     </Card>
   )
@@ -554,11 +556,6 @@ export function RepoPage() {
           'Review: Pull requests lists every fix PR with CI status. Activity lists dispatches, commits, and CI results; filter it by event type.',
         ].join('\n')}
       >
-        {(counts.branches ?? counts.total) > 0 && (
-          <span className="text-2xs text-fg-faint whitespace-nowrap tabular-nums" title="Branches Mushi Mushi pushed for fixes">
-            {pluralizeWithCount(counts.branches ?? counts.total, 'fix branch', 'fix branches')}
-          </span>
-        )}
         <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={reload} loading={statsValidating}>
           Refresh
         </Btn>
@@ -619,8 +616,8 @@ export function RepoPage() {
             // A status link ("Fix PRs failing CI", the banner) lands open on its filter (ADR 0131 N4).
             key={bucket === 'all' ? 'all' : 'filtered'}
             defaultOpen={bucket !== 'all'}
-            title="Fix attempt branches"
-            trailing={<span className="text-2xs font-normal text-fg-faint">{branches.length} attempts</span>}
+            title="Fix branches"
+            trailing={<span className="text-2xs font-normal tabular-nums text-fg-faint">{repoStats.totalBranches > 0 ? repoStats.totalBranches : branches.length}</span>}
           >
             {branchList}
           </DisclosurePanel>
@@ -696,7 +693,7 @@ function BranchRow({ branch }: { branch: RepoBranch }) {
                 href={branch.pr_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-accent-foreground hover:text-accent underline-offset-2 hover:underline font-mono"
+                className="text-xs text-accent-foreground hover:text-accent underline-offset-2 hover:underline"
               >
                 PR #{branch.pr_number ?? '—'} ↗
               </a>
@@ -709,7 +706,7 @@ function BranchRow({ branch }: { branch: RepoBranch }) {
               </p>
             </ContainedBlock>
           )}
-          <InlineProof className="font-mono">
+          <InlineProof>
             <Link to={`/reports/${branch.report_id}`} className="hover:text-fg-secondary underline-offset-2 hover:underline">
               Report {branch.report_id.slice(0, 8)}
             </Link>
@@ -762,14 +759,30 @@ function ActivityRow({ event: e }: { event: RepoActivityEvent }) {
           href={e.pr_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-mono text-accent-foreground underline-offset-2 hover:text-accent hover:underline"
+          className="text-accent-foreground underline-offset-2 hover:text-accent hover:underline"
         >
           PR #{e.pr_number ?? '—'} ↗
         </a>
       ) : e.branch ? (
-        <span className="font-mono text-fg-muted">{e.branch}</span>
+        <span className="text-fg-muted">{e.branch}</span>
       ) : null}
-      {e.detail ? <span className="min-w-0 wrap-break-word text-fg-muted">{e.detail}</span> : null}
+      {e.detail ? <ActivityDetail detail={e.detail} /> : null}
     </li>
+  )
+}
+
+/**
+ * An event's detail on one line: a 71-word AI review summary ran as a paragraph in the feed (text walls
+ * round 3, owner 2026-12-15). Up to eight words show; the whole detail is the hover title and the
+ * screen-reader text.
+ */
+function ActivityDetail({ detail }: { detail: string }) {
+  const words = detail.trim().split(/\s+/)
+  if (words.length <= 10) return <span className="min-w-0 wrap-break-word text-fg-muted">{detail}</span>
+  return (
+    <span className="min-w-0 text-fg-muted" title={detail}>
+      <span aria-hidden="true">{words.slice(0, 8).join(' ').replace(/[.,;:]$/, '')}…</span>
+      <span className="sr-only">{detail}</span>
+    </span>
   )
 }

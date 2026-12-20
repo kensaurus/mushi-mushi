@@ -139,7 +139,7 @@ async function postResult(c: Context, deps: SecurityRouteDeps): Promise<Response
   const rate = await deps.claimRateLimit(db as never, `project:${projectId}:security_results`, SECURITY_RESULTS_PER_HOUR, 3600)
   if (!rate.allowed) {
     c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
-    return jsonError(c, 'RATE_LIMITED', `Mushi takes at most ${SECURITY_RESULTS_PER_HOUR} scan results an hour per project.`, 429)
+    return jsonError(c, 'RATE_LIMITED', `Mushi Mushi takes at most ${SECURITY_RESULTS_PER_HOUR} scan results an hour per project.`, 429)
   }
   const b = parsed.data
   try {
@@ -161,7 +161,7 @@ async function postResult(c: Context, deps: SecurityRouteDeps): Promise<Response
   } catch (err) {
     if (err instanceof SecurityMigrationPending) return jsonError(c, 'MIGRATION_PENDING', err.message, 409)
     const message = err instanceof Error ? err.message : String(err)
-    if (message.startsWith('Not a ') || /JSON|reported an error/.test(message)) return jsonError(c, 'UNREADABLE_REPORT', `Mushi could not read that ${b.tool} result: ${message.slice(0, 160)}`, 422)
+    if (message.startsWith('Not a ') || /JSON|reported an error/.test(message)) return jsonError(c, 'UNREADABLE_REPORT', `Mushi Mushi could not read that ${b.tool} result: ${message.slice(0, 160)}`, 422)
     slog.warn('security result not stored', { projectId, tool: b.tool, err: message.slice(0, 200) })
     return jsonError(c, 'DB_ERROR', 'The scan result could not be stored. The next run sends it again.', 500)
   }
@@ -264,12 +264,12 @@ async function openWorkflowPr(c: Context, deps: SecurityRouteDeps): Promise<Resp
   if (!token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub (App or token) for this project first.', 409)
   const ref: GithubRepoRef = { owner: repo.owner, repo: repo.repo }
   const branch = repo.defaultBranch ?? (await deps.defaultBranch(token, ref).catch(() => null))
-  if (!branch) return jsonError(c, 'GITHUB_ERROR', 'Mushi could not read the repository\'s default branch.', 502)
+  if (!branch) return jsonError(c, 'GITHUB_ERROR', 'Mushi Mushi could not read the repository\'s default branch.', 502)
   if ((await deps.workflowInstalled(token, ref, branch)) === true) return jsonError(c, 'ALREADY_INSTALLED', `${SECURITY_WORKFLOW_PATH} is already on ${branch}.`, 409)
   const rate = await deps.claimRateLimit(db as never, `project:${access.projectId}:security_workflow_pr`, SECURITY_WORKFLOW_PRS_PER_HOUR, 3600)
   if (!rate.allowed) {
     c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
-    return jsonError(c, 'RATE_LIMITED', `Mushi opens at most ${SECURITY_WORKFLOW_PRS_PER_HOUR} workflow pull requests an hour per project.`, 429)
+    return jsonError(c, 'RATE_LIMITED', `Mushi Mushi opens at most ${SECURITY_WORKFLOW_PRS_PER_HOUR} workflow pull requests an hour per project.`, 429)
   }
   const now = deps.now()
   try {
@@ -279,17 +279,17 @@ async function openWorkflowPr(c: Context, deps: SecurityRouteDeps): Promise<Resp
       repo: ref.repo,
       defaultBranch: branch,
       branch: `mushi/security-workflow-${now.toISOString().slice(0, 10)}-${now.getTime().toString(36)}`,
-      title: 'ci: add Mushi security proof (OSV-Scanner, Gitleaks; opt-in AI review and weekly DAST)',
+      title: 'ci: add Mushi Mushi security proof (OSV-Scanner, Gitleaks; opt-in AI review and weekly DAST)',
       body: [
         `Adds \`${SECURITY_WORKFLOW_PATH}\`.`,
         '',
-        '- Every PR: OSV-Scanner (known holes in lockfiles) and Gitleaks (secrets, redacted) run on your runner and send their SARIF to Mushi.',
+        '- Every PR: OSV-Scanner (known holes in lockfiles) and Gitleaks (secrets, redacted) run on your runner and send their SARIF to Mushi Mushi.',
         '- Opt-in (`MUSHI_SECURITY_AI_REVIEW=true`): claude-code-security-review on PRs from trusted authors only, with your own `ANTHROPIC_API_KEY`. It is not hardened against prompt injection, so it never reads a fork or a stranger\'s PR.',
         '- Weekly (`MUSHI_STAGING_URL` set): ZAP baseline (passive) and Nuclei (non-intrusive templates, rate-limited) against your staging site.',
         '',
-        'Add the `MUSHI_API_KEY` secret (a key with mcp:write) so results reach Mushi; each release then shows its Security proof.',
+        'Add the `MUSHI_API_KEY` secret (a key with mcp:write) so results reach Mushi Mushi; each release then shows its Security proof.',
       ].join('\n'),
-      files: [{ path: SECURITY_WORKFLOW_PATH, contents: workflowYaml(deps), reason: 'add the Mushi security proof workflow' }],
+      files: [{ path: SECURITY_WORKFLOW_PATH, contents: workflowYaml(deps), reason: 'add the Mushi Mushi security proof workflow' }],
       markReady: true,
     })
     await deps.logAudit(db as never, access.projectId, c.get('userId') as string, 'settings.updated', 'project_repo', `${repo.owner}/${repo.repo}`, { securityWorkflowPr: pr.url }).catch(() => null)
@@ -297,7 +297,7 @@ async function openWorkflowPr(c: Context, deps: SecurityRouteDeps): Promise<Resp
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     if (/→ (403|404)/.test(message)) {
-      return jsonError(c, 'GITHUB_WORKFLOWS_WRITE_MISSING', 'The GitHub access Mushi uses cannot add workflow files. Give the GitHub App "Workflows: Read and write" (or a token the workflow scope), or copy the workflow and commit it yourself.', 403)
+      return jsonError(c, 'GITHUB_WORKFLOWS_WRITE_MISSING', 'The GitHub access Mushi Mushi uses cannot add workflow files. Give the GitHub App "Workflows: Read and write" (or a token the workflow scope), or copy the workflow and commit it yourself.', 403)
     }
     slog.warn('security workflow PR failed', { projectId: access.projectId, err: message.slice(0, 200) })
     return jsonError(c, 'GITHUB_ERROR', 'GitHub did not open the pull request. Try again, or copy the workflow and commit it yourself.', 502)

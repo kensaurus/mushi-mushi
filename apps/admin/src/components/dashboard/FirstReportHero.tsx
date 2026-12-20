@@ -16,6 +16,7 @@ import { useRealtimeReload } from '../../lib/realtime'
 import { invalidateSetupStatus } from '../../lib/useSetupStatus'
 import { Btn, ResultChip, type ResultChipTone } from '../ui'
 import { ActionPill, ContainedBlock, SignalChip } from '../report-detail/ReportSurface'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   projectId: string
@@ -77,14 +78,14 @@ export function FirstReportHero({ projectId, projectName, onReportSent }: Props)
           </SignalChip>
           <h2 id="first-report-hero-title" className="text-sm font-semibold text-fg mt-1.5">
             Send a test report from{' '}
-            <span className="font-mono text-fg">{projectName}</span>
+            <span className="text-fg">{projectName}</span>
           </h2>
           <ContainedBlock tone="muted" className="mt-2">
-            <p className="text-2xs text-fg-secondary leading-snug max-w-prose">
+            <HelpNote>
               Your SDK is wired up, but no real users have flagged a bug yet. Fire a synthetic
               report so you can watch one full Plan → Do → Check loop without waiting on traffic.
-            </p>
-            <p className="mt-1.5 flex items-center gap-1.5 text-2xs text-fg-muted" aria-live="polite">
+            </HelpNote>
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-fg-muted" aria-live="polite">
               <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
               {channelState === 'live'
                 ? 'Waiting for your first report — this page updates by itself when one lands.'

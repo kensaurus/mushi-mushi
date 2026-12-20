@@ -14,7 +14,8 @@ export interface TimelineCapture {
   destroy(): void;
 }
 
-export function createTimelineCapture(): TimelineCapture {
+/** @param textOf What may be kept of a clicked element's text (element-selector.ts publicText). */
+export function createTimelineCapture(textOf: (el: Element) => string | undefined = () => undefined): TimelineCapture {
   const entries: MushiTimelineEntry[] = [];
 
   const handleHashChange = () => recordRoute('hashchange');
@@ -52,7 +53,7 @@ export function createTimelineCapture(): TimelineCapture {
       payload: {
         tag: el.tagName.toLowerCase(),
         id: (el as HTMLElement).id || undefined,
-        text: textSnippet(el),
+        text: textOf(el),
       },
     });
   }
@@ -111,9 +112,4 @@ export function createTimelineCapture(): TimelineCapture {
       if (hasDocument) document.removeEventListener('click', handleClick, true);
     },
   };
-}
-
-function textSnippet(el: Element): string | undefined {
-  const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
-  return text ? text.slice(0, 80) : undefined;
 }

@@ -9,6 +9,8 @@ export type DetectorState = 'ok' | 'finding' | 'unknown' | 'error'
 interface RadarFindingView {
   id: string
   severity: string
+  /** `suspected`: inferred from text or a missing declaration, never drawn red. Absent on an older server (then checked). */
+  evidence?: 'checked' | 'suspected'
   message: string
   filePath: string | null
   line: number | null

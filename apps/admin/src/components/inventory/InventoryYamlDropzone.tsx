@@ -16,7 +16,7 @@ export function InventoryYamlDropzone({ onParsed, onCleared, disabled }: Props) 
   const inputRef = useRef<HTMLInputElement | null>(null)
   return (
     <div className="rounded-md border border-dashed border-edge-subtle p-4 space-y-2">
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         Pick a local <code>inventory.yaml</code> to preview it; the server checks it when you save.
       </p>
       <div className="flex flex-wrap items-center gap-2">

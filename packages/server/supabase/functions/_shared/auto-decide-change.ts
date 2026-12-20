@@ -16,7 +16,7 @@ export function autoDecideReason(raw: unknown, turningOn: boolean): { ok: true; 
   if (raw !== undefined && raw !== null && typeof raw !== 'string') return { ok: false, message: 'reason is text.' }
   const reason = typeof raw === 'string' ? raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, AUTO_DECIDE_REASON_MAX) : ''
   if (turningOn && reason.length < AUTO_DECIDE_REASON_MIN) {
-    return { ok: false, message: `Say why Mushi may merge on its own for this app (${AUTO_DECIDE_REASON_MIN} to ${AUTO_DECIDE_REASON_MAX} characters). It goes to the audit log.` }
+    return { ok: false, message: `Say why Mushi Mushi may merge on its own for this app (${AUTO_DECIDE_REASON_MIN} to ${AUTO_DECIDE_REASON_MAX} characters). It goes to the audit log.` }
   }
   return { ok: true, reason: reason || null }
 }

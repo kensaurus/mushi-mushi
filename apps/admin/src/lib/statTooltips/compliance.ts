@@ -18,7 +18,7 @@ export function controlsTooltip(stats: ComplianceStats): MetricTooltipData {
           ? `All ${stats.controlsPass} evaluated controls pass — maintain evidence freshness.`
           : stats.soc2Entitlement
             ? 'No controls evaluated yet — generate evidence pack on Evidence tab.'
-            : 'SOC2 compliance pack requires plan entitlement.'
+            : 'SOC 2 evidence collection (not a certification) needs the Enterprise plan.'
 
   return metricTip(
     'SOC2 control evaluation pass count vs total, with fail and warn breakdown.',
@@ -88,7 +88,7 @@ export function clusterRegionTooltip(_stats: ComplianceStats): MetricTooltipData
   const where = dataLocation()
   return metricTip(
     'Where this project’s reports, screenshots and logs are stored.',
-    'Mushi Cloud runs one database and one file store. A self-hosted instance uses its own.',
+    'Mushi Mushi Cloud runs one database and one file store. A self-hosted instance uses its own.',
     where.long,
   )
 }

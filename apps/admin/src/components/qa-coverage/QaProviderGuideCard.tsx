@@ -13,6 +13,7 @@ import { Fragment, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FeatureExplainPanel } from '../FeatureExplainPanel'
 import { QA_COVERAGE_EXPLAINER_SUMMARY, QA_PROVIDER_DEFINITIONS } from '../../lib/qaProviderGuide'
+import { HelpNote } from '../ui/HelpNote'
 
 /** Render `inline code` spans from guide copy as <code>, never as raw backticks. */
 export function renderInlineCode(text: string): ReactNode {
@@ -39,20 +40,24 @@ export function QaProviderGuideCard() {
               <span className="font-semibold">{provider.label}</span>
               <span className="text-fg-muted"> · {provider.tagline}</span>
             </p>
-            <p className="mt-0.5 text-2xs text-fg-secondary">{provider.bestFor}</p>
-            <p className="mt-0.5 text-2xs text-fg-muted">
+            <p className="mt-0.5 text-xs text-fg-secondary">{provider.bestFor}</p>
+            <p className="mt-0.5 text-xs text-fg-muted">
               <span className="font-medium text-fg-secondary">Needs:</span> {renderInlineCode(provider.requires)}
             </p>
           </li>
         ))}
       </ul>
-      <p className="text-2xs text-fg-faint">
-        Add Browserbase or Firecrawl keys under{' '}
-        <Link to="/settings?tab=byok#key-browserbase" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
-          Settings → AI keys
-        </Link>
-        . TDD-generated tests default to local Playwright until you approve and pick a provider.
-      </p>
+      {/* Text walls round 3 regression: the setup step stays on screen as one line. */}
+      <div className="flex items-center gap-1.5 text-xs text-fg-secondary">
+        <span>
+          Add Browserbase or Firecrawl keys under{' '}
+          <Link to="/settings?tab=byok#key-browserbase" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
+            Settings → AI keys
+          </Link>
+          .
+        </span>
+        <HelpNote label="Until then">TDD-generated tests default to local Playwright until you approve and pick a provider.</HelpNote>
+      </div>
     </FeatureExplainPanel>
   )
 }

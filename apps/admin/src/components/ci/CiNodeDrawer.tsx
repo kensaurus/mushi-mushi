@@ -232,7 +232,7 @@ function hostContent(o: CiOverview, key: string, onSelect: Select) {
         </DrawerSection>
         <DrawerSection title="Runners on this machine">
           <ul className="flex flex-col gap-1.5">
-            {h.runners.length === 0 && <li className="text-2xs text-fg-faint">None reported.</li>}
+            {h.runners.length === 0 && <li className="text-xs text-fg-faint">None reported.</li>}
             {h.runners.map((r) => {
               const pct = r.memCurrentMb != null && r.memMaxMb ? Math.min(100, (r.memCurrentMb / r.memMaxMb) * 100) : null
               return (

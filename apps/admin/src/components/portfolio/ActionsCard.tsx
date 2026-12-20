@@ -22,6 +22,7 @@ import { apiFetchMutate } from '../../lib/supabase'
 import { actionErrorText } from '../../lib/actionErrorText'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
+import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
 interface ActionRow {
@@ -111,7 +112,7 @@ export function ActionsCard({ orgId, connectors }: { orgId: string; connectors: 
   if (actable.length === 0 && (data?.actions.length ?? 0) === 0) return null
   return (
     <Section title="Store and payment actions">
-      <p className="mb-3 text-xs text-fg-muted">Nothing here runs on its own. Each action needs your approval, covers exactly the payload shown, expires after an hour, and runs once.</p>
+      <HelpNote className="mb-3">Nothing here runs on its own. Each action needs your approval, covers exactly the payload shown, expires after an hour, and runs once.</HelpNote>
       {error && <PageLoadError error={error} resource="actions" endpoint={path} onRetry={reload} />}
       <TimedLoading waiting={loading && !data && !error} text="Reading actions…" what="Actions" onRetry={reload} testId="portfolio-actions-not-checked" />
       {notice && (
@@ -136,7 +137,7 @@ export function ActionsCard({ orgId, connectors }: { orgId: string; connectors: 
                     {(a.status === 'pending_approval' || a.status === 'approved') && <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
                   </div>
                 </div>
-                <p className="text-2xs text-fg-faint">Asked by {a.requested_by} · {consoleDate(a.requested_at, { time: true })}{a.expires_at ? ` · approval ends ${consoleDate(a.expires_at, { time: true })}` : ''} · hash {a.payload_sha256.slice(0, 12)}</p>
+                <p className="text-xs text-fg-faint">Asked by {a.requested_by} · {consoleDate(a.requested_at, { time: true })}{a.expires_at ? ` · approval ends ${consoleDate(a.expires_at, { time: true })}` : ''} · hash {a.payload_sha256.slice(0, 12)}</p>
                 {a.reason && <p className="text-xs text-fg-muted">{a.reason}</p>}
                 {STORE_MEDIA_ACTIONS.has(a.action) && (a.status === 'pending_approval' || a.status === 'approved') && (
                   <p className="text-xs text-fg-muted">A store upload runs from its release (Releases → the release → Ship it → Store uploads): that is the only place Mushi Mushi checks each file again and sends it.</p>

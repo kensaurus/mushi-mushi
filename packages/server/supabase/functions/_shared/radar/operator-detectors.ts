@@ -319,7 +319,7 @@ export function evaluateProviderKeys(obs: readonly CredentialObservation[], now:
       severity: rejected ? 'error' : 'warn',
       message: [
         rejected
-          ? `${help.vendor} rejects the key for "${o.name}" (it was revoked, rotated or mistyped). ${help.impact ?? `Everything Mushi reads from ${help.vendor} for this app has stopped.`}`
+          ? `${help.vendor} rejects the key for "${o.name}" (it was revoked, rotated or mistyped). ${help.impact ?? `Everything Mushi Mushi reads from ${help.vendor} for this app has stopped.`}`
           : `${help.vendor} accepts the key for "${o.name}" but refuses what Mushi Mushi does with it: the key lacks a permission.`,
         lastCheck,
         sameAsSetup,
@@ -358,7 +358,7 @@ export interface StoreCredentialState {
 export type ScopeCatalog = Readonly<Record<string, Partial<Record<string, readonly string[]>>>>
 
 const STORE_GRANT_STEP: Record<StoreCredentialState['kind'], string> = {
-  play_console: 'In Play Console → Users and permissions, open the service account, give it the permissions above for this app, then press Probe on the connector in Mushi.',
+  play_console: 'In Play Console → Users and permissions, open the service account, give it the permissions above for this app, then press Probe on the connector in Mushi Mushi.',
   app_store_connect: 'An App Store Connect key cannot gain a role after it is made: create a new team key with the role above (Users and Access → Integrations), rotate it on the connector in Mushi Mushi, and revoke the old one.',
 }
 
@@ -515,7 +515,8 @@ export function evaluateKillSwitches(input: { manifestPresent: boolean; paidFeat
         message: `"${f.name}"${f.provider ? ` (${f.provider})` : ''} costs money per use and has no kill switch. If it loops or is abused, it keeps spending until a new build ships.`,
         target: f.name,
         fix: `Read a flag or env var before every paid call in "${f.name}" (for example \`if (process.env.AI_TUTOR_ENABLED !== 'true') return fallback\`, or a remote-config flag), so you can turn it off in one place. Then add "killSwitch": "env:<NAME>" (or "flag:<name>") to its entry in mushi.recipe.json.`,
-        evidence: { feature: f.name, provider: f.provider },
+        // You declared this feature without a switch yourself.
+        evidence: { tier: 'checked', feature: f.name, provider: f.provider },
       })),
     }
   }
@@ -590,7 +591,8 @@ export function evaluateProviderLimits(uses: readonly ProviderUse[], limits: Rea
         message: `This app spent ${usd(u.spend)} at ${page.vendor} in 30 days, ${Math.round((u.spend / limit) * 100)}% of the ${usd(limit)} monthly limit you declared. Calls stop when ${page.vendor} enforces it.`,
         target: page.vendor,
         fix: `Check what drives the spend before the limit cuts the feature off, and raise the limit at ${page.url} only on purpose (then update spend.providerLimits.${p}).`,
-        evidence: { provider: p, spendUsd30d: u.spend, declaredLimitUsd: limit },
+        // Real spend against a limit you declared: read, not inferred (finding-evidence.ts).
+        evidence: { tier: 'checked', provider: p, spendUsd30d: u.spend, declaredLimitUsd: limit },
       })
     }
   }

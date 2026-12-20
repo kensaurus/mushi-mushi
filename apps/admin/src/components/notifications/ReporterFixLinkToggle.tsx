@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
+import { HelpNote } from '../ui/HelpNote'
 import { ResultChip, Toggle } from '../ui'
 
 type Outcome = { ok: boolean; text: string; at: string }
@@ -75,11 +76,11 @@ export function ReporterFixLinkToggle() {
         disabled={saving || !loaded}
         onChange={(v) => void save(v)}
       />
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         Off by default. When it is on, a fixed report in the bug widget links to the pull request that fixed it. That
         page shows the fix, the report&apos;s summary and, for a combined fix, other reports&apos; summaries. Turn it on
         only if your repository is public and that is fine.
-      </p>
+      </HelpNote>
       {outcome && (
         <ResultChip tone={outcome.ok ? 'success' : 'error'} at={outcome.at}>
           {outcome.text}

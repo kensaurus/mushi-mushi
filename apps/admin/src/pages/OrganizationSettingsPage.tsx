@@ -769,23 +769,6 @@ export function OrganizationSettingsPage() {
         scrollable
       />
 
-      {/* The Seats tile already says 3/5; the card only speaks near the cap (owner, 2026-11-18). */}
-      {membersSeatCalloutHasNews({
-        planDisplayName: stats.planDisplayName,
-        planId: stats.planId,
-        seatLimit: stats.seatLimit,
-        seatsUsed: stats.seatsUsed,
-        teamsEnabled,
-      }) && (
-        <SeatBillingCallout
-          planDisplayName={stats.planDisplayName}
-          planId={stats.planId}
-          seatLimit={stats.seatLimit}
-          seatsUsed={stats.seatsUsed}
-          teamsEnabled={teamsEnabled}
-        />
-      )}
-
       {(activeTab === 'setup' || !teamsEnabled) && (
         <UpgradeBanner
           flag="teams"
@@ -987,7 +970,7 @@ export function OrganizationSettingsPage() {
                     placeholder="Hey — we're shipping the audit work next week, would love your eyes on it."
                     className="w-full rounded border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg placeholder:text-fg-faint focus-visible:border-brand focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
                   />
-                  <p className="mt-1 text-2xs text-fg-faint">
+                  <p className="mt-1 text-xs text-fg-faint">
                     Shown in the invite email and the preview screen the recipient sees before accepting.{' '}
                     <Btn
                       variant="ghost"
@@ -1006,7 +989,7 @@ export function OrganizationSettingsPage() {
             </div>
           )}
         </UpgradeLockOverlay>
-        <p className="mt-2 text-2xs text-fg-faint">
+        <p className="mt-2 text-xs text-fg-faint">
           {orgRoleDefinition(role).tagline}. See the role guide on the Roster tab for the full permission matrix.
         </p>
       </Card>
@@ -1041,8 +1024,7 @@ export function OrganizationSettingsPage() {
               return (
                 <li
                   key={invite.id}
-                  // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-                  className="rounded border border-edge-subtle bg-surface-overlay/30 px-3 py-2 text-xs"
+                  className="border-t border-rule-subtle pt-2 text-sm first:border-t-0 first:pt-0"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
@@ -1170,9 +1152,8 @@ export function OrganizationSettingsPage() {
 
       {activeTab === 'roster' && (
       <>
-      <OrgRoleGuideCard />
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge-subtle px-3 py-2 text-2xs text-fg-secondary font-semibold">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-sm font-semibold text-fg">
           {/* The Members tile and the Roster tab already count everyone; the
               caption speaks only while the inactive filter is on. */}
           <span>
@@ -1201,10 +1182,11 @@ export function OrganizationSettingsPage() {
             what is left and every column stays on screen. */}
         {/* Below 480px each member is a stacked row (email on its own line,
             then role, Active and remove), so the email never breaks mid-word. */}
+        <div className="panel-bleed">
         <table className="block w-full text-sm min-[480px]:table min-[480px]:table-fixed" data-testid="org-roster-table">
-          <thead className="hidden border-b border-edge-subtle bg-surface-overlay/20 text-left text-2xs text-fg-secondary font-semibold min-[480px]:table-header-group">
+          <thead className="hidden border-y border-rule-subtle bg-surface-root text-left text-2xs text-fg-secondary font-semibold min-[480px]:table-header-group">
             <tr>
-              <th className="px-2 py-2 sm:px-3">Member</th>
+              <th className="px-4 py-1.5">Member</th>
               <th className="w-24 px-1 py-2 sm:w-36 sm:px-3">
                 <Tooltip content="Owner, Admin, Member, or Viewer — controls invite rights, billing access, and whether someone can triage or only view.">
                   <span className="cursor-help">Role</span>
@@ -1246,7 +1228,7 @@ export function OrganizationSettingsPage() {
               const memberLabel = member.email ?? 'this teammate'
               return (
                 <tr key={member.user_id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-2 min-[480px]:table-row min-[480px]:p-0">
-                  <td className="block min-w-0 basis-full min-[480px]:table-cell min-[480px]:px-2 min-[480px]:py-2 sm:px-3">
+                  <td className="block min-w-0 basis-full min-[480px]:table-cell min-[480px]:px-4 min-[480px]:py-2">
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span className="min-w-0 truncate whitespace-nowrap font-medium text-fg" title={member.email ?? undefined}>
                         {member.email ?? 'Unknown email'}
@@ -1259,7 +1241,7 @@ export function OrganizationSettingsPage() {
                       )}
                     </div>
                     {!member.email && (
-                      <div className="max-w-full font-mono text-3xs wrap-break-word text-fg-faint" title="Internal user id">
+                      <div className="max-w-full text-3xs wrap-break-word text-fg-faint" title="Internal user id">
                         {member.user_id}
                       </div>
                     )}
@@ -1347,7 +1329,10 @@ export function OrganizationSettingsPage() {
             })}
           </tbody>
         </table>
+        </div>
       </Card>
+      {/* Reference, so it follows the roster (ADR 0147). */}
+      <OrgRoleGuideCard />
       </>
       )}
 
@@ -1399,6 +1384,23 @@ export function OrganizationSettingsPage() {
           onCancel={() => {
             if (!cancellingInvite) setPendingCancel(null)
           }}
+        />
+      )}
+
+      {/* The Seats tile already says 3/5; the card only speaks near the cap (owner, 2026-11-18). */}
+      {membersSeatCalloutHasNews({
+        planDisplayName: stats.planDisplayName,
+        planId: stats.planId,
+        seatLimit: stats.seatLimit,
+        seatsUsed: stats.seatsUsed,
+        teamsEnabled,
+      }) && (
+        <SeatBillingCallout
+          planDisplayName={stats.planDisplayName}
+          planId={stats.planId}
+          seatLimit={stats.seatLimit}
+          seatsUsed={stats.seatsUsed}
+          teamsEnabled={teamsEnabled}
         />
       )}
 

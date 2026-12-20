@@ -50,6 +50,7 @@ import { PUBLIC_CORS_HEADERS } from '../../_shared/cors.ts'
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { API_ERROR_CODES } from '../../_shared/error-codes.ts'
+import { publicOrigin } from '../../_shared/public-origin.ts'
 import { REPORT_CATEGORY_UNION } from '../../_shared/report-category.ts'
 import { REPORTER_FEELINGS } from '../../_shared/experience-breakdown.ts'
 
@@ -124,7 +125,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         'the SDK key, scope report:write) or mint one in the console under Manage apps. Internal ' +
         'admin-UI-only endpoints (settings forms, billing) are intentionally omitted — see ' +
         '/.well-known/agent-card for the discovery doc that advertises this spec.',
-      contact: { name: 'Mushi Mushi', url: 'https://kensaur.us/mushi-mushi' },
+      contact: { name: 'Mushi Mushi', url: `${publicOrigin()}/mushi-mushi` },
       license: { name: 'MIT', url: 'https://opensource.org/licenses/MIT' },
     },
     servers: [{ url: apiBase }],
@@ -164,7 +165,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
         },
         LoadFrozen: {
-          description: 'LOAD_FROZEN: the Mushi operator froze heavy work while the database is under strain (_shared/load-freeze-gate.ts). Nothing started; try again when GET /health reports loadFreeze false.',
+          description: 'LOAD_FROZEN: the Mushi Mushi operator froze heavy work while the database is under strain (_shared/load-freeze-gate.ts). Nothing started; try again when GET /health reports loadFreeze false.',
           content: {
             'application/json': {
               schema: {
@@ -665,7 +666,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/ingest/metrics': {
         post: {
           summary: 'Code-health and bundle-size metrics from CI (feeds the code_health gate)',
-          description: 'Strict body: unknown top-level keys are rejected. At least one metric or one finding. 60 a minute per project.',
+          description: 'Strict body: unknown top-level keys are rejected. At least one metric or one finding. 60 a minute per project. Needs a key only CI holds: 403 CI_KEY_REQUIRED for a key a web page or app has sent.',
           operationId: 'ingestMetrics',
           tags: ['ingest'],
           security: [{ mushiApiKey: ['report:write'] }],
@@ -946,7 +947,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               description: 'How the experience broke (ADR 0131): a code (ack, wait, con, reg, dup, exp, mis, dead, void, lang, hab, body, other, none) or a family letter (T, R, F, W, B, O, N).',
               schema: { type: 'string' },
             },
-            { name: 'reporter_kind', in: 'query', schema: { type: 'string', enum: ['end_user', 'operator', 'agent', 'machine'] } },
+            { name: 'reporter_kind', in: 'query', schema: { type: 'string', enum: ['end_user', 'operator', 'tester', 'agent', 'machine'] } },
             { name: 'limit', in: 'query', schema: { type: 'integer', maximum: 100 } },
           ],
           responses: { '200': { description: 'Report list' }, '409': { description: 'Breakdown filter before its database update (MIGRATION_PENDING)' } },
@@ -1118,7 +1119,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       },
       '/v1/admin/projects/{id}/sentry/policy': {
         get: {
-          summary: 'What Mushi does with this app’s Sentry issues',
+          summary: 'What Mushi Mushi does with this app’s Sentry issues',
           description: 'data: { policy, filtered, filteredTotal, since, days }: the noise policy and verdict handling, and what intake left out in the last 30 days, per reason (sentry-policy.ts, ADR 0076).',
           operationId: 'getSentryPolicy',
           tags: ['integrations'],
@@ -1171,7 +1172,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/admin/fixes/{id}/verification': {
         get: {
           summary: 'Is this fix proven on its current head commit',
-          description: 'data: { headSha, gates, passed, secondJudge, autoMerge, regressions, mergedAt, mergeSha, evaluatedAt }. 404 NOT_FOUND until Mushi first checks the fix (verify.ts, ADR 0035). MCP get_fix_verification.',
+          description: 'data: { headSha, gates, passed, secondJudge, autoMerge, regressions, mergedAt, mergeSha, evaluatedAt }. 404 NOT_FOUND until Mushi Mushi first checks the fix (verify.ts, ADR 0035). MCP get_fix_verification.',
           operationId: 'getFixVerification',
           tags: ['fixes'],
           security: [{ mushiApiKey: ['mcp:read'] }, { bearerAuth: [] }],

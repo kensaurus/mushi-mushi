@@ -22,6 +22,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
+import { HelpNote } from '../components/ui/HelpNote'
 import { Badge, Btn, Callout, EmptyState, FilterSelect, Loading, Section, Toggle } from '../components/ui'
 import { IconAlertTriangle, IconBell, IconClock, IconGauge, IconRefresh } from '../components/icons'
 import { OpsCoverageMatrix, OpsTodayStrip } from '../components/ops/OpsCoverage'
@@ -218,7 +219,11 @@ export function OpsPage() {
             <OpsTodayStrip data={coverage.data} needsLook={lookReady ? look.count : null} />
           </Section>
           <Section title="Is every app reporting?" id="ops-coverage" icon={<IconGauge />}>
-            <p className={HINT}>When each app last sent each kind of event. A hatched row has never sent one: give that app its ops key.</p>
+            {/* text walls round 3: the step stays one line; what the grid shows is behind the (i). */}
+            <div className={`${HINT} flex items-start gap-1`}>
+              <span>Hatched = never sent: give that app its ops key.</span>
+              <HelpNote>When each app last sent each kind of event. A hatched row has never sent one: give that app its ops key.</HelpNote>
+            </div>
             <OpsCoverageMatrix data={coverage.data} now={now} />
           </Section>
         </>

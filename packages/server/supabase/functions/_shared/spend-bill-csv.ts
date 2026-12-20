@@ -183,7 +183,7 @@ export function parseBillCsv(text: string): ParseBillResult {
   const header = records[0]
   const col = columnMap(header)
   if (col.date < 0 || col.cost < 0) {
-    return { ok: false, error: 'Mushi could not find a date column and a cost column. Upload a FOCUS export (Vercel or AWS), an AWS Cost and Usage Report, or a CSV with date, service and cost columns.' }
+    return { ok: false, error: 'Mushi Mushi could not find a date column and a cost column. Upload a FOCUS export (Vercel or AWS), an AWS Cost and Usage Report, or a CSV with date, service and cost columns.' }
   }
   const data = records.slice(1)
   if (data.length > MAX_BILL_ROWS) return { ok: false, error: `The file has ${data.length} rows; the limit is ${MAX_BILL_ROWS}. Export daily rather than hourly, or split the file by month.` }

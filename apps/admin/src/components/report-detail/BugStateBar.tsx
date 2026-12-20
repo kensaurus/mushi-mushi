@@ -22,6 +22,9 @@
  *     section is not on the page;
  *   - `promote` (a machine guess, ADR 0075 §7) promotes it to a bug
  *     (`onPromote`, POST /v1/admin/reports/:id/promote).
+ *   - the chip is the bug's one status as one sentence (North Star R3/G2, the owner's spec
+ *     2026-12-14): the state's words, then what happened to its fix PR, "Diagnosed · fix PR #1442
+ *     closed, not merged" (statusSentence.ts, from the page's `prClause`);
  *   - a failed fix (ADR 0131 N3/N4, live walk 2026-12-08): the server's line says the reason in
  *     plain words; "See the details" opens the closed Details with the full output. When the repo's
  *     own check refused other bugs' fixes too (`repo_check`), the main button opens that check and
@@ -37,12 +40,16 @@ import { CloseAsFixedButton } from './CloseAsFixedButton'
 import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, reopenedHistoryLine, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
+import { statusSentence } from '../../lib/statusSentence'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
+import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
 
 interface Props {
   bugState: BugState
   /** The page's gated dispatch (useConfirmedDispatch.request). */
   onDispatch: () => void
+  /** This report's app role (lib/fixGate): a viewer is told who can retry; 'loading' shows neither. */
+  fixGate?: FixGate
   /** Copy the fix prompt (useCopyFixPrompt). */
   onCopyPrompt: () => void
   /** The prompt was just copied. */
@@ -72,6 +79,8 @@ interface Props {
    * The optional reason is kept as a team note with the reopen, never sent to the reporter.
    */
   onReopen?: (reason?: string) => void
+  /** What happened to the bug's fix PR ("fix PR #1442 closed, not merged", fixPrClause); null without one. */
+  prClause?: string | null
 }
 
 const EVIDENCE_ID = 'report-why-fold'
@@ -84,6 +93,20 @@ const NO_CODE_LINE = `${NO_CODE_LOCATION_REASON} If it is config, an outage or e
 function firstSentence(line: string): string {
   const m = /^.*?[.!?](?=\s|$)/.exec(line.trim())
   return m ? m[0] : line.trim()
+}
+
+/**
+ * The server's line without its first sentence when that sentence names the PR the status sentence
+ * already names ("PR #1442 was closed without merging." beside "Diagnosed · fix PR #1442 closed, not
+ * merged"): the fact stays on the bar once. A line that is only that sentence is kept.
+ */
+function withoutPrSentence(line: string, sentence: string, clause: string | null): string {
+  // Every PR the clause names counts: "fix PR #28 closed, folded into #30 (merged)" beside "The fix
+  // shipped in PR #30 and is running in production." said #30 twice (text walls round 3).
+  const prs = clause ? [...clause.matchAll(/#(\d+)/g)].map((m) => m[1]!) : []
+  if (!prs.some((pr) => new RegExp(`#${pr}(?!\\d)`).test(sentence))) return line
+  const rest = line.trim().slice(firstSentence(line).length).trim()
+  return rest || line
 }
 
 /** Scroll to a section of the page (a closed <details> opens first); the evidence when it is missing. */
@@ -99,21 +122,28 @@ export function BugStateBar(props: Props) {
   const { bugState, dispatchBusy, hasCodeLocation = true } = props
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
   const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
-  const label = live ? 'Drafting' : bugStateLabel(bugState)
+  const baseLabel = bugStateLabel(bugState)
+  const label = live ? 'Drafting' : statusSentence(baseLabel, props.prClause ?? null, { drafting: bugState.state === 'drafting', reopenedPr: bugState.reopened?.pr_number })
+  // The clause the chip shows, if any: the line then drops its own sentence about the same PR.
+  const shownClause = !live && label !== baseLabel ? props.prClause ?? null : null
   const tone = BUG_STATE_TONE[live ? 'drafting' : bugState.state] ?? BUG_STATE_TONE.new
   // The server's line always leads (2026-12-01): swapping the whole line for
   // the no-code reason hid "PR #1613 was closed without merging" behind "a
   // fix agent can't act on it", under a card that called the same PR ready.
   // With nothing to change, its first sentence stays and the reason follows
   // instead of the server's "Copy the fix prompt" advice.
-  const line = live ? 'A coding agent is writing a fix. This usually takes a few minutes.' : noCode ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : bugState.line
+  const serverLine = withoutPrSentence(bugState.line, firstSentence(bugState.line), shownClause)
+  const line = live
+    ? 'A coding agent is writing a fix. This usually takes a few minutes.'
+    : noCode
+      ? serverLine === bugState.line ? `${firstSentence(bugState.line)} ${NO_CODE_LINE}` : NO_CODE_LINE
+      : serverLine
   const verdict = !live && bugState.agent_verdict && props.decide ? props.decide : null
   const reason = verdict && bugState.agent_reason && !line.includes(bugState.agent_reason) ? bugState.agent_reason : null
 
   return (
     <section
-      // mushi-mushi-allowlist: one status row, a labelled <section> landmark with data-state; Card renders a div and takes no aria-label
-      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2.5"
+      className="layout-section flex flex-wrap items-center gap-x-3 gap-y-2"
       aria-label="Bug status"
       data-testid="bug-state-bar"
       data-state={live ? 'drafting' : bugState.state}
@@ -166,15 +196,16 @@ export function BugStateBar(props: Props) {
  * A failed fix's quiet extras (ADR 0131 N3/N4): the way to the full output, and, when the repo's own
  * check blocks every fix, Try again as the second control and when the check first stopped a fix.
  */
-function FailedExtras({ bugState, onDispatch, githubConnected, dispatchBlockedReason }: Props) {
+function FailedExtras({ bugState, onDispatch, githubConnected, dispatchBlockedReason, fixGate = 'can' }: Props) {
   const block = bugState.repo_check
   return (
     <>
-      {block ? (
+      {block && fixGate === 'can' ? (
+        // The bar's second control: the red Fix kind, tinted. `intent` would fill it beside the main button (ADR 0130 §7).
         <Btn
           size="sm"
           className="shrink-0"
-          intent="fix"
+          kind="fix"
           variant="ghost"
           onClick={onDispatch}
           disabled={!githubConnected || Boolean(dispatchBlockedReason)}
@@ -193,6 +224,15 @@ function FailedExtras({ bugState, onDispatch, githubConnected, dispatchBlockedRe
         )}
       </span>
     </>
+  )
+}
+
+/** In a retry button's place for a viewer (lib/fixGate): who can, never a dead button. */
+function FixViewerLine() {
+  return (
+    <span className="shrink-0 text-sm text-fg-secondary" data-testid="bug-state-viewer">
+      {FIX_VIEWER_LINE}
+    </span>
   )
 }
 
@@ -258,6 +298,7 @@ function MainAction({
   noCode,
   onPromote,
   promoteBusy = false,
+  fixGate = 'can',
 }: Props & { noCode: boolean }) {
   const { action } = bugState
   const common = { size: 'sm' as const, className: 'shrink-0', 'data-testid': 'bug-state-action' }
@@ -276,6 +317,8 @@ function MainAction({
         </Btn>
       )
     case 'retry':
+      if (fixGate === 'loading') return null
+      if (fixGate === 'viewer') return <FixViewerLine />
       return (
         <Btn
           {...common}

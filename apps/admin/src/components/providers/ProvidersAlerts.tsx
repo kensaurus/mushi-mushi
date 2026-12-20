@@ -8,10 +8,13 @@
 
 import type { ProvidersAlert, ProvidersTab } from '../../lib/providersView'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { Card } from '../ui'
 
 export function ProvidersAlerts({ alerts, onOpen }: { alerts: readonly ProvidersAlert[]; onOpen: (tab: ProvidersTab) => void }) {
   if (alerts.length === 0) return null
   return (
+    // A panel on the page like the tabs below it (ADR 0147), not loose cells on the grey.
+    <Card>
     <ul className="grid list-none grid-cols-1 gap-x-4 gap-y-2 p-0 md:grid-cols-3" aria-label="What needs you" data-testid="providers-alerts">
       {alerts.map((a, i) => {
         const critical = a.severity === 'critical'
@@ -44,5 +47,6 @@ export function ProvidersAlerts({ alerts, onOpen }: { alerts: readonly Providers
         )
       })}
     </ul>
+    </Card>
   )
 }

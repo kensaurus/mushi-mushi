@@ -7,7 +7,9 @@
  *   needs a read   the diff's risk is high (`changeRisk`, ADR 0102: an unread
  *                  file list counts as high), or it deletes data. The high
  *                  tier already covers sign-in, permissions, payments,
- *                  secrets and migrations (the ADR 0124 §7 list).
+ *                  secrets and migrations (the ADR 0124 §7 list), and since
+ *                  2026-12-17 tax and accounting. An area the bug's report
+ *                  names counts too (risk-words.ts).
  *   evidence       on the head being merged, either
  *                    - a person's console view of the fix that lasted at
  *                      least a minute (dwell bucket lt5m, lt15m or ge15m), or
@@ -33,7 +35,7 @@ export interface DiffReadNeed {
 }
 
 /** The order the reason names areas in: the ones a person most needs to see first. */
-const AREA_ORDER = ['sign-in', 'payments', 'permissions', 'secrets', 'the database', 'deleting data']
+const AREA_ORDER = ['sign-in', 'payments', 'tax and accounting', 'permissions', 'secrets', 'the database', 'deleting data']
 
 /**
  * Added lines that delete data: SQL DELETE / TRUNCATE / DROP, an ORM delete
@@ -62,13 +64,13 @@ function orderAreas(areas: Iterable<string>): string[] {
   return set.sort((a, b) => rank(a) - rank(b))
 }
 
-/** Whether this diff needs a person to read it before it merges, from the live file list. */
-export function diffReadNeed(files: readonly DiffFile[], complete: boolean): DiffReadNeed {
-  const risk = changeRisk(files.map((f) => ({ filename: f.filename, patch: f.patch })), complete)
+/** Whether this diff needs a person to read it before it merges, from the live file list and the areas its report names. */
+export function diffReadNeed(files: readonly DiffFile[], complete: boolean, about: readonly string[] = []): DiffReadNeed {
+  const risk = changeRisk(files.map((f) => ({ filename: f.filename, patch: f.patch })), complete, about)
   const areas = risk.high.map((h) => h.what)
   const deletes = deletesData(files)
   if (deletes) areas.push('deleting data')
-  if (!complete) areas.push('files Mushi could not read')
+  if (!complete) areas.push('files Mushi Mushi could not read')
   const required = risk.tier === 'high' || deletes
   return { required, areas: required ? orderAreas(areas) : [] }
 }
@@ -121,7 +123,7 @@ export function batchMemberNeed(
   const fromFiles = fixRisk(null, files)
   const rank = { low: 0, medium: 1, high: 2 } as const
   const tier = fromContract && fromFiles ? (rank[fromContract] >= rank[fromFiles] ? fromContract : fromFiles) : fromContract ?? fromFiles
-  if (tier === null) return { required: true, areas: ['files Mushi could not read'] }
+  if (tier === null) return { required: true, areas: ['files Mushi Mushi could not read'] }
   if (tier === 'high') {
     const own = needFromPaths((files ?? []).filter((f): f is string => typeof f === 'string'))
     const stored = Array.isArray(expectation?.riskAreas) ? (expectation!.riskAreas as unknown[]).filter((a): a is string => typeof a === 'string') : []
@@ -193,8 +195,11 @@ export function verifiedReadRefusal(need: DiffReadNeed, status: DiffReadStatus):
   return { code: status === 'unavailable' ? 'DIFF_READ_UNAVAILABLE' : 'DIFF_NOT_READ', message, overridable: false }
 }
 
-/** Every refusal message starts with one of these (a queue row's detail is the message). */
-const REFUSAL_STARTS = ['Open the diff and read it before merging', 'Mushi could not tell whether a person read this diff', VERIFIED_READ_REFUSAL_START]
+/**
+ * Every refusal message starts with one of these (a queue row's detail is the message). The
+ * lone-"Mushi" start is how queue rows stored before 2026-12-14 begin.
+ */
+const REFUSAL_STARTS = ['Open the diff and read it before merging', 'Mushi Mushi could not tell whether a person read this diff', 'Mushi could not tell whether a person read this diff', VERIFIED_READ_REFUSAL_START]
 
 /** A merge queue row this gate blocked: its detail is one of this gate's refusals. */
 export function isDiffReadDetail(detail: string | null | undefined): boolean {
@@ -215,7 +220,7 @@ export function diffReadRefusal(need: DiffReadNeed, status: DiffReadStatus): Dif
   if (status === 'unavailable') {
     return {
       code: 'DIFF_READ_UNAVAILABLE',
-      message: `Mushi could not tell whether a person read this diff, so it does not merge it. ${diffReadReason(need)} A review on GitHub counts too.`,
+      message: `Mushi Mushi could not tell whether a person read this diff, so it does not merge it. ${diffReadReason(need)} A review on GitHub counts too.`,
       overridable: false,
     }
   }

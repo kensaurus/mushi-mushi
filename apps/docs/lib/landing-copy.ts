@@ -630,6 +630,8 @@ export const LANDING_PRICING_STRIP = {
   diagnosesLabel: 'Diagnoses a month',
   appsLabel: 'Apps',
   perMonth: '/ mo',
+  /** Under the plans: the Stripe prices are tax-exclusive (paid-trust 2026-12-17). */
+  priceNote: 'Prices are in US dollars, plus tax where it applies.',
   cta: 'Full pricing and the estimator →',
   href: '/pricing',
   ctaId: 'landing-pricing',

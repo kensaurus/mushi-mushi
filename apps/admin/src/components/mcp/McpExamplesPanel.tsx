@@ -18,7 +18,7 @@ export function McpExamplesPanel() {
           </div>
           <div className="flex flex-wrap gap-1 pt-1">
             {uc.calls.map((c) => (
-              <SignalChip key={c} tone="neutral" className="font-mono text-2xs">
+              <SignalChip key={c} tone="neutral" className="text-2xs">
                 {c}
               </SignalChip>
             ))}

@@ -63,6 +63,9 @@ import {
 import { detectRepoStack } from '../../_shared/repo-stack.ts'
 import { mayRevokePriorCiKeys } from '../../_shared/api-key-rotation.ts'
 import { isSdkKey } from '../../_shared/setup-signals.ts'
+import { log as rootLog } from '../../_shared/logger.ts'
+
+const clog = rootLog.child('project-ci-secrets')
 
 // GitHub secrets / variables REST helpers: _shared/github-actions-secrets.ts.
 
@@ -219,8 +222,11 @@ export function registerProjectCiSecretsRoutes(app: Hono<{ Variables: Variables 
           presentVars = [...secretNames, ...varNames]
           missingVars = missingCiVars(required, presentVars)
         }
-      } catch {
+      } catch (err) {
         // Token resolution or GitHub call failed — fall through to telemetry-only.
+        clog.warn('ci diagnostic: repo secrets not read, using telemetry only', {
+          projectId, repo: `${repoRef.owner}/${repoRef.repo}`, err: err instanceof Error ? err.message : String(err),
+        })
       }
     }
 
@@ -331,8 +337,11 @@ export function registerProjectCiSecretsRoutes(app: Hono<{ Variables: Variables 
     let token: string | null = null
     try {
       token = await resolveProjectGithubToken(db, projectId, installationId)
-    } catch {
+    } catch (err) {
       // Fall through to guided fallback.
+      clog.warn('ci secrets: GitHub token not resolved, showing the guided fallback', {
+        projectId, err: err instanceof Error ? err.message : String(err),
+      })
     }
 
     if (!token) {

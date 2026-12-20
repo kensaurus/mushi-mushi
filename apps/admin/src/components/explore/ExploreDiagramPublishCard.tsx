@@ -12,6 +12,7 @@ import { useToast } from '../../lib/toast'
 import { publishToast, type DiagramPublication, type DiagramPublishPreview, type StaticPageStatus } from '../../lib/repoUnderstanding'
 import { Btn, Card, Checkbox, CopyButton } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   projectId: string
@@ -95,21 +96,21 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
                 <a className="text-brand underline" href={publication.url} target="_blank" rel="noreferrer">
                   {publication.url}
                 </a>{' '}
-                · commit <span className="font-mono">{publication.commit_sha.slice(0, 7)}</span>
+                · commit <code>{publication.commit_sha.slice(0, 7)}</code>
                 {publication.outdated && ' · shows an older version of this diagram. Update it to show the latest one.'}
               </p>
               {publication.indexable === false && (
-                <p className="text-xs text-fg-muted" data-testid="diagram-publish-not-indexed">
+                <HelpNote data-testid="diagram-publish-not-indexed">
                   Search engines do not see this page yet: the page store is not set up, so the link opens the
                   interactive view. Publishing again after setup makes it indexable.
-                </p>
+                </HelpNote>
               )}
             </>
           ) : (
-            <p className="text-xs text-fg-muted">
+            <HelpNote>
               Share this diagram on a public page. People see the part names, descriptions and file paths. They never see
               file contents.
-            </p>
+            </HelpNote>
           )}
         </div>
 
@@ -160,8 +161,8 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
               {preview.repo_private
                 ? 'This repo is private on GitHub. Publishing makes everything below public.'
                 : 'This repo is public on GitHub. This is exactly what the page will show.'}{' '}
-              It will live at <span className="font-mono">{preview.url}</span> and show commit{' '}
-              <span className="font-mono">{preview.payload.sha.slice(0, 7)}</span>.
+              It will live at <code>{preview.url}</code> and show commit{' '}
+              <code>{preview.payload.sha.slice(0, 7)}</code>.
             </p>
             {preview.payload.groups.length > 0 && (
               <p className="text-xs text-fg-secondary" data-testid="diagram-preview-groups">
@@ -172,7 +173,7 @@ export function ExploreDiagramPublishCard({ projectId, publication, onChanged, c
               {preview.payload.nodes.map((n) => (
                 <li key={n.id} className="px-2.5 py-1.5">
                   <span className="font-medium text-fg">{n.label}</span>
-                  {n.path && <span className="ml-2 font-mono text-fg-faint">{n.path}</span>}
+                  {n.path && <span className="ml-2 text-fg-faint">{n.path}</span>}
                   {n.description && <div className="text-fg-muted">{n.description}</div>}
                 </li>
               ))}

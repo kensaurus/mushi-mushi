@@ -1,9 +1,12 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   blocksNewCheckout,
   customerPaymentMethodChanged,
   isSalesLedPlan,
   meterDayDisposition,
+  retiredPlanCheckoutError,
   SALES_CONTACT_EMAIL,
   salesLedCheckoutError,
   tierFromBasePrice,
@@ -23,13 +26,35 @@ describe('isSalesLedPlan', () => {
   })
 })
 
+// Paid-trust 2026-12-17: a direct POST with plan_id=starter opened a Starter checkout.
+describe('retiredPlanCheckoutError', () => {
+  it('refuses a retired plan by name and points to the plans still sold', () => {
+    const err = retiredPlanCheckoutError({ active: false, display_name: 'Starter' })
+    expect(err?.code).toBe('PLAN_RETIRED')
+    expect(err?.message).toContain('Starter plan is no longer sold')
+    expect(err?.message).toContain('Builder or Studio')
+  })
+  it('lets the plans still sold through', () => {
+    expect(retiredPlanCheckoutError({ active: true, display_name: 'Builder' })).toBeNull()
+    expect(retiredPlanCheckoutError({ active: true, display_name: 'Studio' })).toBeNull()
+  })
+  it('is checked in the checkout route before Stripe is called', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/api/routes/admin-ops.ts'), 'utf8')
+    const checkout = src.slice(src.indexOf("app.post('/v1/admin/billing/checkout'"), src.indexOf("app.post('/v1/admin/billing/portal'"))
+    const guard = checkout.indexOf('retiredPlanCheckoutError(plan)')
+    expect(guard).toBeGreaterThan(checkout.indexOf('await getPlan(planId)'))
+    expect(guard).toBeLessThan(checkout.indexOf('stripeFromEnv()'))
+    expect(guard).toBeLessThan(checkout.indexOf('createCheckoutSession('))
+  })
+})
+
 describe('salesLedCheckoutError', () => {
   it('names the plan and gives the address to write to', () => {
     const err = salesLedCheckoutError('Enterprise')
     expect(err.code).toBe('PLAN_SALES_LED')
     expect(err.message).toContain('Enterprise')
     expect(err.message).toContain(SALES_CONTACT_EMAIL)
-    expect(err.contact).toBe(`mailto:${SALES_CONTACT_EMAIL}?subject=Mushi%20Enterprise%20inquiry`)
+    expect(err.contact).toBe(`mailto:${SALES_CONTACT_EMAIL}?subject=Mushi%20Mushi%20Enterprise%20inquiry`)
   })
 })
 

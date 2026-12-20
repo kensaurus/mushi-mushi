@@ -44,6 +44,7 @@ const HEAT_MAX_ROW_PAGES = 100
 import { projectOrgRow } from '../../_shared/project-org.ts';
 import { codeMapReadiness } from '../../_shared/code-map-status.ts';
 import { loadFreezeRefusal } from '../../_shared/load-freeze-gate.ts';
+import { orFilterTerm, orQuote } from '../../_shared/postgrest-filter.ts';
 
 /** The project_repos columns the codebase stats read. */
 interface CodebaseRepoRow {
@@ -1262,7 +1263,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
       null
 
     if (body.mode === 'name') {
-      const needle = body.query.trim().toLowerCase()
+      const needle = orFilterTerm(body.query.trim().toLowerCase())
       let nameQuery = db
         .from('project_codebase_files')
         .select('id, file_path, symbol_name, signature, line_start, line_end, language, content_preview')
@@ -1271,7 +1272,7 @@ export function registerProjectCodebaseRoutes(app: Hono<{ Variables: Variables }
         .or(`file_path.ilike.%${needle}%,symbol_name.ilike.%${needle}%`)
         .limit(k * 3)
       if (pathPrefix) {
-        nameQuery = nameQuery.or(`file_path.eq.${pathPrefix},file_path.like.${pathPrefix}/%`)
+        nameQuery = nameQuery.or(`file_path.eq.${orQuote(pathPrefix)},file_path.like.${orQuote(`${pathPrefix}/%`)}`)
       }
       const { data: nameHits, error: nameErr } = await nameQuery
       if (nameErr) return dbError(c, nameErr)

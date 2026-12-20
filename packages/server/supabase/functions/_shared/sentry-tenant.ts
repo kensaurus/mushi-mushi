@@ -182,7 +182,7 @@ export async function resolveSentryTenant(
   if (decision.action === 'drop') {
     log.warn('Sentry issue from another Sentry project dropped', { projectId, slug, reason: decision.reason });
   } else if (decision.action === 'route') {
-    log.info('Sentry issue routed to the Mushi project that owns its Sentry project', { from: projectId, to: decision.projectId, slug });
+    log.info('Sentry issue routed to the Mushi Mushi project that owns its Sentry project', { from: projectId, to: decision.projectId, slug });
   }
   return decision;
 }

@@ -11,6 +11,7 @@ import {
   snippetLanguage,
   type Framework,
 } from '../../lib/sdkSnippets'
+import { HelpNote } from '../ui/HelpNote'
 
 export function SdkInstallSnippetColumn({
   framework,
@@ -130,14 +131,14 @@ export function SdkInstallSnippetColumn({
           </button>
           {showPowerApis && (
           <div id="sdk-power-apis" className="px-3 pb-3 pt-1 space-y-3 text-2xs text-fg-secondary">
-            <p className="leading-relaxed">
+            <HelpNote>
               Every report carries the breadcrumb buffer, sticky tags, and (when
               Sentry is installed) the active trace + replay + user. After a
               successful submit the SDK also tags Sentry's scope with
               <code className="mushi-code-inline mx-1 font-mono">mushi.report_id</code>
               so subsequent Sentry events backlink — the admin can pivot via
               Sentry MCP without a manual paste.
-            </p>
+            </HelpNote>
             <pre
               tabIndex={0}
               role="region"

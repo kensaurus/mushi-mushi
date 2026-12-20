@@ -98,7 +98,12 @@ describe('holdState and personClearedHold', () => {
     expect(holdState(d({ outcome: null }), 'h1')).toBeNull()
   })
   it('reads a fix_hold_decisions row', () => {
-    expect(holdDecisionFromRow({ outcome: 'fine', evidence: 'console_session', head_sha: 'h1', decided_at: 't', decided_by: 'u', note: '' })).toEqual({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: 't', decidedBy: 'u', note: null })
+    expect(holdDecisionFromRow({ outcome: 'fine', evidence: 'console_session', head_sha: 'h1', decided_at: 't', decided_by: 'u', note: '' })).toEqual({ outcome: 'fine', evidence: 'console_session', headSha: 'h1', decidedAt: 't', decidedBy: 'u', note: null, readVia: null })
+    // r4 P0-1: a high-risk "fine" without opening the diff is acknowledged: it never clears the hold.
+    const ack = holdDecisionFromRow({ outcome: 'fine', evidence: 'person_verified', head_sha: 'h1', read_via: 'none' })
+    expect(holdState(ack, 'h1')).toBe('acknowledged')
+    expect(personClearedHold(ack, 'h1')).toBe(false)
+    expect(holdState(holdDecisionFromRow({ outcome: 'fine', evidence: 'person_verified', head_sha: 'h1', read_via: 'console' }), 'h1')).toBe('cleared')
     // A row with no outcome we know is none.
     expect(holdDecisionFromRow({ decided_by_kind: 'person', actor_evidence: 'console_session' })).toBeNull()
     expect(holdDecisionFromRow({ outcome: 'ok' })).toBeNull()

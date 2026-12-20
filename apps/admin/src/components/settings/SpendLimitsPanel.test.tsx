@@ -89,8 +89,8 @@ describe('SpendLimitsPanel', () => {
     expect(inputByLabel(container, 'Auto-fix spend limit').value).toBe('2')
     expect(inputByLabel(container, 'Automatic fixes per day').value).toBe('3')
     expect(inputByLabel(container, 'Monthly AI budget').value).toBe('')
-    // A long purpose shows its first sentence; the rest sits behind the row's (i).
-    const hints = Array.from(container.querySelectorAll('[data-testid="settings-row-purpose"] button')).map((b) => b.getAttribute('aria-label'))
+    // A row's purpose sits behind the (i) beside its title (text walls round 2), still reachable in full.
+    const hints = Array.from(container.querySelectorAll('h3 button[aria-label]')).map((b) => b.getAttribute('aria-label'))
     expect(hints.some((h) => h?.includes('Fixes you start yourself still run'))).toBe(true)
   })
 

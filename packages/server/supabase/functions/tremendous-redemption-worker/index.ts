@@ -14,14 +14,19 @@
 // failure, gives up: the order goes 'failed' and the redemption 'withheld'
 // for ops, with no automatic refund (_shared/tremendous-retry.ts).
 //
-// Idempotent: each order row has a UNIQUE external_id (set on first
-// Tremendous success) so double-runs are safe.
+// Idempotent (security pass 2026-12-14): before the POST a run claims the
+// order (status 'pending' → 'sending' in one conditional UPDATE), so two runs
+// never send the same order. Every POST carries the order's own idempotency
+// key (`mushi-bounties:<order id>`), which never changes, so a re-send of an
+// order Tremendous already has returns that order instead of paying twice.
+// An order a crashed run left in 'sending' is claimed again after
+// SENDING_STALE_AFTER_MS and re-sent under the same key.
 //
 // Schedule: every minute → * * * * *
 // Auth: requireServiceRoleAuth (only pg_cron may call this)
 // ============================================================
 
-import { redemptionsOpen } from '../_shared/tester-marketplace-helpers.ts'
+import { giftCardBudget, redemptionsOpen } from '../_shared/tester-marketplace-helpers.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { log } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -37,9 +42,33 @@ declare const Deno: {
 
 const wlog = log.child('tremendous-redemption-worker')
 const BATCH_SIZE = 50
+/**
+ * A claimed order still in 'sending' after this long belongs to a run that
+ * died (the POST times out after 30 s, an edge run ends within minutes): the
+ * next run claims it again and re-sends it under the same idempotency key.
+ */
+const SENDING_STALE_AFTER_MS = 15 * 60_000
+const ORDER_COLUMNS = `
+  id,
+  tester_id,
+  redemption_id,
+  status,
+  amount_usd,
+  sku,
+  external_id,
+  raw_payload,
+  last_synced_at,
+  mushi_testers ( auth_user_id, display_name )
+`
+
+/** The idempotency key Tremendous dedupes on: one per order row, never changed. */
+function tremendousIdempotencyKey(orderId: string): string {
+  return `mushi-bounties:${orderId}`
+}
 
 interface PendingOrder {
   id: string
+  status: string
   tester_id: string
   redemption_id: string
   amount_usd: number
@@ -150,25 +179,25 @@ Deno.serve(
       })
     }
 
-    // Fetch pending orders (not yet sent to Tremendous).
-    const { data: orders, error: fetchErr } = await db
-      .from('tremendous_orders')
-      .select(`
-        id,
-        tester_id,
-        redemption_id,
-        amount_usd,
-        sku,
-        external_id,
-        raw_payload,
-        last_synced_at,
-        mushi_testers ( auth_user_id, display_name )
-      `)
-      .eq('status', 'pending')
-      .is('external_id', null) // only rows we haven't sent yet
-      // Least recently tried first, so orders in backoff don't starve new ones.
-      .order('last_synced_at', { ascending: true })
-      .limit(BATCH_SIZE)
+    // Orders waiting to be sent, and orders a crashed run left claimed. An
+    // approved order keeps its external_id, so pending is the only signal.
+    // Least recently tried first, so orders in backoff don't starve new ones.
+    const staleBefore = new Date(Date.now() - SENDING_STALE_AFTER_MS).toISOString()
+    const [pendingRes, staleRes] = await Promise.all([
+      db.from('tremendous_orders').select(ORDER_COLUMNS)
+        .eq('status', 'pending')
+        .order('last_synced_at', { ascending: true })
+        .limit(BATCH_SIZE),
+      db.from('tremendous_orders').select(ORDER_COLUMNS)
+        .eq('status', 'sending')
+        .lt('last_synced_at', staleBefore)
+        .order('last_synced_at', { ascending: true })
+        .limit(BATCH_SIZE),
+    ])
+    const fetchErr = pendingRes.error ?? staleRes.error
+    const byId = new Map<string, PendingOrder>()
+    for (const o of [...(staleRes.data ?? []), ...(pendingRes.data ?? [])] as unknown as PendingOrder[]) byId.set(o.id, o)
+    const orders = [...byId.values()]
 
     if (fetchErr) {
       wlog.error('Failed to fetch pending orders', { error: fetchErr.message })
@@ -180,7 +209,7 @@ Deno.serve(
     let gaveUp = 0
     const now = Date.now()
 
-    for (const order of (orders ?? []) as unknown as PendingOrder[]) {
+    for (const order of orders) {
       const previousAttempts = attemptsSoFar(order.raw_payload)
       if (!isRetryDue(previousAttempts, order.last_synced_at, now)) continue
 
@@ -189,6 +218,22 @@ Deno.serve(
         wlog.warn('Order has no tester row', { orderId: order.id })
         continue
       }
+
+      // Claim the order in one conditional UPDATE. No row back means another
+      // run claimed it first: that run sends it, this one moves on.
+      const claimedAt = new Date().toISOString()
+      const claim = order.status === 'sending'
+        ? db.from('tremendous_orders').update({ last_synced_at: claimedAt })
+          .eq('id', order.id).eq('status', 'sending').lt('last_synced_at', staleBefore)
+        : db.from('tremendous_orders').update({ status: 'sending', last_synced_at: claimedAt })
+          .eq('id', order.id).eq('status', 'pending')
+      const { data: claimed, error: claimErr } = await claim.select('id')
+      if (claimErr) {
+        wlog.error('Could not claim order', { orderId: order.id, error: claimErr.message })
+        failed++
+        continue
+      }
+      if (!claimed || claimed.length === 0) continue
 
       // A banned sign-in is never paid (its token can outlive the ban by an hour). Read fresh.
       const account = await accountState(db, tester.auth_user_id)
@@ -201,6 +246,28 @@ Deno.serve(
         await db
           .from('tester_redemptions')
           .update({ status: 'withheld', failure_reason: 'account_banned', withheld_reason: 'account_banned' })
+          .eq('id', order.redemption_id)
+        failed++
+        continue
+      }
+      // No budget, no gift card, checked again when paying (ADR 0146): a budget set to 0 after the
+      // order, or an app that can no longer be told, withholds it. A budget that cannot be read now
+      // leaves it for the next run.
+      const budget = await giftCardBudget(db, order.tester_id, 0)
+      if (!budget.ok && budget.code === 'budget_unavailable') {
+        await db.from('tremendous_orders').update({ status: 'pending' }).eq('id', order.id).eq('status', 'sending')
+        failed++
+        continue
+      }
+      if (!budget.ok) {
+        wlog.warn('Order withheld: no gift-card budget', { orderId: order.id, code: budget.code })
+        await db
+          .from('tremendous_orders')
+          .update({ status: 'failed', raw_payload: { error: budget.code }, last_synced_at: new Date().toISOString() })
+          .eq('id', order.id)
+        await db
+          .from('tester_redemptions')
+          .update({ status: 'withheld', failure_reason: budget.code, withheld_reason: budget.code })
           .eq('id', order.redemption_id)
         failed++
         continue
@@ -223,7 +290,7 @@ Deno.serve(
       }
 
       const payload: TremendousOrderPayload = {
-        external_id: `mushi-bounties:${order.id}`,
+        external_id: tremendousIdempotencyKey(order.id),
         payment: { funding_source_id: fundingSourceId },
         rewards: [
           {
@@ -239,9 +306,10 @@ Deno.serve(
       if (result.ok) {
         const extData = result.data as Record<string, unknown>
         const extOrder = (extData?.order as Record<string, unknown>) ?? {}
-        const extId = (extOrder?.id as string) ?? null
+        // A missing id in the answer never erases the one already stored.
+        const extId = (extOrder?.id as string | undefined) ?? order.external_id ?? null
 
-        await db
+        const { error: orderErr } = await db
           .from('tremendous_orders')
           .update({
             status: 'processing',
@@ -253,10 +321,20 @@ Deno.serve(
           })
           .eq('id', order.id)
 
-        await db
+        const { error: redemptionErr } = await db
           .from('tester_redemptions')
           .update({ status: 'processing', tremendous_order_id: extId })
           .eq('id', order.redemption_id)
+
+        // The order stays 'sending' if this write failed: a later run
+        // re-sends it under the same key and Tremendous returns this order.
+        if (orderErr || redemptionErr) {
+          wlog.error('Order sent but its status was not saved', {
+            orderId: order.id,
+            externalId: extId,
+            error: (orderErr ?? redemptionErr)?.message,
+          })
+        }
 
         wlog.info('Order sent to Tremendous', { orderId: order.id, externalId: extId })
         processed++
@@ -305,7 +383,7 @@ Deno.serve(
       }
     }
 
-    wlog.info('Tremendous redemption worker run complete', { processed, failed, gaveUp, total: (orders ?? []).length })
+    wlog.info('Tremendous redemption worker run complete', { processed, failed, gaveUp, total: orders.length })
 
     return new Response(
       JSON.stringify({ ok: true, processed, failed, gave_up: gaveUp }),

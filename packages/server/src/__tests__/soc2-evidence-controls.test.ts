@@ -74,7 +74,7 @@ describe('SOC 2 evidence control ids', () => {
   })
 
   it('says the integration ratio is not Mushi uptime', async () => {
-    expect((await byControl()).INTEGRATIONS.control_label).toMatch(/not Mushi uptime/)
+    expect((await byControl()).INTEGRATIONS.control_label).toMatch(/not Mushi Mushi uptime/)
   })
 })
 

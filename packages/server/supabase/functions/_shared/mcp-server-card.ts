@@ -53,7 +53,7 @@ export const MUSHI_SMITHERY_CONFIG_SCHEMA = {
   properties: {
     mushiApiKey: {
       type: 'string',
-      title: 'Mushi API key',
+      title: 'Mushi Mushi API key',
       description:
         'Optional when your client signs in with OAuth. Otherwise mint one at kensaur.us/mushi-mushi/docs/connect (mcp:read scope).',
       'x-from': { header: 'x-mushi-api-key' },

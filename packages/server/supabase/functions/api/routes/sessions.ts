@@ -32,6 +32,10 @@
  * stored 0 is a measured zero and null is "this SDK did not count"; heartbeat
  * and session_end carry the running total, which overwrites the stored one.
  * Promise health N2 divides the total by the sessions that counted.
+ *
+ * Page vitals (2026-12-17): `lcp_ms`, `cls` and `inp_ms`, three numbers per session on heartbeat
+ * and session_end, so N2 reads ordinary visits and not only people who filed a report. A value out
+ * of range is dropped, never the event.
  */
 
 import type { Hono } from 'npm:hono@4';
@@ -59,22 +63,30 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 /** Most rage clicks one session can report (end_user_sessions.rage_clicks check). */
 const MAX_RAGE_CLICKS = 10_000;
+/** A page load or an answer to a tap past ten minutes, or a jump past 100, is not a measurement. */
+const MAX_VITAL_MS = 600_000;
+const MAX_CLS = 100;
 
 type WriteResult = { error: { message: string } | null };
 
+type SessionCounts = Partial<Record<'rage_clicks' | 'lcp_ms' | 'cls' | 'inp_ms', number>>;
+
 /**
- * Run a session write with the rage count, and once more without it when the column does not
- * exist yet (an API deployed before migration 20261216170500, or a self-host that has not
- * migrated): the session's own write must never be lost to the count.
+ * Run a session write with its counts, and once more without them when a column does not exist
+ * yet (an API deployed before migration 20261216170500 or 20261218130000, or a self-host that has
+ * not migrated): the session's own write must never be lost to a count.
  */
-async function withRageCount<T extends WriteResult>(
-  rage: { rage_clicks?: number },
-  write: (rage: { rage_clicks?: number }) => PromiseLike<T>,
+async function withCounts<T extends WriteResult>(
+  counts: SessionCounts,
+  write: (counts: SessionCounts) => PromiseLike<T>,
 ): Promise<T> {
-  const res = await write(rage);
-  if (res.error && rage.rage_clicks !== undefined && res.error.message.includes('rage_clicks')) {
-    log.warn('sessions: rage_clicks column missing, wrote the session without it', { err: res.error.message });
-    return write({});
+  const res = await write(counts);
+  const missing = Object.keys(counts).find((k) => res.error?.message.includes(k));
+  if (missing) {
+    log.warn('sessions: a count column is missing, wrote the session without it', { column: missing, err: res.error?.message });
+    const { rage_clicks } = counts;
+    // The vitals came later than the rage count: an older database may still take that one.
+    return missing !== 'rage_clicks' && rage_clicks !== undefined ? withCounts({ rage_clicks }, write) : write({});
   }
   return res;
 }
@@ -100,6 +112,10 @@ const sessionEventSchema = z.object({
   sdk_version: z.string().max(32).optional(),
   // A running total, never a delta; the column has the same bound.
   rage_clicks: z.number().int().min(0).max(MAX_RAGE_CLICKS).optional(),
+  // end_user_sessions has the same bounds. A value out of range (a clock jump) is left out.
+  lcp_ms: z.number().int().min(0).max(MAX_VITAL_MS).optional().catch(undefined),
+  cls: z.number().min(0).max(MAX_CLS).optional().catch(undefined),
+  inp_ms: z.number().int().min(0).max(MAX_VITAL_MS).optional().catch(undefined),
 });
 
 type SessionEvent = z.infer<typeof sessionEventSchema>;
@@ -164,7 +180,10 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
     // stored count. Only the session_start insert defaults it to 1.
     const pageViews = event.page_view_count !== undefined ? { page_view_count: event.page_view_count } : {};
     // Only when sent: an older SDK (or a host with analytics.rageCounts off) leaves it null.
-    const rage = event.rage_clicks !== undefined ? { rage_clicks: event.rage_clicks } : {};
+    const counts: SessionCounts = {};
+    for (const key of ['rage_clicks', 'lcp_ms', 'cls', 'inp_ms'] as const) {
+      if (event[key] !== undefined) counts[key] = event[key];
+    }
 
     const userToken = c.req.header(MUSHI_USER_TOKEN_HEADER);
     const verifiedEndUserId = async (): Promise<string | null> => {
@@ -179,7 +198,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
     if (event.kind === 'session_start') {
       const endUserId = await verifiedEndUserId();
       const reporterKey = await reporterKeyOrNull(event.reporter_token_hash);
-      const { error } = await withRageCount(rage, (r) => db.from('end_user_sessions').upsert(
+      const { error } = await withCounts(counts, (r) => db.from('end_user_sessions').upsert(
         {
           ...r,
           project_id: projectId,
@@ -199,14 +218,14 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
       ));
       if (error) log.warn('session_start upsert failed', { err: error.message, projectId });
     } else if (event.kind === 'session_heartbeat') {
-      const { error } = await withRageCount(rage, (r) => db
+      const { error } = await withCounts(counts, (r) => db
         .from('end_user_sessions')
         .update({ last_seen_at: ts, ...pageViews, ...r })
         .eq('project_id', projectId)
         .eq('session_id', event.session_id));
       if (error) log.warn('session_heartbeat update failed', { err: error.message, projectId });
     } else if (event.kind === 'session_end') {
-      const { error } = await withRageCount(rage, (r) => db
+      const { error } = await withCounts(counts, (r) => db
         .from('end_user_sessions')
         .update({
           last_seen_at: ts,

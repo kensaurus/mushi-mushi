@@ -269,7 +269,7 @@ describe('screen scores', () => {
     // Changed 2026-12-04 (ADR 0112): a pair with a page Mushi could not compare asks a person, whatever else passed.
     const unchecked = evaluateQuality(input({ files: ui, screenPair: pairOf([{ path: '/', before: 8, after: null }]), journeys: [{ goal: 'see the home page', reached: true, stalledAt: null }] }))
     expect(unchecked.verdict).toBe('needs_you')
-    expect(unchecked.reasons.join(' ')).toContain('A page Mushi could not compare is never a pass.')
+    expect(unchecked.reasons.join(' ')).toContain('A page Mushi Mushi could not compare is never a pass.')
     // No pair: not checked and listed; a passing user test lets it ship, as before.
     const tested = evaluateQuality(input({ files: ui, journeys: [{ goal: 'see the home page', reached: true, stalledAt: null }] }))
     expect(tested.verdict).toBe('ship')
@@ -302,7 +302,7 @@ describe('the verdict', () => {
     const r = evaluateQuality(input({ model: 'composer-2.5', filesComplete: false, files: [{ filename: 'src/lib/a.ts', patch: patch('x') }] }))
     expect(r.uiTouched).toBe(true)
     expect(r.verdict).toBe('needs_you')
-    expect(r.notChecked[0]).toContain('more files than Mushi read')
+    expect(r.notChecked[0]).toContain('more files than Mushi Mushi read')
   })
 
   it('with the gate off everything ships, and the checks are still shown', () => {
@@ -522,5 +522,17 @@ describe('the score-drop default', () => {
     const { readFileSync } = await import('node:fs')
     const sql = readFileSync(new URL('../../supabase/migrations/20261204500000_quality_gate.sql', import.meta.url), 'utf8')
     expect(sql).toMatch(/quality_score_drop smallint NOT NULL DEFAULT 2[^0-9]/)
+  })
+})
+
+// Review r4 P1-5 (2026-12-15): how serious a high-risk change is.
+describe('riskSeverity', async () => {
+  const { riskSeverity } = await import('../../supabase/functions/_shared/quality-gate.ts')
+  it('sign-in, money, data and server code are tier 1; dependencies and deploy config 2; a check baseline 3', () => {
+    expect(riskSeverity(['checks and build config'])).toBe(3)
+    expect(riskSeverity(['dependencies'])).toBe(2)
+    expect(riskSeverity(['checks and build config', 'payments'])).toBe(1)
+    expect(riskSeverity(['an area nobody listed'])).toBe(1)
+    expect(riskSeverity([])).toBeNull()
   })
 })

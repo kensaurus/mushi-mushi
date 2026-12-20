@@ -15,6 +15,7 @@ import { ContainedBlock } from '../../components/report-detail/ReportSurface'
 import { KycForm } from '../../components/tester/KycForm'
 import { TesterPageIntro } from '../../components/tester/tester-ui'
 import { SELECTED_TONE, SELECTED_TONE_IDLE } from '../../lib/chipTone'
+import { HelpNote } from '../../components/ui/HelpNote'
 
 const EXPERTISE_OPTIONS = [
   'web', 'ios', 'android', 'accessibility', 'security',
@@ -276,10 +277,11 @@ export function TesterSettingsPage() {
             ) : (
               <div className="space-y-3">
                 <ContainedBlock tone="muted">
-                  <p className="text-xs text-fg-secondary">
-                    Identity verification (W-9 or W-8BEN) is required once your gift-card redemptions
-                    reach $400 in a calendar year. You can also complete it proactively.
-                  </p>
+                  {/* KYC copy stays on screen as one line (text walls round 3, regression fix). */}
+                  <HelpNote lead={<>W-9 or W-8BEN is required once redemptions reach $400 a year.</>} className="text-2xs text-fg-secondary">
+                      Identity verification (W-9 or W-8BEN) is required once your gift-card redemptions reach $400 in a
+                      calendar year. You can also complete it proactively.
+                    </HelpNote>
                 </ContainedBlock>
                 <KycForm
                   countryCode={profile?.country ?? null}
@@ -373,9 +375,10 @@ export function TesterSettingsPage() {
               </div>
             }
           >
-            <p className="text-2xs text-fg-secondary">
-              This permanently deletes your tester profile, submission history, and unredeemed balance.
-              This action cannot be undone. Any pending redemptions will be cancelled.
+            {/* A warning before a destructive action is never behind an (i) (text walls round 3, regression fix). */}
+            <p className="text-sm text-fg-secondary">
+              This permanently deletes your tester profile, submissions and unredeemed balance. It cannot be undone; pending
+              redemptions are cancelled.
             </p>
           </Modal>
         </>

@@ -41,6 +41,7 @@ import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { agentSaysFixed, fixQueueHeadline, sentryQuietClose, queueRowLabel, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES, MUSHI_FIX_SCOPE } from '../lib/numberNames'
+import { InfoHint } from '../components/ui/fields'
 import { sinceOpenedLine } from '../lib/needsYouSeen'
 import { chipToneKeyOf } from '../lib/chipTone'
 import { FixSupervisionStrip, type FixSupervision } from '../components/fixes/FixSupervisionStrip'
@@ -148,14 +149,16 @@ export function FixesQueuePage() {
                 <h2 className="mb-1 flex flex-wrap items-baseline gap-2 text-sm font-semibold text-fg">
                   {s.title}
                   <span className="text-xs font-normal tabular-nums text-fg-muted">{count}</span>
+                  {s.id === 'done' ? <InfoHint content={MUSHI_FIX_SCOPE} /> : null}
                   {s.id === 'needs_you' && needsYouSince && (
                     <span className="text-2xs font-normal text-fg-muted" data-testid="fixes-needs-you-since">
                       {needsYouSince}
                     </span>
                   )}
                 </h2>
+                {/* What "done" counts, read to screen readers; on screen it is the (i) beside the heading (owner, 2026-12-15). */}
                 {s.id === 'done' && (
-                  <p className="mb-1 text-2xs text-fg-muted" data-testid="fixes-queue-done-scope">
+                  <p className="sr-only" data-testid="fixes-queue-done-scope">
                     {MUSHI_FIX_SCOPE}
                   </p>
                 )}
@@ -178,7 +181,7 @@ export function FixesQueuePage() {
                     {showAllLabel(allRows.length, count)}
                   </button>
                 ) : allRows.length < count ? (
-                  <p className="text-2xs text-fg-muted">
+                  <p className="text-xs text-fg-muted">
                     Showing the newest {allRows.length} of {count}.{' '}
                     <Link to="/fixes?view=attempts" className="text-link underline-offset-2 hover:underline">
                       See every attempt
@@ -222,7 +225,8 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
           // The agent's question, drawn: its words as a quote and a Paused mark (owner 2026-12-08, "text wall").
           <AgentQuestion {...question} fullLine={state.line} />
         ) : (
-          <p className={ROW_SUB_CUT} title={state.line}>
+          // What happened and what to do next: a sentence to read, so body size (ADR 0078).
+          <p className={`text-sm ${ROW_SUB_CUT}`} title={state.line}>
             {/* A row a repo check stopped points at the note above it instead of repeating it (ADR 0131 N3/N4). */}
             {state.repo_check ? (
               repoCheckRowLine(state.repo_check)

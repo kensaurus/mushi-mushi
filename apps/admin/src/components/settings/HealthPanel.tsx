@@ -14,7 +14,6 @@
 import { useState } from 'react'
 import { useSendTestReport } from '../../lib/useSendTestReport'
 import { Btn, CopyButton } from '../ui'
-import { IconBolt, IconGlobe, IconHealth, IconStorage, IconTerminal } from '../icons'
 import { RESOLVED_API_URL } from '../../lib/env'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { usePersistentState } from '../../lib/usePersistentState'
@@ -50,9 +49,8 @@ export function HealthPanel({ projectId, projectName }: HealthPanelProps) {
         <QuickTestRow project={project} />
 
         <SettingsRow
-          icon={<IconHealth size={16} />}
           title="Connection to Mushi Mushi"
-          purpose="Checks that this browser can reach the database, sign-in and report services."
+          purpose="Whether this browser reaches the database, sign-in and reports."
           status={<BackendDiagnostics compact />}
           action={
             <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={showChecks} onClick={() => setShowChecks(!showChecks)}>
@@ -64,7 +62,6 @@ export function HealthPanel({ projectId, projectName }: HealthPanelProps) {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconStorage size={16} />}
           title="Where your data lives"
           purpose={`Now: ${currentBackendLabel()}. Change it only if you run your own Mushi Mushi backend.`}
           action={
@@ -79,17 +76,19 @@ export function HealthPanel({ projectId, projectName }: HealthPanelProps) {
 
       <SettingsList title="Install the bug widget">
         <SettingsRow
-          icon={<IconTerminal size={16} />}
           title="Install command and setup code"
           purpose="Framework picker, live preview and this project's keys are on Connect."
           action={<Btn kind="open" to="/connect#connect-sdk" size="sm" variant="ghost">Open Connect →</Btn>}
         />
         <SettingsRow
-          icon={<IconGlobe size={16} />}
           title="API address"
           purpose="Where the SDK sends reports. Only needed if you configure the SDK by hand."
-          status={<code className="break-all font-mono text-sm text-fg-secondary">{RESOLVED_API_URL}</code>}
-          action={<CopyButton value={RESOLVED_API_URL} label="Copy address" />}
+          action={
+            <>
+              <code className="min-w-0 text-sm break-all text-fg-secondary">{RESOLVED_API_URL}</code>
+              <CopyButton value={RESOLVED_API_URL} label="Copy address" />
+            </>
+          }
         />
       </SettingsList>
     </>
@@ -116,14 +115,13 @@ function QuickTestRow({ project }: { project: { id: string; name: string } }) {
     ? { state: 'checking', label: 'Sending…', detail: 'Sending a test report.' }
     : !result
       ? // One "Not checked yet" pill; the button beside it does the rest (round-3 review 2026-11-19).
-        { state: 'checking', label: 'Not checked yet' }
+        { state: 'checking', label: 'Not checked yet', mark: 'idle' }
       : result.ok
         ? { state: 'working', detail: `${result.detail} Checked ${relativeTime(result.at) ?? 'just now'}.` }
         : { state: 'attention', detail: result.detail }
 
   return (
     <SettingsRow
-      icon={<IconBolt size={16} />}
       title="Send a test bug"
       purpose="Sends a test report through the same path your users' reports take, including the diagnosis and your alerts."
       status={status}

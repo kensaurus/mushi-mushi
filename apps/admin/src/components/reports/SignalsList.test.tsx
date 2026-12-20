@@ -24,6 +24,8 @@ const { apiFetch, toast, pageData } = vi.hoisted(() => ({
     trail: null as unknown,
     /** The list's rows; null keeps the default two. */
     reports: null as unknown[] | null,
+    /** The 30-day strip per screen (signals/heat); null = could not be read. */
+    heat: null as unknown,
   },
 }))
 vi.mock('../../lib/supabase', () => ({ apiFetch }))
@@ -32,6 +34,8 @@ vi.mock('../../lib/usePageData', () => ({
   usePageData: (path: string | null) => {
     // The trail (bug-trail/signals) is its own read; the list's path is the one under test.
     if (path?.includes('/bug-trail/')) return { loading: false, error: null, reload: pageData.reload, data: pageData.trail }
+    // The 30-day strip per screen (signals/heat) is its own read too.
+    if (path?.includes('/signals/heat')) return { loading: false, error: null, reload: pageData.reload, data: { heat: pageData.heat } }
     pageData.path = path
     if (pageData.reports) return { loading: false, error: null, reload: pageData.reload, data: { total: pageData.reports.length, reports: pageData.reports } }
     return {
@@ -83,6 +87,7 @@ beforeEach(() => {
   pageData.reload.mockReset()
   pageData.trail = null
   pageData.reports = null
+  pageData.heat = null
 })
 
 afterEach(() => {
@@ -113,7 +118,7 @@ describe('SignalsList', () => {
     const rows = container.querySelectorAll('[data-testid="mushi-signal-row"]')
     expect(rows).toHaveLength(2)
     expect(rows[0]!.textContent).toContain('Study hub loading has no name a screen reader can speak')
-    expect(rows[0]!.textContent).toContain('Code audit')
+    expect(rows[0]!.textContent).toContain("Mushi Mushi's code audit")
     expect(rows[0]!.textContent).toContain('Leaves in 3 days')
     expect(rows[1]!.textContent).toContain('Rage clicks (Sentry)')
     expect(rows[1]!.textContent).toContain('Leaves tomorrow')
@@ -190,7 +195,7 @@ describe('signal evidence and grouping', () => {
 
 describe('signal helpers', () => {
   it('names the origin', () => {
-    expect(signalOrigin({ source: 'code_audit', description: '' })).toBe('Code audit')
+    expect(signalOrigin({ source: 'code_audit', description: '' })).toBe("Mushi Mushi's code audit")
     expect(signalOrigin({ source: 'sentry', description: 'Dead click on a' })).toBe('Dead clicks (Sentry)')
   })
 
@@ -222,15 +227,19 @@ describe('what is collected and what keeps coming back', () => {
   ]
   const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
 
-  it('lists each source with its own state, and the empty list does not claim none were found when a source failed', async () => {
+  it('a card per source with its own state, and the empty list does not claim none were found when a source failed', async () => {
     pageData.reports = []
     pageData.trail = { hours: [], collection: sources, persistence: { windowDays: 30, groups: [], truncated: false } }
     await render()
-    const lines = Array.from(container.querySelectorAll('[data-testid="mushi-signal-source"]'))
-    expect(lines.map((l) => l.getAttribute('data-state'))).toEqual(['off', 'on', 'error', 'off'])
-    expect(lines[0]!.textContent).toContain('Not collected yet: needs Mushi Mushi web SDK 1.47 or later.')
-    expect(lines[1]!.textContent).toContain('Collecting, none in the last 30 days.')
-    expect(lines[2]!.textContent).toContain('Could not read this.')
+    const cards = Array.from(container.querySelectorAll('[data-testid="mushi-signal-source"]'))
+    expect(cards.map((l) => l.getAttribute('data-state'))).toEqual(['off', 'on', 'error', 'off'])
+    // North Star spec 2026-12-14, §3.5, G5: Collecting or did not run, never Failed.
+    expect(cards.map((l) => l.getAttribute('data-outcome'))).toEqual(['did_not_run', 'collecting', 'did_not_run', 'did_not_run'])
+    expect(cards.map((l) => l.querySelector('[data-testid="mushi-signal-source-state"]')!.textContent)).toEqual(['○ Not run yet', '◐ Collecting', '! Could not read', '○ Not run yet'])
+    expect(cards[0]!.textContent).toContain('Needs Mushi Mushi web SDK 1.47 or later. 0 of 929 sessions seen this week.')
+    expect(cards[1]!.textContent).toContain('None in the last 30 days.')
+    expect(cards[3]!.textContent).toContain('Run it to start counting.')
+    expect(container.querySelector('[data-testid="mushi-signals-sources"]')!.textContent).not.toMatch(/fail/i)
     expect(container.textContent).toContain('No signals listed')
     expect(container.textContent).not.toContain('No signals.')
   })
@@ -292,5 +301,20 @@ describe('what is collected and what keeps coming back', () => {
     await render()
     expect(container.querySelector('[data-testid="mushi-signals-trail-unread"]')!.textContent).toContain('Could not read which signals left the list')
     expect(container.querySelector('[data-testid="mushi-signals-trail"]')).toBeNull()
+  })
+})
+
+describe('the 30-day strip per screen', () => {
+  it('draws the strip under the list, and says so when it could not be read', async () => {
+    pageData.reports = []
+    pageData.trail = { hours: [], collection: [], persistence: { windowDays: 30, groups: [], truncated: false } }
+    pageData.heat = null
+    await render()
+    expect(container.querySelector('[data-testid="mushi-signal-heat-unread"]')).not.toBeNull()
+    pageData.heat = { windowDays: 30, moreScreens: 0, capped: false, rows: [{ kind: 'screen', route: '/practice', measured: [], signals: [[new Date().toISOString(), 1]] }] }
+    await render()
+    const row = container.querySelector<HTMLElement>('[data-testid="mushi-signal-heat-row"]')!
+    expect(row.dataset.daysSeen).toBe('1')
+    expect(row.textContent).toContain('1 of 1 watched day')
   })
 })

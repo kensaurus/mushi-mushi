@@ -13,7 +13,6 @@
 
 import { usePageData } from '../../lib/usePageData';
 import { Btn, ErrorAlert } from '../ui';
-import { BrandIcon } from '../ui/BrandIcon';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { isByokLocked, useEntitlements } from '../../lib/useEntitlements';
 import { UpgradePrompt } from '../billing/UpgradePrompt';
@@ -82,7 +81,7 @@ export function BrowserbasePanel() {
   const configured = Boolean(poolKey || legacyKey || cfg?.configured);
   const status = providerStatusView('browserbase', allKeys, legacyKeys, {
     providerName: NAME,
-    emptyDetail: "No key of your own. Scheduled browser tests use Mushi Mushi's shared account when the server has one.",
+    emptyDetail: "No key: the server's shared account, if any.",
   });
   const keyHint = poolKey?.key_hint ?? legacyKey?.key_hint ?? cfg?.keyHint ?? null;
   const sessions = cfg?.sessionCount ?? 0;
@@ -93,12 +92,11 @@ export function BrowserbasePanel() {
       description="Optional. Runs your scheduled browser tests in a cloud browser. With your own key, the recordings and screenshots stay in your Browserbase account."
     >
       <SettingsRow
-        icon={<BrandIcon brand="browserbase" size={18} decorative />}
         title="Browserbase key"
         purpose={
           keyHint ? (
             <>
-              Your key <span className="font-mono">{keyHint}</span>
+              Your key <code>{keyHint}</code>
               {sessions > 0 ? ` has run ${sessions} test session${sessions === 1 ? '' : 's'}.` : '.'}
             </>
           ) : (

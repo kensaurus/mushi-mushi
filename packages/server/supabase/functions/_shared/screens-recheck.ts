@@ -47,14 +47,14 @@ export interface RecheckRun {
 
 /** Pure: which kind of check repeats the newest one, or why none does. */
 export function recheckKind(run: RecheckRun | null): { kind: RecheckKind; viewport: 'phone' | 'desktop' } | { kind: null; why: string } {
-  if (!run) return { kind: null, why: 'Run a first check: Mushi repeats the same kind after each deploy.' }
+  if (!run) return { kind: null, why: 'Run a first check: Mushi Mushi repeats the same kind after each deploy.' }
   const viewport = /phone/i.test(run.device ?? '') ? 'phone' : 'desktop'
   const p = run.current_progress as { kind?: unknown; platform?: unknown } | null
   if (p?.kind === 'worker_capture' && p.platform === 'web') return { kind: 'signed_in', viewport }
   // "Check my site" runs are stored by the capture upload with mode 'local', so the progress kind names them.
   if (!isPhoneCheck(run) && run.start_url && (p?.kind === 'site_check' || run.mode === 'cloud')) return { kind: 'site', viewport }
-  if (isPhoneCheck(run)) return { kind: null, why: 'Your only checks are of the phone app. Mushi repeats website checks and signed-in pages only: check your website once, and Mushi repeats that.' }
-  return { kind: null, why: 'Your last check was a folder of screenshots, which Mushi cannot take again by itself. Check your website or its signed-in pages once, and Mushi repeats that.' }
+  if (isPhoneCheck(run)) return { kind: null, why: 'Your only checks are of the phone app. Mushi Mushi repeats website checks and signed-in pages only: check your website once, and Mushi Mushi repeats that.' }
+  return { kind: null, why: 'Your last check was a folder of screenshots, which Mushi Mushi cannot take again by itself. Check your website or its signed-in pages once, and Mushi Mushi repeats that.' }
 }
 
 /** Pure: a check of the phone app (Android or iOS), which a website re-check neither repeats nor waits on. */

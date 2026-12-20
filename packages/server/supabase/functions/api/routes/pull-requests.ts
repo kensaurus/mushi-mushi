@@ -235,6 +235,7 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         token,
         ref,
         number,
+        userId,
         personVerified: proof?.ok === true,
         personProofRefusal: proof && !proof.ok ? proof.code : null,
         // base.ref: the merge gate reads that branch's required checks (ADR 0088).
@@ -250,7 +251,7 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
             ? {}
             : {
                 commitTitle: pull.title ? `${stripCiSkips(pull.title)} (#${number})` : undefined,
-                commitMessage: 'Merged from the Mushi console.',
+                commitMessage: 'Merged from the Mushi Mushi console.',
               }),
         },
       })

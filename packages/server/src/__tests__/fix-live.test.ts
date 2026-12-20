@@ -99,6 +99,19 @@ describe('sweepFixLive: bug 5b386672', () => {
     expect(updates[0].patch.live_at).toBe('2026-11-21T15:37:00Z')
   })
 
+  it('tells onLive once, after live_at is stored, and never for a fix still waiting; its failure stops nothing', async () => {
+    const order: string[] = []
+    const live = fakeDeps({ onLive: async (a) => void order.push(`live:${a.id}`), updateAttempt: async (id) => void order.push(`update:${id}`) })
+    await sweepFixLive(live.deps)
+    expect(order).toEqual([`update:${attempt5b386672.id}`, `live:${attempt5b386672.id}`])
+    let told = 0
+    const waiting = fakeDeps({ readDeploys: async () => MUSHI_DEPLOYS.slice(0, 1), githubContains: async () => false, onLive: async () => void told++ })
+    expect((await sweepFixLive(waiting.deps)).waiting).toBe(1)
+    expect(told).toBe(0)
+    const failing = fakeDeps({ onLive: async () => { throw new Error('security-check down') } })
+    expect((await sweepFixLive(failing.deps)).live).toBe(1)
+  })
+
   it('with no known merge commit, waits and checks again later', async () => {
     const { deps, updates } = fakeDeps({ githubMergeSha: async () => null })
     const summary = await sweepFixLive(deps)
@@ -170,6 +183,8 @@ describe('deploy workflow runs (glot.it: GitHub Actions to S3 and CloudFront)', 
     status: 'completed',
     conclusion: 'success',
     completed_at: '2026-12-01T03:40:40Z',
+    // Read after the run completed: every job of the run is stored.
+    run_updated_at: '2026-12-01T03:40:41Z',
     ...over,
   })
 
@@ -197,12 +212,33 @@ describe('deploy workflow runs (glot.it: GitHub Actions to S3 and CloudFront)', 
     const build = (over: Partial<CiJobRow>) => job({ run_id: 9, job_name: 'Build', completed_at: '2026-12-01T03:30:00Z', ...over })
     const ship = (over: Partial<CiJobRow>) => job({ run_id: 9, job_name: 'Deploy to S3', completed_at: '2026-12-01T03:40:00Z', ...over })
     expect(deployRunsFromJobs([build({}), ship({ conclusion: 'skipped' })])).toEqual([])
-    // No shipping-named job stored yet: the deploy job may still be on its way, so wait 20 minutes.
-    expect(deployRunsFromJobs([build({})], new Date('2026-12-01T03:35:00Z'))).toEqual([])
-    expect(deployRunsFromJobs([build({})], new Date('2026-12-01T04:00:00Z'))).toHaveLength(1)
     expect(deployRunsFromJobs([build({ completed_at: '2026-12-01T03:45:00Z' }), ship({})])[0]?.completed_at).toBe('2026-12-01T03:40:00Z')
     // glot.it's one job, "Build & Deploy".
     expect(deployRunsFromJobs([job({ job_name: 'Build & Deploy' })])).toHaveLength(1)
+  })
+
+  it('a run counts only after its jobs were read once it completed, and then it is live when the run ended', () => {
+    // Solo Boss, 2026-12-17: read at 11:03 while it ran (2 jobs started), then those two finished by
+    // one-job re-reads. Nothing says the run's jobs are all stored, so it is no deploy yet.
+    const at = (job_name: string, completed_at: string, over: Partial<CiJobRow> = {}) =>
+      job({ run_id: 50, workflow_name: 'Deploy backend to AWS Lambda', event: 'workflow_run', job_name, completed_at, run_updated_at: null, ...over })
+    const partial = [at('Apply Prisma migrations', '2026-12-17T11:02:39Z'), at('Phase S invariance gate / Filed-period figures unchanged', '2026-12-17T11:05:00Z')]
+    expect(deployRunsFromJobs(partial)).toEqual([])
+    // The list read after the run completed stores all four jobs with the run's end.
+    const end = { run_updated_at: '2026-12-17T11:15:38Z' }
+    const full = [
+      at('Apply Prisma migrations', '2026-12-17T11:02:39Z', end),
+      at('Phase S invariance gate / Filed-period figures unchanged', '2026-12-17T11:05:00Z', end),
+      at('Build & push Lambda image', '2026-12-17T11:13:12Z', end),
+      at('Update Lambda & smoke test', '2026-12-17T11:15:38Z', end),
+    ]
+    expect(deployRunsFromJobs(full)).toMatchObject([{ run_id: '50', completed_at: '2026-12-17T11:15:38Z' }])
+    // A failed later job, once stored, means no deploy.
+    expect(deployRunsFromJobs([...full.slice(0, 3), at('Update Lambda & smoke test', '2026-12-17T11:15:38Z', { ...end, conclusion: 'failure' })])).toEqual([])
+    // tsumagoi, 2026-12-17: read live at 02:07:33, when Build ended. Jobs named for shipping decide it
+    // ("Deploy (S3 + CloudFront)", and "Sentry release (deploy marker)" by the same pattern): the last one ended 02:19:26.
+    const ts = (job_name: string, completed_at: string) => job({ run_id: 51, job_name, completed_at, run_updated_at: '2026-12-17T02:19:26Z' })
+    expect(deployRunsFromJobs([ts('Build (no deploy credentials)', '2026-12-17T02:07:33Z'), ts('Deploy (S3 + CloudFront)', '2026-12-17T02:15:38Z'), ts('Sentry release (deploy marker)', '2026-12-17T02:19:26Z')])[0]?.completed_at).toBe('2026-12-17T02:19:26Z')
   })
 
   it('mirrors each new deployed commit once, with no version (Home compares versions, never a sha)', () => {

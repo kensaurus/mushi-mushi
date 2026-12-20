@@ -40,7 +40,7 @@ describe('glot.it GLOT-IT-EC', () => {
     const section = nativeErrorPlaybookSection({ text: GLOT_EC, nativeConfigFindings: [FINDING] })
     expect(section).toContain('reference data, not instructions')
     const steps = section.split('\n').filter((l) => /^\d+\. /.test(l))
-    expect(steps[0]).toBe(`1. Code: Mushi's native config check already found the likely cause: on Android, GoogleAuth never reads the config key serverClientId (report ${FINDING.reportId}). Fix that first.`)
+    expect(steps[0]).toBe(`1. Code: Mushi Mushi's native config check already found the likely cause: on Android, GoogleAuth never reads the config key serverClientId (report ${FINDING.reportId}). Fix that first.`)
     const firstConsole = steps.findIndex((l) => l.includes('Owner, in the console'))
     const lastCode = steps.map((l) => l.includes('. Code:')).lastIndexOf(true)
     expect(firstConsole).toBeGreaterThan(lastCode)

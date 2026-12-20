@@ -10,6 +10,8 @@ import {
   STRATA_RULES,
   ambiguousRefusalEvidence,
   certifiedFor,
+  spendWideKind,
+  spendWideOn,
   certifyStrata,
   cpLower,
   cpUpper,
@@ -165,6 +167,36 @@ describe('the gates read the stored verdicts', () => {
     expect(certifiedFor(check, null, 'auto')).toBe(false)
     expect(certifiedFor({ ...check, stage2_analysis: { confidence: 0.2 } }, strata, 'auto')).toBe(false)
     expect(certifiedFor({ source: 'sentry', stage1_model: 'm' }, strata, 'spend_down')).toBe(false)
+  })
+
+  it('the wider spend-down rule takes a kind whose own rate reaches a third, only while it holds (2026-12-15)', () => {
+    // The fit of 2026-12-15: rule check 54/155 over 9 apps, Sentry stage1 28/77 over 7, Sentry stage2 16/58.
+    const live = strataMap([
+      { method: 'rule', source_kind: 'check', n: 155, shipped_ok: 54, projects: 9, look_first: false, auto_certified: false, spend_certified: false },
+      { method: 'stage1', source_kind: 'sentry', n: 77, shipped_ok: 28, projects: 7, look_first: false, auto_certified: false, spend_certified: false },
+      { method: 'stage2', source_kind: 'sentry', n: 58, shipped_ok: 16, projects: 6, look_first: false, auto_certified: false, spend_certified: false },
+    ])
+    const modernizer = { source: 'library_modernizer', confidence: 0.7 }
+    expect(certifiedFor(modernizer, live, 'spend_down')).toBe(false)
+    expect(certifiedFor(modernizer, live, 'spend_down_wide')).toBe(true)
+    expect(certifiedFor(modernizer, live, 'auto')).toBe(false)
+    expect(certifiedFor({ source: 'sentry', stage1_model: 'm' }, live, 'spend_down_wide')).toBe(true)
+    // Under a third stays out, and so does a report Stage 2 called ambiguous.
+    expect(certifiedFor({ source: 'sentry', stage2_model: 'm', stage2_analysis: { confidence: 0.8 } }, live, 'spend_down_wide')).toBe(false)
+    expect(certifiedFor({ source: 'sentry', stage2_model: 'm', stage2_analysis: { confidence: 0.3 } }, live, 'spend_down_wide')).toBe(false)
+    // Too few fixes, or too few apps, are never enough.
+    expect(spendWideKind({ method: 'rule', source_kind: 'check', n: 20, shipped_ok: 15, projects: 5, look_first: false, auto_certified: false, spend_certified: false })).toBe(false)
+    expect(spendWideKind({ method: 'rule', source_kind: 'check', n: 60, shipped_ok: 40, projects: 2, look_first: false, auto_certified: false, spend_certified: false })).toBe(false)
+  })
+
+  it('the time limit lapses on its own and never reaches more than 14 days ahead', () => {
+    const now = new Date('2026-12-15T04:00:00Z')
+    expect(spendWideOn(now, '2026-12-21T10:03:00Z')).toBe(true)
+    expect(spendWideOn(new Date('2026-12-21T10:03:00Z'), '2026-12-21T10:03:00Z')).toBe(false)
+    expect(spendWideOn(now, '2099-01-01T00:00:00Z')).toBe(false)
+    expect(spendWideOn(now, 'soon')).toBe(false)
+    expect(spendWideOn(now, null)).toBe(false)
+    expect(spendWideOn(now, '')).toBe(false)
   })
 
   it('the sentences name what to do and never carry a number (ADR 0133)', () => {

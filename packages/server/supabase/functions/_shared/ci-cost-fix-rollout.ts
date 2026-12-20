@@ -85,7 +85,7 @@ export interface RolloutJobRow {
 }
 
 const WORKFLOWS_WRITE_MISSING_MESSAGE =
-  'The GitHub access Mushi uses cannot change workflow files in this repo, so its pull request would fail. Give the GitHub App "Workflows: Read and write" (or use a token with the workflow scope) first.'
+  'The GitHub access Mushi Mushi uses cannot change workflow files in this repo, so its pull request would fail. Give the GitHub App "Workflows: Read and write" (or use a token with the workflow scope) first.'
 
 export function rolloutKey(f: { projectId: string; repo: string; workflowPath: string; kind: string }): string {
   return `${f.projectId}:${f.repo.toLowerCase()}:${f.workflowPath}:${f.kind}`

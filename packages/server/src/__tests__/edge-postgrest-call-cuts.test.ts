@@ -61,7 +61,8 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({
     from: (t: string) => chain(t),
     rpc: (fn: string) => {
       state.rpcs.push(fn)
-      const reply = Promise.resolve({ data: null, error: fn === 'touch_org_member_activity' ? state.touchError : null })
+      // user_requires_mfa (ADR 0093): this person needs no second step.
+      const reply = Promise.resolve({ data: fn === 'user_requires_mfa' ? false : null, error: fn === 'touch_org_member_activity' ? state.touchError : null })
       return { abortSignal: () => reply, then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => reply.then(ok, bad) }
     },
     // jwtAuth verifies a console token locally (getClaims).

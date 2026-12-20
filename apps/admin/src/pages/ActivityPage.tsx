@@ -284,7 +284,7 @@ function ActivityDashboard({ data, sdkInstalled }: { data: ActivityData; sdkInst
               return (
                 <li key={r.route} className="flex items-center gap-3 text-xs">
                   <span className="w-4 shrink-0 text-right text-fg-faint">{i + 1}</span>
-                  <span className="w-40 shrink-0 truncate font-mono text-fg-muted" title={r.route}>
+                  <span className="w-40 shrink-0 truncate text-fg-muted" title={r.route}>
                     {r.route}
                   </span>
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-edge">

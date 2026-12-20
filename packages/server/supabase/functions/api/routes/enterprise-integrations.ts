@@ -21,7 +21,6 @@ import type { Variables } from '../types.ts';
 import { registerSsoAuditRoutes } from './sso-audit.ts';
 import { registerAuditTrailRoutes } from './audit-trail.ts';
 import { registerIntegrationsRoutes } from './integrations.ts';
-import { registerPluginsMarketplaceRoutes } from './plugins-marketplace.ts';
 import { registerIntelligenceSyntheticRoutes } from './intelligence-synthetic.ts';
 import { registerHealthRoutes } from './health.ts';
 
@@ -31,7 +30,7 @@ export function registerEnterpriseIntegrationsRoutes(app: Hono<{ Variables: Vari
   registerSsoAuditRoutes(app);
   // Fine-tuning (fine-tuning.ts) is served by api-ext since 2026-11-27 (api size budget); api forwards its paths.
   registerIntegrationsRoutes(app);
-  registerPluginsMarketplaceRoutes(app);
+  // Plugins and the marketplace (plugins-marketplace.ts) are served by api-repo since 2026-12-14 (api size budget).
   registerIntelligenceSyntheticRoutes(app);
   registerHealthRoutes(app);
 }

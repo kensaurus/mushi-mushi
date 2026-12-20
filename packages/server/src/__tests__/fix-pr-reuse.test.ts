@@ -157,6 +157,8 @@ describe('transferFixPr', () => {
     expect(calls[1]).toMatchObject({ table: 'fix_attempts', values: { superseded_by: 'new' }, filters: ['id=old'] })
     expect(calls[2]).toMatchObject({ table: 'fix_merge_queue', values: { state: 'removed' } })
     expect(calls[2]!.filters).toEqual(['fix_attempt_id=old', 'state in queued,waiting,resolving,blocked'])
+    expect(calls[3]).toMatchObject({ table: 'fix_reviews', values: { fix_attempt_id: 'new', status: 'queued', queued_at: '2026-11-30T00:05:00.000Z' }, filters: ['fix_attempt_id=old'] })
+    expect(calls[3]!.values).not.toHaveProperty('verdict')
   })
 
   it('stops when the PR could not be freed, so the retry never collides on the unique PR url', async () => {

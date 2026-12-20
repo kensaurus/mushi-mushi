@@ -10,6 +10,8 @@
  *   order the server sends.
  */
 
+import { consoleDate, consoleClock } from './format'
+
 export interface WeekStart {
   /** ISO week start (YYYY-MM-DD). */
   week_start: string
@@ -30,20 +32,20 @@ export function isAllZero(values: readonly number[]): boolean {
   return values.every((v) => !v)
 }
 
-/** "2026-11-18" (or an ISO timestamp) → "Nov 18": one date format on the page. */
+/** "2026-11-18" (or an ISO timestamp) → "18 Nov": the console's one date format (lib/format.ts). */
 export function shortDay(iso: string): string {
   // A bare date is a UTC day (the RPCs bucket by UTC); a timestamp is shown in local time.
   const bare = /^\d{4}-\d{2}-\d{2}$/.test(iso)
   const d = new Date(bare ? `${iso}T00:00:00Z` : iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(bare ? { timeZone: 'UTC' } : {}) })
+  return consoleDate(d, bare ? { timeZone: 'UTC' } : {})
 }
 
-/** "Nov 18, 10:27 PM" for a timestamp, in the same short-date format as the tables. */
+/** "18 Nov 22:27" for a timestamp, in the same short-date format as the tables. */
 export function shortDateTime(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return `${shortDay(iso)}, ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+  return `${shortDay(iso)} ${consoleClock(d)}`
 }
 
 /**

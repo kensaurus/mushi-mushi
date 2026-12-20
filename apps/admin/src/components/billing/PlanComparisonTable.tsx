@@ -3,8 +3,8 @@
  * PURPOSE: Always-visible, feature-grouped matrix of every active plan —
  *          renders Free / Builder / Studio / Enterprise side-by-side so a user
  *          can see at a glance what each tier actually unlocks. Highlights
- *          the caller's current plan with a ring + "Your plan" badge and
- *          marks Builder with a "Most popular" cue.
+ *          the caller's current plan with a ring + "Your plan" badge. No
+ *          "Most popular" cue: nothing sources it (paid-screen rule, 2026-12-17).
  *
  *          Since 2026-10-28 (docs/plan-pricing.md) a plan sells apps watched,
  *          with diagnoses as the one meter under it; reports are not billed,
@@ -16,8 +16,10 @@
  *          comparison lives on `/billing` by default, not behind a click.
  */
 
-import { Badge, Btn } from '../ui'
+import type { ReactNode } from 'react'
+import { Badge, Btn, Card, InfoHint } from '../ui'
 import { ContainedBlock } from '../report-detail/ReportSurface'
+import { useMediaQuery } from '../../lib/useMediaQuery'
 import { ENTERPRISE_MAILTO, isSalesLedPlan } from '../../lib/salesContact'
 
 interface PlanCatalogEntry {
@@ -40,6 +42,11 @@ interface FeatureRow {
   key: string
   label: string
   hint?: string
+  /**
+   * A money or limit fact the hint holds, kept on screen as a few words (text walls round 3: the
+   * explanation moved to the (i) tooltip; what is billed and what each plan includes never hides).
+   */
+  note?: string
   /** Render the value for a given plan. `true/false` → ✓/—, anything else rendered as-is. */
   render: (plan: PlanCatalogEntry) => string | boolean
 }
@@ -63,6 +70,7 @@ const GROUPS: FeatureGroup[] = [
         key: 'diagnoses',
         label: 'Diagnoses / month',
         hint: 'Plain-English diagnoses of your bug reports, counted across every app in the team. Reports are still captured past the limit.',
+        note: 'reports still captured past the limit',
         render: p =>
           p.included_diagnoses_per_month == null ? 'Unlimited' : p.included_diagnoses_per_month.toLocaleString(),
       },
@@ -70,6 +78,7 @@ const GROUPS: FeatureGroup[] = [
         key: 'diagnosis_overage',
         label: 'Then, per diagnosis',
         hint: 'What each diagnosis past the monthly amount costs, up to the spend cap you set.',
+        note: 'up to the spend cap you set',
         render: p =>
           p.overage_unit_amount_decimal_diagnoses != null
             ? `$${Number(p.overage_unit_amount_decimal_diagnoses).toFixed(2)} each`
@@ -87,6 +96,7 @@ const GROUPS: FeatureGroup[] = [
         key: 'seats',
         label: 'Admin seats',
         hint: 'Team members that can use the console. Teams start at Studio.',
+        note: 'teams start at Studio',
         render: p => Boolean(p.feature_flags?.teams) ? (p.seat_limit == null ? 'Unlimited' : String(p.seat_limit)) : 'Solo',
       },
     ],
@@ -98,6 +108,7 @@ const GROUPS: FeatureGroup[] = [
         key: 'byok',
         label: 'Use your own AI and Cursor keys',
         hint: 'Fix PRs and their reviews run on your own Anthropic / Cursor key; we bill nothing for those calls.',
+        note: 'we bill nothing for those calls',
         render: p => Boolean(p.feature_flags?.byok),
       },
       {
@@ -108,7 +119,7 @@ const GROUPS: FeatureGroup[] = [
       },
       {
         key: 'intelligence',
-        label: 'Weekly intelligence reports',
+        label: 'Weekly report across your apps',
         hint: 'Auto-generated themes, regressions, and fragile areas — in your inbox.',
         render: p => Boolean(p.feature_flags?.intelligence_reports),
       },
@@ -118,6 +129,7 @@ const GROUPS: FeatureGroup[] = [
         // sells is Mushi Mushi running it for you in your cloud.
         label: 'Managed in your cloud account',
         hint: 'We run and support Mushi Mushi inside your own cloud account. Self-hosting it yourself is free on any plan.',
+        note: 'self-hosting is free on any plan',
         render: p => Boolean(p.feature_flags?.self_hosted),
       },
     ],
@@ -135,17 +147,23 @@ const GROUPS: FeatureGroup[] = [
         key: 'audit_log',
         label: 'Audit log',
         hint: 'Every plan: admin actions and MCP calls, sealed so changes show, exportable.',
+        note: 'every plan',
+        // ADR 0090: the audit log is on every plan and the API serves it with no plan gate
+        // (sso-audit.ts). The plan rows' `audit_log` flag is stale and unused, so it is not read here.
         render: () => true,
       },
       {
         key: 'soc2',
-        label: 'SOC 2 evidence pack',
-        hint: 'Printable control evidence for auditors.',
+        // Same words as the public pricing page (apps/docs/lib/public-copy.ts): evidence
+        // collection toward SOC 2, not a certification.
+        label: 'SOC 2 evidence collection',
+        hint: 'Nightly snapshots of security controls, collected toward a SOC 2 audit. Not a certification.',
+        note: 'not a certification',
         render: p => Boolean(p.feature_flags?.soc2),
       },
       {
         key: 'sla',
-        label: 'Support SLA',
+        label: 'Support reply target',
         hint: 'Response time target for paid support tickets.',
         render: p => {
           const hours = p.feature_flags?.sla_hours as number | null | undefined
@@ -156,14 +174,7 @@ const GROUPS: FeatureGroup[] = [
   },
 ]
 
-const HIGHLIGHT: Record<string, string> = {
-  free_cloud: '',
-  indie: 'ring-2 ring-brand/40',
-  pro: 'ring-2 ring-ok/40',
-  enterprise: 'ring-2 ring-warn/40',
-}
-
-/** The tier the table and the public pricing page recommend (Builder). */
+/** The plan whose button is filled for a first plan or an upgrade (Builder). Not labelled popular. */
 const POPULAR_PLAN_ID = 'indie'
 
 /**
@@ -219,6 +230,8 @@ interface Props {
   /** When provided, each plan column shows a "your usage" annotation under the
    *  price so the comparison doubles as a downgrade / upgrade fit check. */
   currentUsage?: CurrentUsage
+  /** Shown at the foot of the same panel (the seller note), so the plans stay one panel. */
+  footer?: ReactNode
 }
 
 interface FitVerdict {
@@ -276,48 +289,57 @@ export function PlanComparisonTable({
   busy = false,
   onSelectPlan,
   currentUsage,
+  footer,
 }: Props) {
+  const wide = useMediaQuery('(min-width: 768px)', true)
   const sorted = [...plans]
     .filter(p => p.active)
     .sort((a, b) => a.position - b.position)
   if (sorted.length === 0) return null
+  const headProps = { currentPlanId, plans, busy, onSelectPlan, currentUsage }
 
   return (
-    <section
-      aria-labelledby="plans-heading"
-      className="border border-edge-subtle rounded-md p-3 bg-surface-raised/30"
-    >
+    // The panel is the shared Card (ADR 0147: one level of panel), not a hand-drawn box.
+    <Card>
+    <section aria-labelledby="plans-heading">
       <header className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <div>
           <h3 id="plans-heading" className="text-sm font-semibold text-fg">
             Plans at a glance
           </h3>
           <ContainedBlock tone="muted" className="mt-1">
-            <p className="text-2xs text-fg-muted">
-              Billed monthly or yearly (2 months free) · cancel any time · prices in USD
-              {currentUsage && (
-                <>
-                  {' · '}
-                  <span className="text-fg-secondary">
-                    Each column shows whether your{' '}
-                    <span className="font-mono text-fg">{currentUsage.apps.toLocaleString()}</span>{' '}
-                    app{currentUsage.apps === 1 ? '' : 's'} and{' '}
-                    <span className="font-mono text-fg">{currentUsage.diagnoses.toLocaleString()}</span>{' '}
-                    diagnos{currentUsage.diagnoses === 1 ? 'is' : 'es'} this period would fit
-                  </span>
-                </>
-              )}
+            {/* Paid-screen rule (docs/DESIGN-SYSTEM.md): the billing terms are body text beside the
+                plans, not muted fine print. */}
+            <p className="flex flex-wrap gap-x-1 text-sm text-fg-secondary" data-testid="plan-billing-terms">
+              <span>Billed monthly, or yearly at 10 months' price</span>
+              <span aria-hidden>·</span>
+              <span>renews until you cancel</span>
+              <span aria-hidden>·</span>
+              <span>cancel any time in Billing</span>
+              <span aria-hidden>·</span>
+              <span>prices in USD, plus tax where it applies</span>
             </p>
+            {currentUsage && (
+              <p className="mt-1 text-xs text-fg-secondary">
+                Each column shows whether your{' '}
+                <span className="text-fg">{currentUsage.apps.toLocaleString()}</span>{' '}
+                app{currentUsage.apps === 1 ? '' : 's'} and{' '}
+                <span className="text-fg">{currentUsage.diagnoses.toLocaleString()}</span>{' '}
+                diagnos{currentUsage.diagnoses === 1 ? 'is' : 'es'} this period would fit
+              </p>
+            )}
           </ContainedBlock>
         </div>
-        <span className="text-3xs text-fg-secondary font-mono font-semibold">
+        <span className="text-3xs text-fg-secondary font-semibold">
           Your plan is highlighted
         </span>
       </header>
 
-      {/* Each plan needs 8rem, so on a phone the table scrolls sideways inside its card instead of
-          running past the page (consistency pass 2026-12-06: +222 px at 390). */}
-      <div className="overflow-x-auto overscroll-x-contain" data-testid="plan-comparison-scroll">
+      {/* Each plan needs 8rem, so a narrow screen stacks the plans instead (review 2026-12-18; the
+          sideways scroll ran 222 px past the page at 390, consistency pass 2026-12-06). The padding
+          keeps the current plan's ring inside the scroll area, which clipped its top. */}
+      {!wide ? <PlanStack plans={sorted} currentPlanId={currentPlanId} busy={busy} onSelectPlan={onSelectPlan} currentUsage={currentUsage} /> : (
+      <div className="overflow-x-auto overscroll-x-contain p-1" data-testid="plan-comparison-scroll">
       <div
         role="table"
         aria-label="Plan comparison"
@@ -330,72 +352,14 @@ export function PlanComparisonTable({
         </div>
         {sorted.map(p => {
           const isCurrent = p.id === currentPlanId
-          const isPopular = p.id === POPULAR_PLAN_ID
           return (
             <div
               key={`hdr-${p.id}`}
               role="columnheader"
-              className={`rounded-md bg-surface p-2 text-center ${HIGHLIGHT[p.id] ?? ''} ${isCurrent ? 'shadow-sm' : ''}`}
+              // Only the caller's plan is ringed, as the "Your plan is highlighted" line says.
+              className={`rounded-md bg-surface p-2 text-center ${isCurrent ? 'ring-2 ring-brand/40' : ''}`}
             >
-              <div className="flex flex-wrap items-center justify-center gap-1">
-                <span className="text-sm font-semibold text-fg">{p.display_name}</span>
-                {isPopular && (
-                  <Badge tone="brand" className="text-3xs">
-                    Most popular
-                  </Badge>
-                )}
-                {isCurrent && (
-                  <Badge tone="ok" className="text-3xs">
-                    Your plan
-                  </Badge>
-                )}
-              </div>
-              <div className="text-sm font-mono text-fg-secondary mt-1">
-                {planPriceLabel(p)}
-              </div>
-              {currentUsage && (() => {
-                const fit = planFit(currentUsage, p)
-                const appsLimit = p.max_projects == null ? '∞' : p.max_projects.toLocaleString()
-                const diagLimit = p.included_diagnoses_per_month == null ? '∞' : p.included_diagnoses_per_month.toLocaleString()
-                const summary = `${currentUsage.apps.toLocaleString()} of ${appsLimit} apps, ${currentUsage.diagnoses.toLocaleString()} of ${diagLimit} diagnoses`
-                return (
-                  <div
-                    className={`mt-1.5 flex flex-col items-center gap-0.5 ${FIT_TONE[fit.verdict.tone]}`}
-                    aria-label={`Your usage on ${p.display_name}: ${summary}. ${fit.verdict.label}.`}
-                    title={`On ${p.display_name}: ${summary}.`}
-                  >
-                    <span className="text-2xs tabular-nums">
-                      {currentUsage.apps.toLocaleString()} / {appsLimit} apps
-                    </span>
-                    <span className="text-2xs tabular-nums">
-                      {currentUsage.diagnoses.toLocaleString()} / {diagLimit}
-                    </span>
-                    <span className="text-3xs font-semibold">
-                      <span aria-hidden="true" className="mr-0.5">{fit.verdict.glyph}</span>
-                      {fit.verdict.label}
-                    </span>
-                  </div>
-                )
-              })()}
-              {onSelectPlan && !isCurrent && !isSalesLedPlan(p) && (
-                <Btn kind="send" variant={isPlanToFill(p.id, currentPlanId, plans) ? 'primary' : 'ghost'} glyph="pay"
-                  size="sm"
-                  className="mt-2 w-full"
-                  onClick={() => onSelectPlan(p.id)}
-                  disabled={busy}
-                  loading={busy}
-                >
-                  {currentPlanId === 'hobby' || currentPlanId === 'free_cloud' ? `Start ${p.display_name}` : `Switch to ${p.display_name}`}
-                </Btn>
-              )}
-              {isSalesLedPlan(p) && !isCurrent && (
-                <a
-                  href={ENTERPRISE_MAILTO}
-                  className="mt-2 block text-2xs text-accent-foreground hover:text-accent"
-                >
-                  Contact us →
-                </a>
-              )}
+              <PlanHead p={p} {...headProps} />
             </div>
           )
         })}
@@ -406,7 +370,117 @@ export function PlanComparisonTable({
         ))}
       </div>
       </div>
+      )}
+      {footer ? <div className="mt-3">{footer}</div> : null}
     </section>
+    </Card>
+  )
+}
+
+interface PlanHeadProps {
+  currentPlanId: string
+  plans: PlanCatalogEntry[]
+  busy: boolean
+  onSelectPlan?: (planId: string) => void
+  currentUsage?: CurrentUsage
+  /** Phone: one plan under another, left-aligned, the name as a heading. */
+  stacked?: boolean
+}
+
+/** A plan's name, price, fit and button: the table's column head, or a stacked plan's top. */
+function PlanHead({ p, currentPlanId, plans, busy, onSelectPlan, currentUsage, stacked = false }: PlanHeadProps & { p: PlanCatalogEntry }) {
+  const isCurrent = p.id === currentPlanId
+  const Name = stacked ? 'h4' : 'div'
+  return (
+    <>
+      <Name className={`flex flex-wrap items-center gap-1 ${stacked ? '' : 'justify-center'}`}>
+        <span className="text-sm font-semibold text-fg">{p.display_name}</span>
+        {isCurrent && (
+          <Badge tone="ok" className="text-3xs">
+            Your plan
+          </Badge>
+        )}
+      </Name>
+      <div className="text-sm text-fg-secondary mt-1">
+        {planPriceLabel(p)}
+      </div>
+      {currentUsage && (() => {
+        const fit = planFit(currentUsage, p)
+        const appsLimit = p.max_projects == null ? '∞' : p.max_projects.toLocaleString()
+        const diagLimit = p.included_diagnoses_per_month == null ? '∞' : p.included_diagnoses_per_month.toLocaleString()
+        const summary = `${currentUsage.apps.toLocaleString()} of ${appsLimit} apps, ${currentUsage.diagnoses.toLocaleString()} of ${diagLimit} diagnoses`
+        return (
+          <div
+            className={`mt-1.5 flex gap-0.5 ${stacked ? 'flex-wrap gap-x-2' : 'flex-col items-center'} ${FIT_TONE[fit.verdict.tone]}`}
+            aria-label={`Your usage on ${p.display_name}: ${summary}. ${fit.verdict.label}.`}
+            title={`On ${p.display_name}: ${summary}.`}
+          >
+            <span className="text-xs tabular-nums">
+              {currentUsage.apps.toLocaleString()} / {appsLimit} apps
+            </span>
+            <span className="text-xs tabular-nums">
+              {currentUsage.diagnoses.toLocaleString()} / {diagLimit}
+            </span>
+            <span className="text-xs font-semibold">
+              <span aria-hidden="true" className="mr-0.5">{fit.verdict.glyph}</span>
+              {fit.verdict.label}
+            </span>
+          </div>
+        )
+      })()}
+      {onSelectPlan && !isCurrent && !isSalesLedPlan(p) && (
+        <Btn kind="send" variant={isPlanToFill(p.id, currentPlanId, plans) ? 'primary' : 'ghost'} glyph="pay"
+          size="sm"
+          className={stacked ? 'mt-2' : 'mt-2 w-full'}
+          onClick={() => onSelectPlan(p.id)}
+          disabled={busy}
+          loading={busy}
+        >
+          {currentPlanId === 'hobby' || currentPlanId === 'free_cloud' ? `Start ${p.display_name}` : `Switch to ${p.display_name}`}
+        </Btn>
+      )}
+      {isSalesLedPlan(p) && !isCurrent && (
+        <a
+          href={ENTERPRISE_MAILTO}
+          className="mt-2 block text-xs text-accent-foreground hover:text-accent"
+        >
+          Contact us →
+        </a>
+      )}
+    </>
+  )
+}
+
+/**
+ * Below 768 px each plan is a section under the last, with every row as a line, so the paid prices
+ * are on screen without sideways scrolling (review 2026-12-18). Rules between plans, no boxes
+ * (ADR 0147: one level of panel).
+ */
+function PlanStack({ plans, ...headProps }: PlanHeadProps) {
+  return (
+    <ul className="divide-y divide-edge-subtle" aria-label="Plan comparison">
+      {plans.map((p) => {
+        const isCurrent = p.id === headProps.currentPlanId
+        return (
+          <li key={p.id} data-testid="plan-stack-item" className={`py-3 ${isCurrent ? 'border-l-2 border-brand pl-2' : ''}`}>
+            <PlanHead p={p} {...headProps} plans={plans} stacked />
+            <dl className="mt-2 space-y-1 text-xs">
+              {GROUPS.flatMap((g) => g.rows).map((row) => {
+                const value = row.render(p)
+                return (
+                  <div key={row.key} className="flex items-baseline justify-between gap-3">
+                    <dt className="text-fg-secondary">{row.label}</dt>
+                    <dd className="text-right text-fg">
+                      {typeof value === 'boolean' ? (value ? 'Yes' : '—') : value}
+                    </dd>
+                  </div>
+                )
+              })}
+            </dl>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
@@ -425,7 +499,7 @@ function FeatureGroupRows({
     <>
       <div
         role="rowheader"
-        className="col-span-full mt-3 text-3xs text-fg-secondary font-mono border-b border-edge-subtle pb-1 font-semibold"
+        className="col-span-full mt-3 text-3xs text-fg-secondary border-b border-edge-subtle pb-1 font-semibold"
       >
         {group.title}
       </div>
@@ -451,12 +525,14 @@ function RowCells({
     <>
       <div
         role="rowheader"
-        className={`py-1.5 text-2xs text-fg-muted ${isLastRow ? '' : 'border-b border-edge-subtle/60'}`}
+        className={`py-1.5 text-xs text-fg-muted ${isLastRow ? '' : 'border-b border-edge-subtle/60'}`}
       >
-        <span className="font-medium text-fg-secondary">{row.label}</span>
-        {row.hint && (
-          <span className="block text-3xs text-fg-faint mt-0.5">{row.hint}</span>
-        )}
+        {/* text walls round 3: the row's explanation is its (i) tooltip; a money or limit note stays visible. */}
+        <span className="inline-flex items-center gap-1">
+          <span className="font-medium text-fg-secondary">{row.label}</span>
+          {row.hint && <InfoHint content={row.hint} />}
+        </span>
+        {row.note && <span className="block text-3xs text-fg-faint mt-0.5">{row.note}</span>}
       </div>
       {plans.map(p => {
         const value = row.render(p)
@@ -465,7 +541,7 @@ function RowCells({
           <div
             key={`${row.key}-${p.id}`}
             role="cell"
-            className={`py-1.5 text-center text-2xs font-mono ${isLastRow ? '' : 'border-b border-edge-subtle/60'} ${isCurrent ? 'bg-surface/50' : ''}`}
+            className={`py-1.5 text-center text-xs ${isLastRow ? '' : 'border-b border-edge-subtle/60'} ${isCurrent ? 'bg-surface/50' : ''}`}
             aria-label={`${p.display_name} ${row.label}: ${typeof value === 'boolean' ? (value ? 'included' : 'not included') : value}`}
           >
             {typeof value === 'boolean'

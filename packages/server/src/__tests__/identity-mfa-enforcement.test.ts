@@ -1,6 +1,7 @@
 /**
- * ADR 0093: a team can require two-step sign-in. jwtAuth refuses a one-step
- * (aal1) console session of any member of such a team with 403 MFA_REQUIRED,
+ * ADR 0093: a person with a verified second factor, or a member of a team that
+ * requires one (user_requires_mfa, second-step-rule.runtime.test.ts). jwtAuth
+ * refuses their one-step (aal1) console session with 403 MFA_REQUIRED,
  * lets an aal2 session through, leaves everyone else alone, and refuses
  * (503) when it cannot read the rule rather than letting the session in.
  */
@@ -58,7 +59,7 @@ beforeEach(() => {
   db.rpc.mockReset()
 })
 
-describe('two-step sign-in required by the team', () => {
+describe('a session that needs the second step', () => {
   it('refuses a one-step session of a member with MFA_REQUIRED and a plain sentence', async () => {
     db.rpc.mockResolvedValue({ data: true, error: null })
     const { next, response } = await run('aal1')
@@ -99,10 +100,23 @@ describe('two-step sign-in required by the team', () => {
     expect(response?.body.error.code).toBe('MFA_CHECK_UNAVAILABLE')
   })
 
-  it('reads no rule while the migration is not applied (function missing)', async () => {
-    db.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202', message: 'not found' } })
-    const { next } = await run('aal1')
-    expect(next).toHaveBeenCalledTimes(1)
+  it('refuses with 503 when the rule is missing or gives no answer: not knowing is not "not needed"', async () => {
+    for (const answer of [
+      { data: null, error: { code: 'PGRST202', message: 'not found' } },
+      { data: null, error: { code: '42883', message: 'no function' } },
+      { data: null, error: null },
+    ]) {
+      db.rpc.mockResolvedValue(answer)
+      const { next, response } = await run('aal1')
+      expect(next).not.toHaveBeenCalled()
+      expect(response?.status).toBe(503)
+    }
+  })
+
+  it('never keeps a failed answer: the next call asks again', async () => {
+    db.rpc.mockResolvedValueOnce({ data: null, error: { code: 'XX000', message: 'boom' } }).mockResolvedValueOnce({ data: false, error: null })
+    expect((await run('aal1')).response?.status).toBe(503)
+    expect((await run('aal1')).next).toHaveBeenCalledTimes(1)
   })
 
   it('keeps an answer per user for a minute, so a burst of calls costs one read', async () => {

@@ -19,7 +19,9 @@ const contract = (over = {}) => ({
 
 test('Hono paths become OpenAPI paths; a verb suffix is not a parameter', () => {
   assert.equal(openApiPath('/v1/x/:id/y'), '/v1/x/{id}/y')
-  assert.equal(openApiPath('/v1/a2a/tasks/:id{[^:]+}:cancel'), '/v1/a2a/tasks/{id}:cancel')
+  assert.equal(openApiPath('/v1/a2a/tasks/:id{[^/:]+:cancel}'), '/v1/a2a/tasks/{id}:cancel')
+  assert.equal(openApiPath('/v1/a2a/tasks/:id{[^/:]+:subscribe}'), '/v1/a2a/tasks/{id}:subscribe')
+  assert.equal(openApiPath('/v1/a2a/tasks/:id{[^/:]+}'), '/v1/a2a/tasks/{id}')
 })
 
 test('a contract route and a listed route pass; an unlisted one fails', () => {

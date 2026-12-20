@@ -102,8 +102,8 @@ export function attributeDrift(
   out.prefix = prefix
   const otherPrefixes = readable.map((s) => namePrefix(declaredNames(s.declared))).filter((p): p is string => Boolean(p))
   const unread = siblings.filter((s) => s.declared === null).map((s) => s.name)
-  if (unread.length) out.failClosed = `Mushi could not read the migrations of ${unread.join(', ')}, which use${unread.length === 1 ? 's' : ''} this database too.`
-  else if (!prefix) out.failClosed = "This app's own migrations have no common name prefix, so Mushi cannot tell its objects from the others'."
+  if (unread.length) out.failClosed = `Mushi Mushi could not read the migrations of ${unread.join(', ')}, which use${unread.length === 1 ? 's' : ''} this database too.`
+  else if (!prefix) out.failClosed = "This app's own migrations have no common name prefix, so Mushi Mushi cannot tell its objects from the others'."
   else if (otherPrefixes.some((q) => q.startsWith(prefix) || prefix.startsWith(q))) out.failClosed = `Another app on this database uses the same name prefix (${prefix}).`
   const mine = (name: string) => !out.failClosed && prefix !== null && name.startsWith(prefix) && !otherPrefixes.some((q) => name.startsWith(q))
   for (const p of only.policies) {
@@ -176,7 +176,7 @@ export function attributeDriftV2(
     ...readable.map((s) => ({ name: s.name, self: false, declared: s.declared, prefix: namePrefix(declaredNames(s.declared)) })),
   ]
   out.prefix = apps[0]!.prefix
-  if (unread.length) out.failClosed = `Mushi could not read the migrations of ${unread.join(', ')}, which use${unread.length === 1 ? 's' : ''} this database too.`
+  if (unread.length) out.failClosed = `Mushi Mushi could not read the migrations of ${unread.join(', ')}, which use${unread.length === 1 ? 's' : ''} this database too.`
   const declares = (a: AppClaim, p: LivePolicyName | null, f: LiveDefinerName | null) => {
     const left = liveOnly({ policies: p ? [p] : [], definers: f ? [f] : [] }, a.declared)
     return left.policies.length + left.definers.length === 0
@@ -214,7 +214,7 @@ export function attributeDriftV2(
   for (const p of only.policies) put(place({ kind: 'policy', p }), { kind: 'policy', p })
   for (const f of only.definers) put(place({ kind: 'function', f }), { kind: 'function', f })
   if (!out.failClosed && out.unclaimed.policies.length + out.unclaimed.definers.length > 0) {
-    out.failClosed = 'Some objects match more than one app on this database, so Mushi cannot tell whose they are.'
+    out.failClosed = 'Some objects match more than one app on this database, so Mushi Mushi cannot tell whose they are.'
   }
   return out
 }

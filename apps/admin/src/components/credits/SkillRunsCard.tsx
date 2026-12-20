@@ -24,6 +24,7 @@ import { loadSkillRuns, skillRunLine, startSkillRun, stopSkillRun, type SkillRun
 import { usePageData } from '../../lib/usePageData'
 import { LANES_PATH, myLanesFor, type WorkLanesData } from '../../lib/workers'
 import { useIdleGatedReload } from '../../lib/userIdle'
+import { HelpNote } from '../ui/HelpNote'
 
 const POLL_MS = 60_000
 const STATUS_TONE = { active: 'info', done: 'ok', stopped: 'warn' } as const
@@ -116,10 +117,10 @@ export function SkillRunsCard({ projects }: Props) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-fg-secondary">
+      <HelpNote>
         Improve an app with one skill at a time, on the app&apos;s own Cursor key. Each round is a pull request: the agent measures first, changes only the part you name, and
         AI reviews it. The next round builds on the last; the run ends when the agent finds nothing left.
-      </p>
+      </HelpNote>
       <div className="grid gap-2 sm:grid-cols-2">
         <SelectField label="App" value={projectId} onChange={(e) => setChosenId(e.target.value)} disabled={!projects?.length}>
           {(projects ?? []).map((p) => (
@@ -166,7 +167,7 @@ export function SkillRunsCard({ projects }: Props) {
           </SelectField>
         )}
       </div>
-      {skill?.measure && <p className="text-2xs text-fg-muted">Each round measures {skill.measure}, before and after, in its pull request.</p>}
+      {skill?.measure && <p className="text-xs text-fg-muted">Each round measures {skill.measure}, before and after, in its pull request.</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Btn kind="run" size="sm" type="button" loading={busy} disabled={!projectId || scope.trim().length < 3} onClick={() => void start()}>
           Start skill run

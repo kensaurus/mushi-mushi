@@ -130,7 +130,6 @@ import {
   journeyRecordingNextOf,
   journeysForAgent,
   projectReportDetail,
-  projectReportListRow,
   recipeError,
   recipeFromExcerpt,
   reportEvidenceOf,
@@ -142,11 +141,14 @@ import {
   connectorDocDocumentOf,
   connectorReportDocumentOf,
   connectorSearchResultsOf,
+  CONNECTOR_FETCH_MAX_CHARS,
   parseConnectorId,
   oversizedResultMessage,
   screenshotBlocks,
   CHAT_PROMPTS,
   chatPromptText,
+  reportListResult,
+  reportListSamples,
 } from './report-shapes.ts'
 import { SERVER_INFO_EXTENDED, MUSHI_ICON_SVG_INLINE } from '../_shared/mcp-branding.ts'
 import {
@@ -162,7 +164,9 @@ import {
   type FeatureFilter,
 } from './feature-groups.ts'
 import { chatDescription, chatStep } from './chat-descriptions.ts'
-import { wrapUntrustedJson } from './wrap-untrusted.ts'
+import { storageOriginOverride, wrapUntrustedJson } from './wrap-untrusted.ts'
+import { pinnedProjectRefusal } from './pinned-project.ts'
+import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
 import { consolePageUrl } from '../_shared/console-page-url.ts'
 import { MCP_DISCOVERY } from '../_shared/mcp-server-card.ts'
@@ -191,6 +195,7 @@ import {
   withAccountModeHint,
 } from '../_shared/mcp-connection-scope.ts'
 import { getServiceClient } from '../_shared/db.ts'
+import { aalOfVerifiedToken, secondStepRefusal } from '../_shared/mfa-policy.ts'
 import { CANONICAL_REPORT_STATUSES } from '../_shared/report-status.ts'
 import { emitProductEvent } from '../_shared/product-events.ts'
 import { attachTraceparent, childTraceparent } from '../_shared/trace.ts'
@@ -336,6 +341,8 @@ type ToolHandler = (
     callableTools?: () => string[]
     /** The connection is a chat connection (`?features=chat`, ADR 0097). */
     chatConnection?: boolean
+    /** The project the server URL's ?project= pins this connection to. */
+    pinnedProjectId?: string
   },
 ) => Promise<unknown>
 
@@ -500,6 +507,29 @@ async function designRecipeFor(
   }
 }
 
+/**
+ * use_mushi's project line on an account connection (no project pinned): a key
+ * that reaches one project is connected to it; otherwise say how to pick one.
+ */
+async function accountProjectLine(ctx: Parameters<ToolHandler>[1]): Promise<string> {
+  try {
+    const overview = await apiCall<{ projects?: Array<{ id: string }>; total?: number }>('/v1/admin/mcp/account-overview', {
+      headers: ctx.authHeaders,
+    })
+    const projects = overview.projects ?? []
+    // Hosted tools take the project from the URL's ?project= or from projectId; name the one to pass.
+    if (projects.length === 1 && projects[0]?.id) return `This key reaches one project: pass projectId=\`${projects[0].id}\` to project tools (or add ?project=${projects[0].id} to the server URL). `
+    if (projects.length === 0) return 'This key reaches no project yet: mint a key on a project in the console. '
+    return `This key reaches ${projects.length} projects: pass projectId to project-scoped tools (list_projects names them). `
+  } catch {
+    // No error text here: use_mushi's result is not wrapped (UNWRAPPED_TOOLS).
+    return 'No project chosen: call list_projects to see the projects this key reaches, then pass projectId. '
+  }
+}
+
+/** ChatGPT search/fetch text from reports: fenced in place (no delimiters, the client parses JSON). */
+const connectorFence = (text: string): string => fenceUntrustedText(text, { max: CONNECTOR_FETCH_MAX_CHARS })
+
 const BASE_TOOLS: Record<string, HostedTool> = {
   get_recent_reports: {
     scope: 'mcp:read',
@@ -511,16 +541,16 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       // How the experience broke (ADR 0131): a code or a family letter; the list route refuses others.
       if (typeof args.breakdown === 'string' && args.breakdown) params.set('breakdown', args.breakdown)
       params.set('limit', String(Math.min((args.limit as number) ?? 20, 100)))
-      const data = await apiCall<{ reports?: Array<Record<string, unknown>>; total?: number }>(
+      // facets=1: the counts of the sample reports the list hides, and the
+      // samples themselves when the app has no real report (as the console).
+      params.set('facets', '1')
+      const data = await apiCall<{ reports?: Array<Record<string, unknown>>; total?: number; facets?: unknown; testFallback?: unknown }>(
         `/v1/admin/reports?${params}`,
         { headers: projectHeaders(ctx, args.projectId) },
       )
-      return {
-        // Each row's `breakdown` object comes from the api (_shared/breakdown-words.ts), the same
-        // for stdio; report-shapes.ts keeps it in the documented projection.
-        reports: (data.reports ?? []).map((row) => projectReportListRow(row, args.includeRaw === true)),
-        total: data.total ?? 0,
-      }
+      // Each row's `breakdown` object comes from the api (_shared/breakdown-words.ts), the same
+      // for stdio; report-shapes.ts keeps it in the documented projection.
+      return reportListResult(data, args.includeRaw === true)
     },
   },
   get_report_detail: {
@@ -561,6 +591,8 @@ const BASE_TOOLS: Record<string, HostedTool> = {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
       requireString(args.query, 'query')
+      // An explicit projectId narrows the search; the API refuses a project the key cannot reach.
+      const pid = typeof args.projectId === 'string' && args.projectId.trim() ? args.projectId.trim() : ctx.projectIdHint
       return apiCall(`/v1/admin/reports/similarity`, {
         method: 'POST',
         headers: ctx.authHeaders,
@@ -568,7 +600,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
           query: args.query,
           k: Math.min((args.limit as number) ?? 10, 50),
           threshold: (args.threshold as number) ?? 0.2,
-          ...(ctx.projectIdHint ? { projectId: ctx.projectIdHint } : {}),
+          ...(pid ? { projectId: pid } : {}),
         }),
       })
     },
@@ -643,7 +675,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
     },
   },
   // App Recipe + design plane (Plan 019). Results carry repo content, so all
-  // three are in UNTRUSTED_TOOLS (catalog returnsUntrusted).
+  // three are wrapped like every tool not in UNWRAPPED_TOOLS.
   get_app_recipe: {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
@@ -1322,7 +1354,10 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       // These catch INVALID_TOKEN / endpoint / no-projects issues before the
       // ingest/dispatch calls which would surface them as cryptic 401s.
       const connIssues: Array<{ check: string; detail: string; fix: string }> = []
-      const apiEndpoint = ctx.authHeaders['X-Mushi-Api-Endpoint'] ?? ''
+      // The api function this server forwards every tool to (apiCall): its
+      // /health is what "the connection works" means here.
+      const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
+      const apiEndpoint = supabaseUrl ? `${supabaseUrl.replace(/\/$/, '')}/functions/v1/api` : ''
       const apiKey = ctx.authHeaders['X-Mushi-Api-Key'] ?? ctx.authHeaders['Authorization']?.replace(/^Bearer /, '') ?? ''
 
       if (!apiKey.startsWith('mushi_')) {
@@ -1334,24 +1369,30 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       }
 
       let healthOk = false
-      if (apiEndpoint) {
+      if (!apiEndpoint) {
+        connIssues.push({
+          check: 'mcp_endpoint',
+          detail: 'This hosted server has no API address (SUPABASE_URL is not set).',
+          fix: 'This is a server problem, not your setup: try again later, or connect the stdio server (npx mushi-mushi).',
+        })
+      } else {
         try {
-          const healthRes = await fetch(`${apiEndpoint.replace(/\/$/, '')}/health`, {
+          const healthRes = await fetch(`${apiEndpoint}/health`, {
             signal: AbortSignal.timeout(5000),
           })
           healthOk = healthRes.status === 200
           if (!healthOk) {
             connIssues.push({
               check: 'endpoint_health',
-              detail: `GET /health → HTTP ${healthRes.status}`,
-              fix: 'Verify MUSHI_API_ENDPOINT and that the Supabase edge function is deployed.',
+              detail: `Mushi Mushi's API answered GET /health with HTTP ${healthRes.status}.`,
+              fix: 'This is a server problem, not your setup: try again in a minute.',
             })
           }
         } catch (err) {
           connIssues.push({
             check: 'endpoint_health',
-            detail: err instanceof Error ? err.message : String(err),
-            fix: 'Check network connectivity and MUSHI_API_ENDPOINT in your MCP config.',
+            detail: `Mushi Mushi's API did not answer GET /health: ${err instanceof Error ? err.message : String(err)}`,
+            fix: 'This is a server problem, not your setup: try again in a minute.',
           })
         }
       }
@@ -1431,13 +1472,15 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         mode: 'full',
         ready,
         summary: ready
-          ? 'Mushi connection, ingest, and dispatch setup look healthy.'
+          ? 'Mushi Mushi connection, ingest, and dispatch setup look healthy.'
           : !connOk
           ? `Connection issue — ${connIssues[0]?.check}: ${connIssues[0]?.detail}`
           : 'Setup incomplete — see nextAction.',
         nextAction,
         connection: {
           healthOk,
+          // Why healthOk is false, in words; null when the health check passed.
+          healthReason: healthOk ? null : (connIssues.find((i) => i.check === 'endpoint_health' || i.check === 'mcp_endpoint')?.detail ?? null),
           endpoint: apiEndpoint || null,
           projectId: resolvedId ?? null,
           accessibleProjectCount,
@@ -1529,7 +1572,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
 
   // ChatGPT connector contract (ADR 0097): search returns ids with a URL to
   // cite, fetch returns one in full. Same shaping as stdio (report-shapes.ts).
-  // Not in UNTRUSTED_TOOLS: ChatGPT parses the text item as plain JSON, so
+  // In UNWRAPPED_TOOLS: ChatGPT parses the text item as plain JSON, so
   // it carries no data delimiters; fetch marks report text as user-submitted.
   search: {
     scope: 'mcp:read',
@@ -1545,7 +1588,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       ])
       const docs = searchMushiDocs(query, 3).map(({ title, url }) => ({ title, url }))
       const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : []
-      return connectorSearchResultsOf({ reports, docs, consoleUrl: consolePageUrl('') })
+      return connectorSearchResultsOf({ reports, docs, consoleUrl: consolePageUrl(''), fence: connectorFence })
     },
   },
   fetch: {
@@ -1560,7 +1603,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         const report = await apiCall<Record<string, unknown>>(`/v1/admin/reports/${encodeURIComponent(target.reportId)}`, {
           headers: ctx.authHeaders,
         })
-        return connectorReportDocumentOf(report, target.reportId, consolePageUrl(''))
+        return connectorReportDocumentOf(report, target.reportId, consolePageUrl(''), connectorFence)
       }
       const entry = findMushiDoc(target.page)
       if (!entry) throw new McpError(ERR_INVALID_PARAMS, 'No docs page matches that id. Call search again.')
@@ -1756,11 +1799,14 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       // existed only as an MCP prompt on the hosted surface until 2026-08-16,
       // and most clients never surface prompts (audit P0-3).
       const pid = (args.projectId as string | undefined) ?? ctx.projectIdHint
-      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number }>(
-        '/v1/admin/reports?limit=100',
+      const data = await apiCall<{ reports: Array<Record<string, unknown>>; total: number; facets?: unknown; testFallback?: unknown }>(
+        '/v1/admin/reports?limit=100&facets=1',
         { headers: pid ? { ...ctx.authHeaders, 'X-Mushi-Project-Id': pid } : ctx.authHeaders },
       )
-      const reports = data.reports ?? []
+      // Sample reports are never work: with no real report the list returns
+      // them (samplesShown), and they are counted, not triaged.
+      const samples = reportListSamples(data)
+      const reports = samples.samplesShown ? [] : (data.reports ?? [])
       const isCron = (r: Record<string, unknown>) =>
         typeof r.reporter_token_hash === 'string' && r.reporter_token_hash.startsWith('cron:')
       const isBlocked = (r: Record<string, unknown>) =>
@@ -1844,11 +1890,14 @@ const BASE_TOOLS: Record<string, HostedTool> = {
       }
 
       const summary =
-        steps.length === 0
-          ? 'Inbox is clear — no blocked fixes, no reporters waiting, no open user reports, no chores. Nothing needs your attention.'
+        (steps.length === 0
+          ? samples.samplesShown
+            ? 'No real report yet: only sample reports, which are not work. Open one with get_recent_reports to see what a diagnosis looks like.'
+            : 'Inbox is clear — no blocked fixes, no reporters waiting, no open user reports, no chores. Nothing needs your attention.'
           : `${steps.length} prioritised step${steps.length === 1 ? '' : 's'}: ` +
-            steps.map((s) => s.action).join(' → ')
-      return { steps: ctx.chatConnection ? steps.map(chatStep) : steps, summary }
+            steps.map((s) => s.action).join(' → ')) +
+        (samples.hidden.sample ? ` (${samples.hidden.sample} sample report${samples.hidden.sample === 1 ? '' : 's'} left out.)` : '')
+      return { steps: ctx.chatConnection ? steps.map(chatStep) : steps, summary, hidden: samples.hidden }
     },
   },
 
@@ -1889,7 +1938,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
           hint: 'Call triage_next_steps for a prioritised list of what to work on today.',
         },
         setup: {
-          label: 'Set up Mushi',
+          label: 'Set up Mushi Mushi',
           tools: ['diagnose_setup', 'check_sdk_version', 'activation_status', 'get_backend_health', 'list_byok_keys', 'add_byok_key', 'test_byok_key', 'remove_byok_key', 'get_widget_settings', 'set_widget_settings'],
           hint: 'Call diagnose_setup first — it diagnoses setup gaps and returns the next action to take.',
         },
@@ -1936,10 +1985,10 @@ const BASE_TOOLS: Record<string, HostedTool> = {
 
       const projectLine = ctx.projectIdHint
         ? `Connected project: \`${ctx.projectIdHint}\`. `
-        : 'No project configured — send X-Mushi-Project-Id, or pass projectId to project-scoped tools. '
+        : await accountProjectLine(ctx)
 
       const orientation = [
-        `## Mushi — ${cluster.label}`,
+        `## Mushi Mushi — ${cluster.label}`,
         '',
         projectLine + hint,
         '',
@@ -2018,7 +2067,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         next:
           wouldAdd.length === 0
             ? 'Every tool in this toolset is already on (or this key cannot use it).'
-            : `The hosted server cannot change a session. Add ?features=${features} to the Mushi MCP server URL in your client ` +
+            : `The hosted server cannot change a session. Add ?features=${features} to the Mushi Mushi MCP server URL in your client ` +
               '(keep any ?project= already there), then reconnect.',
       }
     },
@@ -2556,83 +2605,28 @@ async function handleToolsCall(
 }
 
 /**
- * Tools whose results carry text neither Mushi nor the operator wrote —
- * reporter descriptions, console logs, comments, timeline bodies, SDK event
- * names, or LLM output derived from them. Reports come from a public widget
- * and these results reach agents that also hold dispatch_fix / merge_fix /
- * reply_to_reporter, so they are wrapped in data delimiters. Must equal the
- * `returnsUntrusted` entries of packages/mcp/src/catalog.ts — enforced by
- * packages/mcp/scripts/check-catalog-sync.mjs.
+ * The tools whose text result is NOT wrapped in data delimiters. Every other
+ * tool's result is wrapped, a new tool included, because results can carry
+ * text Mushi Mushi did not write (report text from a public widget, SDK
+ * fields, names and settings people typed, LLM output), and they reach agents
+ * that also hold dispatch_fix / merge_fix / reply_to_reporter. Must equal the
+ * UNWRAPPED_TOOLS keys of packages/mcp/src/catalog.ts, where each one says
+ * why; enforced by packages/mcp/scripts/check-catalog-sync.mjs.
  */
-const UNTRUSTED_TOOLS: ReadonlySet<string> = new Set([
-  // Scanner findings and AI-review text come from the app's own CI (ADR 0074).
-  'get_security_proof',
-  // Security check findings name the customer's tables, policies and buckets (ADR 0095).
-  'list_security_findings',
-  // AI and agents scan findings name the customer's files, servers and rules (ADR 0101).
-  'list_ai_scan_findings',
-  // Probe results quote short excerpts of the customer's model replies (ADR 0107).
-  'get_ai_probes',
-  'get_recent_reports',
-  'get_report_detail',
-  'investigate_app',
-  'get_report_timeline',
-  'search_reports',
-  'get_similar_bugs',
-  'get_fix_context',
-  'get_fix_timeline',
-  'get_blast_radius',
-  'get_knowledge_graph',
-  'run_nl_query',
-  'get_graph_neighborhood',
-  'get_graph_node',
-  'suggest_fix',
-  'get_pipeline_logs',
-  'get_report_evidence',
-  'triage_issue',
-  'triage_next_steps',
-  'query_lessons',
-  'list_lessons',
-  'get_product_events_summary',
-  'get_user_paths',
-  'get_journeys',
-  'list_reporter_outbox',
-  'get_app_recipe',
-  'get_design_tokens',
-  'get_design_deviance',
-  'get_repo_digest',
-  'get_portfolio',
-  'list_portfolio_findings',
-  'get_radar',
-  'get_recipe_drift',
-  'list_connectors',
-  'propose_recipe_change',
-  'propose_portfolio_change',
-  'get_store_status',
-  'refresh_recipe',
-  'run_design_deviance',
-  'run_store_review',
-  'get_release_calendar',
-  'get_code_health',
-  'get_ci_overview',
-  'get_timeline',
-  'get_surface_history',
-  'get_ux_run',
-  'get_ci_costs',
-  'get_ci_bill',
-  'get_worker_status',
-  'request_ci_placement_change',
-  'open_ci_cost_fix',
-  'preview_ci_cost_fix_rollout',
-  'apply_ci_cost_fix_rollout',
-  'get_ci_cost_fix_bundle',
-  'get_fix_verification',
-  'explain_finding',
-  'get_repo_diagram',
-  'get_recipe_sources',
-  'get_recipe_change',
-  'get_store_reviews',
-  'pull_store_reviews',
+const UNWRAPPED_TOOLS: ReadonlySet<string> = new Set([
+  'use_mushi',
+  'find_tools',
+  'enable_toolset',
+  'search_mushi_docs',
+  'get_mushi_doc',
+  'check_sdk_version',
+  // ChatGPT's connector contract parses the text as plain JSON (ADR 0097).
+  'search',
+  'fetch',
+  // The skill packet's report part is marked by the server (_shared/skill-packet.ts);
+  // its skill instructions must stay followable.
+  'start_skill_pipeline',
+  'get_pipeline_run',
 ])
 
 /**
@@ -2648,6 +2642,9 @@ async function invokeToolAsResult(
   const def = TOOLS[name]
   if (!def) throw new McpError(ERR_METHOD_NOT_FOUND, `tool not found: ${name}`)
   try {
+    // A connection pinned with ?project= is about that project: another projectId is refused.
+    const pinned = pinnedProjectRefusal(args, ctx.pinnedProjectId)
+    if (pinned) throw new McpError(ERR_INVALID_PARAMS, pinned)
     const data = await def.handler(args, {
       authHeaders: ctx.authHeaders,
       projectIdHint: ctx.projectIdHint,
@@ -2655,6 +2652,7 @@ async function invokeToolAsResult(
       listedTools: () => handleToolsList(ctx).tools.map((t) => t.name),
       callableTools: () => callableToolNames(ctx),
       chatConnection: isChatConnection(ctx),
+      pinnedProjectId: ctx.pinnedProjectId,
     })
     const extra =
       typeof data === 'object' && data !== null && EXTRA_CONTENT in data
@@ -2669,9 +2667,9 @@ async function invokeToolAsResult(
     // LLM-generated text are wrapped in data delimiters so adversarial
     // instructions inside them cannot override the agent's behaviour.
     // A deprecated alias inherits its successor's treatment.
-    const text = UNTRUSTED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
-      ? wrapUntrustedJson(data, name as string)
-      : JSON.stringify(data, null, 2)
+    const text = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
+      ? JSON.stringify(data, null, 2)
+      : wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins() })
     // On a chat connection a result past ~150k characters overflows the
     // assistant's context: fail with how to narrow it instead (ADR 0097).
     // Editor connections keep their larger results (codebase digests).
@@ -2745,7 +2743,7 @@ function handleResourcesList(): Record<string, unknown> {
   return {
     resources: MCP_DISCOVERY.resources
       .filter(({ uri }) => (HOSTED_RESOURCE_URIS as readonly string[]).includes(uri))
-      .map(({ uri, name, title, description }) => ({ uri, name, title, description, mimeType: 'application/json' })),
+      .map(({ uri, name, title, description }) => ({ uri, name, title, description, mimeType: UNWRAPPED_RESOURCES.has(uri) ? 'application/json' : 'text/plain' })),
   }
 }
 
@@ -2756,10 +2754,30 @@ async function handleResourcesRead(params: Record<string, unknown>, ctx: CallCon
   if (!target) throw new McpError(ERR_INVALID_PARAMS, `unknown resource uri: ${uri}`)
   if ('error' in target) throw new McpError(ERR_INVALID_PARAMS, target.error)
   const data = await apiCall(target.path, { headers: ctx.authHeaders })
+  // Every resource carries a project's own data: wrapped unless UNWRAPPED_RESOURCES lists it (none does).
   return {
-    contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
+    contents: [
+      UNWRAPPED_RESOURCES.has(uri)
+        ? { uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }
+        : { uri, mimeType: 'text/plain', text: wrapUntrustedJson(data, uri, { storageOrigin: ownStorageOrigins() }) },
+    ],
   }
 }
+
+/**
+ * Where this deployment's signed links live: SUPABASE_URL, and
+ * MUSHI_STORAGE_ORIGIN when storage has its own https domain (a self-host).
+ */
+function ownStorageOrigins(): Array<string | undefined> {
+  return [Deno.env.get('SUPABASE_URL'), storageOriginOverride(Deno.env.get('MUSHI_STORAGE_ORIGIN'))]
+}
+
+/**
+ * Resource URIs whose text is NOT wrapped. Must equal the URIs of the
+ * UNWRAPPED_RESOURCES entries in packages/mcp/src/catalog.ts (none today);
+ * enforced by packages/mcp/scripts/check-catalog-sync.mjs.
+ */
+const UNWRAPPED_RESOURCES: ReadonlySet<string> = new Set<string>()
 
 function handlePromptsList(): Record<string, unknown> {
   return {
@@ -2794,15 +2812,15 @@ function handlePromptsGet(params: Record<string, unknown>): unknown {
   const text =
     chatPromptText(name, args) ??
     (name === 'summarize_report_for_fix'
-      ? `Use the Mushi MCP tools to:\n1. Call get_fix_context for reportId "${reportId}".\n2. Call get_blast_radius if the report has a component node id.\n3. Call get_similar_bugs with the component or summary as the query.\n\nThen produce a markdown fix plan with: One-line root cause, files likely to change, reproduction steps, blast-radius warnings, confidence.`
+      ? `Use the Mushi Mushi MCP tools to:\n1. Call get_fix_context for reportId "${reportId}".\n2. Call get_blast_radius if the report has a component node id.\n3. Call get_similar_bugs with the component or summary as the query.\n\nThen produce a markdown fix plan with: One-line root cause, files likely to change, reproduction steps, blast-radius warnings, confidence.`
       : name === 'explain_judge_result'
-      ? `Use Mushi MCP tools:\n1. Call get_fix_timeline for fixId "${fixId}".\n\nThen write a short verdict: Recommendation: ship / iterate / dismiss. Why (1-2 sentences). If iterate: smallest next patch.`
+      ? `Use Mushi Mushi MCP tools:\n1. Call get_fix_timeline for fixId "${fixId}".\n\nThen write a short verdict: Recommendation: ship / iterate / dismiss. Why (1-2 sentences). If iterate: smallest next patch.`
       : name === 'triage_next_steps'
-      ? `Use the Mushi MCP tools:\n1. Read project://dashboard.\n2. Call get_recent_reports with status="classified", limit=10.\n\nOutput exactly 5 prioritised bullets, each: "**Action** — why it matters — suggested tool call".`
+      ? `Use the Mushi Mushi MCP tools:\n1. Read project://dashboard.\n2. Call get_recent_reports with status="classified", limit=10.\n\nOutput exactly 5 prioritised bullets, each: "**Action** — why it matters — suggested tool call".`
       : null)
   if (text === null) throw new McpError(ERR_METHOD_NOT_FOUND, `unknown prompt: ${name}`)
   return {
-    description: `Mushi prompt: ${name}`,
+    description: `Mushi Mushi prompt: ${name}`,
     messages: [
       { role: 'user', content: { type: 'text', text } },
     ],
@@ -2959,18 +2977,19 @@ for (const [oldName, newName] of Object.entries(DEPRECATED_TOOL_ALIASES)) {
 
 // ----------------------------------------------------------------------------
 // Auth — dual mode (API key OR JWT). Validates the key against
-// `project_api_keys` via service-role; for JWT we rely on the downstream
-// `api` function's `jwtAuth` to do the heavy lifting (we just check the
-// header is present so we can refuse unauth at the MCP edge).
+// `project_api_keys` via service-role. A JWT must be accepted by Supabase
+// Auth and pass the second-step rule here (ADR 0093); who may do what in
+// which project stays with the downstream `api` function's `jwtAuth`.
 // ----------------------------------------------------------------------------
 
 /**
  * A connection URL problem the client cannot fix by signing in again (a bad
- * or unreachable `?project=`): answered 400/403 without a WWW-Authenticate
+ * or unreachable `?project=`), or a session without its second step: answered
+ * 400/403/503 without a WWW-Authenticate
  * challenge, so an OAuth client does not loop through login.
  */
 class ConnectionConfigError extends McpError {
-  constructor(public readonly status: 400 | 403, message: string) {
+  constructor(public readonly status: 400 | 403 | 503, message: string) {
     super(ERR_INVALID_PARAMS, message)
     this.name = 'ConnectionConfigError'
   }
@@ -2996,7 +3015,7 @@ function pinnedProjectFromUrl(url: URL): string | null {
   return pin.projectId
 }
 
-/** The 401 for an auth failure, or a plain 400/403 for a connection URL problem. */
+/** The 401 for an auth failure, or a plain 400/403/503 where signing in again would not help. */
 function authFailureResponse(req: Request, err: unknown): Response {
   if (err instanceof ConnectionConfigError) {
     return new Response(
@@ -3192,6 +3211,10 @@ async function resolveAuth(
     if (!user?.id) {
       throw new McpError(ERR_INVALID_REQUEST, 'Invalid or expired auth token')
     }
+    // ADR 0093: the same second-step rule as the API. Here, because tools/list, tasks and the
+    // inventory stream never ask the API, so its refusal would not reach them.
+    const refusal = await secondStepRefusal(getServiceClient(), user.id, aalOfVerifiedToken(token))
+    if (refusal) throw new ConnectionConfigError(refusal.status, refusal.message)
     if (pinnedProjectId) await assertPinnedProjectReachable({ Authorization: auth }, pinnedProjectId, `user:${user.id}`)
     return {
       authHeaders: propagateRequestId(

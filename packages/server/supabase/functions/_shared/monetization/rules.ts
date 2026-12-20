@@ -228,7 +228,7 @@ function appOutsideHub(hub: MonetizationHub, v: AppView): RuleOutcome {
   if (!v.p.rcProjectId) {
     return outcome(id, [{
       ruleId: id, severity: 'warn', target: v.p.name, projectIds: [v.p.id],
-      message: `${v.p.name} sells (per ${v.sellsWhy}) but is not bound to a RevenueCat project, so Mushi cannot see whether a purchase would work, and a pass bought in another app can never unlock it.`,
+      message: `${v.p.name} sells (per ${v.sellsWhy}) but is not bound to a RevenueCat project, so Mushi Mushi cannot see whether a purchase would work, and a pass bought in another app can never unlock it.`,
       fix: `Bind ${v.p.name} to RevenueCat project ${hubId ?? 'your hub project'} on the RevenueCat connector (Portfolio → Connected sources), and register its store apps in that project.`,
     }], '')
   }
@@ -248,7 +248,7 @@ function iosAppMissing(hub: MonetizationHub, v: AppView): RuleOutcome {
   if (gap) return unknown(id, gap.reason, gap.state)
   if (v.bundleIds.size === 0) return unknown(id, 'No iOS bundle id is declared (app.ids.bundleId in the recipe, or the catalog), so there is nothing to check.')
   const rc = hub.rc!
-  if (rc.truncated?.apps) return unknown(id, 'RevenueCat listed more apps than Mushi reads, so a missing one cannot be told apart.')
+  if (rc.truncated?.apps) return unknown(id, 'RevenueCat listed more apps than Mushi Mushi reads, so a missing one cannot be told apart.')
   const findings = [...v.bundleIds].filter((b) => !rc.apps.some((a) => a.type === 'app_store' && a.storeId === b)).map((b): MonetizationFinding => ({
     ruleId: id, severity: 'warn', target: b, projectIds: [v.p.id],
     message: `iPhone users of ${v.p.name} cannot pay: ${b} is not an App Store app in RevenueCat project ${rc.rcProjectId}, so iOS purchases are never validated and nothing unlocks.`,
@@ -272,10 +272,10 @@ function offeringEmpty(hub: MonetizationHub, views: AppView[]): { per: Map<strin
   }
   const byId = productsById(rc)
   const found: MonetizationFinding[] = []
-  let partial: string | null = rc.truncated?.offerings ? 'RevenueCat listed more offerings than Mushi reads; the rest were not checked.' : null
+  let partial: string | null = rc.truncated?.offerings ? 'RevenueCat listed more offerings than Mushi Mushi reads; the rest were not checked.' : null
   for (const off of rc.offerings) {
     if (off.packagesTruncated) {
-      partial = `The ${off.lookupKey} offering has more packages than Mushi reads; it was not checked.`
+      partial = `The ${off.lookupKey} offering has more packages than Mushi Mushi reads; it was not checked.`
       continue
     }
     const pkgs = off.packages ?? []
@@ -332,7 +332,7 @@ function entitlementUnattached(hub: MonetizationHub, views: AppView[]): { per: M
     message: `The ${e.lookupKey} entitlement has no products, so no purchase grants it: someone who pays for it gets nothing.`,
     fix: `In RevenueCat, open Product catalog → Entitlements → ${e.lookupKey} and attach the products that should unlock it.`,
   }))
-  const partial = rc.truncated?.entitlements ? 'RevenueCat listed more entitlements than Mushi reads; the rest were not checked.' : null
+  const partial = rc.truncated?.entitlements ? 'RevenueCat listed more entitlements than Mushi Mushi reads; the rest were not checked.' : null
   for (const v of views) per.set(v.p.id, outcome(id, found.filter((f) => f.projectIds.includes(v.p.id)), "Every entitlement tied to this app is granted by at least one product.", partial))
   return { per, unattributed: found.filter((f) => f.projectIds.length === 0) }
 }
@@ -346,7 +346,7 @@ function productNotInOffering(hub: MonetizationHub, v: AppView): RuleOutcome {
   if (rc.products.state !== 'read') return unknown(id, rc.products.reason)
   if (v.rcApps.length === 0) return unknown(id, "None of this app's store apps are in RevenueCat yet, so it has no products to check.")
   if (rc.products.truncated || rc.truncated?.offerings || rc.offerings.some((x) => x.packagesTruncated || (x.packages ?? []).some((p) => p.truncated))) {
-    return unknown(id, 'RevenueCat listed more products or packages than Mushi reads, so a product cannot be said to be in no offering.')
+    return unknown(id, 'RevenueCat listed more products or packages than Mushi Mushi reads, so a product cannot be said to be in no offering.')
   }
   const sold = new Set(rc.offerings.flatMap((x) => (x.packages ?? []).flatMap((p) => p.productIds)))
   const appIds = new Set(v.rcApps.map((a) => a.id))
@@ -444,7 +444,7 @@ function catalogDrift(hub: MonetizationHub, v: AppView): RuleOutcome {
       }
     }
   }
-  const partial = rc.products.truncated ? 'RevenueCat listed more products than Mushi reads; extra products were not compared.' : null
+  const partial = rc.products.truncated ? 'RevenueCat listed more products than Mushi Mushi reads; extra products were not compared.' : null
   const skippedNote = skipped.length ? ` ${skipped.join(' and ')} not compared: its RevenueCat app is missing (see the app-registration checks).` : ''
   return outcome(id, findings, `RevenueCat matches the catalog for ${v.p.name}.${skippedNote}`, partial)
 }

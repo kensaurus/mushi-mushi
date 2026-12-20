@@ -472,3 +472,18 @@ because a person asked for it.
   never push to one branch.
 - The ask's prompt includes the review's findings. Its push is reviewed again.
 - Its one automatic retry on the fallback model counts against the daily limit.
+
+## Amendment (2026-12-17): a low-risk hold goes back to the agent too
+
+The owner chose the option "Back to the agent" on 2026-12-17. It means that a low-risk fix the
+reviewer holds goes back to the agent for two tries and never lands on the owner's reading list.
+High-risk fixes always wait for the owner.
+
+- A "hold" earns a findings follow-up when the fix is low risk, under the same two-round limit per
+  pull request as "fix first". Every other hold still waits for a person.
+- Low risk (`_shared/fix-risk.ts`) means the AI review rated it low **and** no changed file is high
+  risk by the quality gate's path rules. The worker reads the pull request's files from GitHub again
+  before an agent starts. A list it cannot read whole is never low risk.
+- Not when the review thinks the bug may already be fixed: a person checks that first.
+- Release flag `low_risk_holds_to_agent`, ring 0, because it starts agents the app pays for.
+- What happens after the second try is in ADR [0055](0055-decide-for-me.md).

@@ -1,6 +1,14 @@
 {
   "$comment": "Applied migrations whose code was edited after their first commit (scripts/check-migration-edits.mjs, MB-119). Each pins the code hash it has now and says why hosted is fine. A fix to an applied migration is a new migration, not an entry here.",
   "edits": {
+    "deploy/helm/migrations/20261217130000_fix_role_router.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-15 for ADR 0140, edited in the same pull request before it was applied): model_router_outcomes leaves out PRs folded into another, and closes decided by Mushi Mushi's own policy or a fold, from the review rule. Hosted and self-host first run this version.",
+      "hash": "dd84c38a7bcb8888"
+    },
+    "packages/server/supabase/migrations/20261217130000_fix_role_router.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-15 for ADR 0140, edited in the same pull request before it was applied): model_router_outcomes leaves out PRs folded into another, and closes decided by Mushi Mushi's own policy or a fold, from the review rule. Hosted and self-host first run this version.",
+      "hash": "dd84c38a7bcb8888"
+    },
     "deploy/helm/migrations/20261216190100_guest_app_rows_read_only.sql": {
       "reason": "Not applied anywhere when edited (written 2026-12-10, review r5, edited the same day before the lead applies it): the project_members insert/update policies now also need the row to be 'viewer' or its user on the app's team (private.app_row_role_allowed). Hosted and self-host first run this version.",
       "hash": "28b01c371b94e0dc"
@@ -348,6 +356,38 @@
     "packages/server/supabase/migrations/20261216201000_signal_persistence.sql": {
       "reason": "Not applied anywhere when edited (written 2026-12-10, review r7, edited 2026-12-11 before the lead applies it): signal_persistence splits dismissals exactly like signal_trail (20261202110000): Mushi Mushi's clean-up is cleared, every other dismissal (a person, an agent, an expiry close) is dismissed. Hosted and self-host first run this version.",
       "hash": "64ef635ffc306ff1"
+    },
+    "deploy/helm/migrations/20261216233500_tester_gift_card_limits_on_release.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-14 in the gap-closing batch, edited the same day before the lead applied it): 'sending', the Tremendous worker claim, joined the counted statuses so an order in flight counts toward the cap and its later complete write is never refused. Hosted first ran this version (applied 2026-12-14 10:1xZ, ledger 20261216233500).",
+      "hash": "902b10bb8ea08c05"
+    },
+    "packages/server/supabase/migrations/20261216233500_tester_gift_card_limits_on_release.sql": {
+      "reason": "Not applied anywhere when edited (written 2026-12-14 in the gap-closing batch, edited the same day before the lead applied it): 'sending', the Tremendous worker claim, joined the counted statuses so an order in flight counts toward the cap and its later complete write is never refused. Hosted first ran this version (applied 2026-12-14 10:1xZ, ledger 20261216233500).",
+      "hash": "902b10bb8ea08c05"
+    },
+    "deploy/helm/migrations/20261218200000_budget_flow_and_accepted_unread.sql": {
+      "reason": "Changed on the branch before it was ever applied (it gained the empty reports.evidence_level column). Applied to the hosted project once, on 2026-12-17, with exactly this code.",
+      "hash": "b7746577b17f2c95"
+    },
+    "packages/server/supabase/migrations/20261218200000_budget_flow_and_accepted_unread.sql": {
+      "reason": "Changed on the branch before it was ever applied (it gained the empty reports.evidence_level column). Applied to the hosted project once, on 2026-12-17, with exactly this code.",
+      "hash": "b7746577b17f2c95"
+    },
+    "deploy/helm/migrations/20261218210000_report_provenance.sql": {
+      "reason": "Changed on the branch before it was ever applied: it gained the evidence basis (evidence_checks, author_model, checked_by) and the start of the automatic week. Applied once, with the final code, just before the merge.",
+      "hash": "4ad0b0589f44f9a4"
+    },
+    "packages/server/supabase/migrations/20261218210000_report_provenance.sql": {
+      "reason": "Changed on the branch before it was ever applied: it gained the evidence basis (evidence_checks, author_model, checked_by) and the start of the automatic week. Applied once, with the final code, just before the merge.",
+      "hash": "4ad0b0589f44f9a4"
+    },
+    "deploy/helm/migrations/20261218290000_redemption_switch_and_gift_card_budget.sql": {
+      "reason": "Changed on the branch before it was ever applied (audits2's review, 2026-12-17): the trigger checks the proof the mark rests on. Applied once, with the final code, in batch 4.",
+      "hash": "2027408757228f9d"
+    },
+    "packages/server/supabase/migrations/20261218290000_redemption_switch_and_gift_card_budget.sql": {
+      "reason": "Changed on the branch before it was ever applied (audits2's review, 2026-12-17): the trigger checks the proof the mark rests on. Applied once, with the final code, in batch 4.",
+      "hash": "2027408757228f9d"
     }
   }
 }

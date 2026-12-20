@@ -20,8 +20,12 @@
  *          "Kept (not verified)", still offered, never counted.
  */
 
+import { judgeShare } from './uncertainty'
 import type { JudgeStats } from '../components/judge/JudgeStatsTypes'
 import type { PageStatusTone } from '../components/ui/page-status'
+import { isStale } from './promiseHealth'
+import { populationWords } from './population'
+import { consoleDate } from './format'
 
 /** Agreement the page treats as healthy: the same 80% line the grade colours use (ScorePill). */
 export const AGREEMENT_TARGET_PCT = 80
@@ -98,7 +102,10 @@ export function judgeLead(stats: JudgeStats): JudgeLead {
   const head = `${disagreed} of ${plural(graded, 'diagnosis', 'diagnoses')} ${windowWords} disagreed with the grader.`
   if (toReview === 0) return { ...base, tone: 'ok', sentence: `${head} ${nothingToReview(stats)}` }
   const tail = toReview < disagreed ? ` ${toReview} still need${toReview === 1 ? 's' : ''} your review before you merge ${toReview === 1 ? 'its fix' : 'their fixes'}.` : ' Review them before merging those fixes.'
-  return { ...base, tone: agreementPct != null && agreementPct < 60 ? 'danger' : 'warn', sentence: `${head}${tail}` }
+  // Red only when the agreement's whole 95% interval is under the target (lib/uncertainty.ts), the
+  // one rule the tile beside it uses (review 2026-12-16); otherwise the reviews waiting are amber.
+  const judged = judgeShare(graded - disagreed, graded, AGREEMENT_TARGET_PCT / 100)
+  return { ...base, tone: judged?.verdict === 'needs_you' ? 'danger' : 'warn', sentence: `${head}${tail}` }
 }
 
 /**
@@ -126,6 +133,26 @@ export function breakdownAgreement(stats: JudgeStats): { pct: number; agreed: nu
 }
 
 /**
+ * Whether the header's numbers are stale (review 2026-12-14 M2, North Star T3): the grader last
+ * graded this app more than half the window ago. The numbers then stay as they are, but the page
+ * says so with the date, and why: nothing new to grade (the grader runs, the app sent no diagnosed
+ * report since) or reports waiting (the grader is behind). Null when not stale or never graded.
+ */
+export function judgeStaleness(stats: Pick<JudgeStats, 'lastEvalAt' | 'recentWindowDays' | 'ungradedReports'>, now: number = Date.now()): { sentence: string } | null {
+  const days = stats.recentWindowDays ?? 14
+  if (!stats.lastEvalAt || !isStale(stats.lastEvalAt, days, now)) return null
+  const when = consoleDate(stats.lastEvalAt) || stats.lastEvalAt
+  const why =
+    stats.ungradedReports > 0
+      ? `${plural(stats.ungradedReports, 'diagnosed report')} ${stats.ungradedReports === 1 ? 'waits' : 'wait'} for the grader.`
+      : 'No new diagnosed report has come in since, so there was nothing to grade.'
+  return { sentence: `These numbers are stale: last graded ${when}, more than half of the ${days}-day window ago. ${why}` }
+}
+
+/** Whose grades the Judge header counts: every grade, whoever wrote the report (M1, T2). */
+export const JUDGE_POPULATION = populationWords('everyone')
+
+/**
  * The breakdown line under the header's "Agreed 11/14 79%" (review r8 #28): the same diagnoses, a
  * different part of them. The header grades the diagnosis (category, severity, area); this line
  * grades only how the experience broke, so the two percentages can differ and the line says why.
@@ -134,7 +161,8 @@ export function breakdownAgreementNote(b: { pct: number; agreed: number; graded:
   return {
     lead: 'How the experience broke:',
     value: `${b.pct}% agreed`,
-    detail: `(${b.agreed} of ${b.graded}) · last ${windowDays} days`,
+    // Whose grades (M1, T2): every grade, as the header; Promise health says Your users or Everyone per row.
+    detail: `(${b.agreed} of ${b.graded}) · ${JUDGE_POPULATION} · last ${windowDays} days`,
     note: 'Agreed above grades the category, severity and area. This line grades only how the experience broke, on the same diagnoses.',
   }
 }

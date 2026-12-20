@@ -44,7 +44,7 @@ export const APPS_HUB: PageHub = {
   path: '/portfolio',
   title: 'Apps view',
   views: [
-    { id: 'all', label: 'Apps', legacyPath: null },
+    { id: 'all', label: 'All apps', legacyPath: null },
     // Every app's GitHub, Sentry, fix agent and Screens, each problem with its one fix (owner, 2026-12-01).
     { id: 'connections', label: 'Connections', legacyPath: null },
     // The ids Home used (`/dashboard?view=users`), so old links redirect as they are.
@@ -104,11 +104,10 @@ export const FIXES_HUB: PageHub = {
     // Shown as "Progress": the steps a fix goes through. "Pipeline" was jargon (live walk 2026-12-01).
     { id: 'pipeline', label: 'Progress', legacyPath: '/pipeline' },
     { id: 'timeline', label: 'Timeline', legacyPath: '/timeline' },
-    // Held fixes that shipped in a batch with no person deciding (review r3 P0-2, D22, 2026-12-10).
-    // `held` opens one fix first: the Mushi check's "Decide it here" link.
-    { id: 'holds', label: 'Shipped past a hold', legacyPath: null },
+    // "Shipped past a hold" (review r3 P0-2) is the top-level Sign-offs page since the owner's North
+    // Star UI spec (2026-12-14, §3.4); FixesHubPage sends `?view=holds` links there.
   ],
-  viewParams: ['tab', 'status', 'cause', 'report', 'stage', 'group', 'fix', 'expand', 'highlight', 'held'],
+  viewParams: ['tab', 'status', 'cause', 'report', 'stage', 'group', 'fix', 'expand', 'highlight'],
 }
 
 const PAGE_HUBS: readonly PageHub[] = [APPS_HUB, HEALTH_HUB, TEAM_HUB, FIXES_HUB]

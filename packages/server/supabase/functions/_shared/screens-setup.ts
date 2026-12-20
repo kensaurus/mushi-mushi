@@ -145,7 +145,7 @@ export function githubRefusal(
   const p = PERMISSION[area]
   if (status === 403 || status === 404) {
     const permission = ctx.source === 'app' ? p.app : p.token
-    const who = ctx.source === 'app' ? "Mushi's GitHub App" : 'The GitHub token Mushi uses for this app'
+    const who = ctx.source === 'app' ? "Mushi Mushi's GitHub App" : 'The GitHub token Mushi Mushi uses for this app'
     return {
       code: 'GITHUB_PERMISSION_MISSING',
       message: `${who} cannot ${p.verb} in ${ctx.repo}. Give it "${permission}", then press the button again.`,
@@ -155,7 +155,7 @@ export function githubRefusal(
   }
   return {
     code: 'GITHUB_ERROR',
-    message: `GitHub did not let Mushi ${p.verb} (HTTP ${status || 'no answer'}). Try again in a minute.`,
+    message: `GitHub did not let Mushi Mushi ${p.verb} (HTTP ${status || 'no answer'}). Try again in a minute.`,
     permission: null,
     fixUrl: null,
   }

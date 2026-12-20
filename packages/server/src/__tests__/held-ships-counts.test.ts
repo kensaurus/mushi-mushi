@@ -8,11 +8,15 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
-let loadHeldShips: typeof import('../../supabase/functions/_shared/hold-decisions-db.ts').loadHeldShips
+type Mod = typeof import('../../supabase/functions/_shared/hold-decisions-db.ts')
+let loadHeldShips: Mod['loadHeldShips']
+let heldFindings: Mod['heldFindings']
+let heldReadBucket: Mod['heldReadBucket']
+let heldReadLeastMinutes: Mod['heldReadLeastMinutes']
 beforeAll(async () => {
   // As held-fixes-routes.test.ts: the shared modules read Deno.env.
   ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: (k: string) => process.env[k] } }
-  ;({ loadHeldShips } = await import('../../supabase/functions/_shared/hold-decisions-db.ts'))
+  ;({ loadHeldShips, heldFindings, heldReadBucket, heldReadLeastMinutes } = await import('../../supabase/functions/_shared/hold-decisions-db.ts'))
 })
 
 const P = '3000000e-0000-4000-8000-000000000000'
@@ -52,7 +56,7 @@ describe('loadHeldShips countsOnly (Home, review r7 S5)', () => {
     const from = vi.spyOn(db, 'from')
     const counts = await loadHeldShips(db as never, P, { now: NOW, countsOnly: true })
     expect(counts.counts).toEqual(full.counts)
-    expect(counts.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0 })
+    expect(counts.counts).toEqual({ shipped: 2, unreviewed: 2, high: 1, highUnreviewed: 1, riskUnknown: 0, riskUnknownUnreviewed: 0, leadUnreviewed: 1, acknowledged: 0, highUnreadLeastMinutes: 30, agedOutUnread: 0, agedOutHigh: 0, agedOutLeastMinutes: 0, acceptedUnread: 0, acceptedSample: 0, reverted: 0 })
     expect(counts.rows).toEqual([])
     expect(full.rows).toHaveLength(2)
     const tables = from.mock.calls.map((c) => c[0])
@@ -69,7 +73,7 @@ describe('loadHeldShips countsOnly (Home, review r7 S5)', () => {
     s.fix_attempts.push(attempt(NOFILES, { files_changed: [] }), attempt(NULLFILES, { files_changed: null }))
     s.fix_reviews.push(review(NOFILES, 'hold'), review(NULLFILES, 'fix_first'))
     const full = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW })
-    expect(full.counts).toEqual({ shipped: 4, unreviewed: 4, high: 3, highUnreviewed: 3, riskUnknown: 2, riskUnknownUnreviewed: 2 })
+    expect(full.counts).toEqual({ shipped: 4, unreviewed: 4, high: 3, highUnreviewed: 3, riskUnknown: 2, riskUnknownUnreviewed: 2, leadUnreviewed: 3, acknowledged: 0, highUnreadLeastMinutes: 50, agedOutUnread: 0, agedOutHigh: 0, agedOutLeastMinutes: 0, acceptedUnread: 0, acceptedSample: 0, reverted: 0 })
     const unknown = full.rows.filter((r) => r.riskUnknown)
     expect(unknown.map((r) => r.attemptId).sort()).toEqual([NOFILES, NULLFILES].sort())
     for (const r of unknown) expect(r).toMatchObject({ high: true, areas: [], highFiles: [] })
@@ -77,9 +81,86 @@ describe('loadHeldShips countsOnly (Home, review r7 S5)', () => {
     expect(full.rows.at(-1)!.attemptId).toBe(LOW)
   })
 
+  // Review 2026-12-16 (one fact, one place): Home said "≥2½ h" (10 minutes × the count) while Sign-offs
+  // said "at least 8½ hours" (each row's own time). Both now show this one sum.
+  it('sums each unread high-risk fix\'s own least reading time, the same sum the rows give', async () => {
+    const NOFILES = '6000000e-0000-4000-8000-000000000005'
+    const LONG = '6000000e-0000-4000-8000-000000000007'
+    const READ = '6000000e-0000-4000-8000-000000000008'
+    const s = seed()
+    ;(s.fix_attempts[1] as Record<string, unknown>).expectation = { version: 1, bucket: 'le30' }
+    s.fix_attempts.push(
+      attempt(NOFILES, { files_changed: [] }),
+      attempt(LONG, { files_changed: ['supabase/migrations/1_x.sql'], expectation: { version: 1, bucket: 'gt30' } }),
+      attempt(READ, { files_changed: ['src/lib/auth/a.ts'], expectation: { version: 1, bucket: 'gt30' } }),
+    )
+    s.fix_reviews.push(review(NOFILES, 'hold'), review(LONG, 'hold'), review(READ, 'hold'))
+    ;(s.fix_hold_decisions as unknown[]).push({ fix_attempt_id: READ, project_id: P, outcome: 'fine', evidence: 'person_verified', read_via: 'console', head_sha: 'head-8', decided_at: shipped })
+    const full = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW })
+    const counts = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW, countsOnly: true })
+    // le30 (30) + gt30 (30) + no file list (the 10-minute floor); the one a person read is not counted.
+    expect(full.counts.highUnreadLeastMinutes).toBe(70)
+    expect(counts.counts.highUnreadLeastMinutes).toBe(70)
+    const fromRows = full.rows.filter((r) => r.high && r.person === null).reduce((n, r) => n + heldReadLeastMinutes(r.readBucket), 0)
+    expect(fromRows).toBe(70)
+    // Not the count times the floor, which is what Home used to say.
+    expect(full.counts.highUnreviewed * 10).not.toBe(70)
+  })
+
   it('a review read that fails throws: never "0 shipped past a hold" for a list it could not read', async () => {
     const db = makeFakeDb(seed(), { failRead: (t) => (t === 'fix_reviews' ? 'timeout' : null) })
     await expect(loadHeldShips(db as never, P, { now: NOW, countsOnly: true })).rejects.toThrow(/fix reviews read failed/)
     await expect(loadHeldShips(makeFakeDb(seed(), { failRead: (t) => (t === 'fix_reviews' ? 'timeout' : null) }) as never, P, { now: NOW })).rejects.toThrow(/fix reviews read failed/)
+  })
+})
+
+// Owner's North Star UI spec (2026-12-14, §3.4, G9): the Sign-offs pane says why the review held a
+// fix, what to look at in the diff, and how long it takes to read, from the list's own rows.
+describe('loadHeldShips rows carry what the Sign-offs pane shows', () => {
+  it('orders the review findings blocker first and drops malformed ones', () => {
+    const out = heldFindings([
+      { severity: 'minor', file: 'a.ts', line: 3, issue: 'small' },
+      { severity: 'blocker', file: 'b.ts', line: null, issue: '  breaks\n sign-in ' },
+      { severity: 'major', file: '', line: -1, issue: 'no file' },
+      { severity: 'blocker', file: 'c.ts', issue: '' },
+      'not an object',
+      null,
+    ])
+    expect(out).toEqual([
+      { severity: 'blocker', file: 'b.ts', line: null, issue: 'breaks sign-in' },
+      { severity: 'major', file: null, line: null, issue: 'no file' },
+      { severity: 'minor', file: 'a.ts', line: 3, issue: 'small' },
+    ])
+    expect(heldFindings(null)).toEqual([])
+    expect(heldFindings(Array.from({ length: 12 }, (_, i) => ({ severity: 'major', file: `f${i}.ts`, line: 1, issue: 'x' })))).toHaveLength(6)
+  })
+
+  it('reads the time from the stored contract, else from the file list, else says it is unknown', () => {
+    expect(heldReadBucket({ version: 1, bucket: 'gt30' }, ['src/a.ts'], 4)).toEqual({ bucket: 'gt30', basis: 'contract' })
+    expect(heldReadBucket({ version: 1, bucket: 'soon' }, ['src/lib/auth/session.ts'], 40).basis).toBe('file_list')
+    const fromList = heldReadBucket(null, ['src/lib/auth/session.ts'], 40)
+    expect(fromList.basis).toBe('file_list')
+    // A high-risk change never reads as "about 2 minutes" (ADR 0124).
+    expect(fromList.bucket).not.toBe('le2')
+    expect(heldReadBucket(null, [], null)).toEqual({ bucket: null, basis: null })
+  })
+
+  it('puts findings, the person-decides sentence and the read time on each row', async () => {
+    const s = seed()
+    ;(s.fix_attempts[1] as Record<string, unknown>).expectation = { version: 1, bucket: 'le30' }
+    ;(s.fix_reviews[1] as Record<string, unknown>).findings = [
+      { severity: 'minor', file: 'src/a.ts', line: 9, issue: 'naming' },
+      { severity: 'major', file: 'src/lib/auth/session.ts', line: 12, issue: 'session cookie lifetime changed' },
+    ]
+    ;(s.fix_reviews[1] as Record<string, unknown>).needs_human_decision = 'Keep the old cookie lifetime?'
+    const { rows } = await loadHeldShips(makeFakeDb(s) as never, P, { now: NOW })
+    const high = rows.find((r) => r.attemptId === HIGH)!
+    expect(high.findings.map((f) => f.issue)).toEqual(['session cookie lifetime changed', 'naming'])
+    expect(high.needsHumanDecision).toBe('Keep the old cookie lifetime?')
+    expect(high).toMatchObject({ readBucket: 'le30', readBasis: 'contract' })
+    const low = rows.find((r) => r.attemptId === LOW)!
+    expect(low.findings).toEqual([])
+    expect(low.needsHumanDecision).toBeNull()
+    expect(low.readBasis).toBe('file_list')
   })
 })

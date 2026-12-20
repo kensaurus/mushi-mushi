@@ -13,8 +13,9 @@
  *     added to the canonical, or removed from admin). Tools in the canonical that are
  *     missing from the admin copy are reported as warnings.
  *
- *  3. The hosted UNTRUSTED_TOOLS set names exactly the catalog tools flagged
- *     `returnsUntrusted`, so both transports wrap the same results.
+ *  3. Every catalog tool is classified (`returnsUntrusted` or UNWRAPPED_TOOLS),
+ *     both transports wrap every result not in UNWRAPPED_TOOLS, and the
+ *     hosted UNWRAPPED_TOOLS set equals the catalog's.
  *
  *  4. Every /v1/ API path either server (or the hosted manifest) calls is a
  *     route the api function registers.
@@ -219,33 +220,90 @@ if (canonicalNotInAdmin.length > 0 && !adminReexportsCanonical) {
   info('Admin catalog re-exports @mushi-mushi/mcp/catalog (full parity)')
 }
 
-// CHECK 3: prompt-injection wrapping — one source of truth
-// The stdio server wraps from the catalog's `returnsUntrusted` flag; the
-// hosted server keeps its own UNTRUSTED_TOOLS set because the Deno bundle
-// cannot import catalog.ts. The two must name exactly the same tools.
-console.log(`\n── Check 3: Untrusted-output wrapping parity ───────────────────────────────`)
+// CHECK 3: prompt-injection wrapping — wrapped unless listed
+// Both transports wrap every tool's text result in data delimiters unless the
+// tool is in UNWRAPPED_TOOLS (catalog.ts, with a reason each; the hosted
+// server keeps its own copy because the Deno bundle cannot import catalog.ts).
+// Every catalog tool must be classified: `returnsUntrusted: true` or an
+// UNWRAPPED_TOOLS entry, never neither and never both. The hosted dispatcher
+// must decide from UNWRAPPED_TOOLS, not from a list of tools to wrap.
+console.log(`\n── Check 3: Untrusted-output wrapping ──────────────────────────────────────`)
 {
   const flagged = new Set()
-  let pendingName = null
-  for (const line of canonicalContent.split('\n')) {
-    const nameMatch = line.match(/^ {4}name:\s*'([^']+)'/)
-    if (nameMatch) pendingName = nameMatch[1]
-    if (pendingName && /^ {4}returnsUntrusted:\s*true,/.test(line)) flagged.add(pendingName)
+  for (const anchor of ['TOOL_CATALOG', 'TDD_TOOL_CATALOG', 'CODEBASE_TOOL_CATALOG']) {
+    const body = canonicalContent.split(`export const ${anchor}: ToolSpec[] = [`)[1]?.split('\n];')[0] ?? ''
+    let pendingName = null
+    for (const line of body.split('\n')) {
+      const nameMatch = line.match(/^ {4}name:\s*'([^']+)'/)
+      if (nameMatch) pendingName = nameMatch[1]
+      if (pendingName && /^ {4}returnsUntrusted:\s*true,/.test(line)) flagged.add(pendingName)
+    }
   }
-  const hostedSetSource = hostedContent.match(/const UNTRUSTED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1]
-  if (!hostedSetSource) {
-    fail('Could not find the UNTRUSTED_TOOLS set in packages/server/supabase/functions/mcp/index.ts')
-  } else {
+  const canonicalListSource = canonicalContent.match(/export const UNWRAPPED_TOOLS[^=]*=\s*\{([\s\S]*?)\n\};/)?.[1]
+  const hostedSetSource = hostedContent.match(/const UNWRAPPED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1]
+  if (!canonicalListSource) fail('Could not find UNWRAPPED_TOOLS in packages/mcp/src/catalog.ts')
+  if (!hostedSetSource) fail('Could not find the UNWRAPPED_TOOLS set in packages/server/supabase/functions/mcp/index.ts')
+  if (/\bUNTRUSTED_TOOLS\b/.test(hostedContent)) {
+    fail('The hosted server still has an UNTRUSTED_TOOLS list: wrapping is decided by UNWRAPPED_TOOLS (wrap unless listed)')
+  }
+  if (!/UNWRAPPED_TOOLS\.has\([^)]*\)\s*\?\s*JSON\.stringify\(data, null, 2\)\s*:\s*wrapUntrustedJson\(/.test(hostedContent)) {
+    fail('The hosted dispatcher does not wrap by default (expected `UNWRAPPED_TOOLS.has(…) ? JSON.stringify(data, null, 2) : wrapUntrustedJson(…)`)')
+  }
+  if (canonicalListSource && hostedSetSource) {
+    const listed = new Set([...canonicalListSource.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]))
     const hostedSet = new Set([...hostedSetSource.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]))
-    for (const name of flagged) {
-      if (!hostedSet.has(name)) fail(`"${name}" has returnsUntrusted in catalog.ts but the hosted UNTRUSTED_TOOLS set does not wrap it`)
+    let ok = true
+    for (const name of listed) {
+      if (!canonicalToolNames.has(name)) { ok = false; fail(`UNWRAPPED_TOOLS names "${name}", which is not a catalog tool`) }
+      if (!hostedSet.has(name)) { ok = false; fail(`"${name}" is in catalog.ts UNWRAPPED_TOOLS but not in the hosted UNWRAPPED_TOOLS set`) }
+      if (flagged.has(name)) { ok = false; fail(`"${name}" is both flagged returnsUntrusted and listed in UNWRAPPED_TOOLS`) }
     }
     for (const name of hostedSet) {
-      if (!flagged.has(name)) fail(`Hosted UNTRUSTED_TOOLS wraps "${name}" but catalog.ts does not flag it returnsUntrusted`)
+      if (!listed.has(name)) { ok = false; fail(`The hosted UNWRAPPED_TOOLS set leaves "${name}" unwrapped, but catalog.ts UNWRAPPED_TOOLS does not list it`) }
     }
-    if (flagged.size > 0 && [...flagged].every((n) => hostedSet.has(n)) && hostedSet.size === flagged.size) {
-      info(`${flagged.size} untrusted-output tools wrapped identically on both transports`)
+    for (const name of canonicalToolNames) {
+      if (!flagged.has(name) && !listed.has(name)) {
+        ok = false
+        fail(`"${name}" is neither flagged returnsUntrusted nor listed in UNWRAPPED_TOOLS: classify its output in packages/mcp/src/catalog.ts`)
+      }
     }
+    if (ok) info(`${canonicalToolNames.size} tools classified: ${flagged.size} wrapped, ${listed.size} unwrapped (listed with a reason), same on both transports`)
+  }
+}
+
+// CHECK 3b: the same rule for resources. Every RESOURCE_CATALOG entry is
+// flagged `returnsUntrusted: true` or listed in UNWRAPPED_RESOURCES (never
+// both), the hosted copy names the same URIs, and the hosted resources/read
+// wraps unless the URI is listed.
+console.log(`\n── Check 3b: Untrusted resource wrapping ───────────────────────────────────`)
+{
+  const body = canonicalContent.split('export const RESOURCE_CATALOG: ResourceSpec[] = [')[1]?.split('\n];')[0] ?? ''
+  const resources = []
+  let cur = null
+  for (const line of body.split('\n')) {
+    const n = line.match(/^ {4}name:\s*'([^']+)'/)
+    if (n) { cur = { name: n[1], uri: null, flagged: false }; resources.push(cur) }
+    const u = line.match(/^ {4}uri:\s*'([^']+)'/)
+    if (u && cur) cur.uri = u[1]
+    if (cur && /^ {4}returnsUntrusted:\s*true,/.test(line)) cur.flagged = true
+  }
+  const listSource = canonicalContent.match(/export const UNWRAPPED_RESOURCES[^=]*=\s*\{([\s\S]*?)\};/)?.[1]
+  const hostedSource = hostedContent.match(/const UNWRAPPED_RESOURCES[^=]*=\s*new Set(?:<string>)?\(\[?([\s\S]*?)\]?\)/)?.[1]
+  if (listSource === undefined) fail('Could not find UNWRAPPED_RESOURCES in packages/mcp/src/catalog.ts')
+  if (hostedSource === undefined) fail('Could not find the UNWRAPPED_RESOURCES set in packages/server/supabase/functions/mcp/index.ts')
+  if (!/UNWRAPPED_RESOURCES\.has\(uri\)\s*\?[\s\S]{0,200}?:\s*\{ uri, mimeType: 'text\/plain', text: wrapUntrustedJson\(data, uri[,)]/.test(hostedContent)) {
+    fail('The hosted resources/read does not wrap by default (expected UNWRAPPED_RESOURCES.has(uri) ? … : { uri, mimeType: \'text/plain\', text: wrapUntrustedJson(data, uri…) })')
+  }
+  if (listSource !== undefined && hostedSource !== undefined) {
+    const listed = new Set([...listSource.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]))
+    const hostedUris = new Set([...hostedSource.matchAll(/'([^']+)'/g)].map((m) => m[1]))
+    let ok = resources.length > 0
+    for (const r of resources) {
+      if (r.flagged === listed.has(r.name)) { ok = false; fail(`resource "${r.name}" must be either flagged returnsUntrusted or listed in UNWRAPPED_RESOURCES, not ${r.flagged ? 'both' : 'neither'}`) }
+      if (listed.has(r.name) !== hostedUris.has(r.uri)) { ok = false; fail(`resource "${r.name}" (${r.uri}) is listed unwrapped on one transport only`) }
+    }
+    for (const name of listed) if (!resources.some((r) => r.name === name)) { ok = false; fail(`UNWRAPPED_RESOURCES names "${name}", which is not a catalog resource`) }
+    if (ok) info(`${resources.length} resources classified: ${resources.filter((r) => r.flagged).length} wrapped, ${listed.size} unwrapped, same on both transports`)
   }
 }
 

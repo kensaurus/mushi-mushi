@@ -11,7 +11,7 @@ description: The Ops page in Mushi Mushi shows every app's payments, releases an
 
 Ops covers every app in your team, whichever app is selected, so its title carries an **All apps** label.
 
-**Route:** `/ops` (sidebar: **Ops**, under Ship & watch; add it to the sidebar from Settings → Display & sidebar)
+**Route:** `/ops` (sidebar: **Home › Ops**; it is optional and shown by default: hide it under Settings → Display & sidebar → Choose sidebar pages)
 
 One team's operational events, from every app, worst first:
 

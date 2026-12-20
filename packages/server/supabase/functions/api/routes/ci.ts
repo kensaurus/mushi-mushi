@@ -468,11 +468,11 @@ async function rerunFixCi(c: Context, deps: CiRouteDeps): Promise<Response> {
   } catch {
     // The stored commit is the fallback.
   }
-  if (!headSha) return jsonError(c, 'NO_HEAD', 'Mushi does not know the pull request\'s latest commit yet. Refresh CI first.', 409)
+  if (!headSha) return jsonError(c, 'NO_HEAD', 'Mushi Mushi does not know the pull request\'s latest commit yet. Refresh CI first.', 409)
 
   const gh = ciGithub(token, 1 + 5, deps.fetchImpl)
   const runs = await listRunsForHeadSha(gh, repo, headSha)
-  if (runs.status === 403) return jsonError(c, 'GITHUB_ACTIONS_READ_MISSING', 'The GitHub token Mushi uses cannot read Actions runs. Give it Actions: Read and write.', 403)
+  if (runs.status === 403) return jsonError(c, 'GITHUB_ACTIONS_READ_MISSING', 'The GitHub token Mushi Mushi uses cannot read Actions runs. Give it Actions: Read and write.', 403)
   if (runs.status !== 200 || !runs.body) return jsonError(c, 'GITHUB_ERROR', `GitHub answered ${runs.status} when listing the runs.`, 502)
   const failed = runs.body.filter((r) => r.status === 'completed' && RERUN_CONCLUSIONS.has((r.conclusion ?? '').toLowerCase()))
   if (failed.length === 0) {
@@ -503,7 +503,7 @@ async function rerunFixCi(c: Context, deps: CiRouteDeps): Promise<Response> {
         payload: { rerunRefused: 'actions_write', by: userId },
       })
       if (refusedErr) clog.warn('ci rerun refusal fix_event insert failed (non-fatal)', { fixId: a.id, err: refusedErr.message })
-      return jsonError(c, 'GITHUB_ACTIONS_WRITE_MISSING', 'The GitHub token Mushi uses cannot re-run workflows. Give it Actions: Read and write (fine-grained token) or the workflow scope.', 403)
+      return jsonError(c, 'GITHUB_ACTIONS_WRITE_MISSING', 'The GitHub token Mushi Mushi uses cannot re-run workflows. Give it Actions: Read and write (fine-grained token) or the workflow scope.', 403)
     }
     if (status === 409) {
       if (rerun.length > 0) break

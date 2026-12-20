@@ -36,6 +36,7 @@ import { Badge, Btn, Callout, Checkbox, DisclosurePanel, Input, SelectField } fr
 import { ConfirmDialog } from '../ConfirmDialog'
 import { AssetChecks } from './AssetChecks'
 import { consoleDate } from '../../lib/format'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   projectId: string
@@ -73,13 +74,16 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
 
   return (
     <div className="space-y-2" data-testid="store-uploads">
-      <h4 className="text-2xs font-semibold text-fg-secondary">To the stores</h4>
+      <h4 className="text-xs font-semibold text-fg-secondary">To the stores</h4>
       {data.storeTargets.length === 0 ? (
-        <p className="text-2xs text-fg-faint">
-          No App Store Connect or Google Play connector is bound to this app. Connect one under{' '}
-          <Link to="/portfolio" className={LINK_ACCENT}>Portfolio → Connectors</Link>
-          , then upload screenshots and previews from here, each approved by a person first.
-        </p>
+        // text walls round 3: the setup step is one visible line again (regression from #1498); the rest stays in the (i).
+        <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="store-uploads-not-bound">
+          <span>
+            No App Store Connect or Google Play connector is bound to this app. Connect one under{' '}
+            <Link to="/portfolio" className={LINK_ACCENT}>Portfolio → Connectors</Link>.
+          </span>
+          <HelpNote>Then upload screenshots and previews from here, each approved by a person first.</HelpNote>
+        </div>
       ) : (
         <ul role="list" className="grid grid-cols-1 gap-2">
           {data.storeTargets.map((t) => (
@@ -107,7 +111,7 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
                     {STORE_ACTION_LABEL[a.action] ?? a.action} <Badge tone={st.tone}>{st.label}</Badge>
                   </span>
                   <div className="flex gap-2">
-                    {a.status === 'pending_approval' && <Btn kind="save" size="sm" variant="success" disabled={busy || !orgPath} title="Approve exactly this payload for one hour" onClick={() => void decide(a, 'approve')}>Approve</Btn>}
+                    {a.status === 'pending_approval' && <Btn kind="save" size="sm" variant="ghost" disabled={busy || !orgPath} title="Approve exactly this payload for one hour" onClick={() => void decide(a, 'approve')}>Approve</Btn>}
                     {a.status === 'approved' && <Btn kind="send" variant="ghost" size="sm" disabled={busy || !orgPath} title="Send it to the store once" onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
                     {(a.status === 'pending_approval' || a.status === 'approved') && <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy || !orgPath} title="Close this request" onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
                   </div>
@@ -116,13 +120,13 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
                   Asked {consoleDate(a.requested_at, { time: true })}
                   {a.expires_at ? ` · approval ends ${consoleDate(a.expires_at, { time: true })}` : ''} · hash {a.payload_sha256.slice(0, 12)}
                 </p>
-                {a.reason && <p className="text-2xs text-fg-muted">{a.reason}</p>}
+                {a.reason && <p className="text-xs text-fg-muted">{a.reason}</p>}
                 {a.payload && (
                   <DisclosurePanel title="The exact payload">
                     <pre className="overflow-x-auto p-2 font-mono text-2xs text-fg-secondary">{JSON.stringify(a.payload, null, 2)}</pre>
                   </DisclosurePanel>
                 )}
-                {a.error && <p className="text-2xs text-danger">{a.error}</p>}
+                {a.error && <p className="text-xs text-danger">{a.error}</p>}
               </li>
             )
           })}
@@ -203,7 +207,7 @@ function StoreTargetCard({ projectId, releaseId, target, data, canEdit, onAsked 
       {form.action === 'set_promo_video' ? (
         <Input label="YouTube URL of the published video" value={form.youtubeUrl} disabled={!canEdit} placeholder="https://www.youtube.com/watch?v=…" onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })} />
       ) : choices.length === 0 ? (
-        <p className="text-2xs text-fg-faint">
+        <p className="text-xs text-fg-faint">
           {form.action === 'upload_app_preview'
             ? 'No store-ready video in the kit: an app preview is an .mp4 or .mov (render one with your video tool and add it as the product video).'
             : 'No PNG or JPEG screenshots in the kit yet.'}

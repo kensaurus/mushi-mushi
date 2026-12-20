@@ -124,6 +124,8 @@ export function settingsView(row: Record<string, unknown> | null): Record<string
     rulesOff: SEC_RULE_IDS.filter((id) => ov.rules?.[id]?.enabled === false).map((id) => ({ ruleId: id, reason: ov.rules?.[id]?.reason ?? null })),
     severityOverrides: SEC_RULE_IDS.filter((id) => ov.rules?.[id]?.severity).map((id) => ({ ruleId: id, severity: ov.rules?.[id]?.severity })),
     accepted: ov.accepted ?? [],
+    // The tenancy model a person confirmed (tenancy findings are filed only then), or "no tenants".
+    tenancy: ov.tenancy ?? null,
     updatedAt: typeof r.updated_at === 'string' ? r.updated_at : null,
   }
 }
@@ -157,8 +159,8 @@ export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }
   const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   // attributed: the scan sorted the objects by owner (drift-owner.ts), so this app's own can be removed.
   return attributed
-    ? `This database is shared by ${who}. Only objects Mushi can tell are this app's own can be removed.`
-    : `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+    ? `This database is shared by ${who}. Only objects Mushi Mushi can tell are this app's own can be removed.`
+    : `This database is shared by ${who}. Mushi Mushi can't tell which app owns these objects yet, so it won't drop any.`
 }
 
 async function getCheck(c: Context, deps: SecurityRouteDeps): Promise<Response> {
@@ -230,6 +232,12 @@ const settingsSchema = z.object({
     rules: boundedRecord(z.string().max(100), z.object({ enabled: z.boolean().optional(), severity: z.enum(['high', 'medium', 'low']).optional(), reason: z.string().max(300).optional() }), 200).optional(),
     accepted: boundedArray(z.object({ target: z.string().min(3).max(220), reason: z.string().max(300).optional(), at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), only: boundedArray(z.string().min(1).max(200), 500).optional() }), 200).optional(),
   }).optional(),
+  // The tenancy model: confirm the tenant column and its table, say the app has no tenants, or clear it (null).
+  tenancy: z.union([
+    z.object({ column: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/), root: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/) }).strict(),
+    z.object({ none: z.literal(true) }).strict(),
+    z.null(),
+  ]).optional(),
   // null removes both logins. B is optional: A alone signs endpoint probes.
   testLogins: z.object({ a: loginSchema, b: loginSchema.optional() }).nullable().optional(),
 })
@@ -264,7 +272,7 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
     // Accepting an advisor lint covers the targets it named in the latest run, never ones that appear later.
     // An entry sent back unchanged (same reason and day) keeps the targets it was accepted for, so a
     // client that drops `only` while saving another choice never widens an earlier acceptance.
-    const advisorAccepts = (body.overrides.accepted ?? []).filter((a) => (a.target.startsWith('advisor:') || a.target.startsWith('drift:')) && !a.only)
+    const advisorAccepts = (body.overrides.accepted ?? []).filter((a) => (a.target.startsWith('advisor:') || a.target.startsWith('drift:') || a.target.startsWith('tenancy:')) && !a.only)
     if (advisorAccepts.length) {
       const { data: cur } = await db.from('security_check_settings').select('overrides').eq('project_id', access.projectId).maybeSingle()
       const stored = parseOverrides((cur as { overrides?: unknown } | null)?.overrides).accepted ?? []
@@ -276,7 +284,7 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
           continue
         }
         seen ??= (((await latestSecurityRun(db as never, access.projectId))?.summary as { findings?: typeof seen } | null)?.findings ?? [])
-        const f = seen!.find((x) => (x.target?.kind === 'advisor' || x.target?.kind === 'drift') && `${x.target.kind}:${x.target.name}` === a.target)
+        const f = seen!.find((x) => (x.target?.kind === 'advisor' || x.target?.kind === 'drift' || x.target?.kind === 'tenancy') && `${x.target.kind}:${x.target.name}` === a.target)
         a.only = Array.isArray(f?.targets) ? f!.targets!.slice(0, 500) : []
       }
     }
@@ -284,6 +292,23 @@ async function putSettings(c: Context, deps: SecurityRouteDeps): Promise<Respons
     patch.overrides = ov
     audit.rulesOff = SEC_RULE_IDS.filter((id) => ov.rules?.[id]?.enabled === false)
     audit.accepted = (ov.accepted ?? []).map((a) => a.target).slice(0, 50)
+  }
+  if (body.overrides !== undefined || body.tenancy !== undefined) {
+    // The tenancy choice rides in overrides: a client that saves other choices without it keeps the stored one.
+    const { data: cur } = await db.from('security_check_settings').select('overrides').eq('project_id', access.projectId).maybeSingle()
+    const stored = parseOverrides((cur as { overrides?: unknown } | null)?.overrides)
+    const base = (patch.overrides as ReturnType<typeof parseOverrides> | undefined) ?? stored
+    const day = deps.now().toISOString().slice(0, 10)
+    const tenancy = body.tenancy === undefined
+      ? (stored.tenancy ?? null)
+      : body.tenancy === null
+        ? null
+        : 'none' in body.tenancy
+          ? { none: true as const, at: day }
+          : { column: body.tenancy.column, root: body.tenancy.root, confirmed: true as const, at: day }
+    const { tenancy: _drop, ...rest } = base
+    patch.overrides = { ...rest, ...(tenancy ? { tenancy } : {}) }
+    if (body.tenancy !== undefined) audit.tenancy = tenancy ?? 'cleared'
   }
   if (body.testLogins !== undefined) {
     if (body.testLogins === null) {

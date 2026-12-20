@@ -77,11 +77,11 @@ async function submitWidgetReport(page: Page, description: string): Promise<void
   // Step 1: open the widget by clicking the edge-tab trigger
   await page.locator('.mushi-trigger').first().click()
 
-  // Step 2: widget opens to the category picker (01/03).
-  // Pick "Bug" — rendered with data-category="bug" (role="radio").
-  const bugBtn = page.locator('[data-category="bug"]').first()
-  await bugBtn.waitFor({ state: 'visible', timeout: 10_000 })
-  await bugBtn.click()
+  // Step 2: the widget opens intent first: ① what were you trying to do, ② what happened.
+  // Answer ② "stuck after an error" (role="radio"); Mushi Mushi derives the type (bug) from it.
+  const happened = page.locator('[data-action="feeling"][data-value="stuck_after_error"]').first()
+  await happened.waitFor({ state: 'visible', timeout: 10_000 })
+  await happened.click()
 
   // Step 3: intent picker (02/03) — pick first available intent.
   // Widget goes: category → intent → details(textarea). For custom categories
@@ -222,9 +222,9 @@ test.describe.serial('screenshot privacy (real browser)', () => {
 
     // Open the real widget, describe the bug, take a screenshot and send.
     await page.locator('.mushi-trigger').first().click()
-    const bugBtn = page.locator('[data-category="bug"]').first()
-    await bugBtn.waitFor({ state: 'visible', timeout: 10_000 })
-    await bugBtn.click()
+    const happened = page.locator('[data-action="feeling"][data-value="stuck_after_error"]').first()
+    await happened.waitFor({ state: 'visible', timeout: 10_000 })
+    await happened.click()
     const intentOrTextarea = page.locator('[data-intent], .mushi-textarea').first()
     await intentOrTextarea.waitFor({ state: 'visible', timeout: 10_000 })
     if (await intentOrTextarea.evaluate((el: Element) => el.hasAttribute('data-intent'))) {

@@ -25,10 +25,11 @@
  * no reason to ship 30 KB of Workbox for this).
  */
 
-// `export {}` makes this file a module so the `self` declaration below shadows
+import { MAX_UPLOAD_BYTES } from './lib/voiceRecorder'
+
+// The import makes this file a module, so the `self` declaration below shadows
 // the WorkerGlobalScope one from lib.webworker instead of colliding with it
-// (the vite-pwa TypeScript recipe). Rollup's iife output drops the empty export.
-export {}
+// (the vite-pwa TypeScript recipe).
 
 declare let self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: Array<{ url: string; revision: string | null }>
@@ -113,7 +114,7 @@ async function handleShareTarget(request: Request): Promise<Response> {
   try {
     const form = await request.formData()
     const file = form.get('audio')
-    if (file instanceof File && file.size > 0) {
+    if (file instanceof File && file.size > 0 && file.size <= MAX_UPLOAD_BYTES) {
       const cache = await caches.open(SHARE_CACHE_NAME)
       await cache.put(
         SHARE_CACHE_KEY,

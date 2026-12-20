@@ -74,6 +74,9 @@ import { sweepSyntheticAccounts, type CleanupDb } from '../_shared/fresh-eyes-cl
 import { freshEyesShotPath } from '../_shared/fresh-eyes.ts'
 import { finishWaitingErasures, holdFinishDeps } from '../_shared/legal-hold-finish.ts'
 import { removeStoredFiles } from '../_shared/storage-remove.ts'
+import { sweepTraceDeletions } from '../_shared/trace-deletions.ts'
+import { auditFinishedErasures } from '../_shared/erasure-audit.ts'
+import { sweepPromiseSeries } from '../_shared/promise-series.ts'
 
 // Ambient `Deno` so the file type-checks under both Deno (real Edge Function
 // runtime) and Node/Vitest (the unit tests for `deleteOldReportsBatch`).
@@ -141,18 +144,34 @@ const handler = async (req: Request): Promise<Response> => {
     const localShadow = await sweepLocalShadow(db, new Date())
     // Review attention past 90 days becomes daily counts; old GitHub logins on decisions are cleared (ADR 0124).
     const fixAttention = await rollUpFixAttention(db)
+    // Traces of deleted reports and people that Langfuse has not deleted yet. A failure never stops the sweep.
+    const traceDeletions = await sweepTraceDeletions(db).catch((err) => {
+      rlog.error('trace_deletions_failed', { err: err instanceof Error ? err.message : String(err) })
+      return { deleted: 0, failed: 1 }
+    })
+    // One audit row for each data request that completed by itself; a missed one is written by the next run.
+    const erasureAudit = await auditFinishedErasures(db, new Date()).catch((err) => {
+      rlog.error('erasure_audit_failed', { err: err instanceof Error ? err.message : String(err) })
+      return { written: 0, failed: 1 }
+    })
     // Erasures that waited for a legal hold (L1 rule 5). A failure here erases nothing and never stops the sweep.
     const holdErasures = await finishWaitingErasures(db, new Date(), holdFinishDeps(db)).catch((err) => {
       rlog.error('hold_erasures_failed', { err: err instanceof Error ? err.message : String(err) })
       return { waiting: 0, notices: 0, finished: 0, failed: 1 }
+    })
+    // Promise numbers past their 400 days (promise-series.ts). A failure never stops the sweep.
+    const promiseSeries = await sweepPromiseSeries(db, new Date()).catch((err) => {
+      rlog.error('promise_series_sweep_failed', { err: err instanceof Error ? err.message : String(err) })
+      return 0
     })
     // Reports parked while restricted whose mark is gone: at most 20 go back to classification a run.
     const { data: requeued, error: requeueErr } = await db.rpc('requeue_parked_reports', { p_limit: 20 })
     if (requeueErr) rlog.warn('requeue_parked_failed', { err: requeueErr.message })
 
     await cron.finish({
-      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.fix_change_requests + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs,
+      rowsAffected: totalDeleted + voice.audio_deleted + voice.sessions_expired + traces.deleted + opsLogs.llm_invocations + opsLogs.fix_events + opsLogs.fix_change_requests + opsLogs.voice_transcripts_cleared + uxCaptures.deleted + uxBaselines.deleted + freshEyesShots.deleted + synthetic.accounts_deleted + productionChecks.deleted + localShadow.results + localShadow.jobs + promiseSeries,
       metadata: {
+        promise_series_deleted: promiseSeries,
         local_shadow_results_deleted: localShadow.results,
         local_shadow_jobs_deleted: localShadow.jobs,
         llm_traces_deleted: traces.deleted,
@@ -173,6 +192,10 @@ const handler = async (req: Request): Promise<Response> => {
         production_checks_deleted: productionChecks.deleted,
         fix_attention_rolled_up: fixAttention.events_rolled_up,
         fix_decision_logins_cleared: fixAttention.logins_cleared,
+        waiting_traces_deleted: traceDeletions.deleted,
+        waiting_traces_failed: traceDeletions.failed,
+        erasures_completed_audited: erasureAudit.written,
+        erasure_audit_failed: erasureAudit.failed,
         hold_erasures_waiting: holdErasures.waiting,
         hold_erasure_notices: holdErasures.notices,
         hold_erasures_finished: holdErasures.finished,
@@ -198,6 +221,8 @@ const handler = async (req: Request): Promise<Response> => {
         production_checks: productionChecks,
         fix_attention: fixAttention,
         hold_erasures: holdErasures,
+        trace_deletions: traceDeletions,
+        erasure_audit: erasureAudit,
       },
     })
   } catch (err) {
@@ -477,7 +502,7 @@ export async function deleteOldReportsBatch(
     /** Rows to leave alone this run (their screenshot delete failed earlier). */
     skipIds?: readonly string[]
     /** Injected in tests; the shared helper otherwise. */
-    deleteObject?: (db: ReturnType<typeof getServiceClient>, projectId: string, path: string) => Promise<void>
+    deleteObject?: (db: ReturnType<typeof getServiceClient>, projectId: string, path: string) => Promise<boolean | void>
   } = {},
 ): Promise<{ deleted: number; error: string | null; selected?: number; screenshotsDeleted?: number; keptIds?: string[] }> {
   const skip = opts.skipIds ?? []
@@ -521,8 +546,7 @@ export async function deleteOldReportsBatch(
   nextRow: for (const row of rows) {
     for (const path of reportObjectPaths(row)) {
       try {
-        await deleteObject(db, projectId, path)
-        screenshotsDeleted++
+        if ((await deleteObject(db, projectId, path)) !== false) screenshotsDeleted++
       } catch (err) {
         keptIds.push(row.id)
         rlog.warn('screenshot_delete_failed', { project_id: projectId, err: String(err).slice(0, 200) })

@@ -7,12 +7,16 @@
  *          operator also sees the platform switches. Every change is checked
  *          again and audited on the server (routes/safety.ts).
  */
+import { saveSetting, useSettingMarks, type SettingMarks } from '../lib/settingMarks'
+import { SettingMarkChip } from '../components/settings/SettingMarkChip'
+import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { NoAppState } from '../components/NoAppState'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PageLoadError } from '../components/PageLoadError'
 import { Btn, Input, Section, Textarea } from '../components/ui'
 import { PageStatus } from '../components/ui/page-status'
+import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
@@ -44,8 +48,16 @@ import {
   type SwitchState,
   type WidgetSwitchState,
 } from '../lib/safetyStops'
+import { HelpNote } from '../components/ui/HelpNote'
+import { Details } from '../components/ui/Details'
 
 const STAGE_WORDS: Record<ReleaseStage, string> = { off: 'Off', ring0: 'Early access only', everyone: 'Everyone' }
+
+/** A release flag's code name in words: "scan_closes_advisory" -> "Scan closes advisory". */
+function flagTitle(name: string): string {
+  const words = name.replace(/[_-]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : name
+}
 
 /** ADR 0122: "Get Mushi changes first", and what that means right now. */
 function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit: boolean; onSave: (value: 0 | 1, reason: string) => Promise<void> }) {
@@ -58,23 +70,34 @@ function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit:
   return (
     <div className="space-y-3" data-testid="safety-ring">
       <p className="text-sm text-fg" data-testid="safety-ring-status">{ringStatusLine(ring)}</p>
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-1" checked={early} disabled={!canEdit} onChange={(e) => setEarly(e.target.checked)} />
-        <span>
-          <span className="font-medium text-fg">Get Mushi changes first</span>
-          <span className="block text-xs text-fg-secondary">
-            Changes to how Mushi holds, merges or reverts fixes reach this app at least a day before everyone else, so a problem shows up on apps that chose it. Off by default; turn it off any time.
-          </span>
-        </span>
-      </label>
+      <div className="flex items-start gap-2">
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={early} disabled={!canEdit} onChange={(e) => setEarly(e.target.checked)} />
+          <span className="font-medium text-fg">Get Mushi Mushi changes first</span>
+        </label>
+        {/* text walls round 3: the explanation moved behind the (i). */}
+        <HelpNote label="About early access" className="mt-0.5">
+          Changes to how Mushi Mushi holds, merges or reverts fixes reach this app at least a day before everyone else, so a problem shows up on apps that chose it. Off by default; turn it off any time.
+        </HelpNote>
+      </div>
       {changes.length > 0 && (
-        <ul className="space-y-1 text-xs text-fg-secondary" data-testid="safety-ring-changes">
-          {changes.map((f) => (
-            <li key={f.name}>
-              {f.description} <span className="text-fg-faint">(early access until {f.removeBy} at the latest)</span>
-            </li>
-          ))}
-        </ul>
+        // text walls round 3: each change is a name + end date; its description opens per row.
+        <Details summary={`${changes.length} change${changes.length === 1 ? '' : 's'} in early access`} className="text-xs">
+          <ul className="grid gap-x-4 gap-y-0.5 text-xs text-fg-secondary sm:grid-cols-2" data-testid="safety-ring-changes">
+            {changes.map((f) => (
+              <li key={f.name}>
+                <details>
+                  <summary className="cursor-pointer text-fg hover:text-fg">
+                    {flagTitle(f.name)} <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-faint">until {f.removeBy}</span>
+                  </summary>
+                  <p className="mt-0.5 pl-3">
+                    {f.description} <span className="text-fg-faint">(early access until {f.removeBy} at the latest)</span>
+                  </p>
+                </details>
+              </li>
+            ))}
+          </ul>
+        </Details>
       )}
       {canEdit && changed && (
         <div className="space-y-2">
@@ -99,18 +122,28 @@ function RingEditor({ ring, canEdit, onSave }: { ring: ReleaseRingView; canEdit:
 }
 
 /** The Mushi operator moves a release flag on, or pulls it back, without a deploy. */
-function FlagRow({ flag, onSave }: { flag: ReleaseFlagView; onSave: (stage: ReleaseStage, reason: string) => Promise<void> }) {
+function FlagRow({ flag, onSave, marks }: { flag: ReleaseFlagView; onSave: (stage: ReleaseStage, reason: string) => Promise<void>; marks?: SettingMarks | null }) {
   const [stage, setStage] = useState<ReleaseStage>(flag.stage)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => setStage(flag.stage), [flag.stage])
   return (
-    <li className="space-y-2 text-sm" data-testid="safety-flag">
-      <p className="font-medium text-fg">{flag.name}</p>
-      <p className="text-xs text-fg-secondary">
-        {flag.description} Stage: {STAGE_WORDS[flag.stage]}
-        {flag.override ? ` (set by the operator: ${flag.override.reason})` : ' (from the code)'}. Remove by {flag.removeBy}.
-      </p>
+    <li className="space-y-1 text-sm" data-testid="safety-flag">
+      {/* text walls round 3: name + stage chips on one line; the description and any override note open per row. */}
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="font-medium text-fg">{flagTitle(flag.name)}</span>
+        <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">Stage: {STAGE_WORDS[flag.stage]}</span>
+        <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">{flag.override ? 'set by the operator' : 'from the code'}</span>
+        <span className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-faint">remove by {flag.removeBy}</span>
+        <SettingMarkChip marks={marks} keys={[`release_flag.${flag.name}`]} />
+      </div>
+      <details className="text-xs text-fg-secondary">
+        <summary className="cursor-pointer select-none hover:text-fg">What it changes</summary>
+        <p className="mt-1">
+          <code className="text-2xs">{flag.name}</code> · {flag.description}
+          {flag.override ? ` Set by the operator: ${flag.override.reason}` : ''}
+        </p>
+      </details>
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-xs text-fg-secondary">
           Stage{' '}
@@ -147,7 +180,7 @@ const SWITCH_KEYS = ['dispatch', 'fix', 'merge', 'llm'] as const
 type SwitchKey = (typeof SWITCH_KEYS)[number]
 
 const EVENT_WORDS: Record<string, string> = {
-  stop_tripped: 'Mushi stopped automatic work',
+  stop_tripped: 'Mushi Mushi stopped automatic work',
   stop_reset: 'A stop was reset',
   switch_changed: 'Pause switches changed',
   settings_changed: 'Stop thresholds changed',
@@ -421,8 +454,9 @@ function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: R
           )
         })}
       </div>
-      <p className="text-xs text-fg-secondary">
-        Leave the monthly alert empty to turn it off. It only sends an alert; to stop AI calls at a set amount, set a monthly AI budget in Settings.
+      {/* text walls round 3: spend guidance stays on screen as one line (money copy never hides). */}
+      <p className="text-xs text-fg-secondary" data-testid="safety-threshold-money">
+        Empty monthly alert = off. It only alerts; to stop AI calls, set a monthly AI budget in Settings.
       </p>
       {view.canManage && changed.length > 0 && (
         <Btn kind="save"
@@ -447,14 +481,29 @@ function ThresholdEditor({ view, onSave }: { view: SafetyView; onSave: (patch: R
   )
 }
 
+/** A number that went the wrong way: its shape, its colour and the number. */
+function Worse({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 font-medium text-danger-foreground">
+      <StatusGlyph tone="danger" label="Worse" />
+      {children}
+    </span>
+  )
+}
+
 export function SafetyStopsPage() {
   const projectId = useActiveProjectId()
   const toast = useToast()
   const path = projectId ? `/v1/admin/projects/${projectId}/safety` : null
   const { data, loading, error, errorCode, reload } = usePageData<SafetyView>(path, { deps: [projectId] })
 
-  async function send(label: string, url: string, method: string, body: unknown): Promise<void> {
-    const res = await apiFetchMutate(url, { method, body: JSON.stringify(body) })
+  const proof = useVerifyItsYou()
+  const marks = useSettingMarks(projectId)
+
+  async function send(label: string, url: string, method: string, body: unknown, change?: string): Promise<void> {
+    // A change that lets agents do more is refused until the person verifies it (ADR 0144).
+    const res = change ? await saveSetting(proof.ask, change, () => apiFetchMutate(url, { method, body: JSON.stringify(body) })) : await apiFetchMutate(url, { method, body: JSON.stringify(body) })
+    if (!res) return
     if (res.ok) {
       toast.success(label)
       reload()
@@ -478,10 +527,11 @@ export function SafetyStopsPage() {
 
   return (
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-safety-stops">
+      {proof.dialog}
       <PageHeaderBar
         title="Safety stops"
         helpTitle="About safety stops"
-        helpWhatIsIt="Mushi pauses its own automatic work for an app when merged fixes keep breaking things, when AI spend jumps far above the usual, or when fixes fail many times in a row. You can also pause fixes, merges or AI calls by hand."
+        helpWhatIsIt="Mushi Mushi pauses its own automatic work for an app when merged fixes keep breaking things, when AI spend jumps far above the usual, or when fixes fail many times in a row. You can also pause fixes, merges or AI calls by hand."
         helpHowToUse="Read why it stopped, fix the cause, then reset the stop with a short reason. Only an owner or admin can reset a stop or change a switch, and every change is recorded in the audit log."
         helpFlowPath="/health?view=safety"
       />
@@ -493,8 +543,9 @@ export function SafetyStopsPage() {
         <>
           <PageStatus ariaLabel="Safety status" tone={status.tone} sentence={status.text} data-testid="safety-status" />
 
-          <Section title={open.length ? 'Open safety stops' : 'Safety stops'}>
-            {open.length ? (
+          {/* The status line above already says when none is on. */}
+          {open.length ? (
+            <Section title="Open safety stops">
               <ul className="space-y-3">
                 {open.map((s) => (
                   <StopRow
@@ -505,13 +556,15 @@ export function SafetyStopsPage() {
                   />
                 ))}
               </ul>
-            ) : (
-              <p className="text-sm text-fg-secondary">No stops are on. Mushi checks every hour and before it starts or merges any fix.</p>
-            )}
-          </Section>
+            </Section>
+          ) : null}
 
+          {/* What you can stop on the left, when it stops itself on the right; the record below (ADR 0147). */}
+          <div className="grid grid-cols-1 items-start gap-[var(--page-gap,1.5rem)] lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]">
           <Section title="Pause switches">
-            <div className="grid gap-6 md:grid-cols-2">
+            {/* mushi-mushi-allowlist: this app and every app side by side while each keeps 14rem, one above the other in a narrow column; no grid token does auto-fit */}
+            <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
               <SwitchEditor
                 testId="safety-switches-project"
                 title="This app"
@@ -522,7 +575,7 @@ export function SafetyStopsPage() {
               {(data.canManagePlatform || SWITCH_KEYS.some((k) => data.switches.platform[k])) && (
                 <SwitchEditor
                   testId="safety-switches-platform"
-                  title="Every app (Mushi operator)"
+                  title="Every app (Mushi Mushi operator)"
                   state={data.switches.platform}
                   canEdit={data.canManagePlatform}
                   onSave={(v, reason) => send('Platform switches saved.', '/v1/admin/safety/platform', 'PUT', { ...v, reason })}
@@ -547,7 +600,8 @@ export function SafetyStopsPage() {
           {data.widget && (
             <Section title="Widget on your sites">
               <p className="mb-3 text-sm text-fg" data-testid="safety-widget-status">{widgetStatusLine(data.widget)?.text}</p>
-              <div className="grid gap-6 md:grid-cols-2">
+              {/* mushi-mushi-allowlist: this app and every app side by side while each keeps 14rem, one above the other in a narrow column; no grid token does auto-fit */}
+              <div className="grid gap-6 grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))]">
                 <WidgetSwitchEditor
                   testId="safety-widget-project"
                   title="This app"
@@ -558,7 +612,7 @@ export function SafetyStopsPage() {
                 {(data.canManagePlatform || data.widget.platform.paused) && (
                   <WidgetSwitchEditor
                     testId="safety-widget-platform"
-                    title="Every app (Mushi operator)"
+                    title="Every app (Mushi Mushi operator)"
                     state={data.widget.platform}
                     canEdit={data.canManagePlatform}
                     onSave={(v, reason) => send(v.paused ? 'Widget turned off on every app.' : 'Widget turned back on.', '/v1/admin/safety/platform/widget', 'PUT', { ...v, reason })}
@@ -568,44 +622,48 @@ export function SafetyStopsPage() {
             </Section>
           )}
 
+          </div>
+          <div className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]">
+          <Section title="When Mushi Mushi stops on its own">
+            <ThresholdEditor key={JSON.stringify(data.thresholds)} view={data} onSave={(patch) => send('Thresholds saved.', `${base}/settings`, 'PATCH', patch)} />
+          </Section>
+
           {data.ring && (
-            <Section title="Early access to Mushi changes">
-              <RingEditor ring={data.ring} canEdit={data.canManage} onSave={(value, reason) => send(value === 0 ? 'This app gets Mushi changes first.' : 'This app gets Mushi changes with everyone.', `${base}/ring`, 'PUT', { ring: value, reason })} />
+            <Section title="Early access to Mushi Mushi changes">
+              <RingEditor ring={data.ring} canEdit={data.canManage} onSave={(value, reason) => send(value === 0 ? 'This app gets Mushi Mushi changes first.' : 'This app gets Mushi Mushi changes with everyone.', `${base}/ring`, 'PUT', { ring: value, reason }, value === 0 ? 'Early access: on' : 'Early access: off')} />
+              <SettingMarkChip marks={marks.marks} keys={['release_ring']} className="mt-1" />
               {data.canManagePlatform && data.ring.flags.length > 0 && (
                 <ul className="mt-4 space-y-3 border-t border-edge-subtle pt-3" data-testid="safety-flags">
                   {data.ring.flags.map((f) => (
-                    <FlagRow key={f.name} flag={f} onSave={(stage, reason) => send('Release flag saved.', `/v1/admin/safety/flags/${encodeURIComponent(f.name)}`, 'PUT', { stage, reason })} />
+                    <FlagRow key={f.name} flag={f} marks={marks.marks} onSave={(stage, reason) => send('Release flag saved.', `/v1/admin/safety/flags/${encodeURIComponent(f.name)}`, 'PUT', { stage, reason }, `Release flag ${f.name}: ${stage}`)} />
                   ))}
                 </ul>
               )}
             </Section>
           )}
 
-          <Section title="When Mushi stops on its own">
-            <ThresholdEditor key={JSON.stringify(data.thresholds)} view={data} onSave={(patch) => send('Thresholds saved.', `${base}/settings`, 'PATCH', patch)} />
-          </Section>
-
+          </div>
           <Section title="Behaviour trend">
             <p className="mb-2 text-sm text-fg" data-testid="safety-drift-summary">{driftSummary(data.drift)}</p>
             {data.drift && (
-              <table className="w-full text-sm">
+              <div className="panel-bleed overflow-x-auto"><table className="w-full text-sm">
                 <thead>
-                  <tr className="text-xs text-fg-secondary">
-                    <th className="px-3 py-2 text-left font-medium">Measure</th>
-                    <th className="px-3 py-2 text-right font-medium">Last 7 days</th>
-                    <th className="px-3 py-2 text-right font-medium">28 days before</th>
+                  <tr className="border-y border-rule-subtle bg-surface-root text-2xs text-fg-secondary">
+                    <th className="px-4 py-1.5 text-left font-semibold">Measure</th>
+                    <th className="px-4 py-1.5 text-right font-semibold">Last 7 days</th>
+                    <th className="px-4 py-1.5 text-right font-semibold">28 days before</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-rule-subtle">
                   {driftRows(data.drift).map((r) => (
-                    <tr key={r.id} className={r.worse ? 'text-danger' : 'text-fg'}>
-                      <td className="px-3 py-2">{r.label}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{r.now}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{r.before}</td>
+                    <tr key={r.id} className="text-fg">
+                      <td className="px-4 py-2">{r.label}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{r.worse ? <Worse>{r.now}</Worse> : r.now}</td>
+                      <td className="px-4 py-2 text-right tabular-nums">{r.before}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </Section>
 
@@ -613,35 +671,37 @@ export function SafetyStopsPage() {
             <Section title="Fixes that broke something">
               <p className="mb-2 text-sm text-fg" data-testid="safety-cfr-summary">{changeFailureSummary(data.changeFailure)}</p>
               {data.changeFailure && data.changeFailure.rows.length > 0 && (
-                <table className="w-full text-sm" data-testid="safety-cfr-table">
+                <div className="panel-bleed overflow-x-auto"><table className="w-full text-sm" data-testid="safety-cfr-table">
                   <thead>
-                    <tr className="text-xs text-fg-secondary">
-                      <th className="px-3 py-2 text-left font-medium">Model</th>
-                      <th className="px-3 py-2 text-left font-medium">Report from</th>
-                      <th className="px-3 py-2 text-right font-medium">Shipped</th>
-                      <th className="px-3 py-2 text-right font-medium">Broke something</th>
+                    <tr className="border-y border-rule-subtle bg-surface-root text-2xs text-fg-secondary">
+                      <th className="px-4 py-1.5 text-left font-semibold">Model</th>
+                      <th className="px-4 py-1.5 text-left font-semibold">Report from</th>
+                      <th className="px-4 py-1.5 text-right font-semibold">Shipped</th>
+                      <th className="px-4 py-1.5 text-right font-semibold">Broke something</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-rule-subtle">
                     {data.changeFailure.rows.map((r) => (
-                      <tr key={`${r.model}|${r.source}`} className={r.failed > 0 ? 'text-danger' : 'text-fg'}>
-                        <td className="px-3 py-2">{r.model}</td>
-                        <td className="px-3 py-2">{cfrSourceWord(r.source)}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{r.shipped}{r.watching ? ` (${r.watching} still watched)` : ''}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{cfrRateWords(r)}</td>
+                      <tr key={`${r.model}|${r.source}`} className="text-fg">
+                        <td className="px-4 py-2">{r.model}</td>
+                        <td className="px-4 py-2">{cfrSourceWord(r.source)}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{r.shipped}{r.watching ? ` (${r.watching} still watched)` : ''}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{r.failed > 0 ? <Worse>{cfrRateWords(r)}</Worse> : cfrRateWords(r)}</td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </Section>
           )}
+
+          </div>
 
           <Section title="History">
             {data.events.length ? (
               <ul className="space-y-1 text-sm">
                 {data.events.map((e, i) => (
-                  <li key={`${e.created_at}-${i}`} className="text-fg">
+                  <li key={`${e.created_at}-${i}`} className="line-clamp-1 text-fg" title={e.reason ?? undefined}>
                     <span className="text-fg-secondary">{when(e.created_at)}</span> · {EVENT_WORDS[e.kind] ?? e.kind}
                     {e.reason ? `: ${e.reason}` : ''}
                   </li>

@@ -10,6 +10,7 @@ import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import type { IntegrationStats } from './types'
 import { IconGit, IconGlobe, IconHealth } from '../icons'
 import { consoleDate } from '../../lib/format'
+import { HelpNote } from '../ui/HelpNote'
 
 export interface IntegrationsProvenanceReadoutProps {
   stats: IntegrationStats
@@ -68,10 +69,10 @@ export function IntegrationsProvenanceReadout({
 
   return (
     <ReadoutPanel title="Integration provenance" freshness={{ at: fetchedAt, isValidating: validating }}>
-      <p className="mb-4 text-xs leading-relaxed text-fg-muted">
+      <HelpNote className="mb-4">
         Where platform credentials come from and how check health maps to the tiles above.
         If the GitHub repo URL differs from your primary repo, set it in GitHub&apos;s settings (the GitHub tile).
-      </p>
+      </HelpNote>
       <div className="grid gap-4 lg:grid-cols-2">
         <ReadoutSection title="Endpoints" icon={<IconGlobe size={14} aria-hidden />}>
           <EndpointCodeRow label="Admin API base" url={RESOLVED_EXTERNAL_API_URL} />
@@ -85,7 +86,7 @@ export function IntegrationsProvenanceReadout({
               <IconGit size={12} aria-hidden />
               Probe example
             </div>
-            <p className="font-mono text-2xs text-fg-secondary break-all">{platformProbeUrl}</p>
+            <p className="text-xs text-fg-secondary break-all">{platformProbeUrl}</p>
           </div>
         </ReadoutSection>
         <ReadoutSection title="Live signals" icon={<IconHealth size={14} aria-hidden />}>

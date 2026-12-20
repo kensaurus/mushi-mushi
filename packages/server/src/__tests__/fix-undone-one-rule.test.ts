@@ -91,4 +91,22 @@ describe('Shipped past a hold "came back" is the one rule', () => {
     expect(await cameBack({}, { regressed_at: '2026-12-06T10:00:00.000Z' })).toBe(true)
     expect(await cameBack({})).toBe(false)
   })
+  it('says the bug came back only when the bug was seen again, not when CI failed on the merge (owner\'s review r5)', async () => {
+    const row = async (signal: string | null, report: Record<string, unknown> = {}, attempt: Record<string, unknown> = {}) => {
+      const db = { ...seed(report, attempt), fix_regressions: signal ? [{ id: 'g', fix_attempt_id: A, project_id: P, signal }] : [] }
+      const r = (await m.holds.loadHeldShips(makeFakeDb(db) as never, P, { now: NOW })).rows[0]!
+      return [r.cameBack, r.bugBack]
+    }
+    const at = '2026-12-06T10:00:00.000Z'
+    expect(await row('ci_failed_on_merge', {}, { regressed_at: at })).toEqual([true, false])
+    expect(await row('ci_failed_on_merge')).toEqual([true, false])
+    expect(await row('report_reopened')).toEqual([true, true])
+    expect(await row(null, { reopened_at: at })).toEqual([true, true])
+    expect(await row('person_asked')).toEqual([false, false])
+    expect(await row('new_report_in_changed_file')).toEqual([false, false])
+  })
+  it('reads the same signals the regression watch calls a regression', async () => {
+    const { REGRESSION_SIGNALS, signalRegresses } = await import('../../supabase/functions/_shared/fix-verify.ts')
+    expect([...m.holds.UNDONE_SIGNALS]).toEqual(REGRESSION_SIGNALS.filter(signalRegresses))
+  })
 })

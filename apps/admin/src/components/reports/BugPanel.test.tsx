@@ -1,0 +1,202 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The bug beside the list (ADR 0147): its next step, who may take it, and the facts that used to be chips
+ * on every row. Built from the list's row alone.
+ */
+
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
+vi.mock('../../lib/supabase', () => ({ apiFetch }))
+
+import { actionBudgetProblems } from '../../lib/actionBudget'
+import { BugPanelBody } from './BugPanel'
+import type { ReportRow } from './types'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const BUG = {
+  id: 'c0e99783-a48f-43bf-9fd9-84708dec1a3c',
+  project_id: 'p1',
+  project_name: 'yen-yen',
+  title: 'Pay button dead',
+  summary: 'The pay button never submits when the cart holds a gift card.',
+  description: 'Checkout button does nothing',
+  category: 'bug',
+  severity: 'high',
+  status: 'classified',
+  source: 'widget',
+  created_at: '2026-10-02T10:00:00Z',
+  user_category: 'bug',
+  confidence: 0.9,
+  component: null,
+} as ReportRow
+const state = (over: Record<string, unknown>) => ({ state: 'diagnosed', label: 'Diagnosed', line: 'x', action: { kind: 'fix', label: 'Copy the fix prompt' }, fix_offered: true, ...over }) as ReportRow['bug_state']
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  apiFetch.mockReset()
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+type Props = Parameters<typeof BugPanelBody>[0]
+async function show(bug: Partial<ReportRow> = {}, over: Partial<Props> = {}, entry = '/reports') {
+  const props: Props = { bug: { ...BUG, ...bug } as ReportRow, activeProjectId: 'p1', onDismiss: vi.fn(), onDispatchFix: vi.fn(), onOpen: vi.fn(), ...over }
+  await act(async () => root.render(createElement(MemoryRouter, { initialEntries: [entry] }, createElement(BugPanelBody, props))))
+  return props
+}
+const $ = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+const fixIt = () => host.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')
+const main = () => [...host.querySelectorAll('[data-button-strength="main"]')].map((b) => b.textContent)
+const fact = (label: string) => [...host.querySelectorAll('dt')].find((d) => d.textContent === label)?.nextElementSibling ?? null
+
+describe('the next step', () => {
+  it('is one black button and one quiet one, and reads nothing from the server', async () => {
+    const props = await show()
+    expect(main()).toEqual(['Fix it'])
+    expect(fixIt()!.className).toContain('bg-brand')
+    expect(actionBudgetProblems(host)).toEqual([])
+    await act(async () => $('bug-dismiss')!.click())
+    expect(props.onDismiss).toHaveBeenCalledWith(props.bug)
+    expect(apiFetch).not.toHaveBeenCalled()
+  })
+
+  // Review B1 (2026-11-30), ADR 0134: a guess is read before a fix is spent on it; the server decides.
+  it('a report nobody sent asks to be read first unless the server offers Fix', async () => {
+    await show({ source: 'sentry', confidence: 0.99 })
+    expect(main()).toEqual(['Triage'])
+    await show({ source: 'sentry', bug_state: state({ fix_offered: false, fix_offer_reason: 'No person reported this.', action: { kind: 'triage', label: 'Check the evidence' } }) })
+    expect(main()).toEqual(['Check the evidence'])
+    expect($('bug-triage')!.title).toBe('No person reported this.')
+    expect($('look-first-chip')).toBeNull()
+    await show({ source: 'sentry', confidence: 0.3, bug_state: state({}) })
+    expect(main()).toEqual(['Fix it'])
+  })
+
+  it('a fix waiting for review opens its pull request', async () => {
+    await show({ status: 'fixing', bug_state: state({ state: 'ready_to_review', label: 'Ready to review', action: { kind: 'review_pr', label: 'Review PR #12', url: 'https://github.com/a/b/pull/12' } }) })
+    expect(main()).toEqual(['Review PR #12'])
+    expect(host.textContent).toContain('Ready to review')
+  })
+
+  // A red "Triage →" on finished work read as an alarm (2026-10-04).
+  it('a closed bug has nothing left to press', async () => {
+    for (const status of ['fixed', 'verified', 'resolved', 'dismissed']) {
+      await show({ status })
+      expect($('bug-actions')).toBeNull()
+      expect($('bug-open-full')!.getAttribute('href')).toContain(`/reports/${BUG.id}`)
+    }
+  })
+
+  it('tells a viewer who can, instead of a dead button', async () => {
+    await show({}, { readOnly: true })
+    expect($('bug-actions')).toBeNull()
+    expect($('bug-read-only')!.textContent).toBe('Only an owner or member can start a fix or dismiss it.')
+  })
+
+  it("follows the bug's app role: a viewer gets the line, a member and an owner the button, nothing while it loads", async () => {
+    await show({}, { fixGate: 'viewer' })
+    expect($('bug-actions')).toBeNull()
+    expect($('bug-read-only')!.textContent).toBe('Only an owner or member can start a fix or dismiss it.')
+    await show({}, { fixGate: 'can' })
+    expect($('bug-read-only')).toBeNull()
+    expect(fixIt()).not.toBeNull()
+    await show({}, { fixGate: 'loading' })
+    expect($('bug-actions')).toBeNull()
+    expect($('bug-read-only')).toBeNull()
+  })
+})
+
+// ADR 0147 decision 7. Red here would be the old rule coming back.
+describe('black opens, red starts', () => {
+  it("the panel's button is the primary; the one that starts the agent keeps the red Fix", async () => {
+    const props = await show()
+    expect(fixIt()!.className).toContain('bg-brand')
+    expect(fixIt()!.className).not.toContain('bg-danger')
+    await act(async () => fixIt()!.click())
+    expect(props.onDispatchFix).not.toHaveBeenCalled()
+    const start = [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Queue fix worker'))!
+    expect(start.className).toContain('bg-danger')
+    await act(async () => start.click())
+    expect(props.onDispatchFix).toHaveBeenCalledWith(props.bug)
+  })
+})
+
+describe('the Fix it checklist', () => {
+  const queue = () => [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cannot start a fix yet')
+
+  it('a feature request cannot be queued', async () => {
+    await show({ dispatch_block: 'The reporter filed this as a feature request.' })
+    await act(async () => fixIt()!.click())
+    expect(queue()?.disabled).toBe(true)
+    expect(queue()?.title).toBe('The reporter filed this as a feature request.')
+  })
+
+  it('a bug in another app explains that, and does not show the pinned checklist', async () => {
+    const preflight = { loading: false, ready: false, checks: [], failing: [{ key: 'github', ready: false, label: 'GitHub connected', hint: '', fixHref: '/connect' }], error: null, reload: () => {}, repoUrl: 'https://github.com/acme/pinned' }
+    await show({}, { preflight: preflight as never, dispatchScopeNote: 'This bug is in yen-yen. Open it to start a fix for that app.' })
+    await act(async () => fixIt()!.click())
+    expect(document.body.querySelector('[data-testid="dispatch-block-reason"]')?.textContent).toContain('yen-yen')
+    expect(document.body.textContent).not.toContain('GitHub connected')
+  })
+})
+
+describe('the facts that were chips on the row', () => {
+  it('says how it broke, how it is known, how sure, and who filed it', async () => {
+    await show({ eb_primary: 'mis', experience: { source: 'stage2' }, known_by: 'inferred', evidence_level: 'suspected', source: 'code_audit' })
+    expect(fact('How it broke')!.textContent).toContain("Would show as: Numbers don't agree")
+    expect(fact('Known by')!.textContent).toBe('Read in the code')
+    expect(fact('How sure')!.textContent).toBe('Suspected, not proven yet')
+    expect(fact('Filed by')!.textContent).toContain('Code audit')
+  })
+
+  // Owner's walkthrough, 2026-11-17: alarms and setup tasks read as user bugs.
+  it('names the source with its own shape', async () => {
+    const source = () => fact('Filed by')!.querySelector<HTMLElement>('[data-testid="report-source-tag"]')!
+    await show()
+    expect(source().textContent).toBe('●User report')
+    await show({ source: 'cloudwatch' })
+    expect(source().textContent).toBe('▲Alarm')
+    await show({ metadata_source: 'admin_test_report' })
+    expect(source().dataset.sourceKind).toBe('test')
+  })
+
+  it('names the app only in All apps, and leaves out what it does not know', async () => {
+    await show()
+    expect(fact('App')).toBeNull()
+    expect(fact('Known by')).toBeNull()
+    expect(fact('Reached')).toBeNull()
+    await show({ unique_users: 4, dedup_count: 6 }, { showApp: true })
+    expect(fact('App')!.textContent).toBe('yen-yen')
+    expect(fact('Reached')!.textContent).toBe('×4')
+  })
+
+  // Live walk 2026-12-05: "+1 similar" opens the group in the same list, keeping the other filters.
+  it('"+1 similar" opens and closes the group', async () => {
+    const href = () => new URL(fact('Repeats')!.querySelector('a')!.getAttribute('href')!, 'https://x.test').searchParams
+    await show({}, { group: { key: 'g-1', count: 2, apps: 1, expanded: false } }, '/reports?status=all')
+    expect(fact('Repeats')!.textContent).toBe('+1 similar')
+    expect([href().get('expand'), href().get('status')]).toEqual(['g-1', 'all'])
+    await show({}, { group: { key: 'g-1', count: 2, apps: 1, expanded: true } }, '/reports?expand=g-1,g-2')
+    // MemoryRouter keeps its first address, so the closing link is read from a fresh one below.
+    expect(fact('Repeats')!.querySelector('a')!.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('tells the story the title leaves out, once', async () => {
+    await show()
+    expect($('bug-story')!.textContent).toContain('gift card')
+    await show({ title: null, summary: 'Pay button dead', description: 'Pay button dead' })
+    expect($('bug-story')).toBeNull()
+  })
+})

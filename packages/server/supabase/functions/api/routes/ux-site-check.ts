@@ -31,7 +31,10 @@
  *          known, version }. On the edge runtime the step runs on the
  *        server's own loop (EdgeRuntime.waitUntil); elsewhere this call runs
  *        one step itself. Optional since 2026-12-01: a check no longer stops
- *        when the page is left.
+ *        when the page is left. `didNotRun`: why a check Firecrawl stopped
+ *        (out of credits, a refused key) did not run; such a check ends
+ *        'stopped' with that reason (_shared/check-outcome.ts), never
+ *        'failed' (completion review 2026-12-14). Null otherwise.
  *   POST /v1/admin/projects/:pid/ux-site-check/:runId/cancel
  *        Stops a running check: status 'stopped', its unused budget given
  *        back. The screens it took stay; it never becomes "the last check".
@@ -131,6 +134,7 @@ import { codeRoutesFromFiles, CODE_ROUTE_FILES_MAX } from '../../_shared/code-ro
 import { canDo, providerCannotMessage } from '../../_shared/web-fetch-provider.ts'
 import { readScreenshot } from '../../_shared/screenshot-read.ts'
 import { canonicalRoute } from '../../_shared/app-sessions.ts'
+import { siteCheckDidNotRunError, siteCheckDidNotRunReason } from '../../_shared/check-outcome.ts'
 import { readUploadReviewProgress, uploadReviewStatus } from '../../_shared/upload-review.ts'
 import { cancelUploadReview, registerUxUploadReviewRoutes, tickUploadReviews } from './ux-upload-review.ts'
 
@@ -175,7 +179,7 @@ async function projectName(db: Db, projectId: string): Promise<string | null> {
 
 const canSave = (role: unknown) => role === 'owner' || role === 'admin'
 
-const RUN_COLUMNS = 'id, project_id, local_run_id, status, start_url, started_at, updated_at, created_by, current_progress'
+const RUN_COLUMNS = 'id, project_id, local_run_id, status, start_url, started_at, updated_at, created_by, current_progress, error'
 
 interface RunRow {
   id: string
@@ -187,6 +191,8 @@ interface RunRow {
   updated_at: string
   created_by: string | null
   current_progress: unknown
+  /** Why it stopped; absent from rows read before 2026-12-14. */
+  error?: string | null
 }
 
 export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, given: Partial<SiteCheckDeps> = {}): void {
@@ -340,7 +346,7 @@ async function startSiteCheck(
   const sources = await loadSiteAddresses(db, projectId)
   // Only the app's own hosts: an address it set up, where its SDK or its reports came from. Never another site.
   if (!isOwnSiteUrl(url, knownSiteHosts(sources)) && !allowedSiteUrl(url, [sources.stored])) {
-    return { ok: false, code: 'SITE_NOT_SET_UP', message: "Mushi checks only your own app. That address is not one this app uses. Add your app's web address in Settings, General, then try again.", status: 400 }
+    return { ok: false, code: 'SITE_NOT_SET_UP', message: "Mushi Mushi checks only your own app. That address is not one this app uses. Add your app's web address in Settings, General, then try again.", status: 400 }
   }
   if (save) {
     if (!canSave(role)) return { ok: false, code: 'FORBIDDEN', message: "Only an owner or admin can set the app's address.", status: 403 }
@@ -560,7 +566,7 @@ export async function driveSiteCheck(db: Db, runRowId: string, deps: SiteCheckDe
   }
 }
 
-type StepResult = { outcome: 'stepped' | 'held' | 'idle'; status: string; progress: SiteCheckProgress; updatedAt: string | null }
+type StepResult = { outcome: 'stepped' | 'held' | 'idle'; status: string; progress: SiteCheckProgress; updatedAt: string | null; error?: string | null }
 
 /**
  * One step of a check: take the lease (compare-and-set on updated_at, so a
@@ -714,12 +720,22 @@ async function advanceOnce(db: Db, run: RunRow, own: OwnCall, opts: { ownedUpdat
     const at = await save(next)
     return { outcome: 'idle', status: 'running', progress: next, updatedAt: at }
   } catch (err) {
+    const message = String(err instanceof Error ? err.message : err)
+    // Firecrawl out of credits or refusing the key: nothing about the site was learned, so the
+    // check did not run (_shared/check-outcome.ts). Stopped with that reason, never failed.
+    const didNotRun = siteCheckDidNotRunError(message)
+    if (didNotRun) {
+      slog.warn('site check did not run', { projectId, run: localRunId, why: didNotRun })
+      await save(next, { status: 'stopped', error: didNotRun, finished_at: new Date().toISOString() })
+      await releaseRunBudget(db, run.id)
+      return { outcome: 'idle', status: 'stopped', progress: next, updatedAt: null, error: didNotRun }
+    }
     // Never silent: the run ends with its reason, and gives its budget back.
-    const msg = `The check stopped: ${String(err instanceof Error ? err.message : err).slice(0, 300)}`
+    const msg = `The check stopped: ${message.slice(0, 300)}`
     slog.error('site check step failed', { projectId, run: localRunId, err: msg })
     await save(next, { status: 'failed', error: msg, finished_at: new Date().toISOString() })
     await releaseRunBudget(db, run.id)
-    return { outcome: 'idle', status: 'failed', progress: next, updatedAt: null }
+    return { outcome: 'idle', status: 'failed', progress: next, updatedAt: null, error: msg }
   }
 }
 
@@ -750,8 +766,9 @@ async function advance(app: Hono<{ Variables: Variables }>, c: Ctx, deps: SiteCh
   const loaded = await loadRun(c, db, 'Viewers cannot run a check.')
   if (!loaded.ok) return loaded.res
   const { run, progress } = loaded
-  const answer = (p: SiteCheckProgress, status: string) => c.json({ ok: true, data: { status, ...siteCheckStatus(p) } })
-  if (run.status !== 'running') return answer(progress, run.status)
+  // didNotRun: why a check Firecrawl stopped did not run (the console says "Did not run", never failed).
+  const answer = (p: SiteCheckProgress, status: string, error: string | null = null) => c.json({ ok: true, data: { status, ...siteCheckStatus(p), didNotRun: siteCheckDidNotRunReason(error) } })
+  if (run.status !== 'running') return answer(progress, run.status, run.error ?? null)
   if (siteCheckLeased(progress, new Date())) return answer(progress, 'running')
   // On the edge runtime the server's loop does the work; this call only makes sure one is running.
   if (deps.background() && run.created_by) {
@@ -760,7 +777,7 @@ async function advance(app: Hono<{ Variables: Variables }>, c: Ctx, deps: SiteCh
   }
   // No background runtime (tests, a self-hosted server): this call runs one step, as the caller.
   const r = await advanceOnce(db, run, ownAsCaller(app, c))
-  return answer(r.progress, r.status)
+  return answer(r.progress, r.status, r.error ?? null)
 }
 
 async function cancel(c: Ctx): Promise<Response> {
@@ -979,9 +996,10 @@ async function capturePage(
     return { why: null, version, ...seen }
   } catch (err) {
     const m = String(err instanceof Error ? err.message : err)
+    // No credits or a refused key stops the whole check (it did not run), not this one page.
+    if (siteCheckDidNotRunError(m)) throw err
     if (m === 'FIRECRAWL_DOMAIN_NOT_ALLOWED') return { why: 'That page is not on your app.' }
     if (m === 'FIRECRAWL_RATE_LIMITED') return { why: 'Firecrawl is busy. Try again in a minute.' }
-    if (m === 'FIRECRAWL_AUTH_FAILED') return { why: 'The Firecrawl key was refused.' }
     return { why: `Not captured: ${m.slice(0, 200)}` }
   }
 }
@@ -1020,6 +1038,8 @@ async function probeNotFound(db: Db, input: { projectId: string; siteUrl: string
     const print = notFoundFingerprint({ title: s.title ?? facts.title, headings: facts.headings, text: facts.text, path, shotHash })
     return print.textHash || print.shotHash || print.heading ? print : null
   } catch (err) {
+    // No credits or a refused key: the check cannot run at all, so it stops here, before any page.
+    if (siteCheckDidNotRunError(String(err instanceof Error ? err.message : err))) throw err
     slog.info('not-found probe failed; the wording rule alone tells not-found pages', { projectId: input.projectId, err: String(err instanceof Error ? err.message : err).slice(0, 200) })
     return null
   }

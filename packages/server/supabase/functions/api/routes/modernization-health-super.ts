@@ -12,7 +12,6 @@ import {
   requireFeature,
   resolveActiveEntitlement,
   GATED_ROUTES,
-  INVENTORY_V2_DOGFOOD_EMAILS,
   type FeatureFlag,
 } from '../../_shared/entitlements.ts';
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
@@ -370,7 +369,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     const kind = c.req.param('kind')! as IntegrationKind;
     if (!ALL_INTEGRATION_KINDS.includes(kind)) {
       return c.json(
-        { ok: false, error: { code: 'BAD_KIND', message: `Mushi cannot test "${kind}" connections yet.` } },
+        { ok: false, error: { code: 'BAD_KIND', message: `Mushi Mushi cannot test "${kind}" connections yet.` } },
         400,
       );
     }
@@ -534,10 +533,9 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     ]);
 
     const flags = { ...(entitlement.plan.feature_flags ?? {}) } as Record<string, unknown>;
-    const em = (userEmail ?? '').toLowerCase();
-    if (em && INVENTORY_V2_DOGFOOD_EMAILS.has(em)) {
-      flags.inventory_v2 = true;
-    }
+    // Operator dogfood (entitlements.ts isInventoryDogfoodUser): the super_admin
+    // role read above, never an email match.
+    if (isSuperAdmin) flags.inventory_v2 = true;
 
     return c.json({
       ok: true,

@@ -17,6 +17,7 @@ import { CopyPromptButton } from '../gates/CopyFixPromptButton'
 import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
 import { pqRows, pqSummary, type PqReadinessResponse } from '../../lib/pqReadinessView'
 
 /** After Check now, refresh until the new result lands, at most this long. */
@@ -25,6 +26,19 @@ const RUN_WATCH_MS = 120_000
 /** "2026-12-09 05:40 UTC". */
 function whenChecked(iso: string): string {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+}
+
+/**
+ * The server's long partial-read sentences, short: "Not checked fully: Mushi Mushi read 80 files (its
+ * limit) and found no certificate pin in them." → "80 files read (its limit) · none found".
+ * The row's status word already says Not checked. Null keeps the sentence as it is.
+ * @internal Exported for tests.
+ */
+export function compactPqSentence(sentence: string): string | null {
+  const partial = /^Not checked fully: Mushi Mushi read (\d+ files?) \(its limit\) and found no .+ in them\.$/.exec(sentence)
+  if (partial) return `${partial[1]} read (its limit) · none found`
+  if (/^Not checked: this app declares no site address, so there is no site to test\.$/.test(sentence)) return 'Not checked: no site address declared'
+  return null
 }
 
 export function EncryptionSection({ projectId, data, reload, now = () => new Date() }: { projectId: string | null; data: PqReadinessResponse | null; reload: () => void; now?: () => Date }) {
@@ -77,24 +91,22 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
           </Btn>
         }
       >
-        <p className="text-sm text-fg-secondary">
-          Mushi Mushi checks each layer of this app for the move to post-quantum encryption and says what to do. It changes nothing in your app or your accounts.
-        </p>
-        <p className="mt-1 text-sm text-fg-secondary">
-          Nothing here is urgent: US agencies said on 2 December 2026 that recent reports are no immediate threat, and NIST retires today&apos;s key exchange and signatures after 2030.
-        </p>
+        {/* Text walls round 3: one (i), not two stacked. */}
+        <HelpNote>
+          <p>
+            Mushi Mushi checks each layer of this app for the move to post-quantum encryption and says what to do. It changes nothing in your app or your accounts.
+          </p>
+          <p className="mt-1">
+            Nothing here is urgent: US agencies said on 2 December 2026 that recent reports are no immediate threat, and NIST retires today&apos;s key exchange and signatures after 2030.
+          </p>
+        </HelpNote>
         <p className="mt-3 text-sm font-medium text-fg" data-testid="encryption-summary">
           {pqSummary(rows)}
           {checkedAt ? <span className="font-normal text-fg-secondary"> Last checked {whenChecked(checkedAt)}.</span> : null}
         </p>
         <ul className="mt-2 divide-y divide-rule-subtle" data-testid="encryption-rows">
-          {rows.map((r) => (
-            <li key={r.ids.join('|')} className="py-2.5 first:pt-1 last:pb-0" data-testid="encryption-row" data-layer={r.ids.join(' ')}>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <StatusWord state={r.word} />
-                <span className="text-sm font-medium text-fg">{r.label}</span>
-              </div>
-              <p className="mt-0.5 text-sm text-fg-secondary wrap-anywhere" data-testid="encryption-sentence">{r.sentence}</p>
+          {rows.map((r) => {
+            const actions = (
               <div className="mt-1.5 flex flex-wrap items-start gap-x-4 gap-y-1">
                 {r.prompt && <CopyPromptButton text={r.prompt} testId="encryption-copy-prompt" />}
                 {r.places.length > 0 && (
@@ -110,8 +122,49 @@ export function EncryptionSection({ projectId, data, reload, now = () => new Dat
                   </ol>
                 </Details>
               </div>
-            </li>
-          ))}
+            )
+            const short = compactPqSentence(r.sentence)
+            // A partial read keeps its reason on screen, short (T6); the server's full sentence is the
+            // tooltip and the screen-reader text (text walls round 4).
+            const sentence = (
+              <p className="mt-0.5 text-sm text-fg-secondary wrap-anywhere" data-testid="encryption-sentence" title={short ? r.sentence : undefined}>
+                {short ? (
+                  <>
+                    <span aria-hidden>{short}</span>
+                    <span className="sr-only">{r.sentence}</span>
+                  </>
+                ) : (
+                  r.sentence
+                )}
+              </p>
+            )
+            // Text walls round 3: an OK layer is one line (its mark and name); what was found opens
+            // under it. A layer that needs you or was not checked keeps its one-line reason on screen.
+            return (
+              <li key={r.ids.join('|')} className="py-2.5 first:pt-1 last:pb-0" data-testid="encryption-row" data-layer={r.ids.join(' ')}>
+                {r.word === 'ok' ? (
+                  <details className="group">
+                    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 [&::-webkit-details-marker]:hidden">
+                      <StatusWord state={r.word} />
+                      <span className="text-sm font-medium text-fg">{r.label}</span>
+                      <span className="text-2xs text-fg-faint group-open:rotate-90 motion-safe:transition-transform" aria-hidden="true">›</span>
+                    </summary>
+                    {sentence}
+                    {actions}
+                  </details>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <StatusWord state={r.word} />
+                      <span className="text-sm font-medium text-fg">{r.label}</span>
+                    </div>
+                    {sentence}
+                    {actions}
+                  </>
+                )}
+              </li>
+            )
+          })}
         </ul>
       </Section>
     </div>

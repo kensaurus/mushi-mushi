@@ -9,7 +9,7 @@ description: Create a Mushi Mushi project, mint an API key, copy the install sni
 
 # Manage apps
 
-**Route:** `/projects` (sidebar: **Apps › Manage apps**)
+**Route:** `/projects` (sidebar: **Settings › Account › Manage apps**)
 
 > **Scenario:** You're setting up Mushi Mushi for a new mobile app. You need to create the
 > project, grab an API key, paste the install snippet into your codebase, and send a

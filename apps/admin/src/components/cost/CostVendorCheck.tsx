@@ -21,12 +21,12 @@ export function CostVendorCheck({ projectId }: { projectId: string }) {
   const anyKey = page.data.providers.some((p) => p.hasAdminKey)
   const frame = vendorCheckFrame(page.data)
   return (
-    <section aria-labelledby="cost-vendor-check-title" className="rounded-md border border-edge bg-surface p-3" data-testid="cost-vendor-check">
-      <h3 id="cost-vendor-check-title" className="text-xs font-semibold text-fg">
+    <section aria-labelledby="cost-vendor-check-title" className="layout-section" data-testid="cost-vendor-check">
+      <h3 id="cost-vendor-check-title" className="text-sm font-semibold text-fg">
         {frame.title}
       </h3>
       {!anyKey ? (
-        <div className="mt-1 space-y-1 text-2xs text-fg-secondary" data-testid="cost-vendor-check-no-key">
+        <div className="mt-1 space-y-1 text-xs text-fg-secondary" data-testid="cost-vendor-check-no-key">
           <p className="flex items-start gap-1.5">
             <StatusMark status="idle" className="mt-0.5" />
             <span>Add an OpenAI / Anthropic admin key to compare against your bill.</span>
@@ -46,14 +46,14 @@ export function CostVendorCheck({ projectId }: { projectId: string }) {
       ) : (
         <ul className="mt-1 space-y-0.5">
           {lines.map((l) => (
-            <li key={l.provider} className="flex items-start gap-1.5 text-2xs text-fg-secondary">
+            <li key={l.provider} className="flex items-start gap-1.5 text-xs text-fg-secondary">
               <StatusMark status={l.status} className="mt-0.5" />
               <span>{l.text}</span>
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-1 text-2xs text-fg-muted">{frame.note}</p>
+      <p className="mt-1 text-xs text-fg-muted">{frame.note}</p>
     </section>
   )
 }

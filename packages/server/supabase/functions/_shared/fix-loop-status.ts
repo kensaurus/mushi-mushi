@@ -116,7 +116,7 @@ export const PR_UNREAD_LIMIT_MS = 24 * 60 * 60_000
 export const FIX_STALLED_NO_LIVE_ATTEMPT =
   'fix_stalled: the last fix attempt ended without an open pull request. Re-dispatch when ready.'
 export const FIX_STALLED_PR_UNREADABLE =
-  'fix_stalled: Mushi could not read the fix pull request for 24 hours. Check the GitHub connection, then refresh CI on the fix.'
+  'fix_stalled: Mushi Mushi could not read the fix pull request for 24 hours. Check the GitHub connection, then refresh CI on the fix.'
 
 export interface FixingAttemptView {
   id: string

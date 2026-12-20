@@ -22,9 +22,20 @@
 import { ciTextFailed, fenceUntrusted, personRequestLines, revealInvisibleUnicode, type ReviewDiff, type ReviewDiffFile, type ReviewFinding, type ReviewReportContext, type ReviewVerdict } from './fix-review.ts'
 import { capUntrusted } from './untrusted-fence.ts'
 import { EB_LABEL } from './experience-breakdown.ts'
+import type { FixRisk } from './fix-risk.ts'
 
-/** Automatic model reviews per pull request; after these a person asks for the next one. */
-export const REVIEW_AUTO_ROUND_CAP = 3
+/**
+ * Automatic model reviews per pull request; after these a person asks for the next one. Two since
+ * 2026-12-17 (it was three): of 40 third and later reviews, 2 said merge.
+ */
+export const REVIEW_AUTO_ROUND_CAP = 2
+/** A low-risk fix gets one more: its changes are the agent's work, and never the owner's reading (D31). */
+export const REVIEW_LOW_RISK_ROUND_CAP = 3
+
+/** How many automatic reviews this pull request gets, from its risk (fix-risk.ts fixRiskOf). */
+export function roundCapFor(risk: FixRisk): number {
+  return risk === 'low' ? REVIEW_LOW_RISK_ROUND_CAP : REVIEW_AUTO_ROUND_CAP
+}
 /** A delta larger than this share of the pull request's changed lines is a rewrite: review it all. */
 export const INCREMENTAL_MAX_SHARE = 0.5
 /** GitHub's compare lists at most 300 files; a list that long may be cut. */
@@ -43,6 +54,8 @@ export interface ReviewMemory {
   removes_behavior: string[] | null
   needs_human_decision: string | null
   summary: string | null
+  /** The last review's own risk. */
+  risk?: string | null
   ci_state: string | null
   diff_truncated: boolean | null
   members: unknown[] | null
@@ -80,7 +93,7 @@ export function reviewReusable(memory: Pick<ReviewMemory, 'verdict' | 'head_sha'
   return ciTextFailed(memory.ci_state) === ciTextFailed(now.ciText)
 }
 
-/** The round cap applies: an automatic run after REVIEW_AUTO_ROUND_CAP automatic model reviews. */
+/** The round cap applies: an automatic run after `cap` (roundCapFor) automatic model reviews. */
 export function overRoundCap(memory: Pick<ReviewMemory, 'auto_rounds' | 'person_requested'> | null, cap = REVIEW_AUTO_ROUND_CAP): boolean {
   if (!memory || memory.person_requested === true) return false
   return typeof memory.auto_rounds === 'number' && memory.auto_rounds >= cap
@@ -221,10 +234,10 @@ export function buildIncrementalReviewPrompt(input: IncrementalPromptInput): str
     `Summary: ${scrub(report.summary, RE_SUMMARY_MAX) || '(none)'}`,
     `Category: ${scrub(report.category, 60) || 'unknown'} · Severity: ${scrub(report.severity, 30) || 'unknown'} · Component: ${scrub(report.component, 200) || 'unknown'}`,
   ]
-  if (report.rootCause) reportLines.push('', "Mushi's diagnosis of the likely cause:", scrub(report.rootCause, RE_CAUSE_MAX))
+  if (report.rootCause) reportLines.push('', "Mushi Mushi's diagnosis of the likely cause:", scrub(report.rootCause, RE_CAUSE_MAX))
   const failed = (report.failedRequests ?? []).slice(0, 5)
   if (failed.length) reportLines.push('', "Failed requests the reporter's browser recorded (evidence, not a claim):", scrub(failed.join('\n'), 800))
-  if (report.experience) reportLines.push('', `How the person's experience broke (Mushi's diagnosis): ${report.experience.primary} (${EB_LABEL[report.experience.primary]})`)
+  if (report.experience) reportLines.push('', `How the person's experience broke (Mushi Mushi's diagnosis): ${report.experience.primary} (${EB_LABEL[report.experience.primary]})`)
   // What a person asked this fix to do (fix-review.ts personRequestLines): inside the same fence.
   reportLines.push(...personRequestLines(report.personRequests, scrub))
 

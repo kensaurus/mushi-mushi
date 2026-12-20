@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  runStateWord,
   causeCounted,
   causeFixedSince,
   downloadAllLabel,
@@ -383,5 +384,15 @@ describe('newerPartialCheck (re-score 2026-12-04)', () => {
     ] as never
     expect(newerPartialCheck(shown, runs)?.local_run_id).toBe('auto')
     expect(newerPartialCheck({ started_at: '2026-12-02T00:00:00Z' }, runs)).toBeNull()
+  })
+})
+
+// Completion review 2026-12-14: a website check Firecrawl stopped reads "did not run" in the checks list.
+describe('runStateWord', () => {
+  it('says did not run for a check Firecrawl stopped, else the status', () => {
+    const site = { address: 'https://a.example/', checked: 1, known: 1, notLoaded: 0, version: null, versionLabel: null }
+    expect(runStateWord({ status: 'stopped', siteCheck: { ...site, didNotRun: 'The Firecrawl account is out of credits.' } })).toBe('did not run')
+    expect(runStateWord({ status: 'stopped', siteCheck: { ...site, didNotRun: null } })).toBe('stopped')
+    expect(runStateWord({ status: 'failed', siteCheck: null })).toBe('failed')
   })
 })

@@ -19,6 +19,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Btn, SegmentedControl } from '../ui'
 import { Details } from '../ui/Details'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { InfoHint } from '../ui/fields'
 import {
   loadMushiChecks,
   mushiCheckState,
@@ -44,6 +45,7 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; message: string } | null>(null)
+  const [showGaps, setShowGaps] = useState(false)
 
   const load = async () => {
     const res = await loadMushiChecks(projectId, { setup: true })
@@ -104,6 +106,8 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
     else if (!setup.branchWorker) needs.push({ key: 'worker', text: <>No worker of this app serves branches now (mushi work 0.46.0 or newer, with the sandbox), so screen changes read Not checked.</> })
   }
 
+  const gapCount = needs.length + (coverage?.unconfigured ? 1 : 0) + (policies?.unconfigured ? 1 : 0)
+
   return (
     <div className="space-y-1.5 text-2xs" id="mushi-check" data-testid="pr-check-settings">
       <div className="flex flex-wrap items-center gap-2">
@@ -120,9 +124,35 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
             setPending(mode === data.mode ? null : mode)
           }}
         />
-        <span className="min-w-0 text-fg-muted" data-testid="pr-check-summary">
-          {policy.summary}
-        </span>
+        {/* What the mode checks, in its tooltip: five lines of setup prose sat here (owner, 2026-12-15: "text walls"). */}
+        <span className="sr-only" data-testid="pr-check-summary">{policy.summary}</span>
+        <InfoHint content={policy.summary} />
+        {data.mode !== 'off' && (
+          <label className="flex items-center gap-1 text-fg-secondary" data-testid="pr-check-floor-label">
+            <span>Floor</span>
+            <span className="sr-only">{policy.floorLabel}</span>
+            <select
+              className="rounded-sm border border-edge bg-surface px-1 py-0.5 text-2xs text-fg"
+              value={data.floor}
+              disabled={saving}
+              title={policy.floorLabel}
+              onChange={(e) => {
+                const next = Number(e.target.value)
+                void save({ screensFloor: next }, mushiCheckPolicyText({ mode: data.mode, scoreDrop: data.scoreDrop, floor: next }).floorSaved)
+              }}
+              data-testid="pr-check-floor"
+            >
+              <option value={0}>No floor</option>
+              {[4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>{n} of 10</option>)}
+            </select>
+          </label>
+        )}
+        {gapCount > 0 ? (
+          <a href="#pr-check-gaps" className="inline-flex items-center gap-1 font-medium text-warn-foreground underline-offset-2 hover:underline" onClick={() => setShowGaps(true)} data-testid="pr-check-gaps-chip">
+            <StatusGlyph tone="warn" />
+            {gapCount} setup gap{gapCount === 1 ? '' : 's'}
+          </a>
+        ) : null}
       </div>
       {pending && (
         <div className="space-y-1">
@@ -138,24 +168,12 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
           </div>
         </div>
       )}
-      {data.mode !== 'off' && (
-        <label className="flex flex-wrap items-center gap-2 text-fg-secondary" data-testid="pr-check-floor-label">
-          <span>{policy.floorLabel}</span>
-          <select
-            className="rounded-sm border border-edge bg-surface px-1 py-0.5 text-2xs text-fg"
-            value={data.floor}
-            disabled={saving}
-            onChange={(e) => {
-              const next = Number(e.target.value)
-              void save({ screensFloor: next }, mushiCheckPolicyText({ mode: data.mode, scoreDrop: data.scoreDrop, floor: next }).floorSaved)
-            }}
-            data-testid="pr-check-floor"
-          >
-            <option value={0}>No floor</option>
-            {[4, 5, 6, 7, 8, 9].map((n) => <option key={n} value={n}>{n} of 10</option>)}
-          </select>
-        </label>
-      )}
+      {(coverage || policies || needs.length > 0) && (
+        <details id="pr-check-gaps" open={showGaps || undefined} onToggle={(e) => setShowGaps((e.target as HTMLDetailsElement).open)} data-testid="pr-check-gaps">
+          <summary className="cursor-pointer text-fg-secondary hover:text-fg">
+            Coverage{gapCount > 0 ? ` and ${gapCount} setup gap${gapCount === 1 ? '' : 's'}` : ''}
+          </summary>
+          <div className="mt-1 space-y-1">
       {coverage && (
         // A neutral line, never green: a gap here is not a pass (ADR 0116 promotion condition).
         <p className="text-fg-secondary" data-testid="pr-check-screens-coverage">
@@ -193,6 +211,9 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
             </li>
           ))}
         </ul>
+      )}
+          </div>
+        </details>
       )}
       {/* Folded: the open pull requests below already show their own result (2026-12-05). */}
       {data.checks.length > 0 && (
@@ -239,10 +260,11 @@ export function PrCheckLink({ projectId }: { projectId: string }) {
   }, [projectId])
   if (!mode) return null
   return (
-    <p className="text-2xs text-fg-secondary" data-testid="pr-check-link">
-      Mushi check on pull requests: <span className="font-medium text-fg">{MUSHI_CHECK_MODE_META[mode].word}</span>.{' '}
-      <Link className="underline" to={`/fixes?view=prs&project=${encodeURIComponent(projectId)}#mushi-check`}>
-        Change it on Pull requests
+    <p className="text-xs text-fg-secondary" data-testid="pr-check-link">
+      {/* A label, its state and the link; no sentence around them (text walls round 4). */}
+      PR check: <span className="font-medium text-fg">{MUSHI_CHECK_MODE_META[mode].word}</span>{' '}
+      <Link className="underline" to={`/fixes?view=prs&project=${encodeURIComponent(projectId)}#mushi-check`} aria-label="Change the Mushi check on pull requests on Pull requests">
+        Change
       </Link>
     </p>
   )

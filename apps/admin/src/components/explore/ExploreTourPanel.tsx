@@ -115,7 +115,7 @@ export function ExploreTourPanel({ projectId, activeStopOrder, onSelectStop, onS
                   <span className="text-3xs text-fg-faint ml-auto uppercase">{stop.layer}</span>
                 </div>
                 <p className="mt-1 text-xs text-fg-muted line-clamp-3">{stop.rationale}</p>
-                <p className="mt-1 text-3xs font-mono text-fg-faint truncate">
+                <p className="mt-1 text-3xs text-fg-faint truncate">
                   {stop.file_paths.slice(0, 3).join(' · ')}
                   {stop.file_paths.length > 3 ? ` +${stop.file_paths.length - 3}` : ''}
                 </p>

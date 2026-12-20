@@ -1,6 +1,7 @@
 /**
  * FILE: apps/admin/src/pages/ChecksPage.tsx
- * PURPOSE: /checks — "is my app OK, and which check is red?" (console
+ * PURPOSE: /checks, named Health since the owner's North Star UI spec (2026-12-14, P3): the
+ *          top-level row every check sits under. "is my app OK, and which check is red?" (console
  *          journeys 2026-10-27). One status sentence and one action: open the
  *          failing check. Then the CI page's signal language (2026-11-18): alert
  *          cards for failed, findings and stale checks, each with its number and
@@ -25,7 +26,7 @@
 import { NoAppState, useAppPresence } from '../components/NoAppState'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CARD_GRID, PAGE_CONTENT_STACK } from '../lib/pageLayout'
+import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { usePublishPageContext } from '../lib/pageContext'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -34,12 +35,11 @@ import { PageStatus, type PageStatusTone } from '../components/ui/page-status'
 import { IconShieldCheck } from '../components/icons'
 import { UpgradePill } from '../components/billing/UpgradeNudge'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
-import { CHECK_GROUPS } from '../lib/navRegistry'
+import { HEALTH_CARD_PATHS } from '../lib/navRegistry'
 import { buildOperatorNav, type BuiltNavItem } from '../lib/buildNav'
 import { navSlicesForPaths } from '../lib/navBadges'
 import { useEntitlements } from '../lib/useEntitlements'
 import { usePageData } from '../lib/usePageData'
-import { labForPath, useLabs } from '../lib/labs'
 import { normalizeNavSlices, type WorkspaceNavMetaResponse } from '../lib/workspaceNavMetaResponse'
 import { pluralizeWithCount, consoleDate } from '../lib/format'
 import type { RecipeElementSummary, RecipeResponse } from '../lib/recipeTypes'
@@ -57,7 +57,7 @@ import { providerState } from '../lib/providersView'
 import { useReadTimedOut } from '../lib/ciReadTimeout'
 import { CiNotChecked } from '../components/ci/CiNotChecked'
 
-const ALL_PATHS = CHECK_GROUPS.flatMap((g) => g.paths)
+const ALL_PATHS = HEALTH_CARD_PATHS
 
 /** One nav-meta read with only the check slices (judge rides on include=counts). */
 const NAV_META_PATH = `/v1/admin/workspace/nav-meta?${new URLSearchParams({
@@ -253,7 +253,6 @@ function providersCheck(data: OpsReadResponse | null, errorCode: string | null, 
 
 export function ChecksPage() {
   const { has, isSuperAdmin, isOperator } = useEntitlements()
-  const { isEnabled } = useLabs()
   const projectId = useActiveProjectId()
   const nav = usePageData<WorkspaceNavMetaResponse>(NAV_META_PATH, { deps: [projectId ?? ''] })
   const recipe = usePageData<RecipeResponse>(projectId ? `/v1/admin/projects/${projectId}/recipe` : null)
@@ -316,10 +315,9 @@ export function ChecksPage() {
     ALL_PATHS.flatMap((path) => {
       const item = NAV_BY_PATH.get(path)
       if (!item) return []
-      if (path === '/providers' && !isOperator) return []
-      // A Lab page the user has not turned on stays out of the grid, as it does in the sidebar.
-      const lab = labForPath(path)
-      if (lab && !isEnabled(lab.id)) return []
+      // CI runners and AI prompts were Labs, off by default, so a builder never had their cards; they are
+      // Operator pages now (ADR 0148), always in an operator's sidebar and out of a builder's.
+      if ((path === '/providers' || path === '/ci' || path === '/prompt-lab') && !isOperator) return []
       return [{ path, item, view: views[path] ?? null }]
     }),
   )
@@ -354,7 +352,7 @@ export function ChecksPage() {
 
   usePublishPageContext({
     route: '/checks',
-    title: 'Checks',
+    title: 'Health',
     summary: status.sentence,
     questions: ['Which check needs my attention first?', 'What does each check cover?'],
   })
@@ -370,10 +368,10 @@ export function ChecksPage() {
     <HighlightProvider>
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-checks">
         <PageHeaderBar
-          title="Checks"
+          title="Health"
           icon={<IconShieldCheck />}
           description="Every automatic check on this app, failing ones first."
-          helpTitle="About Checks"
+          helpTitle="About Health"
           helpWhatIsIt="Each row is one automatic check Mushi Mushi runs on your app or on its own triage: scheduled browser tests, app health, audits, user stories, the app blueprint, design tokens, content, a first-time user test, and how well the AI graded, learned from and prompted each fix."
           helpHowToUse={`The cards on top are what needs you: ▲ failed, ◆ findings or a run older than ${STALE_DAYS} days, each with its count and its ▲/▼ change since your last visit. The age chip darkens as a run gets older. Grey ○ is not set up, not run yet, or could not be read: never a pass. Passing (✓) and watching (a pulsing ●) checks fold into one line. A Pro pill means the check needs a plan upgrade.`}
         />
@@ -400,24 +398,22 @@ export function ChecksPage() {
         <AlertCards alerts={alerts} emptyText={null} label="Checks that need you" testIdPrefix="checks" keyLabel={(k) => labelOf.get(k) ?? k} />
 
         {open.length > 0 && (
-          // The alert cards' grid (ADR 0125): the same columns, so a lone card sits under the first
-          // card above at its width. This list went to 3 columns only from 64rem, the cards from
-          // 56rem: in between, one card sat at half width under a row of three (owner, 2026-12-05).
-          <div className="@container">
-            <ul className={`${CARD_GRID} list-none p-0`} aria-label="Checks, failing first">
+          // The rest of what needs a look, one line each in one panel (ADR 0147): a lone card sat under a row of three.
+          <Card>
+            <ul className="panel-bleed -my-3 list-none divide-y divide-rule-subtle p-0" aria-label="Checks, failing first">
               {open.map((card) => (
                 <OpenCheck key={card.path} {...rowProps(card)} />
               ))}
             </ul>
-          </div>
+          </Card>
         )}
 
         {idleList && (
-          <section className="rounded-md border border-edge bg-surface-raised" aria-labelledby="checks-idle-title" data-testid="checks-idle">
-            <h2 id="checks-idle-title" className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-fg">
+          <section className="layout-section" aria-labelledby="checks-idle-title" data-testid="checks-idle">
+            <h2 id="checks-idle-title" className="mb-2 flex items-center gap-2 text-sm font-semibold text-fg">
               <StatusGlyph tone="off" />
               {idleList.title}
-              <span className="font-extrabold tabular-nums" data-testid="checks-idle-count">
+              <span className="font-normal tabular-nums text-fg-muted" data-testid="checks-idle-count">
                 ({idle.length})
               </span>
             </h2>
@@ -425,13 +421,13 @@ export function ChecksPage() {
                 under one header said each state on every row (round 3). One group: the heading
                 already names it, so no second label (2026-11-22). */}
             {idleList.groups.map((g) => (
-                <div key={g.id} className="border-t border-edge-subtle" data-testid={`checks-idle-${g.id}`}>
+                <div key={g.id} className="panel-bleed border-t border-rule-subtle" data-testid={`checks-idle-${g.id}`}>
                   {idleList.labelGroups && (
-                    <p className="px-3 pt-1.5 text-2xs font-semibold text-fg-secondary" data-testid="checks-idle-group-label">
+                    <p className="px-4 pt-2 text-xs font-medium text-fg-secondary" data-testid="checks-idle-group-label">
                       {g.word} <span className="tabular-nums">{g.cards.length}</span>
                     </p>
                   )}
-                  <ul className="list-none divide-y divide-edge-subtle p-0" aria-label={`Checks ${g.word.toLowerCase()}`}>
+                  <ul className="list-none divide-y divide-rule-subtle p-0" aria-label={`Checks ${g.word.toLowerCase()}`}>
                     {g.cards.map((card) => (
                       <FoldedCheck key={card.path} {...rowProps(card)} hidePill />
                     ))}
@@ -442,8 +438,8 @@ export function ChecksPage() {
         )}
 
         {folded.length > 0 && (
-          <details className="group rounded-md border border-edge bg-surface-raised" data-testid="checks-passing">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-1.5 text-xs">
+          <details className="group layout-section" data-testid="checks-passing">
+            <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-sm max-sm:min-h-10">
               <StatusMark status="passed" />
               <span className="font-extrabold tabular-nums text-fg">{passing}</span>
               <span className="font-semibold text-fg">passing</span>
@@ -457,10 +453,10 @@ export function ChecksPage() {
                   <span className="font-semibold text-fg">watching</span>
                 </>
               )}
-              <span className="ml-auto text-2xs text-fg-secondary group-open:hidden">Show</span>
-              <span className="ml-auto hidden text-2xs text-fg-secondary group-open:inline">Hide</span>
+              <span className="ml-auto text-xs font-medium text-link group-open:hidden">Show</span>
+              <span className="ml-auto hidden text-xs font-medium text-link group-open:inline">Hide</span>
             </summary>
-            <ul className="list-none divide-y divide-edge-subtle border-t border-edge-subtle p-0" aria-label="Passing and watching checks">
+            <ul className="panel-bleed mt-2 -mb-3 list-none divide-y divide-rule-subtle border-t border-rule-subtle p-0" aria-label="Passing and watching checks">
               {folded.map((card) => (
                 <FoldedCheck key={card.path} {...rowProps(card)} />
               ))}
@@ -487,32 +483,26 @@ function OpenCheck({ card, gated, change, now }: RowProps) {
   const Icon = item.icon
   const link = useLinked([`check:${path}`], `check:${path}`)
   return (
-    <li {...link} className={`${link.className} min-w-0`} data-testid={`checks-card-${path.slice(1)}`} data-state={view?.state ?? 'loading'}>
-      <Card interactive className={`relative flex h-full flex-col gap-1.5 p-3 ${gated ? 'opacity-80' : ''}`}>
-        {/* Wraps: on a phone the state pill drops under the name instead of
-            cutting it ("Mushi Mushi hea…", 2026-11-22 design pass). */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="checks-card-head">
-          {view ? <StatusMark status={STATE_STATUS[view.state]} /> : <Skeleton className="h-3 w-3 shrink-0 rounded-full" />}
-          <Icon className="h-4 w-4 shrink-0 text-fg-secondary" />
-          <Link to={path} className={LINK}>
-            {item.label}
-          </Link>
-          <span className="ml-auto flex shrink-0 items-center gap-1">
-            {gated && item.requiresFeature && <UpgradePill flag={item.requiresFeature} />}
-            <ChangeChip change={change} testId="checks-change" />
-            {view ? (
-              <StatusPill status={STATE_STATUS[view.state]} label={view.chip} title={view.detail ?? view.chip} />
-            ) : (
-              // App blueprint and Design system wait on a slow read (7–30 s,
-              // 2026-10-30); a blank corner read as broken.
-              <StatusPill status="running" label="Checking…" />
-            )}
-          </span>
-        </div>
-        <p className="text-xs leading-snug text-fg-secondary">{item.description}</p>
-        <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-muted">
+    <li {...link} className={`${link.className} relative flex min-w-0 flex-col gap-0.5 px-4 py-2 hover:bg-surface-hover ${gated ? 'opacity-80' : ''}`} data-testid={`checks-card-${path.slice(1)}`} data-state={view?.state ?? 'loading'}>
+      {/* Wraps: on a phone the state pill drops under the name instead of
+          cutting it ("Mushi Mushi hea…", 2026-11-22 design pass). */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="checks-card-head">
+        {view ? <StatusMark status={STATE_STATUS[view.state]} /> : <Skeleton className="h-3 w-3 shrink-0 rounded-full" />}
+        <Icon className="h-4 w-4 shrink-0 text-fg-secondary" />
+        <Link to={path} className={LINK}>
+          {item.label}
+        </Link>
+        <span className="ml-auto flex shrink-0 items-center gap-3 text-2xs text-fg-muted">
+          {gated && item.requiresFeature && <UpgradePill flag={item.requiresFeature} />}
+          <ChangeChip change={change} testId="checks-change" />
           <RunAge lastRunAt={view?.lastRunAt} now={now} />
-          {view?.detail && !view.lastRunAt ? <span className="text-fg-secondary">{view.detail}</span> : null}
+          {view ? (
+            <StatusPill status={STATE_STATUS[view.state]} label={view.chip} title={view.detail ?? view.chip} />
+          ) : (
+            // App blueprint and Design system wait on a slow read (7–30 s,
+            // 2026-10-30); a blank corner read as broken.
+            <StatusPill status="running" label="Checking…" />
+          )}
           {view?.state === 'not_set_up' && view.setupTo ? (
             <Link
               to={view.setupTo}
@@ -521,8 +511,12 @@ function OpenCheck({ card, gated, change, now }: RowProps) {
               Set up →
             </Link>
           ) : null}
-        </div>
-      </Card>
+        </span>
+      </div>
+      <p className="pl-12 text-xs leading-snug text-fg-secondary">
+        {item.description}
+        {view?.detail && !view.lastRunAt ? ` ${view.detail}` : ''}
+      </p>
     </li>
   )
 }
@@ -535,7 +529,7 @@ function FoldedCheck({ card, gated, change, now, hidePill = false }: RowProps & 
   return (
     <li
       {...link}
-      className={`${link.className} relative flex min-w-0 items-center gap-2 px-3 py-1.5 hover:bg-surface-overlay`}
+      className={`${link.className} relative flex min-h-10 min-w-0 items-center gap-2 px-4 py-1.5 hover:bg-surface-hover`}
       data-testid={`checks-card-${path.slice(1)}`}
       data-state={view?.state ?? 'loading'}
     >
@@ -544,7 +538,7 @@ function FoldedCheck({ card, gated, change, now, hidePill = false }: RowProps & 
       <Link to={path} className={`${LINK} shrink-0`}>
         {item.label}
       </Link>
-      <span className="hidden min-w-0 flex-1 truncate text-2xs text-fg-secondary sm:inline" title={item.description}>
+      <span className="hidden min-w-0 flex-1 truncate text-xs text-fg-secondary sm:inline" title={item.description}>
         {item.description}
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-1.5 text-2xs">

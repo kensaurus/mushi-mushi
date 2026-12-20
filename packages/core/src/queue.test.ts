@@ -525,3 +525,45 @@ describe('offline queue broken IndexedDB fallback', () => {
     expect(raw.map((r) => r.id)).toContain('webview-2');
   });
 });
+
+// S5: a report the queue cannot encrypt is not kept in plain text. The caller learns it was not stored.
+describe('offline queue fails closed when it cannot encrypt', () => {
+  beforeEach(() => {
+    try {
+      localStorage.clear();
+    } catch {
+      /* ignore */
+    }
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const SECRET = 'A queued report used to exercise the offline queue give-up gates.';
+  const stored = () => (typeof localStorage === 'undefined' ? '' : localStorage.getItem(LS_KEY) ?? '');
+
+  it('localStorage only, no key store: nothing is stored, and enqueue says so', async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const queue = createOfflineQueue({ syncOnReconnect: false });
+    expect(await queue.enqueue(makeReport('plain-1'))).toBe(false);
+    expect(await queue.size()).toBe(0);
+    expect(stored()).not.toContain(SECRET);
+  });
+
+  it('IndexedDB that fails: nothing falls through to localStorage in plain text', async () => {
+    stubFailingIndexedDb();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const queue = createOfflineQueue({ syncOnReconnect: false });
+    expect(await queue.enqueue(makeReport('plain-2'))).toBe(false);
+    expect(stored()).not.toContain(SECRET);
+  });
+
+  it('a host that turned encryption off keeps plain storage, and enqueue says it stored', async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    const queue = createOfflineQueue({ encryptAtRest: false, syncOnReconnect: false });
+    expect(await queue.enqueue(makeReport('plain-3'))).toBe(true);
+    expect(await queue.size()).toBe(1);
+  });
+});

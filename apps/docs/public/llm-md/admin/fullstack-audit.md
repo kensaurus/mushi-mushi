@@ -12,7 +12,7 @@ robots:
 
 # Full-stack audit
 
-**Route:** `/fullstack-audit` (sidebar: Checks › Full-stack audit)
+**Route:** `/fullstack-audit` (sidebar: **Health › Scans › Full-stack audit**, operators only)
 
 The Full-stack audit reads your app's Supabase backend and every Mushi Mushi check in one pass.
 

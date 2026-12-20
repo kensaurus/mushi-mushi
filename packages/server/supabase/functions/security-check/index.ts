@@ -2,6 +2,9 @@
 // security-check — the security check for Supabase apps (ADR 0095).
 //
 // Trigger: POST {"projectId": "<uuid>", "trigger": "manual|mcp|fix_merged|verify_fix"}
+//          or {"projectId", "trigger": "fix_live", "reportId": "<uuid>"} from fix-verifier when a
+//          security fix is first seen live: a re-test of that one report that only updates it
+//          (still open, or closed as proven) and never files one (run.ts SecurityRetestScope),
 //          from an internal caller (the console's "Scan now", MCP
 //          run_security_check / verify_fix, a merged security fix), and
 //          pg_cron daily at 05:40 UTC (migration 20261202250000) with no
@@ -213,7 +216,7 @@ async function handler(req: Request): Promise<Response> {
   const authResp = requireServiceRoleAuth(req)
   if (authResp) return authResp
   const db = getServiceClient()
-  const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown; push?: unknown }) : {}
+  const body = req.method === 'POST' ? ((await req.json().catch(() => ({}))) as { projectId?: unknown; trigger?: unknown; kind?: unknown; runId?: unknown; push?: unknown; reportId?: unknown }) : {}
   if (body.kind === 'ai_scan') return aiScan(db, body)
   if (body.kind === 'ai_probe' || body.kind === 'ai_probe_verify' || body.kind === 'ai_probe_qa_code') return aiProbe(db, body)
   if (body.kind === 'ai_scan_file') {
@@ -240,6 +243,11 @@ async function handler(req: Request): Promise<Response> {
 
   if (typeof body.projectId === 'string') {
     if (!UUID_RE.test(body.projectId)) return json({ ok: false, error: 'projectId must be a uuid' }, 400)
+    if (body.trigger === 'fix_live') {
+      if (typeof body.reportId !== 'string' || !UUID_RE.test(body.reportId)) return json({ ok: false, error: 'a fix_live re-test needs reportId (a uuid)' }, 400)
+      const s = await runSecurityCheck(db, body.projectId, deps, 'fix_live', { reportId: body.reportId })
+      return json({ ok: true, data: { status: s.status, runId: s.runId, closed: s.closed.length, mergedStillOpen: s.mergedStillOpen, sentence: s.sentence } })
+    }
     const trigger = TRIGGERS.includes(body.trigger as SecurityCheckTriggerAll) ? (body.trigger as SecurityCheckTriggerAll) : 'manual'
     const summary = await runSecurityCheck(db, body.projectId, deps, trigger)
     return json({ ok: true, data: { status: summary.status, runId: summary.runId, findings: summary.findings.length, filed: summary.filed, closed: summary.closed.length } })

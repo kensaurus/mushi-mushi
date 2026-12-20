@@ -28,7 +28,7 @@ export interface ReachLine {
 /** Pure: the line for a Cursor key's reach, or null when there is nothing to say. @internal Exported for tests. */
 export function cursorReachLine(reach: CursorRepoReach | null | undefined): ReachLine | null {
   if (!reach) return null
-  if (reach.error === 'rate_limited') return { tone: 'muted', text: 'Cursor asked Mushi to wait before listing repos again. Check again in a minute.', connect: false, worker: false }
+  if (reach.error === 'rate_limited') return { tone: 'muted', text: 'Cursor asked Mushi Mushi to wait before listing repos again. Check again in a minute.', connect: false, worker: false }
   if (reach.error) return { tone: 'muted', text: "Cursor did not list this account's repos. Check again later.", connect: false, worker: false }
   const { reachable, unreachable } = reach
   if (unreachable.length === 0) return reachable.length ? { tone: 'ok', text: `Reaches ${reachable.length === 1 ? reachable[0] : `all ${reachable.length} of your repos`}.`, connect: false, worker: false } : null
@@ -67,7 +67,7 @@ export function CursorReachLine({ reach, onCheckAgain, checking }: { reach: Curs
         </p>
       ) : null}
       {line.connect ? (
-        <p className="text-2xs text-fg-faint">
+        <p className="text-xs text-fg-faint">
           Old machines leave keys behind in Cursor.{' '}
           <a href={CURSOR_GITHUB_URL} target="_blank" rel="noreferrer" className="underline">
             Revoke keys for machines you no longer use

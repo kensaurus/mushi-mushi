@@ -52,18 +52,36 @@ describe('ChromeBreadcrumb', () => {
     expect(await trailAt('/settings')).toBe('Settings')
     // Live walk 2026-12-01: Screens read "Verify › Screens".
     expect(await trailAt('/screens')).toBe('Screens')
-    expect(await trailAt('/connect')).toBe('Connect')
+    // The owner's North Star UI spec (2026-12-14, P3): Signals is a top-level row of its own.
+    expect(await trailAt('/checks')).toBe('Health')
   })
 
   it('puts a sub-page under the page the sidebar lists it under', async () => {
-    expect(await trailAt('/portfolio?view=apps')).toBe('Apps›Overview')
-    expect(await trailAt('/portfolio?view=users')).toBe('Apps›User activity')
-    expect(await trailAt('/content')).toBe('Checks›Content checks')
+    expect(await trailAt('/portfolio?view=apps')).toBe('All apps›Overview')
+    expect(await trailAt('/portfolio?view=users')).toBe('All apps›User activity')
+    // ADR 0148: every app is under Home; the reporters' pages under Bugs.
+    expect(await trailAt('/portfolio')).toBe('Home›All apps')
+    expect(await trailAt('/rewards')).toBe('Bugs›Tester rewards')
+    expect(await trailAt('/releases')).toBe('Fixes›Releases')
+    expect(await trailAt('/journeys')).toBe('Health›Journey optimizer')
+    expect(await trailAt('/content')).toBe('Health›Content checks')
     expect(await trailAt('/team?view=billing')).toBe('Team›Billing')
   })
 
-  it('keeps the More pages group for pages outside the core list', async () => {
-    expect(await trailAt('/graph')).toBe('Find & sort bugs›Bug clusters')
+  // Spec P3: every page that is not top level sits under Bugs, Fixes, Health or Settings, and the
+  // breadcrumb says which (it said the cycle section, "Find & sort bugs", while More pages existed).
+  it('names the top-level page a moved page sits under', async () => {
+    expect(await trailAt('/graph')).toBe('Bugs›Bug clusters')
+    expect(await trailAt('/connect')).toBe('Settings›Connect')
+    expect(await trailAt('/security')).toBe('Health›Security')
+    expect(await trailAt('/explore')).toBe('Fixes›Code map')
+  })
+
+  // ADR 0148: Operator is a section, not a page, so an operator page names no parent; a builder who
+  // opens /ci or /health by link must not see the word.
+  it('names no Operator parent for an operator page', async () => {
+    expect(await trailAt('/ci')).toBe('Console›CI runners')
+    expect(await trailAt('/queue')).not.toContain('Operator')
   })
 
   it('names a page it does not know, instead of a generic Console crumb', async () => {

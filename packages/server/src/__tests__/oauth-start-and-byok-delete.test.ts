@@ -66,6 +66,9 @@ beforeAll(async () => {
   const { registerIntegrationsRoutes } = await import('../../supabase/functions/api/routes/integrations.ts')
   app = new Hono()
   registerSettingsResearchRoutes(app as never)
+  // The AI key routes moved to byok-keys.ts (served by api-repo) on 2026-12-14.
+  const { registerByokKeysRoutes } = await import('../../supabase/functions/api/routes/byok-keys.ts')
+  registerByokKeysRoutes(app as never)
   registerIntegrationsRoutes(app as never)
 })
 

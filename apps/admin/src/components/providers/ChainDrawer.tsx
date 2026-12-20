@@ -35,6 +35,7 @@ import { IconTrash } from '../icons'
 import { Chip } from '../signal/Chip'
 import { StatusMark } from '../signal/StatusMark'
 import { healthStatus } from './RoutesOverview'
+import { HelpNote } from '../ui/HelpNote'
 
 const ICON_BTN =
   'inline-flex h-7 w-7 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-xs font-bold text-fg-secondary ' +
@@ -139,7 +140,7 @@ function ModelSelect({
   const priced = book.some((p) => p.model === value)
   if (book.length === 0 && !value) return <span className="text-2xs text-warn-foreground">No priced model for {providerName(provider)}: add a price on kenji first</span>
   return (
-    <select aria-label={label} className={`${SELECT} w-full font-mono`} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} data-testid="step-model">
+    <select aria-label={label} className={`${SELECT} w-full`} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} data-testid="step-model">
       {!priced && value && (
         <option value={value} disabled>
           {modelShort(value)} (no price)
@@ -205,7 +206,7 @@ function StepLine({ s, n, changed }: { s: ChainStep; n: number; changed?: boolea
     <li className={`flex min-w-0 items-baseline gap-1.5 text-xs ${s.enabled ? '' : 'text-fg-muted line-through'} ${changed ? 'font-bold' : ''}`}>
       <span className="text-2xs text-fg-secondary tabular-nums">{n}.</span>
       <span className="shrink-0">{providerName(s.provider)}</span>
-      <span className="min-w-0 truncate font-mono">{modelShort(s.model)}</span>
+      <span className="min-w-0 truncate">{modelShort(s.model)}</span>
       {!s.enabled && <span className="text-2xs no-underline">(off)</span>}
     </li>
   )
@@ -279,7 +280,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
         </p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <section aria-label="Before" className="rounded-md border border-edge-subtle p-2">
-            <h3 className="mb-1 text-2xs font-bold tracking-wide text-fg-secondary uppercase">Before</h3>
+            <h3 className="mb-1 text-xs font-semibold text-fg-secondary">Before</h3>
             <ol className="flex list-none flex-col gap-0.5 p-0" data-testid="chain-before">
               {chain.steps.map((s, i) => (
                 <StepLine key={i} s={s} n={i + 1} />
@@ -287,7 +288,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
             </ol>
           </section>
           <section aria-label="After" className="rounded-md border border-accent/50 p-2">
-            <h3 className="mb-1 text-2xs font-bold tracking-wide text-fg-secondary uppercase">After</h3>
+            <h3 className="mb-1 text-xs font-semibold text-fg-secondary">After</h3>
             <ol className="flex list-none flex-col gap-0.5 p-0" data-testid="chain-after">
               {draft.map((s, i) => {
                 const o = s.origin != null ? chain.steps[s.origin] : null
@@ -298,19 +299,19 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
           </section>
         </div>
         <section aria-label="Changes">
-          <h3 className="mb-1 text-2xs font-bold tracking-wide text-fg-secondary uppercase">Changes</h3>
+          <h3 className="mb-1 text-xs font-semibold text-fg-secondary">Changes</h3>
           <ul className="flex list-disc flex-col gap-0.5 pl-4 text-xs text-fg" data-testid="chain-changes">
             {changes.map((c) => (
               <li key={c}>{c}</li>
             ))}
           </ul>
         </section>
-        <p className="text-2xs text-fg-muted">
+        <HelpNote>
           Sent as one change per feature, one at a time; each is recorded on History. If one is refused, the save stops there and says which features changed.
-        </p>
+        </HelpNote>
         <details className="text-2xs text-fg-secondary">
           <summary className="cursor-pointer">Features ({features.length})</summary>
-          <p className="pt-1 font-mono break-words">{features.join(', ')}</p>
+          <p className="pt-1 break-words">{features.join(', ')}</p>
         </details>
         <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-edge-subtle bg-surface-root px-4 py-2.5">
           {saving && (
@@ -338,7 +339,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
         <summary className="cursor-pointer">
           Used by {features.length === 1 ? '1 feature' : `${features.length} features`}
         </summary>
-        <p className="pt-1 font-mono break-words">{features.join(', ')}</p>
+        <p className="pt-1 break-words">{features.join(', ')}</p>
       </details>
 
       <ol className="flex list-none flex-col gap-2 p-0" aria-label="Fallback order, first tried first" data-testid="chain-steps">
@@ -404,12 +405,12 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
                 }}
               />
               {effortNotes[s.uid] && !problem && (
-                <p className="text-2xs text-fg-secondary" role="status" data-testid="step-effort-note">
+                <p className="text-xs text-fg-secondary" role="status" data-testid="step-effort-note">
                   {effortNotes[s.uid]}
                 </p>
               )}
               {problem && (
-                <p className="text-2xs font-semibold text-st-failed-ink" role="alert" data-testid="step-problem">
+                <p className="text-xs font-semibold text-st-failed-ink" role="alert" data-testid="step-problem">
                   {problem}.
                 </p>
               )}
@@ -476,7 +477,7 @@ function ChainEditor({ chain, meta, prices, health, now, saving, onClose, onSave
         </div>
       )}
       {draft.some((s) => s.origin != null && stepPrice(prices, s, now) === null) && (
-        <p className="text-2xs text-fg-muted">A model marked “no price” stays as it is; switch it to a priced one to change it.</p>
+        <p className="text-xs text-fg-muted">A model marked “no price” stays as it is; switch it to a priced one to change it.</p>
       )}
 
       <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-edge-subtle bg-surface-root px-4 py-2.5">

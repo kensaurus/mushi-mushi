@@ -20,6 +20,8 @@ import { useReadTimedOut } from '../../lib/ciReadTimeout'
 import { CiNotChecked } from '../ci/CiNotChecked'
 import { relativeTime } from '../../lib/setupGuideSteps'
 import { SITE_WATCH_ANCHOR } from '../../lib/homeConnectHref'
+import { checkOutcomeLine, type CheckRun } from '../../lib/checkOutcome'
+import { HelpNote } from '../ui/HelpNote'
 
 interface SiteWatch {
   id: string
@@ -29,6 +31,8 @@ interface SiteWatch {
   last_checked_at: string | null
   last_summary: { totalPages?: number; actualCredits?: number | null; blocked?: number | null } | null
   last_error: string | null
+  /** The last check as passed, failed or did not run (server check-outcome.ts); absent from an older server. */
+  last_run?: CheckRun
   estimated_credits_per_month: number | null
 }
 
@@ -188,10 +192,10 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
               />
             </div>
           )}
-          <p className="text-2xs text-fg-muted mt-0.5">
+          <HelpNote className="mt-0.5">
             Firecrawl checks your live pages once a day. A page that errors, 404s, fails to load or turns blank becomes a
             bug report before a user finds it.
-          </p>
+          </HelpNote>
         </div>
         {data && (data.firecrawlReady || watch) && !editing && (
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -220,10 +224,10 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
         )}
       </div>
 
-      {state.error && <p className="text-2xs text-danger">Couldn't load the watch: {state.error}</p>}
+      {state.error && <p className="text-xs text-danger">Couldn't load the watch: {state.error}</p>}
 
       {data && !data.firecrawlReady && (
-        <p className={`rounded-md ${CHIP_TONE.info} px-3 py-2 text-2xs`}>
+        <p className={`rounded-md ${CHIP_TONE.info} px-3 py-2 text-xs`}>
           Needs a Firecrawl key.{' '}
           <Link to="/settings?tab=byok" className="underline">
             Add one in Settings → AI keys
@@ -235,7 +239,7 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
       {watch && !editing && (
         <div className="text-2xs text-fg-muted space-y-1">
           <p>
-            Watching <span className="font-mono text-fg-secondary">{watch.base_url}</span> · up to {watch.page_limit} pages
+            Watching <span className="text-fg-secondary">{watch.base_url}</span> · up to {watch.page_limit} pages
             a day ·{' '}
             {watch.estimated_credits_per_month
               ? `up to ${watch.estimated_credits_per_month.toLocaleString()}`
@@ -249,7 +253,16 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
                 }`
               : 'No check read yet. The next daily check runs at 01:30 UTC, or press Check now.'}
           </p>
-          {watch.last_error && <p className="text-warn-foreground">{watch.last_error}</p>}
+          {/* Did not run is not failed (G5, review 2026-12-14 M3): out of credits reads grey, with its reason. */}
+          {watch.last_run ? (
+            watch.last_run.state === 'passed' ? null : (
+              <p className={watch.last_run.state === 'failed' ? 'text-warn-foreground' : 'text-fg-secondary'} data-testid="site-watch-last-run" data-state={watch.last_run.state}>
+                {checkOutcomeLine(watch.last_run)}
+              </p>
+            )
+          ) : (
+            watch.last_error && <p className="text-warn-foreground">{watch.last_error}</p>
+          )}
         </div>
       )}
 
@@ -282,10 +295,10 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
               error={pagesText && !pagesValid ? 'Between 1 and 100.' : undefined}
             />
           </div>
-          <p className="text-2xs text-fg-muted">
+          <HelpNote>
             Firecrawl loads the pages your site lists under this address, up to this many. About {creditRange(pagesValid ? pages : 25)} credits a month on
             your Firecrawl key: one per page each day, plus one per changed page it checks for breakage.
-          </p>
+          </HelpNote>
           <div className="flex items-center gap-2">
             <Btn kind="save" type="submit" size="sm" loading={busy === 'save'} disabled={!url.trim() || !pagesValid}>
               {watch ? 'Save' : 'Turn on'}
@@ -299,12 +312,12 @@ export function SiteWatchCard({ projectId }: { projectId: string }) {
 
       {(data?.openPages.length ?? 0) > 0 && (
         <div className="border-t border-edge/50 pt-3 space-y-1.5">
-          <p className="text-2xs font-semibold text-fg">Broken right now</p>
+          <p className="text-xs font-semibold text-fg">Broken right now</p>
           <ul className="space-y-1.5">
             {data!.openPages.map((p) => (
               <li key={p.id} className="flex flex-wrap items-baseline justify-between gap-2 text-2xs min-w-0">
                 <span className="min-w-0">
-                  <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-mono text-fg hover:underline wrap-break-word">
+                  <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-fg hover:underline wrap-break-word">
                     {pathOf(p.url)}
                   </a>
                   <span className="text-fg-muted"> · {p.detail ?? p.problem}</span>

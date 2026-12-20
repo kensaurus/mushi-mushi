@@ -65,6 +65,7 @@ import { readIntegrationOAuthReturn } from '../lib/integrationOAuthReturn'
 import { describeApiFailure } from '../lib/humanizeApiError'
 import { useScrollToHash } from '../lib/useScrollToHash'
 import { PageLoadError } from '../components/PageLoadError'
+import { HelpNote } from '../components/ui/HelpNote'
 import { GitHubConnectCard } from '../components/GitHubConnectCard'
 
 export function IntegrationsPage() {
@@ -618,7 +619,7 @@ export function IntegrationsPage() {
       case 'claude_code_agent':
         return (
           <div id={`platform-card-${id}`} className="scroll-mt-chrome space-y-2">
-            <p className="text-2xs leading-snug text-fg-secondary">
+            <p className="text-xs leading-snug text-fg-secondary">
               Or fix bugs with the agent in your own editor from{' '}
               <Link to="/mcp" className="text-accent-foreground underline underline-offset-2 hover:text-accent max-sm:py-3">
                 Editor agents
@@ -629,7 +630,7 @@ export function IntegrationsPage() {
               <div key={def.kind}>{platformCard(def, { dependency: true })}</div>
             ))}
             {id === 'cursor_cloud' && cursorCreditsNote ? (
-              <p className="text-2xs leading-snug text-fg-secondary" data-testid="cursor-credits-ended-note">
+              <p className="text-xs leading-snug text-fg-secondary" data-testid="cursor-credits-ended-note">
                 {cursorCreditsNote}{' '}
                 <Link to="/credits" className="text-accent-foreground underline underline-offset-2 hover:text-accent">
                   Spend credits
@@ -695,7 +696,7 @@ export function IntegrationsPage() {
       case 'langfuse':
         return (
           <div className="space-y-2">
-            <p className="text-2xs leading-snug text-fg-secondary">Advanced: trace Mushi Mushi&apos;s AI calls in your own Langfuse.</p>
+            <p className="text-xs leading-snug text-fg-secondary">Advanced: trace Mushi Mushi&apos;s AI calls in your own Langfuse.</p>
             {PLATFORM_DEFS.filter((d) => d.group === 'advanced').map((def) => (
               <div key={def.kind} id={`platform-card-${def.kind}`} className="scroll-mt-chrome">
                 {platformCard(def)}
@@ -710,7 +711,7 @@ export function IntegrationsPage() {
     <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-integrations">
       <PageHeaderBar
         title={copy?.title ?? 'Integrations'}
-        purpose="Connect the tools Mushi works with. GitHub is the one it needs; the rest are optional."
+        purpose="Connect the tools Mushi Mushi works with. It needs GitHub; the rest are optional."
 
         helpTitle={copy?.help?.title ?? 'About Integrations'}
         helpWhatIsIt={
@@ -767,7 +768,8 @@ export function IntegrationsPage() {
                     {
                       id: 'integrations-alert-channels',
                       heading: <PanelSectionLabel>Alerts</PanelSectionLabel>,
-                      lede: 'Where Mushi Mushi tells you about a new bug, a failing test or a merged fix. One channel is enough.',
+                      // Text walls round 3: section ledes cut to the one fact each section needs.
+                      lede: 'New bugs, failing tests and merged fixes. One channel is enough.',
                       tools: ['slack', 'discord', 'teams'],
                     },
                     {
@@ -787,16 +789,16 @@ export function IntegrationsPage() {
                     {
                       id: 'integrations-routing',
                       heading: <PanelSectionLabel>Issue trackers</PanelSectionLabel>,
-                      lede: 'Send diagnosed reports to the tracker or pager your team already uses. Linear also syncs status back.',
+                      lede: 'Diagnosed reports go to your tracker or pager; Linear syncs status back.',
                       tools: ['linear', 'jira', 'github_issues', 'pagerduty'],
                     },
                     {
                       id: 'integrations-monitoring',
                       heading: <PanelSectionLabel>Errors you already catch (optional)</PanelSectionLabel>,
                       lede: (
-                        <span data-testid="integrations-monitoring-lede">
+                        <HelpNote data-testid="integrations-monitoring-lede">
                           Mushi Mushi works without a monitoring tool. If you already use Sentry, the errors it catches can become bugs here too.
-                        </span>
+                        </HelpNote>
                       ),
                       tools: ['sentry', 'langfuse'],
                     },
@@ -817,7 +819,7 @@ export function IntegrationsPage() {
         <Panel>
           <div id="alerts" className="scroll-mt-chrome px-4 py-3">
             <h4 className="mb-1 text-xs font-semibold text-fg-secondary">Alert events</h4>
-            <p className="mb-3 text-2xs leading-snug text-fg-secondary">
+            <p className="mb-3 text-xs leading-snug text-fg-secondary">
               Choose which events send an alert to every connected channel for this project.
             </p>
             <NotificationPrefsMatrix
@@ -851,7 +853,7 @@ export function IntegrationsPage() {
               <BrandIcon brand={openTile.brand} size={16} decorative />
               <h2 className="truncate text-sm font-bold text-fg">{openTile.label}</h2>
               <StatusMark status={tileRunStatus(openTile)} />
-              <span className={`text-3xs font-bold tracking-wider uppercase ${STATUS_INK[tileRunStatus(openTile)]}`}>
+              <span className={`text-xs font-semibold ${STATUS_INK[tileRunStatus(openTile)]}`}>
                 {openTile.view.label ?? CONNECTION_WORD[openTile.view.state]}
               </span>
             </span>

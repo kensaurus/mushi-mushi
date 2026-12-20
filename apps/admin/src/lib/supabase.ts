@@ -7,6 +7,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { withDeadline } from './withDeadline'
+import { safePath } from './safePath'
 import * as Sentry from '@sentry/react'
 import type { ZodType } from 'zod'
 import { debugLog, debugWarn, debugError } from './debug'
@@ -22,6 +23,7 @@ import { clearLastGood, registerLastGoodKey, rememberLastGood } from './lastGood
 import { batchShellRead, isShellRead } from './shellBatch'
 import { clearShellReads, readShellRead, writeShellRead } from './shellReadStore'
 import { forgetHasAnyProject, forgetProjectNames } from './projectPresence'
+import { forgetSignOffCounts } from './signOffCountsStore'
 import type * as CrossTeamProject from './crossTeamProject'
 import { inUserRetry } from './userRetry'
 
@@ -454,6 +456,7 @@ supabase.auth.onAuthStateChange((event, session) => {
     dropKeptReads()
     forgetHasAnyProject()
     forgetProjectNames()
+    forgetSignOffCounts()
   }
   if (userId) lastGoodUserId = userId
 })
@@ -567,6 +570,7 @@ async function doFetchOnce<T>(
   onStatus: (status: number) => void,
 ): Promise<ApiResult<T>> {
   const url = `${API_BASE}${path}`
+  const seenPath = safePath(path)
   const t0 = performance.now()
 
   debugLog('api', `${method} ${path}`)
@@ -725,31 +729,31 @@ async function doFetchOnce<T>(
         level: res.status >= 500 ? 'error' : 'warning',
         data: {
           method,
-          url: path,
+          url: seenPath,
           status_code: res.status,
           duration_ms: ms,
           request_id: responseRequestId,
         },
-        message: `${method} ${path} → ${res.status}`,
+        message: `${method} ${seenPath} → ${res.status}`,
       })
       if (res.status >= 500) {
-        Sentry.captureMessage(`API ${res.status} ${method} ${path}`, {
+        Sentry.captureMessage(`API ${res.status} ${method} ${seenPath}`, {
           level: 'error',
           // FE-API-4: fingerprint by path+status so "POST /reports 503"
           // events group as ONE issue, not one-per-user. Without this,
           // every reporter session that hit the same degraded endpoint
           // opened a fresh Sentry issue and the noise drowned the signal.
-          fingerprint: ['apiFetch', method, path, String(res.status)],
+          fingerprint: ['apiFetch', method, seenPath, String(res.status)],
           tags: {
             source: 'apiFetch',
             http_status: String(res.status),
-            api_path: path,
+            api_path: seenPath,
             request_id: responseRequestId,
           },
           contexts: {
             http: {
               method,
-              url: path,
+              url: seenPath,
               status_code: res.status,
               duration_ms: ms,
               request_id: responseRequestId,
@@ -762,20 +766,20 @@ async function doFetchOnce<T>(
         // (server changed a required field, frontend sent the old shape).
         // Normal auth 401/403 stays off the radar.
         if (Math.random() < 0.05) {
-          Sentry.captureMessage(`API ${res.status} ${method} ${path} (sampled)`, {
+          Sentry.captureMessage(`API ${res.status} ${method} ${seenPath} (sampled)`, {
             level: 'warning',
-            fingerprint: ['apiFetch', method, path, String(res.status)],
+            fingerprint: ['apiFetch', method, seenPath, String(res.status)],
             tags: {
               source: 'apiFetch',
               http_status: String(res.status),
-              api_path: path,
+              api_path: seenPath,
               sampled: 'true',
               request_id: responseRequestId,
             },
             contexts: {
               http: {
                 method,
-                url: path,
+                url: seenPath,
                 status_code: res.status,
                 duration_ms: ms,
                 request_id: responseRequestId,
@@ -824,19 +828,19 @@ async function doFetchOnce<T>(
         const issueSummary = firstIssue
           ? `${firstIssue.path.join('.')}: ${firstIssue.message}`
           : 'validation failed'
-        Sentry.captureMessage(`API response failed Zod validation ${method} ${path}`, {
+        Sentry.captureMessage(`API response failed Zod validation ${method} ${seenPath}`, {
           level: 'error',
-          fingerprint: ['apiFetch-zod', method, path, firstIssue?.code ?? 'unknown'],
+          fingerprint: ['apiFetch-zod', method, seenPath, firstIssue?.code ?? 'unknown'],
           tags: {
             source: 'apiFetch',
-            api_path: path,
+            api_path: seenPath,
             validation: 'zod',
             request_id: responseRequestId,
           },
           contexts: {
             http: {
               method,
-              url: path,
+              url: seenPath,
               status_code: res.status,
               duration_ms: ms,
               request_id: responseRequestId,
@@ -866,12 +870,12 @@ async function doFetchOnce<T>(
       level: 'error',
       data: {
         method,
-        url: path,
+        url: seenPath,
         duration_ms: ms,
         error: String(err).slice(0, 200),
         request_id: requestId,
       },
-      message: `${method} ${path} → NETWORK_ERROR`,
+      message: `${method} ${seenPath} → NETWORK_ERROR`,
     })
     // A read past GET_TIMEOUT_MS is slowness, not a reachability bug: the
     // breadcrumb above records it, and the panel offers a retry.
@@ -893,10 +897,10 @@ async function doFetchOnce<T>(
         tags: {
           source: 'apiFetch',
           http_status: 'network_error',
-          api_path: path,
+          api_path: seenPath,
           request_id: requestId,
         },
-        contexts: { http: { method, url: path, duration_ms: ms, request_id: requestId } },
+        contexts: { http: { method, url: seenPath, duration_ms: ms, request_id: requestId } },
       })
     }
     // Prefer a host-tagged message so UI can show "Failed to fetch (host)"
@@ -942,6 +946,7 @@ export function activeTenantHeaders(): Record<string, string> {
 // as apiFetch, but leaves body-parsing to the caller.
 export async function apiFetchRaw(path: string, options?: RequestInit): Promise<Response> {
   const method = (options?.method ?? 'GET').toUpperCase()
+  const seenPath = safePath(path)
   const t0 = performance.now()
   try {
     const token = await getAccessToken()
@@ -958,15 +963,15 @@ export async function apiFetchRaw(path: string, options?: RequestInit): Promise<
       category: 'api',
       type: 'http',
       level: res.ok ? 'info' : res.status >= 500 ? 'error' : 'warning',
-      data: { method, url: path, status_code: res.status, duration_ms: ms, raw: true },
-      message: `raw ${method} ${path} → ${res.status}`,
+      data: { method, url: seenPath, status_code: res.status, duration_ms: ms, raw: true },
+      message: `raw ${method} ${seenPath} → ${res.status}`,
     })
     if (!res.ok && res.status >= 500) {
-      Sentry.captureMessage(`API ${res.status} ${method} ${path} (raw)`, {
+      Sentry.captureMessage(`API ${res.status} ${method} ${seenPath} (raw)`, {
         level: 'error',
-        fingerprint: ['apiFetchRaw', method, path, String(res.status)],
-        tags: { source: 'apiFetchRaw', http_status: String(res.status), api_path: path },
-        contexts: { http: { method, url: path, status_code: res.status, duration_ms: ms } },
+        fingerprint: ['apiFetchRaw', method, seenPath, String(res.status)],
+        tags: { source: 'apiFetchRaw', http_status: String(res.status), api_path: seenPath },
+        contexts: { http: { method, url: seenPath, status_code: res.status, duration_ms: ms } },
       })
     }
     return res
@@ -976,13 +981,13 @@ export async function apiFetchRaw(path: string, options?: RequestInit): Promise<
       category: 'api',
       type: 'http',
       level: 'error',
-      data: { method, url: path, duration_ms: ms, raw: true, error: String(err).slice(0, 200) },
-      message: `raw ${method} ${path} → NETWORK_ERROR`,
+      data: { method, url: seenPath, duration_ms: ms, raw: true, error: String(err).slice(0, 200) },
+      message: `raw ${method} ${seenPath} → NETWORK_ERROR`,
     })
     if (err instanceof Error && err.name !== 'AbortError') {
       Sentry.captureException(err, {
-        tags: { source: 'apiFetchRaw', http_status: 'network_error', api_path: path },
-        contexts: { http: { method, url: path, duration_ms: ms } },
+        tags: { source: 'apiFetchRaw', http_status: 'network_error', api_path: seenPath },
+        contexts: { http: { method, url: seenPath, duration_ms: ms } },
       })
     }
     throw err

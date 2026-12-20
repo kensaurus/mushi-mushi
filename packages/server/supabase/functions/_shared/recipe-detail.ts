@@ -161,7 +161,7 @@ export function deployView(input: { manifest: unknown; observations: ReadonlyArr
     let reason: string
     if (!o) {
       status = 'unobserved'
-      reason = t.probe ? 'Not observed yet: the next daily check probes it.' : 'No probe is declared for this target, so Mushi cannot see what it runs.'
+      reason = t.probe ? 'Not observed yet: the next daily check probes it.' : 'No probe is declared for this target, so Mushi Mushi cannot see what it runs.'
     } else if (!o.ok) {
       status = 'probe_failed'
       reason = `The last check failed${o.error ? `: ${o.error.slice(0, 160)}` : ''}.`

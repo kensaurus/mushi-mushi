@@ -6,6 +6,7 @@ import { CHIP_TONE } from '../../lib/chipTone'
 import { ExploreUnderstandEmpty } from './ExploreUnderstandEmpty'
 import type { CodebaseUnderstandError } from './exploreUnderstandTypes'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
 
 interface WikiSource {
   id: string
@@ -137,9 +138,9 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
   return (
     <div className="space-y-4">
       <Card className="p-4 space-y-3">
-        <p className="text-sm text-fg-secondary">
+        <HelpNote>
           Link a wiki or docs folder from your repo. Knowledge entities are merged into Ask answers alongside code citations.
-        </p>
+        </HelpNote>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
             value={rootPath}
@@ -159,9 +160,9 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
             Add source
           </Btn>
         </div>
-        <p className="text-2xs text-fg-faint">
+        <HelpNote>
           Mushi Mushi reads the Markdown and text files in that folder of your connected GitHub repo. It needs GitHub access to that repo.
-        </p>
+        </HelpNote>
         {addError ? <p className="text-2xs text-danger" role="alert">{addError}</p> : null}
       </Card>
 
@@ -180,7 +181,7 @@ export function ExploreKnowledgePanel({ projectId }: Props) {
               return (
                 <li key={s.id} className="space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
-                    <span className="font-mono text-fg-secondary">
+                    <span className="text-fg-secondary">
                       {s.label ? `${s.label} · ` : ''}
                       {s.root_path}
                     </span>

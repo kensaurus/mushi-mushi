@@ -286,7 +286,7 @@ export function openerSummary(dispatchers: DispatcherStatus[]): { server: number
  */
 export function openerSummaryLine(o: { server: number; local: number; nobody: number; total: number }, withNobody: boolean): string {
   const apps = (n: number) => `${n} ${n === 1 ? 'app' : 'apps'}`
-  return `Apps that opened a fix, last 24 h: server ${apps(o.server)} · your computer ${apps(o.local)}${withNobody ? ` · none ${apps(o.nobody)}` : ''} (of ${o.total})`
+  return `Apps that opened a fix, last 24 hours: server ${apps(o.server)} · your computer ${apps(o.local)}${withNobody ? ` · none ${apps(o.nobody)}` : ''} (of ${o.total})`
 }
 
 /**
@@ -485,7 +485,7 @@ export const ACTION_META: Record<PipelineAction, ActionMeta> = {
   },
   keep_fix: {
     label: 'Keep the fix',
-    confirm: 'Keeps each fix: Mushi does not revert it, and it leaves this list. Nothing changes on GitHub. Undo puts them back.',
+    confirm: 'Keeps each fix: Mushi Mushi does not revert it, and it leaves this list. Nothing changes on GitHub. Undo puts them back.',
     needsConfirm: true,
     needsReason: false,
     variant: 'ghost',
@@ -690,15 +690,17 @@ export function outcomeSummary(results: ActionOutcome[]): string {
   return `${ok} done · ${failed.length} not: ${first}`
 }
 
-/** "3 h", "2 d": how long an item has been in its stage. */
+/** "3 hours", "2 days": how long an item has been in its stage. */
 export function ageLabel(iso: string | null, now: number = Date.now()): string {
   if (!iso) return ''
   const ms = Math.max(0, now - Date.parse(iso))
   const m = Math.round(ms / 60_000)
   if (m < 60) return `${m} min`
   const h = Math.round(m / 60)
-  if (h < 48) return `${h} h`
-  return `${Math.round(h / 24)} d`
+  // In words (owner's console audit, 2026-12-16): "3 hours", never the code "3 h".
+  if (h < 48) return `${h} ${h === 1 ? 'hour' : 'hours'}`
+  const d = Math.round(h / 24)
+  return `${d} days`
 }
 
 /** One fix's place in the pipeline (GET /v1/admin/pipeline/fix/:id): its group, the group's actions and what the server would refuse. */

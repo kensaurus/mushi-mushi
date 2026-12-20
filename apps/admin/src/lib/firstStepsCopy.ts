@@ -32,7 +32,7 @@ const GITHUB: StepCopy = { label: 'Connect GitHub', action: { label: 'Connect Gi
 export const FIRST_STEPS_COPY: Record<GoalId, Record<string, StepCopy>> = {
   web: { sdk: SDK, a1: A1, github: GITHUB, a2: A2, a3: A3 },
   pr_check: {
-    github: { label: 'Connect GitHub with the Mushi app', action: { label: 'Connect GitHub', to: '/connect#connect-github' } },
+    github: { label: 'Connect GitHub with the Mushi Mushi app', action: { label: 'Connect GitHub', to: '/connect#connect-github' } },
     check_on: { label: 'Turn on Mushi check (Report only)', action: { label: 'Turn on Mushi check', to: '/fixes?view=prs#mushi-check' } },
     check_posted: { label: 'Open a pull request and see the check', action: { label: 'See pull requests', to: '/fixes?view=prs' } },
     check_screens: { label: 'Add screens to the check (optional)', action: { label: 'Add screens', to: '/fixes?view=prs#mushi-check' } },

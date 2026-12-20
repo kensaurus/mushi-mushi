@@ -1,55 +1,36 @@
 /**
  * FILE: apps/admin/src/components/report-detail/CloseAsFixedButton.tsx
- * PURPOSE: "Close as fixed" in the bug page's status bar when its fix PR closed
- *          without merging (P-SBC2, live walk 2026-12-04). The bar said "or
- *          close the bug" with no button; the only close was the Status select
- *          further down, which had no place for the evidence, so a second step
- *          (a team note) carried it. This asks "How was it fixed?" in the same
- *          dialog, through the same PATCH as "It is fixed: close" (ADR 0104).
+ * PURPOSE: The bug page's status bar when its fix PR closed without merging (P-SBC2, live walk
+ *          2026-12-04): a way to close the bug from the bar.
+ *
+ *          Review r4 P2-10b (2026-12-15): it was the page's loudest button, "Close as fixed", on a bug
+ *          whose fix never merged and that nobody reproduced. Closing on no evidence is now the quiet
+ *          "Close without proof": it closes the bug as not reproduced (status dismissed), so it counts
+ *          under N3 as closed without a fix, never as fixed. A bug that was fixed elsewhere is closed
+ *          as fixed from the close menu, which asks how it was fixed (the evidence).
  */
 
 import { useState } from 'react'
 import { Btn } from '../ui'
-import { ConfirmDialog } from '../ConfirmDialog'
-import { FixedHowField } from '../reports/FixedHowField'
-import { closeReport } from '../fixes/AgentVerdictChoices'
-import { useToast } from '../../lib/toast'
+import { ReportCloseDialog } from './ReportCloseDialog'
 
 export function CloseAsFixedButton({ reportId, onDone }: { reportId: string; onDone: () => void }) {
-  const toast = useToast()
   const [asking, setAsking] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [fixedHow, setFixedHow] = useState('')
-
-  const close = async () => {
-    setBusy(true)
-    const res = await closeReport(reportId, 'fixed', fixedHow.trim())
-    setBusy(false)
-    setAsking(false)
-    if (res.ok) toast.success(res.message)
-    else toast.error(res.message)
-    if (res.warning) toast.error(res.warning)
-    onDone()
-  }
-
   return (
     <>
-      <Btn kind="send" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-close-fixed">
-        Close as fixed
+      <Btn kind="quiet" size="sm" variant="ghost" className="shrink-0" onClick={() => setAsking(true)} data-testid="bug-state-close-without-proof">
+        Close without proof
       </Btn>
       {asking ? (
-        <ConfirmDialog confirmKind="send"
-          title="It is fixed: close"
-          body="Closes this bug as fixed and tells its reporter. Check your app first."
-          confirmLabel="Close as fixed"
-          loading={busy}
-          onCancel={() => {
-            if (!busy) setAsking(false)
+        <ReportCloseDialog
+          reportId={reportId}
+          kind="not_reproducible"
+          onCancel={() => setAsking(false)}
+          onClosed={() => {
+            setAsking(false)
+            onDone()
           }}
-          onConfirm={() => void close()}
-        >
-          <FixedHowField value={fixedHow} onChange={setFixedHow} />
-        </ConfirmDialog>
+        />
       ) : null}
     </>
   )

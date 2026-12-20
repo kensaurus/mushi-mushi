@@ -10,6 +10,7 @@ import { Section } from '../ui'
 import { MetricTimeline } from '../charts/MetricTimeline'
 import type { DesignPlaneResponse, DesignToken } from '../../lib/recipeTypes'
 import { swatchColor } from './designTokens'
+import { HelpNote } from '../ui/HelpNote'
 
 const MAX_SWATCHES = 24
 
@@ -57,7 +58,7 @@ export function DesignAtAGlance({ design }: { design: DesignPlaneResponse }) {
           <p className="text-xs text-fg-muted">This set has no colour tokens.</p>
         )}
         {colorCount > swatches.length ? (
-          <p className="mt-2 text-2xs text-fg-faint">The token catalogue below lists all of them.</p>
+          <p className="mt-2 text-xs text-fg-faint">The token catalogue below lists all of them.</p>
         ) : null}
       </Section>
       <Section title="Drift from your design">
@@ -69,12 +70,13 @@ export function DesignAtAGlance({ design }: { design: DesignPlaneResponse }) {
               formatValue={(v) => String(Math.round(v))}
               height={80}
             />
-            <p className="mt-1 text-2xs text-fg-faint">
+            <HelpNote className="mt-1">
               How much of your code uses colours, spacing or fonts that are not in your design. Run a drift check to add a point.
-            </p>
+            </HelpNote>
           </>
         ) : (
-          <p className="text-xs text-fg-muted">No drift check has been scored yet. Run one below to see how closely the code follows your design.</p>
+          // Text walls round 3 regression: an empty state with its next step stays on screen.
+          <p className="text-xs text-fg-secondary" data-testid="design-drift-empty">No drift check has been scored yet. Run one below.</p>
         )}
       </Section>
     </div>

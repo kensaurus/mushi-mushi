@@ -16,8 +16,9 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { ambiguousRefusalEvidence, certifyStrata, strataMap, type FixOutcomeStrata, type StrataCountRow, type StratumVerdict } from './fix-outcome-strata.ts'
+import { ambiguousRefusalEvidence, certifyStrata, spendWideOn, strataMap, type FixOutcomeStrata, type StrataCountRow, type StratumVerdict } from './fix-outcome-strata.ts'
 import { startCronRun } from './telemetry.ts'
+import { isOperatorProject } from './operator-gate.ts'
 import { log as rootLog } from './logger.ts'
 
 const log = rootLog.child('fix-outcome-strata')
@@ -27,7 +28,7 @@ const WINDOW_DAYS = 60
 const RECENT_DAYS = 28
 const CACHE_MS = 10 * 60 * 1000
 
-const VERDICT_COLUMNS = 'method, source_kind, n, shipped_ok, look_first, auto_certified, spend_certified'
+const VERDICT_COLUMNS = 'method, source_kind, n, shipped_ok, look_first, auto_certified, spend_certified, projects'
 
 /** Per client: the service client is one per isolate (db.ts), and a test's fake client never shares it. */
 const cache = new WeakMap<object, { at: number; strata: FixOutcomeStrata }>()
@@ -51,6 +52,23 @@ export async function loadFixOutcomeStrata(db: SupabaseClient): Promise<FixOutco
   // An empty table (not fitted yet) is not cached, so the first nightly fit applies at once.
   if (strata.size > 0) cache.set(db, { at: now, strata })
   return strata
+}
+
+/**
+ * The bound a spend-down dispatch for this app is certified at. The wider rule (spendWideKind) only
+ * while MUSHI_SPEND_DOWN_WIDE_UNTIL holds and only on an app an operator owns; a tenant's app, an
+ * unset or lapsed value, or a failed read keep the plain spend-down bound. The spend-down worker
+ * (picking) and fix-worker (the gate) both ask here, so the two never disagree.
+ */
+export async function spendDownPurposeFor(db: SupabaseClient, projectId: string, now = new Date()): Promise<'spend_down' | 'spend_down_wide'> {
+  let until: string | undefined
+  try {
+    until = Deno.env.get('MUSHI_SPEND_DOWN_WIDE_UNTIL')
+  } catch {
+    until = undefined
+  }
+  if (!spendWideOn(now, until)) return 'spend_down'
+  return (await isOperatorProject(db, projectId)) ? 'spend_down_wide' : 'spend_down'
 }
 
 /** judge-batch's body asks for the fit alone, without judging (`{ "mode": "strata_only" }`). */

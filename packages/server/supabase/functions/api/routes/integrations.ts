@@ -137,7 +137,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     } catch (err) {
       log.error('routing secret vault write failed', { type: body.type, err: err instanceof Error ? err.message : String(err) });
       return c.json(
-        { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: 'Mushi could not store the token safely. Nothing was saved; try again in a moment.' } },
+        { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: 'Mushi Mushi could not store the token safely. Nothing was saved; try again in a moment.' } },
         500,
       );
     }
@@ -1225,7 +1225,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
         githubSecrets: MUSHI_CLAUDE_GITHUB_SECRETS,
         mushiSupabaseUrl,
         serviceRoleHint:
-          'Hosted Mushi cannot receive the run result from this workflow yet: the draft PR opens in your repo, but its status is not written back to the Fix card. On a self-hosted Mushi, MUSHI_SERVICE_ROLE_KEY enables the write-back and never leaves your GitHub Actions environment.',
+          'Hosted Mushi Mushi cannot receive the run result from this workflow yet: the draft PR opens in your repo, but its status is not written back to the Fix card. On a self-hosted Mushi Mushi, MUSHI_SERVICE_ROLE_KEY enables the write-back and never leaves your GitHub Actions environment.',
       },
     });
   });

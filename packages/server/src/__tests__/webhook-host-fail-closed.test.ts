@@ -114,4 +114,19 @@ describe('notifyOperator Slack routing (Kensaurus Bot channels, 2026-11-17)', ()
     expect(discord).not.toContain('example.com')
     expect(discord).not.toContain('charged twice')
   })
+
+  it('says live or test money on every transport, and names the app on Discord (owner 2026-12-14)', async () => {
+    envVars.SLACK_PAYMENTS_WEBHOOK_URL = 'https://hooks.slack.com/services/payments'
+    envVars.OPERATOR_DISCORD_WEBHOOK_URL = 'https://discord.com/api/webhooks/1/x'
+    await notifyOperator({ level: 'info', title: 'New paid customer', body: 'a***@acme.com paid for Pro.', category: 'payments', testMode: true, url: 'https://dashboard.stripe.com/test/customers/cus_1' })
+    const slack = JSON.parse(String(slackCalls()[0]![1]!.body))
+    expect(slack.text).toBe('Mushi Mushi · 💳 TEST · New paid customer')
+    expect(JSON.stringify(slack)).toContain('*Environment:* Stripe test mode, not real money')
+    const discord = JSON.parse(String(fetchMock.mock.calls.find(([url]) => String(url).startsWith('https://discord.com/'))![1]!.body))
+    const embed = discord.embeds[0]
+    expect(embed.author.name).toBe('Mushi Mushi · Payments')
+    expect(embed.title).toBe('💳 TEST · New paid customer')
+    expect(embed.url).toBe('https://dashboard.stripe.com/test/customers/cus_1')
+    expect(embed.fields[0]).toMatchObject({ name: 'Live or test', value: 'Stripe test mode, not real money' })
+  })
 })

@@ -68,7 +68,12 @@ vi.mock('../../lib/usePageData', () => ({
   },
 }))
 
-import { SpendDownSection } from './SpendDownSection'
+import { SpendDownSection, useSpendDown } from './SpendDownSection'
+
+/** The keys table reads every plan once and opens one key's under its row. */
+function KeyPlan({ canManageShared }: { canManageShared: boolean }) {
+  return createElement(SpendDownSection, { canManageShared, status: useSpendDown('key-1'), keyId: 'key-1' })
+}
 
 const button = (text: string) => {
   const b = Array.from(document.body.querySelectorAll('button')).find((x) => x.textContent?.trim() === text)
@@ -100,7 +105,7 @@ describe('SpendDownSection', () => {
   async function render(canManageShared: boolean) {
     await act(async () =>
       root.render(
-        createElement(MemoryRouter, null, createElement(SpendDownSection, { canManageShared, keysToken: 'key-1' })),
+        createElement(MemoryRouter, null, createElement(KeyPlan, { canManageShared })),
       ),
     )
   }
@@ -271,7 +276,10 @@ describe('SpendDownSection', () => {
     expect(document.body.textContent).toContain('The last 7 days could not be read just now.')
   })
 
-  it('shows what review follow-ups made of fix-first PRs (ADR 0032)', async () => {
+  // Review changes (ReviewFollowupsSection, right below on the same Cursor row) shows this line; it was
+  // printed twice on AI keys (text walls round 3, owner 2026-12-15). Its wording is tested there and in
+  // reviewFollowups.test.ts.
+  it('leaves what review follow-ups made of fix-first PRs (ADR 0032) to Review changes, said once', async () => {
     mocks.keys = [KEY]
     mocks.followups = {
       days: 7,
@@ -288,9 +296,7 @@ describe('SpendDownSection', () => {
       skipped: 3,
     }
     await render(true)
-    expect(document.body.textContent).toContain(
-      'Review changes, last 7 days: 12 sent → 9 pushed, 2 no change, 1 running → AI review after: 4 merge, 3 fix first, 1 hold (50% fix first → merge), 1 awaiting review',
-    )
+    expect(document.body.textContent).not.toContain('Review changes, last 7 days')
     mocks.followups = null
   })
 

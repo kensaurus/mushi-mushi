@@ -271,7 +271,7 @@ describe('runSecurityCheck: made outside your migrations', () => {
   })
 
   it('without a connected repo it is "not checked" with the reason, never a pass', async () => {
-    const s = await run.runSecurityCheck(seed() as never, P, deps(LIVE_ONLY_POLICY, { ok: false, reason: 'No GitHub repo is connected to this app, so Mushi cannot compare your live database with your migrations. Connect it under Connect › GitHub.' }), 'manual')
+    const s = await run.runSecurityCheck(seed() as never, P, deps(LIVE_ONLY_POLICY, { ok: false, reason: 'No GitHub repo is connected to this app, so Mushi Mushi cannot compare your live database with your migrations. Connect it under Connect › GitHub.' }), 'manual')
     expect(s.checked).not.toContain('drift')
     expect(s.notChecked).toContainEqual({ check: 'drift', reason: expect.stringContaining('No GitHub repo is connected') })
     expect(s.findings.some((x) => x.ruleId === 'live_only')).toBe(false)
@@ -336,7 +336,7 @@ describe('keep or remove, per object', () => {
     expect(setDriftChoices(removed, new Set())).toBe(keep)
     // An object nobody named stays as it is; the report text gets the new draft in place.
     expect(setDriftChoices(keep, new Set(['public.other.x']))).toBe(keep)
-    expect(withDraft('Why.\n```sql\nold\n```\nHow Mushi re-tests it: x', 'new')).toBe('Why.\n```sql\nnew\n```\nHow Mushi re-tests it: x')
+    expect(withDraft('Why.\n```sql\nold\n```\nHow Mushi Mushi re-tests it: x', 'new')).toBe('Why.\n```sql\nnew\n```\nHow Mushi Mushi re-tests it: x')
   })
 
   it('a person removes one object and keeps the other; every later scan keeps that choice', async () => {
@@ -412,7 +412,7 @@ describe('keep or remove, per object', () => {
       const sc = (reportOf(db).environment as { securityCheck: { migration: string | null; facts: Record<string, unknown> } }).securityCheck
       expect(sc.migration ?? '').not.toContain('-- object:')
       expect(sc.facts.owned).toEqual([])
-      expect(sc.facts.ownerNote).toBe('Mushi could not read the migrations of app-b, which uses this database too.')
+      expect(sc.facts.ownerNote).toBe('Mushi Mushi could not read the migrations of app-b, which uses this database too.')
       expect(sc.facts.unclaimedCount).toBe(5)
     })
 
@@ -661,8 +661,8 @@ describe('reading the repo migrations', () => {
     const many = (n: number, size: number) => ({ truncated: false, entries: Array.from({ length: n }, (_, i) => ({ path: `supabase/migrations/${i}.sql`, size, sha: `s${i}` })) })
     let read = 0
     const counted = { readBlobs: async (_r: unknown, _s: unknown, paths: readonly string[]) => { read += paths.length; return new Map(paths.map((p) => [p, ''])) } }
-    expect(await reason({ ...counted, listTree: async () => many(2, MAX_MIGRATION_BYTES / 2 + 1) })).toContain('more than the 16 MB Mushi reads in one run')
-    expect(await reason({ ...counted, listTree: async () => many(MAX_MIGRATION_FILES + 1, 1) })).toContain(`more than the ${MAX_MIGRATION_FILES} Mushi reads`)
+    expect(await reason({ ...counted, listTree: async () => many(2, MAX_MIGRATION_BYTES / 2 + 1) })).toContain('more than the 16 MB Mushi Mushi reads in one run')
+    expect(await reason({ ...counted, listTree: async () => many(MAX_MIGRATION_FILES + 1, 1) })).toContain(`more than the ${MAX_MIGRATION_FILES} Mushi Mushi reads`)
     expect(read).toBe(0)
   })
 })

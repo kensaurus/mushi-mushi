@@ -1,6 +1,6 @@
 {
   "name": "@mushi-mushi/web",
-  "version": "1.47.0",
+  "version": "1.49.0",
   "description": "The bug button for apps built with AI. Bug report widget for any website. Open source.",
   "license": "MIT",
   "type": "module",
@@ -160,7 +160,13 @@
     {
       "name": "On-demand chunk: Your reports, opt-ins, overflow views (gzipped)",
       "path": "dist/chunks/widget-views-*.js",
-      "limit": "5.5 KB",
+      "limit": "5.6 KB",
+      "gzip": true
+    },
+    {
+      "name": "On-demand chunk: rewards badge and consent question (gzipped)",
+      "path": "dist/chunks/rewards-ui-*.js",
+      "limit": "1.5 KB",
       "gzip": true
     },
     {
@@ -198,6 +204,7 @@
     "@mushi-mushi/tsconfig": "workspace:*",
     "eslint-plugin-mushi-mushi": "workspace:*",
     "@size-limit/file": "^14.3.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.6.0",
     "jsdom": "^31.0.1",
     "rrweb": "^2.0.1",

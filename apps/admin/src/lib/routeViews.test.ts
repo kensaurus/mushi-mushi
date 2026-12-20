@@ -23,7 +23,7 @@ describe('routePattern', () => {
   })
 
   it('skips sign-in and email flows', () => {
-    for (const p of ['/login', '/signup', '/reset-password', '/auth/confirm', '/email/reporter', '/invite/accept', '/cli-auth', '/mcp-auth']) {
+    for (const p of ['/login', '/signup', '/reset-password', '/auth/confirm', '/email/reporter', '/invite/accept', '/cli-auth', '/mcp-auth', '/rewards/payout/complete', '/rewards/payout/onboard']) {
       expect(routePattern(p)).toBeNull()
     }
   })

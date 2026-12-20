@@ -14,6 +14,10 @@
  * button here, and the page hides it (`showDispatch`) until GitHub is
  * connected; the collapsed "let Mushi Mushi dispatch the fix" card says how
  * to get there. With no code location, "Not a code bug" still leads (BL-061).
+ *
+ * Review r4 P2-10c (2026-12-15): the Severity and Category selects repeated what the Felt › Broke › Saw
+ * strip's derived labels already say. They are a correction now, behind "Correct severity or category",
+ * so the bar no longer shows the same two facts a second time.
  */
 import { useEffect, useId, useState } from 'react'
 import { useInRouterContext } from 'react-router-dom'
@@ -38,6 +42,7 @@ import type { DispatchGate } from './useConfirmedDispatch'
 import { DispatchSetupLine } from './DispatchSetupLine'
 import { isSampleReport } from '../../lib/diagnosisViewed'
 import { WORKFLOW_STEPS, selectableStatus } from './WorkflowStepOverride'
+import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
 
 const SEV_OPTS = ['critical', 'high', 'medium', 'low']
 /** The classifier's categories; setting one here is a person's triage decision. */
@@ -76,6 +81,8 @@ interface ReportTriageBarProps {
   showDispatch?: boolean
   /** The page header (BugStateBar) gives the reason and holds the main button: no second reason or primary here. */
   reasonInHeader?: boolean
+  /** This report's app role (lib/fixGate): a viewer is told who can start a fix; 'loading' shows neither. */
+  fixGate?: FixGate
 }
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -99,11 +106,14 @@ export function ReportTriageBar({
   offerFix = true,
   showDispatch = true,
   reasonInHeader = false,
+  fixGate = 'can',
 }: ReportTriageBarProps) {
   const inRouter = useInRouterContext()
   const [showSaved, setShowSaved] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [closing, setClosing] = useState(false)
+  // r4 P2-10c: the selects only when the person asks to correct them.
+  const [editLabels, setEditLabels] = useState(false)
   const [closeReason, setCloseReason] = useState('')
   const [closeNote, setCloseNote] = useState('')
   // "Same as which report?": a pasted link or id; the server groups this report under it.
@@ -155,7 +165,9 @@ export function ReportTriageBar({
     retryHelps ? 'Failed — retry' : 'Start a fix again'
 
   // A dispatch that already started (or ended) belongs on screen whatever the gate says.
-  const dispatchVisible = showDispatch || dispatchState.status !== 'idle'
+  const dispatchVisible = (showDispatch && fixGate === 'can') || dispatchState.status !== 'idle'
+  // A viewer: who can, in the button's place (lib/fixGate). Nothing while the role loads.
+  const viewerLine = showDispatch && fixGate === 'viewer' && dispatchState.status === 'idle'
 
   const syncToIntegrations = async () => {
     if (destinations.length === 0) {
@@ -191,8 +203,8 @@ export function ReportTriageBar({
   }
 
   return (
-    // Secondary: a plain bordered row, not a raised card (ADR 0069).
-    <div role="group" aria-label="Triage" className="mb-3 flex flex-wrap items-end gap-3 rounded-md border border-edge-subtle px-3 py-2" data-testid="report-triage-bar">
+    // The page puts this row in the Triage panel, over More actions (ADR 0147).
+    <div role="group" aria-label="Triage" className="flex flex-wrap items-end gap-3" data-testid="report-triage-bar">
       {/* With the status bar on the page, no second status here (ADR 0075 §4). */}
       {!reasonInHeader && (
       <SelectField
@@ -297,6 +309,12 @@ export function ReportTriageBar({
         </div>
       )}
 
+      {!editLabels ? (
+        <Btn kind="quiet" size="sm" variant="ghost" onClick={() => setEditLabels(true)} data-testid="triage-correct-labels">
+          Correct severity or category
+        </Btn>
+      ) : (
+      <>
       <SelectField
         label="Severity"
         value={report.severity ?? ''}
@@ -317,6 +335,8 @@ export function ReportTriageBar({
       >
         {CATEGORY_OPTS.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c] ?? c}</option>)}
       </SelectField>
+      </>
+      )}
       {/* A select cannot "confirm" the value it already shows, so a feature
           request the classifier already called a defect gets a button. */}
       {featureRequestDispatchBlock(report) && report.category && report.category !== 'other' && (
@@ -404,6 +424,11 @@ export function ReportTriageBar({
             Not a code bug
           </Btn>
         )}
+        {viewerLine ? (
+          <span className="text-sm text-fg-secondary" data-testid="report-dispatch-viewer">
+            {FIX_VIEWER_LINE}
+          </span>
+        ) : null}
         {dispatchVisible && (
         <div className="flex flex-col items-end gap-1">
           {/* A disabled Btn takes no pointer events, so its own title never

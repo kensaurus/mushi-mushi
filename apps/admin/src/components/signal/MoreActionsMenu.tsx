@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-interface MoreAction {
+export interface MoreAction {
   key: string
   label: string
   onSelect: () => void
@@ -78,6 +78,8 @@ export function MoreActionsMenu({ actions, label, testId }: { actions: readonly 
                 aria-describedby={a.describedBy}
                 onClick={() => {
                   setOpen(false)
+                  // The item goes away with the menu: keep the keyboard's place on the ⋯.
+                  trigger.current?.focus()
                   a.onSelect()
                 }}
                 className={`flex min-h-8 w-full items-center px-2.5 py-1 text-left text-xs font-medium max-sm:min-h-10 hover:bg-surface-overlay disabled:cursor-not-allowed disabled:text-fg-faint disabled:hover:bg-transparent ${

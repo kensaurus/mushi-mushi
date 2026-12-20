@@ -163,7 +163,7 @@ describe('Pull requests page reload', () => {
       root.render(createElement(MemoryRouter, { initialEntries: ['/repo?tab=branches&status=ci_failed'] }, createElement(RepoPage)))
     })
     await flush()
-    const toggle = [...host.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent?.includes('Fix attempt branches'))
+    const toggle = [...host.querySelectorAll('button[aria-expanded]')].find((b) => b.textContent?.includes('Fix branches'))
     expect(toggle?.getAttribute('aria-expanded')).toBe('true')
   })
 })

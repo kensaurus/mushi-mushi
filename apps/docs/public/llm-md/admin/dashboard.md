@@ -36,19 +36,43 @@ Old links (`/dashboard?view=users`, `/overview`, `/activity`, `/analytics`,
 
 ---
 
+## Top to bottom
+
+1. **Sign-offs**, only while a high-risk held fix shipped and nobody read its diff since: how many,
+   how long they take to read, and a link to [Sign-offs](/admin/sign-offs). Needs you then leaves
+   out its own held-fixes row.
+2. **Needs you**, one button per item.
+3. **Whose voice, last 30 days**: the reports by who wrote them (your users, your team, agents,
+   machines and checks). Each part opens the Bugs list it counts. When your users wrote under 10%
+   of them, one line says so: the promise numbers count your users only.
+4. **Seven promises**: one tile per promise, in one of its states (Meets target, Partly checked,
+   Needs you, Can't tell yet, Measured with no target, Not measured with its reason, Planned,
+   Predicted), with at most two
+   numbers. Each number says whose reports it counts, how many, over how many days and how new
+   its data is. A number whose newest data is older than half its window needs you. The full table
+   is [Promises](/admin/promises).
+5. **Where flow breaks**, then the health lights and the app card.
+
+A new app shows its setup steps instead of 3 to 5.
+
+## Security findings
+
+When security findings are open on the app, Home's first line says how many, how sure they are,
+and what is being done: held, fix written and waiting for a merge, being fixed, waiting for a
+release, or not started. Until a finding is rated it reads "not rated yet" and is never red. "Read
+against the code by a second model" is as far as a check goes; only "reproduced" means someone made
+it happen. **See them, worst first** opens the same findings on Bugs.
+
+Some findings were filed by audits before Mushi Mushi could tell which were security findings.
+While any of those are open, the line adds "+ N filed by audits, not sorted yet", linked to them,
+and never claims its count is complete. When none is counted but such filings exist, it says
+"none counted yet", never 0.
+
 ## App card
 
-A screenshot of your live site, the app's name and address, its platforms (Web, iOS,
-Android) and the version Mushi Mushi last saw deployed.
-
-- The screenshot is taken with **your own Firecrawl key** (Settings → Web tools);
-  Mushi Mushi never uses its own key for it. It is stored privately and shown through a
-  link that expires after an hour.
-- While the [live-site watch](/admin/credits) is on, Home takes a new screenshot
-  once a week when you open it. **Refresh picture** takes one now (once every
-  10 minutes per app; viewers do not see the button).
-- Without a screenshot the card shows the app's store icon, then its site icon, then
-  its initials, and says what is missing ("Add a Firecrawl key…").
+The app's icon (its store icon, then its site icon, then its initials), its name and address,
+its platforms (Web, iOS, Android) and the version Mushi Mushi last saw deployed. Home no longer
+shows a screenshot of your live site.
 
 ## Health lights
 
@@ -60,6 +84,8 @@ Four lights, each with a word beside its colour:
 | **Errors today** | New reports today (UTC), none critical | At least 5 new and double yesterday | Any critical report | Install the SDK |
 | **SDK sending** | Your app checked in today | Quiet for 1–7 days | Silent for over a week | Create a key and add the SDK |
 | **CI on main** | The latest run on your default branch passed | The test machine stopped (not a code failure) | A check failed | Connect your repo |
+
+A site check that did not run is not a failed one. When Firecrawl is out of credits or refuses the key, the Site up light is grey and reads **Last check did not run**, with the reason.
 
 Click a light's value to open where its number came from (broken pages, the report list,
 [SDK health](/admin/sdk-health), [CI](/admin/ci)). A connect button that Needs you
@@ -86,7 +112,7 @@ browser, such as "+3 since you last looked" or "12 fewer since you last looked".
 It compares the bugs count with the one this browser saw on your last visit, and
 says nothing the first time. "Needs you" always means this bugs count. Other
 pages use their own names: **Apps with work waiting** on Apps, and **Something to
-look at** on the dot beside More pages.
+look at** on the dot beside a folded sidebar row (Home, Bugs, Fixes, Health or Settings).
 
 The page list counts page views in the last 7 days. The week table's **App
 sessions** row counts the visits your app started, leaving out bots. "This week"

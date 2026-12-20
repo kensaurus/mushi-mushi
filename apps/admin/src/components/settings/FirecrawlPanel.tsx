@@ -22,9 +22,7 @@
 import { useState } from 'react';
 import { apiFetch } from '../../lib/supabase';
 import { usePageData } from '../../lib/usePageData';
-import { Btn, ErrorAlert, ResultChip, Toggle } from '../ui';
-import { BrandIcon } from '../ui/BrandIcon';
-import { IconGlobe, IconGauge, IconShield } from '../icons';
+import { Btn, ErrorAlert, InfoHint, ResultChip, Toggle } from '../ui';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { ConfigHelp } from '../ConfigHelp';
 import { SettingsChangeHint } from './SettingsChangeHint';
@@ -164,7 +162,7 @@ export function FirecrawlPanel() {
   const configured = Boolean(poolKey || legacyKey || cfg?.configured);
   const status = providerStatusView('firecrawl', allKeys, legacyKeys, {
     providerName: NAME,
-    emptyDetail: "No key of your own. Web tools use Mushi Mushi's shared key when the server has one.",
+    emptyDetail: "Uses Mushi Mushi's shared key, if the server has one.",
   });
   const keyHint = poolKey?.key_hint ?? legacyKey?.key_hint ?? cfg?.keyHint ?? null;
   // A second copy of the same key is not a backup: AI keys calls it "Same
@@ -179,11 +177,10 @@ export function FirecrawlPanel() {
         description="Optional. Lets Mushi Mushi read public web pages, such as library docs, when it researches a bug or suggests a library update. Mushi Mushi keeps results for a day; Firecrawl is asked not to cache them."
       >
         <SettingsRow
-          icon={<BrandIcon brand="firecrawl" size={18} decorative />}
           title="Firecrawl key"
           purpose={
             keyHint
-              ? <>Your key <span className="font-mono">{keyHint}</span>{backups > 0 ? `, plus ${backups} backup${backups > 1 ? 's' : ''}` : ''}.</>
+              ? <>Your key <code>{keyHint}</code>{backups > 0 ? `, plus ${backups} backup${backups > 1 ? 's' : ''}` : ''}.</>
               : 'Use your own Firecrawl account instead of the shared one.'
           }
           status={status}
@@ -196,13 +193,16 @@ export function FirecrawlPanel() {
 
         {configured ? (
           <SettingsRow
-            icon={<IconGlobe size={16} />}
             title="Where pages are read"
             purpose={(() => {
               const s = firecrawlServerLine(poolKey?.base_url);
               return (
                 <>
-                  <span className="font-medium text-fg">{s.where}.</span> {s.can}
+                  {/* What it can do sits in the (i); what it cannot stays on screen (text walls round 3). */}
+                  <span className="inline-flex items-center gap-1">
+                    <span className="font-medium text-fg">{s.where}</span>
+                    <InfoHint content={s.can} />
+                  </span>
                   {s.cannot ? <span className="block text-fg-secondary">{s.cannot}</span> : null}
                 </>
               );
@@ -216,8 +216,9 @@ export function FirecrawlPanel() {
         ) : null}
 
         <SettingsRow
-          icon={<IconGlobe size={16} />}
           title="Allowed websites"
+          // Text walls round 3: a short instruction on screen, the rest in the (i).
+          tag="One per line. Empty allows any site."
           purpose="Only these websites are read, one per line. Leave empty to allow any public website."
         >
           <label className="block">
@@ -234,32 +235,32 @@ export function FirecrawlPanel() {
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconGauge size={16} />}
           title="Pages per lookup"
+          tag="Lower costs less"
           purpose="The most pages one lookup may read. Lower keeps costs down; higher finds more."
-          status={
-            <span className="flex items-center gap-1 text-sm text-fg-secondary">
-              <span className="font-medium tabular-nums">{pages}</span> {pages === 1 ? 'page' : 'pages'}
+        >
+          <div className="flex items-center gap-3">
+            <input
+              type="range"
+              min="1"
+              max="50"
+              step="1"
+              aria-label="Pages per lookup"
+              className="min-w-0 flex-1 accent-brand"
+              value={pages}
+              onChange={(e) => setPagesDraft(parseInt(e.target.value, 10))}
+            />
+            <span className="flex shrink-0 items-center gap-1 text-sm text-fg-secondary">
+              <span className="font-medium text-fg tabular-nums">{pages}</span> {pages === 1 ? 'page' : 'pages'}
               <ConfigHelp helpId="settings.firecrawl.max_pages_per_call" />
             </span>
-          }
-        >
-          <input
-            type="range"
-            min="1"
-            max="50"
-            step="1"
-            aria-label="Pages per lookup"
-            className="w-full max-w-sm accent-brand"
-            value={pages}
-            onChange={(e) => setPagesDraft(parseInt(e.target.value, 10))}
-          />
+          </div>
           <SettingsChangeHint current={pages} saved={savedPages} kind="number" />
         </SettingsRow>
 
         <SettingsRow
-          icon={<IconShield size={16} />}
           title="Zero data retention"
+          tag="Needs a Firecrawl plan that offers it"
           purpose="Ask Firecrawl to keep nothing from each request. Needs a Firecrawl plan with zero data retention; without it, Firecrawl refuses the request."
           action={
             <Toggle
@@ -268,11 +269,8 @@ export function FirecrawlPanel() {
               onChange={(v) => setZdrDraft(v)}
             />
           }
-        >
-          {feedback ? (
-            <ResultChip tone={feedback.ok ? 'success' : 'error'}>{feedback.message}</ResultChip>
-          ) : null}
-        </SettingsRow>
+          below={feedback ? <ResultChip tone={feedback.ok ? 'success' : 'error'}>{feedback.message}</ResultChip> : undefined}
+        />
       </SettingsList>
 
       <SettingsFormFooter

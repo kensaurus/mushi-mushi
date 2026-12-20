@@ -51,7 +51,7 @@ export function DependencyHolesTable({ rows }: { rows: readonly HoleRow[] }) {
                   <th scope="row" className="max-w-48 border-t border-edge-subtle py-1 pr-2 text-left font-normal">
                     <span className="flex min-w-0 items-center gap-1.5">
                       <StatusGlyph tone={sev.glyph} label={sev.word} />
-                      <span className="truncate font-mono font-bold text-fg" title={r.where.join(', ') || undefined}>{r.name}</span>
+                      <span className="truncate font-bold text-fg" title={r.where.join(', ') || undefined}>{r.name}</span>
                       {r.exploited && (
                         <Badge tone="danger" className="shrink-0" title="On CISA's list of holes attackers already use">
                           Exploited

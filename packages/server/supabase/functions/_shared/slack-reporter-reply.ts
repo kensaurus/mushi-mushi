@@ -111,7 +111,7 @@ export async function openReporterReplyModal(
     return { ok: false, message: 'This report has no one to reply to (it did not come from your app’s widget).' }
   }
   const token = await resolveSlackBotToken(db, r.project_id)
-  if (!token) return { ok: false, message: 'Slack is not connected with a bot token — reply from the Mushi console instead.' }
+  if (!token) return { ok: false, message: 'Slack is not connected with a bot token — reply from the Mushi Mushi console instead.' }
 
   try {
     const res = await fetchImpl('https://slack.com/api/views.open', {

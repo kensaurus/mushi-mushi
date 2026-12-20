@@ -9,7 +9,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 
 # Screens
 
-**Route:** `/screens` (sidebar: **Screens**, between Bugs and Fixes)
+**Route:** `/screens` (sidebar: **Screens**, in the band with Health and Promises)
 
 > **Scenario:** You shipped a release. You want to see your app's screens in one
 > place, know which pages each check reached, see what looks wrong or confusing,

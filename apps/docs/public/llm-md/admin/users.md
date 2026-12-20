@@ -9,7 +9,7 @@ description: All users is an operator-only directory of every Mushi Mushi accoun
 
 # All users
 
-**Route:** `/users` (sidebar: **Account → All users**, shown to super-admins only)
+**Route:** `/users` (sidebar: **Operator › All users**, shown to super-admins only)
 
 All users is a super-admin directory of every account that has signed up for
 Mushi Mushi. It shows MRR, churn, plan distribution and per-user detail. It is only

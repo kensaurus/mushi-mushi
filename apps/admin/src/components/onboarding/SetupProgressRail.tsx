@@ -39,6 +39,7 @@ import type { OnboardingTabId } from './types'
 import { useDispatchPreflight } from '../../lib/useDispatchPreflight'
 import { dispatchSetupSteps } from '../../lib/dispatchSetupSteps'
 import { DispatchSetupLine } from '../report-detail/DispatchSetupLine'
+import { HelpNote } from '../ui/HelpNote'
 
 interface SetupProgressRailProps {
   project: SetupProject | null
@@ -65,8 +66,7 @@ export function SetupProgressRail({ project, apiKey, onTab, onMintKey, minting, 
     <section
       aria-label="Setup progress"
       data-testid="setup-progress-rail"
-      // mushi-mushi-allowlist: a labelled <section> landmark; Card renders a plain div
-      className="w-full min-w-0 rounded-md border border-edge-subtle bg-surface-raised p-3 sm:p-4"
+      className="layout-section w-full min-w-0"
     >
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="text-sm font-semibold text-fg">
@@ -105,7 +105,7 @@ export function SetupProgressRail({ project, apiKey, onTab, onMintKey, minting, 
           {/* Once the app has checked in: which key, from where. Before that, the snippet's own
               ending says what happens next (R17: the "load any page" sentence showed twice). */}
           {rail.heartbeat && heartbeatSentence(rail.heartbeat) ? (
-            <p className="mt-3 flex min-w-0 items-start gap-2 text-2xs text-fg-muted" data-testid="setup-heartbeat">
+            <p className="mt-3 flex min-w-0 items-start gap-2 text-sm text-fg-secondary" data-testid="setup-heartbeat">
               <span
                 aria-hidden="true"
                 className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${rail.heartbeat ? 'bg-ok' : 'bg-fg-faint'}`}
@@ -120,7 +120,7 @@ export function SetupProgressRail({ project, apiKey, onTab, onMintKey, minting, 
 }
 
 const STATE_RING: Record<SetupRailStep['state'], string> = {
-  done: 'border-ok/40 bg-ok/5',
+  done: 'border-edge-subtle bg-surface-raised',
   current: 'border-brand/50 bg-brand/5 ring-1 ring-inset ring-brand/20',
   todo: 'border-edge-subtle bg-surface',
 }
@@ -217,9 +217,9 @@ function NextStepPanel({
   if (next.id === 'key') {
     return (
       <div className={panel} data-testid="setup-next-step">
-        <p className="text-xs text-fg-secondary">
+        <HelpNote>
           Your app sends reports with a key. One press makes it and fills it into the code for your app. It is shown once.
-        </p>
+        </HelpNote>
         <Btn kind="save" glyph="key" size="sm" variant="primary" className="mt-2" onClick={onMintKey} loading={minting} disabled={minting}>
           Make the key and show the code
         </Btn>
@@ -243,10 +243,10 @@ function ReportFromAppStep({ onSendTest, testing, sawTest }: { onSendTest: () =>
   return (
     <div className="mt-3 min-w-0 border-t border-edge-subtle pt-3" data-testid="setup-next-step">
       <h3 className="text-sm font-semibold text-fg">Report something now from your app</h3>
-      <p className="mt-1 text-xs text-fg-secondary">
+      <HelpNote className="mt-1">
         {sawTest ? 'Your test report arrived. ' : ''}
         Open your app, press the report button, write one line and send it. It shows here within a minute, with a plain-English diagnosis.
-      </p>
+      </HelpNote>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <Btn kind="run" glyph="plane" size="sm" variant={sawTest ? 'ghost' : 'primary'} onClick={onSendTest} loading={testing} disabled={testing}>
           {sawTest ? 'Send another test report' : 'Send a test report from here'}
@@ -323,7 +323,7 @@ function SnippetStep({
       )}
       {showCode && packageJson && stack.data?.repo && (
         <p className="text-2xs text-fg-muted" data-testid="setup-snippet-stack">
-          Matched to <span className="font-mono text-fg-secondary">{stack.data.repo}</span>
+          Matched to <span className="text-fg-secondary">{stack.data.repo}</span>
           {bundler ? ': the key is read from .env.local.' : '.'}
         </p>
       )}

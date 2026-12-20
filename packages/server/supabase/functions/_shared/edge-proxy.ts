@@ -173,7 +173,7 @@ export async function proxyToFunction(req: Request, fn: string, apiPath: string,
     if (!retried) {
       console.warn(`[edge-proxy] ${fn} unreachable: ${err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200)}`)
       return new Response(
-        JSON.stringify({ ok: false, error: { code: 'UPSTREAM_UNAVAILABLE', message: 'This part of Mushi did not answer. Try again in a moment.' } }),
+        JSON.stringify({ ok: false, error: { code: 'UPSTREAM_UNAVAILABLE', message: 'This part of Mushi Mushi did not answer. Try again in a moment.' } }),
         { status: 502, headers: { 'content-type': 'application/json' } },
       )
     }

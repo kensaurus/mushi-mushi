@@ -9,13 +9,23 @@
  * icons distinguish console logs from the two timelines.
  *
  * ADR 0069 (2026-11-24): a bug report has one primary action. Top to bottom:
- * what broke (header), the likely cause (diagnosis card), then "Copy fix
+ * the bug's one status as a sentence and what broke (header), then how it broke
+ * (Felt · Broke · Saw, with Category and Severity small under it as labels
+ * derived from the breakdown, and "Why Mushi Mushi thinks this" closed under
+ * that: North Star R1–R4, the owner's spec 2026-12-14, amending 0069's order),
+ * then the fix tools: the likely cause (diagnosis card) and "Copy fix
  * prompt" with the editor lanes beside it. The progress shows as one line
  * (stages and the story folded under it), triage is a secondary row, and
  * "Generate test" / "Send to my local worker" sit in a "More actions" fold.
- * "Why Mushi Mushi thinks this" (the evidence graph) starts closed. Dispatch
+ * "Why Mushi Mushi thinks this" (the argument, then the evidence graph) starts closed. Dispatch
  * (Autofix) shows once GitHub is connected; before that, the collapsed
  * "let Mushi Mushi dispatch the fix" card says how to turn it on.
+ *
+ * Console review 2026-12-18 (P1, ADR 0147 §3): the page answers is it all right, what next, what
+ * changed, in that order. Every source of evidence (screenshot, the report, classification,
+ * console, network, timelines, Sentry, replay, agent trace) is a row of one Evidence area whose
+ * closed line says what it holds ("Console · 3 errors"); only the screenshot and a row that shows
+ * an error start open. The identifiers sit in the aside's closed Developer details group.
  */
 import { roundLongDecimals } from '../lib/format'
 import { reportSectionTitle, reportSourceKind } from '../lib/reportSourceKind'
@@ -23,6 +33,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { buildDiagnosisGraph } from '../lib/reportDiagnosisGraph'
 import { useNow } from '../lib/useNow'
 import { useEntitlements } from '../lib/useEntitlements'
+import { useFixGate } from '../lib/fixGate'
 import { useParams, useNavigate, useSearchParams as useReactSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { closeResultLine, type CloseAnswer } from '../lib/closeResult'
@@ -32,7 +43,10 @@ import { reportDetailPath, skillTriagePermalink } from '../lib/reportUrl'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { useToast } from '../lib/toast'
+import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import {
+  Card,
+  PageColumns,
   Section,
   Field,
   IdField,
@@ -68,6 +82,9 @@ import {
   IconSkills,
   IconClock,
   IconStory,
+  IconCamera,
+  IconBolt,
+  IconPlay,
 } from '../components/icons'
 import { ReportDetailHeader } from '../components/report-detail/ReportDetailHeader'
 import { BugStateBar } from '../components/report-detail/BugStateBar'
@@ -82,6 +99,11 @@ import { MergeAnyway } from '../components/fixes/MergeAnyway'
 import { foldMergedOf, ReportShippedIn } from '../components/report-detail/ReportShippedIn'
 import { ReportTriageBar } from '../components/report-detail/ReportTriageBar'
 import { FeltBrokeSawStrip } from '../components/report-detail/FeltBrokeSawStrip'
+import { DerivedLabels } from '../components/report-detail/DerivedLabels'
+import { WhyCard } from '../components/report-detail/WhyCard'
+import { evidenceRung } from '../lib/evidenceRung'
+import { fixPrClause } from '../lib/statusSentence'
+import type { GuardRow } from '../lib/bugGuards'
 import { RepairTrail } from '../components/report-detail/RepairTrail'
 import { WaitingOnOwnerControl } from '../components/report-detail/WaitingOnOwnerControl'
 import { WorkflowStepOverride } from '../components/report-detail/WorkflowStepOverride'
@@ -115,10 +137,12 @@ import { DiagnosisFixHero, Stage2AbsentNote } from '../components/report-detail/
 import { GenerateTestButton } from '../components/report-detail/GenerateTestButton'
 import { AcceptanceCheckLine } from '../components/report-detail/AcceptanceCheckLine'
 import { SendToWorkerButton } from '../components/pipeline/SendToWorkerButton'
-import { SentryContextPanel } from '../components/report-detail/SentryContextPanel'
+import { SentryContextPanel, sentryContextShows, sentryStillOpen } from '../components/report-detail/SentryContextPanel'
 import { sentryLastEventAt } from '../components/report-detail/sentryLastEvent'
 import { ReportReplayPlayer } from '../components/report-detail/ReportReplayPlayer'
-import { AgentTracePanel } from '../components/report-detail/AgentTracePanel'
+import { AgentTracePanel, agentTraceRows } from '../components/report-detail/AgentTracePanel'
+import { EvidenceFold } from '../components/report-detail/EvidenceFold'
+import { countWords, evidenceCounts } from '../components/report-detail/evidenceCounts'
 import { TraceWaterfall } from '../components/report-detail/TraceWaterfall'
 import { CodeFramePanel } from '../components/report-detail/CodeFramePanel'
 import { attemptEnded, deriveRecommendation, mergeHoldReason } from '../components/report-detail/deriveRecommendation'
@@ -145,6 +169,8 @@ import { offersFix, reportPageFixOffer } from '../lib/fixOffer'
 import { useConfirmedDispatch } from '../components/report-detail/useConfirmedDispatch'
 import { DispatchSetupLine } from '../components/report-detail/DispatchSetupLine'
 import { isReporterKeyHash, reportHasReporter } from '../components/report-detail/reporterPresence'
+import { HelpNote } from '../components/ui/HelpNote'
+import { DeveloperDetails } from '../components/ui/DeveloperDetails'
 import { foldForAttempt } from '../lib/foldView'
 
 // Same shape the API accepts (api/ids.ts isUuid): RFC 4122, version 1-5.
@@ -367,7 +393,7 @@ function ReportNotFound({ id }: { id: string }) {
           We can't find <em>that report</em>.
         </>
       }
-      lead="It may have been deleted, or it belongs to an app you can't open. Open it from the Bugs list instead."
+      lead="Deleted, or in an app you can't open. Open it from the Bugs list."
       detail={
         <code className="break-all rounded bg-editorial-paper-wash px-2 py-0.5">
           {id}
@@ -464,9 +490,9 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
   return (
     <Section title="Recommended skills" icon={<IconSkills />}>
       <div className="flex flex-col gap-2">
-        <p className="text-xs text-fg-muted">
+        <HelpNote>
           Skills matched to this report during classification. Start a skill run to guide a Cursor agent through the fix.
-        </p>
+        </HelpNote>
 
         <div className="flex gap-2 items-center mb-1">
           <label htmlFor="skill-run-mode" className="text-xs text-fg-muted">
@@ -483,25 +509,23 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
           </select>
         </div>
 
+        <ul className="divide-y divide-rule-subtle">
         {displaySkills.map((skill) => {
           // This skill's URL, including ?project=, so a shared link opens the
           // report's app instead of the recipient's previous one (NN/g #5).
           const triageHref = skillTriagePermalink(report.id, projectId, skill.slug)
           return (
-            <div
+            // Rows on a hairline, not a box each (ADR 0147 §1); the skill a triage link named keeps a brand edge.
+            <li
               key={skill.slug}
-              className={[
-                'flex items-start gap-3 p-2.5 rounded-lg border',
-                preselectedSlug === skill.slug
-                  ? 'border-brand bg-brand/5'
-                  : 'border-edge-subtle bg-surface-overlay',
-              ].join(' ')}
+              className={['flex items-start gap-3 py-2.5', preselectedSlug === skill.slug ? 'border-l-2 border-brand pl-2' : ''].join(' ')}
+              data-testid={`skill-row-${skill.slug}`}
             >
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-fg">{skill.title || skill.slug}</p>
-                <p className="text-2xs font-mono text-fg-muted">{skill.slug}</p>
-                <p className="text-2xs text-fg-muted mt-0.5">{skill.rationale}</p>
-                <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-2xs text-fg-muted">
+                <p className="text-xs font-mono text-fg-muted">{skill.slug}</p>
+                <p className="text-xs text-fg-muted mt-0.5">{skill.rationale}</p>
+                <p className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-xs text-fg-muted">
                   <span className="shrink-0">Share triage link</span>
                   <code
                     className="min-w-0 break-all font-mono text-brand"
@@ -517,9 +541,10 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
                   />
                 </p>
               </div>
+              {/* A row's action is tinted: the list is one area (ADR 0130 §7), so no row's button is filled. */}
               <Btn kind="run"
                 type="button"
-                variant="primary"
+                variant="ghost"
                 size="sm"
                 onClick={() => startPipeline(skill.slug)}
                 loading={startingSlug === skill.slug}
@@ -527,9 +552,10 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
               >
                 {startingSlug === skill.slug ? 'Starting…' : 'Run pipeline →'}
               </Btn>
-            </div>
+            </li>
           )
         })}
+        </ul>
       </div>
     </Section>
   )
@@ -544,10 +570,13 @@ function readFoldedInto(report: ReportDetail, fix: ReportFixAttempt | null | und
   return fold ? { number: fold.number, url: fold.url } : null
 }
 
-function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: ReportDetailViewProps) {
+/** @internal Exported for the page-order test (ReportDetailPage.order.test.tsx). */
+export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: ReportDetailViewProps) {
   const toast = useToast()
   // A machine guess's one button (ADR 0075 §7): promote it to a bug, then reload.
   const promoteSignal = usePromoteSignal(onReload)
+  // Start or retry a fix: a viewer of this report's app is told who can (lib/fixGate).
+  const fixGate = useFixGate(report.project_id)
   const { state: dispatchState, dispatch: dispatchFix } = useDispatchFix(report.id, report.project_id)
   // Every dispatch from this page (the triage bar and the recommendation's
   // retry) goes to the repo chosen in the triage bar's Repo select.
@@ -607,6 +636,13 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   // Its words follow the same fact as "Why Mushi Mushi thinks this" (F15: Sorted, not Diagnosed).
   const bugState = useMemo(() => (report.bug_state ? bugStateForPage(report.bug_state, causeNotDiagnosed(report)) : null), [report])
   const promptCopy = useCopyFixPrompt(report)
+  // The status sentence's second half: what happened to the fix PR this page shows (North Star R3).
+  const prClause = useMemo(() => fixPrClause(latestFix, report.custom_metadata), [latestFix, report.custom_metadata])
+  // This bug's guards (ADR 0129), read once for the guard line and the evidence rung: an active
+  // guard is a test that failed before the fix and passed after it (North Star G6).
+  const guardsRead = usePageData<{ guards: GuardRow[] }>(report.project_id ? `/v1/admin/projects/${report.project_id}/reports/${report.id}/guards` : null)
+  const guards = Array.isArray(guardsRead.data?.guards) ? guardsRead.data.guards : null
+  const rung = useMemo(() => evidenceRung(report, guards), [report, guards])
 
   // When this page's own dispatch ends, read the report again: the bar, the
   // open-PR gate and the attempts all come from that read. Without it the bar
@@ -670,6 +706,35 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   const sourceKind = reportSourceKind({ source: report.source ?? null, custom_metadata: report.custom_metadata, environment: report.environment })
   // Evidence panels with nothing in them collapse into one "Not captured" line.
   const missing = missingCaptures(report)
+  // What each Evidence row holds, so a folded row still says it; a row that shows an error starts open.
+  const counts = evidenceCounts(report)
+  const classified = isReportClassified(report)
+  const classificationFailed = !classified && Boolean(report.processing_error)
+  const sentryProps = {
+    mushiBreadcrumbs: report.breadcrumbs,
+    sentryContext: report.custom_metadata?.sentry,
+    sentryEventId: report.sentry_event_id,
+    sentryReplayId: report.sentry_replay_id,
+    sentryTraceId: report.sentry_trace_id,
+    sentryRelease: report.sentry_release,
+    sentryEnvironment: report.sentry_environment,
+    sentryIssueUrl: report.sentry_issue_url,
+    sentryLinks: report.sentry_links,
+    tags: report.tags,
+    reportId: report.id,
+    reportStatus: report.status,
+    onSentryClosed: onReload,
+    hideNoBreadcrumbsNote: true,
+    lastEventAt: sentryLastEventAt(report),
+  }
+  const sentryShows = sentryContextShows(sentryProps)
+  // Closed here, still open in Sentry: the row's one action (Resolve or Archive in Sentry) needs you.
+  const sentryOpen = sentryStillOpen(report.status, report.sentry_links)
+  const replayEvents = (report.custom_metadata?.replayEvents as unknown[] | undefined) ?? null
+  const replayPath = (report.custom_metadata?.replayPath as string | undefined) ?? null
+  const hasReplay = Boolean(replayEvents?.length) || Boolean(replayPath)
+  const traceRows = agentTraceRows(report)
+  const traceFailed = traceRows.filter((r) => r.status !== 'success').length
   // Pipeline internals (model names, latency, stored field names, reporter
   // ids) are for the team running Mushi Mushi; a builder gets plain words.
   const entitlements = useEntitlements()
@@ -689,7 +754,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
   )
 
   return (
-    <div>
+    <div className={PAGE_CONTENT_STACK}>
       <PageHeaderBar
         title="Bug report"
         contextChip={null}
@@ -705,7 +770,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       />
 
       {isSampleReport(report.custom_metadata) && (
-        <Callout tone="neutral" label={isNewProjectSample(report.custom_metadata) ? 'Sample' : 'Test report'} className="mb-3">
+        <Callout tone="neutral" label={isNewProjectSample(report.custom_metadata) ? 'Sample' : 'Test report'}>
           <p className="text-xs text-fg-secondary">
             {isNewProjectSample(report.custom_metadata)
               ? "Every new project starts with this sample bug. It is not from a user of your app. It shows what a diagnosis looks like; dismiss it when you're done."
@@ -720,6 +785,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         <BugStateBar
           bugState={bugState}
           onDispatch={requestDispatch}
+          fixGate={fixGate}
           onCopyPrompt={() => void promptCopy.copy('fix')}
           copied={promptCopy.copied === 'fix'}
           hasCodeLocation={hasCodeLocation}
@@ -731,11 +797,11 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           promoteBusy={promoteSignal.busyId === report.id}
           decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null }}
           onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
+          prClause={prClause}
         />
       ) : (
         <PagePosture
           maxRows={1}
-          className="mb-3"
           slots={[
             {
               id: 'report-detail-ops',
@@ -769,17 +835,91 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           open fix PR the PR's blocks below pushed this title off the first screen (repo-hygiene, 2026-12-06). */}
       <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} onChanged={onReload} />
       {report.restricted_at && (
-        <Callout tone="warn" label="Restricted while an erasure waits" className="mb-3" data-testid="report-restricted">
-          This person asked to be erased, and the request waits for a legal hold on this app. Until then no AI runs on this
-          report, no fix starts and no notification goes out about it. You can still read and export it.
+        <Callout tone="warn" label="Restricted while an erasure waits" data-testid="report-restricted">
+          Erasure waits on a legal hold: no AI, fixes or notifications for this report. You can still read and export it.
         </Callout>
       )}
 
+      {/* How the experience broke, joined with the evidence (ADR 0131, N7): the first thing under the
+          bug's status and title, above Severity, Category and every fix tool (North Star R1/T9). Hidden
+          without a breakdown. Category and Severity follow, small, as labels derived from it (R2). */}
+      <Card className="flex flex-col gap-2.5">
+      <FeltBrokeSawStrip report={report} onChanged={onReload} guards={guards} />
+      <DerivedLabels report={report} />
+      {/* Why Mushi Mushi believes the diagnosis: the argument first (Claim, Grounds, How sure, What
+          would prove this wrong: North Star R4/G7), then the map claim by claim with the weak ones
+          marked (console audit 2026-10-20). Closed by default (ADR 0069); the graph measures its
+          links, so it mounts only once opened. */}
+      <details
+        id="report-why-fold"
+        className="group/why scroll-mt-20 border-t border-rule-subtle pt-2.5 first:border-t-0 first:pt-0"
+        data-testid="report-why-fold"
+        onToggle={(e) => setWhyOpen(e.currentTarget.open)}
+      >
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm font-semibold text-fg">
+          <span className="inline-block text-2xs text-fg-muted transition-transform group-open/why:rotate-90" aria-hidden="true">▸</span>
+          Why Mushi Mushi thinks this
+          <DiagnosisVerdict graph={diagnosisGraph} />
+        </summary>
+        <div className="mt-2 space-y-3">
+          <WhyCard report={report} rung={rung} />
+          {whyOpen ? <ReportDiagnosisGraph report={report} showInternals={showInternals} bare /> : null}
+        </div>
+      </details>
+      </Card>
+
+      {/* Left is what to act on, right is what it belongs to (ADR 0147): on a phone the facts follow. */}
+      <PageColumns
+        asideLabel="About this report"
+        aside={
+          <>
+            {/* ADR 0129: the test that guards this bug, or that it looks too lax. */}
+            <BugGuardLine projectId={report.project_id ?? null} reportId={report.id} read={guardsRead} />
+            {/* How it was repaired (docs/experience/repair.md), derived on the server. Hidden while open. */}
+            <RepairTrail repair={report.repair} />
+            <Section title="Environment" icon={<IconGlobe />}>
+              <EnvironmentFields
+                environment={report.environment}
+                sessionId={report.session_id}
+              />
+            </Section>
+
+            {(report.sdk_package || report.sdk_version || report.app_version) && (
+              <Section title="Device & build" icon={<IconHealth />}>
+                <DeviceAndBuildPanel report={report} preflight={preflight} />
+              </Section>
+            )}
+            {/* Identifiers close the facts column, folded: UUIDs are reference material for support
+                threads, not triage information (UX-journeys audit F3). Short and copyable, not the dark
+                13 px code blocks ADR 0147 §2 removed (console review 2026-12-18, P1). */}
+            <DeveloperDetails storageKey="report-detail" projectId={report.project_id}>
+              <IdField label="Report ID" value={report.id} />
+              <IdField label="Project ID" value={report.project_id} />
+              {report.session_id ? (
+                <IdField label="Session ID" value={report.session_id} />
+              ) : null}
+              {report.reporter_token_hash ? (
+                isReporterKeyHash(report.reporter_token_hash) ? (
+                  <IdField
+                    label="Reporter token hash"
+                    value={report.reporter_token_hash}
+                    tooltip="Opaque hash linking this report to a reporter identity — not PII."
+                  />
+                ) : (
+                  // "sentry-webhook" is the intake that filed it, not a hash (sweep 2026-11-18).
+                  // Whole name, with its copy button: "sentry-webho…" was cut at 12 characters (round-3 sweep 2026-11-19).
+                  <IdField label="Filed by" value={report.reporter_token_hash} prefixLength={64} tooltip="The intake that filed this report. No person's key." />
+                )
+              ) : null}
+            </DeveloperDetails>
+          </>
+        }
+      >
       {/* Where the open fix PR is stuck, its failing checks, and only the actions the server would take.
           Merge sits in the same bar: "you decide" used to offer only Re-run review and Close PR, with
           Merge further down the page and "Review & merge" linking out to GitHub (owner, 2026-10-30). */}
       {latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed' ? (
-        <div className="mb-3 scroll-mt-20" id="report-fix-actions">
+        <div className="scroll-mt-20" id="report-fix-actions">
           <ReportFixActions
             fixId={latestFix.id}
             onChanged={onReload}
@@ -820,22 +960,18 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           link that PR here, whatever the report's status, then "Shipped in PR #N" (F1). */}
       <ReportShippedIn attempts={report.fix_attempts} onLinked={onReload} reportId={report.id} foldMerged={foldMergedOf(report)} />
 
-      <RegressionChain report={report} className="mb-3" />
+      <RegressionChain report={report} />
 
-      {/* ADR 0129: the test that guards this bug, or that it looks too lax. */}
-      <BugGuardLine projectId={report.project_id ?? null} reportId={report.id} />
+      {/* The answer to "what do I do": plain-English diagnosis + paste-ready fix prompt, the first fix
+          tool under how it broke. The detailed classification + evidence sections stay below. */}
+      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} hideFix={report.lane === 'signal' || closed} />
 
       {/* D20: the acceptance check made from the report's criteria, and whether it can prove the fix. */}
       <AcceptanceCheckLine projectId={report.project_id ?? null} reportId={report.id} byPerson={sourceKind === 'user' || sourceKind === 'test' || sourceKind === 'backlog'} />
 
-      {/* The answer first: plain-English diagnosis + paste-ready fix prompt.
-          Delivers the brand sub-promise as one surface at the top; the
-          detailed classification + evidence sections stay below. */}
-      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} hideFix={report.lane === 'signal' || closed} />
-
       {/* The last automatic run stopped on an empty account: the remedy here, where the bug is. */}
       {agentCredits.state?.out && latestFix?.status === 'failed' && isAgentOutOfUsageError(latestFix.error) ? (
-        <AgentCreditsOutCard state={agentCredits.state} withFollowups={false} className="mb-3" />
+        <AgentCreditsOutCard state={agentCredits.state} withFollowups={false} />
       ) : null}
 
       {/* With the server's status (bug_state) on top, the card's own title and buttons would be a
@@ -876,6 +1012,7 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         <ReportPdcaStory report={report} dispatchState={dispatchState} showInternals={showInternals} dispatchBlock={dispatchBlockState} bare />
       </ReportPipelineStrip>
 
+      <Card className="flex flex-col gap-3">
       <ReportTriageBar
         report={report}
         onTriage={onTriage}
@@ -889,31 +1026,16 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         hasCodeLocation={hasCodeLocation}
         offerFix={offerFix}
         showDispatch={githubConnected && !headerRetries && !closed}
+        fixGate={fixGate}
         reasonInHeader={Boolean(bugState)}
       />
-      {/* How the experience broke, joined with the evidence (ADR 0131, N7). Hidden without a breakdown. */}
-      <FeltBrokeSawStrip report={report} onChanged={onReload} />
-      {/* How it was repaired (docs/experience/repair.md), derived on the server. Hidden while open. */}
-      <RepairTrail repair={report.repair} />
       {/* Lost-bugs gap 12: stop automatic retries of one bug while it waits on the owner. */}
       {/* Retries off is a flag on the bug, shown only when set; turning them off is under More actions (ADR 0131 finding 2). */}
       {!closed ? <WaitingOnOwnerControl reportId={report.id} customMetadata={report.custom_metadata} onChanged={onReload} show={bugState ? 'flag' : 'both'} /> : null}
-      {confirmed.dialog}
-
-      {/* Optional and below the answer (audit 2026-11-11). Open only when GitHub is connected and
-          Dispatch waits on the rest of the setup; before GitHub it is one closed line. */}
-      {isDispatchEligible ? (
-        <DispatchPreflightBanner
-          preflight={preflight}
-          projectId={report.project_id}
-          className="mb-3"
-          required={githubConnected && Boolean(dispatchBlockState.setup)}
-        />
-      ) : null}
 
       {/* Less common actions, one click away (ADR 0069). Native <details>: the buttons keep their
           confirm dialogs and popovers mounted. The worker button hides itself without a lane (ADR 0048). */}
-      <details className="group/more mb-3" data-testid="report-more-actions">
+      <details className="group/more border-t border-rule-subtle pt-2.5" data-testid="report-more-actions">
         <summary className="cursor-pointer list-none text-xs font-medium text-fg-secondary hover:text-fg">
           <span className="inline-block transition-transform group-open/more:rotate-90" aria-hidden="true">▸</span> More actions
           <span className="font-normal text-fg-muted">
@@ -933,9 +1055,21 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           </div>
         ) : null}
       </details>
+      </Card>
+      {confirmed.dialog}
+
+      {/* Optional and below the answer (audit 2026-11-11). Open only when GitHub is connected and
+          Dispatch waits on the rest of the setup; before GitHub it is one closed line. */}
+      {isDispatchEligible ? (
+        <DispatchPreflightBanner
+          preflight={preflight}
+          projectId={report.project_id}
+          required={githubConnected && Boolean(dispatchBlockState.setup)}
+        />
+      ) : null}
 
       {report.tester_submission && (
-        <Section title="Mushi Mushi Bounties" className="mb-3">
+        <Section title="Mushi Mushi Bounties">
           <TesterSubmissionCard
             submission={report.tester_submission}
             onReviewed={() => {
@@ -957,27 +1091,6 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
         attemptErrorShownAbove={Boolean(bugState && !recommendation.repeatsTriageBar && latestFix?.error && recommendation.description?.includes(latestFix.error))}
       />
 
-      {/* Why Mushi believes the diagnosis, claim by claim, with the weak ones
-          marked (console audit 2026-10-20). Closed by default (ADR 0069); the
-          graph measures its links, so it mounts only once opened. */}
-      <details
-        id="report-why-fold"
-        className="group/why mb-3 scroll-mt-20 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2"
-        data-testid="report-why-fold"
-        onToggle={(e) => setWhyOpen(e.currentTarget.open)}
-      >
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm font-semibold text-fg">
-          <span className="inline-block text-2xs text-fg-muted transition-transform group-open/why:rotate-90" aria-hidden="true">▸</span>
-          Why Mushi Mushi thinks this
-          <DiagnosisVerdict graph={diagnosisGraph} />
-        </summary>
-        {whyOpen ? (
-          <div className="mt-2">
-            <ReportDiagnosisGraph report={report} showInternals={showInternals} bare />
-          </div>
-        ) : null}
-      </details>
-
       <BeforeAfterCard report={report} />
 
       {latestFix && (
@@ -985,22 +1098,23 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           fix={latestFix}
           traceUrl={platform.traceUrl(latestFix.langfuse_trace_id)}
           foldedInto={readFoldedInto(report, latestFix)}
-          className="mb-3"
         />
       )}
 
-      {/* Screenshot hero — promoted out of the User-report section so it's
-          the first piece of evidence triagers see. audit P0. */}
-      {report.screenshot_url && (
-        <ScreenshotHero url={report.screenshot_url} reportId={report.id} className="mb-3" />
-      )}
+      </PageColumns>
 
-      {/* items-start: each card is as tall as its content; stretched to the
-          row's tallest card, the LLM classification and timeline cards were
-          mostly empty boxes (R2 sweep 2026-11-18). */}
-      <div className="grid grid-cols-1 items-start lg:grid-cols-2 gap-3">
+      {/* What it rests on: every source in one Evidence area (console review 2026-12-18, P1; ADR 0147 §3).
+          Each row is one line with what it holds ("Console · 3 errors"). Only the screenshot (what the
+          reporter saw) and a row that shows an error start open; a link to a row's anchor opens it. */}
+      <Section id="report-evidence" title="Evidence" icon={<IconStory />}>
+        {report.screenshot_url ? (
+          <EvidenceFold id="report-screenshot" testId="evidence-screenshot" title="Screenshot" icon={<IconCamera />} defaultOpen>
+            <ScreenshotHero url={report.screenshot_url} reportId={report.id} />
+          </EvidenceFold>
+        ) : null}
+
         {/* The title follows where it came from: a code-audit finding read "User report" (live walk 2026-12-01). */}
-        <Section id="report-user-report" title={reportSectionTitle(sourceKind)} icon={<IconUser />}>
+        <EvidenceFold id="report-user-report" testId="evidence-user-report" title={reportSectionTitle(sourceKind)} icon={<IconUser />}>
           {report.user_category && (
             <div className="mb-2.5">
               <div className="flex items-center gap-1 text-xs text-fg-muted font-medium">
@@ -1028,21 +1142,27 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
               tooltip="What the reporter said they were trying to do when the issue happened."
             />
           )}
-          {/* A missing screenshot is on the one "Not captured" line below. */}
-        </Section>
+        </EvidenceFold>
 
-        <Section id="report-classification" title="LLM classification" icon={<IconIntelligence />}>
+        <EvidenceFold
+          id="report-classification"
+          testId="evidence-classification"
+          title="LLM classification"
+          icon={<IconIntelligence />}
+          note={classified ? (report.category ? categoryLabel(report.category) : null) : classificationFailed ? 'Failed' : 'Pending'}
+          failing={classificationFailed}
+        >
           {/* Same "classified?" answer as the story and the recommendation
               (REPORT A2): a Stage-2 diagnosis without a Stage-1 object is
               classified, not "pending". */}
-          {isReportClassified(report) ? (
+          {classified ? (
             <>
               <ClassificationFields report={report} showInternals={showInternals} />
               {/* Why there is no full diagnosis, and the setting that changes it (ADR 0069: moved
                   here from the diagnosis card, which keeps a one-line version). */}
               <Stage2AbsentNote report={report} />
             </>
-          ) : report.processing_error ? (
+          ) : classificationFailed ? (
             // The reason in plain words, the raw text and the Retry live in the Pipeline strip;
             // this card no longer repeats the raw error (console 2026-11-19).
             <Callout tone="danger" label="Classification failed">
@@ -1056,80 +1176,119 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
           ) : (
             <div className="text-fg-muted text-xs italic">Pending classification — refresh in a few seconds.</div>
           )}
-        </Section>
-
-        <KnownIssuesSection report={report} onReload={onReload} searchEnabled={report.known_issues_search_enabled} />
-
-        {/* Skill recommendations — shown when Stage 2 has classified */}
-        {(report.recommended_skills?.length || report.status === 'classified') && (
-          <RecommendedSkillsSection report={report} />
-        )}
-
-        <Section title="Environment" icon={<IconGlobe />}>
-          <EnvironmentFields
-            environment={report.environment}
-            sessionId={report.session_id}
-          />
-        </Section>
-
-        {(report.sdk_package || report.sdk_version || report.app_version) && (
-          <Section title="Device & build" icon={<IconHealth />}>
-            <DeviceAndBuildPanel report={report} preflight={preflight} />
-          </Section>
-        )}
+        </EvidenceFold>
 
         {!missing.includes('vitals') && (
-        <Section id="report-performance" title="Performance metrics" icon={<IconGauge />}>
-          {/* Phase 4b: pass anomalies for σ-above-baseline provenance badges */}
-          <PerformanceMetrics
-            metrics={report.performance_metrics}
-            anomalies={report.anomalies}
-          />
-        </Section>
+          <EvidenceFold
+            id="report-performance"
+            testId="evidence-performance"
+            title="Performance metrics"
+            icon={<IconGauge />}
+            note={counts.vitalsAboveNormal > 0 ? `${counts.vitalsAboveNormal} above normal` : countWords(counts.vitals, 'metric')}
+            needsYou={counts.vitalsAboveNormal > 0}
+          >
+            {/* Phase 4b: pass anomalies for σ-above-baseline provenance badges */}
+            <PerformanceMetrics
+              metrics={report.performance_metrics}
+              anomalies={report.anomalies}
+            />
+          </EvidenceFold>
         )}
 
         {!missing.includes('console') && (
-        <Section id="report-console-logs" title="Console logs" icon={<IconTerminal />}>
-          <ConsoleLogs logs={report.console_logs} />
-          {/* Phase 4d: stack-frame panel with GitHub deeplinks when a fix commit exists */}
-          <CodeFramePanel
-            consoleLogs={report.console_logs}
-            repoUrl={report.project?.repo_url}
-            commitSha={report.fix_attempts?.[0]?.commit_sha}
-          />
-        </Section>
+          <EvidenceFold
+            id="report-console-logs"
+            testId="evidence-console"
+            title="Console logs"
+            icon={<IconTerminal />}
+            note={counts.consoleErrors > 0 ? countWords(counts.consoleErrors, 'error') : countWords(counts.consoleLines, 'line')}
+            failing={counts.consoleErrors > 0}
+          >
+            <ConsoleLogs logs={report.console_logs} />
+            {/* Phase 4d: stack-frame panel with GitHub deeplinks when a fix commit exists */}
+            <CodeFramePanel
+              consoleLogs={report.console_logs}
+              repoUrl={report.project?.repo_url}
+              commitSha={report.fix_attempts?.[0]?.commit_sha}
+            />
+          </EvidenceFold>
         )}
 
         {!missing.includes('network') && (
-        <Section id="report-network" title="Network requests" icon={<IconNetwork />}>
-          <NetworkLogs logs={report.network_logs} projectId={report.project_id} />
-          {/* Phase 4a: trace waterfall — client requests + backend spans in causal order */}
-          {((report.network_logs?.some((r) => r.traceId)) || (report.backend_spans?.length ?? 0) > 0) && (
-            <div className="mt-2">
-              <p className="text-2xs font-medium text-fg-faint mb-1">Trace waterfall (client → backend)</p>
-              <TraceWaterfall
-                networkRequests={report.network_logs}
-                backendSpans={report.backend_spans}
-              />
-            </div>
-          )}
-        </Section>
+          <EvidenceFold
+            id="report-network"
+            testId="evidence-network"
+            title="Network requests"
+            icon={<IconNetwork />}
+            note={
+              counts.networkFailed > 0
+                ? countWords(counts.networkFailed, 'failed request')
+                : counts.networkRequests > 0
+                  ? countWords(counts.networkRequests, 'request')
+                  : countWords(counts.backendSpans, 'backend span')
+            }
+            failing={counts.networkFailed > 0}
+          >
+            <NetworkLogs logs={report.network_logs} projectId={report.project_id} />
+            {/* Phase 4a: trace waterfall — client requests + backend spans in causal order */}
+            {((report.network_logs?.some((r) => r.traceId)) || (report.backend_spans?.length ?? 0) > 0) && (
+              <div className="mt-2">
+                <p className="text-xs font-medium text-fg-faint mb-1">Trace waterfall (client → backend)</p>
+                <TraceWaterfall
+                  networkRequests={report.network_logs}
+                  backendSpans={report.backend_spans}
+                />
+              </div>
+            )}
+          </EvidenceFold>
         )}
 
-        {/* Clock and story, not the console glyph: these lists were indistinguishable (NN/g #6). */}
-        <Section title="Unified timeline" icon={<IconClock />}>
+        {/* Clock and story, not the console glyph: these lists were indistinguishable (NN/g #6).
+            The unified timeline reads its own data, so its row has no count; it loads when opened. */}
+        <EvidenceFold testId="evidence-unified-timeline" title="Unified timeline" icon={<IconClock />}>
           <UnifiedTimelineCard reportId={report.id} />
-        </Section>
+        </EvidenceFold>
 
         {!missing.includes('repro') && (
-        <Section title="Repro timeline" icon={<IconStory />}>
-          <TimelineCard report={report} />
-        </Section>
+          <EvidenceFold testId="evidence-repro" title="Repro timeline" icon={<IconStory />} note={countWords(counts.reproSteps, 'step')}>
+            <TimelineCard report={report} />
+          </EvidenceFold>
         )}
+
+        {sentryShows ? (
+          <EvidenceFold
+            id="report-sentry"
+            testId="evidence-sentry"
+            title="Sentry context"
+            icon={<IconBolt />}
+            note={sentryOpen ? 'Still open in Sentry' : null}
+            needsYou={sentryOpen}
+          >
+            <SentryContextPanel {...sentryProps} bare />
+          </EvidenceFold>
+        ) : null}
+
+        {hasReplay ? (
+          <EvidenceFold id="report-replay" testId="evidence-replay" title="Session replay" icon={<IconPlay />}>
+            <ReportReplayPlayer events={replayEvents} reportId={report.id} replayPath={replayPath} bare />
+          </EvidenceFold>
+        ) : null}
+
+        {traceRows.length > 0 ? (
+          <EvidenceFold
+            testId="evidence-agent-trace"
+            title="Agent trace"
+            icon={<IconIntelligence />}
+            note={traceFailed > 0 ? countWords(traceFailed, 'failed call') : countWords(traceRows.length, 'model call')}
+            failing={traceFailed > 0}
+          >
+            <AgentTracePanel report={report} bare />
+          </EvidenceFold>
+        ) : null}
 
         {missing.length > 0 && (
           <p
-            className="flex items-center gap-2 text-xs text-fg-muted lg:col-span-2"
+            className="mt-2 flex items-center gap-2 text-xs text-fg-muted"
             data-testid="report-not-captured"
             title={[
               'The SDK records these while the widget session is open. Imports from Sentry and alarms carry none.',
@@ -1142,38 +1301,16 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
             </span>
           </p>
         )}
-      </div>
+      </Section>
 
-      <div className="mt-3 scroll-mt-20" id="report-sentry">
-        <SentryContextPanel
-          mushiBreadcrumbs={report.breadcrumbs}
-          sentryContext={report.custom_metadata?.sentry}
-          sentryEventId={report.sentry_event_id}
-          sentryReplayId={report.sentry_replay_id}
-          sentryTraceId={report.sentry_trace_id}
-          sentryRelease={report.sentry_release}
-          sentryEnvironment={report.sentry_environment}
-          sentryIssueUrl={report.sentry_issue_url}
-          sentryLinks={report.sentry_links}
-          tags={report.tags}
-          reportId={report.id}
-          reportStatus={report.status}
-          onSentryClosed={onReload}
-          hideNoBreadcrumbsNote
-          lastEventAt={sentryLastEventAt(report)}
-        />
-      </div>
+      <KnownIssuesSection report={report} onReload={onReload} searchEnabled={report.known_issues_search_enabled} />
 
-      <div className="mt-3 grid scroll-mt-20 grid-cols-1 gap-3 ff-medium:grid-cols-2" id="report-replay">
-        <ReportReplayPlayer
-          events={(report.custom_metadata?.replayEvents as unknown[] | undefined) ?? null}
-          reportId={report.id}
-          replayPath={(report.custom_metadata?.replayPath as string | undefined) ?? null}
-        />
-        <AgentTracePanel report={report} />
-      </div>
+      {/* Skill recommendations — shown when Stage 2 has classified */}
+      {(report.recommended_skills?.length || report.status === 'classified') && (
+        <RecommendedSkillsSection report={report} />
+      )}
 
-      <div className="mt-3">
+      <div>
         <ReportComments
           thread={commentThread}
           canReachReporter={reportHasReporter(report)}
@@ -1186,35 +1323,10 @@ function ReportDetailView({ report, onTriage, saving, savedAt, onReload }: Repor
       {/* A Sentry import, an alarm or a check has no reporter: "You reported
           this" and "Ask reporter" on one was false (sweep 2026-11-18). */}
       {reportHasReporter(report) ? (
-        <div className="mt-3">
+        <div>
           <ReporterViewPanel reportId={report.id} version={reporterViewVersion} />
         </div>
       ) : null}
-
-      {/* Identifiers live at the bottom: UUIDs are reference material for
-          support threads, not triage information — leading with them pushed
-          the plain-English diagnosis below the fold (UX-journeys audit F3). */}
-      <Section title="Identifiers" className="mt-3 mb-3">
-        <IdField label="Report ID" value={report.id} full tone="id" />
-        <IdField label="Project ID" value={report.project_id} full tone="id" />
-        {report.session_id ? (
-          <IdField label="Session ID" value={report.session_id} full />
-        ) : null}
-        {report.reporter_token_hash ? (
-          isReporterKeyHash(report.reporter_token_hash) ? (
-            <IdField
-              label="Reporter token hash"
-              value={report.reporter_token_hash}
-              full
-              tooltip="Opaque hash linking this report to a reporter identity — not PII."
-            />
-          ) : (
-            // "sentry-webhook" is the intake that filed it, not a hash (sweep 2026-11-18).
-            // Whole name, with its copy button: "sentry-webho…" was cut at 12 characters (round-3 sweep 2026-11-19).
-            <IdField label="Filed by" value={report.reporter_token_hash} prefixLength={64} tooltip="The intake that filed this report. No person's key." />
-          )
-        ) : null}
-      </Section>
 
       <ReportRelatedFooter report={report} dispatchState={dispatchState} />
     </div>

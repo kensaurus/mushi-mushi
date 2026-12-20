@@ -196,7 +196,7 @@ export function useStatLineItems(tiles: readonly StatTileLike[]): StatLineItem[]
 
 /**
  * A page's snapshot as one line: its name, its numbers and how fresh they are,
- * with no card around them (ADR 0081). It replaces `Section` + `MetricStrip` +
+ * in one panel (ADR 0147). It replaces `Section` + `MetricStrip` +
  * `StatCard` tiles on pages that only state a few numbers.
  */
 export function StatLineSection({
@@ -215,7 +215,7 @@ export function StatLineSection({
   if (items.length === 0) return null
   return (
     // Top-aligned: when the numbers wrap to a second line, the name and the pill stay on the first.
-    <section aria-label={title} className={`flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 ${className}`} data-testid={testId}>
+    <section aria-label={title} className={`layout-section flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1 ${className}`} data-testid={testId}>
       <h2 className="inline-flex min-h-8 items-center text-sm font-semibold text-fg max-sm:min-h-10">{title}</h2>
       <StatLine label={title} items={items} className="min-w-0 flex-1 max-sm:basis-full max-sm:order-last" />
       {freshness ? (

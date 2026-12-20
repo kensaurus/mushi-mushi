@@ -36,6 +36,7 @@ import { FixedHowField } from '../reports/FixedHowField'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { useWhoPays } from '../../lib/useWhoPays'
+import { FIX_VIEWER_LINE, useFixGate } from '../../lib/fixGate'
 import { AGENT_WORDS_MAX } from '../../lib/fixTogether'
 import { closeResultLine, type CloseAnswer } from '../../lib/closeResult'
 import { REPORT_CLOSE_LABEL, ReportCloseDialog, type ReportCloseKind } from '../report-detail/ReportCloseDialog'
@@ -75,7 +76,7 @@ export interface CommitCheck {
 }
 
 /** PATCH the report's status (the report page's own close route), with how it was fixed. */
-export async function closeReport(reportId: string, status: Close, fixedHow: string): Promise<{ ok: boolean; message: string; warning?: string | null }> {
+async function closeReport(reportId: string, status: Close, fixedHow: string): Promise<{ ok: boolean; message: string; warning?: string | null }> {
   const body = { status, ...(status === 'fixed' && fixedHow ? { fixed_how: fixedHow } : {}) }
   const res = await apiFetch<CloseAnswer>(`/v1/admin/reports/${encodeURIComponent(reportId)}`, { method: 'PATCH', body: JSON.stringify(body) })
   if (!res.ok) return { ok: false, message: res.error?.message ?? 'The bug was not closed.' }
@@ -129,6 +130,8 @@ export function AgentVerdictChoices({
   // it says the bug is already fixed, so close it as fixed; otherwise it is not a code bug.
   const recommended: RowAction = quietClose ?? (verdict === 'already_fixed' || saysFixed ? 'fixed' : answerable ? 'answer' : 'dismissed')
   const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
+  // Every choice here changes the bug: a viewer of its app is told who can (lib/fixGate).
+  const fixGate = useFixGate(projectId)
   const runAction = (action: RowAction) => {
     if (action === 'answer') return setAnswering(true)
     if (action === 'fixed' && check?.state !== 'on_default') setFixedHow('')
@@ -177,6 +180,15 @@ export function AgentVerdictChoices({
       setFixedHow(res.data.closeNote)
       setAsking('fixed')
     }
+  }
+
+  if (fixGate === 'loading') return null
+  if (fixGate === 'viewer') {
+    return (
+      <p className="text-sm text-fg-secondary" data-testid="fixes-queue-decide-viewer">
+        {FIX_VIEWER_LINE} or close this bug.
+      </p>
+    )
   }
 
   return (
@@ -230,7 +242,7 @@ export function AgentVerdictChoices({
       {answering && (
         <ConfirmDialog confirmKind="fix"
           title="Answer and try again"
-          body="The agent stopped to ask you something. Answer it, and Mushi tries the fix again with your answer."
+          body="The agent stopped to ask you something. Answer it, and Mushi Mushi tries the fix again with your answer."
           confirmLabel="Try again with my answer"
           loading={busy}
           confirmDisabled={!answer.trim() || answer.trim().length > AGENT_WORDS_MAX || !who.ready}

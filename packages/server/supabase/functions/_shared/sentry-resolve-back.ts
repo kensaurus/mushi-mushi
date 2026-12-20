@@ -319,7 +319,7 @@ export async function resolveLinkedSentryIssues(
   deps: SentryBackDeps = {},
 ): Promise<SentryResolveBackResult> {
   const { projectId, reportId, fixAttemptId, prUrl } = input;
-  const how = prUrl ? `after ${prUrl} merged` : 'after the report was marked fixed in Mushi';
+  const how = prUrl ? `after ${prUrl} merged` : 'after the report was marked fixed in Mushi Mushi';
   // Only numeric Sentry issue ids (what ingest links). Any other `sentry`
   // link shape is left to resolveExternalIssue.
   const openLinks = (await loadSentryLinks(db, projectId, reportId, true)).filter((l) =>
@@ -367,7 +367,7 @@ export async function resolveLinkedSentryIssues(
           creds.token,
           creds.orgSlug,
           link.external_id,
-          prUrl ? `Resolved by Mushi: the fix PR was merged — ${prUrl}` : `Resolved by Mushi: ${input.note ?? 'the report was marked fixed.'}`,
+          prUrl ? `Resolved by Mushi Mushi: the fix PR was merged — ${prUrl}` : `Resolved by Mushi Mushi: ${input.note ?? 'the report was marked fixed.'}`,
           deps.fetchImpl,
         );
       } catch (err) {
@@ -558,8 +558,8 @@ export async function archiveLinkedSentryIssues(
         creds.orgSlug,
         link.external_id,
         input.byPerson
-          ? `Archived from Mushi by a console user (report closed as "${label}"). Sentry brings it back if it escalates.`
-          : `Archived by Mushi: the report was closed as "${label}". Sentry brings it back if it escalates.`,
+          ? `Archived from Mushi Mushi by a console user (report closed as "${label}"). Sentry brings it back if it escalates.`
+          : `Archived by Mushi Mushi: the report was closed as "${label}". Sentry brings it back if it escalates.`,
         deps.fetchImpl,
       );
     } catch (err) {

@@ -357,14 +357,14 @@ function whyText(c: TrainCandidate, ci: MemberCi, failing: string[], mode: Batch
   if (c.verdict !== 'merge') return c.verdict ? `The AI review said ${c.verdict.replace(/_/g, ' ')}. It rides once the AI review says merge.` : 'Waiting for the AI review.'
   if (c.verdictHead !== c.headSha) return `The AI review approved an older commit (${short(c.verdictHead)}); it is reviewed again at ${short(c.headSha)} first.`
   if (isExpress(c)) return 'Urgent (a security advisory or a critical bug): it merges on its own, without waiting for a train.'
-  if (c.draft) return 'A draft runs no CI. Mushi marks it ready; it rides once its CI is green.'
+  if (c.draft) return 'A draft runs no CI. Mushi Mushi marks it ready; it rides once its CI is green.'
   if (c.benched) return c.benched
   if (ci === 'pending') return 'CI is running on its latest commit.'
-  if (ci === 'none') return 'Mushi has no CI result stored for its latest commit; the merge queue asks GitHub when it builds the train.'
+  if (ci === 'none') return 'Mushi Mushi has no CI result stored for its latest commit; the merge queue asks GitHub when it builds the train.'
   if (ci === 'base_failing') return `The base branch fails the same checks (${failing.slice(0, 3).join(', ')}); it rides once the base passes.`
   if (ci === 'failing') return `CI is failing on its latest commit${failing.length ? ` (${failing.slice(0, 3).join(', ')})` : ''}.`
   if (ci === 'machine') return 'The test machine stopped; CI runs again.'
-  if (ci === 'unknown') return 'Mushi has no CI result for its latest commit yet.'
+  if (ci === 'unknown') return 'Mushi Mushi has no CI result for its latest commit yet.'
   if (conflict) return 'Approved and green, but it has a merge conflict with the base branch. It rides once the conflict is resolved.'
   return picked ? 'Ready: it rides the next train.' : 'Ready, but the next train is full; it rides the one after.'
 }

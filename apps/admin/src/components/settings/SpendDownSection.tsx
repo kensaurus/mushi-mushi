@@ -1,12 +1,14 @@
 /**
  * FILE: apps/admin/src/components/settings/SpendDownSection.tsx
- * PURPOSE: Settings → AI keys → Cursor: "Spend down expiring credits"
- *          (ADR 0028). For each Cursor key: what spend-down is doing now, and
+ * PURPOSE: Settings → AI keys → a Cursor key's ⋯ → "Spend plan": "Spend down
+ *          expiring credits" (ADR 0028). For that key: what spend-down is doing now, and
  *          a small form for the credit expiry date, the model (this key's
  *          Cursor list, or a typed spec when that list fails), fixes per day
  *          and how many days ahead to start. The spend-down worker does the
  *          dispatching, inside each app's auto-fix caps; fixes open draft PRs.
- *          Each key also shows what its last 7 days produced (runs → PRs →
+ *          The panel reads every key's plan once (useSpendDown), so the key's row can
+ *          say when a plan needs the person; this opens under that row.
+ *          It also shows what its last 7 days produced (runs → PRs →
  *          mergeable → merged, AI review cost) and the apps the stop-loss
  *          paused, with why. A paused app still gets one probe fix a day;
  *          Resume clears its stop-loss evidence (owner or admin). One line
@@ -28,11 +30,15 @@ import {
   spendDownOutOfWork,
   spendDownPauses,
   spendDownScoreLine,
-  spendDownStops,
+  spendDownStopGroups,
   type SpendDownKeyStatus,
   type SpendDownResponse,
-} from './spendDown';
-import { followupScoreLine } from './reviewFollowups';
+} from './spendDown'
+import { HelpNote } from '../ui/HelpNote'
+;
+import { ChipLine } from './ChipLine';
+import { consoleDate } from '../../lib/format';
+import { StatusMark } from '../signal/StatusMark';
 
 interface Draft {
   enabled: boolean;
@@ -58,28 +64,31 @@ const TONE: Record<'muted' | 'ok' | 'warn', string> = {
   warn: 'text-warn',
 };
 
-interface Props {
-  canManageShared: boolean;
-  /**
-   * The Cursor keys this panel belongs to, as one string. Spend-down is read
-   * from its own endpoint, so without this a key removed (or added) in the key
-   * list above would stay listed here until the page reloaded.
-   */
-  keysToken: string;
+/**
+ * Every Cursor key's plan, read once for the table.
+ * `keysToken` is the Cursor keys as one string: spend-down has its own endpoint, so without it a key
+ * removed (or added) in the key list would stay listed here until the page reloaded. Null: no Cursor key.
+ */
+export function useSpendDown(keysToken: string | null) {
+  return usePageData<SpendDownResponse>(keysToken ? '/v1/admin/byok/spend-down' : null, { deps: [keysToken] });
 }
 
-export function SpendDownSection({ canManageShared, keysToken }: Props) {
-  const status = usePageData<SpendDownResponse>('/v1/admin/byok/spend-down', { deps: [keysToken] });
+interface Props {
+  canManageShared: boolean;
+  status: ReturnType<typeof useSpendDown>;
+  /** The key whose plan is open. */
+  keyId: string;
+}
+
+export function SpendDownSection({ canManageShared, status, keyId }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ id: string; ok: boolean; message: string } | null>(null);
   const [resuming, setResuming] = useState<string | null>(null);
 
-  const keys = status.data?.keys ?? [];
-  // What the review follow-ups (ADR 0032) turned fix-first PRs into.
-  const followups = followupScoreLine(status.data?.reviewFollowups);
-  if (status.loading || keys.length === 0) return null;
+  const keys = (status.data?.keys ?? []).filter((k) => k.id === keyId);
+  if (keys.length === 0) return null;
 
   async function save(k: SpendDownKeyStatus) {
     if (!draft) return;
@@ -125,37 +134,62 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
   }
 
   return (
-    <section aria-label="Spend down expiring credits" className="space-y-2 border-t border-edge-subtle pt-3">
+    <section aria-label="Spend down expiring credits" className="space-y-2">
       <h4 className="text-sm font-medium text-fg">Spend down expiring credits</h4>
       {/* One line + (i); the paragraph ran three lines with a link dangling at its end (round-3 review 2026-11-19). */}
-      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-muted">
-        <span>Before credits expire, send open bugs to Cursor, best first.</span>
+      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-fg-faint">
+        <span>Sends open bugs to Cursor, best first.</span>
         <InfoHint content="Mushi Mushi only uses the apps this key already pays for, never goes past their auto-fix limits, and every fix opens a draft pull request for you to review." />
         <Link className="text-brand underline-offset-2 hover:underline max-sm:inline-flex max-sm:min-h-10 max-sm:items-center" to="/credits">
           Other ways to use credits →
         </Link>
       </p>
-      {followups && <p className="text-xs tabular-nums text-fg-secondary">{followups}</p>}
-      <ul className="divide-y divide-edge-subtle">
+      {/* "Review changes, last 7 days: …" is said once, in Review changes below (text walls round 3). */}
+      <div>
         {keys.map((k) => {
           const line = spendDownLine(k);
-          const stops = spendDownStops(k);
+          const stops = spendDownStopGroups(k);
           const score = spendDownScoreLine(k);
           const pauses = spendDownPauses(k);
           const readOnly =
             (k.scope === 'organization' && !canManageShared) || (k.scope === 'universal' && !k.ownedByMe);
           const open = editing === k.id && draft;
           return (
-            <li key={k.id} className="space-y-1.5 py-2">
-              <p className="flex flex-wrap items-center gap-x-2 text-sm">
-                <span className="font-mono text-fg-secondary">{k.keyHint ?? '…****'}</span>
-                {k.label && <span className="text-fg-muted">{k.label}</span>}
-              </p>
-              <p className={`text-xs ${TONE[line.tone]}`}>{line.text}</p>
-              {score && <p className="text-xs tabular-nums text-fg-secondary">{score}</p>}
-              {k.projectsNote && <p className="text-xs text-fg-muted">{k.projectsNote}</p>}
-              {k.scoreboardNote && <p className="text-xs text-fg-muted">{k.scoreboardNote}</p>}
-              {k.stopLossNote && <p className="text-xs text-fg-muted">{k.stopLossNote}</p>}
+            <div key={k.id} className="space-y-1.5">
+              {k.state === 'active' && line.tone === 'ok' && !k.lastSummary?.pace ? (
+                // The spending state as chips; the sentence is its title and screen-reader text (text walls round 3).
+                <ChipLine
+                  text={line.text}
+                  lead={<StatusMark status="running" size={10} />}
+                  chips={[
+                    'Spending down',
+                    `${k.dispatchedToday}/${k.dailyLimit} today`,
+                    k.creditsExpireAt ? `until ${consoleDate(k.creditsExpireAt, { timeZone: 'UTC' })}` : null,
+                    ...k.projects.map((p) => p.name),
+                    (k.otherApps ?? 0) > 0 ? `+${k.otherApps} other app${k.otherApps === 1 ? '' : 's'}` : null,
+                  ]}
+                />
+              ) : (
+                <div className={`max-w-reading text-sm ${TONE[line.tone]}`}>{line.text}</div>
+              )}
+              {score && k.scoreboard && (
+                <ChipLine
+                  text={score}
+                  chips={[
+                    `${k.scoreboard.days} days`,
+                    `${k.scoreboard.totals.runs} runs`,
+                    `→ ${k.scoreboard.totals.prsOpened} PRs`,
+                    `→ ${k.scoreboard.totals.verdicts.merge} mergeable`,
+                    `${k.scoreboard.totals.merged} merged`,
+                    k.scoreboard.totals.reviewed > 0 || k.scoreboard.totals.latestReviewCostUsd > 0
+                      ? `AI review $${k.scoreboard.totals.latestReviewCostUsd.toFixed(2)}`
+                      : null,
+                  ]}
+                />
+              )}
+              {k.projectsNote && <p className="text-xs text-fg-faint">{k.projectsNote}</p>}
+              {k.scoreboardNote && <p className="text-xs text-fg-faint">{k.scoreboardNote}</p>}
+              {k.stopLossNote && <p className="text-xs text-fg-faint">{k.stopLossNote}</p>}
               {pauses.map((p) => (
                 <p key={p.projectId} className="flex flex-wrap items-center gap-x-2 text-xs text-warn">
                   <span>{p.text}</span>
@@ -173,17 +207,29 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
                   )}
                 </p>
               ))}
-              {stops.map((s) => (
-                <p key={s} className="text-xs text-fg-muted">
-                  {s}
+              {/* One row per reason, with a count and the apps as chips: four "Already fixed by PR #N" rows
+                  differed only in the number (text walls round 3). Each chip's title keeps its own reason. */}
+              {stops.map((g) => (
+                <p key={g.reason} className="flex flex-wrap items-center gap-1 text-xs text-fg-faint" data-testid="spend-down-stop">
+                  <span className="sr-only">{g.apps.map((a) => `${a.name}: ${a.reason}`).join(' ')}</span>
+                  <span aria-hidden="true" className="inline-flex items-center gap-1" title={g.reason}>
+                    <StatusMark status="idle" size={10} />
+                    {g.short}
+                    {g.apps.length > 1 ? <span className="font-semibold tabular-nums">× {g.apps.length}</span> : null}
+                  </span>
+                  {g.apps.map((a) => (
+                    <span key={a.name} aria-hidden="true" title={a.reason} className="rounded-sm border border-edge-subtle px-1 text-2xs">
+                      {a.name}
+                    </span>
+                  ))}
                 </p>
               ))}
               {spendDownOutOfWork(k) && (
-                <div className="space-y-1 rounded-sm border border-edge-subtle bg-surface-raised/40 px-2.5 py-2 text-xs">
-                  <p className="text-fg-secondary">
-                    Nothing left to send: every open report was tried in the last 7 days or the agent said it needs a
-                    person. These credits wait until new bugs come in.
-                  </p>
+                <div className="space-y-1 text-xs">
+                  <HelpNote lead={<>Nothing left to send: these credits wait for new bugs.</>}>
+                      Every open report was tried in the last 7 days or the agent said it needs a person. These credits
+                      wait until new bugs come in.
+                    </HelpNote>
                   <p className="flex flex-wrap gap-x-3 gap-y-1">
                     <Link className="text-brand underline-offset-2 hover:underline" to="/reports">
                       See open reports
@@ -198,7 +244,7 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
                 </div>
               )}
               {readOnly && !open && (
-                <p className="text-xs text-fg-muted">
+                <p className="text-xs text-fg-faint">
                   {k.scope === 'universal'
                     ? "Another owner's key for all of their apps. Only they can change it."
                     : 'Shared by your organization. An owner or admin can change it.'}
@@ -277,10 +323,10 @@ export function SpendDownSection({ canManageShared, keysToken }: Props) {
                 </form>
               )}
               {notice?.id === k.id && <ResultChip tone={notice.ok ? 'success' : 'error'}>{notice.message}</ResultChip>}
-            </li>
+            </div>
           );
         })}
-      </ul>
+      </div>
     </section>
   );
 }

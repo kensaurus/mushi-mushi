@@ -18,7 +18,8 @@ describe('Triage grading layout', () => {
   })
 
   it('says the Lessons sentence on Overview only, not under every tab', () => {
-    expect(src).toMatch(/\{activeTab === 'overview' && \(\s*<p className="text-xs text-fg-muted">\s*Grading scores one report at a time\./)
+    // Text walls (owner, 2026-12-15): the sentence sits behind the page's (i), still on Overview only.
+    expect(src).toMatch(/\{activeTab === 'overview' && \(\s*<HelpNote[^>]*>\s*Grading scores one report at a time\./)
   })
 
   it('writes the grade dimensions out and puts Score before the report metadata', () => {

@@ -30,6 +30,8 @@ import { Btn, Card } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { SCREEN_SIZE_OPTIONS } from '../../lib/screens'
+import { CHECK_STATE_WORDS } from '../../lib/checkOutcome'
+import { HelpNote } from '../ui/HelpNote'
 
 interface SiteCheckInfo {
   /** The stored address, or null. */
@@ -109,6 +111,8 @@ interface Advance {
   step: 'probe' | 'capture' | 'score' | 'group' | 'done'
   /** What the check covers ("Your app, signed out"); absent from older servers. */
   scopeLabel?: string | null
+  /** Why a check Firecrawl stopped (no credits, a refused key) did not run; null or absent otherwise. */
+  didNotRun?: string | null
 }
 
 const VIEWPORTS = SCREEN_SIZE_OPTIONS
@@ -136,6 +140,17 @@ function stepLine(a: Advance): string {
 }
 
 type SiteViewport = (typeof VIEWPORTS)[number]['id']
+
+/**
+ * Pure: what the card says when a check ends without its screens. One Firecrawl stopped (out of
+ * credits, a refused key) did not run, and says why: never "failed" (completion review 2026-12-14,
+ * North Star G5). @internal Exported for tests.
+ */
+export function siteCheckEndLine(a: Pick<Advance, 'didNotRun'>): { didNotRun: boolean; text: string } {
+  const why = a.didNotRun?.trim()
+  if (why) return { didNotRun: true, text: `${CHECK_STATE_WORDS.did_not_run}: ${why}` }
+  return { didNotRun: false, text: 'The check did not finish. Its reason is shown above.' }
+}
 
 /** "Try again" on a failed site check: run it again with its address and size. */
 export interface SiteRetry {
@@ -192,7 +207,7 @@ export function siteCheckBlocker(
   if (busy) return null
   if (!q.info) {
     if (q.loading) return { reason: "Looking up your app's address…", retry: false }
-    return { reason: `Mushi could not load your app's address${q.error ? `: ${q.error.replace(/\s*\([A-Z_]+\)$/, '')}` : '.'}`, retry: true }
+    return { reason: `Mushi Mushi could not load your app's address${q.error ? `: ${q.error.replace(/\s*\([A-Z_]+\)$/, '')}` : '.'}`, retry: true }
   }
   if (q.info.firecrawl === false) return { reason: 'Needs a web research key first: add one in Settings, AI keys.', retry: false }
   if (q.info.firecrawlCannot) return { reason: q.info.firecrawlCannot, retry: false }
@@ -230,6 +245,8 @@ export function ScreensSiteCheck({
   const [runId, setRunId] = useState<string | null>(null)
   const [progress, setProgress] = useState<Advance | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // A check Firecrawl stopped: "Did not run: <reason>", said as a status, not an error.
+  const [notRun, setNotRun] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // A finished check waits for a click (R12): the page never swaps under the reader.
   const [ready, setReady] = useState<string | null>(null)
@@ -273,7 +290,9 @@ export function ScreensSiteCheck({
         return
       }
       if (r.data.status !== 'running') {
-        setError('The check did not finish. Its reason is shown above.')
+        const end = siteCheckEndLine(r.data)
+        if (end.didNotRun) setNotRun(end.text)
+        else setError(end.text)
         setBusy(false)
         onFailed()
         return
@@ -290,6 +309,7 @@ export function ScreensSiteCheck({
 
   const start = async (target = url, size = viewport) => {
     setError(null)
+    setNotRun(null)
     setReady(null)
     setProgress(null)
     setBusy(true)
@@ -327,7 +347,7 @@ export function ScreensSiteCheck({
     <Card className="flex flex-col gap-4 p-4 sm:p-5" data-testid="screens-site-check">
       <div>
         <h3 className="text-base font-semibold text-fg">Check my website</h3>
-        <p className="mt-0.5 max-w-reading text-sm text-fg-secondary">Mushi Mushi opens your app's own pages signed out, takes each picture and has Claude review it. A page that needs a sign-in says so.</p>
+        <HelpNote className="mt-0.5">Mushi Mushi opens your app's own pages signed out, takes each picture and has Claude review it. A page that needs a sign-in says so.</HelpNote>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="flex flex-col gap-1.5 text-sm font-medium text-fg sm:col-span-2">
@@ -394,10 +414,10 @@ export function ScreensSiteCheck({
         ) : null}
       </div>
       {d?.moved && d.url ? (
-        <p className="max-w-reading text-xs text-fg" data-testid="screens-site-check-moved">
+        <HelpNote data-testid="screens-site-check-moved">
           The saved address, {d.moved.from.replace(/^https?:\/\//i, '')}, is where your app used to run: Mushi last heard from it there on {shortDay(d.moved.lastSeenFrom)}. It runs at{' '}
           {d.moved.to.replace(/^https?:\/\//i, '')} now. {d.canSave ? 'The button saves the new address in Settings, General, then checks it.' : 'An owner or admin can change it in Settings, General.'}
-        </p>
+        </HelpNote>
       ) : null}
       {d && !d.url ? (
         <p className="max-w-reading text-xs text-fg-muted" data-testid="screens-site-check-address">
@@ -406,6 +426,7 @@ export function ScreensSiteCheck({
         </p>
       ) : null}
       {d?.afterDeploy && d.url ? <AfterDeployToggle projectId={projectId} state={d.afterDeploy} canSave={!!d.canSave} cap={siteCheckCap(d)} onChanged={() => info.reload()} /> : null}
+      {notRun ? <p className="text-sm text-fg" role="status" data-testid="screens-site-check-not-run">{notRun}</p> : null}
       {error ? <p className="text-sm text-danger" role="alert">{error}</p> : null}
     </Card>
   )

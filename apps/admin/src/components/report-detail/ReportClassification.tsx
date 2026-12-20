@@ -1,3 +1,4 @@
+import { modelWords } from '../../lib/modelWords'
 import type { ReactNode } from 'react'
 import {
   ImageZoom,
@@ -77,7 +78,7 @@ export function ClassificationFields({ report, showInternals = false }: { report
 
       {showSummary && (
         <div className="mt-2 border-t border-edge-subtle pt-2" data-testid="classification-summary">
-          <p className="mb-0.5 flex items-center gap-1 text-2xs font-semibold text-fg-secondary">
+          <p className="mb-0.5 flex items-center gap-1 text-xs font-semibold text-fg-secondary">
             <IconIntelligence className="text-info" /> LLM summary
           </p>
           <ProseBlock value={roundLongDecimals(report.summary ?? '')} mode="auto" />
@@ -108,7 +109,7 @@ function ClassRow({ label, hint, children }: { label: string; hint?: string; chi
  */
 function ModelFooter({ model, latency, showInternals }: { model: string | null; latency: number | null; showInternals: boolean }) {
   if (isSampleModel(model)) {
-    return <p className="mt-2 border-t border-edge-subtle pt-2 text-2xs text-fg-muted">{SAMPLE_EXPLANATION_LABEL}</p>
+    return <p className="mt-2 border-t border-edge-subtle pt-2 text-xs text-fg-muted">{SAMPLE_EXPLANATION_LABEL}</p>
   }
   if (!showInternals) return null
   if (!model && latency == null) return null
@@ -117,7 +118,7 @@ function ModelFooter({ model, latency, showInternals }: { model: string | null; 
       {model && (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-sm bg-surface-overlay/35 px-1.5 py-px text-2xs">
           <span className="shrink-0 text-3xs font-semibold text-fg-secondary">Model</span>
-          <code className="min-w-0 truncate font-mono text-fg-secondary">{model}</code>
+          <span className="min-w-0 truncate text-fg-secondary" title={model}>{modelWords(model)}</span>
         </span>
       )}
       {latency != null && (
@@ -133,24 +134,24 @@ function ModelFooter({ model, latency, showInternals }: { model: string | null; 
 }
 
 /**
- * ScreenshotHero — promotes the user-captured screenshot to a full-width
- * hero strip immediately under the report header. The screenshot is the
- * single most useful piece of triage evidence; tucking it inside the
- * "User report" card buries it. (2026-04-19).
+ * ScreenshotHero — the user-captured screenshot, full width. The screenshot is
+ * the single most useful piece of triage evidence (2026-04-19), so it is the
+ * first row of the bug page's Evidence area and starts open. The row is its
+ * frame: no box of its own (ADR 0147 §1).
  */
 export function ScreenshotHero({ url, reportId, className = '' }: { url: string; reportId: string; className?: string }) {
   // The link lasts an hour: a failed load asks for a fresh one, once.
   const { src, onError } = useFreshScreenshot(reportId, url)
   if (!src) return null
   return (
-    <figure id="report-screenshot" className={`rounded-md border border-edge-subtle bg-surface-raised/40 overflow-hidden ${className}`}>
+    <figure className={`overflow-hidden ${className}`}>
       <ImageZoom
         src={src}
         onError={onError}
         alt="Bug report screenshot"
         thumbClassName="block w-full max-h-96 object-cover object-top"
       />
-      <figcaption className="flex items-center gap-1.5 px-3 py-1.5 text-2xs text-fg-faint border-t border-edge-subtle">
+      <figcaption className="flex items-center gap-1.5 pt-1.5 text-2xs text-fg-faint">
         <IconCamera />
         <span>What the reporter saw — click to zoom</span>
       </figcaption>

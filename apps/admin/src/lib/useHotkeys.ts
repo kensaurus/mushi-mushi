@@ -64,6 +64,14 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return false
 }
 
+/**
+ * Whether the key was pressed on a button (or, with `links`, a link), which then keeps it: Space presses
+ * a button and Enter follows a link, so a page's own Space or Enter must leave those alone.
+ */
+export function pressedOnControl(e: KeyboardEvent, opts: { links?: boolean } = {}): boolean {
+  return e.target instanceof Element && e.target.closest(`button, summary, [role="menuitem"], [role="tab"]${opts.links ? ', a' : ''}`) !== null
+}
+
 export function useHotkeys(
   bindings: HotkeyBinding[],
   optionsOrEnabled: HotkeyOptions | boolean = true,

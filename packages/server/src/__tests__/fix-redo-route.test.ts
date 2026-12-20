@@ -159,7 +159,7 @@ describe('POST /v1/admin/projects/:id/fixes/redo (Ask for changes)', () => {
     const res = await s.post({ fixId: F(1), answer: ASK })
     expect(res.status).toBe(409)
     expect(res.body.error?.code).toBe('WORKER_TOO_OLD')
-    expect(res.body.error?.message).toMatch(/solo-boss runs a Mushi CLI that cannot pass your changes.*The pull request is still open\./)
+    expect(res.body.error?.message).toMatch(/solo-boss runs a Mushi Mushi CLI that cannot pass your changes.*The pull request is still open\./)
     expect(s.github).toEqual([])
     expect(s.db.table('work_queue')).toEqual([])
     expect(s.db.table('fix_attempts').every((a) => a.pr_state === 'draft')).toBe(true)

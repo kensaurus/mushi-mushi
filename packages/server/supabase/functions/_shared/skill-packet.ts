@@ -16,13 +16,17 @@
  * Security:
  *   - All skill content comes from trusted agent_skills rows (allowlisted
  *     GitHub repos only — never raw user-submitted text).
- *   - Report context is the already air-gapped Stage 2 output, not raw
- *     user strings. This mirrors the classify-report air-gap design.
+ *   - Report context is Stage 2 output, which a model wrote from text a
+ *     stranger sent. It goes in one marked data block (untrusted-fence.ts), so
+ *     every reader of the packet (MCP, CLI, cloud agents, the console's Copy
+ *     packet) gets the mark; the skill's instructions stay outside it.
  *   - Evidence URLs are included as references only (no content fetched here).
  */
 
 import { getServiceClient } from './db.ts'
+import { sanitizeForLLM } from './sanitize.ts'
 import { dedupeSkillsBySlug, findActiveSkillBySlug } from './skill-catalog.ts'
+import { codeFenceFor, untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 
 export interface ReportContext {
   id: string
@@ -53,6 +57,8 @@ export interface PacketOptions {
 
 const DEFAULT_MAX_BODY = 8_000
 const DEFAULT_MAX_TOTAL = 40_000
+/** The report block's share of the packet: it comes first, so its closing mark and the skill after it survive the cut at the end. */
+const REPORT_MAX = 16_000
 
 /**
  * Compose a self-contained markdown run packet for a skill pipeline run.
@@ -94,41 +100,18 @@ export async function composeRunPacket(opts: {
   // Build packet sections
   const sections: string[] = []
 
-  sections.push(`# Mushi Skill Pipeline Run Packet`)
+  sections.push(`# Mushi Mushi Skill Pipeline Run Packet`)
   sections.push(`> **Skill:** ${rootSkill?.title ?? rootSkillSlug}  \n> **Generated:** ${new Date().toUTCString()}`)
   sections.push(`---`)
 
   // ── Report Context ────────────────────────────────────────────────────────
   sections.push(`## Report Context`)
-  sections.push([
-    `- **Report ID:** \`${reportContext.id}\``,
-    `- **Summary:** ${reportContext.summary ?? '(not classified yet)'}`,
-    `- **Severity:** ${reportContext.severity ?? 'unknown'}`,
-    `- **Category:** ${reportContext.category ?? 'unknown'}`,
-    `- **Component:** ${reportContext.component ?? 'unknown'}`,
-  ].join('\n'))
-
-  if (reportContext.rootCause) {
-    sections.push(`### Root Cause\n${reportContext.rootCause}`)
-  }
-
-  if (reportContext.reproductionSteps && reportContext.reproductionSteps.length > 0) {
-    sections.push(`### Reproduction Steps\n${reportContext.reproductionSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`)
-  }
-
-  if (reportContext.suggestedFix) {
-    sections.push(`### Suggested Fix\n${reportContext.suggestedFix}`)
-  }
+  sections.push(`- **Report ID:** \`${reportContext.id}\``)
+  sections.push(untrustedNote(['mushi_report']))
+  sections.push(untrustedBlock('mushi_report', reportText(reportContext), { max: Math.min(REPORT_MAX, Math.floor(maxTotal / 2)), scrub: (t) => sanitizeForLLM(t).text }))
 
   if (reportContext.hasScreenshot) {
     sections.push('### Evidence\n- The report has a screenshot. Open the report in the Mushi Mushi console to see it.')
-  }
-
-  if (reportContext.ragFiles && reportContext.ragFiles.length > 0) {
-    const ragLines = reportContext.ragFiles.map(
-      (f) => `#### \`${f.path}\`\n\`\`\`\n${f.snippet.slice(0, 400)}\n\`\`\``,
-    )
-    sections.push(`### Relevant Code Files\n${ragLines.join('\n\n')}`)
   }
 
   sections.push(`---`)
@@ -167,6 +150,30 @@ export async function composeRunPacket(opts: {
     return packet.slice(0, maxTotal) + '\n\n_[packet truncated at budget limit]_'
   }
   return packet
+}
+
+/** Everything in the packet that came from the report, or from a model that read it. Plain labels, not headings: the block is data, not a section. */
+function reportText(r: ReportContext): string {
+  const parts = [
+    [
+      `- **Summary:** ${r.summary ?? '(not classified yet)'}`,
+      `- **Severity:** ${r.severity ?? 'unknown'}`,
+      `- **Category:** ${r.category ?? 'unknown'}`,
+      `- **Component:** ${r.component ?? 'unknown'}`,
+    ].join('\n'),
+  ]
+  if (r.rootCause) parts.push(`**Root cause**\n${r.rootCause}`)
+  if (r.reproductionSteps?.length) parts.push(`**Reproduction steps**\n${r.reproductionSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')}`)
+  if (r.suggestedFix) parts.push(`**Suggested fix**\n${r.suggestedFix}`)
+  if (r.ragFiles?.length) {
+    const files = r.ragFiles.map((f) => {
+      const snippet = f.snippet.slice(0, 400)
+      const fence = codeFenceFor(snippet)
+      return `\`${f.path}\`\n${fence}\n${snippet}\n${fence}`
+    })
+    parts.push(`**Relevant code files**\n${files.join('\n\n')}`)
+  }
+  return parts.join('\n\n')
 }
 
 function truncateBody(body: string, maxChars: number): string {

@@ -211,6 +211,8 @@ describe('LessonsPage reject a waiting lesson', () => {
     const fetchMock = vi.mocked(apiFetch)
     fetchMock.mockClear()
     await render('/lessons?tab=lessons')
+    // Reject waits in the row's ⋯ menu (ADR 0147: one action a row); it asks first, as before.
+    await act(async () => (host.querySelector('[data-testid="lesson-row-more"]') as HTMLButtonElement).click())
     const reject = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Reject')
     expect(reject, 'a waiting row says Reject, not Retire').toBeTruthy()
     expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Retire')).toBe(false)

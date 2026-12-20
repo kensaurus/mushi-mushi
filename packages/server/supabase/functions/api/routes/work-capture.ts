@@ -171,7 +171,7 @@ export async function claimCapture(
     }
     const url = await deps.apkUrl(db, lane.project_id, p).catch(() => null)
     if (!url) {
-      const why = "GitHub did not hand over the app's build (the build expired, or Mushi lost its GitHub access). Press Capture now again."
+      const why = "GitHub did not hand over the app's build (the build expired, or Mushi Mushi lost its GitHub access). Press Capture now again."
       await endClaim('failed', why)
       await endCaptureRun(db, row.id, 'failed', why, now)
       clog.warn('capture build not downloadable', { runId: row.local_run_id })

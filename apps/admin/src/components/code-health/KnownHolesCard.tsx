@@ -19,6 +19,7 @@ import { Badge, Btn, Callout, Loading, Section, formatRelative, type BadgeTone }
 import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
+import { HelpNote } from '../ui/HelpNote'
 import { LINK_ACCENT } from '../../lib/chipTone'
 
 type Severity = 'critical' | 'high' | 'medium' | 'low' | 'info'
@@ -158,10 +159,10 @@ export function KnownHolesCard({ projectId }: { projectId: string }) {
         ) : undefined
       }
     >
-      <p className="mb-3 text-xs text-fg-muted">
+      <HelpNote className="mb-3">
         Published security advisories that match the exact versions in your lockfiles and pinned runtimes. Each one with a fix in production
         code becomes a bug report with the upgrade to make.
-      </p>
+      </HelpNote>
       {notice && (
         <Callout tone={notice.tone} className="mb-2">
           <span role="status">{notice.text}</span>
@@ -214,10 +215,10 @@ export function KnownHolesCard({ projectId }: { projectId: string }) {
               </select>
               <span className="text-fg-faint">{data.filedToday} filed today</span>
             </label>
-            <span className="text-2xs text-fg-faint">
+            <HelpNote>
               Data: <a className={LINK_ACCENT} href="https://osv.dev" target="_blank" rel="noreferrer">OSV.dev</a> (GitHub, PyPI and Go advisories, CC-BY 4.0), CISA KEV, FIRST EPSS, endoflife.date.
               Only package names and versions are sent.
-            </span>
+            </HelpNote>
           </div>
         </div>
       )}
@@ -233,7 +234,7 @@ function RunLine({ view, pkgReason, eolReason }: { view: KnownHolesView; pkgReas
     <div className="flex flex-col gap-1 text-xs text-fg-muted">
       <p>
         Checked {when}
-        {run.commitSha ? <> at <span className="font-mono">{run.commitSha.slice(0, 7)}</span></> : null}
+        {run.commitSha ? <> at <code>{run.commitSha.slice(0, 7)}</code></> : null}
         {lockfiles > 0 ? `: ${lockfiles} lockfile${lockfiles === 1 ? '' : 's'}${run.packages != null ? `, ${run.packages} packages` : ''}` : ''}
         {run.runtimes.filter((r) => r.exact).length > 0 ? `, runtime ${run.runtimes.filter((r) => r.exact).map((r) => `${RUNTIME_LABEL[r.runtime] ?? r.runtime} ${r.version}`).join(', ')}` : ''}.
         {run.filed > 0 ? ` ${run.filed} report${run.filed === 1 ? '' : 's'} filed.` : ''}
@@ -268,8 +269,8 @@ function HoleRow({ g, busy, onDismiss, onReopen }: { g: KnownHoleGroup; busy: bo
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-fg">
           <span className="font-medium">{groupTitle(g)}</span>
-          <span className="font-mono text-xs text-fg-secondary">{g.installed.join(', ')}</span>
-          {g.target && <span className="text-xs text-fg-muted">→ <span className="font-mono">{g.target}</span></span>}
+          <span className="text-xs text-fg-secondary">{g.installed.join(', ')}</span>
+          {g.target && <span className="text-xs text-fg-muted">→ <code>{g.target}</code></span>}
         </span>
         <span className="flex flex-wrap items-center gap-1">
           {g.kev && <Badge tone="danger" title="On CISA's list of vulnerabilities attackers already use">Exploited</Badge>}
@@ -282,7 +283,7 @@ function HoleRow({ g, busy, onDismiss, onReopen }: { g: KnownHoleGroup; busy: bo
         {g.imported ? ', imported in your code' : ''}
         {g.epss != null && g.epss >= 0.01 ? `, ${(g.epss * 100).toFixed(0)}% chance of attack in 30 days (EPSS)` : ''}
         {' · '}
-        <span className="font-mono">{g.sources.map((s) => s.path).join(', ')}</span>
+        <code>{g.sources.map((s) => s.path).join(', ')}</code>
         {!g.target && ' · no fixed version published yet'}
       </p>
       {/* The advisories fold under one line: the upgrade and its buttons lead (2026-11-19). */}
@@ -309,7 +310,7 @@ function HoleRow({ g, busy, onDismiss, onReopen }: { g: KnownHoleGroup; busy: bo
         {g.dismissedReason && <span className="text-2xs text-fg-faint">Dismissed: {g.dismissedReason}</span>}
       </div>
       {g.status === 'open' && !g.reportId && g.target && !g.dev && (
-        <p className="text-2xs text-fg-faint">Not filed yet: the daily report limit was reached, or the next check files it. <Link to="/reports" className={LINK_ACCENT}>Reports</Link></p>
+        <p className="text-xs text-fg-faint">Not filed yet: the daily report limit was reached, or the next check files it. <Link to="/reports" className={LINK_ACCENT}>Reports</Link></p>
       )}
     </li>
   )

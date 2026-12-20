@@ -47,9 +47,9 @@ export function budgetAlertText(a: BudgetAlert): string {
   const spent = `$${a.spendUsd.toFixed(2)} of the $${a.budgetUsd.toFixed(0)} monthly AI budget`
   const reset = a.resetsAt.slice(0, 10)
   if (a.tier === 100) {
-    return `${a.projectName} has used ${spent}. Mushi has stopped AI triage, fixes and chat for this app until ${reset} (UTC). Fixes you start yourself still run. Raise the budget in Settings to resume now.${unpricedEstimateNote(a)}`
+    return `${a.projectName} has used ${spent}. Mushi Mushi has stopped AI triage, fixes and chat for this app until ${reset} (UTC). Fixes you start yourself still run. Raise the budget in Settings to resume now.${unpricedEstimateNote(a)}`
   }
-  return `${a.projectName} has used ${spent} (${a.tier}%). At 100% Mushi stops AI triage, fixes and chat until ${reset} (UTC).${unpricedEstimateNote(a)}`
+  return `${a.projectName} has used ${spent} (${a.tier}%). At 100% Mushi Mushi stops AI triage, fixes and chat until ${reset} (UTC).${unpricedEstimateNote(a)}`
 }
 
 export interface BudgetAlertDeps {

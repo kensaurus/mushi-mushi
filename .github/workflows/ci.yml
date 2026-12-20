@@ -200,7 +200,8 @@ jobs:
   build:
     name: Build & Test
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # 35, not 25 (2026-12-15): the suite grew and hosted runners ran ~1.5x slower; #1490, #1501 and #1509 were cancelled at 25 with no failing test.
+    timeout-minutes: 35
     steps:
       - uses: step-security/harden-runner@8d3c67de8e2fe68ef647c8db1e6a09f647780f40  # v2.19.0
         with:
@@ -402,10 +403,10 @@ jobs:
       # docs/execplans/knip-baseline/. Lower them as findings are paid down;
       # never raise them to get a red run green.
       - name: Check dead code (knip, production)
-        run: pnpm exec knip --production --max-issues 35
+        run: pnpm exec knip --production --max-issues 10
 
       - name: Check dead code (knip, default + config hints)
-        run: pnpm exec knip --max-issues 24 --treat-config-hints-as-errors
+        run: pnpm exec knip --max-issues 10 --treat-config-hints-as-errors
 
       - name: Check debug residue and suppression ratchet
         # console.(log|debug|warn), @ts-ignore/@ts-expect-error, eslint-disable
@@ -481,8 +482,10 @@ jobs:
       - name: Check env template vs onboarding docs
         run: pnpm check:env-docs
 
-      - name: Check API route manifest
-        run: pnpm check:route-manifest
+      - name: Check API route manifest and the repo guards
+        # Every api route declared (deny by default); a saved key only to its own server; every SDK
+        # payload scrubbed; every fact read through lib/facts.ts. Each names what to change.
+        run: pnpm check:route-manifest && pnpm check:key-origin && pnpm check:payload-scrub && pnpm check:facts-registry
 
       - name: Check the REST API reference and OpenAPI coverage
         # Every external route is in the OpenAPI contract (api/routes/openapi.ts) or has a
@@ -500,7 +503,10 @@ jobs:
       - name: Check README stats are in sync
         # Regression guard: root README at-a-glance badges (migrations, edge
         # functions, npm packages, etc.) must match scripts/lib/docs-stats.mjs.
-        run: pnpm check:docs-stats
+        run: |
+          pnpm check:docs-stats
+          # The job summary names behaviour tests and structural checks apart, never one sum.
+          node scripts/docs-stats.mjs --summary >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check edge-function deploy docs
         # Fail when docs/SELF_HOSTED.md / edge-functions.mdx deploy a name that is
@@ -580,6 +586,11 @@ jobs:
       # it with a reason and its current hash. Needs the full history (fetch-depth: 0 above).
       - name: Check applied migrations were not edited
         run: pnpm check:migration-edits
+
+      # ADR 0093: signed-in people can read a new public table by default, so each one must carry
+      # the restrictive second_step_required policy (select public.require_second_step('public.x')).
+      - name: Check new tables follow the second-step rule
+        run: pnpm check:second-step-policy
 
       - name: Check Edge Function import boundaries
         # Regression guard for the 2026-05-05 inventory-crawler / synthetic-

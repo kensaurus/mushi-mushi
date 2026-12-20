@@ -17,6 +17,17 @@ interface Props {
   onDismiss: (id: string) => void
 }
 
+/** Findings grouped by library, in first-seen order. */
+function groupByDep(findings: ModernizationFinding[]): Array<[string, ModernizationFinding[]]> {
+  const groups = new Map<string, ModernizationFinding[]>()
+  for (const f of findings) {
+    const list = groups.get(f.dep_name)
+    if (list) list.push(f)
+    else groups.set(f.dep_name, [f])
+  }
+  return [...groups.entries()]
+}
+
 export function ModernizationFindings({
   findings,
   dispatchingId,
@@ -54,69 +65,70 @@ export function ModernizationFindings({
         </h3>
         <span className="text-2xs text-fg-faint">Weekly cron · Firecrawl-augmented</span>
       </div>
+      {/* text walls round 3 (owner, 2026-12-15): findings for the same library are one row with a
+          count; each finding is one line of marks, and the AI's rationale opens per finding ("Why"). */}
       <ul className="divide-y divide-edge-subtle">
-        {findings.map((f) => (
-          <li key={f.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 flex-1">
-              <div className="mb-1 flex flex-wrap items-center gap-2">
-                <Badge className={SEVERITY_TONE[f.severity]}>{f.severity}</Badge>
-                <span className="font-mono text-xs font-medium text-fg">{f.dep_name}</span>
-                {f.current_version && f.suggested_version && (
-                  <span className="font-mono text-2xs text-fg-muted">
-                    {f.current_version} → {f.suggested_version}
-                  </span>
-                )}
-              </div>
-              <p className="text-2xs leading-relaxed text-fg-secondary">{f.summary}</p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-2xs text-fg-faint">
-                <RelativeTime value={f.detected_at} />
-                {f.changelog_url && (
-                  <>
-                    <span aria-hidden>·</span>
-                    <a
-                      href={f.changelog_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline hover:text-fg-secondary"
-                    >
-                      changelog
-                    </a>
-                  </>
-                )}
-                {f.manifest_path && (
-                  <>
-                    <span aria-hidden>·</span>
-                    <span className="font-mono">{f.manifest_path}</span>
-                  </>
-                )}
-              </div>
-            </div>
-            <div className="flex shrink-0 gap-2">
-              <Btn kind="fix"
-                size="sm"
-                variant="ghost"
-                onClick={() => onDispatch(f.id)}
-                disabled={dispatchingId === f.id}
-                loading={dispatchingId === f.id}
-                title={f.related_report_id ? 'Start a fix' : 'Files a report for this upgrade, then starts a fix'}
-              >
-                Start a fix
-              </Btn>
-              {f.severity === 'minor' && !f.related_report_id && (
-                <Btn kind="fix"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => onDispatch(f.id, 'minor')}
-                  disabled={dispatchingId === f.id}
-                  title="One report and one fix for every pending minor or patch bump in this repo"
-                >
-                  Bump all minor
-                </Btn>
+        {groupByDep(findings).map(([dep, group]) => (
+          <li key={dep} className="px-3 py-2" data-testid="modernization-group">
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-fg">{dep}</span>
+              {group.length > 1 && (
+                <span className="rounded-sm border border-edge-subtle px-1 text-2xs tabular-nums text-fg-secondary">× {group.length}</span>
               )}
-              <Btn kind="save" glyph="cross" size="sm" variant="cancel" onClick={() => onDismiss(f.id)}>
-                Dismiss
-              </Btn>
             </div>
+            <ul className="space-y-1">
+              {group.map((f) => (
+                <li key={f.id} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 text-2xs text-fg-faint">
+                      <Badge className={SEVERITY_TONE[f.severity]}>{f.severity}</Badge>
+                      {f.current_version && f.suggested_version && (
+                        <span className="text-fg-muted">
+                          {f.current_version} → {f.suggested_version}
+                        </span>
+                      )}
+                      {f.manifest_path && <code>{f.manifest_path}</code>}
+                      <RelativeTime value={f.detected_at} />
+                      {f.changelog_url && (
+                        <a href={f.changelog_url} target="_blank" rel="noreferrer" className="underline hover:text-fg-secondary">
+                          changelog
+                        </a>
+                      )}
+                    </div>
+                    <details className="text-2xs text-fg-secondary">
+                      <summary className="cursor-pointer select-none text-fg-faint hover:text-fg-secondary">Why</summary>
+                      <p className="mt-0.5 max-w-prose leading-relaxed">{f.summary}</p>
+                    </details>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <Btn kind="fix"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => onDispatch(f.id)}
+                      disabled={dispatchingId === f.id}
+                      loading={dispatchingId === f.id}
+                      title={f.related_report_id ? 'Start a fix' : 'Files a report for this upgrade, then starts a fix'}
+                    >
+                      Start a fix
+                    </Btn>
+                    {f.severity === 'minor' && !f.related_report_id && (
+                      <Btn kind="fix"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => onDispatch(f.id, 'minor')}
+                        disabled={dispatchingId === f.id}
+                        title="One report and one fix for every pending minor or patch bump in this repo"
+                      >
+                        Bump all minor
+                      </Btn>
+                    )}
+                    <Btn kind="save" glyph="cross" size="sm" variant="cancel" onClick={() => onDismiss(f.id)}>
+                      Dismiss
+                    </Btn>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </li>
         ))}
       </ul>

@@ -33,6 +33,7 @@ import { ReportTriageBar } from './ReportTriageBar'
 import { useConfirmedDispatch } from './useConfirmedDispatch'
 import type { PreflightState } from '../../lib/useDispatchPreflight'
 import type { DispatchState } from '../../lib/dispatchFix'
+import type { FixGate } from '../../lib/fixGate'
 
 const FRONTEND: LinkedRepo = { id: 'repo-front', repo_url: 'https://github.com/acme/solo-boss-cloud', default_branch: 'main', is_primary: true }
 const BACKEND: LinkedRepo = { id: 'repo-back', repo_url: 'https://github.com/acme/solo-boss-cloud_backend', default_branch: 'develop', is_primary: false }
@@ -78,6 +79,7 @@ function Harness(props: {
   showDispatch?: boolean
   dispatchState?: DispatchState
   reasonInHeader?: boolean
+  fixGate?: FixGate
 }) {
   const report = props.report ?? REPORT
   const confirmed = useConfirmedDispatch({
@@ -104,6 +106,7 @@ function Harness(props: {
       offerFix: props.offerFix,
       showDispatch: props.showDispatch,
       reasonInHeader: props.reasonInHeader,
+      fixGate: props.fixGate,
     }),
     confirmed.dialog,
   )
@@ -112,7 +115,7 @@ function Harness(props: {
 async function render(
   repoChoice: DispatchTargetRepo,
   onDispatch = vi.fn(),
-  extra: { report?: ReportDetail; preflight?: PreflightState; hasCodeLocation?: boolean; offerFix?: boolean; showDispatch?: boolean; dispatchState?: DispatchState; reasonInHeader?: boolean } = {},
+  extra: { report?: ReportDetail; preflight?: PreflightState; hasCodeLocation?: boolean; offerFix?: boolean; showDispatch?: boolean; dispatchState?: DispatchState; reasonInHeader?: boolean; fixGate?: FixGate } = {},
 ): Promise<void> {
   await act(async () => {
     root.render(createElement(Harness, { repoChoice, onDispatch, ...extra }))
@@ -578,15 +581,43 @@ describe('ReportTriageBar with the status bar on the page', () => {
     await render(choice([FRONTEND], 'repo-front'), vi.fn(), { reasonInHeader: true })
     expect(statusLabel()).toBeUndefined()
     expect(container.textContent).not.toContain('Classified')
-    // The real moves stay: close, severity, category.
+    // The real moves stay: close, and correcting severity or category (r4 P2-10c: behind one button,
+    // since the strip already shows them).
     expect(buttonByText('Not a code bug')).toBeDefined()
-    const labels = Array.from(container.querySelectorAll('label')).map((l) => l.textContent ?? '')
-    expect(labels.some((t) => t.startsWith('Severity'))).toBe(true)
-    expect(labels.some((t) => t.startsWith('Category'))).toBe(true)
+    const labels = () => Array.from(container.querySelectorAll('label')).map((l) => l.textContent ?? '')
+    expect(labels().some((t) => t.startsWith('Severity'))).toBe(false)
+    await act(async () => buttonByText('Correct severity or category')!.click())
+    expect(labels().some((t) => t.startsWith('Severity'))).toBe(true)
+    expect(labels().some((t) => t.startsWith('Category'))).toBe(true)
   })
 
   it('keeps the Status select on a server too old to send bug_state', async () => {
     await render(choice([FRONTEND], 'repo-front'), vi.fn(), { reasonInHeader: false })
     expect(statusLabel()).toBeDefined()
+  })
+})
+
+// Lead, 2026-12-18: a viewer is told who can start a fix, in the button's place; nothing while the role loads.
+describe('ReportTriageBar for a viewer', () => {
+  const line = () => container.querySelector('[data-testid="report-dispatch-viewer"]')
+  it('an owner or a member gets Start a fix', async () => {
+    await render(choice([FRONTEND], 'repo-front'), vi.fn(), { fixGate: 'can' })
+    expect(buttonByText('Start a fix')).toBeDefined()
+    expect(line()).toBeNull()
+  })
+  it('a viewer gets the line instead of the button', async () => {
+    await render(choice([FRONTEND], 'repo-front'), vi.fn(), { fixGate: 'viewer' })
+    expect(buttonByText('Start a fix')).toBeUndefined()
+    expect(line()?.textContent).toBe('Only an owner or member can start a fix')
+  })
+  it('while the role loads: neither', async () => {
+    await render(choice([FRONTEND], 'repo-front'), vi.fn(), { fixGate: 'loading' })
+    expect(buttonByText('Start a fix')).toBeUndefined()
+    expect(line()).toBeNull()
+  })
+  it('a fix already running stays on screen for a viewer too', async () => {
+    await render(choice([FRONTEND], 'repo-front'), vi.fn(), { fixGate: 'viewer', dispatchState: { status: 'running' } as DispatchState })
+    expect(buttonByText('Agent running…')).toBeDefined()
+    expect(line()).toBeNull()
   })
 })

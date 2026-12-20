@@ -44,7 +44,7 @@ vi.mock('../lib/supabase', () => ({
   }),
 }))
 
-import { HeldRow } from './FixesHeldPage'
+import { SignOffDetail } from '../components/signoffs/SignOffInbox'
 import { decideHeldBatchRequest, heldPersonWords, heldRowState, heldRowsShown, heldShipLine, riskLine, type HeldFixRow } from '../lib/heldFixes'
 import { comprehensionProblems } from '../lib/comprehension'
 
@@ -89,7 +89,7 @@ const row = (over: Partial<HeldFixRow> = {}): HeldFixRow => ({
 function render(rows: HeldFixRow[], onDone = () => {}) {
   act(() =>
     root.render(
-      createElement(MemoryRouter, null, createElement('ul', null, ...rows.map((r) => createElement(HeldRow, { key: r.attemptId, row: r, projectId: 'p1', focused: false, onDone })))),
+      createElement(MemoryRouter, null, ...rows.map((r) => createElement(SignOffDetail, { key: r.attemptId, row: r, projectId: 'p1', onDone }))),
     ),
   )
 }
@@ -103,7 +103,7 @@ const click = async (el: Element | null) => {
 }
 const inDialog = (id: string) => document.body.querySelector(`[data-testid="${id}"]`)
 
-describe('HeldRow', () => {
+describe('SignOffDetail (the selected fix)', () => {
   it('shows the risk, the ship, the AI review and the diff link', () => {
     render([row()])
     const text = container.textContent ?? ''
@@ -180,9 +180,13 @@ describe('HeldRow', () => {
     expect(container.textContent).toContain('Note: Still loops on Safari.')
   })
 
+  // The page shows one fix at a time (spec §3.4), so each is checked on its own; the queue is
+  // checked with the page (FixesHeldPage.signOffs.test.tsx).
   it('passes the comprehension check', () => {
-    render([row(), row({ attemptId: 'b', prNumber: 1416, high: false, areas: [], highFiles: [], verdict: 'fix_first', cameBack: true, reportTitle: 'Totals off by one', reviewSummary: 'The total skips the last row; no test covers it.' })])
-    expect(comprehensionProblems(container)).toEqual([])
+    for (const r of [row(), row({ attemptId: 'b', prNumber: 1416, high: false, areas: [], highFiles: [], verdict: 'fix_first', cameBack: true, reportTitle: 'Totals off by one', reviewSummary: 'The total skips the last row; no test covers it.' })]) {
+      render([r])
+      expect(comprehensionProblems(container), r.attemptId).toEqual([])
+    }
   })
 })
 

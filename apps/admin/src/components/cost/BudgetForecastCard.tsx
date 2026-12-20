@@ -35,6 +35,7 @@ import { useActiveOrgRole } from '../../lib/useActiveOrgRole'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { parseBudgetInput } from './budgetInput'
 import { budgetForecast, monthSoFar } from './budgetForecast'
+import { HelpNote } from '../ui/HelpNote'
 import type { DailySpendSeries } from './dailySpendSeries'
 
 interface Props {
@@ -205,12 +206,12 @@ export function BudgetForecastCard({ projectId, series, fmtSpend, unpricedEstima
         )}
       </div>
 
-      <p className="mb-3 text-2xs text-fg-muted">
+      <HelpNote className="mb-3">
         Starts with logged UTC month-to-date spend. The 14-day average and the 7-day weighted average are each applied to the full UTC days after today.
-      </p>
+      </HelpNote>
 
       {inputError && (
-        <p id="budget-input-error" role="alert" className="mb-2 text-2xs text-danger">{inputError}</p>
+        <p id="budget-input-error" role="alert" className="mb-2 text-xs text-danger">{inputError}</p>
       )}
 
       {confirmClear && budget !== null && (

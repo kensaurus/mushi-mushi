@@ -493,7 +493,7 @@ async function proposeAndPersist(
     parsedJson = (raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {})
     rationale.__validation_errors = (lastError?.summary ?? lastError?.message ?? 'unknown')
     try {
-      yamlText = `# Mushi proposer: Claude returned a draft that failed validation ${attempt} time(s).
+      yamlText = `# Mushi Mushi proposer: Claude returned a draft that failed validation ${attempt} time(s).
 # Validation issues:
 ${(lastError?.summary ?? '').split('\n').map((l) => `#   ${l}`).join('\n')}
 #
@@ -502,7 +502,7 @@ ${(lastError?.summary ?? '').split('\n').map((l) => `#   ${l}`).join('\n')}
 
 ${raw ? yamlStringify(raw) : '# (no model output captured)\n'}`
     } catch {
-      yamlText = `# Mushi proposer failed and the raw output could not be serialised: ${lastError?.message ?? 'unknown'}\n`
+      yamlText = `# Mushi Mushi proposer failed and the raw output could not be serialised: ${lastError?.message ?? 'unknown'}\n`
     }
   }
 

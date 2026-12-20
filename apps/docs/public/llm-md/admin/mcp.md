@@ -9,7 +9,7 @@ description: The Editor agents page connects Cursor, Claude Code, Windsurf and o
 
 # Editor agents (MCP): ask your editor what broke
 
-**Route:** `/mcp` (sidebar: **Editor agents**, under Connect)
+**Route:** `/mcp` (sidebar: **Settings › Set up & connect › Editor agents**)
 
 Wire Mushi Mushi into Cursor, Claude Code, Windsurf, or any MCP client. Once connected,
 your agent can read reports, pull fix context, and optionally dispatch fixes —
@@ -48,7 +48,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
   "mcpServers": {
     "mushi-myproject": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.36"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.38"],
       "env": {
         "MUSHI_API_ENDPOINT": "https://<your-ref>.supabase.co/functions/v1/api",
         "MUSHI_PROJECT_ID": "<your-project-id>",

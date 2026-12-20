@@ -11,6 +11,7 @@ import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Badge, Btn, Card, CodeValue, Input } from '../ui'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { HelpNote } from '../ui/HelpNote'
 
 export interface SsoDomain {
   domain: string
@@ -83,20 +84,20 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
     <Card id="sso-domains" className="scroll-mt-16 p-3 space-y-3" data-testid="sso-domains">
       <div>
         <h3 className="text-xs font-semibold text-fg-secondary">Sign-in domains</h3>
-        <p className="text-2xs text-fg-muted max-w-prose">
-          A domain sends people to your identity provider only after you prove you own it. Add the TXT record
-          to your DNS, then press Check. We check again every day.
-        </p>
+        {/* Text walls round 3 regression: the setup step stays on screen as one line. */}
+        <HelpNote lead={<>Add the TXT record to your DNS, then press Check.</>} className="text-2xs text-fg-secondary" label="Why a TXT record">
+            A domain sends people to your identity provider only after you prove you own it. We check again every day.
+          </HelpNote>
       </div>
 
       {domains.length === 0 ? (
-        <p className="text-2xs text-fg-faint">No domains yet.</p>
+        <p className="text-xs text-fg-faint">No domains yet.</p>
       ) : (
         <ul className="space-y-2">
           {domains.map((d) => (
             <li key={d.domain} className="rounded border border-edge-subtle p-2 space-y-1.5" data-testid={`sso-domain-${d.domain}`}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs text-fg">{d.domain}</span>
+                <span className="text-xs text-fg">{d.domain}</span>
                 <Badge className={STATUS_TONE[d.status]}>{STATUS_LABEL[d.status]}</Badge>
                 {canManage && (
                   <span className="ml-auto flex gap-1">
@@ -123,7 +124,7 @@ export function SsoDomainsCard({ onChanged }: { onChanged?: () => void }) {
                 </div>
               )}
               {d.lastCheckError && d.status !== 'verified' && (
-                <p className="text-2xs text-fg-muted">{d.lastCheckError}</p>
+                <p className="text-xs text-fg-muted">{d.lastCheckError}</p>
               )}
             </li>
           ))}

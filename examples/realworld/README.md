@@ -3,7 +3,7 @@
 Full-stack Conduit fixture matrix proving the Mushi capture → ingest → MCP
 fix-loop against the [RealWorld spec](https://realworld-docs.netlify.app/)'s
 realistic behaviors. See [ATTRIBUTION.md](./ATTRIBUTION.md) and
-`docs/execplans/realworld-attunement.md` for the gap analysis this closes.
+`docs/archive/execplans/realworld-attunement.md` for the gap analysis this closes.
 
 | Fixture | Router | SDK | Port |
 |---|---|---|---|

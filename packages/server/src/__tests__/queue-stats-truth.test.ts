@@ -179,7 +179,7 @@ describe('POST /v1/admin/queue/flush-queued', () => {
     tables['automation_switches:single'] = { data: { load_frozen: true }, error: null }
     const res = await call('post', '/v1/admin/queue/flush-queued', {})
     expect(res.status).toBe(423)
-    expect(res.body.error).toMatchObject({ code: 'LOAD_FROZEN', message: expect.stringMatching(/^Paused while Mushi is under a load freeze/) })
+    expect(res.body.error).toMatchObject({ code: 'LOAD_FROZEN', message: expect.stringMatching(/^Paused while Mushi Mushi is under a load freeze/) })
     expect(tablesRead).not.toContain('reports')
   })
 })

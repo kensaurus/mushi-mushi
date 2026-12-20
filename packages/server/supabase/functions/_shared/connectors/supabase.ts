@@ -127,7 +127,7 @@ export const supabaseConnector: RecipeConnector = {
   title: 'Supabase',
   capabilities: ['snapshot', 'drift'],
   requiredScopes: { snapshot: ['scoped access token: Database, Edge Functions, Advisors, Logs (Read)', 'read_only MCP'] },
-  credentialNote: 'Use a scoped Supabase access token: this one project only, with Database, Edge Functions, Advisors and Logs set to Read, and an expiry. Mushi only calls the hosted Supabase MCP in read-only mode and only runs SELECT queries.',
+  credentialNote: 'Use a scoped Supabase access token: this one project only, with Database, Edge Functions, Advisors and Logs set to Read, and an expiry. Mushi Mushi only calls the hosted Supabase MCP in read-only mode and only runs SELECT queries.',
   async probe(ctx) {
     if (typeof ctx.config.projectRef !== 'string' || !REF_RE.test(ctx.config.projectRef)) return notConnected('Link a Supabase project (its 20-character ref).')
     if (!ctx.readCredential) return notConnected('Add a Supabase access token under API keys.')

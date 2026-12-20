@@ -65,6 +65,7 @@ import {
   type FreshEyesSession,
   type FreshEyesStep,
 } from '../../lib/freshEyes'
+import { HelpNote } from '../ui/HelpNote'
 
 type Mode = 'look' | 'file' | 'account'
 
@@ -113,14 +114,15 @@ export function FreshEyesPanel({ projectId }: { projectId: string }) {
             }}
           />
           {runs.length > 0 && (
-          <nav aria-label="First-time user tests" className="flex min-w-0 flex-col gap-2">
+          <nav aria-label="First-time user tests" className="layout-section flex min-w-0 flex-col gap-2">
+            <h2 className="text-sm font-semibold text-fg">Past tests</h2>
             {trend.length > 1 && (
-              <div className="flex items-center justify-between gap-2 rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1" data-testid="fresh-eyes-trend">
-                <span className="text-2xs font-semibold text-fg-secondary">Time to goal, 90 days</span>
+              <div className="flex items-center justify-between gap-2" data-testid="fresh-eyes-trend">
+                <span className="text-sm text-fg-secondary">Time to goal, 90 days</span>
                 <Sparkline values={trend} width={96} height={22} ariaLabel={`Time to first value over ${trend.length} tests`} />
               </div>
             )}
-            <ul className="flex flex-col divide-y divide-edge-subtle rounded-sm border border-edge-subtle bg-surface-raised" data-testid="fresh-eyes-history">
+            <ul className="panel-bleed -mb-3 flex flex-col divide-y divide-rule-subtle border-t border-rule-subtle" data-testid="fresh-eyes-history">
               {runs.map((r) => (
                 <RunHistoryRow key={r.local_run_id} run={r} persona={personaOf(r.persona_id)} current={r.local_run_id === runId} onPick={() => setChosen(r.local_run_id)} />
               ))}
@@ -234,14 +236,14 @@ function RunHistoryRow({ run: r, persona, current, onPick }: { run: FreshEyesRun
         type="button"
         onClick={onPick}
         aria-current={current}
-        className={`flex w-full items-start gap-2 border-l-2 px-2 py-1.5 text-left text-xs hover:bg-surface-overlay focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${current ? 'border-l-brand bg-surface-overlay' : 'border-l-transparent'}`}
+        className={`flex w-full items-start gap-2 px-4 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 ${current ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
         data-status={mark}
       >
         <StatusMark status={mark} label={STATUS_WORD[mark]} className="mt-0.5" />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5">
             <span className="font-semibold text-fg">{formatRelative(r.started_at)}</span>
-            {r.dry_run ? <span className="rounded-xs border border-edge-subtle px-1 text-3xs text-fg-secondary">Look around</span> : null}
+            {r.dry_run ? <span className="rounded-xs border border-edge-subtle px-1 text-2xs text-fg-secondary">Look around</span> : null}
           </span>
           {persona && (
             <span className="mt-0.5 flex min-w-0 items-center gap-1 text-2xs text-fg-secondary" data-testid="fresh-eyes-history-persona">
@@ -249,7 +251,7 @@ function RunHistoryRow({ run: r, persona, current, onPick }: { run: FreshEyesRun
               <span className="truncate">{persona.name}</span>
             </span>
           )}
-          <span className="block truncate text-2xs text-fg-secondary" title={headline}>
+          <span className="block truncate text-xs text-fg-secondary" title={headline}>
             {headline}
           </span>
         </span>
@@ -405,19 +407,19 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
         </div>
       </div>
       {!successText.trim() && (
-        <p className="text-2xs text-fg-muted">Without words to look for, the test shows where visitors got stuck but cannot time how long it took to get there.</p>
+        <HelpNote>Without words to look for, the test shows where visitors got stuck but cannot time how long it took to get there.</HelpNote>
       )}
 
       <div className="flex flex-col gap-1">
         <SegmentedControl<Mode> size="sm" wrap ariaLabel="What the test may do" value={mode} options={modes} onChange={pickMode} className="self-start" />
-        <span className="text-2xs text-fg-muted">
+        <span className="text-xs text-fg-secondary">
           {mode === 'look' && 'The visitor reads and clicks but never sends a form, and nothing becomes a report. It stops at the sign-up page.'}
           {mode === 'file' && 'The visitor stops at the sign-up page. Errors, dead ends and a step that needs a terminal or an inbox are filed as a bug report.'}
           {mode === 'account' &&
             `Each visitor signs up with its own test account, made for this test${accounts?.mode === 'hook' ? " by your app's test-account hook" : ''} and deleted after a day.`}
         </span>
         {!data.canUseTestAccount && accounts?.unavailable && (
-          <span className="text-2xs text-fg-muted" data-testid="fresh-eyes-accounts-unavailable">
+          <span className="text-xs text-fg-secondary" data-testid="fresh-eyes-accounts-unavailable">
             {accounts.unavailable}
             {accounts.mode === 'off' && (
               <>
@@ -452,15 +454,15 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
         </Btn>
         {status.canRun && !blocker && !busy && !queued && <span className="text-2xs text-fg-muted">{status.text}</span>}
         {blocker && !busy && (
-          <span className="text-2xs text-fg-secondary" data-testid="fresh-eyes-run-blocker">
+          <span className="text-xs text-fg-secondary" data-testid="fresh-eyes-run-blocker">
             {blocker}
           </span>
         )}
         {queued && <span className="text-2xs text-fg-secondary">Started. It shows in the list of tests and updates by itself.</span>}
         {queued && reservedUsd != null && (
-          <span className="text-2xs text-fg-muted" data-testid="fresh-eyes-reserved">
+          <HelpNote data-testid="fresh-eyes-reserved">
             Holding up to {formatUsd(reservedUsd)} of AI budget for this test; what it does not use comes back when it ends.
-          </span>
+          </HelpNote>
         )}
         {error && (
           <span role="alert" className="text-2xs text-danger">
@@ -503,7 +505,7 @@ function FreshEyesRunView({
   }
 
   return (
-    <div className="flex flex-col gap-3" data-testid="fresh-eyes-run">
+    <Card className="flex flex-col gap-3" data-testid="fresh-eyes-run">
       {persona && (
         <p className="flex items-center gap-2 text-xs text-fg-secondary" data-testid="fresh-eyes-run-persona">
           <PersonaAvatar persona={persona} size="sm" decorative />
@@ -513,7 +515,7 @@ function FreshEyesRunView({
         </p>
       )}
       <p className="text-xs text-fg-secondary">
-        Goal: <span className="text-fg">“{run.goal}”</span> from <span className="font-mono">{run.start_url}</span>
+        Goal: <span className="text-fg">“{run.goal}”</span> from <code>{run.start_url}</code>
         {run.dry_run ? ', looking around only' : run.has_account ? ', with a test account' : ', with no account'}.
       </p>
       {run.status === 'queued' && (
@@ -524,7 +526,7 @@ function FreshEyesRunView({
           <Btn kind="destructive" glyph="stop" variant="ghost" size="sm" className="mt-2" onClick={cancel} loading={cancelling}>
             Cancel
           </Btn>
-          {cancelError && <p className="mt-1 text-2xs text-danger">{cancelError}</p>}
+          {cancelError && <p className="mt-1 text-xs text-danger">{cancelError}</p>}
         </Callout>
       )}
       {run.status === 'running' && sessions.length === 0 && (
@@ -542,7 +544,7 @@ function FreshEyesRunView({
           </p>
         </Callout>
       )}
-      {run.status === 'done' && run.detail && <p className="text-2xs text-fg-muted">{run.detail}</p>}
+      {run.status === 'done' && run.detail && <p className="text-xs text-fg-muted">{run.detail}</p>}
       {sessions.length > 1 && (
         <SegmentedControl
           size="sm"
@@ -555,8 +557,8 @@ function FreshEyesRunView({
       {session && <SessionTimeline session={session} shots={detail.shots} designedStop={run.dry_run === true && session.stall?.reason === 'signup_wall'} />}
       {(run.status === 'done' || findings.length > 0) && (
         <section aria-label="Findings" className="flex flex-col gap-1">
-          <h3 className="text-xs font-semibold text-fg">What it found</h3>
-          {findings.length === 0 && <p className="text-2xs text-fg-muted">Nothing confirmed.</p>}
+          <h3 className="text-sm font-semibold text-fg">What it found</h3>
+          {findings.length === 0 && <p className="text-xs text-fg-muted">Nothing confirmed.</p>}
           <ul className="flex flex-col gap-1">
             {findings.map((f) => (
               <li key={f.fingerprint} className="flex items-start gap-2 text-xs">
@@ -568,7 +570,7 @@ function FreshEyesRunView({
             ))}
           </ul>
           {detail.reports.length > 0 && (
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs text-fg-muted">
               Filed as{' '}
               {detail.reports.map((r, i) => (
                 <span key={r.id}>
@@ -583,7 +585,7 @@ function FreshEyesRunView({
           )}
         </section>
       )}
-    </div>
+    </Card>
   )
 }
 
@@ -603,7 +605,7 @@ function StepTimeBar({ step: st, maxMs }: { step: FreshEyesStep; maxMs: number }
         <span className={`ci-grow-x h-full ${st.capped ? 'bg-st-slow' : 'ci-heat-5'}`} style={{ width: `${pct(st.app_ms)}%` }} />
         <span className="ci-grow-x h-full ci-heat-2" style={{ width: `${pct(st.read_ms)}%` }} />
       </span>
-      <span className="truncate text-3xs font-bold text-fg tabular-nums">{label}</span>
+      <span className="truncate text-2xs font-bold text-fg tabular-nums">{label}</span>
     </span>
   )
 }
@@ -618,7 +620,7 @@ function SessionTimeSplit({ session }: { session: FreshEyesSession }) {
         <span className="ci-grow-x h-full ci-heat-5" style={{ width: `${appPct}%` }} />
         <span className="ci-grow-x h-full ci-heat-2" style={{ width: `${total > 0 ? 100 - appPct : 0}%` }} />
       </span>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-2xs text-fg-secondary">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-fg-secondary">
         <span className="inline-flex items-center gap-1">
           <span className="h-2 w-3 rounded-xs ci-heat-5" aria-hidden="true" />
           App wait <span className="font-bold text-fg tabular-nums">{formatSeconds(session.app_seconds)}</span>
@@ -637,6 +639,7 @@ function SessionTimeSplit({ session }: { session: FreshEyesSession }) {
 function SessionTimeline({ session, shots, designedStop = false }: { session: FreshEyesSession; shots: Record<string, string>; designedStop?: boolean }) {
   const maxMs = Math.max(1, ...session.steps.map((s) => s.app_ms + s.read_ms))
   const reached = session.outcome === 'reached'
+  const anyShot = session.steps.some((st) => st.shot && shots[st.shot])
   return (
     <div className="flex flex-col gap-2" data-testid="fresh-eyes-timeline">
       <Card className="flex flex-col gap-1.5 px-3 py-2 text-xs">
@@ -649,11 +652,11 @@ function SessionTimeline({ session, shots, designedStop = false }: { session: Fr
             </span>
           ) : designedStop ? (
             <span>
-              Stopped at the sign-up page (<span className="font-mono">{session.stall?.screen}</span>), which is as far as looking around goes.
+              Stopped at the sign-up page (<code>{session.stall?.screen}</code>), which is as far as looking around goes.
             </span>
           ) : (
             <span>
-              {STALL_LABEL[session.stall?.reason ?? 'out_of_steps']} at <span className="font-mono">{session.stall?.screen}</span>, step {session.stall?.step}.
+              {STALL_LABEL[session.stall?.reason ?? 'out_of_steps']} at <code>{session.stall?.screen}</code>, step {session.stall?.step}.
             </span>
           )}
         </p>
@@ -688,18 +691,19 @@ function SessionTimeline({ session, shots, designedStop = false }: { session: Fr
                     <img src={url} alt={`Step ${st.n}: ${st.screen}`} loading="lazy" className="h-20 w-full rounded-xs border border-edge-subtle object-cover object-top" />
                   </a>
                 ) : (
-                  <span className="block h-20 w-full rounded-xs border border-dashed border-edge-subtle" aria-hidden />
+                  // No picture: room for the number, never a row of empty frames (ADR 0147).
+                  <span className={`block w-full ${anyShot ? 'h-20' : 'h-5'}`} aria-hidden />
                 )}
-                <span className="absolute top-0.5 left-0.5 inline-flex items-center gap-0.5 rounded-xs bg-surface-raised px-1 font-mono text-3xs font-bold text-fg">
+                <span className="absolute top-0.5 left-0.5 inline-flex items-center gap-0.5 rounded-xs bg-surface-raised px-1 text-2xs font-semibold tabular-nums text-fg">
                   {stalledHere ? <StatusMark status="failed" label="Stalled here" size={10} /> : goalHere ? <StatusMark status="passed" label="Goal reached" size={10} /> : null}
                   {st.n}
                 </span>
               </span>
-              <span className="truncate text-2xs font-semibold text-fg">{st.action}</span>
-              <span className="truncate font-mono text-3xs text-fg-muted">{st.screen}</span>
+              <span className="truncate text-sm font-medium text-fg">{st.action}</span>
+              <span className="truncate text-2xs text-fg-muted">{st.screen}</span>
               <StepTimeBar step={st} maxMs={maxMs} />
               {notes.length > 0 && (
-                <span className="line-clamp-2 text-3xs text-fg-secondary" title={notes.join(' · ')}>
+                <span className="line-clamp-2 text-2xs text-fg-secondary" title={notes.join(' · ')}>
                   {notes.join(' · ')}
                 </span>
               )}

@@ -63,16 +63,16 @@ describe('useWhoPays', () => {
     expect(select()!.value).toBe('auto')
   })
 
-  // user-walk 2026-12-07: "Mushi picks" never said who.
-  it('names the account Mushi picks now, and what happens when it is out of usage', async () => {
+  // user-walk 2026-12-07: "Mushi Mushi picks" never said who.
+  it('names the account Mushi Mushi picks now, and what happens when it is out of usage', async () => {
     apiFetch.mockResolvedValue(answer({ pick: { id: 'k1', label: 'First', remaining: 80 }, model: 'grok-4.7?reasoning_effort=xhigh' }))
     await show(OPEN)
-    expect(document.body.textContent).toContain('Mushi picks First now (80% left). If it is out of usage when the fix starts, the next account takes over.')
+    expect(document.body.textContent).toContain('Mushi Mushi picks First now (80% left). If it is out of usage when the fix starts, the next account takes over.')
   })
 
-  it('starts on "Mushi picks" and sends the account a person chooses', async () => {
+  it('starts on "Mushi Mushi picks" and sends the account a person chooses', async () => {
     await show(OPEN)
-    expect(labels()).toEqual(['Mushi picks', '80% left · First', 'Second'])
+    expect(labels()).toEqual(['Mushi Mushi picks', '80% left · First', 'Second'])
     expect(who).toMatchObject({ ready: true, value: 'auto', cursorKeyId: undefined })
     await choose('k2')
     expect(who).toMatchObject({ ready: true, cursorKeyId: 'k2' })
@@ -108,7 +108,7 @@ describe('useWhoPays', () => {
     expect(apiFetch.mock.calls[1][0]).toContain('&targetRepoId=back')
     expect(who.ready).toBe(false)
     await act(async () => answerNow(answer({ accounts: [ACCOUNTS[0]] })))
-    expect(labels()).toEqual(['Mushi picks', '80% left · First'])
+    expect(labels()).toEqual(['Mushi Mushi picks', '80% left · First'])
   })
 
   it("asks when the account it should start with can't pay, and never falls back by itself", async () => {
@@ -178,6 +178,6 @@ describe('useWhoPays', () => {
   it('numbers accounts with the same name', async () => {
     apiFetch.mockResolvedValue(answer({ accounts: ACCOUNTS.map((a) => ({ ...a, label: 'Cursor account' })) }))
     await show(OPEN)
-    expect(labels()).toEqual(['Mushi picks', '80% left · Cursor account (1)', 'Cursor account (2)'])
+    expect(labels()).toEqual(['Mushi Mushi picks', '80% left · Cursor account (1)', 'Cursor account (2)'])
   })
 })

@@ -9,7 +9,7 @@ description: The Spam & abuse page in Mushi Mushi lists devices that send report
 
 # Spam & abuse
 
-**Route:** `/anti-gaming` (sidebar: **Spam & abuse**, under Bugs; the page was called Anti-gaming before October 2026)
+**Route:** `/anti-gaming` (sidebar: **Bugs › Reporters › Spam & abuse**; the page was called Anti-gaming before October 2026)
 
 Mushi Mushi tracks every device that sends reports to your project and flags the ones
 whose pattern looks like abuse: many reporter accounts behind one device, or one reporter

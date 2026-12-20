@@ -7,10 +7,17 @@
 
 import { REPORT_SOURCE_META, reportSourceKind, reportSourceLabel, type ReportSourceInput } from '../../lib/reportSourceKind'
 import { Badge } from '../ui'
+import { reportChipLabel } from '../../lib/reporterLabel'
 
-export function ReportSourceTag({ report, className = '' }: { report: ReportSourceInput; className?: string }) {
+/**
+ * `reporterKind` (the bug page, review r4 P2-10): a report from the widget or SDK names who sent it
+ * through reporterLabel.ts's words ("From your team"), so the chip, the Reporter row and the Felt strip
+ * say the same.
+ */
+export function ReportSourceTag({ report, className = '', reporterKind }: { report: ReportSourceInput; className?: string; reporterKind?: string | null }) {
   const kind = reportSourceKind(report)
   const meta = REPORT_SOURCE_META[kind]
+  const who = kind === 'user' ? reportChipLabel(reporterKind) : null
   return (
     <Badge
       className={`inline-flex shrink-0 items-center gap-1 text-2xs font-medium leading-tight ${meta.tone} ${className}`}
@@ -19,7 +26,7 @@ export function ReportSourceTag({ report, className = '' }: { report: ReportSour
       data-source-kind={kind}
     >
       <span aria-hidden="true">{meta.glyph}</span>
-      {reportSourceLabel(report)}
+      {who ?? reportSourceLabel(report)}
     </Badge>
   )
 }

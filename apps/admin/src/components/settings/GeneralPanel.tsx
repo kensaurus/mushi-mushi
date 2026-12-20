@@ -1,15 +1,12 @@
 /**
  * FILE: apps/admin/src/components/settings/GeneralPanel.tsx
- * PURPOSE: Settings → General. Your app's web address and bug alerts (the Slack channel) lead; the rest
- *          sits in one "Advanced" group that is closed until asked, opens by
- *          itself when a link points into it or the saved branch pattern is
- *          refused (ADR 0069). Lists, one card each:
- *            Your app         its web address (Screens checks it; live walk 2026-12-01)
- *            Bug alerts       Slack bot channel
+ * PURPOSE: Settings → General. Your app's web address and bug alerts (the Slack channel) lead, then
+ *          what the page passes in (fixes, spend limits); the rest sits in one "Advanced" group that
+ *          is closed until asked, opens by itself when a link points into it or the saved branch
+ *          pattern is refused (ADR 0069). One panel per topic:
+ *            Your app         its web address (Screens checks it; live walk 2026-12-01), Slack alerts
  *          Advanced:
- *            Older webhook    the older Slack webhook
- *            Error tracking   Sentry
- *            Your database    Supabase project link (read-only)
+ *            Connections      the older Slack webhook, Sentry, the Supabase project (read-only)
  *            Bug sorting      triage model, confidence, grouping, fix branches
  *            Daily limits     crawl pages / runs, test generations
  *            Feedback widget  "Bug reports by Mushi" line
@@ -19,7 +16,7 @@
  *          (passed in) plus the row's own channel, webhook, and bot flags.
  */
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
@@ -30,8 +27,6 @@ import { CloseAccountCard } from './CloseAccountCard'
 import { SETTINGS_SECTION_IDS } from '../../lib/settingsTabs'
 import { SettingDefaultActions } from './SettingDefaultActions'
 import { effectiveModelId } from '../../lib/claudeModels'
-import { BrandIcon } from '../ui/BrandIcon'
-import { IconGit, IconGauge, IconJudge, IconCost, IconChat } from '../icons'
 import { PanelSkeleton } from '../skeletons/PanelSkeleton'
 import { ConfigHelp } from '../ConfigHelp'
 import {
@@ -55,9 +50,11 @@ import { changedSettings, countChangedFields, settingsFormBase } from './setting
 import { useByokPool } from './ByokPoolContext'
 import { providerStatusView } from './keyStatus'
 import { SettingsList, SettingsRow, type RowStatusValue } from './SettingsRow'
+import { SettingsFold } from '../ui/DeveloperDetails'
 import { slackAlertStatus, slackCanOfferTest } from './slackAlertStatus'
 import { fixBranchFieldState } from './fixBranchField'
 import { sentryDsnFieldNote, sentryRowStatus, useSentryConnection } from '../../lib/useSentryConnection'
+import { HelpNote } from '../ui/HelpNote'
 import type { HealthRow, PlatformResponse } from '../integrations/types'
 
 /** Tri-state select values for `widget_brand_footer` (null = plan default). */
@@ -118,6 +115,9 @@ const DEFAULT_BRANCH_TEMPLATE = SHORT_FIX_BRANCH_TEMPLATE
 /** The model each job really runs: column defaults and retired ids resolve like the server does. */
 const eff = effectiveModelId
 
+/** 0.85 as the slider shows it: "85%". */
+const asPercent = (v: number) => `${Math.round(v * 100)}%`
+
 /** Ids inside the Advanced group: a link to any of them opens it. */
 const GENERAL_ADVANCED_ANCHORS: readonly string[] = [
   'settings-advanced',
@@ -137,7 +137,12 @@ const GENERAL_ADVANCED_ANCHORS: readonly string[] = [
   'widget-brand-footer',
 ]
 
-export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
+/**
+ * `children`: the app's other settings that save on their own (what Mushi does with a bug, spend
+ * limits). They stand between what every app needs and the closed Advanced group, and mount once this
+ * panel's settings have landed, so its growth never pushes them.
+ */
+export function GeneralPanel({ slackCanPost, children }: { slackCanPost?: boolean; children?: ReactNode }) {
   const toast = useToast()
   const entitlements = useEntitlements()
   const { data, loading, error, reload } = usePageData<ProjectSettings>('/v1/admin/settings')
@@ -282,15 +287,14 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
   return (
     <>
       {/* Every app needs one for Screens; no tab had the field (live walk 2026-12-01: 6 of 8 apps refused). */}
-      <SettingsList id="web-address" title="Your app">
+      <SettingsList title="Your app">
         {/* r8 walk #22: this address is what the checks use; Home shows the watched site first when there is one.
             One short sentence: a purpose over 90 characters splits behind an (i), one more control, and
             every word counts against the page's budget (SettingsPage.controls.test.tsx: 37 controls,
             394 words). Home's own link says which site it opens. */}
-        <SettingsRow title="Web address" purpose="Screens and acceptance checks use it.">
+        <SettingsRow id="web-address" title="Web address" purpose="Screens and acceptance checks use it.">
           <Input
             aria-label="Your app's web address"
-            containerClassName="max-w-lg"
             type="url"
             value={settings.crawler_base_url ?? ''}
             onChange={(e) => update({ crawler_base_url: e.target.value.trim() })}
@@ -301,15 +305,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           />
           <SettingsChangeHint current={settings.crawler_base_url ?? ''} saved={saved.crawler_base_url ?? ''} kind="url" />
         </SettingsRow>
-      </SettingsList>
-
-      <SettingsList
-        id="slack"
-        title="Bug alerts"
-        description="Where Mushi Mushi tells you about new bugs."
-      >
         <SettingsRow
-          icon={<BrandIcon brand="slack" size={18} decorative />}
+          id="slack"
           title="Bug alerts in Slack"
           purpose="Posts each new bug with Review and Fix buttons. Not the team Slack bot."
           status={slackStatus}
@@ -326,11 +323,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             ) : null
           }
         >
-          {/* Short values get short fields: an 11-character channel ID in a
-              1000px box read as a form that wanted a paragraph (2026-11-22). */}
           <Input
             label="Channel ID"
-            containerClassName="max-w-xs"
             helpId="settings.general.slack_channel_id"
             type="text"
             value={settings.slack_channel_id ?? ''}
@@ -338,10 +332,11 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             // An empty field showing a real-looking ID read as already filled in (2026-10-28).
             placeholder="e.g. C0123ABCDEF"
           />
-          <p className="text-xs text-fg-muted">
+          <p className="text-xs text-fg-faint">
+            {/* One instruction line each (text walls round 3); "not the team bot" is the row's purpose already. */}
             {slackInput.botSet || slackCanPost
-              ? "In Slack, open the channel's details and copy the channel ID at the bottom. Then invite the Mushi Mushi bot to the channel."
-              : 'Bug alerts need the Mushi Mushi Slack app or the older webhook under Advanced. The team bot below posts payments, releases and ops only.'}
+              ? "Copy the ID from the channel's details in Slack, then invite the Mushi Mushi bot."
+              : 'Needs the Mushi Mushi Slack app, or the older webhook under Advanced.'}
           </p>
 
           <SettingsChangeHint current={settings.slack_channel_id ?? ''} saved={saved.slack_channel_id ?? ''} kind="text" />
@@ -353,32 +348,27 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         </SettingsRow>
       </SettingsList>
 
+      {children}
+
       {/* Advanced: closed until asked, rendered only when open (ADR 0069). The form keeps every
           value in its own state, so closing it loses nothing and Save still counts its changes. */}
-      <div
+      <SettingsFold
         id="settings-advanced"
-        className="flex scroll-mt-6 flex-wrap items-center justify-between gap-2 rounded-md border border-edge-subtle px-4 py-3"
-      >
-        <p className="min-w-0 text-sm text-fg-secondary">
-          Advanced: Sentry, the older Slack webhook, your Supabase link, bug sorting, daily limits{entitlements.canCloseAccount ? ', the widget line and account closing' : ' and the widget line'}.
-        </p>
-        <Btn kind="open" glyph="down"
-          size="sm"
-          variant="ghost"
-          aria-expanded={showAdvanced}
-          aria-controls="settings-advanced-body"
-          onClick={() => setAdvancedChoice({ nav: location.key, open: !showAdvanced })}
-          data-testid="settings-advanced-toggle"
-        >
-          {showAdvanced ? 'Hide' : 'Show'}
-        </Btn>
-      </div>
+        title="Advanced"
+        // What it holds, in words rather than a 19-word sentence (text walls round 3).
+        holds={['Sentry', 'Slack webhook', 'Supabase link', 'Bug sorting', 'Daily limits', 'Widget line', ...(entitlements.canCloseAccount ? ['Close account'] : [])]}
+        open={showAdvanced}
+        onToggle={() => setAdvancedChoice({ nav: location.key, open: !showAdvanced })}
+        bodyId="settings-advanced-body"
+        toggleTestId="settings-advanced-toggle"
+      />
       {showAdvanced && (
       <div id="settings-advanced-body" className="space-y-4">
-      <SettingsList id="slack-webhook" title="Older Slack webhook" description="Posts bug alerts without threads or buttons.">
+      <SettingsList title="Connections">
         <SettingsRow
-          icon={<IconChat size={16} />}
+          id="slack-webhook"
           title="Older Slack webhook"
+          tag="Older Slack alerts"
           purpose="A simpler way to post alerts, without threads or buttons. Use the channel above if you can."
           status={
             saved.slack_webhook_url_set
@@ -421,11 +411,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             </>
           ) : null}
         </SettingsRow>
-      </SettingsList>
-
-      <SettingsList id="error-tracking" title="Error tracking" description="Bring errors your monitoring already catches into the same bug list.">
         <SettingsRow
-          icon={<BrandIcon brand="sentry" size={18} decorative />}
+          id="error-tracking"
           title="Sentry"
           purpose="Turns production errors and Sentry user feedback into Mushi Mushi reports."
           status={sentryStatus}
@@ -441,7 +428,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           />
           {/* An empty DSN beside "Working" read as broken: say why it can stay empty. */}
           {sentryDsnNote && (
-            <p className="-mt-1 text-2xs text-fg-muted" data-testid="sentry-dsn-note">
+            <p className="-mt-1 text-xs text-fg-muted" data-testid="sentry-dsn-note">
               {sentryDsnNote}
             </p>
           )}
@@ -456,7 +443,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           />
           {/* Where it comes from, as helper text: as a placeholder it was cut to "From Sentry → Settings → Integra" on a phone. */}
           {!saved.sentry_webhook_secret_set && (
-            <p className="-mt-1 text-2xs text-fg-muted">In Sentry: Settings → Integrations → your integration → Client Secret.</p>
+            <p className="-mt-1 text-xs text-fg-muted">In Sentry: Settings → Integrations → your integration → Client Secret.</p>
           )}
           <SettingsChangeHint current={settings.sentry_webhook_secret ?? ''} saved={saved.sentry_webhook_secret ?? ''} kind="secret" />
           <StoredSecretStatus
@@ -478,12 +465,10 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             kind="bool"
           />
         </SettingsRow>
-      </SettingsList>
-
-      <SettingsList id="supabase" title="Your database" description="Optional. Lets diagnoses see your app's database, read-only.">
         <SettingsRow
-          icon={<BrandIcon brand="supabase" size={18} decorative />}
+          id="supabase"
           title="Supabase project"
+          tag="Read-only database link"
           purpose="Diagnoses can read its schema, advisors, edge functions and logs. Mushi Mushi never writes to it."
           status={supabaseStatus}
           action={
@@ -494,7 +479,6 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         >
           <Input
             label="Supabase project ref"
-            containerClassName="max-w-xs"
             helpId="settings.general.supabase_project_ref"
             type="text"
             value={settings.supabase_project_ref ?? ''}
@@ -504,20 +488,25 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             spellCheck={false}
             validate={supabaseProjectRef()}
           />
-          <p className="text-xs text-fg-muted">
-            The 20 characters in https://&lt;ref&gt;.supabase.co. Then create a scoped token at{' '}
-            <a href={SUPABASE_TOKENS_URL} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>
-              supabase.com/dashboard/account/tokens
-            </a>
-            : this project only, Read access to Database, Edge Functions, Advisors and Logs, and an expiry date.
-          </p>
+          {/* The setup step and its link stay on screen; the token's scope sits in the (i) (text walls round 3, regression fix). */}
+          <div className="flex flex-wrap items-center gap-1 text-xs text-fg-secondary">
+            <span>
+              The 20 characters in https://&lt;ref&gt;.supabase.co, then a scoped token at{' '}
+              <a href={SUPABASE_TOKENS_URL} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>
+                supabase.com/dashboard/account/tokens
+              </a>
+              .
+            </span>
+            <HelpNote>
+              The token: this project only, Read access to Database, Edge Functions, Advisors and Logs, and an expiry date.
+            </HelpNote>
+          </div>
           <SettingsChangeHint current={settings.supabase_project_ref ?? ''} saved={saved.supabase_project_ref ?? ''} kind="text" />
         </SettingsRow>
       </SettingsList>
 
       <SettingsList id="bug-sorting" title="Bug sorting" description="How the AI scores, groups and fixes incoming bugs.">
         <SettingsRow
-          icon={<IconJudge size={16} />}
           title="AI models"
           purpose="Mushi Mushi picks a model for each job. Change one only to trade cost for quality."
           action={
@@ -529,8 +518,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         {showModels ? (
           <>
             <SettingsRow
-              icon={<IconJudge size={16} />}
               title="Diagnosis model"
+              tag="Model that sorts bugs"
               purpose="The AI model that decides each bug's severity and category. To run on OpenAI instead, switch Run AI on under AI keys."
             >
               {/* No OpenAI ids here: a GPT id went to the Claude call, failed, and the
@@ -544,7 +533,6 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
               <SettingsChangeHint current={eff(settings.stage2_model, 'diagnosis')} saved={eff(saved.stage2_model, 'diagnosis')} />
             </SettingsRow>
             <SettingsRow
-              icon={<IconCost size={16} />}
               title="Quick check model"
               purpose="The fast first pass that sorts easy bugs and filters noise before the diagnosis model."
             >
@@ -557,7 +545,6 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
               <SettingsChangeHint current={eff(settings.stage1_model, 'quick_check')} saved={eff(saved.stage1_model, 'quick_check')} />
             </SettingsRow>
             <SettingsRow
-              icon={<IconJudge size={16} />}
               title="Review model"
               purpose="The model Review uses to double-check a sample of diagnoses."
             >
@@ -570,8 +557,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
               <SettingsChangeHint current={eff(settings.judge_model, 'judge')} saved={eff(saved.judge_model, 'judge')} />
             </SettingsRow>
             <SettingsRow
-              icon={<IconGit size={16} />}
               title="Fix model"
+              tag="Costliest AI call"
               purpose="The model Mushi Mushi's own fix agent writes fixes with. Fixes cost the most of any AI call."
             >
               <ClaudeModelSelect
@@ -585,8 +572,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           </>
         ) : null}
         <SettingsRow
-          icon={<IconGauge size={16} />}
           title="Quick check confidence"
+          tag="Second-opinion threshold"
           purpose="A fast first pass sorts the easy bugs. Below this confidence, the diagnosis model above takes a second look."
         >
           <Slider
@@ -599,6 +586,7 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             id="stage1-confidence"
             current={settings.stage1_confidence_threshold ?? 0.85}
             defaultValue={0.85}
+            format={asPercent}
             onApply={(v) => update({ stage1_confidence_threshold: v })}
           />
           <SettingsChangeHint
@@ -608,8 +596,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
           />
         </SettingsRow>
         <SettingsRow
-          icon={<IconGauge size={16} />}
           title="Grouping similar bugs"
+          tag="How alike duplicates must be"
           purpose="Higher: only near-identical reports merge. Lower: fewer duplicates, but unrelated bugs may end up together."
         >
           <Slider
@@ -622,24 +610,23 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             id="dedup"
             current={settings.dedup_threshold ?? 0.82}
             defaultValue={0.82}
+            format={asPercent}
             onApply={(v) => update({ dedup_threshold: v })}
           />
           <SettingsChangeHint current={settings.dedup_threshold ?? 0.82} saved={saved.dedup_threshold ?? 0.82} kind="number" />
         </SettingsRow>
         <SettingsRow
-          icon={<IconGit size={16} />}
           title="Fix branch names"
           purpose={
             <>
               The name of each branch Mushi Mushi opens for a fix, one per bug. The default is{' '}
-              <code className="font-mono">{'mushi/fix-{id6}'}</code>. A custom name starts with a type and{' '}
-              <code className="font-mono">{'MUSHI-{reportId}-'}</code>.
+              <code>{'mushi/fix-{id6}'}</code>. A custom name starts with a type and{' '}
+              <code>{'MUSHI-{reportId}-'}</code>.
             </>
           }
         >
           <Input
             label="Branch name pattern"
-            containerClassName="max-w-lg"
             helpId="settings.general.fix_branch_template"
             type="text"
             value={settings.fix_branch_template ?? DEFAULT_BRANCH_TEMPLATE}
@@ -648,8 +635,8 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
             validate={fixBranchTemplate()}
             error={branch.error ?? undefined}
           />
-          <p className="text-xs text-fg-muted">
-            Example: <code className="font-mono">{branchExample}</code>
+          <p className="text-xs text-fg-faint">
+            Example: <code>{branchExample}</code>
           </p>
           <SettingDefaultActions
             id="fix-branch"
@@ -723,10 +710,11 @@ export function GeneralPanel({ slackCanPost }: { slackCanPost?: boolean }) {
         </SettingsRow>
       </SettingsList>
 
-      <SettingsList id="widget" title="Feedback widget" description="The bug-report button inside your app.">
+      <SettingsList title="Feedback widget" description="The bug-report button inside your app.">
         <SettingsRow
-          icon={<IconChat size={16} />}
+          id="widget"
           title="“Bug reports by Mushi Mushi” line"
+          tag="On for Free, off for paid"
           purpose="A small line at the foot of the widget that links to Mushi Mushi. On by default for Free, off for paid and self-hosted."
         >
           <SelectField
@@ -790,7 +778,7 @@ function Slider({ label, value, onChange, helpId }: SliderProps) {
         min="0.5"
         max="0.99"
         step="0.01"
-        className="w-full max-w-sm accent-brand"
+        className="w-full accent-brand"
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
       />
@@ -824,7 +812,7 @@ function RangeField({
         min={min}
         max={max}
         step={step}
-        className="w-full max-w-sm accent-brand"
+        className="w-full accent-brand"
         value={value}
         onChange={(e) => onChange(parseInt(e.target.value, 10))}
       />

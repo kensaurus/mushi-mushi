@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/components/settings/CursorTurns.tsx
- * PURPOSE: "Take turns between accounts" under "Who writes the fixes" when that
+ * PURPOSE: "Share fixes between accounts" after "Who writes the fixes" when that
  *          is Cursor (ADR 0109, amendment 2026-12-07): which Cursor accounts
  *          share this app's fixes. Reads when its dialog opens.
  *
@@ -39,7 +39,7 @@ export function CursorTurns({ projectId }: { projectId: string }) {
     setError(null)
     const res = await apiFetch<Turns>(path, { cache: 'no-store', userRetry: true })
     if (!res.ok || !Array.isArray(res.data?.accounts)) {
-      setError(res.error?.message ?? 'Mushi could not read the Cursor accounts.')
+      setError(res.error?.message ?? 'Mushi Mushi could not read the Cursor accounts.')
       return
     }
     setTurns(res.data)
@@ -66,7 +66,7 @@ export function CursorTurns({ projectId }: { projectId: string }) {
   return (
     <>
       <Btn kind="open" size="sm" variant="ghost" onClick={() => void show()} data-testid="cursor-turns-open">
-        Take turns between accounts
+        Choose accounts
       </Btn>
       {open ? (
         <ConfirmDialog
@@ -88,7 +88,7 @@ export function CursorTurns({ projectId }: { projectId: string }) {
                 <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => void load()}>Try again</Btn>
               </div>
             ) : null}
-            {!turns && !error ? <p className="text-xs text-fg-muted" role="status">Loading accounts…</p> : null}
+            {!turns && !error ? <p className="text-xs text-fg-faint" role="status">Loading accounts…</p> : null}
             {turns?.accounts.map((a) => {
               const on = ticked.includes(a.id)
               const disabled = !turns.can_change || (!a.can_tick && !a.on)
@@ -109,9 +109,9 @@ export function CursorTurns({ projectId }: { projectId: string }) {
                 </label>
               )
             })}
-            {turns && turns.accounts.length < 2 ? <p className="text-xs text-fg-muted">This takes two or more Cursor accounts. Add them in Settings, AI keys.</p> : null}
-            {turns && ticked.length === 1 ? <p className="text-xs text-fg-muted">Tick two or more, or none to turn this off.</p> : null}
-            {turns && !turns.can_change ? <p className="text-xs text-fg-muted">Only a project owner or admin can change this.</p> : null}
+            {turns && turns.accounts.length < 2 ? <p className="text-xs text-fg-faint">This takes two or more Cursor accounts. Add them in Settings, AI keys.</p> : null}
+            {turns && ticked.length === 1 ? <p className="text-xs text-fg-faint">Tick two or more, or none to turn this off.</p> : null}
+            {turns && !turns.can_change ? <p className="text-xs text-fg-faint">Only a project owner or admin can change this.</p> : null}
           </div>
         </ConfirmDialog>
       ) : null}

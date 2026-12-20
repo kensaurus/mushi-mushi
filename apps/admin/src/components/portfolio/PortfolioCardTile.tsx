@@ -73,7 +73,7 @@ export function PortfolioCardTile({ card, favicon }: Props) {
                 {card.name}
               </Link>
             </h3>
-            <p className="mt-0.5 truncate text-2xs text-fg-faint">
+            <p className="mt-0.5 truncate text-xs text-fg-faint">
               {kindLabel(card)}
               {card.latestRelease?.publishedAt ? (
                 <>

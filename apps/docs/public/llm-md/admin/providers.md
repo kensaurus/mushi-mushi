@@ -12,7 +12,7 @@ robots:
 
 # Providers & AI routes
 
-**Route:** `/providers` (operators only; other accounts never see it)
+**Route:** `/providers` (sidebar: **Operator › Providers & AI routes**; operators only, other accounts never see it)
 
 **First on the page:** one line naming the accounts that need a look, worst first ("3 accounts need a look: OpenAI is down, fal.ai is not checked, ElevenLabs is off."), with **Turn on** for an account that is off. Beside it: accounts working as a bar, how many need a look, and open incidents.
 

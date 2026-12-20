@@ -42,6 +42,9 @@ import { MODEL_RECORD_DAYS, modelStanding, parseQualityPolicyPatch, QUALITY_POLI
 import { alreadyRolledBack, revertFix, rollbackRelease, standingRollback, type RevertFixAttempt } from '../../_shared/quality-rollback.ts'
 import { activeFreezes, freezeMessage, liftFreeze } from '../../_shared/quality-gate-read.ts'
 import { liveRollbackGithub } from '../../_shared/quality-rollback-github.ts'
+import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
+import { wantsProof } from '../../_shared/person-proof.ts'
+import { isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { queueBranchCapture, SIGNIN_GRANT_MAX_DAYS } from '../../_shared/branch-capture-queue.ts'
 import { testAccountMode } from '../../_shared/fresh-eyes-queue.ts'
 
@@ -171,7 +174,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
         const { error: upErr } = await db.from('fix_regressions').update({ revert_state: to }).eq('id', id).eq('revert_state', from)
         if (upErr) results.push({ id, ok: false, message: 'It could not be saved. Try again.' })
         else {
-          results.push({ id, ok: true, message: action === 'keep' ? 'Kept: the fix stays, and Mushi does not revert it.' : 'Back on the list for a person to decide.' })
+          results.push({ id, ok: true, message: action === 'keep' ? 'Kept: the fix stays, and Mushi Mushi does not revert it.' : 'Back on the list for a person to decide.' })
           done.set(r.project_id, (done.get(r.project_id) ?? 0) + 1)
         }
       }
@@ -216,7 +219,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const denied = denyViewerWrite(c, role, 'check a fix again')
     if (denied) return denied
     const head = await prHead(db, attempt)
-    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
+    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
     try {
       const out = await evaluateFixQuality(db, {
         attempt,
@@ -244,6 +247,8 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const headSha = typeof body.headSha === 'string' && /^[0-9a-f]{7,64}$/i.test(body.headSha) ? body.headSha : null
     if (!headSha) return jsonError(c, 'VALIDATION_ERROR', 'Say which commit you approve (headSha).', 400)
     const userId = c.get('userId') as string
+    // The approval is a person's answer to "a person looks first"; an agent's own account is never that person.
+    if (isAgentAccount(userId)) return c.json({ ok: false, error: proofRefusalBody('agent_account', 'to approve a fix the quality gate stopped') }, 403)
     // Audit first (ADR 0090): an approval lets a stopped fix merge.
     const refused = await requireAudit(c, db, { projectId: attempt.project_id, actorId: userId, action: 'fix.quality_approved', resourceType: 'fix_attempt', resourceId: attempt.id, metadata: { head_sha: headSha } })
     if (refused) return refused
@@ -268,6 +273,12 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const rawAlso = (body as { alsoUndo?: unknown } | null)?.alsoUndo
     const alsoUndo = Array.isArray(rawAlso) ? rawAlso.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)).slice(0, 50) : []
     const userId = c.get('userId') as string
+    // Sign-offs' "Revert it" (review r4 §6.3) asks for the same fresh check as "I read it: fine":
+    // when the console says it verified, the proof must hold, or nothing starts.
+    if (wantsProof(body)) {
+      const proof = await claimPersonProof(c, db, { purpose: 'fix_revert', items: [attempt.id] })
+      if (!proof.ok) return c.json({ ok: false, error: proofRefusalBody(proof.code, 'to revert a fix') }, 403)
+    }
     // Audit first (ADR 0090), right before the first write: a preview that names other fixes writes nothing.
     const audit: { refused: Response | null } = { refused: null }
     const result = await revertFix(db, liveRollbackGithub(db), {
@@ -449,7 +460,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
     const userId = c.get('userId') as string
     const body = (await c.req.json().catch(() => ({}))) as { again?: unknown }
     const head = await prHead(db, attempt)
-    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
+    if (!head) return jsonError(c, 'GITHUB_UNREADABLE', 'Mushi Mushi could not read this pull request on GitHub. Check the GitHub connection and try again.', 502)
     if (!head.open) return jsonError(c, 'PR_NOT_OPEN', 'This pull request is not open, so there is no branch to score.', 409)
     const listed = await fetchPullRequestFiles(head.token, head.ref, head.n).catch(() => null)
     const q = await queueBranchCapture(db, {

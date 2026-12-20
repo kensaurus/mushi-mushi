@@ -55,7 +55,7 @@ describe('fixOf reads every stored fix shape', () => {
   })
   it('turns console steps and commands into one sentence, keeping the raw object', () => {
     const consoleFix = helper.fixOf({ kind: 'console', path: '/settings?tab=general', values: { autofix_max_spend_usd: 25 } })
-    expect(consoleFix).toMatchObject({ consolePath: '/settings?tab=general', text: 'Open /settings?tab=general in the Mushi console and set autofix_max_spend_usd = 25.' })
+    expect(consoleFix).toMatchObject({ consolePath: '/settings?tab=general', text: 'Open /settings?tab=general in the Mushi Mushi console and set autofix_max_spend_usd = 25.' })
     expect(consoleFix.detail).toEqual({ kind: 'console', path: '/settings?tab=general', values: { autofix_max_spend_usd: 25 } })
     expect(helper.fixOf({ kind: 'command', command: 'mushi index', console_path: '/explore?tab=index' })).toMatchObject({ text: 'Run `mushi index`.', command: 'mushi index', consolePath: '/explore?tab=index' })
     expect(helper.fixOf({ kind: 'setting', field: 'project_repos.default_branch', value: 'main' }).text).toBe('Set project_repos.default_branch to main.')

@@ -20,6 +20,7 @@ import {
   ADVICE_ONLY_SHORT,
   adviceOnly,
   advisorTargetsWord,
+  isTenancyRule,
   canDecide,
   dayAfter,
   driftGroups,
@@ -29,6 +30,7 @@ import {
   sharedDatabaseLine,
   type SecFindingView,
 } from '../../lib/securityCheckView'
+import { HelpNote } from '../ui/HelpNote'
 
 export type SecurityDecision = 'accept' | 'later' | 'reopen'
 
@@ -99,14 +101,14 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
       )}
       {/* The objects the advisor named, so nobody accepts a lint without seeing what it is about (F13). */}
       {f.advisorTargets && f.advisorTargets.names.length > 0 && (
-        <Details className="mt-1" summary={`See the ${advisorTargetsWord(f.advisorTargets.total)} the advisor named`} testId="security-advisor-targets">
+        <Details className="mt-1" summary={isTenancyRule(f.ruleId) ? `See all ${f.advisorTargets.total}` : `See the ${advisorTargetsWord(f.advisorTargets.total)} the advisor named`} testId="security-advisor-targets">
           <ul className="flex flex-col">
             {f.advisorTargets.names.map((name) => (
               <li key={name} className="min-w-0 wrap-break-word py-0.5"><code className="text-xs">{name}</code></li>
             ))}
           </ul>
           {f.advisorTargets.total > f.advisorTargets.names.length && (
-            <p className="mt-1 text-xs text-fg-secondary">And {f.advisorTargets.total - f.advisorTargets.names.length} more in Supabase's advisor.</p>
+            <p className="mt-1 text-xs text-fg-secondary">And {f.advisorTargets.total - f.advisorTargets.names.length} more{isTenancyRule(f.ruleId) ? '.' : " in Supabase's advisor."}</p>
           )}
         </Details>
       )}
@@ -114,7 +116,7 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
         <div className="mt-2 text-sm" data-testid="security-drift-shared">
           <p className="text-fg" data-testid="security-drift-shared-line">{sharedDatabaseLine(sharedDb!)}</p>
           <p className="mt-1 text-fg-secondary" data-testid="security-drift-shared-rescan">
-            Press Scan now to sort them by app; until then Mushi proposes no migration for them.
+            Press Scan now to sort them by app; until then Mushi Mushi proposes no migration for them.
           </p>
           <Details className="mt-1" summary={`See the ${objectsWord(objects.length)}`}>
             <DriftList objects={objects} />
@@ -130,12 +132,12 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
       )}
       {objects.length > 0 && !driftReadOnly && (
         <div className="mt-2 text-sm">
-          <p className="text-fg-secondary">
+          <HelpNote>
             {attributed
               ? `This app's own ${objectsWord(objects.length)} (its migrations and name prefix match them): live, but in none of your repo's SQL files.`
               : `${objectsWord(objects.length, true)} live but in none of your repo's SQL files.`}{' '}
             Fix it writes them into a migration as they are, so your repo matches. Set any that should not exist to Remove.
-          </p>
+          </HelpNote>
           <Details className="mt-1" summary={`Review the ${objectsWord(objects.length)}${remove.size ? ` (${remove.size} to remove)` : ''}`}>
             <DriftObjectsTable
               objects={objects}
@@ -191,7 +193,7 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
       {confirmFix && (
         <ConfirmDialog confirmKind="fix"
           title={`Fix it: remove ${remove.size}, keep ${objects.length - remove.size}?`}
-          body="Mushi opens one pull request with a migration for you to review. Nothing changes live until you merge it and apply the migration."
+          body="Mushi Mushi opens one pull request with a migration for you to review. Nothing changes live until you merge it and apply the migration."
           confirmLabel="Start the fix"
           confirmDisabled={changed && !fixWhy.trim()}
           onConfirm={() => {
@@ -204,7 +206,7 @@ function FindingDetail({ f, primary, busy, onFix, onChooseFix, onRetest, onDecid
             {remove.size > 0 && <p><span className="font-medium text-fg">Remove (dropped):</span> {objects.filter((o) => remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
             {objects.length - remove.size > 0 && <p><span className="font-medium text-fg">Keep (written down as it is live):</span> {objects.filter((o) => !remove.has(o.target)).map((o) => o.target).join(', ')}</p>}
             <p className="text-fg-secondary" data-testid="security-drift-checks-note">
-              Adding a migration can make checks that count files fail. Mushi updates the migration counts your READMEs state in the same pull request. If another check still fails, the pull request shows which one, and Mushi merges nothing until checks pass.
+              Adding a migration can make checks that count files fail. Mushi Mushi updates the migration counts your READMEs state in the same pull request. If another check still fails, the pull request shows which one, and Mushi Mushi merges nothing until checks pass.
             </p>
             {changed && <Input label="Why (kept in the audit log)" value={fixWhy} onChange={(e) => setFixWhy(e.target.value.slice(0, 300))} placeholder="Nothing calls it any more" />}
           </div>

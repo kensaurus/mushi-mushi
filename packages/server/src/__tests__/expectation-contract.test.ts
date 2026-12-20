@@ -85,7 +85,7 @@ describe('computeExpectation', () => {
     const e = computeExpectation(input([{ filename: 'README.md', patch: patch(1) }], [], { filesComplete: false }))
     expect(e.lines).toBeNull()
     expect(e.risk).toBe('high')
-    expect(e.notChecked[0]).toMatch(/more than Mushi reads/)
+    expect(e.notChecked[0]).toMatch(/more than Mushi Mushi reads/)
   })
 
   it('a file without a diff makes the size unknown and is not checked', () => {
@@ -134,6 +134,11 @@ describe('the words', () => {
     const md = expectationMarkdown(e)
     expect(md.indexOf('**Review:')).toBeLessThan(md.indexOf('**Not checked:**'))
     expect(md).toContain("this repo's own history is not used yet")
+  })
+
+  it('leaves the never-checked logic line out of the sentence, also as expectations stored before 2026-12-14 word it', () => {
+    const stored = { ...e, notChecked: ['Whether the change is right: Mushi checks screens, rules and risk, not the logic. CI and you do.'] }
+    expect(expectationSentence(stored)).toMatch(/Not checked: whether the change is right\.$/)
   })
 
   it('never reads as a report, fold or resolved line', () => {

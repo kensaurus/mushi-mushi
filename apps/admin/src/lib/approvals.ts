@@ -58,7 +58,7 @@ export function approvalOutcomeText(a: Approval): string {
       if (a.kind === 'fix_merge') return result.merged === true ? 'Approved and merged.' : 'Approved.'
       return result.dispatchId ? 'Approved and started.' : 'Approved.'
     case 'failed': {
-      const message = typeof result.message === 'string' && result.message ? result.message : 'Mushi refused it.'
+      const message = typeof result.message === 'string' && result.message ? result.message : 'Mushi Mushi refused it.'
       return `Approved, but not done: ${message}`
     }
     case 'declined':
@@ -109,7 +109,7 @@ export async function decideApproval(
   if (res.ok) return { ok: true, approval }
   return {
     ok: false,
-    message: res.error?.message ?? 'Mushi could not save your answer. Try again.',
+    message: res.error?.message ?? 'Mushi Mushi could not save your answer. Try again.',
     approval,
     next: nextStepOf(data?.next),
     ...(res.error?.code ? { code: res.error.code } : {}),

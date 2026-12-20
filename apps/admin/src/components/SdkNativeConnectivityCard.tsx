@@ -32,6 +32,7 @@ import { describeActionError } from '../lib/actionError'
 import { sdkCiStatusMeta, type SdkDiagnosticsResult, type SdkDiagnosticStatus } from '../lib/sdkCiSecrets'
 import { bundlerKindForFramework, mushiEnvVarsForBundler, mushiEnvVarsForProject } from '../lib/projectMushiEnv'
 import { CHIP_TONE, runStatusChipTone } from '../lib/chipTone'
+import { HelpNote } from './ui/HelpNote'
 
 // ---------------------------------------------------------------------------
 // Status visual helpers
@@ -216,7 +217,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
               onClick={() => setShowPlaybook((v) => !v)}
               aria-expanded={showPlaybook}
             >
-              <span className="font-mono text-fg-faint" aria-hidden>{showPlaybook ? '▴' : '▾'}</span>
+              <span className="text-fg-faint" aria-hidden>{showPlaybook ? '▴' : '▾'}</span>
               How to fix
             </button>
             {showPlaybook && (
@@ -323,7 +324,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
                 </Btn>
               </div>
             )}
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               This is the only time the full key is shown. It has already been written to
               GitHub Actions if the sync succeeded. Store it securely.
             </p>
@@ -339,7 +340,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
               onClick={() => setShowFallback((v) => !v)}
               aria-expanded={showFallback}
             >
-              <span className="font-mono text-fg-faint" aria-hidden>{showFallback ? '▴' : '▾'}</span>
+              <span className="text-fg-faint" aria-hidden>{showFallback ? '▴' : '▾'}</span>
               {showFallback ? 'Hide' : 'Show'} manual setup commands
             </button>
 
@@ -369,7 +370,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
                 </div>
                 {fallback.envBlock && (
                   <div className="space-y-1">
-                    <p className="text-2xs text-fg-muted">
+                    <p className="text-xs text-fg-muted">
                       Add to your CI workflow <code className="font-mono">env:</code> block:
                     </p>
                     <div className="flex items-start gap-2">
@@ -385,7 +386,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
                     </div>
                   </div>
                 )}
-                <p className="text-2xs text-fg-faint">
+                <p className="text-xs text-fg-faint">
                   After setting secrets, trigger a new native build (CI push) to bake them in.
                   OTA updates cannot retrofit secrets into an already-installed store binary.
                 </p>
@@ -464,10 +465,10 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
             details={
               <ul className="list-disc space-y-0.5 pl-4">
                 <li>
-                  Repo: <span className="font-mono">{repoLabel(diag.repoUrl)}</span>
+                  Repo: <code>{repoLabel(diag.repoUrl)}</code>
                 </li>
                 <li>
-                  Writes: <span className="font-mono">{diag.requiredVars.join(', ')}</span>
+                  Writes: <code>{diag.requiredVars.join(', ')}</code>
                 </li>
                 <li>Revokes: older keys labelled ci-auto, once the new key is in GitHub</li>
               </ul>
@@ -487,7 +488,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
 
         {/* Required env vars hint */}
         {diag && (
-          <p className="text-2xs text-fg-faint">
+          <p className="text-xs text-fg-faint">
             Required vars for{' '}
             <span className="font-medium">{envVars.stackLabel}</span>:{' '}
             {diag.requiredVars.map((v, i) => (
@@ -552,9 +553,9 @@ function FallbackCommandsFromDiag({
     <Card  className="space-y-2 p-3">
       <p className="text-xs font-medium text-fg-secondary">Manual setup commands (no API key pre-filled):</p>
       {!repoUrl && (
-        <p className="text-2xs text-fg-muted">
-          No GitHub repo is linked yet, so replace <span className="font-mono">your-org/your-repo</span> with
-          your repo, or link it in the GitHub section above.
+        // Text walls round 3 regression: a step the commands need, so it stays on screen.
+        <p className="text-xs text-fg-secondary">
+          Replace <code>your-org/your-repo</code> with your repo, or link it under GitHub above.
         </p>
       )}
       <div className="space-y-1.5">
@@ -567,10 +568,8 @@ function FallbackCommandsFromDiag({
           </div>
         ))}
       </div>
-      <p className="text-2xs text-fg-faint">
-        With a GitHub token stored, "Sync CI secrets" mints a key and writes these for you.
-        Until then, run these commands yourself.
-      </p>
+      {/* Text walls round 3 regression: the step stays visible; the why opens behind the (i). */}
+      <HelpNote lead={<>Until then, run these commands yourself.</>} className="text-2xs text-fg-secondary" label="Until when">With a GitHub token stored, "Sync CI secrets" mints a key and writes these for you.</HelpNote>
     </Card>
   )
 }

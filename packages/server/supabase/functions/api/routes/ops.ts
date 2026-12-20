@@ -80,6 +80,7 @@ import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
 import { rulesFrom, validTimeZone } from '../../_shared/ops-rules.ts'
+import { clientIpOf } from '../../_shared/edge-proxy.ts'
 
 const olog = log.child('ops-routes')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -866,7 +867,7 @@ async function postResponseUrl(url: string, reply: SlashReply, deps: OpsRouteDep
 async function auditStart(c: Ctx, deps: OpsRouteDeps, rawBody: string, deliveryId: string | null): Promise<{ resolve: (outcome: string, status: number, note?: string) => Promise<void>; rejected: Response | null }> {
   const t0 = Date.now()
   const { audit, checkReplay, checkRateLimit } = deps.webhookMiddleware('slack')
-  const ip = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ?? null
+  const ip = clientIpOf((n) => c.req.header(n))
   const row = await audit(c as never, rawBody, deliveryId)
   const resolve = (outcome: string, status: number, note?: string) => row.resolve(outcome, status, Date.now() - t0, note).catch(() => {}) as Promise<void>
   try {

@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Btn } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 import { forgetAttempt, prepareScreens, rememberAttempt, resumeUploadReview, SCREENS_MAX_PER_CHECK, uploadProgressCount, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
 
 /** The most one review may cost: each screen reserves at most this, plus one grouping call. */
@@ -199,7 +200,7 @@ export function ScreensAdd({
           className={`flex flex-col items-center gap-2 rounded-md border-2 border-dashed px-4 py-8 text-center ${over ? 'border-brand bg-brand/5' : 'border-edge'}`}
         >
           <p className="text-sm font-semibold text-fg">Drop your app's screenshots here</p>
-          <p className="max-w-md text-xs text-fg-muted">A folder of PNGs from your phone, an emulator or a capture script. The same picture twice is kept once.</p>
+          <HelpNote>A folder of PNGs from your phone, an emulator or a capture script. The same picture twice is kept once.</HelpNote>
           <div className="mt-1 flex flex-wrap justify-center gap-2">
             <Btn kind="bring" data-pick-folder variant="ghost" onClick={() => folderInput.current?.click()} loading={reading}>Choose a folder</Btn>
             <Btn kind="bring" variant="ghost" onClick={() => fileInput.current?.click()}>Choose files</Btn>
@@ -262,13 +263,13 @@ export function ScreensAdd({
               </div>
               <p className="text-xs text-fg-secondary">{STEP_LABEL[progress.step]}{uploadProgressCount(progress)}</p>
               {busy ? (
-                <p className="text-xs text-fg-muted">
+                <HelpNote>
                   {progress.server
                     ? 'You can leave this page: the review carries on, and Screens shows it when it is done.'
                     : progress.step === 'sending' || progress.step === 'uploading'
                       ? 'Keep this page open until the screens are uploaded.'
                       : 'The review runs in this page: keep it open until it finishes. If it closes, finish the review from Past checks.'}
-                </p>
+                </HelpNote>
               ) : null}
             </div>
           ) : null}

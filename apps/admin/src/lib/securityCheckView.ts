@@ -73,7 +73,35 @@ interface SecRunSummary {
   findings?: Array<{ key: string; title: string; severity: SecSeverity; state: string; accepted: { reason: string | null; at?: string | null } | null }>
   /** What the live tests had this run (servers from 2026-12-04 on). */
   liveTests?: { on: boolean; publicKey: 'supabase' | 'saved' | null; problem: string | null }
+  /** The tenancy check (servers from 2026-12-16 on). */
+  tenancy?: TenancyRun
 }
+
+/** The tenancy check's part of a run (server tenancy.ts / run.ts TenancyRunSummary). */
+export interface TenancyRun {
+  status: 'model' | 'none' | 'not_checked'
+  /** Findings are filed only on a model a person confirmed. */
+  files: boolean
+  reason: string | null
+  candidates: Array<{ column: string; root: string; tables: number }>
+  summary: {
+    model: { column: string; root: string; parent: { column: string; root: string } | null; source: 'detected' | 'confirmed'; tables: number }
+    marks: Array<{ ruleId: string; bad: number; of: number | null }>
+    facts: {
+      keptOnDelete: number
+      notJudged: string[]
+      roleGated?: string[]
+      publicSlices?: string[]
+      keptByDesign?: string[]
+      reachedViaParent?: string[]
+      triggerGuarded?: string[]
+      serverOnlyKeys?: number
+      sharedNotFiled?: string[]
+    }
+  } | null
+}
+
+export type TenancyChoice = { column: string; root: string; confirmed: true; at?: string | null } | { none: true; at?: string | null }
 
 export interface SecurityCheckResponse {
   available: boolean
@@ -94,6 +122,8 @@ export interface SecurityCheckResponse {
     rulesOff: Array<{ ruleId: string; reason: string | null }>
     severityOverrides: Array<{ ruleId: string; severity: string }>
     accepted: Array<{ target: string; reason?: string | null; at?: string | null; only?: string[] | null }>
+    /** The tenancy model a person confirmed, or "no tenants" (servers from 2026-12-16 on). */
+    tenancy?: TenancyChoice | null
     updatedAt: string | null
   }
 }
@@ -127,6 +157,25 @@ export const CHECK_LABEL: Record<string, string> = {
   cross_user_read: 'Live test: one user reads another',
   anon_list: 'Live test: list files with the public key',
   drift: 'Policies and functions made outside your migrations',
+  tenancy: "Each tenant's data stays with that tenant",
+}
+
+/** Short names for the tenancy marks: one word or two, the finding says the rest. */
+export const TENANCY_MARK_LABEL: Record<string, string> = {
+  tenant_rls_off: 'Row level security',
+  tenant_policy_unscoped: 'Policies check the tenant',
+  tenant_write_unbound: 'Writes stay in the tenant',
+  tenant_user_metadata: 'No user_metadata access',
+  tenant_unique_global: 'Unique per tenant',
+  tenant_fk_cross: 'Keys stay in the tenant',
+  tenant_no_index: 'Tenant index',
+  tenant_no_root_fk: 'Offboarding key',
+  tenant_rls_bypass_role: 'No bypass role',
+}
+
+/** The grouped tenancy findings list what they name, like an advisor lint (read.ts advisorTargetsOf). */
+export function isTenancyRule(ruleId: string | null | undefined): boolean {
+  return typeof ruleId === 'string' && ruleId.startsWith('tenant_')
 }
 
 /** "1 object", "12 objects": what an advisor lint named (FindingDrawer). */
@@ -221,7 +270,7 @@ function noLiveTestReason(summary: SecRunSummary | null | undefined): string | n
 }
 
 const TESTS_OFF = 'live tests are turned off for this app.'
-const NO_KEY = 'Mushi has no public key for this project.'
+const NO_KEY = 'Mushi Mushi has no public key for this project.'
 /** The run had no key, but one was saved since: the run's reason is stale (live walk 2026-12-05). */
 const KEY_SAVED_SINCE = 'a public key was saved after this scan. Scan now to run them.'
 
@@ -233,7 +282,7 @@ export function liveTestsLine(settings: NonNullable<SecurityCheckResponse['setti
   else if (!summary) parts.push('public key read from Supabase at the first scan')
   // "Could not read it" only when that run had live tests on and still had no key; a run with
   // live tests off never tried.
-  else if (settings.liveTests && noLiveTestReason(summary) === NO_KEY) parts.push('no public key: Mushi could not read it, paste it below')
+  else if (settings.liveTests && noLiveTestReason(summary) === NO_KEY) parts.push('no public key: Mushi Mushi could not read it, paste it below')
   else parts.push('public key not read yet: the next scan reads it')
   parts.push(settings.testLoginsSet ? 'test logins saved' : settings.testLoginASet ? 'test login A saved' : 'test logins not set')
   if (settings.rulesOff.length > 0) parts.push(`${settings.rulesOff.length} rule${settings.rulesOff.length === 1 ? '' : 's'} turned off`)
@@ -315,8 +364,8 @@ export function sharedDatabaseLine(shared: { apps: string[]; elsewhere: number }
   const who = names.length === 0 ? 'other apps' : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   // attributed: the scan sorted the objects by owner (drift-owner.ts), so this app's own can be removed.
   return attributed
-    ? `This database is shared by ${who}. Only objects Mushi can tell are this app's own can be removed.`
-    : `This database is shared by ${who}. Mushi can't tell which app owns these objects yet, so it won't drop any.`
+    ? `This database is shared by ${who}. Only objects Mushi Mushi can tell are this app's own can be removed.`
+    : `This database is shared by ${who}. Mushi Mushi can't tell which app owns these objects yet, so it won't drop any.`
 }
 
 /**

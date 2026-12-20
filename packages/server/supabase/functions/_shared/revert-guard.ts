@@ -263,9 +263,9 @@ const SECURITY_REPORT_SOURCES: ReadonlySet<string> = new Set(['security_advisory
 
 const SOURCE_WORDS: Record<string, string> = {
   security_advisory: 'a security advisory',
-  security_check: "Mushi's security check",
+  security_check: "Mushi Mushi's security check",
   security_scan: 'a security scan',
-  ai_scan: "Mushi's AI and agents scan",
+  ai_scan: "Mushi Mushi's AI and agents scan",
   'vuln-watch': 'the vulnerability watch',
   vuln_watch: 'the vulnerability watch',
 }

@@ -18,7 +18,7 @@ const GITHUB_NAME_RE = /^[A-Za-z0-9._-]{1,100}$/
 function vaultRefError(field: string): BodyError {
   return {
     code: 'VAULT_REF_NOT_ALLOWED',
-    message: `${field}: paste the secret itself. Mushi stores it in Vault and keeps the reference.`,
+    message: `${field}: paste the secret itself. Mushi Mushi stores it in Vault and keeps the reference.`,
   }
 }
 
@@ -136,7 +136,7 @@ export function parseSentryExtraProjectSlugs(
       ok: false,
       error: {
         code: 'VALIDATION_ERROR',
-        message: `At most ${MAX_SENTRY_EXTRA_PROJECT_SLUGS} extra Sentry projects per Mushi project.`,
+        message: `At most ${MAX_SENTRY_EXTRA_PROJECT_SLUGS} extra Sentry projects per Mushi Mushi project.`,
       },
     }
   }

@@ -68,7 +68,8 @@ describe('ReportsKpiStrip capped trend', () => {
     await render()
     expect(host.textContent).toContain('5')
     expect(host.querySelector('[data-testid="reports-kpi-trend-cap"]')?.textContent).toMatch(/hidden/)
-    expect(host.querySelector('svg')).toBeNull()
+    // No sparkline; the (i) of an explanation (HelpNote) is not a chart.
+    expect([...host.querySelectorAll('svg')].filter((s) => !s.closest('[data-help-note]'))).toHaveLength(0)
     expect(state.deps.some((deps) => deps.includes('enumeration'))).toBe(true)
   })
 

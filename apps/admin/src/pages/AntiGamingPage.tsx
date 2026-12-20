@@ -53,6 +53,7 @@ import { CHIP_TONE } from '../lib/chipTone'
 import { shortReporterKey } from '../lib/reporterKey'
 import { REPORTS_RECEIVED } from '../lib/numberNames'
 import { PageLoadError } from '../components/PageLoadError'
+import { HelpNote } from '../components/ui/HelpNote'
 
 /** An empty section as one plain line (2026-11-18 sweep: dashed cards sat inside cards). */
 function FlatEmptyLine({ text, hint }: { text: string; hint?: string }) {
@@ -588,10 +589,10 @@ export function AntiGamingPage() {
           count lives here rather than as a fifth tile that wrapped alone. */}
       {withheldCount > 0 && (
         <Section title={`Withheld tester redemptions (${withheldCount})`} icon={<IconRewards />}>
-          <p className="text-2xs text-fg-muted mb-3">
+          <HelpNote className="mb-3">
             Mushi Mushi Bounties gift-card redemptions paused by the anti-fraud engine (velocity cap
             exceeded or an anti-fraud flag). Review each one and approve or deny.
-          </p>
+          </HelpNote>
           <div className="space-y-2">
             {withheldRedemptions.map((r) => (
               <WithheldRedemptionRow
@@ -686,10 +687,10 @@ export function AntiGamingPage() {
                       aria-controls={`group-body-${group.key}`}
                       className="w-full flex items-center gap-2 justify-start rounded-sm px-2 py-1.5 text-left bg-surface-raised border-edge-subtle/60 hover:bg-surface-overlay"
                     >
-                      <span aria-hidden="true" className="text-fg-faint font-mono text-2xs leading-none w-3 inline-block">
+                      <span aria-hidden="true" className="text-fg-faint text-2xs leading-none w-3 inline-block">
                         {isCollapsed ? '▸' : '▾'}
                       </span>
-                      <span className="font-mono text-xs text-fg truncate">{group.label}</span>
+                      <span className="text-xs text-fg truncate">{group.label}</span>
                       <Badge tone="neutral" className="text-3xs">{group.count}</Badge>
                       {group.sublabel && (
                         <SignalChip tone="neutral" className="truncate max-w-48">
@@ -764,7 +765,7 @@ export function AntiGamingPage() {
             hint={eventFilter ? 'Try a different event type.' : 'Events appear when devices are flagged or unflagged.'}
           />
         ) : aggregateEvents ? (
-          <div className="space-y-0.5 font-mono text-2xs">
+          <div className="divide-y divide-rule-subtle text-sm">
             {visibleEventGroups.map((g) => {
               const isOpen = expandedEventGroup === g.key
               const isRecurring = g.count > 1
@@ -793,14 +794,14 @@ export function AntiGamingPage() {
                     )}
                     <span className="text-fg-secondary truncate flex-1">{g.reason ?? '—'}</span>
                     <span title={tokTip}>
-                      <SignalChip tone="neutral" className="shrink-0 max-w-32 truncate font-mono">
+                      <SignalChip tone="neutral" className="shrink-0 max-w-32 truncate">
                         {g.tokens.length === 1
                           ? `tok:${shortReporterKey(g.tokens[0])}…`
                           : `${g.tokens.length} tokens`}
                       </SignalChip>
                     </span>
                     {g.ip_address && (
-                      <SignalChip tone="neutral" className="shrink-0 font-mono">
+                      <SignalChip tone="neutral" className="shrink-0">
                         {g.ip_address}
                       </SignalChip>
                     )}
@@ -814,7 +815,7 @@ export function AntiGamingPage() {
                         .filter((e) => g.ids.includes(e.id))
                         .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
                         .map((e) => (
-                          <InlineProof key={e.id} className="font-mono text-3xs border-0 bg-transparent px-0 py-0">
+                          <InlineProof key={e.id} className="text-3xs border-0 bg-transparent px-0 py-0">
                             {consoleDate(e.created_at, { time: true })} · evt:{e.id.slice(0, 8)}
                           </InlineProof>
                         ))}
@@ -825,7 +826,7 @@ export function AntiGamingPage() {
             })}
           </div>
         ) : (
-          <div className="space-y-0.5 font-mono text-2xs">
+          <div className="divide-y divide-rule-subtle text-sm">
             {visibleEvents.map(e => (
               <div key={e.id} className="flex items-center gap-2 px-2 py-1 rounded-sm hover:bg-surface-overlay/40">
                 <span title={consoleDate(e.created_at, { time: true })}>
@@ -835,11 +836,11 @@ export function AntiGamingPage() {
                 </span>
                 <Badge className={EVENT_BADGE[e.event_type]}>{antiGamingEventLabel(e.event_type)}</Badge>
                 <span className="text-fg-secondary truncate flex-1">{e.reason ?? '—'}</span>
-                <SignalChip tone="neutral" className="shrink-0 max-w-32 truncate font-mono">
+                <SignalChip tone="neutral" className="shrink-0 max-w-32 truncate">
                   tok:{shortReporterKey(e.reporter_token_hash)}…
                 </SignalChip>
                 {e.ip_address && (
-                  <SignalChip tone="neutral" className="shrink-0 font-mono">
+                  <SignalChip tone="neutral" className="shrink-0">
                     {e.ip_address}
                   </SignalChip>
                 )}
@@ -1021,7 +1022,7 @@ function DeviceCard({ device: d, isExpanded, isBusy, onToggleExpand, onFlag, onU
           <ContainedBlock tone="muted" label={`Reporter tokens (${d.reporter_tokens.length})`}>
             <div className="flex flex-wrap gap-1">
               {d.reporter_tokens.map((t) => (
-                <SignalChip key={t} tone="neutral" className="font-mono">
+                <SignalChip key={t} tone="neutral">
                   {t.slice(0, 16)}…
                 </SignalChip>
               ))}
@@ -1030,13 +1031,13 @@ function DeviceCard({ device: d, isExpanded, isBusy, onToggleExpand, onFlag, onU
           <ContainedBlock tone="muted" label={`IP addresses (${d.ip_addresses.length})`}>
             <div className="flex flex-wrap gap-1">
               {d.ip_addresses.map((ip) => (
-                <SignalChip key={ip} tone="info" className="font-mono">
+                <SignalChip key={ip} tone="info">
                   {ip}
                 </SignalChip>
               ))}
             </div>
           </ContainedBlock>
-          <InlineProof className="font-mono">
+          <InlineProof>
             Full fingerprint: {d.device_fingerprint}
           </InlineProof>
         </div>
@@ -1103,13 +1104,13 @@ function WithheldRedemptionRow({
           )}
           <span className="text-2xs text-fg-faint">{redemption.points_spent.toLocaleString()} pts</span>
         </div>
-        <p className="text-2xs text-fg-faint" data-testid="withheld-redemption-age">
+        <p className="text-xs text-fg-faint" data-testid="withheld-redemption-age">
           Requested {consoleDate(redemption.requested_at)}
           {withheldWaitWords(redemption.requested_at) ? ` · ${withheldWaitWords(redemption.requested_at)}` : ''}
         </p>
         {isE2eTestHandle(redemption.mushi_testers?.public_handle) ? (
           // Walk r9 #45: not a live payout waiting on you today; the decision stays the operator's.
-          <p className="text-2xs text-fg-secondary" data-testid="withheld-redemption-test">
+          <p className="text-xs text-fg-secondary" data-testid="withheld-redemption-test">
             The handle is the end-to-end test suite's, so this looks like a test account&apos;s request, not a person&apos;s.
           </p>
         ) : null}

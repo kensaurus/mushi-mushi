@@ -27,6 +27,7 @@ import {
 } from '../../lib/reporterChannels'
 import { Badge, Btn, ErrorAlert, InfoHint, Textarea, Toggle } from '../ui'
 import { reporterChannelBadge } from '../../lib/notificationsView'
+import { HelpNote } from '../ui/HelpNote'
 
 /**
  * Server first, then the switch: a channel switched OFF reads "Off" in grey,
@@ -103,7 +104,7 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
             />
             <ChannelBadge enabled={data.email_enabled} provider={data.providers.email} />
           </div>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {data.providers.email === 'not_configured'
               ? 'This server has no email sender yet (RESEND_API_KEY and RESEND_FROM_EMAIL). Until it does, reporters are not offered email and get in-app updates only.'
               : `${data.subscribers.email} reporter${data.subscribers.email === 1 ? '' : 's'} confirmed an email address. At most 3 emails a day each; the rest arrive in one daily digest.`}
@@ -122,7 +123,7 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
             />
             <ChannelBadge enabled={data.push_enabled} provider={data.providers.push} />
           </div>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {data.providers.push === 'not_configured'
               ? 'This server has no push keys yet (VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT).'
               : `${data.subscribers.push} browser${data.subscribers.push === 1 ? '' : 's'} subscribed. Your web app also needs a service worker (notifications.webPush in the SDK). At most 2 a day, only for replies, questions and fixes.`}
@@ -133,13 +134,13 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
       <div className="space-y-1.5">
         <h4 className="text-xs font-semibold text-fg">Last 7 days</h4>
         {data.deliveries_7d.length === 0 ? (
-          <p className="text-2xs text-fg-muted">No email or push updates were due.</p>
+          <p className="text-xs text-fg-muted">No email or push updates were due.</p>
         ) : (
           <ul className="space-y-1">
             {data.deliveries_7d.map((row) => (
               <li key={`${row.channel}-${row.status}-${row.reason ?? ''}`} className="flex items-center justify-between gap-2 text-xs">
                 <span className={deliveryNeedsAttention(row) ? 'text-warn' : 'text-fg-secondary'}>{deliveryLabel(row)}</span>
-                <span className="font-mono text-fg-muted">{row.count}</span>
+                <span className="text-fg-muted">{row.count}</span>
               </li>
             ))}
           </ul>
@@ -152,10 +153,10 @@ export function ReporterChannelsCard({ projectId }: { projectId: string }) {
         </Btn>
         {showWording && (
           <div className="space-y-3">
-            <p className="text-2xs text-fg-muted">
+            <HelpNote>
               Leave a box empty to keep the default. You can use {'{version}'}, {'{app}'} and {'{n}'} (how many reports a
               release fixed). Your own replies are never changed. Up to {TEMPLATE_MAX} characters each.
-            </p>
+            </HelpNote>
             {TEMPLATE_KEYS.map((key) => (
               <Textarea
                 key={key}

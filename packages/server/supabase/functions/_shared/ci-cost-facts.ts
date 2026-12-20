@@ -247,7 +247,7 @@ export async function loadCostFacts(db: Db, projectIds: readonly string[], from:
     const res = await db.rpc('ci_cost_facts', { project_ids: projectIds, p_from: from.toISOString(), p_to: to.toISOString() })
     if (!res.error) {
       const facts = readCostFacts(res.data)
-      return facts ? { facts, source: 'sql', note: null } : { facts: null, source: 'none', note: 'The cost facts came back in a shape Mushi cannot read, so the job-based cost advice is left out.' }
+      return facts ? { facts, source: 'sql', note: null } : { facts: null, source: 'none', note: 'The cost facts came back in a shape Mushi Mushi cannot read, so the job-based cost advice is left out.' }
     }
     if (!isMissing(res.error)) return { facts: null, source: 'none', note: 'The job totals for cost advice could not be read, so the job-based cost advice is left out this time.' }
     const read = await readAllPages<CostFactJobRow>(

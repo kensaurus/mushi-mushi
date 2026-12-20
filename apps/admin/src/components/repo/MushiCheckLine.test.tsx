@@ -57,6 +57,11 @@ function render(check: MushiCheckView | undefined, mode: 'off' | 'warn' | 'block
   return { onChanged }
 }
 const button = (label: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)
+// Check again and Override sit behind "⋯" (owner, 2026-12-15: one primary action per row).
+const more = async () => {
+  const m = host.querySelector('[data-testid="mushi-check-more"]') as HTMLButtonElement | null
+  if (m) await act(async () => m.click())
+}
 async function type(el: HTMLInputElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
   await act(async () => {
@@ -144,14 +149,16 @@ describe('MushiCheckLine', () => {
   it('a hold shows the reason once, the problems by file and line, and is the target of GitHub\'s Details link', async () => {
     render(view())
     expect(host.querySelector('#mushi-check-c1')).not.toBeNull()
-    expect(host.querySelector('[data-testid="mushi-check-line"]')!.textContent).toContain('starts ticked')
-    await act(async () => button('Show the problems (1)')!.click())
+    // One short reason on the row; the whole sentence is its tooltip.
+    expect(host.querySelector('[data-testid="mushi-check-line"]')!.getAttribute('title')).toContain('starts ticked')
+    await act(async () => button('1 problem')!.click())
     expect(host.querySelector('[data-testid="mushi-check-hits"]')!.textContent).toContain('src/D.tsx:2')
   })
 
   it('an override needs a reason, sends it, and says why when the server refuses', async () => {
     mocks.apiFetch.mockResolvedValueOnce({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can override Mushi check.' } })
     render(view())
+    await more()
     await act(async () => button('Override…')!.click())
     const save = button('Let this commit through')!
     expect(save.disabled).toBe(true)
@@ -167,7 +174,7 @@ describe('MushiCheckLine', () => {
     render(view({ outcome: 'pass', reasons: [], checks: [note] }))
     expect(host.textContent).toContain('Mushi check: OK')
     expect(button('Override…')).toBeUndefined()
-    await act(async () => button('Show the notes (1)')!.click())
+    await act(async () => button('1 note')!.click())
     const notes = host.querySelector('[data-testid="mushi-check-notes"]')!
     expect(notes.textContent).toContain('Note')
     expect(notes.textContent).toContain('src/N.tsx:9')
@@ -178,18 +185,20 @@ describe('MushiCheckLine', () => {
     render(view({ outcome: 'pass', reasons: [], checks: [], postError: 'The Mushi GitHub App needs "Checks: Read and write".' }))
     // A pass GitHub never saw is not an OK.
     expect(host.textContent).toContain('Mushi check: Not checked')
-    expect(host.textContent).toContain("Not checked on GitHub: the app can't post checks yet.")
-    expect(host.querySelector('[data-testid="mushi-check-post-error"]')!.textContent).toContain('Accept the new permission on GitHub so Mushi can post checks')
+    expect(host.querySelector('[data-testid="mushi-check-line"]')!.getAttribute('title')).toContain("Not checked on GitHub: the app can't post checks yet.")
+    expect(host.querySelector('[data-testid="mushi-check-post-error"]')!.textContent).toContain('Accept the new permission on GitHub so Mushi Mushi can post checks')
     expect(button('Override…')).toBeUndefined()
   })
 
   it('Check again on an older commit checks the pull request as it is now, not the old commit', async () => {
     mocks.apiFetch.mockResolvedValue({ ok: true, data: { check: view({ outcome: 'pass' }) } })
     render(view({ stale: true }))
+    await more()
     await act(async () => button('Check again')!.click())
     expect(mocks.apiFetch).toHaveBeenCalledWith(`/v1/admin/projects/${P}/pr-checks/run`, { method: 'POST', body: JSON.stringify({ repo: 'kensaurus/mushi-mushi', number: 1390 }) })
     mocks.apiFetch.mockClear()
     render(view())
+    await more()
     await act(async () => button('Check again')!.click())
     expect(mocks.apiFetch).toHaveBeenCalledWith('/v1/admin/pr-checks/c1/recheck', { method: 'POST' })
   })

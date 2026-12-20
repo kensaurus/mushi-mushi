@@ -56,7 +56,7 @@ export function PdcaReceipt({ fix, timeline, className = '' }: PdcaReceiptProps)
               <span className={r.stamp === 'idle' ? 'text-fg-faint' : 'text-fg-muted'}>{meta.label}</span>
               <Stamp stamp={r.stamp} />
             </div>
-            <p className={`mt-1 text-2xs leading-snug line-clamp-2 ${r.stamp === 'idle' ? 'text-fg-faint' : 'text-fg-secondary'}`}>{r.proof}</p>
+            <p className={`mt-1 text-xs leading-snug line-clamp-2 ${r.stamp === 'idle' ? 'text-fg-faint' : 'text-fg-secondary'}`}>{r.proof}</p>
             {r.link && (
               r.link.href.startsWith('http') ? (
                 <a
@@ -92,7 +92,7 @@ function Stamp({ stamp }: { stamp: StageStamp }) {
       className={`ml-auto flex items-center gap-1 text-3xs font-semibold ${v.copy}`}
       aria-label={`Status: ${v.label}`}
     >
-      <span aria-hidden="true" className="font-mono text-3xs leading-none">{v.glyph}</span>
+      <span aria-hidden="true" className="text-3xs leading-none">{v.glyph}</span>
       {v.label}
     </span>
   )

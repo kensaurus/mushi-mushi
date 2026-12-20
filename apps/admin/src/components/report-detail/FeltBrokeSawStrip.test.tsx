@@ -68,13 +68,23 @@ const REPORT: FeltBrokeSawReport = {
 }
 
 describe('FeltBrokeSawStrip', () => {
+  // Completion review 2026-12-14: a monitor's intent is already a sentence; it read "Trying to The app attempted…".
+  it('shows a monitor report\'s intent sentence without "Trying to"', () => {
+    render({ ...REPORT, reporter_kind: 'machine', experience: { ...REPORT.experience!, intent: 'The app attempted to fetch word-sync data.' } })
+    expect(byTestId('fbs-intent')!.textContent).toBe('The app attempted to fetch word-sync data.')
+    expect(byTestId('fbs-felt')!.textContent).not.toContain('Trying to')
+  })
+
   it('joins what the person felt with the trace and the evidence', () => {
     render(REPORT)
     const felt = byTestId('fbs-felt')!.textContent!
     expect(felt).toContain('Trying to save my expense')
     expect(felt).toContain('Something disappeared, went back, or happened twice')
-    expect(felt).toContain('It went back')
-    expect(felt).toContain("Numbers don't agree")
+    // North Star §3.3: how it broke is the Broke column's, not Felt's.
+    const broke = byTestId('fbs-broke')!.textContent!
+    expect(broke).toContain('It went back')
+    expect(broke).toContain("Numbers don't agree")
+    expect(felt).not.toContain('It went back')
 
     const layers = Array.from(container.querySelectorAll('[data-testid="fbs-layer"]'))
     // The model's own "supports" / "refutes" fill nothing: no test ran (review r7).
@@ -241,5 +251,69 @@ describe('FeltBrokeSawStrip', () => {
     expect(byTestId('felt-broke-saw')).toBeNull()
     render({ eb_primary: 'none' })
     expect(byTestId('felt-broke-saw')).toBeNull()
+  })
+  // ---- North Star R1/G6/G7 (the owner's spec 2026-12-14) ----------------------------------------
+
+  it("quotes the reporter's own words in Felt, only when a person wrote them", () => {
+    render({ ...REPORT, source: 'widget', reporter_kind: 'end_user', description: 'My expense vanished after I pressed save twice.' })
+    expect(byTestId('fbs-quote')!.textContent).toBe('“My expense vanished after I pressed save twice.”')
+    render({ ...REPORT, source: 'widget', description: `${'word '.repeat(60)}end` })
+    expect(byTestId('fbs-quote')!.textContent!.length).toBeLessThan(170)
+    expect(byTestId('fbs-quote')!.getAttribute('title')).toContain('end')
+    // A Sentry event or a check is not a person's words.
+    render({ ...REPORT, source: 'sentry', description: 'TypeError: x is undefined' })
+    expect(byTestId('fbs-quote')).toBeNull()
+  })
+
+  it('puts the breakdown first in Broke, and one falsifier line under every hypothesis', () => {
+    render(REPORT)
+    const broke = byTestId('fbs-broke')!
+    expect(broke.firstElementChild!.nextElementSibling!.getAttribute('data-testid')).toBe('fbs-breakdown')
+    const lines = Array.from(container.querySelectorAll('[data-testid="fbs-falsifier"]'))
+    expect(lines.map((l) => [l.textContent, l.getAttribute('data-stated')])).toEqual([
+      ['Wrong if “reload after saving” does not show “a reload shows the row”', 'true'],
+      ['Wrong if “query both right after a save” does not show “the primary has the row”', 'true'],
+      ['No falsifier stated yet', 'false'],
+    ])
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it('shows the evidence rung first in Saw: ○ not reproduced, ◐ reproduced, ● a test failed before and passed after', () => {
+    const rung = () => [byTestId('fbs-rung')!.getAttribute('data-rung'), byTestId('fbs-rung')!.textContent]
+    render(REPORT)
+    expect(rung()).toEqual(['unreproduced', '○Not reproduced yet'])
+    expect(byTestId('fbs-saw')!.firstElementChild!.nextElementSibling!.getAttribute('data-testid')).toBe('fbs-rung')
+    render({ ...REPORT, experience: { ...REPORT.experience, grade: { level: 'E3', signs: ['symbol'] } } })
+    expect(rung()).toEqual(['reproduced', '◐Reproduced'])
+    act(() => root.render(createElement(FeltBrokeSawStrip, { report: REPORT, guards: [{ state: 'active', testPath: 'e2e/save.spec.ts' }] })))
+    expect(rung()).toEqual(['proven', '●A test failed before the fix and passed after it'])
+    expect(byTestId('fbs-rung')!.getAttribute('title')).toBe('The test e2e/save.spec.ts failed before the fix and passed after it.')
+    // The key is the Saw heading's tooltip now (text walls round 3), with the same words.
+    expect(byTestId('fbs-rung-key')!.querySelector('[aria-label]')!.getAttribute('aria-label')).toBe('○ not reproduced · ◐ reproduced · ● a test failed before the fix and passed after')
+    expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it('reads at 14 px: only a label, a tag or the marks\' key is 12 px, and a phone gets label: value rows (console review 2026-12-18, P1)', () => {
+    render({
+      ...REPORT,
+      experience: { ...REPORT.experience, source: 'stage1', history: [{ code: 'dead', at: '2026-12-10T05:00:00Z', why: 'Quick sort: blocked' }] },
+    })
+    // The lines that used to be 12 px are on the page: the first read's change, the falsifiers, the key.
+    expect(byTestId('fbs-first-read-changed')).not.toBeNull()
+    expect(container.querySelectorAll('[data-testid="fbs-falsifier"]').length).toBeGreaterThan(0)
+    expect(byTestId('fbs-broke-key')).not.toBeNull()
+    const small = /(^|\s)text-(2xs|3xs)(\s|$)/
+    // A value (a dd and what it holds) inherits the strip's 14 px. A dt is a label; the key under
+    // Broke and a provenance tag are caveat-level words (ADR 0147 §2).
+    const twelve = Array.from(container.querySelectorAll('dd, dd *'))
+      .filter((el) => small.test(el.getAttribute('class') ?? ''))
+      .map((el) => el.getAttribute('data-testid') ?? el.tagName)
+    expect(twelve.filter((id) => id !== 'fbs-broke-key' && id !== 'provenance-tag')).toEqual([])
+    expect(container.querySelector('dl')!.className).toMatch(/(^|\s)text-xs(\s|$)/)
+    for (const id of ['fbs-felt', 'fbs-broke', 'fbs-saw']) {
+      const cls = byTestId(id)!.className
+      expect(cls, id).toContain('grid-cols-[5.5rem_minmax(0,1fr)]')
+      expect(cls, id).toContain('sm:block')
+    }
   })
 })
