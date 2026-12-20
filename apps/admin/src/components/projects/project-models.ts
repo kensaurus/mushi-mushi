@@ -133,6 +133,8 @@ export interface Project {
   slug: string
   /** The app's own store icon; null when it has none. */
   icon_url?: string | null
+  /** The app's live address; null when none is saved. */
+  site_url?: string | null
   created_at: string
   organization_id: string | null
   organization_role: OrgRole

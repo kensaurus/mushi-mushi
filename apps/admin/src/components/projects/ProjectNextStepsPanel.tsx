@@ -22,7 +22,7 @@ import { BarCell } from '../signal/BarCell'
 import { Chip } from '../signal/Chip'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { resolveSdkDisplay } from '../../lib/sdkVersionCompare'
-import { FAVICON_SHARED_HOSTS, sdkOriginFromApiKeys } from '../../lib/resolveProjectDomain'
+import { faviconSourceFromRow } from '../../lib/resolveProjectDomain'
 import { panelIcon } from '../ui/titleIcons'
 
 type SdkDisplayKind = ReturnType<typeof resolveSdkDisplay>['kind']
@@ -137,16 +137,7 @@ export function ProjectNextStepsPanel({ projects, stuckBy = null }: { projects: 
               <div role="row" key={project.id} className={ROW} data-testid={`project-needs-row-${project.id}`}>
                 <span role="cell" className="col-span-2 flex min-w-0 items-center gap-1.5 sm:col-span-1">
                   <StatusGlyph tone={verdict.tone} label={verdict.label} />
-                  <ProjectFavicon
-                    project_id={project.id}
-                    project_name={project.name}
-                    project_slug={project.slug}
-                    sdk_origin={sdkOriginFromApiKeys(project.api_keys)}
-                    repo_url={project.primary_repo?.repo_url ?? null}
-                    icon_url={project.icon_url ?? null}
-                    shared_hosts={FAVICON_SHARED_HOSTS}
-                    size={14}
-                  />
+                  <ProjectFavicon {...faviconSourceFromRow(project)} size={14} />
                   {/* The name opens that app's Home, as the Apps cards do: it was plain
                       text, so the row named an app you could not reach (2026-11-22). */}
                   <Link
