@@ -153,3 +153,39 @@ describe('a server-scored run keeps its screenshots', () => {
     }
   })
 })
+
+
+// Console review 2026-12-18: how the words look, measured on every captured page.
+describe('FACTS_SCRIPT look', () => {
+  it('counts each visible text element once: under 14 px, and in a red ink (oklch or rgb)', () => {
+    const els = [
+      { text: 'Body', fontSize: '14px', color: 'oklch(0.24 0.02 262)' },
+      { text: 'Caveat', fontSize: '12px', color: 'oklch(0.4 0.01 262)' },
+      { text: 'High risk', fontSize: '14px', color: 'oklch(0.48 0.19 25)' },
+      { text: 'Broke', fontSize: '12px', color: 'rgb(200, 40, 40)' },
+    ].map((e) => ({ ...e, parentElement: null as unknown }))
+    const nodes = els.map((e) => {
+      const el = { getBoundingClientRect: () => ({ width: 10, height: 10 }), _style: e, getAttribute: () => null, innerText: e.text }
+      return { nodeValue: e.text, parentElement: el }
+    })
+    let i = -1
+    const main = { innerText: els.map((e) => e.text).join(' '), querySelectorAll: () => [], contains: () => true }
+    const g = globalThis as Record<string, unknown>
+    const saved = { document: g.document, getComputedStyle: g.getComputedStyle, NodeFilter: g.NodeFilter }
+    g.NodeFilter = { SHOW_TEXT: 4 }
+    g.getComputedStyle = (el: { _style?: { fontSize: string; color: string } }) => ({ visibility: 'visible', display: 'block', fontSize: el._style?.fontSize ?? '14px', color: el._style?.color ?? 'rgb(0,0,0)' })
+    g.document = {
+      title: 't',
+      querySelector: (q: string) => (q.startsWith('main') ? main : null),
+      querySelectorAll: () => [],
+      documentElement: { scrollWidth: 100, clientWidth: 100 },
+      createTreeWalker: () => ({ get currentNode() { return nodes[i] }, nextNode: () => ++i < nodes.length }),
+    }
+    try {
+      const out = (0, eval)(FACTS_SCRIPT) as { look: { textNodes: number; smallText: number; red: number } }
+      expect(out.look).toEqual({ textNodes: 4, smallText: 0.5, red: 0.5 })
+    } finally {
+      Object.assign(g, saved)
+    }
+  })
+})

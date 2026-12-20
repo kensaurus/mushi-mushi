@@ -561,7 +561,7 @@ export function ProjectsListPanel({
                   <div className="text-xs font-medium text-fg">
                     Preview, configure & install the SDK widget
                   </div>
-                  <p className="text-2xs text-fg-muted">
+                  <p className="text-xs text-fg-muted">
                     Preview it live, pick a corner and theme, and copy a snippet that updates as you go.
                   </p>
                 </div>

@@ -119,3 +119,32 @@ describe('pickHighestVersion', () => {
     expect(pickHighestVersion([])).toBeNull()
   })
 })
+
+describe('one "latest" for Home, All apps and the projects list (console review 2026-12-18)', () => {
+  const row = (version: string, over: Partial<{ deprecated: boolean; created_at: string; package: string }> = {}) => ({ package: '@mushi-mushi/web', version, deprecated: false, created_at: '2026-12-01T00:00:00Z', ...over })
+
+  it('is the newest stable release: never a pre-release, never a deprecated version', async () => {
+    const { latestStableSdk } = await import('../../supabase/functions/_shared/sdk-version-compare.ts')
+    const m = latestStableSdk([row('1.48.0'), row('1.49.0'), row('1.50.0-beta.1'), row('1.51.0', { deprecated: true }), row('0.27.0', { package: '@mushi-mushi/react-native' })])
+    expect(m.get('@mushi-mushi/web')!.latest.version).toBe('1.49.0')
+    expect(m.get('@mushi-mushi/web')!.previous!.version).toBe('1.48.0')
+    expect(m.get('@mushi-mushi/react-native')!.previous).toBeNull()
+  })
+
+  it('deprecated is the app\'s own version, as the catalog marks versions', async () => {
+    const { isSdkVersionDeprecated } = await import('../../supabase/functions/_shared/sdk-version-compare.ts')
+    const rows = [row('0.9.0', { deprecated: true }), row('1.49.0')]
+    expect(isSdkVersionDeprecated(rows, '@mushi-mushi/web', '0.9.0')).toBe(true)
+    expect(isSdkVersionDeprecated(rows, '@mushi-mushi/web', '1.49.0')).toBe(false)
+    expect(isSdkVersionDeprecated(rows, null, '0.9.0')).toBe(false)
+  })
+
+  it('one release behind, out under a week, is fresh; older or further behind is not', async () => {
+    const { freshlyBehind, latestStableSdk } = await import('../../supabase/functions/_shared/sdk-version-compare.ts')
+    const now = Date.parse('2026-12-19T03:00:00Z')
+    const entry = latestStableSdk([row('1.47.0'), row('1.48.0'), row('1.49.0', { created_at: '2026-12-18T10:12:56Z' })]).get('@mushi-mushi/web')!
+    expect(freshlyBehind(entry, '1.48.0', now)).toBe(true)
+    expect(freshlyBehind(entry, '1.47.0', now)).toBe(false)
+    expect(freshlyBehind(entry, '1.48.0', Date.parse('2026-12-26T10:13:00Z'))).toBe(false)
+  })
+})

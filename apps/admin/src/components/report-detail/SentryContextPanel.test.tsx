@@ -8,7 +8,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SentryContextPanel } from './SentryContextPanel'
+import { SentryContextPanel, sentryContextShows, sentryStillOpen } from './SentryContextPanel'
 
 const html = (props: Parameters<typeof SentryContextPanel>[0]) => renderToStaticMarkup(createElement(SentryContextPanel, props))
 
@@ -47,6 +47,20 @@ describe('SentryContextPanel for an imported Sentry issue', () => {
     const archived = html({ sentryLinks: [{ ...link, archived_at: new Date(Date.now() - 60_000).toISOString() }], reportId: 'r1', reportStatus: 'dismissed' })
     expect(archived).toContain('Archived in Sentry')
     expect(archived).not.toContain('data-testid="sentry-close"')
+  })
+
+  it('follows an address from the report itself only to Sentry', () => {
+    const link = (issueUrl: string) => html({ sentryContext: { eventId: 'e1', issueUrl } })
+    expect(link('https://acme.sentry.io/issues/1')).toContain('href="https://acme.sentry.io/issues/1"')
+    for (const bad of ['https://evil.example/login', 'http://acme.sentry.io/issues/1', 'javascript:alert(1)', 'https://sentry.io.evil.example/', 'https://sentry.io@evil.example/', 'nonsense']) {
+      expect(link(bad)).not.toContain('Open in Sentry')
+      expect(link(bad)).not.toContain('evil.example')
+    }
+  })
+
+  it('a link the server made wins over the one in the report', () => {
+    const own = { external_id: '4501', external_url: 'https://sentry.acme.test/issues/4501/', resolved_at: null }
+    expect(html({ sentryLinks: [own], sentryContext: { issueUrl: 'https://other.sentry.io/issues/9' } })).toContain('https://sentry.acme.test/issues/4501/')
   })
 
   it('still renders nothing for a report with no Sentry data at all', () => {
@@ -156,5 +170,35 @@ describe('breadcrumb data scroll region', () => {
     } finally {
       restore()
     }
+  })
+})
+
+describe('SentryContextPanel in the bug page\'s Evidence fold (console review 2026-12-18, P1)', () => {
+  it('says whether it has anything to show, by the same rule it renders by', () => {
+    for (const props of [{}, { sentryLinks: [] }, { tags: {} }]) {
+      expect(sentryContextShows(props)).toBe(false)
+      expect(html(props)).toBe('')
+    }
+    for (const props of [{ sentryIssueUrl: 'https://acme.sentry.io/issues/4501/' }, { sentryEventId: 'e1' }, { tags: { route: '/save' } }, { lastEventAt: '2026-12-10T00:00:00Z' }]) {
+      expect(sentryContextShows(props)).toBe(true)
+      expect(html(props)).not.toBe('')
+    }
+  })
+
+  it('draws no heading of its own when bare, and keeps the link to Sentry', () => {
+    const out = html({ sentryIssueUrl: 'https://acme.sentry.io/issues/4501/', bare: true })
+    expect(out).not.toContain('Sentry context')
+    expect(out).toContain('Open in Sentry')
+    expect(html({ sentryIssueUrl: 'https://acme.sentry.io/issues/4501/' })).toContain('Sentry context')
+  })
+
+  it('needs you when the report is closed and a linked Sentry issue is still open', () => {
+    const open = { external_id: '4501', external_url: null, resolved_at: null }
+    const resolved = { ...open, resolved_at: '2026-12-10T00:00:00Z' }
+    expect(sentryStillOpen('dismissed', [open])).toBe(true)
+    expect(sentryStillOpen('fixed', [resolved, open])).toBe(true)
+    expect(sentryStillOpen('fixed', [resolved])).toBe(false)
+    expect(sentryStillOpen('new', [open])).toBe(false)
+    expect(sentryStillOpen('dismissed', null)).toBe(false)
   })
 })

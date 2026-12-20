@@ -59,7 +59,10 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
   function pickFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = ''
-    if (!file) return
+    if (file) sendFile(file)
+  }
+
+  function sendFile(file: File) {
     const verdict = isAcceptableAudioFile(file)
     if (!verdict.ok) {
       setFileError(verdict.reason)
@@ -119,7 +122,7 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
                 style={{ width: `${Math.round(recorder.level * 100)}%` }}
               />
             </div>
-            <p className="text-center text-2xs text-fg-muted">
+            <p className="text-center text-xs text-fg-muted">
               Auto-stops in {formatDuration(remainingMs)} · {recorder.mimeType?.split(';')[0] ?? 'audio'}
             </p>
           </div>
@@ -134,9 +137,16 @@ export function VoiceRecorderCard({ onFile, onTranscript, busyStage, disabled, i
         {recorder.error && <SignalChip tone="danger">{recorder.error}</SignalChip>}
         {fileError && <SignalChip tone="danger">{fileError}</SignalChip>}
         {pendingFile && !busy && (
-          <InlineProof>
-            Shared: {pendingFile.name} · {formatBytes(pendingFile.size)}
-          </InlineProof>
+          <div className="flex flex-wrap items-center justify-center gap-2" data-testid="voice-shared-file">
+            <InlineProof>
+              Shared: {pendingFile.name} · {formatBytes(pendingFile.size)}
+            </InlineProof>
+            {!disabled && (
+              <Btn kind="run" size="sm" variant="primary" onClick={() => sendFile(pendingFile)} title="Upload this recording and write it out">
+                Send
+              </Btn>
+            )}
+          </div>
         )}
       </div>
 

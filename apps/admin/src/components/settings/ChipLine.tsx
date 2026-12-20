@@ -27,7 +27,7 @@ export function ChipLine({
   'data-testid'?: string
 }) {
   return (
-    <p className={`flex flex-wrap items-center gap-1 text-xs text-fg-secondary tabular-nums ${className}`} title={text} data-testid={testId}>
+    <p className={`flex flex-wrap items-center gap-1 text-2xs text-fg-secondary tabular-nums ${className}`} title={text} data-testid={testId}>
       <span className="sr-only">{text}</span>
       {lead ? <span aria-hidden="true" className="inline-flex items-center gap-1">{lead}</span> : null}
       {chips.filter((c) => c != null && c !== false).map((c, i) => (

@@ -314,7 +314,7 @@ export function LoginPage() {
               We sent a confirmation link to <strong className="text-fg">{email}</strong>.
               Click the link to activate your account, then come back here to sign in.
             </HelpNote>
-            <p className="text-2xs text-fg-faint text-center">
+            <p className="text-xs text-fg-faint text-center">
               Didn't receive it? Check your spam folder or{' '}
               <Btn kind="open"
                 type="button"
@@ -546,7 +546,7 @@ export function LoginPage() {
               <div className="rounded-sm border border-edge-subtle bg-surface-raised/40 px-3 py-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-2xs text-fg-secondary font-semibold">Last used email</p>
+                    <p className="text-xs text-fg-secondary font-semibold">Last used email</p>
                     <p className="truncate text-xs font-medium text-fg-secondary">{rememberedEmail}</p>
                   </div>
                   <Btn kind="quiet"
@@ -704,7 +704,7 @@ export function LoginPage() {
               </div>
             )}
 
-            <p className="text-center text-2xs text-fg-faint">
+            <p className="text-center text-xs text-fg-faint">
               {mode === 'forgot' ? (
                 <>
                   Remember your password?{' '}
@@ -737,7 +737,7 @@ export function LoginPage() {
             </p>
 
             {mode === 'signup' && (
-              <p className="text-center text-2xs text-fg-faint">
+              <p className="text-center text-xs text-fg-faint">
                 {cloud
                   ? LOGIN_HERO.signupReassurance
                   : (

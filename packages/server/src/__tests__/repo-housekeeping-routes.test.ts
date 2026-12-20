@@ -541,6 +541,14 @@ describe('execute: delete_branches', () => {
 })
 
 describe('execute: more refusals, each on its own', () => {
+  it('a retry that finished on the branch without a PR of its own does not hold it', async () => {
+    const s = setup()
+    const { actionId } = await requestAndApprove(s, { action: 'delete_branches', keys: ['branch:mushi/fix-1'] })
+    s.db.table('fix_attempts').push({ id: id(8), project_id: P1, report_id: 'r8', status: 'completed_no_pr', branch: 'mushi/fix-1', pr_url: null, pr_number: null, created_at: '2026-10-27T00:00:00Z' })
+    const res = await s.app.call('POST', `${URL_BASE}/requests/${actionId}/execute`)
+    expect(items(res)[0]).toMatchObject({ outcome: 'done' })
+  })
+
   it('refuses a branch a Mushi run started on after the approval', async () => {
     const s = setup()
     const { actionId } = await requestAndApprove(s, { action: 'delete_branches', keys: ['branch:mushi/fix-1'] })

@@ -414,8 +414,8 @@ function SdkKeyHumanRow({
           </div>
           <p className="mt-1 text-xs leading-relaxed text-fg-secondary">{summary}</p>
           {showMismatch ? (
-            <p className="mt-1 text-2xs text-danger">
-              Expected backend: <span className="font-mono">{adminHost}</span>
+            <p className="mt-1 text-xs text-danger">
+              Expected backend: <code>{adminHost}</code>
             </p>
           ) : null}
         </div>
@@ -854,7 +854,7 @@ export function SdkHealthSummary({
         )
       )}
       {otherKeyCount > 0 && (
-        <p className="px-3 pt-1.5 text-2xs text-fg-muted" data-testid="sdk-health-other-keys">
+        <p className="px-3 pt-1.5 text-xs text-fg-muted" data-testid="sdk-health-other-keys">
           {otherKeyCount} other {otherKeyCount === 1 ? 'key is' : 'keys are'} not listed: editor, CI or ops keys, not the app&apos;s SDK.
         </p>
       )}

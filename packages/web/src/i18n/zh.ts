@@ -43,6 +43,7 @@ export const zh: MushiLocale = {
     screenshotShareTab: '共享此标签页来截图',
     notSentBlocked: '未发送。该反馈在发送前被过滤。你的文字仍保留在这里，请补充一些细节后重试。',
     notSentThrottled: '未发送。短时间内提交过多。你的文字仍保留在这里，请等待一分钟后重试。',
+    notSentNotSaved: '未发送。此浏览器无法安全保存它以便稍后发送。你的文字仍保留在这里，请稍后重试。',
     screenshotReview: '请先查看下方截图，再点击“发送”。',
     screenshotErrors: {
       permission: '截图被拦截了。请允许后再试。',
@@ -105,6 +106,7 @@ export const zh: MushiLocale = {
       title: '你的反馈',
       loading: '正在加载反馈…',
       aiTitlesNote: '标题由 AI 撰写。',
+      signInToSee: '登录后即可查看你的反馈。',
     },
     roadmap: {
       title: '社区想法',
@@ -169,6 +171,7 @@ export const zh: MushiLocale = {
       retryingHint: '暂时连不上服务器，会在后台重新发送。',
       trackOnMushi: '在 Mushi 上跟踪',
       slaDefault: '有进展时会在这里通知你。',
+      signInToFollow: '已发送。登录后即可跟进进展。',
       screenshotDropped: '截图太大无法附上，已只发送文字反馈。',
     },
     featureRequest: {},

@@ -4,6 +4,7 @@
  * them (the authenticator app first: it unlocks the other two).
  */
 import { describe, expect, it, vi } from 'vitest'
+import { consoleDate } from './format'
 
 vi.mock('./supabase', () => ({ apiFetch: vi.fn(), supabase: {}, syncAccessToken: vi.fn() }))
 
@@ -18,19 +19,20 @@ describe('heldShipsGate', () => {
       id: 'gate_held_ships',
       impact: 0,
       count: 1,
-      text: 'Shipped past a hold: 1 not read since shipping, 0 of them high risk.',
+      text: 'Read the fixes that shipped past a hold',
+      detail: '1 not read since shipping, 0 of them high risk.',
       action: { label: 'Read them', to: `/sign-offs?project=${P}` },
       // The fact it says, tagged for the cross-page parity test (lib/facts.ts, review 2026-12-16).
       fact: { 'data-fact': 'held.not_read_since_ship_30d', 'data-fact-value': '1' },
     })
-    expect(heldShipsGate(counts(4, 2), P)!.text).toBe('Shipped past a hold: 4 not read since shipping, 2 of them high risk.')
+    expect(heldShipsGate(counts(4, 2), P)).toMatchObject({ count: 4, detail: '4 not read since shipping, 2 of them high risk.' })
   })
 
   // Console walk r8 (2026-12-11, #2a): a held fix with no stored file list counted as low risk ("16"
   // where 18 were). The server counts it with high risk and apart; Home and Holds name both parts.
   it('names the fixes with no file list apart from the known high-risk ones, never as low risk', () => {
     const c = { counts: { shipped: 62, unreviewed: 62, high: 21, highUnreviewed: 21, riskUnknown: 5, riskUnknownUnreviewed: 5 } }
-    expect(heldShipsGate(c, P)!.text).toBe('Shipped past a hold: 62 not read since shipping, 16 of them high risk, 5 with no file list (risk unknown).')
+    expect(heldShipsGate(c, P)).toMatchObject({ count: 62, detail: '62 not read since shipping, 16 of them high risk, 5 with no file list (risk unknown).' })
   })
 
   it('no row when every one was read, or when the counts were not sent', () => {
@@ -71,7 +73,9 @@ describe('ownerGateRows', () => {
   it('a waiting authenticator app says when it counts (24 h after the email), in local time; never announced, the server words', () => {
     const [waiting] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: '2026-12-11T05:00:00Z', text: 'server', action: { label: 'Open Settings › Security', to: '/settings?tab=security' } }], null, decisions)
     expect(waiting.text).toMatch(/^Your new authenticator app counts from .+\. Confirm it from the email to use it now\.$/)
-    const local = new Date('2026-12-12T05:00:00Z').toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    // The console's English date and 24-hour clock, in this browser's time zone (review 2026-12-18, U5).
+    const local = consoleDate(new Date('2026-12-12T05:00:00Z'), { time: true })
+    expect(local).toMatch(/^1[12] Dec (?:2026 )?\d\d:00$/)
     expect(waiting.text).toContain(local)
     const [silent] = ownerGateRows([{ id: 'gate_authenticator', state: 'waiting', alertedAt: null, text: 'Your new authenticator app does not count yet. Open Settings › Security to finish adding it.', action: { label: 'Open Settings › Security', to: '/settings?tab=security' } }], null, decisions)
     expect(silent.text).toBe('Your new authenticator app does not count yet. Open Settings › Security to finish adding it.')

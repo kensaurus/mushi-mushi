@@ -235,7 +235,7 @@ export function AcceptInvitePage() {
           <InlineProof className="border-0 bg-transparent px-0 py-0 text-sm">
             <span className="font-medium text-fg">{inviterLabel}</span>
             {preview.inviter.email && preview.inviter.name ? (
-              <SignalChip tone="neutral" className="ml-1 font-mono text-2xs">
+              <SignalChip tone="neutral" className="ml-1 text-2xs">
                 {preview.inviter.email}
               </SignalChip>
             ) : null}{' '}

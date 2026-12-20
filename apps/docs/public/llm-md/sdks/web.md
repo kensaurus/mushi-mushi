@@ -197,7 +197,14 @@ if (user) {
 
 `identify()` is idempotent: calling it again with the same `userId` and traits
 does nothing, and calling it with new traits updates them. Calling it with a
-different `userId` switches the identity used for later reports and activity.
+different `userId` starts a new reporter on this browser.
+
+**Required:** call `mushi.reset()` when the user signs out, whether you use
+`identify()` or `identifyWithToken()`, so the next person on the same browser
+never sees or reuses their reports. `identifyWithToken(null)` is not a
+sign-out: it only closes the reports until the same person signs in again
+(for example after a failed token refresh). See
+[On a shared browser](/security/what-leaves-the-browser#on-a-shared-browser).
 
 ### Enabling the Rewards program
 

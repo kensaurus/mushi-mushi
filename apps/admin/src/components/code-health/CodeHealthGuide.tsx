@@ -37,8 +37,8 @@ function NoDataRow({ label, plain, source }: { label: string; plain?: string; so
         <span className="text-xs font-semibold text-fg">{label}</span>
         <span className="shrink-0 rounded-sm border border-edge-subtle px-1.5 py-0.5 text-3xs font-semibold whitespace-nowrap text-fg-muted">No data</span>
       </div>
-      {plain && <p className="mt-0.5 text-2xs text-fg-secondary">{plain}</p>}
-      <p className="mt-0.5 text-2xs text-fg-muted">Source: {source}</p>
+      {plain && <p className="mt-0.5 text-xs text-fg-secondary">{plain}</p>}
+      <p className="mt-0.5 text-xs text-fg-muted">Source: {source}</p>
     </div>
   )
 }
@@ -79,7 +79,7 @@ export function CodeHealthGuide({ topPriority, stats }: Props) {
           )
         })}
       </div>
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Pair with{' '}
         <Link to="/fullstack-audit" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           Full-Stack Audit

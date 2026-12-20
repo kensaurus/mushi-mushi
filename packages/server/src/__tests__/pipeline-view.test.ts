@@ -148,11 +148,11 @@ describe('buildPipeline', () => {
     expect(group(run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'review_off' })] }), 'review_no_key')).toBeNull()
   })
 
-  it('a review held at the three-round cap waits for a person, never counts as reviewed', () => {
+  it('a review held at the round cap waits for a person, never counts as reviewed', () => {
     const stages = run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'round_cap' })] })
     const hit = group(stages, 'review_capped')
     expect(hit?.stage.id).toBe('review')
-    expect(hit?.group).toMatchObject({ tone: 'stuck', label: '1 PR: reviewed 3 times on its own; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] })
+    expect(hit?.group).toMatchObject({ tone: 'stuck', label: '1 PR: automatic reviews used up; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] })
     expect(group(stages, 'review_no_key')).toBeNull()
   })
 

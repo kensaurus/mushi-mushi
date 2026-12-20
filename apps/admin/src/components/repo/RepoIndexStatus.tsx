@@ -83,7 +83,7 @@ export function RepoIndexStatus({ repo, variant }: { repo: RepoIndexFields; vari
     )
   }
   return (
-    <p className={`text-2xs ${partial ? 'text-warn' : 'text-fg-faint'}`} title={title} data-testid="repo-index-status">
+    <p className={`text-xs ${partial ? 'text-warn' : 'text-fg-faint'}`} title={title} data-testid="repo-index-status">
       {body}
     </p>
   )

@@ -96,8 +96,8 @@ function RunsOn({ row }: { row: CiCompareRow }) {
       <ClassIcon row={row} />
       <span className="min-w-0">
         <span className="block font-medium text-fg">{t.title}</span>
-        {t.detail && <span className="block wrap-break-word font-mono text-2xs text-fg-muted">{t.detail}</span>}
-        {row.expired > 0 && <span className="block text-2xs text-warn-foreground">{row.expired} expired after 24 h unpicked</span>}
+        {t.detail && <span className="block wrap-break-word text-2xs text-fg-muted">{t.detail}</span>}
+        {row.expired > 0 && <span className="block text-xs text-warn-foreground">{row.expired} expired after 24 h unpicked</span>}
       </span>
     </span>
   )
@@ -116,7 +116,7 @@ function Cost({ row }: { row: CiCompareRow }) {
 function RepoHeading({ group }: { group: RepoCostGroup }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="font-mono text-xs font-semibold text-fg">{group.repo}</span>
+      <span className="text-xs font-semibold text-fg">{group.repo}</span>
       <RepoVisibilityBadge visibility={group.visibility} />
       {group.projectName && <span className="text-2xs text-fg-muted">{group.projectName}</span>}
     </span>
@@ -149,7 +149,7 @@ function WideTable({ groups, fields, expanded }: { groups: RepoCostGroup[]; fiel
               <th scope="rowgroup" colSpan={6} className="px-3 py-1.5 text-left font-normal">
                 <RepoHeading group={g} />
               </th>
-              <td className="px-3 py-1.5 text-right text-2xs text-fg-muted tabular-nums">{formatMoney(g.monthCost, g.currency)}</td>
+              <td className="px-3 py-1.5 text-right text-xs text-fg-muted tabular-nums">{formatMoney(g.monthCost, g.currency)}</td>
             </tr>
             {view.rows.map((r) => (
               <tr key={r.key} data-testid={`ci-compare-row-${r.key}`}>
@@ -192,15 +192,15 @@ function PhoneList({ groups, expanded }: { groups: RepoCostGroup[]; expanded: Re
         const isOpen = expanded.open.has(g.repo)
         const view = visibleCompareRows(g.rows, isOpen)
         return (
-        <li key={g.repo} className="rounded-md border border-edge-subtle p-2.5">
+        <li key={g.repo} className="border-t border-rule-subtle pt-2.5">
           <RepoHeading group={g} />
           <ul className="mt-2 flex flex-col divide-y divide-edge-subtle">
             {view.rows.map((r) => (
               <li key={r.key} className="py-2">
                 <RunsOn row={r} />
                 {/* Two groups, each named once: "(measured)" / "(estimated)" sat on every label of every card (round 3). */}
-                <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-2xs" data-testid="ci-compare-card-figures">
-                  <dt className="col-span-2 text-3xs font-semibold tracking-wide text-fg-secondary uppercase" title={PROVENANCE.measured.title}>
+                <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs" data-testid="ci-compare-card-figures">
+                  <dt className="col-span-2 text-xs font-semibold text-fg-secondary" title={PROVENANCE.measured.title}>
                     Measured
                   </dt>
                   <dt className="text-fg-muted">Jobs</dt>
@@ -211,7 +211,7 @@ function PhoneList({ groups, expanded }: { groups: RepoCostGroup[]; expanded: Re
                   <dd className="text-right tabular-nums text-fg">{formatSeconds(r.runP50s)}</dd>
                   <dt className="text-fg-muted">PR pass rate</dt>
                   <dd className="text-right tabular-nums text-fg">{passRateText(r)}</dd>
-                  <dt className="col-span-2 mt-1 text-3xs font-semibold tracking-wide text-warn-foreground uppercase" title={PROVENANCE.estimated.title}>
+                  <dt className="col-span-2 mt-1 text-xs font-semibold text-warn-foreground" title={PROVENANCE.estimated.title}>
                     Estimated
                   </dt>
                   <dt className="text-fg-muted">Minutes billed</dt>

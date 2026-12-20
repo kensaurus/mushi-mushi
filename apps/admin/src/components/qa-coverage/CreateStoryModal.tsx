@@ -104,7 +104,7 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
       }
     >
       <div className="space-y-4 p-4">
-        <p className="text-2xs text-fg-muted">Runs on schedule and on demand. Failures send a Slack notification (if configured) and appear in run history.</p>
+        <p className="text-xs text-fg-muted">Runs on schedule and on demand. Failures send a Slack notification (if configured) and appear in run history.</p>
 
         <Input
           label="Name"
@@ -129,7 +129,7 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
             className="font-mono"
             validate={provider !== 'local' ? url({ optional: false }) : url({ optional: true })}
           />
-          <p className="mt-1 text-2xs text-fg-faint">The URL the runner will navigate to before verifying your prompt.</p>
+          <p className="mt-1 text-xs text-fg-faint">The URL the runner will navigate to before verifying your prompt.</p>
         </div>
 
         <Textarea
@@ -154,7 +154,7 @@ export function CreateStoryModal({ projectId, onClose, onCreated }: CreateStoryM
             <option value="local">Local Playwright (CLI only)</option>
           </SelectField>
           {PROVIDER_EXPLAINERS[provider] && (
-            <p className="mt-1 text-2xs text-fg-faint">{renderInlineCode(PROVIDER_EXPLAINERS[provider])}</p>
+            <p className="mt-1 text-xs text-fg-faint">{renderInlineCode(PROVIDER_EXPLAINERS[provider])}</p>
           )}
         </div>
 

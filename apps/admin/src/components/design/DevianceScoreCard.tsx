@@ -86,7 +86,7 @@ export function DevianceScoreCard({ run }: { run: DevianceRun | null }) {
           <RunStatusBadge status={run?.status} />
           {completedText && <span className="text-2xs text-fg-faint">Scanned {completedText}</span>}
           {run?.commitSha && (
-            <span className="font-mono text-2xs text-fg-faint" title={run.commitSha}>
+            <span className="text-2xs text-fg-faint" title={run.commitSha}>
               @ {run.commitSha.slice(0, 7)}
             </span>
           )}

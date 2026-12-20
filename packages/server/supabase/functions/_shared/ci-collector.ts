@@ -169,26 +169,37 @@ async function readStates(db: Db, projectIds: string[]): Promise<Map<string, Sta
   return new Map(((data ?? []) as StateRow[]).map((s) => [s.project_id, s]))
 }
 
-/** Runs worth reading jobs for: not finished, or finished but not stored as finished. */
-async function runsToRead(db: Db, projectId: string, repo: string, runs: GhRun[]): Promise<GhRun[]> {
+/**
+ * Runs worth reading jobs for: not finished, or finished but not read since. A finished run counts as
+ * stored only when a stored row holds its current end (run_updated_at), which only a job list read
+ * after the run completed writes. Every stored job being done is not enough: a run read while it ran
+ * lists only the jobs started by then, and settleStaleLiveJobs then finishes those one by one, so the
+ * later jobs were never stored (2026-12-17: a deploy kept 2 of its 4 jobs and read live 11 minutes
+ * early). Finished runs go first: one read settles each for good. @internal Exported for unit tests.
+ */
+export async function runsToRead(db: Db, projectId: string, repo: string, runs: GhRun[]): Promise<GhRun[]> {
   if (runs.length === 0) return []
   const { data } = await db
     .from('ci_jobs')
-    .select('run_id, status')
+    .select('run_id, run_updated_at')
     .eq('project_id', projectId)
     .eq('repo', repo)
     .in('run_id', runs.map((r) => r.id))
-  const stored = new Map<number, { all: number; done: number }>()
-  for (const j of (data ?? []) as Array<{ run_id: number; status: string }>) {
-    const s = stored.get(Number(j.run_id)) ?? { all: 0, done: 0 }
-    s.all++
-    if (j.status === 'completed') s.done++
-    stored.set(Number(j.run_id), s)
+  const readAfterEnd = new Map<number, Set<number>>()
+  for (const j of (data ?? []) as Array<{ run_id: number; run_updated_at: string | null }>) {
+    const at = Date.parse(j.run_updated_at ?? '')
+    if (!Number.isFinite(at)) continue
+    const s = readAfterEnd.get(Number(j.run_id)) ?? new Set<number>()
+    s.add(at)
+    readAfterEnd.set(Number(j.run_id), s)
   }
-  return runs.filter((r) => {
-    const s = stored.get(r.id)
-    return !(r.status === 'completed' && s && s.all > 0 && s.done === s.all)
+  const due = runs.filter((r) => {
+    if (r.status !== 'completed') return true
+    const end = Date.parse(r.updated_at ?? '')
+    return !(Number.isFinite(end) && readAfterEnd.get(r.id)?.has(end))
   })
+  // Stable: finished runs first, each group in GitHub's order.
+  return [...due.filter((r) => r.status === 'completed'), ...due.filter((r) => r.status !== 'completed')]
 }
 
 /**
@@ -351,8 +362,11 @@ export async function runCiCollector(db: Db, deps: CollectorDeps, opts: { projec
       summary.skippedForBudget++
       continue
     }
-    const repos = byProject.get(projectId) ?? []
     const permissions: Record<string, RepoPermissions> = { ...(states.get(projectId)?.permissions ?? {}) }
+    // The repo listed least recently goes first: with a fixed order a project's second repo got
+    // whatever calls the first one left, often none (2026-12-17).
+    const repos = [...(byProject.get(projectId) ?? [])].sort((a, b) =>
+      (Date.parse(permissions[a.repo]?.checkedAt ?? '') || 0) - (Date.parse(permissions[b.repo]?.checkedAt ?? '') || 0))
     let lastError: string | null = null
     let projectCalls = Math.min(share, remaining)
     for (const binding of repos) {

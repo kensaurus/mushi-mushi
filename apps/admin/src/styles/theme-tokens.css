@@ -28,6 +28,14 @@
      section, `rule-subtle` between rows and grid cells. */
   --color-rule: oklch(0.48 0.005 285);
   --color-rule-subtle: oklch(0.38 0.005 285);
+  /* One level of panel on overview pages (ADR 0147): the page behind it and its 1 px edge. */
+  --color-page: oklch(0.155 0.005 285);
+  --color-panel-edge: oklch(0.34 0.006 285);
+  /* Parts of one whole, light to dark on the dark panel (ADR 0147; light values in base-and-density.css). */
+  --color-part-red-1: #F3A6A1;   --color-part-red-2: #E0605A;   --color-part-red-3: #A8332F;
+  --color-part-amber-1: #EBC274; --color-part-amber-2: #A87420;
+  --color-part-grey-1: #C3CBD6;  --color-part-grey-2: #8A96A6;  --color-part-grey-3: #5A6675;
+  --color-part-teal-1: #9FD8D1;  --color-part-teal-2: #3FA99F;  --color-part-teal-3: #1F6B64;
 
   /* ── Foreground (text) ───────────────────────────────────────────────
      2026-05-07 contrast pass: bumped fg-faint from L=0.42 (~2.4:1, fails
@@ -290,11 +298,13 @@
      the console read at 12 px almost everywhere (text-xs and text-2xs were both
      12 px, 4,400 uses). One step per role now:
        text-sm   14 px  body: what the user reads (rows, problems, fixes)
-       text-xs   13 px  secondary: a caption, a reason, a hint
+       text-xs   14 px  secondary: a caption, a reason, a hint
        text-2xs  12 px  metadata only (times, ids, counts beside a word)
        text-base 16 px  section and card titles; text-xl/2xl page titles */
-  --text-xs: 0.8125rem;
-  --text-xs--line-height: 1.45;
+  /* 14 px since ADR 0147: 13 px beside 14 was a second size nobody could name, and it set most of the
+     console's words. The same 19 px line as before, so rows keep their height; ink, not size, ranks text. */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.36;
   --text-sm--line-height: 1.55;
   --text-base--line-height: 1.45;
 
@@ -302,8 +312,9 @@
      reading: prose stops at about 70 characters, so a sentence is one
      glance. panel: the side panel beside a list (a screen's review). */
   --container-reading: 70ch;
-  /* line: the longest a paragraph in a page runs once pages fill the main column (ADR 0125). */
-  --container-line: 110ch;
+  /* line: the longest a paragraph in a page runs once pages fill the main column (ADR 0125). A `ch` is the
+     width of a 0, about 1.25 letters of this face: 110ch let a line run to 142 letters, 72ch stops it near 90. */
+  --container-line: 72ch;
   --container-panel: 30rem;
   /* aside: the page's second column from a 56rem page body (PageColumns, 2026-12-10): filters,
      context and secondary panels beside the main list, so a desktop page is not one left column. */

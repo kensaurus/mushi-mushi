@@ -31,7 +31,7 @@
  */
 
 import { BarCell } from '../signal/BarCell'
-import { FACTS, factAttrs, factWords, shippedBeforeRead, shippedNoDecision, type FactId, type FactValue } from '../../lib/facts'
+import { BROKE_AFTER_MERGE, FACTS, factAttrs, factWords, shippedBeforeRead, shippedNoDecision, type FactId, type FactValue } from '../../lib/facts'
 import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
 
 export interface FixSupervision {
@@ -78,7 +78,7 @@ function regressionCell(side: AuthorSide, label: string, testId: string) {
   else
     body = (
       <>
-        <BarCell value={side.regressed} max={side.watched} tone={side.regressed > 0 ? 'warn' : 'ok'} text={`${side.regressed}/${side.watched}`} label={`${label} that regressed`} widthClass="w-10" />
+        <BarCell value={side.regressed} max={side.watched} tone={side.regressed > 0 ? 'warn' : 'ok'} text={`${side.regressed}/${side.watched}`} label={`${label} fixes that broke something after merging`} widthClass="w-10" />
         {side.watched < SMALL_SAMPLE && (
           <span className="text-2xs text-fg-muted" title={`Only ${side.watched} watched: too few to compare`} data-testid={`${testId}-few`}>
             few
@@ -125,37 +125,38 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
         Supervision
         <span className="text-xs font-normal text-fg-muted">last {data.days} days</span>
       </h2>
-      <dl className="flex flex-wrap items-center gap-x-6 gap-y-1.5 text-2xs">
+      {/* One fact a line: its name on the left, its number and bar at the right edge (ADR 0147). */}
+      <dl className="flex flex-col divide-y divide-rule-subtle text-xs [&>div]:py-2 [&>div:last-child]:pb-0">
         {/* One fact, one place (lib/facts.ts, review 2026-12-16): each name says whether it counts all fixes or held ones only. */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-3">
           <dt className="text-fg-secondary">{FACTS['fixes.shipped_before_read_30d'].name}</dt>
           <dd data-testid="fix-supervision-unread" {...factAttrs('fixes.shipped_before_read_30d', shippedBeforeRead(data))}>
             {factCell('fixes.shipped_before_read_30d', shippedBeforeRead(data), 'danger')}
           </dd>
         </div>
         {data.noDecision !== undefined && (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between gap-3">
             <dt className="text-fg-secondary">{FACTS['fixes.shipped_no_decision_30d'].name}</dt>
             <dd data-testid="fix-supervision-no-decision" {...factAttrs('fixes.shipped_no_decision_30d', shippedNoDecision(data))}>
               {factCell('fixes.shipped_no_decision_30d', shippedNoDecision(data), 'warn')}
             </dd>
           </div>
         )}
-        <div className="flex min-w-60 flex-1 items-center gap-2 sm:max-w-md">
-          <dt className="shrink-0 text-fg-secondary" data-testid="fix-supervision-deciders-label">
+        <div className="flex flex-col gap-1.5">
+          <dt className="text-fg-secondary" data-testid="fix-supervision-deciders-label">
             {total === 1 ? '1 decision, by' : `${total} decisions, by`}
           </dt>
-          <dd className="min-w-0 flex-1" data-testid="fix-supervision-deciders">
+          <dd className="min-w-0" data-testid="fix-supervision-deciders">
             <StackedShareBar segments={segments} ariaLabel={`Who made the ${total} ${total === 1 ? 'decision' : 'decisions'} (merges, folds, rejections, closes)`} />
           </dd>
         </div>
-        <div className="flex items-center gap-2">
-          <dt className="text-fg-secondary">Regressed</dt>
-          <dd data-testid="fix-supervision-regressed">{ratio(data.regressed, data.shipped, 'warn', 'Shipped fixes that regressed')}</dd>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-fg-secondary" title={BROKE_AFTER_MERGE.scope}>{BROKE_AFTER_MERGE.name}</dt>
+          <dd data-testid="fix-supervision-regressed">{ratio(data.regressed, data.shipped, 'warn', BROKE_AFTER_MERGE.scope)}</dd>
         </div>
         {data.byAuthor !== undefined && (
           <>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-3">
               <dt className="text-fg-secondary">Fixed by hand</dt>
               <dd data-testid="fix-supervision-hand">
                 {data.byAuthor === null ? (
@@ -165,8 +166,8 @@ export function FixSupervisionStrip({ data }: { data: FixSupervision | null | un
                 )}
               </dd>
             </div>
-            <div className="flex items-center gap-2">
-              <dt className="text-fg-secondary">Regressed by maker</dt>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-fg-secondary" title={BROKE_AFTER_MERGE.scope}>The same, by maker</dt>
               <dd className="flex flex-wrap items-center gap-x-3" data-testid="fix-supervision-by-maker">
                 {data.byAuthor === null ? (
                   <span className="text-2xs text-fg-muted">Not checked yet</span>

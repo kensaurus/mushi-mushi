@@ -3,7 +3,7 @@
  */
 
 /**
- * The Bugs list row's breakdown (P1-B.2, owner review 2026-12-09): a first read (Stage 1's quick
+ * A bug's breakdown in its panel, and its plain words in the list's column (P1-B.2, owner review 2026-12-09): a first read (Stage 1's quick
  * sort, not checked by the diagnosis or a person) shows as provisional, with a hollow mark, muted
  * words, a dotted underline and "First read, not checked yet" for a screen reader, the same mark
  * as the bug page. A checked breakdown keeps the solid mark.
@@ -24,7 +24,7 @@ vi.mock('../../lib/firstReadAgreement', () => ({
     return gate.shown
   },
 }))
-import { ReportTagChips } from './ReportRowSummaryMeta'
+import { BreakdownLink, BreakdownWords } from './ReportRowSummaryMeta'
 import type { ReportRow } from './types'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -46,11 +46,11 @@ const row = (over: Partial<ReportRow>) =>
   ({ id: 'r1', project_id: 'p', description: 'd', category: 'bug', severity: 'low', summary: 's', status: 'new', created_at: '2026-12-09T00:00:00Z', user_category: 'bug', confidence: null, component: null, ...over }) as ReportRow
 
 function render(r: ReportRow) {
-  act(() => root.render(createElement(MemoryRouter, null, createElement(ReportTagChips, { row: r }))))
+  act(() => root.render(createElement(MemoryRouter, null, createElement(BreakdownLink, { row: r }))))
   return container.querySelector('[data-testid="report-row-breakdown"]') as HTMLAnchorElement | null
 }
 
-describe('the breakdown chip on a Bugs row', () => {
+describe('the breakdown in the bug panel', () => {
   it('marks a first read as provisional and, below the bar, names only its family and links to it', () => {
     const chip = render(row({ eb_primary: 'mis', experience: { source: 'stage1' } }))!
     expect(chip.getAttribute('data-first-read')).toBe('true')
@@ -108,5 +108,37 @@ describe('the breakdown chip on a Bugs row', () => {
 
   it('shows no chip for no experience impact, first read or not', () => {
     expect(render(row({ eb_primary: 'none', experience: { source: 'stage1' } }))).toBeNull()
+  })
+})
+
+// ADR 0147: the column is fifty rows of the same few words, so it says them plainly; a breakdown nobody
+// checked keeps its doubt on hover and in words for a screen reader; the panel draws it.
+describe('the "How it broke" column', () => {
+  const words = (over: Partial<ReportRow>) => {
+    act(() => root.render(createElement(BreakdownWords, { row: row(over) })))
+    return container.querySelector<HTMLElement>('[data-testid="report-row-broke"]')
+  }
+
+  it("says the app's own words, without the prediction's lead", () => {
+    const el = words({ eb_primary: 'mis', source: 'ux_scorecard', experience: { source: 'stage2' } })!
+    expect(el.firstChild?.textContent).toBe("Numbers don't agree")
+    expect(el.title).toContain('Predicted by a check; nobody has run into it')
+    expect(el.querySelector('.sr-only')?.textContent).toContain('Predicted by a check')
+  })
+
+  it('a checked one has no doubt to show, a first read names only its family', () => {
+    const checked = words({ eb_primary: 'wait', experience: { source: 'stage2' } })!
+    expect(checked.textContent).toBe('Kept waiting')
+    expect(checked.title).toBe('Kept waiting')
+    expect(words({ eb_primary: 'mis', experience: { source: 'stage1' } })!.firstChild?.textContent).toBe('Reality')
+    expect(words({ eb_primary: 'none' })).toBeNull()
+  })
+
+  // "Others" under "How it broke" looked like an answer and said nothing (lead, 2026-12-18).
+  it('leaves the cell empty for a first read that is only Others, with the reason on hover', () => {
+    const el = words({ eb_primary: 'other', experience: { source: 'stage1' } })!
+    expect(el.firstChild?.textContent?.trim()).toBe('')
+    expect(el.title).toContain('says too little')
+    expect(words({ eb_primary: 'other', experience: { source: 'stage2' } })!.textContent).toBe('Something acted behind my back')
   })
 })

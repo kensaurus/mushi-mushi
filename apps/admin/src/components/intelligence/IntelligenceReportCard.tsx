@@ -64,7 +64,7 @@ export function IntelligenceReportCard({ report, onDownload }: Props) {
             <Badge tone="warn">Top severity: {topSeverity}</Badge>
           )}
           {report.llm_model && (
-            <span className="font-mono text-3xs text-fg-faint">{report.llm_model}</span>
+            <span className="text-3xs text-fg-faint">{report.llm_model}</span>
           )}
         </div>
       )}

@@ -48,6 +48,12 @@ interface DrawerProps {
   panelClassName?: string
   /** Sets `data-surface` on the panel for scoped theme CSS. */
   surface?: string
+  /**
+   * Give the body the header's inset (16 × 12 px). For a drawer whose content is plain fields and
+   * text; leave it off when the content pads itself. Live 2026-12-19: the reading-time drawer's
+   * text and fields sat flush against the panel's edge.
+   */
+  padded?: boolean
 }
 
 export function Drawer({
@@ -64,6 +70,7 @@ export function Drawer({
   containerClassName,
   panelClassName,
   surface,
+  padded = false,
 }: DrawerProps) {
   const panelRef = useRef<HTMLDivElement | null>(null)
   const prevFocusRef = useRef<HTMLElement | null>(null)
@@ -202,7 +209,7 @@ export function Drawer({
             </button>
           </header>
         )}
-        <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+        <div className={`flex-1 min-h-0 overflow-y-auto${padded ? ' px-4 py-3' : ''}`} data-drawer-body>{children}</div>
         {footer && <div className="border-t border-edge/60 px-4 py-2.5">{footer}</div>}
           </motion.div>
         </motion.div>

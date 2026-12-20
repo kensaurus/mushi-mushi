@@ -156,7 +156,7 @@ export function McpAccountKeysList() {
                 <code className="ml-2 font-mono text-2xs text-fg-muted">{key.prefix}…</code>
               </p>
               {/* Text walls round 3: reach, scopes and expiry are chips, not a sentence per key. */}
-              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-2xs text-fg-muted">
+              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-fg-muted">
                 <span className="sr-only">{accountKeyReach(key)}</span>
                 {reachChips(key).map((chip) => (
                   <span key={chip} className={KEY_CHIP} title={accountKeyReach(key)} aria-hidden="true">{chip}</span>

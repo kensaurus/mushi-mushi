@@ -147,7 +147,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
         role="status"
         aria-busy="true"
         aria-label="Loading fix progress"
-        className="rounded-md border border-edge-subtle bg-surface-raised/40 px-3 py-2.5 mb-3 space-y-2"
+        className="layout-section space-y-2"
       >
         <div className="flex items-center gap-2">
           <Skeleton className="h-4 w-20 rounded" />
@@ -169,7 +169,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
   const tokenStr = totalTokens(latest)
 
   return (
-    <Card  className="px-3 py-2.5 mb-3">
+    <Card>
       {/* Wraps, and the model id breaks anywhere: an id like "grok-4.7?reasoning_effort=xhigh&context=500k"
           has no space to break at, and on one unshrinkable line it pushed the report page past
           390 px with a sideways scrollbar (walk r9 NEW 9). */}
@@ -191,14 +191,14 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
           </span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 text-2xs">
-          {latest?.llm_model && <span className="min-w-0 font-mono text-fg-faint wrap-anywhere" data-testid="fix-progress-model">{latest.llm_model}</span>}
+          {latest?.llm_model && <span className="min-w-0 text-fg-faint wrap-anywhere" data-testid="fix-progress-model">{latest.llm_model}</span>}
           {tokenStr && <span className="whitespace-nowrap text-fg-faint">{tokenStr}</span>}
         </div>
       </div>
 
       {dispatchState.error && (
         <ContainedBlock tone="warn" label="Could not start the fix">
-          <p className="text-2xs text-danger wrap-break-word text-pretty">{dispatchState.error}</p>
+          <p className="text-xs text-danger wrap-break-word text-pretty">{dispatchState.error}</p>
         </ContainedBlock>
       )}
 
@@ -261,7 +261,7 @@ export function FixProgressStream({ reportId, dispatchState, hasFixHistory = tru
           <summary className="cursor-pointer list-none text-fg-secondary hover:text-fg">
             <span className="inline-block transition-transform group-open:rotate-90" aria-hidden="true">▸</span> The last attempt stopped with an error. Details
           </summary>
-          <p className="mt-1 font-mono text-2xs text-danger wrap-anywhere">{latest.error}</p>
+          <p className="mt-1 font-mono text-xs text-danger wrap-anywhere">{latest.error}</p>
         </details>
       )}
     </Card>

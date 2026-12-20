@@ -158,6 +158,21 @@ describe('screenshot redaction before capture', () => {
     document.body.innerHTML = '';
   });
 
+  it('blacks out [data-mushi-private] and [data-mushi-redact], also when the host passes its own redact list', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<div data-mushi-private>private-marker-77</div><div data-mushi-redact>redact-marker-88</div><p>Visible copy</p>';
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ scale: vi.fn() } as never);
+    let src = '';
+    vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation((v: string) => { src = v; });
+
+    void createScreenshotCapture({ privacy: { redactSelectors: ['.other'] } }).take();
+    await vi.advanceTimersByTimeAsync(0);
+    const svg = decodeURIComponent(src.replace(/^data:image\/svg\+xml;charset=utf-8,/, ''));
+    expect(svg).not.toContain('private-marker-77');
+    expect(svg).not.toContain('redact-marker-88');
+    expect(svg).toContain('Visible copy');
+  });
+
   it('blacks out passwords, card fields, [data-private] and [data-mushi-mask] even with a custom redact list', async () => {
     vi.useFakeTimers();
     document.body.innerHTML = SECRETS_HTML;

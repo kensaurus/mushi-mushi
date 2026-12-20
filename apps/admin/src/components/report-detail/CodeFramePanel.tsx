@@ -116,7 +116,7 @@ export function CodeFramePanel({
       <div className="flex items-center justify-between px-2 py-1 border-b border-edge-subtle/40 bg-surface-overlay/60">
         <span className="text-2xs font-semibold text-fg-secondary">Stack frames</span>
         {commitSha && (
-          <span className="font-mono text-3xs text-fg-faint" title={commitSha}>
+          <span className="text-3xs text-fg-faint" title={commitSha}>
             @ {commitSha.slice(0, 7)}
           </span>
         )}
@@ -141,13 +141,13 @@ export function CodeFramePanel({
                   href={f.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-mono text-brand underline-offset-2 hover:underline truncate block"
+                  className="text-brand underline-offset-2 hover:underline truncate block"
                   title={`Open ${f.file}:${f.line} in GitHub`}
                 >
                   {f.label}
                 </a>
               ) : (
-                <span className="font-mono text-fg-secondary truncate block">{f.label}</span>
+                <span className="text-fg-secondary truncate block">{f.label}</span>
               )}
               <span className="text-3xs text-fg-faint truncate block" title={f.fromMessage}>
                 from: {f.fromMessage}

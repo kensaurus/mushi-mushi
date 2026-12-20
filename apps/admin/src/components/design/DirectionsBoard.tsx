@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useState } from 'react'
-import { ErrorAlert, Loading } from '../ui'
+import { Card, ErrorAlert, Loading } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import type { DesignDirectionsResponse } from '../../lib/recipeTypes'
 import { DirectionCard, type DirectionAction } from './DirectionCard'
@@ -55,7 +55,7 @@ export function DirectionsBoardView({ projectId, data }: { projectId: string; da
   if (data.directions.length === 0) {
     return (
       <p className="text-sm text-fg-muted">
-        No art directions: add token folders under <span className="font-mono">directions/&lt;name&gt;/</span>{' '}
+        No art directions: add token folders under <code>directions/&lt;name&gt;/</code>{' '}
         and point mushi.recipe.json at one.
       </p>
     )
@@ -64,13 +64,14 @@ export function DirectionsBoardView({ projectId, data }: { projectId: string; da
   const names = data.directions.map((d) => d.name)
 
   return (
-    <div className="flex flex-col gap-3">
+    // One panel for the board (ADR 0147): the three directions are columns of it, not loose blocks.
+    <Card className="flex flex-col gap-3">
       <HelpNote>
         {data.directions.length} directions, each drawn from its own tokens on the same lesson moment.
         {data.activeDirection ? (
           <>
             {' '}
-            Active: <span className="font-mono">{data.activeDirection}</span>.
+            Active: <code>{data.activeDirection}</code>.
           </>
         ) : (
           ' No direction is active.'
@@ -100,6 +101,6 @@ export function DirectionsBoardView({ projectId, data }: { projectId: string; da
           />
         ))}
       </div>
-    </div>
+    </Card>
   )
 }

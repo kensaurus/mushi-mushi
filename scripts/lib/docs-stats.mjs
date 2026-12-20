@@ -5,6 +5,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import path from "node:path"
 
+import { countTests } from "./test-kinds.mjs"
+
 const INBOUND_ADAPTERS = [
   "sentry",
   "datadog",
@@ -163,6 +165,11 @@ export function deriveDocsStats(root = process.cwd()) {
       ),
       outboundPlugins: countOutboundPlugins(packagesDir),
     },
+    // Behaviour tests and structural checks (tests that read repo files as text), never one sum.
+    tests: (() => {
+      const t = countTests(root)
+      return { files: t.files, behaviour: t.behaviour, structural: t.structural, structuralFiles: t.structuralFiles }
+    })(),
   }
 }
 
@@ -344,10 +351,24 @@ function scanPackageReadmeFooters(root, stats) {
 }
 
 export function scanReadmeClaims(root, stats) {
+  // A test count is two numbers: behaviour tests and structural checks (scripts/lib/test-kinds.mjs).
+  // A README line that claims "N tests" without naming the structural checks reads as more proof
+  // than the suite gives.
+  const testClaims = []
+  const readmePath = path.join(root, "README.md")
+  if (existsSync(readmePath)) {
+    for (const line of readFileSync(readmePath, "utf8").split(/\r?\n/)) {
+      if (/\b\d[\d,]*\+?\s+(?:unit |automated |passing |behaviou?r )?tests\b/i.test(line) && !/structural/i.test(line)) {
+        testClaims.push(`README test count must name behaviour tests and structural checks apart (pnpm docs-stats): ${line.trim().slice(0, 120)}`)
+      }
+    }
+  }
+
   const checks = buildReadmeClaimChecks(stats)
   const findings = [
     ...scanAgentsHardcodedCounts(root),
     ...scanPackageReadmeFooters(root, stats),
+    ...testClaims,
   ]
   for (const check of checks) {
     const filePath = path.join(root, check.file)

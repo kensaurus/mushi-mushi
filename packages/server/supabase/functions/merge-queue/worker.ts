@@ -12,7 +12,7 @@ import type { gatedMergePullRequest } from '../_shared/gated-merge.ts'
 import type { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
-import { deciderFromConsoleSignals, type ConsoleSignals } from '../_shared/fix-decisions.ts'
+import { deciderFromConsoleSignals, isAgentAccount, type ConsoleSignals } from '../_shared/fix-decisions.ts'
 
 /** The queue merges with no browser in the loop; the queueing request already checked its signals. */
 const NO_SIGNALS: ConsoleSignals = { declared: false, reported: null, userAgent: null }
@@ -34,6 +34,7 @@ import { OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.t
 import { dbReadFailure, retryTransientRead } from '../_shared/error-codes.ts'
 import type { SafetyVerdict } from '../_shared/safety-stops.ts'
 import { settleClosedQueueRows } from '../_shared/merge-queue-settle.ts'
+import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../_shared/owner-merges.ts'
 
 const log = rootLog.child('merge-queue')
 const LEASE_MS = 4 * 60_000
@@ -193,7 +194,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
   const step = nextQueueStep(
     { state: pull.state, merged: pull.merged, draft: pull.draft, mergeable: pull.mergeable, mergeableState: pull.mergeableState, headSha: head },
     checks,
-    { mergeWithoutCi, queuedByPerson: !!row.queued_by },
+    { mergeWithoutCi, queuedByPerson: !!row.queued_by && !isAgentAccount(row.queued_by) },
   )
   // A train app's PR comes here only to have its conflict with main resolved
   // (ADR 0044): anything else sends it back to the next train, so it never
@@ -263,6 +264,7 @@ export async function processRow(db: SupabaseClient, row: QueueRow, deps: MergeQ
         fixAttemptId: row.fix_attempt_id,
         pull: { headSha: head, baseRepoId: pull.baseRepoId ?? null, baseRepoFullName: pull.baseRepoFullName ?? null },
         caller: 'service',
+        userId: row.queued_by,
         reason: 'merge_queue',
         expectedHeadSha: head,
         override: false,
@@ -545,6 +547,20 @@ export async function runMergeQueue(db: SupabaseClient, deps: MergeQueueDeps, pr
   const repos = new Set<string>(all.filter((r) => r.claimed_until && r.claimed_until >= nowIso).map((r) => r.repo))
   let rows = all.filter((r) => !r.claimed_until || r.claimed_until < nowIso).sort(queueOrder)
   let conflictRows: typeof rows = []
+
+  // "Only the owner merges" (ADR 0088 amendment): such an app's rows never move, whoever queued them.
+  // The row says who merges it; once the owner does, it settles above.
+  for (const p of new Set(rows.map((r) => r.project_id))) {
+    const rule = await ownerMergesOnly(db, p)
+    if (rule === 'off') continue
+    // A row an agent is resolving finishes its step; the merge itself is refused either way.
+    const still = rows.filter((x) => x.project_id === p && x.state !== 'resolving')
+    for (const r of rule === 'on' ? still.filter((x) => x.state !== 'blocked' || x.detail !== OWNER_MERGES_MESSAGE) : []) {
+      await db.from('fix_merge_queue').update({ state: 'blocked', detail: OWNER_MERGES_MESSAGE, updated_at: nowIso }).eq('id', r.id).in('state', ['queued', 'waiting', 'blocked'])
+    }
+    rows = rows.filter((r) => !still.includes(r))
+    tally.owner_merges = (tally.owner_merges ?? 0) + 1
+  }
 
   // Release trains (ADR 0044): apps in train mode batch their approved PRs;
   // only express fixes (security advisories, critical bugs) merge alone.

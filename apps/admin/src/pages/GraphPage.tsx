@@ -736,7 +736,7 @@ export function GraphPage() {
         ) : null}
         {/* Zeros and unknowns in one line, not a row of 0 tiles (fresh-eyes 2026-11-18). */}
         {snapshotPlan.zeroLine ? (
-          <p className="text-2xs text-fg-muted" data-testid="graph-snapshot-zero-line">{snapshotPlan.zeroLine}</p>
+          <p className="text-xs text-fg-muted" data-testid="graph-snapshot-zero-line">{snapshotPlan.zeroLine}</p>
         ) : null}
       </Section>
       )}

@@ -42,6 +42,7 @@ export const es: MushiLocale = {
     screenshotShareTab: 'Compartir esta pestaña',
     notSentBlocked: 'No se envió. El reporte se filtró antes de enviarse. Tu texto sigue aquí; añade algo más de detalle e inténtalo de nuevo.',
     notSentThrottled: 'No se envió. Demasiados reportes en poco tiempo. Tu texto sigue aquí; espera un minuto e inténtalo de nuevo.',
+    notSentNotSaved: 'No se envió. Este navegador no puede guardarlo de forma segura para enviarlo más tarde. Tu texto sigue aquí; inténtalo de nuevo en un minuto.',
     screenshotReview: 'Revisa la captura de abajo y pulsa Enviar otra vez.',
     screenshotErrors: {
       permission: 'Se bloqueó la captura. Permítela y reintenta.',
@@ -104,6 +105,7 @@ export const es: MushiLocale = {
       title: 'Tus reportes',
       loading: 'Cargando reportes…',
       aiTitlesNote: 'Los títulos los escribe una IA.',
+      signInToSee: 'Inicia sesión para ver tus reportes.',
     },
     roadmap: {
       title: 'Ideas de la comunidad',
@@ -168,6 +170,7 @@ export const es: MushiLocale = {
       retryingHint: 'No pudimos llegar al servidor ahora. Seguiremos intentando en segundo plano.',
       trackOnMushi: 'Seguir en Mushi',
       slaDefault: 'Te avisaremos aquí cuando haya novedades.',
+      signInToFollow: 'Enviado. Inicia sesión para seguir su progreso.',
       screenshotDropped: 'Enviado sin la captura de pantalla — era demasiado grande para adjuntarla.',
     },
     featureRequest: {},

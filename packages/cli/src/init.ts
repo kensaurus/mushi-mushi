@@ -27,6 +27,7 @@ import {
   type PackageManager,
 } from './detect.js';
 import { hostingEnvHint } from './hosting-env-hint.js';
+import { signOutResetHint } from './sign-out-hint.js';
 
 /** Store builds bake env at build time on EAS / Xcode / Gradle, not on a web host. */
 const NATIVE_FRAMEWORK_IDS: ReadonlySet<FrameworkId> = new Set(['expo', 'react-native', 'capacitor']);
@@ -35,8 +36,9 @@ import {
   loadConfig,
   maybeShowTelemetryNotice,
   peekConfig,
-  resolveProfileName,
+  activeProfileName,
   saveConfig,
+  updateSavedConfig,
   savedSdkKeyFor,
   type CliConfig,
 } from './config.js';
@@ -73,6 +75,7 @@ import {
 } from './device-auth.js';
 import {
   firstEndpoint,
+  insecureEndpointReason,
   normalizeEndpoint,
   resolveCloudEndpoint,
   TEST_REPORT_FETCH_TIMEOUT_MS,
@@ -252,6 +255,9 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
   const snippet = await maybeInjectSnippet(cwd, framework, options);
 
   printNextSteps(framework, consoleBase, enableRewards, snippet);
+  const signOutHint = signOutResetHint(cwd);
+  if (signOutHint.warning) p.log.warn(signOutHint.warning);
+  if (signOutHint.note) p.log.info(signOutHint.note);
 
   await maybeSendTestReport(credentials, { ...options, endpoint, consoleBase });
 
@@ -377,8 +383,8 @@ async function acquireCredentials(
     return { projectId, sdkKey };
   }
 
-  // 2. Reuse saved credentials from a prior login.
-  const existing = loadConfig();
+  // 2. Reuse saved credentials from a prior login to this server.
+  const existing = loadConfig(undefined, { endpoint });
   // Show one-time telemetry notice before the wizard prompts begin.
   maybeShowTelemetryNotice(existing);
   let browserTried = false;
@@ -764,7 +770,7 @@ async function collectCredentialsManually(
   endpoint: string,
   probe: ProbeKeyScope,
 ): Promise<WizardCredentials> {
-  const existing = loadConfig();
+  const existing = loadConfig(undefined, { endpoint });
   let savedProjectId = existing.projectId;
   let savedApiKey: string | undefined;
 
@@ -1143,13 +1149,13 @@ export function planCliConfigUpdate(
 }
 
 function persistCliConfig(credentials: WizardCredentials, endpoint: string): void {
-  const existing = loadConfig();
+  const existing = loadConfig(undefined, { endpoint });
   const next = planCliConfigUpdate(existing, credentials, endpoint);
-  saveConfig(next);
+  saveConfig({ ...next, apiKeyEndpoint: endpoint });
   // loadConfig() prefers the OS keychain over the file, so a key that changed
   // here has to land in the keychain too or the next command reads the old one.
   if (next.apiKey && next.apiKey !== existing.apiKey) {
-    trySaveKeyToKeychain(next.apiKey, resolveProfileName());
+    trySaveKeyToKeychain(next.apiKey, activeProfileName(), endpoint);
   }
 }
 
@@ -1166,7 +1172,8 @@ function emitWizardFunnelEvent(
   event: 'wizard_env_written',
   metadata: Record<string, unknown> = {},
 ): void {
-  if (process.env.MUSHI_NO_TELEMETRY) return;
+  // The key goes in the headers: never over plain http:// to another machine.
+  if (process.env.MUSHI_NO_TELEMETRY || insecureEndpointReason(endpoint)) return;
   void fetch(`${endpoint.replace(/\/$/, '')}/v1/cli/funnel`, {
     method: 'POST',
     headers: {
@@ -1374,7 +1381,7 @@ async function maybeOfferConnect(
     const { runConnect } = await import('./connect.js');
     // persistCliConfig already chose the private key; hand connect the same
     // one so it does not overwrite it, and the ingest key for the env.
-    const saved = loadConfig();
+    const saved = loadConfig(undefined, { endpoint });
     const result = await runConnect(
       {
         apiKey: saved.apiKey ?? credentials.sdkKey,
@@ -1549,7 +1556,7 @@ async function ensureEditorKey(
   options: InitOptions,
   endpoint: string,
 ): Promise<void> {
-  const saved = loadConfig();
+  const saved = loadConfig(undefined, { endpoint });
   if (!needsEditorKey(saved, credentials)) return;
   const command = editorKeyCommand(credentials.projectId);
   const why = "Your editor's MCP server needs a key that can read reports; the app's key can only send them.";
@@ -1571,8 +1578,8 @@ async function ensureEditorKey(
     p.log.warn(`No editor key was made. Run it yourself: ${command}`);
     return;
   }
-  saveConfig({ ...loadConfig(), apiKey: key });
-  trySaveKeyToKeychain(key, resolveProfileName());
+  updateSavedConfig({ apiKey: key, endpoint, apiKeyEndpoint: endpoint });
+  trySaveKeyToKeychain(key, activeProfileName(), endpoint);
   credentials.cliKey = key;
   p.log.success('Editor key saved to the CLI config (report:write + mcp:read). Restart your editor to use it.');
 }

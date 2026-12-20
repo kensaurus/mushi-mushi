@@ -58,7 +58,7 @@ function makeDb(tables: Record<string, Row[]>, opts?: Parameters<typeof makeFake
   // autoId: an approval row gets its id like Postgres' default (ADR 0088).
   // A stored "ship" for the head stands in for the quality gate check every path where Mushi
   // merges on its own runs first (ADR 0102); a test that is about the gate passes its own rows.
-  return makeFakeDb({ project_repos: REPOS, fix_quality_checks: [{ fix_attempt_id: FIX, head_sha: 'sha1', verdict: 'ship', reasons: [], approved_at: null }], ...tables }, { autoId: true, ...opts })
+  return makeFakeDb({ project_repos: REPOS, reports: [{ id: 'rep-1', title: 'The lesson page crashes' }], fix_quality_checks: [{ fix_attempt_id: FIX, head_sha: 'sha1', verdict: 'ship', reasons: [], approved_at: null }], ...tables }, { autoId: true, ...opts })
 }
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -848,6 +848,7 @@ describe('a renamed repo (verification of 90fe9156)', () => {
 
     db = makeFakeDb({
       project_repos: [...REPOS, { project_id: P, repo_url: 'https://github.com/acme/old-app', is_primary: false }],
+      reports: [{ id: 'rep-1', title: 'The lesson page crashes' }],
       fix_attempts: [attempt({ pr_url: OLD_URL })],
       fix_reviews: [review({ verdict: 'merge', pr_url: OLD_URL, repo: 'acme/old-app', repo_id: 4242 })],
     })

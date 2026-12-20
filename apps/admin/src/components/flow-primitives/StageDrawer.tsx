@@ -48,7 +48,7 @@ export function StageDrawer({
           title
         )}
         {subtitle && (
-          <p className="text-2xs text-fg-muted mt-0.5 leading-snug line-clamp-2">{subtitle}</p>
+          <p className="text-xs text-fg-muted mt-0.5 leading-snug line-clamp-2">{subtitle}</p>
         )}
       </div>
     </div>

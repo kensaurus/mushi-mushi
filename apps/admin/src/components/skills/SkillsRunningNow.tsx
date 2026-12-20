@@ -201,7 +201,7 @@ export function SkillsRunningNow({ projectId, onRunOnBug, hideWhenEmpty = false 
               <Link to={i.to} className="min-w-0 flex-1 basis-48 truncate text-xs text-fg hover:underline">
                 <span className="font-medium">{i.skill}</span>
                 {skillSlugIsSecondary(i.slug, i.skill) ? (
-                  <span className="ml-1.5 font-mono text-2xs text-fg-muted">{i.slug}</span>
+                  <span className="ml-1.5 text-2xs text-fg-muted">{i.slug}</span>
                 ) : null}
               </Link>
               <span className="shrink-0 text-2xs text-fg-secondary">{i.where}</span>

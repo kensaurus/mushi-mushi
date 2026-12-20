@@ -71,6 +71,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { invokeFixWorker } from '../helpers.ts';
 import { callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
+import { fixActorAccess, VIEWER_CANNOT_FIX } from '../fix-actor.ts';
 import { sanitizeSseString, toSseEvent, sseHeartbeat } from '../../_shared/sse.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
 import { childTraceparent, extractInboundTraceparent } from '../../_shared/trace.ts';
@@ -150,6 +151,11 @@ function rowToA2ATask(row: FixDispatchRow): Record<string, unknown> {
       subscribe: `/v1/a2a/tasks/${row.id}:subscribe`,
     },
   };
+}
+
+/** The task id in a `<id>:<action>` path segment. */
+function taskIdBefore(segment: string, action: string): string {
+  return segment.slice(0, -action.length);
 }
 
 export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void {
@@ -239,10 +245,13 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
       }
 
       const db = getServiceClient();
-      const access = await callerCanAccessProject(c, db, userId, projectId);
-      if (!access.allowed) {
+      // dispatch_fix starts a fix, which a viewer may not (lead, 2026-12-18).
+      const actor = skill === 'dispatch_fix'
+        ? await fixActorAccess(c, db, userId, projectId)
+        : (await callerCanAccessProject(c, db, userId, projectId)).allowed ? 'ok' : 'none';
+      if (actor !== 'ok') {
         return c.json(
-          { error: { code: 'FORBIDDEN', message: 'Not a member of this project' } },
+          { error: { code: 'FORBIDDEN', message: actor === 'viewer' ? VIEWER_CANNOT_FIX : 'Not a member of this project' } },
           403,
         );
       }
@@ -458,7 +467,8 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
   // ----------------------------------------------------------------
   // GET /v1/a2a/tasks/{id} — fetch state
   // ----------------------------------------------------------------
-  app.get('/v1/a2a/tasks/:id', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
+  // No colon in the id: `{id}:cancel` and `{id}:subscribe` are their own routes below.
+  app.get('/v1/a2a/tasks/:id{[^/:]+}', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
     const userId = c.get('userId') as string;
     const id = c.req.param('id')!;
     const db = getServiceClient();
@@ -473,14 +483,14 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
   // POST /v1/a2a/tasks/{id}:cancel
   //
   // A2A spec uses the colon-delimited action suffix style for sub-resource
-  // verbs. Hono's path parser would greedily eat the `:cancel` suffix into
-  // the param, so we constrain `id` to anything that isn't a colon
-  // (`[^:]+`) and pin the literal `:cancel` after it. Same CAS guard as
-  // the admin cancel route.
+  // verbs. Hono reads a `:` after a parameter as the start of another
+  // parameter, so `:id{[^:]+}:cancel` matched no request at all; the whole
+  // `<id>:cancel` segment is one parameter and the suffix is cut off here.
+  // Same CAS guard as the admin cancel route.
   // ----------------------------------------------------------------
-  app.post('/v1/a2a/tasks/:id{[^:]+}:cancel', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/a2a/tasks/:id{[^/:]+:cancel}', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
     const userId = c.get('userId') as string;
-    const id = c.req.param('id')!;
+    const id = taskIdBefore(c.req.param('id')!, ':cancel');
     const db = getServiceClient();
     const { data: job } = await db
       .from('fix_dispatch_jobs')
@@ -488,8 +498,9 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('id', id)
       .single();
     if (!job) return c.json({ error: { code: 'NOT_FOUND' } }, 404);
-    const access = await callerCanAccessProject(c, db, userId, job.project_id);
-    if (!access.allowed) return c.json({ error: { code: 'FORBIDDEN' } }, 403);
+    const actor = await fixActorAccess(c, db, userId, job.project_id);
+    if (actor === 'viewer') return c.json({ error: { code: 'FORBIDDEN', message: VIEWER_CANNOT_FIX } }, 403);
+    if (actor !== 'ok') return c.json({ error: { code: 'FORBIDDEN' } }, 403);
     if (job.status !== 'queued' && job.status !== 'running') {
       return c.json(
         {
@@ -532,9 +543,9 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
   // AG-UI stream so the back-pressure and timeout semantics stay
   // identical across the two surfaces.
   // ----------------------------------------------------------------
-  app.get('/v1/a2a/tasks/:id{[^:]+}:subscribe', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
+  app.get('/v1/a2a/tasks/:id{[^/:]+:subscribe}', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
     const userId = c.get('userId') as string;
-    const id = c.req.param('id')!;
+    const id = taskIdBefore(c.req.param('id')!, ':subscribe');
     const db = getServiceClient();
     const { data: row } = await db.from('fix_dispatch_jobs').select('*').eq('id', id).single();
     if (!row) return c.json({ error: { code: 'NOT_FOUND' } }, 404);
@@ -566,11 +577,13 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
           .order('at', { ascending: true })
           .limit(100);
         if (lastFixEventId) {
+          // Only an event of this fix places the replay; any other id replays from the start.
           const { data: lastSeen } = await db
             .from('fix_events')
             .select('at')
             .eq('id', lastFixEventId)
-            .single();
+            .eq('fix_attempt_id', row.fix_attempt_id)
+            .maybeSingle();
           if (lastSeen?.at) {
             replayQuery = replayQuery.gt('at', lastSeen.at);
           }

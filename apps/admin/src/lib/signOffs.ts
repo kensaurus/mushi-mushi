@@ -18,9 +18,13 @@ import { factWords, heldReadLeast } from './facts'
 
 export const SIGN_OFFS_PATH = '/sign-offs'
 
-/** Where a row sits: what came back after shipping, then high risk, then the rest (spec §3.4). */
-function rank(r: Pick<HeldFixRow, 'cameBack' | 'high'>): number {
-  if (r.cameBack) return 0
+/**
+ * Where a row sits: a fix whose bug came back, then high risk, then the rest (spec §3.4). Only a real
+ * comeback leads (the lead, 2026-12-17): "broke something after merging" is mostly a failed deploy step
+ * on the merge, so it ranks with the rest of its own risk.
+ */
+function rank(r: Pick<HeldFixRow, 'bugBack' | 'high'>): number {
+  if (r.bugBack) return 0
   return r.high ? 1 : 2
 }
 
@@ -28,7 +32,7 @@ function rank(r: Pick<HeldFixRow, 'cameBack' | 'high'>): number {
  * The list in reading order. The fix a link opened (`focus`) stays first; otherwise came back,
  * then high risk, then the rest, each keeping the server's order (a stable sort).
  */
-export function signOffOrder<T extends Pick<HeldFixRow, 'attemptId' | 'cameBack' | 'high'>>(rows: readonly T[], focus: string | null = null): T[] {
+export function signOffOrder<T extends Pick<HeldFixRow, 'attemptId' | 'bugBack' | 'high'>>(rows: readonly T[], focus: string | null = null): T[] {
   return rows
     .map((r, i) => ({ r, i }))
     .sort((a, b) => {
@@ -156,19 +160,10 @@ export type SignOffCountsState =
   | { kind: 'ready'; counts: HeldCounts }
 
 /**
- * Home leads with Sign-offs while N6 is broken (spec §3.6 item 1): a high-risk held fix nobody
- * read. Only on counts that arrived, for someone who may decide, and never over an open setup
- * step (one "do this next" on the page).
- */
-export function signOffHeroShown(s: SignOffCountsState, opts: { setupOpen: boolean }): boolean {
-  return s.kind === 'ready' && leadCount(s.counts) > 0 && !opts.setupOpen
-}
-
-/**
  * The unread held fixes Home leads with (r4 P1-5): unknown risk, or high risk in tier 1–2 (sign-in,
  * payments, the database, server functions, dependencies, deploy config). A check's own baseline
  * (tier 3) is listed, never the lead. An older server sends no tiers: every high-risk one leads.
- * @internal Exported for tests.
+ * Home's tile shows this number, the same as its headline (console review 2026-12-18, N4a).
  */
 export function leadCount(c: Pick<HeldCounts, 'highUnreviewed' | 'leadUnreviewed'>): number {
   return c.leadUnreviewed ?? c.highUnreviewed

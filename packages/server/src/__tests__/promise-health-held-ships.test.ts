@@ -87,8 +87,19 @@ describe('promise health: held fixes shipped without a person (N6)', () => {
   it("each breakdown grade carries its report's source and writer now (review r7: whose reports)", async () => {
     const inputs = await healthDb.loadPromiseHealthInputs(db() as never, P)
     expect(inputs.breakdownGrades).toEqual(expect.arrayContaining([
-      { created_at: expect.any(String), agreed: true, source: 'stage1', reporter_kind: 'end_user' },
-      { created_at: expect.any(String), agreed: false, source: 'stage2', reporter_kind: 'operator' },
+      { created_at: expect.any(String), agreed: true, source: 'stage1', reporter_kind: 'end_user', known_by: null },
+      { created_at: expect.any(String), agreed: false, source: 'stage2', reporter_kind: 'operator', known_by: null },
     ]))
+  })
+})
+
+describe('promise health: repairs of findings worked out from code (ADR 0143)', () => {
+  it('leave every repair count, so a fixed audit finding is in no denominator', async () => {
+    const d = db()
+    const repair = (report_id: string) => ({ project_id: P, report_id, initiator: 'agent', path: 'agent_fix', visibility: null, repaired_at: at(1), shipped_at: at(1), live_at: at(1), told_fixed_at: null })
+    d.table('report_repair').push(repair('r1'), repair('r-read-in-code'))
+    d.table('reports').push({ id: 'r-read-in-code', project_id: P, known_by: 'inferred', reporter_kind: 'agent' })
+    const inputs = await healthDb.loadPromiseHealthInputs(d as never, P)
+    expect(inputs.repair?.map((r) => r.report_id)).toEqual(['r1'])
   })
 })

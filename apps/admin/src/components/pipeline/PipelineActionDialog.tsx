@@ -105,7 +105,7 @@ export function PipelineActionDialog({ pending, busy, closeList, onConfirm, onCa
       )}
       {bulkClose && (
         <div className="space-y-1">
-          <p className="text-2xs font-semibold text-fg-secondary">{bulkWords.list(n)}</p>
+          <p className="text-xs font-semibold text-fg-secondary">{bulkWords.list(n)}</p>
           <ul className="max-h-48 space-y-1 overflow-y-auto text-2xs" data-testid="pipeline-close-list">
             {listed.map((c, i) => (
               <li key={pending.fixIds[i]} className="wrap-break-word">

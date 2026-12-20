@@ -21,6 +21,8 @@ export interface SdkSkewEntry {
   version: string | null
   latest: string | null
   status: SdkSkewStatus
+  /** `behind` only because a release came out under a week ago, and the app is on the one before it. */
+  fresh?: boolean
   /** Plain-English reason, always set. */
   reason: string
 }

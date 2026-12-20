@@ -125,9 +125,12 @@ describe('CiPolicyCard', () => {
     await render()
     expect(host.querySelector('[data-testid="ci-policy-readonly"]')).not.toBeNull()
     expect(button('Save changes')).toBeUndefined()
+    // Words where the controls were (ADR 0147: no dead controls).
+    expect(host.querySelectorAll('textarea, input, [role="switch"]')).toHaveLength(0)
+    expect(host.textContent).toContain('Standby runners')
     state.data = response({ writable: false, canEdit: false, canLift: false })
     await render()
     expect(host.querySelector('[data-testid="ci-policy-not-writable"]')).not.toBeNull()
-    expect((field('Source') as HTMLInputElement).disabled).toBe(true)
+    expect(host.querySelectorAll('textarea, input, [role="switch"]')).toHaveLength(0)
   })
 })

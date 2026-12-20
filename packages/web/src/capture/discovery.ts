@@ -33,7 +33,9 @@
  *   a customer with a million PVs/day generates at most ~1.4M rows.
  */
 
-import type { MushiDiscoverInventoryConfig } from '@mushi-mushi/core';
+import { scrubPii, scrubUrl, type MushiDiscoverInventoryConfig } from '@mushi-mushi/core';
+import { publicText } from './element-selector';
+import { ALWAYS_PRIVATE, isPrivate } from './private';
 import { subscribeHistory } from '../history-patch';
 
 /** @internal Exported for tests only. */
@@ -58,6 +60,10 @@ export interface DiscoveryCaptureOptions {
   getSessionId: () => string;
   /** Called when a new discovery event is ready to ship. */
   onEvent: (e: DiscoveryEvent) => void;
+  /** Areas whose text never leaves the page (capture/private.ts privateSelector). Default: the private floor. */
+  privateSelector?: () => string;
+  /** The PII scrubber, for the page title and the summary. Default: core's scrubPii. */
+  scrub?: (text: string) => string;
 }
 
 export interface DiscoveryCapture {
@@ -180,11 +186,12 @@ function matchTemplate(pathname: string, templates: string[]): string | null {
   return null;
 }
 
-function readTestids(): string[] {
+function readTestids(selector: string): string[] {
   if (typeof document === 'undefined') return [];
   const out = new Set<string>();
   const els = document.querySelectorAll('[data-testid]');
   for (const el of Array.from(els)) {
+    if (isPrivate(el, selector)) continue;
     const v = el.getAttribute('data-testid');
     if (v && v.length > 0 && v.length < 120) out.add(v);
   }
@@ -212,18 +219,14 @@ function readQueryParamKeys(): string[] {
 /**
  * Build a ≤200-char summary from the document's most prominent text.
  * We try `<h1>` first (most apps put the page heading there), fall
- * back to `<title>`, then `<main>`'s first paragraph, then null.
+ * back to `<title>`, then `<main>`, then null. Nothing from a private area,
+ * or from an element holding one; the rest scrubbed.
  */
-function readDomSummary(): string | null {
+function readDomSummary(selector: string, scrub: (text: string) => string): string | null {
   if (typeof document === 'undefined') return null;
-  const trim = (s: string | null | undefined) =>
-    (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  const h1 = trim(document.querySelector('h1')?.textContent);
-  if (h1) return h1;
-  const title = trim(document.title);
-  if (title) return title;
-  const main = trim(document.querySelector('main')?.textContent);
-  return main || null;
+  const of = (el: Element | null) => (el ? publicText(el, 200, selector, scrub) : undefined);
+  const title = scrub(document.title.replace(/\s+/g, ' ').trim()).slice(0, 200);
+  return of(document.querySelector('h1')) || title || of(document.querySelector('main')) || null;
 }
 
 /**
@@ -269,6 +272,8 @@ export function createDiscoveryCapture(opts: DiscoveryCaptureOptions): Discovery
     getUserId,
     getSessionId,
     onEvent,
+    privateSelector = () => ALWAYS_PRIVATE,
+    scrub = (text: string) => scrubPii(text),
   } = opts;
 
   const throttleMs = config.throttleMs ?? DEFAULT_THROTTLE_MS;
@@ -298,14 +303,15 @@ export function createDiscoveryCapture(opts: DiscoveryCaptureOptions): Discovery
       userIdInput = getSessionId();
     }
 
+    // network_paths go through scrubUrl, which cleans a path's emails, JWTs and keys and keeps its IDs.
     const event: DiscoveryEvent = {
       route,
       page_title: typeof document !== 'undefined'
-        ? (document.title || '').slice(0, 300) || null
+        ? scrub(document.title || '').slice(0, 300) || null
         : null,
-      dom_summary: captureSummary ? readDomSummary() : null,
-      testids: readTestids(),
-      network_paths: getRecentNetworkPaths().slice(-50),
+      dom_summary: captureSummary ? readDomSummary(privateSelector(), scrub) : null,
+      testids: readTestids(privateSelector()),
+      network_paths: getRecentNetworkPaths().slice(-50).map((p) => scrubUrl(p)),
       query_param_keys: readQueryParamKeys(),
       user_id_hash: await hashUserId(userIdInput),
       observed_at: new Date().toISOString(),

@@ -179,13 +179,13 @@ export function ProposalReviewModal({
   // standard position.
   const titleStrip = (
     <div className="min-w-0">
-      <p className="text-2xs text-fg-secondary font-semibold">
+      <p className="text-xs text-fg-secondary font-semibold">
         Inventory proposal · {q.data?.status ?? '—'}
       </p>
       <span className="block text-base font-semibold text-fg truncate">
         {parsed?.app?.name ?? 'Draft inventory'}
       </span>
-      <p className="text-2xs text-fg-faint mt-0.5">
+      <p className="text-xs text-fg-faint mt-0.5">
         {q.data?.llm_model ?? '—'} · {q.data?.observation_count ?? 0} observation
         {q.data?.observation_count === 1 ? '' : 's'} ·{' '}
         {q.data ? consoleDate(q.data.created_at, { time: true }) : '—'}
@@ -270,7 +270,7 @@ export function ProposalReviewModal({
         <div className="-mx-4 px-4 py-2 border-b border-edge-subtle bg-danger-muted/40">
           <p className="text-xs font-semibold text-danger">YAML rejected by validator</p>
           {validationIssues.length === 0 ? (
-            <p className="mt-1 text-2xs text-danger">
+            <p className="mt-1 text-xs text-danger">
               The validator gave no line details. Check the YAML tab for a missing schema_version or a broken indent.
             </p>
           ) : null}
@@ -279,7 +279,7 @@ export function ProposalReviewModal({
               .slice(0, 12)
               .map((i, idx) => (
                 <li key={idx}>
-                  <span className="font-mono">{i.path ?? ''}</span> · {i.message}
+                  <code>{i.path ?? ''}</code> · {i.message}
                 </li>
               ))}
           </ul>
@@ -385,9 +385,9 @@ function SummaryStat({
   const c = colors[tone]
   return (
     <div className="flex flex-col items-start">
-      <p className={`text-2xs ${c.label} font-semibold`}>{label}</p>
+      <p className={`text-xs ${c.label} font-semibold`}>{label}</p>
       <p className={`text-xl font-semibold tabular-nums leading-none ${c.value}`}>{value}</p>
-      {detail && <p className={`text-2xs mt-0.5 ${c.label}`}>{detail}</p>}
+      {detail && <p className={`text-xs mt-0.5 ${c.label}`}>{detail}</p>}
     </div>
   )
 }
@@ -407,7 +407,7 @@ function StoriesTab({
     return (
       <div className="p-8 text-center">
         <p className="text-sm text-fg-muted">No stories in this proposal.</p>
-        <p className="text-2xs text-fg-faint mt-1">
+        <p className="text-xs text-fg-faint mt-1">
           Switch to the YAML tab to see the raw output.
         </p>
       </div>
@@ -495,7 +495,7 @@ function StoryCard({
               <span className="text-2xs text-fg-muted">as a {story.persona}</span>
             )}
           </div>
-          {story.goal && <p className="text-2xs text-fg-muted mt-0.5">{story.goal}</p>}
+          {story.goal && <p className="text-xs text-fg-muted mt-0.5">{story.goal}</p>}
           <div className="flex items-center gap-3 mt-1.5 text-2xs text-fg-faint tabular-nums">
             <span>
               <span className="text-fg font-medium">{pages.length}</span>
@@ -521,7 +521,7 @@ function StoryCard({
       {expanded && (
         <div className="border-t border-edge-subtle p-3 space-y-3">
           {story.description && (
-            <p className="text-2xs text-fg-muted">{story.description}</p>
+            <p className="text-xs text-fg-muted">{story.description}</p>
           )}
           {story.tags && story.tags.length > 0 && (
             <div className="flex flex-wrap gap-1">
@@ -534,7 +534,7 @@ function StoryCard({
           )}
           {pages.length > 0 && (
             <div className="space-y-2">
-              <p className="text-2xs text-fg-secondary font-semibold">Pages & actions</p>
+              <p className="text-xs text-fg-secondary font-semibold">Pages & actions</p>
               {pages.map((p) => (
                 <PageBlock key={p.id} page={p} />
               ))}
@@ -542,8 +542,8 @@ function StoryCard({
           )}
           {rationale && (
             <div className="rounded-md bg-info-muted/15 ring-1 ring-info/20 p-2">
-              <p className="text-2xs text-info mb-0.5 font-semibold">Why this story</p>
-              <p className="text-2xs text-fg italic">{rationale}</p>
+              <p className="text-xs text-info mb-0.5 font-semibold">Why this story</p>
+              <p className="text-xs text-fg italic">{rationale}</p>
             </div>
           )}
         </div>
@@ -567,7 +567,7 @@ function PageBlock({ page }: { page: ProposedPage }) {
         <ul className="divide-y divide-edge-subtle">
           {elements.map((el) => (
             <li key={el.id} className="px-2.5 py-1.5 flex items-center gap-2 text-2xs">
-              <Badge tone="neutral" className="font-mono">
+              <Badge tone="neutral">
                 {(el.type ?? 'el').slice(0, 3)}
               </Badge>
               <span className="text-fg truncate min-w-0 flex-1">{el.action ?? el.id}</span>
@@ -592,7 +592,7 @@ function PageBlock({ page }: { page: ProposedPage }) {
           ))}
         </ul>
       ) : (
-        <p className="px-2.5 py-1.5 text-2xs text-fg-faint italic">No interactive elements drafted yet.</p>
+        <p className="px-2.5 py-1.5 text-xs text-fg-faint italic">No interactive elements drafted yet.</p>
       )}
     </div>
   )
@@ -612,7 +612,7 @@ function RationaleTab({
   }
   return (
     <div className="space-y-2 pb-2">
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         For each user story Claude drafted, here's the one-line reasoning grounded in what the SDK observed.
       </p>
       {stories.map((s) => (
@@ -621,7 +621,7 @@ function RationaleTab({
           className="rounded-md border border-edge-subtle bg-surface-overlay/40 p-3 space-y-1"
         >
           <p className="text-xs font-medium text-fg">{s.title ?? s.id}</p>
-          <p className="text-2xs text-fg-muted italic">
+          <p className="text-xs text-fg-muted italic">
             {rationale[s.id] ?? <span className="text-fg-faint">No rationale provided.</span>}
           </p>
         </div>

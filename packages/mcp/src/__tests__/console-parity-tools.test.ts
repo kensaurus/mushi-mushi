@@ -47,7 +47,8 @@ const path = (c: Call) => c.url.replace(API_ENDPOINT, '')
 const READ = ['get_auto_release_status', 'get_design_settings', 'get_recipe_sources', 'get_recipe_change', 'get_store_reviews', 'get_accounts_register', 'get_spend_ledger']
 const WRITE = ['set_design_settings', 'pull_store_reviews', 'set_store_review_intake', 'save_register_account', 'remove_register_account', 'set_domain_auto_renew', 'import_spend_bill', 'remove_spend_import', 'import_portfolio_resources']
 const DESTRUCTIVE = ['remove_register_account', 'remove_spend_import']
-const UNTRUSTED = ['get_recipe_sources', 'get_recipe_change', 'get_store_reviews', 'pull_store_reviews']
+// Every one of these returns text people or providers wrote (names, notes, reviews, bills), so all are wrapped.
+const UNTRUSTED = [...READ, ...WRITE]
 const ADMIN_GROUP = ['get_accounts_register', 'save_register_account', 'remove_register_account', 'set_domain_auto_renew', 'get_spend_ledger', 'import_spend_bill', 'remove_spend_import', 'import_portfolio_resources']
 
 describe('console parity tools: catalog', () => {

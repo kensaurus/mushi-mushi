@@ -74,14 +74,14 @@ export function ReportRelatedFooter({ report, dispatchState }: { report: ReportD
 }
 
 function RelatedLinkCard({ to, label, description, external }: RelatedLink) {
-  const className = 'group block rounded-md border border-edge-subtle bg-surface-raised/40 px-3 py-2 hover:bg-surface-overlay hover:border-edge motion-safe:transition-opacity'
+  const className = 'layout-section group block hover:bg-surface-hover'
   const inner = (
     <>
       <p className="text-xs font-medium text-fg-secondary group-hover:text-fg inline-flex items-center gap-1.5">
         {label}
         {external ? <IconExternalLink /> : <IconArrowRight />}
       </p>
-      <p className="text-2xs text-fg-muted mt-0.5">{description}</p>
+      <p className="text-xs text-fg-muted mt-0.5">{description}</p>
     </>
   )
   if (external) {

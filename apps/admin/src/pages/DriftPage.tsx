@@ -448,7 +448,7 @@ function FindingsTab({
         <ContainedBlock tone="muted" label="By surface">
           <div className="flex flex-wrap gap-1.5">
             {Object.entries(bySurface).map(([s, n]) => (
-              <SignalChip key={s} tone="neutral" className="font-mono">
+              <SignalChip key={s} tone="neutral">
                 {s}: {n}
               </SignalChip>
             ))}
@@ -472,9 +472,9 @@ function FindingsTab({
             {findings.map((f) => (
               <tr key={f.id} className="border-b border-edge-subtle last:border-0 hover:bg-surface-overlay/50 transition-opacity">
                 <td className="px-3 py-2">{severityBadge(f.severity)}</td>
-                <td className="px-3 py-2 text-xs font-mono text-fg-muted">{f.surface}</td>
+                <td className="px-3 py-2 text-xs text-fg-muted">{f.surface}</td>
                 {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-                <td className="px-3 py-2 max-w-[180px] truncate font-mono text-xs">{f.path ?? '—'}</td>
+                <td className="px-3 py-2 max-w-[180px] truncate text-xs">{f.path ?? '—'}</td>
                 {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
                 <td className="px-3 py-2 max-w-[280px] truncate text-xs">{f.message}</td>
                 <td className="px-3 py-2 text-xs text-fg-muted"><RelativeTime value={f.created_at} /></td>
@@ -563,7 +563,7 @@ function SnapshotsTab({
         <tbody>
           {snapshots.map((s) => (
             <tr key={s.id} className="border-b border-edge-subtle last:border-0 hover:bg-surface-overlay/50">
-              <td className="px-3 py-2 font-mono text-xs text-fg-muted">{s.id.slice(0, 8)}…</td>
+              <td className="px-3 py-2 text-xs text-fg-muted">{s.id.slice(0, 8)}…</td>
               <td className="px-3 py-2 text-right tabular-nums">{s.edge_count}</td>
               <td className="px-3 py-2 text-xs text-fg-muted"><RelativeTime value={s.snapshot_at} /></td>
             </tr>
@@ -650,7 +650,7 @@ function ScannerTab({ projectId, onDone }: { projectId: string; onDone: () => vo
               <SignalChip tone="ok">{result.findings_found} discovered</SignalChip>
               <SignalChip tone="brand">{result.findings_inserted} new stored</SignalChip>
             </div>
-            <InlineProof className="font-mono">
+            <InlineProof>
               snapshot: {result.snapshot_id?.slice(0, 8)}…
             </InlineProof>
           </div>
@@ -673,7 +673,7 @@ function FindingDetailDrawer({
   promoted: boolean
 }) {
   return (
-    <Drawer open={open} onClose={onClose} title={`${finding.finding_type} — ${finding.path ?? 'N/A'}`}>
+    <Drawer padded open={open} onClose={onClose} title={`${finding.finding_type} — ${finding.path ?? 'N/A'}`}>
       <div className="space-y-5 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           {severityBadge(finding.severity)}
@@ -697,8 +697,8 @@ function FindingDetailDrawer({
         )}
 
         <Card  className="px-4 py-3 space-y-1 text-xs text-fg-muted">
-          <div className="flex gap-2"><span className="w-28">Type</span><span className="font-mono">{finding.finding_type}</span></div>
-          <div className="flex gap-2"><span className="w-28">Path</span><span className="font-mono">{finding.path ?? '—'}</span></div>
+          <div className="flex gap-2"><span className="w-28">Type</span><code>{finding.finding_type}</code></div>
+          <div className="flex gap-2"><span className="w-28">Path</span><code>{finding.path ?? '—'}</code></div>
           <div className="flex gap-2"><span className="w-28">Surface</span><span>{finding.surface}</span></div>
           <div className="flex gap-2"><span className="w-28">Found</span><RelativeTime value={finding.created_at} /></div>
         </Card>

@@ -195,7 +195,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
             </dl>
             <ViewportSetting projectId={projectId} value={d.viewport} onSaved={q.reload} />
             {(d.unscored?.length ?? 0) > 0 && (
-              <p className="text-2xs text-fg-muted">
+              <p className="text-xs text-fg-muted">
                 Not scored: {d.unscored!.map((u) => `${u.label}${u.note ? ` (${u.note})` : ''}`).join('; ')}
               </p>
             )}
@@ -239,7 +239,7 @@ export function UxScorecardView({ projectId, runId, onPickRun }: { projectId: st
                       <p className="text-fg">
                         <span className="font-medium">Fix:</span> {c.fix}
                       </p>
-                      <p className="text-2xs text-fg-muted">
+                      <p className="text-xs text-fg-muted">
                         {c.pages.length} page{c.pages.length === 1 ? '' : 's'}: {c.pages.map((pg) => pg.label).join(', ')}
                       </p>
                     </div>
@@ -293,7 +293,7 @@ function PageRow({ row, open, onToggle }: { row: UxScorecardRow; open: boolean; 
         <td className="px-3 py-2">
           <button type="button" onClick={onToggle} aria-expanded={open} className="text-left">
             <span className="block font-medium text-fg">{row.label}</span>
-            <span className="block font-mono text-2xs text-fg-muted">{row.key}</span>
+            <span className="block text-2xs text-fg-muted">{row.key}</span>
           </button>
         </td>
         <td className="px-3 py-2">
@@ -305,7 +305,7 @@ function PageRow({ row, open, onToggle }: { row: UxScorecardRow; open: boolean; 
       {open && (
         <tr className="border-t border-edge-subtle bg-surface-raised/40">
           <td colSpan={5} className="px-3 py-2">
-            <p className="text-2xs text-fg-muted">{UX_DIMENSIONS.map((dim) => `${UX_DIMENSION_LABEL[dim]} ${row.scores[dim]}`).join(' · ')}</p>
+            <p className="text-xs text-fg-muted">{UX_DIMENSIONS.map((dim) => `${UX_DIMENSION_LABEL[dim]} ${row.scores[dim]}`).join(' · ')}</p>
             <ol className="mt-2 flex flex-col gap-2">
               {row.issues.map((i, n) => (
                 <li key={n} className="text-xs">

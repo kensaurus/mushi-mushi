@@ -65,7 +65,7 @@ export function ConfirmDialog({
 
   return (
     <DialogShell title={title} onCancel={onCancel} dismissible={!loading}>
-      {body && <p className="text-2xs text-fg-secondary leading-snug">{body}</p>}
+      {body && <p className="text-xs text-fg-secondary leading-snug">{body}</p>}
       {details && <div className="text-2xs text-fg-secondary">{details}</div>}
       {children}
       <div ref={wrapperRef} className="flex justify-end gap-1.5 pt-1">
@@ -150,7 +150,7 @@ export function PromptDialog({
   return (
     <DialogShell title={title} onCancel={onCancel} dismissible={!loading}>
       <form onSubmit={handleSubmit} className="space-y-2">
-        {body && <p className="text-2xs text-fg-secondary leading-snug">{body}</p>}
+        {body && <p className="text-xs text-fg-secondary leading-snug">{body}</p>}
         <label className="block text-2xs font-medium text-fg-muted">
           {label}
           <input
@@ -167,7 +167,7 @@ export function PromptDialog({
           />
         </label>
         {validationError && (
-          <p role="alert" className="text-2xs text-danger leading-snug">
+          <p role="alert" className="text-xs text-danger leading-snug">
             {validationError}
           </p>
         )}

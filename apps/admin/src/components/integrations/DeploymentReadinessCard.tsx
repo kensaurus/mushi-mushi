@@ -252,7 +252,7 @@ export function DeploymentReadinessCard({ projectId, githubAppInstalled, vercelP
         </div>
         {coords && (
           <Tooltip content={`Linked to ${coords.owner}/${coords.repo}`}>
-            <span className="text-2xs font-mono text-fg-faint truncate max-w-56">
+            <span className="text-2xs text-fg-faint truncate max-w-56">
               {coords.owner}/{coords.repo}
             </span>
           </Tooltip>
@@ -295,11 +295,11 @@ function ReadinessItem({ item, onAnchorJump }: { item: ChecklistItem; onAnchorJu
           <div className="flex items-center gap-2">
             <span aria-hidden="true" className={`inline-block w-1.5 h-1.5 rounded-full ${tone.dot}`} />
             <span className="text-sm font-medium text-fg">{item.title}</span>
-            <Badge className={`text-2xs font-mono px-1.5 py-px rounded-sm ${tone.pill}`}>
+            <Badge className={`text-2xs px-1.5 py-px rounded-sm ${tone.pill}`}>
               {tone.label}
             </Badge>
           </div>
-          <p className="text-2xs text-fg-muted mt-1 leading-relaxed">{item.description}</p>
+          <p className="text-xs text-fg-muted mt-1 leading-relaxed">{item.description}</p>
         </div>
         {!item.ctaHref && item.ctaAnchorId && (
           <Btn kind="open"

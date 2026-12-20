@@ -30,6 +30,7 @@ import {
   type ScreensScoringView,
 } from '../../lib/qualityGate'
 import { ACTIVE_PROJECT_QUERY_PARAM } from '../../lib/activeProject'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   projectId: string
@@ -106,7 +107,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   }
 
   if (!policy) return null
-  if (!installed) return <p className="text-2xs text-fg-muted">Quality gate: not set up on this server yet.</p>
+  if (!installed) return <p className="text-xs text-fg-muted">Quality gate: not set up on this server yet.</p>
 
   const save = async (patch: Partial<QualityPolicy> & { rollbackWorkflow?: string | null; reason?: string }, message: string) => {
     setSaving(true)
@@ -337,7 +338,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
           </div>
           {screens.signInGrant ? (
             <p className="text-fg-muted" data-testid="screens-signin-grant">
-              Automatic captures sign in with this app&apos;s test accounts until {new Date(screens.signInGrant.until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+              Automatic captures sign in with this app&apos;s test accounts until {consoleDate(screens.signInGrant.until)}
               {screens.signInGrant.reason ? ` (${screens.signInGrant.reason})` : ''}.{' '}
               {screens.testAccounts === false && (
                 <span className="text-warn" data-testid="screens-signin-no-accounts">

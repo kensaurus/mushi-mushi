@@ -42,6 +42,7 @@ export const en: MushiLocale = {
     screenshotShareTab: 'Share this tab instead',
     notSentBlocked: 'Not sent. This report was filtered out before sending. Your text is still here; add a little more detail and try again.',
     notSentThrottled: 'Not sent. Too many reports in a short time. Your text is still here; wait a minute and try again.',
+    notSentNotSaved: "Not sent. This browser can't keep it safely to send later. Your text is still here; try again in a minute.",
     screenshotReview: 'Check the screenshot below, then press Send again.',
     screenshotErrors: {
       permission: 'Screen capture was blocked. Allow it, then try again.',
@@ -116,6 +117,7 @@ export const en: MushiLocale = {
       title: 'Your reports',
       loading: 'Loading reports…',
       aiTitlesNote: 'Titles are written by AI.',
+      signInToSee: 'Sign in to see your reports.',
     },
     roadmap: {
       title: 'Community ideas',
@@ -180,6 +182,7 @@ export const en: MushiLocale = {
       retryingHint: 'We could not reach the server just now. We\'ll keep trying in the background.',
       trackOnMushi: 'Track on Mushi',
       slaDefault: 'We\'ll let you know here when there\'s news.',
+      signInToFollow: 'Sent. Sign in to follow its progress.',
       screenshotDropped: 'Sent without the screenshot — it was too large to attach.',
     },
     featureRequest: {},

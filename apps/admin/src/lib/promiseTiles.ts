@@ -37,14 +37,15 @@
  */
 
 import { FACTS, factWords, supervisionDebt, type FactId, type FactValue } from './facts'
-import { budgetWords, type AttentionSummary } from './attention'
-import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, VISIT_VITALS_MISSING, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
+import { agedOutWords, type AttentionSummary } from './attention'
+import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, visitVitalMissing, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { countsReports, populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
 import { unknownKnownRows } from './unknownKnowns'
 import { judgeShare, SHARE_VERDICT_WORDS, successesOf } from './uncertainty'
 import { isStaleAt } from './freshness'
+import { VISIT_VITAL_GOOD, vitalBarWords } from './vitalTargets'
 
 type PromiseId = PromiseHealthRow['promise']
 
@@ -114,6 +115,11 @@ const METRIC_TARGETS: Readonly<Record<string, MetricTarget>> = {
   high_risk_unread: NONE,
   held_shipped_without_person: NONE,
   ai_vs_hand_regression: { words: 'no more often than fixes by hand', passes: null },
+  // N2 (console review 2026-12-18): web.dev's "good" line at the 75th percentile, the same bars the
+  // server judges by. Before, the label said "Good is 2.5 s" and a 4.0 s row read "Measured, no target".
+  visit_lcp_p75: { words: `${vitalBarWords('visit_lcp_p75')} or less for 3 of 4 visits`, passes: (v) => v <= VISIT_VITAL_GOOD.visit_lcp_p75 },
+  visit_inp_p75: { words: `${vitalBarWords('visit_inp_p75')} or less for 3 of 4 visits`, passes: (v) => v <= VISIT_VITAL_GOOD.visit_inp_p75 },
+  visit_cls_p75: { words: `${vitalBarWords('visit_cls_p75')} or less for 3 of 4 visits`, passes: (v) => v <= VISIT_VITAL_GOOD.visit_cls_p75 },
   // r4 P1-9: "Fixes for unclear diagnoses that shipped" had "its evidence still holds", which nobody
   // could check; it has no target now, and how close it is to the clear rate is said as a finding.
 }
@@ -159,6 +165,8 @@ export interface TileNumber {
   short: string
   /** The value in a few words ("79%", "3 of 4"), or null when there is none. */
   value: string | null
+  /** The value without where it was counted, for a narrow column; absent when it says no more. */
+  brief?: string
   /** What the value leaves out, in a few words (unconfirmedWords); absent for most numbers. */
   rest?: string | null
   /** Whose, in population.ts's words (populationWords). */
@@ -169,6 +177,8 @@ export interface TileNumber {
   windowFrom: WindowFrom | null
   /** What the number rests on (reports, decisions, visits); null when the answer does not say. */
   n: number | null
+  /** Every visit in the window, for a number counted over the visits that measured it. */
+  visits?: number | null
   windowDays: number | null
   /** The newest data behind the number (`lastAt`); null when there was none. */
   newestAt: string | null
@@ -177,6 +187,8 @@ export interface TileNumber {
   state: TileState
   reason: string | null
   target: string | null
+  /** Where the value and its target sit between 0 and 1, for a bar; null when it is no share of a known whole. */
+  meter: { value: number; target: number | null } | null
   /** It has a target (fixed in code or the owner's): only these decide Meets target (r4 P0-2). */
   targeted: boolean
   /** The registered fact it is (lib/facts.ts): every page words and tags it the same. */
@@ -211,6 +223,11 @@ export interface PredictedNumber {
   value: number
   /** When CI counted it. */
   countedAt: string
+}
+
+/** The one number a Home row leads with: the one that decides the promise's state, else its first. */
+export function leadNumber(t: Pick<PromiseTile, 'state' | 'numbers'>): TileNumber | null {
+  return t.numbers.find((n) => n.state === t.state && n.value != null) ?? t.numbers[0] ?? null
 }
 
 /** A promise's predicted numbers, in Code size's order. */
@@ -272,10 +289,11 @@ function notMeasuredReason(m: PromiseHealthMetric): string {
   if (m.value == null) {
     if (m.audience === 'users' && m.reports === 0) return `no reports from your users in ${days} days`
     if (m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'needs a signed-in Screens check'
-    if (isVisitVital(m.id) && m.of === 0) return VISIT_VITALS_MISSING.replace('Not measured: ', '')
+    if (isVisitVital(m.id) && m.of === 0) return visitVitalMissing(m)
     if (m.of === 0) return `nothing to count in ${days} days`
     return 'Mushi Mushi could not read it'
   }
+  if (isVisitVital(m.id) && m.notMeasuredReason === 'too_few') return 'too few visits measured yet'
   if (m.id === 'ai_vs_hand_regression' || m.notMeasuredReason === 'too_few') return 'too few watched fixes to compare yet'
   if (m.id === 'high_risk_unread' && (m.detail?.unclassified ?? 0) > 0) return 'risk unknown for some unread fixes'
   return 'too little checked to hold it to its target'
@@ -324,6 +342,15 @@ function numberState(m: PromiseHealthMetric, now: number): { state: TileState; r
   return { state: 'not_measured', reason: notMeasuredReason(m), stale }
 }
 
+/** A share of a known whole, 0 to 1, with its bound: "at least 80%" at 0.8, "none" at 0. */
+function meterOf(m: PromiseHealthMetric): TileNumber['meter'] {
+  if (isPlanned(m) || m.value == null) return null
+  const value = m.unit === 'share' ? m.value : m.unit === 'count' && m.of ? m.value / m.of : null
+  if (value == null || value < 0 || value > 1) return null
+  const t = targetOf(m)
+  return { value, target: t?.atLeast ?? (t === NONE ? 0 : null) }
+}
+
 export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
   const s = numberState(m, now)
   return {
@@ -336,12 +363,14 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
     populationKind: metricPopulation(m),
     windowFrom: m.windowFrom ?? null,
     n: typeof m.reports === 'number' ? m.reports : m.of,
+    visits: m.windowFrom === 'visited' && m.detail?.all_sessions != null ? m.detail.all_sessions : null,
     windowDays: m.windowDays,
     newestAt: m.lastAt,
     stale: s.stale,
     state: s.state,
     reason: s.reason,
     target: targetOf(m)?.words ?? null,
+    meter: meterOf(m),
     targeted: hasTarget(m),
     fact: isPlanned(m) ? null : metricFact(m),
   }
@@ -403,19 +432,18 @@ export function debtNumber(a: AttentionSummary): TileNumber {
   const apps = a.debt?.apps ?? 1
   // Said apart from Home's "at least 8½ hours to read these 16" (this app's held fixes): this one is every app.
   const where = apps > 1 ? `across your ${apps} apps` : 'in this app'
-  const state: TileState = !v ? 'not_measured' : budget == null ? 'needs_you' : v.value <= budget ? 'meets' : 'needs_you'
+  const state: TileState = !v ? 'not_measured' : budget == null ? 'needs_you' : v.value === 0 ? 'meets' : 'needs_you'
   const reason = !v
     ? 'Mushi Mushi could not add up what waits for you'
     : budget == null
       ? 'set your weekly reading time'
-      : v.value > budget
-        ? `more than your ${budgetWords(budget)}`
-        : null
+      : agedOutWords(a)
   return {
     id: 'supervision_debt',
     label: `${FACTS['supervision.debt_minutes'].name}: ${FACTS['supervision.debt_minutes'].scope}`,
     short: FACTS['supervision.debt_minutes'].name,
     value: v ? `${factWords('supervision.debt_minutes', v)} ${where}` : null,
+    brief: v ? factWords('supervision.debt_minutes', v) : undefined,
     population: populationWords('all_activity', { allApps: (a.debt?.apps ?? 1) > 1 }),
     populationKind: 'all_activity',
     windowFrom: null,
@@ -426,7 +454,9 @@ export function debtNumber(a: AttentionSummary): TileNumber {
     stale: false,
     state,
     reason,
-    target: budget == null ? 'your weekly reading time: not set yet' : `within your ${budgetWords(budget)}`,
+    // A pile, never compared with the week's time (ADR 0142; "more than your 1 hour a week" was misread).
+    target: budget == null ? 'your weekly reading time: not set yet' : 'nothing left to read',
+    meter: null,
     targeted: true,
     fact: v ? { id: 'supervision.debt_minutes', value: v } : null,
     // The value already says where ("… across your 11 apps"); the scope never repeats it.
@@ -488,15 +518,17 @@ export function promiseTiles(rows: readonly PromiseHealthRow[], now: number, pre
  * What a number rests on, in words (review 2026-12-16: "n0" and "n3" were codes): "36 reports" or
  * "no reports yet" for a number counted from reports, "based on 20" for decisions, fixes or visits.
  */
-export function restsOnWords(n: Pick<TileNumber, 'n' | 'populationKind'>): string | null {
+export function restsOnWords(n: Pick<TileNumber, 'n' | 'populationKind' | 'visits'>): string | null {
   if (n.n == null) return null
   const count = n.n.toLocaleString('en-US')
+  // The visits that measured it, out of every visit: 18 of 339 is a thin sample, and says so.
+  if (n.visits != null) return `from ${count} of ${n.visits.toLocaleString('en-US')} ${n.visits === 1 ? 'visit' : 'visits'}`
   if (countsReports(n.populationKind)) return n.n === 0 ? 'no reports yet' : `${count} ${n.n === 1 ? 'report' : 'reports'}`
   return `based on ${count}`
 }
 
 /** "Your users · 36 reports · last 30 days · newest data 7 Dec" (G3: who, how many, window, when). */
-export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'windowDays' | 'windowFrom' | 'newestAt' | 'scope'>): string {
+export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'visits' | 'windowDays' | 'windowFrom' | 'newestAt' | 'scope'>): string {
   if (n.scope) return n.scope.words
   const parts = [n.population]
   const rests = restsOnWords(n)
@@ -507,17 +539,12 @@ export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationK
 }
 
 /**
- * The scope kept short, in words, never codes (review 2026-12-16: "7d · n3" read as codes): "Your
- * users · 7 days · 3 reports · 12 Dec". numberScopeWords is the tooltip and screen-reader text.
+ * The scope on one line of Home's table, in words, never codes (review 2026-12-16: "7d · n3" read as codes):
+ * "4 reports, 30 days". Whose, and how new, are in numberScopeWords, its tooltip and screen-reader text.
  */
-export function numberScopeShort(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'windowDays' | 'newestAt' | 'scope'>): string {
+export function numberScopeBrief(n: Pick<TileNumber, 'n' | 'populationKind' | 'visits' | 'windowDays' | 'scope'>): string {
   if (n.scope) return n.scope.short
-  const parts = [n.population]
-  if (typeof n.windowDays === 'number') parts.push(`${n.windowDays} ${n.windowDays === 1 ? 'day' : 'days'}`)
-  const rests = restsOnWords(n)
-  if (rests) parts.push(rests)
-  parts.push(n.newestAt ? consoleDate(n.newestAt) : 'no data')
-  return parts.join(' · ')
+  return [restsOnWords(n), typeof n.windowDays === 'number' ? `${n.windowDays} ${n.windowDays === 1 ? 'day' : 'days'}` : null].filter(Boolean).join(', ')
 }
 
 /**

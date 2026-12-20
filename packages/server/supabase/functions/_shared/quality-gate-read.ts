@@ -13,6 +13,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { isAgentAccount } from './fix-decisions.ts'
 
 export type QualityGateMode = 'off' | 'warn' | 'block'
 export type StoredVerdict = 'ship' | 'hold' | 'needs_you'
@@ -36,7 +37,10 @@ export async function readQualityMode(db: SupabaseClient, projectId: string): Pr
   return mode === 'off' || mode === 'warn' || mode === 'block' ? mode : 'block'
 }
 
-/** The stored verdict of this exact head (fix_quality_checks), or null when none was stored. */
+/**
+ * The stored verdict of this exact head (fix_quality_checks), or null when none
+ * was stored. An approval is a person's: one an AI agent's account left does not count.
+ */
 export async function readStoredVerdict(
   db: SupabaseClient,
   fixAttemptId: string,
@@ -44,7 +48,7 @@ export async function readStoredVerdict(
 ): Promise<{ verdict: StoredVerdict; reasons: string[]; approvedAt: string | null } | null> {
   const { data, error } = await db
     .from('fix_quality_checks')
-    .select('verdict, reasons, approved_at')
+    .select('verdict, reasons, approved_at, approved_by')
     .eq('fix_attempt_id', fixAttemptId)
     .eq('head_sha', headSha)
     .maybeSingle()
@@ -53,8 +57,8 @@ export async function readStoredVerdict(
     throw new Error(`quality verdict read failed: ${error.message}`)
   }
   if (!data) return null
-  const row = data as { verdict: StoredVerdict; reasons?: unknown; approved_at?: string | null }
-  return { verdict: row.verdict, reasons: Array.isArray(row.reasons) ? (row.reasons as string[]) : [], approvedAt: row.approved_at ?? null }
+  const row = data as { verdict: StoredVerdict; reasons?: unknown; approved_at?: string | null; approved_by?: string | null }
+  return { verdict: row.verdict, reasons: Array.isArray(row.reasons) ? (row.reasons as string[]) : [], approvedAt: isAgentAccount(row.approved_by) ? null : (row.approved_at ?? null) }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

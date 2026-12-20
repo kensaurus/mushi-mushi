@@ -29,7 +29,7 @@ export function BenchmarkOptInCard({ benchmark, onToggle }: Props) {
             Compare your weekly numbers with other apps. Only totals from 5+ apps per bucket are shared: never names, IDs or report text.
           </HelpNote>
           {benchmark.optInAt && benchmark.optIn && (
-            <p className="mt-1 text-2xs text-fg-faint">
+            <p className="mt-1 text-xs text-fg-faint">
               Opted in {consoleDate(benchmark.optInAt, { time: true })}.
             </p>
           )}

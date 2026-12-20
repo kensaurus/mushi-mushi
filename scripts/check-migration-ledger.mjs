@@ -15,10 +15,15 @@
  *   - files the ledger has under another version (same name, different version)
  *   - ledger versions with no file (applied outside the repo)
  *   - files the ledger does not have (pending: expected before a push)
- * Exits 1 on the first two. Pending files alone exit 0.
+ *   - TAKEN: a file whose version the ledger already holds under another name.
+ *     `db push` would skip it as applied, so its schema would never reach
+ *     production. Cursor fix branches did this twice (2026-12-15).
+ * Exits 1 on the first two and on TAKEN. Pending files alone exit 0.
+ * `--taken-only` reports and fails on TAKEN alone (the deploy workflow runs
+ * this; the older drift has its own backlog item, BL-266).
  *
  * Usage:
- *   SUPABASE_ACCESS_TOKEN=… node scripts/check-migration-ledger.mjs [--project-ref <ref>]
+ *   SUPABASE_ACCESS_TOKEN=… node scripts/check-migration-ledger.mjs [--project-ref <ref>] [--taken-only]
  *   (ref defaults to packages/server/supabase/.temp/project-ref, from `supabase link`)
  */
 
@@ -28,9 +33,11 @@ import { resolve } from 'path'
 const migrationsDir = resolve('packages/server/supabase/migrations')
 const args = process.argv.slice(2)
 const refArg = args.indexOf('--project-ref')
+const takenOnly = args.includes('--taken-only')
 const refFile = resolve('packages/server/supabase/.temp/project-ref')
 const ref =
   (refArg !== -1 && args[refArg + 1]) ||
+  process.env.SUPABASE_PROJECT_REF ||
   (existsSync(refFile) ? readFileSync(refFile, 'utf8').trim() : '')
 const token = process.env.SUPABASE_ACCESS_TOKEN
 
@@ -62,6 +69,16 @@ const fileVersions = new Set(files.map((f) => f.slice(0, 14)))
 const ledgerVersions = new Set(ledger.map((r) => r.version))
 const fileByStem = new Map(files.map((f) => [stem(f), f]))
 
+const fileNameByVersion = new Map(files.map((f) => [f.slice(0, 14), stem(f)]))
+const taken = ledger.filter((r) => fileNameByVersion.has(r.version) && r.name && fileNameByVersion.get(r.version) !== r.name)
+for (const row of taken) {
+  console.log(`TAKEN    ${row.version}_${fileNameByVersion.get(row.version)}.sql: production applied ${row.version} as "${row.name}", so db push would skip this file. Give it a free version (and its Helm copy).`)
+}
+if (takenOnly) {
+  console.log(taken.length ? '' : `✓ no migration file uses a version production applied under another name (${files.length} files, ${ledger.length} ledger rows)`)
+  process.exit(taken.length ? 1 : 0)
+}
+
 const renamed = []
 const ledgerOnly = []
 for (const row of ledger) {
@@ -83,4 +100,4 @@ for (const f of pending) console.log(`PENDING  ${f}.sql (not applied yet)`)
 console.log(
   `\n${ledger.length} ledger rows, ${files.length} files: ${renamed.length} renamed, ${ledgerOnly.length} without a file, ${pending.length} pending`,
 )
-process.exit(renamed.length || ledgerOnly.length ? 1 : 0)
+process.exit(renamed.length || ledgerOnly.length || taken.length ? 1 : 0)

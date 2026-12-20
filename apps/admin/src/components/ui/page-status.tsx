@@ -25,6 +25,7 @@ import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { statLinkLabel } from '../../lib/statCardLinks'
 import { useHandedBannerAction, usePublishPageStatus } from '../../lib/pageStatusPresence'
+import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { InfoHint } from './fields'
 import { FreshnessPill, type SectionFreshness } from './layout'
 import { PageFirstStep, type PageFirstStepProps } from './page-first-step'
@@ -40,7 +41,7 @@ export interface PageStatusMetric {
   /** One plain sentence on what is counted; shown from an (i) beside the label. */
   hint?: string
   tone?: PageStatusTone
-  /** Optional picture of the number (a bar, marks), drawn between the value and its label. */
+  /** Optional picture of the number (a bar, marks), drawn under it. */
   visual?: ReactNode
 }
 
@@ -91,6 +92,9 @@ const TONE_VALUE: Record<PageStatusTone, string> = {
   neutral: 'text-fg',
 }
 
+/** The shape beside a number's name, so its state is never colour alone. Neutral and info need none. */
+const METRIC_MARK: Partial<Record<PageStatusTone, SignalTone>> = { ok: 'ok', warn: 'warn', danger: 'danger' }
+
 /** @internal Exported for tests only. 0, "0", "0%", "—", "-", "" and "n/a" carry no information on their own. */
 export function isEmptyMetricValue(value: number | string | null | undefined): boolean {
   if (value == null) return true
@@ -123,9 +127,10 @@ export function PageStatus({
     <section
       aria-label={ariaLabel}
       data-testid={testId}
-      className="w-full min-w-0 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2.5"
+      data-tone={tone}
+      className="@container/status layout-section relative w-full min-w-0"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      <div className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 ${restates ? 'empty:hidden' : ''}`}>
         {sentence == null ? null : restates ? (
           <p className="sr-only" data-testid="page-status-sentence">{sentence}</p>
         ) : (
@@ -135,7 +140,8 @@ export function PageStatus({
           </p>
         )}
         {freshness || action || handedAction ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          // Over bare numbers the time sits in the corner of a wide panel; in a narrow one it would cover the last label.
+          <div className={`flex shrink-0 flex-wrap items-center gap-2 ${restates ? 'mb-2 bg-surface-raised @4xl/status:absolute @4xl/status:top-3 @4xl/status:right-4 @4xl/status:mb-0' : ''}`}>
             {freshness ? <FreshnessPill {...freshness} /> : null}
             {action}
             {handedAction}
@@ -143,9 +149,9 @@ export function PageStatus({
         ) : null}
       </div>
       {shown.length > 0 ? (
-        <dl className="mt-2 grid grid-cols-3 gap-x-4 gap-y-2 pl-4 sm:flex sm:flex-wrap sm:gap-x-6">
-          {/* The sentence is read to screen readers; its tone stays as the dot beside the numbers. */}
-          {restates && sentence != null && !marked ? <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 self-start rounded-full ${TONE_DOT[tone]}`} /> : null}
+        // The numbers share the panel's width in fixed places, split by hairlines (ADR 0147): each one says
+        // its own state with a mark and its colour.
+        <dl className={`grid grid-cols-3 gap-x-4 gap-y-2 sm:gap-x-0 sm:divide-x sm:divide-rule-subtle ${sentence != null && !restates ? 'mt-3 border-t border-rule-subtle pt-3' : ''}`}>
           {shown.map((m) => (
             <MetricItem key={m.label} metric={m} />
           ))}
@@ -158,17 +164,19 @@ export function PageStatus({
 function MetricItem({ metric }: { metric: PageStatusMetric }) {
   // One box for every figure, linked or not, so a row of them stays level. It ends where the figure
   // does: a link's spare hit area goes up, never over the (i) of the label below (2.5.8 spacing).
-  const valueClass = `mb-1 inline-block text-base font-semibold leading-none tabular-nums ${TONE_VALUE[metric.tone ?? 'neutral']}`
+  const valueClass = `inline-block text-2xl font-semibold leading-none tracking-tight tabular-nums ${TONE_VALUE[metric.tone ?? 'neutral']}`
+  const mark = METRIC_MARK[metric.tone ?? 'neutral']
   return (
-    <div className="flex min-w-0 flex-col-reverse">
-      <dt className="flex items-center gap-1 text-2xs text-fg-muted">
+    <div className="flex min-w-0 flex-col gap-1.5 sm:px-4 sm:first:pl-0">
+      <dt className="flex items-center gap-1.5 text-sm text-fg-secondary">
+        {mark ? <StatusGlyph tone={mark} /> : null}
         <span className="leading-tight wrap-break-word">{metric.label}</span>
         {metric.hint ? <InfoHint content={metric.hint} /> : null}
       </dt>
-      {metric.visual ? <dd className="m-0 py-0.5">{metric.visual}</dd> : null}
       <dd className="m-0">
         {metric.to ? <MetricLink metric={metric} to={metric.to} className={valueClass} /> : <span className={valueClass}>{metric.value}</span>}
       </dd>
+      {metric.visual ? <dd className="m-0 py-0.5">{metric.visual}</dd> : null}
     </div>
   )
 }

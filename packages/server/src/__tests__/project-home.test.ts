@@ -21,6 +21,8 @@ import {
   releaseVersion,
   buildWeek,
   dailyCounts,
+  dailyOriginCounts,
+  reportOrigin,
   ciSignal,
   currentTrain,
   detectPlatforms,
@@ -766,5 +768,43 @@ describe('latestSeenVersion (live walk 2026-12-01: "1.105.0 seen live 2 months a
     expect(releaseVersion('@scope/app@3.1.0')).toBe('3.1.0')
     expect(releaseVersion('1.2.3')).toBe('1.2.3')
     expect(releaseVersion('')).toBeNull()
+  })
+})
+
+
+// Console review 2026-12-18 G2: one 60-report audit day flattened every other day of the week's chart.
+describe('the week by who filed it', () => {
+  const AGENT = '6c799457-32dc-4582-8a21-c877d252f1e6'
+  const agents = new Set([AGENT])
+
+  it("people are the app's users and testers; the team is the team; audits are agents and machines", () => {
+    expect(reportOrigin({ reporter_kind: 'end_user' }, agents)).toBe('people')
+    expect(reportOrigin({ reporter_kind: 'tester' }, agents)).toBe('people')
+    expect(reportOrigin({ reporter_kind: 'operator' }, agents)).toBe('team')
+    expect(reportOrigin({ reporter_kind: 'agent' }, agents)).toBe('audits')
+    expect(reportOrigin({ reporter_kind: 'machine' }, agents)).toBe('audits')
+    // An agent's own account filing through the console is stored as the team's; it is an audit here.
+    expect(reportOrigin({ reporter_kind: 'operator', filed_by: AGENT }, agents)).toBe('audits')
+    // No stored kind: the same rules as reporter-kind.ts.
+    expect(reportOrigin({ source: 'widget' }, agents)).toBe('people')
+    expect(reportOrigin({ source: 'sentry' }, agents)).toBe('audits')
+  })
+
+  it('the three parts add up to the day, and the reports row carries them', () => {
+    const start = '2026-12-05T00:00:00.000Z'
+    const rows = [
+      { at: '2026-12-17T03:00:00Z', origin: 'audits' as const },
+      { at: '2026-12-17T04:00:00Z', origin: 'audits' as const },
+      { at: '2026-12-17T05:00:00Z', origin: 'people' as const },
+      { at: '2026-12-18T05:00:00Z', origin: 'team' as const },
+    ]
+    const parts = dailyOriginCounts(rows, start)
+    const all = dailyCounts(rows.map((r) => r.at), start)
+    expect(all.map((_, i) => parts.people[i]! + parts.team[i]! + parts.audits[i]!)).toEqual(all)
+    expect(parts.audits[12]).toBe(2)
+    const week = buildWeek({ reports: [4, 0], critical: [0, 0], merged: [0, 0], sessions: null, daily: { reports: all }, reportParts: parts })
+    expect(week.find((r) => r.id === 'reports')!.dailyParts).toEqual(parts)
+    // No daily series: no parts either.
+    expect(buildWeek({ reports: [4, 0], critical: [0, 0], merged: [0, 0], sessions: null, reportParts: parts }).find((r) => r.id === 'reports')!.dailyParts).toBeUndefined()
   })
 })

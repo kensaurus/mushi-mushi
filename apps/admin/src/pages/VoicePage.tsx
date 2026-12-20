@@ -120,6 +120,7 @@ export function VoicePage() {
         return
       }
       setCurrent(res.session)
+      setSharedFile((shared) => (shared === file ? null : shared))
       reload()
     },
     [busyStage, reload, toast],
@@ -156,10 +157,11 @@ export function VoicePage() {
         toast.info('Nothing to send', 'The shared file was empty or already used.')
         return
       }
+      // Never sent on its own: another site can post a file to the share address too, and the
+      // two look the same here. The person sees the file and presses Send.
       setSharedFile(file)
-      if (activeProjectId) void submitFile(file)
     })
-  }, [shared, searchParams, setSearchParams, activeProjectId, submitFile, toast])
+  }, [shared, searchParams, setSearchParams, toast])
 
   async function confirm(session: VoiceSession) {
     if (!session.confirm_token) return
@@ -299,7 +301,7 @@ function VoiceSessionResult({ session, pending, onConfirm, onCancel }: { session
     <Section title="What Mushi Mushi heard" action={<Badge tone={voiceStatusTone(status)}>{voiceStatusLabel(status)}</Badge>}>
       <div className="space-y-3" data-testid="voice-session-result">
         <Card variant="flat" className="p-3">
-          <p className="mb-1 text-2xs font-semibold text-fg-secondary">Transcript (verbatim)</p>
+          <p className="mb-1 text-xs font-semibold text-fg-secondary">Transcript (verbatim)</p>
           <p className="text-sm leading-relaxed text-fg whitespace-pre-wrap">{session.transcript?.trim() || '—'}</p>
         </Card>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

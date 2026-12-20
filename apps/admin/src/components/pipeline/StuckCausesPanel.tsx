@@ -18,14 +18,16 @@
  *          (Done · Undo) opens the row by itself.
  */
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, ListRow, ListRows, Section } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { IconAlertTriangle } from '../icons'
 import { useToast } from '../../lib/toast'
-import { ACTION_KIND, ageLabel, runPipelineAction, type ActionOutcome } from '../../lib/pipeline'
-import { doneVerb, type StuckCause } from '../../lib/stuckCauses'
+import { ACTION_KIND, ACTION_META, ageLabel, runPipelineAction, type ActionOutcome } from '../../lib/pipeline'
+import { doneVerb, panelButtonGroupIds, type StuckCause } from '../../lib/stuckCauses'
+import { groupPrimary } from '../../lib/pipelineSignals'
+import { ActionButtons, PipelineGroupDetail, sectionOf, sectionRun, type PipelineGroupsProps } from './PipelineGroups'
 import { moveQueueItem, putQueue, QUEUE_REQUEST_MAX, type WorkerLane } from '../../lib/workers'
 
 interface Props {
@@ -36,7 +38,7 @@ interface Props {
   showApps: boolean
   /** Read the page again after an action. */
   onChanged: () => void
-  /** The link that opens a cause's group in the list below. */
+  /** The link that opens a cause's row (`?group=<id>`, also Home's). */
   groupHref: (groupId: string) => string
   /** Groups the Start here button above already runs: the row points to it, never a second button. */
   heroGroupIds?: ReadonlySet<string>
@@ -44,6 +46,8 @@ interface Props {
   leadInStatus?: boolean
   /** The group to start with when no button above runs it: its row says Start here and holds the solid button. */
   startGroupId?: string | null
+  /** The groups behind the causes, with what their items need: each row opens to its own. */
+  list?: PipelineGroupsProps
 }
 
 interface Done {
@@ -87,7 +91,7 @@ function closes(c: StuckCause): boolean {
   return c.action.kind === 'pipeline' && (c.action.action === 'mark_fixed' || c.action.action === 'dismiss')
 }
 
-export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged, groupHref, heroGroupIds, leadInStatus = false, startGroupId = null }: Props) {
+export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged, groupHref, heroGroupIds, leadInStatus = false, startGroupId = null, list }: Props) {
   const toast = useToast()
   const [asking, setAsking] = useState<StuckCause | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -104,6 +108,13 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
   // The reason to start with first, then those the Start here button above runs, then the rest in
   // the server's order (2026-12-10: Start here sat on the second of five rows).
   const rank = (c: StuckCause) => (c.groupId === startGroupId ? 0 : heroGroupIds?.has(c.groupId) ? 1 : 2)
+  // One button and one count per reason: its row, or Start here above, has it; the open row keeps the others.
+  const rowButtons = panelButtonGroupIds(causes, heroGroupIds ?? new Set())
+  const groupOf = new Map((list?.groups ?? []).map((g) => [g.id, g]))
+  const focusId = list?.focusGroupId ?? null
+  useEffect(() => {
+    if (focusId) document.getElementById(`stuck-${focusId}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+  }, [focusId])
   const ordered = [...causes].sort((a, b) => rank(a) - rank(b))
 
   const record = (groupId: string, d: Done) =>
@@ -184,14 +195,21 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
           <ListRows aria-label="What's stuck" data-testid="whats-stuck-list">
             {ordered.map((c) => {
               const d = done.get(c.groupId)
+              const group = groupOf.get(c.groupId)
+              const hero = heroGroupIds?.has(c.groupId) === true
+              // The same fix clears other reasons too: one button for all of them, in the row (never beside Start here's).
+              const shared = group && !hero ? sectionOf(list!.groups.filter((g) => !heroGroupIds?.has(g.id)), group.id) : null
               const apps = c.apps.length > 3 ? `${c.apps.slice(0, 3).map((a) => a.name).join(', ')} +${c.apps.length - 3}` : c.apps.map((a) => a.name).join(', ')
               return (
                 <ListRow
-                  key={c.groupId}
+                  key={focusId === c.groupId ? `${c.groupId}:focus` : c.groupId}
+                  id={`stuck-${c.groupId}`}
+                  className="scroll-mt-20"
                   data-testid={`whats-stuck-${c.groupId}`}
                   toggleLabel={`More on ${c.title}`}
                   // A result (Done · Undo) opens the row: it is the answer to the click just made.
-                  defaultOpen={d != null}
+                  // A link to one reason (?group=) opens it.
+                  defaultOpen={d != null || focusId === c.groupId}
                   mark={
                     <>
                       {c.groupId === startGroupId && <Badge tone="brand">Start here</Badge>}
@@ -206,7 +224,7 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                     c.oldestAt ? <span className="whitespace-nowrap tabular-nums">longest in this state: {ageLabel(c.oldestAt, now)}</span> : null
                   }
                   actions={
-                    heroGroupIds?.has(c.groupId) ? (
+                    hero ? (
                       <span className="text-2xs text-fg-muted" data-testid={`whats-stuck-${c.groupId}-hero`}>
                         ↑ Runs with Start here
                       </span>
@@ -214,6 +232,21 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                       // Nothing to do here: where the cause is fixed (refused reports → SDK health).
                       <Btn kind="open" size="sm" variant="ghost" to={c.action.to} data-testid={`whats-stuck-${c.groupId}-action`}>
                         {c.label}
+                      </Btn>
+                    ) : c.action.kind === 'below' && group ? (
+                      // Its button is the group's own main action, on the row: nothing to look for further down.
+                      <ActionButtons
+                        actions={[groupPrimary(group)!.action]}
+                        items={group.items}
+                        target={group.label}
+                        keyPrefix={group.id}
+                        busyKey={list!.busyKey}
+                        onAction={list!.onAction}
+                        testIdPrefix={`pipeline-group-${group.id}`}
+                      />
+                    ) : c.action.kind === 'open' && !c.actionable && group?.settings ? (
+                      <Btn kind="open" size="sm" variant="ghost" to={group.settings.to} title={group.settings.hint} data-testid={`whats-stuck-${c.groupId}-action`}>
+                        {group.settings.label}
                       </Btn>
                     ) : c.action.kind === 'open' || c.action.kind === 'below' ? (
                       <Btn kind="open" size="sm" variant={c.groupId === primaryId ? 'primary' : 'ghost'} to={groupHref(c.groupId)} data-testid={`whats-stuck-${c.groupId}-action`}>
@@ -233,20 +266,22 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                     )
                   }
                   detail={
-                  <div className="space-y-0.5">
-                    <p className="text-2xs text-fg-muted">
-                      {showApps && apps && <>{apps} · </>}
-                      <Link to={groupHref(c.groupId)} className="font-medium text-brand hover:underline max-sm:py-3" data-testid={`whats-stuck-${c.groupId}-see`}>
-                        See them
-                      </Link>
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-fg-muted empty:hidden">
+                      {showApps && apps && <>{apps}{group ? null : ' · '}</>}
+                      {group ? null : (
+                        <Link to={groupHref(c.groupId)} className="font-medium text-brand hover:underline max-sm:py-3" data-testid={`whats-stuck-${c.groupId}-see`}>
+                          See them
+                        </Link>
+                      )}
                     </p>
                     {c.hint && (
-                      <p className="text-2xs text-fg-secondary text-pretty" data-testid={`whats-stuck-${c.groupId}-hint`}>
+                      <p className="text-xs text-fg-secondary text-pretty" data-testid={`whats-stuck-${c.groupId}-hint`}>
                         {c.hint}
                       </p>
                     )}
                     {d && (
-                      <p className={`text-2xs ${d.ok > 0 ? 'text-ok-foreground' : 'text-danger-foreground'}`} role="status" data-testid={`whats-stuck-${c.groupId}-done`}>
+                      <p className={`text-xs ${d.ok > 0 ? 'text-ok-foreground' : 'text-danger-foreground'}`} role="status" data-testid={`whats-stuck-${c.groupId}-done`}>
                         {d.undone ?? (
                           <>
                             {d.ok > 0 ? `Done · ${d.ok} ${d.verb}` : 'Nothing changed'}
@@ -269,6 +304,8 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
                         )}
                       </p>
                     )}
+                    {shared ? <SharedFix section={shared} list={list!} /> : null}
+                    {group ? <PipelineGroupDetail group={group} props={list!} omitPrimary={hero || c.action.kind === 'below' || rowButtons.has(c.groupId)} /> : null}
                   </div>
                   }
                 />
@@ -290,5 +327,28 @@ export function StuckCausesPanel({ causes, now, workerLanes, showApps, onChanged
         />
       )}
     </Section>
+  )
+}
+
+/** "The same fix clears 2 reasons": the one button that runs it on all of them. */
+function SharedFix({ section, list }: { section: NonNullable<ReturnType<typeof sectionOf>>; list: PipelineGroupsProps }) {
+  const { ids, reportIds } = sectionRun(section.groups)
+  const label = ACTION_META[section.action].label
+  const key = `${section.action}:section`
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm text-fg-secondary" data-testid={`pipeline-action-section-${section.action}`}>
+      The same fix clears {section.groups.length} reasons.
+      <Btn
+        kind={ACTION_KIND[section.action]}
+        size="sm"
+        variant="ghost"
+        loading={list.busyKey === key}
+        disabled={ids.length === 0 || (list.busyKey != null && list.busyKey !== key)}
+        onClick={() => list.onAction({ action: section.action, fixIds: ids, reportIds, target: `${section.groups.length} groups: ${label}` }, key)}
+        data-testid={`pipeline-action-section-${section.action}-run`}
+      >
+        {label} for all{ids.length > 1 ? ` (${ids.length})` : ''}
+      </Btn>
+    </p>
   )
 }

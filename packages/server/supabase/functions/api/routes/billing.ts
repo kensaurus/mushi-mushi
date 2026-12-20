@@ -14,7 +14,7 @@ import {
   resolveProjectBilling,
 } from '../../_shared/org-billing.ts';
 import { log } from '../../_shared/logger.ts';
-import { diagnosisOverageBillable } from '../../_shared/billing-rules.ts';
+import { diagnosisOverageBillable, usageWindow } from '../../_shared/billing-rules.ts';
 import { projectHasOwnLlmKey } from '../../_shared/byok.ts';
 import { assertTargetProjectAccess, callerProjectIds, dbError, memberTeams, requireProjectAdmin, requireTeamAdmin } from '../shared.ts';
 
@@ -61,6 +61,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       fixesSucceeded: 0,
       llmCostUsdMonth: 0,
       periodEnd: null as string | null,
+      quotaResetsAt: null as string | null,
+      renewsAt: null as string | null,
+      billingInterval: null as 'monthly' | 'annual' | null,
       projectCount: 0,
       freeLimitReports: 1000,
       pastDueProjects: 0,
@@ -140,7 +143,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       // usage_events row for every project unbounded: PostgREST capped it at
       // 1000 rows, so a busy month under-reported. Counting rows matches the
       // quota gate (quota.ts).
-      billing ? countPeriodUsage(db, billing.projectIds, periodStart.toISOString()) : Promise.resolve(null),
+      // The same window the gate counts (usageWindow): the team's Stripe period when it pays for
+      // metered overage, else the calendar month.
+      billing ? countPeriodUsage(db, billing.projectIds, usageWindow(billing.liveSub).start.toISOString()) : Promise.resolve(null),
       activeProject
         ? llmCostSince(db, activeProject.id, periodStart.toISOString())
         : Promise.resolve(0),
@@ -218,6 +223,11 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     const periodEndIso = subPlanActive && sub?.current_period_end
       ? sub.current_period_end
       : periodEnd.toISOString();
+    // An annual plan renews once a year but its included diagnoses reset with the gate's calendar
+    // month (quota.ts periodWindow): "resets in 320 days" was the renewal (2026-12-18).
+    const billingInterval: 'monthly' | 'annual' | null = subPlanActive
+      ? annualBasePriceIds().has((sub as { stripe_price_id?: string | null }).stripe_price_id ?? '') ? 'annual' : 'monthly'
+      : null;
 
     return c.json({
       ok: true,
@@ -251,6 +261,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
         fixesSucceeded: u.fixesSucceeded,
         llmCostUsdMonth,
         periodEnd: periodEndIso,
+        quotaResetsAt: usageWindow(sub).end.toISOString(),
+        renewsAt: subPlanActive ? sub?.current_period_end ?? null : null,
+        billingInterval,
         projectCount: projectRows.length,
         freeLimitReports,
         freeLimitDiagnoses,
@@ -281,7 +294,10 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
     ]);
     // The annual price is the Stripe Price object checkout charges; the
     // saving is derived from it, never a constant (cost catalog, 2026-11-25).
-    const plans = planRows.map((pl) => {
+    // Only plans on sale: the console offered the retired Starter ($19) and Hobby because this
+    // list held every row (2026-12-18). A team's own plan, retired or not, is `tier` below
+    // (getPlan); the Free lookups further down read every row.
+    const plans = planRows.filter((pl) => pl.active).map((pl) => {
       const annual = annualPrices[pl.id] ?? null;
       return { ...pl, annual_price_usd: annual, annual_discount_pct: annualDiscountPct(Number(pl.monthly_price_usd), annual) };
     });
@@ -404,7 +420,9 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
       await Promise.all(
         orgIds.map(async (orgId) => {
           const ids = await orgProjectIds(db, orgId);
-          const r = await countOrgUsage(db, ids, 'diagnoses', { startIso: periodStart.toISOString() }, { excludeShadow: true });
+          const live = subByOrg.get(orgId);
+          const window = usageWindow(live && isLive(live.status) ? live : null);
+          const r = await countOrgUsage(db, ids, 'diagnoses', { startIso: window.start.toISOString() }, { excludeShadow: true });
           if (r.error) throw new Error(r.error.message);
           teamDiagnosesByOrg.set(orgId, r.count);
         }),
@@ -596,7 +614,8 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
           // Surfaces the org-level posture so the FE can render the
           // "Complimentary account" badge and hide checkout/manage CTAs.
           billing_mode: orgInfo?.billing_mode ?? 'stripe',
-          period_start: periodStart.toISOString(),
+          // Where the team's allowance window starts (usageWindow), for the card's pace and reset.
+          period_start: usageWindow(subPlanActive ? (sub as Parameters<typeof usageWindow>[0]) : null).start.toISOString(),
           usage: u,
           // Last 30 daily buckets of `reports_ingested` for this project,
           // oldest → newest. Drives the sparkline + "X reports / Y active days"
@@ -651,11 +670,11 @@ export function registerBillingRoutes(app: Hono<{ Variables: Variables }>): void
 
     // Free Cloud quota for the legacy `free_limit_reports_per_month` key still
     // used by older FE builds. Pick the catalog value, fall back to env.
-    const hobbyOrFreeCloud = plans.find((pl) => pl.id === 'free_cloud') ?? plans.find((pl) => pl.id === 'hobby');
+    const hobbyOrFreeCloud = planRows.find((pl) => pl.id === 'free_cloud') ?? planRows.find((pl) => pl.id === 'hobby');
     const freeLimit =
       hobbyOrFreeCloud?.included_reports_per_month ??
       Number(Deno.env.get('MUSHI_FREE_REPORTS_PER_MONTH') ?? '1000');
-    const freeLimitDiagnoses = plans.find((pl) => pl.id === 'free_cloud')?.included_diagnoses_per_month ?? 300;
+    const freeLimitDiagnoses = planRows.find((pl) => pl.id === 'free_cloud')?.included_diagnoses_per_month ?? 300;
 
     return c.json({
       ok: true,

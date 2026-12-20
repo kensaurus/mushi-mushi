@@ -142,7 +142,7 @@ export function ReporterOutboxPanel({ projectId }: { projectId: string }) {
       ) : messages.length === 0 ? (
         // Send automatically: nothing is ever held, and the switch above says so; no box restating it.
         mode === 'review' ? (
-          <p className="text-2xs text-fg-secondary" data-testid="reporter-outbox-empty">
+          <p className="text-xs text-fg-secondary" data-testid="reporter-outbox-empty">
             Nothing waiting for review. Pipeline updates land here before reporters see them.
           </p>
         ) : null

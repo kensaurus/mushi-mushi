@@ -94,6 +94,27 @@ describe('evaluateFixQuality', () => {
     expect(findQueries(queries, 'fix_attempts', 'update')[0].payload).toEqual({ llm_model: 'composer-2.5' })
   })
 
+  // 2026-12-16: "Decide for me" and the verified merge did not pass the model, so every cloud fix they
+  // judged read as "does not know which model wrote this" and went to a person.
+  it("reads the fix's model itself when the caller left it out; one that is really empty still takes the claim's", async () => {
+    const { llm_model: _left, ...noModel } = attempt
+    const run = async (stored: string | null, input: typeof noModel & { llm_model?: string | null }) => {
+      const { db: d } = createFakeDb((q: FakeQuery) => {
+        if (q.table === 'project_settings') return { data: { quality_gate_mode: 'block', quality_ui_models: ['claude-opus-*'], quality_score_drop: 1, quality_require_screens: false, quality_banned_patterns: [] } }
+        if (q.table === 'fix_quality_checks' && q.op === 'upsert') return { data: q.payload as Record<string, unknown> }
+        if (q.table === 'fix_attempts' && q.op === 'select') return { data: { llm_model: stored } }
+        if (q.table === 'work_claims') return { data: stored ? [] : [{ model: 'composer-2.5', agent: 'cursor', lane_id: null }] }
+        return { data: null }
+      })
+      const out = await evaluateFixQuality(d, { attempt: input, headSha: HEAD, files: uiFiles, now: NOW })
+      return { model: out!.quality.model, check: out!.quality.checks.find((c) => c.id === 'model')!.status }
+    }
+    expect(await run('claude-opus-5-5?effort=medium', noModel)).toEqual({ model: 'claude-opus-5-5?effort=medium', check: 'pass' })
+    // A known model the app does not trust still goes to a person.
+    expect(await run('claude-sonnet-5-5', noModel)).toEqual({ model: 'claude-sonnet-5-5', check: 'needs_person' })
+    expect(await run(null, noModel)).toMatchObject({ model: 'composer-2.5' })
+  })
+
   it('reuses a fresh verdict for the same head without reading GitHub again', async () => {
     let read = 0
     const files = async () => {

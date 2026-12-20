@@ -60,3 +60,24 @@ export function interpretClaimPoll(
   // Network, 5xx, rate limit: the approval stands; try again on the next tick.
   return { kind: 'keep-waiting', transient: true }
 }
+
+/** When and from where the sign-in started (GET …/device/status); absent from an older server. */
+export interface SignInOrigin {
+  startedAt?: string | null
+  /** The masked address, e.g. "203.0.113.x"; never the full one. */
+  from?: string | null
+}
+
+/**
+ * The line above Approve (RFC 8628 §5.4): "Started 2 minutes ago from 203.0.113.x. Approve only if you
+ * started this sign-in yourself." With nothing known (an older server), only the warning.
+ */
+export function signInOriginWords(o: SignInOrigin | null | undefined, now = Date.now()): string {
+  const warn = 'Approve only if you started this sign-in yourself.'
+  const t = o?.startedAt ? Date.parse(o.startedAt) : NaN
+  if (!Number.isFinite(t)) return warn
+  const seconds = Math.max(0, Math.round((now - t) / 1000))
+  const minutes = Math.round(seconds / 60)
+  const when = seconds < 45 ? 'just now' : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} ago`
+  return `Started ${when}${o?.from ? ` from ${o.from}` : ''}. ${warn}`
+}

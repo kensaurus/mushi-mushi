@@ -92,7 +92,9 @@ describe('get_ci_overview', () => {
       path: '/v1/admin/ci/overview?project_id={projectId}&days={days|7}&refresh={refresh}',
     })
     const hosted = readFileSync(resolve(ROOT, 'packages/server/supabase/functions/mcp/index.ts'), 'utf8')
-    const untrusted = hosted.match(/const UNTRUSTED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? ''
-    expect(untrusted).toContain("'get_ci_overview'")
+    // Hosted wraps every tool not in UNWRAPPED_TOOLS.
+    const unwrapped = hosted.match(/const UNWRAPPED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1]
+    expect(unwrapped).toContain("'use_mushi'")
+    expect(unwrapped).not.toContain("'get_ci_overview'")
   })
 })

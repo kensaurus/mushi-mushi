@@ -22,6 +22,7 @@ import { Btn,
   Input,
   SegmentedControl,
   EmptyState,
+  Card,
   RelativeTime, } from '../components/ui'
 import { InlineProof } from '../components/report-detail/ReportSurface'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
@@ -348,7 +349,7 @@ export function ResearchPage() {
       ) : (
         <>
           {activeTab === 'search' && (
-            <div className="space-y-4">
+            <Card className="space-y-4">
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
@@ -386,7 +387,7 @@ export function ResearchPage() {
               {/* One left-aligned line per example (2026-11-18): centred pills wrapped to two
                   lines inside a grey box at 390px. */}
               <div data-testid="research-examples">
-                <p className="text-xs font-medium text-fg-muted">Example queries</p>
+                <p className="text-sm font-medium text-fg">Example queries</p>
                 <ul className="mt-1 divide-y divide-edge-subtle">
                   {SUGGESTIONS.map((s) => (
                     <li key={s} className="min-w-0">
@@ -398,7 +399,7 @@ export function ResearchPage() {
                           setQuery(s)
                           void runSearch(s)
                         }}
-                        className="block w-full truncate py-1.5 text-left font-mono text-xs text-fg-secondary hover:text-fg disabled:opacity-50"
+                        className="block w-full truncate py-1.5 text-left text-sm text-fg-secondary hover:text-fg disabled:opacity-50"
                       >
                         {s}
                       </button>
@@ -456,7 +457,7 @@ export function ResearchPage() {
                   )}
                 </div>
               )}
-            </div>
+            </Card>
           )}
 
           {activeTab === 'history' && (

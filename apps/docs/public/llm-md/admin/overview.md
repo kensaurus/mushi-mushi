@@ -9,7 +9,7 @@ description: The Overview view on Apps in the Mushi Mushi console shows seven-da
 
 # Overview
 
-**Route:** `/portfolio?view=apps` (**Apps → Overview**). The old `/overview` and
+**Route:** `/portfolio?view=apps` (**All apps → Overview**). The old `/overview` and
 `/dashboard?view=apps` links redirect there. For setup state, hole checks and spend across apps, see [Apps](/admin/portfolio).
 
 > **Scenario:** You manage several connected projects and want a single org-scoped

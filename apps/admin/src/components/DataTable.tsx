@@ -167,7 +167,7 @@ export function DataTable<T extends RowData>({
                       aria-sort={
                         sortDir === 'asc' ? 'ascending' : sortDir === 'desc' ? 'descending' : 'none'
                       }
-                      className={`px-3 font-semibold uppercase tracking-wider text-fg-muted ${headClasses}`}
+                      className={`px-3 font-semibold text-fg-muted ${headClasses}`}
                     >
                       {canSort ? (
                         <button

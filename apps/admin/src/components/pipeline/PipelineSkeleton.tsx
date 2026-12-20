@@ -43,7 +43,7 @@ export function PipelineSkeleton({ label = 'Reading the pipeline…' }: { label?
           </div>
         ))}
       </div>
-      <p className="text-2xs text-fg-muted">{label}</p>
+      <p className="text-xs text-fg-muted">{label}</p>
     </div>
   )
 }

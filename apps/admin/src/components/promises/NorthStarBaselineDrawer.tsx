@@ -7,6 +7,9 @@
  *          is a status page and sets nothing up on the page itself (IA rule 5).
  */
 
+import { saveSetting, type SettingMarks } from '../../lib/settingMarks'
+import { SettingMarkChip } from '../settings/SettingMarkChip'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { useState } from 'react'
 import { Btn } from '../ui'
 import { Drawer } from '../Drawer'
@@ -14,7 +17,8 @@ import { SelectField } from '../ui/forms'
 import { apiFetch } from '../../lib/supabase'
 import type { BaselineAnswer } from '../../lib/northStar'
 
-export function NorthStarBaselineDrawer({ projectId, baseline, onSaved }: { projectId: string; baseline: BaselineAnswer; onSaved?: () => void }) {
+export function NorthStarBaselineDrawer({ projectId, baseline, onSaved, marks }: { projectId: string; baseline: BaselineAnswer; onSaved?: () => void; marks?: SettingMarks | null }) {
+  const proof = useVerifyItsYou()
   const [open, setOpen] = useState(false)
   const chosen = baseline.baseline?.why === 'owner_chose' ? baseline.baseline.projectId : ''
   const [value, setValue] = useState(chosen)
@@ -23,8 +27,12 @@ export function NorthStarBaselineDrawer({ projectId, baseline, onSaved }: { proj
   const save = async () => {
     setBusy(true)
     setMessage(null)
-    const res = await apiFetch(`/v1/admin/projects/${projectId}/north-star-baseline`, { method: 'PUT', body: JSON.stringify({ baselineProjectId: value || null }) })
+    const pick = baseline.apps.find((a) => a.projectId === value)?.name ?? 'the one the data picks'
+    const res = await saveSetting(proof.ask, `Baseline app: ${pick}`, () =>
+      apiFetch(`/v1/admin/projects/${projectId}/north-star-baseline`, { method: 'PUT', body: JSON.stringify({ baselineProjectId: value || null }) }),
+    )
     setBusy(false)
+    if (!res) return
     if (!res.ok) {
       setMessage(res.error?.message ?? 'The baseline app was not saved.')
       return
@@ -37,7 +45,9 @@ export function NorthStarBaselineDrawer({ projectId, baseline, onSaved }: { proj
       <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="north-star-change">
         Change the baseline app
       </Btn>
-      <Drawer open={open} onClose={() => setOpen(false)} title="North-star baseline" ariaLabel="North-star baseline">
+      <SettingMarkChip marks={marks} keys={['north_star_baseline']} />
+      {proof.dialog}
+      <Drawer padded open={open} onClose={() => setOpen(false)} title="North-star baseline" ariaLabel="North-star baseline">
         <div className="flex flex-wrap items-end gap-2" data-testid="north-star-picker">
           <SelectField label="Baseline app" value={value} onChange={(e) => setValue(e.target.value)} className="w-64 max-w-full" data-testid="north-star-select">
             <option value="">Let the data pick (most reports from its users)</option>

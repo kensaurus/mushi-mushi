@@ -80,7 +80,7 @@ type Choice = { kind: 'hosted' } | { kind: 'label'; label: string }
 
 function PreviewPanel({ preview }: { preview: PlacementPreview }) {
   return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-edge-subtle bg-surface-overlay/40 p-2.5 text-xs" data-testid="ci-placement-preview">
+    <div className="flex flex-col gap-1.5 border-l-2 border-rule-subtle py-1 pl-2.5 text-xs" data-testid="ci-placement-preview">
       <p className="font-medium text-fg">
         {targetLabel(preview.now.target)} → {targetLabel(preview.next.target)}
       </p>
@@ -214,9 +214,9 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
   }
 
   return (
-    <li className="flex flex-col gap-2 rounded-md border border-edge-subtle p-3" data-testid={`ci-placement-repo-${repo.repo}`}>
+    <li className="flex flex-col gap-2 border-t border-rule-subtle pt-3" data-testid={`ci-placement-repo-${repo.repo}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-xs font-semibold text-fg">{repo.repo}</span>
+        <span className="text-xs font-semibold text-fg">{repo.repo}</span>
         <RepoVisibilityBadge visibility={repo.visibility} />
       </div>
       {repo.controller ? (
@@ -252,7 +252,7 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
           )}
           {v && (
             <p className="text-xs text-fg-secondary">
-              <span className="font-mono">vars.{v.name}</span> picks the runner for {v.jobs} job{v.jobs === 1 ? '' : 's'}. Now: <span className="font-medium text-fg">{currentPlacement(v).text}</span>
+              <code>vars.{v.name}</code> picks the runner for {v.jobs} job{v.jobs === 1 ? '' : 's'}. Now: <span className="font-medium text-fg">{currentPlacement(v).text}</span>
             </p>
           )}
           {data.canRequest && v && (
@@ -272,7 +272,7 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                 />
                 <span>
                   GitHub-hosted (remove the variable{v.fallbacks[0] ? `; jobs use ${v.fallbacks[0]}` : ''})
-                  {hostedReason && <span className="block text-2xs">{hostedReason}</span>}
+                  {hostedReason && <span className="block text-xs">{hostedReason}</span>}
                 </span>
               </label>
               {choices.map((l) => (
@@ -287,7 +287,7 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                     }}
                   />
                   <span>
-                    Self-hosted: <span className="font-mono">{l.label}</span>{' '}
+                    Self-hosted: <span>{l.label}</span>{' '}
                     {(() => {
                       const served = labelServedBy(l.label, l.online, l.runners, machines)
                       return (
@@ -333,13 +333,13 @@ function RepoCard({ projectId, repo, data, onChanged, machines = [] }: { project
                     ))}
                   </SelectField>
                   {/* text walls round 3: money copy never hides; the rest stays in the (i). */}
-                  <div className="mt-1 flex items-start gap-1 text-2xs text-fg-secondary" data-testid="ci-placement-billed">
+                  <div className="mt-1 flex items-start gap-1 text-xs text-fg-secondary" data-testid="ci-placement-billed">
                     <span>GitHub-hosted minutes are billed on private repos.</span>
                     <HelpNote>Mushi Mushi puts the current runner back when the time is up.</HelpNote>
                   </div>
                 </div>
               )}
-              <p id={`${groupId}-hint`} className="text-2xs text-fg-muted">
+              <p id={`${groupId}-hint`} className="text-xs text-fg-muted">
                 {data.canDecide
                   ? 'Preview changes nothing. Apply now makes exactly the change you previewed, and it can be reverted below.'
                   : 'Preview changes nothing. A request changes nothing until an owner or admin approves it and runs it within the hour.'}
@@ -491,7 +491,7 @@ function ProfileControl({ projectId, repo, data, onChanged }: { projectId: strin
         </div>
       )}
       {preview && (
-        <div className="flex flex-col gap-1 rounded-md border border-edge-subtle bg-surface-overlay/40 p-2.5 text-xs" data-testid="ci-profile-preview">
+        <div className="flex flex-col gap-1 border-l-2 border-rule-subtle py-1 pl-2.5 text-xs" data-testid="ci-profile-preview">
           {preview.blocked && (
             <p className="flex items-start gap-1 text-danger" role="alert">
               <IconAlertTriangle size={12} className="mt-px shrink-0" />
@@ -547,18 +547,18 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
     <li className="flex flex-col gap-1 py-2 text-xs" data-testid={`ci-placement-request-${r.id}`}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={status.tone === 'ok' ? 'ok' : status.tone === 'danger' ? 'danger' : status.tone === 'warn' ? 'warn' : status.tone === 'info' ? 'info' : 'neutral'}>{status.label}</Badge>
-        <span className="font-mono text-fg">{r.payload.repo}</span>
-        <span className="font-mono text-fg-secondary">{requestSummary(r)}</span>
+        <span className="text-fg">{r.payload.repo}</span>
+        <span className="text-fg-secondary">{requestSummary(r)}</span>
         <span className="text-2xs text-fg-muted">
           <RelativeTime value={r.requested_at} />
         </span>
       </div>
-      {r.reason && <p className="text-2xs text-fg-muted">“{r.reason}”</p>}
-      {r.error && <p className="text-2xs text-danger">{r.error}</p>}
+      {r.reason && <p className="text-xs text-fg-muted">“{r.reason}”</p>}
+      {r.error && <p className="text-xs text-danger">{r.error}</p>}
       {r.status === 'pending_approval' && data.canDecide && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-2xs text-fg-muted">
-            You approve exactly this payload (hash <span className="font-mono">{r.payload_sha256.slice(0, 12)}</span>): expected now{' '}
+          <span className="text-xs text-fg-muted">
+            You approve exactly this payload (hash <code>{r.payload_sha256.slice(0, 12)}</code>): expected now{' '}
             {r.payload.expected.exists ? `“${r.payload.expected.value}”` : 'not set'}.
           </span>
           <Btn kind="save" variant="ghost" size="sm" onClick={() => void act('approve')} disabled={busy}>
@@ -574,7 +574,7 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
           <Btn kind="send" variant="ghost" size="sm" onClick={() => void act('execute')} disabled={busy}>
             Run it now
           </Btn>
-          {left != null && <span className="text-2xs text-warn-foreground">The approval expires in {left} min.</span>}
+          {left != null && <span className="text-xs text-warn-foreground">The approval expires in {left} min.</span>}
         </div>
       )}
       {r.status === 'executed' && data.canRequest && !r.payload.revertOf && (
@@ -585,7 +585,7 @@ function RequestRow({ r, data, onChanged }: { r: PlacementRequestRow; data: CiPl
         </div>
       )}
       {error && (
-        <p className="text-2xs text-danger" role="alert">
+        <p className="text-xs text-danger" role="alert">
           {error}
         </p>
       )}
@@ -638,7 +638,7 @@ export function CiPlacementSection({
                     title={on ? on.words : 'No job seen this week'}
                     data-runs-on={a.runsOn ?? 'none'}
                   >
-                    <span className="font-mono text-fg-secondary" aria-hidden="true">
+                    <span className="text-fg-secondary" aria-hidden="true">
                       {on ? on.marks : '–'}
                     </span>
                     <span data-app-name>{a.name}</span>
@@ -647,7 +647,7 @@ export function CiPlacementSection({
                 )
               })}
             </div>
-            <p className="text-2xs text-fg-muted" aria-hidden="true">
+            <p className="text-xs text-fg-muted" aria-hidden="true">
               ● your machines · ○ GitHub-hosted · – no job seen this week
             </p>
           </>
@@ -717,7 +717,7 @@ export function CiPlacementSection({
           {watches.map((w) => (
             <li key={w.id} className="flex flex-wrap items-center gap-2">
               <Badge tone={w.status === 'alert' ? 'danger' : 'info'}>{WATCH_STATUS[w.status].label}</Badge>
-              <span className="font-mono text-fg">{w.repo}</span>
+              <span className="text-fg">{w.repo}</span>
               <span className="text-fg-secondary">
                 {w.variable} {w.new_value === null ? 'removed' : `→ ${w.new_value}`} · {w.jobs_seen}/10 jobs
                 {w.unexpected ? ` · ${w.unexpected} on another runner` : ''}
@@ -728,7 +728,7 @@ export function CiPlacementSection({
         </ul>
       )}
       {recent.length > 0 && (
-        <details className="rounded-md border border-edge-subtle px-2.5 py-1.5">
+        <details className="border-t border-rule-subtle pt-1.5">
           <summary className="cursor-pointer select-none text-xs font-medium text-fg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">Recent changes</summary>
           <ul className="flex flex-col divide-y divide-edge-subtle">
             {recent.map((r) => (

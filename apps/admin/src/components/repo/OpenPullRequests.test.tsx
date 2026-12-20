@@ -229,6 +229,27 @@ describe('OpenPullRequests', () => {
     expect(mergeIn('mergeable').disabled).toBe(false)
   })
 
+  it('is one line a row: the branch, and why Merge is off, open with it (ADR 0147)', () => {
+    render([{ ...pr(8, [check('gate', 'failure')]), title: 'fix: cut egress (MUSHI-ec70e4b8-2212-49a6-97a6-00245a252f66)' }])
+    const link = host.querySelector('a[href$="/pull/8"]')!
+    // The bug's id is noise on the row; the whole title is the link's tooltip.
+    expect(link.textContent).toBe('#8 fix: cut egress')
+    expect(link.getAttribute('title')).toContain('MUSHI-ec70e4b8')
+    expect(host.textContent).not.toContain('release/8')
+    act(() => (host.querySelector('[data-testid="list-row-toggle"]') as HTMLButtonElement).click())
+    expect(host.textContent).toContain('release/8 → main · kenji')
+    expect(host.textContent).toContain('Merge is off. Required check failing: gate.')
+  })
+
+  it("GitHub's Details link (#mushi-check-<id>) opens its row, with the whole check", () => {
+    const mushiCheck = { id: 'c9', status: 'done', outcome: 'pass', reasons: [], override: null, stale: false, headSha: 'abcdef1', checks: [] }
+    window.location.hash = '#mushi-check-c9'
+    render([{ ...pr(8, [check('gate', 'success')]), mushiCheck }, pr(9, [check('gate', 'success')])])
+    expect(host.querySelector('#mushi-check-c9')).not.toBeNull()
+    expect([...host.querySelectorAll('[data-list-row]')].map((r) => r.getAttribute('data-open'))).toEqual(['true', 'false'])
+    window.location.hash = ''
+  })
+
   it('groups PRs by what can be done: mergeable first, then needs a fix, hold, waiting', () => {
     const review = (state: string, verdict: string | null) => ({ state, label: `AI review: ${state}`, fixId: null, verdict })
     render([

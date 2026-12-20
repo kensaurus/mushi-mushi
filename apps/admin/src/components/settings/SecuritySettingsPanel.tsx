@@ -11,7 +11,9 @@
 import { Link } from 'react-router-dom'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { PageLoadError } from '../PageLoadError'
-import { Loading } from '../ui'
+import { Btn } from '../ui'
+import { PanelSkeleton } from '../skeletons/PanelSkeleton'
+import { SettingsList, SettingsRow } from './SettingsRow'
 import { AiProbesSection } from '../security/AiProbesSection'
 import { YourPasskeys } from '../security/YourPasskeys'
 import { LiveTestSettings } from '../security/LiveTestSettings'
@@ -34,21 +36,31 @@ function AppSecuritySetup() {
   const sec = usePageData<SecurityCheckResponse>(projectId ? `/v1/admin/projects/${projectId}/security-check` : null)
   const probes = usePageData<AiProbesResponse>(projectId ? `/v1/admin/projects/${projectId}/ai-probes` : null)
   if (!projectId) return null
-  if (sec.loading && !sec.data) return <Loading text="Loading the security setup" />
+  if (sec.loading && !sec.data) return <PanelSkeleton rows={4} label="Loading the security setup" />
   if (sec.error && !sec.data) return <PageLoadError resource="security setup" error={sec.error} onRetry={sec.reload} />
   const data = sec.data
   return (
     <div className="flex flex-col gap-4" data-testid="settings-security">
-      <p className="text-sm text-fg-secondary">
-        What the Security check needs from you. Its findings and results are on{' '}
+      <p className="text-xs text-fg-faint">
+        Setup for the Security check. Its results are on{' '}
         <Link to="/security" className={LINK_ACCENT}>Security</Link>.
       </p>
       {data?.available && data.supabaseConnected && data.settings ? (
         <LiveTestSettings projectId={projectId} settings={data.settings} summary={data.lastRun?.summary ?? null} onSaved={sec.reload} />
       ) : (
-        <p className="text-sm text-fg-secondary" data-testid="settings-security-connect">
-          Live tests need your Supabase project. <Link to="/connect" className={LINK_ACCENT}>Connect Supabase</Link>
-        </p>
+        <SettingsList title="Live tests">
+          <div data-testid="settings-security-connect">
+            <SettingsRow
+              title="Your Supabase project"
+              purpose="Live tests need it."
+              action={
+                <Btn kind="open" size="sm" variant="ghost" to="/connect">
+                  Connect Supabase
+                </Btn>
+              }
+            />
+          </div>
+        </SettingsList>
       )}
       <AiProbesSection projectId={projectId} data={probes.data ?? null} reload={probes.reload} />
     </div>

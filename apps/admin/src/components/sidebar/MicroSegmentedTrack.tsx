@@ -89,7 +89,7 @@ export function MicroSegmentCell({
   return (
     <div className={cx(MICRO_SEG_CELL, className)}>
       {/* tabIndex -1: framer-motion makes a `whileTap` element a Tab stop,
-          doubling every segment's stops (see FilterChipCell). */}
+          doubling every segment's stops. */}
       <motion.div
         className="sidebar-micro-seg-interaction"
         whileTap={reduceMotion ? undefined : { scale: microTapScale }}

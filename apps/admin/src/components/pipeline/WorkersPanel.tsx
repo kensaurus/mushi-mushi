@@ -229,7 +229,7 @@ export function sandboxLine(status: unknown, unsandboxed?: WorkerHost['unsandbox
 }
 
 /** The one warning for a machine whose worker config says "sandbox": "off": it still takes code work. */
-const SANDBOX_OFF_WARNING = 'Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".'
+const SANDBOX_OFF_WARNING = 'Runs its coding agents without the sandbox, so it takes only low-risk reports (no security report, no report that names no file, no audit). Turn it on with the worker setting "sandbox": "auto".'
 
 /** What a machine with no working sandbox, or none reported, may do (server: hostMayRunCode, ADR 0087). */
 const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first-time user tests, never code fixes or review changes'
@@ -379,7 +379,7 @@ function UnsandboxedDecision({ host, onChanged }: { host: WorkerHost; onChanged:
   }
   if (mode === 'decided' && !open) {
     return (
-      <p className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid={testId}>
+      <p className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted" data-testid={testId}>
         <span>
           {host.unsandboxed?.decision === 'allowed' ? 'You allowed code work without a sandbox' : 'You kept this machine on captures only'}
           {host.unsandboxed?.reason ? `: "${host.unsandboxed.reason}"` : ''}.
@@ -452,7 +452,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
       {/* ADR 0109: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
       {workerAccounts(host.status).length && !host.revoked ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
       <Details summary={host.mine && !host.revoked ? 'Machine details, limits and revoke' : 'Machine details'} testId={`${testId}-details`}>
-      <p className="mb-2 text-2xs text-fg-muted" data-testid={`${testId}-telemetry`}>
+      <p className="mb-2 text-xs text-fg-muted" data-testid={`${testId}-telemetry`}>
         {s.memAvailableGb != null ? `${String(s.memAvailableGb)} GB free` : 'free memory not reported'}
         {s.load1 != null && s.cpus ? ` · load ${String(s.load1)} on ${String(s.cpus)} cores` : ''}
         {s.ghRemaining != null ? ` · ${String(s.ghRemaining)} GitHub API calls left` : ''}
@@ -478,7 +478,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
           </Btn>
         </div>
       ) : host.revoked ? null : (
-        <p className="text-2xs text-fg-faint">
+        <p className="text-xs text-fg-faint">
           Limits: {host.guards.max_agents} agents at once, waits under {host.guards.min_free_mem_gb} GB free or {host.guards.gh_floor} GitHub calls left.
           {!host.mine && ' Only its owner changes them.'}
         </p>
@@ -569,7 +569,7 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
         </div>
       )}
       {host && !host.revoked && lanesSandboxLine(host.status, host.unsandboxed) && (
-        <p className="mt-1.5 text-2xs text-warn-foreground" data-testid={`${testId}-sandbox`}>{lanesSandboxLine(host.status, host.unsandboxed)}</p>
+        <p className="mt-1.5 text-xs text-warn-foreground" data-testid={`${testId}-sandbox`}>{lanesSandboxLine(host.status, host.unsandboxed)}</p>
       )}
       <ul className="divide-y divide-edge-subtle" data-testid={`${testId}-lanes`}>
         {children}
@@ -824,7 +824,7 @@ export function WorkersPanel({ projectId, now }: Props) {
         ) : (
           <>
             {/* Settings every lane shares, said once (the same "1 at once" and stop date sat on all 20 cards). */}
-            {commonLine && <p className="mb-2 text-2xs text-fg-muted" data-testid="workers-lanes-common">{commonLine}</p>}
+            {commonLine && <p className="mb-2 text-xs text-fg-muted" data-testid="workers-lanes-common">{commonLine}</p>}
             {/* Grouped by machine: the same lane name on two machines was two look-alike cards (2026-12-04).
                 Lanes stay divider rows in one card (round-3 review 2026-11-19). */}
             <ul className="space-y-2" data-testid="workers-lanes-list">

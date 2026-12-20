@@ -135,12 +135,21 @@ export function registerByokSpendDownRoutes(app: Hono<{ Variables: Variables }>)
     if ('response' in resolved) return resolved.response
     const project = resolved.project
 
-    const { data, error } = await db
-      .from('byok_keys')
-      .select(withOwnerUserColumn(KEY_COLUMNS, await ownerUserColumnReady(db)))
-      .eq('provider_slug', 'cursor')
-      // Own, organization (ADR 0023) and universal keys of its owners (ADR 0031).
-      .or(keyOwnerFilter(await keyOwnerForProject(db, project)))
+    // The meter reading rolls a renewal date typed for a past cycle to the account's next reset
+    // (spendDownWindow, creditsEndFor), as the worker does. Without it the card called a running
+    // key "expired" (2026-12-19: kenji.sakuramoto typed 2026-11-21, meter reset 2026-12-21).
+    // Read without it before migration 20261204620000.
+    const ownerReady = await ownerUserColumnReady(db)
+    const ownerFilter = keyOwnerFilter(await keyOwnerForProject(db, project))
+    const readKeys = (cols: string) =>
+      db
+        .from('byok_keys')
+        .select(withOwnerUserColumn(cols, ownerReady))
+        .eq('provider_slug', 'cursor')
+        // Own, organization (ADR 0023) and universal keys of its owners (ADR 0031).
+        .or(ownerFilter)
+    let { data, error } = await readKeys(`${KEY_COLUMNS}, usage_reading`)
+    if (error && /usage_reading|42703|PGRST204/.test(`${error.code ?? ''} ${error.message ?? ''}`)) ({ data, error } = await readKeys(KEY_COLUMNS))
     if (error) return dbError(c, error)
 
     // A shared key pays for apps across the organization. Per-app detail

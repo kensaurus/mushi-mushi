@@ -14,6 +14,8 @@
  * Usage (from the repo root):
  *   node scripts/edge-fns-affected.mjs --base <sha>   # git diff <sha>...HEAD
  * Prints `all` or a space-separated function list (empty when none).
+ *   node scripts/edge-fns-affected.mjs --order <names…>            # the order to deploy them in
+ *   node scripts/edge-fns-affected.mjs --blocked-by <fn> <names…>  # which of these, not deployed, <fn> forwards to
  */
 
 import { execFileSync } from 'node:child_process'
@@ -137,7 +139,40 @@ export function deployOrder(names) {
   return [...first, ...middle, ...FORWARDERS.filter((f) => names.includes(f))]
 }
 
+// Where a function sends a request on to another one: proxyToFunction(request, 'name', …) and api's forwardTo('name', …).
+const FORWARD_CALL = /\bproxyToFunction\(\s*[^,()]+,\s*'([a-z0-9-]+)'|\bforwardTo\(\s*'([a-z0-9-]+)'/g
+
+/**
+ * The functions `fn` forwards requests to, read from its code and everything it imports, so a new route
+ * group's home is known without a list to keep.
+ * @param {{ root: string, fn: string }} args  root = repo root
+ * @returns {string[]} sorted, existing functions only, never `fn` itself
+ */
+export function forwardTargets({ root, fn }) {
+  const fnRoot = join(root, FUNCTIONS)
+  const out = new Set()
+  const seen = new Set()
+  const stack = walk(join(fnRoot, fn)).filter((f) => /\.m?[jt]sx?$/.test(f))
+  while (stack.length) {
+    const f = stack.pop()
+    if (seen.has(f)) continue
+    seen.add(f)
+    for (const m of readFileSync(f, 'utf8').matchAll(FORWARD_CALL)) {
+      const target = m[1] ?? m[2]
+      if (target !== fn && existsSync(join(fnRoot, target))) out.add(target)
+    }
+    stack.push(...localImports(f).filter((t) => /\.m?[jt]sx?$/.test(t)))
+  }
+  return [...out].sort()
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === '--blocked-by') {
+    const [fn, ...notDeployed] = process.argv.slice(3)
+    const targets = forwardTargets({ root: resolve(dirname(fileURLToPath(import.meta.url)), '..'), fn })
+    process.stdout.write(`${targets.filter((t) => notDeployed.includes(t)).join(' ')}\n`)
+    process.exit(0)
+  }
   if (process.argv[2] === '--order') {
     process.stdout.write(`${deployOrder(process.argv.slice(3).flatMap((a) => a.split(/\s+/)).filter(Boolean)).join(' ')}\n`)
     process.exit(0)

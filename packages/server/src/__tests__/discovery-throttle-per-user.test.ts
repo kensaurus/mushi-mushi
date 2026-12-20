@@ -74,3 +74,22 @@ describe('discovery throttle', () => {
     expect(await send(U1)).toBe(true)
   })
 })
+
+describe('discovery text an older SDK sends unscrubbed', () => {
+  const EMAIL = 'jake@example.com'
+  const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl'
+  const CODE = '4f9c2a71e8'
+  const TEXT = `Mail ${EMAIL}, token ${JWT}, back from https://app.example/callback?code=${CODE}`
+  it('the page title, the summary and the request paths are stored scrubbed', async () => {
+    const res = await app.request('/v1/sdk/discovery', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ route: '/checkout', page_title: TEXT, dom_summary: TEXT, network_paths: [`/api/users/${EMAIL}`, '/api/orders/2024-1234-5678'], testids: ['pay'] }),
+    })
+    expect(res.status).toBe(200)
+    const row = db.tables.discovery_events[0]!
+    for (const secret of [EMAIL, JWT, CODE]) expect(JSON.stringify(row), secret).not.toContain(secret)
+    expect(row.testids).toEqual(['pay'])
+    expect(row.network_paths).toEqual(['/api/users/[REDACTED_EMAIL]', '/api/orders/2024-1234-5678'])
+  })
+})
