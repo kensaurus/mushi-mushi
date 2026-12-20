@@ -18,7 +18,7 @@ import { NoAppState } from '../components/NoAppState'
 import { Suspense, lazy, useCallback, useMemo, useRef, useState } from 'react'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Btn, Callout, Loading, SegmentedControl } from '../components/ui'
+import { Btn, Callout, Card, Loading, SegmentedControl } from '../components/ui'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
@@ -185,7 +185,7 @@ function ProjectRecipe({ projectId }: { projectId: string }) {
         ]}
       />
 
-      <div className="flex w-full min-w-0 flex-col gap-4">
+      <div className="flex w-full min-w-0 flex-col gap-[var(--page-gap,1rem)]">
         {notice && (
           <Callout tone={notice.tone === 'error' ? 'danger' : 'info'}>
             <span role="status">{notice.text}</span>
@@ -207,8 +207,10 @@ function ProjectRecipe({ projectId }: { projectId: string }) {
           <>
             {/* The blueprint's own state (recipe file, the worst card, its next step); risk checks are above. */}
             <RecipeHeaderSummary recipe={data} elements={elements} onSelect={(key) => setSelectedKey(key)} />
+            {/* The map, its one line of help and its layout switch are one panel (ADR 0147). */}
+            <Card className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-fg-muted">
+              <p className="text-sm text-fg-secondary">
                 {isValidating ? 'Updating…' : 'Click a card for what is wrong and how to fix it.'}
               </p>
               <SegmentedControl<ViewMode>
@@ -241,6 +243,7 @@ function ProjectRecipe({ projectId }: { projectId: string }) {
                 </div>
               )}
             </div>
+            </Card>
           </>
         )}
       </div>

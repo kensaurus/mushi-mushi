@@ -1,9 +1,12 @@
 /**
  * FILE: apps/admin/src/lib/recentEntities.ts
- * PURPOSE: Local, privacy-preserving navigation memory for entity pages.
+ * PURPOSE: Local, privacy-preserving navigation memory for entity pages. Kept
+ *          per signed-in person: report titles are their team's, and another
+ *          person may use the same browser next. Deleted on sign-out.
  */
 
 import { useEffect, useState } from 'react'
+import { getAccountsSnapshot } from './accountSessions'
 
 export type RecentEntityKind = 'report' | 'fix' | 'project'
 
@@ -15,15 +18,35 @@ export interface RecentEntity {
   at: number
 }
 
-const KEY = 'mushi:recent:entities:v1'
+const PREFIX = 'mushi:recent:entities:'
+/** Before 2026-12-17 everyone on the browser shared this one. */
+const SHARED_KEY = `${PREFIX}v1`
 const EVENT = 'mushi:recent-entities'
 const MAX_PER_KIND = 12
 const MAX_TOTAL = 36
 
+/** This person's list; null while nobody is signed in. */
+function storageKey(): string | null {
+  const userId = getAccountsSnapshot().activeUserId
+  return userId ? `${PREFIX}v2:${userId}` : null
+}
+
+/** Delete the lists of everyone on this browser (sign-out). */
+export function clearRecentEntities(): void {
+  try {
+    for (const key of Object.keys(window.localStorage)) if (key.startsWith(PREFIX)) window.localStorage.removeItem(key)
+    window.dispatchEvent(new Event(EVENT))
+  } catch {
+    // Storage is off: nothing was kept.
+  }
+}
+
 function read(): RecentEntity[] {
   if (typeof window === 'undefined') return []
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(KEY) ?? '[]')
+    window.localStorage.removeItem(SHARED_KEY)
+    const key = storageKey()
+    const parsed = JSON.parse((key && window.localStorage.getItem(key)) ?? '[]')
     if (!Array.isArray(parsed)) return []
     return parsed.filter((item): item is RecentEntity =>
       item &&
@@ -39,7 +62,9 @@ function read(): RecentEntity[] {
 }
 
 function write(items: RecentEntity[]): void {
-  window.localStorage.setItem(KEY, JSON.stringify(items))
+  const key = storageKey()
+  if (!key) return
+  window.localStorage.setItem(key, JSON.stringify(items))
   window.dispatchEvent(new Event(EVENT))
 }
 

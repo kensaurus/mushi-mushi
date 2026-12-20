@@ -83,7 +83,9 @@ describe('AiProviderSection', () => {
     render();
     expect(container.textContent).toContain('No Claude key is used.');
     expect(container.textContent).toContain('An organization owner or admin can change this.');
-    expect(container.querySelector('[role="radiogroup"]')?.getAttribute('aria-disabled')).toBe('true');
+    // The choice in words, and nothing to press (ADR 0147: no dead buttons).
+    expect(container.querySelector('[data-testid="setting-value"]')?.textContent).toBe('OpenAI');
+    expect(container.querySelector('[role="radiogroup"]')).toBeNull();
     // The model ids sit behind the (i), not in a six-line sentence.
     expect(container.textContent).not.toContain('GPT-6.1 Terra');
   });

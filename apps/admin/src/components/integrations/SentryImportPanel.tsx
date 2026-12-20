@@ -128,23 +128,20 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
         </div>
       ) : null}
       {/* Text walls round 3 regression: the setup step stays on screen; how the import works opens behind the (i). */}
-      <div className="flex items-center gap-1.5 text-xs text-fg-secondary">
-        <span>Alerts only reach Mushi Mushi after the webhook is set up.</span>
-        <HelpNote label="How the import works">
+      <HelpNote lead={<>Alerts only reach Mushi Mushi after the webhook is set up.</>} className="text-xs text-fg-secondary" label="How the import works">
           Paste issue ids or short ids (up to 10), or leave it empty to search a Sentry project for unresolved issues. A
           backlog comes in pages of {SENTRY_IMPORT_MAX}; importing again is safe, issues already in Mushi Mushi are
           linked, not duplicated.
         </HelpNote>
-      </div>
       {sentryProjects.length > 0 ? (
         // Shown up front: an app often reports to several Sentry projects
         // (web + server), and the search covers one at a time.
-        <p className="text-2xs text-fg-secondary">
+        <p className="text-xs text-fg-secondary">
           Linked Sentry {sentryProjects.length === 1 ? 'project' : 'projects'}:{' '}
           {sentryProjects.map((slug, i) => (
             <span key={slug}>
               {i > 0 ? ', ' : ''}
-              <span className="font-mono">{slug}</span>
+              <span>{slug}</span>
             </span>
           ))}
         </p>
@@ -210,7 +207,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
       {error && <ErrorAlert title="Import failed" message={error} />}
       {result && (
         <div className="space-y-1">
-          <p className="text-2xs text-fg-secondary">
+          <p className="text-xs text-fg-secondary">
             {lastSearch ? `Page ${page}${result.sentryProject ? ` of ${result.sentryProject}` : ''}: ` : ''}
             {result.created.length} new · {result.linked.length} already in Mushi Mushi · {result.failed} not imported
             {result.indexing.queued ? ` · indexing ${result.indexing.paths} stack file(s)` : ''}
@@ -218,7 +215,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
           <ul className="space-y-0.5">
             {result.items.map((item) => (
               <li key={`${item.input}-${item.issueId ?? 'none'}`} className="text-2xs flex items-center gap-2 min-w-0">
-                <span className="font-mono text-fg-secondary shrink-0">{item.shortId ?? item.input}</span>
+                <span className="text-fg-secondary shrink-0">{item.shortId ?? item.input}</span>
                 <span className={item.outcome === 'error' ? 'text-danger' : 'text-fg-faint'}>
                   {OUTCOME_LABEL[item.outcome] ?? item.outcome}
                 </span>
@@ -236,7 +233,7 @@ export function SentryImportPanel({ sentryProjects, onImported, showHeading = tr
               Load next page
             </Btn>
           ) : lastSearch ? (
-            <p className="text-2xs text-fg-faint">That was the last page of this search.</p>
+            <p className="text-xs text-fg-faint">That was the last page of this search.</p>
           ) : null}
         </div>
       )}

@@ -6,6 +6,8 @@
 import { useState, useCallback } from 'react'
 import { apiFetch } from '../../../lib/supabase'
 import { usePageData } from '../../../lib/usePageData'
+import { useForApp } from '../../../lib/useForApp'
+import { useActiveProjectId } from '../../ProjectSwitcher'
 import { useToast } from '../../../lib/toast'
 import { Card, Section, Btn, Input, SecretInput, EmptyState, ErrorAlert, Tooltip } from '../../ui'
 import { IconIntegrations, IconTrash } from '../../icons'
@@ -43,7 +45,8 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
   const [testing, setTesting] = useState(false)
   // One-time signing secret from the create response (meta.secret). State
   // only: never logged or stored, gone on dismiss or unmount.
-  const [revealedSecret, setRevealedSecret] = useState<RevealedWebhookSecret | null>(null)
+  const activeProjectId = useActiveProjectId() ?? 'none'
+  const [revealedSecret, setRevealedSecret] = useForApp<RevealedWebhookSecret>(activeProjectId)
   const confirmWebhook = useConfirmAction()
 
   const createWebhook = useCallback(async () => {
@@ -67,12 +70,12 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
     if (res.ok) {
       // A blank secret is minted server-side and returned only here.
       const minted = webhookSecret.trim() ? null : revealedSecretFromMeta(webhookUrl.trim(), res.meta)
-      setRevealedSecret(minted)
+      setRevealedSecret(minted, activeProjectId)
       toast.success(minted ? 'Webhook created — copy its signing secret below' : 'Webhook created')
       setShowNewWebhook(false); setWebhookUrl(''); setWebhookSecret(''); reload()
     }
     else toast.error(plainApiError(res.error, 'Could not create the webhook. Try again.'))
-  }, [webhookUrl, webhookSecret, reload, toast])
+  }, [webhookUrl, webhookSecret, reload, toast, activeProjectId, setRevealedSecret])
 
   const deleteWebhook = useCallback(async (id: string) => {
     const res = await apiFetch(`/v1/admin/rewards/webhooks/${id}`, { method: 'DELETE' })
@@ -133,12 +136,9 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
               validate={token({ minLength: 16, optional: true })}
             />
             {/* A secret shown once: that warning stays visible (text walls round 3, regression fix). */}
-            <div className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
-              <span>The secret is shown once after saving: copy it immediately.</span>
-              <HelpNote>
+            <HelpNote lead={<>The secret is shown once after saving: copy it immediately.</>} className="text-2xs text-fg-secondary">
                 Leave blank to auto-generate a secret. Wire it as <code className="font-mono text-fg-secondary">MUSHI_REWARD_WEBHOOK_SECRET</code> in your server environment to verify the HMAC signature.
               </HelpNote>
-            </div>
             <div className="flex gap-2 justify-end pt-1">
               <Btn kind="quiet" variant="cancel" size="sm" onClick={() => setShowNewWebhook(false)}>Cancel</Btn>
               <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={createWebhook}>Save</Btn>

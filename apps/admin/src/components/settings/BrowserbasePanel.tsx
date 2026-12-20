@@ -13,7 +13,6 @@
 
 import { usePageData } from '../../lib/usePageData';
 import { Btn, ErrorAlert } from '../ui';
-import { BrandIcon } from '../ui/BrandIcon';
 import { PanelSkeleton } from '../skeletons/PanelSkeleton';
 import { isByokLocked, useEntitlements } from '../../lib/useEntitlements';
 import { UpgradePrompt } from '../billing/UpgradePrompt';
@@ -93,12 +92,11 @@ export function BrowserbasePanel() {
       description="Optional. Runs your scheduled browser tests in a cloud browser. With your own key, the recordings and screenshots stay in your Browserbase account."
     >
       <SettingsRow
-        icon={<BrandIcon brand="browserbase" size={18} decorative />}
         title="Browserbase key"
         purpose={
           keyHint ? (
             <>
-              Your key <span className="font-mono">{keyHint}</span>
+              Your key <code>{keyHint}</code>
               {sessions > 0 ? ` has run ${sessions} test session${sessions === 1 ? '' : 's'}.` : '.'}
             </>
           ) : (

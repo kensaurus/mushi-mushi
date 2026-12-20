@@ -66,6 +66,7 @@ import {
 } from './check.ts'
 import { anonListProbe, anonReadProbe, assertPublicKey, crossUserProbe, MAX_PROBES, readAuthSettings, scanServedKeys, type ProbeFetch, type ProbeTarget, type TestLogin } from './probe.ts'
 import { mergedFixOf } from '../bug-guards-ship.ts'
+import { detectTenancyModel, evaluateTenancy, parseTenancyChoice, SQL_TENANCY_CATALOG, type TenancyCatalog, type TenancyChoice, type TenancySummary } from './tenancy.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -84,7 +85,17 @@ const FIX_RUNNING = ['fixing', 'in_progress']
 export const MAX_NEW_REPORTS = 25
 export const RUN_LEASE_SEC = 600
 
-export type SecurityCheckTriggerAll = 'manual' | 'mcp' | 'cron' | 'fix_merged' | 'verify_fix'
+export type SecurityCheckTriggerAll = 'manual' | 'mcp' | 'cron' | 'fix_merged' | 'verify_fix' | 'fix_live'
+
+/**
+ * A re-test of one report, once its fix is seen live (fix-verifier, trigger 'fix_live'). The app is
+ * read as in any run, but only that report's own finding is judged and probed, and the only write is
+ * an update of that report: still open, or gone and closed as proven. It never files a report, never
+ * reopens or dismisses one, and its run is left out of "the latest scan" (latestSecurityRun).
+ */
+export interface SecurityRetestScope {
+  reportId: string
+}
 
 /** The hosted Supabase MCP, read-only, with the app's own token. */
 export interface SecurityMcp {
@@ -124,7 +135,7 @@ export interface SummaryFinding {
   /** For an advisor lint: the targets it names (at most 50), so an acceptance can name them. */
   targets?: string[]
   reportId: string | null
-  /** filed | open | reopened | merged_still_open | dismissed | accepted | capped */
+  /** filed | open | reopened | merged_still_open | dismissed | accepted | capped | proposed (a tenancy finding on an unconfirmed model) */
   state: string
 }
 
@@ -157,6 +168,21 @@ export interface SecurityRunSummary {
    * to name the tables a permission change reaches (ADR 0122, rls_blast_radius).
    */
   policyRefs?: PolicyRef[]
+  /**
+   * The tenancy check (tenancy.ts): the model it judged against and per-rule marks for the page.
+   * `files` is true only when a person confirmed the model: until then findings are listed as
+   * proposed and never filed or closed.
+   */
+  tenancy?: TenancyRunSummary
+}
+
+export interface TenancyRunSummary {
+  /** model: judged; none: no tenant column (one user per row), or marked so; not_checked: could not read. */
+  status: 'model' | 'none' | 'not_checked'
+  files: boolean
+  reason: string | null
+  candidates: Array<{ column: string; root: string; tables: number }>
+  summary: TenancySummary | null
 }
 
 /**
@@ -277,7 +303,24 @@ const RULE_CHECK: Readonly<Record<SecRuleId, SecCheckId>> = {
   supabase_advisor: 'advisors',
   secret_key_in_client: 'served_keys',
   live_only: 'drift',
+  tenant_rls_off: 'tenancy',
+  tenant_policy_unscoped: 'tenancy',
+  tenant_write_unbound: 'tenancy',
+  tenant_user_metadata: 'tenancy',
+  tenant_unique_global: 'tenancy',
+  tenant_fk_cross: 'tenancy',
+  tenant_no_index: 'tenancy',
+  tenant_no_root_fk: 'tenancy',
+  tenant_rls_bypass_role: 'tenancy',
 }
+
+/** A tenancy rule (tenancy.ts). */
+export function isTenancyRule(ruleId: string): boolean {
+  return ruleId.startsWith('tenant_')
+}
+
+/** Tenancy findings whose fix is a plain index: anything else changes who reaches which tenant's data. */
+const TENANCY_AUTO_FIX: ReadonlySet<string> = new Set(['tenant_no_index'])
 
 /** The drift check for one run: findings, or why it was not checked (never a pass). */
 /**
@@ -303,7 +346,7 @@ async function siblingsOf(db: Db, projectId: string, ref: string, deps: Security
   }))
 }
 
-async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[]; moves: DriftMoves | null } | { ok: false; reason: string }> {
+async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityMcp, deps: SecurityCheckDeps): Promise<{ ok: true; findings: SecFinding[]; moves: DriftMoves | null; ownTables: Set<string> } | { ok: false; reason: string }> {
   if (!deps.repoMigrations) return { ok: false, reason: 'This server cannot read GitHub repos yet.' }
   const repo = await deps.repoMigrations(db, projectId).catch((e) => ({ ok: false as const, reason: `Mushi Mushi could not read your repo: ${String((e as Error)?.message ?? e).slice(0, 160)}.` }))
   if (!repo.ok) return repo
@@ -398,7 +441,37 @@ async function checkDrift(db: Db, projectId: string, ref: string, mcp: SecurityM
   const moves: DriftMoves | null = owner2
     ? { liveOnly: new Set([...all.policies.map(policyKey), ...all.definers.map(definerKey)]), holder: holder?.name ?? null, isHolder, otherApps: owner2.otherApps }
     : null
-  return { ok: true, findings, moves }
+  return { ok: true, findings, moves, ownTables: declared.tables ?? new Set<string>() }
+}
+
+/** Other apps connected to the same Supabase project (an unreadable answer counts as shared). */
+async function databaseShared(db: Db, projectId: string, ref: string): Promise<boolean> {
+  const { data, error } = await db.from('project_settings').select('project_id').eq('supabase_project_ref', ref).neq('project_id', projectId).limit(1)
+  return Boolean(error) || ((data ?? []) as unknown[]).length > 0
+}
+
+/**
+ * The tenancy check for one run. On a database other apps share, only the tables this app's own
+ * migrations create are judged; without that list there is no model (fail closed).
+ */
+async function checkTenancy(
+  db: Db, projectId: string, ref: string, mcp: SecurityMcp, rawChoice: unknown,
+  ownTables: Set<string> | null, existingKeys: ReadonlySet<string>, advisorLints: ReadonlySet<string> | null,
+): Promise<{ findings: SecFinding[]; run: TenancyRunSummary }> {
+  const rows = await mcp.sql<{ tenancy: TenancyCatalog }>(SQL_TENANCY_CATALOG)
+  const cat = rows?.[0]?.tenancy ?? null
+  if (!cat || !Array.isArray(cat.tables)) {
+    return { findings: [], run: { status: 'not_checked', files: false, reason: 'Mushi Mushi could not read your tables and policies for the tenancy check. Check that your access token has Database (Read).', candidates: [], summary: null } }
+  }
+  const choice: TenancyChoice | null = parseTenancyChoice(rawChoice)
+  const shared = await databaseShared(db, projectId, ref)
+  if (shared && (!ownTables || ownTables.size === 0)) {
+    return { findings: [], run: { status: 'none', files: false, reason: 'This database is shared with other apps, and Mushi Mushi could not read which tables your migrations create (connect your repo), so it cannot tell your tenants\' tables from theirs.', candidates: [], summary: null } }
+  }
+  const det = detectTenancyModel(cat, choice, shared ? ownTables : null)
+  if (!det.model) return { findings: [], run: { status: 'none', files: false, reason: det.reason, candidates: det.candidates.slice(0, 10), summary: null } }
+  const { findings, summary } = evaluateTenancy(cat, det.model, { existingKeys, advisorLints, shared })
+  return { findings, run: { status: 'model', files: det.model.source === 'confirmed', reason: null, candidates: det.candidates.slice(0, 10), summary } }
 }
 
 /** v2: what a vanished drift report's objects became (run.ts close step). */
@@ -460,12 +533,13 @@ function emptySummary(status: SecurityRunSummary['status'], runId: string | null
   return { status, runId, checked: [], notChecked: [], findings: [], filed: 0, reopened: 0, closed: [], mergedStillOpen: 0, capped: 0, sentence, warnings: [] }
 }
 
-export async function runSecurityCheck(db: Db, projectId: string, deps: SecurityCheckDeps, trigger: SecurityCheckTriggerAll): Promise<SecurityRunSummary> {
-  if (!deps.lease) return checkProject(db, projectId, deps, trigger)
+export async function runSecurityCheck(db: Db, projectId: string, deps: SecurityCheckDeps, trigger: SecurityCheckTriggerAll, scope?: SecurityRetestScope): Promise<SecurityRunSummary> {
+  if ((trigger === 'fix_live') !== Boolean(scope)) throw new Error('a fix_live re-test needs its report, and only it has one')
+  if (!deps.lease) return checkProject(db, projectId, deps, trigger, scope)
   const leaseId = await deps.lease.claim(db, projectId)
   if (!leaseId) return emptySummary('already_running', null, 'A security check of this app is running. Its result appears here when it finishes.')
   try {
-    return await checkProject(db, projectId, deps, trigger)
+    return await checkProject(db, projectId, deps, trigger, scope)
   } finally {
     await deps.lease.release(db, projectId, leaseId)
   }
@@ -488,8 +562,8 @@ interface ExistingRow {
  * reopen be fixed on its own with the keep-all draft.
  */
 function keptChoices(meta: Record<string, unknown> | null): Record<string, unknown> {
-  const sc = ((meta ?? {}) as { security_check?: { person_only?: unknown; remove?: unknown } }).security_check ?? {}
-  return { ...(sc.person_only === true ? { person_only: true } : {}), ...(driftRemoveOf(meta).length ? { remove: sc.remove } : {}) }
+  const sc = ((meta ?? {}) as { security_check?: { person_only?: unknown; person_why?: unknown; remove?: unknown } }).security_check ?? {}
+  return { ...(sc.person_only === true ? { person_only: true } : {}), ...(sc.person_why === 'tenancy' ? { person_why: 'tenancy' } : {}), ...(driftRemoveOf(meta).length ? { remove: sc.remove } : {}) }
 }
 
 function withoutLater(meta: Record<string, unknown> | null): Record<string, unknown> {
@@ -502,7 +576,172 @@ function withoutLater(meta: Record<string, unknown> | null): Record<string, unkn
   return m
 }
 
-async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, trigger: SecurityCheckTriggerAll): Promise<SecurityRunSummary> {
+/**
+ * A report whose finding this run still finds: fresh evidence on it. An open report gets the new
+ * severity and text; ADR 0129 §4: a fix merged or shipped while the report stayed open (it never
+ * says "fixed" over this scan), so the live project still showing it reads "merged, still open", as a
+ * fixed report whose migration is not applied yet does.
+ */
+async function markStillFound(db: Db, prev: ExistingRow, f: SecFinding, runId: string, nowIso: string): Promise<'open' | 'merged_still_open'> {
+  const stillOpen = { custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { ...keptChoices(prev.custom_metadata), live: 'still_open', checkedAt: nowIso, runId, evidence: f.evidence } } }
+  if (prev.status === MERGED_STATUS) {
+    await db.from('reports').update({ updated_at: nowIso, ...stillOpen }).eq('id', prev.id).eq('status', MERGED_STATUS)
+    return 'merged_still_open'
+  }
+  const r = reportForSecFinding(f)
+  const merged = mergedFixOf(prev.custom_metadata)
+  await db.from('reports').update({
+    severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso,
+    ...(merged ? stillOpen : {}),
+  }).eq('id', prev.id).eq('status', prev.status)
+  return merged ? 'merged_still_open' : 'open'
+}
+
+/** What a run knows when it closes reports whose finding is gone. */
+interface GoneCtx {
+  readOk: Record<SecCheckId, boolean>
+  tenancyModel: { column: string; root: string } | null
+  driftMoves: DriftMoves | null
+  target: ProbeTarget | null
+  deps: SecurityCheckDeps
+  selectOf: Map<string, string>
+  runId: string
+  nowIso: string
+}
+
+type GoneOutcome = { kind: 'skip' } | { kind: 'closed'; proof: string } | { kind: 'moved'; proof: string } | { kind: 'warning'; text: string }
+
+/**
+ * A report whose finding this run no longer finds closes as proven (verified, resolution
+ * 'security_recheck'), but only when the check that found it ran this time, a tenancy finding was
+ * judged on the same model, and a live test (when it had one) no longer reproduces it. A drift report
+ * gone only because its objects now show on another app's finding closes as moved.
+ */
+async function closeGone(db: Db, r: ExistingRow, ctx: GoneCtx): Promise<GoneOutcome> {
+  const { readOk, tenancyModel, driftMoves, target, deps, selectOf, runId, nowIso } = ctx
+  if (!r.pattern_key) return { kind: 'skip' }
+  if (!(SEC_OPEN_STATUSES as readonly string[]).includes(r.status) && r.status !== MERGED_STATUS) return { kind: 'skip' }
+  const sc = ((r.environment ?? {}) as { securityCheck?: { ruleId?: SecRuleId; target?: { kind?: string; name?: string }; probe?: string | null } }).securityCheck
+  const ruleId = sc?.ruleId
+  if (!ruleId || !(ruleId in RULE_CHECK) || !readOk[RULE_CHECK[ruleId]]) return { kind: 'skip' }
+  // A tenancy finding judged against another model (a person changed the tenant column) is not fixed:
+  // it stays as it is until a person closes it.
+  if (isTenancyRule(ruleId)) {
+    const was = ((r.environment ?? {}) as { securityCheck?: { facts?: { model?: { column?: unknown; root?: unknown } } } }).securityCheck?.facts?.model
+    if (!tenancyModel || !was || was.column !== tenancyModel.column || was.root !== tenancyModel.root) return { kind: 'skip' }
+  }
+  // v2 (drift_attribution_v2): a drift report gone only because its objects now show where they
+  // belong was not fixed. Objects it listed still exist, so it closes as moved, never as verified.
+  if (ruleId === 'live_only' && driftMoves) {
+    const listed = ((r.environment ?? {}) as { securityCheck?: { facts?: { targets?: unknown } } }).securityCheck?.facts?.targets
+    const still = (Array.isArray(listed) ? listed : []).filter((t): t is string => typeof t === 'string' && driftMoves.liveOnly.has(t))
+    if (still.length) {
+      const to: string[] = []
+      if (driftMoves.holder) to.push(driftMoves.isHolder ? 'this app\'s finding "Policies and functions no connected app made"' : `${driftMoves.holder}'s finding of objects no connected app made`)
+      for (const name of Object.keys(driftMoves.otherApps)) to.push(`${name}'s own finding`)
+      const proof = `Moved, not fixed: ${still.length} object${still.length === 1 ? '' : 's'} it listed still exist${still.length === 1 ? 's' : ''}${to.length ? `, now shown on ${to.join(' and ')}` : ''}.`
+      const { data: shifted } = await db
+        .from('reports')
+        .update({
+          status: 'dismissed',
+          closed_reason: 'moved_to_other_app',
+          updated_at: nowIso,
+          custom_metadata: { ...(r.custom_metadata ?? {}), resolution: { kind: 'drift_moved', proof, still: still.length, to, runId, at: nowIso } },
+        })
+        .eq('id', r.id)
+        .eq('status', r.status)
+        .select('id')
+      return shifted && (shifted as unknown[]).length ? { kind: 'moved', proof } : { kind: 'skip' }
+    }
+  }
+  let proof = `The check no longer finds it: ${SEC_CHECK_LABELS[RULE_CHECK[ruleId]].toLowerCase()} read this run show it gone.`
+  let evidence: ProbeEvidence | null = null
+  if (target && sc?.target?.name && (sc.probe === 'anon_read' || sc.probe === 'anon_list')) {
+    evidence = sc.probe === 'anon_read' ? await anonReadProbe(target, sc.target.name, deps.probeFetch, deps.now, selectOf.get(sc.target.name) ?? '*') : await anonListProbe(target, sc.target.name, deps.probeFetch, deps.now)
+    if (evidence.reproduced === true) return { kind: 'warning', text: `${sc.target.name}: the settings look fixed, but the live test still reproduces it, so it stays open.` }
+    if (evidence.reproduced === false) proof = `Live test: ${evidence.detail}`
+  }
+  const { data: moved } = await db
+    .from('reports')
+    .update({
+      status: 'verified',
+      fixed_at: nowIso,
+      updated_at: nowIso,
+      custom_metadata: { ...(r.custom_metadata ?? {}), resolution: { kind: 'security_recheck', proof, evidence, runId, at: nowIso } },
+    })
+    .eq('id', r.id)
+    .eq('status', r.status)
+    .select('id')
+  return moved && (moved as unknown[]).length ? { kind: 'closed', proof } : { kind: 'skip' }
+}
+
+/**
+ * The report a fix_live re-test is for, when it should run: a security_check report of this app,
+ * the newest of its finding, with a merged fix still waiting for proof (open with a merged fix, or
+ * fixed). Read only. @internal Exported for unit tests.
+ */
+export async function retestTarget(db: Db, projectId: string, reportId: string): Promise<{ row: ExistingRow; ruleId: SecRuleId } | { skip: string }> {
+  const { data } = await db
+    .from('reports')
+    .select('id, status, pattern_key, severity, environment, custom_metadata, closed_reason, parent_report_id')
+    .eq('id', reportId)
+    .eq('project_id', projectId)
+    .eq('source', SECURITY_CHECK_SOURCE)
+    .maybeSingle()
+  const row = (data ?? null) as (ExistingRow & { parent_report_id?: string | null }) | null
+  if (!row || row.parent_report_id || !row.pattern_key) return { skip: 'Nothing to re-test: this is not a security check finding of this app.' }
+  const ruleId = ((row.environment ?? {}) as { securityCheck?: { ruleId?: SecRuleId } }).securityCheck?.ruleId
+  if (!ruleId || !(ruleId in RULE_CHECK)) return { skip: 'Nothing to re-test: the finding names no rule this check knows.' }
+  const waiting = row.status === MERGED_STATUS || ((SEC_OPEN_STATUSES as readonly string[]).includes(row.status) && Boolean(mergedFixOf(row.custom_metadata)))
+  if (!waiting) return { skip: 'Nothing to re-test: no merged fix is waiting for proof on this finding.' }
+  const { data: newestRow } = await db
+    .from('reports')
+    .select('id')
+    .eq('project_id', projectId)
+    .eq('source', SECURITY_CHECK_SOURCE)
+    .eq('pattern_key', row.pattern_key)
+    .is('parent_report_id', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if ((newestRow as { id?: string } | null)?.id !== row.id) return { skip: 'Nothing to re-test: a newer report holds this finding.' }
+  return { row, ruleId }
+}
+
+/**
+ * The database handle a re-test writes through: it can update the one report and read nothing else,
+ * so a re-test can never file, reopen another, or touch any other table. @internal Exported for unit tests.
+ */
+export function reportUpdatesOnly(db: Db, reportId: string): Db {
+  return {
+    from(table: string) {
+      if (table !== 'reports') throw new Error(`a re-test writes only its report, not ${table}`)
+      return {
+        update(values: Record<string, unknown>) {
+          return db.from('reports').update(values).eq('id', reportId)
+        },
+      }
+    },
+  } as unknown as Db
+}
+
+/** The re-test's one decision: still found (fresh evidence), or gone (closed as proven). Nothing else is written. */
+async function retestOne(db: Db, row: ExistingRow, found: readonly SecFinding[], ctx: GoneCtx): Promise<{ findings: SummaryFinding[]; closed: SecurityRunSummary['closed']; moved: NonNullable<SecurityRunSummary['moved']>; mergedStillOpen: number; sentence: string; warnings: string[] }> {
+  const f = found[0]
+  if (f) {
+    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, reportId: row.id, state: 'open' }
+    // An acceptance is a person's choice on the Security page: a re-test leaves it to the next full run.
+    if (f.accepted) return { findings: [{ ...base, state: 'accepted' }], closed: [], moved: [], mergedStillOpen: 0, sentence: 'Accepted since the fix merged: left as it is.', warnings: [] }
+    const state = await markStillFound(db, row, f, ctx.runId, ctx.nowIso)
+    return { findings: [{ ...base, state }], closed: [], moved: [], mergedStillOpen: state === 'merged_still_open' ? 1 : 0, sentence: 'The fix is live, but the check still finds it.', warnings: [] }
+  }
+  const out = await closeGone(db, row, ctx)
+  if (out.kind === 'closed') return { findings: [], closed: [{ reportId: row.id, key: row.pattern_key!, proof: out.proof }], moved: [], mergedStillOpen: 0, sentence: 'The fix is live and the check no longer finds it: closed as proven.', warnings: [] }
+  if (out.kind === 'moved') return { findings: [], closed: [], moved: [{ reportId: row.id, key: row.pattern_key!, proof: out.proof }], mergedStillOpen: 0, sentence: 'Moved to another app\'s finding.', warnings: [] }
+  return { findings: [], closed: [], moved: [], mergedStillOpen: 0, sentence: 'Not found this time, but not proven gone: it stays as it is.', warnings: out.kind === 'warning' ? [out.text] : [] }
+}
+
+async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, trigger: SecurityCheckTriggerAll, scope?: SecurityRetestScope): Promise<SecurityRunSummary> {
   const now = deps.now()
   const nowIso = now.toISOString()
   // Close runs that were cut off. Holding the lease, no other run of this app is alive;
@@ -514,7 +753,7 @@ async function checkProject(db: Db, projectId: string, deps: SecurityCheckDeps, 
   const runId = (runRow as { id: string }).id
   let summary: SecurityRunSummary
   try {
-    summary = await doCheck(db, projectId, deps, runId)
+    summary = await doCheck(db, projectId, deps, runId, scope)
   } catch (e) {
     const msg = String((e as Error)?.message ?? e).slice(0, 400)
     slog.error('security check failed', { projectId, err: msg })
@@ -568,11 +807,19 @@ export function fitRunSummary(summary: SecurityRunSummary): SecurityRunSummary {
   return { ...short, findings: kept, warnings: [...short.warnings, `${short.findings.length - kept.length} findings are listed on their reports only.`] }
 }
 
-async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId: string): Promise<SecurityRunSummary> {
+async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId: string, scope?: SecurityRetestScope): Promise<SecurityRunSummary> {
   const nowIso = deps.now().toISOString()
   const notChecked: SecurityRunSummary['notChecked'] = []
   const checked: SecCheckId[] = []
   const warnings: string[] = []
+
+  // A re-test of one report: only a merged fix still waiting for proof, and only the newest report of its finding.
+  let retest: { row: ExistingRow; ruleId: SecRuleId } | null = null
+  if (scope) {
+    const found = await retestTarget(db, projectId, scope.reportId)
+    if ('skip' in found) return emptySummary('done', runId, found.skip)
+    retest = found
+  }
 
   // ── 2. Proof of ownership ─────────────────────────────────────────────────
   const { data: ps } = await db.from('project_settings').select('supabase_project_ref').eq('project_id', projectId).maybeSingle()
@@ -603,6 +850,7 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     advisors: snapshot.advisors !== null,
     served_keys: false,
     drift: false,
+    tenancy: false,
     anon_read: false,
     cross_user_read: false,
     anon_list: false,
@@ -625,6 +873,19 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     readOk.drift = true
     findings.push(...drift.findings)
   } else notChecked.push({ check: 'drift', reason: drift.reason })
+
+  // ── 3c. Tenancy: does each tenant's data stay with that tenant (tenancy.ts) ──
+  const advisorLints = snapshot.advisors ? new Set(snapshot.advisors.map((a) => a.name)) : null
+  const tenancy = await checkTenancy(db, projectId, ref, mcp, (settings.overrides as { tenancy?: unknown } | null)?.tenancy, drift.ok ? drift.ownTables : null, new Set(findings.map((f) => f.key)), advisorLints)
+    .catch((e) => ({ findings: [] as SecFinding[], run: { status: 'not_checked' as const, files: false, reason: `The tenancy check stopped: ${String((e as Error)?.message ?? e).slice(0, 160)}`, candidates: [], summary: null } }))
+  if (tenancy.run.status === 'not_checked') notChecked.push({ check: 'tenancy', reason: tenancy.run.reason ?? 'Not checked.' })
+  else checked.push('tenancy')
+  // Filed and closed only on a model a person confirmed: a detected one is shown as proposed.
+  readOk.tenancy = tenancy.run.files
+  const tenancyModel = tenancy.run.summary ? { column: tenancy.run.summary.model.column, root: tenancy.run.summary.model.root } : null
+  findings.push(...tenancy.findings)
+  // A re-test judges and probes only its report's own finding.
+  if (retest) findings = findings.filter((f) => f.key === retest.row.pattern_key)
 
   // ── 4. Live tests ─────────────────────────────────────────────────────────
   let target: ProbeTarget | null = null
@@ -706,8 +967,8 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     }
   }
 
-  // The live site's own scripts, for secret keys.
-  if (liveTests) {
+  // The live site's own scripts, for secret keys (in a re-test, only when its finding is one of those).
+  if (liveTests && (!retest || RULE_CHECK[retest.ruleId] === 'served_keys')) {
     // The app's own live site: the recipe's deploy targets, else the site the
     // app already set up for Site watch or the crawler (2026-12-02: no app of
     // ours had deploy.targets, so the scan never ran on a real app).
@@ -742,6 +1003,13 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
 
   findings = finalizeFindings(findings, overrides)
 
+  // A re-test leaves here, before the filing below: its writer can only update its own report.
+  if (retest) {
+    const ctx: GoneCtx = { readOk, tenancyModel, driftMoves, target, deps, selectOf, runId, nowIso }
+    const one = await retestOne(reportUpdatesOnly(db, retest.row.id), retest.row, findings.filter((f) => f.key === retest.row.pattern_key), ctx)
+    return { status: 'done', runId, checked, notChecked, findings: one.findings, filed: 0, reopened: 0, closed: one.closed, ...(one.moved.length ? { moved: one.moved } : {}), mergedStillOpen: one.mergedStillOpen, capped: 0, sentence: one.sentence, warnings: [...warnings, ...one.warnings], liveTests: live, tenancy: tenancy.run }
+  }
+
   // ── 6/7. Reports ──────────────────────────────────────────────────────────
   const { data: existingData, error: exErr } = await db
     .from('reports')
@@ -771,7 +1039,12 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     // the draft keeps those objects until they are ticked and confirmed there.
     const removed = found.ruleId === 'live_only' && found.migration && !driftRemovalAwaitingConfirm(prev ? { environment: { securityCheck: { ruleId: 'live_only' } }, custom_metadata: prev.custom_metadata } : null) ? driftRemoveOf(prev?.custom_metadata) : []
     const f: SecFinding = removed.length ? { ...found, migration: setDriftChoices(found.migration!, new Set(removed)) } : found
-    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...((f.target.kind === 'advisor' || f.target.kind === 'drift') && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
+    const base: SummaryFinding = { key: f.key, ruleId: f.ruleId, severity: f.severity, title: f.title, message: f.message, target: f.target, evidence: f.evidence, probe: f.probe, advisors: f.advisors, migration: f.migration, accepted: f.accepted ?? null, ...((f.target.kind === 'advisor' || f.target.kind === 'drift' || f.target.kind === 'tenancy') && Array.isArray(f.facts.targets) ? { targets: f.facts.targets as string[] } : {}), reportId: null, state: 'open' }
+    // A tenancy finding on a model nobody confirmed yet: shown, never filed.
+    if (isTenancyRule(f.ruleId) && !tenancy.run.files) {
+      summaryFindings.push({ ...base, reportId: prev?.id ?? null, state: 'proposed' })
+      continue
+    }
     if (f.accepted) {
       // An acceptance saved through the API or MCP (not the console's button) left its report open,
       // and the page counted it as an open finding. Close it the way the console's accept does.
@@ -789,17 +1062,10 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       continue
     }
     const r = reportForSecFinding(f)
-    if (prev && (SEC_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
-      // Fresh evidence and severity on the open report.
-      // ADR 0129 §4: a fix merged or shipped while the report stayed open (it never says "fixed" over this
-      // scan): the live project still shows it, so it reads "merged, still open", as a fixed report did before.
-      const merged = mergedFixOf(prev.custom_metadata)
-      await db.from('reports').update({
-        severity: r.severity, description: r.description, environment: r.environment, updated_at: nowIso,
-        ...(merged ? { custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { ...keptChoices(prev.custom_metadata), live: 'still_open', checkedAt: nowIso, runId, evidence: f.evidence } } } : {}),
-      }).eq('id', prev.id).eq('status', prev.status)
-      if (merged) mergedStillOpen++
-      summaryFindings.push({ ...base, reportId: prev.id, state: merged ? 'merged_still_open' : 'open' })
+    if (prev && ((SEC_OPEN_STATUSES as readonly string[]).includes(prev.status) || prev.status === MERGED_STATUS)) {
+      const state = await markStillFound(db, prev, f, runId, nowIso)
+      if (state === 'merged_still_open') mergedStillOpen++
+      summaryFindings.push({ ...base, reportId: prev.id, state })
       continue
     }
     // An advisor lint accepted for named targets that now names more: its report was dismissed by
@@ -822,16 +1088,6 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
     }
     if (prev && prev.status === 'dismissed') {
       summaryFindings.push({ ...base, reportId: prev.id, state: 'dismissed' })
-      continue
-    }
-    if (prev && prev.status === MERGED_STATUS) {
-      // The fix merged, but the live project still shows it: the migration is not applied yet.
-      await db.from('reports').update({
-        updated_at: nowIso,
-        custom_metadata: { ...(prev.custom_metadata ?? {}), security_check: { ...keptChoices(prev.custom_metadata), live: 'still_open', checkedAt: nowIso, runId, evidence: f.evidence } },
-      }).eq('id', prev.id).eq('status', MERGED_STATUS)
-      mergedStillOpen++
-      summaryFindings.push({ ...base, reportId: prev.id, state: 'merged_still_open' })
       continue
     }
     if (prev && PROVEN_STATUSES.includes(prev.status)) {
@@ -866,6 +1122,8 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
       environment: r.environment,
       // Which live-only objects to keep or remove is the person's call: nothing fixes these on its own.
       ...(f.ruleId === 'live_only' ? { custom_metadata: { security_check: { person_only: true } } } : {}),
+      // Who can reach each tenant's data is a person's change; a plain index is not.
+      ...(isTenancyRule(f.ruleId) && !TENANCY_AUTO_FIX.has(f.ruleId) ? { custom_metadata: { security_check: { person_only: true, person_why: 'tenancy' } } } : {}),
     }).select('id').maybeSingle()
     if (error?.code === '23505') {
       summaryFindings.push({ ...base, state: 'open' })
@@ -886,76 +1144,31 @@ async function doCheck(db: Db, projectId: string, deps: SecurityCheckDeps, runId
   const present = new Set(findings.map((f) => f.key))
   const closed: SecurityRunSummary['closed'] = []
   const movedReports: NonNullable<SecurityRunSummary['moved']> = []
+  const goneCtx: GoneCtx = { readOk, tenancyModel, driftMoves, target, deps, selectOf, runId, nowIso }
   for (const r of existing) {
     if (!r.pattern_key || present.has(r.pattern_key) || newest.get(r.pattern_key)?.id !== r.id) continue
-    if (!(SEC_OPEN_STATUSES as readonly string[]).includes(r.status) && r.status !== MERGED_STATUS) continue
-    const sc = ((r.environment ?? {}) as { securityCheck?: { ruleId?: SecRuleId; target?: { kind?: string; name?: string }; probe?: string | null } }).securityCheck
-    const ruleId = sc?.ruleId
-    if (!ruleId || !(ruleId in RULE_CHECK) || !readOk[RULE_CHECK[ruleId]]) continue
-    // v2 (drift_attribution_v2): a drift report gone only because its objects now show where they
-    // belong was not fixed. Objects it listed still exist, so it closes as moved, never as verified.
-    if (ruleId === 'live_only' && driftMoves) {
-      const listed = ((r.environment ?? {}) as { securityCheck?: { facts?: { targets?: unknown } } }).securityCheck?.facts?.targets
-      const still = (Array.isArray(listed) ? listed : []).filter((t): t is string => typeof t === 'string' && driftMoves.liveOnly.has(t))
-      if (still.length) {
-        const to: string[] = []
-        if (driftMoves.holder) to.push(driftMoves.isHolder ? 'this app\'s finding "Policies and functions no connected app made"' : `${driftMoves.holder}'s finding of objects no connected app made`)
-        for (const name of Object.keys(driftMoves.otherApps)) to.push(`${name}'s own finding`)
-        const proof = `Moved, not fixed: ${still.length} object${still.length === 1 ? '' : 's'} it listed still exist${still.length === 1 ? 's' : ''}${to.length ? `, now shown on ${to.join(' and ')}` : ''}.`
-        const { data: shifted } = await db
-          .from('reports')
-          .update({
-            status: 'dismissed',
-            closed_reason: 'moved_to_other_app',
-            updated_at: nowIso,
-            custom_metadata: { ...(r.custom_metadata ?? {}), resolution: { kind: 'drift_moved', proof, still: still.length, to, runId, at: nowIso } },
-          })
-          .eq('id', r.id)
-          .eq('status', r.status)
-          .select('id')
-        if (shifted && (shifted as unknown[]).length) movedReports.push({ reportId: r.id, key: r.pattern_key, proof })
-        continue
-      }
-    }
-    let proof = `The check no longer finds it: ${SEC_CHECK_LABELS[RULE_CHECK[ruleId]].toLowerCase()} read this run show it gone.`
-    let evidence: ProbeEvidence | null = null
-    if (target && sc?.target?.name && (sc.probe === 'anon_read' || sc.probe === 'anon_list')) {
-      evidence = sc.probe === 'anon_read' ? await anonReadProbe(target, sc.target.name, deps.probeFetch, deps.now, selectOf.get(sc.target.name) ?? '*') : await anonListProbe(target, sc.target.name, deps.probeFetch, deps.now)
-      if (evidence.reproduced === true) {
-        warnings.push(`${sc.target.name}: the settings look fixed, but the live test still reproduces it, so it stays open.`)
-        continue
-      }
-      if (evidence.reproduced === false) proof = `Live test: ${evidence.detail}`
-    }
-    const { data: moved } = await db
-      .from('reports')
-      .update({
-        status: 'verified',
-        fixed_at: nowIso,
-        updated_at: nowIso,
-        custom_metadata: { ...(r.custom_metadata ?? {}), resolution: { kind: 'security_recheck', proof, evidence, runId, at: nowIso } },
-      })
-      .eq('id', r.id)
-      .eq('status', r.status)
-      .select('id')
-    if (moved && (moved as unknown[]).length) closed.push({ reportId: r.id, key: r.pattern_key, proof })
+    const out = await closeGone(db, r, goneCtx)
+    if (out.kind === 'closed') closed.push({ reportId: r.id, key: r.pattern_key, proof: out.proof })
+    else if (out.kind === 'moved') movedReports.push({ reportId: r.id, key: r.pattern_key, proof: out.proof })
+    else if (out.kind === 'warning') warnings.push(out.text)
   }
 
   // A finding a person set for later is real but not counted as open; the sentence names it apart.
   const laterIds = new Set(existing.filter((r) => putOffUntil(r.custom_metadata, new Date(nowIso))).map((r) => r.id))
   const isLater = (f: SummaryFinding) => f.state === 'open' && f.reportId !== null && laterIds.has(f.reportId)
-  const open = summaryFindings.filter((f) => f.state !== 'accepted' && f.state !== 'dismissed' && !isLater(f))
+  const open = summaryFindings.filter((f) => f.state !== 'accepted' && f.state !== 'dismissed' && f.state !== 'proposed' && !isLater(f))
   const laterCount = summaryFindings.filter(isLater).length
-  const laterPart = laterCount ? ` ${laterCount} set for later.` : ''
+  const proposedCount = summaryFindings.filter((f) => f.state === 'proposed').length
+  const laterPart = (laterCount ? ` ${laterCount} set for later.` : '') + (proposedCount ? ` ${proposedCount} tenancy finding${proposedCount === 1 ? '' : 's'} wait${proposedCount === 1 ? 's' : ''} for you to confirm the tenant column.` : '')
   const noLiveTest = !live.on ? 'Live tests are turned off for this app.' : !target ? live.problem : null
   const sentence = open.length
     ? `${open.length} finding${open.length === 1 ? '' : 's'}${open.some((f) => f.severity === 'critical') ? `, ${open.filter((f) => f.severity === 'critical').length} proven by a live test` : ''}.${laterPart}${noLiveTest ? ` None was tested live: ${noLiveTest}` : ''}`
-    : laterCount
+    : laterCount || proposedCount
       ? `Nothing open now.${laterPart}`
       : emptyResultSentence(notChecked)
   if (capped) warnings.push(`${capped} more finding${capped === 1 ? ' is' : 's are'} listed here and filed on the next run (limit ${MAX_NEW_REPORTS} a run).`)
   slog.info('security check', { projectId, findings: findings.length, filed, reopened, closed: closed.length, notChecked: notChecked.length })
-  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, ...(movedReports.length ? { moved: movedReports } : {}), mergedStillOpen, capped, sentence, warnings, liveTests: live, ...(policyRefs ? { policyRefs } : {}) }
+  return { status: 'done', runId, checked, notChecked, findings: summaryFindings, filed, reopened, closed, ...(movedReports.length ? { moved: movedReports } : {}), mergedStillOpen, capped, sentence, warnings, liveTests: live, tenancy: tenancy.run, ...(policyRefs ? { policyRefs } : {}) }
 }
 
 /**

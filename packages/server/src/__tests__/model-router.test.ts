@@ -32,6 +32,7 @@ import {
   seededRandom,
   seedOf,
   targetSpendPerRun,
+  tierValue,
   validateModelSpec,
   type CostInput,
   type RouterInput,
@@ -256,6 +257,32 @@ describe('review by risk tier', () => {
     const icer = (p.mean - cheap.mean) / (p.cost.value - cheap.cost.value)
     expect(p.modelId).toBe('gpt-6.1-sol')
     expect(icer).toBeGreaterThanOrEqual(p.lambdaOpp)
+  })
+
+  it('V_tier comes from regressions: a high-harm tier raises it and can flip the pick to the higher-recall reviewer', () => {
+    // Synthetic outcomes: tier-1 fixes came back far more often than the rest.
+    const counts = { 1: { n: 200, harmed: 190 }, 2: { n: 400, harmed: 2 }, 3: { n: 400, harmed: 2 } }
+    const v1 = tierValue(1, counts)
+    expect(v1.source).toBe('regressions')
+    expect(v1.n).toBe(200)
+    // harm_all = 194/1000; shrunk harm_1 = (190 + 20·0.194)/220; V = 1 + (shrunk − all)/all.
+    const all = 194 / 1000
+    expect(v1.v).toBeCloseTo(1 + ((190 + 20 * all) / 220 - all) / all, 9)
+    const plain = review(1)
+    const weighted = chooseModel(base({ role: 'review', costs: REVIEW_COSTS, writeCosts: WRITE_COSTS, tier: 1, writerModel: 'claude-opus-5-5?effort=medium', value: v1.v }))
+    expect(plain.ok && plain.modelId).not.toBe('gpt-6.3-astra')
+    expect(weighted.ok && weighted.modelId).toBe('gpt-6.3-astra')
+    // A low-harm tier is floored at 1: review is never worth less than plain quality.
+    expect(tierValue(3, counts)).toEqual({ v: 1, n: 400, source: 'regressions' })
+  })
+
+  it('V_tier stays 1 with too few outcomes in the tier, or no harm at all', () => {
+    expect(tierValue(1, { 1: { n: 29, harmed: 29 }, 3: { n: 500, harmed: 1 } })).toEqual({ v: 1, n: 29, source: 'too_few_outcomes' })
+    expect(tierValue(2, {})).toEqual({ v: 1, n: 0, source: 'too_few_outcomes' })
+    expect(tierValue(1, { 1: { n: 40, harmed: 0 }, 2: { n: 40, harmed: 0 } })).toEqual({ v: 1, n: 40, source: 'no_harm_observed' })
+    // V = 1 is exactly the unweighted pick.
+    const one = chooseModel(base({ role: 'review', costs: REVIEW_COSTS, writeCosts: WRITE_COSTS, tier: 1, writerModel: 'claude-opus-5-5?effort=medium', value: 1 }))
+    expect(one.ok && one.modelId).toBe(review(1).ok && (review(1) as { modelId: string }).modelId)
   })
 
   it('never picks a reviewer of the writer family', () => {

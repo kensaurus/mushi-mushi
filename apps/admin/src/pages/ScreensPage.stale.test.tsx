@@ -96,25 +96,29 @@ const byTest = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${
 const buttons = () => [...host.querySelectorAll('button')]
 
 describe('the score chart', () => {
-  it('its legend counts the scores the chart draws, not the stored summary', () => {
+  it('the bar counts the scores the chart draws, not the stored summary', () => {
     state.data = scorecard({ summary: { screens: 2, duplicates: 0, typical: 4, bands: { needsWork: 9, ok: 35, good: 16 }, serious: 0, other: 0, manyScreens: 0, contradictions: 0 } })
     mount()
-    const text = byTest('screens-score-spread')!.textContent!
-    expect(text).toContain('need work 2')
-    expect(text).toContain('OK with problems 0')
-    expect(text).toContain('good 0')
+    // ADR 0147: the three bands are the parts of one bar, once, in the first tile.
+    const bar = byTest('screens-bands')!.querySelector('[role="img"]')!.getAttribute('aria-label')!
+    expect(bar).toContain('need work 2')
+    expect(bar).toContain('OK with problems 0')
+    expect(bar).toContain('good 0')
+    expect(byTest('screens-score-spread')!.querySelector('[role="img"]')!.getAttribute('aria-label')).toContain('Screens by score')
   })
 })
 
 describe('Screens with an out-of-date check', () => {
-  it('leads with the age and the fixes since, and "Check again" is the one main button', () => {
+  it('dates its numbers, then says the age and the fixes since, and "Check again" is the one main button', () => {
     state.data = scorecard()
     mount()
     const lead = byTest('screens-stale')!
     expect(lead.textContent).toContain('Your last check is 12 days old, and 48 fixes shipped since.')
     expect(lead.textContent).toMatch(/These scores are from \d+ \w+, before those fixes\./)
-    // The lead comes before the check's numbers.
-    expect(lead.compareDocumentPosition(byTest('screens-summary')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // ADR 0147: numbers first. They say the day they are from, so an old score never reads as today's.
+    const numbers = byTest('screens-summary')!
+    expect(byTest('screens-bands')!.textContent).toMatch(/, from \d+ \w+/)
+    expect(numbers.compareDocumentPosition(lead) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const again = byTest('screens-check-again')!
     expect(again.textContent).toBe('Check again')
     // One dark button: the header's "Check new screens" goes quiet.

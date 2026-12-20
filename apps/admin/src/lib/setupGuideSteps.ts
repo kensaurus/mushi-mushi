@@ -45,11 +45,13 @@ export function relativeTime(iso: string | null | undefined, now = Date.now()): 
   if (!Number.isFinite(ts)) return null
   const seconds = Math.max(0, Math.round((now - ts) / 1000))
   if (seconds < 45) return 'just now'
+  // In words, not "2h ago" (owner's console audit, 2026-12-16: no unit codes a first-timer cannot read).
+  const ago = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'} ago`
   const minutes = Math.round(seconds / 60)
-  if (minutes < 60) return `${minutes}m ago`
+  if (minutes < 60) return ago(minutes, 'minute')
   const hours = Math.round(minutes / 60)
-  if (hours < 48) return `${hours}h ago`
-  return `${Math.round(hours / 24)}d ago`
+  if (hours < 48) return ago(hours, 'hour')
+  return ago(Math.round(hours / 24), 'day')
 }
 
 

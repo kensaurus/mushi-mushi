@@ -89,26 +89,27 @@ describe('PromiseTilesView', () => {
     const words = (p: string) => tile(p).querySelector('[data-testid="promise-tile-state"]')!.textContent
     expect(words('N1')).toContain('Not measured: no reports from your users in 7 days')
     expect(words('N2')).toContain('Measured, no target')
-    expect(words('N4')).toContain('Meets target')
+    expect(words('N4')).toBe('Meets target')
     expect(words('N5')).toContain('Planned')
   })
 
-  it('shows at most two numbers, each with whose, n, window and how new (G3)', async () => {
+  it('shows the number that decides each state, with whose, n, window and how new (G3)', async () => {
     await render(data)
-    for (const t of tiles()) expect(t.querySelectorAll('[data-testid="promise-tile-number"]').length).toBeLessThanOrEqual(2)
-    const n6 = tile('N6').querySelectorAll('[data-testid="promise-tile-number"]')
-    expect(n6[0]!.textContent).toContain('0%')
-    expect(n6[0]!.textContent).toMatch(/All activity in this app · n 20 · last 30 days · newest data/)
+    for (const t of tiles()) expect(t.querySelectorAll('[data-testid="promise-tile-number"]').length).toBeLessThanOrEqual(1)
+    // N6 needs you for the 61 unread ones, not for the 0% beside it: the row shows what decides it.
+    const n6 = tile('N6').querySelector<HTMLElement>('[data-testid="promise-tile-number"]')!
+    expect(n6.dataset.metric).toBe('held_shipped_without_person')
+    expect(n6.textContent).toMatch(/All activity in this app · based on 75 · last \d+ days · newest data/)
+    expect(tile('N6').textContent).toContain('61')
     // The stale grade says how old its data is, never the page's load time (M2).
     expect(tile('N7').textContent).toMatch(/newest data \d+ Dec/)
   })
 
   it('a planned number shows as Planned, never as a value or a zero (T8)', async () => {
     await render(data)
-    const n1 = Array.from(tile('N1').querySelectorAll<HTMLElement>('[data-testid="promise-tile-number"]'))
-    const journey = n1.find((n) => n.dataset.metric === 'journey_completion')!
-    expect(journey.textContent).toContain('Planned')
-    expect(journey.textContent).not.toMatch(/\d/)
+    expect(tile('N5').textContent).toContain('Planned')
+    expect(tile('N5').querySelectorAll('td')[1]!.textContent).toBe('—')
+    expect(tile('N1').textContent).not.toContain('Planned')
   })
 
   it('links the Promises table and passes the comprehension check', async () => {
@@ -124,31 +125,77 @@ describe('PromiseTilesView', () => {
   })
 })
 
-// North Star spec 2026-12-14, §1.5, §3.1: Code size's counts show on N4 as Predicted, in purple,
-// apart from the numbers, and the tile keeps the state its measured numbers give it.
+// North Star spec §1.5, §3.1: what the code predicts never changes a measured state. Its counts are on
+// Promises; Home says only that they predict trouble for a promise that reads well.
 describe('PromiseTilesView, predicted numbers', () => {
   const predicted: PromiseHealthData['predicted'] = [
     { promise: 'N4', key: 'emptyCatch', value: 387, lastComputedAt: '2026-12-12T08:23:48.807Z', state: 'predicted', source: 'predicted' },
-    { promise: 'N4', key: 'todo', value: 56, lastComputedAt: '2026-12-12T08:23:48.807Z', state: 'predicted', source: 'predicted' },
   ]
 
-  it('shows them on N4 apart from its numbers, and every tile keeps its state', async () => {
+  it('keeps every state, and says on N4 that the code predicts trouble', async () => {
     await render(data)
     const before = tiles().map((t) => t.dataset.state)
+    expect(container.querySelector('[data-testid="promise-tile-trouble"]')).toBeNull()
     await render({ ...data, predicted })
     expect(tiles().map((t) => t.dataset.state)).toEqual(before)
-    const block = tile('N4').querySelector('[data-testid="promise-tile-predicted"]')!
-    expect(block.textContent).toContain("Predicted from CI's code count, not measured")
-    expect(Array.from(block.querySelectorAll<HTMLElement>('[data-testid="promise-tile-predicted-number"]')).map((n) => n.dataset.key)).toEqual(['emptyCatch', 'todo'])
-    expect(block.textContent).toContain('Errors caught and dropped387')
-    // Never among the tile's measured numbers (at most two).
-    expect(tile('N4').querySelectorAll('[data-testid="promise-tile-number"]')).toHaveLength(1)
-    expect(container.querySelectorAll('[data-testid="promise-tile-predicted"]')).toHaveLength(1)
+    expect(tile('N4').querySelector('[data-testid="promise-tile-trouble"]')).not.toBeNull()
+    expect(container.querySelectorAll('[data-testid="promise-tile-trouble"]')).toHaveLength(1)
     expect(comprehensionProblems(container)).toEqual([])
   })
+})
 
-  it('draws nothing predicted when CI never counted the app', async () => {
-    await render({ ...data, predicted: [] })
-    expect(container.querySelector('[data-testid="promise-tile-predicted"]')).toBeNull()
+describe('PromiseTilesView, bars', () => {
+  it('draws a bar only against an agreed target, with the target on it', async () => {
+    await render(data)
+    const bar = (p: string) => tile(p).querySelector('[role="img"]')?.getAttribute('aria-label')
+    expect(bar('N3')).toBe('3 of 4, target none')
+    expect(bar('N7')).toBe('79%, target at least 80%')
+    // Measured with no target: words, never a bar that invents one.
+    expect(bar('N2')).toBeUndefined()
+    expect(tile('N2').textContent).toContain('no target set')
+  })
+})
+
+// Console review 2026-12-18: G1 every promise showed only its current value; U6 five lines of notes under the table.
+describe('PromiseTilesView trend and notes', () => {
+  const days = (n: number, value = (i: number) => 0.6 + i * 0.01) => Array.from({ length: n }, (_, i) => ({ day: daysAgo(n - i).slice(0, 10), value: value(i) }))
+  const trendCell = (p: string) => tile(p).querySelector<HTMLElement>('[data-testid="promise-tile-trend"]')!
+
+  it('draws the kept days ending on the live value, as a line from seven days and as points before', async () => {
+    await render({ ...data, trends: { closed_untold: days(12, () => 5), diagnosis_agreement: days(3) } })
+    const line = trendCell('N3').querySelector('[data-testid="promise-trend"]')!
+    expect(line.getAttribute('data-shape')).toBe('line')
+    expect(line.getAttribute('data-points')).toBe('13')
+    expect(line.getAttribute('aria-label')).toBe('From 5 to 3 over 13 days')
+    expect(trendCell('N7').querySelector('[data-testid="promise-trend"]')!.getAttribute('data-shape')).toBe('points')
+    // N4 has no kept day yet: only today, said in words.
+    expect(trendCell('N4').querySelector('[data-testid="promise-trend-empty"]')!.textContent).toContain('from today')
+  })
+
+  it('draws the target line for a number held to one', async () => {
+    await render({ ...data, trends: { diagnosis_agreement: days(10) } })
+    expect(trendCell('N7').querySelector('[data-testid="promise-trend-bar"]')).not.toBeNull()
+  })
+
+  it('draws nothing when the kept days could not be read: never a flat line', async () => {
+    await render({ ...data, trends: null })
+    expect(container.querySelector('[data-testid="promise-trend"]')).toBeNull()
+    expect(container.querySelector('[data-testid="promise-trend-empty"]')).toBeNull()
+  })
+
+  it('keeps the notes in the (i) beside the title, not as lines under the table', async () => {
+    await render({ ...data, relabel: null, baseline: null })
+    expect(container.querySelector('[data-testid="promises-relabel-note"]')).toBeNull()
+    expect(container.querySelector('[data-testid="north-star-line"]')).toBeNull()
+  })
+
+  // Live walk 2026-12-19: before the first snapshot every row said "from today".
+  it('hides the 30-day column until any number has a kept day', async () => {
+    await render({ ...data, trends: {} })
+    expect(container.querySelector('[data-testid="promise-tile-trend"]')).toBeNull()
+    // After the first snapshot only today is kept, and today is drawn from the live value: still nothing.
+    await render({ ...data, trends: { closed_untold: [{ day: new Date(NOW).toISOString().slice(0, 10), value: 3 }] } })
+    expect(container.querySelector('[data-testid="promise-tile-trend"]')).toBeNull()
+    expect([...container.querySelectorAll('th')].some((th) => th.textContent === '30 days')).toBe(false)
   })
 })

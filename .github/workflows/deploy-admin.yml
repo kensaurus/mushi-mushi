@@ -257,11 +257,6 @@ jobs:
             '{version: $version, buildDate: $buildDate, commit: $commit}' \
             > apps/admin/dist/version.json
 
-      - name: Drop local-only pages from the hosted build
-        # qa-kpi-harness.html is a localhost QA tool that reads the console's
-        # session; the hosted origin serves the console and nothing else (ADR 0091).
-        run: rm -f apps/admin/dist/qa-kpi-harness.html
-
       - name: Configure AWS credentials (OIDC)
         # Uses GitHub OIDC to assume the deploy role — no long-lived IAM keys.
         # Requires AWS_ROLE_ARN secret and the one-time AWS OIDC setup described

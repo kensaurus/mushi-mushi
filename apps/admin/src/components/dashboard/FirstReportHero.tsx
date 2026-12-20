@@ -78,14 +78,14 @@ export function FirstReportHero({ projectId, projectName, onReportSent }: Props)
           </SignalChip>
           <h2 id="first-report-hero-title" className="text-sm font-semibold text-fg mt-1.5">
             Send a test report from{' '}
-            <span className="font-mono text-fg">{projectName}</span>
+            <span className="text-fg">{projectName}</span>
           </h2>
           <ContainedBlock tone="muted" className="mt-2">
             <HelpNote>
               Your SDK is wired up, but no real users have flagged a bug yet. Fire a synthetic
               report so you can watch one full Plan → Do → Check loop without waiting on traffic.
             </HelpNote>
-            <p className="mt-1.5 flex items-center gap-1.5 text-2xs text-fg-muted" aria-live="polite">
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-fg-muted" aria-live="polite">
               <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-brand motion-safe:animate-pulse" />
               {channelState === 'live'
                 ? 'Waiting for your first report — this page updates by itself when one lands.'

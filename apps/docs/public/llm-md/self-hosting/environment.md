@@ -58,6 +58,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `MUSHI_FUNCTION_REGION` | Optional | — | Your database's region: pins the Slack bot's Request URLs there (?forceFunctionRegion), so Slack's US calls answer inside its 3 s limit |
 | `MUSHI_OPS_KEY` | Optional | — | Optional: this deployment's own ops:write key; operator notices (payments, alerts) go to the Ops hub's Slack bot, the webhooks are the fallback |
 | `MUSHI_OPS_API_URL` | Optional | `this project's own api` | Optional: where those notices go (default: this project's own api) |
+| `MUSHI_STORAGE_ORIGIN` | Optional | — | Optional: storage's own https origin when it is not SUPABASE_URL; the hosted MCP keeps signed links there whole |
 
 ### Per-caller request bucket (optional, determinism T2)
 
@@ -314,7 +315,6 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | --- | --- | --- | --- |
 | `STRIPE_SECRET_KEY` | Optional | — | — |
 | `STRIPE_WEBHOOK_SECRET` | Optional | — | — |
-| `STRIPE_LIVEMODE` | Optional | — | — |
 | `STRIPE_SUCCESS_URL` | Optional | — | — |
 | `STRIPE_CANCEL_URL` | Optional | — | — |
 | `STRIPE_PORTAL_RETURN_URL` | Optional | — | — |

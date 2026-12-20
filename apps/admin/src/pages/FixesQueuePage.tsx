@@ -181,7 +181,7 @@ export function FixesQueuePage() {
                     {showAllLabel(allRows.length, count)}
                   </button>
                 ) : allRows.length < count ? (
-                  <p className="text-2xs text-fg-muted">
+                  <p className="text-xs text-fg-muted">
                     Showing the newest {allRows.length} of {count}.{' '}
                     <Link to="/fixes?view=attempts" className="text-link underline-offset-2 hover:underline">
                       See every attempt
@@ -225,7 +225,8 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
           // The agent's question, drawn: its words as a quote and a Paused mark (owner 2026-12-08, "text wall").
           <AgentQuestion {...question} fullLine={state.line} />
         ) : (
-          <p className={ROW_SUB_CUT} title={state.line}>
+          // What happened and what to do next: a sentence to read, so body size (ADR 0078).
+          <p className={`text-sm ${ROW_SUB_CUT}`} title={state.line}>
             {/* A row a repo check stopped points at the note above it instead of repeating it (ADR 0131 N3/N4). */}
             {state.repo_check ? (
               repoCheckRowLine(state.repo_check)

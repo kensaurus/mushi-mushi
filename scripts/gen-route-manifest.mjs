@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Generate docs/API_ROUTE_MANIFEST.generated.md from Hono route registrations.
+ * Generate the route manifest from Hono route registrations: docs/API_ROUTE_MANIFEST.generated.md,
+ * docs/api-route-manifest.generated.json and each api function's route-keys.generated.ts.
  *
  *   pnpm gen:route-manifest
- *   pnpm check:route-manifest   # fails if manifest is stale
+ *   pnpm check:route-manifest   # fails if it is stale, or a route has no declaration
  */
 
-import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -20,7 +20,9 @@ const OUT = path.join(ROOT, 'docs/API_ROUTE_MANIFEST.generated.md')
 // up to the inline handler: stopping at the first `)` cut the snippet inside
 // `async (c` or a middleware call such as `rateLimit({...})`. The receiver is
 // any name; only the file's routers (see routersOf) are kept.
-const ROUTE_RE = /\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]\s*,/g
+// The path is a string, a template literal, or a name (a constant, an imported constant, or a
+// loop variable): see pathsOf. A name the generator cannot resolve fails the route manifest.
+const ROUTE_RE = /\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete)\(\s*(?:(['"])([^'"]+)\3|`([^`]+)`|([A-Za-z_$][\w$]*))\s*,/g
 const NEXT_ROUTE_RE = /\bapp\.(?:get|post|put|patch|delete|use|all|on)\(/
 // An inline `(c, next) =>` is middleware (it can call an auth function), not the handler.
 const HANDLER_RE = /(?:async\s*)?\(\s*c\b(?![^)]*\bnext\b)[^)]*\)\s*=>/
@@ -200,6 +202,43 @@ export function isRouteSource(file) {
   return file.endsWith('.ts') && !/\.test\.ts$/.test(file) && !file.includes('__tests__')
 }
 
+/** The quoted strings of `for (const name of [ ... ])` before `at`, the nearest such loop. */
+function loopValues(source, name, at) {
+  const re = new RegExp(`for\\s*\\(\\s*const\\s+${escapeRe(name)}\\s+of\\s+\\[([^\\]]*)\\]`, 'g')
+  let found = null
+  let m
+  while ((m = re.exec(source)) !== null && m.index < at) found = m
+  return found ? [...found[1].matchAll(/['"`]([^'"`]+)['"`]/g)].map((v) => v[1]) : null
+}
+
+/** A `const NAME = '...'` in the file, or exported by the relative module the file imports it from. */
+function constValue(source, name, rel) {
+  const local = new RegExp(`\\bconst\\s+${escapeRe(name)}\\s*(?::[^=]+)?=\\s*['"]([^'"]+)['"]`).exec(source)
+  if (local) return local[1]
+  const imp = new RegExp(`import\\s*(?:type\\s*)?\\{[^}]*\\b${escapeRe(name)}\\b[^}]*\\}\\s*from\\s*['"](\\.[^'"]+)['"]`).exec(source)
+  if (!imp || !rel) return null
+  const file = path.resolve(ROOT, path.dirname(rel), imp[1])
+  if (!existsSync(file)) return null
+  const exported = new RegExp(`export\\s+const\\s+${escapeRe(name)}\\s*(?::[^=]+)?=\\s*['"]([^'"]+)['"]`).exec(readFileSync(file, 'utf8'))
+  return exported ? exported[1] : null
+}
+
+/** The path(s) a registration names: one for a string, several for a loop's template or variable. */
+function pathsOf(match, source, rel) {
+  if (match[4] !== undefined) return [match[4]]
+  if (match[5] !== undefined) {
+    const vars = [...match[5].matchAll(/\$\{\s*([A-Za-z_$][\w$]*)\s*\}/g)].map((v) => v[1])
+    if (vars.length === 0) return [match[5]]
+    if (vars.length > 1) return [`<unresolved template ${match[5]}>`]
+    const values = loopValues(source, vars[0], match.index) ?? [constValue(source, vars[0], rel)].filter(Boolean)
+    return values.length ? values.map((v) => match[5].replace(/\$\{[^}]*\}/, v)) : [`<unresolved template ${match[5]}>`]
+  }
+  const name = match[6]
+  const value = constValue(source, name, rel)
+  if (value) return [value]
+  return loopValues(source, name, match.index) ?? [`<unresolved ${name}>`]
+}
+
 /** Every route a route file registers, with its full path and auth. */
 export function routesOf(source, rel) {
   const routers = routersOf(source, rel)
@@ -219,9 +258,41 @@ export function routesOf(source, rel) {
       const routerAuth = router.auth.method && router.auth.method !== method ? router.auth.otherwise : router.auth.when
       if (routerAuth) auth = routerAuth
     }
-    routes.push({ method, path: joinPath(router.prefix, match[3]), auth, file: rel })
+    // The registration's own text after the path (middleware and handler, up to its closing
+    // parenthesis): the route manifest reads ownership checks from it. Not enumerable, so JSON
+    // and the other readers never see it.
+    const call = callText(source, source.indexOf('(', match.index + match[1].length + 1))
+    for (const p of pathsOf(match, source, rel)) {
+      const route = { method, path: joinPath(router.prefix, p), auth, file: rel }
+      Object.defineProperty(route, 'body', { value: call.slice(call.indexOf(',') + 1), enumerable: false })
+      Object.defineProperty(route, 'at', { value: match.index, enumerable: false })
+      routes.push(route)
+    }
   }
   return routes
+}
+
+/**
+ * Every middleware a file registers with `name.use(...)` on one of its routers, as the
+ * (method, path) Hono lists it under: `ALL` and the path joined to the router's prefix
+ * (`use('*')` on a router at `/v1/x` is `/v1/x/*`; `use(mw)` with no path is `*`).
+ */
+export function middlewareOf(source, rel) {
+  const routers = routersOf(source, rel)
+  const out = []
+  const re = /\b([A-Za-z_$][\w$]*)\.use\(\s*(?:(['"`])([^'"`]*)\2\s*,)?/g
+  let m
+  while ((m = re.exec(source)) !== null) {
+    const router = routers.get(m[1])
+    if (!router) continue
+    const raw = m[3] ?? '*'
+    const p = raw === '*' ? joinPath(router.prefix, '/*') : joinPath(router.prefix, raw)
+    const entry = { method: 'ALL', path: p, file: rel }
+    Object.defineProperty(entry, 'body', { value: callText(source, source.indexOf('(', m.index)), enumerable: false })
+    Object.defineProperty(entry, 'at', { value: m.index, enumerable: false })
+    out.push(entry)
+  }
+  return out
 }
 
 /** Every route the api's route files register, sorted by path then method. */
@@ -236,33 +307,74 @@ export function collectRoutes() {
   return routes
 }
 
-function renderMarkdown(routes) {
+const count = (list, key) => {
+  const out = new Map()
+  for (const x of list) out.set(String(key(x)), (out.get(String(key(x))) ?? 0) + 1)
+  return [...out.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+}
+const cell = (v) => (v ? String(v).replace(/\\/g, '\\\\').replace(/\|/g, '\\|') : '')
+
+/**
+ * `routes`: the route files' registrations (collectRoutes); `manifest`: every route, middleware
+ * and forwarder with its declarations (scripts/lib/route-manifest.mjs buildManifest).
+ */
+export function renderMarkdown(routes, manifest) {
   const generatedAt = new Date().toISOString().slice(0, 10)
-  const byAuth = new Map()
-  for (const r of routes) {
-    if (!byAuth.has(r.auth)) byAuth.set(r.auth, [])
-    byAuth.get(r.auth).push(r)
-  }
+  const entries = manifest.routes
+  const handlers = entries.filter((r) => r.kind === 'route')
+  const middleware = entries.filter((r) => r.kind === 'middleware')
+  const forwards = entries.filter((r) => r.kind === 'forward')
 
   let body = `# API route manifest (generated)
 
-> Auto-generated from \`packages/server/supabase/functions/api/routes/*.ts\`.
-> Do not edit by hand — run \`pnpm gen:route-manifest\`.
-> Generated: ${generatedAt} · **${routes.length}** routes.
+> Auto-generated from the api functions (\`api\`, \`api-ext\`, \`api-loop\`, \`api-more\`, \`api-repo\`):
+> \`packages/server/supabase/functions/api/routes/*.ts\` and each function's \`index.ts\`.
+> Do not edit by hand — run \`pnpm gen:route-manifest\`. What the code cannot say is declared in
+> \`scripts/route-declarations.mjs\`. Machine-readable: \`docs/api-route-manifest.generated.json\`.
+> Generated: ${generatedAt} · **${handlers.length}** routes, ${middleware.length} middleware, ${forwards.length} forwarders.
 
 External base: \`{SUPABASE_URL}/functions/v1/api\`
+
+Deny by default: the build fails when a route has no auth or no ownership declaration, and each
+function answers 404 to a route missing from its key list (\`_shared/route-guard.ts\`).
+
+What the ownership column means. It is read from the code, not proven by it:
+- \`checked\`: the route's code (or its router's middleware, or a local helper it calls) calls a
+  shared check that the caller may reach the project or row (\`api/shared.ts\`,
+  \`_shared/project-access.ts\`), or reads the caller's own membership row. It names the check; it
+  does not prove the route uses it on every path.
+- \`account\`: only rows the caller owns (user id = the caller), and the route names no project.
+- \`key\`: the API key's own project, or the host bound to the key.
+- \`operator\`: the Mushi Mushi operator only.
+- \`token\` / \`signature\`: a one-time or signed token, or a provider's signature, names the row.
+- \`none\`: no tenant data. \`delegated\`: runs other routes, or another function, with the
+  caller's own credentials. \`service\`: the platform calls it.
+
+The runtime proof is the two-tenant sweep (packages/server/src/__tests__/two-tenant-sweep): every route is called
+with another team's ids, and no answer may carry that team's data or ids, nor change its rows.
 
 | Auth | Count |
 | --- | ---: |
 `
-  for (const [auth, list] of [...byAuth.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    body += `| \`${auth}\` | ${list.length} |\n`
-  }
+  for (const [auth, n] of count(routes, (r) => r.auth)) body += `| \`${auth}\` | ${n} |\n`
 
-  body += `\n## Routes by path\n\n| Method | Path | Auth | Source |\n| --- | --- | --- | --- |\n`
-  for (const r of routes) {
-    body += `| ${r.method} | \`${r.path}\` | \`${r.auth}\` | \`${r.file}\` |\n`
+  body += `\n| Auth kind | Routes |\n| --- | ---: |\n`
+  for (const [k, n] of count(handlers, (r) => r.auth)) body += `| \`${k}\` | ${n} |\n`
+  body += `\n| Ownership | Routes |\n| --- | ---: |\n`
+  for (const [k, n] of count(handlers, (r) => r.ownership)) body += `| \`${k}\` | ${n} |\n`
+  body += `\n| Stability | Routes |\n| --- | ---: |\n`
+  for (const [k, n] of count(handlers, (r) => r.stability)) body += `| \`${k}\` | ${n} |\n`
+
+  const label = new Map(routes.map((r) => [`${r.method} ${r.path}`, r.auth]))
+  body += `\n## Routes by path\n\n| Method | Path | Auth | Kind | Ownership | Via | Stability | Functions | Source |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n`
+  for (const r of handlers) {
+    const via = r.reason ?? r.ownershipVia
+    body += `| ${r.method} | \`${r.path}\` | \`${label.get(`${r.method} ${r.path}`) ?? r.authVia ?? r.auth}\` | ${r.auth} | ${r.ownership} | ${cell(via)} | ${r.stability} | ${r.functions.join(', ')} | \`${r.files[0]}\` |\n`
   }
+  body += `\n## Middleware\n\n| Path | Functions | Source |\n| --- | --- | --- |\n`
+  for (const r of middleware) body += `| \`${r.path}\` | ${r.functions.join(', ')} | ${r.files.map((f) => `\`${f}\``).join(', ')} |\n`
+  body += `\n## Forwarders\n\nThe function named first passes the route on; the target checks it.\n\n| Method | Path | From | To |\n| --- | --- | --- | --- |\n`
+  for (const r of forwards) body += `| ${r.method} | \`${r.path}\` | ${r.functions.join(', ')} | ${r.authVia} |\n`
   return body
 }
 
@@ -272,32 +384,70 @@ function stripGeneratedDate(markdown) {
   return markdown.replace(/^> Generated: \d{4}-\d{2}-\d{2} /m, '> Generated: ')
 }
 
-function main() {
+const JSON_OUT = path.join(ROOT, 'docs/api-route-manifest.generated.json')
+const keysFile = (fn) => path.join(ROOT, `packages/server/supabase/functions/${fn}/route-keys.generated.ts`)
+
+/** Every output the generator owns: `{ absolutePath: contents }`. */
+export async function renderOutputs() {
+  const { buildManifest, keysByFunction, packKeys, GUARDED_FUNCTIONS } = await import('./lib/route-manifest.mjs')
+  const { loadContractSpec, contractOperations } = await import('./lib/rest-api-surface.mjs')
+  const contractOps = new Set(contractOperations(await loadContractSpec()).keys())
+  const manifest = buildManifest({ contractOps })
   const routes = collectRoutes()
-  const markdown = renderMarkdown(routes)
-  const comparable = stripGeneratedDate(markdown)
-  const hash = createHash('sha256').update(comparable).digest('hex').slice(0, 12)
-
-  if (process.argv.includes('--check')) {
-    if (!existsSync(OUT)) {
-      console.error('Route manifest missing. Run: pnpm gen:route-manifest')
-      process.exit(1)
-    }
-    const existing = readFileSync(OUT, 'utf8')
-    const existingHash = createHash('sha256')
-      .update(stripGeneratedDate(existing))
-      .digest('hex')
-      .slice(0, 12)
-    if (existingHash !== hash) {
-      console.error('Route manifest drift. Run: pnpm gen:route-manifest')
-      process.exit(1)
-    }
-    console.log(`Route manifest check passed (${routes.length} routes).`)
-    return
+  const outputs = {
+    [OUT]: renderMarkdown(routes, manifest),
+    // One entry a line: diffs stay readable and the file stays small.
+    [JSON_OUT]: `{"routes": [\n${manifest.routes.map((r) => JSON.stringify(r)).join(',\n')}\n]}\n`,
   }
-
-  writeFileSync(OUT, markdown, 'utf8')
-  console.log(`[gen] wrote ${path.relative(ROOT, OUT)} (${routes.length} routes)`)
+  const keys = keysByFunction(manifest.routes.filter((r) => r.method !== 'ALL'))
+  for (const fn of GUARDED_FUNCTIONS) {
+    outputs[keysFile(fn)] =
+      `// Generated by scripts/gen-route-manifest.mjs from the route manifest. Do not edit.\n` +
+      `// The routes ${fn} serves (_shared/route-guard.ts): ${new Set(keys[fn]).size} keys, exact, front-coded.\n` +
+      `export const ROUTE_KEYS = ${JSON.stringify(packKeys(keys[fn]))}\n`
+  }
+  return { outputs, manifest }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
+/** Why the manifest refuses the code as it stands: routes without a declaration, stale declarations. */
+export function manifestProblems(manifest) {
+  const lines = manifest.undeclared.map((u) => `  ${u.key} (${u.file}): ${u.why}`)
+  for (const k of manifest.unusedDeclarations) lines.push(`  ${k}: declared in scripts/route-declarations.mjs but no function registers it`)
+  return lines
+}
+
+async function main() {
+  const { outputs, manifest } = await renderOutputs()
+  const problems = manifestProblems(manifest)
+  if (problems.length) {
+    console.error(
+      `Route manifest: ${problems.length} route(s) without a declaration (deny by default).\n${problems.join('\n')}\n` +
+        'Give the route an auth middleware and a shared ownership check (api/shared.ts), or declare it with a reason in scripts/route-declarations.mjs.',
+    )
+    process.exit(1)
+  }
+  const routeCount = manifest.routes.filter((r) => r.kind === 'route').length
+  if (process.argv.includes('--check')) {
+    const stale = Object.entries(outputs).filter(([file, text]) => {
+      if (!existsSync(file)) return true
+      const now = readFileSync(file, 'utf8')
+      return file === OUT ? stripGeneratedDate(now) !== stripGeneratedDate(text) : now !== text
+    })
+    if (stale.length) {
+      console.error(`Route manifest drift (${stale.map(([f]) => path.relative(ROOT, f)).join(', ')}). Run: pnpm gen:route-manifest`)
+      process.exit(1)
+    }
+    console.log(`Route manifest check passed (${routeCount} routes, every one declared).`)
+    return
+  }
+  for (const [file, text] of Object.entries(outputs)) writeFileSync(file, text, 'utf8')
+  console.log(`[gen] wrote the route manifest (${routeCount} routes) and ${Object.keys(outputs).length - 2} key lists`)
+}
+
+// Not a top-level await: lib/route-manifest.mjs imports this module back, which would wait on itself.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err)
+    process.exit(1)
+  })
+}

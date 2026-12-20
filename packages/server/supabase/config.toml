@@ -438,6 +438,11 @@ verify_jwt = false
 [functions.security-check]
 verify_jwt = false
 
+# promise-snapshot is invoked by pg_cron (mushi-promise-snapshot, 23:40 UTC) with the internal
+# caller token; requireServiceRoleAuth inside (console review 2026-12-18: promise trends).
+[functions.promise-snapshot]
+verify_jwt = false
+
 # model-registry-sync is invoked by pg_cron (mushi-model-registry-sync, 04:17 UTC)
 # with the internal caller token; requireServiceRoleAuth inside (local models P0).
 [functions.model-registry-sync]
@@ -498,7 +503,7 @@ verify_jwt = false
 [functions.merge-queue]
 verify_jwt = false
 
-# Cron-invoked every 10 minutes (mushi-skill-runs, :07 to :57) and by api-ext
+# Cron-invoked every 10 minutes (mushi-skill-runs, :07 to :57) and by api-repo
 # after a person starts a run; files each round of a skill run as a report and
 # hands Opus-approved round PRs to the merge queue (ADR 0042).
 [functions.skill-runs]

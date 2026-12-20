@@ -149,9 +149,19 @@ const advertised = new Set((listed.body?.result?.tools ?? []).map((t) => t.name)
 
 // Resolve a real report id for tools that need one
 let sampleReportId = null
+/** A tool result's JSON: structuredContent, or the text block taken out of its <mushi-data> wrapper. */
+function toolJsonOf(result) {
+  if (result?.structuredContent) return result.structuredContent
+  const text = result?.content?.[0]?.text ?? '{}'
+  // indexOf, not a regex: the text is the server's answer.
+  const start = text.startsWith('<mushi-data ') ? text.indexOf('\n<content>\n') : -1
+  const end = text.lastIndexOf('\n</content>\n</mushi-data>')
+  return JSON.parse(start >= 0 && end > start ? text.slice(start + '\n<content>\n'.length, end) : text)
+}
+
 const recent = await mcpCall('tools/call', { name: 'get_recent_reports', arguments: { limit: 1 } })
 try {
-  const parsed = JSON.parse(recent.body?.result?.content?.[0]?.text ?? '{}')
+  const parsed = toolJsonOf(recent.body?.result)
   sampleReportId = parsed.reports?.[0]?.id ?? null
 } catch { /* use placeholders */ }
 

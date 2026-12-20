@@ -13,8 +13,6 @@ import {
   sentryQuerySettled,
   sentryRowStatus,
 } from './useSentryConnection'
-import { settingsBannerPriority } from '../components/settings/SettingsStatusBanner'
-import { EMPTY_SETTINGS_STATS } from '../components/settings/types'
 import type { HealthRow, PlatformResponse } from '../components/integrations/types'
 
 const NOW = Date.parse('2026-10-04T01:00:00Z')
@@ -100,7 +98,7 @@ describe('sentryRowStatus', () => {
     expect(row.detail).toMatch(/^Last event received/)
   })
 
-  it('the Settings banner uses that same Working verdict, so it can reach all-clear without a DSN', () => {
+  it('Settings reads that same Working verdict, with no DSN saved', () => {
     const shared = sentryConnectionFromPageData({ platform, history: [probeRow], deliveries: [accepted], now: NOW })
     const card = sentryConnection({
       configured: true,
@@ -111,14 +109,6 @@ describe('sentryRowStatus', () => {
       now: NOW,
     })
     expect(shared).toEqual(card)
-    expect(
-      settingsBannerPriority(
-        { ...EMPTY_SETTINGS_STATS, projectId: 'p1', sdkConfigEnabled: true, byokAnthropicConfigured: true },
-        { working: 1, attention: 0, replaced: 0, expiring: 0, checking: 0, off: 0, duplicate: 0, total: 1 },
-        true,
-        shared,
-      ),
-    ).toBe('healthy')
   })
 
   it('keeps the page\u2019s own hint while the verdict is unknown or there is nothing to check', () => {

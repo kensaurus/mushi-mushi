@@ -7,6 +7,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { keyOwnerForProject, keyScopeFor, organizationOwnerIds, ownerUserColumnReady, withOwnerUserColumn, type KeyOwner } from './byok-scope.ts'
+import { pastSavedCap } from './cursor-usage.ts'
 import { projectOrgRow } from './project-org.ts'
 import type { FollowupReason } from './review-followup.ts'
 
@@ -50,14 +51,20 @@ export async function cursorKeyById(
      * account, nothing new is spent. Never used to dispatch or poll.
      */
     skipScopeCheck?: boolean
+    /**
+     * The key is about to start a new agent on this model: the cap saved for it holds (Settings > AI
+     * keys). 2026-12-17: review changes took an account from its 98 cap to 100, because a key the
+     * organization chose by name was only asked whether it was used up.
+     */
+    newWork?: { model: string | null }
   } = {},
 ): Promise<FollowupKey> {
   const ownerColumn = await ownerUserColumnReady(db)
-  const { data, error } = await db
-    .from('byok_keys')
-    .select(withOwnerUserColumn('id, provider_slug, project_id, organization_id, status, vault_secret_id, exhausted_until', ownerColumn))
-    .eq('id', keyId)
-    .maybeSingle()
+  const read = (more: string) =>
+    db.from('byok_keys').select(withOwnerUserColumn(`id, provider_slug, project_id, organization_id, status, vault_secret_id, exhausted_until${more}`, ownerColumn)).eq('id', keyId).maybeSingle()
+  let { data, error } = await read(opts.newWork ? ', usage_reading, usage_cap_first, usage_cap_other' : '')
+  // A database without the usage columns has no saved cap to hold.
+  if (error && opts.newWork) ({ data, error } = await read(''))
   const key = data as
     | {
         id: string
@@ -68,6 +75,9 @@ export async function cursorKeyById(
         status: string
         vault_secret_id: string | null
         exhausted_until?: string | null
+        usage_reading?: unknown
+        usage_cap_first?: unknown
+        usage_cap_other?: unknown
       }
     | null
   if (error || !key || key.provider_slug !== 'cursor') return { ok: false, reason: 'key_not_allowed' }
@@ -88,6 +98,7 @@ export async function cursorKeyById(
   if (opts.requireActive !== false && key.exhausted_until && Date.parse(key.exhausted_until) > Date.now()) {
     return { ok: false, reason: 'key_used_up' }
   }
+  if (opts.newWork && pastSavedCap(key, opts.newWork.model, new Date())) return { ok: false, reason: 'key_used_up' }
   const apiKey = await vaultSecret(db, key.vault_secret_id)
   if (!apiKey) return { ok: false, reason: 'no_cursor_key' }
   return { ok: true, apiKey, keyId: key.id, cacheKey: `key:${key.id}`, source: 'pool' }

@@ -105,7 +105,7 @@ describe('PageStatus', () => {
 })
 
 describe('PageStatus metric visual (2026-11-19)', () => {
-  it('draws an optional picture between the value and its label', async () => {
+  it('draws an optional picture under the value and its label', async () => {
     const metrics: PageStatusMetrics = [
       { label: 'Agreed', value: '42%', visual: createElement('span', { 'data-testid': 'metric-visual' }, 'bar') },
       { label: 'Ready', value: 3 },

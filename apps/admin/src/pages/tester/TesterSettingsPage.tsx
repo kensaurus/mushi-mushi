@@ -278,13 +278,10 @@ export function TesterSettingsPage() {
               <div className="space-y-3">
                 <ContainedBlock tone="muted">
                   {/* KYC copy stays on screen as one line (text walls round 3, regression fix). */}
-                  <div className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
-                    <span>W-9 or W-8BEN is required once redemptions reach $400 a year.</span>
-                    <HelpNote>
+                  <HelpNote lead={<>W-9 or W-8BEN is required once redemptions reach $400 a year.</>} className="text-2xs text-fg-secondary">
                       Identity verification (W-9 or W-8BEN) is required once your gift-card redemptions reach $400 in a
                       calendar year. You can also complete it proactively.
                     </HelpNote>
-                  </div>
                 </ContainedBlock>
                 <KycForm
                   countryCode={profile?.country ?? null}

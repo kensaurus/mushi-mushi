@@ -51,7 +51,7 @@ packages/brand/src/tokens.generated.ts    ← TS snapshot (+ BRAND_WIDGET_PALETT
 |-------|-----------|---------|-------|
 | Spacing | `--mushi-space-*` | `MUSHI_SPACING` | Tailwind spacing + density |
 | Radius | `--mushi-radius-*` | `MUSHI_RADIUS` | `--radius-*` |
-| Type size | `--mushi-text-*` | `MUSHI_TYPE` | `--text-2xs`, `--text-3xs` (12 px), `--text-xs` (13 px, ADR 0078), then Tailwind `text-sm`…`text-2xl` |
+| Type size | `--mushi-text-*` | `MUSHI_TYPE` | `--text-2xs`, `--text-3xs` (12 px), `--text-xs` (14 px, ADR 0078), then Tailwind `text-sm`…`text-2xl` |
 | Elevation | `--mushi-elevation-*` (incl. `key`, `key-fill`, `key-ink` keycap edges) | (widget shadows) | `--shadow-card/raised`, `shadow-editorial-key*` |
 | Z-index | `--mushi-z-*` | `MUSHI_Z` | Tailwind `z-0`…`z-50` in the app shell; above it `--z-toast` 60, `--z-alert` 70, `--z-top` 100 |
 | Motion | `--mushi-ease-stamp`, `--mushi-duration-*` | `MUSHI_MOTION` / `MUSHI_DURATION` | `--ease-stamp`, `--duration-*` |
@@ -155,6 +155,36 @@ class strings in `lib/pageLayout.ts`:
   (`LIMITS.reach`) of its inked lines reach: most of the page is one left column over less than
   60 % of the width. On 2026-12-10 the ten measured views read 0.20–0.48 on master and 0.52–0.93 after.
 
+### One level of panel, and place follows priority (ADR 0147)
+
+The owner, 2026-12-18, on the drawn pages: "looks so much better - please proceed with the
+enhancement thoroughly, keeping in mind for visualization, data display, layout, condensed and
+smart placement of items based on user priority and context." Every page has it but the
+maps (`pageSurfaceForPath` in `lib/pageLayout.ts`); it overrides the section below where they disagree.
+
+- **Surface.** A top-level `Card` or `Section` is a white panel on the grey page: 1 px edge, 6 px
+  corners, no shadow. One CSS rule draws it and skips anything inside another section, so never
+  write a panel by hand. A table that runs to the panel's edges sits in `panel-bleed`.
+- **Order.** Is it all right? (`KpiRow` of `KpiTile`s, fixed places) → what next? ("Needs you", one
+  black button) → what changed? (one trend). All three inside the first 900 px at 1440 wide.
+- **The page follows the situation.** A new app shows its setup steps, not zeros. Nothing to do is
+  one line, and the trend takes its room. A failed read is an em dash and why, never 0.
+- **Picture by question.**
+
+| Question | Use | Not |
+| --- | --- | --- |
+| How much of a whole | `StackedShareBar` with `--color-part-*` fills and a shape per part | a pie, a donut, a gauge |
+| Against a target | `TargetMeter`; no target, no bar | a bar that invents a target |
+| Over time | `DayColumns`: from zero, the busiest day named | a bare sparkline as the page's trend |
+| Compare many things | a table, with a bar in the number's column | a grid of cards |
+
+- **Parts of a whole** use one ramp, dark to light in importance. Red and green segments never
+  touch. New fills go through the colour-vision check before they ship.
+- **Text.** `text-fg` is the fact, `text-fg-secondary` the sentence, `text-fg-faint` the unit and
+  the caveat. A lead number is `text-3xl`; its caveat is one 12 px line or the (i).
+- **Rows.** 39–40 px for one line, 55 for two. Every title starts at the same x, with nothing but
+  the state's mark before it.
+
 ### Flat, ruled and dense (ADR 0099)
 
 The owner, 2026-12-02: "stop using rounded container and nested container everywhere …
@@ -190,11 +220,11 @@ kind of ai slop". This overrides the card rules below where they disagree.
 | Role | Use |
 | --- | --- |
 | Page title | `PageHeaderBar title`: 20–24 px. Give it a `purpose` (one plain line, always shown) and put the page's actions in its children, with one primary |
-| Section title | `text-sm font-semibold text-fg` on the section's rule (`Section`, `PanelHeader level="section"`; ADR 0099) |
-| Tile title | `text-xs font-medium text-fg-secondary` (`PanelHeader` inside a section; ADR 0099) |
-| Body | `text-sm text-fg` (rows, problems, fixes); the line under it `text-fg-secondary` |
-| Caption, hint | `text-xs` (13 px) |
-| Metadata | `text-2xs` (12 px): times, ids, counts |
+| Section title | `text-sm font-semibold text-fg` on the section's rule (`Section`; ADR 0099) |
+| Tile title | `text-xs font-medium text-fg-secondary` (a section's own sub-heading; ADR 0099) |
+| Body | `text-sm text-fg` (rows, problems, fixes); the line under it `text-fg-secondary`. Every sentence a person must read to answer "is it OK / what next / why" is body: a hero line, a promise's value and state, the next step, an empty state, an error or blocked message (lead's ruling, 2026-12-16; `check:page-layout` C9) |
+| Caption, hint | `text-xs` (14 px since ADR 0147, in `text-fg-secondary`) |
+| Metadata | `text-2xs` (12 px): times, ids, counts. A small line that is a full sentence of scope (window, newest data, a timestamp, a unit, a row's name) carries `data-meta`, the declaration C9 reads |
 | Prose | `max-w-reading` (70ch) |
 
 - Sections sit 24 px apart (`PAGE_CONTENT_STACK` is `gap-6`). Group with space, not borders.
@@ -303,8 +333,17 @@ goes ("Set it up", "Open Fixes").
 
 Amended 2026-12-15 (owner's review r4, P0-2; Proposed in ADR 0069's amendment of that day): the seven
 promises have their own state language (`apps/admin/src/lib/promiseTiles.ts`: Meets target, Partly
-checked, Needs you, Measured no target, Too few to judge, Not measured, Planned, Predicted), each with
+checked, Needs you, Measured no target, Can't tell yet, Not measured, Planned, Predicted), each with
 its own mark. "Partly checked" is a promise state there, never one of the four status words.
+
+Amended 2026-12-16 (owner's console audit): a share held to "at least X" is a sample, so it is
+judged by its 95% Wilson interval (`apps/admin/src/lib/uncertainty.ts`, one rule for the tiles,
+Promises, Judge's header and its weekly bars). Meets target means the whole interval is at or above
+the target, Needs you means it is all below, and **Can't tell yet** means it straddles the target
+(grey, never a colour flip at the line). A count held to "none" is a fact, not a sample, and keeps
+its exact rule. Chips say units in words ("7 days", "3 reports"); only ms, KB, MB, GB, px and % may
+follow a number as a code (`check:prose-budget` over source, the comprehension guard over rendered
+pages). An (i) opens on tap as well as on hover.
 
 Enforced in code (2026-12-06): `apps/admin/src/design-system/status-words.test.ts` fails on a
 string literal that is exactly a retired word ("Healthy", "Failing", "Passing", "Degraded",
@@ -365,7 +404,9 @@ Rules:
   light console `--color-brand` is ink, so primary buttons, links, active tabs and crumbs are
   near-black. Selection (a selected segment, an on switch, an unread dot) uses the violet
   `accent`, as an edge, not a wash. Vermillion stays the docs, marketing and widget colour.
-  The Fix action is the Critical red (`Btn intent="fix"`); any other red element is a bug.
+  The Fix action is the Critical red (`Btn intent="fix"`); any other red element is a bug. One
+  exception: "Fix it" in the Bugs panel is the page's black next step, because it only opens the
+  checklist; the button there that starts the agent is red ([ADR 0147](./adr/0147-one-level-of-panel-and-text-in-three-steps.md) decision 7).
 - **A label is never a tinted box (2026-12-01,
   [ADR 0077](./adr/0077-labels-are-a-dot-and-a-word-not-a-tinted-box.md)).** A tint hugging
   12px words read as a highlighter mark, with or without its edge. A state or severity is a
@@ -434,9 +475,62 @@ The caller ranks the alerts; `AlertCards` only lays them out.
   request failures, `describeByokTestResult` for a Test key result). Ids may
   appear only in small monospace or a tooltip.
 - Important text (status reasons, problems, next steps) is `text-sm` (14 px). `text-xs`
-  (13 px) is for a caption or a hint under it. `text-2xs` and `text-3xs` (12 px) are for
+  (14 px, in a greyer ink) is for a caption or a hint under it. `text-2xs` and `text-3xs` (12 px) are for
   metadata only (times, ids, a count beside a word).
 - Diagrams render labels at 12 px or more at their default zoom.
+
+### Paid screens (2026-12-17)
+
+A screen that asks for money, or says what money buys, is a paid screen: `/billing`, the plan
+comparison, the change-plan dialog, upgrade prompts and pills, and the Stripe Checkout page we
+configure. The owner said the family's paid pages "look like scam pages". Each rule below answers
+something a buyer checks before they trust a price (Apple *Auto-renewable subscriptions*, Google Play
+subscriptions policy, NN/g *Communicating Trustworthiness*).
+
+- **The billed amount is the headline price.** An annual plan shows "$290 a year" first and largest;
+  "works out to $24.17/mo" and the saving sit under it, smaller. Never lead with a per-month figure
+  for something billed yearly.
+- **Terms sit beside the price, at body size.** Billing period, auto-renewal, how to cancel and the
+  currency are `text-sm`, next to the plans, not `text-2xs` fine print.
+- **Say when tax is extra.** The Stripe prices are tax-exclusive with automatic tax, so every price
+  display says "plus tax where it applies" (docs: `PRICING_TAX_NOTE` in `apps/docs/lib/public-copy.ts`).
+- **No unsourced social proof.** No "Most popular", "Best value" or similar badge unless real
+  numbers back it; the recommended plan is shown by its filled button alone.
+- **Every claim is true against the code and the plan catalog.** A feature row reads the plan's own
+  flag, unless an Accepted ADR puts the feature on every plan (the audit log, ADR 0090). Support
+  promises come from the plan's `sla_hours`; Free gets the public promise (community support). SOC 2
+  is "evidence collection, not a certification", the same words as the public pricing page.
+- **One name per plan.** Free, Builder, Studio, Enterprise: the plan's `display_name`, never an id
+  (`indie`, `pro`) or a retired name ("Pro"). No all-caps pills.
+- **No pressure chrome.** No looping or attention motion on a buy button or a nudge (`animate-*`),
+  no crowns, sparkles or gold, no countdowns, no gamified overlays on the payment step. One primary
+  button, on the recommended plan only for an upgrade; nothing pre-selected toward the most
+  expensive plan.
+- **Say what happened, not what we hope.** After Stripe redirects back, the plan may not have
+  changed yet: "Payment received. Your plan updates here within a minute", not "your plan is
+  updated". The message stays on the page until it is closed, and a closed checkout says nothing
+  was charged.
+- **Say who sells.** The plan picker, the Plans tab and a paid plan name the seller, "Sold by
+  Kensaurus LLC, Japan", with Terms, renewal and refunds, Privacy, the 特定商取引法 page and the
+  support email (`SellerNote`). No wording the legal pages don't have. The registered full-width
+  name stays on the Japanese page: in an English font it draws spaced out
+  (`english-ui-letters.test.ts` keeps full-width Latin letters out of the UI).
+- **Only the buyer's money, in the buyer's words.** No internal cost ("COGS", the platform's own AI
+  cost) and no jargon ("BYOK", "truth layer") on a paid screen. A failed payment gives the amount,
+  the date and what happens next. A projected bill is never lower than what the server lets the
+  team run up: the spend cap bounds overage on top of the base price.
+- **The checkout page names the product.** Every Checkout Session sets `branding_settings` (display
+  name "Mushi Mushi" and the app icon), because the Stripe account is shared across apps.
+- **Prices agree everywhere.** The public pricing rows, the docs estimator and the plan catalog in
+  the migrations are checked against each other.
+
+Checks: `apps/admin/src/design-system/paid-screen.test.ts` (no `animate-*`, `uppercase`, "Pro",
+compliance overclaims, popularity claims, "COGS" or "truth layer" in `components/billing` and
+`BillingPage`), `packages/server/src/__tests__/billing-projection-parity.test.ts` (the projection
+follows the server's gate),
+`apps/admin/src/components/billing/paidTrust.test.tsx` (billed price first, support promise from the
+plan), `apps/docs/lib/pricing-parity.test.ts` (prices agree) and
+`packages/server/src/__tests__/checkout-terms.test.ts` (checkout branding).
 
 ### Remembered UI state
 
@@ -483,5 +577,6 @@ Visual regression: Playwright dogfood specs
 
 Public marketing: [`docs/marketing/VOICE.md`](./marketing/VOICE.md) + `pnpm check:public-voice`.  
 Console body text is at most 18 words: longer copy becomes a mark, chip or bar, or moves into a tooltip, help or a closed disclosure (ADR [0099](./adr/0099-the-console-is-flat-ruled-and-dense.md) amendment 2026-12-15, Proposed; `pnpm check:prose-budget`, a ratchet on `scripts/prose-budget-baseline.json`).  
+A line the person must act on (a setup step, a warning, a money limit) never moves behind the (i): `<HelpNote lead={…}>` keeps it on screen with the (i) beside it, and the guard counts the `lead` as body text.  
 Console microcopy: prefer `apps/admin/src/lib/copy.ts`; `pnpm check:console-voice` bans VOICE.md corporate lexicon in admin TSX strings.
 It also bans the leftover internal words of the 2026-12-01 re-check (R20) in readable strings and JSX text, comments excepted: say "Start a fix" or "Send to my worker", not "Dispatch"; "review changes", not "follow-ups"; "the apps on your own computer", not "work lanes"; "setup items", not "blueprint parts". Dates use one format, `consoleDate` in `lib/format.ts` ("1 Dec 22:07", with the year only when it is not this one).

@@ -25,6 +25,7 @@ vi.mock('../../supabase/functions/_shared/rollout.ts', () => ({ releaseFlagOn: v
 
 const { routerAccounts, loadRouterCatalog, listPriceUsd, pickRoleModel, decidePlanStep, CATALOG_TTL_MS } = await import('../../supabase/functions/_shared/model-router-db.ts')
 const { apportionMeterDelta } = await import('../../supabase/functions/_shared/model-router-meter.ts')
+const { countTierHarm, mergedFixTier } = await import('../../supabase/functions/_shared/model-router-harm.ts')
 
 const NOW = new Date('2026-12-15T12:00:00Z')
 const reading = (first: number, other: number) => ({ at: '2026-12-15T11:50:00Z', first, other, total: null, resetAt: '2026-12-21T10:03:41Z', onDemand: { enabled: false, spentCents: 0 }, firstModels: ['grok-4.7', 'composer-2.5'], plan: null })
@@ -127,6 +128,8 @@ describe('pickRoleModel', () => {
     expect(s).toMatchObject({ ok: true, source: 'setting', spec: 'claude-opus-5-5?effort=high' })
     const opt = await pickRoleModel(routerDb().db, { projectId: 'p1', role: 'plan', attemptId: 'a1', now: NOW })
     expect(opt).toMatchObject({ ok: true, source: 'optimiser' })
+    // No metered run yet: list-price dollars.
+    expect(opt.ok && opt.source === 'optimiser' && opt.cost.unit).toBe('usd')
     // Credit rolls over: it always has a price.
     expect(opt.ok && opt.source === 'optimiser' && opt.lambda).toBeGreaterThan(0)
     if (opt.ok && opt.source === 'optimiser') {
@@ -178,5 +181,27 @@ describe('apportionMeterDelta', () => {
     expect(shares.find((s) => s.id === 'c')!.pct).toBeCloseTo(0.5, 9)
     expect(shares.find((s) => s.id === 'd')).toBeUndefined()
     expect(apportionMeterDelta(before, { ...after, resetAt: '2027-01-21T10:03:41Z' }, [{ id: 'a', pool: 'first', started_at: before.at, finished_at: null }])).toEqual([])
+  })
+})
+
+describe('V_tier evidence (model-router-harm.ts)', () => {
+  it('tiers a merged fix by its stored file list, like the review does', () => {
+    expect(mergedFixTier(['supabase/migrations/20261201_x.sql'])).toBe(1)
+    expect(mergedFixTier(['src/components/Button.tsx'])).toBe(3)
+    expect(mergedFixTier([])).toBeNull()
+  })
+
+  it('counts a fix as harmed when it regressed or its report reopened within 30 days of the merge, not after', () => {
+    const merged = '2026-10-01T00:00:00Z'
+    const day = (n: number) => new Date(Date.parse(merged) + n * 86_400_000).toISOString()
+    const fixes = [
+      { id: 'a', reportId: 'ra', mergedAt: merged, files: ['src/a.tsx'] },
+      { id: 'b', reportId: 'rb', mergedAt: merged, files: ['src/b.tsx'] },
+      { id: 'c', reportId: 'rc', mergedAt: merged, files: ['src/c.tsx'] },
+      { id: 'd', reportId: 'rd', mergedAt: merged, files: ['src/d.tsx'] },
+    ]
+    const counts = countTierHarm(fixes, [{ fixAttemptId: 'a', at: day(2) }, { fixAttemptId: 'c', at: day(45) }], new Map([['rb', day(10)], ['rd', day(-3)]]))
+    // a regressed (day 2), b reopened (day 10); c's regression came after 30 days, d reopened before the merge.
+    expect(counts[3]).toEqual({ n: 4, harmed: 2 })
   })
 })

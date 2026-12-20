@@ -9,7 +9,7 @@ description: The Lessons page in the Mushi Mushi console turns a bug that keeps 
 
 # Lessons
 
-**Route:** `/lessons`
+**Route:** `/lessons` (sidebar: **Fixes › Lessons**)
 
 > **Scenario:** Three separate users have reported that the "Save" button on the
 > Settings page does nothing on iOS Safari. You've fixed each one individually over

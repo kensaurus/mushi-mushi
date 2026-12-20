@@ -1,7 +1,7 @@
 /**
  * FILE: review-followup.test.ts
  * PURPOSE: The review follow-up loop (ADR 0032):
- *            - trigger rules: fix_first only (never hold or merge), once per
+ *            - trigger rules: fix_first, and a low-risk hold (never merge), once per
  *              reviewed head, at most two per PR, never on a closed or merged PR;
  *            - the dispatch gate: off / auto-fix off / limits / caps, waits
  *              that expire after a day;
@@ -98,6 +98,7 @@ import {
   type FollowupDeps,
   type FollowupRow,
 } from '../../supabase/functions/review-followup/index.ts'
+import { resetRolloutCache } from '../../supabase/functions/_shared/rollout.ts'
 
 const NOW = new Date('2026-10-21T10:06:00Z')
 const ORG = '0000000a-0000-4000-8000-000000000000'
@@ -147,8 +148,13 @@ describe('followupTrigger', () => {
   it('queues a completed fix_first review of the current head', () => {
     expect(followupTrigger({ review, attempt, currentHead: HEAD, prior: [] })).toEqual({ queue: true })
   })
-  it('never follows up on hold; merge only with a CI code failure (CI repair)', () => {
-    expect(followupTrigger({ review: { ...review, verdict: 'hold' }, attempt, prior: [] })).toEqual({ queue: false, reason: 'not_fix_first' })
+  it('follows up on a hold only for a low-risk fix, at most two rounds; merge only with a CI code failure (CI repair)', () => {
+    const hold = { ...review, verdict: 'hold' }
+    expect(followupTrigger({ review: hold, attempt, prior: [] })).toEqual({ queue: false, reason: 'high_risk_hold' })
+    expect(followupTrigger({ review: hold, attempt, prior: [], lowRiskHold: false })).toEqual({ queue: false, reason: 'high_risk_hold' })
+    expect(followupTrigger({ review: hold, attempt, prior: [], lowRiskHold: true })).toEqual({ queue: true })
+    const two = ['x', 'y'].map((h) => ({ id: h, head_sha_before: h, status: 'completed', cursor_agent_id: `bc-${h}` }))
+    expect(followupTrigger({ review: hold, attempt, prior: two, lowRiskHold: true })).toEqual({ queue: false, reason: 'max_followups' })
     // No CI read for the head yet: not queued, waiting for CI.
     expect(followupTrigger({ review: { ...review, verdict: 'merge' }, attempt, prior: [] })).toEqual({ queue: false, reason: 'ci_pending' })
     expect(followupTrigger({ review: { ...review, verdict: 'merge' }, attempt, prior: [], ci: { state: 'green', failing: [] } })).toEqual({ queue: false, reason: 'ci_not_failing' })
@@ -204,6 +210,8 @@ describe('followupDispatchGate', () => {
     expect(followupDispatchGate({ ...base, livePr: { ...base.livePr!, headSha: NEW_HEAD } })).toMatchObject({ action: 'skip', reason: 'head_moved' })
     expect(followupDispatchGate({ ...base, orgEnabled: false })).toMatchObject({ action: 'skip', reason: 'followups_off' })
     expect(followupDispatchGate({ ...base, autofixEnabled: false })).toMatchObject({ action: 'skip', reason: 'autofix_off' })
+    // Nothing would review the change, so none is paid for (2026-12-17).
+    expect(followupDispatchGate({ ...base, noReviewLeft: true })).toEqual({ action: 'skip', reason: 'no_review_left' })
   })
   it('a re-review of the same head waits for its verdict; one of a pushed head skips', () => {
     expect(followupDispatchGate({ ...base, review: { ...base.review!, status: 'queued' } })).toMatchObject({ action: 'wait', reason: 'review_pending' })
@@ -571,6 +579,8 @@ function deps(over: Partial<FollowupDeps> = {}, headSha = HEAD): FollowupDeps & 
       return { queued: true }
     },
     safety: async () => ({ allowed: true, tripped: [] }),
+    routeWriter: async () => null,
+    recordPick: async () => null,
     ...over,
   }
 }
@@ -628,6 +638,55 @@ describe('review-followup worker', () => {
       clearCursorModelCache()
       const other = await run(await gate('enforce', [autofixOnly, unknown]))
       expect(JSON.stringify(decided(other.summary))).toBe(JSON.stringify(decided(off.summary)))
+    })
+  })
+
+  // Owner's choice, 2026-12-17: a low-risk fix the reviewer holds goes back to the agent, for two tries.
+  describe('a hold goes back to the agent only on a low-risk fix', () => {
+    const held = (over: { risk?: string | null; expectation?: unknown; stage?: string; ring?: number; maybeFixed?: boolean } = {}) => {
+      resetRolloutCache()
+      const db = seed({
+        review: { verdict: 'hold', risk: over.risk === undefined ? 'low' : over.risk, possibly_already_fixed: over.maybeFixed ?? false },
+        attempt: { expectation: over.expectation ?? null },
+        settings: { release_ring: over.ring ?? 0 },
+      })
+      db.table('release_flags').push({ name: 'low_risk_holds_to_agent', stage: over.stage ?? 'ring0' })
+      return db
+    }
+
+    it('starts an agent with the findings', async () => {
+      const db = held()
+      const d = deps()
+      expect((await runReviewFollowups(db as never, d)).discovered).toBe(1)
+      expect(d.calls.create).toHaveLength(1)
+      expect(rowOf(db)).toMatchObject({ status: 'dispatched' })
+    })
+
+    it.each([
+      ['medium risk', { risk: 'med' }],
+      ['high risk', { risk: 'high' }],
+      ['a risk nobody stored', { risk: null }],
+      ['files stored as high risk', { expectation: { version: 1, risk: 'high' } }],
+      ['a bug that may already be fixed', { maybeFixed: true }],
+      ['an app outside early access', { ring: 1 }],
+      ['the flag off', { stage: 'off' }],
+    ])('%s: no agent, it waits for a person', async (_name, over) => {
+      const d = deps()
+      expect((await runReviewFollowups(held(over) as never, d)).discovered).toBe(0)
+      expect(d.calls.create).toEqual([])
+    })
+
+    it('reads the real files before it starts: a high-risk one, or a list that is not whole, starts nothing', async () => {
+      for (const listed of [
+        { files: [{ filename: 'supabase/functions/pay/index.ts', status: 'modified', additions: 1, deletions: 1, patch: '' }], complete: true },
+        { files: [{ filename: 'src/a.ts', status: 'modified', additions: 1, deletions: 1, patch: '' }], complete: false },
+      ]) {
+        const db = held()
+        const d = deps({ fetchFiles: async () => listed })
+        await runReviewFollowups(db as never, d)
+        expect(d.calls.create).toEqual([])
+        expect(rowOf(db)).toMatchObject({ status: 'skipped', skip_reason: 'high_risk_hold' })
+      }
     })
   })
 
@@ -710,6 +769,36 @@ describe('review-followup worker', () => {
     await runReviewFollowups(db3 as never, d3)
     expect(d3.calls.create[0].input.model).toBeDefined()
     expect(rowOf(db3)).toMatchObject({ status: 'dispatched' })
+  })
+
+  it('ADR 0140: on the router\'s apps the follow-up runs the routed writer, on its own payer, and the pick is stored', async () => {
+    const routedPick = { ok: true as const, source: 'setting' as const, role: 'write' as const, spec: 'composer-2.5', modelId: 'composer-2.5', keyId: 'key-hirose', apiKey: null, why: 'test pick' }
+    const asked: Array<{ keyId: string; attemptId: string }> = []
+    const stored: unknown[] = []
+    const db = seed({ org: { review_followup_model: null }, settings: { cursor_default_model: 'grok-4.7?reasoning_effort=xhigh' } })
+    const d = deps({
+      routeWriter: async (_db, input) => {
+        asked.push({ keyId: input.keyId, attemptId: input.attemptId })
+        return routedPick
+      },
+      recordPick: async (_db, row) => {
+        stored.push(row)
+        return null
+      },
+    })
+    await runReviewFollowups(db as never, d)
+    expect(asked).toEqual([{ keyId: 'key-hirose', attemptId: ATTEMPT }])
+    expect(buildCreateAgentV1Body(d.calls.create[0].input as never).model).toEqual({ id: 'composer-2.5' })
+    expect(stored).toEqual([expect.objectContaining({ keyId: 'key-hirose', attemptId: ATTEMPT, pick: routedPick })])
+  })
+
+  it('ADR 0140: a follow-up model a person set wins over the router', async () => {
+    let routedCalls = 0
+    const db = seed()
+    const d = deps({ routeWriter: async () => { routedCalls++; return null } })
+    await runReviewFollowups(db as never, d)
+    expect(routedCalls).toBe(0)
+    expect(buildCreateAgentV1Body(d.calls.create[0].input as never).model).toEqual({ id: 'grok-4.7', params: [{ id: 'reasoning_effort', value: 'xhigh' }] })
   })
 
   it('"Pause: Coding agents" or an open safety stop: the follow-up waits queued and no agent starts', async () => {

@@ -6,6 +6,7 @@ import { safetyCheck, type SafetyVerdict } from './safety-stops.ts'
 import { selfPickBlock } from './autofix-brakes.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
+import { reportHeld } from './team-card-gate.ts'
 import {
   CursorApiError,
   cancelCursorRun,
@@ -251,6 +252,13 @@ export async function dispatchPluginEvent(
   let subscribedPlugins = allPlugins.filter(
     (p) => p.subscribed_events.length === 0 || p.subscribed_events.includes('*') || p.subscribed_events.includes(event),
   )
+
+  // A report on hold (team-card-gate.ts): its fix events carry the pull request link and a summary or
+  // error, and say nothing without them, so none goes out. A hold that cannot be read counts as one.
+  if (subscribedPlugins.length > 0 && event.startsWith('fix.')) {
+    const reportId = (data as { report?: { id?: unknown } } | null | undefined)?.report?.id
+    if (typeof reportId !== 'string' || (await reportHeld(db, reportId).catch(() => true))) return
+  }
 
   // Honor the console NotificationPrefsMatrix (project_settings.notification_prefs)
   // for NOTIFICATION-type plugins only. Automation plugins (cursor-cloud-agent,

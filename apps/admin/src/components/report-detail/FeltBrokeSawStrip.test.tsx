@@ -288,7 +288,32 @@ describe('FeltBrokeSawStrip', () => {
     act(() => root.render(createElement(FeltBrokeSawStrip, { report: REPORT, guards: [{ state: 'active', testPath: 'e2e/save.spec.ts' }] })))
     expect(rung()).toEqual(['proven', '●A test failed before the fix and passed after it'])
     expect(byTestId('fbs-rung')!.getAttribute('title')).toBe('The test e2e/save.spec.ts failed before the fix and passed after it.')
-    expect(byTestId('fbs-rung-key')!.textContent).toBe('○ not reproduced · ◐ reproduced · ● a test failed before the fix and passed after')
+    // The key is the Saw heading's tooltip now (text walls round 3), with the same words.
+    expect(byTestId('fbs-rung-key')!.querySelector('[aria-label]')!.getAttribute('aria-label')).toBe('○ not reproduced · ◐ reproduced · ● a test failed before the fix and passed after')
     expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it('reads at 14 px: only a label, a tag or the marks\' key is 12 px, and a phone gets label: value rows (console review 2026-12-18, P1)', () => {
+    render({
+      ...REPORT,
+      experience: { ...REPORT.experience, source: 'stage1', history: [{ code: 'dead', at: '2026-12-10T05:00:00Z', why: 'Quick sort: blocked' }] },
+    })
+    // The lines that used to be 12 px are on the page: the first read's change, the falsifiers, the key.
+    expect(byTestId('fbs-first-read-changed')).not.toBeNull()
+    expect(container.querySelectorAll('[data-testid="fbs-falsifier"]').length).toBeGreaterThan(0)
+    expect(byTestId('fbs-broke-key')).not.toBeNull()
+    const small = /(^|\s)text-(2xs|3xs)(\s|$)/
+    // A value (a dd and what it holds) inherits the strip's 14 px. A dt is a label; the key under
+    // Broke and a provenance tag are caveat-level words (ADR 0147 §2).
+    const twelve = Array.from(container.querySelectorAll('dd, dd *'))
+      .filter((el) => small.test(el.getAttribute('class') ?? ''))
+      .map((el) => el.getAttribute('data-testid') ?? el.tagName)
+    expect(twelve.filter((id) => id !== 'fbs-broke-key' && id !== 'provenance-tag')).toEqual([])
+    expect(container.querySelector('dl')!.className).toMatch(/(^|\s)text-xs(\s|$)/)
+    for (const id of ['fbs-felt', 'fbs-broke', 'fbs-saw']) {
+      const cls = byTestId(id)!.className
+      expect(cls, id).toContain('grid-cols-[5.5rem_minmax(0,1fr)]')
+      expect(cls, id).toContain('sm:block')
+    }
   })
 })

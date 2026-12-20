@@ -334,7 +334,7 @@ function PersonaPreview({ draft }: { draft: PersonaDraft }) {
   const brief = draftBrief(draft)
   return (
     <aside aria-label="Live preview" className="flex min-w-0 flex-col gap-3 rounded-md bg-surface-overlay p-3 @3xl/persona-editor:col-span-2" data-testid="persona-preview">
-      <p className="text-2xs font-semibold text-fg-muted">Live preview</p>
+      <p className="text-xs font-semibold text-fg-muted">Live preview</p>
       <div className="group flex items-center gap-3">
         <PersonaAvatar persona={named} size="lg" />
         <div className="min-w-0">
@@ -344,7 +344,7 @@ function PersonaPreview({ draft }: { draft: PersonaDraft }) {
       </div>
       <div className="flex items-center gap-3">
         <ViewportSketch device={fields.device} accessibility={fields.accessibility} />
-        <p className="text-2xs text-fg-secondary">{personaViewport(fields).label}</p>
+        <p className="text-xs text-fg-secondary">{personaViewport(fields).label}</p>
       </div>
       <div>
         <p className="text-xs font-semibold text-fg">What this visitor will try</p>

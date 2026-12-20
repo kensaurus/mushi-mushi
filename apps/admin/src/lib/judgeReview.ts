@@ -20,6 +20,7 @@
  *          "Kept (not verified)", still offered, never counted.
  */
 
+import { judgeShare } from './uncertainty'
 import type { JudgeStats } from '../components/judge/JudgeStatsTypes'
 import type { PageStatusTone } from '../components/ui/page-status'
 import { isStale } from './promiseHealth'
@@ -101,7 +102,10 @@ export function judgeLead(stats: JudgeStats): JudgeLead {
   const head = `${disagreed} of ${plural(graded, 'diagnosis', 'diagnoses')} ${windowWords} disagreed with the grader.`
   if (toReview === 0) return { ...base, tone: 'ok', sentence: `${head} ${nothingToReview(stats)}` }
   const tail = toReview < disagreed ? ` ${toReview} still need${toReview === 1 ? 's' : ''} your review before you merge ${toReview === 1 ? 'its fix' : 'their fixes'}.` : ' Review them before merging those fixes.'
-  return { ...base, tone: agreementPct != null && agreementPct < 60 ? 'danger' : 'warn', sentence: `${head}${tail}` }
+  // Red only when the agreement's whole 95% interval is under the target (lib/uncertainty.ts), the
+  // one rule the tile beside it uses (review 2026-12-16); otherwise the reviews waiting are amber.
+  const judged = judgeShare(graded - disagreed, graded, AGREEMENT_TARGET_PCT / 100)
+  return { ...base, tone: judged?.verdict === 'needs_you' ? 'danger' : 'warn', sentence: `${head}${tail}` }
 }
 
 /**

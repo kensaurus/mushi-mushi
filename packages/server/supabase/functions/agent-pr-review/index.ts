@@ -119,6 +119,7 @@ import {
   buildIncrementalReviewPrompt,
   carriedFindings,
   overRoundCap,
+  roundCapFor,
   planReview,
   reviewReusable,
   type ReviewCompare,
@@ -126,10 +127,12 @@ import {
   type ReviewPlan,
 } from '../_shared/fix-review-incremental.ts'
 import { enqueueReviewFollowup } from '../_shared/review-followup-db.ts'
-import { cursorReviewTurn, type CursorReviewTurn, type CursorReviewTurnInput } from '../_shared/cursor-review-db.ts'
+import { cursorReviewTurn, endCursorReview, type CursorReviewTurn, type CursorReviewTurnInput } from '../_shared/cursor-review-db.ts'
 import { CURSOR_REVIEW_POLL_MS, type CursorReviewState } from '../_shared/cursor-review.ts'
 import { modelFamily } from '../_shared/model-router.ts'
 import { changeRisk, riskSeverity } from '../_shared/quality-gate.ts'
+import { fixAboutAreas } from '../_shared/fix-about-db.ts'
+import { fixRiskOf } from '../_shared/fix-risk.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
 import {
   AGENT_PR_REVIEW_SYSTEM_PROMPT,
@@ -279,6 +282,8 @@ export interface ReviewDeps {
     n: number,
   ) => Promise<{ ok: boolean; alreadyReady: boolean; message?: string }>
   consoleBaseUrl?: () => string
+  /** A skipped review stops the Cursor run it still has (default: endCursorReview). */
+  endCursorReview?: typeof endCursorReview
   /** ADR 0140: the review's Cursor turn on the router's apps; tests pin it (default: cursorReviewTurn). */
   cursorReview?: (db: SupabaseClient, input: CursorReviewTurnInput) => Promise<CursorReviewTurn>
   /** Where a "may already be fixed" review sends the report's approved acceptance check (review r3 P1-3). */
@@ -391,7 +396,7 @@ export function parseCompare(body: unknown): ReviewCompare | null {
   }
 }
 
-const MEMORY_BASE = 'verdict, head_sha, fixes_report, findings, removes_behavior, needs_human_decision, summary, ci_state, diff_truncated, diff_stats'
+const MEMORY_BASE = 'verdict, risk, head_sha, fixes_report, findings, removes_behavior, needs_human_decision, summary, ci_state, diff_truncated, diff_stats'
 
 /**
  * The row's last review and its rounds, read apart from QUEUE_COLUMNS: a
@@ -421,6 +426,7 @@ export async function readReviewMemory(db: SupabaseClient, reviewId: string): Pr
       removes_behavior: Array.isArray(r.removes_behavior) ? (r.removes_behavior as string[]) : null,
       needs_human_decision: typeof r.needs_human_decision === 'string' ? r.needs_human_decision : null,
       summary: typeof r.summary === 'string' ? r.summary : null,
+      risk: typeof r.risk === 'string' ? r.risk : null,
       ci_state: typeof r.ci_state === 'string' ? r.ci_state : null,
       diff_truncated: typeof r.diff_truncated === 'boolean' ? r.diff_truncated : null,
       members: Array.isArray(r.members) ? r.members : null,
@@ -1022,6 +1028,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     // The last completed verdict (if any) is kept: a skip never clears a hold.
     const { data } = await ownWrite({ status: 'skipped', skip_reason: reason, error: null, completed_at: nowIso })
     if (!data || data.length === 0) return { outcome: 'superseded' }
+    if (attempt) await (deps.endCursorReview ?? endCursorReview)(db, { reviewId: row.id, attemptId: attempt.id, projectId: attempt.project_id, now })
     if (attempt && reason !== 'review_off') {
       await insertReviewEvent(db, row, {
         status: 'pending',
@@ -1066,9 +1073,11 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     throw err
   }
   // The project's own (or its organization's shared) key only: a review the
-  // project did not pay for would be an unbilled call on the platform key.
-  if (!key) return finishSkipped(attempt, 'no_anthropic_key')
-  let reviewModel = key.reviewProvider === 'openai'
+  // project did not pay for would be an unbilled call on the platform key. No key is no reason to
+  // skip yet: on the router's apps the Cursor review below runs on Cursor credit (ADR 0140), so the
+  // skip waits until neither path can answer.
+  const apiKey = key
+  let reviewModel = apiKey?.reviewProvider === 'openai'
     ? pickOpenAiReviewModel(settings.model)
     : pickReviewModel(
         settings.model,
@@ -1115,6 +1124,8 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
 
   // A combined fix (ADR 0111): its other reports, so the review judges the PR against every one.
   const members = await memberReports(db, attempt.id)
+  // One risk rule (quality-gate.ts changeRisk): the files, their changed lines and what the bug's report names.
+  const sensitive = changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: f.patch ?? null })), listed.complete, await fixAboutAreas(db, [attempt.id]))
   let compare: ReviewCompare | null = null
   if (memory?.verdict && memory.head_sha && memory.head_sha !== details.headSha && memory.fresh_requested !== true) {
     compare = await (deps.fetchCompare ?? defaultFetchCompare)(db, attempt, ref, memory.head_sha, details.headSha).catch(() => null)
@@ -1142,8 +1153,9 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     return { outcome: 'carried', verdict: memory.verdict }
   }
 
-  // After REVIEW_AUTO_ROUND_CAP automatic reviews a person asks for the next one; the last verdict stays.
-  if (overRoundCap(memory)) return finishSkipped(attempt, 'round_cap')
+  // After two automatic reviews (three on a low-risk fix) a person asks for the next one; the last verdict stays.
+  const path = changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: null })), listed.complete).tier
+  if (overRoundCap(memory, roundCapFor(fixRiskOf({ path, review: memory?.risk })))) return finishSkipped(attempt, 'round_cap')
   // Review r3 P1-2: AUTO_REVIEWS_PER_REPORT model reviews per REPORT, over all its pull requests. A
   // person's "Re-run review" still runs (and counts); an automatic run stops and the bug is handed over.
   if (attempt.report_id && memory?.person_requested !== true) {
@@ -1215,7 +1227,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     projectId: attempt.project_id,
     reportId: attempt.report_id,
     model: reviewModel,
-    keySource: key.source,
+    keySource: apiKey?.source ?? null,
     startedAt: Date.now(),
   } as const
   // ADR 0140 (ADR 0030 amendment 2026-12-15): on the router's apps a read-only Cursor agent on the
@@ -1238,7 +1250,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       now,
       // Recall is worth more on sign-in, payments and data than on a check's baseline (ADR 0140).
       // An unread file list counts as the riskiest tier.
-      tier: listed.complete ? (riskSeverity(changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: null })), true).high.map((h) => h.what)) ?? 3) : 1,
+      tier: listed.complete ? (riskSeverity(sensitive.high.map((h) => h.what)) ?? 3) : 1,
     })
     if (turn.kind === 'pending') {
       // Back to the queue without counting a try: the Cursor run is working.
@@ -1264,13 +1276,15 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
 
   let result: ModelCallResult
   if (cursorAnswer) result = cursorAnswer
+  // Neither path can answer: no Cursor review (off, or it fell back) and no AI key.
+  else if (!apiKey) return finishSkipped(attempt, 'no_anthropic_key')
   else try {
     // An OpenRouter key runs under the project's AI privacy setting (ADR 0096).
     const call = deps.callModel ?? defaultCallModel
-    result = await runWithKeyPrivacy(key, () => call({
-      apiKey: key.key,
-      provider: key.reviewProvider,
-      ...(key.baseUrl ? { baseUrl: key.baseUrl } : {}),
+    result = await runWithKeyPrivacy(apiKey, () => call({
+      apiKey: apiKey.key,
+      provider: apiKey.reviewProvider,
+      ...(apiKey.baseUrl ? { baseUrl: apiKey.baseUrl } : {}),
       model: reviewModel,
       system: withPlainWriting(AGENT_PR_REVIEW_SYSTEM_PROMPT),
       prompt,
@@ -1330,6 +1344,8 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // logged per model. Measure only; it never changes the verdict (Q8).
   const review: NormalizedReview = {
     ...normalized,
+    // The reviewer called a tax fix and a cross-account read low risk (2026-12-17): its word can raise the risk, never lower it.
+    risk: sensitive.tier === 'high' ? 'high' : normalized.risk,
     summary: (await guardProse(normalized.summary, { surface: 'review_summary', model })).text,
   }
   const tokens = extractLlmUsage(result)

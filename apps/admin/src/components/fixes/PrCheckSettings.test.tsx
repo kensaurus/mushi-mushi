@@ -197,7 +197,8 @@ describe('PrCheckLink (All attempts)', () => {
   it('says the mode in words and links to the one switch on Pull requests', async () => {
     await renderLink(list({ mode: 'warn' }))
     const line = host.querySelector('[data-testid="pr-check-link"]')!
-    expect(line.textContent).toBe('Mushi check on pull requests: Report only. Change it on Pull requests')
+    expect(line.textContent).toBe('PR check: Report only Change')
+    expect(line.querySelector('a')!.getAttribute('aria-label')).toBe('Change the Mushi check on pull requests on Pull requests')
     expect(line.querySelector('a')!.getAttribute('href')).toBe(`/fixes?view=prs&project=${P}#mushi-check`)
     // A line, never the switch itself.
     expect(host.querySelector('[data-testid="pr-check-settings"]')).toBeNull()

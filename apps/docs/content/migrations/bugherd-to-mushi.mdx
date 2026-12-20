@@ -40,7 +40,7 @@ import { Callout } from 'nextra/components'
 | Element click → annotation | User opens the widget → picks an element, marks up the screenshot |
 | `window.BugHerdConfig = { reporter: { email } }` | `mushi.setUser({ id, email, name })` |
 | Project task board | Mushi Mushi admin console, Reports page |
-| Hiding sensitive content from screenshots | Add `data-mushi-redact` to the element (or list selectors in `privacy.redactSelectors`) |
+| Hiding sensitive content from screenshots | Add `data-mushi-private` to the element (or list selectors in `privacy.redactSelectors`) |
 
 ## Before / After
 
@@ -85,8 +85,8 @@ For React / Vue / Svelte / Next, use the framework-specific SDK instead.
 # Or via npm:
 npm install mushi-mushi`}</pre> },
     { id: 'mount-mushi', label: 'Add Mushi Mushi alongside BugHerd', content: <>Both can coexist for a few days while you train clients on the new UX.</> },
-    { id: 'redact', label: 'Mark sensitive elements with data-mushi-redact', content: <pre className="text-xs">{`<!-- Blacked out in Mushi Mushi screenshots -->
-<input data-mushi-redact value={creditCard} />
+    { id: 'redact', label: 'Mark sensitive elements with data-mushi-private', content: <pre className="text-xs">{`<!-- Blacked out in Mushi Mushi screenshots -->
+<input data-mushi-private value={creditCard} />
 <!-- Password inputs and autocomplete="cc-*" fields are always redacted -->`}</pre> },
     { id: 'identify-user', label: 'Wire client identity (mushi.setUser)', content: <>If you passed the reporter&apos;s email to BugHerd through <code>BugHerdConfig.reporter</code>, call <code>{`mushi.setUser({ id, email, name })`}</code> on the instance from <code>Mushi.init()</code>. Useful when the same client reports across several pages.</> },
     { id: 'client-comms', label: 'Tell clients about the new widget', content: <>The biggest difference: BugHerd's sidebar is always visible. Mushi Mushi's widget is a floating button (an edge tab on phones) that opens on click. Send clients a one-line note so they know what to look for.</> },

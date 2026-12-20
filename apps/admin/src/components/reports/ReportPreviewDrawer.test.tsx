@@ -44,7 +44,7 @@ async function renderDrawer(onSeen: (id: string) => void) {
       createElement(
         MemoryRouter,
         null,
-        createElement(ReportPreviewDrawer, { previewId: REPORT_ID, onClose: () => {}, onSeen }),
+        createElement(ReportPreviewDrawer, { previewId: REPORT_ID, activeProjectId: 'p1', onClose: () => {}, onSeen, onDismiss: () => {}, onDispatchFix: () => {}, onOpen: () => {} }),
       ),
     )
   })
@@ -77,9 +77,8 @@ describe('ReportPreviewDrawer onSeen', () => {
     const onSeen = vi.fn()
     await renderDrawer(onSeen)
     expect(document.body.textContent).toContain('Checkout button does nothing')
-    // The report's state is a status pill: a new report waits for a fix.
-    const pill = document.body.querySelector('[data-testid="status-pill"]')
-    expect([pill?.getAttribute('data-status'), pill?.textContent]).toEqual(['waiting', 'New'])
+    // Where it stands: a new report is on the first of five steps.
+    expect(document.body.querySelector('[role="img"][aria-label^="Status"]')?.getAttribute('aria-label')).toBe('Status: Received, step 1 of 5')
     expect(apiFetch).toHaveBeenCalledWith(`/v1/admin/reports/${REPORT_ID}`, expect.objectContaining({ cache: 'no-store' }))
     expect(onSeen).toHaveBeenCalledTimes(1)
     expect(onSeen).toHaveBeenCalledWith(REPORT_ID)

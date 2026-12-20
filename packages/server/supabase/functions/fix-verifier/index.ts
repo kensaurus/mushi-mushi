@@ -152,6 +152,7 @@ import {
 import { requiredChecks } from '../_shared/github-pr-checks.ts'
 import { attributeCiFailure, CI_ATTRIBUTION_COMMITS, CI_CONFIRM_WAIT_MS, ciFailureOnMerge, securityFixReason, type CiAttribution } from '../_shared/revert-guard.ts'
 import { sweepFixLive, type FixLiveDeps, type FixLiveSummary, type MergedAttemptRow } from '../_shared/fix-live.ts'
+import { invokeSecurityRetest } from '../_shared/security-check/invoke.ts'
 import { sweepReporterFixNotices, type FixNoticeAttempt, type FixNoticeDeps, type FixNoticeSummary } from '../_shared/reporter-fix-notice.ts'
 import { notifyReporterFixReached } from '../_shared/report-status-notify.ts'
 import { sweepLiveConfirmations, type LiveConfirmSummary } from '../_shared/live-proof.ts'
@@ -767,6 +768,7 @@ async function mergeVerified(
       fixAttemptId: m.attempt.id,
       pull: { headSha: m.details.headSha, baseRepoId: m.details.baseRepoId ?? null, baseRepoFullName: m.details.baseRepoFullName ?? null },
       caller: 'service',
+      userId: null,
       reason: 'verified_auto_merge',
       expectedHeadSha: m.headSha,
       // Ignored for a service caller; a service merge can never override.
@@ -1254,7 +1256,7 @@ function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
     readDeployJobs: async (since) => {
       const { data, error } = await db
         .from('ci_jobs')
-        .select('project_id, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at')
+        .select('project_id, run_id, run_attempt, workflow_name, job_name, event, head_branch, head_sha, status, conclusion, completed_at, run_updated_at')
         .ilike('workflow_name', '%deploy%')
         .gte('completed_at', since)
         .limit(2000)
@@ -1280,7 +1282,7 @@ function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
       const { data, error } = await db
         .from('fix_attempts')
         // Live is what the customer got: a fix that shipped, through its own PR or a batch (shipped_at).
-        .select('id, project_id, pr_url, merged_at:shipped_at, merged_via_pr_number, merge_commit_sha')
+        .select('id, project_id, report_id, pr_url, merged_at:shipped_at, merged_via_pr_number, merge_commit_sha')
         .not('shipped_at', 'is', null)
         .is('live_at', null)
         // A combined fix's children take "live" from the lead (ADR 0111).
@@ -1341,6 +1343,13 @@ function liveDeps(db: SupabaseClient, now: Date): FixLiveDeps {
     updateAttempt: async (id, patch) => {
       const { error } = await db.from('fix_attempts').update(patch).eq('id', id)
       if (error) throw new Error(error.message)
+    },
+    // A security finding's fix is live: re-test that one finding now (the merge-time re-test ran
+    // before the deploy). The security-check function decides whether the report still waits for proof.
+    onLive: async (a) => {
+      if (!a.report_id) return
+      const { data } = await db.from('reports').select('source').eq('id', a.report_id).eq('project_id', a.project_id).maybeSingle()
+      if ((data as { source?: string | null } | null)?.source === 'security_check') invokeSecurityRetest(a.project_id, a.report_id)
     },
   }
 }

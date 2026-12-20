@@ -19,11 +19,13 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { cursorKeyById } from './cursor-key-by-id.ts'
 import { markCursorKeyPaid } from './cursor-keys.ts'
+import { cancelCursorRun } from './cursor-cloud.ts'
 import { readReadOnlyRun, startReadOnlyAgent, type ReadOnlyRun } from './cursor-readonly-agent.ts'
 import { buildCursorReviewPrompt, cursorReviewStep, parseCursorReviewState, type CursorReviewState } from './cursor-review.ts'
 import type { AgentPrReviewRaw } from './fix-review.ts'
 import { log } from './logger.ts'
 import { pickRoleModel, recordRouterDecision, routerFlagOn } from './model-router-db.ts'
+import { reviewTierValue } from './model-router-harm.ts'
 import { markRouterRunFinished } from './model-router-run.ts'
 import type { RiskTier } from './model-router.ts'
 import { projectOrgRow } from './project-org.ts'
@@ -56,7 +58,10 @@ export interface CursorReviewDeps {
   readRun?: (apiKey: string, state: CursorReviewState) => Promise<ReadOnlyRun>
   keyFor?: (projectId: string, keyId: string) => Promise<string | null>
   pick?: typeof pickRoleModel
+  tierValue?: typeof reviewTierValue
   start?: typeof startReadOnlyAgent
+  /** Stops a superseded run (tests). Defaults to Cursor's cancel. */
+  cancel?: (apiKey: string, agentId: string, runId: string) => Promise<unknown>
   /** The app's safety stops (ADR 0121): a paused app starts no Cursor reviewer; the API review answers. */
   safety?: (db: SupabaseClient, projectId: string) => Promise<{ allowed: boolean; reason?: string }>
 }
@@ -85,7 +90,7 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
       } catch (err) {
         clog.warn('Cursor review run not read (next tick, or the time limit)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
       }
-      const step = cursorReviewStep(prior, run, input.now)
+      const step = cursorReviewStep(prior, run, input.now, input.prUrl)
       const ended = { ...prior, run_id: run?.runId ?? prior.run_id, finished_at: input.now.toISOString() }
       if (step.kind === 'wait') return { kind: 'pending', state: { ...prior, run_id: run?.runId ?? prior.run_id } }
       await markRouterRunFinished(db, { attemptId: input.attemptId, role: 'review', reviewId: input.reviewId }, run?.durationMs ?? null, input.now)
@@ -95,18 +100,28 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
     // Answered on this head already: a person asked for a fresh review; a new Cursor run starts below.
   }
 
+  // The pull request moved on while a review of an older head still runs: stop that run and close its
+  // decision now, so it is charged only for the time it ran and never shares later meter rises with
+  // the new review (judge 2026-12-15: 7758c4cf was charged 0.32% + 0.13% for one review).
+  if (prior && prior.status === 'running' && prior.head_sha !== input.headSha) {
+    await supersedeRun(db, input, prior, deps)
+  }
+
   // A new Cursor review on this head: an agent start, so the app's safety stops are asked first.
   const safety = await (deps.safety ?? ((d, p) => safetyCheck(d, p, 'fix')))(db, input.projectId)
   if (!safety.allowed) return { kind: 'fallback', why: `no Cursor reviewer: ${safety.reason ?? 'coding agents are paused for this app'}`, state: null }
   const { data: att } = await db.from('fix_attempts').select('llm_model, external_agent_ref').eq('id', input.attemptId).maybeSingle()
   const a = (att ?? null) as { llm_model?: string | null; external_agent_ref?: { key_id?: string | null } | null } | null
+  const tier = input.tier ?? 3
   const pick = await (deps.pick ?? pickRoleModel)(db, {
     projectId: input.projectId,
     role: 'review',
     attemptId: input.attemptId,
     preferKeyId: a?.external_agent_ref?.key_id ?? null,
     writerModel: a?.llm_model ?? null,
-    tier: input.tier ?? 3,
+    tier,
+    // What a verdict on this tier is worth, from merged fixes that came back (ADR 0140).
+    tierValue: await (deps.tierValue ?? reviewTierValue)(db, tier, input.now),
     now: input.now,
   })
   if (!pick.ok) return { kind: 'fallback', why: `no Cursor reviewer: ${pick.why}`, state: null }
@@ -141,4 +156,40 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
     clog.warn('Cursor review not started; the API review answers', { reviewId: input.reviewId, why })
     return { kind: 'fallback', why, state: null }
   }
+}
+
+/**
+ * The review was skipped (its pull request closed, a limit was reached): stop the Cursor run it still
+ * has and close its decision, so it takes no share of later meter rises. Best effort, never throws.
+ */
+export async function endCursorReview(db: SupabaseClient, input: Pick<CursorReviewTurnInput, 'reviewId' | 'attemptId' | 'projectId' | 'now'>, deps: CursorReviewDeps = {}): Promise<void> {
+  try {
+    const { data, error } = await db.from('fix_reviews').select('cursor_review').eq('id', input.reviewId).maybeSingle()
+    if (error) return
+    const prior = parseCursorReviewState((data as { cursor_review?: unknown } | null)?.cursor_review)
+    if (prior?.status !== 'running') return
+    await supersedeRun(db, input, prior, deps)
+    await db.from('fix_reviews').update({ cursor_review: { ...prior, status: 'fallback', why: 'the review was skipped', finished_at: input.now.toISOString() } }).eq('id', input.reviewId)
+  } catch (err) {
+    clog.warn('Cursor run of a skipped review not stopped (it ends on its own)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
+  }
+}
+
+/** Cancels a superseded Cursor review run (best effort) and closes its router decision at this moment. */
+async function supersedeRun(db: SupabaseClient, input: Pick<CursorReviewTurnInput, 'reviewId' | 'attemptId' | 'projectId' | 'now'>, prior: CursorReviewState, deps: CursorReviewDeps): Promise<void> {
+  try {
+    const apiKey = prior.key_id ? await (deps.keyFor ?? ((p, k) => keyForProject(db, p, k)))(input.projectId, prior.key_id) : null
+    if (apiKey && prior.agent_id && prior.run_id) {
+      await (deps.cancel ?? ((key, agentId, runId) => cancelCursorRun({ apiKey: key }, agentId, runId)))(apiKey, prior.agent_id, prior.run_id)
+    }
+  } catch (err) {
+    clog.warn('Superseded Cursor review run not cancelled (it ends on its own)', { reviewId: input.reviewId, err: err instanceof Error ? err.message : String(err) })
+  }
+  if (!prior.decision_id) return markRouterRunFinished(db, { attemptId: input.attemptId, role: 'review', reviewId: input.reviewId }, null, input.now)
+  const { error } = await db
+    .from('model_router_decisions')
+    .update({ run_finished_at: input.now.toISOString() })
+    .eq('id', prior.decision_id)
+    .is('run_finished_at', null)
+  if (error) clog.warn('Superseded review decision not closed', { reviewId: input.reviewId, err: error.message })
 }

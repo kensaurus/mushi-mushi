@@ -258,6 +258,20 @@ describe('BugStateBar', () => {
     expect(q('bug-state-line')?.textContent).toContain('Not a code bug')
   })
 
+  // Text walls round 3 (live walk 2026-12-15): "Live since 5 Dec · fix PR #28 closed, folded into #30
+  // (merged)" sat beside "The fix shipped in PR #30 and is running in production. Not confirmed yet."
+  it('drops the line\'s PR sentence when the chip names that PR as the batch it was folded into', () => {
+    const live: BugState = {
+      state: 'live',
+      label: 'Live',
+      line: 'The fix shipped in PR #30 and is running in production. Not confirmed yet.',
+      action: { kind: 'none', label: '' },
+      fix_offered: false,
+    }
+    render(live, { prClause: 'fix PR #28 closed, folded into #30 (merged)' })
+    expect(q('bug-state-line')?.textContent).toBe('Not confirmed yet.')
+  })
+
   it("this page's own running dispatch reads Drafting, with no button", () => {
     render(FAILED, { dispatchBusy: true })
     expect(q('bug-state-chip')?.textContent).toBe('Drafting')
@@ -410,6 +424,10 @@ describe('BugStateBar: a failed fix says why and where', () => {
     expect(q('bug-state-repo-check-since')?.textContent).toMatch(/^Stopping fixes since 30 Nov or earlier/)
     // The main button already opens the details: no second link to them.
     expect(q('bug-state-see-details')).toBeNull()
+    // One filled button in the bar (ADR 0130 §7): Try again keeps the red Fix kind, tinted, not filled.
+    expect(container.querySelectorAll('[data-button-strength="main"]').length).toBe(1)
+    expect(retry.getAttribute('data-button-kind')).toBe('fix')
+    expect(retry.getAttribute('data-button-strength')).toBe('second')
     expect(comprehensionProblems(container)).toEqual([])
   })
 
@@ -417,5 +435,25 @@ describe('BugStateBar: a failed fix says why and where', () => {
     render({ state: 'diagnosed', label: 'Diagnosed', line: 'x', action: { kind: 'fix', label: 'Copy fix prompt' }, fix_offered: true })
     expect(q('bug-state-see-details')).toBeNull()
     expect(q('bug-state-retry-secondary')).toBeNull()
+  })
+})
+
+describe('BugStateBar retry for a viewer (lead, 2026-12-18)', () => {
+  it('an owner or a member gets Try again; a viewer the line; nothing while the role loads', () => {
+    render(FAILED, { fixGate: 'can' })
+    expect(q('bug-state-action')?.textContent).toBe('Try again')
+    render(FAILED, { fixGate: 'viewer' })
+    expect(q('bug-state-action')).toBeNull()
+    expect(q('bug-state-viewer')?.textContent).toBe('Only an owner or member can start a fix')
+    render(FAILED, { fixGate: 'loading' })
+    expect(q('bug-state-action')).toBeNull()
+    expect(q('bug-state-viewer')).toBeNull()
+  })
+  it('the second Try again beside a blocking repo check follows the same rule', () => {
+    const blocked: BugState = { ...FAILED, action: { kind: 'triage', label: 'See the failing check' }, repo_check: { checks: ['knip-all'], others: 0, since: '2026-11-30T12:00:00Z' } }
+    render(blocked, { fixGate: 'viewer' })
+    expect(q('bug-state-retry-secondary')).toBeNull()
+    render(blocked, { fixGate: 'can' })
+    expect(q('bug-state-retry-secondary')).not.toBeNull()
   })
 })

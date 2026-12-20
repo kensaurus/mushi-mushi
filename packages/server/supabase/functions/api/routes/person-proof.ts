@@ -15,6 +15,12 @@
  *        One fresh check for a batch the person saw listed, spent one item per request (the Fixes
  *        page's "Merge now" sends `personProofId` with each merge). Answers { proofId }, or 403
  *        PERSON_PROOF_REQUIRED with the reason.
+ *   GET  /v1/admin/me/decisions
+ *   POST /v1/admin/me/decisions/:id/confirm  { personProof: true }
+ *        The delegated decisions (docs/experience/delegated-decisions.md) the caller confirmed, each with
+ *        one fresh check. The console lists the decisions from its own copy of the file; one with no row
+ *        here is "recorded by the lead, not verified" (ADR 0144). Operators only: these are Mushi
+ *        Mushi's own decisions.
  *
  *   Console sessions only (jwtAuth). Served by api-more (api's upload budget); `api` forwards.
  */
@@ -30,6 +36,7 @@ import { buildBudgetAlertEmail } from '../../_shared/usage-alert-email.ts'
 import { alertNewFactors, BATCH_PROOF_PURPOSES, claimPersonProof, confirmFactor, passkeysOffered, personFactors, proofRefusalBody, type FactorAlertDeps } from '../../_shared/person-proof-db.ts'
 import { PROOF_ITEMS_MAX, PROOF_WINDOW_S } from '../../_shared/person-proof.ts'
 import { isAgentAccount } from '../../_shared/fix-decisions.ts'
+import { isOperatorUser } from '../../_shared/operator-gate.ts'
 
 type Ctx = Context<{ Variables: Variables }>
 
@@ -87,6 +94,31 @@ export function registerPersonProofRoutes(app: Hono<{ Variables: Variables }>): 
       return c.json({ ok: false, error: proofRefusalBody(proof.code, 'to do this') }, 403)
     }
     return c.json({ ok: true, data: { proofId: proof.proofId, items } })
+  })
+
+  const decisionsDenied = (c: Ctx) => (isOperatorUser(c.get('userId') as string) ? null : c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only the Mushi Mushi operator confirms these decisions.' } }, 403))
+
+  app.get('/v1/admin/me/decisions', jwtAuth, async (c: Ctx) => {
+    const denied = decisionsDenied(c)
+    if (denied) return denied
+    const { data, error } = await getServiceClient().from('decision_confirmations').select('decision_id, confirmed_at').eq('user_id', c.get('userId') as string)
+    if (error) return c.json({ ok: false, error: { code: 'READ_FAILED', message: 'Mushi Mushi could not read the decisions you confirmed. Try again.' } }, 503)
+    return c.json({ ok: true, data: { confirmed: ((data ?? []) as Array<{ decision_id: string; confirmed_at: string }>).map((d) => ({ id: d.decision_id, confirmedAt: d.confirmed_at })) } })
+  })
+
+  app.post('/v1/admin/me/decisions/:id/confirm', jwtAuth, async (c: Ctx) => {
+    const denied = decisionsDenied(c)
+    if (denied) return denied
+    const id = c.req.param('id') ?? ''
+    if (!/^D[0-9]{1,3}$/.test(id)) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Not a decision id.' } }, 400)
+    const db = getServiceClient()
+    const userId = c.get('userId') as string
+    const proof = await claimPersonProof(c, db, { purpose: 'decision_confirm', items: [id] })
+    if (!proof.ok) return c.json({ ok: false, error: proofRefusalBody(proof.code, 'to confirm a decision') }, 403)
+    const confirmedAt = new Date().toISOString()
+    const { error } = await db.from('decision_confirmations').upsert({ decision_id: id, user_id: userId, proof_id: proof.proofId, confirmed_at: confirmedAt }, { onConflict: 'decision_id,user_id' })
+    if (error) return c.json({ ok: false, error: { code: 'NOT_RECORDED', message: 'Mushi Mushi could not record it. Verify again.' } }, 503)
+    return c.json({ ok: true, data: { id, confirmedAt } })
   })
 
   app.post('/v1/admin/me/person-proof/confirm', jwtAuth, async (c: Ctx) => {

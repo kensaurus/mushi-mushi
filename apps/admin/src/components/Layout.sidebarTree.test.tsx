@@ -6,10 +6,11 @@
  * FILE: apps/admin/src/components/Layout.sidebarTree.test.tsx
  * PURPOSE: The rendered sidebar shows where you are (owner, 2026-10-27:
  *          "some of the pages and subpages are not showing on the sidebar"):
- *          every account sees Home and the same eight top-level rows (owner's
- *          North Star UI spec, 2026-12-14, P3), every other page folded under
- *          its top-level row and open while you are in that family, and the
- *          display settings sit in the account menu, not in the sidebar footer.
+ *          every account sees Home and the same eight top-level rows in the
+ *          order of the job (ADR 0148), split into bands by a thin rule, every
+ *          other page folded under its top-level row and open while you are in
+ *          that family, the Operator section for operators only, and the
+ *          display settings in the account menu, not in the sidebar footer.
  */
 
 import { act, createElement } from 'react'
@@ -23,7 +24,7 @@ const state = vi.hoisted(() => ({
   // The owner's account; a builder test sets false. Both see the same five pages (ADR 0069).
   isOperator: true,
   collapsed: false,
-  enabledLabs: new Set<string>(),
+  choices: {} as Record<string, boolean>,
   sliceCalls: [] as Array<readonly string[] | null | undefined>,
   // Loaded nav counts for a test that needs badges; null = still loading.
   counts: null as Record<string, unknown> | null,
@@ -37,14 +38,14 @@ vi.mock('../lib/useNavCounts', async (importOriginal) => ({
   },
 }))
 
-vi.mock('../lib/labs', async () => {
-  const actual = await vi.importActual<Record<string, unknown>>('../lib/labs')
+vi.mock('../lib/sidebarPages', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../lib/sidebarPages')
   return {
     ...actual,
-    useLabs: () => ({
-      enabled: state.enabledLabs,
-      isEnabled: (id: string) => state.enabledLabs.has(id),
-      setEnabled: () => {},
+    useSidebarPages: () => ({
+      choices: state.choices,
+      isShown: (id: string) => state.choices[id] ?? true,
+      setShown: () => {},
     }),
   }
 })
@@ -111,7 +112,7 @@ beforeEach(() => {
   window.matchMedia ??= ((query: string) =>
     ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList)
   state.collapsed = false
-  state.enabledLabs = new Set()
+  state.choices = {}
   state.sliceCalls = []
   state.counts = null
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -142,7 +143,7 @@ function current(): string[] {
   return [...nav().querySelectorAll('a[aria-current="page"]')].map((a) => a.getAttribute('href') ?? '')
 }
 
-const TOP = ['/dashboard', '/promises', '/sign-offs', '/reports', '/fixes', '/signals', '/screens', '/checks', '/settings']
+const TOP = ['/dashboard', '/reports', '/signals', '/fixes', '/sign-offs', '/screens', '/checks', '/promises', '/settings']
 /** The top-level rows: links in the core section that are not inside a folded sub-page list. */
 function topRows(): string[] {
   return [...nav().querySelectorAll('#nav-section-core a[href]')]
@@ -204,10 +205,35 @@ describe('the sidebar shows where you are', () => {
     }
   })
 
-  it('keeps every sub-page list folded on Home', () => {
+  it("opens only Home's own list on Home (every app), and lists no More pages", () => {
     renderAt('/dashboard')
-    expect(nav().querySelector('[data-testid="nav-children"]')).toBeNull()
+    const lists = nav().querySelectorAll('[data-testid="nav-children"]')
+    expect(lists).toHaveLength(1)
+    expect([...lists[0]!.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))).toEqual(['/portfolio', '/ops'])
+    expect(current()).toEqual(['/dashboard'])
     expect(nav().textContent).not.toContain('More pages')
+  })
+
+  it('splits the top level into the bands of the job with thin rules, never boxes (ADR 0147)', () => {
+    renderAt('/credits')
+    const rules = [...nav().querySelectorAll('#nav-section-core [data-testid="nav-band-rule"]')]
+    expect(rules).toHaveLength(4)
+    // Each rule sits right above the first row of its band.
+    const nextHref = (rule: Element) => rule.parentElement!.querySelector('a[href]')?.getAttribute('href')
+    expect(rules.map(nextHref)).toEqual(['/reports', '/fixes', '/screens', '/settings'])
+    for (const rule of rules) {
+      expect(rule.getAttribute('aria-hidden')).toBe('true')
+      expect(rule.className).toContain('border-t')
+      expect(rule.className).not.toMatch(/\b(rounded|bg-|shadow|ring-|border-[lrb]\b|border )/)
+    }
+  })
+
+  it('names the link to the sidebar choices in plain words, in full', () => {
+    renderAt('/settings')
+    const link = nav().querySelector('[data-testid="nav-choose-sidebar-pages"]')!
+    expect(link.textContent).toBe('Choose sidebar pages')
+    expect(link.getAttribute('href')).toBe('/settings?tab=display#sidebar-pages')
+    expect(nav().textContent).not.toContain('Keep pages')
   })
 
   it('puts theme, density, table rows and focus mode in the account menu, not the footer', () => {
@@ -297,15 +323,21 @@ describe('a builder gets the same top level, without the operator pages', () => 
     state.isOperator = false
     renderAt('/credits')
     expect(topRows()).toEqual(TOP)
-    for (const p of ['/team', '/security', '/connect', '/journeys', '/portfolio', '/integrations/config']) {
-      const parent = p === '/team' || p === '/connect' || p === '/integrations/config' ? '/settings' : p === '/journeys' ? '/reports' : '/checks'
+    const parentOf: Record<string, string> = {
+      '/team': '/settings', '/connect': '/settings', '/integrations/config': '/settings',
+      '/security': '/checks', '/journeys': '/checks', '/portfolio': '/dashboard', '/rewards': '/reports', '/releases': '/fixes',
+    }
+    for (const [p, parent] of Object.entries(parentOf)) {
       const toggle = [...nav().querySelectorAll('[data-testid="nav-children-toggle"]')].find((b) => b.getAttribute('aria-controls') === `nav-children${parent.replace(/\W+/g, '-')}`) as HTMLButtonElement
       if (toggle.getAttribute('aria-expanded') === 'false') act(() => toggle.click())
       expect(nav().querySelector(`#nav-children${parent.replace(/\W+/g, '-')} a[href="${p}"]`), p).not.toBeNull()
     }
-    for (const op of ['/queue', '/query', '/skills', '/judge', '/prompt-lab', '/health', '/ci']) {
+    for (const op of ['/queue', '/query', '/skills', '/judge', '/prompt-lab', '/health', '/ci', '/ux-runs', '/research']) {
       expect(nav().querySelector(`a[href="${op}"]`), op).toBeNull()
     }
+    // No Operator section, so the word never shows.
+    expect(nav().querySelector('#nav-section-operator')).toBeNull()
+    expect(nav().textContent).not.toContain('Operator')
   })
 })
 
@@ -318,12 +350,44 @@ describe('the owner gets the same top level as a builder', () => {
     expect(nav().querySelector('[data-testid="nav-more-pages"]')).toBeNull()
   })
 
-  it('keeps a Lab in the Labs group and out of its parent list', () => {
-    state.enabledLabs = new Set(['releases'])
+  it('lists a shown optional page in its own group only, and a hidden one nowhere', () => {
     renderAt('/releases')
-    expect(nav().querySelector('#nav-section-labs a[href="/releases"][aria-current="page"]')).not.toBeNull()
+    expect(nav().querySelector('#nav-children-fixes a[href="/releases"][aria-current="page"]')).not.toBeNull()
+    expect(nav().querySelectorAll('a[href="/releases"]')).toHaveLength(1)
     expect(current()).toEqual(['/releases'])
-    expect(nav().querySelector('[data-testid="nav-children"] a[href="/releases"]')).toBeNull()
+
+    state.choices = { releases: false }
+    renderAt('/releases')
+    expect(nav().querySelector('a[href="/releases"]')).toBeNull()
+    // Its page has no row, so its parent marks where you are.
+    expect(current()).toEqual(['/fixes'])
+  })
+})
+
+describe('the Operator section (ADR 0148)', () => {
+  function toggle(): HTMLButtonElement {
+    return nav().querySelector('[data-testid="nav-operator-toggle"]') as HTMLButtonElement
+  }
+
+  it("is folded at the foot of an operator's sidebar until opened", () => {
+    renderAt('/credits')
+    expect(toggle().textContent).toBe('Operator')
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(nav().querySelector('#nav-section-operator a[href="/queue"]')).toBeNull()
+    act(() => toggle().click())
+    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    const rows = [...nav().querySelectorAll('#nav-section-operator a[href]')].map((a) => a.getAttribute('href'))
+    // All users needs a super-admin.
+    expect(rows).toEqual(['/health', '/queue', '/ci', '/providers', '/judge', '/prompt-lab', '/skills', '/query'])
+  })
+
+  it('opens on one of its pages and marks it, with no top-level row marked', () => {
+    renderAt('/ci')
+    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    expect(nav().querySelector('#nav-section-operator a[href="/ci"][aria-current="page"]')).not.toBeNull()
+    expect(current()).toEqual(['/ci'])
+    // CI runners left Health (it was "Builds & tests (CI)").
+    expect(nav().textContent).not.toContain('Builds & tests (CI)')
   })
 })
 
@@ -339,12 +403,11 @@ describe('a page under a top-level row', () => {
     })
   }
 
-  it('lists CI runners under Health for the operator, under its group heading', () => {
-    renderAt('/ci')
-    const kids = nav().querySelector('[data-testid="nav-children"]')!
-    expect(kids.textContent).toContain('Builds & tests (CI)')
-    expect(kids.querySelector('a[href="/ci"][aria-current="page"]')).not.toBeNull()
-    expect(current()).toEqual(['/ci'])
+  it('heads Health\'s pages Tests and Scans', () => {
+    renderAt('/security')
+    const kids = nav().querySelector('#nav-children-checks')!
+    expect([...kids.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['Tests', 'Scans'])
+    expect(kids.querySelector('[data-testid="nav-child-group-health-scans"] a[href="/security"][aria-current="page"]')).not.toBeNull()
   })
 
   it('keeps sub-pages folded on other pages until you open them', () => {
@@ -366,7 +429,8 @@ describe('a page under a top-level row', () => {
   it('shows no number beside a row, so it never reads as a count; the name says how many', () => {
     renderAt('/credits')
     const toggles = nav().querySelectorAll('[data-testid="nav-children-toggle"]')
-    expect(toggles.length).toBe(4)
+    // Home, Bugs, Fixes, Health and Settings.
+    expect(toggles.length).toBe(5)
     for (const toggle of toggles) {
       expect(toggle.textContent ?? '').not.toMatch(/\d/)
       expect(toggle.getAttribute('aria-label')).toMatch(/^(Show|Hide) (the \d+ pages|the page) under /)

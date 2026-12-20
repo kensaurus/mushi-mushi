@@ -16,6 +16,7 @@
  *          has no evidence and says so, and fix-worker falls back to the app's saved model.
  */
 
+import { addSkillOutcomes, type SkillArmRow } from './model-router-skill-arm.ts'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resolveLlmKeys } from './byok.ts'
 import { listCursorModelsV1, type CursorModelInfo } from './cursor-cloud.ts'
@@ -26,6 +27,7 @@ import {
   chooseModel,
   decidePlan,
   isFixRole,
+  modelFamily,
   modelIdOf,
   seededRandom,
   seedOf,
@@ -43,6 +45,7 @@ import {
   type RouterAccount,
   type RouterPick,
   type RouterPriorRow,
+  type TierValue,
 } from './model-router.ts'
 import { diagnosisMethodOf, strataSourceOf, type StrataReportRow } from './fix-outcome-strata.ts'
 import { releaseFlagOn } from './rollout.ts'
@@ -125,14 +128,20 @@ export async function loadRouterOutcomes(db: SupabaseClient, now = new Date()): 
  * the runs that have both a measured share and a priced prior. Null k: no such run yet.
  */
 export async function loadMeasuredCosts(db: SupabaseClient, now = new Date()): Promise<{ measured: MeasuredCost[]; k: Record<CursorPool, number | null> }> {
-  const { data, error } = await db
-    .from('model_router_decisions')
-    .select('role, model_id, pool, measured_pct, cost_usd_prior')
-    .not('measured_pct', 'is', null)
-    // Only runs that ended: a running run's share is still growing.
-    .not('run_finished_at', 'is', null)
-    .gte('created_at', new Date(now.getTime() - COST_WINDOW_MS).toISOString())
-    .limit(2000)
+  const read = (known: boolean) => {
+    const q = db
+      .from('model_router_decisions')
+      .select('role, model_id, pool, measured_pct, cost_usd_prior')
+      .not('measured_pct', 'is', null)
+      // Only runs that ended: a running run's share is still growing.
+      .not('run_finished_at', 'is', null)
+      .gte('created_at', new Date(now.getTime() - COST_WINDOW_MS).toISOString())
+    // A noted share is not a price: the run's end is unknown, or it shared a window with such a run.
+    return (known ? q.is('measure_note', null) : q).limit(2000)
+  }
+  let { data, error } = await read(true)
+  // Before migration 20261218270000 there is no note column.
+  if (error) ({ data, error } = await read(false))
   if (error) return { measured: [], k: { first: null, other: null } }
   const rows = (data ?? []) as Array<{ role: string; model_id: string; pool: CursorPool | null; measured_pct: number | string; cost_usd_prior: number | string | null }>
   const groups = new Map<string, MeasuredCost & { sum: number }>()
@@ -232,9 +241,23 @@ export async function routerAccounts(db: SupabaseClient, projectId: string, opts
 }
 
 export type RolePick =
-  | (Extract<RouterPick, { ok: true }> & { source: 'optimiser'; usdPrior: number | null; apiKey: string })
+  | (Extract<RouterPick, { ok: true }> & { source: 'optimiser'; usdPrior: number | null; apiKey: string; why?: string })
   | { ok: true; source: 'setting' | 'override'; role: FixRole; spec: string; modelId: string; keyId: string | null; apiKey: string | null; why: string; lambda?: number; cost?: CostEstimate }
   | { ok: false; role: FixRole; why: string; candidates?: Extract<RouterPick, { ok: false }>['candidates'] }
+
+/** One skill's arm outcomes for a role (read-only skill steps), in the outcome window; none before the migration. */
+export async function loadSkillArm(db: SupabaseClient, role: FixRole, skillSlug: string, now = new Date()): Promise<SkillArmRow[]> {
+  const { data, error } = await db
+    .from('model_router_decisions')
+    .select('model_id, audit_outcome')
+    .eq('role', role)
+    .eq('skill_slug', skillSlug)
+    .not('audit_outcome', 'is', null)
+    .gte('created_at', new Date(now.getTime() - OUTCOME_WINDOW_MS).toISOString())
+    .limit(500)
+  if (error) return []
+  return (data ?? []) as SkillArmRow[]
+}
 
 /** The pacing multiplier μ per (key, pool); none read (or before the migration): 0. */
 export async function loadPacing(db: SupabaseClient, keyIds: readonly string[]): Promise<Map<string, { first?: number; other?: number }>> {
@@ -294,12 +317,18 @@ export interface PickInput {
   writerModel?: string | null
   /** Review: the change's risk tier. */
   tier?: RiskTier | null
+  /** Review: what a verdict on this tier is worth (model-router.ts tierValue; model-router-harm.ts). */
+  tierValue?: TierValue | null
   /** Spend-down's pool hint: only models billing it. */
   poolHint?: CursorPool | null
   /** Write: the report, for the cascade (models that already failed it). */
   reportId?: string | null
   /** Price this model (one an app's setting fixed) instead of picking: its λ and cost. */
   priceModel?: string | null
+  /** A read-only skill step: that skill's own arm outcomes join the role's (model-router-skill-arm.ts). */
+  skillSlug?: string | null
+  /** Never a model of this family (a verification of another model's answer). Overrides a setting or override of that family. */
+  avoidFamily?: string | null
   now?: Date
 }
 
@@ -312,10 +341,13 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
   const now = input.now ?? new Date()
   const accounts = await routerAccounts(db, input.projectId, { named: input.namedKeyId ?? null, prefer: input.preferKeyId ?? null, anyActive: input.anyActive === true, now })
   const catalog = await loadRouterCatalog(db, accounts[0]?.key ?? null, now)
-  if (input.override && !input.priceModel) {
+  const avoid = input.avoidFamily ? input.avoidFamily.trim().toLowerCase() || null : null
+  if (input.override && !input.priceModel && !(avoid && modelFamily(input.override) === avoid)) {
     return { ok: true, source: 'override', role: input.role, spec: input.override, modelId: modelIdOf(input.override), keyId: accounts[0]?.keyId ?? null, apiKey: accounts[0]?.key ?? null, why: 'the dispatch named its model' }
   }
-  const setting = input.priceModel ? null : (await readRoleSettings(db, input.projectId))[input.role]
+  const saved = input.priceModel ? null : (await readRoleSettings(db, input.projectId))[input.role]
+  // A saved model of the avoided family is passed over for the optimiser, never used.
+  const setting = saved && avoid && modelFamily(saved) === avoid ? null : saved
   if (setting) {
     const checked = catalog.length ? validateModelSpec(setting, catalog) : null
     if (!checked || checked.ok) {
@@ -325,7 +357,8 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
   }
   if (!accounts.length) return { ok: false, role: input.role, why: 'no Cursor account may pay for this run' }
   if (!catalog.length) return { ok: false, role: input.role, why: "Cursor's model list could not be read" }
-  const [priors, outcomes, measured, pacing] = await Promise.all([loadRouterPriors(db), loadRouterOutcomes(db, now), loadMeasuredCosts(db, now), loadPacing(db, accounts.map((a) => a.keyId))])
+  const [priors, roleOutcomes, measured, pacing, skillRows] = await Promise.all([loadRouterPriors(db), loadRouterOutcomes(db, now), loadMeasuredCosts(db, now), loadPacing(db, accounts.map((a) => a.keyId)), input.skillSlug ? loadSkillArm(db, input.role, input.skillSlug, now) : Promise.resolve([])])
+  const outcomes = skillRows.length ? addSkillOutcomes(roleOutcomes, input.role, skillRows) : roleOutcomes
   if (!priors.length) return { ok: false, role: input.role, why: 'no stored evidence (migration not applied)' }
   const costs = await roleCosts(input.role, priors, measured.measured)
   const writeCosts = input.role === 'write' ? costs : await roleCosts('write', priors, measured.measured)
@@ -356,13 +389,22 @@ export async function pickRoleModel(db: SupabaseClient, input: PickInput): Promi
     accounts: routerAccts,
     writerModel: input.writerModel ?? null,
     tier: input.tier ?? null,
+    value: input.tierValue?.v ?? null,
     poolHint: input.poolHint ?? null,
+    avoidFamily: avoid,
     failedModels,
     now,
     seed: seedOf(`${input.attemptId}:${input.role}`),
   })
   if (!pick.ok) return { ok: false, role: input.role, why: pick.why, candidates: pick.candidates }
-  return { ...pick, source: 'optimiser', usdPrior: costs.get(pick.modelId.toLowerCase())?.usd ?? null, apiKey: accounts.find((a) => a.keyId === pick.keyId)!.key }
+  const tv = input.role === 'review' ? input.tierValue : null
+  return {
+    ...pick,
+    source: 'optimiser',
+    usdPrior: costs.get(pick.modelId.toLowerCase())?.usd ?? null,
+    apiKey: accounts.find((a) => a.keyId === pick.keyId)!.key,
+    ...(tv ? { why: `V_tier ${tv.v.toFixed(2)} (tier ${input.tier ?? 3}, n ${tv.n}, ${tv.source.replace(/_/g, ' ')})` } : {}),
+  }
 }
 
 /** Per kind of report: fix outcomes with and without a plan (model_router_plan_arms), cached a minute. */
@@ -418,6 +460,41 @@ export async function decidePlanStep(
   return { ...d, kind, lambda, planCost }
 }
 
+/**
+ * A review follow-up's writer (ADR 0140): on the router's apps, a `write` pick through the
+ * optimiser, paid by the follow-up's own key and limited to the pool the fix's dispatch was sent to
+ * spend (its `spend_down_pool`). Null when the router is off for the app or nothing could be picked:
+ * the follow-up then runs the model it would have run before.
+ */
+export async function routeFollowupWriter(
+  db: SupabaseClient,
+  input: { projectId: string; attemptId: string; reportId: string | null; keyId: string; now?: Date },
+): Promise<Exclude<RolePick, { ok: false }> | null> {
+  if (!(await routerFlagOn(db, input.projectId))) return null
+  const { data } = await db
+    .from('fix_dispatch_jobs')
+    .select('dispatch_metadata')
+    .eq('fix_attempt_id', input.attemptId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const hint = ((data as { dispatch_metadata?: Record<string, unknown> | null } | null)?.dispatch_metadata ?? {}).spend_down_pool
+  const pick = await pickRoleModel(db, {
+    projectId: input.projectId,
+    role: 'write',
+    attemptId: input.attemptId,
+    namedKeyId: input.keyId,
+    poolHint: hint === 'first' || hint === 'other' ? hint : null,
+    reportId: input.reportId,
+    ...(input.now ? { now: input.now } : {}),
+  })
+  if (!pick.ok) {
+    log.child('model-router').info('No routed follow-up writer; the saved model runs', { attemptId: input.attemptId, why: pick.why })
+    return null
+  }
+  return pick
+}
+
 /** Store one pick. Best effort: a failed write never stops the fix. Returns the row id. */
 export async function recordRouterDecision(
   db: SupabaseClient,
@@ -451,12 +528,13 @@ export async function recordRouterDecision(
     alpha: opt?.alpha ?? null,
     beta: opt?.beta ?? null,
     cost_value: opt?.cost.value ?? null,
-    cost_unit: opt ? 'usd' : null,
+    // A pool once metered is priced in its own percent, else list-price dollars (ADR 0140).
+    cost_unit: opt ? opt.cost.unit : null,
     cost_usd_prior: opt?.usdPrior ?? null,
     candidates: opt
-      ? opt.candidates.map((c) => ({ model: c.modelId, pool: c.pool, mean: round(c.mean), ci: [round(c.ci[0]), round(c.ci[1])], sample: round(c.sample), cost: round(c.cost.value), cost_source: c.cost.source, lambda: round(c.lambda), score: round(c.score), ...(c.excluded ? { excluded: c.excluded } : {}) }))
+      ? opt.candidates.map((c) => ({ model: c.modelId, pool: c.pool, mean: round(c.mean), ci: [round(c.ci[0]), round(c.ci[1])], sample: round(c.sample), cost: round(c.cost.value), unit: c.cost.unit, cost_source: c.cost.source, lambda: round(c.lambda), score: round(c.score), ...(c.excluded ? { excluded: c.excluded } : {}) }))
       : [],
-    why: opt ? null : (p as { why: string }).why,
+    why: (opt ? opt.why ?? null : (p as { why: string }).why)?.slice(0, 300) ?? null,
     run_agent_id: row.runAgentId ?? null,
   }
   // Columns of migration 20261217140000; dropped once if the database does not have them yet.

@@ -220,7 +220,7 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, on
           >
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-fg">{event.label}</p>
-              {event.description ? <p className="mt-0.5 text-2xs leading-snug text-fg-muted">{event.description}</p> : null}
+              {event.description ? <p className="mt-0.5 text-xs leading-snug text-fg-muted">{event.description}</p> : null}
             </div>
             <Toggle
               checked={channelConnected ? prefs[event.key] : false}
@@ -237,7 +237,7 @@ export function NotificationPrefsMatrix({ projectId, channelConnected = true, on
           <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-fg">Minimum severity for report alerts</p>
-              <p className="text-2xs text-fg-muted leading-snug mt-0.5">
+              <p className="text-xs text-fg-muted leading-snug mt-0.5">
                 Only send report-classified notifications at or above this level
               </p>
             </div>

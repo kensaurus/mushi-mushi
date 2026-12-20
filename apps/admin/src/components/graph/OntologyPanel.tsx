@@ -113,7 +113,7 @@ export function OntologyPanel() {
           {roots.map((root) => (
             <li key={root.tag}>
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-fg-secondary">{root.tag}</span>
+                <span className="text-fg-secondary">{root.tag}</span>
                 <span className="text-fg-faint tabular-nums whitespace-nowrap">{usesLabel(root.usage_count)}</span>
               </div>
               {root.description && (
@@ -122,7 +122,7 @@ export function OntologyPanel() {
               {childrenOf(root.tag).map((child) => (
                 <div key={child.tag} className="pl-3 mt-0.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-fg-muted">↳ {child.tag}</span>
+                    <span className="text-fg-muted">↳ {child.tag}</span>
                     <span className="text-fg-faint tabular-nums whitespace-nowrap">{usesLabel(child.usage_count)}</span>
                   </div>
                   {child.description && (

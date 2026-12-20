@@ -48,9 +48,11 @@ import {
   type ExperienceView,
 } from '../../lib/experienceView'
 import { feltHeading } from '../../lib/reporterLabel'
+import { ProvenanceTag } from '../reports/ProvenanceTag'
 import { SIGN_HINT, SIGN_KINDS, SIGN_LABEL, reportEvidence, writtenByPerson } from '../../lib/assessment'
 import { EVIDENCE_RUNG, RUNG_KEY_LINE, evidenceRung } from '../../lib/evidenceRung'
 import { clipAtWord } from '../../lib/clipText'
+import { InfoHint } from '../ui/fields'
 import { evidenceClaims, type ClaimsReport } from '../../lib/evidenceClaims'
 import { BreakdownCorrection } from './BreakdownCorrection'
 
@@ -69,9 +71,13 @@ export interface FeltBrokeSawReport extends ClaimsReport {
   network_logs?: unknown[] | null
   backend_spans?: unknown[] | null
   custom_metadata?: Record<string, unknown> | null
-  /** Who wrote it, as stored (end_user, operator, agent, machine): the Felt column's subject. */
+  /** Who wrote it, as stored (end_user, operator, tester, agent, machine): the Felt column's subject. */
   reporter_kind?: string | null
   sdk_package?: string | null
+  /** ADR 0143: how it is known and how sure it is; absent from an older server. */
+  known_by?: string | null
+  evidence_level?: string | null
+  detector?: string | null
 }
 
 /** The guard fields the rung reads (lib/bugGuards.ts GuardRow): an active guard is a fail-to-pass proof. */
@@ -85,14 +91,19 @@ const MARK_TONE = { ok: 'text-ok', off: 'text-fg-muted' } as const
 /** The evidence panels this report has, as in-page links. */
 function evidenceLinks(r: FeltBrokeSawReport): Array<{ href: string; label: string }> {
   const links: Array<{ href: string; label: string }> = []
-  if (r.screenshot_url) links.push({ href: '#report-user-report', label: 'Screenshot' })
+  if (r.screenshot_url) links.push({ href: '#report-screenshot', label: 'Screenshot' })
   if (r.sentry_event_id || r.sentry_issue_url || r.sentry_trace_id) links.push({ href: '#report-sentry', label: 'Sentry' })
   const meta = r.custom_metadata ?? {}
-  if (Array.isArray(meta.replayEvents) || typeof meta.replayPath === 'string') links.push({ href: '#report-replay', label: 'Replay' })
+  // The same test as the page's Session replay row, so the link never points at a row that is not there.
+  if ((Array.isArray(meta.replayEvents) && meta.replayEvents.length > 0) || (typeof meta.replayPath === 'string' && meta.replayPath !== '')) links.push({ href: '#report-replay', label: 'Replay' })
   if ((r.network_logs?.length ?? 0) > 0 || (r.backend_spans?.length ?? 0) > 0) links.push({ href: '#report-network', label: 'Network and trace' })
   if ((r.console_logs?.length ?? 0) > 0) links.push({ href: '#report-console-logs', label: 'Console' })
   return links
 }
+
+/** One part (Felt, Broke, Saw): a "label: value" row on a phone, a column from `sm` up. */
+// mushi-mushi-allowlist: the label column is the Bugs panel's 5.5rem, so values line up the same way
+const PART_ROW = 'grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:block [&>dd]:col-start-2'
 
 export function FeltBrokeSawStrip({
   report,
@@ -124,10 +135,15 @@ export function FeltBrokeSawStrip({
   const quote = words && writtenByPerson(report) ? clipAtWord(words, QUOTE_MAX) : null
 
   return (
-    <section aria-label="Felt, broke, saw" className="layout-section mb-3" data-testid="felt-broke-saw">
+    <section aria-label="Felt, broke, saw" data-testid="felt-broke-saw">
+      {/* Values at 14 px; a label, and the marks' key under Broke, stay 12 px (ADR 0147 §2). On a phone
+          each part is a "label: value" row, as in the Bugs panel; three columns from `sm` up. */}
       <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3 [&>*]:min-w-0">
-        <div data-testid="fbs-felt">
-          <dt className="text-2xs font-semibold text-fg-secondary" data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind)}</dt>
+        <div className={PART_ROW} data-testid="fbs-felt">
+          <dt className="text-2xs font-semibold text-fg-secondary" data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind, report.known_by)}</dt>
+          <dd>
+            <ProvenanceTag report={report} />
+          </dd>
           {quote && (
             <dd className="text-fg" data-testid="fbs-quote" title={quote !== words ? words ?? undefined : undefined}>
               “{quote}”
@@ -146,7 +162,7 @@ export function FeltBrokeSawStrip({
           )}
         </div>
 
-        <div data-testid="fbs-broke">
+        <div className={PART_ROW} data-testid="fbs-broke">
           <dt className="text-2xs font-semibold text-fg-secondary">Broke</dt>
           <dd
             className="font-semibold text-fg"
@@ -164,7 +180,7 @@ export function FeltBrokeSawStrip({
             {byPerson && <span className="font-normal text-fg-secondary" data-testid="fbs-by-person"> · set by a person</span>}
           </dd>
           {changed && (
-            <dd className="text-2xs text-fg-secondary" data-testid="fbs-first-read-changed" title={changed.why ?? undefined}>
+            <dd className="text-fg-secondary" data-testid="fbs-first-read-changed" title={changed.why ?? undefined}>
               {changed.text}
             </dd>
           )}
@@ -196,7 +212,7 @@ export function FeltBrokeSawStrip({
                       </span>
                       {/* G7: what would prove it wrong, one line; the whole of it on hover. */}
                       <span
-                        className="block truncate pl-4 text-2xs text-fg-secondary"
+                        className="block truncate pl-4 text-fg-secondary"
                         title={falsifier ?? undefined}
                         data-testid="fbs-falsifier"
                         data-stated={falsifier ? 'true' : 'false'}
@@ -214,8 +230,14 @@ export function FeltBrokeSawStrip({
           )}
         </div>
 
-        <div data-testid="fbs-saw">
-          <dt className="text-2xs font-semibold text-fg-secondary">Saw</dt>
+        <div className={PART_ROW} data-testid="fbs-saw">
+          {/* The rung key is the heading's tooltip, not a line under the list (text walls round 3). */}
+          <dt className="flex items-center gap-1 text-2xs font-semibold text-fg-secondary">
+            Saw
+            <span data-testid="fbs-rung-key" className="inline-flex">
+              <InfoHint content={RUNG_KEY_LINE} />
+            </span>
+          </dt>
           <dd className="font-semibold text-fg" data-testid="fbs-rung" data-rung={rung.rung} title={rung.hint}>
             <span aria-hidden="true" className="mr-1">{EVIDENCE_RUNG[rung.rung].glyph}</span>
             {EVIDENCE_RUNG[rung.rung].label}
@@ -266,7 +288,6 @@ export function FeltBrokeSawStrip({
               ))}
             </dd>
           )}
-          <dd className="text-2xs text-fg-secondary" data-testid="fbs-rung-key">{RUNG_KEY_LINE}</dd>
         </div>
       </dl>
     </section>

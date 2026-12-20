@@ -558,7 +558,7 @@ function ChatTurnCard({
               key={`${label}-${ci}`}
               type="button"
               onClick={() => onCitationClick?.(c)}
-              className="text-2xs font-mono px-1.5 py-px rounded bg-surface-raised hover:text-brand transition-opacity"
+              className="text-2xs px-1.5 py-px rounded bg-surface-raised hover:text-brand transition-opacity"
               title={c.symbol_name ?? c.file_path}
             >
               {label}

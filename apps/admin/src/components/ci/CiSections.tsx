@@ -73,7 +73,7 @@ function AdviceCard({ group, jobs }: { group: CiAdviceGroup; jobs: Map<string, C
       {/* text walls round 3 (owner, 2026-12-15): the explanation and the evidence open on request; the
           title, the places it applies to and the copy-ready fix stay on screen. */}
       {(group.detail || !group.evidenceRepeatsTargets) && (
-      <details className="text-2xs text-fg-muted" data-testid="ci-advice-why">
+      <details className="text-xs text-fg-muted" data-testid="ci-advice-why">
         <summary className="flex cursor-pointer list-none items-center gap-1 font-medium hover:text-fg-secondary [&::-webkit-details-marker]:hidden">
           <IconInfo size={12} className="shrink-0" />
           {/* Evidence that only names each chip again is dropped: then only the explanation is behind it. */}
@@ -110,7 +110,7 @@ function AdviceCard({ group, jobs }: { group: CiAdviceGroup; jobs: Map<string, C
       ))}
       {group.fixable.length > 0 && group.fixable.length <= FIX_BUTTONS_INLINE && (
         <div className="flex flex-col gap-2" aria-label="Fix with a pull request">
-          <p className="text-2xs text-fg-muted">Or let Mushi Mushi open it as a draft pull request for you to review:</p>
+          <p className="text-xs text-fg-muted">Or let Mushi Mushi open it as a draft pull request for you to review:</p>
           {group.fixable.map((f) => (
             <CiCostFixButton key={f.key} fixable={f} initialJob={jobs.get(costFixKey(f.autofix)) ?? null} />
           ))}
@@ -118,7 +118,7 @@ function AdviceCard({ group, jobs }: { group: CiAdviceGroup; jobs: Map<string, C
       )}
       {group.fixable.length > FIX_BUTTONS_INLINE && (
         // One control for many workflows; each still opens its own draft PR inside (kept mounted, so states survive).
-        <details className="text-2xs" aria-label="Fix with a pull request" data-testid="ci-advice-fix-prs">
+        <details className="text-xs" aria-label="Fix with a pull request" data-testid="ci-advice-fix-prs">
           <summary className="cursor-pointer font-medium whitespace-nowrap text-fg-secondary hover:text-fg">
             Open draft fix PRs for {group.fixable.length} workflows
           </summary>
@@ -252,7 +252,7 @@ function SlowStepsTable({ steps, repoNames }: { steps: ReturnType<typeof groupSl
               <span className="block wrap-anywhere font-medium text-fg">{s.step}</span>
               <span className="block wrap-anywhere text-2xs text-fg-faint" title={`${s.repo} · ${s.job}`}>
                 {s.job}
-                {s.shards > 1 && <span className="font-mono font-bold text-fg-secondary"> ×{s.shards} shards</span>} · {appOf(s.repo, repoNames)}
+                {s.shards > 1 && <span className="font-bold text-fg-secondary"> ×{s.shards} shards</span>} · {appOf(s.repo, repoNames)}
               </span>
             </DataTableCell>
             <DataTableCell align="right">
@@ -331,13 +331,10 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
       {/* The reason once, for every row below (it repeated on all seven, 2026-11-18). */}
       <div className="mb-1.5 flex flex-wrap items-start justify-between gap-2">
         {/* text walls round 3: the error and its recovery are one visible line (regression from #1498); the cause stays in the (i). */}
-        <div className="flex flex-wrap items-start gap-1 text-2xs text-fg-secondary" data-testid="ci-infra-reason">
-          <span>The machine stopped before these jobs finished, so the code was never tested. Re-run them here.</span>
-          <HelpNote label="Why the machine stopped">
+        <HelpNote lead={<>The machine stopped before these jobs finished, so the code was never tested. Re-run them here.</>} className="text-xs text-fg-secondary" data-testid="ci-infra-reason" label="Why the machine stopped">
             The machine lost touch with GitHub before these jobs finished (it crashed, ran out of memory or lost its network), so the code was never
             tested. Re-run them here.
           </HelpNote>
-        </div>
         {/* Re-run in the console (2026-11-19; it linked to each run on GitHub). Jobs and runs named apart:
             "7 stopped" on the tab beside "Re-run all (6 runs)" read as two counts of one thing (round 3). */}
         {perRun.length > 1 && single && (
@@ -354,7 +351,7 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
               <span className="font-semibold text-fg" title={g.repo}>
                 {repoShortName(g.repo)}
               </span>
-              <span className="font-mono text-2xs text-fg-secondary">{g.prNumber ? `PR #${g.prNumber}` : 'no PR'}</span>
+              <span className="text-2xs text-fg-secondary">{g.prNumber ? `PR #${g.prNumber}` : 'no PR'}</span>
               {g.jobs.length > 1 && <span className="text-2xs font-bold whitespace-nowrap text-warn-foreground tabular-nums">{g.jobs.length} jobs</span>}
               {/* One run behind the group: one re-run for all its jobs, here. */}
               {oneJobPerRun(g.jobs).length === 1 && (
@@ -379,7 +376,7 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
                     </span>
                   )}
                   {j.infraDetail && !sameMessage(g.jobs) && (
-                    <details className="w-full text-2xs text-fg-muted">
+                    <details className="w-full text-xs text-fg-muted">
                       <summary className="cursor-pointer">GitHub’s message</summary>
                       <p className="mt-0.5">{j.infraDetail}</p>
                     </details>
@@ -388,7 +385,7 @@ export function CiInfraFailures({ jobs }: { jobs: CiJob[] }) {
               ))}
             </ul>
             {sameMessage(g.jobs) && (
-              <details className="pl-5 text-2xs text-fg-muted">
+              <details className="pl-5 text-xs text-fg-muted">
                 <summary className="cursor-pointer">GitHub’s message{g.jobs.length > 1 ? ` (the same for all ${g.jobs.length})` : ''}</summary>
                 <p className="mt-0.5">{g.jobs[0].infraDetail}</p>
               </details>

@@ -110,7 +110,7 @@ function SkillsLane({ client }: { client: McpClientDef }) {
           </code>
           <CopyButton value={agentPrompt} label="Copy" copiedLabel="Copied" size="sm" />
         </div>
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           Your agent installs the skills, wires the SDK + MCP, and verifies with a test report.
         </p>
       </div>
@@ -122,7 +122,7 @@ function SkillsLane({ client }: { client: McpClientDef }) {
           </code>
           <CopyButton value={skillsCmd} label="Copy" copiedLabel="Copied" size="sm" />
         </div>
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           {/* The names come from CONNECT_SKILLS.skillNames, which
               sync-skills --check holds to the repo's skills/ folder;
               workflow-fix-and-ship is not one of them (QA bug 267). */}
@@ -196,7 +196,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
       <div className="space-y-3">
         <div>
           <p className="text-xs font-medium text-fg mb-0.5">{client.description}</p>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {client.method === 'deeplink' && 'Opens your IDE install dialog automatically — no copy-paste needed.'}
             {client.method === 'config-json' && 'Copy the JSON config block below into the indicated file.'}
             {client.method === 'cli-command' && 'Run the command below in your terminal.'}
@@ -232,7 +232,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
         </button>
         {byHand && (
         <div id="connect-mcp-by-hand" className="rounded-md border border-edge-subtle bg-surface-hover/30 px-3 py-2">
-          <p className="text-2xs font-medium text-fg-muted mb-1">MCP endpoint for OAuth sign-in (manual setup)</p>
+          <p className="text-xs font-medium text-fg-muted mb-1">MCP endpoint for OAuth sign-in (manual setup)</p>
           <div className="flex items-center gap-2">
             {/* One line that scrolls: wrapping broke the URL at its hyphen ("mushi-/mushi") on a phone. */}
             <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-2xs text-fg-secondary">
@@ -241,7 +241,7 @@ export function ConnectStudio({ projectId, projectName, connectedEditor }: Conne
             <CopyButton value={RESOLVED_MCP_OAUTH_URL} label="Copy endpoint" copiedLabel="Copied" size="sm" />
           </div>
           {RESOLVED_MCP_OAUTH_URL === RESOLVED_MCP_HTTP_URL ? (
-            <p className="mt-1 text-2xs text-fg-faint">
+            <p className="mt-1 text-xs text-fg-faint">
               Send an X-Mushi-Api-Key header, or for Claude Code sign-in add{' '}
               <code className="font-mono">oauth.authServerMetadataUrl</code> ={' '}
               <code className="font-mono break-all">{RESOLVED_MCP_HTTP_URL}/.well-known/oauth-authorization-server</code>.

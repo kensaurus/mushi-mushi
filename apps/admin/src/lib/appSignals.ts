@@ -61,7 +61,8 @@ export interface AppSignals {
   risks: { error: number; warn: number } | null
   /** Why `risks` is null, for the cell's title. */
   risksNote: string | null
-  sdk: 'behind' | 'current' | 'unknown'
+  /** `new`: behind only by a release out this week (console review 2026-12-18 G4): said, not flagged. */
+  sdk: 'behind' | 'new' | 'current' | 'unknown'
   sdkNote: string
   /** Days since the latest release shipped; null when none is recorded. */
   releaseAgeDays: number | null
@@ -167,7 +168,7 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   const freshness: SdkFreshness | 'unknown' = known ? sdkFreshness(seenAt, now) : 'unknown'
   if (freshness === 'cold' && seenAt) {
     const days = Math.floor((now - Date.parse(seenAt)) / DAY_MS)
-    reasons.push({ id: 'silent', title: 'SDK stopped calling in', short: `SDK silent ${days} d`, metric: { value: String(days), unit: 'days silent' }, to: '/connect', weight: 10 })
+    reasons.push({ id: 'silent', title: 'SDK stopped calling in', short: `SDK silent ${days} days`, metric: { value: String(days), unit: 'days silent' }, to: '/connect', weight: 10 })
   }
 
   if (tier !== 0) {
@@ -196,14 +197,17 @@ export function appSignals(card: PortfolioCard, checkIns: ReadonlyMap<string, st
   }
 
   const sdkUnread = card.unreadable.includes('sdk')
-  const behind = sdkUnread ? undefined : card.sdk.find((e) => e.status === 'behind')
+  const behind = sdkUnread ? undefined : card.sdk.find((e) => e.status === 'behind' && !e.fresh)
+  const fresh = sdkUnread || behind ? undefined : card.sdk.find((e) => e.status === 'behind' && e.fresh)
   const current = sdkUnread ? undefined : card.sdk.find((e) => e.status === 'current')
-  const sdk: AppSignals['sdk'] = behind ? 'behind' : current ? 'current' : 'unknown'
+  const sdk: AppSignals['sdk'] = behind ? 'behind' : fresh ? 'new' : current ? 'current' : 'unknown'
   const sdkNote = sdkUnread
     ? 'The SDK versions could not be read'
     : behind
       ? `${behind.package ?? 'SDK'} ${behind.version} → ${behind.latest}`
-      : current
+      : fresh
+        ? `${fresh.package ?? 'SDK'} ${fresh.version}; ${fresh.latest} came out this week`
+        : current
         ? `${current.package ?? 'SDK'} ${current.version} (latest)`
         : (card.sdk[0]?.reason ?? 'No SDK has reported yet')
   if (behind) reasons.push({ id: 'sdk', title: 'SDK out of date', short: `SDK ${behind.version} → ${behind.latest}`, metric: { value: behind.latest ?? '?', unit: 'SDK out' }, to: '/connect', weight: 2 })

@@ -16,7 +16,7 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useAnchoredPopover } from '../ui'
-import { IconClose, IconDots, IconExternalLink, IconShare } from '../icons'
+import { IconClose, IconDots, IconExternalLink, IconEye, IconCopy, IconShare } from '../icons'
 
 const MENU_WIDTH = 192
 
@@ -27,10 +27,16 @@ interface ReportRowMoreMenuProps {
   /** Absolute, base-path-aware URL for "Open in new tab". */
   newTabHref: string
   onCopyLink: () => void
-  onDismiss: () => void
+  /** Absent when this account may not dismiss. */
+  onDismiss?: () => void
+  /** Opens the quick view where the page has no side panel beside the list. */
+  onPreview?: () => void
+  /** The row stands for several reports: show or hide the others. */
+  similar?: { label: string; onToggle: () => void }
 }
 
-export function ReportRowMoreMenu({ newTabHref, onCopyLink, onDismiss }: ReportRowMoreMenuProps) {
+export function ReportRowMoreMenu({ newTabHref, onCopyLink, onDismiss, onPreview, similar }: ReportRowMoreMenuProps) {
+  const does = [onPreview && 'quick view', similar && similar.label.toLowerCase(), 'copy link', 'open in new tab', onDismiss && 'dismiss'].filter(Boolean).join(', ')
   const pop = useAnchoredPopover({ width: MENU_WIDTH, align: 'end' })
   const { open, setOpen, close, triggerRef, popoverRef, popoverId, position } = pop
 
@@ -70,8 +76,8 @@ export function ReportRowMoreMenu({ newTabHref, onCopyLink, onDismiss }: ReportR
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? popoverId : undefined}
-        aria-label="More actions: copy link, open in new tab, dismiss"
-        title="More: copy link, open in new tab, dismiss"
+        aria-label={`More actions: ${does}`}
+        title={`More: ${does}`}
         onClick={(e) => {
           e.stopPropagation()
           setOpen((v) => !v)
@@ -106,6 +112,18 @@ export function ReportRowMoreMenu({ newTabHref, onCopyLink, onDismiss }: ReportR
             }}
             data-testid="report-row-more-menu"
           >
+            {onPreview ? (
+              <button type="button" role="menuitem" tabIndex={-1} className={`${ITEM} text-fg`} onClick={pick(onPreview)}>
+                <IconEye size={12} className="shrink-0 text-fg-muted" />
+                Quick view
+              </button>
+            ) : null}
+            {similar ? (
+              <button type="button" role="menuitem" tabIndex={-1} className={`${ITEM} text-fg`} onClick={pick(similar.onToggle)}>
+                <IconCopy size={12} className="shrink-0 text-fg-muted" />
+                {similar.label}
+              </button>
+            ) : null}
             <button type="button" role="menuitem" tabIndex={-1} className={`${ITEM} text-fg`} onClick={pick(onCopyLink)}>
               <IconShare size={12} className="shrink-0 text-fg-muted" />
               Copy link
@@ -122,10 +140,12 @@ export function ReportRowMoreMenu({ newTabHref, onCopyLink, onDismiss }: ReportR
               <IconExternalLink size={12} className="shrink-0 text-fg-muted" />
               Open in new tab
             </a>
-            <button type="button" role="menuitem" tabIndex={-1} className={`${ITEM} text-danger-foreground`} onClick={pick(onDismiss)}>
-              <IconClose size={12} className="shrink-0" />
-              Dismiss
-            </button>
+            {onDismiss ? (
+              <button type="button" role="menuitem" tabIndex={-1} className={`${ITEM} text-danger-foreground`} onClick={pick(onDismiss)}>
+                <IconClose size={12} className="shrink-0" />
+                Dismiss
+              </button>
+            ) : null}
           </div>,
           document.body,
         )}

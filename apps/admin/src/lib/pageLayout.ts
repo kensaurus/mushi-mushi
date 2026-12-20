@@ -33,6 +33,16 @@ export function pageLayoutWidthForPath(pathname: string): PageLayoutWidth {
   return 'standard'
 }
 
+/**
+ * Every console page's sections are panels on the grey page (ADR 0147; one rule in styles/components.css).
+ * Canvases keep their own surface: a map is not a page of sections.
+ */
+export type PageSurface = 'panels' | 'canvas'
+
+export function pageSurfaceForPath(pathname: string): PageSurface {
+  return pageLayoutWidthForPath(pathname) === 'fluid' ? 'canvas' : 'panels'
+}
+
 /** The one padding every page shares, so every page starts at the same x and y. */
 const PAGE_PAD = 'px-4 sm:px-5 xl:px-6 py-4'
 
@@ -65,7 +75,7 @@ export const CARD_GRID = 'grid grid-cols-1 gap-x-4 gap-y-2 @xl:grid-cols-2 @4xl:
 // 24 px between a page's sections (ADR 0078, the 8 px rhythm): white space groups, not borders.
 // The header sits 12 px over what it heads (its tabs, its numbers): the full 24 px read as a
 // gap between two sections (ADR 0081, 2026-12-02).
-export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-6 [&>[data-page-header]]:-mb-3'
+export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-[var(--page-gap,1.5rem)] [&>[data-page-header]]:-mb-[var(--page-header-pull,0.75rem)]'
 
 /**
  * Desktop is not a wide phone (owner, 2026-12-10: "why is everything simply stacked on top of each
@@ -76,14 +86,14 @@ export const PAGE_CONTENT_STACK = 'flex w-full min-w-0 flex-col gap-6 [&>[data-p
  * its own element), and the base is `grid-cols-1` so a wide child cannot grow an implicit track.
  * check:page-layout C7 measures the result at 1440.
  */
-export const PAGE_COLUMNS_GRID = 'grid grid-cols-1 items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_var(--container-aside)] @4xl:gap-x-8'
+export const PAGE_COLUMNS_GRID = 'grid grid-cols-1 items-start gap-[var(--page-gap,1.5rem)] @4xl:grid-cols-[minmax(0,1fr)_var(--container-aside)] @4xl:gap-x-[var(--page-column-gap,2rem)]'
 
 /**
  * The wide aside (`--container-panel`, 30rem) for a side column that holds a table or a list with its
  * own columns (Releases' notes beside what is live). It starts at a 64rem body so the main column keeps
  * at least about 32rem; below that, one column.
  */
-export const PAGE_COLUMNS_PANEL_GRID = 'grid grid-cols-1 items-start gap-6 @5xl:grid-cols-[minmax(0,1fr)_var(--container-panel)] @5xl:gap-x-8'
+export const PAGE_COLUMNS_PANEL_GRID = 'grid grid-cols-1 items-start gap-[var(--page-gap,1.5rem)] @5xl:grid-cols-[minmax(0,1fr)_var(--container-panel)] @5xl:gap-x-[var(--page-column-gap,2rem)]'
 
 /**
  * Rows that line up (ADR 0081, 2026-12-10): mark · title · meta · actions, each in its own column

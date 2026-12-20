@@ -73,7 +73,35 @@ interface SecRunSummary {
   findings?: Array<{ key: string; title: string; severity: SecSeverity; state: string; accepted: { reason: string | null; at?: string | null } | null }>
   /** What the live tests had this run (servers from 2026-12-04 on). */
   liveTests?: { on: boolean; publicKey: 'supabase' | 'saved' | null; problem: string | null }
+  /** The tenancy check (servers from 2026-12-16 on). */
+  tenancy?: TenancyRun
 }
+
+/** The tenancy check's part of a run (server tenancy.ts / run.ts TenancyRunSummary). */
+export interface TenancyRun {
+  status: 'model' | 'none' | 'not_checked'
+  /** Findings are filed only on a model a person confirmed. */
+  files: boolean
+  reason: string | null
+  candidates: Array<{ column: string; root: string; tables: number }>
+  summary: {
+    model: { column: string; root: string; parent: { column: string; root: string } | null; source: 'detected' | 'confirmed'; tables: number }
+    marks: Array<{ ruleId: string; bad: number; of: number | null }>
+    facts: {
+      keptOnDelete: number
+      notJudged: string[]
+      roleGated?: string[]
+      publicSlices?: string[]
+      keptByDesign?: string[]
+      reachedViaParent?: string[]
+      triggerGuarded?: string[]
+      serverOnlyKeys?: number
+      sharedNotFiled?: string[]
+    }
+  } | null
+}
+
+export type TenancyChoice = { column: string; root: string; confirmed: true; at?: string | null } | { none: true; at?: string | null }
 
 export interface SecurityCheckResponse {
   available: boolean
@@ -94,6 +122,8 @@ export interface SecurityCheckResponse {
     rulesOff: Array<{ ruleId: string; reason: string | null }>
     severityOverrides: Array<{ ruleId: string; severity: string }>
     accepted: Array<{ target: string; reason?: string | null; at?: string | null; only?: string[] | null }>
+    /** The tenancy model a person confirmed, or "no tenants" (servers from 2026-12-16 on). */
+    tenancy?: TenancyChoice | null
     updatedAt: string | null
   }
 }
@@ -127,6 +157,25 @@ export const CHECK_LABEL: Record<string, string> = {
   cross_user_read: 'Live test: one user reads another',
   anon_list: 'Live test: list files with the public key',
   drift: 'Policies and functions made outside your migrations',
+  tenancy: "Each tenant's data stays with that tenant",
+}
+
+/** Short names for the tenancy marks: one word or two, the finding says the rest. */
+export const TENANCY_MARK_LABEL: Record<string, string> = {
+  tenant_rls_off: 'Row level security',
+  tenant_policy_unscoped: 'Policies check the tenant',
+  tenant_write_unbound: 'Writes stay in the tenant',
+  tenant_user_metadata: 'No user_metadata access',
+  tenant_unique_global: 'Unique per tenant',
+  tenant_fk_cross: 'Keys stay in the tenant',
+  tenant_no_index: 'Tenant index',
+  tenant_no_root_fk: 'Offboarding key',
+  tenant_rls_bypass_role: 'No bypass role',
+}
+
+/** The grouped tenancy findings list what they name, like an advisor lint (read.ts advisorTargetsOf). */
+export function isTenancyRule(ruleId: string | null | undefined): boolean {
+  return typeof ruleId === 'string' && ruleId.startsWith('tenant_')
 }
 
 /** "1 object", "12 objects": what an advisor lint named (FindingDrawer). */

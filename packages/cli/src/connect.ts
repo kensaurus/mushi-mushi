@@ -121,6 +121,7 @@ export async function runConnect(
     apiKey: opts.apiKey,
     projectId,
     endpoint,
+    apiKeyEndpoint: endpoint,
     ...(sdkEnvKey?.ok ? { sdkKey: { projectId, key: sdkEnvKey.key } } : {}),
   }
   saveConfig(config)

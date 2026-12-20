@@ -35,7 +35,7 @@ describe('the redeem route', () => {
     expect(check).toBeGreaterThan(0)
     expect(redeem).toContain("account.state === 'banned'")
     expect(redeem).toContain("account.state === 'unknown'")
-    for (const later of ['validateRedeemRequestBody(', 'awardPointsChecked(', ".from('tester_redemptions')", "rpc('check_marketplace_budget'"]) {
+    for (const later of ['validateRedeemRequestBody(', 'awardPointsChecked(', ".from('tester_redemptions')", "giftCardBudget(supabase"]) {
       expect(redeem.indexOf(later), later).toBeGreaterThan(check)
     }
   })

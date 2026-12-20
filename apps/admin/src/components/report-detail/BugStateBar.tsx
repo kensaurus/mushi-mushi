@@ -42,11 +42,14 @@ import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
 import { statusSentence } from '../../lib/statusSentence'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
+import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
 
 interface Props {
   bugState: BugState
   /** The page's gated dispatch (useConfirmedDispatch.request). */
   onDispatch: () => void
+  /** This report's app role (lib/fixGate): a viewer is told who can retry; 'loading' shows neither. */
+  fixGate?: FixGate
   /** Copy the fix prompt (useCopyFixPrompt). */
   onCopyPrompt: () => void
   /** The prompt was just copied. */
@@ -98,8 +101,10 @@ function firstSentence(line: string): string {
  * merged"): the fact stays on the bar once. A line that is only that sentence is kept.
  */
 function withoutPrSentence(line: string, sentence: string, clause: string | null): string {
-  const pr = clause ? /#(\d+)/.exec(clause)?.[1] : null
-  if (!pr || !new RegExp(`#${pr}(?!\\d)`).test(sentence)) return line
+  // Every PR the clause names counts: "fix PR #28 closed, folded into #30 (merged)" beside "The fix
+  // shipped in PR #30 and is running in production." said #30 twice (text walls round 3).
+  const prs = clause ? [...clause.matchAll(/#(\d+)/g)].map((m) => m[1]!) : []
+  if (!prs.some((pr) => new RegExp(`#${pr}(?!\\d)`).test(sentence))) return line
   const rest = line.trim().slice(firstSentence(line).length).trim()
   return rest || line
 }
@@ -138,8 +143,7 @@ export function BugStateBar(props: Props) {
 
   return (
     <section
-      // mushi-mushi-allowlist: one status row, a labelled <section> landmark with data-state; Card renders a div and takes no aria-label
-      className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-edge-subtle bg-surface-raised px-3 py-2.5"
+      className="layout-section flex flex-wrap items-center gap-x-3 gap-y-2"
       aria-label="Bug status"
       data-testid="bug-state-bar"
       data-state={live ? 'drafting' : bugState.state}
@@ -192,15 +196,16 @@ export function BugStateBar(props: Props) {
  * A failed fix's quiet extras (ADR 0131 N3/N4): the way to the full output, and, when the repo's own
  * check blocks every fix, Try again as the second control and when the check first stopped a fix.
  */
-function FailedExtras({ bugState, onDispatch, githubConnected, dispatchBlockedReason }: Props) {
+function FailedExtras({ bugState, onDispatch, githubConnected, dispatchBlockedReason, fixGate = 'can' }: Props) {
   const block = bugState.repo_check
   return (
     <>
-      {block ? (
+      {block && fixGate === 'can' ? (
+        // The bar's second control: the red Fix kind, tinted. `intent` would fill it beside the main button (ADR 0130 §7).
         <Btn
           size="sm"
           className="shrink-0"
-          intent="fix"
+          kind="fix"
           variant="ghost"
           onClick={onDispatch}
           disabled={!githubConnected || Boolean(dispatchBlockedReason)}
@@ -219,6 +224,15 @@ function FailedExtras({ bugState, onDispatch, githubConnected, dispatchBlockedRe
         )}
       </span>
     </>
+  )
+}
+
+/** In a retry button's place for a viewer (lib/fixGate): who can, never a dead button. */
+function FixViewerLine() {
+  return (
+    <span className="shrink-0 text-sm text-fg-secondary" data-testid="bug-state-viewer">
+      {FIX_VIEWER_LINE}
+    </span>
   )
 }
 
@@ -284,6 +298,7 @@ function MainAction({
   noCode,
   onPromote,
   promoteBusy = false,
+  fixGate = 'can',
 }: Props & { noCode: boolean }) {
   const { action } = bugState
   const common = { size: 'sm' as const, className: 'shrink-0', 'data-testid': 'bug-state-action' }
@@ -302,6 +317,8 @@ function MainAction({
         </Btn>
       )
     case 'retry':
+      if (fixGate === 'loading') return null
+      if (fixGate === 'viewer') return <FixViewerLine />
       return (
         <Btn
           {...common}

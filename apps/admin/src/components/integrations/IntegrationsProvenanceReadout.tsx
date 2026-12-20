@@ -86,7 +86,7 @@ export function IntegrationsProvenanceReadout({
               <IconGit size={12} aria-hidden />
               Probe example
             </div>
-            <p className="font-mono text-2xs text-fg-secondary break-all">{platformProbeUrl}</p>
+            <p className="text-xs text-fg-secondary break-all">{platformProbeUrl}</p>
           </div>
         </ReadoutSection>
         <ReadoutSection title="Live signals" icon={<IconHealth size={14} aria-hidden />}>

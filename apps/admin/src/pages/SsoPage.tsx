@@ -298,10 +298,7 @@ export function SsoPage() {
                     onChange={(e) => setForm({ ...form, clientId: e.target.value })}
                   />
                   {/* Text walls round 3 regression: the warning stays on screen as one line. */}
-                  <div className="flex items-center gap-1.5 text-xs text-warn">
-                    <span>Don&rsquo;t paste the client secret here: give it to Supabase support when they ask.</span>
-                    <HelpNote label="What is saved">Mushi Mushi saves the issuer and client ID for your support ticket.</HelpNote>
-                  </div>
+                  <HelpNote lead={<>Don&rsquo;t paste the client secret here: give it to Supabase support when they ask.</>} className="text-xs text-warn" label="What is saved">Mushi Mushi saves the issuer and client ID for your support ticket.</HelpNote>
                 </>
               )}
               <Input
@@ -316,7 +313,7 @@ export function SsoPage() {
             <Btn kind="save" glyph="plus" onClick={addProvider} disabled={submitting} loading={submitting}>
               Add Provider
             </Btn>
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               {form.providerType === 'saml'
                 ? 'On submit, Mushi Mushi calls the Supabase Auth Admin API to register the SAML provider. We surface the resulting ACS URL + Entity ID below for you to paste into your IdP.'
                 : 'OIDC providers are stored for audit but Mushi Mushi cannot auto-register them — Supabase\u2019s GoTrue Admin API does not yet expose an OIDC endpoint. Submitting saves the issuer and client ID so you can quote them in a Supabase support ticket. For a fully self-service flow today, use SAML 2.0.'}
@@ -330,7 +327,7 @@ export function SsoPage() {
               <h3 className="text-xs font-semibold text-ok">
                 Provider registered — finish IdP setup
               </h3>
-              <p className="text-2xs text-fg-secondary">
+              <p className="text-xs text-fg-secondary">
                 Paste these values into your identity provider so it can post SAML responses back to
                 Supabase Auth.
               </p>
@@ -407,10 +404,10 @@ export function SsoPage() {
                           </div>
                         )}
                       </td>
-                      <td className="py-1.5 px-3 text-fg-muted uppercase font-mono">
+                      <td className="py-1.5 px-3 text-fg-muted uppercase">
                         {c.provider_type}
                       </td>
-                      <td className="py-1.5 px-3 text-fg-muted font-mono text-2xs">
+                      <td className="py-1.5 px-3 text-fg-muted text-2xs">
                         {c.domains && c.domains.length > 0 ? c.domains.join(', ') : '—'}
                       </td>
                       <td className="py-1.5 px-3">
@@ -418,7 +415,7 @@ export function SsoPage() {
                           {c.registration_status}
                         </Badge>
                       </td>
-                      <td className="py-1.5 px-3 text-fg-muted font-mono text-2xs wrap-anywhere">
+                      <td className="py-1.5 px-3 text-fg-muted text-2xs wrap-anywhere">
                         {c.sso_provider_id ?? '—'}
                       </td>
                       <td className="py-1.5 px-3 text-right">

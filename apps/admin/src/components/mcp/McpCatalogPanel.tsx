@@ -129,7 +129,7 @@ export function McpCatalogPanel({
               </HelpNote>
               <div className="flex flex-wrap gap-1">
                 {ON_BY_DEFAULT_TOOLS.map((name) => (
-                  <Badge tone="neutral" className="font-mono" key={name}>
+                  <Badge tone="neutral" key={name}>
                     {name}
                   </Badge>
                 ))}
@@ -156,7 +156,7 @@ export function McpCatalogPanel({
                     {groupTools.map((t) => (
                       <span
                         key={t.name}
-                        className={`font-mono text-2xs rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px`}
+                        className={`text-2xs rounded-sm ${CHIP_TONE.neutral} px-1.5 py-px`}
                         title={t.useCase}
                       >
                         {t.name}
@@ -184,7 +184,7 @@ export function McpCatalogPanel({
             {groupToolsByToolset(matches).map(({ toolset, tools }) => (
               <section key={toolset} aria-label={`${toolset} tools`} data-testid={`mcp-toolset-${toolset}`}>
                 <h4 className="mb-0.5 flex items-baseline gap-1.5 border-b border-edge-subtle pb-0.5 text-xs font-semibold text-fg">
-                  <span className="font-mono">{toolset}</span>
+                  <code>{toolset}</code>
                   <span className="text-2xs font-normal tabular-nums text-fg-faint">{tools.length}</span>
                 </h4>
                 <div>

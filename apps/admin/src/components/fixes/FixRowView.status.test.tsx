@@ -32,13 +32,13 @@ function fix(over: Partial<FixAttempt>): FixAttempt {
   return { id: 'f1', report_id: 'r1', agent: 'cursor_cloud', status: 'completed', started_at: '2026-11-18T00:00:00Z', ...over } as FixAttempt
 }
 
-function render(f: FixAttempt, onToggle: () => void = vi.fn(), isExpanded = false) {
+function render(f: FixAttempt, onToggle: () => void = vi.fn(), isExpanded = false, onRetry: (() => void) | null = vi.fn()) {
   act(() => {
     root.render(
       createElement(
         MemoryRouter,
         null,
-        createElement('table', null, createElement('tbody', null, createElement(FixRowView, { fix: f, index: 0, isExpanded, isInFlight: false, onToggle, onRetry: vi.fn() }))),
+        createElement('table', null, createElement('tbody', null, createElement(FixRowView, { fix: f, index: 0, isExpanded, isInFlight: false, onToggle, onRetry: onRetry ?? undefined }))),
       ),
     )
   })
@@ -199,6 +199,18 @@ describe('changes a person asked for', () => {
     expect(line()!.className).toMatch(/(^| )text-fg( |$)/)
     render(fix({ changes: { state: 'needs_person', line: 'The changes a person asked for were not made. The pull request is still open.' } }))
     expect(line()!.textContent).toBe('Needs you: The changes a person asked for were not made. The pull request is still open.')
+  })
+})
+
+describe('a row for a reader who may not start a fix (lead, 2026-12-18)', () => {
+  const retry = () => [...host.querySelectorAll('button')].find((b) => /^Retry/.test(b.textContent ?? ''))
+  it('with a retry handler the row offers Retry; without one (a viewer) it does not, and the PR link shows instead', () => {
+    const failed = fix({ status: 'failed', retryable: true, pr_url: 'https://github.com/o/r/pull/3', pr_number: 3 })
+    render(failed)
+    expect(retry()).toBeDefined()
+    render(failed, vi.fn(), false, null)
+    expect(retry()).toBeUndefined()
+    expect(host.querySelector('a[href="https://github.com/o/r/pull/3"]')).not.toBeNull()
   })
 })
 

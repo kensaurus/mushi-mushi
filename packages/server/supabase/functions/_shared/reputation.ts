@@ -22,7 +22,10 @@ const rlog = log.child('reputation')
 // ──────────────────────────────────────────────────────────────
 // Legacy hardcoded fallback (used when no reward_rules row found)
 // ──────────────────────────────────────────────────────────────
-const LEGACY_POINT_TABLE: Record<string, { base: number; useMultiplier: boolean }> = {
+// `maxPerDay` caps the actions an app's client sends (POST /v1/sdk/activity
+// runs on the public SDK key) when the project has no reward_rules row for
+// them; a row, even one with no cap, replaces the default.
+const LEGACY_POINT_TABLE: Record<string, { base: number; useMultiplier: boolean; maxPerDay?: number }> = {
   submit:              { base: 10,  useMultiplier: true },
   confirmed:           { base: 50,  useMultiplier: false },
   fixed:               { base: 25,  useMultiplier: false },
@@ -35,12 +38,13 @@ const LEGACY_POINT_TABLE: Record<string, { base: number; useMultiplier: boolean 
   report_confirmed:    { base: 50,  useMultiplier: false },
   report_fixed:        { base: 25,  useMultiplier: false },
   report_dismissed:    { base: -5,  useMultiplier: false },
-  comment_posted:      { base: 8,   useMultiplier: false },
-  screen_view_unique_per_day: { base: 2, useMultiplier: false },
-  session_minute:      { base: 1,   useMultiplier: false },
-  dom_screenshot_attached: { base: 5, useMultiplier: false },
-  element_selected:    { base: 5,   useMultiplier: false },
-  first_on_component_sdk: { base: 15, useMultiplier: true },
+  comment_posted:      { base: 8,   useMultiplier: false, maxPerDay: 30 },
+  screen_view_unique_per_day: { base: 2, useMultiplier: false, maxPerDay: 50 },
+  // The web SDK stops at 60 minutes a day on its own.
+  session_minute:      { base: 1,   useMultiplier: false, maxPerDay: 60 },
+  dom_screenshot_attached: { base: 5, useMultiplier: false, maxPerDay: 20 },
+  element_selected:    { base: 5,   useMultiplier: false, maxPerDay: 50 },
+  first_on_component_sdk: { base: 15, useMultiplier: true, maxPerDay: 10 },
   // Canonical dotted actions used by the report ingest + triage pipeline (D1).
   // Present as legacy fallbacks so incentives work with zero console config;
   // a project can override the base/cap via a reward_rules row of the same name.
@@ -217,6 +221,13 @@ export interface AwardActivityOptions {
   reporterTokenHash?: string | null
   /** Report ID used for points_awarded notification (optional) */
   reportId?: string | null
+  /**
+   * Whether this request proved who the end user is (host JWT or a signed
+   * X-Mushi-User-Token). A rule with requires_jwt_verification awards only
+   * when it is true. Left out, the end user's recorded verification
+   * (end_users.jwt_verified_at) decides.
+   */
+  identityVerified?: boolean
 }
 
 export interface AwardActivityResult {
@@ -246,9 +257,37 @@ export async function awardPointsForEndUser(
   const legacyConfig = LEGACY_POINT_TABLE[action]
 
   const basePoints = dbRule?.base_points ?? legacyConfig?.base ?? 0
-  const maxPerDay = dbRule?.max_per_day ?? null
+  const maxPerDay = dbRule ? dbRule.max_per_day ?? null : legacyConfig?.maxPerDay ?? null
   const maxLifetime = dbRule?.max_per_user_lifetime ?? null
   const multiplierEligible = dbRule?.multiplier_eligible ?? legacyConfig?.useMultiplier ?? false
+
+  // A refused award is still recorded, with why (points_awarded 0).
+  const reject = async (stored: string, reason: string): Promise<AwardActivityResult> => {
+    await db.from('end_user_activity').insert({
+      end_user_id: endUserId,
+      organization_id: organizationId,
+      project_id: projectId,
+      action,
+      points_awarded: 0,
+      rule_id: dbRule?.id ?? null,
+      rejected_reason: stored,
+      metadata: metadata ?? {},
+    })
+    return { pointsAwarded: 0, totalPoints: 0, rejectedReason: reason, tierChanged: false }
+  }
+
+  // 1b. A rule that needs a verified end user awards nothing without one.
+  // Until 2026-12-16 the flag was stored and shown but never checked. Left
+  // out, the end user's recorded verification decides; a failed read counts
+  // as unverified.
+  if (dbRule?.requires_jwt_verification) {
+    let verified = opts.identityVerified
+    if (verified === undefined) {
+      const { data, error } = await db.from('end_users').select('jwt_verified_at').eq('id', endUserId).maybeSingle()
+      verified = !error && Boolean((data as { jwt_verified_at?: string | null } | null)?.jwt_verified_at)
+    }
+    if (!verified) return reject('identity_unverified', 'identity_unverified')
+  }
 
   // 2. Anti-fraud: check velocity cap
   if (maxPerDay !== null) {
@@ -260,19 +299,7 @@ export async function awardPointsForEndUser(
       .eq('action', action)
       .gte('created_at', since)
 
-    if ((count ?? 0) >= maxPerDay) {
-      await db.from('end_user_activity').insert({
-        end_user_id: endUserId,
-        organization_id: organizationId,
-        project_id: projectId,
-        action,
-        points_awarded: 0,
-        rule_id: dbRule?.id ?? null,
-        rejected_reason: `daily_cap_exceeded:${maxPerDay}`,
-        metadata: metadata ?? {},
-      })
-      return { pointsAwarded: 0, totalPoints: 0, rejectedReason: `daily_cap:${maxPerDay}`, tierChanged: false }
-    }
+    if ((count ?? 0) >= maxPerDay) return reject(`daily_cap_exceeded:${maxPerDay}`, `daily_cap:${maxPerDay}`)
   }
 
   // 3. Anti-fraud: check lifetime cap
@@ -284,19 +311,7 @@ export async function awardPointsForEndUser(
       .eq('action', action)
       .is('rejected_reason', null)
 
-    if ((count ?? 0) >= maxLifetime) {
-      await db.from('end_user_activity').insert({
-        end_user_id: endUserId,
-        organization_id: organizationId,
-        project_id: projectId,
-        action,
-        points_awarded: 0,
-        rule_id: dbRule?.id ?? null,
-        rejected_reason: `lifetime_cap_exceeded:${maxLifetime}`,
-        metadata: metadata ?? {},
-      })
-      return { pointsAwarded: 0, totalPoints: 0, rejectedReason: `lifetime_cap:${maxLifetime}`, tierChanged: false }
-    }
+    if ((count ?? 0) >= maxLifetime) return reject(`lifetime_cap_exceeded:${maxLifetime}`, `lifetime_cap:${maxLifetime}`)
   }
 
   // 4. Compute final points (reputation multiplier applied when eligible)

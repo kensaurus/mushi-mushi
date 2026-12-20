@@ -21,7 +21,14 @@
 //
 // Hardening:
 //   * Verifies Stripe-Signature with `verifyStripeSignature` BEFORE parsing.
-//   * Idempotency via `stripe_processed_events` (PRIMARY KEY = event.id).
+//   * Idempotency via `stripe_processed_events` (PRIMARY KEY = event.id). Only a
+//     row with `completed_at` is a duplicate: a run that died part-way is
+//     picked up again by Stripe's retry.
+//   * A paid subscription whose plan could not be switched on is written to
+//     `payment_exceptions` and alerted before the 200; no row → 500.
+//   * The Stripe account is shared with other apps, and Stripe sends this
+//     endpoint all of their events. Nothing below runs, notifies or reports
+//     unless `isOurEvent` recognises the event as ours.
 //   * On DB error → returns 500 so Stripe RETRIES (per Stripe docs, any
 //     non-2xx triggers automatic retry with exponential backoff). The
 //     pre-hardening version swallowed errors and returned 200, silently
@@ -52,6 +59,7 @@ import { syncOrganizationPlan } from '../_shared/org-billing.ts'
 import { reportMessage, withSentry } from '../_shared/sentry.ts'
 import { notifyOperator, type NotifyField } from '../_shared/operator-notify.ts'
 import { emitProductEvent } from '../_shared/product-events.ts'
+import { isMushiSubscription, recordPaymentException } from '../_shared/payment-exceptions.ts'
 
 const wlog = log.child('stripe-webhooks')
 
@@ -66,16 +74,46 @@ type Db = ReturnType<typeof getServiceClient>
 
 // Stripe sometimes sends the same event multiple times (retries, our timeouts,
 // network blips). Dedup by event.id BEFORE doing any work — the table has
-// PRIMARY KEY on event_id so a unique-violation means "already processed".
-async function recordIfNew(db: Db, event: StripeEvent): Promise<boolean> {
+// PRIMARY KEY on event_id so a unique-violation means "seen before".
+//
+// Seen is not the same as done. The row is written first, so a run that was
+// killed (or whose rollback failed) leaves one behind, and Stripe's retry used
+// to be answered 200 as a duplicate: a paid event lost with no trace. A row
+// without `completed_at` is therefore taken over once it is older than any run
+// can be (edge functions stop well inside STALE_RUN_MS); until then the retry
+// is told to come back. Every handler below is an upsert, so running one twice
+// is safe.
+const STALE_RUN_MS = 10 * 60 * 1000
+
+async function claimEvent(db: Db, event: StripeEvent): Promise<'run' | 'done' | 'in_flight'> {
   const { error } = await db
     .from('stripe_processed_events')
-    .insert({ event_id: event.id, event_type: event.type })
-  if (!error) return true
+    .insert({ event_id: event.id, event_type: event.type, completed_at: null })
+  if (!error) return 'run'
   // 23505 = unique_violation. PostgREST surfaces this in `error.code`.
-  if (error.code === '23505') return false
   // Anything else is unexpected — bubble up so we 500 and Stripe retries.
-  throw new Error(`stripe_processed_events insert failed: ${error.message}`)
+  if (error.code !== '23505') throw new Error(`stripe_processed_events insert failed: ${error.message}`)
+
+  const { data, error: readErr } = await db
+    .from('stripe_processed_events')
+    .select('processed_at, completed_at')
+    .eq('event_id', event.id)
+    .maybeSingle()
+  if (readErr) throw new Error(`stripe_processed_events read failed: ${readErr.message}`)
+  const row = data as { processed_at: string; completed_at: string | null } | null
+  if (row?.completed_at) return 'done'
+  // No row: the other run just rolled back. The next retry starts clean.
+  if (!row || Date.now() - Date.parse(row.processed_at) < STALE_RUN_MS) return 'in_flight'
+  // Compare-and-set on processed_at: of two retries, one takes it over.
+  const { data: taken, error: takeErr } = await db
+    .from('stripe_processed_events')
+    .update({ processed_at: new Date().toISOString() })
+    .eq('event_id', event.id)
+    .eq('processed_at', row.processed_at)
+    .is('completed_at', null)
+    .select('event_id')
+  if (takeErr) throw new Error(`stripe_processed_events takeover failed: ${takeErr.message}`)
+  return (taken?.length ?? 0) > 0 ? 'run' : 'in_flight'
 }
 
   // Resolve the pricing_plans.id for a subscription. Priority order:
@@ -103,6 +141,48 @@ async function resolvePlanId(
 
   wlog.warn('plan_resolution_failed', { sub_id: sub.id, item_count: items.length })
   return null
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Metadata we wrote: our own marker, or the id of a team or app in our database. */
+async function isOurMetadata(db: Db, meta: Record<string, string> | null | undefined): Promise<boolean> {
+  if (meta?.source === 'mushi-mushi') return true
+  for (const [table, id] of [['organizations', meta?.organization_id], ['projects', meta?.project_id]] as const) {
+    // Other apps use these names too, for ids of their own shape.
+    if (!id || !UUID.test(id)) continue
+    const { data, error } = await db.from(table).select('id').eq('id', id).maybeSingle()
+    if (error) throw new Error(`event_owner_lookup_failed: ${error.message}`)
+    if (data) return true
+  }
+  return false
+}
+
+/**
+ * Is this event about a Mushi Mushi payment? Decided by what we recognise, never
+ * by the absence of another app's marker: until 2026-12-18 another app's sale
+ * was announced as our "New paid customer" and its cancellation reported as ours.
+ */
+async function isOurEvent(db: Db, event: StripeEvent): Promise<boolean> {
+  const obj = event.data.object
+  const meta = obj.metadata as Record<string, string> | null | undefined
+  if (event.type.startsWith('customer.subscription.')) return isMushiSubscription(obj) || isOurMetadata(db, meta)
+  if (event.type.startsWith('checkout.session.')) return isOurMetadata(db, meta)
+  if (event.type.startsWith('invoice.')) {
+    const parent = obj.parent as { subscription_details?: { metadata?: Record<string, string> | null } } | null | undefined
+    if (await isOurMetadata(db, parent?.subscription_details?.metadata)) return true
+    const subId = subscriptionIdFromInvoice(obj)
+    if (!subId) return false
+    const { data, error } = await db
+      .from('billing_subscriptions')
+      .select('stripe_subscription_id')
+      .eq('stripe_subscription_id', subId)
+      .maybeSingle()
+    if (error) throw new Error(`event_owner_lookup_failed: ${error.message}`)
+    return !!data
+  }
+  // Only writes to the row that holds this customer id, and tells nobody.
+  return event.type === 'customer.updated'
 }
 
 // Prefer the period from a hydrated subscription (we expand items.data when
@@ -166,11 +246,15 @@ function invalidateTeamQuotaCaches(): void {
   invalidateDiagnosisCache()
 }
 
-const upsertSubscription = async (db: Db, raw: Record<string, unknown>) => {
+const upsertSubscription = async (db: Db, raw: Record<string, unknown>, eventId: string) => {
   const subId = raw.id as string
   const meta = raw.metadata as Record<string, string> | undefined
   if (!meta?.['project_id'] && !meta?.['organization_id']) {
     wlog.warn('subscription_missing_owner_metadata', { id: subId })
+    // Ours (one of our prices), paid (`active`), and nobody to give the plan to.
+    if (raw.status === 'active') {
+      await recordPaymentException(db, { eventId, ref: subId, reason: 'missing_owner_metadata', livemode: !stripeTestMode(raw) })
+    }
     return
   }
 
@@ -236,7 +320,17 @@ const upsertSubscription = async (db: Db, raw: Record<string, unknown>) => {
   // the seat cap and every other org-level reader agree with Stripe. A late
   // `deleted` for an old subscription cannot drop a team that pays on a newer
   // one. Complimentary teams are skipped.
-  await syncOrganizationPlan(db, organizationId)
+  const appliedPlan = await syncOrganizationPlan(db, organizationId)
+  // `active` = paid (a trial is `trialing`, an unpaid first invoice
+  // `incomplete`). If the team still has no paid plan, the buyer got nothing.
+  if (sub.status === 'active' && (!planId || !appliedPlan || appliedPlan === 'free_cloud')) {
+    await recordPaymentException(db, {
+      eventId,
+      ref: subId,
+      reason: !planId ? 'unknown_plan' : !appliedPlan ? 'team_not_on_stripe_billing' : 'plan_not_applied',
+      livemode: !stripeTestMode(raw),
+    })
+  }
   // A plan change can add or remove the overage item, which decides whether
   // diagnoses above the included quota are allowed.
   invalidateTeamQuotaCaches()
@@ -340,6 +434,31 @@ const recoverFromDelinquent = async (db: Db, invoice: Record<string, unknown>): 
   return (data?.length ?? 0) > 0
 }
 
+// A renewal we were paid for, on a subscription we have no row for: the
+// `created` event never landed (Stripe stops retrying after a few days), so the
+// team is on Free while its card is charged. Renewals only: a first invoice can
+// arrive before `customer.subscription.created` has been handled.
+const recordUnknownRenewal = async (db: Db, invoice: Record<string, unknown>, eventId: string) => {
+  const subId = subscriptionIdFromInvoice(invoice)
+  const amountPaid = Number(invoice.amount_paid ?? 0)
+  if (!subId || invoice.billing_reason !== 'subscription_cycle' || !(amountPaid > 0)) return
+  const { data, error } = await db
+    .from('billing_subscriptions')
+    .select('stripe_subscription_id')
+    .eq('stripe_subscription_id', subId)
+    .maybeSingle()
+  if (error) throw new Error(`renewal_lookup_failed: ${error.message}`)
+  if (data) return
+  await recordPaymentException(db, {
+    eventId,
+    ref: subId,
+    reason: 'unknown_subscription',
+    livemode: !stripeTestMode(invoice),
+    amountMinor: amountPaid,
+    currency: typeof invoice.currency === 'string' ? invoice.currency : null,
+  })
+}
+
 const updateCustomerPaymentOk = async (
   db: Db,
   customer: Record<string, unknown>,
@@ -367,18 +486,18 @@ const updateCustomerPaymentOk = async (
 // the caller wraps with `.catch(() => {})` for belt-and-braces safety.
 // ============================================================
 
-const STRIPE_DASHBOARD_ROOT = (Deno.env.get('STRIPE_LIVEMODE') === 'true')
-  ? 'https://dashboard.stripe.com'
-  : 'https://dashboard.stripe.com/test'
-
 /**
- * True when the Stripe object is test mode (not real money): its own
- * `livemode` flag, else this deployment's STRIPE_LIVEMODE. Every payment
- * notice says which, so a test checkout is never read as a sale.
+ * True unless Stripe says the object is live (`livemode`, on every object we
+ * handle). Every payment notice says which, so a test checkout is never read
+ * as a sale.
  */
 function stripeTestMode(obj: Record<string, unknown>): boolean {
-  if (typeof obj.livemode === 'boolean') return !obj.livemode
-  return Deno.env.get('STRIPE_LIVEMODE') !== 'true'
+  return obj.livemode !== true
+}
+
+/** The Stripe dashboard the object is in: live and test are separate. */
+function dashboardRoot(obj: Record<string, unknown>): string {
+  return stripeTestMode(obj) ? 'https://dashboard.stripe.com/test' : 'https://dashboard.stripe.com'
 }
 
 function projectName(metadata: Record<string, string> | undefined): string {
@@ -434,7 +553,7 @@ async function notifyCheckoutCompleted(
     body: `${maskEmail(email)} paid for ${planLabel}${amountTotal != null ? ` (${(amountTotal / 100).toFixed(2)} ${currency})` : ''}.`,
     level: 'info',
     fields,
-    url: customerId ? `${STRIPE_DASHBOARD_ROOT}/customers/${customerId}` : undefined,
+    url: customerId ? `${dashboardRoot(session)}/customers/${customerId}` : undefined,
     footer: `event: checkout.session.completed`,
   }).catch(() => {})
 }
@@ -462,7 +581,7 @@ async function notifySubscriptionDeleted(
       { label: 'Project', value: projectName(meta) },
       { label: 'Reason', value: cancelReason ?? 'not provided' },
     ],
-    url: customerId ? `${STRIPE_DASHBOARD_ROOT}/customers/${customerId}` : undefined,
+    url: customerId ? `${dashboardRoot(raw)}/customers/${customerId}` : undefined,
     footer: 'event: customer.subscription.deleted',
   }).catch(() => {})
 
@@ -515,7 +634,7 @@ async function notifyPaymentFailed(
     body: `${maskEmail(customerEmail)}'s card was declined. Stripe will retry; their plan keeps working until the retries run out, so nothing to do yet unless it fails again.`,
     level: 'urgent',
     fields,
-    url: invoiceId ? `${STRIPE_DASHBOARD_ROOT}/invoices/${invoiceId}` : undefined,
+    url: invoiceId ? `${dashboardRoot(invoice)}/invoices/${invoiceId}` : undefined,
     footer: 'event: invoice.payment_failed',
   }).catch(() => {})
 
@@ -565,7 +684,7 @@ async function notifyPaymentRecovered(
         value: amountPaid != null ? `${(amountPaid / 100).toFixed(2)} ${currency}` : 'unknown',
       },
     ],
-    url: customerId ? `${STRIPE_DASHBOARD_ROOT}/customers/${customerId}` : undefined,
+    url: customerId ? `${dashboardRoot(invoice)}/customers/${customerId}` : undefined,
     footer: 'event: invoice.payment_succeeded (recovery)',
   }).catch(() => {})
 }
@@ -599,11 +718,10 @@ const handler = async (req: Request): Promise<Response> => {
 
   const db = getServiceClient()
 
-  // Idempotency BEFORE work. If the row insert succeeds, we own the event.
-  // Anything else means another invocation is already processing it.
-  let isNew: boolean
+  // Idempotency BEFORE work: 'run' means this invocation owns the event.
+  let claim: Awaited<ReturnType<typeof claimEvent>>
   try {
-    isNew = await recordIfNew(db, event)
+    claim = await claimEvent(db, event)
   } catch (err) {
     wlog.error('idempotency_check_failed', {
       event_id: event.id,
@@ -611,21 +729,28 @@ const handler = async (req: Request): Promise<Response> => {
     })
     return new Response('db_error', { status: 500 })
   }
-  if (!isNew) {
+  if (claim === 'done') {
     wlog.debug('event_already_processed', { event_id: event.id, type: event.type })
     return Response.json({ ok: true, deduped: true, event_id: event.id })
   }
+  if (claim === 'in_flight') {
+    // Not finished, so not acknowledged: any non-2xx makes Stripe retry.
+    wlog.warn('event_in_flight', { event_id: event.id, type: event.type })
+    return new Response('in_flight', { status: 409 })
+  }
 
   try {
-    switch (event.type) {
+    const ours = await isOurEvent(db, event)
+    if (!ours) wlog.debug('event_not_ours', { event_id: event.id, type: event.type })
+    else switch (event.type) {
       case 'customer.subscription.created':
-        await upsertSubscription(db, event.data.object)
+        await upsertSubscription(db, event.data.object, event.id)
         // Note: the matching `checkout.session.completed` event also fires
         // and carries the rich payment context — we ping there, not here,
         // to avoid double-paging on every new sub.
         break
       case 'customer.subscription.updated': {
-        await upsertSubscription(db, event.data.object)
+        await upsertSubscription(db, event.data.object, event.id)
         // Detect a downgrade-signal: the customer flipped on
         // `cancel_at_period_end`. Stripe doesn't fire `.deleted` until the
         // period ACTUALLY ends, which can be 30 days away — by then the
@@ -655,7 +780,7 @@ const handler = async (req: Request): Promise<Response> => {
                   : 'unknown' },
             ],
             url: typeof obj.customer === 'string'
-              ? `${STRIPE_DASHBOARD_ROOT}/customers/${obj.customer}`
+              ? `${dashboardRoot(obj)}/customers/${obj.customer}`
               : undefined,
             footer: 'event: customer.subscription.updated (cancel_at_period_end → true)',
           }).catch(() => {})
@@ -663,12 +788,12 @@ const handler = async (req: Request): Promise<Response> => {
         break
       }
       case 'customer.subscription.deleted':
-        await upsertSubscription(db, event.data.object)
+        await upsertSubscription(db, event.data.object, event.id)
         await notifySubscriptionDeleted(event.data.object)
         break
       case 'customer.subscription.paused':
       case 'customer.subscription.resumed':
-        await upsertSubscription(db, event.data.object)
+        await upsertSubscription(db, event.data.object, event.id)
         break
       case 'checkout.session.completed':
         await linkCustomerOnCheckout(db, event.data.object)
@@ -700,6 +825,7 @@ const handler = async (req: Request): Promise<Response> => {
         // deserve a notification — they'd train the operator to ignore the
         // channel.
         if (wasRecovery) await notifyPaymentRecovered(event.data.object)
+        else await recordUnknownRenewal(db, event.data.object, event.id)
         break
       }
       case 'customer.updated':
@@ -715,9 +841,8 @@ const handler = async (req: Request): Promise<Response> => {
   } catch (err) {
     // Roll back the idempotency row so Stripe's retry actually re-enters
     // this handler. Without this, the next attempt would dedup and 200.
-    // If the rollback itself fails, every retry would dedup and the event
-    // would be lost silently: page the operator with the event id so it can
-    // be replayed from the Stripe dashboard (or the row deleted by hand).
+    // If the rollback itself fails, retries get 409 until the row is stale and
+    // then run the event again; page the operator in case Stripe stops first.
     const { error: rollbackErr } = await db.from('stripe_processed_events').delete().eq('event_id', event.id)
     wlog.error('event_handler_failed', {
       event_id: event.id,
@@ -732,6 +857,13 @@ const handler = async (req: Request): Promise<Response> => {
     }
     return new Response('handler_error', { status: 500 })
   }
+
+  // Left null, a later duplicate only runs the same upserts again.
+  const { error: doneErr } = await db
+    .from('stripe_processed_events')
+    .update({ completed_at: new Date().toISOString() })
+    .eq('event_id', event.id)
+  if (doneErr) wlog.warn('event_complete_mark_failed', { event_id: event.id, err: doneErr.message })
 
   return Response.json({ ok: true, event_id: event.id })
 }

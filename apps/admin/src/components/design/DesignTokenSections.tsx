@@ -46,7 +46,7 @@ interface SectionProps {
 function TokenNames({ token }: { token: DesignToken }) {
   const names = [token.cssVar, token.ts, token.rn].filter((n): n is string => Boolean(n))
   return (
-    <span className="flex flex-col gap-0.5 font-mono text-2xs">
+    <span className="flex flex-col gap-0.5 text-xs">
       <span className="text-fg wrap-break-word">{token.path}</span>
       {names.length > 0 && <span className="text-fg-faint wrap-break-word">{names.join(' · ')}</span>}
       {token.aliasOf && <span className="text-fg-muted">alias of {token.aliasOf}</span>}
@@ -74,7 +74,7 @@ function ColorTokens(props: SectionProps) {
         // tokenSection files a token here only when it has something to paint.
         const swatch = swatchColor(t)
         return (
-          <li key={t.path} className="flex flex-col gap-2 rounded-md border border-edge-subtle p-2">
+          <li key={t.path} className="flex flex-col gap-2 border-t border-rule-subtle pt-2">
             <div className="flex items-start gap-3">
               {swatch && (
                 <span
@@ -86,7 +86,7 @@ function ColorTokens(props: SectionProps) {
               )}
               <div className="min-w-0 flex-1">
                 <TokenNames token={t} />
-                <span className="font-mono text-2xs text-fg-secondary">{t.hex ?? t.display}</span>
+                <span className="text-xs text-fg-secondary">{t.hex ?? t.display}</span>
               </div>
             </div>
             <EditSlot token={t} {...props} />
@@ -100,7 +100,7 @@ function ColorTokens(props: SectionProps) {
 function TypeTokens(props: SectionProps) {
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-2xs text-fg-muted">
+      <p className="text-xs text-fg-muted">
         Shown in the declared family if installed; otherwise your system fallback.
       </p>
       <ul className="flex flex-col gap-3">
@@ -117,7 +117,7 @@ function TypeTokens(props: SectionProps) {
             <li key={t.path} className="flex flex-col gap-1.5 border-b border-edge-subtle pb-3 last:border-b-0">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <TokenNames token={t} />
-                <span className="font-mono text-2xs text-fg-secondary">
+                <span className="text-xs text-fg-secondary">
                   {t.display}
                   {size.clamped && ' (sample capped)'}
                 </span>
@@ -148,7 +148,7 @@ function SpacingTokens(props: SectionProps) {
               <div className="w-48 shrink-0">
                 <TokenNames token={t} />
               </div>
-              <span className="w-16 shrink-0 font-mono text-2xs text-fg-secondary">{t.display}</span>
+              <span className="w-16 shrink-0 text-xs text-fg-secondary">{t.display}</span>
               {w.px !== null ? (
                 <span
                   className="block h-3 rounded-sm bg-brand/60"
@@ -181,7 +181,7 @@ function RadiusTokens(props: SectionProps) {
               aria-hidden="true"
             />
             <TokenNames token={t} />
-            <span className="font-mono text-2xs text-fg-secondary">{t.display}</span>
+            <span className="text-xs text-fg-secondary">{t.display}</span>
             <EditSlot token={t} {...props} />
           </li>
         )
@@ -197,7 +197,7 @@ function MotionTokens(props: SectionProps) {
         <li key={t.path} className="flex flex-col gap-1">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <TokenNames token={t} />
-            <span className="font-mono text-2xs text-fg-secondary">
+            <span className="text-xs text-fg-secondary">
               {t.type === 'cubicBezier' ? cubicBezierString(t) : t.display}
             </span>
           </div>
@@ -215,7 +215,7 @@ function OtherTokens(props: SectionProps) {
         <li key={t.path} className="flex flex-col gap-1">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <TokenNames token={t} />
-            <span className="font-mono text-2xs text-fg-secondary">
+            <span className="text-xs text-fg-secondary">
               {t.type ?? 'untyped'} · {t.display}
             </span>
           </div>
@@ -301,7 +301,7 @@ export function DesignTokenSections({ tokens, editable, set, queued, onQueue, lo
               {shownGroups.map((g) => (
                 <div key={g.group} className="flex flex-col gap-2">
                   {groups.length > 1 && (
-                    <h3 className="font-mono text-2xs text-fg-secondary font-semibold">{g.group}</h3>
+                    <h3 className="text-xs text-fg-secondary font-semibold">{g.group}</h3>
                   )}
                   <Render tokens={g.tokens} editable={editable} set={set} queued={queued} onQueue={onQueue} locked={locked} />
                 </div>

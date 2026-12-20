@@ -75,7 +75,7 @@ export interface ReadOnlyRun {
   runId: string | null
   result: string | null
   durationMs: number | null
-  /** Branches the run touched: a read-only run that lists a PR broke its rules. */
+  /** The pull request the run lists: for a review, the one it checked out; any other one means it opened a PR. */
   prUrl: string | null
 }
 

@@ -107,3 +107,40 @@ describe('routeUseMushiIntent', () => {
     expect(route.hidden).toEqual(USE_MUSHI_INTENTS.status!.tools)
   })
 })
+
+describe('use_mushi on an account connection (no MUSHI_PROJECT_ID)', () => {
+  async function accountConnect(overview: unknown, status = 200): Promise<Client> {
+    const server = createMushiServer({
+      version: '0.0.0-test',
+      apiEndpoint: 'https://api.test.mushimushi.dev',
+      apiKey: 'mushi_test_key_0123456789', // gitleaks:allow
+      fetch: (async (input: string | URL | Request) => {
+        if (!String(input).endsWith('/v1/admin/mcp/account-overview')) throw new Error(`unexpected call: ${String(input)}`)
+        return new Response(JSON.stringify(status === 200 ? { ok: true, data: overview } : { ok: false, error: { code: 'X', message: 'down' } }), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }) as typeof fetch,
+      features: 'all',
+    })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    const c = new Client({ name: 'use-mushi-account-test', version: '0.0.0' }, { capabilities: {} })
+    await Promise.all([server.connect(serverTransport), c.connect(clientTransport)])
+    client = c
+    return c
+  }
+
+  it("names the key's only project as the one project tools use", async () => {
+    const only = '22222222-2222-4222-8222-222222222222'
+    const c = await accountConnect({ projects: [{ id: only, name: 'shop' }], total: 1, defaultProjectId: null })
+    const text = await orientation(c, 'fix the top bug')
+    expect(text).toContain(`Project tools use \`${only}\` unless you pass projectId`)
+    expect(text).not.toContain('No project configured')
+  })
+
+  it('says why no project was chosen when the projects cannot be read', async () => {
+    const c = await accountConnect(null, 503)
+    const text = await orientation(c, 'status')
+    expect(text).toContain('No project chosen:')
+  })
+})

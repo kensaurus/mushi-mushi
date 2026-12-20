@@ -131,10 +131,7 @@ export function McpAccountKeysList() {
   const notice = reauthNotice(data?.reauth_by)
   // Text walls round 3: the required step stays one visible line; the why opens behind the (i).
   const noticeLine = notice ? (
-    <div className="flex items-center gap-1.5 text-xs text-fg-secondary" role="status" data-testid="mcp-reauth-notice">
-      <span>Older editor connections: sign in again by {shortDate(data?.reauth_by ?? '')}</span>
-      <HelpNote label="Why sign in again">{notice}</HelpNote>
-    </div>
+    <HelpNote lead={<>Older editor connections: sign in again by {shortDate(data?.reauth_by ?? '')}</>} className="text-xs text-fg-secondary" role="status" data-testid="mcp-reauth-notice" label="Why sign in again">{notice}</HelpNote>
   ) : null
   if (keys.length === 0) {
     return (
@@ -159,7 +156,7 @@ export function McpAccountKeysList() {
                 <code className="ml-2 font-mono text-2xs text-fg-muted">{key.prefix}…</code>
               </p>
               {/* Text walls round 3: reach, scopes and expiry are chips, not a sentence per key. */}
-              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-2xs text-fg-muted">
+              <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-fg-muted">
                 <span className="sr-only">{accountKeyReach(key)}</span>
                 {reachChips(key).map((chip) => (
                   <span key={chip} className={KEY_CHIP} title={accountKeyReach(key)} aria-hidden="true">{chip}</span>

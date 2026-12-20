@@ -438,8 +438,18 @@ export interface RouterInput {
   writerModel?: string | null
   /** The change's risk tier, for review (β of its F-beta). */
   tier?: RiskTier | null
-  /** Only models that bill this pool (spend-down's hint). */
+  /**
+   * Review: what a correct verdict is worth on this tier, against plain quality (tierValue below).
+   * It multiplies the sampled quality before λ·cost is taken off. Default 1.
+   */
+  value?: number | null
+  /** Only models that bill this pool (spend-down's hint; an audit's pool furthest behind pace). */
   poolHint?: CursorPool | null
+  /**
+   * Never a model of this family (any role): a verification of another model's answer must come from
+   * a different family, like a review from the writer's. No candidate outside it: no pick, with that reason.
+   */
+  avoidFamily?: string | null
   /** Models that already failed this report: only stronger models are tried (the cascade). */
   failedModels?: readonly string[]
   now: Date
@@ -555,6 +565,9 @@ export function chooseModel(input: RouterInput): RouterPick {
   if (list.length === 0) return { ok: false, role, why: 'no listed model has evidence for this role', candidates: [] }
   if (input.accounts.length === 0) return { ok: false, role, why: 'no Cursor account may pay', candidates: [] }
   const writerFamily = input.writerModel ? modelFamily(input.writerModel) : null
+  const avoid = input.avoidFamily ? input.avoidFamily.trim().toLowerCase() || null : null
+  // A review's worth on this tier (tierValue); other roles score plain quality.
+  const value = role === 'review' && typeof input.value === 'number' && Number.isFinite(input.value) && input.value >= 1 ? input.value : 1
   const freshOf = (a: RouterAccount) => (a.usage && now.getTime() - Date.parse(a.usage.at) <= 40 * 60_000 ? a.usage : null)
   const firstUsage = freshOf(input.accounts[0]!)
   const units = input.units ?? { first: 'usd', other: 'usd' }
@@ -583,7 +596,8 @@ export function chooseModel(input: RouterInput): RouterPick {
       const pr = poolPressure(fresh, pool, pool === 'first' ? acct.caps.first : acct.caps.other, now)
       const family = modelFamily(p.spec)
       let excluded: string | undefined
-      if (role === 'review' && writerFamily && family === writerFamily) excluded = `same family as the writer (${family})`
+      if (avoid && family === avoid) excluded = `same family as the answer it checks (${family})`
+      else if (role === 'review' && writerFamily && family === writerFamily) excluded = `same family as the writer (${family})`
       else if (p.mean < floor) excluded = 'below the quality floor'
       else if (pr.state === 'at_cap') excluded = `its pool (${pool}) is at its cap`
       else if (input.poolHint && pool !== input.poolHint) excluded = `not on the ${input.poolHint} pool spend-down chose`
@@ -605,7 +619,7 @@ export function chooseModel(input: RouterInput): RouterPick {
       const lambdaPace = lambdaOpp * Math.max(0, acct.pacing?.[r.pool] ?? 0)
       const lambda = Math.max(lambdaOpp, lambdaPace)
       const sample = draws.get(r.p.id)!
-      all.push({ modelId: r.p.info.id, spec: r.p.spec, family: r.family, pool: r.pool, keyId: acct.keyId, alpha: r.p.alpha, beta: r.p.beta, mean: r.p.mean, ci: cis.get(r.p.id)!, sample, cost, lambda, lambdaOpp, lambdaPace, score: sample - lambda * cost.value, ...(r.excluded ? { excluded: r.excluded } : {}) })
+      all.push({ modelId: r.p.info.id, spec: r.p.spec, family: r.family, pool: r.pool, keyId: acct.keyId, alpha: r.p.alpha, beta: r.p.beta, mean: r.p.mean, ci: cis.get(r.p.id)!, sample, cost, lambda, lambdaOpp, lambdaPace, score: value * sample - lambda * cost.value, ...(r.excluded ? { excluded: r.excluded } : {}) })
     }
   }
 
@@ -621,6 +635,45 @@ export function chooseModel(input: RouterInput): RouterPick {
   const win = ranked.find((c) => !c.excluded)
   if (!win) return { ok: false, role, why: ranked[0]?.excluded ?? 'no candidate', candidates: shown }
   return { ok: true, role, scale, candidates: shown, ...win }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// What a review is worth per risk tier, from regressions (never a typed number)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Merged fixes of one risk tier whose 30 days have passed, and how many of them came back. */
+export interface TierHarmCount {
+  n: number
+  harmed: number
+}
+
+export interface TierValue {
+  /** The weight on review quality for this tier; never below 1. */
+  v: number
+  /** This tier's merged fixes counted. */
+  n: number
+  source: 'regressions' | 'too_few_outcomes' | 'no_harm_observed'
+}
+
+/** The Beta-style prior's pseudo-count that pulls a tier's harm rate toward the overall rate. */
+const TIER_VALUE_PSEUDO_COUNT = 20
+/** Below this many outcomes in a tier, its weight stays 1 (plain quality). */
+const TIER_VALUE_MIN_N = 30
+
+/**
+ * V_tier = 1 + (harm_tier − harm_all) / harm_all, with harm the rate at which merged AI fixes of the
+ * tier regressed, were reverted or reopened within 30 days. harm_tier is shrunk toward harm_all with
+ * a pseudo-count of 20, and V is floored at 1, so a review is never worth less than plain quality.
+ * Under 30 outcomes in the tier, V = 1.
+ */
+export function tierValue(tier: RiskTier, counts: Partial<Record<RiskTier, TierHarmCount>>): TierValue {
+  const all = ([1, 2, 3] as const).reduce((s, t) => ({ n: s.n + (counts[t]?.n ?? 0), harmed: s.harmed + (counts[t]?.harmed ?? 0) }), { n: 0, harmed: 0 })
+  const mine = counts[tier] ?? { n: 0, harmed: 0 }
+  if (mine.n < TIER_VALUE_MIN_N) return { v: 1, n: mine.n, source: 'too_few_outcomes' }
+  const harmAll = all.harmed / all.n
+  if (!(harmAll > 0)) return { v: 1, n: mine.n, source: 'no_harm_observed' }
+  const shrunk = (mine.harmed + TIER_VALUE_PSEUDO_COUNT * harmAll) / (mine.n + TIER_VALUE_PSEUDO_COUNT)
+  return { v: Math.max(1, 1 + (shrunk - harmAll) / harmAll), n: mine.n, source: 'regressions' }
 }
 
 /**

@@ -4,7 +4,7 @@ import { openAiProvider } from '../_shared/openai-compat.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { reportForModel } from '../_shared/report-for-model.ts'
 import { sendSlackNotification, sendReportNotification } from '../_shared/slack.ts'
-import { teamCardHeldForSource } from '../_shared/team-card-gate.ts'
+import { reportHeld, teamCardHeldForSource } from '../_shared/team-card-gate.ts'
 import { reporterIsProjectOwner } from '../_shared/reporter-owner.ts'
 import { sendDiscordNotification } from '../_shared/discord.ts'
 import { detachTriage, isTriageConfigured, notifyTriageDeduped } from '../_shared/discord-triage.ts'
@@ -27,7 +27,7 @@ import { isLlmAccountState } from '../_shared/llm-account-state.ts'
 import { HEURISTIC_STAGE1_MODEL, heuristicStage1Classification } from '../_shared/stage1-heuristic.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { deferDiagnosisForSignal } from '../_shared/report-signal.ts'
-import { experienceFlagOn, signalExperienceColumns, stage1ExperienceColumns, writeExperience, type ExperienceTarget } from '../_shared/experience-writeback.ts'
+import { experienceFlagOn, riskBreakdownColumns, signalExperienceColumns, stage1ExperienceColumns, writeExperience, type ExperienceTarget } from '../_shared/experience-writeback.ts'
 import { firstReadNeedsCheck } from '../_shared/experience-breakdown.ts'
 import { ruledFirstRead } from '../_shared/first-read-rules.ts'
 import { byokLiftsFreeCap, checkDiagnosisQuota } from '../_shared/quota.ts'
@@ -468,7 +468,8 @@ Deno.serve(withSentry('fast-filter', async (req) => {
     // an earlier diagnosis): onlyIfEmpty. No model ran on the heuristic path,
     // so no breakdown there. Best effort: a failure is logged, never thrown.
     if (stage1Breakdown && !usedHeuristic && !(report as { eb_primary?: string | null }).eb_primary) {
-      const ebCols = stage1ExperienceColumns(classification, report as ExperienceTarget)
+      // A risk nobody has run into is `none` by rule (ADR 0143).
+      const ebCols = (report as { risk_kind?: string | null }).risk_kind ? riskBreakdownColumns() : stage1ExperienceColumns(classification, report as ExperienceTarget)
       if (ebCols) await writeExperience(db, reportId, ebCols, (m, meta) => log.warn(m, meta), { onlyIfEmpty: true })
       else log.info('Stage 1 named no experience breakdown')
     }
@@ -613,7 +614,10 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       const severityMin = typeof notifPrefs['report_severity_min'] === 'string'
         ? (notifPrefs['report_severity_min'] as string)
         : 'low'
+      // On hold: no channel hears about it (team-card-gate.ts).
+      const held = await reportHeld(db, reportId, report.custom_metadata)
       const notifyClassified =
+        !held &&
         notifPrefs['report.classified'] !== false &&
         (SEVERITY_RANK[String(classification.severity)] ?? 0) >= (SEVERITY_RANK[severityMin] ?? 1) &&
         // ADR 0120: findings from automated checks wait in the console unless the project opts in.
@@ -623,6 +627,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
           reportId,
           severity: classification.severity,
           severityMin,
+          held,
         })
       }
 
@@ -717,7 +722,7 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       // Not gated on `notifyClassified`: that honours the project's own
       // notification_prefs, which must not silence the operator feed. The
       // severity floor comes from MUSHI_DISCORD_MIN_LEVEL inside notifyTriage.
-      if (isTriageConfigured()) {
+      if (!held && isTriageConfigured()) {
         detachTriage((async () => {
           // Re-read rather than reusing the row fetched before the Stage 1 LLM
           // call: this report's own grouping pass is kicked off moments earlier

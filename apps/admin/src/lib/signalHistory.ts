@@ -214,7 +214,7 @@ export function emptyCopy(
   }
   return {
     title: 'No signals in the last 14 days',
-    description: `Looking in ${plural(looking, 'place')} (above), none found. A signal shows here for 14 days.`,
+    description: `Looking in ${plural(looking, 'place')} (below), none found. A signal shows here for 14 days.`,
   }
 }
 

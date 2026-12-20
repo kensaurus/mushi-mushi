@@ -3,8 +3,10 @@
  * One-off, operator-run backfill of reports.reporter_kind (20261207140000) on rows stored before
  * the insert trigger existed. It uses the trigger's own SQL rules (public.report_reporter_kind_of,
  * then the team check public.report_reporter_on_team of 20261216200000: an end user's report
- * written by a member of the app's organization is the operator's), so a backfilled row reads
- * exactly as a new row would. Needs migration 20261216200000 applied first.
+ * written by a member of the app's organization is the operator's; and 20261218120000: an end
+ * user's report linked to a paid tester (tester_id) is the tester's, checked first), so a
+ * backfilled row reads exactly as a new row would. Needs migrations 20261216200000 and
+ * 20261218120000 applied first.
  *
  * Safe on a small database host:
  *   - at most 500 rows per statement, one statement per transaction, with a pause between;
@@ -37,7 +39,8 @@ export function batchSql(batch) {
     '    from public.reports where reporter_kind is null order by id limit ' + n,
     '), done as (',
     '  update public.reports r',
-    "     set reporter_kind = case when todo.kind = 'end_user'",
+    "     set reporter_kind = case when todo.kind = 'end_user' and r.tester_id is not null then 'tester'",
+    "                              when todo.kind = 'end_user'",
     '                               and public.report_reporter_on_team(r.project_id, r.reporter_user_id, r.end_user_id)',
     "                              then 'operator' else todo.kind end",
     '    from todo where r.id = todo.id',

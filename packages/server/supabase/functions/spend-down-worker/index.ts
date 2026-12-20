@@ -38,7 +38,7 @@
  * (migration 20261020090056; every 10 minutes, `8-58/10 * * * *`, since 20261020140720).
  */
 
-import { fromPublicChannel, uncertifiedFor } from '../_shared/autofix-brakes.ts'
+import { fromPublicChannel, uncertifiedFor, type BrakeVerdict } from '../_shared/autofix-brakes.ts'
 import { releaseFlagOn } from '../_shared/rollout.ts'
 import { automaticFixRefusal } from '../_shared/report-auto-budget.ts'
 import { loadFixOutcomeStrata, spendDownPurposeFor } from '../_shared/fix-outcome-strata-db.ts'
@@ -52,6 +52,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { checkAutofixBudget, type AutofixBudgetCheck, type AutofixBudgetSettings } from '../_shared/autofix-budget.ts'
 import { dispatchFixForReport, type DispatchResult } from '../_shared/dispatch.ts'
+import { attentionWaits } from '../_shared/attention-gate.ts'
 import { createHealthGate, OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.ts'
 import { activeWorkClaims, queuedForLocalLanes } from '../_shared/work-claims.ts'
 import {
@@ -84,6 +85,7 @@ import {
   claimKeyTick,
   keyDispatchesToday,
   keyProjects,
+  openPrBrake,
   stopLossResets,
   writeStopLossReset,
   type SpendDownYieldCache,
@@ -162,6 +164,10 @@ export interface SpendDownDeps {
   legacyKeyAlive?: (ref: string) => Promise<boolean>
   /** ADR 0140: whether the app's fix models are chosen by the role router (tests; absent = the release flag). */
   routerOn?: (db: SupabaseClient, projectId: string) => Promise<boolean>
+  /** The open-PR brake fix-worker applies, read before a job is created (tests; absent = spend-down-db.ts openPrBrake). */
+  openPrBrake?: (db: SupabaseClient, projectId: string) => Promise<BrakeVerdict>
+  /** Which candidates wait for the owner's reading time, and why (tests; absent = attention-gate.ts). */
+  attentionWaits?: (db: SupabaseClient, projectId: string, reportIds: string[]) => Promise<Record<string, string>>
 }
 
 /**
@@ -284,7 +290,11 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
   const keyLimited = reportsToRetryAfterKeyLimit(attemptRows, now)
   // A report still `fixing` is picked only when its PR was held (with what the
   // held attempt did in the new prompt); an open PR that waits to merge is not.
-  const held = await heldRetries(db, attemptRows.filter((a) => fixing.has(a.report_id)), now)
+  // A held PR Decide for me already closed (the report is back to `classified`)
+  // retries the same way, inside the 7-day cooldown: its close put the report back in line.
+  const heldCandidate = (reportId: string) => fixing.has(reportId) || (recentlyDispatched.has(reportId) && !keyLimited.has(reportId))
+  const reopenedAt = new Map(raw.map((r) => [r.id, r.reopened_at ?? null]))
+  const held = await heldRetries(db, attemptRows.filter((a) => heldCandidate(a.report_id)), now, reopenedAt)
   // A local worker's lease (ADR 0048): its agent is on the report now. An
   // unreadable lease skips this app's reports for this tick.
   const claimed = await activeWorkClaims(db, rows.map((r) => r.id), now)
@@ -307,13 +317,13 @@ async function candidatesFor(db: SupabaseClient, projectId: string, now: Date): 
       !queued.ids.has(r.id) &&
       !skippedRecently.has(r.id) &&
       !spent.has(r.id) &&
-      (fixing.has(r.id) ? held.has(r.id) : (!recentlyDispatched.has(r.id) || keyLimited.has(r.id)) && !settled.has(r.id)),
+      (fixing.has(r.id) ? held.has(r.id) : (!recentlyDispatched.has(r.id) || keyLimited.has(r.id) || held.has(r.id)) && !settled.has(r.id)),
     ),
   )
 }
 
 /** Reports among these attempts whose newest PR the AI review held (reportsToRetryAfterHold). */
-async function heldRetries(db: SupabaseClient, attempts: Array<{ id: string; report_id: string; created_at: string }>, now: Date): Promise<Set<string>> {
+async function heldRetries(db: SupabaseClient, attempts: Array<{ id: string; report_id: string; created_at: string }>, now: Date, reopenedAt: ReadonlyMap<string, string | null>): Promise<Set<string>> {
   if (!attempts.length) return new Set()
   const { data, error } = await db
     .from('fix_reviews')
@@ -327,7 +337,7 @@ async function heldRetries(db: SupabaseClient, attempts: Array<{ id: string; rep
     if (!latest.has(r.fix_attempt_id)) latest.set(r.fix_attempt_id, r.verdict)
   }
   const heldIds = new Set([...latest].filter(([, v]) => v === 'hold').map(([id]) => id))
-  return reportsToRetryAfterHold(attempts, heldIds, now)
+  return reportsToRetryAfterHold(attempts, heldIds, now, reopenedAt)
 }
 
 async function openCloudAttempts(db: SupabaseClient, projectId: string): Promise<number> {
@@ -378,7 +388,8 @@ export async function runSpendDownForKey(
     return { ...base, projects: carried, dispatchedToday, remainingToday: 0, pace }
   }
   let remaining = remainingToday(key, dispatchedToday)
-  const { ids, settings } = await keyProjects(db, key, deps.legacyKeyAlive ? { legacyAlive: deps.legacyKeyAlive } : {})
+  // An app whose first key has used its cap of this tick's pool comes to this key (spendDownProjectIds).
+  const { ids, settings } = await keyProjects(db, key, { ...(deps.legacyKeyAlive ? { legacyAlive: deps.legacyKeyAlive } : {}), handover: { pool: plan.pool, now } })
   const { resets, error: resetErr } = await stopLossResets(db, ids)
   if (resetErr) {
     log.warn('spend-down stop-loss resets not read (migration not applied?); using the 14-day limit only', {
@@ -472,14 +483,28 @@ export async function runSpendDownForKey(
       if (!probe) outcome.stopped = `${(s.autofix_max_concurrent as number | null) ?? SPEND_DOWN_MAX_OPEN_PER_PROJECT} running already (the app's limit)`
       continue
     }
+    // The open-PR brake refuses every automatic fix of this app while it holds: say why and create
+    // no job (a refused job was created, skipped at once, and used the key's daily limit).
+    const prBrake = await (deps.openPrBrake ?? openPrBrake)(db, projectId)
+    if (!prBrake.allowed) {
+      if (!probe) outcome.stopped = prBrake.reason
+      continue
+    }
     const candidates = await candidatesFor(db, projectId, now)
     if (candidates.length === 0) {
       if (!probe) outcome.stopped = SPEND_DOWN_STOP_NO_REPORT
       continue
     }
     let refusal: string | undefined
+    // The owner's reading time is judged per report (its risk tier): a high-risk one that waits never
+    // keeps a low-risk one further down from starting.
+    const waits = await (deps.attentionWaits ?? attentionWaits)(db, projectId, candidates.map((r) => r.id))
     for (const report of candidates) {
       if (outcome.dispatched >= capacity || remaining <= 0) break
+      if (waits[report.id]) {
+        if (!probe) refusal ??= waits[report.id]
+        continue
+      }
       const res = await dispatch({
         projectId,
         reportId: report.id,
@@ -497,6 +522,10 @@ export async function runSpendDownForKey(
         break
       }
       // The ask cap is full (ask-cap-db.ts): every next report would wait too; say why once.
+      // The owner's weekly reading time filled up since the read above: this one waits, a later one may not.
+      else if (res.code === 'WAITING_FOR_TIME') {
+        if (!probe) refusal ??= res.message ?? 'Waiting for your time: fixes likely to need you wait until you read some.'
+      }
       else if (res.code === 'READY_TO_DRAFT' && res.brake === 'ask_cap') {
         if (!probe) outcome.stopped = res.message ?? 'Ready to draft: fixes Mushi Mushi started on its own are waiting for you.'
         break

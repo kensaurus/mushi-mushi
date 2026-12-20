@@ -280,10 +280,12 @@ describe('landing cinematic copy SSOT', () => {
     expect(guide).toContain('## What it collects from your users')
     expect(guide).toContain('## How to remove it')
     // True of the code: Free keeps reports 30 days (_shared/plans.ts), and the
-    // screenshot blacks out password and card boxes (ALWAYS_REDACT_SELECTORS).
+    // screenshot blacks out password and card boxes (ALWAYS_PRIVATE in capture/private.ts, which
+    // the screenshot code uses as ALWAYS_REDACT_SELECTORS).
     expect(collect?.a).toMatch(/deleted after 30 days/)
     expect(read('..', '..', 'packages', 'server', 'supabase', 'functions', '_shared', 'plans.ts')).toMatch(/max_projects: 3,\s+retention_days: 30,/)
-    expect(read('..', '..', 'packages', 'web', 'src', 'capture', 'screenshot.ts')).toContain('input[type="password"],input[autocomplete^="cc-"]')
+    expect(read('..', '..', 'packages', 'web', 'src', 'capture', 'private.ts')).toContain('ALWAYS_PRIVATE = `input[type="password"],input[autocomplete^="cc-"]')
+    expect(read('..', '..', 'packages', 'web', 'src', 'capture', 'screenshot.ts')).toContain("ALWAYS_PRIVATE as ALWAYS_REDACT_SELECTORS } from './private'")
     // The structured data is still one flat list of every question, grouped only on screen.
     const faq = read('components', 'landing', 'LandingFaq.tsx')
     expect(faq).toContain('<JsonLd data={faqJsonLd(shown)} />')

@@ -45,7 +45,9 @@ describe('wiring', () => {
   })
 
   it("routes Stripe's success and cancel returns to Billing instead of the 404 page", () => {
-    expect(app).toContain('path="/billing/success" element={<Navigate to="/team?view=billing&checkout=success" replace />}')
-    expect(app).toContain('path="/billing/cancel" element={<Navigate to="/team?view=billing&checkout=cancelled" replace />}')
+    // A redirect that holds when the app switcher writes ?project= in the same moment
+    // (components/CheckoutReturnRedirect.test.tsx).
+    expect(app).toContain('path="/billing/success" element={<CheckoutReturnRedirect outcome="success" />}')
+    expect(app).toContain('path="/billing/cancel" element={<CheckoutReturnRedirect outcome="cancelled" />}')
   })
 })

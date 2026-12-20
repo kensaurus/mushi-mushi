@@ -20,6 +20,9 @@ type Severity = 'info' | 'warn' | 'error'
 
 const SEV_RANK: Record<Severity, number> = { error: 2, warn: 1, info: 0 }
 
+/** Worst first; a suspected problem comes after every checked warning (lib/findingEvidence.ts). */
+const rankOf = (r: { severity: Severity; evidence?: 'checked' | 'suspected' }): number => (r.evidence === 'suspected' ? 0.5 : SEV_RANK[r.severity])
+
 /** The most words a row title may have; longer text is clipped and kept whole in the tooltip. */
 const TITLE_WORDS = 6
 
@@ -65,6 +68,7 @@ interface GroupedFinding {
   key: string
   ruleId: string
   severity: Severity
+  evidence?: 'checked' | 'suspected'
   /** Six words at most. */
   title: string
   /** The whole normalised sentence (the tooltip, and the text a row opens to). */
@@ -123,6 +127,7 @@ export function groupAcrossApps(findings: readonly CrossProjectFinding[], nameOf
         key,
         ruleId: f.ruleId,
         severity: f.severity,
+        evidence: f.evidence,
         title: clipWords(detail),
         detail,
         projectIds: [...new Set(f.projectIds)],
@@ -133,13 +138,14 @@ export function groupAcrossApps(findings: readonly CrossProjectFinding[], nameOf
     }
     for (const id of f.projectIds) if (!g.projectIds.includes(id)) g.projectIds.push(id)
     if (SEV_RANK[f.severity] > SEV_RANK[g.severity]) g.severity = f.severity
+    if (f.evidence !== 'suspected') g.evidence = f.evidence
     if (!g.fix && f.suggestedFix) g.fix = `${detail}\n\nFix: ${f.suggestedFix}`
   }
   return sortGroups([...byKey.values()])
 }
 
-function sortGroups<T extends { severity: Severity; projectIds: readonly string[]; title: string }>(rows: T[]): T[] {
-  return rows.sort((a, b) => SEV_RANK[b.severity] - SEV_RANK[a.severity] || b.projectIds.length - a.projectIds.length || a.title.localeCompare(b.title))
+function sortGroups<T extends { severity: Severity; evidence?: 'checked' | 'suspected'; projectIds: readonly string[]; title: string }>(rows: T[]): T[] {
+  return rows.sort((a, b) => rankOf(b) - rankOf(a) || b.projectIds.length - a.projectIds.length || a.title.localeCompare(b.title))
 }
 
 const INTEGRATION_NAME: Record<IntegrationHole['integration'], string> = {
@@ -304,6 +310,8 @@ export function tokenFreeTitle(text: string, gateLabel: string | null): string {
 export interface FixOnceRow {
   ruleId: string
   severity: Severity
+  /** `suspected` draws the quiet mark and the word, never red (lib/findingEvidence.ts). */
+  evidence?: 'checked' | 'suspected'
   /** Six words at most, with no hex colour or long token. */
   title: string
   /** The whole sentence behind the title, for the row's tooltip. */
@@ -337,6 +345,7 @@ export function fixOnceRows(groups: readonly FindingGroup[], fallbackTitle: (g: 
     return {
       ruleId: g.ruleId,
       severity: g.severity,
+      evidence: g.evidence,
       title: known?.title ?? tokenFreeTitle(full, g.gateLabel ?? null),
       fullTitle: g.sampleMessage || full,
       action: known?.action ?? GATE_ACTION[g.gate] ?? 'Copy fix',

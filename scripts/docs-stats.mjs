@@ -6,6 +6,7 @@
  *   node scripts/docs-stats.mjs --print
  *   node scripts/docs-stats.mjs --print-markdown
  *   node scripts/docs-stats.mjs --check
+ *   node scripts/docs-stats.mjs --summary   # behaviour tests and structural checks, for a CI job summary
  */
 
 import process from "node:process"
@@ -42,6 +43,23 @@ function printMarkdown(stats) {
   console.log(`| --- | ---: |`)
   console.log(`| Inbound adapters | ${stats.integrations.inboundAdapters} |`)
   console.log(`| Outbound plugins | ${stats.integrations.outboundPlugins} |`)
+  console.log("")
+  console.log("## Tests")
+  console.log("Behaviour tests run code; structural checks read repository files as text (scripts/lib/test-kinds.mjs).")
+  console.log("")
+  console.log(`| Metric | Value |`)
+  console.log(`| --- | ---: |`)
+  console.log(`| Behaviour tests | ${stats.tests.behaviour.toLocaleString()} |`)
+  console.log(`| Structural checks | ${stats.tests.structural.toLocaleString()} |`)
+  console.log(`| Test files | ${stats.tests.files.toLocaleString()} (${stats.tests.structuralFiles.toLocaleString()} with a structural check) |`)
+}
+
+/** Two lines for a CI job summary: the two numbers, never one sum. */
+function printSummary(stats) {
+  console.log("### Tests in this tree")
+  console.log("")
+  console.log(`- **${stats.tests.behaviour.toLocaleString()} behaviour tests** (run code)`)
+  console.log(`- **${stats.tests.structural.toLocaleString()} structural checks** (read repository files as text; see scripts/lib/test-kinds.mjs)`)
 }
 
 function main() {
@@ -49,6 +67,11 @@ function main() {
 
   if (process.argv.includes("--print")) {
     console.log(JSON.stringify(stats, null, 2))
+    return
+  }
+
+  if (process.argv.includes("--summary")) {
+    printSummary(stats)
     return
   }
 
@@ -70,7 +93,8 @@ function main() {
     `Docs stats check passed. ${stats.server.edgeFunctions} edge functions, ` +
       `${stats.server.sqlMigrations} migrations, ` +
       `${stats.integrations.outboundPlugins} outbound plugins, ` +
-      `${stats.integrations.inboundAdapters} inbound adapters.`
+      `${stats.integrations.inboundAdapters} inbound adapters, ` +
+      `${stats.tests.behaviour} behaviour tests and ${stats.tests.structural} structural checks.`
   )
 }
 

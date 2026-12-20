@@ -13,7 +13,7 @@ export type SettingsTabId = (typeof SETTINGS_TAB_IDS)[number]
 
 /**
  * GET /v1/admin/settings/stats. It has no `topPriority`: what to do next is
- * worked out on the client by `settingsBannerPriority`, from these counts and
+ * worked out on the client by `settingsTabCounts`, from these counts and
  * the saved-keys list.
  */
 export interface SettingsStats {

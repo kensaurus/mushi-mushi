@@ -584,7 +584,6 @@ if (themePairMissing.length > 0) {
 
 // ── Diet chrome: elevated cards on operational pages ─────────────────────
 const PAGE_ELEVATED_ALLOWLIST = [
-  'ReportDetailPage.tsx',
   'PublicHomePage.tsx',
   'SetupGatePage.tsx',
   'LoginPage.tsx',

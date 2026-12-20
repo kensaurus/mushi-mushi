@@ -21,6 +21,8 @@ export interface SdkSkewEntry {
   version: string | null
   latest: string | null
   status: SdkSkewStatus
+  /** `behind` only because a release came out under a week ago, and the app is on the one before it. */
+  fresh?: boolean
   /** Plain-English reason, always set. */
   reason: string
 }
@@ -94,6 +96,8 @@ export interface PortfolioRadarColumn {
   /** `nothing_to_check`: the radar ran but nothing was declared for it to look at. */
   status: 'never_run' | 'nothing_to_check' | 'pass' | 'warn' | 'fail' | 'error'
   open: { error: number; warn: number; info: number }
+  /** How many of `open.warn` are suspected, not checked. Absent on an older server. */
+  suspected?: number
   /** Detectors with no result for this project (no data to check, or never run). */
   unchecked: number
   /** Checks that failed to run in the latest runs (never counted as passing). */
@@ -133,6 +137,8 @@ export interface FindingGroup {
   gateLabel?: string
   /** The highest severity among the grouped findings. */
   severity: 'info' | 'warn' | 'error'
+  /** `suspected`: inferred from text or a missing declaration, never drawn red. Absent on an older server (then checked). */
+  evidence?: 'checked' | 'suspected'
   projectIds: string[]
   findingCount: number
   /** One sample message (from the highest-severity finding). Untrusted repo text. */
@@ -181,6 +187,8 @@ interface CrossProjectFinding {
   id: string
   ruleId: string
   severity: 'info' | 'warn' | 'error'
+  /** `suspected`: inferred from text or a missing declaration, never drawn red. Absent on an older server (then checked). */
+  evidence?: 'checked' | 'suspected'
   projectIds: string[]
   resourceKey: string | null
   message: string

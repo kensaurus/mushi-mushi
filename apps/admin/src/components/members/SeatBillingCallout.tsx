@@ -36,7 +36,7 @@ export function SeatBillingCallout(props: Props) {
       }
     >
       <p className="text-xs font-semibold text-fg">{headline}</p>
-      <p className="mt-1 text-2xs leading-relaxed text-fg-muted">{body}</p>
+      <p className="mt-1 text-xs leading-relaxed text-fg-muted">{body}</p>
     </Callout>
   )
 }

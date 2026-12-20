@@ -10,6 +10,9 @@
  *          calls for the project until the 1st (UTC).
  */
 
+import { saveSetting, type SettingMarks } from '../../lib/settingMarks'
+import { SettingMarkChip } from './SettingMarkChip'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
@@ -24,7 +27,8 @@ import {
   type SpendLimitValues,
 } from './spendLimits'
 
-export function SpendLimitsPanel() {
+/** `marks`: who set each limit and whether that was verified (ADR 0144); none while not read. */
+export function SpendLimitsPanel({ marks = null }: { marks?: SettingMarks | null } = {}) {
   const toast = useToast()
   const [saved, setSaved] = useState<SpendLimitValues | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -54,6 +58,8 @@ export function SpendLimitsPanel() {
     setErrors({})
   }
 
+  const proof = useVerifyItsYou()
+
   async function save() {
     const { patch, errors: found } = buildLimitsPatch(drafts, saved ?? {})
     setErrors(found)
@@ -63,8 +69,9 @@ export function SpendLimitsPanel() {
       return
     }
     setSaving(true)
-    const res = await apiFetch('/v1/admin/settings', { method: 'PATCH', body: JSON.stringify(patch) })
+    const res = await saveSetting(proof.ask, 'Spend limits: higher, or removed', () => apiFetch('/v1/admin/settings', { method: 'PATCH', body: JSON.stringify(patch) }))
     setSaving(false)
+    if (!res) return
     if (res.ok) {
       toast.success('Spend limits saved')
       setSaved({ ...(saved ?? {}), ...patch })
@@ -79,6 +86,7 @@ export function SpendLimitsPanel() {
 
   return (
     <div className="space-y-3">
+      {proof.dialog}
       <SettingsList
         id="spend-limits"
         title="Spend limits"
@@ -87,23 +95,31 @@ export function SpendLimitsPanel() {
           {SPEND_LIMITS.map((m) => (
             // No icon (seven limit rows drew the same one) and a narrow field: a
             // one-digit number stretched about 1090 px (round-3 review 2026-11-19).
-            <SettingsRow key={m.field} title={m.label} purpose={m.help}>
-              <div className="max-w-40">
-              <Input
-                id={`spend-limit-${m.field}`}
-                label={m.unit === 'usd' ? 'Amount in US dollars' : 'Number of fixes'}
-                inputMode={m.unit === 'usd' ? 'decimal' : 'numeric'}
-                placeholder={m.placeholder}
-                value={valueOf(m.field)}
-                error={errors[m.field]}
-                onChange={(e) => {
-                  const next = e.target.value
-                  setDrafts((d) => ({ ...d, [m.field]: next }))
-                  setErrors((er) => ({ ...er, [m.field]: undefined }))
-                }}
-              />
-              </div>
-            </SettingsRow>
+            <SettingsRow
+              key={m.field}
+              title={m.label}
+              tag={m.short}
+              purpose={m.help}
+              action={
+                <>
+                  <SettingMarkChip marks={marks} keys={[`ai_budget.${m.field}`]} />
+                  <Input
+                    id={`spend-limit-${m.field}`}
+                    aria-label={m.unit === 'usd' ? `${m.label}: amount in US dollars` : `${m.label}: number of fixes`}
+                    containerClassName="w-40"
+                    inputMode={m.unit === 'usd' ? 'decimal' : 'numeric'}
+                    placeholder={m.placeholder}
+                    value={valueOf(m.field)}
+                    error={errors[m.field]}
+                    onChange={(e) => {
+                      const next = e.target.value
+                      setDrafts((d) => ({ ...d, [m.field]: next }))
+                      setErrors((er) => ({ ...er, [m.field]: undefined }))
+                    }}
+                  />
+                </>
+              }
+            />
           ))}
       </SettingsList>
       <SettingsFormFooter

@@ -1,5 +1,5 @@
 import type { Command } from 'commander';
-import { loadConfig, resolveProfileName, saveConfig } from '../config.js';
+import { loadConfig, activeProfileName, saveConfig } from '../config.js';
 import { syncKeychainAfterKeyChange } from '../keychain.js';
 import { apiCall, printResult } from '../cli-shared.js';
 import { spendDownBody, spendDownStatusLine, type SpendDownFlags, type SpendDownStatusKey } from '../spend-down.js';
@@ -155,7 +155,7 @@ export function registerKeysCommands(program: Command): void {
       saveConfig(config);
       // The keychain wins over the file on read; leave the old key there and
       // every command after the revoke below fails with it.
-      syncKeychainAfterKeyChange(newKey, resolveProfileName());
+      syncKeychainAfterKeyChange(newKey, activeProfileName(), config.endpoint);
 
       // Auto-revoke the predecessor on the server so the old key cannot be used
       // after rotation. Uses the same CLI token that minted the new key.

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { PredictedMetric, PromiseHealthMetric, PromiseHealthRow } from './promiseHealth'
 import {
   isStale,
+  numberScopeBrief,
   numberScopeWords,
   predictedWords,
   promiseTile,
@@ -19,6 +20,7 @@ import {
   tileState,
   tileStateWords,
   type TileState,
+  restsOnWords,
 } from './promiseTiles'
 
 const NOW = Date.parse('2026-12-14T12:00:00Z')
@@ -29,8 +31,9 @@ const metric = (over: Partial<PromiseHealthMetric>): PromiseHealthMetric => ({
   computed: true,
   planned: false,
   unit: 'share',
-  value: 0.9,
-  of: 40,
+  // 190 of 200: its 95% interval (91–97%) is above 80%, so it meets (review 2026-12-16).
+  value: 0.95,
+  of: 200,
   windowDays: 7,
   lastAt: daysAgo(1),
   producedLately: true,
@@ -76,6 +79,55 @@ describe('promise tile states', () => {
     expect(t.state).toBe('no_target')
     expect(tileStateWords(t)).toBe('Measured, no target')
     expect(t.numbers[0]!.value).toBe('0 per 1,000 visits')
+  })
+
+  it('N2 leads with ordinary visits, never with the people who reported', () => {
+    const t = promiseTile(row('N2', [
+      metric({ id: 'visit_lcp_p75', unit: 'ms', value: 2440, of: 151, detail: { all_sessions: 206 } }),
+      metric({ id: 'visit_inp_p75', unit: 'ms', value: 96, of: 120, detail: { all_sessions: 206 } }),
+      metric({ id: 'lcp_p75', unit: 'ms', value: 4800, of: 8 }),
+    ]), NOW)
+    expect(t.numbers.map((n) => [n.short, n.value])).toEqual([['Page load', '2.4 s'], ['Answer to a tap', '96 ms']])
+  })
+
+  // Console review 2026-12-18: the label said "Good is 2.5 s" and a 4.0 s row read "Measured, no target".
+  it('N2 page load is held to its good line: over it needs you, under it meets, too few visits says so', () => {
+    const tile = (over: Partial<PromiseHealthMetric>) => promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', of: 54, windowFrom: 'visited', ...over })]), NOW)
+    expect(tileStateWords(tile({ value: 4000, state: 'needs_you' }))).not.toBe('Measured, no target')
+    expect(tile({ value: 4000, state: 'needs_you' }).state).toBe('needs_you')
+    expect(tile({ value: 1900, state: 'ok' }).state).toBe('meets')
+    const few = tile({ value: 6000, of: 6, state: 'not_checked', notMeasuredReason: 'too_few' })
+    expect(few.state).toBe('cant_tell')
+    expect(tileStateWords(few)).toContain('too few visits measured yet')
+  })
+
+  it('N2 in an app whose SDK sends no page vitals says what it needs', () => {
+    const t = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window' })]), NOW)
+    expect(tileStateWords(t)).toBe('Not measured: needs @mushi-mushi/web 1.48 or later in this app')
+  })
+
+  // Live walk 2026-12-17: an app on the newest SDK was told to update it, because nobody had tapped.
+  it('N2 blames the SDK only when no visit was measured', () => {
+    const missing = (id: string, detail: Record<string, number>) => promiseTile(row('N2', [metric({ id, unit: 'ms', value: null, of: 0, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'empty_window', windowFrom: 'visited', detail })]), NOW).numbers[0]!.reason
+    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 18 })).toBe('nobody tapped in the visits measured')
+    expect(missing('visit_lcp_p75', { all_sessions: 339, measured: 18 })).toBe('the browsers of these visits do not measure it')
+    expect(missing('visit_inp_p75', { all_sessions: 339, measured: 0 })).toBe('needs @mushi-mushi/web 1.48 or later in this app')
+    expect(missing('visit_inp_p75', { all_sessions: 0, measured: 0 })).toBe('no visits in 7 days')
+  })
+
+  it('N2 says how many of all visits it rests on', () => {
+    const n = promiseTile(row('N2', [metric({ id: 'visit_lcp_p75', unit: 'ms', value: 1900, of: 18, windowFrom: 'visited', population: 'all_activity', detail: { all_sessions: 339, measured: 18 } })]), NOW).numbers[0]!
+    expect(restsOnWords(n)).toBe('from 18 of 339 visits')
+    expect(numberScopeBrief(n)).toBe('from 18 of 339 visits, 7 days')
+  })
+
+  it('Confirmed after shipping says which of the rest came back, were looked at, or had no chance', () => {
+    const shipped = (detail: Record<string, number>) => promiseTile(row('N4', [metric({ id: 'confirmed_after_ship', value: 0.068, of: 74, windowDays: 30, detail })]), NOW).numbers[0]!
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 6, not_seen: 37, no_chance: 26, asked: 10 })).toMatchObject({ value: '5 of 74', rest: '6 came back · 37 checked, not seen again · 26 too new to check' })
+    expect(shipped({ confirmed: 5, shipped: 74, came_back: 0, not_seen: 0, no_chance: 69, asked: 0 }).rest).toBe('69 too new to check')
+    expect(shipped({ confirmed: 74, shipped: 74, came_back: 0, not_seen: 0, no_chance: 0, asked: 0 }).rest).toBeNull()
+    // An older server sends no split: nothing is guessed.
+    expect(shipped({ confirmed: 5, shipped: 74 }).rest).toBeNull()
   })
 
   it('Not measured always says why (T6)', () => {
@@ -125,13 +177,29 @@ describe('promise tile states', () => {
       NOW,
     )
     expect(n4.state).toBe('partly_checked')
-    expect(tileStateWords(n4)).toBe('Partly checked: 1 of 2 checked · that one meets')
+    expect(tileStateWords(n4)).toBe('Partly checked: 1 of 2 meets · 1 not measured')
   })
 
-  it('Too few to judge: a value on too few rows, never "Not measured" (r4 P1-8)', () => {
+  it("Can't tell yet: a value on too few rows, never \"Not measured\" (r4 P1-8)", () => {
     const t = promiseTile(row('N6', [metric({ id: 'ai_vs_hand_regression', unit: 'rate', value: 0.06, of: 17, windowDays: 30, state: 'not_checked', notMeasuredReason: 'too_few', detail: { hand_rate: null } })]), NOW)
-    expect(t.state).toBe('too_few')
-    expect(tileStateWords(t)).toBe('Too few to judge: too few watched fixes to compare')
+    expect(t.state).toBe('cant_tell')
+    expect(tileStateWords(t)).toBe("Can't tell yet: too few watched fixes to compare yet")
+  })
+
+  // Review 2026-12-16: 12 of 15 read green and 11 of 14 amber. Both are within noise of 80%.
+  it("a share is judged by its 95% interval: 12 of 15 and 11 of 14 against 80% both read Can't tell yet", () => {
+    for (const [value, of] of [[12 / 15, 15], [11 / 14, 14]] as const) {
+      const t = promiseTile(row('N7', [metric({ id: 'diagnosis_agreement', value, of, windowDays: 14, state: value >= 0.8 ? 'ok' : 'needs_you' })]), NOW)
+      expect(t.state).toBe('cant_tell')
+      expect(t.numbers[0]!.state).toBe('cant_tell')
+      expect(tileStateWords(t)).toMatch(/^Can't tell yet: could be \d+% to \d+% \(target at least 80%\)$/)
+    }
+    // The whole interval below the target: Needs you, whatever the server said.
+    expect(promiseTile(row('N7', [metric({ id: 'diagnosis_agreement', value: 0.5, of: 40, windowDays: 14, state: 'ok' })]), NOW).state).toBe('needs_you')
+    // The whole interval at or above it: Meets.
+    expect(promiseTile(row('N7', [metric({ id: 'diagnosis_agreement', value: 0.95, of: 200, windowDays: 14, state: 'needs_you' })]), NOW).state).toBe('meets')
+    // A count held to "none" is a fact, not a sample: 3 of 4 closed untold still needs you.
+    expect(promiseTile(row('N3', [metric({ id: 'closed_untold', unit: 'count', value: 3, of: 4, windowDays: 30, state: 'needs_you' })]), NOW).state).toBe('needs_you')
   })
 
   it("the owner's target: unset reads Needs you; set, it is held to it (r4 P1-6)", () => {
@@ -139,7 +207,7 @@ describe('promise tile states', () => {
     expect(unset.state).toBe('needs_you')
     expect(unset.numbers[0]!.reason).toBe('no target set by the owner')
     expect(unset.numbers[0]!.target).toBe('set by the owner: not set yet')
-    const set = promiseTile(row('N6', [metric({ id: 'decisions_by_person', unit: 'share', value: 0.9, of: 20, windowDays: 30, state: 'ok', ownerTarget: 0.8 })]), NOW)
+    const set = promiseTile(row('N6', [metric({ id: 'decisions_by_person', unit: 'share', value: 0.95, of: 200, windowDays: 30, state: 'ok', ownerTarget: 0.8 })]), NOW)
     expect(set.state).toBe('meets')
     expect(set.numbers[0]!.target).toBe('at least 80%, set by the owner')
   })
@@ -191,14 +259,14 @@ describe('tile numbers', () => {
     expect(t.numbers.map((n) => n.id)).toEqual(['decisions_by_person', 'held_shipped_without_person'])
     expect(t.state).toBe('needs_you')
     // r4 P0-3: a number not counted from reports says so, with what its window counts back from.
-    expect(numberScopeWords(t.numbers[0]!)).toMatch(/^All activity in this app · n 20 · last 30 days · newest data /)
+    expect(numberScopeWords(t.numbers[0]!)).toMatch(/^All activity in this app · based on 20 · last 30 days · newest data /)
     const decided = promiseTile(row('N6', [metric({ id: 'decisions_by_person', unit: 'share', value: 0, of: 20, windowDays: 30, state: 'ok', population: 'all_activity', windowFrom: 'decided' })]), NOW)
-    expect(numberScopeWords(decided.numbers[0]!)).toMatch(/^All activity in this app · n 20 · decided in the last 30 days · /)
+    expect(numberScopeWords(decided.numbers[0]!)).toMatch(/^All activity in this app · based on 20 · decided in the last 30 days · /)
   })
 
   it('a number counted from reports says whose and how many reports (T1)', () => {
     const t = promiseTile(row('N1', [metric({ audience: 'users', reports: 36 })]), NOW)
-    expect(numberScopeWords(t.numbers[0]!)).toMatch(/^Your users · n 36 · last 7 days · newest data /)
+    expect(numberScopeWords(t.numbers[0]!)).toMatch(/^Your users · 36 reports · last 7 days · newest data /)
   })
 
   it('a miss in a number the tile does not show is named in words', () => {
@@ -252,5 +320,49 @@ describe('predicted numbers', () => {
   it('Predicted is purple (the accent hue), not the pink of rose', () => {
     expect(TILE_TONE.predicted.rule).toBe('border-accent')
     expect(TILE_TONE.predicted.ink).toBe('text-accent-foreground')
+  })
+})
+
+// Owner's console audit, 2026-12-16: N6 leads with the supervision debt, held against the owner's
+// weekly reading time. Unset, it needs them; within it, it meets; over it, it needs them.
+describe('supervision debt (N6 first number)', () => {
+  const attention = (budgetMinutes: number | null, minutes: number | null) => ({
+    gateOn: true,
+    budgetMinutes,
+    debt: minutes == null ? null : { minutes, heldShippedMinutes: minutes, openHeldMinutes: 0, openHeld: 0, apps: 2 },
+    waiting: 0,
+    record: null,
+    canSet: true,
+  })
+  const n6 = row('N6', [metric({ id: 'decisions_by_person', unit: 'share', value: 0.95, of: 200, windowDays: 30, ownerTarget: 0.8 }), metric({ id: 'held_shipped_without_person', unit: 'count', value: 0, of: 74, windowDays: 30, state: 'ok' })])
+
+  it('unset: Needs you, "set your weekly reading time", and the tile leads with it', () => {
+    const t = promiseTile(n6, NOW, null, attention(null, 510))
+    expect(t.numbers.map((n) => n.id)).toEqual(['supervision_debt', 'decisions_by_person'])
+    // Said apart from Home's this-app reading time (live walk 2026-12-16: "8½ hours" beside "29½ hours").
+    expect(t.numbers[0]).toMatchObject({ value: 'at least 8½ hours across your 2 apps', state: 'needs_you', reason: 'set your weekly reading time', target: 'your weekly reading time: not set yet' })
+    // Read now, over two windows: never a "newest data" date or one window it does not have.
+    expect(numberScopeBrief(t.numbers[0]!)).toBe('read now')
+    expect(numberScopeWords(t.numbers[0]!)).toMatch(/30 days.*60 days.*read when this page loaded$/)
+    expect(t.numbers[0]!.fact).toEqual({ id: 'supervision.debt_minutes', value: { value: 510 } })
+    expect(t.state).toBe('needs_you')
+  })
+
+  it('a pile is never set against the weekly time: it needs you until nothing is left, and says what got old (ADR 0142)', () => {
+    for (const budget of [120, 600]) {
+      const n = promiseTile(n6, NOW, null, attention(budget, 510)).numbers[0]!
+      expect(n).toMatchObject({ state: 'needs_you', target: 'nothing left to read', reason: null })
+    }
+    expect(promiseTile(n6, NOW, null, attention(120, 0)).numbers[0]).toMatchObject({ state: 'meets' })
+    const old = attention(120, 510)
+    const aged = { ...old, debt: { ...old.debt!, agedOutCount: 5, agedOutMinutes: 180 } }
+    expect(promiseTile(n6, NOW, null, aged).numbers[0]!.reason).toBe('5 unread for over 30 days')
+  })
+
+  it('a debt that could not be read is Not measured, never 0; other promises never show it', () => {
+    expect(promiseTile(n6, NOW, null, attention(120, null)).numbers[0]).toMatchObject({ state: 'not_measured', value: null })
+    expect(promiseTile(row('N3', [metric({ id: 'closed_untold', unit: 'count', value: 0, of: 4, windowDays: 30 })]), NOW, null, attention(120, 510)).numbers.map((n) => n.id)).toEqual(['closed_untold'])
+    // No attention from an older server: N6 is as before.
+    expect(promiseTile(n6, NOW).numbers.map((n) => n.id)).toEqual(['decisions_by_person', 'held_shipped_without_person'])
   })
 })

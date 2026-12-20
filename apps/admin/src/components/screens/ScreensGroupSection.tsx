@@ -69,7 +69,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   total?: number
 }) {
   const headingText = (
-    <span className="text-base font-semibold text-fg">
+    <span className="text-sm font-semibold text-fg">
       {g.label}
       <span className="ml-2 text-sm font-normal text-fg-muted">{g.count}</span>
     </span>
@@ -80,7 +80,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
   const body = (
     <ul
       data-layout={layout}
-      className={picture ? `grid gap-4 ${gridClass}` : compact ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5' : 'flex flex-col divide-y divide-edge-subtle'}
+      className={picture ? `grid gap-4 ${gridClass}` : compact ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5' : 'flex flex-col divide-y divide-rule-subtle'}
     >
       {g.items.map((s) => (
         <li key={s.key} className="min-w-0">
@@ -161,7 +161,7 @@ export function ScreensGroupSection<T extends OverviewScreen>({
       <section aria-labelledby={headingId}>
         <div className="flex items-center gap-1.5">
           {/* Heading first in the document so heading navigation reaches it before the disclosure. The chevron stays on the left. */}
-          <h2 id={headingId} className="order-2 scroll-mt-6 text-base font-semibold text-fg">
+          <h2 id={headingId} className="order-2 scroll-mt-6 text-sm font-semibold text-fg">
             <a
               href={`#${headingId}`}
               className="rounded-sm text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"

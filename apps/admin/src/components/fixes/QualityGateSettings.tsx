@@ -30,6 +30,7 @@ import {
   type ScreensScoringView,
 } from '../../lib/qualityGate'
 import { ACTIVE_PROJECT_QUERY_PARAM } from '../../lib/activeProject'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   projectId: string
@@ -106,7 +107,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   }
 
   if (!policy) return null
-  if (!installed) return <p className="text-2xs text-fg-muted">Quality gate: not set up on this server yet.</p>
+  if (!installed) return <p className="text-xs text-fg-muted">Quality gate: not set up on this server yet.</p>
 
   const save = async (patch: Partial<QualityPolicy> & { rollbackWorkflow?: string | null; reason?: string }, message: string) => {
     setSaving(true)
@@ -319,7 +320,8 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             <span className="text-fg-secondary">Fix screens: </span>
             {screens.serveCommand
               ? 'a worker serves each fix\'s base and head with the command below and compares the same pages.'
-              : 'no serve command yet, so a fix that changes screens waits for you.'}
+              : // A state and its consequence, short (text walls round 4); the field below is the fix.
+                'no serve command yet: screen changes wait for you.'}
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
             <input
@@ -336,7 +338,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
           </div>
           {screens.signInGrant ? (
             <p className="text-fg-muted" data-testid="screens-signin-grant">
-              Automatic captures sign in with this app&apos;s test accounts until {new Date(screens.signInGrant.until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+              Automatic captures sign in with this app&apos;s test accounts until {consoleDate(screens.signInGrant.until)}
               {screens.signInGrant.reason ? ` (${screens.signInGrant.reason})` : ''}.{' '}
               {screens.testAccounts === false && (
                 <span className="text-warn" data-testid="screens-signin-no-accounts">
@@ -354,7 +356,9 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             // A grant acts only through the app's test accounts: offering it here would change nothing.
             // The setup step is one visible line with its link (text walls round 3, regression fix).
             <p className="text-fg-muted" data-testid="screens-signin-no-accounts">
-              Signed-out captures leave pages behind a sign-in Not checked: this app needs test accounts first.{' '}
+              <span title="Signed-out captures leave pages behind a sign-in Not checked: this app needs test accounts first.">
+                Pages behind sign-in: Not checked · needs test accounts first.
+              </span>{' '}
               <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
                 Set up test accounts
               </Link>

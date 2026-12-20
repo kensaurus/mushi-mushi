@@ -45,7 +45,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
 import { useToast } from '../lib/toast'
 import { apiFetch } from '../lib/supabase'
-import { SurfacePanel, HelpBanner, FreshnessPill, Btn, FilterChip, Input } from '../components/ui'
+import { Card, SurfacePanel, HelpBanner, FreshnessPill, Btn, FilterChip, Input } from '../components/ui'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { TabbedSubNav } from '../components/TabbedSubNav'
@@ -425,11 +425,11 @@ function SkillDetailPanel({
           <meta.Icon size={16} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-2xs font-medium text-fg-muted">{meta.label}</p>
+          <p className="text-xs font-medium text-fg-muted">{meta.label}</p>
           <h2 className="text-sm font-bold text-fg">{skillDisplayName(selected)}</h2>
           {/* The detail always names the slug: it is what a person types to run the skill. */}
           {selected.slug.trim().toLowerCase() !== skillDisplayName(selected).trim().toLowerCase() ? (
-            <p className="text-2xs font-mono text-fg-muted">{selected.slug}</p>
+            <p className="text-xs font-mono text-fg-muted">{selected.slug}</p>
           ) : null}
         </div>
         {!embedded ? (
@@ -459,10 +459,10 @@ function SkillDetailPanel({
 
       {selected.chain_slugs?.length > 0 ? (
         <div>
-          <p className="text-2xs font-semibold text-fg mb-1">Chain ({selected.chain_slugs.length} steps)</p>
+          <p className="text-xs font-semibold text-fg mb-1">Chain ({selected.chain_slugs.length} steps)</p>
           <div className="flex flex-col gap-1">
             {selected.chain_slugs.map((s, i) => (
-              <span key={s} className="text-2xs text-fg-muted font-mono">
+              <span key={s} className="text-2xs text-fg-muted">
                 {i + 1}. {s}
               </span>
             ))}
@@ -472,7 +472,7 @@ function SkillDetailPanel({
 
       <div className="border-t border-edge-subtle pt-3 flex flex-col gap-2">
         <div className="flex items-center justify-between">
-          <p className="text-2xs font-semibold text-fg">Apply to a report</p>
+          <p className="text-xs font-semibold text-fg">Apply to a report</p>
           <Link to="/reports" className="text-2xs text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">Browse reports →</Link>
         </div>
         <ReportPicker label="Bug (optional: gives the agent the exact bug)" value={report} onChange={setReport} limit={5} />
@@ -752,7 +752,8 @@ function CatalogTab({
         {/* One card, one row per category (18 cards before, each with its own
             frame and shadow). Skills inside are rows, not cards in a card. */}
         {listState === 'list' && (
-        <div className="divide-y divide-edge-subtle overflow-hidden rounded-lg border border-edge-subtle bg-surface-raised" data-testid="skill-categories">
+        <Card>
+        <div className="panel-bleed -my-3 divide-y divide-rule-subtle" data-testid="skill-categories">
         {visibleCategories.map((cat) => {
           const meta = getSkillCategoryMeta(cat)
           const catSkills = grouped[cat] ?? []
@@ -764,7 +765,7 @@ function CatalogTab({
           return (
             <section
               key={cat}
-              className={`border-l-[3px] px-3 py-2 ${meta.accentClass}`}
+              className="px-4 py-2"
               data-testid="skill-category"
             >
               <h3>
@@ -776,7 +777,7 @@ function CatalogTab({
                 >
                   {/* The count sits on the filter chip above; the header repeated it. */}
                   <SkillCategoryHeader meta={meta} count={allCategories.length > 1 ? null : catSkills.length} />
-                  <span className="shrink-0 text-2xs font-normal text-fg-muted">{open ? 'Hide' : 'Show'}</span>
+                  <span className="shrink-0 text-xs font-medium text-link">{open ? 'Hide' : 'Show'}</span>
                 </button>
               </h3>
               {open ? (
@@ -801,13 +802,13 @@ function CatalogTab({
                             <meta.Icon size={12} />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-fg line-clamp-1">{skillDisplayName(skill)}</p>
+                            <p className="text-sm font-semibold text-fg line-clamp-1">{skillDisplayName(skill)}</p>
                             {skillSlugIsSecondary(skill.slug, skillDisplayName(skill)) ? (
-                              <p className="text-2xs text-fg-muted font-mono mt-0.5">{skill.slug}</p>
+                              <p className="mt-0.5 text-xs text-fg-muted"><code>{skill.slug}</code></p>
                             ) : null}
-                            <p className="text-2xs text-fg-muted mt-1 line-clamp-2">{skill.description}</p>
+                            <p className="text-xs text-fg-muted mt-1 line-clamp-2">{skill.description}</p>
                             {skill.chain_slugs?.length > 0 && (
-                              <p className="text-2xs text-fg-muted mt-1">Chain: {skill.chain_slugs.length} steps</p>
+                              <p className="text-xs text-fg-muted mt-1">Chain: {skill.chain_slugs.length} steps</p>
                             )}
                           </div>
                         </div>
@@ -831,6 +832,7 @@ function CatalogTab({
           )
         })}
         </div>
+        </Card>
         )}
       </div>
 
@@ -1063,7 +1065,7 @@ function PipelinesTab({
       {/* Run list */}
       <div className="flex-1 flex flex-col gap-2 min-w-0">
         {runs.length > 0 && (
-          <p className="text-2xs text-fg-muted mb-1">
+          <p className="text-xs text-fg-muted mb-1">
             {runs.length === runsTotal ? `${runsTotal} runs` : `${runs.length} of ${runsTotal} runs`}
           </p>
         )}
@@ -1107,9 +1109,9 @@ function PipelinesTab({
                   {skillSlugIsSecondary(run.root_skill_slug, skillName(run.root_skill_slug, skillTitleMap)) ? (
                     <span className="block truncate text-2xs text-fg-muted">{run.root_skill_slug}</span>
                   ) : null}
-                  <p className="text-2xs text-fg-muted">{run.id.slice(0, 8)} · {run.mode} · {consoleDate(run.created_at, { time: true })}</p>
+                  <p className="text-xs text-fg-muted">{run.id.slice(0, 8)} · {run.mode} · {consoleDate(run.created_at, { time: true })}</p>
                   {run.report_id ? (
-                    <p className="truncate text-2xs text-fg-muted">
+                    <p className="truncate text-xs text-fg-muted">
                       <BugTitle reportId={run.report_id} reportTitle={run.report_title} fallback={`Report: ${run.report_id.slice(0, 8)}`} />
                     </p>
                   ) : null}
@@ -1273,12 +1275,12 @@ function RunDetail({
               <span className="ml-1.5 text-2xs font-normal text-fg-muted">{run.root_skill_slug}</span>
             ) : null}
           </Btn>
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             {run.id.slice(0, 8)} · {run.mode}
             {run.mode === 'cloud' && run.status === 'running' && ' · Cursor Cloud starting'}
           </p>
           {run.report_id ? (
-            <p className="truncate text-2xs text-fg-muted">
+            <p className="truncate text-xs text-fg-muted">
               <BugTitle reportId={run.report_id} reportTitle={run.report_title} fallback={`Report: ${run.report_id.slice(0, 8)}`} />
             </p>
           ) : null}
@@ -1335,7 +1337,7 @@ function RunDetail({
         {steps.map((step) => (
           <div key={step.step_index} className="flex items-center gap-2 text-xs">
             <StatusDot status={step.status} size="sm" />
-            <span className="font-mono text-fg-muted w-4 text-right">{step.step_index + 1}</span>
+            <span className="text-fg-muted w-4 text-right">{step.step_index + 1}</span>
             <span className="font-semibold text-fg flex-1 truncate" title={step.skill_slug}>
               {skillName(step.skill_slug, skillTitleMap)}
             </span>
@@ -1601,7 +1603,7 @@ function SourcesTab({
               {adding ? 'Adding…' : 'Add source'}
             </Btn>
           </div>
-          <p id="skill-source-repo-format" className="text-2xs text-fg-muted">
+          <p id="skill-source-repo-format" className="text-xs text-fg-muted">
             Format: owner/repo
           </p>
         </div>
@@ -1616,7 +1618,7 @@ function SourcesTab({
           <SurfacePanel key={src.id} className="py-4 flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-fg">{src.repo_slug}</p>
-              <p className="text-2xs text-fg-muted">
+              <p className="text-xs text-fg-muted">
                 ref: {src.ref} · {src.enabled ? 'enabled' : 'disabled'}
                 {src.last_synced_version ? <> · version {src.last_synced_version}</> : null}
                 {src.last_synced_sha ? (
@@ -1625,17 +1627,17 @@ function SourcesTab({
                   </>
                 ) : null}
               </p>
-              <p className="text-2xs text-fg-muted">
+              <p className="text-xs text-fg-muted">
                 Catalog: {src.catalog_count ?? src.last_synced_count ?? 0} active skills
                 {src.last_synced_at && (
                   <> · Last synced {consoleDate(src.last_synced_at, { time: true })}</>
                 )}
               </p>
               {syncStatsLine(src.last_sync_stats) ? (
-                <p className="text-2xs text-fg-muted">{syncStatsLine(src.last_sync_stats)}</p>
+                <p className="text-xs text-fg-muted">{syncStatsLine(src.last_sync_stats)}</p>
               ) : null}
               {src.last_sync_error && (
-                <p className="text-2xs text-danger">{src.last_sync_error}</p>
+                <p className="text-xs text-danger">{src.last_sync_error}</p>
               )}
             </div>
             {/* One row of borderless actions (owner 2026-12-06), not a stack of boxes. */}
@@ -1717,7 +1719,7 @@ function SkillCategoryHeader({
       </span>
       <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-fg">{meta.label}</span>
       {count !== null ? <span className="shrink-0 text-2xs text-fg-muted tabular-nums">{count}</span> : null}
-      <span className="min-w-0 truncate text-2xs font-normal text-fg-muted" title={meta.hint}>
+      <span className="min-w-0 truncate text-sm font-normal text-fg-secondary" title={meta.hint}>
         {meta.hint}
       </span>
     </span>

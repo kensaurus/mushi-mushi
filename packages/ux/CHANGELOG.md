@@ -1,5 +1,13 @@
 # @mushi-mushi/ux
 
+## 0.7.5
+
+### Patch Changes
+
+- 45c6e20: Screens captures keep the elements each serious or critical axe rule flagged (up to 5 a rule), not only the rule's id, so a finding on every page can be traced to its control.
+- 30a7b16: A capture that starts right after an upgrade installs the browser its Playwright needs, once, instead of failing with "Executable doesn't exist".
+- 0c9cdb0: `mushi-ux upload --file` no longer fails an upload whose pages were already scored and closed when the filing is refused: the reason is printed with the other errors.
+
 ## 0.7.4
 
 ### Patch Changes

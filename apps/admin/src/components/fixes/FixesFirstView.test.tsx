@@ -143,3 +143,29 @@ describe('FixesFirstView', () => {
     expect(otherRetryAgent(['claude_code', 'cursor_cloud'])).toBe('auto')
   })
 })
+
+describe('FixesStoppedReasons for a viewer (lead, 2026-12-18)', () => {
+  const stopped = attempt({ id: 'f9', report_fix_state: 'failed', is_latest_attempt: true, status: 'failed', error: 'boom', retryable: true } as Partial<FixAttempt> & { id: string })
+  async function show(extra: Record<string, unknown>) {
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(FixesStoppedReasons, { fixes: [stopped], projectId: 'p1', busy: false, onShowCause: vi.fn(), ...extra })))
+    })
+  }
+  const retries = () => [...container.querySelectorAll('[data-testid$="-retry"]')]
+  const viewerLines = () => [...container.querySelectorAll('[data-testid$="-viewer"]')].map((e) => e.textContent)
+  it('an owner or a member gets Retry', async () => {
+    await show({ onRetry: vi.fn() })
+    expect(retries().length).toBeGreaterThan(0)
+    expect(viewerLines()).toEqual([])
+  })
+  it('a viewer gets the line in its place', async () => {
+    await show({ retryNote: 'Only an owner or member can start a fix' })
+    expect(retries()).toEqual([])
+    expect(viewerLines()).toEqual(['Only an owner or member can start a fix'])
+  })
+  it('while the role loads: neither', async () => {
+    await show({ retryNote: null })
+    expect(retries()).toEqual([])
+    expect(viewerLines()).toEqual([])
+  })
+})

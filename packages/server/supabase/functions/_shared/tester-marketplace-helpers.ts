@@ -611,3 +611,26 @@ export async function commitRedemption(
   }
   return { ok: true, redemption: redemption as RedemptionRow, replay: false }
 }
+
+export const GIFT_CARD_NO_BUDGET_MESSAGE = "This app has no monthly gift-card budget, so it can't pay gift cards. Your points stay in your wallet."
+
+/**
+ * No budget, no gift card (lead, 2026-12-17, ADR 0146): the app a tester's gift card is charged to must
+ * have a monthly gift-card budget above 0 with room for it. A cap of 0, an app that cannot be told, or a
+ * budget that cannot be read all refuse: never "unlimited". `amountUsd` 0 checks an order already
+ * counted in this month's spend (the worker).
+ */
+export async function giftCardBudget(
+  supabase: ReturnType<typeof getServiceClient>,
+  testerId: string,
+  amountUsd: number,
+): Promise<{ ok: true; projectId: string } | { ok: false; code: 'gift_card_no_budget' | 'budget_exceeded' | 'budget_unavailable'; message: string; status: 402 | 503 }> {
+  const projectId = await resolveBudgetProjectId(supabase, testerId)
+  if (!projectId) return { ok: false, code: 'gift_card_no_budget', message: GIFT_CARD_NO_BUDGET_MESSAGE, status: 402 }
+  const { data, error } = await supabase.rpc('check_marketplace_budget', { p_project_id: projectId, p_requested_amount_usd: amountUsd })
+  const budget = data as { cap?: number | string | null; would_exceed?: boolean } | null
+  if (error || !budget) return { ok: false, code: 'budget_unavailable', message: 'Mushi Mushi could not read the gift-card budget. Try again later.', status: 503 }
+  if (!(Number(budget.cap) > 0)) return { ok: false, code: 'gift_card_no_budget', message: GIFT_CARD_NO_BUDGET_MESSAGE, status: 402 }
+  if (budget.would_exceed === true) return { ok: false, code: 'budget_exceeded', message: "This app's monthly gift-card budget is exhausted.", status: 402 }
+  return { ok: true, projectId }
+}

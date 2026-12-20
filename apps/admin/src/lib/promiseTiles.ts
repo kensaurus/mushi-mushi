@@ -11,7 +11,8 @@
  *            needs_you       Needs you             a number misses its target, is stale, or the
  *                                                  owner has not set its target yet
  *            no_target       Measured, no target   measured, but no number has a target
- *            too_few         Too few to judge      a value, on fewer rows than it can be held to
+ *            cant_tell       Can't tell yet        a share whose 95% interval straddles its target, or a
+ *                                                  value on too few rows (lib/uncertainty.ts)
  *            not_measured    Not measured: reason  nothing measured; the reason is required (T6)
  *            planned         Planned               nothing computes any of its numbers yet
  *            predicted       Predicted             estimated from code, never a measurement
@@ -35,15 +36,20 @@
  *          each `metric(…, passes)` call). A server `target` field should replace it.
  */
 
-import { isPlanned, metricLabel, metricPopulation, PROMISE_NAME, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
-import { populationWords, windowWords, type Population, type WindowFrom } from './population'
+import { FACTS, factWords, supervisionDebt, type FactId, type FactValue } from './facts'
+import { agedOutWords, type AttentionSummary } from './attention'
+import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, visitVitalMissing, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
+import { countsReports, populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
 import { unknownKnownRows } from './unknownKnowns'
+import { judgeShare, SHARE_VERDICT_WORDS, successesOf } from './uncertainty'
+import { isStaleAt } from './freshness'
+import { VISIT_VITAL_GOOD, vitalBarWords } from './vitalTargets'
 
 type PromiseId = PromiseHealthRow['promise']
 
-export type TileState = 'meets' | 'partly_checked' | 'needs_you' | 'no_target' | 'too_few' | 'not_measured' | 'planned' | 'predicted'
+export type TileState = 'meets' | 'partly_checked' | 'needs_you' | 'no_target' | 'cant_tell' | 'not_measured' | 'planned' | 'predicted'
 
 /** The state's words. Not measured also says why, after a colon (tileStateWords). */
 export const TILE_STATE_TEXT: Record<TileState, string> = {
@@ -51,7 +57,8 @@ export const TILE_STATE_TEXT: Record<TileState, string> = {
   partly_checked: 'Partly checked',
   needs_you: 'Needs you',
   no_target: 'Measured, no target',
-  too_few: 'Too few to judge',
+  // Review 2026-12-16: the words the Judge header and the weekly bars use too (lib/uncertainty.ts).
+  cant_tell: SHARE_VERDICT_WORDS.cant_tell,
   not_measured: 'Not measured',
   planned: 'Planned',
   predicted: 'Predicted',
@@ -67,7 +74,7 @@ export const TILE_TONE: Record<TileState, { rule: string; ink: string; mark: str
   partly_checked: { rule: 'border-ok border-dashed', ink: 'text-fg', mark: '◐' },
   needs_you: { rule: 'border-warn', ink: 'text-warn-foreground', mark: '◷' },
   no_target: { rule: 'border-info', ink: 'text-info-foreground', mark: '●' },
-  too_few: { rule: 'border-edge border-dashed', ink: 'text-fg-secondary', mark: '…' },
+  cant_tell: { rule: 'border-edge border-dashed', ink: 'text-fg-secondary', mark: '…' },
   not_measured: { rule: 'border-edge', ink: 'text-fg-secondary', mark: '○' },
   planned: { rule: 'border-edge border-dotted', ink: 'text-fg-secondary', mark: '┄' },
   // Purple (the accent hue, 280), as the spec's Predicted (§3.1): estimated from code, never measured.
@@ -87,9 +94,11 @@ const DAY_MS = 86_400_000
 interface MetricTarget {
   words: string
   passes: ((v: number) => boolean) | null
+  /** "At least this share": the value is a sample, judged by its 95% interval (lib/uncertainty.ts). */
+  atLeast?: number
 }
 
-const AT_LEAST_80: MetricTarget = { words: 'at least 80%', passes: (v) => v >= 0.8 }
+const AT_LEAST_80: MetricTarget = { words: 'at least 80%', passes: (v) => v >= 0.8, atLeast: 0.8 }
 const NONE: MetricTarget = { words: 'none', passes: (v) => v === 0 }
 
 /**
@@ -106,6 +115,11 @@ const METRIC_TARGETS: Readonly<Record<string, MetricTarget>> = {
   high_risk_unread: NONE,
   held_shipped_without_person: NONE,
   ai_vs_hand_regression: { words: 'no more often than fixes by hand', passes: null },
+  // N2 (console review 2026-12-18): web.dev's "good" line at the 75th percentile, the same bars the
+  // server judges by. Before, the label said "Good is 2.5 s" and a 4.0 s row read "Measured, no target".
+  visit_lcp_p75: { words: `${vitalBarWords('visit_lcp_p75')} or less for 3 of 4 visits`, passes: (v) => v <= VISIT_VITAL_GOOD.visit_lcp_p75 },
+  visit_inp_p75: { words: `${vitalBarWords('visit_inp_p75')} or less for 3 of 4 visits`, passes: (v) => v <= VISIT_VITAL_GOOD.visit_inp_p75 },
+  visit_cls_p75: { words: `${vitalBarWords('visit_cls_p75')} or less for 3 of 4 visits`, passes: (v) => v <= VISIT_VITAL_GOOD.visit_cls_p75 },
   // r4 P1-9: "Fixes for unclear diagnoses that shipped" had "its evidence still holds", which nobody
   // could check; it has no target now, and how close it is to the clear rate is said as a finding.
 }
@@ -117,7 +131,7 @@ const METRIC_TARGETS: Readonly<Record<string, MetricTarget>> = {
 function targetOf(m: Pick<PromiseHealthMetric, 'id' | 'ownerTarget'>): MetricTarget | null {
   if (m.ownerTarget !== undefined) {
     const bar = m.ownerTarget
-    return bar == null ? { words: 'set by the owner: not set yet', passes: null } : { words: `at least ${pct(bar)}, set by the owner`, passes: (v) => v >= bar }
+    return bar == null ? { words: 'set by the owner: not set yet', passes: null } : { words: `at least ${pct(bar)}, set by the owner`, passes: (v) => v >= bar, atLeast: bar }
   }
   return METRIC_TARGETS[m.id] ?? null
 }
@@ -133,9 +147,11 @@ function hasTarget(m: Pick<PromiseHealthMetric, 'id' | 'ownerTarget'>): boolean 
  */
 const TILE_METRICS: Readonly<Record<PromiseId, readonly string[]>> = {
   N1: ['intent_share', 'journey_completion'],
-  N2: ['rage_clicks_per_1000_sessions', 'inp_p95'],
+  // Owner's recheck, 2026-12-16: ordinary visits, not only people who sent a report.
+  N2: ['visit_lcp_p75', 'visit_inp_p75', 'visit_cls_p75', 'rage_clicks_per_1000_sessions'],
   N3: ['closed_untold', 'reporter_told'],
-  N4: ['told_fixed_before_live', 'mushi_own_displays', 'mismatch_reports'],
+  // ADR 0139 (owner's console audit, 2026-12-16): "is it really fixed" sits beside "told too early".
+  N4: ['told_fixed_before_live', 'confirmed_after_ship', 'mushi_own_displays', 'mismatch_reports'],
   N5: ['body_reports', 'habit_reports'],
   N6: ['decisions_by_person', 'held_shipped_without_person'],
   N7: ['diagnosis_agreement', 'breakdown_coverage'],
@@ -145,8 +161,14 @@ const TILE_METRICS: Readonly<Record<PromiseId, readonly string[]>> = {
 export interface TileNumber {
   id: string
   label: string
+  /** The name shown on a tile, at most five words (metricShortLabel); `label` is its tooltip. */
+  short: string
   /** The value in a few words ("79%", "3 of 4"), or null when there is none. */
   value: string | null
+  /** The value without where it was counted, for a narrow column; absent when it says no more. */
+  brief?: string
+  /** What the value leaves out, in a few words (unconfirmedWords); absent for most numbers. */
+  rest?: string | null
   /** Whose, in population.ts's words (populationWords). */
   population: string
   /** The same, as a value (r4 P0-3): the Promises table merges its two columns for all_activity. */
@@ -155,6 +177,8 @@ export interface TileNumber {
   windowFrom: WindowFrom | null
   /** What the number rests on (reports, decisions, visits); null when the answer does not say. */
   n: number | null
+  /** Every visit in the window, for a number counted over the visits that measured it. */
+  visits?: number | null
   windowDays: number | null
   /** The newest data behind the number (`lastAt`); null when there was none. */
   newestAt: string | null
@@ -163,8 +187,17 @@ export interface TileNumber {
   state: TileState
   reason: string | null
   target: string | null
+  /** Where the value and its target sit between 0 and 1, for a bar; null when it is no share of a known whole. */
+  meter: { value: number; target: number | null } | null
   /** It has a target (fixed in code or the owner's): only these decide Meets target (r4 P0-2). */
   targeted: boolean
+  /** The registered fact it is (lib/facts.ts): every page words and tags it the same. */
+  fact: { id: FactId; value: FactValue } | null
+  /**
+   * Its scope in words, when the usual "whose · window · newest data" would not be true (the supervision
+   * debt: read now, over two windows). Absent for every other number.
+   */
+  scope?: { short: string; words: string }
 }
 
 export interface PromiseTile {
@@ -192,6 +225,11 @@ export interface PredictedNumber {
   countedAt: string
 }
 
+/** The one number a Home row leads with: the one that decides the promise's state, else its first. */
+export function leadNumber(t: Pick<PromiseTile, 'state' | 'numbers'>): TileNumber | null {
+  return t.numbers.find((n) => n.state === t.state && n.value != null) ?? t.numbers[0] ?? null
+}
+
 /** A promise's predicted numbers, in Code size's order. */
 export function predictedNumbers(promise: PromiseId, predicted: readonly PredictedMetric[] | null | undefined): PredictedNumber[] {
   const series: Record<string, Array<{ ts: string; value: number }>> = {}
@@ -208,25 +246,22 @@ export function predictedWords(numbers: readonly PredictedNumber[]): string {
 
 const pct = (v: number) => `${Math.round(v * 100)}%`
 
-/** The newest data's age in days, or null when it has none or it does not parse. */
-function ageDays(at: string | null, now: number): number | null {
-  if (!at) return null
-  const t = Date.parse(at)
-  return Number.isFinite(t) ? (now - t) / DAY_MS : null
-}
 
 /** @internal T3: a value whose newest data is older than half its window. A number with no value is never stale. */
 export function isStale(m: Pick<PromiseHealthMetric, 'value' | 'lastAt' | 'windowDays'>, now: number): boolean {
-  if (m.value == null) return false
-  const age = ageDays(m.lastAt, now)
-  return age != null && age > (m.windowDays ?? NIGHTLY_WINDOW_DAYS) * STALE_FRACTION
+  if (m.value == null || !m.lastAt) return false
+  // The one freshness rule (lib/freshness.ts): a number may be half its window old.
+  return isStaleAt(m.lastAt, (m.windowDays ?? NIGHTLY_WINDOW_DAYS) * STALE_FRACTION * DAY_MS, now)
 }
 
 
 /** The value in a few words: the tile has no room for metricValue's full sentence. */
 function shortValue(m: PromiseHealthMetric): string | null {
   if (m.value == null) return null
+  const fact = metricFact(m)
+  if (fact) return factWords(fact.id, fact.value)
   if (m.id === 'rage_clicks_per_1000_sessions') return `${m.value} per 1,000 visits`
+  if (m.id === 'confirmed_after_ship') return m.of != null ? `${m.detail?.confirmed ?? 0} of ${m.of}` : null
   if (m.id === 'ai_vs_hand_regression') return `AI ${pct(m.value)}`
   if (m.id === 'ambiguous_veto') return `at most ${pct(m.value)}`
   switch (m.unit) {
@@ -235,7 +270,9 @@ function shortValue(m: PromiseHealthMetric): string | null {
     case 'rate':
       return pct(m.value)
     case 'ms':
-      return `${Math.round(m.value)} ms`
+      return msWords(m.value)
+    case 'score':
+      return m.value.toFixed(2)
     case 'kinds':
       return `${m.value} kinds`
     default:
@@ -252,10 +289,12 @@ function notMeasuredReason(m: PromiseHealthMetric): string {
   if (m.value == null) {
     if (m.audience === 'users' && m.reports === 0) return `no reports from your users in ${days} days`
     if (m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'needs a signed-in Screens check'
+    if (isVisitVital(m.id) && m.of === 0) return visitVitalMissing(m)
     if (m.of === 0) return `nothing to count in ${days} days`
     return 'Mushi Mushi could not read it'
   }
-  if (m.id === 'ai_vs_hand_regression' || m.notMeasuredReason === 'too_few') return 'too few watched fixes to compare'
+  if (isVisitVital(m.id) && m.notMeasuredReason === 'too_few') return 'too few visits measured yet'
+  if (m.id === 'ai_vs_hand_regression' || m.notMeasuredReason === 'too_few') return 'too few watched fixes to compare yet'
   if (m.id === 'high_risk_unread' && (m.detail?.unclassified ?? 0) > 0) return 'risk unknown for some unread fixes'
   return 'too little checked to hold it to its target'
 }
@@ -272,20 +311,44 @@ function withheldOnlyForAge(m: PromiseHealthMetric): boolean {
   return passes(m.value)
 }
 
+/**
+ * A share held to "at least X" with the rows it rests on: Meets, Needs you or Can't tell yet from its
+ * 95% Wilson interval (lib/uncertainty.ts). Null for any other number (a count held to none is a fact,
+ * not a sample) and for one with no rows.
+ */
+function shareJudgement(m: Pick<PromiseHealthMetric, 'id' | 'ownerTarget' | 'unit' | 'value' | 'of'>) {
+  const bar = targetOf(m)?.atLeast
+  if (bar == null || m.unit !== 'share' || m.value == null || m.of == null || m.of <= 0) return null
+  return judgeShare(successesOf(m.value, m.of), m.of, bar)
+}
+
 /** One number's own state (T8: a planned number is Planned and counts for nothing). */
 function numberState(m: PromiseHealthMetric, now: number): { state: TileState; reason: string | null; stale: boolean } {
   if (isPlanned(m)) return { state: 'planned', reason: 'nothing computes it yet', stale: false }
   const stale = isStale(m, now)
   // r4 P1-6: the owner's number with no target set is Needs you, and says so.
   if (m.notMeasuredReason === 'no_owner_target') return { state: 'needs_you', reason: 'no target set by the owner', stale }
-  if (m.state === 'needs_you') return { state: 'needs_you', reason: null, stale }
   if (stale) return { state: 'needs_you', reason: `no new data since ${consoleDate(m.lastAt)}`, stale }
-  // r4 P1-8: a value on too few rows is Too few to judge, never "Not measured".
-  if (m.value != null && m.notMeasuredReason === 'too_few') return { state: 'too_few', reason: notMeasuredReason(m), stale }
+  // Review 2026-12-16: a share held to "at least X" is a sample. Its 95% interval decides, the same rule
+  // on every page: 12 of 15 and 11 of 14 against 80% both read Can't tell yet, never a colour flip.
+  const sample = shareJudgement(m)
+  if (sample && !m.stale) return { state: sample.verdict, reason: sample.verdict === 'meets' ? null : sample.reason, stale }
+  if (m.state === 'needs_you') return { state: 'needs_you', reason: null, stale }
+  // r4 P1-8: a value on too few rows is Can't tell yet, never "Not measured".
+  if (m.value != null && m.notMeasuredReason === 'too_few') return { state: 'cant_tell', reason: notMeasuredReason(m), stale }
   if (m.value != null && !hasTarget(m)) return { state: 'no_target', reason: null, stale }
   if (m.value != null && m.state === 'ok') return { state: 'meets', reason: null, stale }
   if (m.value != null && withheldOnlyForAge(m)) return { state: 'meets', reason: null, stale }
   return { state: 'not_measured', reason: notMeasuredReason(m), stale }
+}
+
+/** A share of a known whole, 0 to 1, with its bound: "at least 80%" at 0.8, "none" at 0. */
+function meterOf(m: PromiseHealthMetric): TileNumber['meter'] {
+  if (isPlanned(m) || m.value == null) return null
+  const value = m.unit === 'share' ? m.value : m.unit === 'count' && m.of ? m.value / m.of : null
+  if (value == null || value < 0 || value > 1) return null
+  const t = targetOf(m)
+  return { value, target: t?.atLeast ?? (t === NONE ? 0 : null) }
 }
 
 export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
@@ -293,18 +356,23 @@ export function tileNumber(m: PromiseHealthMetric, now: number): TileNumber {
   return {
     id: m.id,
     label: metricLabel(m.id),
+    short: metricShortLabel(m.id),
     value: isPlanned(m) ? null : shortValue(m),
+    rest: unconfirmedWords(m),
     population: populationWords(metricPopulation(m), { allApps: m.allApps }),
     populationKind: metricPopulation(m),
     windowFrom: m.windowFrom ?? null,
     n: typeof m.reports === 'number' ? m.reports : m.of,
+    visits: m.windowFrom === 'visited' && m.detail?.all_sessions != null ? m.detail.all_sessions : null,
     windowDays: m.windowDays,
     newestAt: m.lastAt,
     stale: s.stale,
     state: s.state,
     reason: s.reason,
     target: targetOf(m)?.words ?? null,
+    meter: meterOf(m),
     targeted: hasTarget(m),
+    fact: isPlanned(m) ? null : metricFact(m),
   }
 }
 
@@ -317,7 +385,7 @@ type StateInput = Pick<TileNumber, 'state' | 'targeted'>
  *   - Needs you when any number misses its target, is stale, or waits for the owner's target;
  *   - with numbers that have a target: Meets target only when every one of them was measured and
  *     meets it; Partly checked when those measured meet and the rest are not measured yet;
- *   - Measured, no target; Too few to judge; Not measured.
+ *   - Can't tell yet; Measured, no target; Not measured.
  * Only a promise with nothing but predictions reads Predicted; with nothing counted, Planned.
  * @internal Exported for tests.
  */
@@ -330,33 +398,85 @@ export function tileState(numbers: readonly StateInput[]): TileState {
   const met = targeted.filter((n) => n.state === 'meets').length
   if (targeted.length > 0 && met === targeted.length) return 'meets'
   if (met > 0) return 'partly_checked'
-  for (const s of ['no_target', 'too_few', 'not_measured'] as const) {
+  // A share that cannot be told yet says more than a number with no target beside it.
+  for (const s of ['cant_tell', 'no_target', 'not_measured'] as const) {
     if (counted.some((n) => n.state === s)) return s
   }
   return 'not_measured'
 }
 
-/** "1 of 3 checked · that one meets" (Partly checked, r4 P0-2). */
+/** "1 of 3 meet · 1 can't tell yet · 1 not measured" (Partly checked, r4 P0-2; review 2026-12-16). */
 function partlyWords(numbers: readonly StateInput[]): string {
   const targeted = numbers.filter((n) => n.targeted && n.state !== 'planned' && n.state !== 'predicted')
   const met = targeted.filter((n) => n.state === 'meets').length
-  return `${met} of ${targeted.length} checked · ${met === 1 ? 'that one meets' : 'those meet'}`
+  const unsure = targeted.filter((n) => n.state === 'cant_tell').length
+  const rest = targeted.length - met - unsure
+  return [`${met} of ${targeted.length} ${met === 1 ? 'meets' : 'meet'}`, unsure > 0 ? `${unsure} can't tell yet` : null, rest > 0 ? `${rest} not measured` : null].filter(Boolean).join(' · ')
 }
 
 /** "Not measured: no reports from your users in 7 days" — the state, and why when it needs one. */
 export function tileStateWords(t: Pick<PromiseTile, 'state' | 'reason'>): string {
-  if ((t.state === 'not_measured' || t.state === 'partly_checked' || t.state === 'too_few') && t.reason) return `${TILE_STATE_TEXT[t.state]}: ${t.reason}`
+  if ((t.state === 'not_measured' || t.state === 'partly_checked' || t.state === 'cant_tell') && t.reason) return `${TILE_STATE_TEXT[t.state]}: ${t.reason}`
   return TILE_STATE_TEXT[t.state]
 }
 
 /**
- * One promise's tile: its state from every measured number, the numbers it shows (TILE_METRICS),
- * and, apart, what the code predicts for it (never part of the state).
+ * N6's first number (owner's console audit, 2026-12-16): what waits for the app owner to read, held
+ * against their weekly reading time. Unset, it needs them ("set your weekly reading time"); within it,
+ * it meets; over it, it needs them. Not read, it says so. The gate holding automatic fixes reads the
+ * same sum (attention-budget-db.ts).
  */
-export function promiseTile(row: PromiseHealthRow, now: number, predicted?: readonly PredictedMetric[] | null): PromiseTile {
-  const all = row.metrics.map((m) => tileNumber(m, now))
+export function debtNumber(a: AttentionSummary): TileNumber {
+  const v = supervisionDebt(a)
+  const budget = a.budgetMinutes
+  const apps = a.debt?.apps ?? 1
+  // Said apart from Home's "at least 8½ hours to read these 16" (this app's held fixes): this one is every app.
+  const where = apps > 1 ? `across your ${apps} apps` : 'in this app'
+  const state: TileState = !v ? 'not_measured' : budget == null ? 'needs_you' : v.value === 0 ? 'meets' : 'needs_you'
+  const reason = !v
+    ? 'Mushi Mushi could not add up what waits for you'
+    : budget == null
+      ? 'set your weekly reading time'
+      : agedOutWords(a)
+  return {
+    id: 'supervision_debt',
+    label: `${FACTS['supervision.debt_minutes'].name}: ${FACTS['supervision.debt_minutes'].scope}`,
+    short: FACTS['supervision.debt_minutes'].name,
+    value: v ? `${factWords('supervision.debt_minutes', v)} ${where}` : null,
+    brief: v ? factWords('supervision.debt_minutes', v) : undefined,
+    population: populationWords('all_activity', { allApps: (a.debt?.apps ?? 1) > 1 }),
+    populationKind: 'all_activity',
+    windowFrom: null,
+    n: null,
+    windowDays: 30,
+    // Read when the page loaded: the scope says so, never a "newest data" date it does not have.
+    newestAt: null,
+    stale: false,
+    state,
+    reason,
+    // A pile, never compared with the week's time (ADR 0142; "more than your 1 hour a week" was misread).
+    target: budget == null ? 'your weekly reading time: not set yet' : 'nothing left to read',
+    meter: null,
+    targeted: true,
+    fact: v ? { id: 'supervision.debt_minutes', value: v } : null,
+    // The value already says where ("… across your 11 apps"); the scope never repeats it.
+    scope: {
+      short: 'read now',
+      words: `held high-risk fixes shipped in the last 30 days and nobody read since, plus open pull requests the AI review held, from the last 60 days · read when this page loaded`,
+    },
+  }
+}
+
+/**
+ * One promise's tile: its state from every measured number, the numbers it shows (TILE_METRICS),
+ * and, apart, what the code predicts for it (never part of the state). N6 leads with the
+ * supervision debt when the answer carries it (`attention`).
+ */
+export function promiseTile(row: PromiseHealthRow, now: number, predicted?: readonly PredictedMetric[] | null, attention?: AttentionSummary | null): PromiseTile {
+  const debt = row.promise === 'N6' && attention ? debtNumber(attention) : null
+  const all = [...(debt ? [debt] : []), ...row.metrics.map((m) => tileNumber(m, now))]
   const state = tileState(all)
-  const wanted = TILE_METRICS[row.promise] ?? []
+  const wanted = [...(debt ? [debt.id] : []), ...(TILE_METRICS[row.promise] ?? [])]
   const byId = new Map(all.map((n) => [n.id, n] as const))
   const numbers = wanted.map((id) => byId.get(id)).filter((n): n is TileNumber => n != null).slice(0, TILE_NUMBERS_MAX)
   let reason: string | null = null
@@ -364,8 +484,8 @@ export function promiseTile(row: PromiseHealthRow, now: number, predicted?: read
     reason = all.find((n) => n.state === 'not_measured')?.reason ?? 'nothing measured yet'
   } else if (state === 'partly_checked') {
     reason = partlyWords(all)
-  } else if (state === 'too_few') {
-    reason = all.find((n) => n.state === 'too_few')?.reason ?? null
+  } else if (state === 'cant_tell') {
+    reason = all.find((n) => n.state === 'cant_tell')?.reason ?? null
   } else if (state === 'needs_you' && !numbers.some((n) => n.state === 'needs_you')) {
     // The miss is in a number the tile does not show: name it in words, no third number.
     const miss = all.find((n) => n.state === 'needs_you')
@@ -390,29 +510,41 @@ function troubleWords(state: TileState, forecast: readonly PredictedNumber[]): s
 }
 
 /** The seven tiles, N1 to N7, in the answer's order. */
-export function promiseTiles(rows: readonly PromiseHealthRow[], now: number, predicted?: readonly PredictedMetric[] | null): PromiseTile[] {
-  return rows.map((r) => promiseTile(r, now, predicted))
+export function promiseTiles(rows: readonly PromiseHealthRow[], now: number, predicted?: readonly PredictedMetric[] | null, attention?: AttentionSummary | null): PromiseTile[] {
+  return rows.map((r) => promiseTile(r, now, predicted, attention))
 }
 
-/** "Your users · n 36 · reported in the last 30 days · newest data 7 Dec" (G3: who, n, window, when). */
-export function numberScopeWords(n: Pick<TileNumber, 'population' | 'n' | 'windowDays' | 'windowFrom' | 'newestAt'>): string {
+/**
+ * What a number rests on, in words (review 2026-12-16: "n0" and "n3" were codes): "36 reports" or
+ * "no reports yet" for a number counted from reports, "based on 20" for decisions, fixes or visits.
+ */
+export function restsOnWords(n: Pick<TileNumber, 'n' | 'populationKind' | 'visits'>): string | null {
+  if (n.n == null) return null
+  const count = n.n.toLocaleString('en-US')
+  // The visits that measured it, out of every visit: 18 of 339 is a thin sample, and says so.
+  if (n.visits != null) return `from ${count} of ${n.visits.toLocaleString('en-US')} ${n.visits === 1 ? 'visit' : 'visits'}`
+  if (countsReports(n.populationKind)) return n.n === 0 ? 'no reports yet' : `${count} ${n.n === 1 ? 'report' : 'reports'}`
+  return `based on ${count}`
+}
+
+/** "Your users · 36 reports · last 30 days · newest data 7 Dec" (G3: who, how many, window, when). */
+export function numberScopeWords(n: Pick<TileNumber, 'population' | 'populationKind' | 'n' | 'visits' | 'windowDays' | 'windowFrom' | 'newestAt' | 'scope'>): string {
+  if (n.scope) return n.scope.words
   const parts = [n.population]
-  if (n.n != null) parts.push(`n ${n.n.toLocaleString('en-US')}`)
+  const rests = restsOnWords(n)
+  if (rests) parts.push(rests)
   parts.push(windowWords(n.windowDays, n.windowFrom))
   parts.push(n.newestAt ? `newest data ${consoleDate(n.newestAt)}` : 'no data yet')
   return parts.join(' · ')
 }
 
 /**
- * The scope in marks (text walls round 2, owner 2026-12-15): "Your users · 7d · n3 · 12 Dec". The
- * population word stays whole (r4 P0-3); numberScopeWords is the tooltip and screen-reader text.
+ * The scope on one line of Home's table, in words, never codes (review 2026-12-16: "7d · n3" read as codes):
+ * "4 reports, 30 days". Whose, and how new, are in numberScopeWords, its tooltip and screen-reader text.
  */
-export function numberScopeShort(n: Pick<TileNumber, 'population' | 'n' | 'windowDays' | 'newestAt'>): string {
-  const parts = [n.population]
-  if (typeof n.windowDays === 'number') parts.push(`${n.windowDays}d`)
-  if (n.n != null) parts.push(`n${n.n.toLocaleString('en-US')}`)
-  parts.push(n.newestAt ? consoleDate(n.newestAt) : 'no data')
-  return parts.join(' · ')
+export function numberScopeBrief(n: Pick<TileNumber, 'n' | 'populationKind' | 'visits' | 'windowDays' | 'scope'>): string {
+  if (n.scope) return n.scope.short
+  return [restsOnWords(n), typeof n.windowDays === 'number' ? `${n.windowDays} ${n.windowDays === 1 ? 'day' : 'days'}` : null].filter(Boolean).join(', ')
 }
 
 /**

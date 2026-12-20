@@ -18,7 +18,9 @@
  *      no follow-up for their head are queued (agent-pr-review also queues
  *      one the moment the verdict lands; the unique (attempt, head) keeps
  *      it to one). At most one per (fix attempt, reviewed head) and two per
- *      PR; never on hold or merge; never on a closed or merged PR;
+ *      PR; on a hold only for a low-risk fix (release flag
+ *      low_risk_holds_to_agent; owner, 2026-12-17), read again from the PR's
+ *      real files before an agent starts; never on a closed or merged PR;
  *   3. dispatches up to 5 queued follow-ups (at most 2 per app). Each is
  *      claimed with a fresh `run_id`; every later write of the tick is
  *      guarded on it. It is skipped for good when the review changed, the PR
@@ -142,6 +144,11 @@ import { isCursorKeyRefused } from '../_shared/cursor-keys.ts'
 import { isCursorKeyLimitError } from '../_shared/spend-down.ts'
 import { projectOrgRow } from '../_shared/project-org.ts'
 import { fixesWithActiveAsk } from '../_shared/person-changes-db.ts'
+import { recordRouterDecision, routeFollowupWriter, type RolePick } from '../_shared/model-router-db.ts'
+import { fixRiskOf, storedPathRisk } from '../_shared/fix-risk.ts'
+import { changeRisk } from '../_shared/quality-gate.ts'
+import { REVIEW_AUTO_ROUND_CAP, roundCapFor } from '../_shared/fix-review-incremental.ts'
+import { releaseFlagOn } from '../_shared/rollout.ts'
 import { runPersonChanges } from './person-changes.ts'
 
 const log = rootLog.child('review-followup')
@@ -158,7 +165,7 @@ const AGENT_RESULT_MAX = 2_000
 
 const ROW_COLUMNS =
   'id, fix_review_id, fix_attempt_id, project_id, report_id, pr_url, head_sha_before, status, attempts, cursor_failures, queued_at, created_at, cursor_agent_id, cursor_run_id, key_id, key_kind, dispatched_at'
-const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch_name, branch, pr_url, pr_state, merged_at, repo_id, ci_infra'
+const ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch_name, branch, pr_url, pr_state, merged_at, repo_id, ci_infra, expectation'
 
 export interface FollowupRow {
   id: string
@@ -198,12 +205,14 @@ interface AttemptRow {
   repo_id: string | null
   /** CI verdict for the PR head (Plan 022): findings that only restate an infra stop are dropped. */
   ci_infra?: unknown
+  /** The stored expectation contract: the path risk of the fix's files. */
+  expectation?: unknown
 }
 
 export interface FollowupDeps {
   now?: () => Date
   newRunId?: () => string
-  resolveKey?: (db: SupabaseClient, args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean }) => Promise<FollowupKey>
+  resolveKey?: (db: SupabaseClient, args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean; model?: string | null }) => Promise<FollowupKey>
   /** Polling: the key that started the run. */
   keyForRun?: (db: SupabaseClient, row: FollowupRow, organizationId: string) => Promise<FollowupKey>
   listModels?: (apiKey: string) => Promise<CursorModelInfo[]>
@@ -236,6 +245,10 @@ export interface FollowupDeps {
    * or CI repair pushes to the PR branch, so it asks as a fix does.
    */
   safety?: (db: SupabaseClient, projectId: string) => Promise<SafetyVerdict>
+  /** ADR 0140: the routed writer on the router's apps (null: off, or nothing picked). */
+  routeWriter?: (db: SupabaseClient, input: { projectId: string; attemptId: string; reportId: string | null; keyId: string; now: Date }) => Promise<Exclude<RolePick, { ok: false }> | null>
+  /** ADR 0140: store the routed pick (best effort). */
+  recordPick?: (db: SupabaseClient, row: { projectId: string; attemptId: string; pick: Exclude<RolePick, { ok: false }>; keyId: string }) => Promise<unknown>
 }
 
 export type FollowupOutcome =
@@ -271,6 +284,13 @@ async function defaultGithubToken(db: SupabaseClient, attempt: AttemptRow): Prom
   return resolveProjectGithubToken(db, attempt.project_id, installationId)
 }
 
+/** The automatic reviews this pull request had; 0 when unknown (a database before migration 20261215171500). */
+async function reviewRoundsOf(db: SupabaseClient, reviewId: string): Promise<number> {
+  const { data, error } = await db.from('fix_reviews').select('auto_rounds').eq('id', reviewId).maybeSingle()
+  const n = (data as { auto_rounds?: unknown } | null)?.auto_rounds
+  return error || typeof n !== 'number' ? 0 : n
+}
+
 /**
  * The Cursor key a follow-up for one app runs on: the organization's chosen
  * key (`review_followup_key_id`; a universal key only when it serves this
@@ -281,10 +301,10 @@ async function defaultGithubToken(db: SupabaseClient, attempt: AttemptRow): Prom
  */
 export async function resolveFollowupKey(
   db: SupabaseClient,
-  args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean },
+  args: { projectId: string; organizationId: string; keyId: string | null; skipLegacy?: boolean; model?: string | null },
 ): Promise<FollowupKey> {
   // A universal key must serve this app (ADR 0031), checked per dispatch.
-  if (args.keyId) return cursorKeyById(db, args.keyId, args.organizationId, { projectId: args.projectId })
+  if (args.keyId) return cursorKeyById(db, args.keyId, args.organizationId, { projectId: args.projectId, newWork: { model: args.model ?? null } })
   const resolved = await resolveCursorApiKeyWithSource(db, args.projectId, { skipLegacy: args.skipLegacy === true })
   if (!resolved) return { ok: false, reason: 'no_cursor_key' }
   // The env key is the platform's own Cursor account. The repo has no
@@ -320,6 +340,8 @@ function defaults(deps: FollowupDeps): Required<FollowupDeps> {
     now: deps.now ?? (() => new Date()),
     newRunId: deps.newRunId ?? (() => crypto.randomUUID()),
     resolveKey: deps.resolveKey ?? resolveFollowupKey,
+    routeWriter: deps.routeWriter ?? routeFollowupWriter,
+    recordPick: deps.recordPick ?? ((db, r) => recordRouterDecision(db, { projectId: r.projectId, attemptId: r.attemptId, pick: { ...r.pick, why: `follow-up: ${r.pick.why}`.slice(0, 300) }, keyId: r.keyId })),
     keyForRun: deps.keyForRun ?? defaultKeyForRun,
     listModels: deps.listModels ?? ((apiKey) => listCursorModelsV1({ apiKey })),
     createAgent: deps.createAgent ?? ((apiKey, input) => createCursorAgentV1({ apiKey }, input)),
@@ -457,6 +479,11 @@ async function changedFiles(db: SupabaseClient, d: Required<FollowupDeps>, attem
   }
 }
 
+/** The app sends low-risk holds back to the agent (release flag). A flag that cannot be read is off. */
+async function lowRiskHoldsOn(db: SupabaseClient, projectId: string): Promise<boolean> {
+  return releaseFlagOn(db, projectId, 'low_risk_holds_to_agent').catch(() => false)
+}
+
 async function projectContext(
   db: SupabaseClient,
   projectId: string,
@@ -534,12 +561,12 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     finish(expireIfStale(row, { action: 'wait', reason, detail }, now) as Exclude<DispatchGate, { action: 'dispatch' }>, extra)
 
   const [{ data: reviewData }, attempt, { data: priorData }, ctx] = await Promise.all([
-    db.from('fix_reviews').select('id, status, verdict, head_sha, findings, needs_human_decision').eq('id', row.fix_review_id).maybeSingle(),
+    db.from('fix_reviews').select('id, status, verdict, risk, head_sha, findings, needs_human_decision').eq('id', row.fix_review_id).maybeSingle(),
     readAttempt(db, row.fix_attempt_id),
     db.from('fix_review_followups').select(PRIOR_COLUMNS).eq('fix_attempt_id', row.fix_attempt_id),
     projectContext(db, row.project_id),
   ])
-  const review = reviewData as { id: string; status: string; verdict: string | null; head_sha: string | null; findings: unknown; needs_human_decision: string | null } | null
+  const review = reviewData as { id: string; status: string; verdict: string | null; risk?: string | null; head_sha: string | null; findings: unknown; needs_human_decision: string | null } | null
   // A failed read is not "no organization": wait rather than skip for good.
   if (ctx.error) return wait('budget_unavailable', `app read failed: ${ctx.error}`)
   if (!ctx.organizationId) return finish({ action: 'skip', reason: 'attempt_missing' })
@@ -601,6 +628,27 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     }
   }
 
+  // A hold goes back to the agent only on a low-risk fix, judged on the files the PR changes now. A
+  // list GitHub did not return, or not whole, is never low risk.
+  let files: PrFilesForScreen | null = null
+  let lowRiskHold = false
+  if (review?.verdict === 'hold' && attempt) {
+    files = await changedFiles(db, d, attempt)
+    if (!files) return wait('pr_unreadable', 'The changed-file list could not be read.')
+    const path = changeRisk(files.files.map((f) => ({ filename: f.filename, patch: null })), files.complete).tier
+    lowRiskHold = fixRiskOf({ path, review: review.risk }) === 'low' && (await lowRiskHoldsOn(db, row.project_id))
+  }
+
+  // Two automatic reviews, three on a low-risk fix: past them nothing would check the change.
+  let noReviewLeft = false
+  const rounds = await reviewRoundsOf(db, row.fix_review_id)
+  if (review && attempt && rounds >= REVIEW_AUTO_ROUND_CAP) {
+    files ??= await changedFiles(db, d, attempt)
+    if (!files) return wait('pr_unreadable', 'The changed-file list could not be read.')
+    const path = changeRisk(files.files.map((f) => ({ filename: f.filename, patch: null })), files.complete).tier
+    noReviewLeft = rounds >= roundCapFor(fixRiskOf({ path, review: review.risk }))
+  }
+
   const gate = followupDispatchGate({
     row,
     review,
@@ -613,6 +661,8 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     dailyLimit: settings.dailyLimit,
     budget,
     ci,
+    lowRiskHold,
+    noReviewLeft,
     now,
   })
   if (gate.action !== 'dispatch') return finish(gate)
@@ -628,8 +678,14 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     return wait('another_running', err instanceof Error ? err.message.slice(0, 300) : String(err))
   }
 
+  const { spec, escalated } = followupModelSpec({
+    model: settings.model,
+    escalationModel: settings.escalationModel,
+    appDefault: typeof s.cursor_default_model === 'string' && s.cursor_default_model.trim() ? s.cursor_default_model.trim() : null,
+    priorDispatched: ((priorData ?? []) as PriorFollowup[]).filter((p) => p.id !== row.id && p.cursor_agent_id).length,
+  })
   // The key that pays, then the model it may run (fail closed).
-  const firstKey = await d.resolveKey(db, { projectId: row.project_id, organizationId: ctx.organizationId, keyId: settings.keyId })
+  const firstKey = await d.resolveKey(db, { projectId: row.project_id, organizationId: ctx.organizationId, keyId: settings.keyId, model: spec })
   if (!firstKey.ok) return wait(firstKey.reason)
   let key = firstKey
   // Cursor refused the app's Integrations key (401/403): go on, once, with the
@@ -646,17 +702,18 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     key = next
     return true
   }
-  const { spec, escalated } = followupModelSpec({
-    model: settings.model,
-    escalationModel: settings.escalationModel,
-    appDefault: typeof s.cursor_default_model === 'string' && s.cursor_default_model.trim() ? s.cursor_default_model.trim() : null,
-    priorDispatched: ((priorData ?? []) as PriorFollowup[]).filter((p) => p.id !== row.id && p.cursor_agent_id).length,
-  })
+  // ADR 0140: on the router's apps the follow-up is a write pick through the optimiser, on the
+  // payer this follow-up already resolved and the fix's spend-down pool. A model a person set for
+  // follow-ups (or for the escalation round) wins, as a dispatch's named model does.
+  const routed = !settings.model && !settings.escalationModel && key.keyId
+    ? await d.routeWriter(db, { projectId: row.project_id, attemptId: row.fix_attempt_id, reportId: row.report_id ?? null, keyId: key.keyId, now }).catch(() => null)
+    : null
+  const chosenSpec = routed?.spec ?? spec
   // No model anywhere: refuse rather than let Cursor run its account default
   // (which may be a cheaper model than the one the app chose).
-  if (!spec) return wait('no_model')
+  if (!chosenSpec) return wait('no_model')
   let model: string | null = null
-  if (spec) {
+  if (chosenSpec) {
     let models: CursorModelInfo[] | null = null
     while (!models) {
       try {
@@ -666,9 +723,10 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
         return wait('models_unavailable', err instanceof Error ? err.message.slice(0, 300) : String(err))
       }
     }
-    const check = validateCursorModel(spec, models)
+    const check = validateCursorModel(chosenSpec, models)
     if (!check.ok) return wait(check.reason, check.detail)
     model = check.model
+    if (routed && key.keyId) await d.recordPick(db, { projectId: row.project_id, attemptId: row.fix_attempt_id, pick: routed, keyId: key.keyId }).catch(() => null)
   }
 
   const prUrl = attempt!.pr_url!
@@ -722,7 +780,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     // Only findings about files this PR changed, with no URL or command in
     // them, reach the agent: the review is model output about agent-written
     // code, the one place an injected instruction could reach the next agent.
-    const files = await changedFiles(db, d, attempt!)
+    files ??= await changedFiles(db, d, attempt!)
     if (!files) return wait('pr_unreadable', 'The changed-file list could not be read.')
     const allFindings = asFindings(review!.findings)
     if (allFindings.length === 0) return finish({ action: 'skip', reason: 'no_findings' })
@@ -1054,6 +1112,8 @@ export async function pollOne(db: SupabaseClient, row: FollowupRow, deps: Follow
 
 type DiscoveredReview = {
   id: string
+  risk?: string | null
+  possibly_already_fixed?: boolean | null
   fix_attempt_id: string
   project_id: string
   report_id: string | null
@@ -1085,10 +1145,10 @@ export async function discover(db: SupabaseClient, now: Date): Promise<number> {
     for (let i = 0; i < ids.length; i += 100) {
       // One read per verdict: merge reviews (most with green CI) must not
       // crowd fix_first ones out of the scan window.
-      for (const verdict of ['fix_first', 'merge'] as const) {
+      for (const verdict of ['fix_first', 'merge', 'hold'] as const) {
         const { data, error } = await db
           .from('fix_reviews')
-          .select('id, fix_attempt_id, project_id, report_id, status, verdict, head_sha, needs_human_decision')
+          .select('id, fix_attempt_id, project_id, report_id, status, verdict, risk, head_sha, needs_human_decision, possibly_already_fixed')
           .in('project_id', ids.slice(i, i + 100))
           .eq('status', 'completed')
           .eq('verdict', verdict)
@@ -1139,6 +1199,7 @@ export async function discover(db: SupabaseClient, now: Date): Promise<number> {
     }
   }
   const mergeIds = new Set(mergeReviews.map((r) => r.id))
+  const holdsOn = new Map<string, boolean>()
   let queued = 0
   let enqueueErrors = 0
   let firstEnqueueError: string | null = null
@@ -1148,9 +1209,20 @@ export async function discover(db: SupabaseClient, now: Date): Promise<number> {
       ? ciHeadState((ciByHead.get(review.head_sha ?? '') ?? []).filter((j) => !j.project_id || j.project_id === review.project_id))
       : null
     if (review.verdict === 'merge' && ci?.state !== 'code_failure') continue
+    const attempt = attempts.get(review.fix_attempt_id) ?? null
+    let lowRiskHold = false
+    if (review.verdict === 'hold') {
+      // The bug may already be fixed: a person checks first, as with "fix first" (review r3 P1-3).
+      if (review.possibly_already_fixed === true) continue
+      // Stored risk only here (no GitHub call); dispatchOne reads the PR's files before an agent starts.
+      if (fixRiskOf({ path: storedPathRisk(attempt?.expectation), review: review.risk }) !== 'low') continue
+      if (!holdsOn.has(review.project_id)) holdsOn.set(review.project_id, await lowRiskHoldsOn(db, review.project_id))
+      lowRiskHold = holdsOn.get(review.project_id) === true
+      if (!lowRiskHold) continue
+    }
     const res = await enqueueReviewFollowup(
       db,
-      { review, attempt: attempts.get(review.fix_attempt_id) ?? null, prior: prior.get(review.fix_attempt_id) ?? [], ci },
+      { review, attempt, prior: prior.get(review.fix_attempt_id) ?? [], ci, lowRiskHold },
       now,
     )
     if (res.queued) queued++

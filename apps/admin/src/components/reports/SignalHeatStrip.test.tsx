@@ -60,9 +60,10 @@ describe('SignalHeatStripView', () => {
     const quiet = cell(fixes, '13 Dec')
     expect(notWatched.dataset.state).toBe('not_measured')
     expect(quiet.dataset.state).toBe('zero')
-    // Shape, not only colour: a dashed empty outline against a solid fill.
-    expect(notWatched.className).toContain('border-dashed')
-    expect(quiet.className).not.toContain('border-dashed')
+    // Shape, not only colour: a short dash against a solid cell (ADR 0147).
+    expect(notWatched.className.split(' ')).toContain('h-px')
+    expect(quiet.className.split(' ')).toContain('h-5')
+    expect(quiet.className.split(' ')).not.toContain('h-px')
     expect(notWatched.title).toBe('1 Dec: Not measured')
     expect(quiet.title).toBe('13 Dec: Measured, none')
   })
@@ -78,6 +79,19 @@ describe('SignalHeatStripView', () => {
     expect(container.querySelector('[data-testid="mushi-signal-heat"]')!.textContent).not.toMatch(/%/)
     expect(container.querySelector('[data-testid="mushi-signal-heat-more"]')!.textContent).toContain('3 more screens')
     expect(comprehensionProblems(container)).toEqual([])
+  })
+
+  it('draws only from the first watched day, says so once, and counts the quiet screens past the first six', async () => {
+    await render({ ...heat, rows: [heat.rows[0]!, ...Array.from({ length: 9 }, (_, i) => ({ ...heat.rows[1]!, route: `/quiet-${i}` }))] })
+    // The first signal was 20 days ago: the nine days before it are one line, not nine cells in every row.
+    expect(cell(rows()[0]!, '24 Nov')).not.toBeNull()
+    expect(rows()[0]!.querySelectorAll('[data-state]')).toHaveLength(21)
+    expect(container.querySelector('[data-testid="mushi-signal-heat-from"]')!.textContent).toBe('Nothing was watched before 24 Nov')
+    expect(rows()).toHaveLength(7)
+    const more = container.querySelector<HTMLButtonElement>('[data-testid="mushi-signal-heat-quiet"]')!
+    expect(more.textContent).toBe('3 more screens watched, no signal')
+    await act(async () => more.click())
+    expect(rows()).toHaveLength(10)
   })
 
   it('the legend shows all four states', async () => {

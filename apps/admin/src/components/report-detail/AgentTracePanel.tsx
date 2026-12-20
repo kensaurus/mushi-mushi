@@ -29,6 +29,14 @@ interface LlmInvocationRow {
 
 interface Props {
   report: ReportDetail & { llm_invocations?: LlmInvocationRow[] | Array<Record<string, unknown>> }
+  /** Inside the bug page's Evidence fold: the fold's row is the heading, so none here. */
+  bare?: boolean
+}
+
+/** The recorded model calls, the rows this panel lists; the bug page counts them for its Evidence row. */
+export function agentTraceRows(report: Props['report']): LlmInvocationRow[] {
+  const raw = report.llm_invocations ?? []
+  return raw.filter((r): r is LlmInvocationRow => typeof (r as LlmInvocationRow).id === 'string')
 }
 
 /**
@@ -69,18 +77,17 @@ function tokens(r: LlmInvocationRow): number | null {
   return n > 0 ? n : null
 }
 
-export function AgentTracePanel({ report }: Props) {
-  const raw = report.llm_invocations ?? []
-  const rows = raw.filter((r): r is LlmInvocationRow => typeof (r as LlmInvocationRow).id === 'string')
+export function AgentTracePanel({ report, bare = false }: Props) {
+  const rows = agentTraceRows(report)
   if (rows.length === 0) return null
 
   const totalCost = agentTraceTotalCost(rows)
   const runs = groupTraceRuns(rows)
 
-  return (
-    <Card className="p-4 space-y-3">
+  const content = (
+    <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-fg">Agent trace</h3>
+        {bare ? null : <h3 className="text-sm font-semibold text-fg">Agent trace</h3>}
         <Badge tone="neutral" className="text-3xs">
           <span data-testid="agent-trace-total">{totalCost == null ? 'Cost not captured' : `$${totalCost.toFixed(4)} total`}</span>
         </Badge>
@@ -127,11 +134,12 @@ export function AgentTracePanel({ report }: Props) {
         })}
       </ol>
       {(report.fix_attempts?.length ?? 0) > 0 && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           {/* fix_attempts is newest first (GET /v1/admin/reports/:id); one name for the agent (ADR 0131 N3/N4). */}
           {report.fix_attempts!.length} fix {report.fix_attempts!.length === 1 ? 'attempt' : 'attempts'} · latest by {report.fix_attempts![0] ? fixAgentName(report.fix_attempts![0]) : 'Not recorded'}
         </p>
       )}
-    </Card>
+    </>
   )
+  return bare ? <div className="space-y-3">{content}</div> : <Card className="p-4 space-y-3">{content}</Card>
 }

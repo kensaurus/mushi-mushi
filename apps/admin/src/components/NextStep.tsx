@@ -180,7 +180,7 @@ export function NextStep(props: NextStepProps) {
           <ToneIcon tone={step.tone} size={16} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-2xs font-semibold text-fg-secondary">Do this next · {tone.label}</p>
+          <p className="text-xs font-semibold text-fg-secondary">Do this next · {tone.label}</p>
           <p className="mt-0.5 text-sm font-semibold leading-tight text-fg">{step.title}</p>
           {step.why && <p className="mt-0.5 text-xs leading-snug text-fg-muted">{step.why}</p>}
         </div>

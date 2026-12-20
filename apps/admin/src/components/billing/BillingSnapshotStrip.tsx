@@ -63,7 +63,7 @@ function MeterCard({ meter }: { meter: UsageMeter }) {
   )
   return (
     <li className="min-w-0 py-0.5" data-testid={`billing-meter-${meter.id}`}>
-      <p className="text-2xs font-medium text-fg-muted">{label}</p>
+      <p className="text-xs font-medium text-fg-muted">{label}</p>
       <p className={`mt-0.5 text-base font-semibold tabular-nums leading-tight ${VALUE[meter.tone]}`}>{meter.value}</p>
       {meter.pct != null ? (
         <div
@@ -77,7 +77,7 @@ function MeterCard({ meter }: { meter: UsageMeter }) {
           <div className={`h-full rounded-full ${BAR[meter.tone]}`} style={{ width: `${Math.max(meter.pct, 2)}%` }} />
         </div>
       ) : null}
-      <p className="mt-1 text-2xs leading-snug text-fg-muted text-pretty">{meter.detail}</p>
+      <p className="mt-1 text-xs leading-snug text-fg-muted text-pretty">{meter.detail}</p>
     </li>
   )
 }

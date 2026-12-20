@@ -24,6 +24,7 @@ import { z } from 'npm:zod@3'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, apiKeyAuth, keyGrantsAnyScope, keyHasAgentScope, mcpKeyBrowserExposure } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
+import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts'
 import { log } from '../../_shared/logger.ts'
 import { snapshotFromSource, DESIGN_GATE } from '../../_shared/design-plane.ts'
 import { recordCiDeviance, type CiDevianceInput, type CiDevianceResult, type CiKeyExposure } from '../../_shared/design-ci-push.ts'
@@ -222,7 +223,7 @@ async function canImportResources(c: Context, db: Db, orgId: string): Promise<bo
 }
 
 export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, deps: RecipeIngestDeps = defaultRecipeIngestDeps): void {
-  app.post('/v1/ingest/recipe', deps.apiKeyAuth, async (c) => {
+  app.post('/v1/ingest/recipe', deps.apiKeyAuth, requireCiIngestKey(deps.getServiceClient), async (c) => {
     const projectId = c.get('projectId') as string | null
     if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to the project this CI builds.', 400)
     const db = deps.getServiceClient()
@@ -293,7 +294,7 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
     return c.json({ ok: true, data: { ...result, findingsStored, deviance } })
   })
 
-  app.post('/v1/ingest/recipe/events', deps.apiKeyAuth, async (c) => {
+  app.post('/v1/ingest/recipe/events', deps.apiKeyAuth, requireCiIngestKey(deps.getServiceClient), async (c) => {
     const projectId = c.get('projectId') as string | null
     if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to the project these events belong to.', 400)
     const db = deps.getServiceClient()

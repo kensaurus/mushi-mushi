@@ -75,7 +75,7 @@ export function JudgePipelineGuide({ topPriority, stats }: Props) {
           ))}
         </ul>
       </div>
-      <p className="text-2xs text-fg-faint">
+      <p className="text-xs text-fg-faint">
         Tune classifier prompts in{' '}
         <Link to="/prompt-lab?tab=prompts" className="text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity">
           AI prompts

@@ -5,17 +5,21 @@ export interface PreFilterResult {
   reason?: string;
 }
 
-const DEFAULT_MIN_LENGTH = 10;
+// No minimum length (owner's console audit, 2026-12-16): a short report is still a report, and the
+// widget never sends empty words. A host can still set preFilter.minDescriptionLength.
+const DEFAULT_MIN_LENGTH = 1;
 const DEFAULT_MAX_LENGTH = 2000;
 
+/**
+ * In order: one character repeated, all caps shouting, numbers only, no real letters, keyboard-mash
+ * or a placeholder. "test" is not here: people write "I was testing…" in real reports.
+ */
 const SPAM_PATTERNS: RegExp[] = [
-  /^(.)\1{10,}$/,                          // repeated single character
-  /^[A-Z\s!?]{20,}$/,                      // all caps shouting
-  /^[\d\s]+$/,                             // numbers only
-  /^[^a-zA-Z\u00C0-\u024F\u4E00-\u9FFF\u3040-\u309F\u30A0-\u30FF]{10,}$/, // no real letters
-  // "test" removed — users legitimately write "I was testing…" in real reports.
-  // Keep clearly-nonsense patterns that are never real sentences.
-  /^(asdf|qwerty|lorem ipsum)[.,!?\s]*$/i, // standalone keyboard-mash or placeholder
+  /^(.)\1{10,}$/,
+  /^[A-Z\s!?]{20,}$/,
+  /^[\d\s]+$/,
+  /^[^a-zA-Z\u00C0-\u024F\u4E00-\u9FFF\u3040-\u309F\u30A0-\u30FF]{10,}$/,
+  /^(asdf|qwerty|lorem ipsum)[.,!?\s]*$/i,
 ];
 
 const GIBBERISH_PATTERN = /^[bcdfghjklmnpqrstvwxz]{6,}/i; // consonant-only strings

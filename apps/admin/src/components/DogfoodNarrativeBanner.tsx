@@ -78,7 +78,7 @@ export function DogfoodNarrativeBanner({ inline = false }: { inline?: boolean } 
   if (inline) {
     return (
       // One line from sm up: the sentence is cut at the edge (whole on hover), the link stays.
-      <div role="note" aria-label="Where most bugs come from" className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-fg-muted sm:flex-nowrap">
+      <div role="note" aria-label="Where most bugs come from" className="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-fg-muted sm:flex-nowrap">
         <p className="min-w-0 leading-snug sm:truncate" title={`${narrative.lead} ${narrative.component}: ${narrative.rest}`} data-testid="narrative-sentence">
           {narrative.lead}{' '}
           <code className="font-mono text-2xs font-semibold text-fg-secondary">{narrative.component}</code>
@@ -107,7 +107,7 @@ export function DogfoodNarrativeBanner({ inline = false }: { inline?: boolean } 
       >
         ◆
       </span>
-      <p className="flex-1 min-w-0 text-xs text-fg-secondary leading-snug" data-testid="narrative-sentence">
+      <p className="flex-1 min-w-0 text-sm text-fg-secondary leading-snug" data-testid="narrative-sentence">
         {narrative.lead}{' '}
         <code className="rounded-sm border border-edge-subtle bg-surface-overlay px-1 font-mono text-2xs font-semibold text-fg">{narrative.component}</code>
         : {narrative.rest}

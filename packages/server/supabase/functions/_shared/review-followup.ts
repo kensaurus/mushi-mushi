@@ -80,6 +80,7 @@ export type FollowupStatus = (typeof FOLLOWUP_STATUSES)[number]
 export const FOLLOWUP_REASONS = {
   // Terminal: the row is skipped.
   not_fix_first: 'The latest review is not "fix first".',
+  high_risk_hold: 'The AI review held it, and only low-risk fixes go back to the agent after a hold.',
   person_decides: PERSON_DECIDES_WHY,
   ci_not_failing: 'The review says "merge" and CI on the reviewed commit is not failing on the code (green, or stopped on the test machine).',
   ci_fails_on_base: 'Every failing check also fails on the base branch, so the pull request did not break it.',
@@ -97,6 +98,7 @@ export const FOLLOWUP_REASONS = {
   attempt_missing: 'The fix attempt no longer exists.',
   already_followed_up: 'This commit already had review changes.',
   max_followups: `The pull request already had ${FOLLOWUP_MAX_PER_PR} rounds of review changes.`,
+  no_review_left: 'The automatic reviews of this pull request are used up, so nothing would check the change. A person decides.',
   followups_off: 'Review changes are turned off for this organization.',
   autofix_off: 'Auto-fix is off for this app.',
   expired: 'Waited a day without a chance to run.',
@@ -108,7 +110,7 @@ export const FOLLOWUP_REASONS = {
   autofix_cap: "The app's auto-fix limit is reached.",
   budget_unavailable: "The app's auto-fix limits could not be read.",
   no_cursor_key: 'No Cursor key is available for this app.',
-  key_used_up: "The chosen Cursor key's account reached its plan's usage limit; review changes wait until it is back or another key is chosen.",
+  key_used_up: "The chosen Cursor key's account reached its plan's usage limit or the cap saved for it; review changes wait until it is back or another key is chosen.",
   key_not_allowed: 'The chosen Cursor key is not one this organization can use.',
   models_unavailable: "Cursor's model list could not be read for this key.",
   model_not_listed: 'The model for review changes is not in this key\'s Cursor model list.',
@@ -124,6 +126,7 @@ export type FollowupReason = keyof typeof FOLLOWUP_REASONS
 
 const TERMINAL: ReadonlySet<FollowupReason> = new Set([
   'not_fix_first',
+  'high_risk_hold',
   'person_decides',
   'ci_not_failing',
   'ci_fails_on_base',
@@ -134,6 +137,7 @@ const TERMINAL: ReadonlySet<FollowupReason> = new Set([
   'attempt_missing',
   'already_followed_up',
   'max_followups',
+  'no_review_left',
   'followups_off',
   'autofix_off',
   'expired',
@@ -195,8 +199,10 @@ export type TriggerDecision = { queue: true; kind?: 'ci_repair' } | { queue: fal
  * for a completed review of the PR's current head, and never on a closed or
  * merged PR. "fix_first" earns a findings follow-up. "merge" earns a CI
  * repair only while CI on that head fails on the code (`ci.state ===
- * 'code_failure'`; an infra stop never counts, ADR 0033). A "hold" needs a
- * person, so it never gets one. `currentHead` is the PR head read live from
+ * 'code_failure'`; an infra stop never counts, ADR 0033). A "hold" earns a
+ * findings follow-up only on a low-risk fix (`lowRiskHold`; owner, 2026-12-17:
+ * it goes back to the agent, at most two tries); any other hold needs a
+ * person and never gets one. `currentHead` is the PR head read live from
  * GitHub when known; null means "not read" and is not a mismatch.
  */
 export function followupTrigger(input: {
@@ -208,6 +214,8 @@ export function followupTrigger(input: {
   selfId?: string | null
   /** CI on the reviewed head (ciHeadState); only read for a "merge" review. */
   ci?: CiHeadState | null
+  /** The fix is low risk (fix-risk.ts) and the app sends low-risk holds back to the agent. */
+  lowRiskHold?: boolean
 }): TriggerDecision {
   const { review, attempt } = input
   if (!attempt) return { queue: false, reason: 'attempt_missing' }
@@ -216,7 +224,8 @@ export function followupTrigger(input: {
   if (attempt.merged_at || attempt.pr_state === 'merged' || attempt.pr_state === 'closed') {
     return { queue: false, reason: 'pr_not_open' }
   }
-  const verdictOk = review.verdict === 'fix_first' || review.verdict === 'merge'
+  if (review.status === 'completed' && review.verdict === 'hold' && input.lowRiskHold !== true) return { queue: false, reason: 'high_risk_hold' }
+  const verdictOk = review.verdict === 'fix_first' || review.verdict === 'merge' || review.verdict === 'hold'
   if (review.status !== 'completed' || !verdictOk || !review.head_sha) {
     return { queue: false, reason: 'not_fix_first' }
   }
@@ -426,6 +435,10 @@ export interface DispatchGateInput {
   budget: { allowed: boolean; reason?: string } | null
   /** CI on the reviewed head; read only for a "merge" review (CI repair). */
   ci?: CiHeadState | null
+  /** followupTrigger's: read from GitHub's file list only for a "hold". */
+  lowRiskHold?: boolean
+  /** Mushi would not review the change on its own: the pull request's automatic reviews are used up. */
+  noReviewLeft?: boolean
   now: Date
 }
 
@@ -467,10 +480,12 @@ export function followupDispatchGate(input: DispatchGateInput): DispatchGate {
     prior: input.prior,
     selfId: input.row.id,
     ci: input.ci ?? null,
+    lowRiskHold: input.lowRiskHold,
   })
   // CI still running on the reviewed head: wait for its result (a merge review's CI repair).
   if (!trigger.queue && trigger.reason === 'ci_pending') return expireIfStale(input.row, { action: 'wait', reason: 'ci_pending' }, input.now)
   if (!trigger.queue) return { action: 'skip', reason: trigger.reason }
+  if (input.noReviewLeft) return { action: 'skip', reason: 'no_review_left' }
   if (!input.orgEnabled) return { action: 'skip', reason: 'followups_off' }
   if (!input.autofixEnabled) return { action: 'skip', reason: 'autofix_off' }
 
@@ -794,7 +809,7 @@ export function buildFollowupPrompt(input: FollowupPromptInput): { text: string;
 
   const head = [
     'You are following up on an existing pull request that a coding agent opened to fix a bug a real user reported.',
-    'An independent AI reviewer read the pull request and said "fix first": it is close, but the findings below must be addressed before it can merge.',
+    'An independent AI reviewer read the pull request and stopped it: the findings below must be addressed before it can merge.',
     '',
     `Pull request: ${input.prUrl}`,
     `Branch: ${input.branch ? fenceFollowupText(input.branch.slice(0, 200)) : '(the pull request head branch)'}`,

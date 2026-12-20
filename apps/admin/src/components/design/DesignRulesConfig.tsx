@@ -112,7 +112,7 @@ export function DesignRulesConfig({ rules, editable, change, onPreview, onConfir
                     <DataTableCell>
                       <span className="flex flex-col gap-1">
                         <span className="text-fg">{ruleLabel(rule.id)}</span>
-                        <span className="font-mono text-2xs text-fg-faint">{rule.id}</span>
+                        <span className="text-2xs text-fg-faint">{rule.id}</span>
                         {rule.id === 'raw_interactive_element' && (
                           <label className="flex flex-col gap-0.5 text-2xs text-fg-muted">
                             Primitives (element=Component)

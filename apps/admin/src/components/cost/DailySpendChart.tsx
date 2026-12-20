@@ -27,11 +27,11 @@ export function DailySpendChart({ series, barTitles, fmtSpend }: Props) {
         {/* Today's spend is the summary's "24h spend": the chart heads with its own window's
             total, labelled, so it never reads as a second "total logged" (2026-11-19). */}
         <div className="min-w-0">
-          <p className="text-2xs text-fg-secondary font-semibold">{series.days.length}-day total</p>
+          <p className="text-xs text-fg-secondary font-semibold">{series.days.length}-day total</p>
           <p className="mt-0.5 text-2xl font-semibold tabular-nums text-brand">
             {fmtSpend(series.totalUsd)}
           </p>
-          <p className="mt-1 text-2xs text-fg-muted">
+          <p className="mt-1 text-xs text-fg-muted">
             {series.activeDays === 1 ? (
               <>
                 <span className="text-fg-secondary">1 active day</span>
@@ -71,7 +71,7 @@ export function DailySpendChart({ series, barTitles, fmtSpend }: Props) {
           <LegendDot color="bg-fg-faint/30" label="No spend" />
         </div>
         {series.activeDays === 1 && (
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             Run classify, fix, or release agents to fill earlier days.
           </p>
         )}

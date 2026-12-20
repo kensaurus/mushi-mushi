@@ -91,10 +91,10 @@ export function AcceptanceCheckLine({ projectId, reportId, byPerson = true }: { 
   const criteria = check?.criteria.length ? check.criteria : data.criteria
   const line = check ? ACCEPTANCE_STATE_LINE[check.state] : null
   return (
-    <div className="mb-3 space-y-1 text-sm" data-testid="acceptance-check-line">
+    <div className="layout-section space-y-1.5 text-sm" data-testid="acceptance-check-line">
       {proof.dialog}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">Acceptance check</span>
+        <h3 className="font-semibold">Acceptance check</h3>
         {line ? (
           <span className={TONE_CLASS[line.tone]} data-state={check?.state}>
             <span aria-hidden="true">{line.mark} </span>

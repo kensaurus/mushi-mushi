@@ -17,7 +17,7 @@
  *          Stripe-hosted URLs we redirect to.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
@@ -31,11 +31,13 @@ import { describeBillingError } from '../lib/billingErrors'
 import { usePublishPageContext } from '../lib/pageContext'
 import { useRealtimeReload } from '../lib/realtime'
 import { trackAdHoc } from '../lib/track'
-import { checkoutOutcome, withoutCheckoutMarker } from '../lib/billingFunnel'
+import { checkoutOutcome, withoutCheckoutMarker, type CheckoutOutcome } from '../lib/billingFunnel'
 import { BillingStatusBanner } from '../components/billing/BillingStatusBanner'
+import { CheckoutReturnNotice } from '../components/billing/CheckoutReturnNotice'
+import { SellerNote } from '../components/billing/SellerNote'
 import { BillingSnapshotStrip } from '../components/billing/BillingSnapshotStrip'
 import { BillingSeatFaqCallout } from '../components/billing/BillingSeatFaqCallout'
-import { useActivePlan } from '../lib/useActivePlan'
+import { PAID_PLAN_IDS, useActivePlan } from '../lib/useActivePlan'
 import { useActiveOrgId } from '../components/OrgSwitcher'
 import { EMPTY_MEMBERS_STATS, type MembersStats } from '../components/members/types'
 import {
@@ -43,13 +45,14 @@ import {
   type BillingStats,
   type BillingTabId,
   type BillingResponse,
+  type Invoice,
 } from '../components/billing/types'
 import { BillingOverviewPanel } from '../components/billing/BillingOverviewPanel'
 import { BillingSupportPanel } from '../components/billing/BillingSupportPanel'
 import { ChangePlanDialog, type ChangePlanTarget } from '../components/billing/ChangePlanDialog'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { EmptyState, SegmentedControl } from '../components/ui'
+import { Card, EmptyState, SegmentedControl } from '../components/ui'
 import { PanelSkeleton } from '../components/skeletons/PanelSkeleton'
 import { PlanComparisonTable } from '../components/billing/PlanComparisonTable'
 import { PageLoadError } from '../components/PageLoadError'
@@ -118,11 +121,16 @@ export function BillingPage() {
   // the hook just sits on its cache.
   const setup = useSetupStatus(activeProjectId)
 
+  // usePageData answers with a new object on every render; only its `reload` is stable. Depending on
+  // the objects gave reloadAll a new identity on every render, and so the checkout effect below.
+  const { reload: reloadBilling } = billingQuery
+  const { reload: reloadStats } = statsQuery
+  const { reload: reloadMembers } = membersStatsQuery
   const reloadAll = useCallback(() => {
-    billingQuery.reload()
-    statsQuery.reload()
-    membersStatsQuery.reload()
-  }, [billingQuery, statsQuery, membersStatsQuery])
+    reloadBilling()
+    reloadStats()
+    reloadMembers()
+  }, [reloadBilling, reloadStats, reloadMembers])
 
   useRealtimeReload(['usage_events', 'billing_subscriptions'], reloadAll)
 
@@ -132,16 +140,29 @@ export function BillingPage() {
     if (activeTab === 'plans') trackAdHoc('pricing_viewed', { surface: 'console_plans' })
   }, [activeTab])
   const checkoutParam = searchParams.get('checkout')
+  // Each return is handled once. This effect used to re-run on every render until the URL was clean,
+  // and its own reload re-rendered the page: /billing/success froze the tab right after paying
+  // (2026-12-18, BillingPage.checkoutReturn.test.tsx).
+  const returnHandled = useRef(false)
+  // What happened at Stripe stays on the page until it is closed (review 2026-12-18: a toast that
+  // faded in seconds, and nothing at all after leaving checkout).
+  const [checkoutReturn, setCheckoutReturn] = useState<CheckoutOutcome | null>(null)
   useEffect(() => {
     const outcome = checkoutOutcome(checkoutParam)
-    if (!outcome) return
-    if (outcome === 'success') {
-      trackAdHoc('checkout_completed', { surface: 'console' })
-      toast.success('Thanks, your plan is updated', 'It shows here as soon as Stripe confirms the payment.')
-      reloadAll()
+    if (!outcome) {
+      returnHandled.current = false
+      return
     }
-    setSearchParams(withoutCheckoutMarker(searchParams), { replace: true })
-  }, [checkoutParam, searchParams, setSearchParams, toast, reloadAll])
+    if (returnHandled.current) return
+    returnHandled.current = true
+    // The marker goes first, so nothing below can count this return twice.
+    setSearchParams((prev) => withoutCheckoutMarker(prev), { replace: true })
+    // Stripe redirects before its webhook lands, so the notice says what is true now and names the
+    // plan once it is on. No reload here: the page has only just read everything, and the realtime
+    // reload on billing_subscriptions refreshes it when the webhook lands.
+    setCheckoutReturn(outcome)
+    if (outcome === 'success') trackAdHoc('checkout_completed', { surface: 'console' })
+  }, [checkoutParam, setSearchParams])
 
   const setActiveTab = useCallback(
     (id: BillingTabId) => {
@@ -181,6 +202,15 @@ export function BillingPage() {
     ],
     [copy?.tabLabels],
   )
+
+  // A failed payment says how much and when: the newest invoice still owed, read only then.
+  const pastDue = stats.pastDueProjects > 0 || stats.subscriptionStatus === 'past_due'
+  const invoicesQuery = usePageData<{ invoices: Invoice[] }>(
+    pastDue && activeProject?.customer?.stripe_customer_id
+      ? `/v1/admin/billing/invoices?project_id=${encodeURIComponent(activeProject.project_id)}`
+      : null,
+  )
+  const owedInvoice = invoicesQuery.data?.invoices?.find((i) => i.status === 'open' && i.amount_due > 0) ?? null
 
   const [actioning, setActioning] = useState<string | null>(null)
   // Project ID whose plan picker is open. null = no picker open.
@@ -284,8 +314,14 @@ export function BillingPage() {
         }
         helpHowToUse={
           copy?.help?.howToUse ??
-          'Overview shows your project card with usage + invoices. Plans compares tiers. Support opens a ticket. Upgrade starts Stripe Checkout; Manage opens the customer portal.'
+          'Summary shows your plan, usage and invoices. Plans compares them. Manage opens Stripe, where you change your card or cancel.'
         }
+      />
+
+      <CheckoutReturnNotice
+        outcome={checkoutReturn}
+        paidPlanName={PAID_PLAN_IDS.has(stats.planId) ? stats.planDisplayName : null}
+        onClose={() => setCheckoutReturn(null)}
       />
 
       <PagePosture
@@ -295,6 +331,7 @@ export function BillingPage() {
             children: (
               <BillingStatusBanner
                 stats={stats}
+                owedInvoice={owedInvoice}
                 onManage={activeProject?.customer?.stripe_customer_id ? triggerManage : undefined}
                 onUpgrade={activeProject && activeProject.billing_mode !== 'complimentary' ? triggerUpgrade : undefined}
                 onTab={setActiveTab}
@@ -395,6 +432,8 @@ export function BillingPage() {
                   }
                 : undefined
             }
+            // The seller note sits in the plans' own panel (ADR 0147), not loose on the page.
+            footer={activeProject?.billing_mode !== 'complimentary' ? <SellerNote /> : undefined}
           />
         )}
 
@@ -403,6 +442,13 @@ export function BillingPage() {
             title="Plan catalog unavailable"
             description="The API didn't return plan tiers — check billing_subscriptions migrations or reload."
           />
+        )}
+
+        {/* With no catalog the seller is still named, as before the plans became one panel. */}
+        {activeTab === 'plans' && (billing?.plans?.length ?? 0) === 0 && activeProject?.billing_mode !== 'complimentary' && (
+          <Card className="mt-3">
+            <SellerNote />
+          </Card>
         )}
 
         {activeTab === 'support' && <BillingSupportPanel projects={projects} />}

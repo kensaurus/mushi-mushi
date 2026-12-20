@@ -7,24 +7,26 @@
  *          GET /v1/admin/projects/:id/fix-roles   on, can_change, roles.{plan,write,review}
  *          PUT /v1/admin/projects/:id/fix-roles   { role, model | null }
  *
- *          The last pick sits beside each picker as a mark: the model (struck through when the plan
- *          step was skipped), a bar for its quality estimate and a λ chip for the price of credit
- *          (never 0: credit rolls over). The numbers behind it (p̂ and its 90% interval, θ, cost,
- *          λ_opp, λ_pace, the plan step's uplift against its threshold) are in its tooltip; no
- *          sentence restates them. Plan also has "When it pays / Always / Never".
+ *          One settings row per part: what it does on the left, the choice at the right edge, and
+ *          between them the model the last fix used, by its name. How that pick was made (how often
+ *          its fixes are expected to pass, what a run costs) is a sentence behind the (i), in words:
+ *          never a symbol or a bare number (owner, 2026-12-18). Plan also has "When it pays / Always /
+ *          Never".
  */
 
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
+import { consoleDate } from '../../lib/format'
 import { useToast } from '../../lib/toast'
-import { FILTER_SELECT_CLASS, Tooltip } from '../ui'
-import { BarCell } from '../signal/BarCell'
+import { InfoHint } from '../ui'
+import { cursorModelName } from './reviewFollowups'
+import { SettingsRow, SettingValue } from './SettingsRow'
 
 type Role = 'plan' | 'write' | 'review'
-const ROLES: ReadonlyArray<{ id: Role; label: string }> = [
-  { id: 'plan', label: 'Plan' },
-  { id: 'write', label: 'Write' },
-  { id: 'review', label: 'Review' },
+const ROLES: ReadonlyArray<{ id: Role; label: string; does: string }> = [
+  { id: 'plan', label: 'Plan', does: 'Finds the cause and lists the steps.' },
+  { id: 'write', label: 'Write', does: 'Writes the fix and its test.' },
+  { id: 'review', label: 'Review', does: 'Reads the pull request before you do.' },
 ]
 
 interface LastPick {
@@ -40,8 +42,12 @@ interface LastPick {
   ci_low?: number | null
   ci_high?: number | null
   cost_value: number | null
+  /** 'pct': percent of the pool per run (a metered pool); 'usd': list-price dollars. */
+  cost_unit?: 'pct' | 'usd' | null
   cost_source: string | null
   risk_tier?: number | null
+  /** The pick's stored reason; for an optimiser review, V_tier with its n and source. */
+  why?: string | null
   report_kind?: string | null
   plan_ran?: boolean | null
   plan_uplift?: number | null
@@ -64,43 +70,42 @@ interface FixRoles {
   plan_mode?: PlanMode
 }
 
-const num = (v: number | null | undefined, digits = 2) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(digits) : '–')
-
-/** @internal Exported for tests. Dollars per run, marked "est." when no price exists yet (priced at the dearest known). */
-export function costText(last: Pick<LastPick, 'cost_value' | 'cost_source'>): string {
-  if (last.cost_value === null || last.cost_value === undefined) return '–'
-  return `$${last.cost_value.toFixed(2)}${last.cost_source === 'estimated' ? ' est.' : ''}`
+/**
+ * @internal Exported for tests. What one run costs, in its pool's unit: a share of the account's
+ * included credit once metered, else list-price dollars; "about" when no price exists yet.
+ */
+export function costText(last: Pick<LastPick, 'cost_value' | 'cost_source' | 'cost_unit'>): string | null {
+  if (last.cost_value === null || last.cost_value === undefined) return null
+  const about = last.cost_source === 'estimated' ? 'about ' : ''
+  return last.cost_unit === 'pct' ? `${about}${last.cost_value.toFixed(2)}% of the account's credit` : `${about}$${last.cost_value.toFixed(2)}`
 }
 
-function PickMark({ last, role }: { last: LastPick; role: Role }) {
+/** Why the last fix used this model, in sentences a person can check. */
+function pickWords(role: Role, last: LastPick): string {
+  const name = cursorModelName(last.model)
+  const by = last.source === 'optimiser' ? 'Mushi Mushi picked' : last.source === 'setting' ? 'This setting picked' : 'Whoever started the fix picked'
+  const day = consoleDate(last.created_at)
+  const out = [`${by} ${name}${day ? ` on ${day}` : ''}.`]
+  if (typeof last.quality_mean === 'number') {
+    const n = Math.round(last.quality_mean * 100)
+    out.push(role === 'review' ? `It expects about ${n} in 100 of its reviews to be right.` : `It expects about ${n} in 100 of its fixes to pass.`)
+  }
+  const cost = costText(last)
+  if (cost) out.push(`A run costs ${cost}.`)
+  if (last.source === 'optimiser') out.push('It weighs the two against the credit you have left.')
+  if (role === 'plan' && last.plan_ran === false) out.push('No plan was written: it was not expected to be worth its cost.')
+  return out.join(' ')
+}
+
+/** The model the last fix used, while the choice is Auto. */
+function LastModel({ last, role }: { last: LastPick; role: Role }) {
   const skipped = role === 'plan' && last.plan_ran === false
-  const tip = (
-    <span className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-2xs tabular-nums" data-testid="fix-role-why">
-      <span>Model</span><code>{last.model}</code>
-      <span>Chosen by</span><span>{last.source === 'optimiser' ? 'optimiser' : last.source === 'setting' ? 'this setting' : 'the dispatch'}</span>
-      <span>p̂ (90%)</span><span>{num(last.quality_mean, 3)} ({num(last.ci_low, 2)}–{num(last.ci_high, 2)})</span>
-      <span>θ draw</span><span>{num(last.quality_sample, 3)}</span>
-      <span>Cost per run</span><span>{costText(last)}</span>
-      <span>λ = max(λ_opp, λ_pace)</span><span>{num(last.lambda, 3)} = max({num(last.lambda_opp, 3)}, {num(last.lambda_pace, 3)})</span>
-      <span>Pool</span><span>{last.pool === 'first' ? 'Cursor models' : last.pool === 'other' ? 'Other models' : '–'}</span>
-      {role === 'review' && last.risk_tier ? <span>Risk tier</span> : null}
-      {role === 'review' && last.risk_tier ? <span>{last.risk_tier}</span> : null}
-      {role === 'plan' && typeof last.plan_ran === 'boolean' ? <span>Plan ran</span> : null}
-      {role === 'plan' && typeof last.plan_ran === 'boolean' ? (
-        <span>{last.plan_ran ? 'yes' : 'no'}: uplift {num(last.plan_uplift, 3)} vs λ·c {num(last.plan_threshold, 3)}</span>
-      ) : null}
-    </span>
-  )
   return (
-    <Tooltip content={tip}>
-      <span tabIndex={0} className="inline-flex items-center gap-1.5 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40" aria-label={`Last pick ${last.model_id}${skipped ? ', plan skipped' : ''}, lambda ${num(last.lambda, 3)}`}>
-        <code className={`text-2xs font-semibold ${skipped ? 'text-fg-muted line-through' : 'text-fg'}`}>{last.model_id}</code>
-        {typeof last.quality_mean === 'number' ? <BarCell value={last.quality_mean} max={1} tone="info" widthClass="w-8" label={`quality ${num(last.quality_mean, 3)}`} /> : null}
-        <span className="rounded-sm border border-edge-subtle px-1 text-2xs font-semibold tabular-nums text-fg-secondary" data-testid="fix-role-lambda">
-          λ {num(last.lambda, 3)}
-        </span>
-      </span>
-    </Tooltip>
+    <span className="inline-flex items-center justify-end gap-1 text-sm text-fg-secondary sm:w-64" data-testid={`fix-role-last-${role}`}>
+      {/* The model's name; how it was set up (its context, its effort) is in the (i). */}
+      {skipped ? 'Skipped last time' : `Last used ${cursorModelName(last.model.split('?')[0]!)}`}
+      <InfoHint content={pickWords(role, last)} />
+    </span>
   )
 }
 
@@ -152,49 +157,68 @@ export function FixRoleModels({ projectId }: { projectId: string }) {
       toast.error('Not saved', res.error?.message)
       return
     }
-    toast.success('Saved', model ? `${model} for ${role} from the next fix.` : `The optimiser picks the ${role} model from the next fix.`)
+    toast.success('Saved', model ? `${cursorModelName(model)} for ${role} from the next fix.` : `Mushi Mushi picks the ${role} model from the next fix.`)
   }
 
   if (!state?.on || !state.roles) return null
   const disabled = state.can_change !== true
+  const field = 'h-8 rounded-sm border border-edge bg-surface-raised px-2 text-sm text-fg max-sm:h-10 disabled:opacity-60'
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5" data-testid="fix-role-models">
-      {ROLES.map(({ id, label }) => {
-        const r = state.roles![id]
-        // A saved spec with params (`claude-opus-5-5?effort=high`) is its own option beside the bare ids.
-        const options = r.setting && !r.choices.includes(r.setting) ? [r.setting, ...r.choices] : r.choices
-        return (
-          <span key={id} className="inline-flex items-center gap-1.5" data-testid={`fix-role-${id}`}>
-            <span className="text-2xs font-semibold text-fg-secondary">{label}</span>
-            <select
-              aria-label={`${label} model`}
-              className={FILTER_SELECT_CLASS}
-              value={r.setting ?? ''}
-              disabled={disabled || saving === id}
-              onChange={(e) => void choose(id, e.currentTarget.value || null)}
-            >
-              <option value="">Auto</option>
-              {options.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-            </select>
-            {id === 'plan' ? (
-              <select
-                aria-label="When to plan"
-                className={FILTER_SELECT_CLASS}
-                value={state.plan_mode ?? ''}
-                disabled={disabled || saving === 'plan'}
-                onChange={(e) => void choosePlanMode((e.currentTarget.value || null) as PlanMode)}
-              >
-                {PLAN_MODES.map((m) => (
-                  <option key={m.id} value={m.id}>{m.label}</option>
-                ))}
-              </select>
-            ) : null}
-            {!r.setting && r.last ? <PickMark last={r.last} role={id} /> : null}
-          </span>
-        )
-      })}
+    <div data-testid="fix-role-models">
+      <div className="-mx-4 divide-y divide-rule-subtle [&>*]:px-4">
+        {ROLES.map(({ id, label, does }) => {
+          const r = state.roles![id]
+          // A saved spec with params (`claude-opus-5-5?effort=high`) is its own option beside the bare ids.
+          const options = r.setting && !r.choices.includes(r.setting) ? [r.setting, ...r.choices] : r.choices
+          return (
+            <div key={id} data-testid={`fix-role-${id}`}>
+              <SettingsRow
+                title={label}
+                purpose={does}
+                action={
+                  <>
+                    {id === 'plan' ? (
+                      disabled ? (
+                        <SettingValue>{PLAN_MODES.find((m) => m.id === (state.plan_mode ?? ''))?.label}</SettingValue>
+                      ) : (
+                        <select
+                          aria-label="When to plan"
+                          className={`${field} w-36`}
+                          value={state.plan_mode ?? ''}
+                          disabled={saving === 'plan'}
+                          onChange={(e) => void choosePlanMode((e.currentTarget.value || null) as PlanMode)}
+                        >
+                          {PLAN_MODES.map((m) => (
+                            <option key={m.id} value={m.id}>{m.label}</option>
+                          ))}
+                        </select>
+                      )
+                    ) : null}
+                    {!r.setting && r.last ? <LastModel last={r.last} role={id} /> : null}
+                    {disabled ? (
+                      // Who may not change it reads the choice (ADR 0147: no dead buttons).
+                      <span className="w-48 text-right max-sm:w-auto"><SettingValue>{r.setting ? cursorModelName(r.setting) : 'Auto'}</SettingValue></span>
+                    ) : (
+                      <select
+                        aria-label={`${label} model`}
+                        className={`${field} w-48`}
+                        value={r.setting ?? ''}
+                        disabled={saving === id}
+                        onChange={(e) => void choose(id, e.currentTarget.value || null)}
+                      >
+                        <option value="">Auto</option>
+                        {options.map((m) => (
+                          <option key={m} value={m}>{cursorModelName(m)}</option>
+                        ))}
+                      </select>
+                    )}
+                  </>
+                }
+              />
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }

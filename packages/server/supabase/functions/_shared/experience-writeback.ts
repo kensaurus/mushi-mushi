@@ -282,6 +282,14 @@ export function checkFindingExperienceColumns(row: ExperienceTarget): Experience
 }
 
 /**
+ * The breakdown of a risk (reports.risk_kind, ADR 0143): `none` by fixed rule, whoever filed it. Nobody
+ * has run into it, so no model is asked how the experience broke.
+ */
+export function riskBreakdownColumns(): ExperienceColumns {
+  return experienceColumns({ primary: 'none', confidence: 1, evidence: [CHECK_RULE_EVIDENCE] }, 'check_rule', {})!
+}
+
+/**
  * Stamp a check finding's breakdown right after it is filed (release flag ebt_v1). Best effort:
  * never throws, writes only while the report has no breakdown, and returns whether it wrote.
  */

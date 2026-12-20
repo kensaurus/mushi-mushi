@@ -27,6 +27,9 @@ import { denyViewerWrite } from '../viewer-gate.ts'
 import { isUuid } from '../ids.ts'
 import { parseSentryDsnSetting, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
+import { askSettingGuard, sendSettingMarks, type SettingChange } from '../../_shared/setting-guard.ts'
+import { loosens } from '../../_shared/setting-marks.ts'
+import { proofRefusalBody } from '../../_shared/person-proof-db.ts'
 
 declare const Deno: { env: { get(name: string): string | undefined } }
 
@@ -487,6 +490,21 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
       return c.json({ ok: false, error: { code: 'INVALID_BODY', message: 'No settings provided' } }, 400)
     }
 
+    // Raising the monthly gift-card budget pays testers more real money: a fresh authenticator check
+    // for exactly that change (ADR 0144, 0146). Lowering it never asks.
+    const changes: SettingChange[] = []
+    if (updates.marketplace_monthly_budget_usd !== undefined) {
+      const { data: now, error: nowError } = await supabase.from('project_settings').select('marketplace_monthly_budget_usd').eq('project_id', projectId).maybeSingle()
+      if (nowError) return c.json({ ok: false, error: { code: 'DB_ERROR', message: nowError.message } }, 500)
+      changes.push({ key: 'gift_card_budget', from: Number(now?.marketplace_monthly_budget_usd ?? 0), to: updates.marketplace_monthly_budget_usd })
+    }
+    const guard = await askSettingGuard(c, projectId, changes)
+    if (guard instanceof Response) return guard
+    // Money: no "saved, not verified" when the person has no authenticator yet (ADR 0146).
+    if (!guard.proofId && changes.some(loosens)) {
+      return c.json({ ok: false, error: proofRefusalBody('no_factor', 'to raise a gift-card budget') }, 403)
+    }
+
     const { data, error } = await supabase
       .from('project_settings')
       .update(updates)
@@ -495,6 +513,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
       .single()
 
     if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    await sendSettingMarks(projectId, userId, changes, guard.proofId)
     return c.json({ ok: true, data })
   })
 

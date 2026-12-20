@@ -125,6 +125,33 @@ export function consoleDate(
   return `${day} ${hh}:${mm}`
 }
 
+const SHORT_WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+
+/**
+ * The time of day in the console's format, beside `consoleDate`: "22:07", or "22:07:05" with
+ * seconds. Never the browser's locale (r-review 2026-12-18, U5: a Japanese browser printed
+ * 「12月17日」 inside English sentences). Local time unless `timeZone: 'UTC'`. Empty when unreadable.
+ */
+export function consoleClock(
+  iso: string | number | Date | null | undefined,
+  opts: { seconds?: boolean; timeZone?: 'UTC' } = {},
+): string {
+  if (iso == null || iso === '') return ''
+  const d = iso instanceof Date ? iso : new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const utc = opts.timeZone === 'UTC'
+  const parts = utc ? [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()] : [d.getHours(), d.getMinutes(), d.getSeconds()]
+  return parts.slice(0, opts.seconds ? 3 : 2).map((n) => String(n).padStart(2, '0')).join(':')
+}
+
+/** The day of the week in English, "Mon", for day columns. Local time unless `timeZone: 'UTC'`. */
+export function consoleWeekday(iso: string | number | Date | null | undefined, opts: { timeZone?: 'UTC' } = {}): string {
+  if (iso == null || iso === '') return ''
+  const d = iso instanceof Date ? iso : new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return SHORT_WEEKDAY[opts.timeZone === 'UTC' ? d.getUTCDay() : d.getDay()]!
+}
+
 /**
  * Server text with ISO timestamps in the console's format: the server doctor said "(last sweep
  * 2026-12-10T02:19:29.515+00:00)" (walk r8 #34). Formatted here, in the viewer's time zone,

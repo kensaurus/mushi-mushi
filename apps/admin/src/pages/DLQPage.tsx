@@ -401,7 +401,7 @@ export function DLQPage() {
 
           {totalPages > 1 && (
             <ContainedBlock tone="muted" className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <SignalChip tone="neutral" className="font-mono">
+              <SignalChip tone="neutral">
                 Page {page} of {totalPages} · {total} total
               </SignalChip>
               <ActionPillRow>

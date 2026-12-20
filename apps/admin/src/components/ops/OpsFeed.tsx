@@ -7,7 +7,7 @@
  *          the next good one). Each row: app icon and name, emoji and
  *          title, body, facts, time, severity as a glyph and a word, the
  *          Slack state (✓ posted / ✕ with the error on hover / – stored
- *          only) and Acknowledge for anything still open.
+ *          only) and Acknowledge for anything still open (in the row menu for news).
  */
 
 import { useState } from 'react'
@@ -35,6 +35,7 @@ import {
   type NeedsLookView,
 } from '../../lib/opsView'
 import { codeName } from '../../lib/displayName'
+import { MoreActionsMenu } from '../signal/MoreActionsMenu'
 import { StatusGlyph } from '../signal/StatusGlyph'
 import { OpsAppIcon } from './OpsCoverage'
 import { consoleDate } from '../../lib/format'
@@ -157,9 +158,10 @@ function EventRow({
                 <summary className="cursor-pointer">{body.text.slice(0, LONG_BODY_PREVIEW).trimEnd()}…</summary>
                 <span className="block whitespace-pre-wrap">{body.text}</span>
               </details>
-            ) : (
-              body.text
-            )}
+            ) : body.text ? (
+              // One line, the rest on hover: commit subjects ran to two lines each (text walls round 4).
+              <span className="inline-block max-w-full truncate align-bottom" title={body.text}>{body.text}</span>
+            ) : null}
             {body.cta && e.url && (
               <>
                 {body.text ? ' ' : ''}
@@ -187,7 +189,8 @@ function EventRow({
           </ul>
         )}
       </div>
-      <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+      {/* max-w-full: on a phone the marks and Acknowledge wrap inside the row, never past its edge. */}
+      <span className="flex max-w-full shrink-0 flex-wrap items-center gap-1.5">
         {!inGroup && !severityHeaded && (
           <Badge tone={sev.tone} className="whitespace-nowrap" icon={sev.glyph}>
             {sev.label}
@@ -213,11 +216,19 @@ function EventRow({
           </span>
         ) : (
           canAck &&
-          needsAck(e) && (
+          needsAck(e) && (e.severity === 'info' ? (
+            // News needs no decision: its Acknowledge waits in the row's menu, so the buttons left
+            // on the feed are the problems (ADR 0147: one action a row, the rest under ⋯).
+            <MoreActionsMenu
+              label={e.title}
+              testId={`ops-more-${e.id}`}
+              actions={[{ key: 'ack', label: 'Acknowledge', busy: acking, title: 'Mark as seen here and in Slack', onSelect: () => onAck(e.id) }]}
+            />
+          ) : (
             <Btn kind="save" size="sm" variant="ghost" loading={acking} onClick={() => onAck(e.id)} aria-label={`Acknowledge: ${e.title}`} title="Mark as seen here and in Slack">
               Acknowledge
             </Btn>
-          )
+          ))
         )}
       </span>
     </div>

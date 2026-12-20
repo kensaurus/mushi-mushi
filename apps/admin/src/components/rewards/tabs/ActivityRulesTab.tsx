@@ -107,13 +107,13 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
               <tbody className="divide-y divide-edge-subtle">
                 {BUILTIN_POINTS.map((r) => (
                   <tr key={r.action}>
-                    <td className="py-1 pr-6 font-mono text-fg-secondary">{r.action}</td>
+                    <td className="py-1 pr-6 text-fg-secondary">{r.action}</td>
                     <td className="py-1 text-right tabular-nums text-fg">{r.points}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="text-2xs text-fg-muted">Copy them into rules you can edit; any recommended tier you don&apos;t have yet is added too.</p>
+            <p className="text-xs text-fg-muted">Copy them into rules you can edit; any recommended tier you don&apos;t have yet is added too.</p>
             {canEdit && (
               <Btn kind="save" variant="primary" size="sm" loading={saving} onClick={applyPresets}>
                 Use recommended defaults
@@ -124,7 +124,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-edge-subtle text-left text-fg-muted uppercase tracking-wider">
+                <tr className="border-b border-edge-subtle text-left text-fg-muted">
                   <th className="py-2 pr-4">Action</th>
                   <th className="py-2 pr-4">Base pts</th>
                   <th className="py-2 pr-4">Daily cap</th>
@@ -138,7 +138,7 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                   const cur = { ...rule, ...e }
                   return (
                     <tr key={rule.id}>
-                      <td className="py-2 pr-4 font-mono text-fg-secondary">{rule.action}</td>
+                      <td className="py-2 pr-4 text-fg-secondary">{rule.action}</td>
                       <td className="py-2 pr-4">
                         <Input
                           type="number"
