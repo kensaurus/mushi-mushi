@@ -28,9 +28,11 @@ plain-English diagnosis. Measured on 2026-12-20, the homepage showed none: only 
 
 - With the install box still in the hero, the diagnosis started 3.0 screens down on a phone and 1.6 on a desktop. The
   box is about 1,000 px tall on a phone, which is why it moved.
+- Measured with the box below the card: the diagnosis starts 1.3 screens down on a phone and 0.9 on a desktop (1.5 and
+  1.0 in Japanese).
 - The install box starts below the diagnosis, about one card lower than before. `/#install` still opens it, and its
   analytics location keeps the name `hero-install`, so the sign-up funnel has one history.
-- "How it works" moves down by the height of the card, to 5.0 screens on a phone.
+- "How it works" moves down by the height of the card, to 4.9 screens on a phone.
 
 ## Rejected
 
