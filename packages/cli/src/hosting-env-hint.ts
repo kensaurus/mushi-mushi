@@ -21,6 +21,16 @@ export function envVarNames(block: string): string[] {
     .filter((name): name is string => Boolean(name));
 }
 
+/** The same note for a Node server: set where the server runs and read at start, so no rebuild. */
+export function serverEnvHint(envBlock: string, envFile: string): string {
+  return [
+    `Your deployed server needs these too. The values are in ${envFile}; copy them from there:`,
+    ...envVarNames(envBlock).map((n) => `  ${n}`),
+    'Set them where the server runs (your host\'s environment variables), then restart it.',
+    `On this computer, Node reads ${envFile} only when told to: \`node --env-file=${envFile} …\`, or dotenv.`,
+  ].join('\n');
+}
+
 /** The note printed after the env file is written: names, file, and where they go when deployed. */
 export function hostingEnvHint(envBlock: string, envFile: string): string {
   const names = envVarNames(envBlock);
