@@ -17,10 +17,10 @@ import {
 import { projectInitials, projectInitialsChipClass } from '../lib/resolveProjectDomain'
 import { RESOLVED_PUBLIC_ORIGIN } from '../lib/env'
 
-/** `.<host>` of MUSHI_PUBLIC_ORIGIN: apps on its subdomains are allowed by img-src. */
-const PUBLIC_SUBDOMAIN_SUFFIX = (() => {
+/** The host of MUSHI_PUBLIC_ORIGIN: img-src allows it and its subdomains. */
+const PUBLIC_HOST = (() => {
   try {
-    return `.${new URL(RESOLVED_PUBLIC_ORIGIN).hostname.toLowerCase()}`
+    return new URL(RESOLVED_PUBLIC_ORIGIN).hostname.toLowerCase()
   } catch {
     return null
   }
@@ -46,10 +46,10 @@ export function isCspLoadableImageUrl(url: string): boolean {
       host === 'www.google.com' ||
       host.endsWith('.googleusercontent.com') ||
       host === 'avatars.githubusercontent.com' ||
-      // Apps on subdomains of the public Mushi origin (MUSHI_PUBLIC_ORIGIN):
-      // img-src allows https://*.<that host>, so their icons load. Missing
-      // here, those apps showed initials instead of their favicon (2026-10-29).
-      (u.protocol === 'https:' && PUBLIC_SUBDOMAIN_SUFFIX !== null && host.endsWith(PUBLIC_SUBDOMAIN_SUFFIX)) ||
+      // The public Mushi origin's host (MUSHI_PUBLIC_ORIGIN) and its subdomains:
+      // img-src allows both, so their icons load. Missing here, those apps showed
+      // initials instead of their favicon (2026-10-29; the host itself 2026-12-20).
+      (u.protocol === 'https:' && PUBLIC_HOST !== null && (host === PUBLIC_HOST || host.endsWith(`.${PUBLIC_HOST}`))) ||
       // App Store icons (projects.icon_url from _shared/app-icon.ts).
       host.endsWith('.mzstatic.com')
     )

@@ -37,7 +37,7 @@ export function projectInitialsChipClass(projectId: string): string {
  * The console's own hosting origin serves many apps under paths, so its root
  * favicon is never an app's icon (MUSHI_PUBLIC_ORIGIN; config, not a tenant list).
  */
-export const FAVICON_SHARED_HOSTS: readonly string[] = (() => {
+const FAVICON_SHARED_HOSTS: readonly string[] = (() => {
   try {
     return [new URL(RESOLVED_PUBLIC_ORIGIN).hostname.toLowerCase()]
   } catch {
@@ -45,10 +45,41 @@ export const FAVICON_SHARED_HOSTS: readonly string[] = (() => {
   }
 })()
 
+/**
+ * Where an app's icon is read from: its saved live address when that is a site of its own, else the
+ * origin its SDK last reported. Solo Boss's keys had only reported from the console's host, so it
+ * showed initials although its address was saved (2026-12-20).
+ */
+function ownOrigin(siteUrl: string | null | undefined, sdkOrigin: string | null): string | null {
+  if (!siteUrl) return sdkOrigin
+  try {
+    const url = new URL(siteUrl)
+    const ownSite = url.pathname.replace(/\/+$/, '') === '' && !FAVICON_SHARED_HOSTS.includes(url.hostname.toLowerCase())
+    return ownSite ? url.origin : sdkOrigin
+  } catch {
+    return sdkOrigin
+  }
+}
+
+/** The icon source of a row from GET /v1/admin/projects (Manage apps). */
+export function faviconSourceFromRow(
+  project: Pick<ProjectSnapshot, 'id' | 'name' | 'slug' | 'primary_repo' | 'api_keys' | 'icon_url' | 'site_url'>,
+): ProjectFaviconSource {
+  return {
+    project_id: project.id,
+    project_name: project.name,
+    project_slug: project.slug,
+    sdk_origin: ownOrigin(project.site_url, sdkOriginFromApiKeys(project.api_keys)),
+    repo_url: project.primary_repo?.repo_url ?? null,
+    icon_url: project.icon_url ?? null,
+    shared_hosts: FAVICON_SHARED_HOSTS,
+  }
+}
+
 /** Merge setup checklist + projects snapshot into a favicon source. */
 export function faviconSourceFromProject(
   setup: Pick<SetupProject, 'project_id' | 'project_name' | 'project_slug' | 'steps'>,
-  snapshot?: Pick<ProjectSnapshot, 'primary_repo' | 'api_keys' | 'icon_url'> | null,
+  snapshot?: Pick<ProjectSnapshot, 'primary_repo' | 'api_keys' | 'icon_url' | 'site_url'> | null,
 ): ProjectFaviconSource {
   const sdkFromSetup = sdkOriginFromSetupProject(setup as SetupProject)
   const sdkFromKeys = sdkOriginFromApiKeys(snapshot?.api_keys)
@@ -56,7 +87,7 @@ export function faviconSourceFromProject(
     project_id: setup.project_id,
     project_name: setup.project_name,
     project_slug: setup.project_slug,
-    sdk_origin: sdkFromSetup ?? sdkFromKeys,
+    sdk_origin: ownOrigin(snapshot?.site_url, sdkFromSetup ?? sdkFromKeys),
     repo_url: snapshot?.primary_repo?.repo_url ?? null,
     icon_url: snapshot?.icon_url ?? null,
     shared_hosts: FAVICON_SHARED_HOSTS,
@@ -184,7 +215,7 @@ export function summarizeProjectHeartbeat(
 }
 
 /** Best-effort origin from project API keys (projects list endpoint). */
-export function sdkOriginFromApiKeys(
+function sdkOriginFromApiKeys(
   keys: Array<{ is_active?: boolean; revoked?: boolean; last_seen_origin?: string | null }> | undefined,
 ): string | null {
   if (!keys?.length) return null

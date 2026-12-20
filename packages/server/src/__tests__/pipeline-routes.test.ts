@@ -110,7 +110,8 @@ const attempt = (id: string, over: Record<string, unknown> = {}) => ({
   agent: 'cursor_cloud',
   branch: 'mushi/fix',
   branch_name: 'mushi/fix',
-  pr_url: `https://github.com/kensaurus/glot.it/pull/${id.slice(-1)}`,
+  // Ids differ in their 8th character; the last one is always 0, which gave every PR one address.
+  pr_url: `https://github.com/kensaurus/glot.it/pull/${parseInt(id.slice(7, 8), 16)}`,
   pr_number: 1,
   pr_state: 'open',
   commit_sha: `head-${id}`,
@@ -469,7 +470,7 @@ describe('POST /v1/admin/pipeline/actions', () => {
     const [r] = (res.body.data as { results: Array<{ ok: boolean; message: string }> }).results
     expect(r.ok).toBe(false)
     expect(r.message).toBe(
-      'Needs a person: resolve the conflict on GitHub (https://github.com/kensaurus/glot.it/pull/0). Review changes are off for this team, so no conflict agent can run.',
+      'Needs a person: resolve the conflict on GitHub (https://github.com/kensaurus/glot.it/pull/12). Review changes are off for this team, so no conflict agent can run.',
     )
     expect(db.table('fix_merge_queue').find((q) => q.id === 'q3')).toMatchObject({ state: 'resolving', conflict_agents: 1 })
     expect(calls).toEqual([])

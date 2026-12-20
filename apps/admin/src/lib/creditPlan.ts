@@ -117,6 +117,15 @@ function shortDate(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : consoleDate(d, { timeZone: 'UTC' })
 }
 
+/**
+ * When a Cursor key's credit ends: the server's date, which rolls one typed for a past month to
+ * Cursor's own reset, else the typed one. On 2026-12-20 a key being spent read "until 21 Nov" here
+ * and "Credits ended" on Spend credits. Null when no date was typed.
+ */
+export function creditsEnd(k: { creditsExpireAt: string | null; creditsEndAt?: string | null }): string | null {
+  return k.creditsExpireAt ? (k.creditsEndAt ?? k.creditsExpireAt) : null
+}
+
 /** The Cursor key fields the countdown reads (a subset of SpendDownKeyStatus). */
 export interface CountdownCursorKey {
   id: string
@@ -124,6 +133,8 @@ export interface CountdownCursorKey {
   keyHint: string | null
   enabled: boolean
   creditsExpireAt: string | null
+  /** Absent from a server older than this console. */
+  creditsEndAt?: string | null
   dailyLimit: number
   dispatchedToday: number
   state: string
@@ -134,10 +145,9 @@ export interface CountdownCursorKey {
  * A Cursor key whose credit end date has passed. That is about its free
  * credits, not the key: the key itself can still work (Integrations checks it).
  */
-function cursorCreditsEnded(k: Pick<CountdownCursorKey, 'creditsExpireAt' | 'state'>, now: Date): boolean {
+function cursorCreditsEnded(k: Pick<CountdownCursorKey, 'creditsExpireAt' | 'creditsEndAt' | 'state'>, now: Date): boolean {
   if (k.state === 'expired') return true
-  const days = daysLeft(k.creditsExpireAt, now)
-  return days === 0 && Boolean(k.creditsExpireAt)
+  return Boolean(creditsEnd(k)) && daysLeft(creditsEnd(k), now) === 0
 }
 
 /**
@@ -147,7 +157,7 @@ function cursorCreditsEnded(k: Pick<CountdownCursorKey, 'creditsExpireAt' | 'sta
  * nothing said so). Null when no key's credits ended.
  */
 export function cursorCreditsEndedNote(
-  keys: ReadonlyArray<Pick<CountdownCursorKey, 'creditsExpireAt' | 'state'> & { status?: string | null }>,
+  keys: ReadonlyArray<Pick<CountdownCursorKey, 'creditsExpireAt' | 'creditsEndAt' | 'state'> & { status?: string | null }>,
   now: Date,
 ): string | null {
   const ended = keys.filter((k) => cursorCreditsEnded(k, now)).length
@@ -214,8 +224,9 @@ export function creditCountdowns(input: {
 }): CreditCountdown[] {
   const out: CreditCountdown[] = []
   for (const k of input.cursorKeys) {
-    const days = daysLeft(k.creditsExpireAt, input.now)
-    if (days == null || !k.creditsExpireAt) continue
+    const end = creditsEnd(k)
+    const days = daysLeft(end, input.now)
+    if (days == null || !end) continue
     const expired = days === 0 || k.state === 'expired'
     if (input.outOfCredits && !expired) {
       out.push({
@@ -223,13 +234,13 @@ export function creditCountdowns(input: {
         provider: 'cursor',
         name: `Cursor${k.label ? ` · ${k.label}` : ''}${k.keyHint ? ` (${shortKeyHint(k.keyHint)})` : ''}`,
         daysLeft: days,
-        hoursLeft: hoursLeft(k.creditsExpireAt, input.now),
-        date: shortDate(k.creditsExpireAt),
+        hoursLeft: hoursLeft(end, input.now),
+        date: shortDate(end),
         verb: 'resets',
         used: 0,
         of: null,
         usedLine: 'Out of credits: Cursor refused the last fix runs.',
-        leftLine: `No fix can start on this key until ${shortDate(k.creditsExpireAt)}.`,
+        leftLine: `No fix can start on this key until ${shortDate(end)}.`,
         idle: false,
         tone: 'danger',
       })
@@ -243,8 +254,8 @@ export function creditCountdowns(input: {
       provider: 'cursor',
       name: `Cursor${k.label ? ` · ${k.label}` : ''}${k.keyHint ? ` (${shortKeyHint(k.keyHint)})` : ''}`,
       daysLeft: days,
-      hoursLeft: hoursLeft(k.creditsExpireAt, input.now),
-      date: shortDate(k.creditsExpireAt),
+      hoursLeft: hoursLeft(end, input.now),
+      date: shortDate(end),
       verb: 'expires',
       used: k.dispatchedToday,
       of: k.dailyLimit,
