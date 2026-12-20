@@ -59,3 +59,31 @@ describe('the Terms line on the sign-in page', () => {
     expect((await show('/signup')).querySelector('[data-testid="terms-notice"]')).toBeNull()
   })
 })
+
+describe('a visitor who followed a shared link', () => {
+  it.each(['/login', '/signup'])('%s offers the sample, the docs and the home page without an account', async (path) => {
+    const nav = (await show(path)).querySelector('[data-testid="login-explore"]')!
+    expect([...nav.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['See a sample diagnosis', 'Read the docs', 'What is Mushi Mushi?'])
+    // In tests the docs are a local address with no /docs prefix; docsUrl.test.ts covers the live one.
+    const [sample, docs, home] = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href')!)
+    expect(sample).toMatch(/\/demo\/diagnosis$/)
+    expect(docs).not.toBe(sample)
+    expect(home).not.toMatch(/\/docs\/?$/)
+  })
+
+  it('is not shown on a self-hosted console', async () => {
+    mode.cloud = false
+    expect((await show('/login')).querySelector('[data-testid="login-explore"]')).toBeNull()
+  })
+
+  it('a touch screen does not open its keyboard over the heading; a mouse user can type at once', async () => {
+    const media = (fine: boolean) => ((query: string) => ({ matches: fine && query === '(pointer: fine)', addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    window.matchMedia = media(false)
+    await show('/login')
+    expect(document.activeElement).toBe(document.body)
+    document.body.replaceChildren()
+    window.matchMedia = media(true)
+    await show('/login')
+    expect(document.activeElement?.id).toBe('email')
+  })
+})

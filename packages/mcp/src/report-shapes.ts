@@ -274,6 +274,17 @@ function isSampleReportRow(report: Row): boolean {
   return (report.custom_metadata as Row | null | undefined)?.source === SAMPLE_REPORT_SOURCE
 }
 
+/**
+ * The report detail that travels beside fixContextOf: without `fix_packet`,
+ * because `fixPrompt` is the same text. It went out twice (about 770 tokens a
+ * call), and for the sample bug it put the real-looking prompt next to the note
+ * that says not to act on it.
+ */
+export function reportBesideFixContext(report: Row): Row {
+  const { fix_packet: _sentAsFixPrompt, ...rest } = projectReportDetail(report, false)
+  return rest
+}
+
 export function fixContextOf(report: Row): Row {
   return {
     // Paste-ready fix prompt composed server-side by composeFixPacket()
