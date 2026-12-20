@@ -258,7 +258,7 @@ function TesterRoute({ children }: { children: ReactNode }) {
   // Wave 9 self-host gate: marketplace is cloud-only.
   if (envStatus.mode === 'self-hosted') {
     return (
-      <div className="flex h-full min-h-0 items-center justify-center overflow-y-auto p-8">
+      <div className="flex h-full min-h-0 items-center-safe justify-center overflow-y-auto p-8">
         <div className="max-w-md text-center space-y-4">
           <p className="text-2xl">🪲</p>
           <h1 className="text-lg font-semibold">Mushi Mushi Bounties requires Mushi Mushi Cloud</h1>

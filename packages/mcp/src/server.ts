@@ -68,6 +68,7 @@ import {
   RECIPE_STATES,
   designExcerptQueryOf,
   fixContextOf,
+  reportBesideFixContext,
   inventoryActionNodeIdOf,
   journeyDaysOf,
   journeyRecordingBodyOf,
@@ -1338,7 +1339,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       // free text — wrap with anti-injection delimiters.
       return wrappedJsonResult(
         {
-          report: projectReportDetail(report, false),
+          report: reportBesideFixContext(report),
           ...fixContextOf(report),
           inventoryAction: report.inventory_action ?? null,
           recipe,
@@ -3730,7 +3731,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         status,
         partial_errors,
         notes,
-        report: report ? projectReportDetail(report, false) : { error: String((reportRes as PromiseRejectedResult).reason) },
+        report: report ? reportBesideFixContext(report) : { error: String((reportRes as PromiseRejectedResult).reason) },
         reporter_thread: evidenceRes.status === 'fulfilled' ? evidenceRes.value : null,
         similar_bugs: similarBugs,
         fix_context: report ? fixContextOf(report) : null,

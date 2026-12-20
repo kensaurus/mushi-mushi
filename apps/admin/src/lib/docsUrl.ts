@@ -16,7 +16,6 @@ function stripTrailingSlash(value: string): string {
 
 /**
  * Docs origin + path prefix, without a trailing slash.
- * @internal Exported for tests only.
  */
 export function getDocsBase(): string {
   const fromEnv = String(import.meta.env.VITE_DOCS_URL ?? '').trim()

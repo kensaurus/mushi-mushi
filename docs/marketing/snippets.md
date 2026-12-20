@@ -139,8 +139,8 @@ The hosted free tier is 3 apps and 300 diagnoses a month, no card.
 
 How it differs from what you already use, as far as I can tell:
 - Sentry starts from what the code threw (it also has a User Feedback widget and
-  replay); Seer, its AI debugging agent, is an add-on to the Team, Business
-  or Enterprise plan at $40 per active contributor per month, and isn't in
+  replay); Seer, its AI debugging agent, is on the paid plans, billed by
+  use with $5 of credit per billing cycle, and isn't on the free plan or in
   Sentry self-hosted. Mushi's diagnosis is on every plan, and a Sentry
   issue-alert webhook feeds Mushi if you want both.
 - PostHog gives you replay plus error tracking, a "Fix with AI" prompt on
@@ -495,8 +495,8 @@ Open source: MIT SDKs, AGPLv3 server, self-host in one command. Hosted free
 tier: 3 apps, 300 diagnoses a month, no card.
 
 How it differs:
-• Sentry starts from what the code threw (it also has a user-feedback widget); its AI agent (Seer) is a paid add-on
-  ($40 per active contributor per month) and is not in Sentry self-hosted.
+• Sentry starts from what the code threw (it also has a user-feedback widget); its AI agent (Seer) is on the paid
+  plans, billed by use, and is not in Sentry self-hosted.
   Mushi's diagnosis is on every plan, and a Sentry webhook feeds Mushi if
   you run both.
 • PostHog gives you replay and error tracking, with AI fix prompts and beta

@@ -2301,7 +2301,7 @@ describe('MushiWidget — intent-first report screen and inline validation (ADR 
     const w = open();
     const line = q(w, '[data-region="footer"] .mushi-privacy')!;
     expect(line.querySelector('svg')).not.toBeNull();
-    expect(line.querySelector('.mushi-privacy-text')!.textContent).toBe('Only the developer sees this');
+    expect(line.querySelector('.mushi-privacy-text')!.textContent).toBe('Goes privately to the app’s team');
     expect(line.getAttribute('title')).toContain('Remove anything private');
     expect(line.querySelector('.mushi-sr')!.textContent).toContain('Remove anything private');
     w.destroy();

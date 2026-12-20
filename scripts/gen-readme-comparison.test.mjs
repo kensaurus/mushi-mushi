@@ -12,8 +12,9 @@ test('a number the checked fact does not have is refused', () => {
 })
 
 test('a fact change changes the table, so --check fails until it is regenerated', () => {
-  const dates = { main: '2026-10-29', agency: '2026-11-11' }
+  const dates = { main: '2026-10-29', sentry: '2026-12-20', agency: '2026-11-11' }
   assert.notEqual(renderComparison(comparison('x', ''), dates, 's'), renderComparison(comparison('y', ''), dates, 's'))
+  assert.match(renderComparison(comparison('x', ''), dates, 's'), /Sentry: 2026-12-20/)
 })
 
 test('line budget, alt text and the ?src= tag are enforced', () => {

@@ -14,7 +14,7 @@ export function registerConnectCommand(program: Command): void {
     .requiredOption('--project-id <id>', 'Project UUID')
     .requiredOption('--endpoint <url>', 'Supabase edge function URL')
     .option('--cwd <path>', 'Target repo')
-    .option('--write-env', 'Force-write SDK env vars to .env.local (default; overrides --no-env)')
+    .option('--write-env', 'Force-write SDK env vars to .env.local, or .env for a Node server (default; overrides --no-env)')
     .option('--wire-ide', 'Force-wire Cursor MCP into .cursor/mcp.json (default; overrides --no-ide)')
     .option('--no-env', 'Skip writing .env.local')
     .option('--no-ide', 'Skip writing .cursor/mcp.json')
