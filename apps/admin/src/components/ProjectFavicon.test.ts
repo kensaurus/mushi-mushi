@@ -30,7 +30,10 @@ describe('isCspLoadableImageUrl', () => {
   })
 
   it('stays in step with the CloudFront img-src directive', () => {
-    const cf = readFileSync(join(__dirname, '..', '..', '..', '..', 'scripts', 'cloudfront-mushi-spa-response.js'), 'utf8')
-    expect(cf).toContain('https://kensaur.us https://*.kensaur.us')
+    for (const file of ['cloudfront-mushi-spa-response.js', 'cloudfront-mushi-console-headers.js']) {
+      const cf = readFileSync(join(__dirname, '..', '..', '..', '..', 'scripts', file), 'utf8')
+      const imgSrc = /img-src ([^;"]*)/.exec(cf)?.[1]?.split(' ') ?? []
+      expect(imgSrc, file).toEqual(expect.arrayContaining(['https://kensaur.us', 'https://*.kensaur.us']))
+    }
   })
 })
