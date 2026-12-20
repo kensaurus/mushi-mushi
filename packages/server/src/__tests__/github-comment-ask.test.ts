@@ -149,6 +149,22 @@ describe('a GitHub comment that asks Mushi for changes', () => {
     expect(called(d, 'orgAdmin')).toBe(1)
   })
 
+  it('a rejected comment never reaches admission', async () => {
+    const cases: Array<Partial<CommentAskDeps>> = [
+      { collaboratorRole: async () => 'read', orgAdmin: async () => false },
+      { collaboratorRole: async () => 'none' },
+      { collaboratorRole: async () => 'failed' },
+      { payerFor: async () => ({ ok: false }) },
+    ]
+    for (const over of cases) {
+      const d = deps(over)
+      const org = payload({ repository: { full_name: 'acme/app', owner: { login: 'acme', type: 'Organization' } } })
+      expect((await handleCommentAsk(org, DELIVERY, d)).outcome).toBe('refused')
+      expect(called(d, 'admit')).toBe(0)
+      expect(called(d, 'kick')).toBe(0)
+    }
+  })
+
   it('a read-only user is refused with the permission line, and no ask is admitted', async () => {
     const d = deps({ collaboratorRole: async () => 'read', orgAdmin: async () => false })
     const org = payload({ repository: { full_name: 'acme/app', owner: { login: 'acme', type: 'Organization' } } })

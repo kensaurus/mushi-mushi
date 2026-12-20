@@ -144,9 +144,23 @@ function admitOn(db: ReturnType<typeof makeFakeDb>, args: Record<string, unknown
   })
 }
 
+/** settle_github_comment_ask: a queued row with an ask is left alone. */
+function settleOn(db: ReturnType<typeof makeFakeDb>, args: Record<string, unknown>) {
+  const row = db.table('github_comment_asks').find((r) => r.delivery_id === args.p_delivery_id)
+  if (!row) return null
+  if (row.ask_id || row.outcome === 'queued') return null
+  row.outcome = args.p_outcome
+  row.reason = args.p_reason ?? null
+  if (args.p_outcome === 'queued' && args.p_ask_id) row.ask_id = args.p_ask_id
+  return null
+}
+
 const live = { sha: HEAD, open: true }
 const fetched: string[] = []
 const payers: unknown[] = []
+let vaultSecret: string | null = null
+let failSettings = false
+let failRepos = false
 
 function comment(over: Partial<IssueCommentPayload> = {}): IssueCommentPayload {
   return {
@@ -168,7 +182,7 @@ function database(extra: Record<string, Row[]> = {}) {
     ],
     projects: [{ id: PROJECT, organization_id: 'org-1' }, { id: OTHER, organization_id: 'org-1' }],
     organizations: [{ id: 'org-1', review_followup_enabled: false, review_followup_daily_limit: 30, review_followup_escalation_model: null }],
-    project_settings: [{ project_id: PROJECT, autofix_enabled: true, cursor_default_model: 'grok-4.7', cursor_fallback_model: null, github_installation_token_ref: 'stored-github-token' }],
+    project_settings: [{ project_id: PROJECT, autofix_enabled: true, cursor_default_model: 'grok-4.7', cursor_fallback_model: null, cursor_api_key_ref: 'vault://legacy-ref', github_installation_token_ref: 'stored-github-token' }],
     fix_attempts: [{
       id: FIX_ID, project_id: PROJECT, report_id: REPORT, agent: 'cursor_cloud', branch_name: BRANCH,
       pr_url: PR_URL, pr_number: 1415, pr_state: 'open', merged_at: null, repo_id: null,
@@ -185,7 +199,13 @@ function database(extra: Record<string, Row[]> = {}) {
   }, {
     autoId: true,
     uniqueIndexes: { github_comment_asks: [['delivery_id'], ['comment_id']] },
-    rpc: (fn, args) => (fn === 'admit_github_comment_ask' ? admitOn(db, args, NOW) : null),
+    failRead: (table) => ((failSettings && table === 'project_settings') || (failRepos && table === 'project_repos') ? { code: 'XX000', message: `${table} down` } : null),
+    rpc: (fn, args) => {
+      if (fn === 'admit_github_comment_ask') return admitOn(db, args, NOW)
+      if (fn === 'settle_github_comment_ask') return settleOn(db, args)
+      if (fn === 'vault_get_secret') return vaultSecret
+      return null
+    },
   })
   state.db = db
   return db
@@ -231,6 +251,9 @@ beforeEach(() => {
   payers.length = 0
   live.sha = HEAD
   live.open = true
+  vaultSecret = null
+  failSettings = false
+  failRepos = false
   clearInstallationTokenCache()
   clearCursorModelCache()
   vi.spyOn(github, 'mintInstallationToken').mockResolvedValue('installation-token')
@@ -390,6 +413,7 @@ describe('a /mushi change comment through the webhook and the worker', () => {
 
   it('the migration admits under a repository lock, records the delivery before the ask, and caps the hour at five', () => {
     const sql = readFileSync(resolve(__dirname, '../../supabase/migrations/20261218110000_github_comment_ask_admit.sql'), 'utf8')
+    const keep = readFileSync(resolve(__dirname, '../../supabase/migrations/20261220120000_github_comment_ask_keep.sql'), 'utf8')
     const liveSrc = readFileSync(resolve(__dirname, '../../supabase/functions/_shared/github-comment-ask-live.ts'), 'utf8')
     const lock = sql.indexOf("pg_advisory_xact_lock(hashtextextended('github-comment-ask:'")
     const recorded = sql.indexOf('insert into public.github_comment_asks')
@@ -403,8 +427,75 @@ describe('a /mushi change comment through the webhook and the worker', () => {
     expect(sql).toContain('when unique_violation then')
     expect(sql).toContain("jsonb_build_object('status', 'duplicate'")
     expect(sql).toContain('uq_fix_change_requests_comment')
+    expect(keep).toContain('on delete set null')
+    expect(keep).toContain('settle_github_comment_ask')
+    expect(keep).toContain("pg_advisory_xact_lock(hashtextextended('github-comment-ask:'")
+    expect(keep).toContain("ask_id is null")
     expect(liveSrc).toContain("rpc('admit_github_comment_ask'")
+    expect(liveSrc).toContain("rpc('settle_github_comment_ask'")
     expect(liveSrc).toContain("log.warn('comment ask worker not started'")
     expect(liveSrc).not.toContain('@cursor')
+  })
+
+  it('a redelivery that fails after the ask was queued leaves the queued row and its ask id', async () => {
+    const db = database()
+    expect((await handleIssueCommentDelivery(comment(), DELIVERY)).outcome).toBe('queued')
+    const askId = db.table('github_comment_asks')[0]!.ask_id
+    failRepos = true
+    await expect(handleIssueCommentDelivery(comment(), DELIVERY)).rejects.toThrow(/project_repos read failed/)
+    expect(db.table('github_comment_asks')).toHaveLength(1)
+    expect(db.table('github_comment_asks')[0]).toMatchObject({ outcome: 'queued', ask_id: askId })
+    expect(db.table('fix_change_requests')).toHaveLength(1)
+  })
+
+  it('a settings read that fails starts nothing', async () => {
+    const db = database()
+    failSettings = true
+    expect((await handleIssueCommentDelivery(comment(), DELIVERY)).outcome).toBe('refused')
+    expect(db.table('fix_change_requests')).toHaveLength(0)
+  })
+
+  it('a legacy-paid fix pays only while the current Integrations key matches the fingerprint recorded on that run', async () => {
+    const { legacyKeyFingerprint } = await import('../../supabase/functions/_shared/cursor-payer.ts')
+    const paid = 'crsr_original'
+    vaultSecret = paid
+    const fingerprint = await legacyKeyFingerprint(paid)
+    vi.spyOn(payerDb, 'resolveChosenCursorKey').mockImplementation(async (_db, _project, keyId) => {
+      payers.push(keyId)
+      if (keyId !== 'integrations') return { ok: false, message: 'That account cannot pay.' }
+      return { ok: true, key: { key: paid, keyId: null, source: 'legacy', label: 'Integrations' } }
+    })
+
+    const missing = database({
+      fix_attempts: [{
+        id: FIX_ID, project_id: PROJECT, report_id: REPORT, agent: 'cursor_cloud', branch_name: BRANCH,
+        pr_url: PR_URL, pr_number: 1415, pr_state: 'open', merged_at: null, repo_id: null,
+        external_agent_ref: { key_id: null, key_source: 'legacy' }, status: 'completed',
+      }],
+    })
+    expect((await handleIssueCommentDelivery(comment(), 'delivery-legacy-missing')).outcome).toBe('refused')
+    expect(missing.table('fix_change_requests')).toHaveLength(0)
+
+    vaultSecret = 'crsr_replacement'
+    const replaced = database({
+      fix_attempts: [{
+        id: FIX_ID, project_id: PROJECT, report_id: REPORT, agent: 'cursor_cloud', branch_name: BRANCH,
+        pr_url: PR_URL, pr_number: 1415, pr_state: 'open', merged_at: null, repo_id: null,
+        external_agent_ref: { key_id: null, key_source: 'legacy', legacy_key_sha256: fingerprint }, status: 'completed',
+      }],
+    })
+    expect((await handleIssueCommentDelivery(comment(), 'delivery-legacy-replaced')).outcome).toBe('refused')
+    expect(replaced.table('fix_change_requests')).toHaveLength(0)
+
+    vaultSecret = paid
+    const same = database({
+      fix_attempts: [{
+        id: FIX_ID, project_id: PROJECT, report_id: REPORT, agent: 'cursor_cloud', branch_name: BRANCH,
+        pr_url: PR_URL, pr_number: 1415, pr_state: 'open', merged_at: null, repo_id: null,
+        external_agent_ref: { key_id: null, key_source: 'legacy', legacy_key_sha256: fingerprint }, status: 'completed',
+      }],
+    })
+    expect((await handleIssueCommentDelivery(comment(), 'delivery-legacy-same')).outcome).toBe('queued')
+    expect(same.table('fix_change_requests')[0]).toMatchObject({ key_id: null, key_kind: 'legacy' })
   })
 })

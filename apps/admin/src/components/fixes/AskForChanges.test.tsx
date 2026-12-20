@@ -112,6 +112,25 @@ describe('AskForChanges', () => {
     expect(q('fix-ask-for-changes')).toBeNull()
   })
 
+  it('Start over sends a review longer than 4,000 characters whole', async () => {
+    state.mutate = {
+      ok: true,
+      data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'r1', reportIds: ['r1'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } },
+    }
+    await render(OPEN)
+    await click(q('fix-ask-for-changes'))
+    await click(q('fix-ask-start-over'))
+    const text = `${'Keep the existing branch. '.repeat(180)}PIN_PLAYWRIGHT_ON_THIS_BRANCH`
+    expect(text.length).toBeGreaterThan(4000)
+    expect(text.length).toBeLessThan(8000)
+    await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, text)
+    expect(confirmBtn().disabled).toBe(false)
+    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).hasAttribute('maxlength')).toBe(false)
+    await click(confirmBtn())
+    expect(state.calls[0]!.path).toBe('/v1/admin/projects/p1/fixes/redo')
+    expect((state.calls[0]!.body as { answer: string }).answer).toBe(text)
+  })
+
   it('takes the text, closes the PR and redoes the fix in one request, then refreshes', async () => {
     state.mutate = {
       ok: true,

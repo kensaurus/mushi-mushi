@@ -957,6 +957,8 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
     expect(seen).toEqual(['Bearer crsr_old'])
     expect(result.ref).toMatchObject({ key_id: null, key_source: 'legacy' })
     expect(result.ref).not.toHaveProperty('legacy_key_refused')
+    const { legacyKeyFingerprint } = await import('../../supabase/functions/_shared/cursor-payer.ts')
+    expect(result.ref).toMatchObject({ legacy_key_sha256: await legacyKeyFingerprint('crsr_old') })
   })
 
   it("an app's own pool key stays first: the Integrations key is never sent", async () => {
@@ -1009,7 +1011,8 @@ describe('a refused Integrations key falls through to the pool (2026-12-02)', ()
       return { data: null }
     })
     const legacyErr = await getCloudAgentAdapter('cursor_cloud').dispatch(input(alone)).then(() => null, (e: unknown) => e)
-    expect(cursorPayerOfError(legacyErr)).toEqual({ key_id: null, key_source: 'legacy' })
+    const { legacyKeyFingerprint } = await import('../../supabase/functions/_shared/cursor-payer.ts')
+    expect(cursorPayerOfError(legacyErr)).toEqual({ key_id: null, key_source: 'legacy', legacy_key_sha256: await legacyKeyFingerprint('crsr_old') })
     expect(cursorPayerOfError(new Error('not from Cursor'))).toBeNull()
   })
 

@@ -27,7 +27,7 @@ vi.mock('../../supabase/functions/_shared/cursor-keys.ts', async (importOriginal
   resolveVaultRef: async (_db: unknown, ref: string | null) => (ref ? `secret-of-${ref.slice('vault://'.length)}` : null),
 }))
 
-const { isChosenAccountRefusal, chosenAccountRefusal, parseCursorKeyChoice, payerLabel, payerNameFromRef, payerWasChosen, withPayerLine } = await import('../../supabase/functions/_shared/cursor-payer.ts')
+const { isChosenAccountRefusal, chosenAccountRefusal, parseCursorKeyChoice, payerLabel, payerNameFromRef, payerWasChosen, withPayerLine, legacyKeyFingerprint, legacyFingerprintOf } = await import('../../supabase/functions/_shared/cursor-payer.ts')
 const { listCursorPayers, payerNameFields, resolveChosenCursorKey } = await import('../../supabase/functions/_shared/cursor-payer-db.ts')
 const { isCursorKeyLimitError, reportsToRetryAfterKeyLimit } = await import('../../supabase/functions/_shared/spend-down.ts')
 
@@ -124,6 +124,16 @@ describe('a chosen account', () => {
     const without = makeFakeDb({ project_settings: [{ project_id: PROJECT, cursor_api_key_ref: null }] })
     expect(await resolveChosenCursorKey(without as never, PROJECT, 'integrations', Q)).toEqual({ ok: false, message: "This app's Cursor connection has no key any more." })
     expect(payerNameFromRef({ key_id: null, key_source: 'legacy' }, null)).toBe("This app's Cursor connection")
+  })
+
+  it('a legacy fingerprint is the SHA-256 of the key, and a missing or short value is not one', async () => {
+    const hash = await legacyKeyFingerprint('crsr_original')
+    expect(hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(await legacyKeyFingerprint('crsr_original')).toBe(hash)
+    expect(await legacyKeyFingerprint('crsr_replacement')).not.toBe(hash)
+    expect(legacyFingerprintOf({ legacy_key_sha256: hash })).toBe(hash)
+    expect(legacyFingerprintOf({ key_source: 'legacy' })).toBeNull()
+    expect(legacyFingerprintOf({ legacy_key_sha256: 'abc' })).toBeNull()
   })
 
   it('that runs out is never sent again on another key by spend-down', () => {
