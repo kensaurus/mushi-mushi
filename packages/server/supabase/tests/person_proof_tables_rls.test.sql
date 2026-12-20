@@ -1,5 +1,5 @@
 -- Person-proof tables: RLS on, one service_role policy, no client access
--- (migration 20261217150000, Supabase advisor rls_enabled_no_policy).
+-- (migration 20261220100000, Supabase advisor rls_enabled_no_policy).
 -- Run after migrations, as a superuser:
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/server/supabase/tests/person_proof_tables_rls.test.sql
 --
