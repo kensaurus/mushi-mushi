@@ -1853,6 +1853,8 @@ html:has(.landing-cinematic-hero) {
 
 .landing-install-box__body {
   display: grid;
+  /* Side by side, the shorter steps stretched their rows to the tallest one's height. */
+  align-content: start;
   gap: 0.45rem;
   min-width: 0;
   flex: 1;
@@ -1911,7 +1913,8 @@ html:has(.landing-cinematic-hero) {
 }
 
 .landing-check-box__heading {
-  margin: 0 0 0.5rem;
+  /* Over `main h2/h3`, whose top margin left a wide gap under the lead. */
+  margin: 0 0 0.5rem !important;
   font-size: 1.05rem;
   font-weight: 700;
   color: var(--mushi-ink);
