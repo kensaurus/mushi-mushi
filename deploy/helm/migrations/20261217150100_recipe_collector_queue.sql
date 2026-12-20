@@ -63,6 +63,16 @@ create index if not exists recipe_collection_jobs_project_id
 
 alter table public.recipe_collection_jobs enable row level security;
 
+-- Dated before 20261218350000, so a fresh install runs this before
+-- require_second_step exists. The later policy migrations cover that install.
+do $$
+begin
+  if to_regprocedure('public.require_second_step(regclass)') is not null then
+    perform public.require_second_step('public.recipe_collection_jobs');
+  end if;
+end
+$$;
+
 drop policy if exists recipe_collection_jobs_service_all on public.recipe_collection_jobs;
 create policy recipe_collection_jobs_service_all on public.recipe_collection_jobs
   for all to service_role using (true) with check (true);

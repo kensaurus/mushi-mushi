@@ -1,6 +1,14 @@
 {
   "$comment": "Applied migrations whose code was edited after their first commit (scripts/check-migration-edits.mjs, MB-119). Each pins the code hash it has now and says why hosted is fine. A fix to an applied migration is a new migration, not an entry here.",
   "edits": {
+    "deploy/helm/migrations/20261217150100_recipe_collector_queue.sql": {
+      "reason": "Not applied anywhere when edited (written on this pull request, edited 2026-12-20 after master brought ADR 0093): recipe_collection_jobs now calls require_second_step, guarded because this file is dated before 20261218350000. Hosted and self-host first run this version.",
+      "hash": "e23378f1a4c51fd7"
+    },
+    "packages/server/supabase/migrations/20261217150100_recipe_collector_queue.sql": {
+      "reason": "Not applied anywhere when edited (written on this pull request, edited 2026-12-20 after master brought ADR 0093): recipe_collection_jobs now calls require_second_step, guarded because this file is dated before 20261218350000. Hosted and self-host first run this version.",
+      "hash": "e23378f1a4c51fd7"
+    },
     "deploy/helm/migrations/20261217130000_fix_role_router.sql": {
       "reason": "Not applied anywhere when edited (written 2026-12-15 for ADR 0140, edited in the same pull request before it was applied): model_router_outcomes leaves out PRs folded into another, and closes decided by Mushi Mushi's own policy or a fold, from the review rule. Hosted and self-host first run this version.",
       "hash": "dd84c38a7bcb8888"
