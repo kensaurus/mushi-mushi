@@ -307,9 +307,17 @@ describe('landing cinematic copy SSOT', () => {
     expect(urlFromSearch(`?url=${encodeURIComponent(url)}`)).toBe(url)
   })
 
-  it('orders the landing: hero, how it works, more than bug reports, what it takes, FAQ, closing (ADR 0056)', () => {
+  it('shows a diagnosis right after the hero, in both languages, and never inside it (ADR 0150)', () => {
+    for (const page of ['index.mdx', 'ja.mdx']) {
+      const blocks = [...read('content', page).matchAll(/^<(\w+)/gm)].map((m) => m[1]).filter((b) => /^(Cinematic|RealDiagnosis|DiagnosisScroll)/.test(b))
+      expect(blocks, page).toEqual(['CinematicEditorialHero', 'RealDiagnosisCard', 'DiagnosisScrollStage'])
+    }
+    expect(read('components', 'landing', 'CinematicEditorialHero.tsx')).not.toContain('RealDiagnosisCard')
+  })
+
+  it('orders the landing: hero, a diagnosis, how it works, more than bug reports, what it takes, FAQ, closing (ADR 0056, 0150)', () => {
     const landing = read('content', 'index.mdx')
-    const order = ['<CinematicEditorialHero', '<DiagnosisScrollStage', '<LandingFeatures', '## What it takes', '<LandingFaq', '<ClosingCta']
+    const order = ['<CinematicEditorialHero', '<RealDiagnosisCard', '<DiagnosisScrollStage', '<LandingFeatures', '## What it takes', '<LandingFaq', '<ClosingCta']
     const at = order.map((s) => landing.indexOf(s))
     expect(at.every((i) => i >= 0)).toBe(true)
     expect(at).toEqual([...at].sort((a, b) => a - b))

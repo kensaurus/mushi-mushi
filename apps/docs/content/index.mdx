@@ -29,6 +29,14 @@ import { LANDING_HERO, LANDING_WHAT_THIS_IS } from '@/lib/landing-copy'
   lead={LANDING_HERO.lead}
 />
 
+{/* The product is the diagnosis, so one comes right after the hero (ADR 0150,
+    owner 2026-12-20). Not inside the hero, which keeps its two actions. The
+    card says itself that the report is a sample and the answer is the model's. */}
+
+## This is what a diagnosis looks like
+
+<RealDiagnosisCard />
+
 <DiagnosisScrollStage />
 
 <details open>

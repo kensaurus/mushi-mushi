@@ -39,7 +39,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/",
     markdown: "index.md",
     keywords: ["bug", "button", "apps", "built", "ai"],
-    headings: ["Will my customers actually report bugs?", "See it work, on a real bug", "What it takes", "Why I built it", "What this is (and is not)"],
+    headings: ["This is what a diagnosis looks like", "Will my customers actually report bugs?", "See it work, on a real bug", "What it takes", "Why I built it", "What this is (and is not)"],
     excerpt: "The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.",
   },
   {
@@ -1218,7 +1218,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/ja",
     markdown: "ja.md",
     keywords: ["ja", "ai"],
-    headings: ["ユーザーは、本当にバグを報告してくれる？", "実際のバグで、流れを見る", "必要なもの", "なぜ作ったのか", "Mushi Mushi とは（そして、何ではないか）", "報告ボタンは日本語で表示されます", "詳しい始め方：Lovable・Bolt の場合", "詳しい始め方：Cursor・Claude Code の場合"],
+    headings: ["診断は、こんなふうに届きます", "ユーザーは、本当にバグを報告してくれる？", "実際のバグで、流れを見る", "必要なもの", "なぜ作ったのか", "Mushi Mushi とは（そして、何ではないか）", "報告ボタンは日本語で表示されます", "詳しい始め方：Lovable・Bolt の場合"],
     excerpt: "AI で作ったアプリに置くバグ報告ボタン。ユーザーが押すと原因を見つけ、Cursor や Claude Code、Lovable にそのまま渡せる修正プロンプトを用意します。オープンソース。",
   },
   {
