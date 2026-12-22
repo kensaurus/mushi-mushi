@@ -404,6 +404,7 @@ export async function applyVerdictToSentry(
       if (!doNote && !doAssign) continue;
 
       const actions: string[] = [];
+      let hint = ' The token needs event:write.';
       try {
         let archived = false;
         if (doNote && archiveThis) {
@@ -418,7 +419,12 @@ export async function applyVerdictToSentry(
           if (archived) actions.push('archived');
           const at = (deps.now?.() ?? new Date()).toISOString();
           const { error: stampErr } = await db.from('report_external_issues').update(archived ? { archived_at: at } : { resolved_at: at }).eq('id', link.id);
-          if (stampErr) log.error('Sentry issue closed but the link stamp failed', { linkId: link.id, err: stampErr.message });
+          if (stampErr && !archived) {
+            // Nothing is on the issue yet, so the next verdict can do all of it again.
+            hint = '';
+            throw new Error(`Sentry has already resolved the issue, but the link was not saved: ${stampErr.message}`);
+          }
+          if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: stampErr.message });
         }
         if (doNote && settings.comments) {
           await commentOnSentryIssue(
@@ -442,7 +448,7 @@ export async function applyVerdictToSentry(
           kind: 'pr_state_changed',
           status: 'fail',
           label: `Sentry issue ${link.external_id}: verdict not sent`,
-          detail: `${message}. The token needs event:write.`,
+          detail: `${message}.${hint}`,
           dedupeKey: `sentry_verdict_fail:${verdict.category}:${link.external_id}`,
         });
         result.failed.push({ issueId: link.external_id, error: message });

@@ -61,8 +61,11 @@ function world(opts: {
   /** Only these claims (sentry_verdict_notes.verdict) are already held. */
   noteTakenFor?: string[]
   owners?: string[]
+  /** The database refuses to save a link. */
+  linkSaveError?: string
 }) {
   return createFakeDb((q: FakeQuery) => {
+    if (q.table === 'report_external_issues' && q.op === 'update' && opts.linkSaveError) return { error: { message: opts.linkSaveError } }
     if (q.table === 'report_external_issues' && q.op === 'select') return { data: opts.links ?? [] }
     if (q.table === 'project_settings' && q.op === 'select') {
       return { data: { sentry_project_slug: 'glot-it', sentry_extra_project_slugs: [], ...(opts.settings ?? {}) } }
@@ -123,6 +126,22 @@ describe('not_actionable', () => {
     expect((comment.body as { text: string }).text).not.toContain('Archived until it escalates')
     expect(Object.keys(findQueries(queries, 'report_external_issues', 'update')[0].payload as object)).toEqual(['resolved_at'])
     expect(findQueries(queries, 'sentry_verdict_notes', 'delete')).toHaveLength(0)
+  })
+
+  it('fails, with no comment, when Sentry has already resolved the issue but the link cannot be saved', async () => {
+    const { db, queries } = world({ links: [LINK], linkSaveError: 'connection lost' })
+    const s = sentry()
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      const res = await s.fetchImpl(url, init)
+      return init?.method === 'PUT' ? new Response(JSON.stringify({ code: 'issue_resolved_status_locked' }), { status: 400 }) : res
+    }
+    const r = await v.applyVerdictToSentry(db, TARGET, { category: 'not_actionable', reason: 'x' }, { credentials: creds, fetchImpl, reportUrl })
+    expect(r.done).toEqual([])
+    expect(r.failed).toEqual([{ issueId: '4501', error: expect.stringContaining('the link was not saved: connection lost') }])
+    expect(s.calls.filter((c) => c.method === 'POST')).toEqual([])
+    // Released, so the next verdict tries again; and the event does not blame the token.
+    expect(findQueries(queries, 'sentry_verdict_notes', 'delete')).toHaveLength(1)
+    expect((findQueries(queries, 'fix_events', 'insert')[0].payload as { detail: string }).detail).not.toContain('token')
   })
 
   it('only comments when the project turned archiving off', async () => {

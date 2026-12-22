@@ -276,6 +276,25 @@ export function isLockedAsResolved(err: unknown): boolean {
   return err instanceof SentryApiError && err.status === 400 && /issue_resolved_status_locked|cannot manually change the status of one or more resolved issues/i.test(err.message);
 }
 
+/**
+ * Close a link whose issue Sentry has already settled (gone, or not ours to change).
+ * False when the save failed: the link is still open here, so the issue is in
+ * `failed` and the next run tries again.
+ */
+async function closeSettledLink(
+  db: SupabaseClient,
+  link: SentryLinkRow,
+  stamp: { resolved_at?: string; archived_at?: string | null },
+  failed: Array<{ issueId: string; error: string }>,
+  quiet: boolean | undefined,
+): Promise<boolean> {
+  const { error } = await db.from('report_external_issues').update(stamp).eq('id', link.id);
+  if (!error) return true;
+  (quiet ? log.warn : log.error)('Sentry has settled the issue but the link could not be saved', { linkId: link.id, issueId: link.external_id, err: error.message });
+  failed.push({ issueId: link.external_id, error: `link not saved: ${error.message}`.slice(0, 300) });
+  return false;
+}
+
 async function recordFixEvent(
   db: SupabaseClient,
   row: {
@@ -395,14 +414,14 @@ export async function resolveLinkedSentryIssues(
     } catch (err) {
       if (isGoneInSentry(err)) {
         // Nothing left to resolve; stamp it so no caller retries it forever.
-        await db.from('report_external_issues').update({ resolved_at: new Date().toISOString(), archived_at: null }).eq('id', link.id);
+        if (!(await closeSettledLink(db, link, { resolved_at: new Date().toISOString(), archived_at: null }, result.failed, deps.quiet))) continue;
         log.warn('Sentry issue no longer exists; link closed', { projectId, reportId, issueId: link.external_id });
         (result.gone ??= []).push(link.external_id);
         continue;
       }
       if (isNotManuallyResolvable(err) || isLockedAsResolved(err)) {
         // Sentry closes these itself (metric alerts), or has already; stamp the link so nothing retries it.
-        await db.from('report_external_issues').update({ resolved_at: new Date().toISOString(), archived_at: null }).eq('id', link.id);
+        if (!(await closeSettledLink(db, link, { resolved_at: new Date().toISOString(), archived_at: null }, result.failed, deps.quiet))) continue;
         log.info('Sentry resolves this issue itself; link closed', { projectId, reportId, issueId: link.external_id });
         (result.selfResolving ??= []).push(link.external_id);
         continue;
@@ -548,20 +567,20 @@ export async function archiveLinkedSentryIssues(
       if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: stampErr.message });
     } catch (err) {
       if (isGoneInSentry(err)) {
-        await db.from('report_external_issues').update({ archived_at: new Date().toISOString() }).eq('id', link.id);
+        if (!(await closeSettledLink(db, link, { archived_at: new Date().toISOString() }, result.failed, deps.quiet))) continue;
         log.warn('Sentry issue no longer exists; link closed', { projectId: input.projectId, reportId: input.reportId, issueId: link.external_id });
         (result.gone ??= []).push(link.external_id);
         continue;
       }
       if (isLockedAsResolved(err)) {
         // Resolved, not archived: the report page says what Sentry says.
-        await db.from('report_external_issues').update({ resolved_at: new Date().toISOString() }).eq('id', link.id);
+        if (!(await closeSettledLink(db, link, { resolved_at: new Date().toISOString() }, result.failed, deps.quiet))) continue;
         log.info('Sentry had already resolved this issue; link closed', { projectId: input.projectId, reportId: input.reportId, issueId: link.external_id });
         (result.alreadyResolved ??= []).push(link.external_id);
         continue;
       }
       if (isNotManuallyResolvable(err)) {
-        await db.from('report_external_issues').update({ archived_at: new Date().toISOString() }).eq('id', link.id);
+        if (!(await closeSettledLink(db, link, { archived_at: new Date().toISOString() }, result.failed, deps.quiet))) continue;
         log.info('Sentry issue resolves itself (metric alert); link closed', { projectId: input.projectId, reportId: input.reportId, issueId: link.external_id });
         (result.gone ??= []).push(link.external_id);
         continue;

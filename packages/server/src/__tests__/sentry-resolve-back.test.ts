@@ -30,6 +30,8 @@ interface State {
   /** What each update wrote, in order (stamped holds the row ids). */
   updates?: Row[]
   fixEventError?: { code: string; message: string } | null
+  /** The database refuses to save a link. */
+  linkSaveError?: { message: string } | null
   /** project_settings row (the project's Sentry project slugs). */
   settings?: Row | null
 }
@@ -55,7 +57,7 @@ function makeDb(state: State) {
         eq: (_c: string, id: string) => {
           state.stamped.push(id)
           ;(state.updates ??= []).push(row)
-          return Promise.resolve({ error: null })
+          return Promise.resolve({ error: state.linkSaveError ?? null })
         },
       }),
     }
@@ -376,6 +378,27 @@ describe('archive on close (not-a-bug reasons)', () => {
     expect(state.stamped).toEqual(['l1'])
     expect(Object.keys(state.updates![0])).toEqual(['resolved_at'])
     expect(calls).toHaveLength(1)
+  })
+
+  // The link is still open here when the save fails, so it must not count as closed.
+  describe.each([
+    ['resolved and locked', LOCKED, 400],
+    ['a metric alert', { detail: 'Cannot manually resolve one or more issues.' }, 400],
+    ['gone', { detail: 'not found' }, 404],
+  ])('Sentry says %s, but the link cannot be saved', (_name, body, status) => {
+    const deps = { credentials: creds, fetchImpl: async () => json(body, status) }
+    const failed = [{ issueId: '4501', error: 'link not saved: connection lost' }]
+    beforeEach(() => {
+      state.linkSaveError = { message: 'connection lost' }
+    })
+
+    it('a resolve is a failure', async () => {
+      expect(await rb.resolveLinkedSentryIssues(makeDb(state), input, deps)).toEqual({ resolved: [], failed })
+    })
+
+    it('an archive is a failure', async () => {
+      expect(await rb.archiveLinkedSentryIssues(makeDb(state), closed, deps)).toEqual({ archived: [], failed })
+    })
   })
 
   it('any other 400 is still a failure', async () => {
