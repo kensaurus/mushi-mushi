@@ -11,11 +11,12 @@ import { TESTER_API_OPTS } from '../../lib/tester-page-data'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { plainApiError } from '../../lib/humanizeApiError'
-import { Btn, Badge, SegmentedControl } from '../../components/ui'
+import { Btn, Badge, Callout, SegmentedControl } from '../../components/ui'
 import { TableSkeleton } from '../../components/skeletons/TableSkeleton'
 import { TesterPageIntro } from '../../components/tester/tester-ui'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
+import { platformLabel } from '../../components/report-detail/reportLogFormat'
 
 interface BountyTier {
   action: string
@@ -123,8 +124,10 @@ function FitPill({ app }: { app: TesterApp }) {
   )
 }
 
-function AppCard({ app, onJoin, onLeave, acting }: {
+function AppCard({ app, picked, onJoin, onLeave, acting }: {
   app: TesterApp
+  /** The app a link named. An outline, not a ring: page cards draw no shadow (components.css). */
+  picked: boolean
   onJoin: (slug: string) => void
   onLeave: (slug: string) => void
   acting: string | null
@@ -138,7 +141,7 @@ function AppCard({ app, onJoin, onLeave, acting }: {
   return (
     <div
       id={`tester-app-${app.slug}`}
-      className="rounded-xl border border-edge-subtle bg-surface-raised overflow-hidden hover:border-accent/30 transition-opacity scroll-mt-4"
+      className={`rounded-xl border border-edge-subtle bg-surface-raised overflow-hidden hover:border-accent/30 transition-opacity scroll-mt-4 ${picked ? 'outline outline-2 -outline-offset-2 outline-brand' : ''}`}
     >
       {/* Header row */}
       <div className="flex items-start gap-4 p-4">
@@ -150,6 +153,7 @@ function AppCard({ app, onJoin, onLeave, acting }: {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-semibold">{app.name}</p>
+            {picked && <Badge tone="accent">You picked this</Badge>}
             {app.joined && (
               <Badge tone="accent" className="text-2xs">✓ Joined</Badge>
             )}
@@ -158,7 +162,7 @@ function AppCard({ app, onJoin, onLeave, acting }: {
           {app.tagline && <p className="text-sm text-fg-muted mt-0.5 line-clamp-1">{app.tagline}</p>}
           <div className="flex flex-wrap gap-1.5 mt-1.5">
             {app.platforms.map(p => (
-              <span key={p} className="rounded-full bg-surface-root px-2 py-0.5 text-xs text-fg-muted capitalize">{p}</span>
+              <span key={p} className="rounded-full bg-surface-root px-2 py-0.5 text-xs text-fg-muted">{platformLabel(p)}</span>
             ))}
           </div>
         </div>
@@ -329,6 +333,9 @@ export function TesterAppsPage() {
     return []
   }, [raw])
 
+  // The list holds every app that is open for testing, so a slug that is not in it is closed or wrong.
+  const linkedAppMissing = Boolean(highlightSlug) && raw != null && !loading && !error && !allApps.some(a => a.slug === highlightSlug)
+
   const filtered = useMemo(() => {
     let apps = allApps
     if (search.trim()) {
@@ -346,14 +353,7 @@ export function TesterAppsPage() {
 
   useEffect(() => {
     if (!highlightSlug || loading) return
-    const el = document.getElementById(`tester-app-${highlightSlug}`)
-    if (!el) return
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    el.classList.add('ring-2', 'ring-brand/50')
-    const timer = window.setTimeout(() => {
-      el.classList.remove('ring-2', 'ring-brand/50')
-    }, 3000)
-    return () => window.clearTimeout(timer)
+    document.getElementById(`tester-app-${highlightSlug}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [highlightSlug, loading, filtered.length])
 
   async function handleJoin(slug: string) {
@@ -418,6 +418,13 @@ export function TesterAppsPage() {
           />
         </div>
 
+        {linkedAppMissing && (
+          <Callout tone="warn" role="status" label="That app is not open for testing">
+            It may have closed, or the link may be wrong.
+            {allApps.length > 0 && ' You can join any app below.'}
+          </Callout>
+        )}
+
         {loading && <TableSkeleton rows={3} />}
 
         {error && (
@@ -464,6 +471,7 @@ export function TesterAppsPage() {
               <AppCard
                 key={app.id}
                 app={app}
+                picked={app.slug === highlightSlug}
                 onJoin={handleJoin}
                 onLeave={handleLeave}
                 acting={acting}

@@ -36,7 +36,8 @@ export interface MushiLocale {
       /** @deprecated Unused since 1.30. */
       communityIdeasDesc?: string;
       leaderboard: string;
-      joinCommunity: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      joinCommunity?: string;
       myAccount: string;
     };
     categories: Record<MushiReportCategory, string>;
@@ -242,22 +243,32 @@ export interface MushiLocale {
       title: string;
       loading: string;
       empty: string;
-      signInPrompt: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      signInPrompt?: string;
       myRank: string;
       footer: string;
       anon: string;
     };
     account: {
       title: string;
-      checkEmailTitle: string;
-      joinTitle: string;
-      emailLabel: string;
-      emailPlaceholder: string;
-      signInPrompt: string;
-      magicLinkSent: string;
-      resendEmail: string;
-      sendLink: string;
-      sending: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      checkEmailTitle?: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      joinTitle?: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      emailLabel?: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      emailPlaceholder?: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      signInPrompt?: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      magicLinkSent?: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      resendEmail?: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      sendLink?: string;
+      /** @deprecated Unused after 1.49.1: the widget offers no email sign-in. */
+      sending?: string;
       crossAppReports: string;
       viewLeaderboard: string;
       signOut: string;

@@ -17,6 +17,7 @@
  *
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
+import { textOnly } from './outbound-text.ts'
 
 export const RELEASE_MODES = ['train', 'each'] as const
 export type ReleaseMode = (typeof RELEASE_MODES)[number]
@@ -242,7 +243,7 @@ export type TrainMergeMethod = 'merge' | 'squash'
 export function trainPullRequest(args: { members: TrainMemberLine[]; attempt: number; skipped: number; now: Date; method?: TrainMergeMethod }): { title: string; body: string } {
   const n = args.members.length
   const date = args.now.toISOString().slice(0, 10)
-  const clean = (t: string | null) => (t ?? '').replace(/\[[^\]]*\]/g, '').replace(/[\r\n]+/g, ' ').trim().slice(0, 120)
+  const clean = (t: string | null) => textOnly((t ?? '').replace(/\[[^\]]*\]/g, '').replace(/[\r\n]+/g, ' ')).trim().slice(0, 120)
   const lines = args.members.map((m) => `- #${m.prNumber} ${clean(m.title) || '(no title)'}`)
   return {
     // A conventional-commit type the hosts' PR-title checks accept, and one

@@ -105,23 +105,6 @@ const callbacks: WidgetCallbacks = {
   onClose: () => log('Widget closed'),
   onScreenshotRequest: () => undefined,
 
-  // ── Community: magic-link sign-in ─────────────────────────────────────────
-  onMushiSignIn: async (email: string) => {
-    log(`Magic link requested for: ${email}`)
-    await new Promise(r => setTimeout(r, 500))
-    // After "sign in", push session + reputation + leaderboard (simulated)
-    setTimeout(() => {
-      widget?.setTesterSession('mock-jwt-token', {
-        id: 'u1',
-        public_handle: '@alice',
-        display_name: 'Alice T.',
-      })
-      widget?.setTesterReputation(MOCK_REPUTATION)
-      log('Tester session pushed to widget')
-    }, 300)
-    return { ok: true }
-  },
-
   // ── Community: opened global leaderboard → fetch + push data ─────────────
   onGlobalLeaderboardOpen: () => {
     log('Fetching leaderboard…')
@@ -147,10 +130,9 @@ const callbacks: WidgetCallbacks = {
 widget = new MushiWidget(cfg, callbacks)
 widget.mount()
 
-// Pre-load reputation for signed-in state (simulate already logged in)
-// Comment this out to test the sign-in flow instead
-// widget.setTesterSession('mock-jwt', { id: 'u1', public_handle: '@alice', display_name: 'Alice T.' })
-// widget.setTesterReputation(MOCK_REPUTATION)
+// A person who is already signed in: the menu shows their account
+widget.setTesterSession('mock-jwt', { id: 'u1', public_handle: '@alice', display_name: 'Alice T.' })
+widget.setTesterReputation(MOCK_REPUTATION)
 
 // ─── UI controls ─────────────────────────────────────────────────────────────
 document.getElementById('open')?.addEventListener('click', () => widget.open())

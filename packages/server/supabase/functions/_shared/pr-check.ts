@@ -32,6 +32,7 @@ import { guardsItem, type LiveGuard } from './bug-guards.ts'
 import { areaWords, type DiffReadNeed, type DiffReadStatus } from './diff-read-gate.ts'
 import { isHeldVerdict, type HoldState } from './fold-holds.ts'
 import { apiContractItem, type ApiContractState } from './api-contract-item.ts'
+import { textOnly } from './outbound-text.ts'
 
 /** The check run's name on GitHub: what a ruleset requires. */
 export const PR_CHECK_NAME = 'Mushi check'
@@ -567,9 +568,9 @@ export const OUTCOME_WORD: Record<PrCheckOutcome, string> = { pass: 'OK', hold: 
 const STATUS_WORD: Record<PrCheckItemStatus, string> = { pass: 'OK', fail: 'Needs you', not_checked: 'Not checked', not_needed: 'OK' }
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
-/** Text from the PR (file names, lines) never breaks out of the table or a code span. */
+/** Text from the PR (file names, lines) never breaks out of the table or a code span, and shows no picture. */
 const cell = (s: string) =>
-  s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/`/g, "'").replace(/[\r\n]+/g, ' ')
+  textOnly(s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/`/g, "'").replace(/[\r\n]+/g, ' '))
 
 /** The check run's title, summary and detail text. */
 export function checkRunOutput(
@@ -620,7 +621,7 @@ export function waitingOutput(
   note: string,
   after = 'The result replaces this when both sides are scored. If no worker takes it within 3 hours, it says Not checked and why.',
 ): { title: string; summary: string } {
-  return { title: cut(`Checking: ${note}`, 120), summary: `${note}\n\n${after}` }
+  return { title: cut(`Checking: ${note}`, 120), summary: `${textOnly(note)}\n\n${after}` }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

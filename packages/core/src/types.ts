@@ -1968,8 +1968,9 @@ export interface MushiApiClient {
 
   // ─── Cross-app community (in-widget Mushi identity) ──────────
 
-  /** Link the anonymous reporter_token_hash to the caller's mushi_testers row. */
+  /** @deprecated Email sign-in is not available: this answers `EMAIL_SIGN_IN_UNAVAILABLE` and sends nothing. */
   sendMagicLink(email: string): Promise<MushiApiResponse<{ ok: boolean }>>;
+  /** Link the anonymous reporter_token_hash to the caller's mushi_testers row. */
   linkReporterToken(reporterTokenHash: string, jwt: string): Promise<MushiApiResponse<{ ok: boolean; linked: number }>>;
 
   /** All reports filed by the signed-in tester, across all projects. */

@@ -223,6 +223,12 @@ function QaCoverageRedirect() {
   )
 }
 
+/** The marketplace's "Join to test" comes back here after sign-in: the Apps page, at that app. */
+function TesterAppRedirect() {
+  const { slug = '' } = useParams<{ slug: string }>()
+  return <Navigate to={`/tester/apps?highlight=${encodeURIComponent(slug)}`} replace />
+}
+
 function PasswordRecoveryGate({ children }: { children: ReactNode }) {
   const { isPasswordRecovery } = useAuth()
   const { pathname } = useLocation()
@@ -274,7 +280,7 @@ function TesterRoute({ children }: { children: ReactNode }) {
       </div>
     )
   }
-  if (!session) return <Navigate to={`/login?as=tester&next=${encodeURIComponent(location.pathname)}`} replace />
+  if (!session) return <Navigate to={`/login?as=tester&next=${encodeURIComponent(location.pathname + location.search)}`} replace />
   return <SecondStepGate fallback={<PageLoading />}>{children}</SecondStepGate>
 }
 
@@ -415,6 +421,7 @@ export function App() {
         >
           <Route index element={<TesterHomePage />} />
           <Route path="apps" element={<TesterAppsPage />} />
+          <Route path="apps/:slug" element={<TesterAppRedirect />} />
           <Route path="wallet" element={<TesterWalletPage />} />
           <Route path="learn" element={<TesterLearnPage />} />
           <Route path="settings" element={<TesterSettingsPage />} />

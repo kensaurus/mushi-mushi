@@ -14,7 +14,9 @@ import { TesterPageIntro, TESTER_PANEL, TesterPrimaryCta, TesterHelpBanner } fro
 import { Btn, SelectField } from '../../components/ui'
 import { useToast } from '../../lib/toast'
 import { useMemo, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { countryOptions } from '../../lib/countries'
+import { pickedAppPath } from '../../lib/testerPickedApp'
 
 interface GuideItem {
   id: string
@@ -25,6 +27,8 @@ interface GuideItem {
   cta?: { label: string; to: string }
   defaultOpen?: boolean
 }
+
+const BROWSE_APPS = { label: 'Browse apps', to: '/tester/apps' }
 
 const GUIDE: GuideItem[] = [
   {
@@ -38,7 +42,7 @@ const GUIDE: GuideItem[] = [
       'Join an app, use it like a real user, submit bugs with repro steps.',
       'Accepted reports credit your wallet instantly; duplicates show feedback.',
     ],
-    cta: { label: 'Browse apps', to: '/tester/apps' },
+    cta: BROWSE_APPS,
   },
   {
     id: 'good-report',
@@ -127,8 +131,9 @@ const GUIDE: GuideItem[] = [
   },
 ]
 
-function LearnEnrollStrip() {
+function LearnEnrollStrip({ picked }: { picked: string | null }) {
   const toast = useToast()
+  const navigate = useNavigate()
   const { enroll } = useTesterStatus()
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [country, setCountry] = useState('')
@@ -145,7 +150,8 @@ function LearnEnrollStrip() {
     try {
       const res = await enroll({ acceptedTerms: true, country })
       if (res.ok) {
-        toast.success('Profile activated — head to Apps to join your first program.')
+        toast.success(picked ? 'Profile activated. Here is the app you picked.' : 'Profile activated — head to Apps to join your first program.')
+        if (picked) navigate(picked)
       } else {
         // The server says why: no country, or a country Bounties is not open to yet.
         setRefusal(res.message ?? 'We could not activate your profile — check your connection and try again, or sign out and back in.')
@@ -202,6 +208,8 @@ function LearnEnrollStrip() {
 export function TesterLearnPage() {
   const { data: status } = useTesterStatus()
   const showEnroll = status && !status.isTester
+  const picked = pickedAppPath(useLocation().search)
+  const browse = picked ? { label: 'Go to the app you picked', to: picked } : BROWSE_APPS
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -215,7 +223,7 @@ export function TesterLearnPage() {
         Duplicates and spam lower your reputation multiplier — see the Good report section below.
       </TesterHelpBanner>
 
-      {showEnroll && <LearnEnrollStrip />}
+      {showEnroll && <LearnEnrollStrip picked={picked} />}
 
       <TesterHowItWorksFlow />
 
@@ -237,7 +245,7 @@ export function TesterLearnPage() {
       </nav>
 
       <div className="space-y-3">
-        {GUIDE.map((section) => (
+        {GUIDE.map((s) => (s.cta === BROWSE_APPS ? { ...s, cta: browse } : s)).map((section) => (
           <TesterGuideAccordion
             key={section.id}
             id={section.id}
@@ -262,9 +270,9 @@ export function TesterLearnPage() {
           Pick something you already use, join its program, and file one clear bug report.
         </p>
         {showEnroll ? (
-          <LearnEnrollStrip />
+          <LearnEnrollStrip picked={picked} />
         ) : (
-          <TesterPrimaryCta to="/tester/apps">Browse apps</TesterPrimaryCta>
+          <TesterPrimaryCta to={browse.to}>{browse.label}</TesterPrimaryCta>
         )}
       </div>
     </div>

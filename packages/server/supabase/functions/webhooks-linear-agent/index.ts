@@ -49,6 +49,7 @@ import { dereferenceMaybeVault } from '../_shared/integration-probes.ts'
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts'
 import { clientIpOf } from '../_shared/edge-proxy.ts'
 import { dispatchFixForReport, type DispatchResult } from '../_shared/dispatch.ts'
+import { textOnly } from '../_shared/outbound-text.ts'
 
 const log = rootLog.child('webhooks-linear-agent')
 
@@ -318,7 +319,7 @@ export async function runLinearAgentDispatch(
   try {
     await deps.postActivity(actorToken, agentSessionId, {
       type: result.ok || result.code === 'ALREADY_DISPATCHED' ? 'text' : 'error',
-      body: message,
+      body: textOnly(message),
     })
   } catch (err) {
     log.warn('Failed to post Linear dispatch outcome activity', { agentSessionId, err: String(err) })
@@ -475,7 +476,7 @@ export async function handler(req: Request): Promise<Response> {
 
       await postAgentActivity(actorToken, agentSessionId, {
         type: 'text',
-        body: `I'm working on **${sessionCtx.issue.identifier}: ${sessionCtx.issue.title}**. I'll post updates as I make progress.`,
+        body: `I'm working on **${sessionCtx.issue.identifier}: ${textOnly(sessionCtx.issue.title)}**. I'll post updates as I make progress.`,
       })
 
       await runLinearAgentDispatch(db, {

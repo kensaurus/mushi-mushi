@@ -106,7 +106,8 @@ export function createSlackPlugin(config: SlackPluginConfig): SlackPlugin {
       const res = await f(config.webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        // The message is the text itself, with no link preview under it.
+        body: JSON.stringify({ ...body, unfurl_links: false, unfurl_media: false }),
       })
       if (!res.ok) throw res
     })

@@ -19,6 +19,9 @@ export const SLACK_API_BASE = 'https://slack.com/api'
 export const OPS_SLACK_TIMEOUT_MS = 5_000
 export const OPS_SLACK_MAX_RETRY_WAIT_MS = 3_000
 
+/** A Slack message is its text, with no link previews under it. */
+export const NO_LINK_PREVIEWS = { unfurl_links: false, unfurl_media: false } as const
+
 export interface SlackCallDeps {
   fetchImpl?: typeof fetch
   sleep?: (ms: number) => Promise<void>
@@ -37,13 +40,15 @@ export async function slackApi<T = Record<string, unknown>>(
 ): Promise<SlackCallResult<T>> {
   const fetchImpl = deps.fetchImpl ?? fetch
   const sleep = deps.sleep ?? defaultSleep
+  // chat.update takes no preview switch, so only a new message gets it.
+  const payload = method === 'chat.postMessage' ? { ...NO_LINK_PREVIEWS, ...body } : body
   for (let attempt = 0; attempt < 2; attempt++) {
     let res: Response
     try {
       res = await fetchImpl(`${SLACK_API_BASE}/${method}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json; charset=utf-8', Authorization: `Bearer ${token}` },
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(OPS_SLACK_TIMEOUT_MS),
       })
     } catch (err) {
@@ -95,7 +100,7 @@ export async function postSlackWebhook(url: string, payload: Record<string, unkn
     const res = await (deps.fetchImpl ?? fetch)(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...NO_LINK_PREVIEWS, ...payload }),
       signal: AbortSignal.timeout(OPS_SLACK_TIMEOUT_MS),
     })
     if (res.ok) return { ok: true }

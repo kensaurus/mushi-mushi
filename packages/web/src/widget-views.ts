@@ -282,7 +282,7 @@ export function leaderboardView(ctx: WidgetRenderCtx): ViewRegions {
   return {
     header: renderHeader(ctx, f.title, true),
     lead: '',
-    body: `${loading ? skeleton(f.loading) : ''}${!loading && !entries.length ? `<p class="mushi-empty">${esc(f.empty)}</p>` : ''}<ol class="mushi-lb">${rows}</ol>${myRank ? `<p class="mushi-note">${esc(f.myRank.replace('{rank}', String(myRank)))}</p>` : !ctx.testerJwt ? btn('open-account', esc(f.signInPrompt), 'mushi-link-btn') : ''}<p class="mushi-note">${esc(f.footer)}</p>`,
+    body: `${loading ? skeleton(f.loading) : ''}${!loading && !entries.length ? `<p class="mushi-empty">${esc(f.empty)}</p>` : ''}<ol class="mushi-lb">${rows}</ol>${myRank ? `<p class="mushi-note">${esc(f.myRank.replace('{rank}', String(myRank)))}</p>` : ''}<p class="mushi-note">${esc(f.footer)}</p>`,
     footer: '',
   };
 }
@@ -301,20 +301,7 @@ export function accountView(ctx: WidgetRenderCtx): ViewRegions {
       footer: '',
     };
   }
-  if (ctx.magicLinkSent) {
-    return {
-      header: renderHeader(ctx, f.checkEmailTitle, true),
-      lead: '',
-      body: `<p class="mushi-note">${esc(f.magicLinkSent.replace('{email}', ctx.magicLinkEmail))}</p>${btn('resend-magic-link', esc(f.resendEmail), 'mushi-link-btn')}${ctx.magicLinkError ? `<p class="mushi-error-inline" role="alert">${esc(ctx.magicLinkError)}</p>` : ''}`,
-      footer: '',
-    };
-  }
-  return {
-    header: renderHeader(ctx, f.joinTitle, true),
-    lead: '',
-    body: `<p class="mushi-note">${esc(f.signInPrompt)}</p><input type="email" class="mushi-input" data-role="magic-link-email" aria-label="${esc(f.emailLabel)}" placeholder="${esc(f.emailPlaceholder)}" autocomplete="email" value="${esc(ctx.magicLinkEmail)}" />${ctx.magicLinkError ? `<p class="mushi-error-inline" role="alert">${esc(ctx.magicLinkError)}</p>` : ''}`,
-    footer: `<span></span>${btn('send-magic-link', esc(ctx.magicLinkSending ? f.sending : f.sendLink), 'mushi-submit', ctx.magicLinkSending ? ' aria-busy="true"' : '')}`,
-  };
+  return { header: renderHeader(ctx, f.title, true), lead: '', body: '', footer: '' };
 }
 
 export function crossAppView(ctx: WidgetRenderCtx): ViewRegions {

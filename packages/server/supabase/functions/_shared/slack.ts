@@ -48,6 +48,7 @@ import { AI_PART, hasSlackAiBlock, slackAiBlock, slackAiMetadata, slackTextAiBlo
 import { fetchWithTimeout } from './http.ts'
 import { log } from './logger.ts'
 import { isOperatorProject } from './operator-gate.ts'
+import { NO_LINK_PREVIEWS } from './ops-slack.ts'
 
 const slackLog = log.child('slack')
 
@@ -578,7 +579,7 @@ async function postToSlack(webhookUrl: string, body: object): Promise<void> {
     const res = await fetchWithTimeout(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, ...NO_LINK_PREVIEWS }),
     })
     if (!res.ok) {
       const text = await res.text().catch(() => '')
@@ -735,6 +736,7 @@ export async function sendBotMessage(opts: BotMessageOptions): Promise<BotMessag
   const body: Record<string, unknown> = {
     channel,
     text: opts.text,
+    ...NO_LINK_PREVIEWS,
   }
   if (opts.attachments?.length) body.attachments = opts.attachments
   else if (opts.blocks?.length) body.blocks = opts.blocks
@@ -948,6 +950,9 @@ export function slackToDiscordMarkdown(text: string): string {
     .replace(/(^|[^*\w])\*([^*\s](?:[^*\n]*[^*\s])?)\*(?![*\w])/g, '$1**$2**')
 }
 
+/** Discord's SUPPRESS_EMBEDS: no link preview under the message. */
+const DISCORD_NO_LINK_PREVIEWS = 1 << 2
+
 export async function sendDiscordNotification(
   webhookUrl: string,
   rawText: string,
@@ -959,7 +964,8 @@ export async function sendDiscordNotification(
   try {
     const payload: Record<string, unknown> = opts.title
       ? { embeds: [{ title: opts.title, description: text, color: opts.color ?? 0x57f287, ...(opts.ai ? { fields: [aiNamedField(opts.ai)] } : {}) }] }
-      : { content: opts.ai ? withPlainAiNotice(truncate(text, 1900), opts.ai) : text }
+      // Plain content only: on an embed the same flag would hide the embed itself.
+      : { content: opts.ai ? withPlainAiNotice(truncate(text, 1900), opts.ai) : text, flags: DISCORD_NO_LINK_PREVIEWS }
 
     const res = await fetchWithTimeout(webhookUrl, {
       method: 'POST',

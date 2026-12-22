@@ -70,3 +70,13 @@ describe('a finished run’s pull request', () => {
     await expect(openRunPullRequest(run([screen('Review', '/review', [])]), async () => '')).rejects.toThrow('kept no change')
   })
 })
+
+describe('text from a page or a model', () => {
+  it('shows a picture as words in the pull request', () => {
+    const address = 'https://pictures.example.com/p.png?d=1'
+    const body = prBody(run([screen(`Home <img src="${address}">`, `/a\`<img src="${address}">`, [kept('a1b2c3d4e5', `Larger text ![a chart](${address})`)])]))
+    expect(body).toContain('Larger text [Picture not shown: a chart]')
+    expect(body).toContain('### Home [Picture not shown] `/a`[Picture not shown]`')
+    expect(body).not.toMatch(/!\[|<img/)
+  })
+})

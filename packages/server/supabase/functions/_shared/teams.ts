@@ -16,6 +16,7 @@
 
 import { aiNamedField, type AiPart } from './ai-text-mark.ts'
 import { log } from './logger.ts'
+import { textOnly } from './outbound-text.ts'
 
 const teamsLog = log.child('teams')
 
@@ -71,10 +72,10 @@ export async function sendTeamsNotification(
       {
         activityTitle: `🐛 New ${payload.category} report`,
         activitySubtitle: payload.projectName,
-        activityText: payload.summary ?? 'No summary available',
+        activityText: textOnly(payload.summary ?? 'No summary available'),
         facts: [
           { name: 'Severity', value: payload.severity ?? 'unset' },
-          { name: 'Component', value: payload.component ?? 'unknown' },
+          { name: 'Component', value: textOnly(payload.component ?? 'unknown') },
           { name: 'Report ID', value: payload.reportId.slice(0, 8) },
           ...(payload.ai ? [aiNamedField(payload.ai)] : []),
         ],
@@ -125,7 +126,7 @@ export async function sendTeamsText(
     '@context': 'https://schema.org/extensions',
     themeColor: '7C3AED',
     summary: title.slice(0, 200),
-    sections: [{ activityTitle: title.slice(0, 200), text: text.slice(0, 20_000).replace(/\n/g, '\n\n'), ...(ai ? { facts: [aiNamedField(ai)] } : {}) }],
+    sections: [{ activityTitle: title.slice(0, 200), text: textOnly(text).slice(0, 20_000).replace(/\n/g, '\n\n'), ...(ai ? { facts: [aiNamedField(ai)] } : {}) }],
   }
   try {
     const res = await fetch(webhookUrl, {

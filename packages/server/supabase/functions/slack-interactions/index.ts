@@ -67,6 +67,7 @@ import {
   openReporterReplyModal,
   submitSlackReporterReply,
 } from '../_shared/slack-reporter-reply.ts'
+import { NO_LINK_PREVIEWS } from '../_shared/ops-slack.ts'
 
 const log = rootLog.child('slack-interactions')
 
@@ -298,7 +299,7 @@ Deno.serve(
         fetch(responseUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ replace_original: true, text: payload.message?.text ?? 'Bug report', blocks: next }),
+          body: JSON.stringify({ replace_original: true, text: payload.message?.text ?? 'Bug report', blocks: next, ...NO_LINK_PREVIEWS }),
         }).then(() => undefined).catch((err) => log.error('dismiss confirm row failed', { err: String(err) })),
       )
       return new Response(null, { status: 200 })
@@ -474,7 +475,7 @@ async function finishPauseStory(input: {
     await fetch(input.responseUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text }),
+      body: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text, ...NO_LINK_PREVIEWS }),
     }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
   }
 }
@@ -509,7 +510,7 @@ async function finishImproveStory(input: {
     await fetch(input.responseUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text }),
+      body: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text, ...NO_LINK_PREVIEWS }),
     }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
   }
 }
@@ -598,7 +599,7 @@ async function finishDispatch(input: {
   await fetch(input.responseUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, ...NO_LINK_PREVIEWS }),
   }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
 }
 
@@ -736,7 +737,7 @@ async function finishStatusTransition(input: {
   await fetch(input.responseUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, ...NO_LINK_PREVIEWS }),
   }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
 }
 
@@ -830,7 +831,7 @@ async function finishVoiceDecision(input: {
   await fetch(input.responseUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ replace_original: true, text: outcomeText, blocks }),
+    body: JSON.stringify({ replace_original: true, text: outcomeText, blocks, ...NO_LINK_PREVIEWS }),
   }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
 }
 
@@ -934,6 +935,6 @@ async function finishApprovalDecision(input: {
   await fetch(input.responseUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, ...NO_LINK_PREVIEWS }),
   }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
 }

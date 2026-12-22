@@ -50,13 +50,14 @@ import {
   type FetchLike,
   type SentryRestEvent,
 } from './sentry-api.ts';
-import { loadSentryCredentials, resolveLinkedSentryIssues, type SentryCredentials } from './sentry-resolve-back.ts';
+import { isLockedAsResolved, loadSentryCredentials, resolveLinkedSentryIssues, type SentryCredentials } from './sentry-resolve-back.ts';
 import { isMissingColumn, loadAllowedSentrySlugs, resolveSentryTenant, sentryLinkOwnership } from './sentry-tenant.ts';
 import { scrubPii } from './pii-scrubber.ts';
 import { consolePageUrl } from './console-page-url.ts';
 import { filesNamedByReport, judgeNamedCommit, namedCommits, type AlreadyFixedProof } from './already-fixed-proof.ts';
 import { readNamedCommit, type GithubRepoRef } from './github.ts';
 import { connectedRepoRefs, repoTokenResolver } from './github-pr-checks.ts';
+import { textOnly } from './outbound-text.ts';
 
 const log = rootLog.child('agent-verdict');
 
@@ -134,7 +135,7 @@ export function verdictReasonText(reason: string | null | undefined): string {
 
 /** The comment Mushi leaves on the Sentry issue. @internal Exported for unit tests. */
 export function verdictCommentText(category: NoPrCategory, reason: string, reportUrl: string, archived: boolean): string {
-  const said = reason ? ` It said: "${reason}"` : '';
+  const said = reason ? ` It said: "${textOnly(reason)}"` : '';
   const head =
     category === 'already_fixed'
       ? `Mushi Mushi's fix agent says this is already fixed, but nothing has confirmed it yet, so the issue stays open.${said}`
@@ -403,11 +404,26 @@ export async function applyVerdictToSentry(
       if (!doNote && !doAssign) continue;
 
       const actions: string[] = [];
+      let hint = ' The token needs event:write.';
       try {
+        let archived = false;
         if (doNote && archiveThis) {
-          await archiveSentryIssue(creds.token, creds.orgSlug, link.external_id, deps.fetchImpl);
-          actions.push('archived');
-          const { error: stampErr } = await db.from('report_external_issues').update({ archived_at: (deps.now?.() ?? new Date()).toISOString() }).eq('id', link.id);
+          archived = await archiveSentryIssue(creds.token, creds.orgSlug, link.external_id, deps.fetchImpl).then(
+            () => true,
+            (err: unknown) => {
+              // Sentry has already resolved it: nothing to archive, and the comment still goes out.
+              if (isLockedAsResolved(err)) return false;
+              throw err;
+            },
+          );
+          if (archived) actions.push('archived');
+          const at = (deps.now?.() ?? new Date()).toISOString();
+          const { error: stampErr } = await db.from('report_external_issues').update(archived ? { archived_at: at } : { resolved_at: at }).eq('id', link.id);
+          if (stampErr && !archived) {
+            // Nothing is on the issue yet, so the next verdict can do all of it again.
+            hint = '';
+            throw new Error(`Sentry has already resolved the issue, but the link was not saved: ${stampErr.message}`);
+          }
           if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: stampErr.message });
         }
         if (doNote && settings.comments) {
@@ -415,7 +431,7 @@ export async function applyVerdictToSentry(
             creds.token,
             creds.orgSlug,
             link.external_id,
-            verdictCommentText(verdict.category, reason, reportUrl, archiveThis),
+            verdictCommentText(verdict.category, reason, reportUrl, archived),
             deps.fetchImpl,
           );
           actions.push('commented');
@@ -432,7 +448,7 @@ export async function applyVerdictToSentry(
           kind: 'pr_state_changed',
           status: 'fail',
           label: `Sentry issue ${link.external_id}: verdict not sent`,
-          detail: `${message}. The token needs event:write.`,
+          detail: `${message}.${hint}`,
           dedupeKey: `sentry_verdict_fail:${verdict.category}:${link.external_id}`,
         });
         result.failed.push({ issueId: link.external_id, error: message });

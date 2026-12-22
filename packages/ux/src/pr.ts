@@ -11,6 +11,7 @@
  */
 
 import type { IterationRecord, RunState } from './state.js'
+import { textOnly } from './outbound-text.js'
 
 export interface RunPullRequest {
   url: string
@@ -67,15 +68,15 @@ export function prBody(state: RunState): string {
     const kept = keptOf(s.iterations)
     const tried = s.iterations.length
     if (tried === 0) continue
-    lines.push(`### ${s.surface.label} \`${s.surface.path}\``, `${kept.length} of ${tried} attempts kept.`, '')
+    lines.push(`### ${textOnly(s.surface.label)} \`${textOnly(s.surface.path)}\``, `${kept.length} of ${tried} attempts kept.`, '')
     for (const it of kept) {
-      const what = (it.step ?? it.reason).replace(/\s+/g, ' ').slice(0, 220)
+      const what = textOnly((it.step ?? it.reason).replace(/\s+/g, ' ')).slice(0, 220)
       const checker = it.checker ? ` ${it.checker.model}: ${it.checker.error ? 'could not review' : it.checker.verdict === 'keep' ? 'agrees' : 'unsure'}.` : ''
       lines.push(`- \`${it.commitSha!.slice(0, 9)}\` ${what}${it.needsReview ? ' **Needs your review.**' : ''}${checker}`)
-      if (it.needsReview) review.push(`\`${it.commitSha!.slice(0, 9)}\` (${s.surface.label})`)
+      if (it.needsReview) review.push(`\`${it.commitSha!.slice(0, 9)}\` (${textOnly(s.surface.label)})`)
     }
     const vetoed = s.iterations.filter((it) => it.checker?.verdict === 'revert')
-    for (const it of vetoed) lines.push(`- Rolled back by ${it.checker!.model}: ${it.checker!.summary.replace(/\s+/g, ' ').slice(0, 200)}`)
+    for (const it of vetoed) lines.push(`- Rolled back by ${it.checker!.model}: ${textOnly(it.checker!.summary.replace(/\s+/g, ' ')).slice(0, 200)}`)
     lines.push('')
   }
   if (review.length) lines.push('## Read these diffs', `Nothing visible changed in a screenshot, so the measurements could not judge them: ${review.join(', ')}.`, '')

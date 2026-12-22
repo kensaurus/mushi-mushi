@@ -94,6 +94,9 @@ export async function resolveTelegramBotToken(db: SupabaseClient, projectId: str
   return ref
 }
 
+/** These messages are their text, with no link preview under it. */
+const SHOWS_TEXT = new Set(['sendMessage', 'editMessageText'])
+
 /**
  * Call one Bot API method. Resolves with Telegram's envelope (`ok`,
  * `result`, `description`) — a Telegram-level failure (`ok: false`) is
@@ -110,7 +113,7 @@ export async function telegramApi<T = unknown>(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(SHOWS_TEXT.has(method) ? { link_preview_options: { is_disabled: true }, ...body } : body),
     },
     TELEGRAM_TIMEOUT_MS,
   )

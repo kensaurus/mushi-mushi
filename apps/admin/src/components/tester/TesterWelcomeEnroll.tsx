@@ -5,11 +5,12 @@
  */
 
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Btn, SelectField } from '../ui'
 import { countryOptions } from '../../lib/countries'
 import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
 import { useToast } from '../../lib/toast'
+import { guidePathFrom } from '../../lib/testerPickedApp'
 import { useTesterStatus } from '../../lib/useTesterStatus'
 import { TesterHowItWorksFlow, TesterPointsEconomyStrip } from './TesterVisuals'
 import { HelpNote } from '../ui/HelpNote'
@@ -20,6 +21,7 @@ const MARKETPLACE_URL = `${RESOLVED_PUBLIC_ORIGIN}/mushi-mushi/testers/`
 
 export function TesterWelcomeEnroll() {
   const toast = useToast()
+  const { pathname } = useLocation()
   // enroll() refreshes every useTesterStatus() on success, so the portal
   // gate swaps this form for the portal without a manual reload.
   const { enroll } = useTesterStatus()
@@ -109,7 +111,7 @@ export function TesterWelcomeEnroll() {
           <Btn kind="save" variant="primary" loading={busy} onClick={handleEnroll} disabled={!termsAccepted || !country}>
             Activate my tester profile
           </Btn>
-          <TesterPrimaryCta to="/tester/learn">See how it works first</TesterPrimaryCta>
+          <TesterPrimaryCta to={guidePathFrom(pathname)}>See how it works first</TesterPrimaryCta>
         </div>
         {refusal && (
           <p role="alert" className="text-sm text-danger">

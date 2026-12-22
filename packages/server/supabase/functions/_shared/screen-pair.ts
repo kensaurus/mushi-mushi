@@ -185,6 +185,9 @@ export function notCheckedSummary(items: ReadonlyArray<{ why: NotCheckedWhy }>):
   return [...counts].sort((a, b) => b[1] - a[1]).map(([why, n]) => `${n} ${WHY_WORDS[why](n === 1)}`).join(', ')
 }
 
+/** How many worse pages a hold names after the first; the rest are counted. */
+const MAX_NAMED_WORSE = 5
+
 export function pairVerdict(
   pages: readonly PairPage[],
   /** pairwiseTimedOut: a look still missing is no longer awaited (side_by_side_timed_out, a person decides). */
@@ -276,7 +279,16 @@ export function pairVerdict(
       : worst.signals
         ? `Screens: ${worst.path} got worse: ${worst.signals[0]} (held)`
         : `Screens: ${fmtScore(worst.before!)} → ${fmtScore(worst.after!)} on ${worst.path}${worst.belowFloor ? `, below the floor of ${floor}` : ''} (held)`
-    const worse = stopped.length + flagged.length + drops.length
+    // Every page that got worse, in the order `worst` was picked from; the first one is the lead.
+    const others = [
+      ...stopped.map((path) => `${path} (no longer loads)`),
+      ...flagged.map((f) => `${f.path} (${f.signals.join('; ')})`),
+      ...drops.map((d) => `${d.path} (${fmtScore(d.before)} → ${fmtScore(d.after)})`),
+    ].slice(1)
+    const unnamed = others.length - MAX_NAMED_WORSE
+    const alsoWorse = others.length === 0
+      ? ''
+      : `Also worse: ${others.slice(0, MAX_NAMED_WORSE).join(', ')}${unnamed > 0 ? `, and ${unnamed} more` : ''}.`
     const lead = worst.stoppedLoading
       ? `${worst.path} loaded before this change and does not load with it.`
       : worst.signals
@@ -293,7 +305,7 @@ export function pairVerdict(
       needsConfirm,
       needsPairwise,
       line,
-      detail: [lead, worse > 1 ? `${worse - 1} more ${worse === 2 ? 'page' : 'pages'} got worse.` : '', notCheckedText].filter(Boolean).join(' '),
+      detail: [lead, alsoWorse, notCheckedText].filter(Boolean).join(' '),
     }
   }
 

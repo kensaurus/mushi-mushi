@@ -43,6 +43,7 @@
 import { keptForPerson, type FixRisk } from './fix-risk.ts'
 import { PERSON_DECIDES_WHY, scopeIsOnlyObjection } from './scope-decision.ts'
 import { AUTO_FIX_ATTEMPTS_PER_REPORT, fixBudgetSpent } from './report-auto-budget.ts'
+import { textOnly } from './outbound-text.ts'
 
 /**
  * Fix attempts one report may get before Mushi stops trying on its own: the per-report budget
@@ -248,7 +249,7 @@ export function pickKeeper<T extends { id: string; verdict: Verdict | null; crea
 
 /** The comment Mushi leaves on a PR it closes. */
 export function closeComment(decision: Decision, reviewUrl: string | null): string {
-  const lines = [`Mushi Mushi closed this pull request on its own ("Decide for me" is on for this app).`, '', decision.reason]
+  const lines = [`Mushi Mushi closed this pull request on its own ("Decide for me" is on for this app).`, '', textOnly(decision.reason)]
   if (reviewUrl) lines.push('', `Review: ${reviewUrl}`)
   lines.push('', 'Reopen it to keep it, or turn "Decide for me" off in the Fixes page.')
   return lines.join('\n')

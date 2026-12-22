@@ -27,6 +27,7 @@ import { GithubAppScopeError, githubJobScope, type GithubTokenScope } from './gi
 import type { BaseFileState } from './fix-file-guard.ts'
 import { fetchWithTimeout } from './http.ts'
 import { log as rootLog } from './logger.ts'
+import { textOnly } from './outbound-text.ts'
 
 const log = rootLog.child('ci-cost-fix')
 
@@ -317,12 +318,12 @@ export function costFixPrBody(input: {
     `Mushi Mushi CI cost fix for \`${input.workflowPath}\`.`,
     '',
     '### What changed',
-    input.summary,
+    textOnly(input.summary),
     '',
     '### Why',
     KIND_WHY[input.kind],
   ]
-  if (input.evidence) lines.push('', '### What Mushi Mushi saw', input.evidence.slice(0, 2000))
+  if (input.evidence) lines.push('', '### What Mushi Mushi saw', textOnly(input.evidence).slice(0, 2000))
   if (input.baseline && input.baseline.jobs > 0) {
     lines.push(
       '',

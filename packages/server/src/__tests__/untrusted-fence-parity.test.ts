@@ -17,6 +17,8 @@ const HELPERS: Record<string, string[]> = {
   'untrusted-fence.ts': ['packages/cli/src/commands/untrusted-fence.ts', 'packages/mcp/src/untrusted-fence.ts'],
   // The same idea for the AI-generated label, line and trailer.
   'ai-disclosure.ts': ['packages/cli/src/commands/ai-disclosure.ts'],
+  // And for how a report's or a model's text is shown on other services.
+  'outbound-text.ts': ['packages/cli/src/commands/outbound-text.ts', 'packages/ux/src/outbound-text.ts', 'packages/agents/src/outbound-text.ts'],
 }
 
 describe.each(Object.entries(HELPERS))('%s copies', (name, copies) => {
