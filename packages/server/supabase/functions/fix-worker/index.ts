@@ -234,7 +234,6 @@ import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRa
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
 import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
-
 /** The report columns the fix reads (one report, or each report of a combined fix). */
 const REPORT_FIX_COLUMNS =
   'id, source, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
@@ -256,7 +255,7 @@ Rules:
 
 When you are not sure:
 - You found the cause but are not confident in the change: set needsHumanReview=true and say why in the rationale. The change opens as a draft pull request labelled needs-review for a person to judge.
-- You cannot find the cause in the code shown: return files: [] with needsHumanReview=true, and name in the rationale the file and symbol you would need. No pull request is opened; the report waits for a person.
+- You cannot find the cause in the code shown: return files: [] with needsHumanReview=true, put findings in the rationale, and put the owner's question in request (null when you ask for nothing). Never restate the report as the request. No pull request is opened; the report waits for a person.
 - Never add a guard, a try/catch or a log line just to have a change. A change that hides the symptom is worse than no change.
 
 Never emit placeholder text ("placeholder", "TODO", "lorem ipsum", "FIXME", "...") as the summary, rationale, an edit, a file or a reason. The schema rejects it.`;
@@ -2797,7 +2796,8 @@ async function codeMapGapFor(db: ReturnType<typeof getServiceClient>, projectId:
  * reaches the linked Sentry issue. Before 2026-12-02 the prompt forced a
  * "smallest defensive null-guard" here instead, which hid symptoms.
  */
-async function recordNoChangeVerdict(
+/** @internal Exported so the no-change test can run this path and read the attempt row. */
+export async function recordNoChangeVerdict(
   db: ReturnType<typeof getServiceClient>,
   trace: { end: () => Promise<unknown> },
   dispatch: { id: string; report_id: string; project_id: string },
@@ -2806,7 +2806,10 @@ async function recordNoChangeVerdict(
   fix: FixOutput,
   fields: Record<string, unknown>,
 ): Promise<Response> {
-  const reason = fix.rationale.replace(/\s+/g, ' ').trim().slice(0, 400);
+  // Keep the full answer in the notes. The owner's question is the request field (818d37be).
+  const notes = fix.rationale.replace(/\s+/g, ' ').trim();
+  const asked = (fix.request ?? '').replace(/\s+/g, ' ').trim();
+  const reason = (asked ? `Request: ${asked}${/[.!?]$/.test(asked) ? '' : '.'} ${notes}` : notes).slice(0, 400);
   // UW-IDX: a model that found nothing to change in a partly indexed repository says how much it saw.
   const gap = await codeMapGapFor(db, dispatch.project_id);
   const error = noPrErrorText({ category: 'needs_human', reason: gap ? `${reason} ${gap}` : reason });

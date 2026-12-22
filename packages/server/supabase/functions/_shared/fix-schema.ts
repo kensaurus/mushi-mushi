@@ -151,6 +151,17 @@ export const fixSchema = z.object({
     .describe(
       'Set true when confidence is low or the fix touches security-sensitive code. A change still opens as a draft PR labelled needs-review; with files empty no PR is opened and the report waits for a person.',
     ),
+
+  // The owner's question when files is empty (report 818d37be). Null when the
+  // agent asks for nothing. Required and nullable so OpenAI strict structured
+  // outputs still accept the schema (ADR 0002).
+  request: z
+    .string()
+    .max(400)
+    .nullable()
+    .describe(
+      'When files is empty: the one question or request for the owner, or null when you ask for nothing. Never restate the report. Null when files is not empty.',
+    ),
 }).refine((fix) => fix.files.length > 0 || fix.needsHumanReview === true, {
   message: 'files may be empty only with needsHumanReview=true (no cause found in the code shown)',
   path: ['files'],
@@ -175,4 +186,4 @@ export const FIX_OUTPUT_CONTRACT = `Output format (enforced by the worker, appli
 - You have the full file: change only what is needed, via find/replace. For an EXISTING file emit { path, edits: [{ find, replace }], reason }. Each \`find\` is copied verbatim from the file, without the gutter, and must occur exactly once in it; add surrounding lines until it is unique. Edits apply in order.
 - Emit { path, contents, reason } ONLY to create a NEW file that does not exist yet (for example a test). Never emit \`contents\` for an existing file.
 - Never rewrite a file you were not shown in full, and never write a \`find\` for text you have not seen. If the code you need is only in a preview, or not shown at all, set needsHumanReview=true and name the file and symbol you would need in the rationale.
-- No cause found: return files: [] with needsHumanReview=true and say in the rationale what you would need. That is a valid answer. Never add a guard, a try/catch or a log line just to have a change.`
+- No cause found: return files: [] with needsHumanReview=true. Put findings in the rationale. Put the owner's question in \`request\`, or null when you ask for nothing. Never restate the report as the request. That is a valid answer. Never add a guard, a try/catch or a log line just to have a change.`
