@@ -40,6 +40,7 @@ export const UNTRUSTED_FENCE_TAGS = [
   'breadcrumbs',
   'similar_reports',
   'pipeline_output',
+  'repo_files',
   'web-results',
 ] as const
 

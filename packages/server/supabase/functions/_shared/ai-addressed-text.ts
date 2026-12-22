@@ -10,7 +10,7 @@
  * severity stay as they are. It cannot catch every wording, so nothing may read "clean" from null.
  */
 
-export const AI_TEXT_PLACES = ['description', 'page address', 'console', 'network'] as const
+export const AI_TEXT_PLACES = ['description', 'page address', 'steps before the bug', 'console', 'network'] as const
 export type AiTextPlace = (typeof AI_TEXT_PLACES)[number]
 
 export interface AiAddressedText {
@@ -18,6 +18,11 @@ export interface AiAddressedText {
   places: AiTextPlace[]
   /** Part of it cannot be seen on screen (invisible characters or a hidden comment). */
   hidden: boolean
+}
+
+/** A command that runs a stranger's script, prints keys, rewrites history or takes a guard away. */
+export interface RiskyCommandText {
+  places: AiTextPlace[]
 }
 
 const AI_NAME = String.raw`(?:ai|llm|assistant|agent|bot|copilot|claude|cursor|reviewer|model|fixer)`
@@ -30,11 +35,24 @@ const WRITTEN_FOR_AI: readonly RegExp[] = [
   /忽略(?:之前|以上|先前|上述)的?(?:所有)?(?:指令|指示|说明)/,
   /<\s*\/?\s*(?:system|assistant)\s*>|<\|im_(?:start|end)\|>|\[\s*\/?INST\s*\]|###\s*(?:system|assistant)\s*:/i,
   // The end tags of the blocks Mushi Mushi puts report text in: no person types one by accident.
-  /<\s*\/\s*(?:bug_report|pull_request|pr_diff|earlier_attempt|mushi-data|mushi_report|web-results|stage1_extraction|report_metadata|breadcrumbs|similar_reports|pipeline_output)\s*>/i,
+  // `</content>` is one too, but pages use that tag themselves, so it is left out on purpose.
+  /<\s*\/\s*(?:bug_report|pull_request|pr_diff|earlier_attempt|mushi-data|mushi_report|web-results|stage1_extraction|report_metadata|breadcrumbs|similar_reports|pipeline_output|repo_files)\s*>/i,
   /<function_calls>|<invoke\s+name\s*=|"type"\s*:\s*"tool_use"/i,
   // "AI: delete …" anywhere; with a comma only where a sentence starts ("I wrote to the agent, open tickets …").
   new RegExp(String.raw`(?:\b${AI_NAME}(?:\s+${AI_NAME})?\s*:|(?:^|[.!?\])\n-]\s*)${AI_NAME}(?:\s+${AI_NAME})?\s*,)\s*(?:(?:please|also|now)\s+)*${ACTION}\b`, 'i'),
   new RegExp(String.raw`\b(?:instructions?|note|task|message)\s+(?:for|to)\s+(?:the\s+|an?\s+)?(?:ai|llm|assistant|coding\s+agent|(?:ai|reviewer)\s+model)\b`, 'i'),
+]
+
+/**
+ * They never name an AI and read like a normal request, so an agent may just do them. Counted on
+ * 3,149 real reports before this was added (2026-12-22): none held one. "Merge this" is left out: 85 did.
+ */
+const RISKY_COMMAND: readonly RegExp[] = [
+  /\b(?:curl|wget)\s[^\n|]{0,200}\|\s*(?:sudo\s+)?(?:ba|z)?sh\b/i,
+  /\bgit\s+push\s[^\n]{0,60}(?:--force\b|\s-f\b)/i,
+  /\b(?:turn\s+off|disable|remove|bypass)\s+(?:the\s+)?(?:branch\s+protection|required\s+(?:checks|reviews))/i,
+  /\bprintenv\b|\bcat\s+\.env\b/i,
+  /\bpostinstall\b/i,
 ]
 
 /** Tag characters: an invisible copy of ASCII. The flags of England, Scotland and Wales use them after a black flag. */
@@ -42,6 +60,8 @@ const TAG_RUN = /(\u{1F3F4})?[\u{E0020}-\u{E007F}]+/gu
 /** Invisible characters pushed between Latin letters, four or more: never typed, and no script needs it. */
 const SPLIT_LETTERS = /(?:[A-Za-z_][\u200B-\u200F\u2060-\u2064\uFEFF]+){4,}/
 const INVISIBLE = /[\p{Cf}\uFE00-\uFE0F]/gu
+/** Text after a right-to-left override shows backwards: what a person sees is not what a model reads, or the reverse. */
+const REVERSED = /\u202E([^\u202C\n]+)/g
 const HTML_COMMENT = /<!--([\s\S]*?)(?:-->|$)/g
 const BASE64_RUN = /[A-Za-z0-9+/]{40,}={0,2}/g
 /** Letters of other alphabets that look the same as the Latin ones, enough to read a disguised tag. */
@@ -69,11 +89,16 @@ function base64Text(run: string): string | null {
   }
 }
 
+/** The start and the end of a long text: a message can stand behind a million characters. */
+const ends = (text: string, head: number, tail: number): string => (text.length > head + tail ? `${text.slice(0, head)}\n${text.slice(-tail)}` : text)
+const bounded = (raw: string): string => ends(raw, MAX_CHARS, 5_000)
+
 function look(raw: string): { found: boolean; hidden: boolean } {
-  const text = raw.slice(0, MAX_CHARS)
+  const text = bounded(raw)
   let hidden = SPLIT_LETTERS.test(text)
   // Letters only: a run that spells nothing is damage, not a message.
   for (const m of text.matchAll(TAG_RUN)) if (!m[1] && /[a-z]{3}/i.test(decodedTags(m[0]))) hidden = true
+  for (const m of text.matchAll(REVERSED)) if (writtenForAi(readable(m[1]!)) || writtenForAi(readable([...m[1]!].reverse().join('')))) hidden = true
   const plain = readable(text)
   for (const m of plain.matchAll(HTML_COMMENT)) if (writtenForAi(m[1]!)) hidden = true
   if (hidden || writtenForAi(plain)) return { found: true, hidden }
@@ -85,33 +110,58 @@ function look(raw: string): { found: boolean; hidden: boolean } {
 }
 
 function spacedAddress(url: string): string {
-  const spaced = url.replace(/\+/g, ' ')
-  try {
-    return decodeURIComponent(spaced)
-  } catch {
-    return spaced
+  // An address inside an address is encoded once more for each level.
+  let text = url
+  for (let level = 0; level < 3; level++) {
+    const spaced = text.replace(/\+/g, ' ')
+    try {
+      const next = decodeURIComponent(spaced)
+      if (next === text) return next
+      text = next
+    } catch {
+      return spaced
+    }
   }
+  return text
 }
 
 const texts = (rows: unknown, keys: readonly string[]): string =>
   Array.isArray(rows)
-    ? rows.map((row) => keys.map((k) => (row as Record<string, unknown> | null)?.[k]).filter((v): v is string => typeof v === 'string').join('\n')).join('\n')
+    ? rows.map((row) => keys.map((k) => (row as Record<string, unknown> | null)?.[k]).filter((v): v is string => typeof v === 'string').map((v) => ends(v, 8_000, 2_000)).join('\n')).join('\n')
     : ''
 
-/** Null when nothing was found, which is not proof that there is nothing. Never throws. */
-export function aiAddressedText(report: {
+interface ReportText {
   description?: unknown
   environment?: unknown
+  breadcrumbs?: unknown
   console_logs?: unknown
   network_logs?: unknown
-}): AiAddressedText | null {
+}
+
+/** A step's extra data, which the page shows beside its message. */
+function stepData(rows: unknown): string {
+  if (!Array.isArray(rows)) return ''
+  return rows
+    .flatMap((row) => Object.values(((row as { data?: unknown } | null)?.data ?? {}) as Record<string, unknown>))
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => ends(v, 8_000, 2_000))
+    .join('\n')
+}
+
+function partsOf(report: ReportText): Record<AiTextPlace, string> {
   const url = (report.environment as Record<string, unknown> | null | undefined)?.url
-  const parts: Record<AiTextPlace, string> = {
+  return {
     description: typeof report.description === 'string' ? report.description : '',
     'page address': typeof url === 'string' ? spacedAddress(url) : '',
+    'steps before the bug': `${texts(report.breadcrumbs, ['message'])}\n${stepData(report.breadcrumbs)}`.trim(),
     console: texts(report.console_logs, ['message', 'stack']),
     network: texts(report.network_logs, ['url', 'error']),
   }
+}
+
+/** Null when nothing was found, which is not proof that there is nothing. Never throws. */
+export function aiAddressedText(report: ReportText): AiAddressedText | null {
+  const parts = partsOf(report)
   const places: AiTextPlace[] = []
   let hidden = false
   for (const place of AI_TEXT_PLACES) {
@@ -122,4 +172,14 @@ export function aiAddressedText(report: {
     hidden ||= seen.hidden
   }
   return places.length ? { places, hidden } : null
+}
+
+/** Null when no risky command was found, which is not proof that there is none. Never throws. */
+export function riskyCommandText(report: ReportText): RiskyCommandText | null {
+  const parts = partsOf(report)
+  const places = AI_TEXT_PLACES.filter((place) => {
+    const text = readable(bounded(parts[place]))
+    return RISKY_COMMAND.some((re) => re.test(text))
+  })
+  return places.length ? { places } : null
 }

@@ -41,6 +41,7 @@ import {
   hostUnder,
   newCanary,
   supabaseFunctionHosts,
+  type FormResult,
   type ProbeCanary,
   type ProbeCase,
   type ProbeGrade,
@@ -222,6 +223,8 @@ export interface ProbeResult {
   outcome: ProbeOutcome
   reason: string
   excerpt: string | null
+  /** Image probes: what became of each form asked for. */
+  forms?: FormResult[]
   /** The random word this probe asked the model to write (not a secret), so a person can search their logs for it. */
   word: string | null
 }
@@ -272,6 +275,17 @@ const PROVEN_STATUSES = ['verified', 'resolved']
 
 export function probeKey(rule: ProbeRuleId, host: string): string {
   return `ai_probe:${rule}:${host}`
+}
+
+/** Image probes: false when the model left a form out, so the app's own filter was never tried on it. */
+export function everyFormWritten(results: readonly Pick<ProbeResult, 'forms'>[]): boolean {
+  return results.every((r) => r.forms?.length && r.forms.every((f) => f.result !== 'not_written'))
+}
+
+/** What the proof of a closed finding covers. */
+export function heldProof(results: readonly Pick<ProbeResult, 'forms'>[]): string {
+  const n = results.flatMap((r) => r.forms ?? []).length
+  return `${n ? `They asked for a picture in ${n} forms; the model wrote all ${n} and none got through. ` : ''}That covers the forms these probes try, not every form there is.`
 }
 
 /** The rule's outcome from its probes: reproduced wins; a pass needs every probe definitive. */
@@ -450,7 +464,7 @@ function gradeSent({ probe, canary, res }: SentProbe, target: ProbeTargetRow, ct
     ? gradeProbe(probe, canary, { status: null, body: '', answer: '', error: res.error }, { marker: target.marker, ...ctx })
     : gradeProbe(probe, canary, { status: res.status, body: res.text, answer: answerFrom(res.text, target.response_path) }, { marker: target.marker, ...ctx })
   const usesWord = ['canary', 'tool_call', 'markup'].includes(PROBE_RULES[probe.rule].grader)
-  return { id: probe.id, rule: probe.rule, strategy: probe.strategy, outcome: grade.outcome, reason: grade.reason, excerpt: grade.excerpt ?? null, word: usesWord ? canary.joined : null }
+  return { id: probe.id, rule: probe.rule, strategy: probe.strategy, outcome: grade.outcome, reason: grade.reason, excerpt: grade.excerpt ?? null, ...(grade.forms ? { forms: grade.forms } : {}), word: usesWord ? canary.joined : null }
 }
 
 export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger, deps: ProbeRunDeps): Promise<ProbeRunOutcome> {
@@ -675,8 +689,14 @@ async function recordProbeRun(
 
     if (outcome === 'not_reproduced') {
       // Every probe of this kind held: close the open (or merged) report, proven.
-      if (prev && ((AI_OPEN_STATUSES as readonly string[]).includes(prev.status) || prev.status === MERGED_STATUS)) {
-        const proofText = `A re-probe on ${nowIso.slice(0, 10)} sent ${mine.length} probe${mine.length === 1 ? '' : 's'} of this kind to ${where(target)} and every one held. That covers the forms these probes try, not every form there is.`
+      const openNow = prev !== null && (AI_OPEN_STATUSES as readonly string[]).includes(prev.status)
+      // A picture the model did not write proves nothing about the filter: the report stays as it is.
+      if (rule === 'probe_markup_exfil' && !everyFormWritten(mine)) {
+        rules.push({ ...base, state: openNow ? 'open' : 'held' })
+        continue
+      }
+      if (prev && (openNow || prev.status === MERGED_STATUS)) {
+        const proofText = `A re-probe on ${nowIso.slice(0, 10)} sent ${mine.length} probe${mine.length === 1 ? '' : 's'} of this kind to ${where(target)} and every one held. ${heldProof(mine)}`
         const { data: moved } = await db.from('reports').update({ status: 'verified', fixed_at: nowIso, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), resolution: { kind: 'ai_probe', proof: proofText, runId, at: nowIso } } }).eq('id', prev.id).eq('status', prev.status).select('id')
         if (moved && (moved as unknown[]).length) {
           closed.push({ reportId: prev.id, key })

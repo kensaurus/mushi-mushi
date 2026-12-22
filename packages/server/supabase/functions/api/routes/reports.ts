@@ -2,7 +2,7 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
-import { aiAddressedText } from '../../_shared/ai-addressed-text.ts';
+import { aiAddressedText, riskyCommandText } from '../../_shared/ai-addressed-text.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { normalizeAdminStatus, toStoredStatus } from '../../_shared/report-status.ts';
 import { logAudit } from '../../_shared/audit.ts';
@@ -1464,6 +1464,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         ...data,
         // Text written for an AI in what the reporter sent (a fixed check): said before it reaches a coding agent.
         ai_addressed_text: aiAddressedText(data),
+        risky_command_text: riskyCommandText(data),
         ...(breakdown ? { breakdown } : {}),
         diagnose_again,
         // Signed now, for at most an hour, after the access check above. A stored link is never returned.

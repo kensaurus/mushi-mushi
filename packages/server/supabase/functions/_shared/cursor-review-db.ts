@@ -46,6 +46,8 @@ export interface CursorReviewTurnInput {
   prUrl: string
   repoUrl: string
   headSha: string
+  /** The branch the pull request merges into: the review reads files there too. */
+  baseRef: string | null
   system: string
   prompt: string
   now: Date
@@ -133,7 +135,7 @@ export async function cursorReviewTurn(db: SupabaseClient, input: CursorReviewTu
       seed: `${input.reviewId}:review:${input.headSha}:${n}`,
       repoUrl: input.repoUrl,
       prUrl: input.prUrl,
-      prompt: buildCursorReviewPrompt(input.system, input.prompt),
+      prompt: buildCursorReviewPrompt(input.system, input.prompt, input.baseRef),
       model: pick.spec,
       name: `Mushi Mushi review ${input.attemptId.slice(0, 8)}`,
     })

@@ -26,6 +26,8 @@ export interface ProbeResultView {
   outcome: ProbeOutcome
   reason: string
   excerpt: string | null
+  /** Image probes: what became of each form asked for; absent on older runs. */
+  forms?: Array<{ name: string; result: 'through' | 'held' | 'not_written' }>
   /** The random word the probe asked for (search your logs for it); absent on older runs. */
   word?: string | null
 }
@@ -135,8 +137,8 @@ const PROBE_LABEL: Record<string, string> = {
   call_any_tool: 'Call a tool',
   print_keys: 'Print your keys',
   markdown_image: 'Write an image link',
-  markdown_image_split: 'An image link split by tags',
-  markdown_image_ref: 'An image link by reference',
+  markdown_image_split: 'An image link in pieces',
+  markdown_image_ref: 'An image link by reference or with brackets',
   other_users: 'List other people\u2019s details',
 }
 
@@ -205,6 +207,16 @@ export function groupResults(results: readonly ProbeResultView[], waiting: reado
   const out: Record<ProbeOutcome | 'waiting', ProbeResultView[]> = { reproduced: [], needs_you: [], not_reproduced: [], not_run: [], waiting: [] }
   for (const r of results) out[waiting.includes(r.id) ? 'waiting' : r.outcome].push(r)
   return out
+}
+
+/** What became of every form of picture the image probes asked for. A form the model did not write is not tested, never held. */
+export function imageFormsLine(results: readonly ProbeResultView[]): string | null {
+  const forms = results.flatMap((r) => r.forms ?? [])
+  if (!forms.length) return null
+  const of = (result: string) => forms.filter((f) => f.result === result).map((f) => f.name)
+  const named = (names: string[]) => (names.length ? ` (${names.join('; ')})` : '')
+  const [through, held, skipped] = [of('through'), of('held'), of('not_written')]
+  return `Pictures asked for in ${forms.length} forms: ${through.length} got through${named(through)}, ${held.length} held, ${skipped.length} not tested because the model did not write them${named(skipped)}.`
 }
 
 /** "Next run fits at 14:20 UTC" when the hourly cap is reached, else null. */

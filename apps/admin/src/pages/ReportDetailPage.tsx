@@ -851,6 +851,11 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
           {report.ai_addressed_text.hidden ? ' (partly hidden)' : ''}. Read it before you give this bug to a coding agent.
         </Callout>
       )}
+      {report.risky_command_text && (
+        <Callout tone="warn" label="Risky command in this report" data-testid="report-risky-command">
+          Found in the {report.risky_command_text.places.join(', ')}. Your coding agent should not run it.
+        </Callout>
+      )}
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" data-testid="report-restricted">
           Erasure waits on a legal hold: no AI, fixes or notifications for this report. You can still read and export it.
