@@ -97,8 +97,10 @@ describe('ReportPreviewDrawer onSeen', () => {
     const ladder = document.body.querySelector('[data-testid="preview-evidence"]')!
     expect(ladder.getAttribute('data-level')).toBe('E2')
     expect(ladder.textContent).toContain('Two kinds of evidence agree')
-    expect(document.body.innerHTML).not.toContain('97%')
-    expect(document.body.innerHTML).not.toContain('aria-valuenow="97"')
+    // Style attributes can hold a transform such as translateX(13.4697%), which is not a confidence.
+    const markup = document.body.innerHTML.replace(/\sstyle="[^"]*"/g, '')
+    expect(markup).not.toContain('97%')
+    expect(markup).not.toContain('aria-valuenow="97"')
   })
 
   it('does not report a failed load as seen', async () => {
