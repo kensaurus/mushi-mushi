@@ -57,6 +57,7 @@ import { consolePageUrl } from './console-page-url.ts';
 import { filesNamedByReport, judgeNamedCommit, namedCommits, type AlreadyFixedProof } from './already-fixed-proof.ts';
 import { readNamedCommit, type GithubRepoRef } from './github.ts';
 import { connectedRepoRefs, repoTokenResolver } from './github-pr-checks.ts';
+import { textOnly } from './outbound-text.ts';
 
 const log = rootLog.child('agent-verdict');
 
@@ -134,7 +135,7 @@ export function verdictReasonText(reason: string | null | undefined): string {
 
 /** The comment Mushi leaves on the Sentry issue. @internal Exported for unit tests. */
 export function verdictCommentText(category: NoPrCategory, reason: string, reportUrl: string, archived: boolean): string {
-  const said = reason ? ` It said: "${reason}"` : '';
+  const said = reason ? ` It said: "${textOnly(reason)}"` : '';
   const head =
     category === 'already_fixed'
       ? `Mushi Mushi's fix agent says this is already fixed, but nothing has confirmed it yet, so the issue stays open.${said}`

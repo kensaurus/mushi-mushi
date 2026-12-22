@@ -9,6 +9,8 @@
  * stay byte-identical; the server suite checks it.
  */
 
+import { textOnly } from './outbound-text.js'
+
 export const FIX_AGENT_CONTRACT = `## How to fix it
 0. First check whether the default branch already handles this: search it for the report id, the Sentry short id, the error text and the code path the report names. If it is already fixed, change nothing and answer \`already_fixed\` (below), naming the commit and the file and line that handle it.
 1. Reproduce it first, before you change the code. Find or write a test that fails because of this bug, and run it to see it fail on an assertion about what the user should see or get, not only that the code runs. Name it for the behaviour it protects, and put the comment \`mushi-report: <report id>\` on the line above it: it becomes this bug's guard. A bug that only shows in a browser gets a Playwright spec with the tag \`@mushi-guard\` when the repository already runs Playwright tests. When no test can show it (no test setup for this code, or it only shows on a device), say so: that is a valid answer, not a failure.
@@ -157,12 +159,12 @@ export function fixPrBody(input: FixPrBodyInput): string {
 const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
 const TOKEN_RE = /\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abpr]|AKIA)[-_]?[A-Za-z0-9_-]{12,}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g
 
-/** One line of PR text: control characters out, emails and token-shaped strings masked, capped. */
+/** One line of PR text: control characters out, emails and token-shaped strings masked, pictures as words, capped. */
 function safe(text: string | null | undefined, n: number): string {
   const flat = String(text ?? '')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
     .replace(EMAIL_RE, '[email]')
     .replace(TOKEN_RE, '[secret]')
     .trim()
-  return clip(flat, n)
+  return clip(textOnly(flat), n)
 }

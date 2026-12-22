@@ -1,5 +1,6 @@
 import { Octokit } from '@octokit/rest'
 import type { FixContext, FixResult } from './types.js'
+import { textOnly } from './outbound-text.js'
 
 export interface PRCreateOptions {
   githubToken: string
@@ -10,11 +11,11 @@ export interface PRCreateOptions {
 
 export function buildPRBody(context: FixContext, fixResult: FixResult): string {
   const reproSteps = context.reproductionSteps.length > 0
-    ? context.reproductionSteps.map((s, i) => `${i + 1}. ${s}`).join('\n')
+    ? context.reproductionSteps.map((s, i) => `${i + 1}. ${textOnly(s)}`).join('\n')
     : 'No reproduction steps available'
 
   const sentry = context.sentryAnalysis
-    ? `\n### Sentry Correlation\n- Issue: ${context.sentryAnalysis.issueUrl ?? 'N/A'}\n- Root Cause: ${context.sentryAnalysis.rootCause ?? 'N/A'}`
+    ? `\n### Sentry Correlation\n- Issue: ${context.sentryAnalysis.issueUrl ?? 'N/A'}\n- Root Cause: ${textOnly(context.sentryAnalysis.rootCause ?? 'N/A')}`
     : ''
 
   return `## Mushi Mushi Auto-Fix
@@ -23,16 +24,16 @@ export function buildPRBody(context: FixContext, fixResult: FixResult): string {
 **Category**: ${context.report.category} | **Severity**: ${context.report.severity}
 
 ### Summary
-${context.report.summary ?? context.report.description.slice(0, 200)}
+${textOnly(context.report.summary ?? context.report.description.slice(0, 200))}
 
 ### Root Cause
-${context.report.rootCause ?? 'Determined from automated analysis'}
+${textOnly(context.report.rootCause ?? 'Determined from automated analysis')}
 
 ### Reproduction Steps
 ${reproSteps}
 
 ### Fix Rationale
-${fixResult.summary}
+${textOnly(fixResult.summary)}
 
 ### Changes
 - Files: ${fixResult.filesChanged.join(', ')}

@@ -41,6 +41,7 @@
 
 import { log } from './logger.ts'
 import { reportError } from './sentry.ts'
+import { NO_LINK_PREVIEWS } from './ops-slack.ts'
 
 const opLog = log.child('operator-notify')
 
@@ -233,7 +234,7 @@ ${body}` } }]
       elements: [{ type: 'button', text: { type: 'plain_text', text: 'Open' }, url: args.url, ...(args.level === 'urgent' ? { style: 'danger' } : {}) }],
     })
   }
-  return { text: headline, attachments: [{ color: COLORS[args.level].slackBar, blocks }] }
+  return { text: headline, ...NO_LINK_PREVIEWS, attachments: [{ color: COLORS[args.level].slackBar, blocks }] }
 }
 
 async function postSlack(url: string, args: NotifyArgs): Promise<boolean> {

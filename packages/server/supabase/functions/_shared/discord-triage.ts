@@ -205,12 +205,16 @@ export async function postTriageNotice(content: string): Promise<boolean> {
       ? `${webhookUrl}${webhookUrl.includes('?') ? '&' : '?'}thread_id=${encodeURIComponent(threadId)}`
       : webhookUrl
     headers = { 'Content-Type': 'application/json' }
+    // SUPPRESS_EMBEDS: no link preview under the text.
+    payload.flags = 1 << 2
     transport = 'webhook'
   } else if (relayUrl && relayToken) {
     url = relayUrl
     headers = { 'Content-Type': 'application/json', 'x-relay-token': relayToken }
     // Must be sent explicitly — the relay treats an absent `thread` as sales.
     payload.thread = env('MUSHI_TRIAGE_RELAY_THREAD') || 'support'
+    // The relay takes only text: Discord shows no preview of an address in <>.
+    payload.content = truncate(content.replace(/(?<![<\w])https?:\/\/[^\s<>)]+/g, '<$&>'))
     transport = 'relay'
   } else {
     return false

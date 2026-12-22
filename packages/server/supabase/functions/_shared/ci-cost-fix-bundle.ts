@@ -56,6 +56,7 @@ import {
 } from './ci-cost-fix-runner.ts'
 import type { PrResult } from './github-pr.ts'
 import { log as rootLog } from './logger.ts'
+import { textOnly } from './outbound-text.ts'
 
 const log = rootLog.child('ci-cost-fix-bundle')
 
@@ -104,8 +105,8 @@ function costFixBundlePrBody(input: {
   for (const path of files) {
     lines.push('', `### \`${path}\``)
     for (const i of changed.filter((c) => c.workflowPath === path)) {
-      lines.push('', `**${capital(KIND_TITLE[i.kind])}.** ${i.summary}`, '', KIND_WHY[i.kind])
-      if (i.evidence) lines.push('', `What Mushi Mushi saw: ${i.evidence.slice(0, 600)}`)
+      lines.push('', `**${capital(KIND_TITLE[i.kind])}.** ${textOnly(i.summary)}`, '', KIND_WHY[i.kind])
+      if (i.evidence) lines.push('', `What Mushi Mushi saw: ${textOnly(i.evidence).slice(0, 600)}`)
       if (i.monthSavingUsd != null && i.monthSavingUsd > 0) lines.push('', `Estimated saving: about $${i.monthSavingUsd.toFixed(2)} a month.`)
     }
     const base = input.baselines.get(path)
@@ -118,7 +119,7 @@ function costFixBundlePrBody(input: {
   }
   if (notChanged.length > 0) {
     lines.push('', '### Not changed', '')
-    for (const i of notChanged) lines.push(`- \`${i.workflowPath}\`, ${KIND_TITLE[i.kind]}: ${i.summary}`)
+    for (const i of notChanged) lines.push(`- \`${i.workflowPath}\`, ${KIND_TITLE[i.kind]}: ${textOnly(i.summary)}`)
   }
   const priced = changed.filter((i) => i.monthSavingUsd != null && i.monthSavingUsd > 0)
   if (priced.length > 0) {

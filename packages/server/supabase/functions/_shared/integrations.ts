@@ -4,6 +4,7 @@ import { log } from './logger.ts'
 import { attachTraceparent } from './trace.ts'
 import { linearGql } from './linear.ts'
 import { resolveRoutingSecrets } from './routing-secrets.ts'
+import { textOnly } from './outbound-text.ts'
 
 const intLog = log.child('integrations')
 
@@ -425,7 +426,7 @@ async function createLinearIssue(
   const variables = {
     input: {
       title: `[Mushi Mushi] ${report.summary}`,
-      description: report.description.slice(0, 500),
+      description: textOnly(report.description).slice(0, 500),
       teamId,
       priority: mapSeverityToLinear(report.severity),
     },
@@ -482,7 +483,7 @@ async function createGitHubIssue(config: Record<string, unknown>, report: Integr
     }, traceparent),
     body: JSON.stringify({
       title: `[Mushi Mushi] ${report.summary}`,
-      body: `**Category**: ${report.category}\n**Severity**: ${report.severity}\n**Component**: ${report.component ?? 'unknown'}\n\n${report.description}`,
+      body: `**Category**: ${report.category}\n**Severity**: ${report.severity}\n**Component**: ${textOnly(report.component ?? 'unknown')}\n\n${textOnly(report.description)}`,
       labels: ['mushi-report', `severity:${report.severity}`],
     }),
   })

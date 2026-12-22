@@ -53,6 +53,7 @@ import {
   toDevianceRun,
   type ComposeDeps,
 } from './recipe-compose.ts'
+import { textOnly } from '../../_shared/outbound-text.ts'
 
 const rlog = log.child('recipe')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -686,7 +687,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const prBody = [
       'Proposed from the Mushi Mushi console design plane (Plan 019).',
       '',
-      ...files.map((x) => `- \`${x.ch.path}\`: ${x.ch.reason}`),
+      ...files.map((x) => `- \`${x.ch.path}\`: ${textOnly(x.ch.reason)}`),
       '',
       'This PR stays a **draft** so your CI does not run until you mark it ready for review.',
       `Requested by ${c.get('authMethod') === 'apiKey' ? `API key ${String(c.get('apiKeyPrefix') ?? '')}` : `console user ${userId}`}.`,

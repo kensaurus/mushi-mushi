@@ -116,6 +116,7 @@ import { activeWorkClaims, enqueueReports } from '../../_shared/work-claims.ts';
 import { hostOnline } from '../../_shared/work-lanes.ts';
 import { mapWithConcurrency } from '../../_shared/concurrency.ts';
 import { buildStations } from '../../_shared/project-home.ts';
+import { textOnly } from '../../_shared/outbound-text.ts';
 
 const plog = log.child('pipeline-routes');
 
@@ -1275,7 +1276,7 @@ async function requeueClaims(c: Ctx, db: Db, userId: string, raw: unknown, now: 
 
 /** The comment Close posts on the pull request when asked: the reason, plainly, and where it came from. */
 export function closeCommentBody(reason: string): string {
-  return `Closed from Mushi Mushi without merging. Reason: ${reason.replace(/\s+/g, ' ').trim()}`.slice(0, 1200);
+  return `Closed from Mushi Mushi without merging. Reason: ${textOnly(reason.replace(/\s+/g, ' ').trim())}`.slice(0, 1200);
 }
 
 async function runAction(

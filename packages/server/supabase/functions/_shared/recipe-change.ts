@@ -36,6 +36,7 @@ import { ENV_TEMPLATE_NAME, inventoryPathOf, isWritablePath, parseRecipeManifest
 import { normalizeRepoPath } from './recipe-glob.ts'
 import type { readRepoFile, RecipeRepo, RecipeRepoResolution } from './recipe-github.ts'
 import { scanForSecrets } from './secret-scan.ts'
+import { textOnly } from './outbound-text.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 
@@ -225,7 +226,7 @@ export async function executeRecipeChangeJob(db: Db, jobId: string, input: Recip
       body: [
         'Proposed by Mushi Mushi from the app recipe (Plan 019).',
         '',
-        ...plan.files.map((f) => `- \`${f.path}\`: ${f.reason}`),
+        ...plan.files.map((f) => `- \`${f.path}\`: ${textOnly(f.reason)}`),
         '',
         input.element === 'store' || input.element === 'release'
           ? 'After you merge, your own CI publishes the listing with your own key. Mushi Mushi never publishes to a store.'

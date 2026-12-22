@@ -24,6 +24,7 @@
 
 import { changeRisk, isCopyPath, isTestPath, isUiPath, pathRisk, type RiskTier } from './quality-gate.ts'
 import type { PrCheckItem, PrCheckOutcome } from './pr-check-types.ts'
+import { textOnly } from './outbound-text.ts'
 
 export type ChangeType = 'migration' | 'ci' | 'dependency' | 'config' | 'screen' | 'copy' | 'test_only' | 'docs' | 'logic'
 export type ReviewBucket = 'le2' | 'le10' | 'le30' | 'gt30'
@@ -258,7 +259,7 @@ export function expectationSentence(e: Expectation): string {
 }
 
 /** Text from outside (labels carry file names) never breaks the Markdown. */
-const md = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[<>]/g, '').replace(/`/g, "'").slice(0, 200)
+const md = (s: string) => textOnly(s.replace(/[\r\n]+/g, ' ').replace(/[<>]/g, '').replace(/`/g, "'")).slice(0, 200)
 
 /** The section for the Mushi check summary and the PR body. No line can read as a "Mushi report:" or "Resolved" line. */
 export function expectationMarkdown(e: Expectation): string {

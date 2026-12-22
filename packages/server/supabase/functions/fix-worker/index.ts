@@ -234,6 +234,7 @@ import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRa
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
 import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
+import { textOnly } from '../_shared/outbound-text.ts';
 
 /** The report columns the fix reads (one report, or each report of a combined fix). */
 const REPORT_FIX_COLUMNS =
@@ -1642,7 +1643,7 @@ ${
       // or for a first try, the branch gets a PR the usual way.
       const refreshed = reuse
         ? await refreshOpenPullRequest(ghToken, { owner: repo.owner, repo: repo.repo }, reuse.prNumber, {
-            append: `### Added by a Mushi Mushi retry (AI-generated)\n\n${fix.summary}\n\n${prFiles.map((f) => `- \`${f.path}\``).join('\n')}`,
+            append: `### Added by a Mushi Mushi retry (AI-generated)\n\n${textOnly(fix.summary)}\n\n${prFiles.map((f) => `- \`${textOnly(f.path)}\``).join('\n')}`,
             labels,
           })
         : ({ open: false } as const);

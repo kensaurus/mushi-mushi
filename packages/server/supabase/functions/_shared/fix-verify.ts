@@ -31,6 +31,7 @@ import { isLockFile, type ReviewFinding, type ReviewVerdict } from './fix-review
 import { matchFramePathsToTree } from './sentry-frames.ts'
 import { isCheckConfigPath } from './check-config-paths.ts'
 import { isFixUndone } from './fix-report-truth.ts'
+import { textOnly } from './outbound-text.ts'
 export { isCheckConfigPath }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1380,13 +1381,13 @@ export function revertBranchName(mergeSha: string): string {
  * so the full text goes here.
  */
 export function revertPrBody(input: { signal: RegressionSignal; detail: string | null; prUrl: string | null; mergeSha: string; fixTitle?: string | null }): string {
-  const fixTitle = input.fixTitle?.trim().slice(0, 2000) ?? ''
+  const fixTitle = textOnly(input.fixTitle?.trim()).slice(0, 2000)
   return [
     `Mushi Mushi opened this revert because ${REGRESSION_LABEL[input.signal].toLowerCase()} after it merged ${input.prUrl ?? 'a verified fix'} (commit ${input.mergeSha.slice(0, 7)}).`,
     '',
     fixTitle ? `The fix it reverts:\n\n${fixTitle.split('\n').map((l) => `> ${l}`).join('\n')}` : '',
     '',
-    input.detail ? `Signal: ${input.detail}` : '',
+    input.detail ? `Signal: ${textOnly(input.detail)}` : '',
     '',
     'It restores the files that fix changed to their state before the merge. No later commit touched them.',
     '',

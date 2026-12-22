@@ -160,6 +160,7 @@ import {
   type ReviewDiff,
   type ReviewVerdict,
 } from '../_shared/fix-review.ts'
+import { textOnly } from '../_shared/outbound-text.ts'
 
 const log = rootLog.child('agent-pr-review')
 
@@ -585,6 +586,14 @@ function githubHeaders(token: string): Record<string, string> {
     'X-GitHub-Api-Version': '2022-11-28',
     'Content-Type': 'application/json',
   }
+}
+
+/** The review with every text in it as words (outbound-text.ts): the comment is on GitHub, the console keeps the original. */
+export function wordsOnly<T>(value: T): T {
+  if (typeof value === 'string') return textOnly(value) as T
+  if (Array.isArray(value)) return value.map(wordsOnly) as T
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wordsOnly(v)])) as T
+  return value
 }
 
 /** One Mushi review comment per PR: edit the earlier one, else post a new one. */
@@ -1522,7 +1531,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
 
   try {
     const reportUrl = attempt.report_id ? `${(deps.consoleBaseUrl ?? defaultConsoleBaseUrl)()}/reports/${attempt.report_id}` : null
-    const body = formatReviewComment(review, { model, headSha: details.headSha, diff, reportUrl, sinceSha: incremental?.base ?? null })
+    const body = formatReviewComment(wordsOnly(review), { model, headSha: details.headSha, diff, reportUrl, sinceSha: incremental?.base ?? null })
     const existing = row.comment_id == null ? null : Number(row.comment_id) || null
     const posted = await (deps.upsertComment ?? defaultUpsertComment)(token, ref, pr.number, body, existing)
     if (posted) {

@@ -76,6 +76,7 @@ import {
   ReplayAttackError,
   RateLimitError,
 } from '../../_shared/webhook-middleware.ts'
+import { NO_LINK_PREVIEWS } from '../../_shared/ops-slack.ts'
 
 const log = rootLog.child('slack-events')
 
@@ -863,7 +864,7 @@ export async function runVoiceCommand(
     await fetch(form.response_url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ response_type: 'ephemeral', replace_original: true, ...msg }),
+      body: JSON.stringify({ response_type: 'ephemeral', replace_original: true, ...msg, ...NO_LINK_PREVIEWS }),
     }).catch((err) => log.error('response_url POST failed', { err: String(err) }))
   }
   return result

@@ -74,7 +74,7 @@ import {
 } from '../../_shared/ops-events.ts'
 import { eph, openAlerts, runOpsCommand, type SlashReply } from '../../_shared/ops-commands.ts'
 import { scheduleSentryOps, type SentryOpsInput } from '../../_shared/ops-sources.ts'
-import { looksLikeBotToken, looksLikeSigningSecret, postSlackWebhook, slackApi, slackAuthTest, SLACK_WEBHOOK_HOST } from '../../_shared/ops-slack.ts'
+import { looksLikeBotToken, looksLikeSigningSecret, NO_LINK_PREVIEWS, postSlackWebhook, slackApi, slackAuthTest, SLACK_WEBHOOK_HOST } from '../../_shared/ops-slack.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import type { Variables } from '../types.ts'
@@ -856,7 +856,7 @@ async function postResponseUrl(url: string, reply: SlashReply, deps: OpsRouteDep
     await (deps.fetchImpl ?? fetch)(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...reply, replace_original: true }),
+      body: JSON.stringify({ ...reply, replace_original: true, ...NO_LINK_PREVIEWS }),
       signal: AbortSignal.timeout(5_000),
     })
   } catch (err) {

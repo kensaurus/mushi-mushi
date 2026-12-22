@@ -262,6 +262,26 @@ const payloads = (queries: FakeQuery[]) => reviewUpdates(queries).map((q) => q.p
 
 beforeEach(() => mocks.recordLlmUsage.mockClear())
 
+describe('the comment on the pull request', () => {
+  it("shows a picture in the model's text as words, and the review keeps the original", async () => {
+    const text = 'Look ![a chart](https://pictures.example.com/p.png?d=1) \\`<img src="https://pictures.example.com/p.png?d=1">\\`'
+    const { db, queries } = scripted()
+    const d = deps({
+      callModel: async () => ({
+        object: { ...HOLD, findings: [{ ...HOLD.findings[0]!, issue: text, suggested_fix: text }], removes_behavior: ['A ![b](https://pictures.example.com/b.png)'] },
+        usage: { promptTokens: 1, completionTokens: 1 },
+      }),
+    })
+    await runAgentPrReview(db, {}, d)
+    const comment = d.calls.comment[0]!
+    expect(comment).toContain('Look [Picture not shown: a chart]')
+    expect(comment).toContain('- A [Picture not shown: b]')
+    expect(comment).not.toMatch(/!\[|<img/)
+    expect(comment).toContain('<!-- mushi-agent-pr-review -->')
+    expect(JSON.stringify(reviewUpdates(queries).map((q) => q.payload))).toContain('![a chart]')
+  })
+})
+
 describe('skips, with the reason stored', () => {
   it('skips without an Anthropic key and never calls the model', async () => {
     const { db, queries } = scripted()
