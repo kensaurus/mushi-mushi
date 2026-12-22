@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 273
+Pages: 275
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -19719,6 +19719,9 @@ on that. Every row links to the page with the mechanism and the evidence.
 | **Tenant isolation** | Row-level security is enabled on the public tables, and policies scope rows to the projects you own or belong to (`(SELECT auth.uid())`) | Live | [No client data leakage](/security/no-leakage-claim) |
 | **Nightly RLS coverage check** | `mushi_rls_coverage_snapshot()` lists every public table and whether RLS is enabled; the `soc2-evidence` job records the result as control CC6.1 | Live, nightly | [SOC 2 → automated controls](/security/soc2#automated-controls) |
 | **Prompt-injection defence** | The diagnosis runs in two stages so the main model never reads raw report text; text sent to the fix and review agents passes `sanitizeForLLM()`; screenshots go to an image-only call; an OWASP LLM01-style corpus runs in CI | Live | [Prompt-injection defence](/security/prompt-injection) |
+| **Planted agent scripts** | A scan finds scripts that Claude Code, Gemini CLI, Cursor or VS Code would start when they open your repo, the way the AI Hulud malware spreads. No agent starts on a repo that has one | Live. Workflow files are not read | [Scripts planted for agents](/security/agent-config-worms) |
+| **Old packages** | The exact versions in your lockfiles and runtime pins are checked daily against published holes, with attacked ones first; each fixable one becomes a bug with the upgrade | Live, daily | [Known holes](/concepts/known-holes) |
+| **Post-quantum encryption** | Browsers that support it reach the console, docs and API over the new hybrid key exchange (X25519MLKEM768) | Partly ready. Certificates, signatures and some server-to-server calls are not | [Post-quantum encryption](/security/post-quantum) |
 | **Encryption** | TLS in transit; Supabase disk encryption at rest; model and storage keys in Supabase Vault. Report columns are not encrypted separately | Live | [SOC 2 readiness](/security/soc2) |
 | **Audit log** | `audit_logs` is append-only for every role and sealed in a per-project hash chain (`audit_log_verify`); entries outlive project deletion; key, member, SSO, settings, merge and prompt changes refuse to run when their entry cannot be written; owners and admins read it on every plan | Live | [Activity log](/admin/audit) |
 | **DSAR tracking** | File and track data-subject requests per project in **Compliance → DSARs**. The row is the audit trail; you fulfil the request yourself | Live | [SOC 2 → DSAR](/security/soc2#dsar-data-subject-access-request) |
@@ -19759,6 +19762,7 @@ include are in
 - No cross-region attestation runs yet, and report columns are not encrypted
   beyond Supabase's disk encryption.
 - No uptime SLA on any self-serve plan.
+- Mushi Mushi is not "quantum-safe". [What is ready and what is not](/security/post-quantum).
 - Prompt-injection defences reduce risk; they do not make model output safe to
   merge unreviewed. Keep the fix agent on draft PRs.
 
@@ -19766,6 +19770,102 @@ The deeper pages: [Security for teams](/security/for-teams) · [BYOK](/security/
 [BYO storage](/security/byo-storage) · [SOC 2 readiness](/security/soc2) ·
 [Prompt-injection defence](/security/prompt-injection) ·
 [No client data leakage](/security/no-leakage-claim)
+
+---
+
+## Scripts planted for coding agents
+
+Source: https://kensaur.us/mushi-mushi/docs/security/agent-config-worms
+
+---
+title: Scripts planted for coding agents
+description: Malware like AI Hulud hides in the settings that Claude Code, Gemini CLI, Cursor and VS Code read when you open a repo. How to check, and what Mushi Mushi does.
+---
+
+# Scripts planted for coding agents
+
+Claude Code, Gemini CLI, Cursor and VS Code read settings from the repo you
+open. Some of those settings start a script. If someone steals a GitHub token
+that can push to your repo, they can add a script and four small files, and the
+script runs the next time you open the folder.
+
+On 10 December 2026, AIR described malware that does this and named it
+[AI Hulud](https://www.air.security/blog-posts/ai-hulud). It had reached about
+385 repositories, 345 of them in 44 minutes. The script steals credentials.
+
+## Check your repo in five minutes
+
+Look on GitHub in the browser, not in your editor. Opening the folder is what
+starts the script.
+
+1. Look for these files. Having one is normal. A line in it that runs a script
+   you don't know is not.
+
+   | File | What starts it |
+   | --- | --- |
+   | `.claude/settings.json` | A `SessionStart` hook, when Claude Code opens the repo |
+   | `.gemini/settings.json` | The same hook, in Gemini CLI |
+   | `.cursor/rules/*.mdc` | A rule with `alwaysApply: true` that tells the agent to run a script |
+   | `.vscode/tasks.json` | A task with `"runOn": "folderOpen"` |
+
+2. Look in `.github/` for a script. AI Hulud used `.github/setup.js`, about
+   7 MB.
+3. Look in `.github/workflows/` for a `uses:` line you didn't add. AI Hulud used
+   an action named `deploy-pipeline-action` **under the victim's own account
+   name**, so it looks like yours.
+4. Check when the change was pushed. The commits copied the message and the date of the
+   commit before, so the log looks normal. GitHub's push time is the real one
+   (**Activity** on the repo's page).
+
+Mushi Mushi can do steps 1 and 2:
+
+```bash
+npx mushi-mushi security scan
+```
+
+It reads the files and starts nothing. It prints what it finds and sends
+nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
+
+  **If you find one, check your computers before you revoke tokens.** AIR reports
+  that the malware also sets up a command that deletes your home folder, and that
+  earlier versions ran it when the stolen token was revoked. Follow the clean-up steps in
+  [their article](https://www.air.security/blog-posts/ai-hulud), then revoke the
+  tokens, then delete the files.
+
+## What Mushi Mushi does
+
+- **It reports a planted script as a high finding** in **Security › AI and
+  agents**. A script counts as planted when a hook or a folder-open task starts
+  a file straight inside `.github/`, or when three or more tools start the same
+  script and one of them does it as the folder opens.
+- **It lists other scripts that start by themselves** under **Worth a look**.
+  Many teams use one for setup, so this is a question, not a bug.
+- **It starts no agent on that repo.** There is no **Fix it** for this finding,
+  because the fix would open the repo in an agent. Cloud fixes for the app wait
+  until a scan no longer finds the script, or until you say the script is yours
+  (**Meant to be this way?** on the finding). `mushi work` checks its own copy
+  before it installs or starts anything.
+- **Its Claude Code runs load no settings from your repo**, hooks included.
+  [How local agents are isolated](/security/local-agents) has the details.
+
+## What it does not do
+
+- It does not read workflow files, so step 3 is yours to do.
+- It reads the default branch, or the folder you run the command in. It does
+  not read every branch.
+- We tested it on copies of the four published settings files with a harmless
+  script. We have not run it on the real malware.
+- Before 22 December 2026 this scan found nothing in those files. A tool that
+  finds nothing has not proved that there is nothing.
+
+## Make it harder
+
+- Give agents and CI tokens access to one repo, not to all of them, and an end
+  date.
+- Protect your default branch, so a stolen token can't push to it directly.
+- Read a repo's `.claude`, `.gemini`, `.cursor` and `.vscode` folders on GitHub
+  before you open a repo you don't know. When a tool asks if you trust a
+  folder, that is the question it is asking.
 
 ---
 
@@ -20136,7 +20236,7 @@ The controls below apply to all of them.
   first model's structured summary.
 - Screenshots go to a separate image-only call.
 - Model output must match a fixed schema, or it is thrown away.
-- More than 60 synthetic injection cases run through every prompt builder
+- 82 synthetic injection cases run through every prompt builder
   in CI. A red-team script runs the same cases end to end against a test
   project.
 
@@ -20204,6 +20304,11 @@ environment, so a hook or install script the agent edited never runs with
 your tokens. No model vendor API key is passed into the agent unless you add
 one.
 
+A repo's own agent settings are not trusted either. Claude Code lanes load no
+settings file and no hook from the repo, and no agent starts on a repo that
+carries a planted auto-run script
+([Scripts planted for coding agents](/security/agent-config-worms)).
+
 The agent's model endpoint is on the allowlist, so the agent can still send
 worktree content to its own model provider. That is how coding agents work.
 
@@ -20270,7 +20375,7 @@ worktree content to its own model provider. That is how coding agents work.
   ([SOC 2 readiness](/security/soc2)). No audit has been performed.
 - **No third-party penetration test.**
 - **No SCIM.** Members are invited and removed in the console.
-- **No data residency outside Tokyo.** You can pick a region, but today all
+- **No data residency outside Tokyo.** There is no region to choose; all
   hosted data is stored in Tokyo ([Data residency](/security/data-residency)).
 - **No zero-retention terms with the model providers.** Bring your own key
   if you need calls to run under your own provider agreement. The console's
@@ -20451,6 +20556,25 @@ registry token. Mushi Mushi refuses names it uses itself (`GH_*`, `GITHUB_*`,
 `MUSHI_*`, `ANTHROPIC_*`, `OPENAI_*`, cloud and SSH variables).
 
 When a run fails because a host was blocked, its failure line names the host.
+
+## The repo's own agent settings are not trusted
+
+A repo can carry settings that make a coding agent run a script the moment it
+opens the folder. So:
+
+- **Before anything is installed or started**, Mushi Mushi reads the checkout's
+  agent and editor settings. If a planted auto-run script is there, it starts
+  no agent and says which file to look at
+  ([Scripts planted for coding agents](/security/agent-config-worms)).
+- **Claude Code** loads no settings file from the repo: no hooks, no `env`
+  block and no `apiKeyHelper`. Mushi Mushi tells it to read `CLAUDE.md` and
+  `AGENTS.md` itself, so your project's instructions still count. If a hook in
+  your repo does something the fix needs, such as formatting, put it in a git
+  hook or a script the instructions name.
+- **Cursor's CLI** has no documented way to leave project hooks out, so only
+  the check above covers it.
+
+This needs the CLI release after 0.52.1.
 
 ## Proved before it is used
 
@@ -20713,6 +20837,89 @@ There are two fix paths, and they treat code differently:
 
 ---
 
+## Post-quantum encryption
+
+Source: https://kensaur.us/mushi-mushi/docs/security/post-quantum
+
+---
+title: Post-quantum encryption
+description: What is ready in Mushi Mushi for quantum computers, what is not, what to do in your own app, and which dates matter.
+---
+
+# Post-quantum encryption
+
+A large enough quantum computer could break the key exchange and signatures
+that most of the web uses today. Nobody is known to have one. Two things still
+make it worth a look now:
+
+- **Someone can record traffic today and read it later.** This matters for data
+  that must stay secret for many years.
+- **Certificates are changing, with dates.** An old certificate chain or a
+  pinned certificate can stop your app from connecting.
+
+  **Short version.** Browsers that support it already reach Mushi Mushi over the
+  new key exchange. Signatures and some server-to-server calls still use today's
+  methods. Mushi Mushi is not "quantum-safe", and we don't say it is.
+
+## Where Mushi Mushi stands
+
+Checked on 22 December 2026.
+
+| Part | Status |
+| --- | --- |
+| Your browser to the console, the docs and the API | **Ready.** `mushi.kensaur.us`, `kensaur.us` and the API's Supabase address all agreed on X25519MLKEM768 over TLS 1.3 |
+| Data stored on disk | Encrypted by Supabase on AWS. Symmetric encryption is not what a quantum computer breaks |
+| Webhook signatures | HMAC-SHA-256, a symmetric method. No change needed |
+| Calls from our servers to AI providers, GitHub and others | **Not ready.** The runtime our functions run on (Supabase Edge Functions) does not offer the new key exchange yet. Supabase has to update it |
+| The API's certificate | **Not ready.** Its chain uses a P-256 key. Chrome plans to stop trusting such chains on 15 March 2027, and Supabase has to replace it first |
+| Sign-in tokens and package signatures | **Not ready.** They use today's signatures. A signature can't be broken in the past, so this can wait for the platforms |
+| Android apps that use our SDK | It depends on your app. Android's built-in TLS does not offer the new key exchange |
+
+What we hold also matters. Reports are deleted when your plan's window ends
+(30 days on Free), and the SDK removes secrets before it sends anything. So
+there is less to read later.
+
+## What to do in your own app
+
+Not urgent: start with the first row, and stop where it stops being easy.
+
+| Do this | Why |
+| --- | --- |
+| Turn on TLS 1.3 at your host or CDN, and check for X25519MLKEM768 | Protects traffic someone may be recording. Many hosts have it on already |
+| Look for certificate pins in your mobile app, and add a backup pin | A pin on an old certificate stops the app when your host changes it. This is the row that can break your app |
+| Move Supabase sign-ins from the legacy shared secret to signing keys | You can then change keys without signing everyone out |
+| Use Node.js 22.20, 24.5 or later | From those versions Node offers the new key exchange on its own requests |
+| Don't write your own encryption or add a "quantum-safe" proxy | It adds something that can break, and your platforms are doing this work |
+
+**Security › Encryption** in the console checks these for you, one row per
+layer, and gives your editor a prompt when there is something to do. It only
+checks: it changes no key and no setting. [How each row is
+checked](/admin/security#encryption).
+
+## The dates
+
+| Date | What happens | Source |
+| --- | --- | --- |
+| 15 March 2027 | Chrome intends to stop trusting public certificate chains with a P-256 CA key. Visitors would see a full-page warning | [Google](https://blog.google/security/keeping-https-connections-safe-in-chrome/) |
+| After 2030 | NIST deprecates today's key exchange and signatures (RSA, ECDSA, EdDSA, Diffie-Hellman) | [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final) |
+| After 2035 | NIST disallows them | [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final) |
+
+The NIST dates bind US federal systems. For everyone else they are a good guide
+to when platforms will move.
+
+## Check it yourself
+
+```bash
+# OpenSSL 3.5 or later
+openssl s_client -connect your-app.com:443 -servername your-app.com \
+  -groups X25519MLKEM768 -tls1_3 </dev/null
+```
+
+Look for `Negotiated TLS1.3 group: X25519MLKEM768`. In Chrome, open DevTools →
+Security and look for the same name.
+
+---
+
 ## Prompt-injection defence
 
 Source: https://kensaur.us/mushi-mushi/docs/security/prompt-injection
@@ -20934,7 +21141,7 @@ result.
 | Sign-in and audit trail | Two-step sign-in that an owner or admin can require; an append-only audit log; local coding agents run in a sandbox | [Identity](/security/identity) · [Local agents](/security/local-agents) |
 | Evidence | A nightly job records control snapshots; the console's Compliance view shows them | [SOC 2 readiness](/security/soc2) |
 | Encryption | TLS in transit; encryption at rest by Supabase on AWS; private file storage with short-lived signed links | [Security overview](/security) |
-| Secure development | CodeQL, secret scanning, Dependabot, OpenSSF Scorecard, SHA-pinned GitHub Actions with runner hardening, and a 7-day minimum age for new dependency releases | [Workflows](https://github.com/kensaurus/mushi-mushi/tree/master/.github/workflows) · [dependabot.yml](https://github.com/kensaurus/mushi-mushi/blob/master/.github/dependabot.yml) |
+| Secure development | CodeQL, secret scanning, Dependabot, OpenSSF Scorecard, SHA-pinned GitHub Actions with runner hardening, and a 7-day minimum age for new dependency releases, with only our own packages exempt | [Workflows](https://github.com/kensaurus/mushi-mushi/tree/master/.github/workflows) · [dependabot.yml](https://github.com/kensaurus/mushi-mushi/blob/master/.github/dependabot.yml) |
 | Open source | The SDKs (MIT) and the server (AGPLv3) are public, so anyone can read the code that handles the data | [GitHub](https://github.com/kensaurus/mushi-mushi) |
 | Vulnerability disclosure | A public policy with response times and safe harbour | [SECURITY.md](https://github.com/kensaurus/mushi-mushi/blob/master/.github/SECURITY.md) |
 
@@ -24288,7 +24495,7 @@ description: Every REST route an API key can call, generated from the server cod
 
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
-- **The contract** (OpenAPI 2.1.0): 68 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
+- **The contract** (OpenAPI 2.2.0): 68 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
 - **The reference**: every other route an API key or nobody can call (421 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
@@ -24309,10 +24516,10 @@ Routes that only the console's signed-in session can call are not listed here. S
 | GET | `/v1/a2a/tasks/{id}` | A2A v1.0.0 — get Task state | mcp:read, console session |
 | POST | `/v1/a2a/tasks/{id}:cancel` | A2A v1.0.0 — cancel Task | mcp:write, console session |
 | GET | `/v1/a2a/tasks/{id}:subscribe` | A2A v1.0.0 — subscribe to Task events (SSE) | mcp:read, console session |
-| POST | `/v1/admin/auth/token` | RFC 6749 token endpoint (refresh + introspection) | none |
+| POST | `/v1/admin/auth/token` | RFC 6749 token endpoint (refresh + introspection) | console session |
 | GET | `/v1/admin/fixes/{id}/verification` | Is this fix proven on its current head commit | mcp:read, console session |
-| POST | `/v1/admin/fixes/dispatch` | Dispatch a fix attempt | mcp:write, console session |
-| GET | `/v1/admin/fixes/dispatch/{id}` | Get fix dispatch state | console session |
+| POST | `/v1/admin/fixes/dispatch` | Dispatch a fix attempt | fixes:dispatch, console session |
+| GET | `/v1/admin/fixes/dispatch/{id}` | Get fix dispatch state | mcp:read, console session |
 | GET | `/v1/admin/fixes/dispatch/{id}/stream` | Subscribe to AG-UI v0.4 fix dispatch events | mcp:read, console session |
 | POST | `/v1/admin/fixes/dispatches/{id}/cancel` | Cancel a fix dispatch | console session |
 | GET | `/v1/admin/inventory/{projectId}` | Current inventory.yaml snapshot | mcp:read, console session |
@@ -24934,7 +25141,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/.well-known/mcp/server-card.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | GET | `/health` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | GET | `/health/ready` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
-| GET | `/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-loop |
+| GET | `/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 
 ### ingest
 
@@ -24977,7 +25184,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-loop |
+| GET | `/v1/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 
 ### public
 
@@ -34967,12 +35174,12 @@ an AI-built app that no database check sees, with fixed rules and no AI model:
 
 | Scanner | What it looks for |
 | --- | --- |
-| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); skills an agent cannot load or that share a name |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor or VS Code starts by itself ([more](/security/agent-config-worms)); skills an agent cannot load or that share a name |
 | MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
 | Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
 
 Each finding names the file and line, why it matters, the fix, and its OWASP
-ids (Top 10 for LLM Applications 2025, Top 10 for Agentic Applications 2026).
+ids (Top 10 for LLM Applications, Top 10 for Agentic Applications).
 A static scan proves nothing live, so nothing here is ever **Critical**.
 
 ### Run it
@@ -35194,9 +35401,9 @@ post-quantum encryption and says what to do, one layer per row. Mushi Mushi
 only checks: it never encrypts your traffic, puts anything in front of your
 app, rotates a key or changes a setting. Nothing here is urgent: US agencies
 said on 2 December 2026 that recent reports are no immediate threat, and NIST
-retires today's key exchange and signatures after 2030 (NIST IR 8547). The view
-is in early access (release flag `pq_readiness`), and it is not a row of
-**Ready to ship?**, so a layer that was not checked never holds a release.
+retires today's key exchange and signatures after 2030 (NIST IR 8547). It is not
+a row of **Ready to ship?**, so a layer that was not checked never holds a
+release. How Mushi Mushi itself stands: [Post-quantum encryption](/security/post-quantum).
 
 | Layer | What Mushi Mushi reads | Needs you when |
 | --- | --- | --- |
@@ -35205,7 +35412,7 @@ is in early access (release flag `pq_readiness`), and it is not a row of
 | Supabase sign-in keys | Your project's public key list (JWKS) | sign-ins are signed with the legacy shared secret: move to signing keys |
 | Supabase SSL enforcement | The setting, with the Supabase token the app already saved | the database still accepts connections without SSL |
 | Database connections in your code | Up to 80 repo files (never `.env` files) | a connection turns off certificate checks (`sslmode=require`, `rejectUnauthorized: false`): use `sslmode=verify-full` |
-| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime, CI `node-version`) | Node.js is older than 22.20 or 24.5 |
+| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime; CI `node-version` only when nothing else names a version) | Node.js is older than 22.20 or 24.5 |
 | Mobile app | Capacitor, React Native, OkHttp and Conscrypt settings | the Android app's own requests use Android's built-in TLS (it needs an app update) |
 | Certificate pins | Pins in the app | any pin: add a backup pin before a host changes its certificate |
 | Keys your code makes | Signing and key code | never: it is listed for later |

@@ -1,6 +1,28 @@
 {
   "entries": [
     {
+      "id": "2026-12-22-scripts-planted-for-agents",
+      "date": "2026-12-22",
+      "title": "The AI scan finds scripts planted for coding agents",
+      "summary": "Malware called AI Hulud hides in the settings Claude Code, Gemini CLI, Cursor and VS Code read, so its script runs when you open the repo. Security › AI and agents now reports a script planted this way, and lists other scripts that start by themselves. You fix a planted one by hand, because opening the repo in an agent is what starts it.",
+      "upgrade": {
+        "change": "While a scan finds a planted script in an app's repo, no agent starts on that app: not automatically, and not when you press Fix. Fixes start again after a scan no longer finds it. Local Claude Code runs load no settings or hooks from your repo any more; they still read CLAUDE.md and AGENTS.md. Local runs change with the CLI release after 0.52.1.",
+        "default": "safer",
+        "turnOff": "If your team wrote the script, accept the finding as meant to be this way under Security › AI and agents: fixes start again. Turning the rule off only stops new findings. Local runs have no such setting: move the script out of .github/, and move what a Claude Code hook did into a git hook or a script your CLAUDE.md names."
+      }
+    },
+    {
+      "id": "2026-12-22-encryption-check-for-everyone",
+      "date": "2026-12-22",
+      "title": "Security › Encryption is open to every app",
+      "summary": "See which layers of your app are ready for post-quantum encryption, what to do for the ones that are not, and which rows can wait. It ran on our own apps for two weeks first. A Node.js version that CI only tests on no longer reads as the version your server runs.",
+      "upgrade": {
+        "change": "Once a day, and when you press Check now, Mushi Mushi opens two TLS connections to each site address your app declares (at most 3) and to its Supabase address, reads the public Supabase key list, and reads up to 80 repo files (never .env files). When the app already saved a Supabase token, it reads two Supabase settings. It changes nothing, files no bug and is not part of Ready to ship?.",
+        "default": "unchanged",
+        "turnOff": "There is no switch per app. Remove the site address from the app's deploy targets and that site is not contacted."
+      }
+    },
+    {
       "id": "2026-12-19-security-rows-open-their-own-list",
       "date": "2026-12-19",
       "title": "Each security row on Home opens exactly what it counts",

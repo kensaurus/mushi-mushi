@@ -56,7 +56,7 @@ result.
 | Sign-in and audit trail | Two-step sign-in that an owner or admin can require; an append-only audit log; local coding agents run in a sandbox | [Identity](/security/identity) · [Local agents](/security/local-agents) |
 | Evidence | A nightly job records control snapshots; the console's Compliance view shows them | [SOC 2 readiness](/security/soc2) |
 | Encryption | TLS in transit; encryption at rest by Supabase on AWS; private file storage with short-lived signed links | [Security overview](/security) |
-| Secure development | CodeQL, secret scanning, Dependabot, OpenSSF Scorecard, SHA-pinned GitHub Actions with runner hardening, and a 7-day minimum age for new dependency releases | [Workflows](https://github.com/kensaurus/mushi-mushi/tree/master/.github/workflows) · [dependabot.yml](https://github.com/kensaurus/mushi-mushi/blob/master/.github/dependabot.yml) |
+| Secure development | CodeQL, secret scanning, Dependabot, OpenSSF Scorecard, SHA-pinned GitHub Actions with runner hardening, and a 7-day minimum age for new dependency releases, with only our own packages exempt | [Workflows](https://github.com/kensaurus/mushi-mushi/tree/master/.github/workflows) · [dependabot.yml](https://github.com/kensaurus/mushi-mushi/blob/master/.github/dependabot.yml) |
 | Open source | The SDKs (MIT) and the server (AGPLv3) are public, so anyone can read the code that handles the data | [GitHub](https://github.com/kensaurus/mushi-mushi) |
 | Vulnerability disclosure | A public policy with response times and safe harbour | [SECURITY.md](https://github.com/kensaurus/mushi-mushi/blob/master/.github/SECURITY.md) |
 

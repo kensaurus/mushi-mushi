@@ -5,6 +5,7 @@
  *          2026-12-14 with no change in order or writes:
  *            1b   a local worker or a person's ask holds the report;
  *            1b'  safety stops and kill switches (ADR 0092), fail closed;
+ *            1b'' a planted auto-run script in the repo (ADR 0101), fail closed;
  *            1c   the health gate (ADR 0054), automatic dispatches only;
  *            1d   the dial, the certified-kind rules and the auto-fix brakes
  *                 (ADR 0075, ADR 0134, _shared/autofix-brakes.ts).
@@ -26,6 +27,7 @@ import { decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTrigger
 import { readOpenFixPrs } from '../_shared/open-fix-prs-db.ts';
 import { storeAutoPause } from '../_shared/report-auto-budget-db.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
+import { AI_OPEN_STATUSES, AI_SCAN_SOURCE, parseAiOverrides } from '../_shared/ai-scan/settings.ts';
 
 /** The job row the gates read (fix_dispatch_jobs, as step 1 selected it). */
 export interface GateDispatch {
@@ -40,6 +42,31 @@ export interface GateDispatch {
 export type FixGateVerdict =
   | { run: true; ask: DispatchedAsk | null }
   | { run: false; outcome: 'skipped' | 'requeued'; reason: string };
+
+const PLANTED_AUTORUN_REASON =
+  'Skipped: a hidden script in this repo starts when a tool opens it, so no agent may open the repo. Remove it by hand first (Security, AI and agents).';
+
+/**
+ * An open "Hidden script starts when a tool opens this repo" finding nobody accepted as meant to be
+ * this way (console session only, audited): true, false, or null when it could not be read.
+ */
+async function plantedAutorunOpen(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean | null> {
+  const { data, error } = await db
+    .from('reports')
+    .select('id, pattern_key')
+    .eq('project_id', projectId)
+    .eq('source', AI_SCAN_SOURCE)
+    .like('pattern_key', 'ai_scan:agent_autorun_planted:%')
+    .in('status', [...AI_OPEN_STATUSES, 'fixed'])
+    .limit(50);
+  if (error) return null;
+  const open = (data ?? []) as Array<{ pattern_key: string | null }>;
+  if (open.length === 0) return false;
+  const { data: settings, error: settingsError } = await db.from('ai_scan_settings').select('overrides').eq('project_id', projectId).maybeSingle();
+  if (settingsError) return null;
+  const accepted = new Set((parseAiOverrides((settings as { overrides?: unknown } | null)?.overrides).accepted ?? []).map((a) => a.key));
+  return open.some((r) => !r.pattern_key || !accepted.has(r.pattern_key));
+}
 
 /** Steps 1b–1d, in order. The first gate that stops the job has already written why. */
 export async function runFixGates(
@@ -93,6 +120,29 @@ export async function runFixGates(
       .eq('id', dispatch.id);
     log.info('job.skipped_safety_stop', { dispatchId: dispatch.id, projectId: dispatch.project_id, code: safety.code });
     return { run: false, outcome: 'skipped', reason };
+  }
+
+  // ---- 1b''. A planted auto-run script in the repo (ADR 0101) ---------------
+  // Every dispatch, a person's included: opening the repo in an agent's
+  // machine is what starts the script. A person cleans the repo by hand; the
+  // next full scan closes the finding and fixes start again.
+  const planted = await plantedAutorunOpen(db, dispatch.project_id);
+  if (planted !== false) {
+    if (planted === null) {
+      await db
+        .from('fix_dispatch_jobs')
+        .update({ status: 'queued', started_at: null })
+        .eq('id', dispatch.id)
+        .eq('status', 'running');
+      log.warn('job.planted_autorun_unreadable_requeued', { dispatchId: dispatch.id, projectId: dispatch.project_id });
+      return { run: false, outcome: 'requeued', reason: 'Could not read the AI and agents findings; the job is queued again.' };
+    }
+    await db
+      .from('fix_dispatch_jobs')
+      .update({ status: 'skipped', error: PLANTED_AUTORUN_REASON, finished_at: new Date().toISOString() })
+      .eq('id', dispatch.id);
+    log.info('job.skipped_planted_autorun', { dispatchId: dispatch.id, projectId: dispatch.project_id });
+    return { run: false, outcome: 'skipped', reason: PLANTED_AUTORUN_REASON };
   }
 
   // ---- 1c. Stop the line (health gate, ADR 0054 Proposed) -----------------

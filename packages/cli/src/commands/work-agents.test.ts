@@ -34,13 +34,25 @@ describe('local agents: one table maps each agent to its binary and argv', () =>
       'bypassPermissions',
       '--strict-mcp-config',
       '--setting-sources',
-      'project,local',
+      '',
+      '--settings',
+      '{"disableAllHooks":true}',
+      '--append-system-prompt',
+      expect.stringContaining('read CLAUDE.md and AGENTS.md'),
       '--no-session-persistence',
       '--model',
       'opus',
     ])
     expect(edit.input).toBe(prompt)
-    expect(edit.args.join(' ').length).toBeLessThan(500)
+    expect(edit.args.join(' ').length).toBeLessThan(700)
+  })
+
+  it('claude loads no settings file and no hook in either mode, so a repo cannot start a program before the prompt', () => {
+    for (const mode of ['edit', 'ask'] as const) {
+      const { args } = agentRun('claude', { mode, workspace: '/wt', prompt: 'P' })
+      expect(args[args.indexOf('--setting-sources') + 1]).toBe('')
+      expect(JSON.parse(args[args.indexOf('--settings') + 1]!)).toEqual({ disableAllHooks: true })
+    }
   })
 
   it('claude in ask mode (the code-read audit) has read-only tools and refuses anything that would prompt', () => {
