@@ -34,6 +34,8 @@ on:
     branches: [master]
     paths:
       - 'apps/testers/**'
+      # The marketplace shows the platform names of this shared list.
+      - 'packages/brand/**'
       # The build writes each page's script policy with this script.
       - 'scripts/docs-csp-hashes.mjs'
   workflow_dispatch:
