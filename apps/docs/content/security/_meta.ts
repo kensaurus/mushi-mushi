@@ -12,4 +12,6 @@ export default {
   'no-leakage-claim': 'No client data leakage',
   'ai-features': 'AI features and their limits',
   'local-agents': 'How local agents are isolated',
+  'agent-config-worms': 'Scripts planted for agents',
+  'post-quantum': 'Post-quantum encryption',
 }

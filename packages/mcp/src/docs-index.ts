@@ -31,7 +31,7 @@ function docUrl(route: string): string {
   return route === '/' ? MUSHI_DOCS_BASE : MUSHI_DOCS_BASE + route
 }
 
-/** 273 pages, generated from llms.txt. @internal Exported for tests. */
+/** 275 pages, generated from llms.txt. @internal Exported for tests. */
 export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
   {
     title: "Mushi Mushi: the bug button for apps built with AI",
@@ -2194,6 +2194,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     excerpt: "How Mushi Mushi protects bug reports. Where data is stored, your own keys and storage, retention sweeps, RLS checks, prompt-injection defence, SOC 2 readiness.",
   },
   {
+    title: "Scripts planted for coding agents",
+    url: docUrl("/security/agent-config-worms"),
+    route: "/security/agent-config-worms",
+    markdown: "security/agent-config-worms.md",
+    keywords: ["security", "agent-config-worms", "agent", "config", "worms", "scripts", "planted", "coding", "agents"],
+    headings: ["Check your repo in five minutes", "What Mushi Mushi does", "What it does not do", "Make it harder"],
+    excerpt: "Malware like AI Hulud hides in the settings that Claude Code, Gemini CLI, Cursor and VS Code read when you open a repo. How to check your repo, and what Mushi Mushi does.",
+  },
+  {
     title: "AI features and their limits",
     url: docUrl("/security/ai-features"),
     route: "/security/ai-features",
@@ -2253,7 +2262,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/security/local-agents",
     markdown: "security/local-agents.md",
     keywords: ["security", "local-agents", "local", "agents", "are", "isolated"],
-    headings: ["What runs in the sandbox", "What the sandbox can and cannot do", "Allowed hosts", "Proved before it is used", "Sign the agent in for the sandbox", "How the fix is pushed", "Audit lanes are read-only", "Set it up"],
+    headings: ["What runs in the sandbox", "What the sandbox can and cannot do", "Allowed hosts", "The repo's own agent settings are not trusted", "Proved before it is used", "Sign the agent in for the sandbox", "How the fix is pushed", "Audit lanes are read-only"],
     excerpt: "How mushi work and local workers run Cursor and Claude Code, and the code they write, in a sandbox with no access to your files, keys or the open internet.",
   },
   {
@@ -2264,6 +2273,15 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     keywords: ["security", "no-leakage-claim", "leakage", "claim", "no", "client", "data", "we", "promise", "enforce"],
     headings: ["The three promises", "1. Your data doesn't cross project boundaries", "2. PII is scrubbed before it reaches Postgres or an LLM", "3. Screenshots are behind short-lived signed links", "BYOK — your API keys run against your account", "Where your code goes", "Vault secret scoping", "What we defer (known follow-ups)"],
     excerpt: "Explicit enumeration of Mushi Mushi's privacy boundaries, the gaps we've closed, and the controls that keep client data isolated.",
+  },
+  {
+    title: "Post-quantum encryption",
+    url: docUrl("/security/post-quantum"),
+    route: "/security/post-quantum",
+    markdown: "security/post-quantum.md",
+    keywords: ["security", "post-quantum", "post", "quantum", "encryption"],
+    headings: ["Where Mushi Mushi stands", "What to do in your own app", "The dates", "Check it yourself"],
+    excerpt: "What is ready in Mushi Mushi for quantum computers, what is not, what to do in your own app, and which dates matter.",
   },
   {
     title: "Prompt-injection defence",

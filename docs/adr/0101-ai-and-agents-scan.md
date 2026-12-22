@@ -153,6 +153,43 @@ could sit past the cap ("0 source files call a model").
   key inside a Firebase web config ships to browsers by design: neither is a model key
   (`core.ts`, both twins).
 
+## Amendment 2026-12-22: scripts that start by themselves
+
+On 2026-12-10 AIR published AI Hulud (https://www.air.security/blog-posts/ai-hulud): stolen GitHub
+tokens planted four small files in about 385 repositories (345 of them in 44 minutes on 7 December).
+Claude Code, Gemini CLI, Cursor and VS Code each start or ask for the same script,
+`node .github/setup.js`, when the folder is opened. We rebuilt the four published config files, with
+a harmless script, and ran the released scanner on them: **no finding**. It read hooks only for a
+download piped into a shell.
+
+1. **Two new rules in the same core** (agent_rules, fixed text rules, no model).
+   - `agent_autorun_planted`, high, a fact: a hook or folder-open task starts a script straight inside
+     `.github/`, or at least three tools start the same script and one of them does it when the
+     folder opens. A Cursor rule that asks for the script only counts as a further tool.
+   - `agent_autorun`, low, a guess: any other repo script that starts by itself. Many repos do this on
+     purpose, so it is listed under "Worth a look" and never filed.
+   The scan now also reads `.gemini/settings.json`, `.cursor/hooks.json`, `.github/hooks/*.json` and
+   `.vscode/tasks.json`, and the pipe-to-shell rule covers their hooks.
+2. **No agent starts on a repo with a planted finding.** The normal answer to a finding is "Fix it",
+   which opens the repo in an agent: the one thing this file waits for. So the console offers no
+   Fix it for this rule, the fix worker refuses every dispatch in that app (a person's too) until a
+   scan no longer finds it or a person accepts that finding in a console session, and a local lane checks its own checkout before it installs or starts
+   anything (`refusePlantedAutorun`, `run-store.ts`). An answer the server cannot read waits; it never
+   passes.
+3. **Local Claude lanes load no settings from the repo.** `claude -p` treats the folder as trusted, so
+   a repo's hooks and its `apiKeyHelper` ran with no prompt (measured on Claude Code 2.1.354, in a
+   marker repo). Lanes now pass `--setting-sources ''` and `disableAllHooks`; with both, neither ran.
+   That also stops CLAUDE.md loading by itself, so the prompt tells the agent to read CLAUDE.md and
+   AGENTS.md. Cursor's CLI documents no such switch; the check in 2 covers it.
+4. **What it does not do.** It does not read workflow files, so the step the worm adds to a pipeline
+   (`uses: <your account>/deploy-pipeline-action@v1`) is not found. It has not been run on the real
+   loader. It reads the default branch (console) or the checkout (CLI), not every branch. The manual
+   fix says to check the computer before revoking tokens, because AIR reports that the loader arms a
+   wipe of the home folder.
+
+False positives: 39 agent and editor files in the default branches of 23 of our own repos gave no
+finding from either rule.
+
 ## Consequences
 
 - New report source `ai_scan`, tables `ai_scan_runs` and `ai_scan_settings` (service

@@ -89,6 +89,16 @@ describe('runFixGates', () => {
     expect(v).toMatchObject({ run: false, outcome: 'skipped' })
     expect(db.tables.fix_dispatch_jobs[0].error).toMatch(/no agent may open the repo/)
 
+    // A person said it is meant to be this way: that key only.
+    const accept = (key: string) => { db.tables.ai_scan_settings = [{ project_id: P, overrides: { accepted: [{ key, reason: 'our setup script', at: '2026-12-22' }] } }] }
+    db.tables.fix_dispatch_jobs[0].status = 'running'
+    accept('ai_scan:agent_autorun_planted:.github/other.js:auto-run')
+    expect(await runFixGates(db as never, job({ trigger: 'manual' }), log)).toMatchObject({ run: false })
+    db.tables.fix_dispatch_jobs[0].status = 'running'
+    accept(planted.pattern_key)
+    expect(await runFixGates(db as never, job({ trigger: 'manual' }), log)).toEqual({ run: true, ask: null })
+
+    db.tables.ai_scan_settings = []
     planted.status = 'verified'
     expect(await runFixGates(db as never, job({ trigger: 'manual' }), log)).toEqual({ run: true, ask: null })
   })
