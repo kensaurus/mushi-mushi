@@ -71,7 +71,6 @@ describe('fixSchema', () => {
       },
     ],
     needsHumanReview: false,
-    request: null,
   }
 
   it('accepts a real fix payload', () => {
@@ -88,12 +87,6 @@ describe('fixSchema', () => {
   it('the output contract says how to answer "no cause found", and never asks for a guard', () => {
     expect(FIX_OUTPUT_CONTRACT).toContain('files: [] with needsHumanReview=true')
     expect(FIX_OUTPUT_CONTRACT).toMatch(/Never add a guard/)
-    expect(FIX_OUTPUT_CONTRACT).toContain('Put the owner\'s question in `request`')
-  })
-
-  it('accepts a no-change answer whose request is the owner\'s question, or null', () => {
-    expect(fixSchema.safeParse({ ...validFix, files: [], needsHumanReview: true, request: 'Send the server log.' }).success).toBe(true)
-    expect(fixSchema.safeParse({ ...validFix, files: [], needsHumanReview: true, request: null }).success).toBe(true)
   })
 
   it.each([

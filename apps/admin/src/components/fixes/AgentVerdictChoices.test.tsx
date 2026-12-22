@@ -54,9 +54,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function render(verdict: string, onDone = vi.fn(), checkCommit = false, question: string | null = null, askedNothing = false) {
+async function render(verdict: string, onDone = vi.fn(), checkCommit = false, question: string | null = null) {
   await act(async () => {
-    root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict, onDone, checkCommit, question, askedNothing })))
+    root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict, onDone, checkCommit, question })))
   })
   return onDone
 }
@@ -72,15 +72,6 @@ async function openMore() {
 }
 
 describe('AgentVerdictChoices', () => {
-  // mushi-report 818d37be: the dialog said "the agent stopped to ask you something" when it had asked nothing.
-  it('asks for details, not an answer, when the agent asked for nothing', async () => {
-    await render('needs_human', vi.fn(), false, null, true)
-    expect(q('fixes-queue-answer')?.textContent).toBe('Add details and try again')
-    await click(q('fixes-queue-answer'))
-    expect(document.body.textContent).toContain('The agent found no cause.')
-    expect(document.body.textContent).not.toMatch(/stopped to ask|Your answer/)
-  })
-
   // Owner 2026-12-06 (button hierarchy): one recommended action on the row, by the row's state; the
   // rest in ⋯ with the destructive one last.
   it('offers ONE recommended action, the rest in ⋯ with "Not a code bug" last; closing only after asking', async () => {

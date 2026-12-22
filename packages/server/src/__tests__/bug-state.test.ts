@@ -21,7 +21,6 @@ import {
   SHIP_CHECK_WINDOW_MS,
   type BugStateReport,
 } from '../../supabase/functions/_shared/bug-state.ts'
-import { classifyNoPrSummary, noPrErrorText } from '../../supabase/functions/_shared/cloud-agent-no-pr.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
 import { latestReviewVerdicts } from '../../supabase/functions/_shared/fix-report-truth-load.ts'
 import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
@@ -550,49 +549,6 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     )
     expect(agentReasonHead(`${NEEDS}I made no changes.`)).toBeNull()
     expect(verdictLine('needs_human', null)).toBe('The coding agent says a person must decide this. Read its notes, then decide.')
-  })
-
-  // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
-  describe('the question is what the agent asked for, never the report said back', () => {
-    const NOTHING = 'The coding agent found no cause and asked for nothing. Add what you know, or close the bug.'
-    const shown = (note: string) => stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `${NEEDS}${note}` })])
-
-    it.each([
-      ['the symptom as reported', 'The endpoint returns 500 when the handler throws.'],
-      ['a paraphrase of it', 'An exception in the handler produces an HTTP 500.'],
-      ['a finding against it, and notes', 'The handler never returns 500 when it throws. I checked api/orders.ts.'],
-      ['a symptom that opens with a verb', 'Add to cart returns 500. Share button does nothing.'],
-      ['a symptom in the request field', 'Request: The endpoint returns 500 when the handler throws. I checked api/orders.ts.'],
-      ['an explicit "asked for nothing"', 'Request: none. Confirm the handler path in api/orders.ts was the only one I read.'],
-    ])('%s is not a question', (_name, note) => {
-      const s = shown(note)
-      expect(s.state).toBe('needs_you')
-      expect(s.line).toBe(NOTHING)
-      expect(s.agent_reason).toBeNull()
-    })
-
-    it.each([
-      ['a request after an echo', 'Returns 500 when the handler throws. I checked api/orders.ts. Send the server log.', 'Send the server log.'],
-      ['the request field, over its notes', 'Request: Send the server log. The handler never returns 500.', 'Send the server log.'],
-      ["a request in the report's words", 'Confirm the handler returns 500 when it throws.', 'Confirm the handler returns 500 when it throws.'],
-      ['a decision that is the owner\'s', 'The limit is 5 today. Raising it is a pricing call for you.', 'Raising it is a pricing call for you.'],
-      ['identifiers and globs as written', 'Request: Confirm ETAX_PAY_STEPS and `Bash(*)`. Notes.', 'Confirm ETAX_PAY_STEPS and Bash(*).'],
-    ])('%s is the question', (_name, note, question) => {
-      expect(shown(note).agent_reason).toBe(question)
-      expect(shown(note).line).toBe(`The coding agent needs your decision: "${question}"`)
-    })
-
-    it('a question about whether it is already live is not proof that it is', () => {
-      const s = shown('Request: Can you confirm the fix is already live? The handler looks unchanged.')
-      expect(s.close_offered).toBeUndefined()
-      expect(s.line).toContain('needs your decision')
-    })
-
-    it('a cloud agent\'s request survives the one-sentence reason it is stored as', () => {
-      const verdict = classifyNoPrSummary('Mushi verdict: needs_human\n\nReturns 500 when the handler throws. Send the server log.')
-      const s = stateOf(PERSON, [attempt({ failure_category: verdict.category, error: noPrErrorText(verdict) })])
-      expect(s.agent_reason).toBe('Send the server log.')
-    })
   })
 
   it('a file name in the reason is not a sentence end', () => {

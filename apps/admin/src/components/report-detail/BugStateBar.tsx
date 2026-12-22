@@ -37,7 +37,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { Textarea } from '../ui/forms'
 import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
 import { CloseAsFixedButton } from './CloseAsFixedButton'
-import { agentAskedNothing, bugStateLabel, BUG_STATE_TONE, connectKeyHref, reopenedHistoryLine, type BugState } from '../../lib/bugState'
+import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, reopenedHistoryLine, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
 import { statusSentence } from '../../lib/statusSentence'
@@ -189,7 +189,7 @@ export function BugStateBar(props: Props) {
               The coding agent: “{reason}”
             </blockquote>
           ) : null}
-          <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} checkCommit question={bugState.agent_reason ?? null} askedNothing={agentAskedNothing(bugState)} source={verdict.source ?? null} />
+          <AgentVerdictChoices reportId={verdict.reportId} projectId={verdict.projectId} verdict={bugState.agent_verdict!} onDone={verdict.onDone} checkCommit question={bugState.agent_reason ?? null} source={verdict.source ?? null} />
         </div>
       ) : null}
     </section>

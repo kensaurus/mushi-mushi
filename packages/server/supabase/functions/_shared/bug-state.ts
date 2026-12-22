@@ -38,7 +38,6 @@ import {
 } from './fix-report-truth.ts'
 import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
-import { firstSaying, notesOf, ownerRequest, plainReason } from './no-change-reason.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
@@ -454,13 +453,50 @@ const LARGER_TASK = /\bbacklog (?:feature|item|tracker|row)\b|\blarge (?:cleanup
 const ALREADY_DONE = /\balready (?:live|done|shipped|deployed|in place|implemented|present|handled|merged|on (?:main|master|the default branch))\b|\b(?:is|was|were|are) already (?:fixed|resolved)\b/i
 /** Agent notes that say it was not given the files the fix needs (a cloud agent reads part of the repo). */
 const MISSING_FILES = /\b(?:supplied|provided|given) files (?:do not|don['’]t) (?:contain|include)\b|\bnot (?:in|among) the (?:supplied|provided|given) files\b/i
+/** Openers that say only "I changed nothing". */
+const NOTHING_CHANGED = /^(?:i (?:didn['’]t|did not) change (?:anything|any files)|i changed nothing|i made no changes)\b[^.]*\.?$/i
+
+/**
+ * Inline markdown to plain text, keeping what the agent quoted: a code span's
+ * text stays as written (`Bash(*)`, `ETAX_PAY_STEPS`), and only emphasis pairs
+ * at word edges lose their marks, so snake_case and globs survive. The quote
+ * read "ETAXPAYSTEPS / ETAXUNVERIFIE" (live 2026-12-05). Same rules as the
+ * console's inlinePlain (apps/admin/src/lib/proposedFix.ts).
+ */
+function inlinePlain(s: string): string {
+  const spans: string[] = []
+  const held = s.replace(/\u0000/g, ' ').replace(/`+([^`\n]+?)`+/g, (_m, c: string) => `\u0000${spans.push(c) - 1}\u0000`).replace(/`/g, '')
+  const plain = held
+    .replace(/(^|[^\w*])(\*\*|__)(?=[^\s*_])([^\n]*?[^\s*_])\2(?![\w*])/g, '$1$3')
+    .replace(/(^|[^\w*])\*(?=[^\s*).,;:])([^*\n]*?[^\s*])\*(?![\w*])/g, '$1$2')
+    .replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, '$1$2')
+    // A bold mark the stored text cut open ("1. **script").
+    .replace(/\*{2,}/g, '')
+  return plain.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => spans[Number(i)] ?? '')
+}
+
 /**
  * The agent's own reason, without the stored prefix and verdict line: its
  * first sentence that says more than "I changed nothing", at most 140 chars.
  * @internal Exported for unit tests only.
  */
 export function agentReasonHead(error: string | null | undefined): string | null {
-  return firstSaying(plainReason(error))
+  const text = inlinePlain(
+    (error ?? '')
+      .replace(/^agent (?:says this needs a person|found nothing to change|says the code is in another repo|found nothing it can tie to code):\s*/i, '')
+      .replace(/^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*\w+[*_`]*[ \t]*[.:—–-]?\s*/i, '')
+      // Headings and quote marks only at a line start: "PR #1431" and "a > b" keep theirs.
+      .replace(/(^|\n)\s*(?:#{1,6}|>)\s*/g, '$1'),
+  )
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!text) return null
+  // A sentence ends at . ! ? before a space and a capital or digit, never inside
+  // a file name: "The root .mcp.json launches ..." once read as "The root ."
+  const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/)
+  const pick = sentences.map((x) => x.trim()).find((x) => x && !NOTHING_CHANGED.test(x)) ?? null
+  if (!pick) return null
+  return pick.length > 140 ? `${pick.slice(0, 139).trimEnd()}…` : pick
 }
 
 /**
@@ -473,7 +509,6 @@ export function agentReasonHead(error: string | null | undefined): string | null
  * detail, plan it, or close it), so it stays in Needs you, but now says which.
  * @internal Exported for unit tests only.
  */
-const NOTHING_ASKED_LINE = 'The coding agent found no cause and asked for nothing. Add what you know, or close the bug.'
 const ALREADY_DONE_LINE = 'The coding agent says this is already done. Check its notes, then close the bug with them as the evidence.'
 
 export function verdictLine(category: string, error?: string | null): string {
@@ -487,18 +522,16 @@ export function verdictLine(category: string, error?: string | null): string {
       if (ALREADY_DONE.test(error ?? '')) return ALREADY_DONE_LINE
       return 'The coding agent found nothing in the code to change. Read the evidence and decide.'
     default: {
-      // Evidence is read from the notes: a question about "already live" is not proof of it.
-      const body = notesOf(error)
+      const head = agentReasonHead(error)
+      const body = error ?? ''
       if (ALREADY_DONE.test(body)) return ALREADY_DONE_LINE
       if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
       // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
       if (MISSING_FILES.test(body)) return 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
-      // The question is what the agent asked for, never a sentence of its notes: those often only
-      // restate the report, which the owner cannot answer (report 818d37be).
-      const request = ownerRequest(error)
-      if (request) return `The coding agent needs your decision: "${request}"`
-      return agentReasonHead(error) ? NOTHING_ASKED_LINE : 'The coding agent says a person must decide this. Read its notes, then decide.'
+      return head
+        ? `The coding agent needs your decision: "${head}"`
+        : 'The coding agent says a person must decide this. Read its notes, then decide.'
     }
   }
 }
@@ -771,11 +804,11 @@ function failedState(
     const repeated = repeatedAgentVerdict(attempts) === category
     const line = repeated ? `${verdictLine(category, latest.error)} ${REPEATED_VERDICT_NOTE}` : verdictLine(category, latest.error)
     // Its notes say the default branch already has it: the row offers "It is fixed: close" first (F10).
-    const alreadyDone = (category === 'needs_human' || category === 'not_actionable') && ALREADY_DONE.test(notesOf(latest.error))
+    const alreadyDone = (category === 'needs_human' || category === 'not_actionable') && ALREADY_DONE.test(latest.error ?? '')
     return {
       ...make('needs_you', line, { kind: 'triage', label: 'Read the notes' }, fixOffered),
       agent_verdict: category,
-      agent_reason: category === 'needs_human' ? ownerRequest(latest.error) : agentReasonHead(latest.error),
+      agent_reason: agentReasonHead(latest.error),
       ...(repeated ? { agent_repeated: true } : {}),
       ...(alreadyDone ? { close_offered: true } : {}),
     }

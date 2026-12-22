@@ -139,11 +139,6 @@ export function bugStateForPage(state: BugState, causeMissing: boolean): BugStat
   return state.label === label && line === state.line ? state : { ...state, label, line }
 }
 
-/** The agent found no cause and asked for nothing (server no-change-reason.ts): the retry takes details, not an answer. */
-export function agentAskedNothing(state: Pick<BugState, 'agent_verdict' | 'agent_reason'>): boolean {
-  return state.agent_verdict === 'needs_human' && state.agent_reason === null
-}
-
 /** Where `connect_key` sends a person: AI keys live under Settings → keys, GitHub under Integrations. */
 export function connectKeyHref(provider: BugAction['provider']): string {
   return provider === 'github' ? '/integrations' : '/settings?tab=byok'

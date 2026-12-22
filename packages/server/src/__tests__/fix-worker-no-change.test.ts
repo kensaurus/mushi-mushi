@@ -10,7 +10,6 @@ import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
-import type { FixOutput } from '../../supabase/functions/_shared/fix-schema.ts'
 
 const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
 const prompt = src.slice(src.indexOf('const SYSTEM_PROMPT = `'), src.indexOf('`;', src.indexOf('const SYSTEM_PROMPT = `')))
@@ -45,38 +44,6 @@ describe('fix-worker wiring for "no cause found"', () => {
     expect(fn).toContain("applyNoPrVerdict(db as never")
   })
 
-  // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
-  it('keeps the full rationale in the notes, including a finding that contradicts the report', async () => {
-    vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
-    const { recordNoChangeVerdict } = await import('../../supabase/functions/fix-worker/index.ts')
-    const db = makeFakeDb({
-      fix_attempts: [{ id: 'attempt-1' }],
-      fix_dispatch_jobs: [{ id: 'd1' }],
-    })
-    const fix: FixOutput = {
-      summary: 'No cause found',
-      rationale: 'The handler never returns 500 when it throws.',
-      files: [],
-      needsHumanReview: true,
-      request: null,
-    }
-    const res = await recordNoChangeVerdict(
-      db as never,
-      { end: async () => {} },
-      { id: 'd1', report_id: 'r1', project_id: 'p1' },
-      'attempt-1',
-      'claude',
-      fix,
-      {},
-    )
-    expect(res.status).toBe(200)
-    const row = db.table('fix_attempts')[0]
-    expect(row?.failure_category).toBe('needs_human')
-    // "Request: none." is kept apart from an older answer that had no request field.
-    expect(String(row?.error)).toBe('Agent says this needs a person: Request: none. The handler never returns 500 when it throws.')
-    expect(String(row?.rationale)).toBe('The handler never returns 500 when it throws.')
-  })
-
   // mushi-report c87a84a3
   it('a dispatch cancelled while it ran stops before anything is pushed', async () => {
     vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
@@ -90,36 +57,6 @@ describe('fix-worker wiring for "no cause found"', () => {
     expect(db.table('fix_attempts').map((a) => a.status)).toEqual(['cancelled', 'running'])
     expect(src.indexOf('await stoppedByPerson(')).toBeGreaterThan(0)
     expect(src.indexOf('await stoppedByPerson(')).toBeLessThan(src.indexOf('await commitFixToBranch({'))
-  })
-
-  it('stores the request ahead of a paraphrased echo, so the question is the request', async () => {
-    vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
-    const { recordNoChangeVerdict } = await import('../../supabase/functions/fix-worker/index.ts')
-    const db = makeFakeDb({
-      fix_attempts: [{ id: 'attempt-1' }],
-      fix_dispatch_jobs: [{ id: 'd1' }],
-    })
-    const fix: FixOutput = {
-      summary: 'No cause found',
-      rationale: 'An exception in the handler produces an HTTP 500. I checked api/orders.ts.',
-      files: [],
-      needsHumanReview: true,
-      request: 'Send the server log.',
-    }
-    const res = await recordNoChangeVerdict(
-      db as never,
-      { end: async () => {} },
-      { id: 'd1', report_id: 'r1', project_id: 'p1' },
-      'attempt-1',
-      'claude',
-      fix,
-      {},
-    )
-    expect(res.status).toBe(200)
-    const row = db.table('fix_attempts')[0]
-    expect(String(row?.error)).toContain('Request: Send the server log.')
-    expect(String(row?.error)).toContain('An exception in the handler produces an HTTP 500.')
-    expect(String(row?.error)).toContain('I checked api/orders.ts.')
   })
 })
 

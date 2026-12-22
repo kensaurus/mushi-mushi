@@ -92,7 +92,6 @@ export function AgentVerdictChoices({
   lead = true,
   checkCommit = false,
   question = null,
-  askedNothing = false,
   source = null,
   saysFixed = false,
   quietClose = null,
@@ -107,8 +106,6 @@ export function AgentVerdictChoices({
   checkCommit?: boolean
   /** The agent's question in its own words, shown above the answer box. */
   question?: string | null
-  /** The agent found no cause and asked for nothing: the box takes details, not an answer. */
-  askedNothing?: boolean
   /** The report's source: a security finding also offers "Accept the risk" (F14). */
   source?: string | null
   /** Its notes say the default branch already has the fix (lib/fixQueue agentSaysFixed): lead with the close (F10). */
@@ -135,7 +132,6 @@ export function AgentVerdictChoices({
   const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
   // Every choice here changes the bug: a viewer of its app is told who can (lib/fixGate).
   const fixGate = useFixGate(projectId)
-  const labelOf = (action: RowAction) => (action === 'answer' && askedNothing ? 'Add details and try again' : ACTION_LABEL[action])
   const runAction = (action: RowAction) => {
     if (action === 'answer') return setAnswering(true)
     if (action === 'fixed' && check?.state !== 'on_default') setFixedHow('')
@@ -166,7 +162,7 @@ export function AgentVerdictChoices({
     }
     setAnswering(false)
     setAnswer('')
-    toast.success(askedNothing ? 'Trying again with your details' : 'Trying again with your answer', 'The agent reads it with the report. A pull request opens on Fixes.')
+    toast.success('Trying again with your answer', 'The agent reads it with its question. A pull request opens on Fixes.')
     onDone()
   }
 
@@ -206,13 +202,13 @@ export function AgentVerdictChoices({
         onClick={() => runAction(recommended)}
         data-testid={recommended === 'answer' ? 'fixes-queue-answer' : `fixes-queue-decide-${recommended}`}
       >
-        {labelOf(recommended)}
+        {ACTION_LABEL[recommended]}
       </Btn>
       <MoreActionsMenu
         label={`Report ${reportId.slice(0, 8)}`}
         testId="fixes-queue-more"
         actions={[
-          ...(recommended !== 'answer' && answerable ? [{ key: 'answer', label: labelOf('answer'), onSelect: () => runAction('answer'), disabled: busy, testId: 'fixes-queue-answer' }] : []),
+          ...(recommended !== 'answer' && answerable ? [{ key: 'answer', label: ACTION_LABEL.answer, onSelect: () => runAction('answer'), disabled: busy, testId: 'fixes-queue-answer' }] : []),
           ...(recommended !== 'fixed' ? [{ key: 'fixed', label: ACTION_LABEL.fixed, onSelect: () => runAction('fixed'), disabled: busy, testId: 'fixes-queue-decide-fixed' }] : []),
           ...(checkCommit && verdict === 'already_fixed'
             ? [{ key: 'check', label: 'Check this commit', onSelect: () => void runCheck(), busy: checking, disabled: busy, testId: 'fixes-queue-check-commit' }]
@@ -245,11 +241,9 @@ export function AgentVerdictChoices({
       ) : null}
       {answering && (
         <ConfirmDialog confirmKind="fix"
-          title={labelOf('answer')}
-          body={askedNothing
-            ? 'The agent found no cause. Add what you know, and Mushi Mushi tries the fix again with it.'
-            : 'The agent stopped to ask you something. Answer it, and Mushi Mushi tries the fix again with your answer.'}
-          confirmLabel={askedNothing ? 'Try again with this' : 'Try again with my answer'}
+          title="Answer and try again"
+          body="The agent stopped to ask you something. Answer it, and Mushi Mushi tries the fix again with your answer."
+          confirmLabel="Try again with my answer"
           loading={busy}
           confirmDisabled={!answer.trim() || answer.trim().length > AGENT_WORDS_MAX || !who.ready}
           onCancel={() => setAnswering(false)}
@@ -262,7 +256,7 @@ export function AgentVerdictChoices({
               </blockquote>
             ) : null}
             <label className="block text-xs font-medium text-fg-secondary" htmlFor={`answer-${reportId}`}>
-              {askedNothing ? 'What you know' : 'Your answer'}
+              Your answer
             </label>
             <textarea
               id={`answer-${reportId}`}
