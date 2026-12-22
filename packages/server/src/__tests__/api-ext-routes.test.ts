@@ -100,6 +100,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // dialogs that use them, so api-more keeps more than 20 KB of upload headroom.
   { file: 'fix-agent', register: 'registerFixAgentRoutes', count: 1 },
   { file: 'cursor-payers', register: 'registerCursorPayerRoutes', count: 1 },
+  // 2026-12-22: App videos, beside the release kit they share a bucket with.
+  { file: 'project-videos', register: 'registerProjectVideoRoutes', count: 3 },
 ]
 
 /**

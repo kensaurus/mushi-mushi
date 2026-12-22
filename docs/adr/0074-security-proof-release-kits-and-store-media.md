@@ -276,3 +276,17 @@ ADR [0095](0095-security-check-for-supabase-apps.md): Mushi runs its own
 security check (its own rule pack) against an app's connected Supabase
 project. Mushi still never bundles or hosts Semgrep registry rules or opengrep
 rules, and the lanes in this ADR still run in the host's own CI.
+
+## Note (2026-12-22): app videos without a release
+
+A finished video of an app is kept with the app, not only inside a release's
+kit: `project_videos`, shown under Releases → App videos. It uses the private
+`release-kits` bucket under `<project>/videos/`, so deleting a project removes
+these files too, and the kit's steps: reserve, signed upload, finalize by size
+and hash, links signed for one hour. Mushi still never renders video.
+
+Lazycow sends videos with a key of its own scope, `videos:write`, made by
+**Connect Lazycow** for one app. An `mcp:write` key would have worked, but it
+sits on a person's computer and can change far more than videos. `mcp:write`
+does not imply the new scope; the video routes accept either. Like every
+project key, it can also use the SDK's own ingest routes for that app.

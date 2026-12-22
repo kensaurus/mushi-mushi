@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-22 · **1132** routes, 30 middleware, 500 forwarders.
+> Generated: 2026-12-22 · **1136** routes, 30 middleware, 503 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -28,7 +28,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 345 |
+| `adminOrApiKey` | 349 |
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
@@ -41,7 +41,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Auth kind | Routes |
 | --- | ---: |
-| `adminOrApiKey` | 360 |
+| `adminOrApiKey` | 364 |
 | `apiKey` | 62 |
 | `jwt` | 646 |
 | `public` | 56 |
@@ -50,7 +50,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 944 |
+| `checked` | 948 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
@@ -62,7 +62,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | Stability | Routes |
 | --- | ---: |
 | `internal` | 1065 |
-| `public` | 67 |
+| `public` | 71 |
 
 ## Routes by path
 
@@ -702,6 +702,10 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | PUT | `/v1/admin/projects/:id/verify-settings` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, projectAccess, putSettings | internal | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
 | GET | `/v1/admin/projects/:id/verify-workflow` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, getWorkflow, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
 | POST | `/v1/admin/projects/:id/verify-workflow/pr` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, openWorkflowPr, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
+| GET | `/v1/admin/projects/:id/videos` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| POST | `/v1/admin/projects/:id/videos` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| DELETE | `/v1/admin/projects/:id/videos/:vid` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| POST | `/v1/admin/projects/:id/videos/:vid/finalize` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
 | GET | `/v1/admin/projects/:id/vulnerabilities` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, getVulns, projectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/vulnerabilities.ts` |
 | PATCH | `/v1/admin/projects/:id/vulnerabilities/groups` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, projectAccess, setGroupStatus | internal | api-loop | `packages/server/supabase/functions/api/routes/vulnerabilities.ts` |
 | POST | `/v1/admin/projects/:id/vulnerabilities/scan` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess, scanNow | internal | api-loop | `packages/server/supabase/functions/api/routes/vulnerabilities.ts` |
@@ -1523,6 +1527,9 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/verify-settings` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/verify-workflow` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/verify-workflow/pr` | api | api-ext |
+| ALL | `/v1/admin/projects/:id/videos` | api | api-loop |
+| ALL | `/v1/admin/projects/:id/videos/:vid` | api | api-loop |
+| ALL | `/v1/admin/projects/:id/videos/:vid/finalize` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/vulnerabilities` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/vulnerabilities/*` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/content-quality/dismiss` | api | api-more |

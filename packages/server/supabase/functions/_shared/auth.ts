@@ -584,7 +584,7 @@ const apiKeyRows = createTtlCache<ApiKeyRow>(API_KEY_CACHE_MS, 2_000)
  * and SDK ingest keep API_KEY_CACHE_MS.
  */
 export const WRITE_KEY_MAX_AGE_MS = 2_000
-const WRITE_SCOPES: ReadonlySet<string> = new Set(['mcp:write', 'fixes:merge', 'fixes:dispatch', 'worker:run', 'ops:write', 'runner:write', 'voice:write'])
+const WRITE_SCOPES: ReadonlySet<string> = new Set(['mcp:write', 'fixes:merge', 'fixes:dispatch', 'worker:run', 'ops:write', 'runner:write', 'voice:write', 'videos:write'])
 
 /** Whether a route's accepted scopes include a write scope (the key row must then be fresh). */
 export function needsFreshKeyRow(accepted: readonly string[]): boolean {
@@ -1048,10 +1048,12 @@ export async function jwtAuth(c: Context, next: Next) {
  * settings or keys; mcp:write does not imply it either. `ops:write` is an
  * app server's key for its operational events (POST /v1/ops/events, the Ops
  * hub): that route only, refused from a browser, implied by nothing.
+ * `videos:write` is the key Lazycow Studio holds on a person's computer (ADR
+ * 0074): the app video routes only (project-videos.ts), implied by nothing.
  */
 // fixes:merge / fixes:dispatch (ADR 0088): ask Mushi to merge a fix PR / start
 // a fix agent. Not implied by mcp:write; a person approves each one.
-export type McpScope = 'mcp:read' | 'mcp:write' | 'voice:write' | 'runner:write' | 'worker:run' | 'ops:write' | 'fixes:merge' | 'fixes:dispatch'
+export type McpScope = 'mcp:read' | 'mcp:write' | 'voice:write' | 'runner:write' | 'worker:run' | 'ops:write' | 'videos:write' | 'fixes:merge' | 'fixes:dispatch'
 
 interface AdminOrApiKeyOptions {
   /**

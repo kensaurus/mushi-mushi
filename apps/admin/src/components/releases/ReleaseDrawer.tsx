@@ -281,7 +281,8 @@ export function ReleaseDrawer({ release, onClose, onPublished, canEdit, deploys,
               fixes={detail?.fixed_reports ?? []}
               peopleCount={peopleCount}
               onPeople={() => setTab('people')}
-              ai={shown.ai_generated ? { model: shown.ai_model ?? null, edited: Boolean(shown.body_edited_at) } : null}
+              // No saved text means no AI wrote any: a list started from the fixes is not "Drafted with AI".
+              ai={shown.ai_generated && shown.body_md.trim() ? { model: shown.ai_model ?? null, edited: Boolean(shown.body_edited_at) } : null}
               canEdit={canEdit}
             />
           </div>}

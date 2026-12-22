@@ -1227,6 +1227,10 @@ forwardToApiLoop([
   '/v1/admin/projects/:id/security-workflow',
   '/v1/admin/projects/:id/security-workflow/pr',
   '/v1/admin/projects/:id/releases/:rid/*',
+  // App videos (project-videos.ts, 2026-12-22): finished videos kept with the app.
+  '/v1/admin/projects/:id/videos',
+  '/v1/admin/projects/:id/videos/:vid',
+  '/v1/admin/projects/:id/videos/:vid/finalize',
 ]);
 // Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27; api-repo since
 // 2026-12-17 (api-loop's upload budget).

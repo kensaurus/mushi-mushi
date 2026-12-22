@@ -56,6 +56,7 @@ import {
 import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/core/diagnostics';
 
 import { MushiWidget } from './widget';
+import { getLocale } from './i18n';
 import { deviceHasReports, markDeviceHasReports, recordToastShown, toastAllowed } from './reporter-inbox';
 import { reporterChannels, subscribeBrowserPush, type MushiReporterUpdates } from '@mushi-mushi/core/reporter-channels';
 import { mergeRuntimeConfig } from './runtime-merge';
@@ -512,7 +513,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (activeConfig.capture?.elementSelector !== false) {
       // The element's text follows the screenshot's privacy rules: none from
       // inside a redacted, masked or blocked area, the rest PII-scrubbed.
-      elementSelector ??= createElementSelector(privateSelector, piiScrubber.scrub);
+      elementSelector ??= createElementSelector(privateSelector, piiScrubber.scrub, () =>
+        getLocale(activeConfig.widget?.locale === 'auto' ? undefined : activeConfig.widget?.locale).step3.elementSelectorHint);
     } else {
       elementSelector?.deactivate();
       elementSelector = null;
@@ -673,9 +675,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   let detachAutoBreadcrumbs: (() => void) | null = null;
   detachAutoBreadcrumbs = installAutoBreadcrumbs(breadcrumbs, clickText);
 
-  // Reentrance guard: prevents a user tapping the camera icon while
-  // autoCaptureScreenshot is already mid-capture from double-hiding the panel.
-  let screenshotCaptureInFlight = false;
+  /** The capture that is running, if any: only one runs at a time. */
+  let screenshotRun: Promise<string | null> | null = null;
   /** Set when the host screenshotProvider was refused permission this attempt. */
   let screenshotProviderDenied = false;
 
@@ -843,15 +844,26 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }
   }
 
-  async function takeScreenshotWithoutChrome(): Promise<string | null> {
-    if (screenshotCaptureInFlight) return null;
+  async function takePageScreenshot(): Promise<string | null> {
+    // Closed and reopened on a slow page: the first capture still runs. Wait for it, then take this one.
+    const session = panelSession;
+    while (screenshotRun) await screenshotRun.catch(() => null);
+    if (session !== panelSession) return null;
+    const run = (screenshotRun = capturePage());
+    try {
+      return await run;
+    } finally {
+      screenshotRun = null;
+    }
+  }
+
+  async function capturePage(): Promise<string | null> {
     screenshotProviderDenied = false;
     const provider = activeConfig.capture?.screenshotProvider;
     // Native / custom provider path — called before hiding panel so the host
     // has full control over timing (e.g. a Capacitor plugin that captures
     // the current WebView frame must run before the panel overlays it).
     if (provider) {
-      screenshotCaptureInFlight = true;
       try {
         const result = await provider();
         // Only short-circuit when the provider actually produced an image. If
@@ -873,27 +885,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         screenshotProviderDenied = err instanceof Error
           && (err.name === 'NotAllowedError' || err.name === 'SecurityError' || /permission|denied/i.test(err.message));
         // Fall through to built-in DOM capturer below.
-      } finally {
-        screenshotCaptureInFlight = false;
       }
     }
     if (!screenshotCap) return null;
-    screenshotCaptureInFlight = true;
-    const panelWasVisible = widget.getIsOpen();
-    if (panelWasVisible) widget.hidePanel();
-    const host = document.getElementById('mushi-mushi-widget');
-    const prevVisibility = host?.style.visibility ?? '';
-    if (host) host.style.visibility = 'hidden';
+    // The page copy leaves the widget out (screenshot-dom.ts), so the form stays on screen: hiding it
+    // made a tap on "report" look dead for seconds on a large page. Two frames let it paint first.
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
-    try {
-      return await screenshotCap.take();
-    } finally {
-      screenshotCaptureInFlight = false;
-      if (host) host.style.visibility = prevVisibility;
-      if (panelWasVisible) widget.showPanel();
-    }
+    return screenshotCap.take();
   }
 
   /** Whether this report should get a screenshot the reporter did not ask for. */
@@ -912,8 +912,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (activeConfig.capture?.screenshot !== 'auto' || !automaticScreenshotWanted()) return;
     log.debug('Auto-capturing screenshot on open');
     const session = panelSession;
+    widget.setScreenshotCapturing(true);
     const run = (async () => {
-      const shot = await takeScreenshotWithoutChrome().catch(() => null);
+      const shot = await takePageScreenshot().catch(() => null);
+      // The built-in capturer reports its own failure; a host provider's empty answer just ends the spinner.
+      if (!shot && !screenshotCap && session === panelSession) widget.setScreenshotCapturing(false);
       // The reporter may have closed the panel, or removed or taken one, meanwhile.
       if (session !== panelSession || pendingScreenshot || screenshotDeclined || !shot) return;
       pendingScreenshot = shot;
@@ -941,7 +944,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (!automaticScreenshotWanted()) return false;
     log.debug('Capturing screenshot for review before send', { mode: activeConfig.capture?.screenshot });
     const session = panelSession;
-    const shot = await takeScreenshotWithoutChrome().catch(() => null);
+    const shot = await takePageScreenshot().catch(() => null);
     // Closed while it was being taken: the reporter never saw it, so drop it.
     if (!shot || session !== panelSession) return false;
     pendingScreenshot = shot;
@@ -1027,13 +1030,13 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         return;
       }
       // A second click while a capture runs is not a failure — ignore it.
-      if (screenshotCaptureInFlight) return;
+      if (screenshotRun) return;
       log.debug('Taking screenshot');
       widget.setScreenshotCapturing(true);
       const session = panelSession;
       let shot: string | null = null;
       try {
-        shot = await takeScreenshotWithoutChrome();
+        shot = await takePageScreenshot();
       } catch (err) {
         log.warn('Screenshot capture threw', {
           error: err instanceof Error ? err.message : String(err),
@@ -1331,9 +1334,13 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   syncCaptureModules();
   if (captureMode) widget.setCaptureMode(true);
 
+  // Named, so destroy() can take them back.
+  const mountWhenReady = () => widget.mount();
+  let onPageHide: (() => void) | null = null;
+  let markRunClean: (() => void) | null = null;
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => widget.mount());
+      document.addEventListener('DOMContentLoaded', mountWhenReady, { once: true });
     } else {
       widget.mount();
     }
@@ -2033,6 +2040,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       unsubRageConsent?.();
       proactiveManager?.reset();
       destroyEventTracker();
+      if (typeof document !== 'undefined') document.removeEventListener('DOMContentLoaded', mountWhenReady);
+      if (onPageHide) window.removeEventListener('pagehide', onPageHide);
+      // Shut down on purpose: the next init must not call this run a crash.
+      markRunClean?.();
       widget.destroy();
       consoleCap?.destroy();
       networkCap?.destroy();
@@ -2497,11 +2508,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // browsers stopped guaranteeing `beforeunload`/`unload` years
       // ago. Listener is `{ once: false }` because bfcache may resume
       // the same page later and we want a fresh sentinel each time.
-      window.addEventListener('pagehide', () => {
+      markRunClean = () => {
         try { localStorage.setItem(SENTINEL_KEY, 'clean'); } catch { /* noop */ }
+      };
+      onPageHide = () => {
+        markRunClean?.();
         markPageUnloading();
         flushLastOutboundOnUnload();
-      });
+      };
+      window.addEventListener('pagehide', onPageHide);
     } catch { /* noop — addEventListener never actually throws on Window */ }
     if (typeof bootstrapConfig.onCrashedLastRun === 'function') {
       try {
