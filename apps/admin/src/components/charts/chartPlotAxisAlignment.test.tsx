@@ -218,6 +218,18 @@ describe('axis-less bars keep their old size and label', () => {
     expect(html).not.toContain('translate(')
   })
 
+  it('a sparse compact chart keeps its label over the whole column, and caps only the bar', () => {
+    const slot = (axes: boolean) => {
+      const html = renderToStaticMarkup(<BarSparkline values={[0, 1, 80]} height={80} showAxes={axes} showPeakLabel ariaLabel="Activity" />)
+      const host = document.createElement('div')
+      host.innerHTML = html
+      return [...host.querySelectorAll<HTMLElement>('[data-bar-slot]')].at(-1)!
+    }
+    expect(slot(false).style.width).toBe('')
+    expect((slot(false).lastElementChild as HTMLElement).style.width).toMatch(/px$/)
+    expect(slot(true).style.width).toMatch(/px$/)
+  })
+
   it('keeps a 1px bar when the axis is shown so the top meets the gridline', () => {
     const html = renderToStaticMarkup(
       <BarSparkline values={[0, 1, 80]} height={80} showAxes showPeakLabel ariaLabel="Activity" />,

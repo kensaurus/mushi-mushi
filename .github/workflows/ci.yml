@@ -332,6 +332,8 @@ jobs:
         run: |
           pnpm exec playwright install chromium
           pnpm check:page-layout
+          # Bars, lines and labels against their axis ticks, measured in the same Chromium (report eac8064d).
+          pnpm check:chart-axis
 
       # ADR 0089: a change to a default prompt, its schema, a golden set, or a
       # stage's default/fallback model needs a regenerated eval record

@@ -697,10 +697,10 @@ export function BarSparkline({
             title={barTitles?.[i]}
             className={`group relative flex h-full min-w-0 flex-col items-start justify-end ${isHovered ? 'z-10' : ''}`}
           >
-            {/* The slot is the rendered bar's width: the cap, or the column when that is narrower. */}
+            {/* With axes the slot is the rendered bar's width (the cap, or a narrower column), so the label centers on the bar. A compact chart's label keeps the whole column. */}
             <div
-              className={`relative flex h-full max-w-full min-w-0 flex-col justify-end ${sparseBars ? '' : 'w-full'}`}
-              style={sparseBars ? { width: `${barMaxWidthPx}px` } : undefined}
+              className={`relative flex h-full max-w-full min-w-0 flex-col justify-end ${sparseBars && showAxes ? '' : 'w-full'}`}
+              style={sparseBars && showAxes ? { width: `${barMaxWidthPx}px` } : undefined}
               data-bar-slot=""
             >
               {label && !isHovered && (
@@ -741,6 +741,7 @@ export function BarSparkline({
                   style={{
                     height: barPx > 0 ? `${barPx}px` : undefined,
                     ...(!showAxes ? { minHeight: v > 0 ? '4px' : 0 } : {}),
+                    ...(sparseBars && !showAxes ? { width: `${barMaxWidthPx}px`, maxWidth: '100%' } : {}),
                   }}
                 />
               )}
