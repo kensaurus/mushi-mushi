@@ -182,6 +182,8 @@ export function BugStateBar(props: Props) {
       {!live && bugState.answer ? <AgentAnswer text={bugState.answer} /> : null}
       {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
       {!live && !verdict && bugState.close_offered && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} onDone={props.decide.onDone} /> : null}
+      {/* A batch merged without this fix's lines: a reworked fix may be in it all the same, so a person can say so. */}
+      {!live && !verdict && !props.notInMerge && bugState.action.kind === 'link_shipped' && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} kind="fixed" onDone={props.decide.onDone} /> : null}
       {!live && !verdict && props.notInMerge && props.decide ? (
         <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary max-sm:order-last" data-testid="bug-state-not-in-merge">
           <span className="min-w-0 wrap-anywhere">{props.notInMerge}</span>

@@ -14,7 +14,7 @@ import { useState } from 'react'
 import { Btn } from '../ui'
 import { REPORT_CLOSE_LABEL, ReportCloseDialog } from './ReportCloseDialog'
 
-/** `fixed`: a merge that could not be read as this bug's fix (outside-fix-proof.ts); its dialog asks how it was fixed. */
+/** `fixed`: a merge, or a merged batch, that could not be read as this bug's fix; its dialog asks how it was fixed. */
 export function CloseAsFixedButton({ reportId, kind = 'not_reproducible', onDone }: { reportId: string; kind?: 'fixed' | 'not_reproducible'; onDone: () => void }) {
   const [asking, setAsking] = useState(false)
   return (

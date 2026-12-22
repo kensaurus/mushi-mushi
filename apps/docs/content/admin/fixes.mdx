@@ -450,7 +450,8 @@ report stays open when:
 The bug's page then says why, for example **#71 merged, but a later commit in
 it took this fix back out. The report stays open.** The next pull request
 with its `Mushi report: <id>` line becomes the fix. If the fix did ship in
-another form, press **It is fixed: close** beside that line and say how.
+another form, press **It is fixed: close** beside that line and say how. The
+same button is there when a batch merged without the lines of a fix folded into it.
 
 #### Quality gate and rollback
 
