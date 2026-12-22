@@ -417,6 +417,12 @@ function withoutClosedComments(text: string): string {
 }
 
 /**
+ * A tag that is not an image or a source. No capture groups: `split` would put them in its result.
+ * A tag name ends at a space, `/` or `>`: `<https://...>` is an address (CommonMark), not a tag.
+ */
+const OTHER_TAG_RE = /<\/?(?!(?:img|source)\b)[a-z][a-z0-9-]*(?=[\s/>])[^<>]*>/i
+
+/**
  * HTML comments and every tag but an image or a source, removed, as often as that joins new ones:
  * `!<i></i>[x](...)` renders as an image, and `<<i></i>img ...>` as an img tag.
  */
@@ -428,8 +434,7 @@ export function withoutTags(text: string): string {
   do {
     prev = out
     // Comments too, every round: removing one can join the halves of another (`<!-<!---->-->`).
-    // A tag name ends at a space, `/` or `>`: `<https://...>` is an address (CommonMark), not a tag.
-    out = withoutClosedComments(out).replace(/<\/?(?!(?:img|source)\b)[a-z][a-z0-9-]*(?=[\s/>])[^<>]*>/gi, '')
+    out = withoutClosedComments(out).split(OTHER_TAG_RE).join('')
   } while (out !== prev)
   // An unclosed `<!--` hides everything after it when rendered (CommonMark HTML block type 2 runs to
   // `-->` or the end of the document), so nothing after it can load: drop it and the rest.
