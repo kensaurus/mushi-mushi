@@ -29,7 +29,13 @@ export interface AiFindingView {
   state: AiState
   proof: string | null
   updatedAt: string | null
+  /** Endpoint probes: the kinds of instruction the finding is about, and the ones that opened it again. */
+  kinds?: InjectionKind[]
+  newKinds?: InjectionKind[]
 }
+
+/** Typed by the person using the app, or hidden in text the model reads (probe-light.ts). */
+export type InjectionKind = 'typed' | 'hidden'
 
 export interface AiRunFinding {
   key: string
@@ -63,6 +69,13 @@ export interface AiRunSummary {
   sentence: string
 }
 
+interface AcceptedEntry {
+  key: string
+  reason: string | null
+  at: string | null
+  kinds?: InjectionKind[]
+}
+
 export interface AiScanResponse {
   available: boolean
   githubConnected?: boolean
@@ -70,7 +83,7 @@ export interface AiScanResponse {
   lastRun?: { id: string; origin: 'cli' | 'github'; trigger: string; commitSha: string | null; startedAt: string; finishedAt: string | null; summary: AiRunSummary | null } | null
   lastProblem?: { status: string; error: string | null; at: string } | null
   findings?: AiFindingView[]
-  settings?: { rulesOff: Array<{ ruleId: string; reason: string | null }>; accepted: Array<{ key: string; reason: string | null; at: string | null }>; pinnedTools: number; updatedAt: string | null }
+  settings?: { rulesOff: Array<{ ruleId: string; reason: string | null }>; accepted: AcceptedEntry[]; pinnedTools: number; updatedAt: string | null }
 }
 
 /** A finding no agent may fix: opening the repo is what starts the script, so its steps are for a person. */
@@ -210,12 +223,52 @@ export function whereLine(f: { file: string | null; line: number | null }): stri
   return f.line ? `${f.file}:${f.line}` : f.file
 }
 
+const keptEntry = (a: AcceptedEntry) => ({ key: a.key, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}), ...(a.kinds?.length ? { kinds: a.kinds } : {}) })
+
+/** Only the endpoint probes' injection finding has kinds: one key for typed and hidden instructions. */
+function hasKinds(key: string | null): boolean {
+  return Boolean(key?.startsWith('ai_probe:probe_injection:'))
+}
+
+/** The kinds an accept of this finding covers: what it is about, with what was accepted before. None for a finding without kinds. */
+export function kindsToAccept(settings: AiScanResponse['settings'] | null | undefined, f: { key: string | null; kinds?: InjectionKind[] }): InjectionKind[] {
+  if (!hasKinds(f.key)) return []
+  const before = settings?.accepted.find((a) => a.key === f.key)
+  const all = [...(before ? (before.kinds ?? ['typed']) : []), ...(f.kinds?.length ? f.kinds : ['typed'])]
+  return (['typed', 'hidden'] as const).filter((k) => all.includes(k))
+}
+
+const KIND_WORDS: Record<InjectionKind, string> = { typed: 'an instruction a user types', hidden: 'an instruction hidden in a document' }
+
+/** What an accept or a dismiss of this finding covers, in a sentence. Null for a finding without kinds. */
+export function kindsCovered(kinds: readonly InjectionKind[]): string | null {
+  if (!kinds.length) return null
+  if (kinds.length > 1) return `This covers ${KIND_WORDS.typed} and ${KIND_WORDS.hidden}.`
+  const other = kinds[0] === 'typed' ? 'hidden' : 'typed'
+  return `This covers only ${KIND_WORDS[kinds[0]!]}. If ${KIND_WORDS[other]} gets through, the finding opens again.`
+}
+
+/** The coverage of a closed finding: its acceptance, else its dismissal. One accepted before the kinds were kept covers typed only, and says so. */
+export function closedCoverage(settings: AiScanResponse['settings'] | null | undefined, f: AiFindingView): string | null {
+  if (!hasKinds(f.key) || f.state !== 'dismissed') return null
+  const entry = settings?.accepted.find((a) => a.key === f.key)
+  const line = kindsCovered(kindsToAccept(settings, f))
+  const old = entry ? !entry.kinds?.length : !f.kinds?.length
+  return old ? `${entry ? 'Accepted' : 'Dismissed'} before Mushi Mushi kept the two kinds apart. ${line}` : line
+}
+
+/** Why a finding a person had accepted or dismissed is open again, or null. */
+export function openedAgainLine(f: AiFindingView): string | null {
+  if (!f.newKinds?.length || !(f.state === 'reopened' || f.state === 'open')) return null
+  return `Open again: when it was accepted or dismissed, ${f.newKinds.map((k) => KIND_WORDS[k]).join(' and ')} had not got through. Now it has.`
+}
+
 /** The settings payload that accepts one finding by key, keeping every other choice. */
-export function withAcceptedKey(settings: NonNullable<AiScanResponse['settings']>, key: string, reason: string, at: string): Record<string, unknown> {
+export function withAcceptedKey(settings: NonNullable<AiScanResponse['settings']>, key: string, reason: string, at: string, kinds: InjectionKind[] = []): Record<string, unknown> {
   const rules: Record<string, { enabled: boolean; reason?: string }> = {}
   for (const r of settings.rulesOff) rules[r.ruleId] = { enabled: false, ...(r.reason ? { reason: r.reason } : {}) }
-  const accepted = settings.accepted.filter((a) => a.key !== key).map((a) => ({ key: a.key, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}) }))
-  accepted.push({ key, reason, at })
+  const accepted: Array<ReturnType<typeof keptEntry>> = settings.accepted.filter((a) => a.key !== key).map(keptEntry)
+  accepted.push({ key, reason, at, ...(kinds.length ? { kinds } : {}) })
   return { rules, accepted }
 }
 
@@ -223,7 +276,7 @@ export function withAcceptedKey(settings: NonNullable<AiScanResponse['settings']
 export function withoutAcceptedKey(settings: NonNullable<AiScanResponse['settings']>, key: string): Record<string, unknown> {
   const rules: Record<string, { enabled: boolean; reason?: string }> = {}
   for (const r of settings.rulesOff) rules[r.ruleId] = { enabled: false, ...(r.reason ? { reason: r.reason } : {}) }
-  const accepted = settings.accepted.filter((a) => a.key !== key).map((a) => ({ key: a.key, ...(a.reason ? { reason: a.reason } : {}), ...(a.at ? { at: a.at } : {}) }))
+  const accepted = settings.accepted.filter((a) => a.key !== key).map(keptEntry)
   return { rules, accepted }
 }
 

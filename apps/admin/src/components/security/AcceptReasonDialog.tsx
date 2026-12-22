@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Btn, Input } from '../ui'
 
-export function AcceptReasonButton({ busy, placeholder, onAccept, 'data-testid': testId }: { busy: boolean; placeholder: string; onAccept: (reason: string) => void; 'data-testid'?: string }) {
+export function AcceptReasonButton({ busy, placeholder, covers, onAccept, 'data-testid': testId }: { busy: boolean; placeholder: string; covers?: string | null; onAccept: (reason: string) => void; 'data-testid'?: string }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const why = reason.trim()
@@ -20,7 +20,7 @@ export function AcceptReasonButton({ busy, placeholder, onAccept, 'data-testid':
       {open && (
         <ConfirmDialog confirmKind="save"
           title="Meant to be this way?"
-          body="Accepted for this app, it is never filed again. Reopen it under Closed to undo."
+          body={covers ? `${covers} Reopen it under Closed to undo.` : 'Accepted for this app, it is never filed again. Reopen it under Closed to undo.'}
           confirmLabel="Accept for this app"
           confirmDisabled={busy || !why}
           onConfirm={() => {

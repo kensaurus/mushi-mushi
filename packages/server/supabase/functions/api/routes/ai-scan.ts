@@ -40,7 +40,7 @@ import { log } from '../../_shared/logger.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { fileListedInFunction, invokeAiScan, pushAiScanToFunction, type AiScanInvokeTrigger } from '../../_shared/ai-scan/invoke.ts'
 // Light imports only: the scanner and the recorder run in the security-check function (api-loop upload budget).
-import { AI_MAX_PINS, AI_OPEN_STATUSES, AI_RULE_ID_LIST, AI_SCAN_SOURCE, parseAiOverrides, parsePins, type AiPushBody, type AiPushResult } from '../../_shared/ai-scan/settings.ts'
+import { AI_MAX_PINS, AI_OPEN_STATUSES, AI_RULE_ID_LIST, AI_SCAN_SOURCE, INJECTION_KINDS, injectionKinds, parseAiOverrides, parsePins, type AiPushBody, type AiPushResult } from '../../_shared/ai-scan/settings.ts'
 import { tokenReport, type LlmRow } from '../../_shared/ai-scan/token-report.ts'
 import { reportsBeingFixed } from '../../_shared/fix-in-flight.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
@@ -180,8 +180,8 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
       return true
     })
     .map((r) => {
-      const meta = ((r.environment ?? {}) as { aiScan?: { ruleId?: string; scanner?: string; file?: string; line?: number; owasp?: string[]; title?: string; why?: string; fix?: string } }).aiScan ?? {}
-      const cm = (r.custom_metadata ?? {}) as { resolution?: { kind?: string; proof?: string; at?: string }; ai_scan?: { live?: string; checkedAt?: string } }
+      const meta = ((r.environment ?? {}) as { aiScan?: { ruleId?: string; scanner?: string; file?: string; line?: number; owasp?: string[]; title?: string; why?: string; fix?: string; kinds?: unknown } }).aiScan ?? {}
+      const cm = (r.custom_metadata ?? {}) as { resolution?: { kind?: string; proof?: string; at?: string }; ai_scan?: { live?: string; checkedAt?: string }; regressed?: { newKinds?: unknown } }
       const resolution = cm.resolution ?? null
       const stillOpenAt = cm.ai_scan?.live === 'still_open' ? cm.ai_scan.checkedAt ?? null : null
       const ruleId = (AI_RULE_ID_LIST as readonly string[]).includes(meta.ruleId ?? '') ? meta.ruleId! : null
@@ -201,6 +201,9 @@ async function getScan(c: Context, deps: AiScanRouteDeps): Promise<Response> {
         state: reportState(String(r.status), resolution?.kind ?? null, { fixedAt: (r.fixed_at as string | null) ?? null, stillOpenAt }, inFlight.has(String(r.id))),
         proof: resolution?.kind === 'ai_rescan' || resolution?.kind === 'ai_probe' ? resolution.proof ?? null : null,
         updatedAt: r.updated_at,
+        // Endpoint probes: the kinds of instruction the finding is about, and the ones that opened it again.
+        kinds: injectionKinds(meta.kinds),
+        newKinds: injectionKinds(cm.regressed?.newKinds),
       }
     })
   return c.json({
@@ -286,7 +289,7 @@ async function getTokens(c: Context, deps: AiScanRouteDeps): Promise<Response> {
 const settingsSchema = z.object({
   overrides: z.object({
     rules: boundedRecord(z.string().max(100), z.object({ enabled: z.boolean().optional(), reason: z.string().max(300).optional() }), 100).optional(),
-    accepted: boundedArray(z.object({ key: z.string().min(8).max(300), reason: z.string().max(300).optional(), at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), 500).optional(),
+    accepted: boundedArray(z.object({ key: z.string().min(8).max(300), reason: z.string().max(300).optional(), at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), kinds: boundedArray(z.enum(INJECTION_KINDS), 2).optional() }), 500).optional(),
   }).optional(),
   // 'latest': the MCP tools the latest CLI run listed become the approved pins.
   approveTools: z.literal('latest').optional(),

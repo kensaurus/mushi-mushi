@@ -500,6 +500,19 @@ describe('ai scan routes', () => {
     expect(db.table('ai_scan_settings')[0].mcp_pins).toMatchObject({ pins: { 's:a': 'a'.repeat(64) } })
   })
 
+  it('an accepted finding keeps which kinds it covers, and the page reads them with what opened it again', async () => {
+    const key = 'ai_probe:probe_injection:api.example.com'
+    const db = seed()
+    db.table('reports').push({ id: 'rep', project_id: P, source: 'ai_scan', status: 'reopened', severity: 'high', summary: 's', pattern_key: key, parent_report_id: null, environment: { aiScan: { scanner: 'endpoint_probes', ruleId: 'probe_injection', kinds: ['typed', 'hidden'] } }, custom_metadata: { regressed: { newKinds: ['hidden'] } }, created_at: '2026-12-04T00:00:00Z' })
+    const { a } = app(db)
+    const put = (accepted: unknown) => a.request(`/v1/admin/projects/${P}/ai-scan/settings`, { method: 'PUT', body: JSON.stringify({ overrides: { accepted } }) })
+    expect((await put([{ key, reason: 'public tutor', at: '2026-12-05', kinds: ['typed'] }, { key: 'ai_scan:k2', reason: 'ours' }])).status).toBe(200)
+    expect((await put([{ key, kinds: ['spoken'] }])).status).toBe(400)
+    const body = (await (await a.request(`/v1/admin/projects/${P}/ai-scan`)).json()) as { data: { findings: unknown[]; settings: { accepted: unknown[] } } }
+    expect(body.data.settings.accepted).toEqual([{ key, reason: 'public tutor', at: '2026-12-05', kinds: ['typed'] }, { key: 'ai_scan:k2', reason: 'ours', at: null }])
+    expect(body.data.findings).toEqual([expect.objectContaining({ reportId: 'rep', kinds: ['typed', 'hidden'], newKinds: ['hidden'] })])
+  })
+
   it('the token report reads only this project\'s calls in the window', async () => {
     const call = (project_id: string, created_at: string) => ({ project_id, created_at, stage: 'judge', function_name: 'judge-batch', used_model: 'claude-opus-5-5', status: 'success', input_tokens: 800, output_tokens: 90, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, cost_usd: 0.01 })
     const db = seed({ llm_invocations: [...Array.from({ length: 25 }, () => call(P, '2026-12-01T00:00:00Z')), call(P, '2026-10-01T00:00:00Z'), call('other', '2026-12-01T00:00:00Z')] })

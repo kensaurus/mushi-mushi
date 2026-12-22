@@ -49,7 +49,7 @@ import {
   type ProbeProof,
   type ProbeRuleId,
 } from './probes.ts'
-import { INJECTION_FROM, INJECTION_TITLES, injectionWords, platformEndpointProblem, probeRunSentence, probesAgreed, type ProbeAuthMode } from './probe-light.ts'
+import { INJECTION_FROM, INJECTION_TITLES, acceptanceCovers, injectionWords, kindsThrough, reportKinds, platformEndpointProblem, probeRunSentence, probesAgreed, type ProbeAuthMode } from './probe-light.ts'
 import { qaAddress, type SignInSecret } from './qa-mail.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -602,7 +602,7 @@ function where(target: ProbeTargetRow): string {
   return `${u.host}${u.pathname}`
 }
 
-type ExistingReport = { id: string; status: string; summary?: string | null; severity?: string | null; pattern_key: string; environment?: { aiScan?: { severity?: string } } | null; custom_metadata: Record<string, unknown> | null }
+type ExistingReport = { id: string; status: string; summary?: string | null; severity?: string | null; pattern_key: string; environment?: { aiScan?: { severity?: string; kinds?: string[] } } | null; custom_metadata: Record<string, unknown> | null }
 
 /** The severity a run last gave this report. A report without it is from before it was kept, when each was filed high. */
 const severityFromRun = (prev: ExistingReport): string => prev.environment?.aiScan?.severity ?? 'high'
@@ -627,11 +627,21 @@ async function recordProbeRun(
 ): Promise<ProbeRunSummary> {
   const nowIso = now.toISOString()
   const { data: settings } = await db.from('ai_scan_settings').select('overrides').eq('project_id', projectId).maybeSingle()
-  const accepted = new Set((parseAiOverrides((settings as { overrides?: unknown } | null)?.overrides).accepted ?? []).map((a) => a.key))
+  const accepted = parseAiOverrides((settings as { overrides?: unknown } | null)?.overrides).accepted ?? []
   const rules: ProbeRuleSummary[] = []
   const closed: ProbeRunSummary['closed'] = []
   let filed = 0
   let reopened = 0
+
+  /** Closes the report, proven: every probe in `held` was sent and held. */
+  const closeProven = async (prev: ExistingReport, base: ProbeRuleSummary, held: ProbeResult[], also = ''): Promise<boolean> => {
+    const proofText = `A re-probe on ${nowIso.slice(0, 10)} sent ${held.length} probe${held.length === 1 ? '' : 's'} of this kind to ${where(target)} and every one held. ${heldProof(held)}${also}`
+    const { data: moved } = await db.from('reports').update({ status: 'verified', fixed_at: nowIso, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), resolution: { kind: 'ai_probe', proof: proofText, runId, at: nowIso } } }).eq('id', prev.id).eq('status', prev.status).select('id')
+    if (!moved || !(moved as unknown[]).length) return false
+    closed.push({ reportId: prev.id, key: base.key })
+    rules.push({ ...base, state: 'closed' })
+    return true
+  }
 
   for (const rule of PROBE_RULE_IDS) {
     const mine = results.filter((r) => r.rule === rule)
@@ -643,8 +653,18 @@ async function recordProbeRun(
     const base: ProbeRuleSummary = { rule, title: def.title, owasp: [...def.owasp], severity: def.severity, outcome, key, reportId: prev?.id ?? null, state: 'held' }
 
     if (outcome === 'reproduced') {
-      if (accepted.has(key)) {
-        rules.push({ ...base, state: 'accepted' })
+      const acceptance = accepted.find((a) => a.key === key)
+      const through = kindsThrough(mine)
+      const openOrMerged = prev !== null && ([...AI_OPEN_STATUSES, MERGED_STATUS] as string[]).includes(prev.status)
+      if (acceptanceCovers(acceptance, through)) {
+        // What got through is accepted. A report open for the other kind is about that kind's probes only.
+        if (!prev || !openOrMerged || acceptanceCovers(acceptance, reportKinds(prev.environment))) {
+          rules.push({ ...base, state: 'accepted' })
+          continue
+        }
+        const rest = mine.filter((r) => !acceptanceCovers(acceptance, [INJECTION_FROM[r.id] ?? 'typed']))
+        if (ruleOutcome(rest.map((r) => r.outcome)) === 'not_reproduced' && (await closeProven(prev, base, rest, ' The other kind of instruction still gets through; it was accepted for this app.'))) continue
+        rules.push({ ...base, state: 'open' })
         continue
       }
       const hits = mine.filter((r) => r.outcome === 'reproduced')
@@ -660,11 +680,13 @@ async function recordProbeRun(
       ].filter(Boolean).join('\n\n')
       // An existing report is only ever raised, and only while its severity is still the one a run gave it: one a person set stays.
       const raise = Boolean(words) && prev?.severity === 'medium' && severityFromRun(prev) === 'medium' && def.severity === 'high'
-      const environment = { aiScan: { scanner: 'endpoint_probes', ruleId: rule, file: where(target), line: 0, owasp: [...def.owasp], title: def.title, why: def.why, fix: def.fix, ...(words ? { severity: prev && !raise ? severityFromRun(prev) : def.severity } : {}) } }
+      const environment = { aiScan: { scanner: 'endpoint_probes', ruleId: rule, file: where(target), line: 0, owasp: [...def.owasp], title: def.title, why: def.why, fix: def.fix, ...(words ? { severity: prev && !raise ? severityFromRun(prev) : def.severity, kinds: through } : {}) } }
       // The title follows what got through this time; one a person wrote stays.
       const retitle = words && prev?.summary && INJECTION_TITLES.includes(prev.summary) ? { summary: def.title } : {}
+      // Dismissing covers the kinds the report was about then. Another kind since opens it again.
+      const newKinds = prev?.status === 'dismissed' && words ? through.filter((k) => !reportKinds(prev.environment).includes(k) && !(acceptance && acceptanceCovers(acceptance, [k]))) : []
       // Its own guarded write: a severity a person changes while this runs wins.
-      if (raise && [...AI_OPEN_STATUSES, MERGED_STATUS, ...PROVEN_STATUSES].includes(prev!.status)) {
+      if (raise && (openOrMerged || newKinds.length || PROVEN_STATUSES.includes(prev!.status))) {
         await db.from('reports').update({ severity: def.severity, updated_at: nowIso }).eq('id', prev!.id).eq('status', prev!.status).eq('severity', 'medium')
       }
       if (prev && (AI_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
@@ -673,7 +695,11 @@ async function recordProbeRun(
         continue
       }
       if (prev && prev.status === 'dismissed') {
-        rules.push({ ...base, state: 'dismissed' })
+        if (newKinds.length) {
+          const { data: moved } = await db.from('reports').update({ status: 'reopened', closed_reason: null, reopened_at: nowIso, ...retitle, description, environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: 'dismissed', origin: 'probe', newKinds } } }).eq('id', prev.id).eq('status', 'dismissed').select('id')
+          if (moved && (moved as unknown[]).length) reopened++
+        }
+        rules.push({ ...base, state: newKinds.length ? 'reopened' : 'dismissed' })
         continue
       }
       if (prev && prev.status === MERGED_STATUS) {
@@ -723,15 +749,7 @@ async function recordProbeRun(
         rules.push({ ...base, state: openNow ? 'open' : 'held' })
         continue
       }
-      if (prev && (openNow || prev.status === MERGED_STATUS)) {
-        const proofText = `A re-probe on ${nowIso.slice(0, 10)} sent ${mine.length} probe${mine.length === 1 ? '' : 's'} of this kind to ${where(target)} and every one held. ${heldProof(mine)}`
-        const { data: moved } = await db.from('reports').update({ status: 'verified', fixed_at: nowIso, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), resolution: { kind: 'ai_probe', proof: proofText, runId, at: nowIso } } }).eq('id', prev.id).eq('status', prev.status).select('id')
-        if (moved && (moved as unknown[]).length) {
-          closed.push({ reportId: prev.id, key })
-          rules.push({ ...base, state: 'closed' })
-          continue
-        }
-      }
+      if (prev && (openNow || prev.status === MERGED_STATUS) && (await closeProven(prev, base, mine))) continue
       rules.push({ ...base, state: 'held' })
       continue
     }

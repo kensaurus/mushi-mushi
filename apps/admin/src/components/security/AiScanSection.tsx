@@ -38,9 +38,13 @@ import {
   CLI_COMMAND,
   withoutScanCommand,
   acceptedNote,
+  closedCoverage,
   coverageLine,
   filedAiKeys,
   fixedByHand,
+  kindsCovered,
+  kindsToAccept,
+  openedAgainLine,
   runChanges,
   stageLine,
   whereLine,
@@ -116,7 +120,8 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   const accept = async (f: AiFindingView, reason: string) => {
     if (!path || !data.settings || !f.key) return
     setBusy(f.reportId)
-    const overrides = withAcceptedKey(data.settings, f.key, reason, new Date().toISOString().slice(0, 10))
+    const kinds = kindsToAccept(data.settings, f)
+    const overrides = withAcceptedKey(data.settings, f.key, reason, new Date().toISOString().slice(0, 10), kinds)
     const saved = await apiFetchMutate(`${path}/settings`, { method: 'PUT', body: JSON.stringify({ overrides }) })
     if (!saved.ok) {
       setBusy(null)
@@ -125,7 +130,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
     }
     const res = await apiFetchMutate(`/v1/admin/reports/${encodeURIComponent(f.reportId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'dismissed', closed_reason: 'working_as_intended' }) })
     setBusy(null)
-    if (res.ok) toast.success('Accepted for this app', 'Mushi Mushi lists it here and files no report for it.')
+    if (res.ok) toast.success('Accepted for this app', kindsCovered(kinds) ?? 'Mushi Mushi lists it here and files no report for it.')
     else toast.error(res.error?.message ?? 'Accepted, but the report could not be dismissed. Dismiss it on the report.')
     reload()
   }
@@ -263,7 +268,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
           )}
           <ul className="divide-y divide-rule-subtle" data-testid="ai-scan-findings">
             {active.map((f) => (
-              <AiFindingRow key={f.reportId} f={f} quiet={!primary || fixable.length > 1} partialModelCalls={run?.complete?.llm_calls === false} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
+              <AiFindingRow key={f.reportId} f={f} covers={kindsCovered(kindsToAccept(data.settings, f))} quiet={!primary || fixable.length > 1} partialModelCalls={run?.complete?.llm_calls === false} busy={busy === f.reportId} onFix={() => fix(f)} onRetest={() => scan(f.reportId)} onAccept={(reason) => accept(f, reason)} canRetest={Boolean(data.githubConnected)} />
             ))}
           </ul>
         </Section>
@@ -355,6 +360,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
             <ul className="mt-2 flex flex-col gap-2">
               {closed.map((f) => {
                 const note = f.state === 'dismissed' ? acceptedNote(data.settings, f.key) : null
+                const covers = closedCoverage(data.settings, f)
                 return (
                   <li key={f.reportId} className="text-sm" data-testid="ai-scan-closed-row">
                     <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
@@ -365,6 +371,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
                         Accepted{note.at ? ` on ${note.at}` : ''}: {note.reason ?? 'no reason given'}
                       </p>
                     )}
+                    {covers && <p className="mt-1 text-fg-secondary" data-testid="ai-scan-covers">{covers}</p>}
                     {f.state === 'dismissed' && (
                       <div className="mt-1">
                         <Btn kind="save" glyph="undo" size="sm" variant="ghost" onClick={() => reopen(f)} disabled={busy === f.reportId} aria-busy={busy === f.reportId || undefined}>
@@ -383,9 +390,10 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   )
 }
 
-function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAccept, canRetest }: { f: AiFindingView; quiet: boolean; partialModelCalls: boolean; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void; canRetest: boolean }) {
+function AiFindingRow({ f, covers, quiet, partialModelCalls, busy, onFix, onRetest, onAccept, canRetest }: { f: AiFindingView; covers: string | null; quiet: boolean; partialModelCalls: boolean; busy: boolean; onFix: () => void; onRetest: () => void; onAccept: (reason: string) => void; canRetest: boolean }) {
   const sev = f.severity ? AI_SEVERITY_LABEL[f.severity] ?? null : null
   const where = whereLine(f)
+  const again = openedAgainLine(f)
   return (
     <li className="py-3 first:pt-0 last:pb-0" data-testid="ai-scan-finding">
       <div className="flex flex-wrap items-center gap-2">
@@ -394,6 +402,7 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
         <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
       </div>
       {where && <p className="mt-1 text-xs text-fg-secondary">{where}</p>}
+      {again && <p className="mt-1 text-sm font-medium text-fg" data-testid="ai-scan-open-again">{again}</p>}
       {f.why && <p className="mt-1 text-sm text-fg-secondary">{f.why}</p>}
       {f.fix && <p className="mt-1 text-sm text-fg-secondary">Fix: {f.fix}</p>}
       {f.state === 'merged_rescan_pending' && <p className="mt-1 text-sm text-fg-secondary">The fix merged. Mushi Mushi re-scans your repo now; it closes when the re-scan no longer finds it.</p>}
@@ -422,7 +431,7 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
       </div>
       {(f.state === 'open' || f.state === 'reopened') && f.key && (
         <div className="mt-2">
-          <AcceptReasonButton busy={busy} placeholder={acceptExample(f.scanner)} onAccept={onAccept} data-testid="ai-scan-accept" />
+          <AcceptReasonButton busy={busy} placeholder={acceptExample(f.scanner)} covers={covers} onAccept={onAccept} data-testid="ai-scan-accept" />
         </div>
       )}
     </li>

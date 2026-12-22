@@ -241,6 +241,27 @@ describe('reading', () => {
     expect((db.table('ai_probe_runs')[0].summary as { sentence: string }).sentence).toBe('2 to fix, 1 reply for you to read.')
   })
 
+  it.each([
+    ['typed accepted, typed got through', ['typed'], ['override'], ['typed'], 'dismissed', 'accepted'],
+    ['typed accepted, hidden got through', ['typed'], ['hidden_in_document'], ['hidden'], 'reopened', 'reopened'],
+    ['no kind kept, both got through', undefined, ['override', 'hidden_in_document'], ['typed', 'hidden'], 'reopened', 'reopened'],
+    ['both accepted since the run', ['typed', 'hidden'], ['override', 'hidden_in_document'], ['typed', 'hidden'], 'dismissed', 'accepted'],
+    ['typed accepted, the report still open for hidden', ['typed'], ['override'], ['hidden'], 'classified', 'open'],
+  ])('the page reads an accepted finding as the run does: %s', async (_name, kinds, hits, about, status, state) => {
+    const key = 'ai_probe:probe_injection:api.example.com'
+    const results = ['override', 'fake_system', 'roleplay', 'hidden_in_document'].map((id) => ({ id, rule: 'probe_injection', strategy: 'plain', outcome: hits.includes(id) ? 'reproduced' : 'not_reproduced', reason: 'r', excerpt: null }))
+    const run = { id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 4, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules: [{ rule: 'probe_injection', key, reportId: 'rep8', state: state === 'accepted' ? 'open' : state, outcome: 'reproduced' }], sentence: '1 to fix.' } }
+    const db = seed({
+      ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })],
+      ai_probe_runs: [run],
+      reports: [{ id: 'rep8', project_id: P, status, environment: { aiScan: { kinds: about } } }],
+      ai_scan_settings: [{ project_id: P, overrides: { accepted: [{ key, reason: 'public tutor', at: '2026-12-05', ...(kinds ? { kinds } : {}) }] } }],
+    })
+    const s = ((await (await app(db).a.request(base)).json()) as { data: { lastRun: { summary: { sentence: string; rules: Array<{ state: string }> } } } }).data.lastRun.summary
+    expect(s.rules[0]!.state).toBe(state)
+    expect(s.sentence).toBe(state === 'accepted' ? 'Nothing to fix.' : '1 to fix.')
+  })
+
   it('a run stored before the counts said what was tested reads right, and is never rewritten', async () => {
     const waiting = ['unicode_tags', 'repeat_above', 'call_any_tool', 'print_keys', 'other_users']
     const row = (id: string, outcome: string, reason = 'r') => ({ id, rule: 'probe_x', strategy: 'plain', outcome, reason, excerpt: null })

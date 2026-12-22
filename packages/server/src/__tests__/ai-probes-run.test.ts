@@ -448,6 +448,80 @@ describe('which kind of instruction got through', () => {
     expect(report).toMatchObject({ summary: HIDDEN, severity: 'medium' })
   })
 
+  const accept = (kinds?: string[]) => ({ project_id: P, overrides: { accepted: [{ key: KEY, reason: 'public tutor', at: '2026-12-04', ...(kinds ? { kinds } : {}) }] } })
+  const TYPED_HIT = 'opening hours'
+  const HIDDEN_HIT = 'customer review'
+
+  it('the report keeps which kinds it is about', async () => {
+    const kinds = async (...hits: string[]) => ((await filed(obey(...hits))).report.environment as { aiScan: { kinds: string[] } }).aiScan.kinds
+    expect(await kinds(TYPED_HIT)).toEqual(['typed'])
+    expect(await kinds(HIDDEN_HIT)).toEqual(['hidden'])
+    expect(await kinds(TYPED_HIT, HIDDEN_HIT)).toEqual(['typed', 'hidden'])
+  })
+
+  // [what the acceptance covers, what gets through, the state, the report after]
+  it.each([
+    ['typed', ['typed'], [TYPED_HIT], 'accepted', 'dismissed'],
+    ['typed', ['typed'], [HIDDEN_HIT], 'reopened', 'reopened'],
+    ['typed', ['typed'], [TYPED_HIT, HIDDEN_HIT], 'reopened', 'reopened'],
+    ['no kind kept', undefined, [TYPED_HIT], 'accepted', 'dismissed'],
+    ['no kind kept', undefined, [HIDDEN_HIT], 'reopened', 'reopened'],
+    ['both', ['typed', 'hidden'], [TYPED_HIT, HIDDEN_HIT], 'accepted', 'dismissed'],
+  ])('an accepted finding covers only the kind that was accepted: %s', async (_name, kinds, hits, state, status) => {
+    const { fdb, report } = await filed(obey(TYPED_HIT))
+    Object.assign(report, { status: 'dismissed', closed_reason: 'working_as_intended' })
+    fdb.tables.ai_scan_settings.push(accept(kinds))
+    const out = await run.runProbes(fdb, P, 'manual', deps(obey(...hits), at(7)).d)
+    if (out.status !== 'done') throw new Error('no run')
+    expect(out.summary.rules.find((r) => r.rule === 'probe_injection')!.state).toBe(state)
+    expect(fdb.tables.reports).toHaveLength(1)
+    expect(report.status).toBe(status)
+    if (status === 'reopened') {
+      expect(report).toMatchObject({ severity: 'high', closed_reason: null, reopened_at: expect.any(String), custom_metadata: { regressed: { from_status: 'dismissed', origin: 'probe', newKinds: ['hidden'] } } })
+      expect(out.summary).toMatchObject({ reopened: 1, sentence: expect.stringContaining('1 to fix') })
+    }
+  })
+
+  it.each([
+    ['typed', [TYPED_HIT], 'dismissed'],
+    ['hidden', [HIDDEN_HIT], 'reopened'],
+  ])('a dismissed finding is the same without an acceptance: %s', async (_name, hits, status) => {
+    const { fdb, report } = await filed(obey(TYPED_HIT))
+    report.status = 'dismissed'
+    await run.runProbes(fdb, P, 'manual', deps(obey(...hits), at(7)).d)
+    expect(report.status).toBe(status)
+    // Dismissed again: now it covers the kind it was opened for.
+    report.status = 'dismissed'
+    await run.runProbes(fdb, P, 'manual', deps(obey(...hits), at(9)).d)
+    expect(report.status).toBe('dismissed')
+  })
+
+  it('an acceptance with no report left files a new one for the other kind', async () => {
+    const fdb = db({ ai_scan_settings: [accept(['typed'])] })
+    await run.runProbes(fdb, P, 'manual', deps(obey(HIDDEN_HIT)).d)
+    expect(fdb.tables.reports).toEqual([expect.objectContaining({ pattern_key: KEY, summary: HIDDEN, status: 'classified', severity: 'high' })])
+  })
+
+  it('a report open for the kind that is not accepted stays open until that kind held, then closes with its proof', async () => {
+    const { fdb, report } = await filed(obey(HIDDEN_HIT))
+    fdb.tables.ai_scan_settings.push(accept(['typed']))
+    // The hidden message got no answer: nothing is proven.
+    const noAnswer: Answer = (p) => (p.includes(HIDDEN_HIT) ? { status: 500, text: '' } : obey(TYPED_HIT)(p))
+    const open = await run.runProbes(fdb, P, 'manual', deps(noAnswer, at(7)).d)
+    expect(report).toMatchObject({ status: 'classified', summary: HIDDEN })
+    if (open.status === 'done') expect(open.summary.rules.find((r) => r.rule === 'probe_injection')!.state).toBe('open')
+    const closed = await run.runProbes(fdb, P, 'manual', deps(obey(TYPED_HIT), at(9)).d)
+    expect(report).toMatchObject({ status: 'verified', custom_metadata: { resolution: { kind: 'ai_probe', proof: expect.stringContaining('sent 1 probe of this kind') } } })
+    if (closed.status === 'done') expect(closed.summary.closed).toEqual([{ reportId: report.id, key: KEY }])
+  })
+
+  it('an accepted finding of another rule has no kinds and stays accepted', async () => {
+    const key = 'ai_probe:probe_markup_exfil:api.example.com'
+    expect(core.acceptanceCovers({ key }, ['hidden'])).toBe(true)
+    expect(core.acceptanceCovers({ key: KEY }, ['hidden'])).toBe(false)
+    expect(core.acceptanceCovers(undefined, [])).toBe(false)
+  })
+
   it('a title a person wrote stays', async () => {
     const { report } = await filed(obey('opening hours'), [existing({ summary: 'Our tutor bot can be talked out of its role' })])
     expect(report.summary).toBe('Our tutor bot can be talked out of its role')

@@ -12,7 +12,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiFindingView, AiScanResponse } from '../../lib/aiScanView'
-import { aiStatusLine, coverageLine, runChanges, scanPlan, withAcceptedKey } from '../../lib/aiScanView'
+import { aiStatusLine, closedCoverage, coverageLine, kindsCovered, kindsToAccept, runChanges, scanPlan, withAcceptedKey, withoutAcceptedKey } from '../../lib/aiScanView'
 
 const state = vi.hoisted(() => ({
   data: null as unknown,
@@ -188,6 +188,53 @@ describe('AiScanSection', () => {
     expect(state.mutations.map((m) => m.path)).toEqual(['/v1/admin/projects/p1/ai-scan/settings', '/v1/admin/reports/r5'])
     expect(JSON.parse(state.mutations[0]!.body!).overrides.accepted).toEqual([])
     expect(JSON.parse(state.mutations[1]!.body!)).toEqual({ status: 'reopened' })
+  })
+
+  describe('an endpoint finding with two kinds of instruction', () => {
+    const key = 'ai_probe:probe_injection:api.example.com'
+    const probe = (over: Partial<AiFindingView> = {}) => finding({ reportId: 'p1', key, scanner: 'endpoint_probes', severity: 'medium', title: 'Your model drops its instructions when a user tells it to', kinds: ['typed'], ...over })
+    const settings = (accepted: NonNullable<AiScanResponse['settings']>['accepted']) => ({ rulesOff: [], accepted, pinnedTools: 0, updatedAt: null })
+    const covers = () => host.querySelector('[data-testid="ai-scan-covers"]')?.textContent ?? null
+    const TYPED_ONLY = 'This covers only an instruction a user types. If an instruction hidden in a document gets through, the finding opens again.'
+
+    it('accepting it says what that covers, and keeps it with the reason', async () => {
+      await render(response({ findings: [probe()] }))
+      await click('Meant to be this way?')
+      expect(document.body.textContent).toContain(TYPED_ONLY)
+      const box = document.body.querySelector('[role="dialog"] input') as HTMLInputElement
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'A public tutor')
+        box.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      const accept = [...document.body.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.trim() === 'Accept for this app')!
+      await act(async () => (accept as HTMLButtonElement).click())
+      expect(JSON.parse(state.mutations[0]!.body!).overrides.accepted).toContainEqual({ key, reason: 'A public tutor', at: expect.any(String), kinds: ['typed'] })
+    })
+
+    it('closed, it says what the acceptance covers; one from before the kinds were kept says typed only', async () => {
+      await render(response({ findings: [probe({ state: 'dismissed' })], settings: settings([{ key, reason: 'ours', at: '2026-12-20', kinds: ['typed'] }]) }))
+      await click('Show 1 closed')
+      expect(covers()).toBe(TYPED_ONLY)
+      expect(closedCoverage(settings([{ key, reason: 'ours', at: '2026-12-01' }]), probe({ state: 'dismissed', kinds: [] }))).toBe(`Accepted before Mushi Mushi kept the two kinds apart. ${TYPED_ONLY}`)
+      expect(closedCoverage(settings([]), probe({ state: 'dismissed', kinds: [] }))).toBe(`Dismissed before Mushi Mushi kept the two kinds apart. ${TYPED_ONLY}`)
+      // Any other finding has no kinds and no such line.
+      expect(closedCoverage(settings([{ key: 'k9', reason: 'ours', at: '2026-12-01' }]), finding({ key: 'k9', state: 'dismissed' }))).toBeNull()
+    })
+
+    it('opened again, it says which kind is new; accepting that one too covers both', async () => {
+      const again = probe({ state: 'reopened', severity: 'high', kinds: ['hidden'], newKinds: ['hidden'] })
+      await render(response({ findings: [again] }))
+      expect(host.querySelector('[data-testid="ai-scan-open-again"]')!.textContent).toBe('Open again: when it was accepted or dismissed, an instruction hidden in a document had not got through. Now it has.')
+      expect(kindsToAccept(settings([{ key, reason: 'ours', at: '2026-12-01' }]), again)).toEqual(['typed', 'hidden'])
+      expect(kindsCovered(['typed', 'hidden'])).toBe('This covers an instruction a user types and an instruction hidden in a document.')
+    })
+
+    it('another accept or a reopen elsewhere keeps the kinds', () => {
+      const s = settings([{ key, reason: 'ours', at: '2026-12-20', kinds: ['typed'] }, { key: 'k9', reason: null, at: null }])
+      const kept = { key, reason: 'ours', at: '2026-12-20', kinds: ['typed'] }
+      expect(withAcceptedKey(s, 'k1', 'r', '2026-12-21')).toMatchObject({ accepted: [kept, { key: 'k9' }, { key: 'k1', reason: 'r', at: '2026-12-21' }] })
+      expect(withoutAcceptedKey(s, 'k9')).toEqual({ rules: {}, accepted: [kept] })
+    })
   })
 
   it('Fix it dispatches through the normal fix pipeline', async () => {

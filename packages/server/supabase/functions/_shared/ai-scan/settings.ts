@@ -44,9 +44,18 @@ export const AI_RULE_ID_LIST = [
 
 export type AiRuleIdLight = (typeof AI_RULE_ID_LIST)[number]
 
+/** Where an instruction a model followed was: typed by the person using the app, or hidden in text the model reads. */
+export const INJECTION_KINDS = ['typed', 'hidden'] as const
+export type InjectionKind = (typeof INJECTION_KINDS)[number]
+
+export function injectionKinds(v: unknown): InjectionKind[] {
+  return Array.isArray(v) ? INJECTION_KINDS.filter((k) => v.includes(k)) : []
+}
+
 export interface AiScanOverrides {
   rules?: Partial<Record<AiRuleIdLight, { enabled?: boolean; reason?: string | null }>>
-  accepted?: Array<{ key: string; reason: string | null; at?: string | null }>
+  /** `kinds`: which kinds of instruction the acceptance covers (endpoint probes only; probe-light.ts acceptanceCovers). */
+  accepted?: Array<{ key: string; reason: string | null; at?: string | null; kinds?: InjectionKind[] }>
 }
 
 export function parseAiOverrides(v: unknown): AiScanOverrides {
@@ -62,9 +71,9 @@ export function parseAiOverrides(v: unknown): AiScanOverrides {
   }
   if (Array.isArray(o.accepted)) {
     out.accepted = (o.accepted as unknown[])
-      .filter((a): a is { key: string; reason?: unknown; at?: unknown } => !!a && typeof a === 'object' && typeof (a as { key?: unknown }).key === 'string')
+      .filter((a): a is { key: string; reason?: unknown; at?: unknown; kinds?: unknown } => !!a && typeof a === 'object' && typeof (a as { key?: unknown }).key === 'string')
       .slice(0, 500)
-      .map((a) => ({ key: a.key.slice(0, 300), reason: typeof a.reason === 'string' ? a.reason.slice(0, 300) : null, at: typeof a.at === 'string' ? a.at.slice(0, 10) : null }))
+      .map((a) => ({ key: a.key.slice(0, 300), reason: typeof a.reason === 'string' ? a.reason.slice(0, 300) : null, at: typeof a.at === 'string' ? a.at.slice(0, 10) : null, ...(injectionKinds(a.kinds).length ? { kinds: injectionKinds(a.kinds) } : {}) }))
   }
   return out
 }

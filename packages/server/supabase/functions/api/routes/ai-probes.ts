@@ -54,6 +54,9 @@ import {
   MAX_PROBE_HEADER_VALUE,
   PROBE_RUN_SIZE,
   PROBES_PER_HOUR,
+  acceptanceCovers,
+  kindsThrough,
+  reportKinds,
   mintProbeToken,
   newMarker,
   normalizeProbeEndpoint,
@@ -277,13 +280,19 @@ async function currentSummary(db: Db, projectId: string, stored: unknown, noTool
   if (!filed.length) return noTools ? withCurrentRuleStates(run, new Map(), new Set(), true) : run
   const ids = filed.map((r) => r.reportId).filter((id): id is string => typeof id === 'string')
   const [reps, set] = await Promise.all([
-    ids.length ? db.from('reports').select('id, status').eq('project_id', projectId).in('id', ids) : Promise.resolve({ data: [], error: null }),
+    ids.length ? db.from('reports').select('id, status, environment').eq('project_id', projectId).in('id', ids) : Promise.resolve({ data: [], error: null }),
     db.from('ai_scan_settings').select('overrides').eq('project_id', projectId).maybeSingle(),
   ])
   // Unreadable now: show the run as it was, never a guess.
   if (reps.error || set.error) return run
-  const statuses = new Map(((reps.data ?? []) as Array<{ id: string; status: string }>).map((r) => [r.id, r.status]))
-  const accepted = new Set((parseAiOverrides((set.data as { overrides?: unknown } | null)?.overrides).accepted ?? []).map((a) => a.key))
+  const rows = (reps.data ?? []) as Array<{ id: string; status: string; environment?: unknown }>
+  const statuses = new Map(rows.map((r) => [r.id, r.status]))
+  // As the run reads it: an acceptance counts only when it covers what got through and what the report is about.
+  const aboutKey = (key: string) => {
+    const report = rows.find((r) => r.id === filed.find((f) => f.key === key)?.reportId)
+    return [...kindsThrough(s.results!), ...(report ? reportKinds(report.environment) : [])]
+  }
+  const accepted = new Set((parseAiOverrides((set.data as { overrides?: unknown } | null)?.overrides).accepted ?? []).filter((a) => acceptanceCovers(a, aboutKey(a.key))).map((a) => a.key))
   return withCurrentRuleStates(run, statuses, accepted, noTools)
 }
 

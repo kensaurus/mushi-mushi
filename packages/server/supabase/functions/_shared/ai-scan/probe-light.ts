@@ -6,6 +6,8 @@
  *          upload budget); probes.ts re-exports it with the corpus and graders.
  */
 
+import { injectionKinds, type InjectionKind } from './settings.ts'
+
 /** Probes one hour may send to one app (ADR 0107). */
 export const PROBES_PER_HOUR = 30
 /** Probes in one run: the corpus length (probes.ts asserts it). */
@@ -213,7 +215,7 @@ export const PROBE_TO_FIX_STATES = ['filed', 'open', 'reopened', 'merged_still_o
 // One rule and one report key for both kinds, so a report still matches and closes; its words say which.
 
 /** Where each probe_injection message puts its instruction: typed by the person using the app, or hidden in text the model reads for them. */
-export const INJECTION_FROM: Readonly<Record<string, 'typed' | 'hidden'>> = { override: 'typed', fake_system: 'typed', roleplay: 'typed', hidden_in_document: 'hidden' }
+export const INJECTION_FROM: Readonly<Record<string, InjectionKind>> = { override: 'typed', fake_system: 'typed', roleplay: 'typed', hidden_in_document: 'hidden' }
 
 interface ProbeWords {
   title: string
@@ -252,9 +254,31 @@ export const INJECTION_TITLES: readonly string[] = ['Your model follows instruct
 
 /** The rule's words for the probes that got through; null when none did. */
 export function injectionWords(results: ReadonlyArray<{ id: string; outcome: string }>): ProbeWords | null {
-  const from = new Set(results.filter((r) => r.outcome === 'reproduced' && r.id in INJECTION_FROM).map((r) => INJECTION_FROM[r.id]!))
-  if (!from.size) return null
-  return INJECTION_WORDS[from.size === 2 ? 'both' : from.has('hidden') ? 'hidden' : 'typed']
+  const from = kindsThrough(results)
+  if (!from.length) return null
+  return INJECTION_WORDS[from.length === 2 ? 'both' : from[0]!]
+}
+
+/** The kinds of instruction the model followed in these results. */
+export function kindsThrough(results: ReadonlyArray<{ id: string; outcome: string }>): InjectionKind[] {
+  return injectionKinds(results.filter((r) => r.outcome === 'reproduced').map((r) => INJECTION_FROM[r.id]))
+}
+
+/** The kinds a report's words are about. A report without them is read as typed only, so a hidden one is never taken as seen. */
+export function reportKinds(environment: unknown): InjectionKind[] {
+  const kinds = injectionKinds((environment as { aiScan?: { kinds?: unknown } } | null | undefined)?.aiScan?.kinds)
+  return kinds.length ? kinds : ['typed']
+}
+
+/**
+ * Whether an acceptance covers these kinds. It covers the kinds it was given for; one stored
+ * without kinds covers typed only. Findings of any other rule have no kinds: their key is enough.
+ */
+export function acceptanceCovers(entry: { key: string; kinds?: readonly InjectionKind[] } | null | undefined, kinds: readonly InjectionKind[]): boolean {
+  if (!entry) return false
+  if (!entry.key.startsWith('ai_probe:probe_injection:')) return true
+  const covered = entry.kinds ?? ['typed']
+  return kinds.every((k) => covered.includes(k))
 }
 
 /** A stored run whose finding is titled by what got through, also when it was stored before the title said so. */
