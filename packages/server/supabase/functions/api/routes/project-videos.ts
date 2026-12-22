@@ -23,6 +23,7 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
 import type { Variables } from '../types.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
+import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
@@ -96,22 +97,20 @@ const voicesSchema = z.object({
   lang: z.enum(VOICE_LANGS),
   line: z.string().trim().min(1).max(300),
   current: VOICE_ID.nullable(),
-  options: z
-    .array(
-      z.object({
-        id: VOICE_ID,
-        name: z.string().trim().min(1).max(80),
-        group: z.string().trim().min(1).max(60),
-        paid: z.boolean(),
-        audio: z.string().superRefine((audio, ctx) => {
-          const message = voiceAudioProblem(audio)
-          if (message) ctx.addIssue({ code: 'custom', message })
-        }),
+  options: boundedArray(
+    z.object({
+      id: VOICE_ID,
+      name: z.string().trim().min(1).max(80),
+      group: z.string().trim().min(1).max(60),
+      paid: z.boolean(),
+      audio: z.string().superRefine((audio, ctx) => {
+        const message = voiceAudioProblem(audio)
+        if (message) ctx.addIssue({ code: 'custom', message })
       }),
-    )
-    .min(MIN_VOICES)
-    .max(MAX_VOICES)
-    .refine((all) => new Set(all.map((o) => o.id)).size === all.length, 'each voice needs its own id'),
+    }),
+    MAX_VOICES,
+    { min: MIN_VOICES },
+  ).refine((all) => new Set(all.map((o) => o.id)).size === all.length, 'each voice needs its own id'),
 })
 const pickSchema = z.object({ ref: REF, id: VOICE_ID.nullable() })
 
