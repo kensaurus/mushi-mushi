@@ -756,7 +756,7 @@ export interface ReviewPromptInput {
    * them), and a shorter pull request description (P2-14).
    */
   brief?: boolean
-  /** The rendered <repo_files> block (review-files.ts), already fenced; the API review only. */
+  /** The rendered <mushi-data> block (review-files.ts), already fenced; the API review only. */
   repoFiles?: string | null
 }
 

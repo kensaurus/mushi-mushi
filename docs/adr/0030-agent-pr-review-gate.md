@@ -346,7 +346,7 @@ proven" that did not fix the bug, and missed that four bugs were already fixed o
 Its own notes asked the developer to open a file it could have been given. The Cursor review can read
 the repository, but its instructions said so in one sentence.
 
-- **Files for the API review.** `_shared/review-files.ts` adds a fourth fenced block, `repo_files`:
+- **Files for the API review.** `_shared/review-files.ts` adds a fourth fenced block, `mushi-data`:
   the files the report or its diagnosis names, read on the base branch as it is now; the changed files
   at the head; and the local modules the changed lines use. At most 60,000 characters; a long file is
   cut to excerpts around the change. It is built only when the API review is about to answer.

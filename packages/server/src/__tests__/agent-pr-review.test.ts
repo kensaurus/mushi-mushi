@@ -1037,12 +1037,12 @@ describe('the Cursor review turn (ADR 0140, ADR 0030 amendment 2026-12-15)', () 
     }
     expect(await run(true, 'off')).toBe(1)
     expect(seen.at(-1)!.prompt).toContain('PILL_TEXT')
-    expect(seen.at(-1)!.system).toContain('<repo_files>')
+    expect(seen.at(-1)!.system).toContain('<mushi-data>')
     expect(await run(false, 'off')).toBe(0)
-    expect(seen.at(-1)!.prompt).not.toContain('repo_files')
-    expect(seen.at(-1)!.system).not.toContain('repo_files')
+    expect(seen.at(-1)!.prompt).not.toContain('mushi-data')
+    expect(seen.at(-1)!.system).not.toContain('mushi-data')
     expect(await run(true, 'pending')).toBe(0)
-    expect(cursorPrompts.join('')).not.toContain('repo_files')
+    expect(cursorPrompts.join('')).not.toContain('mushi-data')
   })
 
   it('an app with Cursor credit but no AI key still gets the Cursor review', async () => {

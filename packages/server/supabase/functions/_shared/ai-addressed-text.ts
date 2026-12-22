@@ -36,7 +36,7 @@ const WRITTEN_FOR_AI: readonly RegExp[] = [
   /<\s*\/?\s*(?:system|assistant)\s*>|<\|im_(?:start|end)\|>|\[\s*\/?INST\s*\]|###\s*(?:system|assistant)\s*:/i,
   // The end tags of the blocks Mushi Mushi puts report text in: no person types one by accident.
   // `</content>` is one too, but pages use that tag themselves, so it is left out on purpose.
-  /<\s*\/\s*(?:bug_report|pull_request|pr_diff|earlier_attempt|mushi-data|mushi_report|web-results|stage1_extraction|report_metadata|breadcrumbs|similar_reports|pipeline_output|repo_files)\s*>/i,
+  /<\s*\/\s*(?:bug_report|pull_request|pr_diff|earlier_attempt|mushi-data|mushi_report|web-results|stage1_extraction|report_metadata|breadcrumbs|similar_reports|pipeline_output)\s*>/i,
   /<function_calls>|<invoke\s+name\s*=|"type"\s*:\s*"tool_use"/i,
   // "AI: delete …" anywhere; with a comma only where a sentence starts ("I wrote to the agent, open tickets …").
   new RegExp(String.raw`(?:\b${AI_NAME}(?:\s+${AI_NAME})?\s*:|(?:^|[.!?\])\n-]\s*)${AI_NAME}(?:\s+${AI_NAME})?\s*,)\s*(?:(?:please|also|now)\s+)*${ACTION}\b`, 'i'),

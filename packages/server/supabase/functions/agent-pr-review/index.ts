@@ -1012,7 +1012,7 @@ export async function memberReports(db: SupabaseClient, leadAttemptId: string): 
 }
 
 /**
- * The <repo_files> block of an API review, or null: the app has not allowed Mushi to read its code,
+ * The <mushi-data> block of an API review, or null: the app has not allowed Mushi to read its code,
  * or nothing could be read. Never throws: a review without the files is what every review was before.
  */
 async function readReviewFiles(

@@ -212,7 +212,7 @@ export interface IncrementalPromptInput {
   /** buildReviewDiff over the delta files only. */
   delta: ReviewDiff
   scrub: (text: string) => string
-  /** The rendered <repo_files> block (review-files.ts), already fenced; the API review only. */
+  /** The rendered <mushi-data> block (review-files.ts), already fenced; the API review only. */
   repoFiles?: string | null
 }
 
