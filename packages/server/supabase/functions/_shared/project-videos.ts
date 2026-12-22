@@ -81,8 +81,8 @@ export interface ProjectVideo {
 export type VideoRefusal = { refused: { code: 'NOT_FOUND' | 'TOO_MANY' | 'ASSET_REFUSED'; message: string } }
 
 export class VideosMigrationPending extends Error {
-  constructor() {
-    super('App videos are not switched on for this server yet (migration 20261222100000_project_videos).')
+  constructor(migration: string) {
+    super(`App videos are not switched on for this server yet (migration ${migration}).`)
     this.name = 'VideosMigrationPending'
   }
 }
@@ -90,10 +90,13 @@ export class VideosMigrationPending extends Error {
 const COLS = 'id, title, app, format, source, ref, take, storage_path, bytes, sha256, width, height, duration_ms, status, created_at'
 const missing = (e: { code?: string } | null | undefined) => !!e && ['42P01', 'PGRST205', '42703', 'PGRST204'].includes(e.code ?? '')
 
-function check(error: { code?: string; message?: string } | null | undefined, what: string): void {
-  if (missing(error)) throw new VideosMigrationPending()
+/** Throws on a database error; a table that is not there yet names its migration. */
+export function checkVideosDb(error: { code?: string; message?: string } | null | undefined, what: string, migration: string): void {
+  if (missing(error)) throw new VideosMigrationPending(migration)
   if (error) throw new Error(`${what}: ${(error.message ?? '').slice(0, 160)}`)
 }
+
+const check = (error: Parameters<typeof checkVideosDb>[0], what: string): void => checkVideosDb(error, what, '20261222100000_project_videos')
 
 export const videoPath = (projectId: string, videoId: string): string => `${projectId}/videos/${videoId}.mp4`
 

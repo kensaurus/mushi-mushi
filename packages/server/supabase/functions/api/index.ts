@@ -1233,6 +1233,10 @@ forwardToApiLoop([
   '/v1/admin/projects/:id/videos',
   '/v1/admin/projects/:id/videos/:vid',
   '/v1/admin/projects/:id/videos/:vid/finalize',
+  // Compare voices.
+  '/v1/admin/projects/:id/videos/voices',
+  '/v1/admin/projects/:id/videos/voices/picks',
+  '/v1/admin/projects/:id/videos/voices/pick',
 ]);
 // Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27; api-repo since
 // 2026-12-17 (api-loop's upload budget).

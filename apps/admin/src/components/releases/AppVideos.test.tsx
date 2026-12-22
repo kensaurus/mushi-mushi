@@ -12,7 +12,8 @@ const api = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
   connect: vi.fn(),
 }))
-vi.mock('../../lib/supabase', () => ({ apiFetchMutate: api.mutate }))
+// The videos' own read is given; this one is "which videos have voices" (CompareVoicesDialog.test.tsx).
+vi.mock('../../lib/supabase', () => ({ apiFetch: async () => ({ ok: true, data: { picks: [] } }), apiFetchMutate: api.mutate }))
 vi.mock('../../lib/toast', () => ({ useToast: () => api.toast }))
 
 import { AppVideos } from './AppVideos'

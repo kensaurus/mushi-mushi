@@ -12,6 +12,7 @@ const GLYPHS: Record<Exclude<ButtonGlyph, 'none'>, ReactNode> = {
   wrench: <path d="M13.6 4.6a3.6 3.6 0 0 1-4.8 4.5L4.6 13.3a1.35 1.35 0 0 1-1.9-1.9l4.2-4.2a3.6 3.6 0 0 1 4.5-4.8L9.2 4.6l.4 1.8 1.8.4z" />,
   flag: <path d="M4 14.5v-13M4 2.5h8.5L10 5.75 12.5 9H4" />,
   play: <path d="M5 2.75v10.5L13 8z" fill="currentColor" />,
+  pause: <path d="M5.5 3.5v9M10.5 3.5v9" />,
   plane: <path d="M14 2 7.2 8.8M14 2 9.8 14 7.2 8.8 2 6.2z" />,
   tray: <path d="M8 1.5v7M5 6l3 3 3-3M2 10v3.5h12V10" />,
   chevron: <path d="m6 3 5 5-5 5" />,

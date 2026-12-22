@@ -7742,6 +7742,746 @@
         }
       }
     },
+    "/v1/admin/projects/{id}/videos/voices": {
+      "get": {
+        "summary": "The voices to compare for one video",
+        "description": "With their audio. `voices` is null when none were sent for this `ref`.",
+        "operationId": "getProjectVideoVoices",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:read"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "The video’s `ref`."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The voices.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "voices"
+                      ],
+                      "properties": {
+                        "voices": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "required": [
+                            "ref",
+                            "app",
+                            "lang",
+                            "line",
+                            "current",
+                            "options",
+                            "pick",
+                            "pickedAt",
+                            "updatedAt"
+                          ],
+                          "properties": {
+                            "ref": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120,
+                              "description": "The video’s `ref`."
+                            },
+                            "app": {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            "lang": {
+                              "type": "string",
+                              "enum": [
+                                "ja",
+                                "en"
+                              ]
+                            },
+                            "line": {
+                              "type": "string",
+                              "maxLength": 300,
+                              "description": "What every sample says."
+                            },
+                            "current": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "minLength": 1,
+                              "maxLength": 300,
+                              "description": "The voice the video has now."
+                            },
+                            "options": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "group",
+                                  "paid",
+                                  "audio"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 300
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "maxLength": 80
+                                  },
+                                  "group": {
+                                    "type": "string",
+                                    "maxLength": 60,
+                                    "description": "The engine’s name."
+                                  },
+                                  "paid": {
+                                    "type": "boolean"
+                                  },
+                                  "audio": {
+                                    "type": "string",
+                                    "contentEncoding": "base64",
+                                    "contentMediaType": "audio/mpeg",
+                                    "maxLength": 120000,
+                                    "description": "An MP3 of at most 90,000 bytes."
+                                  }
+                                }
+                              },
+                              "minItems": 2,
+                              "maxItems": 16
+                            },
+                            "pick": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pickedAt": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "voices": {
+                      "ref": "example-app",
+                      "app": "Example App",
+                      "lang": "en",
+                      "line": "Every receipt, sorted.",
+                      "current": "engine-a:one",
+                      "options": [
+                        {
+                          "id": "engine-a:one",
+                          "name": "One",
+                          "group": "Engine A",
+                          "paid": false,
+                          "audio": "SUQzBAAAAAAAAA=="
+                        },
+                        {
+                          "id": "engine-b:two",
+                          "name": "Two",
+                          "group": "Engine B",
+                          "paid": true,
+                          "audio": "SUQzBAAAAAAAAA=="
+                        }
+                      ],
+                      "pick": "engine-b:two",
+                      "pickedAt": "2026-01-15T09:30:00.000Z",
+                      "updatedAt": "2026-01-15T09:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenKey"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      },
+      "put": {
+        "summary": "Send the voices to compare for one video",
+        "description": "The same line read by 2 to 16 voices. Replaces the voices sent before for this `ref` and clears their pick. An app keeps voices for 60 videos. Not for viewers.",
+        "operationId": "putProjectVideoVoices",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:write"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ref",
+                  "app",
+                  "lang",
+                  "line",
+                  "current",
+                  "options"
+                ],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "The video’s `ref`."
+                  },
+                  "app": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "lang": {
+                    "type": "string",
+                    "enum": [
+                      "ja",
+                      "en"
+                    ]
+                  },
+                  "line": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "What every sample says."
+                  },
+                  "current": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "description": "The voice the video has now."
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name",
+                        "group",
+                        "paid",
+                        "audio"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 80
+                        },
+                        "group": {
+                          "type": "string",
+                          "maxLength": 60,
+                          "description": "The engine’s name."
+                        },
+                        "paid": {
+                          "type": "boolean"
+                        },
+                        "audio": {
+                          "type": "string",
+                          "contentEncoding": "base64",
+                          "contentMediaType": "audio/mpeg",
+                          "maxLength": 120000,
+                          "description": "An MP3 of at most 90,000 bytes."
+                        }
+                      }
+                    },
+                    "minItems": 2,
+                    "maxItems": 16
+                  }
+                }
+              },
+              "example": {
+                "ref": "example-app",
+                "app": "Example App",
+                "lang": "en",
+                "line": "Every receipt, sorted.",
+                "current": "engine-a:one",
+                "options": [
+                  {
+                    "id": "engine-a:one",
+                    "name": "One",
+                    "group": "Engine A",
+                    "paid": false,
+                    "audio": "SUQzBAAAAAAAAA=="
+                  },
+                  {
+                    "id": "engine-b:two",
+                    "name": "Two",
+                    "group": "Engine B",
+                    "paid": true,
+                    "audio": "SUQzBAAAAAAAAA=="
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "voices"
+                      ],
+                      "properties": {
+                        "voices": {
+                          "type": "object",
+                          "required": [
+                            "ref",
+                            "count",
+                            "updatedAt"
+                          ],
+                          "properties": {
+                            "ref": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "voices": {
+                      "ref": "example-app",
+                      "count": 2,
+                      "updatedAt": "2026-01-15T09:30:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR: a field is wrong, or an audio is not an MP3. TOO_MANY: the app has voices for all the videos it can keep.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenKey"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "description": "PAYLOAD_TOO_LARGE: the body is over 2.5 MB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/admin/projects/{id}/videos/voices/picks": {
+      "get": {
+        "summary": "The voice picked for each video",
+        "description": "Every video that has voices to compare, without the audio. `pick` is null until someone picks.",
+        "operationId": "listProjectVideoVoicePicks",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:read"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "picks"
+                      ],
+                      "properties": {
+                        "picks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "ref",
+                              "pick",
+                              "pickedAt",
+                              "updatedAt"
+                            ],
+                            "properties": {
+                              "ref": {
+                                "type": "string"
+                              },
+                              "pick": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "pickedAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "updatedAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "picks": [
+                      {
+                        "ref": "example-app",
+                        "pick": "engine-b:two",
+                        "pickedAt": "2026-01-15T09:30:00.000Z",
+                        "updatedAt": "2026-01-15T09:30:00.000Z"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenKey"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/admin/projects/{id}/videos/voices/pick": {
+      "post": {
+        "summary": "Pick a voice for a video",
+        "description": "`id` is one of the voices sent for this `ref`; null clears the pick. Not for viewers.",
+        "operationId": "pickProjectVideoVoice",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:write"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ref",
+                  "id"
+                ],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "The video’s `ref`."
+                  },
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                }
+              },
+              "example": {
+                "ref": "example-app",
+                "id": "engine-b:two"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "ref",
+                        "pick",
+                        "pickedAt"
+                      ],
+                      "properties": {
+                        "ref": {
+                          "type": "string"
+                        },
+                        "pick": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "pickedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "ref": "example-app",
+                    "pick": "engine-b:two",
+                    "pickedAt": "2026-01-15T09:30:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR: that voice is not one of the voices for this video.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenKey"
+          },
+          "404": {
+            "description": "NOT_FOUND: no voices to compare for this video, or no such app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
     "/v1/admin/projects/{id}/security-check": {
       "get": {
         "summary": "Supabase security check: findings and last run",
