@@ -181,6 +181,15 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     })
     return this
   }
+  /** `contains(col, '[{"id":"x"}]')` on a jsonb array of objects (Postgres `@>`): some element has every key given. */
+  contains(key: string, value: string): this {
+    const wanted = JSON.parse(value) as Row[]
+    this.filters.push((r) => {
+      const v = readPath(r, key)
+      return Array.isArray(v) && wanted.every((w) => v.some((x) => Object.entries(w).every(([k, want]) => (x as Row)?.[k] === want)))
+    })
+    return this
+  }
   /** PostgREST's generic filter; only `eq` is needed. */
   filter(key: string, op: string, value: unknown): this {
     if (op !== 'eq') throw new Error(`fake filter: ${op} is not supported`)

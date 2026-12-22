@@ -27,6 +27,8 @@ const SEND = {
   title: 'Cheezu', app: 'Cheezu', format: 'tall', source: 'lazycow', ref: 'cheezu/social-9x16', take: 1,
   file: { name: 'cheezu.mp4', mime: 'video/mp4', bytes: BYTES.length, sha256: sha256(BYTES), width: 1080, height: 1920, durationMs: 24000 },
 }
+const voice = (id: string) => ({ id, name: id, group: 'Engine', paid: false, audio: Buffer.from('ID3 a sample').toString('base64') })
+const VOICES = { ref: 'x', app: 'Cheezu', lang: 'en', line: 'Hello', current: 'a', options: [voice('a'), voice('b')] }
 
 let app: Hono
 let adminOrApiKey: typeof import('../../supabase/functions/_shared/auth.ts').adminOrApiKey
@@ -54,6 +56,7 @@ function seed(scopes: string[]) {
     project_members: [A, B].map((project_id) => ({ project_id, user_id: OWNER, role: 'owner' })),
     project_api_keys: [keyRow],
     project_videos: [video],
+    project_video_voices: [],
   })
   ;(db as unknown as { storage: unknown }).storage = {
     from: () => ({
@@ -92,12 +95,23 @@ describe('a videos:write key', () => {
     expect([...files.keys()]).toEqual([`${B}/videos/${VIDEO_B}.mp4`])
   })
 
+  it('sends voices to compare, reads them, picks one and reads the pick back', async () => {
+    expect((await call('PUT', `${at(A)}/voices`, VOICES)).status).toBe(200)
+    expect((await call('GET', `${at(A)}/voices?ref=x`)).json.data).toMatchObject({ voices: { ref: 'x', pick: null } })
+    expect((await call('POST', `${at(A)}/voices/pick`, { ref: 'x', id: 'b' })).status).toBe(200)
+    expect((await call('GET', `${at(A)}/voices/picks`)).json.data).toMatchObject({ picks: [{ ref: 'x', pick: 'b' }] })
+  })
+
   it('cannot read, send, finish or delete a video of another app of the same owner', async () => {
     for (const [method, path, body] of [
       ['GET', at(B)],
       ['POST', at(B), SEND],
       ['POST', `${at(B)}/${VIDEO_B}/finalize`],
       ['DELETE', `${at(B)}/${VIDEO_B}`],
+      ['PUT', `${at(B)}/voices`, VOICES],
+      ['GET', `${at(B)}/voices?ref=x`],
+      ['GET', `${at(B)}/voices/picks`],
+      ['POST', `${at(B)}/voices/pick`, { ref: 'x', id: 'b' }],
     ] as const) {
       expect(await call(method, path, body), `${method} ${path}`).toMatchObject({ status: 403, json: { error: { code: 'FORBIDDEN' } } })
     }
@@ -133,8 +147,11 @@ describe('other keys on the app video routes', () => {
     seed(['mcp:read'])
     expect((await call('GET', at(A))).status).toBe(200)
     expect((await call('POST', at(A), SEND)).status).toBe(403)
+    expect((await call('GET', `${at(A)}/voices/picks`)).status).toBe(200)
+    expect((await call('PUT', `${at(A)}/voices`, VOICES)).status).toBe(403)
     seed(['mcp:write'])
     expect((await call('POST', at(A), SEND)).status).toBe(201)
+    expect((await call('PUT', `${at(A)}/voices`, VOICES)).status).toBe(200)
     seed(['report:write'])
     expect((await call('GET', at(A))).status).toBe(403)
     expect((await call('POST', at(A), SEND)).status).toBe(403)

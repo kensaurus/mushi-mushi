@@ -403,6 +403,7 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
   judge_results: 'missing table; labelled_judge_only needs a designed read',
   // Remove once the migration is live and fixtures/public-columns.json is refreshed.
   project_videos: 'new table in 20261222100000_project_videos, not live yet',
+  project_video_voices: 'new table in 20261222140000_project_video_voices, not live yet',
 }
 
 describe('Edge Function selects name columns that exist', () => {

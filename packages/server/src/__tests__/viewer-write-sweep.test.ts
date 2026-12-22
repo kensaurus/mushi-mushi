@@ -136,7 +136,7 @@ const ROWS_UNDER_OTHER_ID = [
   'qa_stories', 'skill_pipeline_runs', 'reporter_outbox', 'sdk_upgrade_jobs', 'fix_dispatch_jobs', 'report_groups',
   'project_personas', 'ux_runs', 'research_snippets', 'inventory_proposals', 'lessons', 'notifications',
   'project_repos', 'project_integrations', 'published_apps', 'merge_queue', 'fix_merge_queue', 'skill_sources',
-  'content_quality_issues', 'journeys', 'acceptance_checks', 'fine_tuning_jobs', 'release_kits', 'project_videos', 'work_lanes',
+  'content_quality_issues', 'journeys', 'acceptance_checks', 'fine_tuning_jobs', 'release_kits', 'project_videos', 'project_video_voices', 'work_lanes',
   'reporter_notifications', 'inventory_nodes',
 ]
 

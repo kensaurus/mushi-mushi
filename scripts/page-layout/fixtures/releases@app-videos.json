@@ -105,6 +105,19 @@
      }
     ]
    }
+  },
+  "GET /v1/admin/projects/:project/videos/voices/picks": {
+   "ok": true,
+   "data": {
+    "picks": [
+     {
+      "ref": "app/social",
+      "pick": null,
+      "pickedAt": null,
+      "updatedAt": "2026-12-06T05:00:00.000Z"
+     }
+    ]
+   }
   }
  }
 }
