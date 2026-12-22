@@ -1429,19 +1429,22 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // A fix a local worker is running on it right now (ADR 0104): the close
     // dialogs say closing stops it. null when none, or when it cannot be read.
-    let active_run: { lane: string | null; started_at: string } | null = null;
+    // Its id, and the dispatch job's, are what "Stop this fix" stops.
+    let active_run: { id: string; lane: string | null; started_at: string } | null = null;
+    const jobRes = await db.from('fix_dispatch_jobs').select('id').eq('report_id', reportId).in('status', ['queued', 'running']).order('created_at', { ascending: false }).limit(1);
+    const active_dispatch = ((jobRes.data ?? []) as Array<{ id: string }>)[0] ?? null;
     {
       const { data: run } = await db
         .from('work_claims')
-        .select('lane_id, claimed_at')
+        .select('id, lane_id, claimed_at')
         .eq('report_id', reportId)
         .eq('status', 'active')
         .gt('lease_until', new Date().toISOString())
         .limit(1);
-      const row = ((run ?? []) as Array<{ lane_id: string; claimed_at: string }>)[0];
+      const row = ((run ?? []) as Array<{ id: string; lane_id: string; claimed_at: string }>)[0];
       if (row) {
         const { data: lane } = await db.from('work_lanes').select('name').eq('id', row.lane_id).maybeSingle();
-        active_run = { lane: (lane as { name?: string } | null)?.name ?? null, started_at: row.claimed_at };
+        active_run = { id: row.id, lane: (lane as { name?: string } | null)?.name ?? null, started_at: row.claimed_at };
       }
     }
 
@@ -1493,6 +1496,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         known_issues: knownIssuesRes.data ?? [],
         known_issues_search_enabled,
         active_run,
+        active_dispatch,
       },
     });
   });

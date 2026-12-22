@@ -3443,26 +3443,8 @@
         "type": "object",
         "properties": {
           "category": {
-            "description": "Only skills in this category (the slug prefix).",
-            "type": "string",
-            "enum": [
-              "workflow",
-              "debug",
-              "test",
-              "audit",
-              "enhance",
-              "backend",
-              "design",
-              "deploy",
-              "data",
-              "mobile",
-              "docs",
-              "meta",
-              "mushi",
-              "protocol",
-              "iterate",
-              "other"
-            ]
+            "description": "Only skills in this family, e.g. \"workflow\", \"audit\", \"plan\", \"core\". Families come from the synced skill packs; an unknown one answers with the families that exist.",
+            "type": "string"
           },
           "search": {
             "description": "Free-text search across slug, title, description",

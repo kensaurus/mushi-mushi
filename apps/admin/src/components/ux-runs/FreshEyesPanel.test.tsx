@@ -239,6 +239,19 @@ describe('Run now', () => {
     expect(button('Run now')!.disabled).toBe(true)
   })
 
+  // mushi-report a6d9bfee: switching the mode refilled an address the person had just cleared.
+  it('keeps a cleared start page empty when the mode changes', () => {
+    render({ ...GLOT, canUseTestAccount: true })
+    const input = Array.from(host.querySelectorAll('input')).find((i) => i.value === GLOT.defaults.url)!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(input.value).toBe('')
+    act(() => button('Sign up with test accounts')!.click())
+    expect(input.value).toBe('')
+  })
+
   it('says why test accounts are not offered, with the way to turn them on', () => {
     const unavailable = 'Test accounts are off for this app. An owner or admin can turn them on under Personas → Test accounts.'
     render({ ...GLOT, testAccounts: { mode: 'off', unavailable } })

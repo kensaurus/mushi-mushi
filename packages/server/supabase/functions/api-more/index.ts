@@ -70,7 +70,6 @@ import { registerPersonProofRoutes } from '../api/routes/person-proof.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
 import { registerNeedsYouCountsRoutes } from '../api/routes/needs-you-counts.ts'
 import { registerCommunityRoutes } from '../api/routes/community.ts'
-import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
 import { registerAiStageRoutes } from '../api/routes/ai-stages.ts'
 
 ensureSentry('api-more')
@@ -143,7 +142,6 @@ registerNeedsYouCountsRoutes(app)
 registerCommunityRoutes(app)
 // Release 8 (2026-12-06), api upload budget: open pull requests and merging one; an app's
 // backend spans, functions, logs and schema.
-registerPullRequestRoutes(app)
 
 // Release 8 (2026-12-06), api upload budget: the A2A Tasks surface (external agents only).
 registerA2ATaskRoutes(app)
@@ -211,6 +209,21 @@ for (const path of [
   '/v1/admin/projects/:id/codebase/diagram/publish-preview',
   '/v1/admin/projects/:id/codebase/diagram/publish',
   '/v1/public/diagrams/:owner/:repo',
+]) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// An app's open pull requests moved to api-repo on 2026-12-22 for this
+// function's upload budget. The previous `api` still sends them here while a deploy runs and after a
+// rollback of api alone. Remove after the next release.
+for (const path of [
+  '/v1/admin/projects/:pid/pull-requests',
+  '/v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge',
 ]) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-more(?=\/)/, ''), {

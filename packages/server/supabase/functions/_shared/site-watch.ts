@@ -1194,6 +1194,8 @@ interface FindingRow {
   id: string;
   url: string;
   problem: PageProblem['problem'] | null;
+  /** What the last failing check said, e.g. the crawler's own error. */
+  detail: string | null;
   resolved_at: string | null;
   report_id: string | null;
   /** Null while the page is a suspect; set when its report is filed. */
@@ -1256,7 +1258,7 @@ export async function processCheck(
 
   const { data: existingRows, error: readErr } = await db
     .from('site_watch_pages')
-    .select('id, url, problem, resolved_at, report_id, confirmed_at, fail_streak, last_failed_check_id, judge_fail_open')
+    .select('id, url, problem, detail, resolved_at, report_id, confirmed_at, fail_streak, last_failed_check_id, judge_fail_open')
     .eq('watch_id', watch.id);
   if (readErr) throw new Error(`site_watch_pages read failed: ${readErr.message}`);
   const existing = new Map(((existingRows ?? []) as FindingRow[]).map((r) => [r.url, r]));
@@ -1268,8 +1270,9 @@ export async function processCheck(
       result.blocked++;
       // Says nothing about the page. A real finding stays open. An unfiled
       // load error from an earlier antibot block is dropped so it cannot
-      // file "does not load" on the next settle.
-      if (row && !row.resolved_at && !isFiled(row) && row.problem === 'load_error') {
+      // file "does not load" on the next settle. A real load failure (a timeout)
+      // keeps its streak: a blocked check does not say the page recovered.
+      if (row && !row.resolved_at && !isFiled(row) && row.problem === 'load_error' && crawlerAntibotError(row.detail)) {
         await db
           .from('site_watch_pages')
           .update({ resolved_at: nowIso, fail_streak: 0, confirm_attempts: 0 })

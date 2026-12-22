@@ -24857,9 +24857,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | PUT | `/v1/admin/orgs/{orgId}/project-groups/{gid}/projects` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/orgs/{orgId}/radar` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/orgs/{orgId}/releases` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/orgs/{orgId}/spend` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/orgs/{orgId}/spend/imports` | API key or console session | `contract-debt` | api-ext |
-| DELETE | `/v1/admin/orgs/{orgId}/spend/imports/{importId}` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/orgs/{orgId}/spend` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/orgs/{orgId}/spend/imports` | API key or console session | `contract-debt` | api-repo |
+| DELETE | `/v1/admin/orgs/{orgId}/spend/imports/{importId}` | API key or console session | `contract-debt` | api-repo |
 
 ### admin/privacy-status
 
@@ -24973,7 +24973,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{pid}/personas` | API key or console session | `contract-debt` | api-loop |
 | DELETE | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `contract-debt` | api-loop |
 | PATCH | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{pid}/pull-requests` | API key or console session | `contract-debt` | api-more |
+| GET | `/v1/admin/projects/{pid}/pull-requests` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{pid}/qa-coverage` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/projects/{pid}/qa-stories/{sid}/run` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{pid}/qa-stories/{sid}/runs` | API key or console session | `contract-debt` | api-ext |
@@ -25197,18 +25197,18 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/public/diagrams/{owner}/{repo}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | GET | `/v1/public/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/public/email/unsubscribe` | No API key (checked inside the route) | `no-api-key` | api |
-| GET | `/v1/public/marketplace/apps` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| GET | `/v1/public/marketplace/apps/{slug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| GET | `/v1/public/marketplace/leaderboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/marketplace/apps` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
+| GET | `/v1/public/marketplace/apps/{slug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
+| GET | `/v1/public/marketplace/leaderboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | POST | `/v1/public/page-view` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| POST | `/v1/public/production-check` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| GET | `/v1/public/production-check/{id}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| POST | `/v1/public/production-check` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
+| GET | `/v1/public/production-check/{id}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | GET | `/v1/public/reporter/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/public/reporter/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | GET | `/v1/public/reporter/email/verify` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/public/reporter/email/verify` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
-| GET | `/v1/public/roadmap/{projectSlug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| POST | `/v1/public/roadmap/{projectSlug}/{id}/vote` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/roadmap/{projectSlug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
+| POST | `/v1/public/roadmap/{projectSlug}/{id}/vote` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | GET | `/v1/public/scoreboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
 | GET | `/v1/public/tester-leaderboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
 
@@ -25318,7 +25318,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/webhooks/sentry` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | POST | `/v1/webhooks/sentry/seer` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | GET | `/v1/webhooks/slack/oauth-callback` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
-| POST | `/v1/webhooks/tremendous` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-ext |
+| POST | `/v1/webhooks/tremendous` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-repo |
 
 ### worker
 

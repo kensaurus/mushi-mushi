@@ -1,7 +1,7 @@
 /**
  * FILE: production-check-routes.test.ts
  * PURPOSE: The free Production Check routes (api/routes/production-check.ts,
- *          served by api-ext) on an in-memory database:
+ *          served by api-repo) on an in-memory database:
  *            - a private or local address is refused before anything is
  *              spent (no rate-limit claim, no row);
  *            - no Firecrawl key on Mushi's own project → 503, nothing spent;
@@ -444,11 +444,11 @@ describe('callerIp', () => {
     expect(await callerIp(h({}), 'k')).toBe('unknown')
   })
 
-  it('behind the api → api-ext hop, visitors are told apart by the IP api signed', async () => {
-    // api-ext's own Cloudflare header is api's egress address for every visitor.
+  it('behind the api → api-repo hop, visitors are told apart by the IP api signed', async () => {
+    // api-repo's own Cloudflare header is api's egress address for every visitor.
     const forward = async (visitor: string) => {
       let sent: Headers | undefined
-      await proxyToFunction(new Request('https://ref.supabase.co/functions/v1/api/v1/public/production-check', { method: 'POST', headers: { 'cf-connecting-ip': visitor }, body: '{}' }), 'api-ext', '/v1/public/production-check', {
+      await proxyToFunction(new Request('https://ref.supabase.co/functions/v1/api/v1/public/production-check', { method: 'POST', headers: { 'cf-connecting-ip': visitor }, body: '{}' }), 'api-repo', '/v1/public/production-check', {
         supabaseUrl: 'https://ref.supabase.co',
         clientIpSecret: 'service-secret',
         fetchImpl: (async (_u: string, init: RequestInit) => {

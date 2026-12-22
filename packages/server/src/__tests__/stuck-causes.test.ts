@@ -98,6 +98,19 @@ describe('planExpiry', () => {
     expect(plan.refused.map((r) => r.id)).toEqual(['live', 'queued', 'fixed'])
   })
 
+  // 2026-12-22: five end users' ideas (04c5f375, 18beea34, 597ac4d4, 682360b3, 3cda4089) were closed
+  // by the timer and nobody ever said yes or no.
+  it('an idea is never expired, by the timer or by hand: a person decides it', () => {
+    const gaveUp = h({ status: 'completed', pr_url: 'u', pr_state: 'closed', completed_at: daysAgo(35) }, 3)
+    const rows = [{ ...row('card'), user_intent: 'Feature request' }, { ...row('api'), user_category: 'feature' }, { ...row('bug'), user_category: 'bug' }]
+    const history = new Map(rows.map((r) => [r.id, gaveUp]))
+    for (const auto of [true, false]) {
+      const plan = planExpiry(rows, history, { now: NOW, by: 'x', auto })
+      expect(plan.expire.map((e) => e.id)).toEqual(['bug'])
+      expect(plan.refused.map((r) => r.message)).toEqual(Array(2).fill('It is an idea: say yes with a fix, or close it with a reason.'))
+    }
+  })
+
   it('isStale reads the newest fix run, else the report', () => {
     expect(isStale(undefined, daysAgo(31), NOW)).toBe(true)
     expect(isStale(undefined, daysAgo(29), NOW)).toBe(false)

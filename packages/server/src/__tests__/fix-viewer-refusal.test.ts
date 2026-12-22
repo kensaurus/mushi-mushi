@@ -132,6 +132,17 @@ const cancels = [
 ] as const
 
 describe('cancelling a fix', () => {
+  // mushi-report c87a84a3: the attempt kept reading as running, so the bug page stayed on Drafting.
+  it("the console cancel closes the job's own attempt and no other", async () => {
+    expect((await call('member', 'POST', cancels[0][1])).status).toBe(200)
+    const status = (id: string) => db.table('fix_attempts').find((a) => a.id === id)?.status
+    expect(status(FA)).toBe('cancelled')
+    expect(status(FB)).toBe('running')
+    // A second press names the same job, which has ended: nothing else is stopped.
+    expect(await call('member', 'POST', cancels[0][1])).toMatchObject({ status: 409, code: 'INVALID_STATE' })
+    expect(status(FB)).toBe('running')
+  })
+
   for (const [what, path] of cancels) {
     for (const who of viewers) {
       it(`${what}: a viewer (${who}) is refused with the plain sentence and nothing changes`, async () => {
