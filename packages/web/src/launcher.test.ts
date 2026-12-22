@@ -118,6 +118,10 @@ describe('launcher shape', () => {
     const label = new MushiWidget({ triggerText: 'Report bug' }, noopCallbacks);
     label.mount();
     expect(trigger(label)!.classList.contains('edge-tab')).toBe(false);
+    // The button grows around the words, and they are its accessible name.
+    expect(trigger(label)!.classList.contains('text')).toBe(true);
+    expect(trigger(label)!.hasAttribute('aria-label')).toBe(false);
+    expect(trigger(label)!.textContent).toBe('Report bug');
     label.destroy();
     const labelTab = new MushiWidget({ trigger: 'edge-tab', triggerText: 'Report bug' }, noopCallbacks);
     labelTab.mount();
