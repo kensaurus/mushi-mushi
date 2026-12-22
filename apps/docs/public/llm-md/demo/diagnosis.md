@@ -13,6 +13,9 @@ A user writes one line: the checkout button does nothing on their phone.
 This is what you get back from Mushi Mushi, from their words to a prompt your AI
 can fix it from.
 
+A diagnosis says how much evidence it rests on, not how confident the AI feels.
+[Evidence, not confidence](/concepts/evidence-not-confidence) explains the steps.
+
 ## Get this for your own app
 
 When a real user reports a bug, Mushi Mushi writes a diagnosis like this one. It

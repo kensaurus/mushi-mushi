@@ -13,6 +13,8 @@ The bug button for apps built with AI.</>}
   lead={LANDING_HERO.lead}
 />
 
+## This is what a diagnosis looks like
+
 Words you will see on this page
 
 - **Diagnosis**: Mushi Mushi's written explanation of one bug: how serious it is, the likely cause and a suggested fix.

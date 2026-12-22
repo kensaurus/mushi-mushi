@@ -61,8 +61,8 @@ export function injectSnippet(source: string, snippet: string): string {
   return `${block}\n\n${cleaned}`
 }
 
-const SOURCE_DIRS = ['src', 'app', 'pages', 'lib', 'components']
-const SOURCE_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.vue', '.svelte'])
+const SOURCE_DIRS = ['src', 'app', 'pages', 'lib', 'components', 'plugins', 'server']
+const SOURCE_EXTS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.vue', '.svelte', '.astro'])
 const MAX_FILES_SCANNED = 2_000
 
 /** An import of the `mushi-mushi` umbrella (any subpath) or a scoped `@mushi-mushi/*` SDK. */
@@ -109,15 +109,23 @@ export async function findSdkImport(cwd: string): Promise<{ file: string } | nul
     const hit = await walk(join(cwd, dirName), 0)
     if (hit) return hit
   }
-  // Fall back to top-level entry files (vanilla setups without src/).
-  for (const name of ['main.ts', 'main.js', 'index.js', 'index.ts', 'index.html']) {
+  // Fall back to top-level files (App.tsx, server.mjs, index.html). A tool's
+  // config file may import `mushi-mushi/eslint`, which is not the SDK.
+  let top: string[]
+  try {
+    top = (await readdir(cwd, { withFileTypes: true })).filter((e) => e.isFile()).map((e) => e.name)
+  } catch {
+    return null
+  }
+  for (const name of top) {
+    if (name !== 'index.html' && (/\.config\./.test(name) || !SOURCE_EXTS.has(name.slice(name.lastIndexOf('.'))))) continue
     try {
       const content = await readFile(join(cwd, name), 'utf8')
-      if (SDK_IMPORT.test(content) || content.includes('mushi-mushi')) {
+      if (SDK_IMPORT.test(content) || (name === 'index.html' && content.includes('mushi-mushi'))) {
         return { file: join(cwd, name) }
       }
     } catch {
-      // absent — fine
+      // unreadable file: skip
     }
   }
   return null

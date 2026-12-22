@@ -113,7 +113,7 @@ export async function forwardedClientIp(
  * The URL in `fn` for a request `api` received. `apiPath` is the path after
  * the function's `/api` base (for example `/v1/admin/ci/overview`).
  * `/openapi.json` is the one forwarded path outside `/v1/`: the public spec
- * moved to `api-loop` (size split, 2026-12-02) and clients request it at
+ * is served by `api-repo` (size split, 2026-12-22) and clients request it at
  * `/functions/v1/api/openapi.json`. Exact match only, so a lookalike path
  * cannot slip past the `/v1/` guard.
  */

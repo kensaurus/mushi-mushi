@@ -6,6 +6,7 @@
  *          paused, with why (ADR 0028 amendment).
  */
 
+import { creditsEnd } from '../../lib/creditPlan'
 import type { ReviewFollowupScoreboard } from './reviewFollowups'
 import { consoleDate } from '../../lib/format'
 
@@ -48,7 +49,9 @@ export interface SpendDownKeyStatus {
   ownedByMe?: boolean
   status: string
   enabled: boolean
+  /** The date typed for this key, as its form shows it; lib/creditPlan creditsEnd() for when the credit really ends. */
   creditsExpireAt: string | null
+  creditsEndAt?: string | null
   model: string | null
   dailyLimit: number
   windowDays: number
@@ -101,12 +104,12 @@ export function spendDownLine(k: SpendDownKeyStatus): { text: string; tone: 'mut
     case 'off':
       return { text: 'Spend-down is off.', tone: 'muted' }
     case 'expired':
-      return { text: `Credits expired ${day(k.creditsExpireAt)} · spend-down stopped`, tone: 'muted' }
+      return { text: `Credits expired ${day(creditsEnd(k))} · spend-down stopped`, tone: 'muted' }
     case 'key_unusable':
       return { text: 'Spend-down is paused: the key failed its last test. Test it again to resume.', tone: 'warn' }
     case 'not_started':
       return {
-        text: `Starts ${day(k.startsAt)}: up to ${fixes(k.dailyLimit)} a day until the credits expire on ${day(k.creditsExpireAt)}.`,
+        text: `Starts ${day(k.startsAt)}: up to ${fixes(k.dailyLimit)} a day until the credits expire on ${day(creditsEnd(k))}.`,
         tone: 'muted',
       }
     case 'active': {
@@ -124,7 +127,7 @@ export function spendDownLine(k: SpendDownKeyStatus): { text: string; tone: 'mut
       const names = k.projects.map((p) => p.name)
       if (others > 0) names.push(`${others} other app${others === 1 ? '' : 's'}`)
       return {
-        text: `Spending down: ${k.dispatchedToday} of ${fixes(k.dailyLimit)} today, until ${day(k.creditsExpireAt)}. Pays for ${names.join(', ')}.`,
+        text: `Spending down: ${k.dispatchedToday} of ${fixes(k.dailyLimit)} today, until ${day(creditsEnd(k))}. Pays for ${names.join(', ')}.`,
         tone: 'ok',
       }
     }

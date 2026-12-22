@@ -67,7 +67,6 @@ export const KNOWN = new Map([
   ['apps/admin/src/pages/LessonsPage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/QaCoveragePage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/QueryPage.tsx', { count: 1, wave: 'r14' }],
-  ['apps/admin/src/pages/ReleasesPage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/SetupGatePage.tsx', { count: 1, wave: 'r14' }],
   ['apps/admin/src/pages/SkillPipelinesPage.tsx', { count: 1, wave: 'r14' }],
 ])

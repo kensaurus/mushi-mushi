@@ -109,12 +109,38 @@ describe('mushi fixes verify', () => {
 
   it('--rerun re-checks first, then reads; --json prints the payload', async () => {
     const run = await runCli(registerFixCommands, ['fixes', 'verify', FIX, '--rerun', '--json'], (c) =>
-      c.method === 'POST' ? okReply({ queued: true }) : okReply(VERIFICATION))
+      c.method === 'POST' ? okReply({ ...VERIFICATION, evaluatedAt: 'before' }) : okReply({ ...VERIFICATION, evaluatedAt: 'after' }))
     expect(run.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
       `POST /v1/admin/fixes/${FIX}/verify`,
       `GET /v1/admin/fixes/${FIX}/verification`,
     ])
-    expect(JSON.parse(run.stdout)).toEqual({ ok: true, verification: VERIFICATION })
+    expect(JSON.parse(run.stdout)).toEqual({ ok: true, status: 'checked', verification: { ...VERIFICATION, evaluatedAt: 'after' } })
+  })
+
+  it('--rerun before the first check is "queued", not a failure and not a result', async () => {
+    const reply = (c: { method: string }) =>
+      c.method === 'POST' ? okReply(null) : errorReply(404, 'NOT_FOUND', 'Mushi Mushi has not checked this fix yet.')
+    const json = await runCli(registerFixCommands, ['fixes', 'verify', FIX, '--rerun', '--json'], reply)
+    expect(JSON.parse(json.stdout)).toEqual({ ok: true, status: 'queued', verification: null })
+    expect(json.exitCode).toBe(0)
+    const text = await runCli(registerFixCommands, ['fixes', 'verify', FIX, '--rerun'], reply)
+    expect(text.stdout).toContain('Re-check queued; its result is not in yet')
+  })
+
+  it('--rerun never passes off the result from before it as the new one', async () => {
+    const old = { ...VERIFICATION, passed: true, evaluatedAt: '2026-12-20T08:00:00Z' }
+    const json = await runCli(registerFixCommands, ['fixes', 'verify', FIX, '--rerun', '--json'], () => okReply(old))
+    expect(JSON.parse(json.stdout)).toEqual({ ok: true, status: 'queued', verification: old })
+    const text = await runCli(registerFixCommands, ['fixes', 'verify', FIX, '--rerun'], () => okReply(old))
+    expect(text.stdout).toContain('The result from before the re-check (2026-12-20T08:00:00Z):')
+  })
+
+  it('without --rerun, no result says not_checked, and an unknown fix stays an error', async () => {
+    const none = await runCli(registerFixCommands, ['fixes', 'verify', FIX, '--json'], () => okReply(null))
+    expect(JSON.parse(none.stdout)).toEqual({ ok: true, status: 'not_checked', verification: null })
+    const missing = await runCli(registerFixCommands, ['fixes', 'verify', FIX, '--json'], () => errorReply(404, 'NOT_FOUND', 'Fix not found'))
+    expect(JSON.parse(missing.stdout).ok).toBe(false)
+    expect(missing.exitCode).toBe(1)
   })
 
   it('stops when the re-check is refused and reads nothing', async () => {

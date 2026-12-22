@@ -163,13 +163,17 @@ describe('onCrashedLastRun', () => {
     localStorage.removeItem(SENTINEL)
   })
 
-  it('passes null, then true after an unclean exit, then false after pagehide', () => {
+  it('passes null, then true after an unclean exit, then false after pagehide or destroy()', () => {
     const first = vi.fn()
     Mushi.init({ ...BASE_CONFIG, onCrashedLastRun: first })
     expect(first).toHaveBeenCalledExactlyOnceWith(null)
     expect(localStorage.getItem(SENTINEL)).toBe('unfinished')
+    // Shut down on purpose (an SPA remount, StrictMode) is not a crash.
     destroyQuietly()
+    expect(localStorage.getItem(SENTINEL)).toBe('clean')
 
+    // The tab died: nothing ran, so the mark stayed.
+    localStorage.setItem(SENTINEL, 'unfinished')
     const crashed = vi.fn()
     Mushi.init({ ...BASE_CONFIG, onCrashedLastRun: crashed })
     expect(crashed).toHaveBeenCalledExactlyOnceWith(true)
@@ -180,6 +184,31 @@ describe('onCrashedLastRun', () => {
     const clean = vi.fn()
     Mushi.init({ ...BASE_CONFIG, onCrashedLastRun: clean })
     expect(clean).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
+  it('leaves no page listener behind after destroy(), and never mounts late', () => {
+    const watch = (target: EventTarget) => {
+      const live = new Map<string, Set<unknown>>()
+      const of = (type: string) => live.get(type) ?? live.set(type, new Set()).get(type)!
+      const add = target.addEventListener.bind(target)
+      const remove = target.removeEventListener.bind(target)
+      vi.spyOn(target, 'addEventListener').mockImplementation((t: string, fn: never, o?: never) => { of(t).add(fn); add(t, fn, o) })
+      vi.spyOn(target, 'removeEventListener').mockImplementation((t: string, fn: never, o?: never) => { of(t).delete(fn); remove(t, fn, o) })
+      return (type: string) => of(type).size
+    }
+    const onWindow = watch(window)
+    const onDocument = watch(document)
+    const state = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading')
+    Mushi.init({ ...BASE_CONFIG })
+    expect(onDocument('DOMContentLoaded')).toBe(1)
+    expect(onWindow('pagehide')).toBeGreaterThan(0)
+    destroyQuietly()
+    expect(onDocument('DOMContentLoaded')).toBe(0)
+    expect(onWindow('pagehide')).toBe(0)
+    expect(onDocument('visibilitychange')).toBe(0)
+    state.mockRestore()
+    document.dispatchEvent(new Event('DOMContentLoaded'))
+    expect(document.querySelector('#mushi-mushi-widget')).toBeNull()
   })
 
   it('a throwing hook does not break init', () => {

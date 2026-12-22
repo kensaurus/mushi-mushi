@@ -39,47 +39,37 @@
   "bug-to-fix": {
     "id": "bug-to-fix",
     "title": "From a bug report to a merged fix",
-    "summary": "A real bug from Mushi Mushi’s own console: the plain-English diagnosis, the fix prompt for your editor, and the pull request that fixed it.",
-    "video": "/walkthroughs/bug-to-fix.mp4?v=1c2fdd5465",
-    "poster": "/walkthroughs/bug-to-fix.jpg?v=0a2fb3f979",
+    "summary": "A real bug from Mushi Mushi’s own console: the plain-English diagnosis, the pull request that fixed it, and the fix prompt for your editor.",
+    "video": "/walkthroughs/bug-to-fix.mp4?v=7a46de0357",
+    "poster": "/walkthroughs/bug-to-fix.jpg?v=a383f34bcd",
     "width": 1600,
     "height": 1000,
-    "duration": 58.9,
+    "duration": 41.32,
     "chapters": [
       {
-        "t": 3.13,
-        "title": "Every bug lands in one list",
-        "detail": "Reports from your users, Sentry errors and Mushi Mushi’s own checks, ranked by how bad they are."
-      },
-      {
-        "t": 7.55,
-        "title": "Search for a bug and open it",
-        "detail": "Or start from the top of “Fix first”."
-      },
-      {
-        "t": 20.1,
+        "t": 3.09,
         "title": "Read the bug in plain English",
-        "detail": "Mushi Mushi rewrites the report so anyone can tell what is wrong, and rates how bad it is."
+        "detail": "One line says what is wrong: the switcher says “All apps”, the page shows only one."
       },
       {
-        "t": 24.58,
-        "title": "See why it broke and how to fix it",
-        "detail": "The diagnosis names the cause, the fix and the steps to see it happen. It read 5 files of the repo to get there."
+        "t": 7.86,
+        "title": "See why it broke",
+        "detail": "The diagnosis names the cause. It read 5 files of the repo to get there."
       },
       {
-        "t": 35.25,
-        "title": "Hand the fix to your AI editor",
-        "detail": "Copy one prompt into Claude Code, Cursor, Windsurf or Lovable, or let your editor fetch it over MCP."
+        "t": 14.79,
+        "title": "See how to fix it, and how to check",
+        "detail": "A suggested fix, then the steps that show the bug."
       },
       {
-        "t": 43.73,
-        "title": "Or let an agent open the pull request",
-        "detail": "A fix agent writes the change, CI runs, and a second AI reviews it against the report before it merges."
+        "t": 23.37,
+        "title": "Let an agent open the pull request",
+        "detail": "A fix agent wrote this one: 4 files, 53 lines, merged. The pull request is public."
       },
       {
-        "t": 50,
-        "title": "Check how it reached the diagnosis",
-        "detail": "Every step from the report to the merged fix, with how sure Mushi Mushi was at each one."
+        "t": 30.57,
+        "title": "Or hand the fix to your own AI editor",
+        "detail": "Every open bug has a fix prompt to copy. This is the public sample: try it without an account."
       }
     ]
   },

@@ -12,12 +12,14 @@
  *          list changes (`keysToken`), so the switch can be made right after.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { apiFetch } from '../../lib/supabase';
 import { usePageData } from '../../lib/usePageData';
 import { describeByokError } from '../../lib/byokErrors';
 import { Btn, InfoHint, ResultChip, SegmentedControl, Skeleton } from '../ui';
 import { StatusPill } from '../signal/StatusMark';
+import { BrandIcon } from '../ui/BrandIcon';
+import { BrandName } from '../ui/titleIcons';
 import { SettingsRow, SettingValue } from './SettingsRow';
 
 export type AiProvider = 'anthropic' | 'openai';
@@ -29,9 +31,9 @@ interface AiProviderResponse {
   hasOpenAiKey: boolean;
 }
 
-const OPTIONS: Array<{ id: AiProvider; label: string }> = [
-  { id: 'anthropic', label: 'Claude' },
-  { id: 'openai', label: 'OpenAI' },
+const OPTIONS: Array<{ id: AiProvider; label: string; icon: ReactNode }> = [
+  { id: 'anthropic', label: 'Claude', icon: <BrandIcon brand="claude" size={14} decorative /> },
+  { id: 'openai', label: 'OpenAI', icon: <BrandIcon brand="openai" size={14} decorative /> },
 ];
 
 /**
@@ -141,7 +143,9 @@ export function AiProviderSection({ keysToken, onNeedOpenAiKey, onProvider, sayW
             disabled={saving}
           />
         ) : (
-          <SettingValue>{OPTIONS.find((o) => o.id === data.aiProvider)?.label}</SettingValue>
+          <SettingValue>
+            <BrandName brand={data.aiProvider === 'anthropic' ? 'claude' : data.aiProvider}>{OPTIONS.find((o) => o.id === data.aiProvider)?.label}</BrandName>
+          </SettingValue>
         )
       }
       below={notice ? <ResultChip tone={notice.tone}>{notice.message}</ResultChip> : undefined}

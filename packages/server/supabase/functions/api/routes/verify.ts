@@ -269,7 +269,8 @@ async function rerunVerification(c: Context, deps: VerifyRouteDeps): Promise<Res
     report_id: fix.report_id,
     requested: 'verification_rerun',
   }).catch(() => null)
-  return c.json({ ok: true, data: await loadFixVerification(db as never, fix.id, fix.commit_sha) }, 202)
+  // `data` is the result from before this re-check, or null; `status` says so.
+  return c.json({ ok: true, status: 'queued', data: await loadFixVerification(db as never, fix.id, fix.commit_sha) }, 202)
 }
 
 async function getWorkflow(c: Context, deps: VerifyRouteDeps): Promise<Response> {

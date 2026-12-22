@@ -22,6 +22,7 @@ import { cloudAccounts, accountStateLine, workerLogins, whoFixesEmptyLine, whoFi
 import type { WorkLanesData } from '../../lib/workers'
 import { useActiveProjectId } from '../ProjectSwitcher'
 import { FixAgentChoice } from '../settings/FixAgentChoice'
+import { BrandName } from '../ui/titleIcons'
 
 interface Props {
   data: WhoFixesData
@@ -78,7 +79,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
               const st = accountStateLine(account, now)
               return (
                 <li key={account.id} className="space-y-1 py-2" data-testid={`who-fixes-account-${account.id}`}>
-                  <p className="font-medium text-fg">{name}</p>
+                  <p className="font-medium text-fg"><BrandName brand="cursor" size={14}>{name}</BrandName></p>
                   <p className="text-fg-secondary">
                     {KIND_WORD[account.kind]}
                     {account.spendDown ? ', spending credits' : ''}
@@ -94,7 +95,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
             {logins.map((w) => (
               <li key={w.hostId} className="space-y-1 py-2" data-testid={`who-fixes-login-${w.hostId}`}>
                 <p className="font-medium text-fg">
-                  {w.signIn.account ?? `${w.agent} sign-in`} on {w.hostname}
+                  <BrandName brand={w.agent} size={14}>{w.signIn.account ?? `${w.agent} sign-in`} on {w.hostname}</BrandName>
                 </p>
                 <p className="text-fg-secondary">{w.agent} sign-in, your worker</p>
                 <StatusPill
@@ -179,7 +180,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
               const st = accountStateLine(account, now)
               return (
                 <tr key={account.id} data-testid={`who-fixes-account-${account.id}`}>
-                  <td className="py-1.5 pr-3 font-medium text-fg">{name}</td>
+                  <td className="py-1.5 pr-3 font-medium text-fg"><BrandName brand="cursor" size={14}>{name}</BrandName></td>
                   <td className="py-1.5 pr-3 text-fg-secondary">
                     {KIND_WORD[account.kind]}
                     {account.spendDown ? ', spending credits' : ''}
@@ -196,7 +197,7 @@ export function WhoFixesSection({ data, lanes, now }: Props) {
             {logins.map((w) => (
               <tr key={w.hostId} data-testid={`who-fixes-login-${w.hostId}`}>
                 <td className="py-1.5 pr-3 font-medium text-fg">
-                  {w.signIn.account ?? `${w.agent} sign-in`} on {w.hostname}
+                  <BrandName brand={w.agent} size={14}>{w.signIn.account ?? `${w.agent} sign-in`} on {w.hostname}</BrandName>
                 </td>
                 <td className="py-1.5 pr-3 text-fg-secondary">{w.agent} sign-in, your worker</td>
                 <td className="py-1.5 pr-3">

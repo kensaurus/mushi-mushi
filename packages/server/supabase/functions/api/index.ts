@@ -1145,7 +1145,7 @@ forwardToApiRepo(['/v1/admin/growth/funnel'], ['GET']);
 // Daily GTM scorecard and the cookieless landing page-view beacon
 // (landing-visits.ts in api-ext; api only hashes the visitor IP into the
 // beacon's rate-limit bucket, page-view-forward.ts).
-forwardToApiExt(['/v1/admin/growth/daily', '/v1/admin/kensaurus/ops']);
+forwardToApiExt(['/v1/admin/growth/daily', '/v1/admin/kensaurus/ops', '/v1/admin/kensaurus/revenue']);
 app.post('/v1/public/page-view', forwardPageView);
 // events-admin.ts (Analytics): served by api-ext (api upload budget, release 15).
 forwardToApiExt([
@@ -1225,6 +1225,10 @@ forwardToApiLoop([
   '/v1/admin/projects/:id/security-workflow',
   '/v1/admin/projects/:id/security-workflow/pr',
   '/v1/admin/projects/:id/releases/:rid/*',
+  // App videos (project-videos.ts, 2026-12-22): finished videos kept with the app.
+  '/v1/admin/projects/:id/videos',
+  '/v1/admin/projects/:id/videos/:vid',
+  '/v1/admin/projects/:id/videos/:vid/finalize',
 ]);
 // Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27; api-repo since
 // 2026-12-17 (api-loop's upload budget).
@@ -1298,8 +1302,8 @@ forwardToApiLoop(['/v1/admin/slack/link', '/v1/admin/slack/links', '/v1/admin/sl
 // since 2026-12-06 (api upload budget, release 8). The proxy streams the body, so SSE still flows.
 forwardToApiMore(['/v1/a2a/tasks', '/v1/a2a/tasks/*']);
 
-// openapi.ts (the static OpenAPI document): served by api-loop (api size budget, 2026-12-02).
-forwardToApiLoop([
+// openapi.ts (the static OpenAPI document): api-repo since 2026-12-22 (api-loop upload budget).
+forwardToApiRepo([
   '/openapi.json',
   '/v1/openapi.json',
 ]);

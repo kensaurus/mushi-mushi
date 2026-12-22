@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { releaseIdParam, releasesListTab } from './ReleasesPage'
+import { releaseIdParam, releasesListTab, releasesVideosView } from './ReleasesPage'
 
 describe('releasesListTab', () => {
   it('only the drafts and published lists carry the "No releases yet" first step', () => {
@@ -17,5 +17,13 @@ describe('releaseIdParam (/releases?release=<id> opens that release)', () => {
     expect(releaseIdParam('../admin')).toBeNull()
     expect(releaseIdParam('')).toBeNull()
     expect(releaseIdParam(null)).toBeNull()
+  })
+})
+
+describe('releasesVideosView (/releases?view=videos)', () => {
+  it('opens App videos for its own address only', () => {
+    expect(releasesVideosView(new URLSearchParams('view=videos&video=x'))).toBe(true)
+    expect(releasesVideosView(new URLSearchParams('tab=drafts'))).toBe(false)
+    expect(releasesVideosView(new URLSearchParams(''))).toBe(false)
   })
 })

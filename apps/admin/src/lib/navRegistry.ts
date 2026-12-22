@@ -81,7 +81,7 @@ export const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId; parent: NavParentId; ti
     id: 'operator',
     parent: 'operator',
     title: null,
-    order: ['/health', '/queue', '/ci', '/providers', '/judge', '/prompt-lab', '/skills', '/query', '/users'],
+    order: ['/health', '/queue', '/ci', '/providers', '/revenue', '/judge', '/prompt-lab', '/skills', '/query', '/users'],
   },
 ]
 
@@ -689,6 +689,21 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     navGroup: 'operator',
   },
   {
+    id: 'nav:revenue',
+    path: '/revenue',
+    kind: 'status',
+    operatorOnly: true,
+    // What every Kensaurus app and Tsumagoi earned, from Stripe and the app
+    // stores (kensaurus-ops ?view=revenue, 2026-12-20). Route-guarded too.
+    label: 'Payments & revenue',
+    sectionId: 'check',
+    pdcaStage: 'check',
+    iconKey: 'billing',
+    paletteDescription: 'What every app earned and gave back, from the web, the App Store and Google Play: payments, refunds, subscriptions, and anyone charged and not given what they bought.',
+    paletteKeywords: ['revenue', 'payments', 'sales', 'income', 'earnings', 'money', 'refunds', 'subscriptions', 'stripe', 'revenuecat', 'app store', 'google play', 'kensaurus'],
+    navGroup: 'operator',
+  },
+  {
     id: 'nav:health',
     path: '/health',
     kind: 'status',
@@ -790,7 +805,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     pdcaStage: 'act',
     iconKey: 'releases',
     paletteDescription: 'Shipped releases with reporter credit.',
-    paletteKeywords: ['releases', 'changelog', 'ship', 'deploy'],
+    paletteKeywords: ['releases', 'changelog', 'ship', 'deploy', 'app videos', 'video', 'lazycow'],
     navGroup: 'fixes',
   },
   {
@@ -1492,7 +1507,7 @@ export const BUILDER_CORE_NAV_PATHS: readonly string[] = [
  * open from a link, since product pages link to them.
  */
 /** @internal Exported for tests. */
-export const OPERATOR_ROUTES: readonly string[] = ['/queue', '/query', '/judge', '/prompt-lab', '/providers']
+export const OPERATOR_ROUTES: readonly string[] = ['/queue', '/query', '/judge', '/prompt-lab', '/providers', '/revenue']
 
 /**
  * Every check card on the Health page (/checks), in order. Every path must exist in NAV_REGISTRY.

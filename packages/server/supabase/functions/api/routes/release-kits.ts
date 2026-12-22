@@ -50,6 +50,7 @@ import {
   kitBrand,
   loadKitSettings,
   loadRelease,
+  KitCapturesUnread,
   refreshScreenshots,
   refuseUpload,
   removeAsset,
@@ -243,8 +244,12 @@ async function putKit(c: Context, _deps: ReleaseKitRouteDeps, k: KitCtx): Promis
 }
 
 async function postRefresh(c: Context, _deps: ReleaseKitRouteDeps, k: KitCtx): Promise<Response> {
-  const out = await refreshScreenshots(k.db as never, k.kit, k.release)
-  return c.json({ ok: true, data: out })
+  try {
+    return c.json({ ok: true, data: await refreshScreenshots(k.db as never, k.kit, k.release) })
+  } catch (err) {
+    if (err instanceof KitCapturesUnread) return jsonError(c, 'DB_ERROR', 'The screenshots could not be read just now. The kit is as it was. Try again in a minute.', 500)
+    throw err
+  }
 }
 
 async function postUploads(c: Context, deps: ReleaseKitRouteDeps, k: KitCtx): Promise<Response> {

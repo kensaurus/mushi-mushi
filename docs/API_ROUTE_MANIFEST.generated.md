@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-19 · **1130** routes, 30 middleware, 498 forwarders.
+> Generated: 2026-12-22 · **1135** routes, 30 middleware, 502 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -28,11 +28,11 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 345 |
+| `adminOrApiKey` | 349 |
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 609 |
+| `jwtAuth` | 610 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 28 |
@@ -41,28 +41,28 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Auth kind | Routes |
 | --- | ---: |
-| `adminOrApiKey` | 360 |
+| `adminOrApiKey` | 364 |
 | `apiKey` | 62 |
-| `jwt` | 644 |
+| `jwt` | 645 |
 | `public` | 56 |
 | `service` | 8 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 943 |
+| `checked` | 947 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
-| `operator` | 19 |
+| `operator` | 20 |
 | `service` | 5 |
 | `signature` | 10 |
 | `token` | 16 |
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1063 |
-| `public` | 67 |
+| `internal` | 1064 |
+| `public` | 71 |
 
 ## Routes by path
 
@@ -73,7 +73,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/.well-known/mcp/server-card.json` | `public` | public | none | MCP server card; the same document for every caller, no tenant data | internal | api | `packages/server/supabase/functions/api/routes/discovery.ts` |
 | GET | `/health` | `public` | public | none | Liveness probe; the same document for every caller, no tenant data | internal | api | `packages/server/supabase/functions/api/routes/discovery.ts` |
 | GET | `/health/ready` | `public` | public | none | Readiness probe: whether the database answers; the same document for every caller, no tenant data | internal | api | `packages/server/supabase/functions/api/routes/discovery.ts` |
-| GET | `/openapi.json` | `public` | public | none | The public OpenAPI contract; the same document for every caller, no tenant data | internal | api-loop | `packages/server/supabase/functions/api/routes/openapi.ts` |
+| GET | `/openapi.json` | `public` | public | none | The public OpenAPI contract; the same document for every caller, no tenant data | internal | api-repo | `packages/server/supabase/functions/api/routes/openapi.ts` |
 | POST | `/v1/a2a/tasks` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, fixActorAccess | public | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
 | POST | `/v1/a2a/tasks/:id{[^/:]+:cancel}` | `adminOrApiKey` | adminOrApiKey | checked | fixActorAccess | internal | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
 | GET | `/v1/a2a/tasks/:id{[^/:]+:subscribe}` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, stillHasAccess | public | api-more | `packages/server/supabase/functions/api/routes/a2a-tasks.ts` |
@@ -355,6 +355,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/judge/stats` | `jwtAuth` | jwt | checked | callerProjectIds, readSubstantiveDisagreements, resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/judge.ts` |
 | GET | `/v1/admin/kensaurus/ops` | `jwtAuth` | jwt | operator | Operator-only ops dashboard (deps.requireOperator) | internal | api-ext | `packages/server/supabase/functions/api/routes/kensaurus-ops.ts` |
 | POST | `/v1/admin/kensaurus/ops` | `jwtAuth` | jwt | operator | Operator-only ops change (deps.requireOperator) | internal | api-ext | `packages/server/supabase/functions/api/routes/kensaurus-ops.ts` |
+| GET | `/v1/admin/kensaurus/revenue` | `jwtAuth` | jwt | operator | Operator-only payments and revenue (deps.requireOperator) | internal | api-ext | `packages/server/supabase/functions/api/routes/kensaurus-ops.ts` |
 | GET | `/v1/admin/lessons` | `adminOrApiKey` | adminOrApiKey | checked | intersectOrgAndProjectScope | internal | api-loop | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/admin/lessons/:id` | `jwtAuth` | jwt | checked | assertLessonRowAccess, assertTargetProjectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | PATCH | `/v1/admin/lessons/:id` | `jwtAuth` | jwt | checked | assertLessonRowAccess, assertTargetProjectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/lessons.ts` |
@@ -701,6 +702,10 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | PUT | `/v1/admin/projects/:id/verify-settings` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, projectAccess, putSettings | internal | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
 | GET | `/v1/admin/projects/:id/verify-workflow` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, getWorkflow, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
 | POST | `/v1/admin/projects/:id/verify-workflow/pr` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, openWorkflowPr, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/verify.ts` |
+| GET | `/v1/admin/projects/:id/videos` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| POST | `/v1/admin/projects/:id/videos` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| DELETE | `/v1/admin/projects/:id/videos/:vid` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| POST | `/v1/admin/projects/:id/videos/:vid/finalize` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
 | GET | `/v1/admin/projects/:id/vulnerabilities` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, getVulns, projectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/vulnerabilities.ts` |
 | PATCH | `/v1/admin/projects/:id/vulnerabilities/groups` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, projectAccess, setGroupStatus | internal | api-loop | `packages/server/supabase/functions/api/routes/vulnerabilities.ts` |
 | POST | `/v1/admin/projects/:id/vulnerabilities/scan` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess, scanNow | internal | api-loop | `packages/server/supabase/functions/api/routes/vulnerabilities.ts` |
@@ -1054,7 +1059,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/me/tester-status` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | GET | `/v1/notifications` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/notifications/:id/read` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
-| GET | `/v1/openapi.json` | `public` | public | none | The public OpenAPI contract (versioned alias); the same document for every caller, no tenant data | internal | api-loop | `packages/server/supabase/functions/api/routes/openapi.ts` |
+| GET | `/v1/openapi.json` | `public` | public | none | The public OpenAPI contract (versioned alias); the same document for every caller, no tenant data | internal | api-repo | `packages/server/supabase/functions/api/routes/openapi.ts` |
 | POST | `/v1/ops/events` | `apiKeyAuth` | apiKey | checked | allowed, ingestEvent | public | api-more | `packages/server/supabase/functions/api/routes/ops.ts` |
 | POST | `/v1/ops/slack/commands` | `public` | public | signature | Slack calls it; the raw body is verified with the signing secret of the team it names (ops.ts verifyFromTeam) before anything is read or written | public | api-more | `packages/server/supabase/functions/api/routes/ops.ts` |
 | POST | `/v1/ops/slack/interactions` | `public` | public | signature | Slack calls it; the raw body is verified with the signing secret of the team it names (ops.ts verifyFromTeam) before anything is read or written | public | api-more | `packages/server/supabase/functions/api/routes/ops.ts` |
@@ -1240,7 +1245,7 @@ The function named first passes the route on; the target checks it.
 
 | Method | Path | From | To |
 | --- | --- | --- | --- |
-| ALL | `/openapi.json` | api | api-loop |
+| ALL | `/openapi.json` | api, api-loop | api-repo |
 | ALL | `/v1/a2a/tasks` | api | api-more |
 | ALL | `/v1/a2a/tasks/*` | api | api-more |
 | ALL | `/v1/admin/ask-mushi` | api | api-ext |
@@ -1318,6 +1323,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/inventory` | api | api-ext |
 | ALL | `/v1/admin/inventory/*` | api | api-ext |
 | ALL | `/v1/admin/kensaurus/ops` | api | api-ext |
+| ALL | `/v1/admin/kensaurus/revenue` | api | api-ext |
 | ALL | `/v1/admin/lessons` | api | api-loop |
 | ALL | `/v1/admin/lessons/:id` | api | api-loop |
 | ALL | `/v1/admin/lessons/:id/approve` | api | api-loop |
@@ -1520,6 +1526,9 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/verify-settings` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/verify-workflow` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/verify-workflow/pr` | api | api-ext |
+| ALL | `/v1/admin/projects/:id/videos` | api | api-loop |
+| ALL | `/v1/admin/projects/:id/videos/:vid` | api | api-loop |
+| ALL | `/v1/admin/projects/:id/videos/:vid/finalize` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/vulnerabilities` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/vulnerabilities/*` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/content-quality/dismiss` | api | api-more |
@@ -1683,7 +1692,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/marketplace/plugins` | api | api-repo |
 | ALL | `/v1/marketplace/submissions` | api | api-repo |
 | ALL | `/v1/me/tester-status` | api | api-ext |
-| ALL | `/v1/openapi.json` | api | api-loop |
+| ALL | `/v1/openapi.json` | api, api-loop | api-repo |
 | ALL | `/v1/ops/events` | api | api-more |
 | ALL | `/v1/ops/slack/commands` | api | api-more |
 | ALL | `/v1/ops/slack/interactions` | api | api-more |
