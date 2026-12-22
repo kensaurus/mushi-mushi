@@ -303,10 +303,10 @@ function OverviewTab({ data }: { data: EventsSummary }) {
             {data.top_events.map((e, i) => (
               <li key={e.name} className="flex items-center gap-3 text-xs">
                 <span className="w-4 shrink-0 text-right text-fg-faint">{i + 1}</span>
-                <span className="w-44 shrink-0 truncate text-fg-secondary" title={e.name}>
+                <span className="w-44 min-w-0 truncate text-fg-secondary" title={e.name}>
                   {eventLabel(e.name)}
                 </span>
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-edge">
+                <div className="h-1.5 min-w-4 flex-1 overflow-hidden rounded-full bg-edge">
                   <div className="h-full rounded-full bg-brand/60" style={{ width: `${maxCount > 0 ? (e.count / maxCount) * 100 : 0}%` }} />
                 </div>
                 <span className="w-14 shrink-0 text-right tabular-nums text-fg-muted">{fmt(e.count)}</span>

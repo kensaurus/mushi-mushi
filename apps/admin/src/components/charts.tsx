@@ -441,8 +441,10 @@ export function LineSparkline({
         aria-hidden="true"
       >
         {showAxes && (
-          <polyline
-            points={points}
+          // Down to the zero line at both ends: closed from the last day straight to the first, it drew growth that was not there.
+          <polygon
+            data-area
+            points={`${xAt(0).toFixed(2)},${yAt(0).toFixed(2)} ${points} ${xAt(values.length - 1).toFixed(2)},${yAt(0).toFixed(2)}`}
             fill="currentColor"
             fillOpacity={0.08}
             stroke="none"
@@ -463,13 +465,17 @@ export function LineSparkline({
           const isLabelPoint = labelIndices.has(i)
           if (!isActive && !isLabelPoint && !showAxes) return null
           return (
-            <circle
+            // A point with a round cap, not a circle: this drawing is stretched to the plot's width.
+            <path
               key={i}
-              cx={xAt(i)}
-              cy={yAt(v)}
-              r={isActive ? 2.2 : isLabelPoint || showAxes ? 1.8 : 0}
-              fill="currentColor"
-              className={isActive || isLabelPoint || showAxes ? 'opacity-90' : 'opacity-0'}
+              data-point={v}
+              d={`M${xAt(i)} ${yAt(v)}h0`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={isActive ? 6 : 4.5}
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              className="opacity-90"
             />
           )
         })}

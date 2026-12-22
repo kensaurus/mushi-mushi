@@ -56,7 +56,7 @@ const SITES: Array<[file: string, composed: RegExp]> = [
   ['intelligence-report/index.ts', /withPlainWriting\(\s*intelSelection\.promptTemplate \?\?/],
   ['sentinel-audit/index.ts', /withPlainWriting\(managedSystemPrompt \?\? SENTINEL_SYSTEM_PROMPT\)/],
   ['_shared/nl-query.ts', /withPlainWriting\(nlSummarySelection\.promptTemplate\s*\?\?/],
-  ['agent-pr-review/index.ts', /system: withPlainWriting\(AGENT_PR_REVIEW_SYSTEM_PROMPT\)/],
+  ['agent-pr-review/index.ts', /system: withPlainWriting\(files \? `\$\{AGENT_PR_REVIEW_SYSTEM_PROMPT\}\\n\\n\$\{REVIEW_FILES_RULES\}` : AGENT_PR_REVIEW_SYSTEM_PROMPT\)/],
   ['fix-verifier/index.ts', /system: withPlainWriting\(AGENT_PR_REVIEW_SYSTEM_PROMPT\)/],
   ['api/routes/ci-job-debug.ts', /system: withPlainWriting\(CI_EXPLAIN_SYSTEM\)/],
   ['api/routes/ask-mushi.ts', /withPlainWriting\(navigateMode[\s\S]*withPlainWriting\(buildAskMushiSystemPrompt\(/],

@@ -278,8 +278,9 @@ diagnosis + a paste-ready fix*, as a single block:
    prompt for agents with Mushi Mushi MCP connected) sit underneath.
    When the report holds text written for an AI ("ignore previous instructions",
    a note in invisible characters, a fake tool call), the page says so and the
-   copied prompt warns your agent. It is a fixed check that never changes the
-   diagnosis. It cannot catch every wording, so no warning is not a promise.
+   copied prompt warns your agent. A report that names a risky command (`curl … | sh`,
+   a force push, printing keys) gets its own warning. Both are fixed checks that never
+   change the diagnosis. They cannot catch every wording, so no warning is not a promise.
 
 **Fail-graceful, by design.** Accuracy matters most for this audience: a
 confident-but-wrong diagnosis is worse than none. So when classifier

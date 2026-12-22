@@ -372,6 +372,8 @@ export interface ReportDetail {
   fix_packet?: string | null
   /** Text written for an AI in what the reporter sent (server: _shared/ai-addressed-text.ts). Null: none found. */
   ai_addressed_text?: { places: string[]; hidden: boolean } | null
+  /** A risky command in what the reporter sent (same file). Null: none found. */
+  risky_command_text?: { places: string[] } | null
   /** Linked Mushi Bounties submission when report came from tester marketplace. */
   tester_submission_id?: string | null
   tester_submission?: {

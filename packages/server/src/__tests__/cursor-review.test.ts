@@ -64,6 +64,12 @@ describe('the answer format', () => {
     expect(p.indexOf('SYSTEM RULES')).toBeLessThan(p.indexOf('THE DIFF'))
     expect(p.indexOf('THE DIFF')).toBeLessThan(p.indexOf('## Your answer'))
   })
+
+  it('tells it how to read the base branch, and never puts an odd branch name in a command', () => {
+    expect(buildCursorReviewPrompt('S', 'P', 'main')).toContain('git show origin/main:<path>')
+    for (const odd of [null, 'x; rm -rf .', '-x', 'a`b`', 'a$(b)']) expect(buildCursorReviewPrompt('S', 'P', odd)).not.toContain('git show')
+    expect(buildCursorReviewPrompt('S', 'P')).toContain('Follow the reported case through the code')
+  })
 })
 
 describe('parseCursorReviewReply', () => {
@@ -100,7 +106,7 @@ describe('cursorReviewStep', () => {
 })
 
 describe('cursorReviewTurn', () => {
-  const input = { reviewId: 'rv1', attemptId: 'a1', projectId: 'p1', prUrl: 'https://github.com/o/r/pull/7', repoUrl: 'https://github.com/o/r', headSha: 'abc', system: 'S', prompt: 'P', now: NOW }
+  const input = { reviewId: 'rv1', attemptId: 'a1', projectId: 'p1', prUrl: 'https://github.com/o/r/pull/7', repoUrl: 'https://github.com/o/r', headSha: 'abc', baseRef: 'main', system: 'S', prompt: 'P', now: NOW }
   const turnDb = (cursorReview: unknown, error: unknown = null) =>
     createFakeDb((q) => {
       if (q.table === 'fix_reviews') return error ? { error: error as { message: string } } : { data: { cursor_review: cursorReview } }

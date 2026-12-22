@@ -83,6 +83,10 @@ override in their own UI with the reason recorded.
        loading, it scrolls sideways now, more console errors, more serious
        accessibility problems (contrast included), a button or link of the
        base is gone.
+       2026-12-22: a console error counts when its words are new, not when
+       the same error is printed once more, and the dev server's live reload
+       never counts. A base picture taken before the page loaded (the shared
+       menu alone) is Not checked.
      - The judge swings by up to 3 on one page with no change (audit-merges,
        2026-12-05: glot "/" 6 → 3 → 8). Each side's score is the **median** of
        its judgments (two per side today, ADR 0112's second look), and a page

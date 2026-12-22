@@ -2,7 +2,7 @@
 import { EventEmitter } from 'node:events'
 import type { Page } from 'playwright'
 import { describe, expect, it } from 'vitest'
-import { collectPageErrors } from './scorecard.js'
+import { collectPageErrors, errorTexts } from './scorecard.js'
 
 const said = (type: string, text: string) => ({ type: () => type, text: () => text })
 
@@ -21,5 +21,20 @@ describe('collectPageErrors', () => {
     page.emit('pageerror', new Error('Hydration failed'))
     expect(errors).toHaveLength(3)
     expect(errors[2]).toBe('Hydration failed')
+  })
+})
+
+describe('errorTexts', () => {
+  it('keeps each different error once, without the query string a token hides in', () => {
+    expect(
+      errorTexts([
+        "WebSocket connection to 'wss://live.example.com/socket?token=abc123' failed",
+        "WebSocket connection to 'wss://live.example.com/socket?token=def456' failed",
+        'GET https://api.example.com/me#access_token=zzz 401',
+        '  ',
+        'x'.repeat(400),
+      ]),
+    ).toEqual(["WebSocket connection to 'wss://live.example.com/socket' failed", 'GET https://api.example.com/me 401', 'x'.repeat(200)])
+    expect(errorTexts(Array.from({ length: 50 }, (_, i) => `error ${i}`))).toHaveLength(20)
   })
 })

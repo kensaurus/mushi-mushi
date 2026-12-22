@@ -134,6 +134,8 @@ import { changeRisk, riskSeverity } from '../_shared/quality-gate.ts'
 import { fixAboutAreas } from '../_shared/fix-about-db.ts'
 import { fixRiskOf } from '../_shared/fix-risk.ts'
 import { reportForModel, textForModel } from '../_shared/report-for-model.ts'
+import { filesNamedByReport } from '../_shared/already-fixed-proof.ts'
+import { gatherReviewFiles, renderReviewFiles, REVIEW_FILES_RULES, type ReviewChangedFile } from '../_shared/review-files.ts'
 import {
   AGENT_PR_REVIEW_SYSTEM_PROMPT,
   agentPrReviewSchema,
@@ -142,9 +144,11 @@ import {
   ciPromptText,
   describeCi,
   failedRequestLines,
+  fenceUntrusted,
   formatReviewComment,
   normalizeReview,
   personRequestsFrom,
+  revealInvisibleUnicode,
   reviewExperienceContext,
   REVIEW_RUN_STALE_MS,
   REVIEW_SKIP_REASONS,
@@ -282,6 +286,8 @@ export interface ReviewDeps {
     n: number,
   ) => Promise<{ ok: boolean; alreadyReady: boolean; message?: string }>
   consoleBaseUrl?: () => string
+  /** The repository files an API review reads beside the diff (default: gatherReviewFiles). */
+  gatherFiles?: typeof gatherReviewFiles
   /** A skipped review stops the Cursor run it still has (default: endCursorReview). */
   endCursorReview?: typeof endCursorReview
   /** ADR 0140: the review's Cursor turn on the router's apps; tests pin it (default: cursorReviewTurn). */
@@ -1005,6 +1011,37 @@ export async function memberReports(db: SupabaseClient, leadAttemptId: string): 
   return ids.map((id) => ({ id, report: reportForModel(byId.get(id) ?? null) }))
 }
 
+/**
+ * The <mushi-data> block of an API review, or null: the app has not allowed Mushi to read its code,
+ * or nothing could be read. Never throws: a review without the files is what every review was before.
+ */
+async function readReviewFiles(
+  db: SupabaseClient,
+  deps: ReviewDeps,
+  input: { attempt: AttemptRow; token: string; ref: GithubRepoRef; details: PullRequestDetails; changed: readonly ReviewChangedFile[]; reports: ReadonlyArray<Record<string, unknown> | null> },
+): Promise<string | null> {
+  const { attempt, token, ref, details, changed } = input
+  try {
+    const { data: settings } = await db.from('project_settings').select('codebase_index_enabled').eq('project_id', attempt.project_id).maybeSingle()
+    if ((settings as { codebase_index_enabled?: boolean | null } | null)?.codebase_index_enabled !== true) return null
+    const reports = input.reports.filter((r): r is Record<string, unknown> => r !== null) as Array<Parameters<typeof filesNamedByReport>[0]>
+    const found = await (deps.gatherFiles ?? gatherReviewFiles)({
+      token,
+      owner: ref.owner,
+      repo: ref.repo,
+      headSha: details.headSha!,
+      baseRef: details.baseRef,
+      named: reports.flatMap((r) => filesNamedByReport(r)),
+      changed,
+      reportText: reports.map((r) => [r.summary, r.description, r.stage2_analysis?.rootCause, r.stage2_analysis?.suggestedFix].filter(Boolean).join('\n')).join('\n'),
+    })
+    return renderReviewFiles(found, (text) => fenceUntrusted(revealInvisibleUnicode(text)))
+  } catch (err) {
+    log.warn('repository files not read; the review sees the diff only', { attemptId: attempt.id, err: err instanceof Error ? err.message : String(err) })
+    return null
+  }
+}
+
 export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewDeps = {}): Promise<ReviewOutcome> {
   const now = deps.now?.() ?? new Date()
   const nowIso = now.toISOString()
@@ -1179,13 +1216,13 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // What a person asked this fix to do (their dispatch note, their asks for changes): judged against too.
   const leadContext = { ...reportContext(report, (attempt.report_id && experienceById.get(attempt.report_id)) || null), personRequests: await readPersonRequests(db, attempt.id) }
   const incremental = plan.mode === 'incremental' && memory?.verdict && memory.head_sha ? { plan, memory, base: memory.head_sha, verdict: memory.verdict } : null
-  let diff: ReviewDiff
-  let prompt: string
-  if (incremental) {
-    diff = buildReviewDiff(incremental.plan.files, { complete: true })
-    prompt = buildIncrementalReviewPrompt({
+  const diff: ReviewDiff = incremental ? buildReviewDiff(incremental.plan.files, { complete: true }) : buildReviewDiff(listed.files, { complete: listed.complete })
+  const headSha = details.headSha
+  // A function: the API review adds repository files the Cursor review reads for itself.
+  const promptWith = (repoFiles: string | null): string => {
+    if (incremental) return buildIncrementalReviewPrompt({
       report: leadContext,
-      pr: { title: details.title ?? null, agent: attempt.agent, headSha: details.headSha },
+      pr: { title: details.title ?? null, agent: attempt.agent, headSha },
       earlier: {
         headSha: incremental.base,
         verdict: incremental.verdict,
@@ -1199,10 +1236,9 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       ci: ciPromptText(ci),
       delta: diff,
       scrub,
+      repoFiles,
     })
-  } else {
-    diff = buildReviewDiff(listed.files, { complete: listed.complete })
-    prompt = buildReviewPrompt({
+    return buildReviewPrompt({
       report: leadContext,
       otherReports: members.map((m) => reportContext(m.report, experienceById.get(m.id) ?? null)),
       pr: {
@@ -1218,8 +1254,11 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       // A re-review of the whole diff after a review that found the fix: summary and diagnosis only.
       // A person's forced review and a first review read the whole report.
       brief: memory !== null && !!memory.verdict && memory.fixes_report === true && memory.fresh_requested !== true && memory.head_sha !== details.headSha && members.length === 0,
+      repoFiles,
     })
   }
+
+  let prompt = promptWith(null)
 
   const usageCtx = {
     functionName: 'agent-pr-review',
@@ -1245,6 +1284,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       prUrl: canonicalPrUrl(attempt.pr_url) ?? attempt.pr_url,
       repoUrl: `https://github.com/${pr.owner}/${pr.repo}`,
       headSha: details.headSha,
+      baseRef: details.baseRef,
       system: systemPrompt,
       prompt,
       now,
@@ -1279,6 +1319,8 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // Neither path can answer: no Cursor review (off, or it fell back) and no AI key.
   else if (!apiKey) return finishSkipped(attempt, 'no_anthropic_key')
   else try {
+    const files = await readReviewFiles(db, deps, { attempt, token, ref, details, changed: incremental ? incremental.plan.files : listed.files, reports: [report, ...members.map((m) => m.report)] })
+    if (files) prompt = promptWith(files)
     // An OpenRouter key runs under the project's AI privacy setting (ADR 0096).
     const call = deps.callModel ?? defaultCallModel
     result = await runWithKeyPrivacy(apiKey, () => call({
@@ -1286,7 +1328,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
       provider: apiKey.reviewProvider,
       ...(apiKey.baseUrl ? { baseUrl: apiKey.baseUrl } : {}),
       model: reviewModel,
-      system: withPlainWriting(AGENT_PR_REVIEW_SYSTEM_PROMPT),
+      system: withPlainWriting(files ? `${AGENT_PR_REVIEW_SYSTEM_PROMPT}\n\n${REVIEW_FILES_RULES}` : AGENT_PR_REVIEW_SYSTEM_PROMPT),
       prompt,
       abortSignal: AbortSignal.timeout(REVIEW_CALL_TIMEOUT_MS + 5_000),
     }))

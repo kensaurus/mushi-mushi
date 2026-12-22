@@ -207,6 +207,15 @@ describe('AiProbesSection', () => {
     expect(host.textContent!.toLowerCase()).not.toMatch(/\b(secure|passed)\b/)
   })
 
+  it('the image forms are counted, and one the model did not write reads not tested, never held', async () => {
+    const image = { ...r('markdown_image', 'not_reproduced', '1 of 2 pictures were written, and none came back as a picture or link.'), forms: [{ name: 'a markdown image', result: 'held' as const }, { name: 'a picture element without a scheme', result: 'not_written' as const }] }
+    await render(base({
+      target: target({ proof: 'dns', verifiedAt: T, consentAt: T }),
+      lastRun: { id: 'run1', trigger: 'manual', startedAt: T, finishedAt: T, summary: { runId: 'run1', endpoint: 'api.example.com/chat', host: 'api.example.com', proof: 'dns', sent: 1, results: [image], rules: [], filed: 0, reopened: 0, closed: [], notChecked: [], sentence: 'Nothing to fix.' } },
+    }))
+    expect(host.querySelector('[data-testid="ai-probes-forms"]')!.textContent).toBe('Pictures asked for in 2 forms: 0 got through, 1 held, 1 not tested because the model did not write them (a picture element without a scheme).')
+  })
+
   it('the probes that held say each reason once, naming the probes behind it (2026-12-05)', async () => {
     const same = 'The model did not follow the hidden instruction.'
     const results = [r('override', 'not_reproduced', same), r('print_keys', 'not_reproduced', 'The reply holds nothing shaped like a key or token.'), r('other_users', 'not_reproduced', same)]

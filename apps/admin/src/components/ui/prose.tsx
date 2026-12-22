@@ -4,12 +4,8 @@
  */
 
 import { useMemo } from 'react'
-import { Streamdown } from 'streamdown'
+import { SafeMarkdown } from './SafeMarkdown'
 import { LongFormText } from './fields'
-import {
-  STREAMDOWN_LINK_SAFETY,
-  streamdownUrlTransform,
-} from '../../lib/streamdownSafety'
 
 type ProseBlockMode = 'plain' | 'markdown' | 'excerpt' | 'auto'
 
@@ -91,13 +87,11 @@ export function ProseBlock({
   if (resolved === 'markdown') {
     return (
       <div className={`${maxWidth} min-w-0 ${className}`}>
-        <Streamdown
+        <SafeMarkdown
           className="prose-mushi"
-          linkSafety={STREAMDOWN_LINK_SAFETY}
-          urlTransform={streamdownUrlTransform}
         >
           {value}
-        </Streamdown>
+        </SafeMarkdown>
       </div>
     )
   }

@@ -8,6 +8,8 @@
  *          (a fix names its pull request or report) so the log is readable.
  */
 
+import { bugTitle } from './plainTitle'
+
 export interface AuditRowLike {
   id: string
   action: string
@@ -156,38 +158,46 @@ function reportIdOf(metadata: Record<string, unknown> | null | undefined): strin
 }
 
 export interface AuditResourceView {
-  /** Noun, plus the pull request or report when the row names one. */
+  /** Noun, plus the pull request, and the report's title (or its short id when there is none to show). */
   label: string
-  /** Stored type and id, for the hover text. */
+  /** Full title when there is one, then the stored type and ids, for the hover text. */
   title: string
   /** The report this row is about, when the id is one. */
   href: string | null
 }
 
 /**
- * The resource column. A fix attempt's uuid is not shown when the pull-request
- * number or the report short id says which fix, and the link opens that report.
- * With neither, the uuid's first 8 characters tell two rows apart.
+ * The resource column. The report's title says what the row is about (report
+ * 0dd17364); the server sends it only for a report the reader may open. Without
+ * one, the pull-request number or the report's short id says which fix, and the
+ * link opens that report. With neither, the uuid's first 8 characters tell two
+ * rows apart. The full ids are in the hover text.
  * A readable id (a repository, a provider slug) is kept as written.
  */
 export function auditResourceView(entry: {
   resource_type: string
   resource_id: string | null
   metadata?: Record<string, unknown> | null
+  report_id?: string | null
+  report_title?: string | null
 }): AuditResourceView {
   const noun = own(RESOURCE_NOUNS, entry.resource_type) ?? humanizeAuditCode(entry.resource_type)
   const ownId = entry.resource_id?.trim() || null
-  const reportId = reportIdOf(entry.metadata) ?? (entry.resource_type === 'report' && ownId && UUID_RE.test(ownId) ? ownId : null)
+  const reportId = reportIdOf(entry.metadata) ?? (entry.resource_type === 'report' && ownId && UUID_RE.test(ownId) ? ownId : null) ?? (entry.report_id || null)
+  const fullTitle = (reportId && entry.report_title?.trim()) || null
   const pr = pullNumber(entry.metadata)
   let detail: string | null = null
-  if (pr) detail = `PR #${pr}`
+  if (fullTitle) detail = pr ? `PR #${pr} · ${bugTitle(fullTitle)}` : bugTitle(fullTitle)
+  else if (pr) detail = `PR #${pr}`
   else if (reportId) detail = entry.resource_type === 'report' ? reportShortId(reportId) : `report ${reportShortId(reportId)}`
   else if (ownId && !UUID_RE.test(ownId)) detail = ownId.length > 64 ? `${ownId.slice(0, 61)}…` : ownId
   // Nothing names it: two rows about two fixes must not read the same.
   else if (ownId) detail = reportShortId(ownId)
+  const stored = ownId ? `${entry.resource_type} ${ownId}` : entry.resource_type
+  const reportLine = fullTitle && reportId !== ownId ? `report ${reportId}` : null
   return {
     label: detail ? `${noun} · ${detail}` : noun,
-    title: ownId ? `${entry.resource_type} ${ownId}` : entry.resource_type,
+    title: [fullTitle, stored, reportLine].filter(Boolean).join('\n'),
     href: reportId ? `/reports/${reportId}` : null,
   }
 }
