@@ -92,7 +92,7 @@ export function ReleaseNotesTab({ releaseId, draft, loading, body, onBody, plain
               readOnly={!canEdit}
               placeholder="What got better for the people who use your app?"
               onChange={(e) => onBody(e.target.value)}
-              className={`${empty ? 'h-28' : 'h-56'} w-full resize-y rounded-sm border border-edge-subtle bg-surface px-3 py-2 font-mono text-sm text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none`}
+              className={`${empty ? 'h-28' : 'h-56'} w-full resize-y rounded-sm border border-edge-subtle bg-surface px-3 py-2 text-sm text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none`}
             />
           </>
         ) : empty ? (
