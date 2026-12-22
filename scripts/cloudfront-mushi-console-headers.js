@@ -8,6 +8,8 @@
  *   plugins, no framing by anyone (frame-ancestors 'none'), no <base>
  *   rewrite, forms post only here. Styles keep 'unsafe-inline' for React
  *   style attributes. connect/img lists match the console's real calls.
+ *   Pictures and clips name our own storage host, never every Supabase
+ *   project: anyone can open one.
  * - X-Frame-Options DENY for browsers without frame-ancestors.
  * - No Cross-Origin-Opener-Policy: /docs-bridge is opened as a popup BY the
  *   docs site and must keep its window.opener to answer it, and this
@@ -24,9 +26,9 @@ var CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://*.supabase.co https://www.google.com https://*.gstatic.com https://*.googleusercontent.com https://avatars.githubusercontent.com https://kensaur.us https://*.kensaur.us https://github.com https://*.mzstatic.com",
+  "img-src 'self' data: blob: https://dxptnwrhwsqckaftyymj.supabase.co https://www.google.com https://*.gstatic.com https://*.googleusercontent.com https://avatars.githubusercontent.com https://kensaur.us https://*.kensaur.us https://github.com https://*.mzstatic.com",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://kensaur.us https://*.sentry.io https://*.cloud.langfuse.com",
-  "media-src 'self' blob: https://*.supabase.co",
+  "media-src 'self' blob: https://dxptnwrhwsqckaftyymj.supabase.co",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "frame-src 'none'",

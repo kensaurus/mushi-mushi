@@ -996,7 +996,13 @@ describe('cloudfront-mushi-console-headers (mushi.kensaur.us)', () => {
   });
 
   it('plays video from signed Supabase storage links (release-kit clips, App videos)', () => {
-    assert.equal(directive('media-src'), "media-src 'self' blob: https://*.supabase.co");
+    assert.equal(directive('media-src'), "media-src 'self' blob: https://dxptnwrhwsqckaftyymj.supabase.co");
+  });
+
+  it('takes pictures from our own storage, not from every Supabase project', () => {
+    const sources = directive('img-src').split(' ');
+    assert.ok(sources.includes('https://dxptnwrhwsqckaftyymj.supabase.co'));
+    assert.ok(!sources.some((src) => src.includes('*.supabase.co')));
   });
 
   it('cannot be framed by anyone', () => {
