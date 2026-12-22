@@ -171,8 +171,6 @@ export interface ViewRegions {
 }
 
 const esc = escapeHtml;
-/** For a custom locale object written before `widget.hideLauncher` existed. */
-const HIDE_LAUNCHER_FALLBACK = 'Hide the bug button for this visit';
 
 function btn(action: string, label: string, cls = '', extra = ''): string {
   return `<button type="button" class="${cls}" data-action="${action}"${extra}>${label}</button>`;
@@ -501,7 +499,7 @@ function reportView(ctx: WidgetRenderCtx): ViewRegions {
     header: renderHeader(ctx, ctx.config.expandedTitle || p.title),
     lead: `${trying}${renderFeeling(ctx)}${intentRow}<textarea class="mushi-textarea" data-role="description" rows="3" maxlength="${DESCRIPTION_MAX_LENGTH}" placeholder="${esc(promptFor(ctx))}" aria-label="${esc(promptFor(ctx))}" aria-describedby="mushi-hint"></textarea>`,
     meter: renderMeter(ctx),
-    body: `${review}<div class="mushi-attachments">${shot}${element}</div>${reason}${hostTypes}${ideaLink}${notSent}${ctx.launcherDismissible ? `<p class="mushi-note">${btn('hide-launcher', esc(t.widget.hideLauncher ?? HIDE_LAUNCHER_FALLBACK), 'mushi-link-btn')}</p>` : ''}`,
+    body: `${review}<div class="mushi-attachments">${shot}${element}</div>${reason}${hostTypes}${ideaLink}${notSent}${ctx.launcherDismissible ? `<p class="mushi-note">${btn('hide-launcher', esc(t.widget.hideLauncher ?? en.widget.hideLauncher!), 'mushi-link-btn')}</p>` : ''}`,
     footer: `${without || privacy}<button type="button" class="mushi-submit" data-action="submit" data-ready="${ctx.canSend}" aria-disabled="${ctx.submitting}"${ctx.submitting ? ' aria-busy="true"' : ''}>${esc(ctx.submitting ? t.widget.submitting : send)}${ctx.submitting ? '' : icon('send')}</button>`,
   };
 }

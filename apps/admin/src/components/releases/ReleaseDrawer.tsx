@@ -265,11 +265,12 @@ export function ReleaseDrawer({ release, onClose, onPublished, canEdit, deploys,
         {detailError && <PageLoadError error={detailError} resource="release" onRetry={reloadDetail} />}
 
         <div hidden={tab !== 'notes'}>
-          <div className="ci-rise">
+          {/* A failed read shows the error above and no editor: text typed over notes nobody has read would replace them. */}
+          {!(detailError && loading) && <div className="ci-rise">
             <ReleaseNotesTab
               releaseId={release.id}
               draft={draft}
-              loading={loading && !detailError}
+              loading={loading}
               body={draft ? body : shown.body_md}
               onBody={(next) => {
                 setBodyTouched(true)
@@ -283,7 +284,7 @@ export function ReleaseDrawer({ release, onClose, onPublished, canEdit, deploys,
               ai={shown.ai_generated ? { model: shown.ai_model ?? null, edited: Boolean(shown.body_edited_at) } : null}
               canEdit={canEdit}
             />
-          </div>
+          </div>}
         </div>
 
         {release.project_id && (

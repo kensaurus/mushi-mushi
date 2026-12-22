@@ -16,12 +16,12 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ apiFetch: vi.fn(), apiFetchMutate: vi.fn() }))
-const page = vi.hoisted(() => ({ detail: undefined as unknown }))
+const page = vi.hoisted(() => ({ detail: undefined as unknown, error: null as string | null }))
 vi.mock('../../lib/supabase', () => api)
 vi.mock('../../lib/toast', () => ({ useToast: () => ({ error: vi.fn(), success: vi.fn(), push: vi.fn() }) }))
 vi.mock('../../lib/releasePublish', () => ({ publishReleaseRequest: vi.fn() }))
 vi.mock('../../lib/usePageData', () => ({
-  usePageData: (path: string) => ({ data: path.includes('/support-tickets/') ? { tickets: [] } : page.detail, error: null, loading: page.detail === undefined, reload: vi.fn() }),
+  usePageData: (path: string) => ({ data: path.includes('/support-tickets/') ? { tickets: [] } : page.detail, error: path.includes('/support-tickets/') ? null : page.error, loading: page.detail === undefined && !page.error, reload: vi.fn() }),
 }))
 vi.mock('../support/FulfilledTicketsPicker', () => ({ FulfilledTicketsPicker: () => null }))
 
@@ -55,6 +55,7 @@ describe('ReleaseDrawer', () => {
     api.apiFetch.mockReset().mockResolvedValue({ ok: false, error: { code: 'MIGRATION_PENDING', message: 'not applied' } })
     api.apiFetchMutate.mockReset()
     page.detail = undefined
+    page.error = null
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -78,6 +79,20 @@ describe('ReleaseDrawer', () => {
     await render()
     expect(button('Publish and tell 2 people').disabled).toBe(true)
     expect(button('Save draft').disabled).toBe(true)
+  })
+
+  it('a failed read offers no editor to type over the unread notes, and Retry brings them back', async () => {
+    page.error = 'timeout'
+    await render()
+    expect(notes()).toBeNull()
+    expect(document.body.textContent).not.toContain('No text yet')
+    expect(button('Save draft').disabled).toBe(true)
+    expect(button('Publish').disabled).toBe(true)
+    page.error = null
+    page.detail = { ...RELEASE, body_md: 'The real notes', credits: CREDITS, fixed_reports: [] }
+    await render()
+    expect(notes().value).toBe('The real notes')
+    expect(button('Save draft').disabled).toBe(false)
   })
 
   it('cannot publish without text, and starts the notes from the fixes in one click', async () => {
