@@ -166,6 +166,9 @@ describe('readyToShip', () => {
     const v = readyToShip(all({ ai: { data: openProbe } }))
     expect(row(v, 'probes').state).toBe('blocks')
     expect(row(v, 'ai_scan').state).toBe('ok')
+    // Medium (only a typed message got through) blocks the same as high.
+    const medium = ai({ findings: openProbe.findings!.map((f) => ({ ...f, severity: 'medium' as const })) })
+    expect(row(readyToShip(all({ ai: { data: medium } })), 'probes').state).toBe('blocks')
     expect(row(readyToShip(all({ probes: { data: probes([result('needs_you')]) } })), 'probes')).toMatchObject({ state: 'needs_you', detail: '1 reply for you to read.' })
     expect(row(readyToShip(all({ probes: { data: probes([result('not_reproduced'), result('not_run', 'x')]) } })), 'probes')).toMatchObject({ state: 'partial', detail: '1 probe gave no result: The endpoint answered HTTP 401, so this probe proves nothing.' })
   })

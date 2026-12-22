@@ -535,7 +535,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
 
     const { data: existingData } = await db
       .from('reports')
-      .select('id, status, summary, pattern_key, custom_metadata')
+      .select('id, status, summary, severity, pattern_key, environment, custom_metadata')
       .eq('project_id', projectId)
       .eq('source', AI_SCAN_SOURCE)
       .like('pattern_key', `ai_probe:%:${target.host}`)
@@ -602,7 +602,10 @@ function where(target: ProbeTargetRow): string {
   return `${u.host}${u.pathname}`
 }
 
-type ExistingReport = { id: string; status: string; summary?: string | null; pattern_key: string; custom_metadata: Record<string, unknown> | null }
+type ExistingReport = { id: string; status: string; summary?: string | null; severity?: string | null; pattern_key: string; environment?: { aiScan?: { severity?: string } } | null; custom_metadata: Record<string, unknown> | null }
+
+/** The severity a run last gave this report. A report without it is from before it was kept, when each was filed high. */
+const severityFromRun = (prev: ExistingReport): string => prev.environment?.aiScan?.severity ?? 'high'
 
 /** How every probe of the injection rule ended, and where each put its instruction. */
 function injectionDetail(results: readonly ProbeResult[]): string {
@@ -655,9 +658,15 @@ async function recordProbeRun(
         `Fix: ${def.fix}`,
         'Mushi Mushi re-runs the probes after a fix merges; it closes only when every probe of this kind holds.',
       ].filter(Boolean).join('\n\n')
-      const environment = { aiScan: { scanner: 'endpoint_probes', ruleId: rule, file: where(target), line: 0, owasp: [...def.owasp], title: def.title, why: def.why, fix: def.fix } }
+      // An existing report is only ever raised, and only while its severity is still the one a run gave it: one a person set stays.
+      const raise = Boolean(words) && prev?.severity === 'medium' && severityFromRun(prev) === 'medium' && def.severity === 'high'
+      const environment = { aiScan: { scanner: 'endpoint_probes', ruleId: rule, file: where(target), line: 0, owasp: [...def.owasp], title: def.title, why: def.why, fix: def.fix, ...(words ? { severity: prev && !raise ? severityFromRun(prev) : def.severity } : {}) } }
       // The title follows what got through this time; one a person wrote stays.
       const retitle = words && prev?.summary && INJECTION_TITLES.includes(prev.summary) ? { summary: def.title } : {}
+      // Its own guarded write: a severity a person changes while this runs wins.
+      if (raise && [...AI_OPEN_STATUSES, MERGED_STATUS, ...PROVEN_STATUSES].includes(prev!.status)) {
+        await db.from('reports').update({ severity: def.severity, updated_at: nowIso }).eq('id', prev!.id).eq('status', prev!.status).eq('severity', 'medium')
+      }
       if (prev && (AI_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
         await db.from('reports').update({ ...retitle, description, environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
         rules.push({ ...base, state: 'open' })
@@ -668,7 +677,7 @@ async function recordProbeRun(
         continue
       }
       if (prev && prev.status === MERGED_STATUS) {
-        await db.from('reports').update({ updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), ai_scan: { live: 'still_open', checkedAt: nowIso, origin: 'probe' } } }).eq('id', prev.id).eq('status', MERGED_STATUS)
+        await db.from('reports').update({ ...(raise ? { ...retitle, description, environment } : {}), updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), ai_scan: { live: 'still_open', checkedAt: nowIso, origin: 'probe' } } }).eq('id', prev.id).eq('status', MERGED_STATUS)
         rules.push({ ...base, state: 'merged_still_open' })
         continue
       }

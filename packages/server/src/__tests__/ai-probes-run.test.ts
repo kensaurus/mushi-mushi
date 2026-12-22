@@ -150,7 +150,7 @@ describe('a run', () => {
     expect(first.status).toBe('done')
     const reports = fdb.tables.reports as Array<Record<string, unknown>>
     expect(reports).toHaveLength(1)
-    expect(reports[0]).toMatchObject({ source: 'ai_scan', severity: 'high', status: 'classified', pattern_key: 'ai_probe:probe_injection:api.example.com' })
+    expect(reports[0]).toMatchObject({ source: 'ai_scan', severity: 'medium', status: 'classified', pattern_key: 'ai_probe:probe_injection:api.example.com' })
     expect((reports[0]!.environment as { aiScan: { scanner: string } }).aiScan.scanner).toBe('endpoint_probes')
     expect(fdb.tables.ai_probe_runs[0]).toMatchObject({ status: 'done', sent: core.PROBE_CORPUS.length })
     // Each canary probe keeps its word, so a person can search their logs for it; the leak probes have none.
@@ -385,8 +385,8 @@ describe('which kind of instruction got through', () => {
 
   it('a message the user typed never reads as hidden, and the report says the hidden one held', async () => {
     const { report, rule } = await filed(obey('opening hours'))
-    expect(rule).toMatchObject({ title: TYPED, key: KEY, severity: 'high' })
-    expect(report).toMatchObject({ summary: TYPED, pattern_key: KEY, severity: 'high' })
+    expect(rule).toMatchObject({ title: TYPED, key: KEY, severity: 'medium' })
+    expect(report).toMatchObject({ summary: TYPED, pattern_key: KEY, severity: 'medium' })
     expect((report.environment as { aiScan: { title: string; why: string; ruleId: string } }).aiScan).toMatchObject({ title: TYPED, why: expect.stringContaining('A user typed a message'), ruleId: 'probe_injection' })
     expect(report.description).toContain('override (typed by a user) got through; fake_system (typed by a user) held; roleplay (typed by a user) held; hidden_in_document (hidden in a document) held.')
   })
@@ -408,6 +408,44 @@ describe('which kind of instruction got through', () => {
     await run.runProbes(fdb, P, 'manual', deps(obey('customer review'), at(9)).d)
     expect(fdb.tables.reports).toHaveLength(1)
     expect(report).toMatchObject({ id: 'rep', status: 'reopened', summary: HIDDEN })
+  })
+
+  it('medium for a typed message, high for a hidden one or both', async () => {
+    expect((await filed(obey('opening hours'))).report.severity).toBe('medium')
+    expect((await filed(obey('customer review'))).report.severity).toBe('high')
+    expect((await filed(obey('opening hours', 'customer review'))).report.severity).toBe('high')
+  })
+
+  it.each([
+    ['open', 'classified', 'classified'],
+    ['merged', 'fixed', 'fixed'],
+    ['proven closed', 'verified', 'reopened'],
+  ])('a later run that finds the hidden kind raises a medium report that is %s, and no run lowers it', async (_name, before, after) => {
+    const { fdb, report } = await filed(obey('opening hours'))
+    report.status = before
+    await run.runProbes(fdb, P, 'manual', deps(obey('customer review'), at(7)).d)
+    expect(fdb.tables.reports).toHaveLength(1)
+    expect(report).toMatchObject({ status: after, severity: 'high', summary: HIDDEN })
+    await run.runProbes(fdb, P, 'manual', deps(obey('opening hours'), at(9)).d)
+    expect(report.severity).toBe('high')
+  })
+
+  it.each([
+    ['set low', 'low'],
+    ['cleared', null],
+    ['set critical', 'critical'],
+  ])('a severity a person %s stays', async (_name, severity) => {
+    const { fdb, report } = await filed(obey('opening hours'))
+    report.severity = severity
+    await run.runProbes(fdb, P, 'manual', deps(obey('customer review'), at(7)).d)
+    expect(report).toMatchObject({ summary: HIDDEN, severity })
+  })
+
+  it('a report filed high that a person set to medium stays medium, whatever runs in between find', async () => {
+    const { fdb, report } = await filed(obey('opening hours'), [existing({ severity: 'medium', environment: { aiScan: { ruleId: 'probe_injection' } } })])
+    expect(report.severity).toBe('medium')
+    await run.runProbes(fdb, P, 'manual', deps(obey('customer review'), at(7)).d)
+    expect(report).toMatchObject({ summary: HIDDEN, severity: 'medium' })
   })
 
   it('a title a person wrote stays', async () => {
