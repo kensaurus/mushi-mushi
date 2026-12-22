@@ -509,15 +509,13 @@ export const LANDING_FEATURE_MOCKS_JA: Localized<typeof LANDING_FEATURE_MOCKS> =
 
 /** The "bug-to-fix" walkthrough's chapters, in Japanese (the video's own captions stay English). */
 export const WALKTHROUGH_BUG_TO_FIX_JA = {
-  summary: 'Mushi Mushi 自身の管理画面で起きた実際のバグです。平易な説明（英語）、エディタ向けの修正プロンプト、そしてそれを直したプルリクエストまで。',
+  summary: 'Mushi Mushi 自身の管理画面で起きた実際のバグです。平易な説明（英語）、それを直したプルリクエスト、そしてエディタ向けの修正プロンプトまで。',
   chapters: [
-    { title: 'すべてのバグがひとつの一覧に', detail: 'ユーザーの報告、Sentry のエラー、Mushi Mushi 自身のチェックが、深刻な順に並びます。' },
-    { title: 'バグを検索して開く', detail: '「Fix first」の一番上から始めることもできます。' },
-    { title: 'バグの説明を読む', detail: 'Mushi Mushi が報告を誰にでもわかる形に書き直し、深刻度を判定します。' },
-    { title: '壊れた理由と直し方を見る', detail: '診断が原因、直し方、再現の手順を示します。ここまでに、リポジトリのファイルを 5 つ読んでいます。' },
-    { title: '修正を AI エディタに渡す', detail: 'プロンプトを Claude Code、Cursor、Windsurf、Lovable にコピーするか、エディタに MCP で取りに行かせます。' },
-    { title: 'またはエージェントにプルリクエストを作らせる', detail: '修正エージェントが変更を書き、CI が走り、マージ前に別の AI が報告と照らし合わせてレビューします。' },
-    { title: '診断に至った経緯を確かめる', detail: '報告からマージされた修正まで、各段階で Mushi Mushi がどれだけ確かだったかも含めて追えます。' },
+    { title: 'バグの説明を読む', detail: '何がおかしいかを一文で示します。切り替えは「All apps」なのに、ページには 1 つのアプリしか出ていません。' },
+    { title: '壊れた理由を見る', detail: '診断が原因を示します。ここまでに、リポジトリのファイルを 5 つ読んでいます。' },
+    { title: '直し方と確かめ方を見る', detail: '修正案と、バグを再現する手順です。' },
+    { title: 'エージェントにプルリクエストを作らせる', detail: 'これは修正エージェントが書きました。4 ファイル、53 行、マージ済みです。プルリクエストは公開されています。' },
+    { title: 'または自分の AI エディタに渡す', detail: '未解決のバグには、コピーできる修正プロンプトがあります。画面は公開サンプルなので、アカウントなしで試せます。' },
   ],
 } as const
 
