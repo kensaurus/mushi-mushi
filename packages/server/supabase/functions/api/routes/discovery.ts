@@ -54,6 +54,7 @@ import { instanceMode } from '../../_shared/instance-mode.ts';
 import { healthSignals } from '../../_shared/health-signals.ts';
 import { SUPPORT_EMAIL } from '../../_shared/support.ts';
 import { publicOrigin } from '../../_shared/public-origin.ts';
+import { requestOrigin } from '../../_shared/request-origin.ts';
 
 /** The public Mushi Mushi site on MUSHI_PUBLIC_ORIGIN (hosted default https://kensaur.us). */
 const MUSHI_SITE = `${publicOrigin()}/mushi-mushi`;
@@ -184,19 +185,7 @@ export function registerPostRegionDiscoveryRoutes(app: Hono<{ Variables: Variabl
   }
 
   function buildAgentCard(req: Request): Record<string, unknown> {
-    const url = new URL(req.url);
-    // Behind the Supabase gateway the function sees http://. Trust
-    // X-Forwarded-Proto and default to https for any non-loopback host so the
-    // card never advertises a plaintext self-URL.
-    const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
-    const isLoopback = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(url.host);
-    const scheme =
-      forwardedProto === 'http' || forwardedProto === 'https'
-        ? forwardedProto
-        : isLoopback
-          ? url.protocol.replace(':', '')
-          : 'https';
-    const origin = `${scheme}://${url.host}`;
+    const origin = requestOrigin(req);
     const apiBase = `${origin}/functions/v1/api`;
     const mcpBase = `${origin}/functions/v1/mcp`;
     const requestedVersion = requestedA2AVersion(req);

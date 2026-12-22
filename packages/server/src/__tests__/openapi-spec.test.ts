@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { Hono } from 'hono'
-import { registerOpenApiRoute, REPORT_REQUEST_EXAMPLE } from '../../supabase/functions/api/routes/openapi.ts'
+import { buildSpec, registerOpenApiRoute, REPORT_REQUEST_EXAMPLE } from '../../supabase/functions/api/routes/openapi.ts'
 import { reportSubmissionSchema } from '../../supabase/functions/_shared/schemas.ts'
 import { ApiReportBodySchema } from '../../supabase/functions/_shared/validate.ts'
 import { normalizeReportCategory, REPORT_CATEGORY_UNION } from '../../supabase/functions/_shared/report-category.ts'
@@ -58,6 +58,40 @@ function collectRefs(node: unknown, out: string[] = []): string[] {
   }
   return out
 }
+
+/** The server address the document advertises to a caller at `url`. */
+async function serverUrl(url: string, headers: Record<string, string> = {}): Promise<string> {
+  const app = new Hono()
+  registerOpenApiRoute(app as never)
+  const res = await app.request(new Request(url, { headers }))
+  return ((await res.json()) as Json).servers[0].url as string
+}
+
+// A generated client sends its API key to servers[0].url, and the gateway hands
+// every function an http:// request (found on the live document, 2026-12-22).
+describe('OpenAPI spec: the server address', () => {
+  const HOSTED = 'http://project-ref.supabase.co/functions/v1/api'
+
+  it.each(['/openapi.json', '/v1/openapi.json'])('is https behind a gateway that sends no header (%s)', async (path) => {
+    expect(await serverUrl(`http://project-ref.supabase.co${path}`)).toBe(HOSTED.replace('http:', 'https:'))
+  })
+
+  it('follows X-Forwarded-Proto, first hop first', async () => {
+    const at = 'http://project-ref.supabase.co/openapi.json'
+    expect(await serverUrl(at, { 'x-forwarded-proto': 'https' })).toBe(HOSTED.replace('http:', 'https:'))
+    expect(await serverUrl(at, { 'x-forwarded-proto': 'https, http' })).toBe(HOSTED.replace('http:', 'https:'))
+    // A self-hoster on a plain-http LAN address, behind a proxy that says so.
+    expect(await serverUrl('http://192.168.0.10:8000/openapi.json', { 'x-forwarded-proto': 'http' })).toBe('http://192.168.0.10:8000/functions/v1/api')
+  })
+
+  it.each(['localhost:54321', '127.0.0.1:54321', '[::1]:54321'])('stays http on loopback (%s)', async (host) => {
+    expect(await serverUrl(`http://${host}/openapi.json`)).toBe(`http://${host}/functions/v1/api`)
+  })
+
+  it('does not take a host that only starts like loopback for loopback', async () => {
+    expect(await serverUrl('http://localhost.example.com/openapi.json')).toBe('https://localhost.example.com/functions/v1/api')
+  })
+})
 
 describe('OpenAPI spec: SDK-less ingest', () => {
   it('is OpenAPI 3.1 and serves the same document at /v1/openapi.json', async () => {
@@ -163,5 +197,55 @@ describe('OpenAPI spec: the report schema matches the validators', () => {
     expect(ApiReportBodySchema.safeParse(example).success).toBe(true)
     const parsed = reportSubmissionSchema.safeParse(normalizeReportCategory({ ...example }))
     expect(parsed.success, JSON.stringify(parsed.success ? null : parsed.error.issues)).toBe(true)
+  })
+})
+
+// A stranger must be able to integrate from the document alone. The lists name the
+// operations that have nothing to state; read the handler before you add one.
+describe('OpenAPI spec: every operation is documented', () => {
+  const NO_4XX = ['health', 'pushVapidPublicKey'] // no input and no auth
+  const EMPTY_BODY = ['opsSlackInteraction'] // answers Slack with an empty 200
+
+  const spec = buildSpec('https://example.com/functions/v1/api') as Json
+  const deref = (node: Json): Json =>
+    node?.$ref ? deref((node.$ref as string).slice(2).split('/').reduce((at: Json, key) => at[key], spec)) : node
+  const operations = Object.values(spec.paths as Json).flatMap((item) => Object.values(item as Json)) as Json[]
+  const statuses = (op: Json, first: string): Json[] =>
+    Object.entries(op.responses as Json).filter(([code]) => code.startsWith(first)).map(([, res]) => deref(res as Json))
+  const media = (holder: Json | undefined): Json[] => Object.values((holder?.content ?? {}) as Json)
+  const without = (has: (op: Json) => boolean): string[] => operations.filter((op) => !has(op)).map((op) => op.operationId as string)
+
+  it('has a summary, a description and explicit security', () => {
+    expect(without((op) => Boolean(op.summary && op.description && Array.isArray(op.security)))).toEqual([])
+  })
+
+  it('states a 4xx answer, except where none exists', () => {
+    expect(without((op) => statuses(op, '4').length > 0)).toEqual(NO_4XX)
+  })
+
+  it('gives every 2xx answer a schema, except an empty body', () => {
+    expect(without((op) => statuses(op, '2').every((res) => media(res).some((m) => m.schema)))).toEqual(EMPTY_BODY)
+  })
+
+  it('shows an example of every 2xx answer and every JSON body', () => {
+    const shown = (m: Json) => m.example !== undefined
+    expect(without((op) => statuses(op, '2').every((res) => media(res).some(shown)))).toEqual(EMPTY_BODY)
+    expect(without((op) => !op.requestBody?.content?.['application/json'] || shown(op.requestBody.content['application/json']))).toEqual([])
+  })
+
+  it('declares every tag it uses, and uses every tag it declares', () => {
+    const used = new Set(operations.flatMap((op) => op.tags as string[]))
+    expect((spec.tags as Json[]).map((t) => t.name).sort()).toEqual([...used].sort())
+    expect((spec.tags as Json[]).every((t) => t.description)).toBe(true)
+  })
+
+  it('declares every path parameter', () => {
+    for (const [path, item] of Object.entries(spec.paths as Json)) {
+      const wanted = [...path.matchAll(/\{(\w+)\}/g)].map((m) => m[1])
+      for (const op of Object.values(item as Json) as Json[]) {
+        const declared = ((op.parameters ?? []) as Json[]).map(deref).filter((p) => p.in === 'path').map((p) => p.name)
+        expect(declared, op.operationId).toEqual(wanted)
+      }
+    }
   })
 })
