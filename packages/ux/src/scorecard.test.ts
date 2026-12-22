@@ -2,8 +2,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { captureFolder, FACTS_SCRIPT, readCaptures, runScorecard, scorecardRunId, type Scorer } from './scorecard.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { captureFolder, capturePage, FACTS_SCRIPT, readCaptures, runScorecard, scorecardRunId, type Scorer } from './scorecard.js'
 import { mergeGrouping, UX_DIMENSIONS, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 
 const dirs: string[] = []
@@ -187,5 +187,41 @@ describe('FACTS_SCRIPT look', () => {
     } finally {
       Object.assign(g, saved)
     }
+  })
+})
+
+// ADR 0067 amendment 2026-12-22: only a page opened without an account is a public page.
+describe('capturePage says when a page is public', () => {
+  /** As much of a Playwright page as one capture touches. */
+  const fakePage = (landed: string, passwordFields = 0) =>
+    ({
+      on: () => {},
+      setViewportSize: async () => {},
+      goto: async () => null,
+      waitForTimeout: async () => {},
+      waitForLoadState: async () => {},
+      screenshot: async () => Buffer.from([1]),
+      evaluate: async () => ({ title: 'Pricing', breadcrumb: '', headings: ['Pricing'], text: 'Plans', controls: [], overflowX: false, busy: false, sig: 's' }),
+      url: () => landed,
+      locator: () => ({ count: async () => passwordFields }),
+    }) as unknown as Parameters<typeof capturePage>[0]
+  const take = async (page: ReturnType<typeof fakePage>, signedOut?: boolean) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      let t = 0
+      ;(page as unknown as { waitForTimeout: () => Promise<void> }).waitForTimeout = async () => void vi.setSystemTime((t += 700))
+      vi.setSystemTime(0)
+      return (await capturePage(page, { baseUrl: 'https://app.test', path: '/pricing', viewport: { width: 1440, height: 900 }, axe: false, signedOut })).facts.publicPage
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+  it('opened without an account and still showing the page: public', async () => {
+    expect(await take(fakePage('https://app.test/pricing'), true)).toBe(true)
+  })
+  it('signed in, sent to a sign-in address, or showing a password field: not public', async () => {
+    expect(await take(fakePage('https://app.test/pricing'))).toBeUndefined()
+    expect(await take(fakePage('https://app.test/login'), true)).toBeUndefined()
+    expect(await take(fakePage('https://app.test/pricing', 1), true)).toBeUndefined()
   })
 })
