@@ -11,7 +11,7 @@ import { StatusGlyph, TONE_INK, type SignalTone } from '../signal/StatusGlyph'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
 import { VitalText } from '../signal/VitalText'
 import { StatusWord } from '../ui/StatusWord'
-import { removalAskedNote, reviewExperienceRows } from '../../lib/reviewExperience'
+import { reviewExperienceRows } from '../../lib/reviewExperience'
 
 const SEVERITY_LABEL = { blocker: 'Blocker', major: 'Major', minor: 'Minor' } as const
 /** Severity as shape and colour: ▲ blocker, ◆ major, ○ minor. */
@@ -125,15 +125,9 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
         <div className="text-2xs">
           <span className="font-medium text-warn">Removes existing behaviour:</span>
           <ul className="list-disc pl-4 text-fg-secondary">
-            {review.removesBehavior.map((r, i) => {
-              const asked = removalAskedNote(review.experience, i, review.removesBehavior.length)
-              return (
-                <li key={r}>
-                  {r}
-                  {asked && <span className="text-fg-muted"> · {asked}</span>}
-                </li>
-              )
-            })}
+            {review.removesBehavior.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
           </ul>
         </div>
       )}

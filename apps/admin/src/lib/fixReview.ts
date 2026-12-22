@@ -18,13 +18,6 @@ export interface FixReviewExperience {
   vertical_fit: 'yes' | 'no' | 'unknown'
   hypothesis_tested: 'yes' | 'no' | 'unknown'
   hides_useful_seam: boolean
-  /** Absent on a review from before 2026-12-22, like the two below. */
-  cause_shown?: 'yes' | 'no' | 'unknown'
-  cause_proof_step?: string
-  /** What the report asks for that the diff leaves out; null when nothing. */
-  undone_part?: string | null
-  /** Per `removesBehavior` entry, same order. */
-  removals_asked?: Array<'yes' | 'no' | 'unknown'>
 }
 
 interface FixReviewFinding {

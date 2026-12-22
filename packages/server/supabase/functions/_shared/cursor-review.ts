@@ -70,11 +70,7 @@ export const CURSOR_REVIEW_FIELDS = `{
   "new_breakdowns": [],
   "vertical_fit": "yes" | "no" | "unknown",
   "hypothesis_tested": "yes" | "no" | "unknown",
-  "hides_useful_seam": true | false,
-  "cause_shown": "yes" | "no" | "unknown",
-  "cause_proof_step": "the one check that would prove or disprove the cause" | null,
-  "undone_part": "what the report asks for that the diff leaves out" | null,
-  "removals_asked": ["yes" | "no" | "unknown", one per removes_behavior entry, same order]
+  "hides_useful_seam": true | false
 }`
 
 /** The Cursor reviewer's prompt: the API review's own instructions and input, then the answer format. */
