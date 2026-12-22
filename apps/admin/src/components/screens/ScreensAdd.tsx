@@ -46,6 +46,8 @@ export function ScreensAdd({
   last,
   primary = true,
   pickNonce,
+  openPicker = false,
+  onPickerOpened,
   onReadyChange,
 }: {
   projectId: string
@@ -60,6 +62,9 @@ export function ScreensAdd({
   primary?: boolean
   /** A new value brings the folder button into view and focuses it ("Choose the screenshots again"). */
   pickNonce?: number
+  /** "Upload new screenshots" was pressed: open the folder picker at once, then call `onPickerOpened` so it opens once. */
+  openPicker?: boolean
+  onPickerOpened?: () => void
   /** Screens are ready to review: the page makes Review the one dark button. */
   onReadyChange?: (ready: boolean) => void
 }) {
@@ -87,6 +92,22 @@ export function ScreensAdd({
     pick?.scrollIntoView?.({ block: 'center' })
     pick?.focus()
   }, [pickNonce])
+  const pickerOpened = useRef(false)
+  useEffect(() => {
+    if (!openPicker) {
+      pickerOpened.current = false
+      return
+    }
+    if (pickerOpened.current) return
+    pickerOpened.current = true
+    const pick = dropZone.current?.querySelector<HTMLButtonElement>('[data-pick-folder]')
+    pick?.scrollIntoView?.({ block: 'center' })
+    // Closed without a folder: leave the person on the button that opens it again.
+    folderInput.current?.addEventListener('cancel', () => pick?.focus(), { once: true })
+    // The press that opened this drawer still counts as the person's own click, which a file picker needs.
+    folderInput.current?.click()
+    onPickerOpened?.()
+  }, [openPicker, onPickerOpened])
 
   const take = async (files: File[]) => {
     setError(null)
