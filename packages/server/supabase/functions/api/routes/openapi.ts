@@ -192,6 +192,33 @@ const APP_VIDEO_EXAMPLE = {
   id: fakeId(7), title: 'Example App, tall', app: 'Example App', format: 'tall', ref: 'example-app', take: 1, source: 'upload',
   width: 1080, height: 1920, durationMs: 20000, bytes: 5242880, status: 'ready', createdAt: AT, url: 'https://storage.example.com/example-app-tall.mp4',
 }
+// Compare voices (project-video-voices.ts): one line of a video, read by several voices.
+const VIDEO_REF: Schema = { type: 'string', minLength: 1, maxLength: 120, description: 'The video’s `ref`.' }
+const VOICE_ID: Schema = { type: 'string', minLength: 1, maxLength: 300 }
+const VOICE_SET = {
+  ref: VIDEO_REF,
+  app: { type: 'string', maxLength: 80 },
+  lang: oneOfText('ja', 'en'),
+  line: { type: 'string', maxLength: 300, description: 'What every sample says.' },
+  current: about(orNull(VOICE_ID), 'The voice the video has now.'),
+  options: list(
+    obj({
+      id: VOICE_ID,
+      name: { type: 'string', maxLength: 80 },
+      group: { type: 'string', maxLength: 60, description: 'The engine’s name.' },
+      paid: BOOL,
+      audio: { type: 'string', contentEncoding: 'base64', contentMediaType: 'audio/mpeg', maxLength: 120000, description: 'An MP3 of at most 90,000 bytes.' },
+    }),
+    { minItems: 2, maxItems: 16 },
+  ),
+}
+const VOICE_SET_EXAMPLE = {
+  ref: 'example-app', app: 'Example App', lang: 'en', line: 'Every receipt, sorted.', current: 'engine-a:one',
+  options: [
+    { id: 'engine-a:one', name: 'One', group: 'Engine A', paid: false, audio: 'SUQzBAAAAAAAAA==' },
+    { id: 'engine-b:two', name: 'Two', group: 'Engine B', paid: true, audio: 'SUQzBAAAAAAAAA==' },
+  ],
+}
 const VIDEO_ID: Schema = { name: 'vid', in: 'path', required: true, description: 'The video’s id.', schema: UUID }
 const VIDEO_READ: Schema[] = [{ mushiApiKey: ['mcp:read'] }, { mushiApiKey: ['videos:write'] }, { bearerAuth: [] }]
 const VIDEO_WRITE: Schema[] = [{ mushiApiKey: ['mcp:write'] }, { mushiApiKey: ['videos:write'] }, { bearerAuth: [] }]
@@ -1858,6 +1885,74 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           security: VIDEO_WRITE,
           parameters: [P('ProjectId'), VIDEO_ID],
           responses: { '200': ok('Deleted.', obj({ removed: BOOL }), { removed: true }), ...KEYED, '404': R('NotFound') },
+        },
+      },
+      '/v1/admin/projects/{id}/videos/voices': {
+        get: {
+          summary: 'The voices to compare for one video',
+          description: 'With their audio. `voices` is null when none were sent for this `ref`.',
+          operationId: 'getProjectVideoVoices',
+          tags: ['releases'],
+          security: VIDEO_READ,
+          parameters: [P('ProjectId'), { name: 'ref', in: 'query', required: true, schema: VIDEO_REF }],
+          responses: {
+            '200': ok('The voices.', obj({ voices: orNull(obj({ ...VOICE_SET, pick: orNull(STR), pickedAt: orNull(TIME), updatedAt: TIME })) }), {
+              voices: { ...VOICE_SET_EXAMPLE, pick: 'engine-b:two', pickedAt: AT, updatedAt: AT },
+            }),
+            '400': R('BadRequest'),
+            ...KEYED,
+            '404': R('NotFound'),
+          },
+        },
+        put: {
+          summary: 'Send the voices to compare for one video',
+          description: 'The same line read by 2 to 16 voices. Replaces the voices sent before for this `ref` and clears their pick. An app keeps voices for 60 videos. Not for viewers.',
+          operationId: 'putProjectVideoVoices',
+          tags: ['releases'],
+          security: VIDEO_WRITE,
+          parameters: [P('ProjectId')],
+          requestBody: body(obj(VOICE_SET), VOICE_SET_EXAMPLE),
+          responses: {
+            '200': ok('Kept.', obj({ voices: obj({ ref: STR, count: INT, updatedAt: TIME }) }), { voices: { ref: 'example-app', count: 2, updatedAt: AT } }),
+            '400': fail('VALIDATION_ERROR: a field is wrong, or an audio is not an MP3. TOO_MANY: the app has voices for all the videos it can keep.'),
+            ...KEYED,
+            '404': R('NotFound'),
+            '413': fail('PAYLOAD_TOO_LARGE: the body is over 2.5 MB.'),
+          },
+        },
+      },
+      '/v1/admin/projects/{id}/videos/voices/picks': {
+        get: {
+          summary: 'The voice picked for each video',
+          description: 'Every video that has voices to compare, without the audio. `pick` is null until someone picks.',
+          operationId: 'listProjectVideoVoicePicks',
+          tags: ['releases'],
+          security: VIDEO_READ,
+          parameters: [P('ProjectId')],
+          responses: {
+            '200': ok('The picks.', obj({ picks: list(obj({ ref: STR, pick: orNull(STR), pickedAt: orNull(TIME), updatedAt: TIME })) }), {
+              picks: [{ ref: 'example-app', pick: 'engine-b:two', pickedAt: AT, updatedAt: AT }],
+            }),
+            ...KEYED,
+            '404': R('NotFound'),
+          },
+        },
+      },
+      '/v1/admin/projects/{id}/videos/voices/pick': {
+        post: {
+          summary: 'Pick a voice for a video',
+          description: '`id` is one of the voices sent for this `ref`; null clears the pick. Not for viewers.',
+          operationId: 'pickProjectVideoVoice',
+          tags: ['releases'],
+          security: VIDEO_WRITE,
+          parameters: [P('ProjectId')],
+          requestBody: body(obj({ ref: VIDEO_REF, id: orNull(VOICE_ID) }), { ref: 'example-app', id: 'engine-b:two' }),
+          responses: {
+            '200': ok('Saved.', obj({ ref: STR, pick: orNull(STR), pickedAt: orNull(TIME) }), { ref: 'example-app', pick: 'engine-b:two', pickedAt: AT }),
+            '400': fail('VALIDATION_ERROR: that voice is not one of the voices for this video.'),
+            ...KEYED,
+            '404': fail('NOT_FOUND: no voices to compare for this video, or no such app.'),
+          },
         },
       },
       '/v1/admin/projects/{id}/security-check': {

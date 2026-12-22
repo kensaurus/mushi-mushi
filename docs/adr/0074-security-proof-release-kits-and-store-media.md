@@ -290,3 +290,12 @@ Lazycow sends videos with a key of its own scope, `videos:write`, made by
 sits on a person's computer and can change far more than videos. `mcp:write`
 does not imply the new scope; the video routes accept either. Like every
 project key, it can also use the SDK's own ingest routes for that app.
+
+## Second note (2026-12-22): voices to compare for an app video
+
+Lazycow sends the same line read by several voices, a person picks one in the
+console, and Lazycow reads the pick back (`project_video_voices`, the
+`/videos/voices` routes, the same `videos:write` key). The MP3s are base64 in
+the row, not files: a set is at most 2 MB, is replaced whole and goes with its
+project, so there is no bucket to clean and no link to sign. Mushi makes no
+audio, as it renders no video.
