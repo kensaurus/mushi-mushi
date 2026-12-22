@@ -24,6 +24,12 @@ function headline(summary: string): string {
   return at >= 12 ? summary.slice(0, at) : summary
 }
 
+/** The short name of a fixed bug in the release panel: the same words the plain list uses, unescaped. */
+export function releaseItemTitle(r: ReleaseBodyReport & { title?: string | null }, max = 160): string {
+  const text = r.title?.trim() || headline(r.summary?.trim() ?? '') || r.description?.trim() || 'A reported bug'
+  return clipAtWord(text.replace(/\s+/g, ' '), max)
+}
+
 /**
  * One line of reporter-supplied text made safe to publish unread: control
  * characters and line breaks flattened, links removed (GFM autolinks bare

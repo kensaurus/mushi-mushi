@@ -133,7 +133,7 @@ vi.mock('react-native', () => {
     },
     PanResponder: { create: () => ({ panHandlers: {} }) },
     StyleSheet: { create: <T,>(styles: T) => styles },
-    Dimensions: { get: () => ({ width: 375, height: 812 }) },
+    useWindowDimensions: () => ({ width: 375, height: 812 }),
     Platform: { OS: 'ios' },
     AccessibilityInfo: {
       isReduceMotionEnabled: () => Promise.resolve(true),
@@ -279,6 +279,19 @@ beforeEach(() => {
   rt.pending = []
   client.detailCalls = []
   mushi = makeClient()
+})
+
+describe('MushiBottomSheet on any screen', () => {
+  it('opens in every orientation the app allows and takes its size from the room it has', () => {
+    props = { visible: true, onClose: () => undefined }
+    renderOnce()
+    const modal = [...walk(tree)].find((el) => el.type === 'Modal')!
+    expect(modal.props.supportedOrientations).toEqual(expect.arrayContaining(['portrait', 'landscape-left', 'landscape-right']))
+    const sheet = [...walk(tree)].find((el) => el.props.accessibilityViewIsModal)!
+    // In normal flow, so the keyboard padding moves it; percent, so a rotation resizes it.
+    expect(Object.assign({}, ...(sheet.props.style as object[]))).toMatchObject({ minHeight: '55%', maxHeight: '92%', maxWidth: 560 })
+    expect(Object.assign({}, ...(sheet.props.style as object[]))).not.toHaveProperty('position')
+  })
 })
 
 describe('MushiBottomSheet thread', () => {

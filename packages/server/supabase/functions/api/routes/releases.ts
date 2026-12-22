@@ -38,7 +38,7 @@ import {
 import { log } from '../../_shared/logger.ts'
 import { reporterKey } from '../../_shared/reporter-token.ts'
 import { publishRelease } from '../../_shared/release-publish.ts'
-import { deterministicReleaseBody } from '../../_shared/release-body.ts'
+import { deterministicReleaseBody, releaseItemTitle } from '../../_shared/release-body.ts'
 import { findOpenAutoDraft } from '../../_shared/auto-release.ts'
 import { loadReleaseCreditSummaries } from '../../_shared/release-credit-summary.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -587,7 +587,7 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
       data: {
         ...releaseRes.data,
         credits: creditsRes.data ?? [],
-        fixed_reports: fixedRows.map((r) => ({ id: r.id, title: (r.title?.trim() || r.summary?.trim() || r.description?.trim() || 'A reported bug').slice(0, 160), severity: r.severity })),
+        fixed_reports: fixedRows.map((r) => ({ id: r.id, title: releaseItemTitle(r), severity: r.severity })),
         ...(needsText ? { plain_body: deterministicReleaseBody(fixedRows) } : {}),
       },
     })
