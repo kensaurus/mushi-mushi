@@ -406,7 +406,7 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
       <div className="mt-2 flex flex-wrap gap-2">
         {(f.state === 'open' || f.state === 'reopened') && fixedByHand(f) && (
           <p className="text-sm font-medium text-fg" data-testid="ai-scan-by-hand">
-            Fix this one by hand. Mushi Mushi starts no agent on this repo until a scan no longer finds it.
+            Fix this one by hand. No agent starts here until a scan no longer finds it.
           </p>
         )}
         {(f.state === 'open' || f.state === 'reopened') && !fixedByHand(f) && (

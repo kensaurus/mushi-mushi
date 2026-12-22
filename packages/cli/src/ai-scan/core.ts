@@ -684,7 +684,7 @@ function hookDownloadFindings(path: string, text: string): AiFinding[] {
 
 // ── scripts that start by themselves ─────────────────────────────────────────
 
-/** One place in the repo that starts a script with no click: a session hook, a folder-open task, or an always-on rule that orders it. */
+/** One place in the repo that starts a script with no click: a session hook, a folder-open task, or an always-on rule that orders it. @public Used by the server copy. */
 export interface AutorunLaunch {
   tool: 'Claude Code' | 'Gemini CLI' | 'Cursor' | 'Copilot' | 'VS Code'
   how: 'session' | 'folder' | 'rule'
@@ -734,7 +734,7 @@ function folderOpenTasks(path: string, json: Record<string, unknown>): unknown[]
   return json.tasks.filter((t) => asRecord(asRecord(t)?.runOptions)?.runOn === 'folderOpen')
 }
 
-/** What this one file starts with no click. Pure; the findings come from every file's launches together (autorunFindings). */
+/** What this one file starts with no click. Pure; the findings come from every file's launches together (autorunFindings). @public Used by the server copy. */
 export function autorunLaunches(rawPath: string, text: string): AutorunLaunch[] {
   const file = normalizeAiPath(rawPath)
   const lineOf = (needle: string) => {
@@ -774,6 +774,7 @@ export function autorunLaunches(rawPath: string, text: string): AutorunLaunch[] 
  * worth a look. It is the planted pattern when a hook or task starts a script
  * kept right in .github/, or when three tools start the same script and one of
  * them is a VS Code folder-open task.
+ * @public Used by the server copy.
  */
 export function autorunFindings(launches: readonly AutorunLaunch[]): AiFinding[] {
   const out: AiFinding[] = []
