@@ -93,7 +93,8 @@ function writeWords(text: string): string {
                 const alt = ALT_RE.exec(attrs)
                 return pictureWords(alt?.[1] ?? alt?.[2] ?? alt?.[3])
               })
-              .replace(WRAPPER_TAG_RE, ''),
+              .split(WRAPPER_TAG_RE)
+              .join(''),
             names,
           ),
     )
