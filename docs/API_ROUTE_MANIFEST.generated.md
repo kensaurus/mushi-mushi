@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-22 · **1131** routes, 30 middleware, 499 forwarders.
+> Generated: 2026-12-22 · **1132** routes, 30 middleware, 500 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 610 |
+| `jwtAuth` | 611 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 28 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 360 |
 | `apiKey` | 62 |
-| `jwt` | 645 |
+| `jwt` | 646 |
 | `public` | 56 |
 | `service` | 8 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 943 |
+| `checked` | 944 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1064 |
+| `internal` | 1065 |
 | `public` | 67 |
 
 ## Routes by path
@@ -785,12 +785,13 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, mergeGrouping, withAnthropicOrOpenAi, writeAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/ux-scorecard-budget.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/pictures` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, writeAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
+| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/review` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-upload-review.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withAnthropicOrOpenAi, writeAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, writeAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | GET | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, cancel, claimTenantRateLimit, startSiteCheck, versionTxt | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check/:runId/advance` | `jwtAuth` | jwt | checked | advance, allowed, callerCanAccessProject, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
-| POST | `/v1/admin/projects/:pid/ux-site-check/:runId/cancel` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, cancel, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
+| POST | `/v1/admin/projects/:pid/ux-site-check/:runId/cancel` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, cancel, cancelUploadReview, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check/after-deploy` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | GET | `/v1/admin/projects/:projectId/support-tickets/linkable` | `jwtAuth` | jwt | checked | ownedProjectIds | internal | api | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/projects/stats` | `jwtAuth` | jwt | checked | countReportsPerProject, enumerateAccessibleProjectIds, projectIds | internal | api | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
@@ -1580,6 +1581,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget` | api | api-more |
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/pictures` | api | api-loop |
+| ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/review` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-site-check` | api | api-loop |

@@ -46,6 +46,8 @@ interface FakeDbOptions {
    * an action refuses when its audit row cannot be written (ADR 0090).
    */
   failWrite?: (table: string, op: 'insert' | 'upsert' | 'update' | 'delete') => string | { code: string; message: string } | null
+  /** Run immediately before a fake write applies its filters, for deterministic race tests. */
+  beforeWrite?: (table: string, op: 'insert' | 'upsert' | 'update' | 'delete', payload: Row | Row[] | null) => void
   /**
    * PostgREST `max_rows`: no select returns more rows than this, whatever
    * `limit` / `range` ask for (1,000 on Supabase). Unset = no cap.
@@ -88,6 +90,19 @@ function splitTopLevel(list: string): string[] {
 function likePattern(pattern: string): RegExp {
   const body = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*').replace(/_/g, '.')
   return new RegExp(`^${body}$`, 's')
+}
+
+const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+
+/** PostgREST compares timestamptz by instant, so `…Z` and `…+00:00` are the same row version. */
+function sameFilterValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a === 'string' && typeof b === 'string' && ISO_TS.test(a) && ISO_TS.test(b)) {
+    const left = Date.parse(a)
+    const right = Date.parse(b)
+    return Number.isFinite(left) && left === right
+  }
+  return false
 }
 
 function readPath(row: Row, key: string): unknown {
@@ -156,7 +171,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return this
   }
   eq(key: string, value: unknown): this {
-    this.filters.push((r) => readPath(r, key) === value)
+    this.filters.push((r) => sameFilterValue(readPath(r, key), value))
     return this
   }
   neq(key: string, value: unknown): this {
@@ -358,6 +373,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
   private exec(): { data: unknown; error: { code?: string; message: string } | null; count?: number | null } {
     const rows = this.db.table(this.table)
     if (this.op !== 'select') {
+      this.db.options.beforeWrite?.(this.table, this.op, this.payload)
       const failure = this.db.options.failWrite?.(this.table, this.op) ?? null
       if (failure) {
         const error = typeof failure === 'string' ? { code: 'XX000', message: failure } : failure

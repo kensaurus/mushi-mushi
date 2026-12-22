@@ -4,12 +4,14 @@
  *          wrote (or loose PNGs), see what will go in (duplicates kept
  *          once), then one button uploads them and has Claude review each.
  *          Uses the console session (ADR 0073 allows it): no key to mint.
+ *          The page must stay open while the pictures upload; the server then
+ *          reviews them and the page only shows how far it got.
  */
 
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Btn } from '../ui'
 import { HelpNote } from '../ui/HelpNote'
-import { forgetAttempt, prepareScreens, rememberAttempt, SCREENS_MAX_PER_CHECK, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
+import { forgetAttempt, prepareScreens, rememberAttempt, resumeUploadReview, SCREENS_MAX_PER_CHECK, uploadProgressCount, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
 
 /** The most one review may cost: each screen reserves at most this, plus one grouping call. */
 const PER_SCREEN_USD = 0.05
@@ -64,6 +66,7 @@ export function ScreensAdd({
   onReadyChange?: (ready: boolean) => void
 }) {
   const [prepared, setPrepared] = useState<PreparedScreens | null>(initial ?? null)
+  const [retryRunId, setRetryRunId] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [progress, setProgress] = useState<UploadProgress | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -140,14 +143,29 @@ export function ScreensAdd({
       otaId: otaId.trim() || undefined,
     }
     try {
-      const r = await uploadScreens(
-        projectId,
-        screens,
-        { platform, device: device.trim() || undefined, app: appName, maxCostUsd: Math.min(20, Math.max(0.05, screens.length * PER_SCREEN_USD + GROUP_USD)), build },
-        setProgress,
-      )
+      const r = retryRunId
+        ? await resumeUploadReview(projectId, retryRunId, appName, screens.length, setProgress)
+        : await uploadScreens(
+            projectId,
+            screens,
+            { platform, device: device.trim() || undefined, app: appName, maxCostUsd: Math.min(20, Math.max(0.05, screens.length * PER_SCREEN_USD + GROUP_USD)), build },
+            setProgress,
+          )
+      if (r.contact === 'lost') {
+        setProgress(null)
+        setError(r.errors[0] ?? 'This page lost contact with the review. It may still be running. Open the saved check to see it.')
+        if (r.handoff === 'unconfirmed') {
+          setRetryRunId(r.runId)
+          return
+        }
+        forgetAttempt()
+        onDone(r.runId)
+        return
+      }
+      setRetryRunId(null)
       if (r.errors.length) setError(`${r.reviewed} of ${screens.length} reviewed. ${r.errors.slice(0, 2).join(' · ')}`)
-      else forgetAttempt()
+      // A partial review this page ran keeps the files for "Try again"; the server's review owns its run.
+      if (!(r.by === 'page' && r.errors.length)) forgetAttempt()
       onDone(r.runId)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -158,16 +176,17 @@ export function ScreensAdd({
 
   const count = Math.min(prepared?.screens.length ?? 0, SCREENS_MAX_PER_CHECK)
   const busy = progress != null && progress.step !== 'done'
-  // The review runs in this page: leaving it stops the review part way (P-UP1). Ask before the tab closes.
+  // Leaving while the pictures go up loses them; once the server reviews them, the page may close.
+  const holdPage = busy && !progress?.server
   useEffect(() => {
-    if (!busy) return
+    if (!holdPage) return
     const hold = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', hold)
     return () => window.removeEventListener('beforeunload', hold)
-  }, [busy])
+  }, [holdPage])
   const pct = progress ? Math.round((stepBase(progress.step) + (progress.total ? progress.done / progress.total : 0) * stepSpan(progress.step)) * 100) : 0
 
   return (
@@ -242,15 +261,23 @@ export function ScreensAdd({
               <div className="h-2 overflow-hidden rounded-full bg-surface-overlay">
                 <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
               </div>
-              <p className="text-xs text-fg-secondary">{STEP_LABEL[progress.step]}{progress.step === 'uploading' || progress.step === 'reviewing' ? ` · ${progress.done} of ${progress.total}` : ''}</p>
-              {busy ? <HelpNote>The review runs in this page: keep it open until it finishes. If it closes, finish the review from Past checks.</HelpNote> : null}
+              <p className="text-xs text-fg-secondary">{progress.closeError ? `The check could not be closed: ${progress.closeError}` : `${STEP_LABEL[progress.step]}${uploadProgressCount(progress)}`}</p>
+              {busy ? (
+                <HelpNote>
+                  {progress.server
+                    ? 'You can leave this page: the review carries on, and Screens shows it when it is done.'
+                    : progress.step === 'sending' || progress.step === 'uploading'
+                      ? 'Keep this page open until the screens are uploaded.'
+                      : 'The review runs in this page: keep it open until it finishes. If it closes, finish the review from Past checks.'}
+                </HelpNote>
+              ) : null}
             </div>
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <Btn kind="run" variant={primary ? 'primary' : 'ghost'} onClick={() => void start()} loading={busy} disabled={busy || count === 0}>
-              Review {count} {count === 1 ? 'screen' : 'screens'} with Claude
+              {retryRunId ? 'Try server handoff again' : `Review ${count} ${count === 1 ? 'screen' : 'screens'} with Claude`}
             </Btn>
-            <Btn kind="quiet" variant="ghost" onClick={() => { setPrepared(null); setProgress(null); setError(null); forgetAttempt() }} disabled={busy}>Start over</Btn>
+            <Btn kind="quiet" variant="ghost" onClick={() => { setPrepared(null); setProgress(null); setRetryRunId(null); setError(null); forgetAttempt() }} disabled={busy}>Start over</Btn>
             <span className="text-2xs text-fg-muted">Costs at most ${(count * PER_SCREEN_USD + GROUP_USD).toFixed(2)} from your AI budget.</span>
           </div>
         </div>
