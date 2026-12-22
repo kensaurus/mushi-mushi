@@ -22,6 +22,11 @@
  *   Only the winner writes the terminal progress and releases the budget.
  * - A step copies scores already stored into `done` before it decides what
  *   is left, so a restart after a saved score is not a short count.
+ * - The group route writes the run and moves `updated_at`. The driver
+ *   re-reads that version before it saves the close request, and only if
+ *   the lease it took is still on the row.
+ * - A close claim filters `updated_at` in the query. PostgREST returns
+ *   `+00:00`; the driver writes `Z`. The database treats those as one instant.
  */
 
 import type { getServiceClient } from './db.ts'
@@ -86,9 +91,13 @@ function versionAfter(previous: string): string {
   return new Date(Math.max(Date.now(), Date.parse(previous) + 1)).toISOString()
 }
 
-/** `…Z` and `…+00:00` name the same timestamptz. */
-function sameRunVersion(a: string, b: string): boolean {
-  return a === b || Date.parse(a) === Date.parse(b)
+/** True when two timestamps name the same instant. `Z` and `+00:00` are the same claim. */
+export function sameRunVersion(left: string | null | undefined, right: string | null | undefined): boolean {
+  if (left == null || right == null) return left === right
+  if (left === right) return true
+  const a = Date.parse(left)
+  const b = Date.parse(right)
+  return Number.isFinite(a) && a === b
 }
 
 /** The server's own loop: step after step while one more fits in the edge time limit; out of time, the tick goes on. */
@@ -115,18 +124,24 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
     await failRun(db, run, progress, 'The person who uploaded these screens is no longer a member. Upload them again.')
     return { outcome: 'idle', status: 'failed', progress, updatedAt: null }
   }
-  if (uploadReviewLeased(progress, now) && (!ownedUpdatedAt || !sameRunVersion(run.updated_at, ownedUpdatedAt))) return { outcome: 'held', status: 'running', progress, updatedAt: null }
-  let claimAt = versionAfter(run.updated_at)
-  const { data: took, error: leaseErr } = await db.from('ux_runs').update({ current_progress: { ...progress, leaseUntil: new Date(now.getTime() + SITE_CHECK_LEASE_MS).toISOString() }, updated_at: claimAt }).eq('id', run.id).eq('updated_at', run.updated_at).eq('status', 'running').select('id')
+  if (uploadReviewLeased(progress, now) && !sameRunVersion(run.updated_at, ownedUpdatedAt)) return { outcome: 'held', status: 'running', progress, updatedAt: null }
+  const claimAt = versionAfter(run.updated_at)
+  const leaseUntil = new Date(now.getTime() + SITE_CHECK_LEASE_MS).toISOString()
+  const { data: took, error: leaseErr } = await db.from('ux_runs').update({ current_progress: { ...progress, leaseUntil }, updated_at: claimAt }).eq('id', run.id).eq('updated_at', run.updated_at).eq('status', 'running').select('id')
   if (leaseErr) throw new Error(leaseErr.message)
   if (!took || !(took as unknown[]).length) return { outcome: 'held', status: 'running', progress, updatedAt: null }
 
   const own = deps.ownAs(run.created_by)
   const next: UploadReviewProgress = { ...progress, done: [...progress.done], failed: [...progress.failed], tries: { ...progress.tries }, leaseUntil: null }
+  let claimVersion = claimAt
   const save = async (extra: Record<string, unknown> = {}): Promise<string | null> => {
-    const at = versionAfter(claimAt)
-    const { data } = await db.from('ux_runs').update({ current_progress: next, updated_at: at, ...extra }).eq('id', run.id).eq('updated_at', claimAt).eq('status', 'running').select('id')
-    return data && (data as unknown[]).length ? at : null
+    const at = versionAfter(claimVersion)
+    const { data } = await db.from('ux_runs').update({ current_progress: next, updated_at: at, ...extra }).eq('id', run.id).eq('updated_at', claimVersion).eq('status', 'running').select('id')
+    if (data && (data as unknown[]).length) {
+      claimVersion = at
+      return at
+    }
+    return null
   }
   try {
     if (next.finalizing) {
@@ -142,6 +157,15 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
     }
     if (step.step === 'group') {
       const grouped = await own(`/v1/admin/projects/${run.project_id}/ux-scorecard/${run.local_run_id}/group`, {})
+      // The group route writes findings and moves updated_at. Keep this claim only while
+      // the lease taken above is still on the row and nobody has saved a close request.
+      const adopted = await adoptClaimAfterGroup(db, run.id, leaseUntil)
+      if (!adopted) {
+        const { data: now } = await db.from('ux_runs').select('status, current_progress').eq('id', run.id).maybeSingle()
+        const latest = readUploadReviewProgress((now as { current_progress?: unknown } | null)?.current_progress) ?? progress
+        return { outcome: 'held', status: (now as { status?: string } | null)?.status ?? 'stopped', progress: latest, updatedAt: null }
+      }
+      claimVersion = adopted
       const causes = grouped.ok ? (((grouped.data as { causes?: unknown[] } | null)?.causes ?? []) as unknown[]) : []
       next.grouped = true
       const error = uploadReviewCloseError(next, grouped.ok ? null : (grouped.message ?? 'failed'))
@@ -150,14 +174,6 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
       // A tick retries it after the lease if this worker exits before the result and the
       // budget release are both confirmed.
       next.leaseUntil = closeLease()
-      // /group writes findings and bumps updated_at. Keep this step's lease, and take the new version.
-      const adopted = await adoptUploadReviewClaim(db, run.id)
-      if (!adopted) {
-        const { data: now } = await db.from('ux_runs').select('status, current_progress').eq('id', run.id).maybeSingle()
-        const latest = readUploadReviewProgress((now as { current_progress?: unknown } | null)?.current_progress) ?? progress
-        return { outcome: 'held', status: (now as { status?: string } | null)?.status ?? 'stopped', progress: latest, updatedAt: null }
-      }
-      claimAt = adopted
       const checkpointAt = await save()
       if (!checkpointAt) {
         const { data: now } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
@@ -171,8 +187,8 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
     const msg = `The review stopped: ${String(err instanceof Error ? err.message : err).slice(0, 300)}`
     dlog.error('upload review step failed', { projectId: run.project_id, run: run.local_run_id, err: msg })
     if (next.finalizing) {
-      const at = versionAfter(claimAt)
-      const { data } = await db.from('ux_runs').update({ current_progress: { ...next, leaseUntil: null }, updated_at: at }).eq('id', run.id).eq('updated_at', claimAt).eq('status', 'running').select('id')
+      const at = versionAfter(claimVersion)
+      const { data } = await db.from('ux_runs').update({ current_progress: { ...next, leaseUntil: null }, updated_at: at }).eq('id', run.id).eq('updated_at', claimVersion).eq('status', 'running').select('id')
       return { outcome: data && (data as unknown[]).length ? 'idle' : 'held', status: 'running', progress: next, updatedAt: null }
     }
     const at = await save({ status: 'failed', error: msg, finished_at: new Date().toISOString() })
@@ -213,16 +229,16 @@ export async function checkpointUploadReviewFinalization(
 }
 
 /**
- * After /group, the scorecard has moved updated_at. Take that version only while
- * this step still holds the lease and nobody has saved a close request.
+ * After the group route moves `updated_at`, take that version as the claim
+ * only while this step's lease is still on the row and no close request is saved.
  */
-async function adoptUploadReviewClaim(db: Db, runId: string): Promise<string | null> {
+async function adoptClaimAfterGroup(db: Db, runId: string, leaseUntil: string): Promise<string | null> {
   const { data, error } = await db.from('ux_runs').select('status, updated_at, current_progress').eq('id', runId).maybeSingle()
   if (error) throw new Error(error.message)
   const row = data as { status?: string; updated_at?: string; current_progress?: unknown } | null
   if (!row || row.status !== 'running' || !row.updated_at) return null
-  const held = readUploadReviewProgress(row.current_progress)
-  if (!held || held.finalizing || !uploadReviewLeased(held, new Date())) return null
+  const progress = readUploadReviewProgress(row.current_progress)
+  if (!progress || progress.finalizing || !sameRunVersion(progress.leaseUntil, leaseUntil)) return null
   return row.updated_at
 }
 
