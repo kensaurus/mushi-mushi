@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-23-a-merge-closes-only-what-it-carries",
+      "date": "2026-12-23",
+      "title": "A merge closes a report only when its fix is in it",
+      "summary": "A pull request can take one fix back out before it merges. Its report was still set to Fixed. Now Mushi Mushi reads the pull request again at the merge: if the fix was undone, is listed under \"Taken out\", or is not in the final code, the report stays open and the bug's page says why.",
+      "upgrade": {
+        "change": "A merge no longer closes a report on its name or its commit alone. The fix must be in the final code: at least 60% of its lines. A fix you rewrote in the same pull request can stay open.",
+        "default": "safer",
+        "turnOff": "There is no switch. If the fix did ship, close the report yourself, or link the pull request with \"Shipped in PR #\" on the bug's page."
+      }
+    },
+    {
       "id": "2026-12-23-see-the-screens-and-clearer-findings",
       "date": "2026-12-23",
       "title": "See the screens behind a pull request's check",

@@ -8,13 +8,14 @@
  *   - the repo's default branch;
  *   - PRs merged into it since a date (closed PRs, newest update first, ≤ 3 pages);
  *   - one PR (head commit, opened-at, title, body);
- *   - a PR's commit SHAs (≤ 3 pages of 100; GitHub lists at most 250);
- *   - a PR's added lines per file (≤ 3 pages of files).
+ *   - a PR's commits (≤ 3 pages of 100; GitHub lists at most 250);
+ *   - a PR's added lines per file (≤ 3 pages of files);
+ *   - what one commit, or a PR as a whole, changed (added and removed lines).
  * A read past the budget or under the quota floor answers null (unknown),
  * never "no match".
  */
 
-import { addedLinesByFile, type AddedLines, type MergedPrFacts } from './release-ship.ts'
+import { addedLinesByFile, changedLinesByFile, type AddedLines, type ChangedLines, type MergedPrFacts } from './release-ship.ts'
 
 const API = 'https://api.github.com'
 const TIMEOUT_MS = 15_000
@@ -139,13 +140,18 @@ export class ShipGithub {
   }
 
   /** Every commit SHA on a PR; null when not read. */
-  commitShas(repo: string, n: number, maxPages = 3): Promise<string[] | null> {
+  async commitShas(repo: string, n: number, maxPages = 3): Promise<string[] | null> {
+    return (await this.commits(repo, n, maxPages))?.map((c) => c.sha) ?? null
+  }
+
+  /** A PR's commits, oldest first, with their messages; `merge` = it joins two branches. Null when not read. */
+  commits(repo: string, n: number, maxPages = 3): Promise<Array<{ sha: string; message: string; merge: boolean }> | null> {
     return this.once(`commits:${repo}#${n}`, async () => {
-      const out: string[] = []
+      const out: Array<{ sha: string; message: string; merge: boolean }> = []
       for (let page = 1; page <= maxPages; page++) {
         const r = await this.call(`/repos/${repo}/pulls/${n}/commits?per_page=100&page=${page}`)
         if (r.status !== 200 || !Array.isArray(r.body)) return page === 1 ? null : out
-        for (const c of r.body) if (typeof c?.sha === 'string') out.push(c.sha)
+        for (const c of r.body) if (typeof c?.sha === 'string') out.push({ sha: c.sha, message: typeof c.commit?.message === 'string' ? c.commit.message : '', merge: Array.isArray(c.parents) && c.parents.length > 1 })
         if (r.body.length < 100) break
       }
       return out
@@ -175,6 +181,28 @@ export class ShipGithub {
         body: typeof c?.body === 'string' ? c.body : '',
         author_association: typeof c?.author_association === 'string' ? c.author_association : '',
       }))
+    })
+  }
+
+  /** What one commit changed; null when not read. */
+  commitChanges(repo: string, sha: string): Promise<ChangedLines | null> {
+    return this.once(`commit:${repo}@${sha}`, async () => {
+      const r = await this.call(`/repos/${repo}/commits/${sha}`)
+      return r.status === 200 && Array.isArray(r.body?.files) ? changedLinesByFile(r.body.files) : null
+    })
+  }
+
+  /** What a PR changes as a whole (its final diff); null when any page was not read. */
+  pullChanges(repo: string, n: number, maxPages = 30): Promise<ChangedLines | null> {
+    return this.once(`changes:${repo}#${n}`, async () => {
+      const files: Array<{ filename: string; patch?: string | null; changes?: number }> = []
+      for (let page = 1; page <= maxPages; page++) {
+        const r = await this.call(`/repos/${repo}/pulls/${n}/files?per_page=100&page=${page}`)
+        if (r.status !== 200 || !Array.isArray(r.body)) return null
+        files.push(...r.body)
+        if (r.body.length < 100) break
+      }
+      return changedLinesByFile(files)
     })
   }
 

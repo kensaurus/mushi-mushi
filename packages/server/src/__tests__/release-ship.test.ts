@@ -14,7 +14,10 @@ import {
   findShippingRelease,
   isSignificantLine,
   looksLikeRelease,
+  leftOutOfList,
+  mushiReportIds,
   prReference,
+  saysTakenOut,
   type MergedPrFacts,
 } from '../../supabase/functions/_shared/release-ship.ts'
 
@@ -47,6 +50,9 @@ function release(over: Partial<MergedPrFacts> = {}): MergedPrFacts {
 }
 
 const FIX = { number: 1214, headSha: FIX_SHA, createdAt: '2026-11-20T09:00:00Z' }
+/** The fix as it was read, and a release that carries its commit with its lines still in the final diff. */
+const READ_FIX = { ...FIX, addedLines: fixFiles }
+const CARRIES = { commitShas: ['a'.repeat(40), FIX_SHA], addedLines: fixFiles }
 
 describe('line normalising', () => {
   it('drops blank, brace-only and diff header lines, collapses spaces', () => {
@@ -108,8 +114,18 @@ describe('prReference', () => {
 
 describe('findShippingRelease', () => {
   it('#1214 / #1217: the release PR carries the fix head commit', () => {
-    const m = findShippingRelease(FIX, [release({ commitShas: ['a'.repeat(40), FIX_SHA] })], { defaultBranch: 'master' })
+    const m = findShippingRelease(READ_FIX, [release(CARRIES)], { defaultBranch: 'master' })
     expect(m).toMatchObject({ evidence: 'commit', release: { number: 1217 } })
+  })
+
+  // 2026-12-06: a fold merged two fix PRs, then "revert(fold): drop …" took most of one back out. The
+  // fix's commit was still in the fold's commit list, so its reports closed as fixed.
+  it('carrying the fix commit is no proof when a later commit in the release undid it', () => {
+    const undone = { 'apps/admin/src/lib/repoCleanup.ts': fixFiles['apps/admin/src/lib/repoCleanup.ts']!.slice(0, 1) }
+    expect(findShippingRelease(READ_FIX, [release({ ...CARRIES, addedLines: undone })])).toBeNull()
+    expect(findShippingRelease(READ_FIX, [release({ ...CARRIES, addedLines: {} })])).toBeNull()
+    // Lines that were not read prove nothing either.
+    expect(findShippingRelease(FIX, [release({ commitShas: [FIX_SHA] })])).toBeNull()
   })
 
   it('#1214 / #1217 squashed: listed in the title and most of its lines landed', () => {
@@ -152,21 +168,19 @@ describe('findShippingRelease', () => {
     expect(findShippingRelease({ ...FIX, addedLines: fixFiles }, [release({ ...closes, addedLines: all })])).toMatchObject({ evidence: 'content', overlap: 1 })
     // 80%: enough when listed, not when the release only says it closes the PR.
     expect(findShippingRelease({ ...FIX, addedLines: fixFiles }, [release({ ...closes, addedLines: most })])).toBeNull()
-    expect(findShippingRelease(FIX, [release({ ...closes, commitShas: [FIX_SHA] })])).toMatchObject({ evidence: 'commit' })
+    expect(findShippingRelease(READ_FIX, [release({ ...closes, commitShas: [FIX_SHA], addedLines: most })])).toMatchObject({ evidence: 'commit' })
   })
 
   it('a revert never counts, nor a PR merged before the fix existed, nor another base branch', () => {
-    const rel = { commitShas: [FIX_SHA] }
-    expect(findShippingRelease(FIX, [release({ ...rel, title: 'Revert "release(console): batch (#1214)"' })])).toBeNull()
-    expect(findShippingRelease(FIX, [release({ ...rel, mergedAt: '2026-11-19T00:00:00Z' })])).toBeNull()
-    expect(findShippingRelease(FIX, [release({ ...rel, baseRef: 'develop' })], { defaultBranch: 'master' })).toBeNull()
-    expect(findShippingRelease(FIX, [release({ ...rel, number: 1214 })])).toBeNull()
+    expect(findShippingRelease(READ_FIX, [release({ ...CARRIES, title: 'Revert "release(console): batch (#1214)"' })])).toBeNull()
+    expect(findShippingRelease(READ_FIX, [release({ ...CARRIES, mergedAt: '2026-11-19T00:00:00Z' })])).toBeNull()
+    expect(findShippingRelease(READ_FIX, [release({ ...CARRIES, baseRef: 'develop' })], { defaultBranch: 'master' })).toBeNull()
+    expect(findShippingRelease(READ_FIX, [release({ ...CARRIES, number: 1214 })])).toBeNull()
   })
 
   it('picks the earliest release that shipped it', () => {
-    const later = release({ number: 1230, mergedAt: '2026-11-25T00:00:00Z', commitShas: [FIX_SHA] })
-    const first = release({ commitShas: [FIX_SHA] })
-    expect(findShippingRelease(FIX, [later, first])?.release.number).toBe(1217)
+    const later = release({ ...CARRIES, number: 1230, mergedAt: '2026-11-25T00:00:00Z' })
+    expect(findShippingRelease(READ_FIX, [later, release(CARRIES)])?.release.number).toBe(1217)
   })
 })
 
@@ -185,8 +199,8 @@ describe('a release that lists its reports ships only those', () => {
     '',
     '| #1705, #1706 merges + 7 correction commits | everything from #1709 |',
   ].join('\n')
-  const batch = release({ number: 1710, title: 'fix: batch (fold #1709)', body, commitShas: [FIX_SHA] })
-  const member = (reportId: string) => ({ number: 1706, headSha: FIX_SHA, createdAt: '2026-11-20T09:00:00Z', reportId })
+  const batch = release({ number: 1710, title: 'fix: batch (fold #1709)', body, ...CARRIES })
+  const member = (reportId: string) => ({ ...READ_FIX, number: 1706, headSha: FIX_SHA, createdAt: '2026-11-20T09:00:00Z', reportId })
 
   it('a member named only by an 8-character id in a sentence is not shipped, by commit or by name', () => {
     expect(findShippingRelease(member(LEFT_OUT), [batch], { defaultBranch: 'master' })).toBeNull()
@@ -199,7 +213,44 @@ describe('a release that lists its reports ships only those', () => {
   })
 
   it('a release with no "Mushi report:" lines keeps the old rules (commit, number)', () => {
-    const plain = release({ number: 1710, body: '| #1705, #1706 merges |', commitShas: [FIX_SHA] })
+    const plain = release({ number: 1710, body: '| #1705, #1706 merges |', ...CARRIES })
     expect(findShippingRelease(member(LEFT_OUT), [plain], { defaultBranch: 'master' })).toMatchObject({ evidence: 'commit' })
+  })
+})
+
+describe('a part of the text that says "not in this pull request"', () => {
+  const A = 'aaaa1111-0000-4000-8000-000000000001'
+  const B = 'bbbb2222-0000-4000-8000-000000000002'
+  const line = (id: string) => `Mushi report: ${id}`
+
+  it.each([
+    ['a heading', `${line(A)}\n\n## Taken out\n\n${line(B)}`],
+    ['a sub-heading under it', `${line(A)}\n\n## Not in this batch, on purpose\n\n### Waiting for a review\n\n- ${line(B)}`],
+    ['a bold label', `${line(A)}\n\n**Not included**\n${line(B)}`],
+    ['a line that ends in a colon', `Two fixes are not in this pull request:\n\n- ${line(B)}\n\n${line(A)}`],
+    ['a heading that closes before the list', `## Taken out\n\nThe fix for bbbb2222.\n\n## Reports\n\n${line(A)}`],
+  ])('%s: the report under it is not listed, the other one is', (_name, body) => {
+    expect(mushiReportIds(body)).toEqual([A])
+    expect(saysTakenOut(body, B)).toBe(true)
+    expect(saysTakenOut(body, A)).toBe(false)
+    expect(leftOutOfList(body, B)).toBe(true)
+    expect(leftOutOfList(body, A)).toBe(false)
+  })
+
+  it('a table under such a line counts too (#1598 listed its held fixes that way)', () => {
+    const body = `A person has not decided on it, so it is not in this pull request:\n\n| PR | Report |\n| --- | --- |\n| #1480 | \`bbbb2222\` |\n\nThe rest closes aaaa1111.`
+    expect(saysTakenOut(body, B)).toBe(true)
+    expect(saysTakenOut(body, A)).toBe(false)
+  })
+
+  it('leaves a report out even when the text lists no report at all', () => {
+    expect(leftOutOfList('## Taken out\n\nbbbb2222 waits.', B)).toBe(true)
+    expect(leftOutOfList('## Summary\n\nbbbb2222 is fixed.', B)).toBe(false)
+  })
+
+  it('ordinary headings and words change nothing', () => {
+    const body = `## What changed\n\nThe old dialog is taken out of the page.\n\n## Testing\n\nWith the fix reverted, the test fails.\n\n${line(A)}\n${line(B)}`
+    expect(mushiReportIds(body)).toEqual([A, B])
+    expect(saysTakenOut(body, A)).toBe(false)
   })
 })

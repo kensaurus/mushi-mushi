@@ -45,7 +45,8 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
   jwtAuth: async (_c: unknown, next: () => Promise<void>) => next(),
 }))
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: async () => {} }))
-vi.mock('../../supabase/functions/_shared/fix-merge.ts', () => ({
+vi.mock('../../supabase/functions/_shared/fix-merge.ts', () => ({}))
+vi.mock('../../supabase/functions/_shared/fix-closed-unmerged.ts', () => ({
   finalizeFixClosedUnmerged: async (_db: unknown, a: { id: string }, meta?: { findFold?: () => Promise<{ number: number; url: string } | null> }) => {
     state.finalized.push(a.id)
     // The real finalize asks findFold and records "folded" (ADR 0124) when it answers.

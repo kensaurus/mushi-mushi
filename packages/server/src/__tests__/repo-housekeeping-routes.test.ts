@@ -43,7 +43,7 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
     c.json({ ok: false, error: { code, message, ...(extra ?? {}) } }, status),
   callerCanAccessProject: async () => ({ allowed: false, role: null }),
 }))
-vi.mock('../../supabase/functions/_shared/fix-merge.ts', () => ({
+vi.mock('../../supabase/functions/_shared/fix-closed-unmerged.ts', () => ({
   finalizeFixClosedUnmerged: async (_db: unknown, a: { id: string }) => {
     finalized.push(a.id)
     return { justClosed: true, reportStatus: 'classified' }

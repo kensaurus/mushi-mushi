@@ -2,7 +2,8 @@
 
 Status: Accepted (2026-12-05). The lead of the 2026-12-05 run decided it on the owner's
 delegation, after a pipeline audit found closed fix PRs recorded as merged.
-Date: 2026-12-05
+Date: 2026-12-05. Amended 2026-12-23 by ADR
+[0151](0151-a-merge-closes-a-report-only-with-its-change-in-the-final-diff.md): the head commit alone no longer proves that a batch shipped a fix
 
 Amends the F1 change of 2026-12-04, which marked a fix merged when its change shipped
 inside another PR (`fix-release-ship.ts`).

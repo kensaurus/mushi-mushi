@@ -33,7 +33,7 @@ import { foldedIntoOf } from './fix-loop-status.ts'
 import { recordMergedHead } from './fix-verify-db.ts'
 import { parseGithubRepoUrl } from './github.ts'
 import { log as rootLog } from './logger.ts'
-import { CONTENT_ONLY_RATIO, contentOverlap, fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
+import { carriesFixCommit, CONTENT_ONLY_RATIO, contentOverlap, fileOverlap, findShippingRelease, foldedIntoFromComments, isRevertTitle, LISTED_CONTENT_RATIO, leftOutOfList, listsMushiReport, looksLikeRelease, prReference, type AddedLines, type MergedPrFacts, type ShipMatch } from './release-ship.ts'
 import { ShipGithub, toMerged, type FetchLike, type PullFacts } from './release-ship-github.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -114,17 +114,17 @@ export async function findReleaseForClosedFix(
   let fixLines: AddedLines | null | undefined
   for (const r of pick) {
     const facts: MergedPrFacts = { ...r, commitShas: await gh.commitShas(repo, r.number) }
-    const byCommit = findShippingRelease(fix, [facts], { defaultBranch: base })
-    if (byCommit) return byCommit
     if (fixLines === undefined) fixLines = await gh.addedLines(repo, fix.number)
     if (!fixLines) continue
     const m = findShippingRelease({ ...fix, addedLines: fixLines }, [{ ...facts, addedLines: await gh.addedLines(repo, r.number) }], { defaultBranch: base })
     if (m) return m
     // A PR that names the fix: its diff may be cut off (GitHub lists 300 files at most here) or the
     // fix was re-applied by hand, so read the fix's own files as they are at the merge commit.
-    if (listed.includes(r) && r.mergeSha) {
+    // The same for a PR that carries the fix's commit, unless its text leaves the report out.
+    const carried = carriesFixCommit(fix, facts) && !leftOutOfList(r.body, fix.reportId)
+    if ((listed.includes(r) || carried) && r.mergeSha) {
       const ov = await overlapAtMerge(gh, repo, fixLines, r.mergeSha)
-      if (ov && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release: r, evidence: 'listed_content', overlap: ov.ratio }
+      if (ov && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) return { release: r, evidence: carried ? 'commit' : 'listed_content', overlap: ov.ratio }
     }
   }
   // A PR named on purpose (the recorded fold, a "Mushi report:" line) still needs the fix's content:
@@ -592,13 +592,15 @@ export async function shipScanMergedPr(
       const pull = await gh.pull(repo, n)
       if (!pull || pull.merged || pull.state !== 'closed') continue
       const fix = { number: n, headSha: pull.headSha, createdAt: pull.createdAt, reportId: a.report_id }
-      let match = findShippingRelease(fix, [facts], { defaultBranch: base })
-      // 'closed' reads the lines too, but findShippingRelease ships it only at 90% (content), never as listed.
-      let fixLines: AddedLines | null = null
-      if (!match && (ref === 'listed' || ref === 'closed' || confirmed)) {
-        fixLines = await gh.addedLines(repo, n)
-        if (facts.addedLines === undefined) facts.addedLines = await gh.addedLines(repo, release.number)
-        match = findShippingRelease({ ...fix, addedLines: fixLines }, [facts], { defaultBranch: base })
+      // Always the lines: carrying the fix's commit is no proof, a later commit may have undone it.
+      // 'closed' reads them too, but findShippingRelease ships it only at 90% (content), never as listed.
+      const fixLines = await gh.addedLines(repo, n)
+      if (facts.addedLines === undefined) facts.addedLines = await gh.addedLines(repo, release.number)
+      let match = findShippingRelease({ ...fix, addedLines: fixLines }, [facts], { defaultBranch: base })
+      // A big release's diff may be cut off: read the fix's own files at the merge commit.
+      if (!match && fixLines && facts.mergeSha && carriesFixCommit(fix, facts) && !leftOutOfList(release.body, a.report_id)) {
+        const ov = await overlapAtMerge(gh, repo, fixLines, facts.mergeSha)
+        if (ov && ov.total > 0 && ov.ratio >= LISTED_CONTENT_RATIO) match = { release: facts, evidence: 'commit', overlap: ov.ratio }
       }
       // Named on purpose (recorded fold, "Mushi report:" line) ships it only with its content: 90% of
       // its lines, however few. A reworked fix waits for a person (lead, R11 2026-12-07; it shipped

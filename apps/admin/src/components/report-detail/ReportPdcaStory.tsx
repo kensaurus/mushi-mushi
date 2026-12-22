@@ -312,7 +312,10 @@ export function buildStoryNodes(
     liveStatus === 'running' ||
     fixStatus === 'in_progress' ||
     status === 'fixing'
-  const dispatched = Boolean(fix) || liveStatus !== 'idle' || status === 'fixed'
+  // An outside pull request merged without this fix (server: _shared/outside-fix-proof.ts): the reason is the news.
+  const notInMerge =
+    fixStatus === 'cancelled' && liveStatus === 'idle' && !inFlight && status !== 'fixed' && /^#\d+ merged, but /.test(fix?.error ?? '') ? fix?.error : null
+  const dispatched = !notInMerge && (Boolean(fix) || liveStatus !== 'idle' || status === 'fixed')
   let doState: StoryState = 'idle'
   if (fix?.pr_url || (fix?.files_changed?.length ?? 0) > 0 || liveStatus === 'completed') {
     doState = 'done'
@@ -335,6 +338,7 @@ export function buildStoryNodes(
       const human = humanizeFixError(fix?.error, { category: fix?.failure_category ?? null })
       return human && human.known !== false ? human.title : 'The last fix attempt stopped without a pull request.'
     }
+    if (notInMerge) return notInMerge
     if (dispatched) return 'Fix attempt recorded'
     if (!reportHasCodeLocation(report)) return 'No fix started yet: no stack trace or file for an agent to change'
     return setup
