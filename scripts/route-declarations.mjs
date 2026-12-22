@@ -162,7 +162,7 @@ export const DECLARATIONS = {
   'POST /v1/tester/magic-link': {
     auth: 'public',
     ownership: 'none',
-    reason: 'Sends a tester sign-in link to the address given; limited per IP, per address and overall',
+    reason: 'Answers that email sign-in is not available (410)',
   },
 
   // ── Public tools with their own limits ──────────────────────────────────────────────────

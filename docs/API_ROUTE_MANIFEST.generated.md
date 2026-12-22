@@ -1177,7 +1177,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/tester/export` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | PUT | `/v1/tester/kyc` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/tester/link-reporter` | `jwtAuth` | jwt | checked | the caller's own database session (RLS, auth.uid()) | internal | api-more | `packages/server/supabase/functions/api/routes/community.ts` |
-| POST | `/v1/tester/magic-link` | `public` | public | none | Sends a tester sign-in link to the address given; limited per IP, per address and overall | internal | api-more | `packages/server/supabase/functions/api/routes/community.ts` |
+| POST | `/v1/tester/magic-link` | `public` | public | none | Answers that email sign-in is not available (410) | internal | api-more | `packages/server/supabase/functions/api/routes/community.ts` |
 | GET | `/v1/tester/me` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | PUT | `/v1/tester/me` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | GET | `/v1/tester/reputation` | `jwtAuth` | jwt | checked | the caller's own database session (RLS, auth.uid()) | internal | api-more | `packages/server/supabase/functions/api/routes/community.ts` |
