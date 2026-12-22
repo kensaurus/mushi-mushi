@@ -26,6 +26,8 @@ describe('a request on its own line', () => {
     'Add to cart returns 500.',
     'The export button does nothing.',
     'The list of members is empty after a refresh.',
+    'Create account returns 500.',
+    'The page is blank; the console shows an error.',
   ])('a symptom is not a question: %s', (symptom) => {
     const s = stateFor(stored(symptom))
     expect(s.line).toBe(ASKED_NOTHING)
@@ -39,6 +41,13 @@ describe('a request on its own line', () => {
     'The log from when the upload fails.',
     'Rotate the webhook key; checkout fails without it.',
     'Can you confirm whether the export still fails?',
+    'Add GITHUB_TOKEN to the repo secrets, it is missing.',
+    'Enable the issue_comment event on the webhook; it is not enabled.',
+    'Rotate GOOGLE_MAPS_KEY because the current key fails.',
+    'The GitHub App is not installed on this repo; install it.',
+    'A new Cursor key: the saved one was not accepted.',
+    'No action is possible without the Stripe key.',
+    'Nothing works without a test account; send one.',
     'エラーが出た画面の画像を送ってください。',
   ])('a request is a question: %s', (request) => {
     const s = stateFor(stored(request))
@@ -58,6 +67,16 @@ describe('a request on its own line', () => {
     expect(stateFor(stored(null, notes)).line).toBe(ASKED_NOTHING)
     expect(stateFor(stored('', notes)).line).toBe(ASKED_NOTHING)
     expect(stateFor(stored(undefined, notes)).line).toContain('needs your decision')
+  })
+
+  it.each(['Nothing from you.', 'Nothing is needed.', 'Nothing at this time.', 'None needed.', 'No action needed.', 'No.', 'なし', 'n/a'])('"%s" asks for nothing', (nothing) => {
+    expect(stateFor(stored(nothing)).line).toBe(ASKED_NOTHING)
+    expect(splitAgentAnswer(`Needs from you: ${nothing}\nNotes: x`).declared).toBe('nothing')
+  })
+
+  it('the line `mushi work` stores keeps the request apart from the notes', () => {
+    expect(splitAgentAnswer('Needs from you: nothing Notes: I checked the handler and found no cause.')).toEqual({ declared: 'nothing', request: null, notes: 'I checked the handler and found no cause.' })
+    expect(splitAgentAnswer('Needs from you: A Stripe test key Notes: Checkout returns 500.')).toEqual({ declared: 'asked', request: 'A Stripe test key', notes: 'Checkout returns 500.' })
   })
 
   it('a question about the fix being live is not evidence that it is, and offers no close', () => {

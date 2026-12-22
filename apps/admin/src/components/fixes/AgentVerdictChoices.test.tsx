@@ -12,7 +12,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown, payers: null as unknown, gate: 'can' as 'can' | 'viewer' | 'loading' }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown, payers: null as unknown, errors: [] as string[], gate: 'can' as 'can' | 'viewer' | 'loading' }))
+vi.mock('../../lib/toast', async (importOriginal) => {
+  const real = await importOriginal<{ useToast: () => Record<string, unknown> }>()
+  const toast = { success: () => {}, error: (title: string, text?: string) => state.errors.push(`${title}: ${text ?? ''}`), info: () => {}, warning: () => {}, warn: () => {} }
+  return { ...real, useToast: () => toast }
+})
 vi.mock('../../lib/fixGate', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), useFixGate: () => state.gate }))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
@@ -211,11 +216,13 @@ describe('AgentVerdictChoices', () => {
 
   it('a refused retry keeps the dialog and the answer, and moves nothing', async () => {
     state.mutate = { ok: false, error: { message: 'A fix for this report is already running.' } }
+    state.errors = []
     const done = await render('not_actionable')
     await click(q('fixes-queue-answer'))
     await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, 'Look in src/billing.')
     await click(confirmBtn())
     expect((q('fixes-queue-answer-text') as HTMLTextAreaElement).value).toBe('Look in src/billing.')
+    expect(state.errors).toEqual(['Not started: A fix for this report is already running.'])
     expect(done).not.toHaveBeenCalled()
   })
 

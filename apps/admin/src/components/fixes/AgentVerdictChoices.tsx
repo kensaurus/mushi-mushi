@@ -163,7 +163,7 @@ export function AgentVerdictChoices({
     const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, ...(question ? { answer: text } : text ? { instructions: text } : {}), ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) }) })
     setBusy(false)
     if (!res.ok) {
-      toast.error('Not started', res.error?.message ?? text ? 'The fix could not start. Your text is still in the box.' : 'The fix could not start.')
+      toast.error('Not started', res.error?.message ?? (text ? 'The fix could not start. Your text is still in the box.' : 'The fix could not start.'))
       return
     }
     setAnswering(false)

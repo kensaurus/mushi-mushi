@@ -8,6 +8,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
+import { agentAnswerText, requestOf, splitAgentAnswer } from './agent-request.ts';
 import { applyVerdictToSentry, fixEvent, OPEN_ATTEMPT_FILTER, RESOLVABLE_REPORT_STATUSES, resolveAlreadyFixed, verdictReasonText, type NoPrCategory, type VerdictDeps, type VerdictTarget } from './agent-verdict.ts';
 import { withCloseNotice } from './close-notice.ts';
 import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
@@ -24,7 +25,8 @@ const log = rootLog.child('no-pr-verdict');
 export async function applyNoPrVerdict(
   db: SupabaseClient,
   target: VerdictTarget,
-  verdict: { category: NoPrCategory; reason: string | null },
+  /** `request`: what a cloud agent asks a person for; the local worker's answer has it inside `reason`. */
+  verdict: { category: NoPrCategory; reason: string | null; request?: string | null },
   deps: VerdictDeps = {},
 ): Promise<void> {
   if (verdict.category === 'already_fixed') {
@@ -32,7 +34,9 @@ export async function applyNoPrVerdict(
     return;
   }
   await applyVerdictToSentry(db, target, { category: verdict.category, reason: verdict.reason }, deps);
-  if (verdict.category === 'not_actionable') await closeOnVerdict(db, target, { category: 'not_actionable', reason: verdict.reason }, deps);
+  // An answer that asks a person for something ("Send the server log") waits for it: closing would drop the question.
+  const asks = requestOf(splitAgentAnswer(agentAnswerText(verdict.request, verdict.reason ?? '')));
+  if (verdict.category === 'not_actionable' && !asks) await closeOnVerdict(db, target, { category: 'not_actionable', reason: verdict.reason }, deps);
   if (verdict.category === 'wrong_repo') await rerouteWrongRepo(db, target, verdict.reason, deps);
 }
 

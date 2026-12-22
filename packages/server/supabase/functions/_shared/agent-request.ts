@@ -20,6 +20,9 @@
 
 const MARKER = /[*_`]*\bneeds from you\b[*_`]*\s*[:：][*_`]*[ \t]*/i
 const NOTHING = /^["'`*_]*(?:nothing|none|null|n\/a)\b["'`*_]*(?:[.!,;:]|\s*$)/i
+/** The other whole answers that ask for nothing. The whole line, so "No action is possible without the key" stays a request. */
+const NOTHING_PHRASE = /^["'`*_]*(?:no|(?:nothing|none|no (?:action|input|decision|help))(?: (?:is|was))?(?: (?:needed|required|necessary))?(?: (?:from|by) (?:you|the owner|a person))?(?: (?:at this time|at the moment|right now|for now|now))?|なし|ありません|特になし|特にありません)["'`*_]*[.!。]?$/i
+const saysNothing = (line: string): boolean => NOTHING.test(line) || NOTHING_PHRASE.test(line.trim())
 const NOTES = /\s+Notes:\s+/
 /** A sentence ends before a capital, a digit or a quote, never inside a file name. */
 const SENTENCE_END = /(?<=[.!?])\s+(?=[A-Z0-9"'`*(\[])|(?<=[。！？])/
@@ -40,6 +43,8 @@ const OBJECT = '\\s+(?:the|an?|your|my|me|us|one|which|whether|what|who|how|if|a
 const ASK_VERB = new RegExp(`^(?:please\\s+)?(?:send|provide|share|give|supply|attach|paste|upload|grant|confirm|choose|pick|decide|approve|tell|name)${OBJECT}`, 'i')
 /** Steps a declared request may ask for; in free text they are fix advice to the next agent. */
 const STEP_VERB = new RegExp(`^(?:please\\s+)?(?:add|set|enable|disable|create|rotate|run|check|review|open|install|link|connect|allow|merge|test)${OBJECT}`, 'i')
+/** The same with a named thing and no article ("Add GITHUB_TOKEN", "Enable `issue_comment`"), never "Add to cart returns 500". */
+const STEP_NAME = /^(?:[Pp]lease\s+)?(?:[Ss]end|[Pp]rovide|[Ss]hare|[Gg]ive|[Pp]aste|[Uu]pload|[Gg]rant|[Cc]onfirm|[Aa]pprove|[Aa]dd|[Ss]et|[Ee]nable|[Dd]isable|[Cc]reate|[Rr]otate|[Rr]un|[Cc]heck|[Rr]eview|[Oo]pen|[Ii]nstall|[Ll]ink|[Cc]onnect|[Aa]llow|[Mm]erge|[Tt]est)\s+(?:[`"']|\S*(?:_|[A-Z]{2}|\/|\.\w))/
 
 /** A main clause that says what goes wrong ("The endpoint returns 500 when …"), not a noun phrase ("the log from when it fails"). */
 const SYMPTOM =
@@ -93,7 +98,7 @@ export function splitAgentAnswer(text: string): AgentAnswer {
   const rest = after.slice(end.length ? line.length : after.indexOf(line) + line.length).replace(/^\s*Notes:\s+/, '')
   const request = line.trim()
   const notes = [before.trim(), rest.trim()].filter(Boolean).join('\n\n')
-  return !request || NOTHING.test(request) ? { declared: 'nothing', request: null, notes } : { declared: 'asked', request, notes }
+  return !request || saysNothing(request) ? { declared: 'nothing', request: null, notes } : { declared: 'asked', request, notes }
 }
 
 /** The first sentence of free text that asks a person for something, or null. */
@@ -111,17 +116,18 @@ export function requestOf(answer: AgentAnswer, reportText?: string | null): stri
   if (answer.declared === 'nothing') return null
   if (answer.declared === 'unsaid') return askIn(answer.notes)
   const request = answer.request ?? ''
-  const symptom = SYMPTOM.test(request)
+  // Every clause must be a symptom: "The app is not installed on this repo; install it." still asks.
+  const symptom = request.split(/[;:]\s+/).filter((c) => /\p{L}/u.test(c)).every((c) => SYMPTOM.test(c))
   const ask = askIn(request)
   if (repeatsReport(request, reportText) && (symptom || !ask)) return null
   if (ask) return ask
-  return symptom && !STEP_VERB.test(request) ? null : clip(request, REQUEST_MAX)
+  return symptom && !STEP_VERB.test(request) && !STEP_NAME.test(request) ? null : clip(request, REQUEST_MAX)
 }
 
 /** The stored text: the request first, so a later cut of the row never loses it. `undefined` = the agent did not say. */
 export function agentAnswerText(request: string | null | undefined, notes: string): string {
   if (request === undefined) return notes
   const asked = (request ?? '').replace(/\s+/g, ' ').trim()
-  const said = asked && !NOTHING.test(asked) ? clip(asked, REQUEST_MAX) : 'nothing'
+  const said = asked && !saysNothing(asked) ? clip(asked, REQUEST_MAX) : 'nothing'
   return `Needs from you: ${said}${/[.!?。？！…]$/.test(said) ? '' : '.'}\nNotes: ${notes}`
 }

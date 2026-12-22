@@ -184,8 +184,11 @@ describe('mushi work: branch, prompt and PR', () => {
     // What the agent asks a person for goes first: the reason is cut at 300 characters.
     const asked = parseVerdict(`Mushi verdict: needs_human the upload fails. ${'x'.repeat(400)}\nNeeds from you: Send the server log.\nmore`)
     expect(asked.verdict).toBe('needs_human')
-    expect(asked.reason).toMatch(/^Needs from you: Send the server log\. the upload fails\./)
-    expect(parseVerdict('Mushi verdict: needs_human\nNeeds from you: nothing').reason).toContain('Needs from you: nothing')
+    expect(asked.reason).toMatch(/^Needs from you: Send the server log\. Notes: the upload fails\./)
+    expect(parseVerdict('Mushi verdict: needs_human\nNeeds from you: nothing').reason).toBe('Needs from you: nothing')
+    // The end of the request stays marked on the stored line, with or without a full stop.
+    expect(parseVerdict('Mushi verdict: needs_human\nNeeds from you: nothing\n\nI checked the handler and found no cause.').reason).toBe('Needs from you: nothing Notes: I checked the handler and found no cause.')
+    expect(parseVerdict('Mushi verdict: not_actionable\nNeeds from you: A Stripe test key\nCheckout returns 500.').reason).toBe('Needs from you: A Stripe test key Notes: Checkout returns 500.')
   })
 })
 

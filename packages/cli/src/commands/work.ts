@@ -396,8 +396,12 @@ export function parseVerdict(output: string): { verdict: string | null; reason: 
   const m = /^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*(already_fixed|wrong_repo|not_actionable|needs_human)\b[*_`]*[ \t]*[.:—–-]?[ \t]*(.*)$/im.exec(head)
   if (m) {
     // The contract's "Needs from you" line goes first, so the cut never drops what the agent asks a person for.
-    const asks = m[2] ? /^[\s>*_#-]*needs from you[*_]*\s*[:：].*$/im.exec(head) : null
-    return { verdict: m[1]!, reason: cap(asks ? `${asks[0]} ${m[2]}` : m[2] || head, 300) }
+    const asks = /^[\s>*_#-]*needs from you[*_]*\s*[:：].*$/im.exec(head)
+    if (!asks) return { verdict: m[1]!, reason: cap(m[2] || head, 300) }
+    // The answer is stored on one line, so "Notes:" marks where the request ends. Without it
+    // "nothing" ran into the next sentence and read as a question to the owner.
+    const notes = (m[2] || head.replace(m[0], '').replace(asks[0], '')).trim()
+    return { verdict: m[1]!, reason: cap(notes ? `${asks[0]} Notes: ${notes}` : asks[0], 300) }
   }
   return { verdict: null, reason: cap(head.split('\n').find((l) => l.trim()) ?? '', 300) }
 }
