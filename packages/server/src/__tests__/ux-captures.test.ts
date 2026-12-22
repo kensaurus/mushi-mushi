@@ -301,6 +301,39 @@ describe('a check sent in parts (re-score 2026-12-04: a 74-screen console droppe
   })
 })
 
+// Report 7e8b054a: the console asks the server to review what it uploads. The mark is written when the check opens.
+describe('POST /v1/ux/captures for a review by the server', () => {
+  const console_ = { authMethod: 'jwt', projectId: undefined }
+  const here = { 'x-mushi-project-id': P }
+  const page = (key: string, shotHash?: string) => ({ facts: facts(key), shots: ['settled'], ...(shotHash ? { shotHash } : {}) })
+
+  it('marks the check, keeps the viewport, and stores each picture hash beside its screenshot', async () => {
+    const { db, call } = setup()
+    const r = await call(body({ review: 'server', app: 'Shop', pages: [page('/a', '00000000000000aa'), page('/b')] }), console_, here)
+    expect(r.status).toBe(201)
+    expect(db.tables.ux_runs![0]!.current_progress).toMatchObject({ kind: 'upload_review', phase: 'uploading', app: 'Shop', viewport: '390x844', leaseUntil: null, token: expect.any(String) })
+    expect(db.tables.ux_surfaces!.map((x) => x.thumbs)).toEqual([{ scorecard: [captureShotName('/a', 'settled')], shot: '00000000000000aa' }, { scorecard: [captureShotName('/b', 'settled')] }])
+  })
+
+  it("leaves a terminal's upload without the mark, and refuses the mark from a key", async () => {
+    const { db, call } = setup()
+    expect((await call(body())).status).toBe(201)
+    expect(db.tables.ux_runs![0]!.current_progress).toBeUndefined()
+    expect((await call(body({ review: 'server' }))).status).toBe(400)
+    expect(db.tables.ux_runs).toHaveLength(1)
+  })
+
+  it('takes further parts while it is being sent, none once its review has started', async () => {
+    const { db, call } = setup()
+    const runId = (await call(body({ review: 'server', totalPages: 2, pages: [page('/a')] }), console_, here)).body.data!.runId
+    expect((await call(body({ runId, pages: [page('/b')] }), console_, here)).status).toBe(200)
+    ;(db.tables.ux_runs![0]!.current_progress as { phase: string }).phase = 'reviewing'
+    const late = await call(body({ runId, pages: [page('/b')] }), console_, here)
+    expect(late.status).toBe(409)
+    expect(late.body.error?.code).toBe('REVIEW_STARTED')
+  })
+})
+
 // ADR 0079: a local worker's key uploads only into the capture its own machine claimed.
 describe('POST /v1/ux/captures with a worker key', () => {
   const RUN = '20261201-100000-wk01'

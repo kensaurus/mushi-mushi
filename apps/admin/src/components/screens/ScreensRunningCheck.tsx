@@ -1,6 +1,7 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensRunningCheck.tsx
- * PURPOSE: One thin line while a website check runs: "Checking now: 6 of 25
+ * PURPOSE: One thin line while the server runs a website check or reviews a
+ *          dropped folder: "Checking now: 6 of 25
  *          · Cancel" (live walk 2026-12-01: the half-done check replaced the
  *          finished one on Overview, "Screens 0 · Typical score —"). Overview
  *          keeps showing the last finished check underneath.
@@ -71,7 +72,7 @@ export function ScreensRunningCheck({ projectId, checking, onFinished }: { proje
   const cancel = async () => {
     setCancelling(true)
     setNote(null)
-    const r = await apiFetchMutate<UxCheckingNow>(cancelSiteCheckPath(projectId, active.runId), { method: 'POST', body: '{}' })
+    const r = await apiFetchMutate<UxCheckingNow>(cancelSiteCheckPath(projectId, active.runId, active.kind), { method: 'POST', body: '{}' })
     setCancelling(false)
     if (!r.ok) {
       setNote(r.error?.message ?? 'The check could not be stopped. Try again in a moment.')

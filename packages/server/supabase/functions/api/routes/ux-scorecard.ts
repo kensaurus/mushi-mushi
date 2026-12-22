@@ -116,6 +116,7 @@ import {
 import { isBudgetLeftSurface, UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckPageTags, siteCheckScopeLabel, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { siteCheckDidNotRunReason } from '../../_shared/check-outcome.ts'
+import { countUploadReview, readUploadReview, uploadReviewLine } from '../../_shared/upload-review.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
@@ -854,8 +855,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // One head count a run: a single select over 12 runs can pass PostgREST's 1,000-row cap.
     const savedCounts = await Promise.all(list.map((r) => db.from('ux_surfaces').select('id', { count: 'exact', head: true }).eq('run_id', r.id)))
     const saved = new Map(list.map((r, i) => [r.id, savedCounts[i]?.error ? null : (savedCounts[i]?.count ?? null)]))
-    // A folder's review runs in the page that uploaded it: say when that page closed part way (P-UP1, 2026-12-05).
-    const uploading = list.filter((r) => isRunningStatus(r.status) && r.current_progress == null)
+    // A folder's review: how far it got, and whether nobody is left to finish it (P-UP1, 2026-12-05).
+    const uploading = list.filter((r) => isRunningStatus(r.status) && (r.current_progress == null || !!readUploadReview(r.current_progress)))
     const uploadPages = await Promise.all(uploading.map((r) => db.from('ux_surfaces').select('score, updated_at').eq('run_id', r.id).limit(UX_CAPTURES_MAX_RUN_PAGES)))
     const now = new Date()
     const upload = new Map(uploading.map((r, i) => [r.id, uploadPages[i]?.error ? null : uploadReviewState(r, (uploadPages[i]?.data ?? []) as Array<{ score: number | null; updated_at: string | null }>, now)]))
@@ -894,7 +895,15 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // A website check still running is one line ("Checking now: 6 of 25 · Cancel"), never the overview.
     const runningCheck = list.find((r) => isRunningStatus(r.status) && !!readSiteCheckProgress(r.current_progress))
     const runningProgress = runningCheck ? readSiteCheckProgress(runningCheck.current_progress) : null
-    const checking = runningCheck && runningProgress ? { runId: runningCheck.local_run_id, startedAt: runningCheck.started_at, ...siteCheckStatus(runningProgress) } : null
+    // A dropped folder the server reviews reads the same way, once it has fully arrived (ux-upload-review.ts).
+    const folder = runningCheck ? undefined : list.find((r) => isRunningStatus(r.status) && ['reviewing', 'closing'].includes(readUploadReview(r.current_progress)?.phase ?? ''))
+    const folderCounts = folder ? await countUploadReview(db, folder.id).catch(() => null) : null
+    const checking =
+      runningCheck && runningProgress
+        ? { runId: runningCheck.local_run_id, startedAt: runningCheck.started_at, ...siteCheckStatus(runningProgress) }
+        : folder && folderCounts
+          ? uploadReviewLine(folder, folderCounts)
+          : null
     if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport, checking } })
     // ?lite=1 (Home's one line): the headline check only, from its stored counts. The full read (pages, the
     // trend, causes, marks) took 2.4 s and was the last thing Home waited on (Screens check 2026-12-05).

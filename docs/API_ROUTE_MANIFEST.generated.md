@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-22 · **1135** routes, 30 middleware, 502 forwarders.
+> Generated: 2026-12-22 · **1138** routes, 30 middleware, 505 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 610 |
+| `jwtAuth` | 613 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 28 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 364 |
 | `apiKey` | 62 |
-| `jwt` | 645 |
+| `jwt` | 648 |
 | `public` | 56 |
 | `service` | 8 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 947 |
+| `checked` | 950 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1064 |
+| `internal` | 1067 |
 | `public` | 71 |
 
 ## Routes by path
@@ -796,6 +796,9 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:pid/ux-site-check/:runId/advance` | `jwtAuth` | jwt | checked | advance, allowed, callerCanAccessProject, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check/:runId/cancel` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, cancel, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check/after-deploy` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
+| GET | `/v1/admin/projects/:pid/ux-upload-review/:runId` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-upload-review.ts` |
+| POST | `/v1/admin/projects/:pid/ux-upload-review/:runId/start` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, loadRun, start | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-upload-review.ts` |
+| POST | `/v1/admin/projects/:pid/ux-upload-review/:runId/stop` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, loadRun, stop | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-upload-review.ts` |
 | GET | `/v1/admin/projects/:projectId/support-tickets/linkable` | `jwtAuth` | jwt | checked | ownedProjectIds | internal | api | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/projects/stats` | `jwtAuth` | jwt | checked | countReportsPerProject, enumerateAccessibleProjectIds, projectIds | internal | api | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | GET | `/v1/admin/prompt-lab` | `jwtAuth` | jwt | checked | callerProjectIds, promptLabVisibilityFilter | internal | api | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
@@ -1593,6 +1596,9 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:pid/ux-site-check/:runId/advance` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-site-check/:runId/cancel` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-site-check/after-deploy` | api | api-loop |
+| ALL | `/v1/admin/projects/:pid/ux-upload-review/:runId` | api | api-loop |
+| ALL | `/v1/admin/projects/:pid/ux-upload-review/:runId/start` | api | api-loop |
+| ALL | `/v1/admin/projects/:pid/ux-upload-review/:runId/stop` | api | api-loop |
 | ALL | `/v1/admin/prompt-lab/drift` | api | api-loop |
 | ALL | `/v1/admin/prompt-lab/governance` | api | api-loop |
 | ALL | `/v1/admin/prompt-lab/prompts/:id/approve` | api | api-loop |

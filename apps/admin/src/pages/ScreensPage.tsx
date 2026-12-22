@@ -635,7 +635,7 @@ function PastChecks({
   current: string
   appName: string
   onOpen: (id: string) => void
-  /** A folder review that lost its page was finished (open it) or stopped (reload). */
+  /** A folder review that lost its page was finished (open it), or started on the server or stopped (reload). */
   onStalledChanged: (id: string, finished: boolean) => void
 }) {
   const [ticked, setTicked] = useState<string[]>([])
@@ -690,7 +690,7 @@ function PastChecks({
               ) : r.upload?.stalled ? (
                 <Badge tone="warn">review stopped</Badge>
               ) : r.status !== 'done' ? (
-                <Badge tone="neutral">{runInProgress(r) ? 'checking now' : runStateWord(r)}</Badge>
+                <Badge tone="neutral">{r.upload?.sending ? 'receiving pictures' : runInProgress(r) ? 'checking now' : runStateWord(r)}</Badge>
               ) : null}
               {shown ? (
                 <Badge tone="brand">Showing</Badge>

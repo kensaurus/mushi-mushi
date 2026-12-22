@@ -144,11 +144,15 @@ When a check runs out of the AI budget held for it, or hits an error before it f
 Overview says so in one line: why it stopped, how many pages were not reviewed, and
 whether the problems were grouped. **Check again** reviews what it left out.
 
-A dropped folder is reviewed by the console page you dropped it on, so keep that page open
-until the review finishes (the browser asks before you leave). If the page closed part way,
-**Past checks** marks the check "review stopped" and says how far it got: **Finish the
-review** reviews the screens left from where you are, and **Stop it** closes the check with
-the screens already reviewed and gives back the budget it held.
+Keep the page open while it sends a dropped folder's pictures (the browser asks before you
+leave). Then you can close it: Mushi Mushi reviews every screen, writes the summary and
+closes the check. A screen that fails is tried once more, then listed with the reason. The
+line at the top of Screens says how far the review is, and **Cancel** stops it.
+
+If the page closed while it was sending, **Past checks** marks the check "review stopped".
+**Start the review** works when every picture had arrived, and **Stop it** closes the check
+and gives back the budget it held. A check from an older console was reviewed by its page:
+**Finish the review** reviews the screens left from where you are.
 
 ### How a phone capture opens each screen
 

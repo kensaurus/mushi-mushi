@@ -1093,6 +1093,10 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/ux-site-check/:runId/cancel',
   // "Check again after each deploy" (ADR 0110 amendment).
   '/v1/admin/projects/:pid/ux-site-check/after-deploy',
+  // A folder dropped on Screens, reviewed by the server (ux-upload-review.ts).
+  '/v1/admin/projects/:pid/ux-upload-review/:runId',
+  '/v1/admin/projects/:pid/ux-upload-review/:runId/start',
+  '/v1/admin/projects/:pid/ux-upload-review/:runId/stop',
   // Screens' "Set up automatic captures" (ux-capture-setup.ts).
   '/v1/admin/projects/:pid/ux-captures/automation',
   '/v1/admin/projects/:pid/ux-captures/automation/pr',
