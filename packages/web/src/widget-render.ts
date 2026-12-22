@@ -63,6 +63,8 @@ import type {
 export interface WidgetRenderCtx {
   /** Lazily loaded Your reports + overflow views; null until the chunk arrives. */
   views: typeof Views | null;
+  /** The views chunk could not be loaded: offer Try again instead of a skeleton. */
+  viewsFailed?: boolean;
   config: Required<MushiWidgetConfig>;
   locale: MushiLocale;
   /** Reporter-facing copy from core, already resolved to the widget locale. */
@@ -195,11 +197,15 @@ export function renderView(ctx: WidgetRenderCtx): ViewRegions {
 /** Steps whose views load on demand (dist/chunks/widget-views-*.js). */
 export const LAZY_STEPS: ReadonlySet<WidgetStep> = new Set(['reports', 'report-detail', 'assistant', 'roadmap', 'leaderboard', 'account', 'cross-app-reports']);
 
-/** Header + skeleton while the views chunk loads (one round trip, once per page). */
+/** Header + skeleton while the views chunk loads (one round trip, once per page), or Try again when it did not. */
 function loadingView(ctx: WidgetRenderCtx): ViewRegions {
   const f = ctx.locale.flows;
+  const { loadError, retry } = ctx.rc.ui;
+  const body = ctx.viewsFailed
+    ? `<p class="mushi-error-inline" role="alert">${esc(loadError)} ${btn('retry-views', esc(retry), 'mushi-link-btn')}</p>`
+    : skeleton(f.reports.loading);
   const title = ctx.step === 'report-detail' ? ctx.locale.panel.reportTitle : ctx.step === 'reports' ? f.reports.title : '';
-  return { header: renderHeader(ctx, title, true), lead: '', body: skeleton(f.reports.loading), footer: '' };
+  return { header: renderHeader(ctx, title, true), lead: '', body, footer: '' };
 }
 
 /** Render helpers the lazy views share with this module, passed in so the chunk never imports runtime code from the main entry. */

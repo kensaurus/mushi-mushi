@@ -128,7 +128,7 @@ function badgeToneClass(
 const POLL_INTERVAL_MS = MIN_BACKGROUND_REFRESH_MS
 
 /**
- * Open by default only while there is something to watch or act on: the fix is still running, or it
+ * @internal Exported for tests only. Open by default only while there is something to watch or act on: the fix is still running, or it
  * failed. A finished fix's event log is history (live measure 2026-12-19: 149 of the bug page's 215
  * small-text elements were this panel, open on a fix that had finished days before). A person's own
  * choice, kept per fix, still wins.

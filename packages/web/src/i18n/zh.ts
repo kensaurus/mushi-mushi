@@ -60,7 +60,7 @@ export const zh: MushiLocale = {
     elementSelected: '已选中元素',
     elementCapturing: '点击页面上的元素…',
     elementFailed: '无法选择 — 请用文字描述',
-    elementSelectorHint: '点击一个元素 · Esc 取消',
+    elementSelectorHint: '点击或 Tab+Enter · Esc 取消',
   },
   panel: {
     title: '发送反馈',
