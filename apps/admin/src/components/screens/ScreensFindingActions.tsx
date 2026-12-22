@@ -39,8 +39,12 @@ export function markLine(mark: NonNullable<UxScorecardCause['mark']>, checkedAt?
     const pr = mark.fixed.pr ? `Fixed in PR #${mark.fixed.pr}` : 'Marked fixed'
     const when = mark.fixed.at ? screensDate(mark.fixed.at) : ''
     const after = !mark.fixed.at || !checkedAt || Date.parse(mark.fixed.at) > Date.parse(checkedAt)
-    // The row links the pull request beside this line; without an address the number is said here.
-    if (short) return `${mark.fixed.pr && !mark.fixed.url ? pr : 'Fixed'}${after ? ', not checked again' : ', but still seen'}`
+    if (short) {
+      // Shipped is what is known here (ADR 0139). The row links the pull request beside this line;
+      // without an address the number is said here.
+      const what = !mark.fixed.pr ? pr : mark.fixed.url ? 'Fix shipped' : `PR #${mark.fixed.pr} shipped`
+      return `${what}${after ? ', not checked again' : ', but still seen'}`
+    }
     return after ? `${pr}${when ? ` on ${when}` : ''}. Check again to confirm` : `${pr} on ${when}, but still seen on this check`
   }
   if (mark.verdict === 'bug') return `Made a bug${on ? ` on ${on}` : ''}`
