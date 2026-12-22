@@ -41,6 +41,8 @@ const FAIL_WORDS: Partial<Record<CheckItem['id'], string>> = {
   destructive: 'Destructive change',
   ci_config: 'CI files changed',
   policies: 'Policy',
+  guards: 'Bug guard weakened',
+  api_contract: 'API contract',
 }
 
 /**

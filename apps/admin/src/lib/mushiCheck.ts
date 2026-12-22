@@ -19,7 +19,7 @@ type MushiCheckOutcome = 'pass' | 'hold' | 'not_checked'
 export type MushiCheckMode = 'off' | 'warn' | 'block'
 
 interface MushiCheckItem {
-  id: 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies' | 'migrations' | 'tests' | 'api_contract'
+  id: 'screens' | 'design_rules' | 'comprehension' | 'destructive' | 'ci_config' | 'facts' | 'folded_fixes' | 'policies' | 'migrations' | 'tests' | 'guards' | 'api_contract'
   status: 'pass' | 'fail' | 'not_checked' | 'not_needed'
   label: string
   detail: string

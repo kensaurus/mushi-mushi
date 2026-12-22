@@ -183,6 +183,22 @@ describe('the Pull requests page with only the GitHub App installed', () => {
     expect(await rowWith([{ project_id: P, run_id: 'r1', thumbs: {} }, { project_id: P, run_id: 'r2', thumbs: { scorecard: ['x.png'] } }])).toBe(false)
   })
 
+  it('sends every item of a check, so a hold from the last of twelve arrives with its reason', async () => {
+    const ids = ['screens', 'design_rules', 'comprehension', 'destructive', 'ci_config', 'facts', 'folded_fixes', 'policies', 'migrations', 'tests', 'guards', 'api_contract']
+    // A Note beside it: with the last item cut, the console read "only Notes failed" as a pass.
+    const checks = ids.map((id) => ({ id, label: id, detail: `${id} detail`, status: id === 'api_contract' || id === 'design_rules' ? 'fail' : 'not_checked', ...(id === 'design_rules' ? { advisory: true } : {}) }))
+    const reasons = ['api_contract detail', ...ids.slice(0, -1).map((id) => `${id} detail`)]
+    const app = setup([{ repo_url: 'https://github.com/acme/shop', is_primary: true, github_app_installation_id: 1 }], null, {
+      pr_checks: [{ id: 'c1', project_id: P, repo: 'acme/shop', pr_number: 7, head_sha: 'abc', status: 'done', outcome: 'hold', checks, reasons, screens_run_id: null, created_at: '2026-12-22T00:00:00Z' }],
+    })
+    state.tokens.set(1, 'ghs_app')
+    stubGithub()
+    const sent = ((await app.call('GET', LIST)).body.data?.pullRequests as Array<{ mushiCheck: { checks: Array<{ id: string; status: string }>; reasons: string[] } }>)[0]!.mushiCheck
+    expect(sent.checks.map((c) => c.id)).toEqual(ids)
+    expect(sent.checks.at(-1)).toMatchObject({ id: 'api_contract', status: 'fail' })
+    expect(sent.reasons).toEqual(reasons)
+  })
+
   it('still answers 409 when no repo resolves a token', async () => {
     const app = setup([{ repo_url: 'https://github.com/kensaurus/cooler-heads', is_primary: true, github_app_installation_id: null }])
     stubGithub()

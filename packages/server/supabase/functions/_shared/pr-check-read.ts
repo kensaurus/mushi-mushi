@@ -98,8 +98,10 @@ export function mushiCheckView(row: PrCheckRow, currentHead: string | null): Mus
     stale: currentHead !== null && currentHead !== row.head_sha,
     status: row.status,
     outcome: row.outcome,
-    reasons: (row.reasons ?? []).slice(0, 10),
-    checks: (row.checks ?? []).slice(0, 10),
+    // Every stored item: the write (pr-check-db.ts) and the table bound the lists. A second, lower
+    // limit here once cut the last two, so a hold could reach the console without the item it is from.
+    reasons: row.reasons ?? [],
+    checks: row.checks ?? [],
     postError: row.post_error,
     override: row.override_reason && row.overridden_at ? { reason: row.override_reason, at: row.overridden_at } : null,
     checkedAt: row.completed_at ?? row.updated_at,
