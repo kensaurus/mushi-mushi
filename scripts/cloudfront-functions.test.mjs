@@ -995,6 +995,10 @@ describe('cloudfront-mushi-console-headers (mushi.kensaur.us)', () => {
     assert.ok(!csp().includes("'unsafe-eval'"));
   });
 
+  it('plays video from signed Supabase storage links (release-kit clips, App videos)', () => {
+    assert.equal(directive('media-src'), "media-src 'self' blob: https://*.supabase.co");
+  });
+
   it('cannot be framed by anyone', () => {
     assert.equal(directive('frame-ancestors'), "frame-ancestors 'none'");
     assert.equal(run()['x-frame-options'].value, 'DENY');

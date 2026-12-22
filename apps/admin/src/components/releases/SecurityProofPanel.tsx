@@ -317,7 +317,7 @@ function PinCommit({ projectId, releaseId, canEdit, deploys = [], onPinned }: { 
           <li key={d.commit} className="flex min-w-0 items-center gap-2 py-1.5 text-xs">
             <StatusMark status="passed" label="Deployed" />
             <code className="font-mono text-fg">{d.commit.slice(0, 7)}</code>
-            <span className="min-w-0 flex-1 truncate text-fg-secondary">
+            <span className="min-w-0 flex-1 text-fg-secondary">
               {d.version ? `v${d.version.replace(/^v/i, '')} · ` : ''}<RelativeTime value={d.at} />
             </span>
             <Btn kind="save" size="sm" variant="ghost" disabled={!canEdit || busy} aria-label={`Pin commit ${d.commit.slice(0, 7)}`} title={canEdit ? undefined : 'Viewers cannot change releases.'} onClick={() => void pin(d.commit)}>

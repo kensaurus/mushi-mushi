@@ -175,6 +175,26 @@ const RUN = fakeId(5)
 const OTHER = fakeId(6)
 const AT = '2026-01-15T09:30:00.000Z'
 const LATER = '2026-01-15T09:42:00.000Z'
+
+// App videos (project-videos.ts): one stored video, as every route answers it.
+const APP_VIDEO: Schema = obj({
+  id: UUID, title: STR, app: STR,
+  format: oneOfText('tall', 'wide', 'square', 'store'),
+  ref: about(STR, 'Groups the takes of one video.'),
+  take: orNull(INT),
+  source: oneOfText('lazycow', 'upload'),
+  width: INT, height: INT, durationMs: INT, bytes: INT,
+  status: oneOfText('pending', 'ready'),
+  createdAt: TIME,
+  url: orNull(URI),
+})
+const APP_VIDEO_EXAMPLE = {
+  id: fakeId(7), title: 'Example App, tall', app: 'Example App', format: 'tall', ref: 'example-app', take: 1, source: 'upload',
+  width: 1080, height: 1920, durationMs: 20000, bytes: 5242880, status: 'ready', createdAt: AT, url: 'https://storage.example.com/example-app-tall.mp4',
+}
+const VIDEO_ID: Schema = { name: 'vid', in: 'path', required: true, description: 'The video’s id.', schema: UUID }
+const VIDEO_READ: Schema[] = [{ mushiApiKey: ['mcp:read'] }, { mushiApiKey: ['videos:write'] }, { bearerAuth: [] }]
+const VIDEO_WRITE: Schema[] = [{ mushiApiKey: ['mcp:write'] }, { mushiApiKey: ['videos:write'] }, { bearerAuth: [] }]
 const SHA = '0123456789abcdef0123456789abcdef01234567'
 const TRACE = '0123456789abcdef0123456789abcdef'
 const HOST_ID = '0123456789abcdef'.repeat(4)
@@ -247,7 +267,7 @@ const TAGS: Array<{ name: string; description: string }> = [
   { name: 'security', description: 'Security check of the connected Supabase project, the AI and agents scan of the repo, and endpoint probes.' },
   { name: 'inventory', description: 'The app’s map of screens and actions, and what the checks found in it.' },
   { name: 'integrations', description: 'What Mushi Mushi does with issues from connected tools.' },
-  { name: 'releases', description: 'What is live and which fixes each deploy carried.' },
+  { name: 'releases', description: 'What is live, which fixes each deploy carried, and the app’s videos.' },
   { name: 'costs', description: 'What each app costs to run and how many paying customers cover it.' },
   { name: 'ci', description: 'Memory and heartbeat data from self-hosted CI runners.' },
   { name: 'ops', description: 'Payments, releases and alerts from an app server, posted to the team’s Slack.' },
@@ -385,7 +405,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           description:
             'Per-project API key. Scopes: report:write (the public SDK key; safe in a browser bundle; ingest routes only), ' +
             'mcp:read (read reports, /v1/sync/*), mcp:write (implies mcp:read; reply, start scans, change settings), fixes:dispatch (ask for a fix; not part of mcp:write). voice:write, ' +
-            'runner:write and ops:write keys reach only their own routes. Org-scoped account keys are refused on ingest (403).',
+            'runner:write, ops:write and videos:write keys reach only their own routes. Org-scoped account keys are refused on ingest (403).',
         },
         bearerAuth: {
           type: 'http',
@@ -1750,6 +1770,94 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             ...READS,
             '404': R('NotFound'),
           },
+        },
+      },
+      // ── App videos (2026-12-22): finished videos kept with the app (project-videos.ts, ADR 0074).
+      '/v1/admin/projects/{id}/videos': {
+        get: {
+          summary: 'The app’s finished videos',
+          description: 'Newest first. Each `url` plays the file and is signed for 1 hour.',
+          operationId: 'listProjectVideos',
+          tags: ['releases'],
+          security: VIDEO_READ,
+          parameters: [P('ProjectId')],
+          responses: { '200': ok('The videos.', obj({ videos: list(APP_VIDEO) }), { videos: [APP_VIDEO_EXAMPLE] }), ...READS, '404': R('NotFound') },
+        },
+        post: {
+          summary: 'Reserve a video and get its upload URL',
+          description:
+            'PUT the file to `upload.url` with `upload.headers`, then finalize. `upload` is null (200) when this app already has the file, by sha256. An app keeps 60 videos. Not for viewers.',
+          operationId: 'createProjectVideo',
+          tags: ['releases'],
+          security: VIDEO_WRITE,
+          parameters: [P('ProjectId')],
+          requestBody: body(
+            obj(
+              {
+                title: { type: 'string', maxLength: 120 },
+                app: { type: 'string', maxLength: 80 },
+                format: oneOfText('tall', 'wide', 'square', 'store'),
+                source: oneOfText('lazycow', 'upload'),
+                ref: { type: 'string', maxLength: 120, description: 'Groups the takes of one video.' },
+                file: obj({
+                  name: { type: 'string', maxLength: 120 },
+                  mime: oneOfText('video/mp4'),
+                  bytes: { type: 'integer', maximum: 104857600 },
+                  sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+                  width: INT,
+                  height: INT,
+                  durationMs: { type: 'integer', maximum: 120000 },
+                }),
+              },
+              { take: { type: 'integer', minimum: 0 } },
+            ),
+            {
+              title: 'Example App, tall', app: 'Example App', format: 'tall', source: 'upload', ref: 'example-app', take: 1,
+              file: { name: 'example-app-tall.mp4', mime: 'video/mp4', bytes: 5242880, sha256: '0'.repeat(64), width: 1080, height: 1920, durationMs: 20000 },
+            },
+          ),
+          responses: {
+            '200': ok('This app already has the file.', obj({ video: APP_VIDEO, upload: { type: 'null' } }), { video: APP_VIDEO_EXAMPLE, upload: null }),
+            '201': ok(
+              'Reserved. Send the file to `upload.url`.',
+              obj({ video: APP_VIDEO, upload: obj({ url: URI, method: oneOfText('PUT'), headers: { type: 'object', additionalProperties: STR } }) }),
+              {
+                video: { ...APP_VIDEO_EXAMPLE, status: 'pending', url: null },
+                upload: { url: 'https://storage.example.com/upload/example-app-tall.mp4', method: 'PUT', headers: { 'Content-Type': 'video/mp4' } },
+              },
+            ),
+            '400': fail('VALIDATION_ERROR: a field is wrong. TOO_MANY: the app has all the videos it can keep.'),
+            ...KEYED,
+            '404': R('NotFound'),
+          },
+        },
+      },
+      '/v1/admin/projects/{id}/videos/{vid}/finalize': {
+        post: {
+          summary: 'Finish an upload',
+          description: 'No body. The size and sha256 of the uploaded file are checked against the ones reserved.',
+          operationId: 'finalizeProjectVideo',
+          tags: ['releases'],
+          security: VIDEO_WRITE,
+          parameters: [P('ProjectId'), VIDEO_ID],
+          responses: {
+            '200': ok('The video, ready to play.', obj({ video: APP_VIDEO }), { video: APP_VIDEO_EXAMPLE }),
+            '400': fail('TOO_MANY: the app has all the videos it can keep.'),
+            ...KEYED,
+            '404': R('NotFound'),
+            '409': fail('ASSET_REFUSED: the file is not uploaded yet, or is not the one reserved.'),
+          },
+        },
+      },
+      '/v1/admin/projects/{id}/videos/{vid}': {
+        delete: {
+          summary: 'Delete a video and its file',
+          description: 'The file goes too, and cannot be brought back. Not for viewers.',
+          operationId: 'deleteProjectVideo',
+          tags: ['releases'],
+          security: VIDEO_WRITE,
+          parameters: [P('ProjectId'), VIDEO_ID],
+          responses: { '200': ok('Deleted.', obj({ removed: BOOL }), { removed: true }), ...KEYED, '404': R('NotFound') },
         },
       },
       '/v1/admin/projects/{id}/security-check': {

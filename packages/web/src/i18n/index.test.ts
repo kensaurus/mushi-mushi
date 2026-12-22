@@ -48,6 +48,16 @@ describe('getLocale', () => {
       expect(locale.step1.categories.other).toBeTruthy();
     }
   });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('every picker hint mentions the keyboard, in its own language', () => {
+    const english = getLocale('en').step3;
+    for (const code of getAvailableLocales()) {
+      const step3 = getLocale(code).step3;
+      expect(step3.elementSelectorHint, code).toMatch(/Tab/);
+      if (code !== 'en') expect(step3.elementSelectorHint, code).not.toBe(english.elementSelectorHint);
+    }
+  });
 });
 
 describe('getAvailableLocales', () => {

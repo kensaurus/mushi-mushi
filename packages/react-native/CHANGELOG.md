@@ -1,5 +1,17 @@
 # @mushi-mushi/react-native
 
+## 0.28.1
+
+### Patch Changes
+
+- c60cb19: A single update on a report reads "1 update on your report", not "1 updates on your reports". Spanish matches.
+- Updated dependencies [90e7b6b]
+- Updated dependencies [c60cb19]
+- Updated dependencies [731e67c]
+- Updated dependencies [c60cb19]
+  - @mushi-mushi/web@1.49.1
+  - @mushi-mushi/core@1.49.1
+
 ## 0.28.0
 
 ### Minor Changes

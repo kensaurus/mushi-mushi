@@ -1,5 +1,16 @@
 # @mushi-mushi/web
 
+## 1.49.1
+
+### Patch Changes
+
+- 90e7b6b: The report form now stays on screen while the automatic screenshot is being made. Before, the widget hid itself until the picture was ready. On a page with slow images or stylesheets that took up to about four seconds, so a tap on "report" looked as if nothing had happened. The camera button shows that a screenshot is on its way. The form was never part of the picture, and still is not.
+- c60cb19: A single update on a report reads "1 update on your report", not "1 updates on your reports". Spanish matches.
+- 731e67c: The widget says a report goes privately to the app's team, and that AI may read it to find the cause. It said only the developer sees it, which was not true for apps that use AI diagnosis. All five languages.
+- c60cb19: The report widget's Send button now changes its words when it shows the reporter the screenshot it just took: "Send with picture", with "Send without it" beside it. Before, the button still said "Send" after the first press, so people could close the panel thinking the report had gone. A screenshot is still never sent before the reporter has seen it. All five languages.
+- Updated dependencies [c60cb19]
+  - @mushi-mushi/core@1.49.1
+
 ## 1.49.0
 
 ### Minor Changes

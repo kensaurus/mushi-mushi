@@ -401,6 +401,8 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
   // classification_evaluations.classification_agreed, but every agreed id through .in() outgrows
   // the URL: it needs a project filter and a join or RPC, not a rename.
   judge_results: 'missing table; labelled_judge_only needs a designed read',
+  // Remove once the migration is live and fixtures/public-columns.json is refreshed.
+  project_videos: 'new table in 20261222100000_project_videos, not live yet',
 }
 
 describe('Edge Function selects name columns that exist', () => {

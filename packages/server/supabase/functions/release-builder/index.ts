@@ -243,15 +243,19 @@ async function llmReleaseBody(input: {
   }
   const record = async <R extends { text: string }>(model: string, keySource: 'byok' | 'env', call: () => Promise<R>) => {
     const ctx = { ...usageCtx, keySource, model, startedAt: Date.now() }
+    let text = ''
     try {
       const result = await call()
       void recordLlmUsage(db, ctx, { result: result as never })
-      usedModel = model
-      return result.text.trim()
+      text = result.text.trim()
     } catch (err) {
       void recordLlmUsage(db, ctx, { error: err })
       throw err
     }
+    // A reply that spent every token on thinking is empty: not a changelog, so the plain list is used.
+    if (!text) throw new Error(`${model} returned an empty changelog`)
+    usedModel = model
+    return text
   }
   try {
     // Loaded here: llm-failover reads its settings from Deno env at load, and

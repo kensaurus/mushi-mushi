@@ -104,6 +104,10 @@ export default defineConfig([
     splitting: true,
     esbuildOptions(options) {
       options.chunkNames = 'chunks/[name]-[hash]';
+      // Ship Thai, Japanese and Chinese copy as letters, not \uXXXX codes twice the size. Module
+      // files are always decoded as UTF-8; the <script> loader below keeps the codes, because a
+      // classic script takes the page's charset.
+      options.charset = 'utf8';
     },
   },
   {

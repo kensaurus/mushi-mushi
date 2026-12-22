@@ -397,6 +397,12 @@ export function destroySessionTracker(): void {
   deactivate();
   _unsubscribeConsent?.();
   _unsubscribeConsent = null;
+  if (_initialized) {
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('pagehide', onPagehide);
+    window.removeEventListener('pageshow', onPageshow);
+    for (const type of INPUT_EVENTS) window.removeEventListener(type, onUserInput, { capture: true });
+  }
   _initialized = false;
   _started = false;
   _lastRoute = null;

@@ -1,6 +1,7 @@
 import type { MushiSelectedElement } from '@mushi-mushi/core';
 import { MUSHI_COLORS_LIGHT } from '@mushi-mushi/core';
 import { holdsPrivate } from './private';
+import type { KeyboardPickerSession } from './element-selector-keyboard';
 
 export interface ElementSelector {
   activate(): Promise<MushiSelectedElement | null>;
@@ -27,12 +28,17 @@ export function publicText(el: Element, max: number, selector: string, scrub: (t
 export function createElementSelector(
   privateSelector: () => string = () => '',
   scrubText: (text: string) => string = (text) => text,
+  hint: () => string = () => 'Click or Tab+Enter · Esc',
 ): ElementSelector {
   let active = false;
   let overlay: HTMLDivElement | null = null;
   let captureLayer: HTMLDivElement | null = null;
   let hoveredElement: Element | null = null;
   let resolvePromise: ((el: MushiSelectedElement | null) => void) | null = null;
+  let keyboard: KeyboardPickerSession | null = null;
+  let keyboardLoad: Promise<void> | null = null;
+  let session = 0;
+  const pendingKeys: KeyboardEvent[] = [];
 
   /**
    * Walk up the DOM until we find an ancestor with `data-testid`.
@@ -132,27 +138,36 @@ export function createElementSelector(
    */
   function createCaptureLayer(): HTMLDivElement {
     const el = document.createElement('div');
-    el.style.cssText = `
-      position: fixed;
-      inset: 0;
-      z-index: 2147483647;
-      cursor: crosshair;
-      background: transparent;
-    `;
+    el.tabIndex = -1;
+    el.setAttribute('role', 'application');
+    el.setAttribute('aria-label', 'Element picker');
+    el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:crosshair;background:transparent;outline:none';
     document.body.appendChild(el);
     return el;
   }
 
+  function liveRegionEl(): Element | null {
+    return document.querySelector('[data-mushi-picker-live="true"]');
+  }
+
+  function isOwnUi(el: Element): boolean {
+    return (
+      el === captureLayer ||
+      el === overlay ||
+      el === liveRegionEl() ||
+      Boolean(el.closest('#mushi-mushi-widget,#mushi-selector-hint'))
+    );
+  }
+
   function resolveTargetAt(x: number, y: number): Element | null {
-    const stack = document.elementsFromPoint(x, y);
     let target: Element | null = null;
-    for (const el of stack) {
-      if (el === captureLayer || el === overlay) continue;
-      if (el.id === 'mushi-mushi-widget' || el.closest('#mushi-mushi-widget')) return null;
+    const live = liveRegionEl();
+    for (const el of document.elementsFromPoint(x, y)) {
+      if (el === captureLayer || el === overlay || el === live || el.id === 'mushi-selector-hint') continue;
+      if (el.closest('#mushi-mushi-widget')) return null;
       target = el;
       break;
     }
-    // Descend through open shadow roots to the rendered element.
     let hops = 0;
     while (target?.shadowRoot && hops < 20) {
       const inner = target.shadowRoot.elementFromPoint(x, y);
@@ -192,15 +207,69 @@ export function createElementSelector(
   function handleClick(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    // The hint is the way out on a phone, which has no Esc key.
+    if (document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.id === 'mushi-selector-hint')) {
+      finish(null);
+      return;
+    }
     const target = resolveTargetAt(e.clientX, e.clientY);
     // Click landed on the Mushi widget host — ignore, keep picking.
     if (!target) return;
     finish(captureElement(target));
   }
 
+  function isKeyboardNavKey(e: KeyboardEvent): boolean {
+    return (
+      e.key === 'Tab' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowRight' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'Enter' ||
+      e.key === ' '
+    );
+  }
+
+  function loadKeyboard(mySession: number) {
+    keyboardLoad ??= import('./element-selector-keyboard').then(({ startKeyboardPicker }) => {
+      if (!active || session !== mySession) return;
+      keyboard = startKeyboardPicker({
+        isActive: () => active,
+        isOwnUi,
+        hovered: () => hoveredElement,
+        setHovered: (el) => {
+          hoveredElement = el;
+        },
+        positionOverlay,
+        captureElement,
+        finish,
+        privateSelector,
+        scrubText,
+        hint,
+      });
+      const queued = pendingKeys.splice(0);
+      for (const ev of queued) keyboard.handleKeyDown(ev);
+    }).catch(() => {
+      // The file did not load: pointer and Esc still work, and the next key tries again.
+      keyboardLoad = null;
+    });
+    return keyboardLoad;
+  }
+
   function handleKeyDown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
       finish(null);
+      return;
+    }
+    if (!isKeyboardNavKey(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (keyboard) keyboard.handleKeyDown(e);
+    else {
+      pendingKeys.push(e);
+      void loadKeyboard(session);
     }
   }
 
@@ -221,8 +290,12 @@ export function createElementSelector(
     return new Promise((resolve) => {
       resolvePromise = resolve;
       active = true;
+      const mySession = ++session;
+      pendingKeys.length = 0;
       overlay = createOverlay();
       captureLayer = createCaptureLayer();
+      captureLayer.focus({ preventScroll: true });
+      void loadKeyboard(mySession);
 
       captureLayer.addEventListener('mousemove', handleMouseMove);
       captureLayer.addEventListener('click', handleClick);
@@ -237,7 +310,12 @@ export function createElementSelector(
   function deactivate() {
     if (!active) return;
     active = false;
+    session++;
     hoveredElement = null;
+    pendingKeys.length = 0;
+    keyboardLoad = null;
+    keyboard?.destroy();
+    keyboard = null;
     document.removeEventListener('keydown', handleKeyDown, true);
     window.removeEventListener('scroll', handleScroll, { capture: true });
 

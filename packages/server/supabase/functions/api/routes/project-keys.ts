@@ -25,10 +25,11 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
   // host (migration 20261021111344, Plan 022). `worker:run` is a local
   // worker's key (`mushi work --daemon`, migration 20261027150000, ADR 0048).
   // `ops:write` is an app server's key for POST /v1/ops/events (the Ops hub,
-  // migration 20261117120000). `fixes:merge` / `fixes:dispatch` let a
+  // migration 20261117120000). `videos:write` is the key Lazycow Studio sends
+  // an app's videos with (migration 20261222100000). `fixes:merge` / `fixes:dispatch` let a
   // coding-agent key ASK to merge a fix / start a fix agent; a person approves
   // each one (ADR 0088, migration 20261202200000).
-  const ALLOWED_KEY_SCOPES = ['report:write', 'mcp:read', 'mcp:write', 'voice:write', 'runner:write', 'worker:run', 'ops:write', 'fixes:merge', 'fixes:dispatch'] as const;
+  const ALLOWED_KEY_SCOPES = ['report:write', 'mcp:read', 'mcp:write', 'voice:write', 'runner:write', 'worker:run', 'ops:write', 'videos:write', 'fixes:merge', 'fixes:dispatch'] as const;
   type AllowedScope = (typeof ALLOWED_KEY_SCOPES)[number];
 
   function normaliseScopes(input: unknown): AllowedScope[] | { error: string } {

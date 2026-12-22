@@ -24,6 +24,8 @@ import { actionErrorText } from '../../lib/actionErrorText'
 import {
   bytesText,
   handoffSnippet,
+  LAZYCOW_GET_URL,
+  lazycowOpenUrl,
   LAZYCOW_PRESET,
   isVideo,
   KIND_LABEL,
@@ -48,6 +50,7 @@ import { PageLoadError } from '../PageLoadError'
 import { StoreUploadCards } from './StoreUploadCards'
 import { HelpNote } from '../ui/HelpNote'
 import { AssetChecks } from './AssetChecks'
+import { LINK_ACCENT } from '../../lib/chipTone'
 
 interface Props {
   projectId: string
@@ -84,7 +87,9 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit, view = 'video
   // The preset a re-read asks checks for; a ref so reload stays stable.
   const presetRef = useRef<KitPreset | null>(null)
 
+  // The signed kit is a picture of the kit at that moment. Any change to the kit takes its links away.
   const reload = useCallback(async (p?: KitPreset | null) => {
+    setExported(null)
     const want = p === undefined ? presetRef.current : p
     const res = await apiFetch<ReleaseKitData>(`${base}${want ? `?preset=${want}` : ''}`, { cache: 'no-store' })
     if (res.ok && res.data && Array.isArray(res.data.assets) && res.data.kit) {
@@ -133,7 +138,8 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit, view = 'video
     try {
       const res = await apiFetchMutate<{ source: string; copied: number; skipped: number }>(`${base}/refresh`, { method: 'POST', body: '{}' })
       if (!res.ok || !res.data) setNotice({ tone: 'danger', text: actionErrorText(res.error, 'The screenshots could not be copied.') })
-      else if (res.data.copied === 0) setNotice({ tone: 'info', text: 'No before/after screenshots for this release yet. Run a UX pass or the scorecard, then copy again.' })
+      else if (res.data.copied === 0 && res.data.skipped > 0) setNotice({ tone: 'danger', text: `${res.data.skipped} screenshot${res.data.skipped === 1 ? '' : 's'} could not be copied. Try again, or run the scorecard on the Screens page for new ones.` })
+      else if (res.data.copied === 0) setNotice({ tone: 'info', text: 'Mushi has no screenshots of this app yet. Run the scorecard on the Screens page, then press this again. Or upload a screen recording.' })
       else setNotice({ tone: 'ok', text: `Copied ${res.data.copied} screenshot${res.data.copied === 1 ? '' : 's'} from ${res.data.source === 'ux_baseline' ? 'the pinned baselines' : 'the latest UX runs'}${res.data.skipped ? ` (${res.data.skipped} could not be read)` : ''}.` })
     } finally {
       setBusy(null)
@@ -274,7 +280,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit, view = 'video
             if (f) void uploadRecording(f)
           }}
         />
-        <Btn kind="bring" glyph="download" size="sm" variant="primary" loading={busy === 'export'} disabled={!canEdit || busy !== null} title={canEdit ? 'Sign the kit for a video tool (24 hours)' : 'Viewers cannot export the kit.'} onClick={() => void exportKit()}>Export for a product video</Btn>
+        <Btn kind="bring" glyph="download" size="sm" variant="primary" loading={busy === 'export'} disabled={!canEdit || busy !== null} title={canEdit ? 'Sign the kit for a video tool (24 hours)' : 'Viewers cannot export the kit.'} onClick={() => void exportKit()}>Make a video from this</Btn>
       </div>
 
       {notice && (
@@ -285,12 +291,17 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit, view = 'video
 
       {exported && (
         <div className="space-y-1 border-t border-rule-subtle pt-2 text-xs" data-testid="kit-export">
+          <p className="flex flex-wrap items-center gap-2">
+            <a href={lazycowOpenUrl(exported.kitUrl, exported.preset ?? LAZYCOW_PRESET[active])} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-sm border border-edge px-2 py-1 font-medium text-fg hover:bg-surface-overlay" data-testid="open-in-lazycow">Open in Lazycow</a>
+            <span className="text-fg-muted">Lazycow makes the video on this computer, so it has to be running. <a href={LAZYCOW_GET_URL} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>Get it (free)</a></span>
+          </p>
           <div className="flex flex-wrap items-center gap-1 text-fg-secondary">
             <StatusMark status="passed" />
             <span>Kit link, valid until</span>
             <RelativeTime value={exported.expiresAt} />
             <CopyButton value={exported.kitUrl} label="Copy the kit URL" />
           </div>
+          <p className="text-fg-faint">Or ask your coding agent, with the Lazycow MCP server:</p>
           <CodeValue value={handoffSnippet(exported.kitUrl, exported.preset ?? LAZYCOW_PRESET[active])} multiline />
         </div>
       )}

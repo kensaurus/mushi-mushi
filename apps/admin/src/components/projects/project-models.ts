@@ -62,8 +62,8 @@ export function scopeBadgeTone(scope: string): string {
   // Asks to merge or start a fix (ADR 0088); a person approves each one.
   if (scope === 'fixes:merge' || scope === 'fixes:dispatch') return CHIP_TONE.warn
   if (scope === 'mcp:read') return CHIP_TONE.info
-  // Narrow write-only keys (a phone, a CI machine) share one tone.
-  if (scope === 'voice:write' || scope === 'runner:write' || scope === 'worker:run' || scope === 'ops:write') return CHIP_TONE.warn
+  // Narrow write-only keys (a phone, a CI machine, Lazycow) share one tone.
+  if (scope === 'voice:write' || scope === 'runner:write' || scope === 'worker:run' || scope === 'ops:write' || scope === 'videos:write') return CHIP_TONE.warn
   return CHIP_TONE.neutral
 }
 

@@ -309,6 +309,17 @@ export function presetFacts(p: PresetSpec): string[] {
   return [`${o.width}×${o.height}`, `${o.minSeconds} to ${o.maxSeconds} s`, `Up to ${o.maxFps} fps`, `${o.codec.toUpperCase()} ${o.container}`]
 }
 
+/** Where Lazycow runs on this computer (its default port), and where to get it. */
+export const LAZYCOW_LOCAL = 'http://127.0.0.1:4317'
+export const LAZYCOW_GET_URL = 'https://github.com/kensaurus/lazycow-studio#readme'
+
+/**
+ * Opens Lazycow's App videos page with the kit's link filled in; the person presses its button there. The link rides in
+ * the fragment, which browsers do not send to a server or in a referrer.
+ */
+export function lazycowOpenUrl(kitUrl: string, preset: string): string {
+  return `${LAZYCOW_LOCAL}/#/product?kit=${encodeURIComponent(kitUrl)}&preset=${encodeURIComponent(preset)}`
+}
 /** Each preset's shape (width over height), for its picture before the server's spec is read. */
 export const PRESET_RATIO: Record<KitPreset, number> = { app_store_preview: 886 / 1920, play_promo: 16 / 9, social_vertical: 9 / 16, social_square: 1 }
 
