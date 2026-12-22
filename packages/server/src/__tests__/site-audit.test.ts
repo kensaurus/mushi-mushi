@@ -1,13 +1,30 @@
 /**
  * FILE: site-audit.test.ts
- * PURPOSE: The site audit's deterministic rules (ADR 0040), on the pages the
- *          2026-10-23 sweep verified by hand: Japanese metadata and links on
- *          tsumagoi's /th pages, a Japanese panel on an English page, images
- *          without alt, dead links, and the bot walls that must not count.
+ * PURPOSE: Verify the deterministic site-audit rules from ADR 0040.
+ *
+ * OVERVIEW:
+ * - Covers locale metadata, text leakage, and dropped-locale link detection.
+ * - Covers link, image, report-draft, and cadence rules.
+ * - Reproduces page shapes observed in production audits.
+ *
+ * DEPENDENCIES:
+ * - Vitest supplies the test runner and assertions.
+ * - site-audit-locale.ts supplies locale parsing and page findings.
+ * - site-audit.ts supplies shared deterministic audit helpers.
+ *
+ * USAGE:
+ * - Run with the @mushi-mushi/server Vitest suite or target this file.
+ *
+ * TECHNICAL DETAILS:
+ * - AuditPage fixtures isolate rule inputs from Firecrawl transport behavior.
+ * - Locale tests cover stored HTML reduction and browser-equivalent hrefs.
+ *
+ * NOTES:
+ * - Keep regressions deterministic and free of network or database access.
  */
 import { describe, expect, it } from 'vitest'
+import { droppedLocaleLinks, pageFindings, pageHtmlForRules } from '../../supabase/functions/_shared/site-audit-locale.ts'
 import {
-  droppedLocaleLinks,
   imagesWithoutAlt,
   isBrokenStatus,
   isDocumentUrl,
@@ -15,7 +32,6 @@ import {
   linkFindings,
   linkTargets,
   nextRunAfterCadenceChange,
-  pageFindings,
   pathLocale,
   reportDrafts,
   wrongScript,
@@ -71,6 +87,84 @@ describe('pageFindings', () => {
     const rules = pageFindings(th, siblings).map((f) => f.rule)
     expect(rules).toEqual(['locale_metadata_mismatch', 'locale_metadata_mismatch', 'locale_link_drop'])
     expect(droppedLocaleLinks(th, 'th', siblings)).toEqual(['/events/pizza-night-trial-2026-10-24'])
+  })
+
+  const enWhy = (links: string[], html: string | null) => page({ url: 'https://kensaur.us/en/why', links, html })
+  const enSiblings = new Set(['https://kensaur.us/en/why', 'https://kensaur.us/en/pricing'])
+
+  // mushi-report: 8aa02534-8250-40c7-9560-48b9cdc1291d
+  it('does not flag a language toggle from /en/why to /why', () => {
+    // Relative and absolute hrefs, and an alternate lang fallback.
+    expect(droppedLocaleLinks(enWhy(['https://kensaur.us/why'], '<a href="/why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a hreflang="ja-JP" href="https://kensaur.us/why">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="/why" lang="ja" rel="alternate">日本語</a>'), 'en', enSiblings)).toEqual([])
+  })
+
+  it('gives a valid hreflang precedence over lang and does not infer a destination from lang alone', () => {
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="/why" hreflang="en" lang="ja" rel="alternate">日本語</a>'), 'en', enSiblings)).toEqual(['/why'])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="/why" lang="ja">日本語</a>'), 'en', enSiblings)).toEqual(['/why'])
+  })
+
+  it('matches a character-reference href to the decoded crawl URL', () => {
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="&#47;why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="&#x2F;why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="&sol;why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="&#47why" hreflang="ja">日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href="/why" hreflang="&#106;a">日本語</a>'), 'en', enSiblings)).toEqual([])
+    const stored = pageHtmlForRules('<img alt="A > B" src="/c.jpg"><a href="&#47;why" hreflang="ja">日本語</a>', 'https://kensaur.us/en/why')
+    expect(droppedLocaleLinks(enWhy(['/why'], stored), 'en', enSiblings)).toEqual([])
+  })
+
+  it('still flags a plain link from /en/why to /pricing when /en/pricing exists', () => {
+    expect(droppedLocaleLinks(enWhy(['/pricing'], '<a href="/pricing">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
+    expect(droppedLocaleLinks(enWhy(['https://kensaur.us/pricing'], '<a href="https://kensaur.us/pricing">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
+    expect(droppedLocaleLinks(enWhy(['/pricing'], '<a href="/pricing" hreflang="en">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
+    expect(droppedLocaleLinks(enWhy(['/pricing'], '<a href="/pricing" hreflang="en-GB">Pricing</a>'), 'en', enSiblings)).toEqual(['/pricing'])
+    expect(droppedLocaleLinks(enWhy(['/why'], null), 'en', enSiblings)).toEqual(['/why'])
+  })
+
+  it('flags an ordinary anchor that shares a language toggle URL', () => {
+    const html = '<img src="/a.jpg"><a href="/why" hreflang="ja"></a><a href="https://kensaur.us/why">Why</a><a href="/pricing">x</a>'
+    const stored = pageHtmlForRules(html, 'https://kensaur.us/en/why')
+    expect(stored).toBe('<a href="/why" hreflang="ja"><a href="https://kensaur.us/why"><!--mushi-rule-images--><img src="/a.jpg">')
+    expect(droppedLocaleLinks(enWhy(['https://kensaur.us/why'], stored), 'en', enSiblings)).toEqual(['/why'])
+  })
+
+  it('reads unquoted attributes and ignores language text inside a quoted value', () => {
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a href=/why hreflang=ja>日本語</a>'), 'en', enSiblings)).toEqual([])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<a title="a>b" href=/why hreflang=ja>日本語</a>'), 'en', enSiblings)).toEqual([])
+    const quoted = `<a href="/why" title="see lang='ja' docs">Why</a>`
+    expect(droppedLocaleLinks(enWhy(['/why'], quoted), 'en', enSiblings)).toEqual(['/why'])
+    expect(pageHtmlForRules(`<img src="/a.jpg">${quoted}`)).toBe('<!--mushi-rule-images--><img src="/a.jpg">')
+    expect(pageHtmlForRules('<a title="a>b" href=/why hreflang=ja></a>')).toBe('<a title="a>b" href=/why hreflang=ja>')
+    const inScript = `<script>var h = '<a href="/why" hreflang="ja"></a>'</script>`
+    expect(droppedLocaleLinks(enWhy(['/why'], inScript), 'en', enSiblings)).toEqual(['/why'])
+    expect(droppedLocaleLinks(enWhy(['/why'], '<!-- <a href="/why" hreflang="ja"></a> -->'), 'en', enSiblings)).toEqual(['/why'])
+  })
+
+  it('does not treat primary subtags that share two letters as one language', () => {
+    const asSiblings = new Set(['https://example.com/as/why'])
+    const astSiblings = new Set(['https://example.com/ast/why'])
+    expect(droppedLocaleLinks(page({
+      url: 'https://example.com/as/why',
+      links: ['https://example.com/why'],
+      html: '<a href="/why" hreflang="as">Assamese</a>',
+    }), 'as', asSiblings)).toEqual(['/why'])
+    // ast (Asturian) is not as (Assamese), in either direction.
+    expect(droppedLocaleLinks(page({
+      url: 'https://example.com/as/why',
+      links: ['https://example.com/why'],
+      html: '<a href="/why" hreflang="ast">Asturian</a>',
+    }), 'as', asSiblings)).toEqual([])
+    expect(droppedLocaleLinks(page({
+      url: 'https://example.com/ast/why',
+      links: ['/why'],
+      html: '<a href="/why" hreflang="as">Assamese</a>',
+    }), 'ast', astSiblings)).toEqual([])
+  })
+
+  it('keeps images and language anchors, and drops plain anchors, from the stored html', () => {
+    expect(pageHtmlForRules('<img src="/a.jpg"><a href="/why" hreflang="ja"></a><a href="/pricing">x</a>')).toBe('<a href="/why" hreflang="ja"><!--mushi-rule-images--><img src="/a.jpg">')
   })
 
   it('reports missing metadata and images without alt, and skips sitemaps, error pages and unreadable renders', () => {
