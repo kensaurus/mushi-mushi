@@ -15,11 +15,8 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ withSentry: (h: unknown) => h }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ requireServiceRoleAuth: () => null }))
 
-import {
-  deterministicReleaseBody,
-  handleReleaseBuilder,
-  sanitizeReleaseLine,
-} from '../../supabase/functions/release-builder/index.ts'
+import { handleReleaseBuilder } from '../../supabase/functions/release-builder/index.ts'
+import { deterministicReleaseBody, sanitizeReleaseLine } from '../../supabase/functions/_shared/release-body.ts'
 
 const PROJECT = '11111111-2222-4333-8444-555555555555'
 const HOSTILE = {
@@ -124,6 +121,19 @@ describe('handleReleaseBuilder', () => {
     expect(findQueries(queries, 'releases', 'insert')[0].payload).toMatchObject({ body_md: plain })
     expect(findQueries(queries, 'releases', 'update')).toHaveLength(0)
     expect(((await res.json()) as { data: { release: Record<string, unknown> } }).data.release.ai_generated).toBeUndefined()
+  })
+
+  it.each(['', '  \n '])('a model that answers with no text (%j) never saves an empty changelog', async (body) => {
+    const { db, queries } = builderDb()
+    const res = await handleReleaseBuilder(post({ project_id: PROJECT, version: '1.4.0' }), {
+      db: () => db,
+      authorize: () => null,
+      writeBody: vi.fn(async () => ({ body, aiModel: 'thinking-model' })),
+    })
+    expect(res.status).toBe(200)
+    expect(findQueries(queries, 'releases', 'insert')[0].payload).toMatchObject({ body_md: deterministicReleaseBody([HOSTILE]) })
+    // No model wrote it, so it carries no AI mark.
+    expect(findQueries(queries, 'releases', 'update')).toHaveLength(0)
   })
 
   it('a failed report read is a 500, never an empty release', async () => {

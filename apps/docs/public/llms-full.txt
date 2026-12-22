@@ -14116,7 +14116,7 @@ the image, **Mark up** to blur parts of it, **Remove**, and an optional
 | Value | Taken |
 | --- | --- |
 | not set | Only when the reporter presses the camera button |
-| `'on-report'` | When the reporter presses **Send**. The report stays open with the preview and a "check it, then press Send again" line; the second **Send** sends it (1.38+; earlier versions sent it unseen) |
+| `'on-report'` | When the reporter presses **Send**. The report stays open with the preview and two buttons: **Send with picture** and **Send without it** (1.38+; earlier versions sent it unseen) |
 | `'auto'` | When the report opens |
 | `'off'` | Never; the camera button is hidden |
 
@@ -21038,7 +21038,7 @@ The reporter sees every screenshot before it is sent, and can blur parts of it (
 | `capture.screenshot` | When the screenshot is taken |
 | --- | --- |
 | Not set | Only when the reporter presses the camera button |
-| `'on-report'` | When the reporter presses **Send**. It is shown first; a second **Send** sends it |
+| `'on-report'` | When the reporter presses **Send**. It is shown first, with **Send with picture** and **Send without it** |
 | `'auto'` | When the report opens; shown while they write |
 | `'off'` | Never; the camera button is hidden |
 
@@ -32862,7 +32862,7 @@ description: "A release kit gathers a release's screenshots, flow clips, changel
 
 # Release kits
 
-**Where:** Releases → open a release → **Ship it** → Release kit
+**Where:** Releases → open a release → **Video** and **Stores**
 
 A release kit holds what a product video and fresh store media need for one release:
 
@@ -32872,8 +32872,8 @@ A release kit holds what a product video and fresh store media need for one rele
   recordings** you upload (native apps).
 - **Changelog lines** from the release notes, and your **brand** (name, accent colour,
   theme) from the widget settings. Both are editable.
-- A **preset**: App Store preview, Google Play promo, Social 9:16 or Social 1:1. Each
-  asset shows inline whether it fits the preset's spec. Image sizes are read from the
+- A **preset**: App Store preview, Google Play promo, Social 9:16 or Social 1:1. The
+  **Video** tab draws its real shape and lists what is still missing. Each asset shows inline whether it fits the preset's spec. Image sizes are read from the
   file; a video's length, frame rate and codec are shown as declared.
 
 Mushi Mushi never renders video.
@@ -32882,7 +32882,7 @@ Mushi Mushi never renders video.
 
 ## Record clips (opt-in)
 
-Turn on **Record clips for release kits** in the kit, then:
+Turn on **Record clips for release kits** in the **Video** tab, then:
 
 ```bash
 mushi-ux clips --url https://staging.example.com --release <release id> \
@@ -32913,14 +32913,14 @@ lazycow renders on your machine and sends the file back to the kit. The contract
 ## Put media on the stores (approval first)
 
 With App Store Connect or Google Play connected and **Act** turned on for it (with a
-separate write key), the kit's **Store uploads** card asks for:
+separate write key), the release's **Stores** tab asks for:
 
 - App Store: screenshots for one device size, or app previews (15–30 s, H.264 or ProRes
   422 HQ, at most 30 fps).
 - Google Play: listing images (phone screenshots, feature graphic, icon), or the promo
   video as a YouTube link.
 
-Asking does not upload anything. An owner or admin approves the exact request (every file
+Asking does not upload anything. Each request shows how far it got: asked, approved, sent. An owner or admin approves the exact request (every file
 is pinned by its hash), then runs it once within the hour. Agents can ask with
 `request_store_media_upload`; only a person in the console can approve. Listing text
 still goes through your repo and your CI.
@@ -33000,7 +33000,7 @@ Notes the AI wrote are marked, as the EU AI Act (Art. 50) requires:
 - Saving a changed changelog from the console counts as a person's edit and
   records who made it (never sent to your users). A save that changes nothing,
   or an edit through an API key or MCP client, does not clear the label.
-- If the AI call fails, the draft is the plain list of fixed reports and
+- If the AI call fails or returns no text, the draft is the plain list of fixed reports and
   carries no AI mark. Automatic releases never use the AI.
 
 ---
@@ -35244,7 +35244,7 @@ description: "Each release's Security proof: the scans your own CI ran for the c
 
 # Security proof
 
-**Where:** Releases → open a release → **Ship it** → Security proof
+**Where:** Releases → open a release → **Security**
 
 A release's Security proof answers one question: did the scans come back clean
 for the commit this release ships? Your own GitHub Actions run the scanners, with
@@ -35262,8 +35262,8 @@ find as bugs.
 
 ## Add the workflow
 
-1. Open a release, then **Ship it**. With no scan yet the panel offers **Open a pull
-   request** (Mushi adds `.github/workflows/mushi-security.yml`) or **Copy the workflow**.
+1. Open a release, then **Security**. With no scan yet the tab offers **Open a pull
+   request** (Mushi adds `.github/workflows/mushi-security.yml`) or **Show the file** to copy it.
 2. Add the `MUSHI_API_KEY` secret: a key bound to this app with `mcp:write`
    (**Projects → API keys**). Without it the scans still run on your PRs; nothing is sent.
 3. Optional repo variables:
@@ -35282,8 +35282,8 @@ The template is in the repo at
 ## How a release is proven
 
 - **Pin the commit.** Automatic releases take it from the deploy or release webhook.
-  Otherwise paste it in the panel, or run the workflow on it from the Actions tab with
-  `sha` set (the panel shows the `gh workflow run` command).
+  Otherwise pick one of the app's recent deploys in the tab or paste a commit, or run the workflow on it from the Actions tab with
+  `sha` set (the tab shows the `gh workflow run` command).
 - **Proven** means the dependency and secret scans passed for that commit, and no lane
   you turned on has findings, errors or a stale run.
 - **Not proven yet** means a required scan has no result for that commit. A scan that

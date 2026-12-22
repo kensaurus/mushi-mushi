@@ -68,6 +68,10 @@ const ALIASES: Record<string, BrandId> = {
   awsbedrock: 'bedrock',
   amazonbedrock: 'bedrock',
   copilot: 'githubcopilot',
+  apple: 'apple',
+  appstoreconnect: 'apple',
+  googleplay: 'googleplay',
+  playconsole: 'googleplay',
 }
 
 const DOMAINS: Record<string, BrandId> = {
