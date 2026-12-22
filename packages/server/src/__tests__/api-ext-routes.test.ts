@@ -25,7 +25,6 @@ const MOVED: Array<{ file: string; register: string; count: number }> = [
   { file: 'pipeline', register: 'registerPipelineRoutes', count: 3 },
   { file: 'landing-visits', register: 'registerLandingVisitRoutes', count: 2 },
   { file: 'health-checks', register: 'registerHealthCheckRoutes', count: 1 },
-  { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
   { file: 'kensaurus-ops', register: 'registerKensaurusOpsRoutes', count: 2 },
   // Moved from api-loop for its size budget (2026-12-04).
   { file: 'sentry-import', register: 'registerSentryImportRoutes', count: 1 },
@@ -158,8 +157,6 @@ const MORE: Array<{ file: string; register: string; count: number }> = [
   { file: 'a2a-tasks', register: 'registerA2ATaskRoutes', count: 4 },
   // Which Cursor accounts take turns stays here beside settings-research's key guards.
   { file: 'cursor-turns', register: 'registerCursorTurnsRoutes', count: 1 },
-  // Release 8 (2026-12-06): api within 14 KB of its budget; open pull requests.
-  { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
   // 2026-12-09, api and api-loop at their upload budgets: the Judge page's blind labels (ADR 0138: next, save)
   // and the bug page's acceptance check (D20: read and make on one path, approve, the triage setting).
   { file: 'breakdown-labels', register: 'registerBreakdownLabelRoutes', count: 2 },
@@ -211,6 +208,12 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'dsar-actions', register: 'registerDsarActionRoutes', count: 2 },
   // 2026-12-22, from api-loop (its upload budget): the OpenAPI document.
   { file: 'openapi', register: 'registerOpenApiRoute', count: 2 },
+  // 2026-12-22, from api-ext (over its upload budget): the tester marketplace, the free Production Check and
+  // the org's bill imports; from api-more (at its budget): open pull requests.
+  { file: 'tester-marketplace', register: 'registerTesterMarketplaceRoutes', count: 29 },
+  { file: 'production-check', register: 'registerProductionCheckRoutes', count: 2 },
+  { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
+  { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
 ]
 
 describe('route groups that run in api-more', () => {
@@ -284,7 +287,7 @@ describe('route groups that run in api-repo', () => {
   // For one release, callers still on the previous `api` reach the moved groups through the function
   // that served them before (deploys and a rollback of api alone). A path missing here 404s then.
   it('api-more, api-ext and api-loop pass every moved path on to api-repo', () => {
-    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest', 'promise-health']], [ext, ['sdk-upgrade', 'digest', 'skill-runs']], [loop, ['ux-runs', 'dsar-actions', 'openapi']]] as const) {
+    for (const [from, files] of [[more, ['codebase-understand', 'repo-diagram', 'repo-digest', 'promise-health', 'pull-requests']], [ext, ['sdk-upgrade', 'digest', 'skill-runs', 'tester-marketplace', 'production-check', 'spend-ledger']], [loop, ['ux-runs', 'dsar-actions', 'openapi']]] as const) {
       expect(from).toContain("proxyToFunction(c.req.raw, 'api-repo'")
       const passed = [...from.matchAll(/'(\/(?:v1\/[^']+|openapi\.json))'/g)].map((m) => m[1])
       for (const f of files) {
