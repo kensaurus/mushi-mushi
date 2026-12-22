@@ -1,5 +1,19 @@
 # @mushi-mushi/mcp
 
+## 0.39.0
+
+### Minor Changes
+
+- 731e67c: `use_mushi` understands what people type: "set up Mushi", "help me install Mushi", "check my installation" and "verify the fix" reach the right tools, in English, Japanese, Chinese, Thai and Spanish. They used to answer with project status. There is a new "verify" intent.
+
+  `get_fix_context` and `triage_issue` send the fix prompt once, as `fixPrompt`. `report.fix_packet` repeated it; `get_report_detail` still has that field.
+
+### Patch Changes
+
+- 339990b: `use_mushi` tells a request to fix something from a question about a fix. "fix login, it is broken" gets the bug-fixing tools, and "check that the fix worked" gets the ones that check it.
+- Updated dependencies [c60cb19]
+  - @mushi-mushi/core@1.49.1
+
 ## 0.38.0
 
 ### Minor Changes
