@@ -148,10 +148,26 @@ describe('screenshot submission', { timeout: 30_000 }, () => {
       expect(captures).toBe(1);
       await new Promise((resolve) => setTimeout(resolve, 600));
       expect(reports()).toHaveLength(0);
+      // The button changes its words, so the first press cannot read as "sent".
+      expect(shadow().querySelector('[data-action="submit"]')!.textContent).toContain('Send with picture');
 
       send();
       await vi.waitFor(() => expect(reports()).toHaveLength(1), WAIT);
       expect(reports()[0]!.body.screenshotDataUrl).toBe(MASKED_JPEG);
+      expect(captures).toBe(1);
+    });
+
+    it('on-report: "Send without it" at the review sends the report in one press, with no screenshot', async () => {
+      const sdk = Mushi.init(CONFIG);
+      sdk.report();
+      await describeBug();
+      expect(shadow().querySelector('[data-action="submit-without-screenshot"]')).toBeNull();
+      send();
+      await vi.waitFor(() => expect(shadow().querySelector('[data-action="submit-without-screenshot"]')).not.toBeNull(), WAIT);
+      (shadow().querySelector('[data-action="submit-without-screenshot"]') as HTMLButtonElement).click();
+
+      await vi.waitFor(() => expect(reports()).toHaveLength(1), WAIT);
+      expect(reports()[0]!.body.screenshotDataUrl).toBeUndefined();
       expect(captures).toBe(1);
     });
 

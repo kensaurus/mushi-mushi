@@ -295,7 +295,7 @@ export function effectiveClipCaps(requested: { maxSeconds?: number; maxBytes?: n
     return { ...asked, blocked: null, notes: ['Could not read this app\'s clip settings; using the local caps (the server still checks them on upload).'] }
   }
   if (!server.clipsEnabled) {
-    return { ...asked, notes: [], blocked: 'Recording clips is off for this app. Turn on "Record clips for release kits" in the release\'s kit (Releases → the release → Ship it), then run this again.' }
+    return { ...asked, notes: [], blocked: 'Recording clips is off for this app. Turn on "Record clips for release kits" in the release\'s kit (Releases → the release → Video), then run this again.' }
   }
   const capped = clampCaps({ maxSeconds: Math.min(asked.maxSeconds, server.maxSeconds), maxBytes: Math.min(asked.maxBytes, server.maxBytes) })
   const notes: string[] = []
