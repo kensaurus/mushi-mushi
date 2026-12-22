@@ -37,7 +37,7 @@ import { ProposedFix, proposedFixContent } from '../components/fixes/ProposedFix
 import { AgentVerdictChoices } from '../components/fixes/AgentVerdictChoices'
 import { TitleWithId } from '../components/TitleWithId'
 import { bugTitle } from '../lib/plainTitle'
-import { BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
+import { agentAskedNothing, BUG_STATE_TONE, connectKeyHref, type BugState } from '../lib/bugState'
 import { reportDetailPath } from '../lib/reportUrl'
 import { agentSaysFixed, fixQueueHeadline, sentryQuietClose, queueRowLabel, queueRowsShown, showAllLabel, type FixQueueData, type FixQueueRow } from '../lib/fixQueue'
 import { FIXED_NAMES, MUSHI_FIX_SCOPE } from '../lib/numberNames'
@@ -241,7 +241,7 @@ function QueueRow({ row, projectId, onChanged, primary }: { row: FixQueueRow; pr
       actions={
         // The agent answered: the decision sits on the row (item 28), so the bug need not be opened.
         state.agent_verdict ? (
-          <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} saysFixed={agentSaysFixed(state)} quietClose={sentryQuietClose(state)} onDone={onChanged} lead={primary} question={state.agent_reason ?? null} />
+          <AgentVerdictChoices reportId={row.report_id} projectId={projectId} verdict={state.agent_verdict} saysFixed={agentSaysFixed(state)} quietClose={sentryQuietClose(state)} onDone={onChanged} lead={primary} question={state.agent_reason ?? null} askedNothing={agentAskedNothing(state)} />
         ) : (
           <MainAction state={state} bugPath={bugPath} primary={primary} />
         )

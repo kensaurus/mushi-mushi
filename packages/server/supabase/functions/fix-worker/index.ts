@@ -234,6 +234,8 @@ import { interleaveTogetherFiles, mushiReportLines, togetherMaxFiles, togetherRa
 import { moveCombinedReportsToFixing } from '../_shared/fix-together-fanout.ts';
 import { codeMapGapReason } from '../_shared/code-map-status.ts';
 import { resolveRequestedAgent } from '../_shared/fix-agent-choice.ts';
+import { reasonWithRequest } from '../_shared/no-change-reason.ts';
+
 /** The report columns the fix reads (one report, or each report of a combined fix). */
 const REPORT_FIX_COLUMNS =
   'id, source, description, summary, category, category_confirmed_at, severity, component, confidence, user_intent, user_category, status, reporter_token_hash, ' +
@@ -1596,6 +1598,11 @@ ${
       if ((await pickOpenPr())?.prUrl !== pickedPr?.prUrl) {
         throw new Error("This report's pull request was opened or closed while Mushi Mushi was writing this fix. Nothing was pushed; try again.");
       }
+      // Someone pressed Stop while the fix was being written: push nothing.
+      if (await stoppedByPerson(db, dispatch.id, fixAttemptId)) {
+        await trace.end();
+        return new Response(JSON.stringify({ ok: true, cancelled: true }), { status: 200 });
+      }
       const prBranch =
         reuse?.branch ??
         generateFixBranchName(
@@ -2790,6 +2797,22 @@ async function codeMapGapFor(db: ReturnType<typeof getServiceClient>, projectId:
 }
 
 /**
+ * True when a person cancelled this dispatch while it ran. The attempt is closed as cancelled too.
+ * A failed read is not a cancel: the fix goes on.
+ * @internal Exported for unit tests only.
+ */
+export async function stoppedByPerson(db: ReturnType<typeof getServiceClient>, dispatchId: string, attemptId: string): Promise<boolean> {
+  const { data } = await db.from('fix_dispatch_jobs').select('status').eq('id', dispatchId).maybeSingle();
+  if ((data as { status?: string } | null)?.status !== 'cancelled') return false;
+  await db
+    .from('fix_attempts')
+    .update({ status: 'cancelled', error: 'Cancelled by operator.', completed_at: new Date().toISOString() })
+    .eq('id', attemptId)
+    .in('status', ['queued', 'pending', 'dispatched', 'running']);
+  return true;
+}
+
+/**
  * The fix model returned no files: it could not find the cause in the code it
  * was shown. That is a `needs_human` verdict like a cloud agent's (ADR 0076),
  * not a failure: no PR, the report waits for a person, and the verdict
@@ -2806,10 +2829,8 @@ export async function recordNoChangeVerdict(
   fix: FixOutput,
   fields: Record<string, unknown>,
 ): Promise<Response> {
-  // Keep the full answer in the notes. The owner's question is the request field (818d37be).
-  const notes = fix.rationale.replace(/\s+/g, ' ').trim();
-  const asked = (fix.request ?? '').replace(/\s+/g, ' ').trim();
-  const reason = (asked ? `Request: ${asked}${/[.!?]$/.test(asked) ? '' : '.'} ${notes}` : notes).slice(0, 400);
+  // The owner's question is the request field; the rationale stays whole on the row (818d37be).
+  const reason = reasonWithRequest(fix.request, fix.rationale).slice(0, 400);
   // UW-IDX: a model that found nothing to change in a partly indexed repository says how much it saw.
   const gap = await codeMapGapFor(db, dispatch.project_id);
   const error = noPrErrorText({ category: 'needs_human', reason: gap ? `${reason} ${gap}` : reason });

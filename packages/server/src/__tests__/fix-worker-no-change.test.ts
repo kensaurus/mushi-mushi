@@ -72,8 +72,24 @@ describe('fix-worker wiring for "no cause found"', () => {
     expect(res.status).toBe(200)
     const row = db.table('fix_attempts')[0]
     expect(row?.failure_category).toBe('needs_human')
-    expect(String(row?.error)).toContain('The handler never returns 500 when it throws.')
+    // "Request: none." is kept apart from an older answer that had no request field.
+    expect(String(row?.error)).toBe('Agent says this needs a person: Request: none. The handler never returns 500 when it throws.')
     expect(String(row?.rationale)).toBe('The handler never returns 500 when it throws.')
+  })
+
+  // mushi-report c87a84a3
+  it('a dispatch cancelled while it ran stops before anything is pushed', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
+    const { stoppedByPerson } = await import('../../supabase/functions/fix-worker/index.ts')
+    const db = makeFakeDb({
+      fix_attempts: [{ id: 'a1', status: 'running' }, { id: 'a2', status: 'running' }],
+      fix_dispatch_jobs: [{ id: 'd1', status: 'cancelled' }, { id: 'd2', status: 'running' }],
+    })
+    expect(await stoppedByPerson(db as never, 'd2', 'a2')).toBe(false)
+    expect(await stoppedByPerson(db as never, 'd1', 'a1')).toBe(true)
+    expect(db.table('fix_attempts').map((a) => a.status)).toEqual(['cancelled', 'running'])
+    expect(src.indexOf('await stoppedByPerson(')).toBeGreaterThan(0)
+    expect(src.indexOf('await stoppedByPerson(')).toBeLessThan(src.indexOf('await commitFixToBranch({'))
   })
 
   it('stores the request ahead of a paraphrased echo, so the question is the request', async () => {

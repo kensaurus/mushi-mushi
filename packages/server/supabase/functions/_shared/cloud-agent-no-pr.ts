@@ -32,6 +32,8 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
+import { ownerRequest, reasonWithRequest } from './no-change-reason.ts'
+
 export type NoPrVerdict =
   | { category: 'already_fixed'; reason: string }
   | { category: 'wrong_repo'; reason: string }
@@ -134,6 +136,17 @@ function openingParagraph(text: string): string {
   return paragraphs.find((p) => !isFillerOnly(p)) ?? paragraphs[0] ?? ''
 }
 
+/**
+ * Only one sentence of the answer is stored. When the first one asks for nothing but a later one
+ * does ("Returns 500 when it throws. Send me the server log."), the question goes in front of it.
+ */
+function askOrFirstSentence(text: string): string {
+  const first = firstSentence(text)
+  if (ownerRequest(first)) return first
+  const asked = ownerRequest(text)
+  return asked ? reasonWithRequest(asked, first) : first
+}
+
 export function classifyNoPrSummary(summary: string | null | undefined): NoPrVerdict {
   let text = (summary ?? '').trim()
   if (!text) return { category: null, reason: null }
@@ -141,15 +154,16 @@ export function classifyNoPrSummary(summary: string | null | undefined): NoPrVer
   if (declared) {
     text = text.slice(0, declared.index) + text.slice(declared.index + declared[0].length)
     const rest = text.trim()
-    return { category: declared[1].toLowerCase() as (typeof NO_PR_CATEGORIES)[number], reason: rest ? firstSentence(rest) : declared[1] }
+    const category = declared[1].toLowerCase() as (typeof NO_PR_CATEGORIES)[number]
+    return { category, reason: rest ? (category === 'needs_human' ? askOrFirstSentence(rest) : firstSentence(rest)) : declared[1] }
   }
   const head = openingParagraph(text).slice(0, HEAD_CHARS)
   const reason = firstSentence(text)
   if (WRONG_REPO.some((re) => re.test(head))) return { category: 'wrong_repo', reason }
   if (ALREADY_FIXED.some((re) => re.test(head))) return { category: 'already_fixed', reason }
   if (NOT_ACTIONABLE.some((re) => re.test(head))) return { category: 'not_actionable', reason }
-  if (NEEDS_HUMAN.some((re) => re.test(head))) return { category: 'needs_human', reason }
-  if (BACKLOG_ROW.test(head) && LEFT_UNCHANGED.test(head)) return { category: 'needs_human', reason }
+  if (NEEDS_HUMAN.some((re) => re.test(head))) return { category: 'needs_human', reason: askOrFirstSentence(text) }
+  if (BACKLOG_ROW.test(head) && LEFT_UNCHANGED.test(head)) return { category: 'needs_human', reason: askOrFirstSentence(text) }
   return { category: null, reason }
 }
 
