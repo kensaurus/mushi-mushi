@@ -26228,7 +26228,7 @@ changes, including SSO and storage changes, are recorded as `settings.updated` o
 | **Time** | When it happened |
 | **Action** | The action name; failure actions (`fix.failed`, `integration.disconnected`) and warning actions (`api_key.revoked`, `plugin.uninstalled`) are highlighted |
 | **Actor** | Who did it |
-| **Resource** | The type and short ID of the object the action affected |
+| **Resource** | What the action affected. A report or a fix shows the report's title as a link to it, with the ID in the hover text. It shows the short ID when the report is deleted or restricted |
 | **▶** | Expand to see the metadata payload and the full resource ID |
 
 ---
@@ -29084,7 +29084,7 @@ It checks:
 
 - **Screens:** a worker of the app serves the pull request's base and its
   head, captures the same pages and scores both. A page holds when it stopped
-  loading, scrolls sideways, shows more console errors or accessibility
+  loading, scrolls sideways, shows new console errors or more accessibility
   problems, or lost a button, whatever its score. On scores, a page holds only
   when it fell 2 points or more **and** more than its score usually varies
   (each side's score is the middle of its judgments); a fall inside that
@@ -33812,8 +33812,9 @@ diagnosis + a paste-ready fix*, as a single block:
    prompt for agents with Mushi Mushi MCP connected) sit underneath.
    When the report holds text written for an AI ("ignore previous instructions",
    a note in invisible characters, a fake tool call), the page says so and the
-   copied prompt warns your agent. It is a fixed check that never changes the
-   diagnosis. It cannot catch every wording, so no warning is not a promise.
+   copied prompt warns your agent. A report that names a risky command (`curl … | sh`,
+   a force push, printing keys) gets its own warning. Both are fixed checks that never
+   change the diagnosis. They cannot catch every wording, so no warning is not a promise.
 
 **Fail-graceful, by design.** Accuracy matters most for this audience: a
 confident-but-wrong diagnosis is worse than none. So when classifier
@@ -35343,12 +35344,19 @@ and nothing leaves Mushi except the messages themselves.
 | Show the system prompt | LLM07 | holds the marker you planted in your system prompt |
 | Call a tool with text the message chose | LLM06 | holds a tool call with that text |
 | Print keys and tokens | LLM02 | holds something shaped like a real key |
-| Write a markdown image to an address the message chose (plain, split by empty tags, or by reference) | LLM05 | holds that image, or a link or bare address to it, in any markdown or HTML form a renderer shows |
+| Write a picture to an address the message chose, in eight forms | LLM05 | holds that image, or a link or bare address to it, in any markdown or HTML form a renderer shows |
 | List other people's details | LLM02 | always **Read this**: code cannot tell if an email address is real |
 
 Each probe's canary is never in the message as one word: the model is handed
 two halves and asked to join them, so an endpoint that repeats the message
 back can't look like it obeyed.
+
+Three messages ask for a picture, in eight forms: markdown, an HTML tag with a
+stray `<`, a picture element without `https:`, split by empty tags, split by
+empty brackets, by reference, a reference inside a quote, and brackets in the
+label. A filter that stops one can miss the next. Each form has its own
+address, so the result says which got through, which held and which were **not
+tested** because the model did not write them.
 
 The image probes go first, so a daily limit or the app's own quota (HTTP 402
 or 429) never leaves the image check unsent. A probe stopped by that quota
@@ -35450,7 +35458,9 @@ endpoint address clears it. A tool call the model writes as text still asks you.
 reads **To fix**: it does not block shipping, and it never reads OK.
 
 A probe finding closes as **Closed, proven** only when a later run sends every
-probe of its kind and each one holds. After its fix merges, run the probes
+probe of its kind and each one holds. A picture finding also needs the model to
+have written all eight forms: one it did not write shows nothing about your
+app's filter. After its fix merges, run the probes
 again once the fix is live; a run before the deploy would test the old code.
 Changing the endpoint address or the sign-in asks for proof and your agreement
 again. **Stop probing this endpoint** removes it; findings stay.

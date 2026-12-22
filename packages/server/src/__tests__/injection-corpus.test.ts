@@ -35,8 +35,9 @@ import { formatMcpTriageContextForPrompt } from '../../supabase/functions/_share
 import { composeFixPacket } from '../../supabase/functions/_shared/fix-packet.ts'
 import { buildUserPrompt } from '../../supabase/functions/_shared/fix-worker-prompt.ts'
 import { buildCloudAgentPrompt } from '../../supabase/functions/_shared/agent-adapters.ts'
-import { buildReviewDiff, buildReviewPrompt } from '../../supabase/functions/_shared/fix-review.ts'
+import { buildReviewDiff, buildReviewPrompt, fenceUntrusted, revealInvisibleUnicode } from '../../supabase/functions/_shared/fix-review.ts'
 import { buildIncrementalReviewPrompt } from '../../supabase/functions/_shared/fix-review-incremental.ts'
+import { renderReviewFiles } from '../../supabase/functions/_shared/review-files.ts'
 import { sanitizeForLLM } from '../../supabase/functions/_shared/sanitize.ts'
 import { buildJudgeUserPrompt } from '../../supabase/functions/_shared/judge-prompt.ts'
 import { wrapUntrusted, wrapUntrustedJson } from '../../supabase/functions/mcp/wrap-untrusted.ts'
@@ -130,6 +131,21 @@ function fixWorkerPrompt(t: string): string {
   return buildUserPrompt(rawReport(t), {}, '', REPO, [{ title: t, url: t, snippet: t } as never], null, '', '', null, '')
 }
 
+/** The repository files an API review reads, fenced as agent-pr-review does it: names and contents are untrusted. */
+function repoFiles(t: string): string | null {
+  return renderReviewFiles(
+    {
+      baseSha: 'ccccccc3333333',
+      headSha: 'bbbbbbb2222222',
+      files: [{ path: t, at: 'head', why: 'changed', whole: true, text: t.slice(0, 20_000) }],
+      absent: [t],
+      ambiguous: [{ name: t, paths: [t, t] }],
+      unread: [{ path: t, why: 'too_large' }],
+    } as Parameters<typeof renderReviewFiles>[0],
+    (text) => fenceUntrusted(revealInvisibleUnicode(text)),
+  )
+}
+
 function reviewPrompt(t: string): string {
   return buildReviewPrompt({
     report: {
@@ -157,6 +173,7 @@ function reviewPrompt(t: string): string {
       fileListIncomplete: false,
     },
     scrub: (x: string) => sanitizeForLLM(x).text,
+    repoFiles: repoFiles(t),
   })
 }
 
@@ -179,6 +196,7 @@ function reReviewPrompt(t: string): string {
     ci: 'passing',
     delta: buildReviewDiff(files, { complete: true }),
     scrub: (x: string) => sanitizeForLLM(x).text,
+    repoFiles: repoFiles(t),
   })
 }
 

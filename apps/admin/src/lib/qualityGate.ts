@@ -24,7 +24,7 @@ interface ScreensEvidence {
   changed?: number
   notChecked?: Array<{
     path: string
-    why: 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out'
+    why: 'no_base' | 'no_head' | 'unscored' | 'broken' | 'loading' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out'
   }>
   scoreDrop?: number
   noise?: number
@@ -208,6 +208,7 @@ export async function rollbackRelease(trainId: string, reason: string, mergeSha:
 }
 
 const WHY_COUNT: Record<NonNullable<ScreensEvidence['notChecked']>[number]['why'], [string, string]> = {
+  loading: ['had not finished loading on the main version', 'had not finished loading on the main version'],
   sign_in: ['needs a sign-in', 'need a sign-in'],
   broken: ['did not load without secrets', 'did not load without secrets'],
   no_base: ['has no base capture', 'have no base capture'],

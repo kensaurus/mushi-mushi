@@ -78,8 +78,15 @@ function measure(values: number[]) {
         return { value: values[i]!, x: at.x, top: at.y, mid: at.y, bottom: at.y }
       })
     : []
+  // The drawing is stretched to the plot's width: a mark drawn as a shape is stretched with it.
+  const dots = [...document.querySelectorAll('svg[preserveAspectRatio="none"] :is(circle, [data-point])')].map((el) => {
+    const r = el.getBoundingClientRect()
+    const look = getComputedStyle(el)
+    return { width: r.width, height: r.height, round: el.tagName === 'circle' || (look.vectorEffect === 'non-scaling-stroke' && look.strokeLinecap === 'round') }
+  })
   return {
     ticks,
+    dots,
     gridlines: [...document.querySelectorAll('[data-y-gridline]')].map(mid),
     points,
     bars: [...document.querySelectorAll('[data-mark-value]')].map((el) => box(el, Number(el.getAttribute('data-mark-value')))),
@@ -144,6 +151,12 @@ describe.skipIf(!enabled)('chart marks and the y-axis (real browser)', () => {
         expect(Math.abs(b.bottom - bottom.y), `foot of the bar ${b.value}`).toBeLessThanOrEqual(PX)
         // The smallest bar is kept 2 px tall so it can be seen.
         expect(Math.abs(b.top - Math.min(heightOf(b.value), bottom.y - 2)), `top of the bar ${b.value}`).toBeLessThanOrEqual(PX)
+      }
+
+      if (m.points.length > 0) expect(m.dots.length, 'each value above zero has a dot').toBeGreaterThanOrEqual(m.points.filter((p) => p.value > 0).length)
+      for (const d of m.dots) {
+        expect(Math.abs(d.width - d.height), 'a dot is round, not a dash').toBeLessThanOrEqual(PX)
+        expect(d.round, 'a dot keeps its shape when the plot is stretched').toBe(true)
       }
 
       for (const label of m.labels) {

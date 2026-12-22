@@ -83,7 +83,7 @@ describe('AuditAdminOnly', () => {
         { id: 'a1', project_name: 'Shop', action: 'api_key.created', resource_type: 'api_key', resource_id: 'k1', created_at: '2026-12-02T02:00:00Z' },
         { id: 'a2', project_name: 'Shop', action: 'fix.merge', resource_type: 'fix_attempt', resource_id: 'f1', metadata: { pr_number: 12 }, created_at: '2026-12-02T01:00:00Z' },
         { id: 'a3', project_name: 'Shop', action: 'settings.updated', resource_type: null, resource_id: null, created_at: '2026-12-02T00:00:00Z' },
-        { id: 'a4', project_name: 'Shop', action: 'report.updated', resource_type: 'report', resource_id: '0dd17364-9811-40c8-b190-12ac548db78a', created_at: '2026-12-01T00:00:00Z' },
+        { id: 'a4', project_name: 'Shop', action: 'report.updated', resource_type: 'report', resource_id: '0dd17364-9811-40c8-b190-12ac548db78a', report_id: '0dd17364-9811-40c8-b190-12ac548db78a', report_title: 'Activity log shows codes', created_at: '2026-12-01T00:00:00Z' },
       ],
       count: 4,
       scope: 'own',
@@ -102,6 +102,13 @@ describe('AuditAdminOnly', () => {
     for (const code of ['api_key', 'fix.merge', 'fix_attempt', 'settings.updated']) expect(own).not.toContain(code)
     expect(host.textContent).toContain('4 actions you made.')
     // A row about a report opens it, as in the owner's log.
-    expect(host.querySelector('[data-testid="audit-own-actions"] a')?.getAttribute('href')).toBe('/reports/0dd17364-9811-40c8-b190-12ac548db78a')
+    // It is named by its title, looks like a link at rest, and has its row in the phone list too.
+    for (const link of [host.querySelector('[data-testid="audit-own-actions"] a'), host.querySelector('[data-testid="audit-own-cards"] a')]) {
+      expect(link?.getAttribute('href')).toBe('/reports/0dd17364-9811-40c8-b190-12ac548db78a')
+      expect(link?.textContent).toBe('Report · Activity log shows codes')
+      expect(link?.getAttribute('title')).toContain('0dd17364-9811-40c8-b190-12ac548db78a')
+      expect(link?.classList.contains('underline')).toBe(true)
+    }
+    expect(host.querySelectorAll('[data-testid="audit-own-cards"] > li')).toHaveLength(4)
   })
 })

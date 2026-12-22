@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-22-screen-check-new-errors-only",
+      "date": "2026-12-22",
+      "title": "The screen check stops two kinds of false hold",
+      "summary": "A pull request is held for an error the page did not have before, and the check quotes it. The same error printed once more no longer counts, and neither does the live reload of Next.js and Vite. A page whose main version was still loading in its picture is marked not checked, instead of reading as buttons that are gone.",
+      "upgrade": {
+        "change": "A fix or pull request that only met one of these two false alarms is no longer held for it. A page that could not be compared still waits for a person. Errors are compared by their words once your captures run with the next CLI release; until then Mushi Mushi compares how many there are, as before.",
+        "default": "unchanged",
+        "turnOff": "There is no separate switch. On the Fixes page, under Pull requests, the Mushi check can be Off, Report only or Block, and the quality gate can be set to warn only. Both work as you set them."
+      }
+    },
+    {
       "id": "2026-12-22-comment-ask-keeps-the-paying-key",
       "date": "2026-12-22",
       "title": "A GitHub comment continues a pull request only on the account that paid for the fix",

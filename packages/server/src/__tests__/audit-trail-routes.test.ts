@@ -26,6 +26,9 @@ const P2 = '1000000b-0000-4000-8000-0000000000b2'
 let db: FakeDb
 let caller = OWNER
 let auditDown = false
+/** Every table read, in order; `readDown` makes the reads of one table fail. */
+let reads: string[] = []
+let readDown: string | null = null
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
@@ -72,6 +75,8 @@ const row = (seq: number, extra: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   caller = OWNER
   auditDown = false
+  reads = []
+  readDown = null
   db = makeFakeDb(
     {
       projects: [{ id: P, name: 'App', slug: 'app', organization_id: ORG, owner_id: OWNER, created_at: '2026-01-01' }],
@@ -104,6 +109,10 @@ beforeEach(() => {
           return [{ intact: true, rows_checked: 3, first_seq: 1, last_seq: 3, first_at: '2026-11-01T00:00:00Z', last_at: '2026-11-03T00:00:00Z', head_hash: 'h3', backfilled_through_seq: 2, backfilled_at: '2026-12-02T22:00:00Z', pruned_through_seq: null, problem: null, problem_seq: null }]
         }
         return null
+      },
+      failRead: (table) => {
+        reads.push(table)
+        return table === readDown ? 'connection reset' : null
       },
       failWrite: (table, op) => (auditDown && table === 'audit_logs' && op === 'insert' ? 'connection reset' : null),
     },
@@ -272,5 +281,74 @@ describe('GET /v1/admin/audit (list)', () => {
     const body = (await res.json()) as { data: { logs: Array<{ id: string; project_name: string }> } }
     expect(res.status).toBe(200)
     expect(body.data.logs.map((r) => [r.id, r.project_name])).toEqual([['g1', 'Old app']])
+  })
+})
+
+// Report 0dd17364: the log printed "Report · 7ee25d2d" where the reader needs the report's title.
+describe('GET /v1/admin/audit names the report a row is about', () => {
+  const R = (n: number) => `7000000b-0000-4000-8000-00000000000${n}`
+  const FIX = '8000000b-0000-4000-8000-000000000001'
+  const FIX_ELSEWHERE = '8000000b-0000-4000-8000-000000000002'
+  type Named = { id: string; report_id: string | null; report_title: string | null }
+  const names = async () => {
+    const res = await get('/v1/admin/audit')
+    expect(res.status).toBe(200)
+    const { data } = (await res.json()) as { data: { logs: Named[] } }
+    return Object.fromEntries(data.logs.map((r) => [r.id, [r.report_id, r.report_title]]))
+  }
+  const seed = (actor: string) => {
+    db.table('reports').push(
+      { id: R(1), project_id: P, title: null, summary: 'Checkout button does nothing', description: 'long text', restricted_at: null },
+      { id: R(2), project_id: P, title: 'Name and address in the text', restricted_at: '2026-12-01T00:00:00Z' },
+      { id: R(3), project_id: P2, title: 'A bug of another team', restricted_at: null },
+    )
+    db.table('fix_attempts').push(
+      { id: FIX, project_id: P, report_id: R(1) },
+      { id: FIX_ELSEWHERE, project_id: P2, report_id: R(3) },
+    )
+    const about = (id: string, resource_type: string, resource_id: string | null, metadata: unknown = null) => ({ ...row(8), id, actor_id: actor, resource_type, resource_id, metadata })
+    db.table('audit_logs').push(
+      about('report', 'report', R(1)),
+      about('fix-named', 'fix_attempt', FIX, { report_id: R(1) }),
+      about('fix-traced', 'fix_attempt', FIX, { pr_number: 12 }),
+      about('restricted', 'report', R(2)),
+      about('other-team', 'work_claim', null, { report_id: R(3) }),
+      about('fix-other-team', 'fix_attempt', FIX_ELSEWHERE),
+      about('deleted', 'report', R(9)),
+      about('setting', 'project_settings', P),
+    )
+  }
+  const EXPECTED = {
+    report: [R(1), 'Checkout button does nothing'],
+    'fix-named': [R(1), 'Checkout button does nothing'],
+    'fix-traced': [R(1), 'Checkout button does nothing'],
+    // Restricted, another team's, or gone: the id the row already carries, never a title.
+    restricted: [R(2), null],
+    'other-team': [R(3), null],
+    'fix-other-team': [null, null],
+    deleted: [R(9), null],
+    setting: [null, null],
+  }
+
+  it.each([
+    ['an owner', OWNER],
+    ['a member, on their own rows', MEMBER],
+  ])('gives %s the title, and only of a report they may open', async (_who, user) => {
+    seed(user)
+    caller = user
+    expect(await names()).toMatchObject(EXPECTED)
+  })
+
+  it('reads the reports once and the fixes once for the whole page', async () => {
+    seed(OWNER)
+    await names()
+    expect(reads.filter((t) => t === 'reports')).toHaveLength(1)
+    expect(reads.filter((t) => t === 'fix_attempts')).toHaveLength(1)
+  })
+
+  it('still lists the rows, with ids, when the titles cannot be read', async () => {
+    seed(OWNER)
+    readDown = 'reports'
+    expect(await names()).toMatchObject({ report: [R(1), null], 'fix-traced': [R(1), null], setting: [null, null] })
   })
 })

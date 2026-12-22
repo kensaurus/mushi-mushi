@@ -212,6 +212,8 @@ export interface IncrementalPromptInput {
   /** buildReviewDiff over the delta files only. */
   delta: ReviewDiff
   scrub: (text: string) => string
+  /** The rendered <mushi-data> block (review-files.ts), already fenced; the API review only. */
+  repoFiles?: string | null
 }
 
 function cut(text: string | null | undefined, max: number): string {
@@ -281,6 +283,7 @@ export function buildIncrementalReviewPrompt(input: IncrementalPromptInput): str
     fenceUntrusted(revealInvisibleUnicode(capUntrusted(`Every file the pull request changes now: ${input.prFiles.length}\n${prFileList}\n\nOnly the commits since ${earlier.headSha.slice(0, 7)}:\n${delta.text}`, 105_000))),
     '</pr_diff>',
     '',
+    ...(input.repoFiles ? [input.repoFiles, ''] : []),
     // Tag names without brackets here: a bracketed mention reads as a fence of its own.
     `This is a re-review. The pipeline_output block is the earlier review of this pull request at commit ${earlier.headSha.slice(0, 7)}; the diff block shows only what changed since. ` +
       'For each must-fix item, decide whether the new commits resolve it. Put every earlier finding that is still not resolved in findings again, with the same severity, and add every new problem the new commits bring. ' +

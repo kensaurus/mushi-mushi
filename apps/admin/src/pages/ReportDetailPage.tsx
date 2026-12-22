@@ -170,6 +170,7 @@ import { useConfirmedDispatch } from '../components/report-detail/useConfirmedDi
 import { stopTargetOf } from '../components/report-detail/StopFixButton'
 import { DispatchSetupLine } from '../components/report-detail/DispatchSetupLine'
 import { isReporterKeyHash, reportHasReporter } from '../components/report-detail/reporterPresence'
+import { showHiddenCharacters, UntrustedTextNotices } from '../components/report-detail/UntrustedTextNotices'
 import { HelpNote } from '../components/ui/HelpNote'
 import { DeveloperDetails } from '../components/ui/DeveloperDetails'
 import { foldForAttempt } from '../lib/foldView'
@@ -789,6 +790,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         </Callout>
       )}
 
+      <UntrustedTextNotices report={report} />
+
       {/* The bug's one status, one line and one main button, from the server (ADR 0075 §4).
           An API older than the console has no bug_state: the CI chip stays as before. */}
       {bugState ? (
@@ -845,12 +848,6 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       {/* What the bug is, right under its status: the page's own heading is "Bug report", and with an
           open fix PR the PR's blocks below pushed this title off the first screen (repo-hygiene, 2026-12-06). */}
       <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} onChanged={onReload} />
-      {report.ai_addressed_text && (
-        <Callout tone="warn" label="Text written for an AI" data-testid="report-ai-text">
-          Found in the {report.ai_addressed_text.places.join(', ')}
-          {report.ai_addressed_text.hidden ? ' (partly hidden)' : ''}. Read it before you give this bug to a coding agent.
-        </Callout>
-      )}
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" data-testid="report-restricted">
           Erasure waits on a legal hold: no AI, fixes or notifications for this report. You can still read and export it.
@@ -1145,10 +1142,11 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
               </div>
             </div>
           )}
-          {/* Machine text (an alarm, a check) is rounded; a person's own words are shown as written. */}
+          {/* Machine text (an alarm, a check) is rounded; a person's own words are shown as written,
+              with hidden characters written out when they carry text for an AI. */}
           <Field
             label="Description"
-            value={report.description && ['alarm', 'check'].includes(sourceKind) ? roundLongDecimals(report.description) : report.description}
+            value={report.description && ['alarm', 'check'].includes(sourceKind) ? roundLongDecimals(report.description) : report.description && report.ai_addressed_text?.hidden ? showHiddenCharacters(report.description) : report.description}
             longForm
           />
           {report.user_intent && (

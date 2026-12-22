@@ -41,7 +41,7 @@ const LLM_OUTPUT_ONLY: Record<string, { sites: number; why: string }> = {
   '_shared/classify-stage2-schema.ts': { sites: 4, why: 'classification and experience breakdown output from the model' },
   // agentPrReviewSchema: agent-pr-review and fix-verifier review output, plus the show-only
   // new_breakdowns codes (ADR 0131), de-duplicated and capped at 6 by normalizeReviewExperience.
-  '_shared/fix-review.ts': { sites: 5, why: 'PR review output from the model (findings, removed behaviour, per-report results, scope files, new breakdown codes), clipped by normalizeReview; scope files are kept only when the PR changes them (scope-decision.ts)' },
+  '_shared/fix-review.ts': { sites: 6, why: 'PR review output from the model (findings, removed behaviour, whether each removal was asked for, per-report results, scope files, new breakdown codes), clipped by normalizeReview; scope files are kept only when the PR changes them (scope-decision.ts)' },
   // fixSchema: fix-worker's structured fix output.
   '_shared/fix-schema.ts': { sites: 2, why: 'fix output from the model' },
   // visionAnalysisSchema: visual_issues and visible_text_in_image of classify-report's vision pass.

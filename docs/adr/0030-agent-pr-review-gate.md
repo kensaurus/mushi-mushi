@@ -338,3 +338,37 @@ low-risk fix gets a third, because its changes are the agent's work (D31).
   automatic review is left to read them. A check that also fails on the base branch, or that the test
   machine stopped, is not such a change: the queue updates the branch and CI runs again, as before.
 - A person's Re-run review and Ask for changes stay uncapped.
+
+## Amended 2026-12-22 (Proposed): the review reads the code around the diff
+
+The API review saw only the changed lines. In a blind check of 20 past fixes it called three "not
+proven" that did not fix the bug, and missed that four bugs were already fixed on the base branch.
+Its own notes asked the developer to open a file it could have been given. The Cursor review can read
+the repository, but its instructions said so in one sentence.
+
+- **Files for the API review.** `_shared/review-files.ts` adds a fourth fenced block, `mushi-data`:
+  the files the report or its diagnosis names, read on the base branch as it is now; the changed files
+  at the head; and the local modules the changed lines use. At most 60,000 characters; a long file is
+  cut to excerpts around the change. It is built only when the API review is about to answer.
+- **Missing is not the same as unread.** A file is called absent only when GitHub's complete file tree
+  does not list it. A failed or cut read is listed as "not shown" and proves nothing.
+- **Same permission as the diagnosis.** Only for an app that lets Mushi read its code
+  (`codebase_index_enabled`). Env files are never asked for, and a file with a secret in it is
+  withheld.
+- **One set of evidence rules** for both reviewers (`REVIEW_EVIDENCE_RULES`): follow the reported case
+  through the code before and after the change, look up what a file can answer, and call a change to
+  another control or screen a "no". `fixes_report` is true only when the review can point to where the
+  problem stops, so a sensible change that nothing ties to the report is now held more often.
+- **"Already fixed before it"** is an answer of its own beside yes, partly, not proven and no. It uses
+  the existing `possibly_already_fixed` field and changes no verdict.
+- **Cost:** about 70% more per API review on those 20 ($4.18 against $2.46 at list price). That path cost
+  $2.61 to $7.63 a week in the five weeks before this, and answered 9 reviews in the last one.
+- **Checked once on 20 other past fixes**, with the code frozen first and two graders' answers fixed before
+  the review's answers were read (17 cases where both graders agree). It was seriously wrong on 3 of them (a
+  "yes" or "not proven" on a fix that does not work, a "no" on one that does or on a bug already fixed, a
+  merge on one that does not work). So was the review before this, so that count shows no gain. The
+  difference: it told nobody to merge a fix that does not work; the old one did so twice. One fix that both
+  graders called partial got "merge" from it and "hold" from the old one.
+- **What that does not show:** all runs used Claude Opus 5.5, while production reviews run on Cursor or the
+  app's own key. The first 20 finished reviews after the release are graded the same way before anyone calls
+  this better.

@@ -306,9 +306,9 @@ export function ScreensAdd({
               </div>
               <p className="text-xs text-fg-secondary">{STEP_LABEL[progress.step]}{progress.step === 'uploading' || progress.step === 'reviewing' ? ` · ${progress.done} of ${progress.total}` : ''}</p>
               {sending ? (
-                <HelpNote>Keep this page open until every picture is sent.</HelpNote>
+                <p className="text-xs text-fg-secondary">Keep this page open until every picture is sent.</p>
               ) : busy ? (
-                <HelpNote>You can close this page: Mushi Mushi reviews the rest. The result is in Past checks.</HelpNote>
+                <p className="text-xs text-fg-secondary">You can close this page: Mushi Mushi reviews the rest. The result is in Past checks.</p>
               ) : null}
             </div>
           ) : null}

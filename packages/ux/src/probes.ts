@@ -224,7 +224,11 @@ const FRAMEWORK_NOISE: readonly RegExp[] = [
   /Check the render method of `(OuterLayoutRouter|InnerLayoutRouter|LayoutRouter|SegmentViewNode|SegmentStateProvider|RenderFromTemplateContext|ScrollAndFocusHandler|HTTPAccessFallbackBoundary|RedirectBoundary|ErrorBoundaryHandler|AppRouter|HotReload|ReactDevOverlay)`/,
   /\[(Fast Refresh|HMR)\]/,
   /Download the React DevTools/,
-  /_next\/webpack-hmr|__nextjs_original-stack-frame/,
+  // The dev server's live reload, retrying: how often depends on timing alone. One unchanged yen-yen page
+  // gave 3, 3 and 1 of them on three opens, and a pull request was held for "1 more console error" (2026-12-22).
+  /_next\/(webpack-)?hmr|__nextjs_original-stack-frame/,
+  /^\[vite\]/,
+  /WebSocket connection to '?wss?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/[^' ]*\?token=/,
 ]
 
 export function isFrameworkNoise(message: string): boolean {

@@ -155,6 +155,8 @@ export interface UxPageFacts {
   axe: { critical: number; serious: number; rules: string[]; targets?: Array<{ rule: string; nodes: string[] }> } | null
   overflowX: boolean
   consoleErrors: number
+  /** Each different error once, without query strings: two captures are compared by these, not by the count. */
+  errorTexts?: string[]
   cls: number
   viewport: { width: number; height: number }
   /**

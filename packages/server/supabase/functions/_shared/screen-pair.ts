@@ -16,7 +16,7 @@
  *              sides, averaged, still shows it;
  *            - a page that stopped loading on the head is worse at once;
  *            - a deterministic signal is worse at once, whatever the judge says
- *              (ADR 0116): new sideways scroll, more console errors, more
+ *              (ADR 0116): new sideways scroll, new console errors, more
  *              serious accessibility problems (contrast included), a button or
  *              link of the base that is gone;
  *            - the judge swings by up to 3 on one page with no change (glot "/"
@@ -58,6 +58,8 @@ export const FLOOR_MARGIN = 1
 export interface PageSignals {
   overflowX: boolean
   consoleErrors: number
+  /** Each different error once; null when the capture kept only the count (older uploads). */
+  errorTexts?: readonly string[] | null
   /** Serious and critical axe results, and their rule ids (color-contrast among them). */
   axeSerious: number
   axeRules: readonly string[]
@@ -74,6 +76,8 @@ export interface PairSide {
   broken: boolean
   /** The page sits behind a sign-in the capture did not have. */
   signInNeeded: boolean
+  /** The picture was taken while the page still loaded: it shows the app's menu and nothing of the page itself. */
+  unfinished?: boolean
   /** Deterministic facts of the capture; absent on older uploads. */
   signals?: PageSignals | null
 }
@@ -90,7 +94,7 @@ export interface PairPage {
   pairwise?: PairwiseRecord | null
 }
 
-export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out'
+export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'loading' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out'
 
 export interface PairResult {
   verdict: 'ship' | 'hold' | 'needs_you'
@@ -119,12 +123,31 @@ export function median(xs: readonly number[]): number {
 }
 const range = (xs: readonly number[]): number => (xs.length < 2 ? 0 : Math.max(...xs) - Math.min(...xs))
 
+/** A side that lists this many different errors may have dropped one (mushi-ux MAX_ERROR_TEXTS). */
+const ERROR_TEXTS_FULL = 20
+
+/**
+ * Pure: the errors the head has and the base does not. By their words when both
+ * captures kept them (numbers aside: ports, line numbers and ids differ on every
+ * load), else by the count. The same error printed once more is not a new error.
+ */
+function newConsoleErrors(base: PageSignals, head: PageSignals): { count: number; first: string | null } {
+  if (base.errorTexts && head.errorTexts && base.errorTexts.length < ERROR_TEXTS_FULL) {
+    const plain = (t: string) => t.replace(/[0-9a-f]*\d[0-9a-f]*/gi, '#')
+    const known = new Set(base.errorTexts.map(plain))
+    const fresh = head.errorTexts.filter((t) => !known.has(plain(t)))
+    return { count: fresh.length, first: fresh[0] ?? null }
+  }
+  return { count: Math.max(0, head.consoleErrors - base.consoleErrors), first: null }
+}
+
 /** Pure: what got worse on the head without asking the judge. Plain words, empty when nothing did. */
 export function signalRegressions(base: PageSignals | null | undefined, head: PageSignals | null | undefined): string[] {
   if (!base || !head) return []
   const out: string[] = []
   if (head.overflowX && !base.overflowX) out.push('it scrolls sideways now')
-  if (head.consoleErrors > base.consoleErrors) out.push(`${head.consoleErrors - base.consoleErrors} more console ${head.consoleErrors - base.consoleErrors === 1 ? 'error' : 'errors'}`)
+  const errors = newConsoleErrors(base, head)
+  if (errors.count > 0) out.push(`${errors.count} more console ${errors.count === 1 ? 'error' : 'errors'}${errors.first ? ` ("${errors.first.slice(0, 120)}")` : ''}`)
   if (head.axeSerious > base.axeSerious) {
     const fresh = head.axeRules.filter((r) => !base.axeRules.includes(r))
     out.push(`${head.axeSerious - base.axeSerious} more serious accessibility ${head.axeSerious - base.axeSerious === 1 ? 'problem' : 'problems'}${fresh.length ? ` (${fresh.slice(0, 3).join(', ')})` : ''}`)
@@ -145,6 +168,7 @@ const WHY_WORDS: Record<NotCheckedWhy, (one: boolean) => string> = {
   no_head: () => 'no capture of the fix',
   unscored: () => 'not scored yet',
   broken: () => 'did not load without secrets',
+  loading: () => 'had not finished loading on the main version',
   sign_in: (one) => (one ? 'needs a sign-in' : 'need a sign-in'),
   confirming: (one) => (one ? 'drop waits for a second look' : 'drops wait for a second look'),
   noisy: (one) => (one ? 'is not conclusive (its score varies too much)' : 'are not conclusive (their scores vary too much)'),
@@ -186,6 +210,9 @@ export function pairVerdict(
     if (p.base.broken) { notChecked.push({ path: p.path, why: 'broken' }); continue }
     // It loaded before the fix and not after: worse, whatever the scores say.
     if (p.head.broken) { stopped.push(p.path); compared++; changed++; continue }
+    // The base picture shows only the menu, so everything the head shows would read as "new" or "gone"
+    // (glot.it /literacy, 2026-12-22: "8 buttons gone" was the menu a loaded lesson hides). Never a pass either.
+    if (p.base.unfinished) { notChecked.push({ path: p.path, why: 'loading' }); continue }
     // Measured, not judged: these count whatever the scores say.
     const signals = signalRegressions(p.base.signals, p.head.signals)
     if (signals.length > 0) { flagged.push({ path: p.path, signals }); compared++; changed++; continue }

@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Streamdown } from 'streamdown'
-import {
-  STREAMDOWN_LINK_SAFETY,
-  streamdownUrlTransform,
-} from '../../lib/streamdownSafety'
+import { SafeMarkdown } from '../ui/SafeMarkdown'
 import { AI_ATTR, AiPanelNotice } from '../../lib/aiTextMark'
 import {
   Btn,
@@ -586,15 +582,13 @@ function ChatTurnCard({
         <p className="text-sm leading-relaxed text-fg whitespace-pre-wrap break-words">{turn.content}</p>
       ) : (
         <div {...(turn.content ? AI_ATTR : {})}>
-          <Streamdown
+          <SafeMarkdown
             className="prose-mushi prose-mushi-chat"
             parseIncompleteMarkdown={Boolean(turn.streaming)}
             shikiTheme={theme === 'light' ? ['github-light', 'github-light'] : ['github-dark', 'github-dark']}
-            linkSafety={STREAMDOWN_LINK_SAFETY}
-            urlTransform={streamdownUrlTransform}
           >
             {turn.content || (turn.streaming ? '…' : '')}
-          </Streamdown>
+          </SafeMarkdown>
         </div>
       )}
       {turn.error ? (

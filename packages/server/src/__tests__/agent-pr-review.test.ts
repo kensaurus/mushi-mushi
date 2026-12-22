@@ -1017,6 +1017,34 @@ describe('the Cursor review turn (ADR 0140, ADR 0030 amendment 2026-12-15)', () 
     expect(saved).toMatchObject({ review_path: 'api_fallback', cursor_review: { status: 'fallback', why: 'the Cursor review did not finish within 30 minutes' } })
   })
 
+  it('reads repository files for the API review only, and only when the app lets Mushi read its code', async () => {
+    const seen: Array<{ system: string; prompt: string }> = []
+    const cursorPrompts: string[] = []
+    const run = async (allowed: boolean, turn: 'off' | 'pending') => {
+      const { db } = scripted({ settings: { codebase_index_enabled: allowed } })
+      let read = 0
+      const d = deps({
+        cursorReview: async (_db, input) => { cursorPrompts.push(input.prompt); return turn === 'off' ? { kind: 'off' } : { kind: 'pending', state: RUNNING } },
+        gatherFiles: async (input) => {
+          read++
+          return { files: [{ path: 'src/lib/pill.ts', why: 'used', at: 'head', text: 'PILL_TEXT', whole: true }], absent: [], ambiguous: [], unread: [], baseSha: null, headSha: input.headSha }
+        },
+      })
+      const call = d.callModel!
+      d.callModel = async (input) => { seen.push({ system: input.system, prompt: input.prompt }); return call(input) }
+      await runAgentPrReview(db, {}, d)
+      return read
+    }
+    expect(await run(true, 'off')).toBe(1)
+    expect(seen.at(-1)!.prompt).toContain('PILL_TEXT')
+    expect(seen.at(-1)!.system).toContain('<mushi-data>')
+    expect(await run(false, 'off')).toBe(0)
+    expect(seen.at(-1)!.prompt).not.toContain('mushi-data')
+    expect(seen.at(-1)!.system).not.toContain('mushi-data')
+    expect(await run(true, 'pending')).toBe(0)
+    expect(cursorPrompts.join('')).not.toContain('mushi-data')
+  })
+
   it('an app with Cursor credit but no AI key still gets the Cursor review', async () => {
     const { db, queries } = scripted()
     const d = deps({

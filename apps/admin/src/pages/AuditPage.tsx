@@ -77,6 +77,9 @@ interface AuditEntry {
   /** Member name / email the server looked up from actor_id (display only). */
   actor_name?: string | null
   actor_display_email?: string | null
+  /** The report the row is about, and its title when the reader may open it. */
+  report_id?: string | null
+  report_title?: string | null
   action: string
   resource_type: string
   resource_id: string | null

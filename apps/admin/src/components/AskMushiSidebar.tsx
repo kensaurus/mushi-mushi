@@ -22,12 +22,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Streamdown } from 'streamdown'
+import { SafeMarkdown } from './ui/SafeMarkdown'
 import { AI_ATTR, AiPanelNotice } from '../lib/aiTextMark'
-import {
-  STREAMDOWN_LINK_SAFETY,
-  streamdownUrlTransform,
-} from '../lib/streamdownSafety'
 import { apiFetch } from '../lib/supabase'
 import { Drawer } from './Drawer'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -689,15 +685,13 @@ function MessageRow({ message, shikiTheme, onCopy, onClarifyPick, disabled }: Me
         {isUser ? (
           <span className="whitespace-pre-wrap">{message.content}</span>
         ) : (
-          <Streamdown
+          <SafeMarkdown
             className="prose-mushi prose-mushi-chat"
             parseIncompleteMarkdown={Boolean(message.streaming)}
             shikiTheme={shikiTheme}
-            linkSafety={STREAMDOWN_LINK_SAFETY}
-            urlTransform={streamdownUrlTransform}
           >
             {assistantBody || (message.streaming ? '…' : '')}
-          </Streamdown>
+          </SafeMarkdown>
         )}
       </div>
 

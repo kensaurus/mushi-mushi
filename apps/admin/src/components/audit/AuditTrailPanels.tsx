@@ -228,12 +228,28 @@ interface OwnAuditRow {
   resource_type: string | null
   resource_id: string | null
   metadata?: Record<string, unknown> | null
+  /** The report the row is about, and its title when the reader may open it. */
+  report_id?: string | null
+  report_title?: string | null
   created_at: string
 }
 
 /** The same words the owner's log uses; the stored code stays in the hover text. */
 function ownResource(r: OwnAuditRow) {
   return r.resource_type ? auditResourceView({ ...r, resource_type: r.resource_type }) : null
+}
+
+function OwnResource({ row }: { row: OwnAuditRow }) {
+  const { resource_type } = row
+  return resource_type ? <AuditResource entry={{ ...row, resource_type }} /> : <span className="text-xs text-fg-muted">—</span>
+}
+
+function OwnActionName({ row }: { row: OwnAuditRow }) {
+  return (
+    <span className="text-xs" title={row.action}>
+      {auditActionLabel(row.action, row.metadata)}
+    </span>
+  )
 }
 
 interface OwnAuditResponse {
@@ -265,20 +281,13 @@ function AuditOwnActions() {
         id: 'action',
         header: 'Action',
         accessorFn: (r) => auditActionLabel(r.action, r.metadata),
-        cell: ({ row }) => (
-          <span className="text-xs" title={row.original.action}>
-            {auditActionLabel(row.original.action, row.original.metadata)}
-          </span>
-        ),
+        cell: ({ row }) => <OwnActionName row={row.original} />,
       },
       {
         id: 'resource',
         header: 'Resource',
         accessorFn: (r) => ownResource(r)?.label ?? '',
-        cell: ({ row }) => {
-          const { resource_type } = row.original
-          return resource_type ? <AuditResource entry={{ ...row.original, resource_type }} /> : <span className="text-xs text-fg-muted">—</span>
-        },
+        cell: ({ row }) => <OwnResource row={row.original} />,
       },
       {
         id: 'project',
@@ -303,7 +312,24 @@ function AuditOwnActions() {
       {logs.length === 0 ? (
         <EmptyState title="No actions yet" description="Changes you make on this team show up here." />
       ) : (
-        <DataTable<OwnAuditRow> data={logs} columns={columns} getRowId={(r) => r.id} density="compact" ariaLabel="Your actions" />
+        <>
+          <div className="hidden md:block">
+            <DataTable<OwnAuditRow> data={logs} columns={columns} getRowId={(r) => r.id} density="compact" ariaLabel="Your actions" />
+          </div>
+          {/* Phone: one stacked row each, as in the owner's log, so Resource never hides behind a sideways scroll. */}
+          <ul className="divide-y divide-edge-subtle md:hidden" aria-label="Your actions" data-testid="audit-own-cards">
+            {logs.map((row) => (
+              <li key={row.id} className="space-y-1 py-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                  <OwnActionName row={row} />
+                  <span className="text-xs text-fg-muted tabular-nums">{consoleDate(row.created_at, { time: true })}</span>
+                </div>
+                <OwnResource row={row} />
+                {row.project_name ? <p className="text-xs text-fg-muted [overflow-wrap:anywhere]">{row.project_name}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {pages > 1 ? (
         <div className="flex items-center gap-2">
