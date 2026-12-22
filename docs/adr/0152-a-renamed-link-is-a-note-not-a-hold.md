@@ -6,6 +6,7 @@ not reviewed it and can reverse it.
 Date: 2026-12-23
 Amends: ADR [0116](0116-mushi-check-on-every-pull-request.md) §2 (measured signals: "a button or
 link of the base is gone").
+Serves promise: N4 (ADR [0131](0131-the-experience-promise-and-seven-promises.md): what is shown agrees with reality)
 
 ## Context
 

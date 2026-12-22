@@ -7,6 +7,7 @@ Date: 2026-12-23
 Amends: ADR [0119](0119-shipped-is-what-the-customer-got-merged-is-the-attempts-own-pr.md)
 (a batch that carries a fix's head commit shipped it as is: now its lines must be there too).
 Builds on: ADR [0123](0123-a-fold-keeps-each-fix-as-its-own-commit.md) (one commit per fix in a batch).
+Serves promise: N4 (ADR [0131](0131-the-experience-promise-and-seven-promises.md): what is shown agrees with reality)
 
 ## Context
 

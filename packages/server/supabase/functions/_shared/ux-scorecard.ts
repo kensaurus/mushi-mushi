@@ -143,7 +143,7 @@ export interface UxPageFacts {
   text: string
   /** Visible button and link labels in the main content. */
   controls: string[]
-  /** The address behind each link's words, as a fingerprint (ADR 0152). Absent from an older CLI and on a phone. */
+  /** The address behind each link's words, as a keyed fingerprint (ADR 0152). Only a fix's or a pull request's own capture has it. */
   links?: Array<{ label: string; to: string }>
   /** Visible text early in the load (about 1 s), when it differs: loading and placeholder states. */
   earlyText?: string
