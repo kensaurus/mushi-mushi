@@ -29,7 +29,52 @@ export const DENYLIST = ['glot', 'tsumagoi', 'yen-yen', 'yenyen', 'solo-boss', '
 
 const widget = (p) => p.locator('#mushi-mushi-widget')
 
+/**
+ * The landing's clip: the button's one job on a phone, start to finish, with no words on top. It ends when
+ * the report is sent; the page shows a real diagnosis next, so nothing made up is presented as a result.
+ */
+const buttonClip = ({ id, lang, title, summary, said, button }) => ({
+  id,
+  title,
+  summary,
+  colorScheme: 'light',
+  view: { width: 390, height: 760 },
+  outWidth: 720,
+  locale: lang === 'ja' ? 'ja-JP' : 'en-US',
+  touch: true,
+  posterAt: 0.1,
+  steps: [
+    { do: 'goto', url: `https://plant-shop.example/?lang=${lang}&button=${encodeURIComponent(button)}`, ready: '#total', settle: 1500 },
+    { do: 'wait', target: (p) => widget(p).locator('button.mushi-trigger'), ms: 600 },
+    { do: 'start' },
+    { do: 'wait', ms: 700 },
+    { do: 'click', target: '#plus', hold: 1500 },
+    { do: 'click', target: (p) => widget(p).locator('button.mushi-trigger'), hold: 1000 },
+    // The last choice: "The numbers or status don't add up".
+    { do: 'click', target: (p) => widget(p).locator('button.mushi-chip').last(), ms: 500, hold: 400 },
+    { do: 'type', target: (p) => widget(p).locator('textarea'), text: said, delay: 40, ms: 450, hold: 500 },
+    { do: 'click', target: (p) => widget(p).locator('button.mushi-submit'), ms: 550, hold: 2400 },
+    { do: 'end', ms: 600 },
+  ],
+})
+
 export const JOURNEYS = [
+  buttonClip({
+    id: 'button-tap-en',
+    lang: 'en',
+    title: 'A user reports a bug from a phone',
+    summary: 'A made-up shop. The total breaks, the user taps the button, says what happened in one line and sends it.',
+    said: 'The total says $NaN',
+    button: 'Report a bug',
+  }),
+  buttonClip({
+    id: 'button-tap-ja',
+    lang: 'ja',
+    title: 'スマホからバグを報告するところ',
+    summary: '架空のお店です。合計がおかしくなり、ユーザーがボタンを押して、ひとことを書いて送ります。',
+    said: '合計が $NaN になりました',
+    button: 'バグを報告',
+  }),
   {
     id: 'report-a-bug',
     title: 'Your user reports a bug',

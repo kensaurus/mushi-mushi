@@ -328,5 +328,27 @@
         "detail": "Every problem comes with a short prompt. Your AI builder makes the fix."
       }
     ]
+  },
+  "button-tap-en": {
+    "id": "button-tap-en",
+    "title": "A user reports a bug from a phone",
+    "summary": "A made-up shop. The total breaks, the user taps the button, says what happened in one line and sends it.",
+    "video": "/walkthroughs/button-tap-en.mp4?v=e8870b3210",
+    "poster": "/walkthroughs/button-tap-en.jpg?v=b6dd15b711",
+    "width": 720,
+    "height": 1403,
+    "duration": 15.12,
+    "chapters": []
+  },
+  "button-tap-ja": {
+    "id": "button-tap-ja",
+    "title": "スマホからバグを報告するところ",
+    "summary": "架空のお店です。合計がおかしくなり、ユーザーがボタンを押して、ひとことを書いて送ります。",
+    "video": "/walkthroughs/button-tap-ja.mp4?v=a23996007f",
+    "poster": "/walkthroughs/button-tap-ja.jpg?v=df1a08e959",
+    "width": 720,
+    "height": 1403,
+    "duration": 14.81,
+    "chapters": []
   }
 }

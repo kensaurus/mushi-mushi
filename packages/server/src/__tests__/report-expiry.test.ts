@@ -116,6 +116,14 @@ describe('runAutoExpire', () => {
     }))
   })
 
+  it("never sets an end user's idea aside, and reads what the reporter called it", async () => {
+    const { db, queries } = fake({ reports: [report('idea', 'triaged', { user_category: 'feature' })], attempts: closedPr('idea', 3, 40) })
+    expect(await runAutoExpire(db, { now: NOW })).toEqual({ expired: 0, looked: 1 })
+    expect(findQueries(queries, 'reports', 'update')).toEqual([])
+    await expireReports(db, ['idea'], { now: NOW, by: 'u1' })
+    for (const read of findQueries(queries, 'reports', 'select')) expect(read.columns).toContain('user_category, user_intent')
+  })
+
   it('does nothing when no app has it on, and never more than one run allows', async () => {
     expect(await runAutoExpire(fake({ reports: [report('x')], settingsOn: [] }).db, { now: NOW })).toEqual({ expired: 0, looked: 0 })
     const many = Array.from({ length: AUTO_EXPIRE_PER_RUN + 5 }, (_, i) => report(`r${i}`))

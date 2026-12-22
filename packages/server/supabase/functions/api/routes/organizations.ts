@@ -730,6 +730,8 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
         atSeatCap,
         planId: seatPlan.id,
         planDisplayName,
+        // This team's own plan decides, as the invite route does; the console's open app may be another team's.
+        teamsEnabled: (seatPlan.feature_flags as Record<string, unknown> | undefined)?.teams === true,
         currentUserRole: role,
         canManage,
         organizationName: (org as { name?: string | null } | null)?.name ?? null,

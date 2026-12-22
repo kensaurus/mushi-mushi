@@ -42,7 +42,18 @@ describe('metadataPairs', () => {
   })
 })
 
+describe('ids in the feed', () => {
+  it('keeps an id nothing else names', () => {
+    expect(metadataPairs({ order_id: QUEST_ID }).map((p) => p.value)).toEqual([QUEST_ID])
+    expect(metadataPairs({ quest_id: QUEST_ID }).map((p) => p.value)).toEqual([QUEST_ID])
+  })
+})
+
 describe('activityActionLabel', () => {
+  it('reads an action that is also an object method as words', () => {
+    expect(activityActionLabel('constructor')).toBe('Constructor')
+  })
+
   it('shows event names as words, and a quest by its name instead of its UUID', () => {
     expect(activityActionLabel('session_minute')).toBe('Session minute')
     expect(activityActionLabel('screen_view_unique_per_day')).toBe('New screen today')

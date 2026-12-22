@@ -29,6 +29,7 @@ import { GeneralPanel } from '../components/settings/GeneralPanel';
 import { AutofixModePanel } from '../components/settings/AutofixModePanel';
 import { SpendLimitsPanel } from '../components/settings/SpendLimitsPanel';
 import { AccountWideSettings } from '../components/settings/AccountWideSettings';
+import { CloseAccountCard } from '../components/settings/CloseAccountCard';
 import { AgentPrReviewCard } from '../components/settings/AgentPrReviewCard';
 import { VerifiedMergeCard } from '../components/settings/VerifiedMergeCard';
 import { CiCostSettingsCard } from '../components/settings/CiCostSettingsCard';
@@ -100,22 +101,25 @@ const FIXES_AND_CI_ANCHORS: readonly string[] = [
   SETTINGS_SECTION_IDS.ciPolicy,
 ];
 
+/** Tabs with something in them before there is an app: your account and this browser. */
+const ACCOUNT_TABS: readonly SettingsTabId[] = ['general', 'security', 'display'];
+
 export function SettingsPage() {
   const entitlements = useEntitlements();
   const byokEnabled = !entitlements.loading && entitlements.has('byok');
   return (
     <ByokPoolProvider enabled={byokEnabled}>
-      <SettingsPageBody byokEnabled={byokEnabled} entitlementsLoading={entitlements.loading} />
+      <SettingsPageBody byokEnabled={byokEnabled} entitlements={entitlements} />
     </ByokPoolProvider>
   );
 }
 
 function SettingsPageBody({
   byokEnabled,
-  entitlementsLoading,
+  entitlements,
 }: {
   byokEnabled: boolean;
-  entitlementsLoading: boolean;
+  entitlements: ReturnType<typeof useEntitlements>;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
@@ -173,7 +177,7 @@ function SettingsPageBody({
   const stats = { ...EMPTY_SETTINGS_STATS, ...statsData };
   // The same read GeneralPanel makes (concurrent reads share one request):
   // the cards below it wait for it, so its growth never pushes them.
-  const generalSettings = usePageData<unknown>(active === 'general' ? '/v1/admin/settings' : null);
+  const generalSettings = usePageData<unknown>(active === 'general' && activeProjectId ? '/v1/admin/settings' : null);
   const generalLoaded = !generalSettings.loading;
   // A saved fix-branch pattern the rule no longer allows: the banner says so
   // with the keys, instead of only the field halfway down General.
@@ -216,7 +220,7 @@ function SettingsPageBody({
   // hold those ids can render: the AI keys rows wait for the saved-keys list.
   // General's lower cards mount only once its settings land, so a link to one
   // of them waits for that or it scrolls before the card exists.
-  useScrollToHash(Boolean(statsData) && !entitlementsLoading && !poolPending && (active !== 'general' || generalLoaded));
+  useScrollToHash(Boolean(statsData) && !entitlements.loading && !poolPending && (active !== 'general' || generalLoaded));
 
   const criticalCount =
     (keySummary ? keySummary.attention + keySummary.expiring : stats.byokKeysFailing) +
@@ -236,7 +240,18 @@ function SettingsPageBody({
   const tabCounts = settingsTabCounts(stats, keySummary, branchPatternInvalid);
   const tabOptions = SETTINGS_TAB_IDS.map((id) => ({ id, label: SETTINGS_TAB_LABELS[id], count: tabCounts[id] }));
 
+  const displayPreferences = (
+    <div data-testid="settings-display">
+      <SettingsList title="Display" description="Saved in this browser. The same controls are in the menu under your name at the foot of the sidebar.">
+        <DisplayPreferences layout="page" focusMode={focusMode} onFocusChange={setFocusMode} />
+      </SettingsList>
+    </div>
+  );
+
+  // No app picked: what belongs to the account (sign-in, passkeys, closing it) and to this browser
+  // (display) still works. Only the tabs about an app say to add one.
   if (!activeProjectId) {
+    const accountTab = ACCOUNT_TABS.includes(active);
     return (
       <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-settings">
         <PageHeaderBar title={copy?.title ?? 'Settings'} />
@@ -246,7 +261,26 @@ function SettingsPageBody({
             'Per-project alerts, your AI keys, the bug widget, and developer options for the project you pick.'
           }
         />
-        <NoAppState purpose="change its settings" />
+        <div data-testid="settings-tab-strip">
+          <SegmentedControl appearance="tabs"
+            value={active}
+            onChange={setActive}
+            options={SETTINGS_TAB_IDS.filter((id) => ACCOUNT_TABS.includes(id) || id === active).map((id) => ({ id, label: SETTINGS_TAB_LABELS[id] }))}
+            ariaLabel="Settings sections"
+            scrollable
+          />
+        </div>
+        <div role="tabpanel" id={`settings-panel-${active}`} aria-labelledby={`settings-tab-${active}`} className="min-w-0 space-y-4">
+          {active === 'general' || !accountTab ? <NoAppState purpose="change its settings" /> : null}
+          {active === 'general' ? (
+            <>
+              <AccountWideSettings />
+              {entitlements.canCloseAccount ? <CloseAccountCard id={SETTINGS_SECTION_IDS.closeAccount} /> : null}
+            </>
+          ) : null}
+          {active === 'security' ? <SecuritySettingsPanel /> : null}
+          {active === 'display' ? displayPreferences : null}
+        </div>
       </div>
     );
   }
@@ -305,7 +339,10 @@ function SettingsPageBody({
         />
       </div>
 
+      {/* Keyed by app: a panel's unsaved edits and loaded values belong to the app they were read
+          from, so switching apps in the header starts it again instead of saving them onto the other app. */}
       <div
+        key={activeProjectId}
         role="tabpanel"
         id={`settings-panel-${active}`}
         aria-labelledby={`settings-tab-${active}`}
@@ -392,11 +429,7 @@ function SettingsPageBody({
         )}
         {active === 'display' && (
           <>
-            <div data-testid="settings-display">
-              <SettingsList title="Display" description="Saved in this browser. The same controls are in the menu under your name at the foot of the sidebar.">
-                <DisplayPreferences layout="page" focusMode={focusMode} onFocusChange={setFocusMode} />
-              </SettingsList>
-            </div>
+            {displayPreferences}
             <StartingPointSettings applies={startingPointApplies} />
             <div id={SETTINGS_SECTION_IDS.sidebarPages} className="scroll-mt-6 space-y-4">
               <SidebarPagesPanel />

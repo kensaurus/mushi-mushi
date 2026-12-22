@@ -20,7 +20,7 @@
  *              halfway).
  */
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { ReactNode, MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { overlayTween } from '../lib/motion-tokens'
@@ -42,7 +42,7 @@ interface ModalProps {
   open: boolean
   onClose: () => void
   title?: ReactNode
-  /** Optional ariaLabel when title is a ReactNode rather than a string. */
+  /** Overrides the dialog's name; without it the title names it, as text or as an element. */
   ariaLabel?: string
   /** Right side of header, e.g. meta badge. */
   headerAction?: ReactNode
@@ -75,6 +75,8 @@ export function Modal({
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement | null>(null)
   const previouslyFocusedRef = useRef<HTMLElement | null>(null)
+  const titleId = useId()
+  const namedByHeading = !ariaLabel && Boolean(title) && typeof title !== 'string'
   const { backdrop, panel } = useOverlayVariants()
   const overlayTransition = useMotionTransition(overlayTween)
 
@@ -153,6 +155,7 @@ export function Modal({
           role="dialog"
           aria-modal="true"
           aria-label={ariaLabel ?? (typeof title === 'string' ? title : undefined)}
+          aria-labelledby={namedByHeading ? titleId : undefined}
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-overlay backdrop-blur-sm p-3 overflow-y-auto"
           onClick={onBackdropClick}
           initial="hidden"
@@ -182,7 +185,7 @@ export function Modal({
           <header className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-2 flex-shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               {title && (
-                <h3 className="text-sm font-semibold text-fg truncate">{title}</h3>
+                <h3 id={titleId} className="text-sm font-semibold text-fg truncate">{title}</h3>
               )}
               {headerAction}
             </div>

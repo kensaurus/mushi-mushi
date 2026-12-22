@@ -334,25 +334,6 @@ const GATE_IDS = [
 ] as const;
 /** gate_findings.severity CHECK constraint (migration 20260504000000). */
 const GATE_FINDING_SEVERITIES = ['info', 'warn', 'error'] as const;
-/** agent_skills.category — derived from the slug prefix by skill-sync (categoryFromSlug). */
-const SKILL_CATEGORIES = [
-  'workflow',
-  'debug',
-  'test',
-  'audit',
-  'enhance',
-  'backend',
-  'design',
-  'deploy',
-  'data',
-  'mobile',
-  'docs',
-  'meta',
-  'mushi',
-  'protocol',
-  'iterate',
-  'other',
-] as const;
 /** POST /v1/admin/projects/:id/codebase/search `mode`: embeddings, or a file-path/symbol match. */
 const CODEBASE_SEARCH_MODES = ['semantic', 'name'] as const;
 /** ALLOWED_AGENT_OVERRIDES in _shared/agent-adapters.ts — what POST /v1/admin/fixes/dispatch accepts as `agent`. */
@@ -6051,7 +6032,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       description: descOf('list_skills'),
       annotations: annotationsFor('list_skills'),
       inputSchema: z.object({
-        category: z.enum(SKILL_CATEGORIES).optional().describe('Only skills in this category (the slug prefix).'),
+        category: z.string().optional().describe('Only skills in this family, e.g. "workflow", "audit", "plan", "core". Families come from the synced skill packs; an unknown one answers with the families that exist.'),
         search: z.string().optional().describe('Free-text search across slug, title, description'),
         page: z.number().optional().describe('Page number (default 1)'),
         limit: z.number().optional().describe('Max results per page (default 200, max 200)'),
@@ -6066,6 +6047,13 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       // apiCall unwraps the `{ ok, data }` envelope, so `data` is the skill array.
       const data = await apiCall<unknown[]>(`/v1/admin/skills?${qs}`);
       const skills = Array.isArray(data) ? data : [];
+      // The families are data (the pack's own index), so no list here can stay right: an empty
+      // answer for a family names the ones the catalog has now.
+      if (skills.length === 0 && args.category) {
+        const all = await apiCall<unknown[]>('/v1/admin/skills?limit=200');
+        const categories = [...new Set((Array.isArray(all) ? all : []).map((s) => (s as { category?: string | null }).category ?? 'other'))].sort();
+        return jsonText({ skills, count: 0, categories });
+      }
       return jsonText({ skills, count: skills.length });
     },
   );

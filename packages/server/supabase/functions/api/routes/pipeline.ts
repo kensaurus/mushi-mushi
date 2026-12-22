@@ -240,7 +240,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     projectsQ,
     db
       .from('reports')
-      .select('id, project_id, status, title, summary, description, created_at, processing_error')
+      .select('id, project_id, status, title, summary, description, created_at, processing_error, user_category, user_intent')
       .in('project_id', projectIds)
       // Every open bug (the Bugs page's Open chip): `classified` alone left
       // glot.it's 73 `triaged` bugs out, so Pipeline said 35 waiting while
@@ -316,7 +316,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   const revertsP = readOpenReverts(db, projectIds);
   const heldP = readHeldReverts(db, projectIds, now);
   const fixReportsP = started(
-    inChunks<ReportRow>(missing, (ids) => db.from('reports').select('id, project_id, status, title, summary, description, created_at, processing_error').in('id', ids) as never),
+    inChunks<ReportRow>(missing, (ids) => db.from('reports').select('id, project_id, status, title, summary, description, created_at, processing_error, user_category, user_intent').in('id', ids) as never),
   );
   const reviewsP = started(
     inChunks<ReviewRow>(attemptIds, (ids) =>

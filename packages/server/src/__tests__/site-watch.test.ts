@@ -466,6 +466,17 @@ describe('processCheck records suspects, files nothing', () => {
     expect(h.reports).toHaveLength(0)
   })
 
+  it('a blocked check drops only a suspect that a block made, never a real load failure', async () => {
+    const h = harness()
+    const failed = (path: string, error: string) => ({ url: `${BASE}${path}`, status: 'error' as const, statusCode: null, error })
+    await h.check([failed('/slow', 'net::ERR_TIMED_OUT'), failed('/old', 'net::ERR_TIMED_OUT')], 'c1')
+    // A row an older version recorded from a block.
+    h.pages.find((p) => p.url === `${BASE}/old`)!.detail = 'PDF scrape was prevented by anti-bot'
+    await h.check([failed('/slow', 'PDF scrape was prevented by anti-bot'), failed('/old', 'PDF scrape was prevented by anti-bot')], 'c2')
+    expect(h.pages.find((p) => p.url === `${BASE}/slow`)).toMatchObject({ resolved_at: null, fail_streak: 1 })
+    expect(h.pages.find((p) => p.url === `${BASE}/old`)!.resolved_at).toBeTruthy()
+  })
+
   it('an antibot error does not close a page that was really failing', async () => {
     const h = harness([filedRow('f1', '/pair')])
     const r = await h.check(

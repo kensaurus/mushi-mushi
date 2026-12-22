@@ -78,6 +78,7 @@ vi.mock('./VersionBadge', () => ({ VersionBadge: () => null }))
 vi.mock('./AskMushiSidebar', () => ({ AskMushiSidebar: () => null }))
 vi.mock('./RouteProgress', () => ({ RouteProgress: () => null }))
 
+import { MUSHI_GEOMETRY } from '@mushi-mushi/core'
 import { Layout } from './Layout'
 import { HeaderContextChip } from './ui/chrome'
 
@@ -164,6 +165,18 @@ describe('the header top row has no boxes (owner, 2026-12-06)', () => {
     const dots = [...desktopHeader().querySelectorAll('span.rounded-full')].filter((el) => (el.getAttribute('class') ?? '').split(/\s+/).includes('h-1.5'))
     expect(dots.length).toBeGreaterThan(0)
     for (const d of dots) expect(d.getAttribute('class')).not.toMatch(/(^|\s)-(top|right)-/)
+  })
+
+  // mushi-report a65d3d3a: the report launcher (52px on a 24px gutter) sat over the last row's button.
+  it('the page ends far enough above the bottom edge to scroll clear of the report launcher', () => {
+    act(() => {
+      root!.render(createElement(MemoryRouter, { initialEntries: ['/lessons'] }, createElement(Layout, null, createElement(Null))))
+    })
+    const page = container!.querySelector('#main-content > [data-page-width]')!
+    const inset = (cls: RegExp) => Number(cls.exec(page.getAttribute('class') ?? '')?.[1] ?? 0) * 4
+    const launcher = MUSHI_GEOMETRY.fabSize + MUSHI_GEOMETRY.gutter
+    expect(inset(/(?:^|\s)pb-(\d+)(?:\s|$)/)).toBeGreaterThan(launcher)
+    expect(inset(/(?:^|\s)sm:pb-(\d+)(?:\s|$)/)).toBeGreaterThanOrEqual(launcher + 16)
   })
 
   it('the sidebar shows no badge before its count exists', () => {

@@ -347,6 +347,33 @@ describe('routeGithubShipEvent (GitHub App release / deployment_status)', () => 
     expect(schedule).toHaveBeenCalledTimes(1)
   })
 
+  // Report 9f64a77b: the deploy checks read declared target ids, and the event only names an environment.
+  it("records the deploy under the app's one declared production target", async () => {
+    const target = (id: string, environment?: string) => ({ id, environment })
+    const manifests: Record<string, unknown[]> = {
+      'p-one': [target('web', 'production'), target('web-staging', 'staging')],
+      'p-two': [target('web'), target('api')],
+      'p-none': [],
+    }
+    const ids = Object.keys(manifests)
+    const db = makeFakeDb({
+      project_repos: ids.map((project_id) => ({ project_id, repo_url: 'https://github.com/acme/web', github_app_installation_id: 42 })),
+      app_recipe_snapshots: ids.map((project_id) => ({ project_id, is_current: true, manifest: { deploy: { targets: manifests[project_id] } } })),
+      deploy_observations: [],
+    })
+    await routeGithubShipEvent(
+      db as never,
+      'deployment_status',
+      { deployment_status: { state: 'success', environment: 'production' }, deployment: { sha: 'a1b2c3d4e5f6a7b8' }, repository: { full_name: 'acme/web' }, installation: { id: 42 } },
+      vi.fn(),
+    )
+    expect(Object.fromEntries(db.table('deploy_observations').map((o) => [o.project_id, [o.target_id, o.environment]]))).toEqual({
+      'p-one': ['web', 'production'],
+      'p-two': ['production', 'production'],
+      'p-none': ['production', 'production'],
+    })
+  })
+
   it('a release event records no deploy observation', async () => {
     const db = makeFakeDb({
       project_repos: [{ project_id: 'p-a', repo_url: 'https://github.com/acme/web', github_app_installation_id: 42 }],

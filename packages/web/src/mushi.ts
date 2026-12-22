@@ -513,8 +513,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (activeConfig.capture?.elementSelector !== false) {
       // The element's text follows the screenshot's privacy rules: none from
       // inside a redacted, masked or blocked area, the rest PII-scrubbed.
-      elementSelector ??= createElementSelector(privateSelector, piiScrubber.scrub, () =>
-        getLocale(activeConfig.widget?.locale === 'auto' ? undefined : activeConfig.widget?.locale).step3.elementSelectorHint);
+      const copy = () => getLocale(activeConfig.widget?.locale === 'auto' ? undefined : activeConfig.widget?.locale);
+      elementSelector ??= createElementSelector(privateSelector, piiScrubber.scrub, () => copy().step3.elementSelectorHint, () => copy().panel.pointAt);
     } else {
       elementSelector?.deactivate();
       elementSelector = null;

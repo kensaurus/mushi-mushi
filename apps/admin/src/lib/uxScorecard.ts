@@ -25,6 +25,33 @@ export const UX_DIMENSION_LABEL: Readonly<Record<UxDimension, string>> = {
   performance: 'Speed',
 }
 
+/** What makes a public page look plain, in the console's words (the server's UX_LOOK_SIGNS labels). */
+export const UX_LOOK_SIGN_LABEL = {
+  no_picture: 'no picture',
+  same_boxes: 'same box repeated',
+  one_text_style: 'one text size',
+  no_focus: 'nothing stands out',
+  long_text: 'long text',
+  empty_areas: 'large empty areas',
+} as const
+
+/** Whether a public page looks plain (ADR 0067): beside the score, never in it. */
+interface UxScorecardLook {
+  plain: boolean
+  signs: Array<{ sign: keyof typeof UX_LOOK_SIGN_LABEL; where: string }>
+  change: string
+}
+
+/** Signs named on the line; the rest are in the list under it. */
+const LOOK_SIGNS_ON_LINE = 3
+
+/** The look in one short line, or null when the page was not asked about or gave no usable answer. */
+export function lookLine(look: UxScorecardLook | null | undefined): string | null {
+  if (!look) return null
+  if (!look.plain) return 'Does not look plain'
+  return `Looks plain: ${look.signs.slice(0, LOOK_SIGNS_ON_LINE).map((s) => UX_LOOK_SIGN_LABEL[s.sign]).join(', ')}`
+}
+
 interface UxScorecardIssue {
   dimension: UxDimension
   severity: 'high' | 'medium' | 'low'
@@ -65,6 +92,8 @@ export interface UxScorecardRow {
   margin?: number
   /** A phone screen whose words could not be read (the app never idles): reviewed from its picture alone. */
   noText?: boolean
+  /** Public pages only: whether the page looks plain. */
+  look?: UxScorecardLook
 }
 
 export interface UxScorecardCause {

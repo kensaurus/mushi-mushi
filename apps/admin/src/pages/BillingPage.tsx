@@ -412,16 +412,20 @@ export function BillingPage() {
 
         {activeTab === 'plans' && (billing?.plans?.length ?? 0) > 0 && (
           <PlanComparisonTable
+            // The Monthly / Yearly switch starts from this app's own billing.
+            key={activeProject?.project_id ?? 'none'}
             plans={billing!.plans!}
             currentPlanId={activeTierId}
             // Same checkout as the Overview card's plan picker. Complimentary
             // accounts have no Stripe checkout, so no buttons there.
             onSelectPlan={
               activeProject && activeProject.billing_mode !== 'complimentary'
-                ? (planId) =>
-                    pickPlan(activeProject.project_id, planId, activeProject.subscription?.billing_interval ?? 'monthly')
+                ? (planId, interval) => pickPlan(activeProject.project_id, planId, interval)
                 : undefined
             }
+            currentInterval={activeProject?.subscription?.billing_interval ?? 'monthly'}
+            onCancelPlan={activeProject?.customer?.stripe_customer_id ? triggerManage : undefined}
+            needsApp={billing != null && projects.length === 0}
             busy={actioning === `checkout:${activeProject?.project_id ?? ''}`}
             currentUsage={
               activeProject

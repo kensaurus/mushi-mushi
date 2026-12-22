@@ -34,6 +34,7 @@ import {
   LANDING_FAQ_GROUPS,
 } from './landing-copy'
 import { MUSHI_TAGLINE_V2 } from '@mushi-mushi/brand'
+import { landingCopy } from './landing-copy-ja'
 import { ADMIN_DEMO_BASE } from '../data/admin-screenshots'
 import { urlFromSearch } from './production-check'
 import { FEATURES, NEED_LABELS } from '../components/FeatureTour'
@@ -219,33 +220,45 @@ describe('landing cinematic copy SSOT', () => {
     expect(existsSync(join(DOCS, 'content', 'demo', 'diagnosis.mdx'))).toBe(true)
   })
 
-  it('fills the hero right half with the real-bug clip and Kenji with his magnifier, desktop only (owner, 2026-11-14)', () => {
+  it('plays the button clip once per width: in the hero on a desktop, in the steps on a phone', () => {
     const hero = read('components', 'landing', 'CinematicEditorialHero.tsx')
     const visual = read('components', 'landing', 'LandingHeroVisual.tsx')
+    const steps = read('components', 'landing', 'DiagnosisScrollStage.tsx')
+    const clip = read('components', 'landing', 'LandingButtonClip.tsx')
+    const css = read('app', 'globals.css')
     expect(hero).toContain('<LandingHeroVisual />')
     // The eyebrow keeps its dot stamp: the navbar mark and the figure are enough.
     expect(hero).toContain('docs-editorial-hero__stamp landing-hanko')
-    // A real product visual: the bug-to-fix walkthrough, a poster until the
-    // reader presses play. No autoplay, and the video only loads then.
-    // (lib/demo-videos.test.ts already keeps animated images out of docs sources.)
-    expect(visual).toContain("['bug-to-fix']")
-    expect(visual).toMatch(/\{playing \? \(\s*<video/)
-    expect(visual).toContain('onClick={() => setPlaying(true)}')
-    expect(visual.match(/<button\s/g)).toHaveLength(1)
-    expect(visual).not.toMatch(/<Link\s|<a\s/)
-    // Phones download nothing: every image is a <source media> over a blank pixel.
-    expect(visual).toContain("const DESKTOP = '(min-width: 1024px)'")
-    expect(visual.match(/media=\{DESKTOP\}/g)).toHaveLength(2)
-    expect(visual.match(/src=\{BLANK_PIXEL\}/g)).toHaveLength(2)
+    expect(visual).toContain('<LandingButtonClip place="hero" />')
+    expect(steps).toContain('<LandingButtonClip place="steps" />')
+    // The copy that is not shown downloads nothing: a poster behind a media
+    // query, and a video that mounts only once its frame is on screen.
+    expect(clip).toContain("hero: '(min-width: 1024px)'")
+    expect(clip).toContain("steps: '(max-width: 1023.98px)'")
+    expect(clip).toContain('src={BLANK_PIXEL}')
+    expect(clip).toMatch(/\{near \? \(\s*<video/)
+    expect(css.slice(css.indexOf('.landing-hero-visual {'))).toMatch(/^\.landing-hero-visual \{\s*display: none;/)
+    expect(css).toMatch(/\.landing-button-clip\[data-place='steps'\] \{\s*display: none;/)
+    // The hero still has one action: a pause button is not a link.
+    expect(clip.match(/<button\s/g)).toHaveLength(1)
+    expect(visual + clip).not.toMatch(/<Link\s|<a\s/)
     // Kenji with his magnifier, decorative; the slot takes a second guide later.
     expect(visual).toContain("from '../../assets/mascot/mascot-magnify.webp'")
     expect(visual).toContain('<div className="landing-hero-guide" data-guides={HERO_GUIDES.length} aria-hidden="true">')
-    const css = read('app', 'globals.css')
     expect(css).toContain(".landing-hero-guide[data-guides='2'] {")
-    expect(css.slice(css.indexOf('.landing-hero-visual {'))).toMatch(/^\.landing-hero-visual \{\s*display: none;/)
-    // Entrance and idle motion only when the reader allows it; the sway stops after three cycles.
-    expect(css).toMatch(/@media \(min-width: 1024px\) and \(prefers-reduced-motion: no-preference\) \{\s*\.landing-hero-visual__frame \{/)
     expect(css).toMatch(/\.landing-hero-guide img \{\s*animation: docs-guide-idle [^;]* 3;/)
+  })
+
+  it('films the clip in each language and says the shop is made up', () => {
+    const clips = JSON.parse(read('data', 'walkthroughs.generated.json')) as Record<string, { video: string; poster: string; duration: number }>
+    for (const id of ['button-tap-en', 'button-tap-ja']) {
+      const c = clips[id]!
+      expect(c.duration, id).toBeGreaterThanOrEqual(10)
+      expect(c.duration, id).toBeLessThanOrEqual(20)
+      for (const file of [c.video, c.poster]) expect(existsSync(join(DOCS, 'public', file.split('?')[0]!)), file).toBe(true)
+    }
+    expect(landingCopy('en').UI.clipCaption).toMatch(/made-up shop/)
+    expect(landingCopy('ja').UI.clipCaption).toContain('架空')
   })
 
   it('keeps the honest numbers on /proof, linked from the landing (owner, 2026-11-14)', () => {

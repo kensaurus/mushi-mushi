@@ -22,6 +22,8 @@
   #wt-root { position: fixed; inset: 0; pointer-events: none; z-index: ${Z}; font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif; }
   #wt-cursor { position: fixed; left: 0; top: 0; width: 30px; height: 30px; transform: translate(-3px, -2px); transition: transform 120ms ease; filter: drop-shadow(0 2px 4px rgba(0,0,0,.45)); will-change: left, top; }
   #wt-cursor.down { transform: translate(-3px, -2px) scale(.82); }
+  #wt-cursor.touch, #wt-cursor.touch.down { width: 44px; height: 44px; transform: translate(-22px, -22px); filter: drop-shadow(0 2px 6px rgba(0,0,0,.3)); }
+  #wt-cursor.touch.down { transform: translate(-22px, -22px) scale(.8); }
   .wt-ripple { position: fixed; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 3px solid ${ACCENT}; animation: wt-ripple 650ms ease-out forwards; }
   @keyframes wt-ripple { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(3.6); } }
   #wt-ring { position: fixed; border-radius: 12px; border: 3px solid ${ACCENT}; box-shadow: 0 0 0 6px rgba(245,184,61,.22), 0 0 32px rgba(245,184,61,.35); opacity: 0; transition: left 520ms cubic-bezier(.2,.8,.2,1), top 520ms cubic-bezier(.2,.8,.2,1), width 520ms cubic-bezier(.2,.8,.2,1), height 520ms cubic-bezier(.2,.8,.2,1), opacity 300ms ease; animation: wt-pulse 1.6s ease-in-out infinite; }
@@ -62,6 +64,11 @@
     document.documentElement.appendChild(style)
     document.documentElement.appendChild(root)
     cursor = root.querySelector('#wt-cursor')
+    // On a phone the pointer is a fingertip.
+    if (window.__WT_TOUCH__) {
+      cursor.classList.add('touch')
+      cursor.innerHTML = '<circle cx="12" cy="12" r="10" fill="rgba(20,20,24,.28)" stroke="#fff" stroke-width="1.6"/>'
+    }
     ring = root.querySelector('#wt-ring')
     caption = root.querySelector('#wt-caption')
     card = root.querySelector('#wt-card')

@@ -16,6 +16,8 @@ export interface MembersStats {
   atSeatCap: boolean
   planId: string | null
   planDisplayName: string | null
+  /** Whether this team's plan includes teams. Absent from an API older than the console. */
+  teamsEnabled?: boolean
   currentUserRole: 'owner' | 'admin' | 'member' | 'viewer'
   canManage: boolean
   organizationName: string | null

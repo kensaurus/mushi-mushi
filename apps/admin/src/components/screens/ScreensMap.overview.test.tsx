@@ -100,6 +100,17 @@ describe('Screens overview order', () => {
     expect(sort.value).toBe('worst')
   })
 
+  it('a filter that hides the open screen closes it; a new score that moves it does not', () => {
+    const onFocus = vi.fn()
+    const show = (list: MapScreen[]) => act(() => root.render(createElement(ScreensMap, { screens: list, focusKey: '/zeta', onFocus })))
+    show(screens)
+    act(() => (host.querySelector('[data-testid="screens-group-needsWork"]') as HTMLButtonElement).click())
+    show(screens.map((s) => (s.key === '/zeta' ? scored('/zeta', 'Zeta', 9) : s)))
+    expect(onFocus).not.toHaveBeenCalled()
+    act(() => (host.querySelector('[data-testid="screens-group-unscored"]') as HTMLButtonElement).click())
+    expect(onFocus).toHaveBeenCalledWith(null)
+  })
+
   it('drops the filter when the selected group is gone', () => {
     act(() => root.render(createElement(ScreensMap, { screens, focusKey: null, onFocus: () => {} })))
     act(() => (host.querySelector('[data-testid="screens-group-unscored"]') as HTMLButtonElement).click())

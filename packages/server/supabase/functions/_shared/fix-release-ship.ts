@@ -21,6 +21,10 @@
  * closed PR stays closed, merged_at null, since 2026-12-05), the bug
  * goes to Fixed, fixes_succeeded is metered once. Content-only evidence never
  * promotes a second attempt of a report that already has a merged one.
+ *
+ * A combined fix's members ship with their lead (ADR 0111). When the lead's own
+ * report moved on to another pull request, the members are folded into that one
+ * on their own (the-wanting-mind #531 into #539): shipFoldedMembers checks each.
  */
 
 import type { getServiceClient } from './db.ts'
@@ -56,7 +60,7 @@ const MAX_RELEASES_READ = 6
 /** Closed fixes the merged-PR scan reads from GitHub. */
 const MAX_FIX_READS = 20
 
-export const SHIP_ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, shipped_at, pr_state, repo_id, created_at, updated_at'
+export const SHIP_ATTEMPT_COLUMNS = 'id, project_id, report_id, agent, branch, commit_sha, pr_url, pr_number, merged_at, shipped_at, pr_state, repo_id, created_at, updated_at, combined_into'
 
 export interface ShipAttemptRow extends FixAttemptMergeRow {
   pr_state?: string | null
@@ -64,6 +68,8 @@ export interface ShipAttemptRow extends FixAttemptMergeRow {
   repo_id?: string | null
   created_at?: string | null
   updated_at?: string | null
+  /** The lead of the combined fix this attempt is a member of (ADR 0111); null on a lead. */
+  combined_into?: string | null
 }
 
 /** owner/name, lower case, of a PR URL. */
@@ -264,7 +270,7 @@ export async function noteFoldMergedWithoutProof(
  */
 export async function promoteShippedFix(
   db: Db,
-  attempt: FixAttemptMergeRow,
+  attempt: FixAttemptMergeRow & { combined_into?: string | null },
   match: ShipMatch,
   repository: string,
 ): Promise<{ promoted: boolean; reason?: string }> {
@@ -279,6 +285,12 @@ export async function promoteShippedFix(
       .neq('id', attempt.id)
       .not('shipped_at', 'is', null)
     if (error || (count ?? 0) > 0) return { promoted: false, reason: error ? 'sibling_read_failed' : 'sibling_merged' }
+  }
+  if (attempt.combined_into) {
+    // This member ships without its lead. Every later write to the lead copies the lead's state onto its
+    // members (trg_fix_attempts_combined_push) and would erase the ship, so the member leaves it first.
+    const { error } = await db.from('fix_attempts').update({ combined_into: null }).eq('id', attempt.id)
+    if (error) return { promoted: false, reason: 'detach_failed' }
   }
   const res = await finalizeFixMerge(db, attempt, {
     prUrl: attempt.pr_url,
@@ -322,7 +334,78 @@ export async function shipCheckClosedFix(
   db: Db,
   gh: ShipGithub,
   attempt: ShipAttemptRow,
-  opts: { now: Date; pull?: PullFacts | null; windowDays?: number; dryRun?: boolean },
+  opts: ShipCheckOptions,
+): Promise<{ match: ShipMatch | null; promoted: boolean }> {
+  const result = await checkClosedFix(db, gh, attempt, opts)
+  // A shipped lead takes its members with it (finalizeFixMerge). One that did not ship may have members
+  // folded into another pull request.
+  if (!result.promoted && !opts.dryRun && !attempt.combined_into && !attempt.merged_at && !attempt.shipped_at) {
+    await shipFoldedMembers(db, gh, { leadId: attempt.id }, opts)
+  }
+  return result
+}
+
+interface ShipCheckOptions {
+  now: Date
+  pull?: PullFacts | null
+  windowDays?: number
+  dryRun?: boolean
+}
+
+/** Members of combined fixes read per check: a combined fix holds a handful of reports. */
+const MAX_FOLDED_MEMBERS = 50
+
+/**
+ * The members of combined fixes whose report still waits in Fixing behind a fold of its own: each gets
+ * the check a closed fix gets, so it ships with its batch or a person is asked. Without this only the
+ * lead was ever checked, and a member folded elsewhere stayed in Fixing after its batch merged
+ * (report 17d139cb). Returns how many shipped. Never throws.
+ */
+async function shipFoldedMembers(
+  db: Db,
+  gh: ShipGithub,
+  scope: { leadId: string } | { projectIds: string[]; repo: string; batchNumber: number },
+  opts: ShipCheckOptions,
+): Promise<number> {
+  try {
+    let q = db
+      .from('fix_attempts')
+      .select(SHIP_ATTEMPT_COLUMNS)
+      .eq('pr_state', 'closed')
+      .is('merged_at', null)
+      .is('shipped_at', null)
+    q = 'leadId' in scope
+      ? q.eq('combined_into', scope.leadId)
+      : q.in('project_id', scope.projectIds).not('combined_into', 'is', null).gte('created_at', new Date(opts.now.getTime() - BACKFILL_WINDOW_DAYS * DAY_MS).toISOString())
+    const { data, error } = await q.order('created_at', { ascending: false }).limit('leadId' in scope ? MAX_FOLDED_MEMBERS : 200)
+    if (error) return 0
+    const members = ((data ?? []) as ShipAttemptRow[]).filter((a) => !!a.combined_into && (!('leadId' in scope) || a.combined_into === scope.leadId))
+    if (members.length === 0) return 0
+    const { data: reps, error: repErr } = await db.from('reports').select('id, status, custom_metadata').in('id', [...new Set(members.map((a) => a.report_id))])
+    if (repErr) return 0
+    const waiting = new Set<string>()
+    for (const r of (Array.isArray(reps) ? reps : []) as Array<{ id: string; status: string; custom_metadata: unknown }>) {
+      const fold = r.status === 'fixing' ? foldedIntoOf(r.custom_metadata) : null
+      if (!fold) continue
+      if ('leadId' in scope || (fold.pr_number === scope.batchNumber && repoOfPrUrl(fold.pr_url) === scope.repo)) waiting.add(r.id)
+    }
+    let shipped = 0
+    for (const a of members) {
+      if (!waiting.has(a.report_id) || gh.exhausted) continue
+      if ((await checkClosedFix(db, gh, a, { ...opts, pull: null })).promoted) shipped++
+    }
+    return shipped
+  } catch (err) {
+    log.warn('release check of a combined fix member failed (non-fatal)', { err: err instanceof Error ? err.message : String(err) })
+    return 0
+  }
+}
+
+async function checkClosedFix(
+  db: Db,
+  gh: ShipGithub,
+  attempt: ShipAttemptRow,
+  opts: ShipCheckOptions,
 ): Promise<{ match: ShipMatch | null; promoted: boolean }> {
   try {
     const repo = repoOfPrUrl(attempt.pr_url)
@@ -488,7 +571,9 @@ export async function shipScanMergedPr(
       .limit(200)
     if (error) return 0
     const attempts = ((data ?? []) as ShipAttemptRow[]).filter((a) => repoOfPrUrl(a.pr_url) === repo && prNumberOfAttempt(a) !== release.number)
-    if (attempts.length === 0) return 0
+    // After the leads: a member its lead shipped a moment ago is no longer unshipped.
+    const members = () => shipFoldedMembers(db, gh, { projectIds: input.projectIds, repo, batchNumber: release.number }, { now: input.now })
+    if (attempts.length === 0) return await members()
     const facts: MergedPrFacts = { ...toMerged(release), commitShas: await gh.commitShas(repo, release.number) }
     // Reports this merged PR names on purpose: a "Mushi report: <id>" line in its body, or the
     // report's own record that its fix was folded into it (custom_metadata.folded_into). Such a
@@ -526,7 +611,7 @@ export async function shipScanMergedPr(
       if (match && (await promoteShippedFix(db, a, match, repo)).promoted) promoted++
       else if (!match) await noteFoldMergedWithoutProof(db, a, { number: release.number, mergedAt: release.mergedAt })
     }
-    return promoted
+    return promoted + (await members())
   } catch (err) {
     log.warn('merged-PR release scan failed (non-fatal)', { repo: input.repo, pr: input.release.number, err: err instanceof Error ? err.message : String(err) })
     return 0

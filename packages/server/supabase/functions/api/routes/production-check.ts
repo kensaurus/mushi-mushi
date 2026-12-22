@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/supabase/functions/api/routes/production-check.ts
- * PURPOSE: The free Production Check (docs site /check), served by api-ext.
+ * PURPOSE: The free Production Check (docs site /check), served by api-repo.
  *
  *   POST /v1/public/production-check      { url, email?, src? } → 202 { id, status }
  *   GET  /v1/public/production-check/:id  the report (never the email, IP hash or src)

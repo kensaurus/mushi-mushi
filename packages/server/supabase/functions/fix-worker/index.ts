@@ -1597,6 +1597,11 @@ ${
       if ((await pickOpenPr())?.prUrl !== pickedPr?.prUrl) {
         throw new Error("This report's pull request was opened or closed while Mushi Mushi was writing this fix. Nothing was pushed; try again.");
       }
+      // Someone pressed Stop while the fix was being written: push nothing.
+      if (await stoppedByPerson(db, dispatch.id, fixAttemptId)) {
+        await trace.end();
+        return new Response(JSON.stringify({ ok: true, cancelled: true }), { status: 200 });
+      }
       const prBranch =
         reuse?.branch ??
         generateFixBranchName(
@@ -2788,6 +2793,22 @@ async function codeMapGapFor(db: ReturnType<typeof getServiceClient>, projectId:
   } catch {
     return null;
   }
+}
+
+/**
+ * True when a person cancelled this dispatch while it ran. The attempt is closed as cancelled too.
+ * A failed read is not a cancel: the fix goes on.
+ * @internal Exported for unit tests only.
+ */
+export async function stoppedByPerson(db: ReturnType<typeof getServiceClient>, dispatchId: string, attemptId: string): Promise<boolean> {
+  const { data } = await db.from('fix_dispatch_jobs').select('status').eq('id', dispatchId).maybeSingle();
+  if ((data as { status?: string } | null)?.status !== 'cancelled') return false;
+  await db
+    .from('fix_attempts')
+    .update({ status: 'cancelled', error: 'Cancelled by operator.', completed_at: new Date().toISOString() })
+    .eq('id', attemptId)
+    .in('status', ['queued', 'pending', 'dispatched', 'running']);
+  return true;
 }
 
 /**

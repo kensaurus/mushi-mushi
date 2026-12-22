@@ -11,7 +11,7 @@
 
 import { z } from 'npm:zod@3'
 import { boundedArray, boundedRecord } from './bounded-array.ts'
-import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxDimension, type UxIssue, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
+import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_LOOK_SIGNS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxDimension, type UxIssue, type UxLookSign, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
 import { shotHashOf } from './missed-screen.ts'
@@ -105,6 +105,8 @@ const Facts = z.object({
   look: z.object({ textNodes: z.number().int().min(0).max(1_000_000), smallText: z.number().min(0).max(1), red: z.number().min(0).max(1) }).optional(),
   // A phone screen whose words could not be read (the app never idles): judged from its picture alone.
   noText: z.literal('never_idle').optional(),
+  // Opened with no account and not a sign-in page: the look question is asked (withPublicPage).
+  publicPage: z.boolean().optional(),
   /** The link the capture opened (`cheezu://changelog`), when it is not the route. */
   link: z.string().max(300).optional(),
 })
@@ -124,6 +126,14 @@ const Issue = z.object({
   evidenceSeen: z.boolean(),
 })
 
+const LOOK_SIGN_IDS = Object.keys(UX_LOOK_SIGNS) as [UxLookSign, ...UxLookSign[]]
+const Look = z.object({
+  plain: z.boolean(),
+  signs: boundedArray(z.object({ sign: z.enum(LOOK_SIGN_IDS), where: z.string().max(300) }), LOOK_SIGN_IDS.length),
+  change: z.string().max(400),
+  version: z.string().max(80),
+})
+
 const Score = z.object({
   key: z.string().max(500),
   page: z.string().max(300),
@@ -136,6 +146,8 @@ const Score = z.object({
   promptVersion: z.string().max(80),
   /** The model that scored the page (kept through the run's final sync). */
   model: z.string().max(120).optional(),
+  /** Whether a public page looks plain. A shape this server does not know is dropped, never the score with it. */
+  look: Look.optional().catch(undefined),
 })
 
 const CausePage = z.object({ key: z.string().max(500), label: z.string().max(300), issueTitle: z.string().max(200), evidence: z.string().max(500) })
@@ -204,6 +216,25 @@ export const UxScorecardSnapshot = z.object({
 export type UxScorecardSnapshot = z.infer<typeof UxScorecardSnapshot>
 
 export const UxScorecardFacts = Facts
+
+/** A page people sign in or sign up on: a form, not a page that presents something. */
+const SIGN_IN_PATH_RE = /(?:^|\/)(?:log-?in|sign-?in|sign-?up|register|auth)(?:\/|$|\?)/i
+
+/**
+ * Pure: a page's facts with `publicPage` as the server decides it: true only
+ * for a web page opened with no account that is not a sign-in page. The run
+ * says so (a worker's check with no account, a website check, which never
+ * signs in), or the CLI did when it opened the page without a profile. A run
+ * that signed in is never public, whatever was sent, and one that does not
+ * say is not guessed. A fix's branch capture is compared page by page, so its
+ * prompt stays as it was.
+ */
+export function withPublicPage(facts: UxPageFacts, run: { platform?: string | null; hasAccount?: boolean | null; siteCheck?: boolean; branchCapture?: boolean }): UxPageFacts {
+  const { publicPage: sent, ...rest } = facts
+  const web = !run.platform || run.platform === 'web'
+  const signedOut = run.hasAccount === false || (run.hasAccount == null && (run.siteCheck === true || sent === true))
+  return web && signedOut && !run.branchCapture && !SIGN_IN_PATH_RE.test(facts.path) ? { ...rest, publicPage: true } : rest
+}
 
 /**
  * Pure: the causes in a stored or sent blob, the way every route reads them:
