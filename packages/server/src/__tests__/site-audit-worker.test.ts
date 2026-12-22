@@ -42,7 +42,7 @@ const PAGES = [
   { metadata: { sourceURL: `${BASE}/th/events/pizza?${AUDIT_TAG}`, statusCode: 200, title: 'คืนพิซซ่า ที่ฟาร์ม Tsumagoi', description: 'คืนพิซซ่า', language: 'th' }, html: '', markdown: 'คืนพิซซ่า', links: [] },
 ]
 
-function fakeFetch(statuses: Record<string, number>, batchStatus = { v: 'completed' }, pages: unknown[] = PAGES) {
+function fakeFetch(statuses: Record<string, number>, batchStatus = { v: 'completed' }) {
   const calls: string[] = []
   const bodies: Record<string, Record<string, unknown>> = {}
   const f = (async (input: string, init: RequestInit = {}) => {
@@ -52,7 +52,7 @@ function fakeFetch(statuses: Record<string, number>, batchStatus = { v: 'complet
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
     if (url.endsWith('/v2/map')) return json({ links: [`${BASE}/th/events`, `${BASE}/th/events/pizza`, `${BASE}/sitemap.xml`, 'https://other.example/x'] })
     if (url.endsWith('/v2/batch/scrape')) return json({ id: 'batch-1' })
-    if (url.includes('/v2/batch/scrape/batch-1')) return json(batchStatus.v === 'completed' ? { status: 'completed', creditsUsed: pages.length, data: pages } : { status: batchStatus.v })
+    if (url.includes('/v2/batch/scrape/batch-1')) return json(batchStatus.v === 'completed' ? { status: 'completed', creditsUsed: 2, data: PAGES } : { status: batchStatus.v })
     return new Response('', { status: statuses[url] ?? 200 })
   }) as unknown as typeof fetch
   return { f, calls, bodies }
@@ -143,98 +143,5 @@ describe('runSiteAudits', () => {
 
   it('auditUrls keeps documents under the base, base first, capped', () => {
     expect(w.auditUrls(BASE, [`${BASE}/a`, { url: `${BASE}/b#x` }, `${BASE}/c.png`, 'https://else.dev/'], 2)).toEqual([BASE, `${BASE}/a`])
-  })
-
-  // mushi-report: 8aa02534-8250-40c7-9560-48b9cdc1291d
-  it('does not file a locale drop for an hreflang language toggle', async () => {
-    const db = seed()
-    const pages = [
-      {
-        metadata: {
-          sourceURL: `${BASE}/en/why?${AUDIT_TAG}`,
-          statusCode: 200,
-          title: 'Why this camp exists for visitors who read English',
-          description: 'An English page about the camp and who it is for',
-          language: 'en',
-        },
-        html: `<img src="/comparison.jpg" alt="A > B"><a href="${BASE}/why" hreflang="ja">日本語</a><a href="${BASE}/pricing">Pricing</a>`,
-        markdown: '',
-        links: [`${BASE}/why`, `${BASE}/pricing`],
-      },
-      {
-        metadata: { sourceURL: `${BASE}/en/pricing?${AUDIT_TAG}`, statusCode: 200, title: 'Pricing in English for this camp', description: 'Prices for a stay', language: 'en' },
-        html: '',
-        markdown: '',
-        links: [],
-      },
-    ]
-    const { f } = fakeFetch({}, { v: 'completed' }, pages)
-    const deps = { now: () => T0, fetch: f, resolveKey: async () => 'fc-test' }
-    await w.runSiteAudits(db as never, deps)
-    const out = await w.runSiteAudits(db as never, { ...deps, now: () => new Date(T0.getTime() + 3_600_000) })
-    expect(out[0].outcome).toBe('audited 2 pages, filed 1')
-    const report = db.table('reports')[0]
-    expect((report.custom_metadata as { rule: string }).rule).toBe('locale_link_drop')
-    expect(report.description).toContain('— /pricing')
-    expect(report.description).not.toContain('— /why')
-  })
-
-  it('does not file a locale drop for a character-reference language toggle', async () => {
-    const db = seed()
-    const pages = [
-      {
-        metadata: {
-          sourceURL: `${BASE}/en/why?${AUDIT_TAG}`,
-          statusCode: 200,
-          title: 'Why this camp exists for visitors who read English',
-          description: 'An English page about the camp and who it is for',
-          language: 'en',
-        },
-        html: `<img src="/comparison.jpg" alt="A > B"><a href="&#47;why" hreflang="ja">日本語</a><a href="${BASE}/pricing">Pricing</a>`,
-        markdown: '',
-        links: [`${BASE}/why`, `${BASE}/pricing`],
-      },
-      {
-        metadata: { sourceURL: `${BASE}/en/pricing?${AUDIT_TAG}`, statusCode: 200, title: 'Pricing in English for this camp', description: 'Prices for a stay', language: 'en' },
-        html: '',
-        markdown: '',
-        links: [],
-      },
-    ]
-    const { f } = fakeFetch({}, { v: 'completed' }, pages)
-    const deps = { now: () => T0, fetch: f, resolveKey: async () => 'fc-test' }
-    await w.runSiteAudits(db as never, deps)
-    const out = await w.runSiteAudits(db as never, { ...deps, now: () => new Date(T0.getTime() + 3_600_000) })
-    expect(out[0].outcome).toBe('audited 2 pages, filed 1')
-    const report = db.table('reports')[0]
-    expect((report.custom_metadata as { rule: string }).rule).toBe('locale_link_drop')
-    expect(report.description).toContain('— /pricing')
-    expect(report.description).not.toContain('— /why')
-  })
-
-  it('files a locale drop when an ordinary link shares the toggle URL', async () => {
-    const db = seed()
-    const pages = [
-      {
-        metadata: {
-          sourceURL: `${BASE}/en/why?${AUDIT_TAG}`,
-          statusCode: 200,
-          title: 'Why this camp exists for visitors who read English',
-          description: 'An English page about the camp and who it is for',
-          language: 'en',
-        },
-        html: `<a href="/why" hreflang="ja">日本語</a><a href="${BASE}/why">Why</a>`,
-        markdown: '',
-        links: [`${BASE}/why`],
-      },
-    ]
-    const { f } = fakeFetch({}, { v: 'completed' }, pages)
-    const deps = { now: () => T0, fetch: f, resolveKey: async () => 'fc-test' }
-    await w.runSiteAudits(db as never, deps)
-    const out = await w.runSiteAudits(db as never, { ...deps, now: () => new Date(T0.getTime() + 3_600_000) })
-    expect(out[0].outcome).toBe('audited 1 pages, filed 1')
-    const report = db.table('reports')[0]
-    expect((report.custom_metadata as { rule: string }).rule).toBe('locale_link_drop')
-    expect(report.description).toContain('— /why')
   })
 })

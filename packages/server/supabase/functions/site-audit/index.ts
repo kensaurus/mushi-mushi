@@ -32,13 +32,13 @@ import { resolveFirecrawl } from '../_shared/firecrawl.ts'
 import { assertProviderAddress, FIRECRAWL_CLOUD_BASE, isProviderUrl, requireCap, webFetchProviderOf, type WebFetchProvider } from '../_shared/web-fetch-provider.ts'
 import { SITE_WATCH_USER_AGENT } from '../_shared/site-watch.ts'
 import { monitorScrapeBody, untagMonitorUrl } from '../_shared/monitor-url.ts'
-import { pageFindings, pageHtmlForRules } from '../_shared/site-audit-locale.ts'
 import {
   isBrokenStatus,
   isDocumentUrl,
   isUnreadableRender,
   linkFindings,
   linkTargets,
+  pageFindings,
   reportDrafts,
   SITE_AUDIT_RULES,
   type AuditPage,
@@ -122,9 +122,8 @@ function toPage(raw: Record<string, unknown>): AuditPage | null {
     language: str(m.language),
     ogImage: str(m.ogImage) ?? str(m['og:image']),
     // Keep only what the rules read, so a 200-page batch of 500 KB pages fits
-    // in the edge runtime: the <img> tags, language-switch <a> tags, an ordinary
-    // <a> to the same URL, and the lines of the body with kana.
-    html: typeof raw.html === 'string' ? pageHtmlForRules(raw.html, url) : null,
+    // in the edge runtime: the <img> tags, and the lines of the body with kana.
+    html: typeof raw.html === 'string' ? (raw.html.match(/<img\b[^>]*>/gi) ?? []).join('') : null,
     markdown:
       typeof raw.markdown === 'string'
         ? raw.markdown

@@ -146,6 +146,10 @@ export function imageTargets(page: AuditPage): string[] {
 }
 
 /**
+ * The page rules: metadata, locale and alt text. Links and images are
+ * checked separately (they need the network), in `linkFindings`.
+ */
+/**
  * A render with no title, no description and no lang at all is a page
  * Firecrawl failed to read, not a page missing all three: on 2026-10-23 two
  * mushi-mushi docs pages came back that way and both had all three live.
@@ -154,11 +158,60 @@ export function isUnreadableRender(page: Pick<AuditPage, 'title' | 'description'
   return !page.title?.trim() && !page.description?.trim() && !page.language?.trim()
 }
 
+export function pageFindings(page: AuditPage, siblings: ReadonlySet<string>): PageFinding[] {
+  if (!isDocumentUrl(page.url) || (page.statusCode != null && page.statusCode >= 400) || isUnreadableRender(page)) return []
+  const out: PageFinding[] = []
+  const missing = [!page.title?.trim() && 'title', !page.description?.trim() && 'meta description', !page.language?.trim() && 'html lang'].filter(Boolean)
+  if (missing.length) out.push({ rule: 'page_metadata_missing', page: page.url, evidence: `no ${missing.join(', ')}` })
+
+  const locale = pathLocale(page.url)
+  if (locale) {
+    for (const [field, text] of [['title', page.title], ['description', page.description]] as const) {
+      const wrong = text ? wrongScript(text, locale) : null
+      if (wrong) out.push({ rule: 'locale_metadata_mismatch', page: page.url, evidence: `${field} reads as ${wrong}: "${text!.slice(0, 70)}"` })
+    }
+    const leaked = leakedStrings(page.markdown ?? '', locale)
+    if (leaked.length) out.push({ rule: 'locale_text_leak', page: page.url, evidence: leaked.join(' | ') })
+    const dropped = droppedLocaleLinks(page, locale, siblings)
+    if (dropped.length) out.push({ rule: 'locale_link_drop', page: page.url, evidence: dropped.slice(0, 3).join(', ') })
+  }
+  const noAlt = imagesWithoutAlt(page.html ?? '')
+  if (noAlt.length) out.push({ rule: 'image_alt_missing', page: page.url, evidence: `${noAlt.length} image(s): ${noAlt.slice(0, 3).join(', ')}` })
+  return out
+}
+
 /**
- * Page findings, including links that drop a locale, live in
- * site-audit-locale.ts. The admin API imports this file and must not pull
- * that scan into its upload.
+ * Links on a `/th/…` page that point at the same site's page without the
+ * locale when the localized page exists in the crawl (`siblings`).
  */
+export function droppedLocaleLinks(page: AuditPage, locale: string, siblings: ReadonlySet<string>): string[] {
+  let origin: string
+  let localePrefix: string
+  try {
+    const u = new URL(page.url)
+    origin = u.origin
+    const segs = u.pathname.split('/')
+    const i = segs.findIndex((s) => s.toLowerCase().startsWith(locale))
+    localePrefix = segs.slice(0, i).join('/')
+  } catch {
+    return []
+  }
+  const out = new Set<string>()
+  for (const link of page.links) {
+    let u: URL
+    try {
+      u = new URL(link, page.url)
+    } catch {
+      continue
+    }
+    if (u.origin !== origin || pathLocale(u.href)) continue
+    const rest = u.pathname.startsWith(localePrefix) ? u.pathname.slice(localePrefix.length) : null
+    if (rest == null || rest === '' || rest === '/') continue
+    const localized = `${origin}${localePrefix}/${locale}${rest}`.replace(/\/$/, '')
+    if (siblings.has(localized)) out.add(u.pathname)
+  }
+  return [...out]
+}
 
 /** Hosts that refuse automated requests: a 4xx from them says nothing. */
 const SKIP_HOSTS = /(^|\.)(facebook|instagram|linkedin|x|twitter|tiktok|threads)\.com$|(^|\.)calendar\.google\.com$|(^|\.)line\.me$/i
