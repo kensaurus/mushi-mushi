@@ -29,13 +29,16 @@ your browser, installs the SDK and writes your settings to `.env.local`.
 npx mushi-mushi
 ```
 
-**You'll see:** a report button in your app, and a new project in the [console](https://mushi.kensaur.us).
+It ends with a checklist of what is done and the next step for anything left,
+such as a few lines of code to paste.
+
+**You'll see:** a new project in the [console](https://mushi.kensaur.us) and, once the code is in and your app is running, a report button.
 
 Prefer your AI editor to run it? Paste this into Cursor or Claude Code:
 
 ```text
 Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run` and tell me what it will change. Then run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
 I approve it in my browser. It sends a test report at the end. If it prints
 code and names a file, add the code there. Then run `npx mushi-mushi doctor`
@@ -47,7 +50,9 @@ No SDK fits your stack? File reports with [one curl](/quickstart/http-api).
 ### Send your first report
 
 Tap the report button in your app and write one sentence. Or say yes when the
-wizard offers to send a test report.
+wizard offers to send a test report. That one comes from your terminal, so it
+checks your key and our server; only a report from your app shows that the
+button works.
 
 **You'll see:** the report in the console with a title, severity and likely cause, in about 10 seconds.
 

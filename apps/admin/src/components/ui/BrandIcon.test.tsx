@@ -49,6 +49,14 @@ const REQUIRED = [
   'vscode',
   'windsurf',
   'zed',
+  'langfuse',
+  'pagerduty',
+  'grok',
+  'googlegemini',
+  'deepseek',
+  'mistralai',
+  'bedrock',
+  'githubcopilot',
 ] as const
 
 describe('brand marks', () => {
@@ -74,7 +82,7 @@ describe('resolveBrand', () => {
   })
 
   it('returns null for an unknown service', () => {
-    expect(resolveBrand('langfuse')).toBeNull()
+    expect(resolveBrand('acme monitoring')).toBeNull()
     expect(resolveBrand('')).toBeNull()
   })
 })
@@ -107,9 +115,9 @@ describe('BrandIcon', () => {
   })
 
   it('renders a neutral fallback with the given name for an unknown brand', () => {
-    const el = render(<BrandIcon brand="langfuse" label="Langfuse" />)
+    const el = render(<BrandIcon brand="acme monitoring" label="Acme Monitoring" />)
     const svg = el.querySelector('svg')!
     expect(svg.getAttribute('data-brand')).toBe('unknown')
-    expect(svg.getAttribute('aria-label')).toBe('Langfuse')
+    expect(svg.getAttribute('aria-label')).toBe('Acme Monitoring')
   })
 })

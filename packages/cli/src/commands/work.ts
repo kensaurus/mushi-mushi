@@ -21,13 +21,14 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join, win32 } from 'node:path'
+import { basename, join } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import type { Command } from 'commander'
 import { apiCall, requireConfig, requireUuid } from '../cli-shared.js'
 import type { CliConfig } from '../config.js'
 import { MushiCliError } from '../errors.js'
 import type { WhoamiData } from '../cli-types.js'
+import { windowsInstaller } from '../package-manager-spawn.js'
 import { interruptedBy, onInterrupt } from '../signals.js'
 import { agentRun, agentSpec, agentUnavailable, cursorSignInState, parseLocalAgent, windowsCursorAgent, type AgentSignIn, type LocalAgent } from './work-agents.js'
 import { wrongRepoMessage } from './work-repo.js'
@@ -1537,39 +1538,6 @@ export async function installDeps(wt: string, log: (line: string) => void, box: 
   let r = await box(bin, args, { cwd: wt, timeoutMs: 10 * 60_000 })
   if (r.code !== 0) r = await box(bin, args, { cwd: wt, timeoutMs: 10 * 60_000 })
   if (r.code !== 0) log(`  deps: install failed twice, the agent works without them (${failureTail(r, 300)})`)
-}
-
-/** Where each package manager's own script sits beside node.exe (npm's bundle, a global install, corepack). */
-const WINDOWS_PM_SCRIPTS: Record<string, readonly string[]> = {
-  npm: ['node_modules/npm/bin/npm-cli.js'],
-  pnpm: ['node_modules/pnpm/bin/pnpm.cjs', 'node_modules/corepack/dist/pnpm.js'],
-  yarn: ['node_modules/yarn/bin/yarn.js', 'node_modules/corepack/dist/yarn.js'],
-}
-
-/**
- * @internal Exported for tests only. On Windows pnpm, npm and yarn are `.cmd`
- * shims, which spawn() cannot start without a shell: every install failed
- * with `spawn pnpm ENOENT` (2026-11-11). Run the package manager's own script
- * with this Node instead, never through cmd.exe: a shell anywhere in runProc
- * made CodeQL treat every git argument as shell input (alerts 417-420). Null
- * when no script is found, and the run goes on without an install.
- *
- * Beside node.exe first, then each PATH folder: `npm i -g pnpm` puts pnpm in
- * %APPDATA%\npm (on PATH, not beside node.exe), so the worker found no pnpm
- * and pnpm repos ran with no dependencies (2026-11-20). A standalone
- * `pnpm.exe` on PATH starts directly.
- */
-export function windowsInstaller(cmd: [string, string[]], platform: NodeJS.Platform, nodeExe: string, hasFile: (path: string) => boolean, pathDirs: readonly string[] = []): [string, string[]] | null {
-  if (platform !== 'win32') return cmd
-  // Windows path rules whatever the host: the tests run this on Linux too.
-  const dirs = [win32.dirname(nodeExe), ...pathDirs.map((d) => d.trim().replace(/^"|"$/g, '')).filter(Boolean)]
-  for (const dir of dirs) {
-    const script = (WINDOWS_PM_SCRIPTS[cmd[0]] ?? []).map((rel) => win32.join(dir, rel)).find((p) => hasFile(p))
-    if (script) return [nodeExe, [script, ...cmd[1]]]
-    const exe = win32.join(dir, `${cmd[0]}.exe`)
-    if (hasFile(exe)) return [exe, cmd[1]]
-  }
-  return null
 }
 
 /** @internal Exported for tests only. Pure: a commit hook that failed because a package is not installed, not because of the change. */

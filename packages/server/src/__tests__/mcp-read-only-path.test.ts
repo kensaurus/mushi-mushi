@@ -147,6 +147,17 @@ describe('the read-only MCP address', () => {
     expect(editor).toContain('reply_to_reporter')
   })
 
+  // The answer used to be a JSON string of a whole tool result inside the text (2026-12-20).
+  it('use_mushi answers in plain text, for the intent the sentence means', async () => {
+    const ask = async (intent: string) => {
+      const { body } = await rpc('/?features=all', 'tools/call', { name: 'use_mushi', arguments: { intent } })
+      return (body.result as unknown as { content: Array<{ text: string }> }).content[0].text
+    }
+    expect(await ask('set up Mushi')).toMatch(/^## Mushi Mushi — Set up/)
+    expect(await ask('fix login, it is broken')).toMatch(/^## Mushi Mushi — Fix a bug/)
+    expect(await ask('check that the fix worked')).toContain('get_fix_verification')
+  })
+
   it('introduces itself with the chat instructions', async () => {
     const init = { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'unit', version: '1' } }
     const text = async (path: string) => JSON.stringify((await rpc(path, 'initialize', init)).body.result)

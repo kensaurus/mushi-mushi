@@ -456,6 +456,12 @@ The caller ranks the alerts; `AlertCards` only lays them out.
 
 - `BrandIcon` (`components/ui/BrandIcon.tsx`) takes an id, a name or a domain
   (`"anthropic"`, `"Microsoft Teams"`, `"linear.app"`).
+- Panels, tabs and pages take their icon from one list, `components/ui/titleIcons.tsx`: a panel
+  (`Section`, `SettingsList`) by its title, a tab by its label, a page by its sidebar entry. Add the new title or label
+  there; `titleIcons.test.tsx` fails for a fixed title without one. A tab strip draws icons only
+  when every tab has one.
+- Beside a service, account or model name use `BrandName`, with `modelBrand(id)` for a model; for a
+  number that covers several makers use `BrandRow`.
 - Its marks are vendored in `brandMarks.ts` (Simple Icons, CC0; Firecrawl and
   Browserbase from their own sites). Nothing is fetched at runtime, because the
   admin CSP blocks favicon CDNs and fetching would leak which tools you use.

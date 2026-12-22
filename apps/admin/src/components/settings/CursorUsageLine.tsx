@@ -17,6 +17,7 @@ import { useState } from 'react'
 import type { PoolKey } from './byokPool'
 import { consoleDate } from '../../lib/format'
 import { Btn, Input, TargetMeter } from '../ui'
+import { BrandName, BrandRow, CURSOR_POOL_BRANDS } from '../ui/titleIcons'
 import { SettingsRow } from './SettingsRow'
 
 export interface UsageLine {
@@ -131,13 +132,20 @@ export function CursorMeter({ keyRow, now }: { keyRow: PoolKey; now: number }) {
   const pct = (n: number) => `${Math.round(n)}%`
   const two = u.first !== null && u.other !== null && Math.round(u.first) !== Math.round(u.other)
   const one = u.first ?? u.total ?? 0
-  const bars = two ? [{ used: u.first!, cap: capFirst }, { used: u.other!, cap: capOther }] : [{ used: one, cap: capFirst }]
+  const bars = two
+    ? [{ used: u.first!, cap: capFirst, brands: CURSOR_POOL_BRANDS.first }, { used: u.other!, cap: capOther, brands: CURSOR_POOL_BRANDS.other }]
+    : [{ used: one, cap: capFirst, brands: null }]
   return (
     <div title={line.text}>
       <span className="sr-only">{line.text}</span>
       <div aria-hidden="true" className="space-y-1">
         {bars.map((b, i) => (
-          <TargetMeter key={i} value={b.used / 100} target={b.cap / 100} barClass={meterFill(b.used, b.cap)} label={line.text} />
+          <div key={i} className="flex h-3 items-center gap-2">
+            {b.brands ? <span className="flex w-11 shrink-0"><BrandRow brands={b.brands} /></span> : null}
+            <div className="min-w-0 flex-1">
+              <TargetMeter value={b.used / 100} target={b.cap / 100} barClass={meterFill(b.used, b.cap)} label={line.text} />
+            </div>
+          </div>
         ))}
         <p className="text-2xs text-fg-secondary tabular-nums">
           {two ? `${pct(u.first!)} Cursor, ${pct(u.other!)} others, ` : `${pct(one)} used, `}
@@ -263,7 +271,7 @@ export function CursorCapsRow({
         <ul className="space-y-2" data-testid="byok-cursor-caps">
           {capped.map((k) => (
             <li key={k.id} data-key-id={k.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:justify-end">
-              {capped.length > 1 ? <span className="text-fg-secondary">{nameOf(k)}</span> : null}
+              {capped.length > 1 ? <span className="text-fg-secondary"><BrandName brand="cursor" size={14}>{nameOf(k)}</BrandName></span> : null}
               {canEdit(k) ? (
                 <CapsFields
                   // Remounts after a save, so the fields start again from what is stored.

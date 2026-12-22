@@ -8,7 +8,7 @@
  * dynamic imports below (same approach as hosted-oauth-discovery.test.ts).
  */
 
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Answer = { data?: unknown; error?: { message: string } | null }
 interface Op {
@@ -147,6 +147,68 @@ describe('readLlmBudgetState', () => {
     const { db } = project(5, 1, unpricedRows)
     const s = await budget.readLlmBudgetState(db as never, 'p1', NOW, async () => null)
     expect(s).toMatchObject({ spendUsd: 0.5, unpricedCalls: 2, unpricedEstimateUsd: 0, unestimatedCalls: 2, over: false })
+  })
+
+  // Sentry MUSHI-MUSHI-SERVER-4B: one failed price lookup left a call at $0 for every later check.
+  describe('the price book cannot be reached', () => {
+    const unreachable = async () => null
+    const reason = 'price lookup failed: Rate limit exceeded for trace t. Retry after 28098ms.'
+    const call = (over: Record<string, unknown>) => ({ used_model: 'gpt-6.1-terra', input_tokens: 1_000, output_tokens: 100, cost_usd: 0.003, price_source: 'catalog:openrouter', ...over })
+    const withRows = (budgetUsd: number, rows: unknown[]) => project(budgetUsd, 0, (op) => (op.table === 'llm_invocations' ? { data: rows } : null)).db as never
+    const lost = call({ input_tokens: 4_000, output_tokens: 1_000, cost_usd: null, price_source: null, unpriced_reason: reason })
+
+    it('the call counts at the most this month\'s priced calls of its model allow', async () => {
+      // True rates: $2 and $10 per 1M, so the lost call cost $0.018.
+      const s = await budget.readLlmBudgetState(withRows(5, [
+        call({ input_tokens: 50_000, output_tokens: 100, cost_usd: 0.101 }),
+        call({ input_tokens: 5_000, output_tokens: 5_000, cost_usd: 0.06 }),
+        lost,
+      ]), 'p1', NOW, unreachable)
+      expect(s).toMatchObject({ unpricedCalls: 1, unestimatedCalls: 0, unestimatedWhy: [] })
+      // Ceilings: 0.101 / 50k per input token, 0.06 / 5k per output token.
+      expect(s.unpricedEstimateUsd).toBeCloseTo(4_000 * (0.101 / 50_000) + 1_000 * (0.06 / 5_000), 9)
+      expect(s.unpricedEstimateUsd).toBeGreaterThanOrEqual(0.018)
+    })
+
+    it('that figure alone can put the app over its budget', async () => {
+      const rows = [call({ input_tokens: 5_000, output_tokens: 5_000, cost_usd: 0.06 }), lost]
+      expect(await budget.readLlmBudgetState(withRows(0.07, rows), 'p1', NOW, unreachable)).toMatchObject({ over: true })
+    })
+
+    it('cached OpenAI input is not mistaken for full-price input', async () => {
+      // 10k prompt, 9k of it cached: $0.002 for 1k full-price tokens is at most $2 per 1M, not $0.2.
+      const usd = budget.ledgerCeilingUsd({ model: 'gpt-6.1-terra', inputTokens: 1_000 }, 1_000, [
+        { model: 'gpt-6.1-terra', inputTokens: 10_000, cacheReadTokens: 9_000, costUsd: 0.002 },
+      ])
+      expect(usd).toBeCloseTo(0.002, 9)
+    })
+
+    it.each([
+      ['another model', [call({ used_model: 'gpt-6-luna', input_tokens: 9_000 })]],
+      ['shorter prompts only (a longer one can cost more per token)', [call({ input_tokens: 3_999 })]],
+      ['a provider\'s own, maybe discounted, charge', [call({ input_tokens: 9_000, price_source: 'vendor_actual' })]],
+      ['no call with output tokens', [call({ input_tokens: 9_000, output_tokens: 0 })]],
+    ])('no figure from %s: the call stays apart, with its model and reason', async (_what, peers) => {
+      const s = await budget.readLlmBudgetState(withRows(5, [...peers, lost]), 'p1', NOW, unreachable)
+      expect(s).toMatchObject({ unpricedEstimateUsd: 0, unestimatedCalls: 1, unestimatedWhy: [`gpt-6.1-terra: ${reason}`] })
+    })
+
+    it('the book still decides when it answers', async () => {
+      const s = await budget.readLlmBudgetState(withRows(5, [call({ input_tokens: 9_000, output_tokens: 900 }), lost]), 'p1', NOW, async () => 0.018)
+      expect(s.unpricedEstimateUsd).toBe(0.018)
+    })
+
+    it('a call with no figure is still an error in the log, and says which model and why', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+      // No Deno env here, so the real estimator has no price source: the book is unreachable.
+      await byok.enforceLlmBudget(withRows(5, [lost]), 'p-no-figure', 'openai')
+      await byok.enforceLlmBudget(withRows(5, [call({ input_tokens: 9_000, output_tokens: 900 }), lost]), 'p-figure', 'openai')
+      const lines = logged.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('LLM budget leaves out unpriced calls'))
+      logged.mockRestore()
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain('p-no-figure')
+      expect(lines[0]).toContain(`gpt-6.1-terra: ${reason}`)
+    })
   })
 
   it('a failing estimator never fails the budget read', async () => {

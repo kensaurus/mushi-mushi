@@ -9,7 +9,7 @@ import { syncKeychainAfterKeyChange } from '../keychain.js';
 import { runInit } from '../init.js';
 import { runLogin } from '../login.js';
 import { runMigrate } from '../migrate.js';
-import type { FrameworkId } from '../detect.js';
+import { FRAMEWORK_IDS, type FrameworkId } from '../detect.js';
 import { assertEndpoint, CLOUD_API_ENDPOINT, sameOrigin } from '../endpoint.js';
 import { apiCall, die, requireConfig, pad, probeEndpointHealth } from '../cli-shared.js';
 import type { WhoamiData, StatsData, ActivationData } from '../cli-types.js';
@@ -23,9 +23,9 @@ program
   .description('Set up the Mushi Mushi SDK in this project (auto-detects framework)')
   .option('--project-id <id>', 'Skip the prompt — pass UUID from the Projects page')
   .option('--api-key <key>', 'Skip the prompt — pass the API key (CI only)')
-  .option('--framework <id>', 'Force a framework (next, react, vue, nuxt, svelte, sveltekit, angular, expo, react-native, capacitor, vanilla)')
+  .option('--framework <id>', `Force a framework (${FRAMEWORK_IDS.join(', ')})`)
   .option('--skip-install', "Print the install command instead of running it")
-  .option('-y, --yes', 'Accept detected framework without prompting')
+  .option('-y, --yes', 'Take the defaults without asking: replaces Mushi Mushi settings already in your env file, and adds the snippet to a plain JavaScript app')
   .option('--cwd <path>', 'Run the wizard in a different directory')
   .option('--endpoint <url>', 'Override the Mushi API endpoint (self-hosted)')
   .option('--skip-test-report', 'Skip the end-of-wizard "send a test report" prompt')

@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom'
 import { Badge, RelativeTime, Section, type BadgeTone } from '../ui'
 import { initialsOf, type HomeAccess, type HomeSection, type SdkFreshness } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
+import { BrandIcon } from '../ui/BrandIcon'
 import { groupHomeKeys } from '../../lib/homeView'
 import { AHEAD_OF_STABLE_TEXT, aheadOfStable } from '../../lib/sdkVersionCompare'
 import { appKeysHref, appMintKeyHref } from '../../lib/projectKeys'
@@ -52,6 +53,7 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
             <Row term="Repo">
               {a.repo ? (
                 <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <BrandIcon brand="github" size={14} decorative className="shrink-0 text-fg" />
                   <a href={a.repo.url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-link hover:underline max-sm:leading-10">
                     {a.repo.url.replace(/^https?:\/\/(www\.)?github\.com\//, '')} ↗
                   </a>

@@ -33,6 +33,11 @@ description: How Mushi Mushi turns a one-sentence user complaint into a diagnosi
   marks the draft ready. Only "merge" does; "fix first" and "hold" leave the PR
   a draft.
 
+  **Correction, 2026-12-20.** "Sentry sees what your code throws" below is too
+  simple. Sentry also has a [User Feedback widget](https://docs.sentry.io/platforms/javascript/user-feedback/)
+  that takes reports when nothing threw. The difference is what happens to a
+  report next.
+
 > Sentry sees what your code throws. Mushi Mushi sees what your users *feel*.
 
 This is the post I would have wanted to read a year ago, when I was staring at a Sentry dashboard that was perfectly green while three people in a row told me the login button on iPad Safari "did nothing." No exception. No 5xx. No console error. Just a user, frustrated.

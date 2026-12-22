@@ -32,7 +32,7 @@ const ALIASES: Record<string, BrandId> = {
   sentry: 'sentry',
   github: 'github',
   githubcloudagent: 'github',
-  githubcopilot: 'github',
+  githubcopilot: 'githubcopilot',
   slack: 'slack',
   linear: 'linear',
   jira: 'jira',
@@ -55,6 +55,19 @@ const ALIASES: Record<string, BrandId> = {
   codeium: 'windsurf',
   zed: 'zed',
   zedindustries: 'zed',
+  langfuse: 'langfuse',
+  pagerduty: 'pagerduty',
+  grok: 'grok',
+  xai: 'grok',
+  gemini: 'googlegemini',
+  googlegemini: 'googlegemini',
+  deepseek: 'deepseek',
+  mistral: 'mistralai',
+  mistralai: 'mistralai',
+  bedrock: 'bedrock',
+  awsbedrock: 'bedrock',
+  amazonbedrock: 'bedrock',
+  copilot: 'githubcopilot',
 }
 
 const DOMAINS: Record<string, BrandId> = {
@@ -86,6 +99,11 @@ const DOMAINS: Record<string, BrandId> = {
   'windsurf.com': 'windsurf',
   'codeium.com': 'windsurf',
   'zed.dev': 'zed',
+  'langfuse.com': 'langfuse',
+  'pagerduty.com': 'pagerduty',
+  'x.ai': 'grok',
+  'deepseek.com': 'deepseek',
+  'mistral.ai': 'mistralai',
 }
 
 /** Resolve an id, name or domain to a vendored mark; null when unknown. */

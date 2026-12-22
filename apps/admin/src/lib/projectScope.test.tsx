@@ -105,6 +105,7 @@ describe('allAppsSupportFor', () => {
     expect(allAppsSupportFor('/projects')).toBe('account')
     expect(allAppsSupportFor('/org/acme/settings/members')).toBe('account')
     expect(allAppsSupportFor('/providers')).toBe('account')
+    expect(allAppsSupportFor('/revenue')).toBe('account')
     expect(allAppsSupportFor('/users')).toBe('account')
     expect(allAppsSupportFor('/docs-bridge')).toBe('account')
     expect(allAppsSupportFor('/feedback')).toBe('account')
