@@ -28985,10 +28985,9 @@ report stays open when:
 - less than 60% of the fix's lines are in the final diff, or its files are not.
 
 The bug's page then says why, for example **#71 merged, but a later commit in
-it took this fix back out. The report stays open.** If the bug is
-fixed another way, press **It is fixed: close** beside that line and say how. The next pull request
+it took this fix back out. The report stays open.** The next pull request
 with its `Mushi report: <id>` line becomes the fix. If the fix did ship in
-another form, close the report yourself.
+another form, press **It is fixed: close** beside that line and say how.
 
 #### Quality gate and rollback
 
@@ -29105,7 +29104,9 @@ It checks:
 - **Screens:** a worker of the app serves the pull request's base and its
   head, captures the same pages and scores both. A page holds when it stopped
   loading, scrolls sideways, shows new console errors or more accessibility
-  problems, or lost a button, whatever its score. On scores, a page holds only
+  problems, or lost a button or link, whatever its score. A link with new
+  words on the same address counts as renamed: the check names it and does not
+  hold. A renamed button still holds. On scores, a page holds only
   when it fell 2 points or more **and** more than its score usually varies
   (each side's score is the middle of its judgments); a fall inside that
   variation reads **Not conclusive**, never OK. A page that fell below the

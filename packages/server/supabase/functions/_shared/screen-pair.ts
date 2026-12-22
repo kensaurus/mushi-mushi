@@ -65,6 +65,8 @@ export interface PageSignals {
   axeRules: readonly string[]
   /** Visible button and link labels. */
   controls: readonly string[]
+  /** The address behind each link's words (a fingerprint); absent when the capture kept only words (older CLI). */
+  links?: ReadonlyArray<{ label: string; to: string }> | null
 }
 
 export interface PairSide {
@@ -141,6 +143,43 @@ function newConsoleErrors(base: PageSignals, head: PageSignals): { count: number
   return { count: Math.max(0, head.consoleErrors - base.consoleErrors), first: null }
 }
 
+/**
+ * Pure: the base's buttons and links the head does not show, and the links among them that only got
+ * new words (ADR 0152): every address the old words led to is still there under a name that address
+ * did not have. One new name accounts for one old one. A button has no address, so it is gone.
+ */
+function goneControls(base: PageSignals, head: PageSignals): { gone: string[]; renamed: Array<{ from: string; to: string[] }> } {
+  const missing = base.controls.filter((c) => c.trim() && !head.controls.includes(c))
+  if (missing.length === 0 || !base.links || !head.links) return { gone: missing, renamed: [] }
+  const baseLinks = base.links
+  const newNames = new Map<string, string[]>()
+  for (const l of head.links) {
+    if (!baseLinks.some((b) => b.to === l.to && b.label === l.label)) newNames.set(l.to, [...(newNames.get(l.to) ?? []), l.label])
+  }
+  const gone: string[] = []
+  const renamed: Array<{ from: string; to: string[] }> = []
+  for (const from of missing) {
+    const addresses = [...new Set(baseLinks.filter((l) => l.label === from).map((l) => l.to))]
+    if (addresses.length > 0 && addresses.every((a) => newNames.get(a)?.length)) renamed.push({ from, to: [...new Set(addresses.map((a) => newNames.get(a)!.shift()!))] })
+    else gone.push(from)
+  }
+  return { gone, renamed }
+}
+
+/** How many renamed links the note names; the rest are counted. */
+const MAX_NAMED_RENAMED = 3
+
+/** Pure: "Renamed link on /guide, same address: "New year" is now "Year-end money"." Empty when none was renamed. */
+function renamedNote(pages: ReadonlyArray<{ path: string; from: string; to: string[] }>): string {
+  if (pages.length === 0) return ''
+  const quote = (t: string) => `"${t.slice(0, 40)}"`
+  const paths = [...new Set(pages.map((p) => p.path))]
+  const where = paths.length === 1 ? `on ${paths[0]}` : `on ${paths.length} pages`
+  const named = pages.slice(0, MAX_NAMED_RENAMED).map((p) => `${quote(p.from)} is now ${p.to.map(quote).join(' and ')}`)
+  const rest = pages.length - named.length
+  return `Renamed ${pages.length === 1 ? 'link' : 'links'} ${where}, same address: ${named.join(', ')}${rest > 0 ? `, and ${rest} more` : ''}.`
+}
+
 /** Pure: what got worse on the head without asking the judge. Plain words, empty when nothing did. */
 export function signalRegressions(base: PageSignals | null | undefined, head: PageSignals | null | undefined): string[] {
   if (!base || !head) return []
@@ -152,7 +191,7 @@ export function signalRegressions(base: PageSignals | null | undefined, head: Pa
     const fresh = head.axeRules.filter((r) => !base.axeRules.includes(r))
     out.push(`${head.axeSerious - base.axeSerious} more serious accessibility ${head.axeSerious - base.axeSerious === 1 ? 'problem' : 'problems'}${fresh.length ? ` (${fresh.slice(0, 3).join(', ')})` : ''}`)
   }
-  const gone = base.controls.filter((c) => c.trim() && !head.controls.includes(c))
+  const { gone } = goneControls(base, head)
   if (gone.length > 0) out.push(`${gone.length === 1 ? 'a button or link is' : `${gone.length} buttons or links are`} gone (${gone.slice(0, 3).map((c) => `"${c.slice(0, 40)}"`).join(', ')})`)
   return out
 }
@@ -202,6 +241,7 @@ export function pairVerdict(
   const drops: Array<{ path: string; before: number; after: number; drop: number; belowFloor: boolean }> = []
   const stopped: string[] = []
   const flagged: Array<{ path: string; signals: string[] }> = []
+  const renamed: Array<{ path: string; from: string; to: string[] }> = []
   let compared = 0
   let changed = 0
 
@@ -218,6 +258,7 @@ export function pairVerdict(
     if (p.base.unfinished) { notChecked.push({ path: p.path, why: 'loading' }); continue }
     // Measured, not judged: these count whatever the scores say.
     const signals = signalRegressions(p.base.signals, p.head.signals)
+    if (p.base.signals && p.head.signals) renamed.push(...goneControls(p.base.signals, p.head.signals).renamed.map((r) => ({ path: p.path, ...r })))
     if (signals.length > 0) { flagged.push({ path: p.path, signals }); compared++; changed++; continue }
     const sameShot = !!p.base.shotHash && p.base.shotHash === p.head.shotHash
     if (sameShot) { compared++; continue }
@@ -266,6 +307,8 @@ export function pairVerdict(
 
   drops.sort((a, b) => b.drop - a.drop)
   const total = pages.length
+  // A note, never a hold: last, so a cut-off detail keeps what holds.
+  const renamedText = renamedNote(renamed)
   const notCheckedText = notChecked.length ? `${notChecked.length} not checked: ${notCheckedSummary(notChecked)}.` : ''
 
   if (stopped.length > 0 || flagged.length > 0 || drops.length > 0) {
@@ -305,7 +348,7 @@ export function pairVerdict(
       needsConfirm,
       needsPairwise,
       line,
-      detail: [lead, alsoWorse, notCheckedText].filter(Boolean).join(' '),
+      detail: [lead, alsoWorse, notCheckedText, renamedText].filter(Boolean).join(' '),
     }
   }
 
@@ -330,7 +373,7 @@ export function pairVerdict(
       line,
       detail: total === 0
         ? 'No page of this fix was captured, so a person looks before it ships.'
-        : `${compared} of ${total} compared, none worse. ${notCheckedText} A page Mushi Mushi could not compare is never a pass.`,
+        : `${compared} of ${total} compared, none worse. ${notCheckedText} A page Mushi Mushi could not compare is never a pass.${renamedText ? ` ${renamedText}` : ''}`,
     }
   }
 
@@ -343,8 +386,11 @@ export function pairVerdict(
     needsConfirm,
     needsPairwise,
     line: `Screens: ${compared} ${compared === 1 ? 'page' : 'pages'}, none worse`,
-    detail: changed === 0
-      ? 'No captured page changed its picture.'
-      : `${changed} changed ${changed === 1 ? 'page' : 'pages'} kept their score within the hold line of ${threshold} (noise ±${JUDGE_NOISE}).`,
+    detail: [
+      changed === 0
+        ? 'No captured page changed its picture.'
+        : `${changed} changed ${changed === 1 ? 'page' : 'pages'} kept their score within the hold line of ${threshold} (noise ±${JUDGE_NOISE}).`,
+      renamedText,
+    ].filter(Boolean).join(' '),
   }
 }

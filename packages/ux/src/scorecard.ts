@@ -51,6 +51,7 @@ import {
 } from './scorecard-rubric.js'
 import { SCREENSHOT_PUT_HEADERS, type SyncConfig } from './sync.js'
 import type { ReplayStep } from './types.js'
+import { linkTargets } from './link-targets.js'
 import { webBuild, type UploadBuild } from './build-info.js'
 
 export type ScoreVia = 'server' | 'claude-code' | 'cursor' | 'anthropic-api'
@@ -81,10 +82,16 @@ export const FACTS_SCRIPT = `(() => {
   const crumb = document.querySelector('nav[aria-label*="readcrumb" i], [class*="breadcrumb" i]')
   const headings = [...main.querySelectorAll('h1, h2, h3')].filter(visible).map((h) => clean(h.innerText)).filter(Boolean)
   const controls = []
+  const links = []
   for (const el of main.querySelectorAll('button, a[href], [role="button"], [role="tab"], select')) {
     if (!visible(el)) continue
     const t = clean(el.getAttribute('aria-label') || el.innerText || el.getAttribute('title') || '')
     if (t && t.length <= 80 && !controls.includes(t)) controls.push(t)
+    if (t && t.length <= 80) {
+      const href = (el.getAttribute('href') || '').trim()
+      const url = href && href !== '#' && typeof el.href === 'string' && /^https?:/.test(el.href) ? el.href : ''
+      links.push([t, url.startsWith(location.origin + '/') ? url.slice(location.origin.length) : url])
+    }
     if (controls.length >= 100) break
   }
   const text = clean(main.innerText)
@@ -113,6 +120,7 @@ export const FACTS_SCRIPT = `(() => {
     headings: headings.slice(0, 40),
     text: (outside.length ? 'Outside the page content: ' + outside.join(' | ') + '\\n' : '') + text,
     controls,
+    links,
     overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     busy,
     sig: text.length + ':' + text.slice(0, 400),
@@ -126,6 +134,8 @@ interface RawFacts {
   headings: string[]
   text: string
   controls: string[]
+  /** Words and address ('' for a button) of each control; linkTargets keeps fingerprints of them. */
+  links?: Array<[string, string]>
   overflowX: boolean
   busy: boolean
   sig: string
@@ -232,6 +242,7 @@ export async function capturePage(
       headings: f.headings,
       text: f.text.slice(0, 8000),
       controls: f.controls,
+      ...(f.links ? { links: linkTargets(f.links) } : {}),
       ...(earlyFacts && earlyFacts.text !== f.text ? { earlyText: earlyFacts.text.slice(0, 3000) } : {}),
       settleMs,
       // targets: the elements each rule flagged (up to 5 selectors a rule). With ids alone, a rule

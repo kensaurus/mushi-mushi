@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-23-a-renamed-link-is-a-note",
+      "date": "2026-12-23",
+      "title": "A renamed link no longer holds a pull request",
+      "summary": "Mushi check compared links by their words, so a link you renamed read as \"a button or link is gone\" and held the pull request. It now looks at the link's address too. The same address with new words is a note that names both, such as \"New year\" is now \"Year-end money\". A link whose address left the page still holds.",
+      "upgrade": {
+        "change": "A pull request that only renames a link passes this part of the screen check. Buttons have no address, so a renamed button still holds. The check stores a fingerprint of each link's address, not the address.",
+        "default": "unchanged",
+        "turnOff": "There is no separate switch. It starts when your worker runs the next CLI release; until then links are compared by words, as before. The Mushi check can be Off, Report only or Block, as you set it."
+      }
+    },
+    {
       "id": "2026-12-23-a-merge-closes-only-what-it-carries",
       "date": "2026-12-23",
       "title": "A merge closes a report only when its fix is in it",

@@ -8,6 +8,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { pageSignals } from '../../supabase/functions/_shared/screen-pair-db.ts'
+import { UxScorecardFacts } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
 import { DEFAULT_SCREEN_DROP, fmtScore, notCheckedSummary, pairVerdict, signalRegressions, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
 
 const side = (judgments: number[], over: Partial<PairSide> = {}): PairSide => ({ judgments, shotHash: null, broken: false, signInNeeded: false, ...over })
@@ -172,6 +174,68 @@ describe('a main version that had not finished loading', () => {
     expect(pairVerdict([page('/a', base, side([8], { shotHash: 'b', broken: true }))]).verdict).toBe('hold')
     const s = (controls: string[]) => ({ overflowX: false, consoleErrors: 0, axeSerious: 0, axeRules: [], controls })
     expect(pairVerdict([page('/a', side([8], { shotHash: 'a', signals: s(['Save']) }), side([8], { shotHash: 'b', unfinished: true, signals: s([]) }))]).verdict).toBe('hold')
+  })
+})
+
+// ADR 0152: a renamed link held a fix (a guide renamed on purpose, 2026-12-22): its words were gone, its address was not.
+describe('a link with new words on the same address', () => {
+  type Link = { label: string; to: string }
+  const sig = (controls: string[], links?: Link[]) => ({ overflowX: false, consoleErrors: 0, axeSerious: 0, axeRules: [] as string[], controls, ...(links ? { links } : {}) })
+  const link = (label: string, to: string): Link => ({ label, to })
+  const at = (base: ReturnType<typeof sig>, head: ReturnType<typeof sig>) =>
+    pairVerdict([page('/guide', side([8, 8], { shotHash: 'a', signals: base }), side([8, 8], { shotHash: 'b', signals: head }))])
+
+  it('is renamed: a note, not a hold', () => {
+    const r = at(sig(['New year', 'Save'], [link('New year', 'n')]), sig(['Year-end money', 'Save'], [link('Year-end money', 'n')]))
+    expect(r.verdict).toBe('ship')
+    expect(r.line).toBe('Screens: 1 page, none worse')
+    expect(r.detail).toContain('Renamed link on /guide, same address: "New year" is now "Year-end money".')
+  })
+
+  it('still holds when its address left the page', () => {
+    const r = at(sig(['New year'], [link('New year', 'n')]), sig(['Year-end money'], [link('Year-end money', 'other')]))
+    expect(r.verdict).toBe('hold')
+    expect(r.detail).toContain('a button or link is gone ("New year")')
+    expect(r.detail).not.toContain('Renamed')
+  })
+
+  it('still holds when one of two links to an address is removed and nothing has new words', () => {
+    const base = sig(['FAQ', 'Read the questions'], [link('FAQ', 'f'), link('Read the questions', 'f')])
+    expect(at(base, sig(['FAQ'], [link('FAQ', 'f')])).verdict).toBe('hold')
+    // Two links gone, one new name: one was renamed, the other is gone.
+    const r = at(sig(['A', 'B'], [link('A', 'x'), link('B', 'x')]), sig(['C'], [link('C', 'x')]))
+    expect(r.verdict).toBe('hold')
+    expect(r.detail).toContain('a button or link is gone ("B")')
+    expect(r.detail).toContain('"A" is now "C"')
+  })
+
+  it('the same words on two addresses: both need a new name', () => {
+    const base = sig(['Read more'], [link('Read more', 'a'), link('Read more', 'b')])
+    expect(at(base, sig(['Read A'], [link('Read A', 'a')])).verdict).toBe('hold')
+    expect(at(base, sig(['Read A', 'Read B'], [link('Read A', 'a'), link('Read B', 'b')])).verdict).toBe('ship')
+  })
+
+  it('a button has no address, so its new words hold as before; so does a capture without addresses', () => {
+    expect(at(sig(['Save', 'Guide'], [link('Guide', 'g')]), sig(['Store', 'Guide'], [link('Guide', 'g')])).verdict).toBe('hold')
+    expect(at(sig(['New year']), sig(['Year-end money'], [link('Year-end money', 'n')])).verdict).toBe('hold')
+    expect(at(sig(['New year'], [link('New year', 'n')]), sig(['Year-end money'])).verdict).toBe('hold')
+  })
+
+  it('names three renamed links and counts the rest, and keeps the note beside a hold and an unchecked page', () => {
+    const names = ['a', 'b', 'c', 'd', 'e']
+    const many = at(sig(names.map((n) => `Old ${n}`), names.map((n) => link(`Old ${n}`, n))), sig(names.map((n) => `New ${n}`), names.map((n) => link(`New ${n}`, n))))
+    expect(many.detail).toContain('"Old c" is now "New c", and 2 more.')
+    const base = side([8, 8], { shotHash: 'a', signals: sig(['Old'], [link('Old', 'o')]) })
+    const head = side([8, 8], { shotHash: 'b', signals: sig(['New'], [link('New', 'o')]) })
+    expect(pairVerdict([page('/x', base, head), page('/y', null, head)])).toMatchObject({ verdict: 'needs_you', detail: expect.stringContaining('Renamed link on /x') })
+  })
+
+  it('the address travels from the stored facts to the comparison', () => {
+    const facts = { overflowX: false, consoleErrors: 0, controls: ['Guide'], links: [link('Guide', '0123456789abcdef')] }
+    expect(pageSignals(facts)?.links).toEqual(facts.links)
+    expect(pageSignals({ ...facts, links: undefined })).not.toHaveProperty('links')
+    const stored = UxScorecardFacts.parse({ key: '/', path: '/', label: 'Home', title: 'Home', headings: [], text: 't', settleMs: 1, axe: null, cls: 0, viewport: { width: 1440, height: 900 }, ...facts })
+    expect(stored.links).toEqual(facts.links)
   })
 })
 
