@@ -30,7 +30,8 @@ export function formatOf(width: number, height: number): VideoFormat {
 /** Size and length as this browser reads them. Rejects when it cannot play the file. */
 function readVideoFacts(file: File): Promise<VideoFacts> {
   return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file)
+    // Its type is fixed here, so the browser only ever treats the file as a video.
+    const url = URL.createObjectURL(new Blob([file], { type: 'video/mp4' }))
     const v = document.createElement('video')
     const end = (then: () => void) => {
       URL.revokeObjectURL(url)
