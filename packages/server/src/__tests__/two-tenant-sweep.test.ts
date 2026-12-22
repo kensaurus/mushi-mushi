@@ -65,7 +65,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', async (importOriginal) => {
       c.set('authMethod', 'apiKey')
       c.set('isOrgScopedKey', true)
       c.set('apiKeyId', 'k-tenant-a')
-      c.set('apiKeyScopes', ['mcp:read', 'mcp:write', 'fixes:dispatch', 'fixes:merge', 'report:write', 'worker:run', 'ops:write', 'voice:write', 'runner:write'])
+      c.set('apiKeyScopes', ['mcp:read', 'mcp:write', 'fixes:dispatch', 'fixes:merge', 'report:write', 'worker:run', 'ops:write', 'voice:write', 'runner:write', 'videos:write'])
     } else {
       c.set('authMethod', 'jwt')
     }
@@ -94,7 +94,7 @@ const B_TABLES = [
   'qa_stories', 'skill_pipeline_runs', 'reporter_outbox', 'sdk_upgrade_jobs', 'fix_dispatch_jobs', 'report_groups',
   'project_personas', 'ux_runs', 'research_snippets', 'inventory_proposals', 'lessons', 'notifications',
   'project_repos', 'project_integrations', 'published_apps', 'merge_queue', 'fix_merge_queue', 'skill_sources',
-  'content_quality_issues', 'journeys', 'acceptance_checks', 'fine_tuning_jobs', 'release_kits', 'work_lanes',
+  'content_quality_issues', 'journeys', 'acceptance_checks', 'fine_tuning_jobs', 'release_kits', 'project_videos', 'work_lanes',
   'reporter_notifications', 'inventory_nodes', 'byok_keys', 'project_api_keys', 'report_files', 'report_comments',
   'support_tickets', 'feature_requests_with_stats', 'gate_findings', 'gate_runs', 'safety_stops', 'ux_findings',
   'codebase_analyze_jobs', 'project_codebase_files', 'intelligence_reports', 'synthetic_reports', 'audit_logs',

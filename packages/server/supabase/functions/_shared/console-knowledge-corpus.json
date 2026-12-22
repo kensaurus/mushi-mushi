@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-20T15:20:58.248Z",
+  "generatedAt": "2026-12-22T03:44:34.843Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -447,10 +447,10 @@
       "doc_path": "pages/releases.md",
       "section": "main",
       "title": "Releases",
-      "body": "# Releases\n\nShipped releases with reporter credit.\n\nRoute: /releases\nSection: fixes\n\nKeywords: releases, changelog, ship, deploy\n\nUse this page when the user asks about: releases, changelog, ship, deploy",
+      "body": "# Releases\n\nShipped releases with reporter credit.\n\nRoute: /releases\nSection: fixes\n\nKeywords: releases, changelog, ship, deploy, app videos, video, lazycow\n\nUse this page when the user asks about: releases, changelog, ship, deploy, app videos, video",
       "route_path": "/releases",
       "kind": "page",
-      "content_hash": "145041a27ef29d89aac1ae7e362aca44e3ef9ce87e66786a641f1bf6a140b115"
+      "content_hash": "1248a26b888ca614e686e733767eab37300ca15e3ee49e60995ae58dda3042ee"
     },
     {
       "doc_path": "pages/ops.md",

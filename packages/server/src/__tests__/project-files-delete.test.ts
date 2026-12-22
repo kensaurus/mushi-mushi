@@ -108,7 +108,7 @@ beforeEach(() => {
     ['voice-intake', new Set([`${P}/kept.webm`, `${OTHER}/keep.webm`])],
     ['ux-captures', new Set([`${P}/run1/home.png`, `${P}/run1/scorecard/a.png`, `${P}/baselines/home/desktop/1-ab.png`, `${OTHER}/run/keep.png`])],
     ['app-thumbnails', new Set([`${P}/home.png`, `${OTHER}/home.png`])],
-    ['release-kits', new Set([`${P}/kit/shot-1.png`])],
+    ['release-kits', new Set([`${P}/kit/shot-1.png`, `${P}/videos/app-video.mp4`])],
     ['mushi-private', new Set([EXPORT, `fine-tune/${OTHER}/keep.jsonl`])],
   ])
   db = makeFakeDb({
@@ -245,7 +245,7 @@ describe('OpenAI’s copy of the training file, when the project is deleted', ()
     expect(res.status).toBe(503)
     expect(res.text).toContain('FILE_REMOVAL_FAILED')
     expect(projectThere()).toBe(true)
-    expect(left().length).toBe(10)
+    expect(left().length).toBe(11)
     fileDeleteStatus = 404
     expect((await del()).status).toBe(200)
   })

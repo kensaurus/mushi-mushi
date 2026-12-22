@@ -50,7 +50,7 @@
     },
     {
       "name": "releases",
-      "description": "What is live and which fixes each deploy carried."
+      "description": "What is live, which fixes each deploy carried, and the app’s videos."
     },
     {
       "name": "costs",
@@ -384,7 +384,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-Mushi-Api-Key",
-        "description": "Per-project API key. Scopes: report:write (the public SDK key; safe in a browser bundle; ingest routes only), mcp:read (read reports, /v1/sync/*), mcp:write (implies mcp:read; reply, start scans, change settings), fixes:dispatch (ask for a fix; not part of mcp:write). voice:write, runner:write and ops:write keys reach only their own routes. Org-scoped account keys are refused on ingest (403)."
+        "description": "Per-project API key. Scopes: report:write (the public SDK key; safe in a browser bundle; ingest routes only), mcp:read (read reports, /v1/sync/*), mcp:write (implies mcp:read; reply, start scans, change settings), fixes:dispatch (ask for a fix; not part of mcp:write). voice:write, runner:write, ops:write and videos:write keys reach only their own routes. Org-scoped account keys are refused on ingest (403)."
       },
       "bearerAuth": {
         "type": "http",
@@ -6756,6 +6756,979 @@
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/admin/projects/{id}/videos": {
+      "get": {
+        "summary": "The app’s finished videos",
+        "description": "Newest first. Each `url` plays the file and is signed for 1 hour.",
+        "operationId": "listProjectVideos",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:read"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The videos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "videos"
+                      ],
+                      "properties": {
+                        "videos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "title",
+                              "app",
+                              "format",
+                              "ref",
+                              "take",
+                              "source",
+                              "width",
+                              "height",
+                              "durationMs",
+                              "bytes",
+                              "status",
+                              "createdAt",
+                              "url"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "app": {
+                                "type": "string"
+                              },
+                              "format": {
+                                "type": "string",
+                                "enum": [
+                                  "tall",
+                                  "wide",
+                                  "square",
+                                  "store"
+                                ]
+                              },
+                              "ref": {
+                                "type": "string",
+                                "description": "Groups the takes of one video."
+                              },
+                              "take": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "source": {
+                                "type": "string",
+                                "enum": [
+                                  "lazycow",
+                                  "upload"
+                                ]
+                              },
+                              "width": {
+                                "type": "integer"
+                              },
+                              "height": {
+                                "type": "integer"
+                              },
+                              "durationMs": {
+                                "type": "integer"
+                              },
+                              "bytes": {
+                                "type": "integer"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "pending",
+                                  "ready"
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "url": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "uri"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "videos": [
+                      {
+                        "id": "00000000-0000-4000-8000-000000000007",
+                        "title": "Example App, tall",
+                        "app": "Example App",
+                        "format": "tall",
+                        "ref": "example-app",
+                        "take": 1,
+                        "source": "upload",
+                        "width": 1080,
+                        "height": 1920,
+                        "durationMs": 20000,
+                        "bytes": 5242880,
+                        "status": "ready",
+                        "createdAt": "2026-01-15T09:30:00.000Z",
+                        "url": "https://storage.example.com/example-app-tall.mp4"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      },
+      "post": {
+        "summary": "Reserve a video and get its upload URL",
+        "description": "PUT the file to `upload.url` with `upload.headers`, then finalize. `upload` is null (200) when this app already has the file, by sha256. An app keeps 60 videos. Not for viewers.",
+        "operationId": "createProjectVideo",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:write"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "title",
+                  "app",
+                  "format",
+                  "source",
+                  "ref",
+                  "file"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "app": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "tall",
+                      "wide",
+                      "square",
+                      "store"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "lazycow",
+                      "upload"
+                    ]
+                  },
+                  "ref": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "Groups the takes of one video."
+                  },
+                  "file": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "mime",
+                      "bytes",
+                      "sha256",
+                      "width",
+                      "height",
+                      "durationMs"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "mime": {
+                        "type": "string",
+                        "enum": [
+                          "video/mp4"
+                        ]
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "maximum": 104857600
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "width": {
+                        "type": "integer"
+                      },
+                      "height": {
+                        "type": "integer"
+                      },
+                      "durationMs": {
+                        "type": "integer",
+                        "maximum": 120000
+                      }
+                    }
+                  },
+                  "take": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "example": {
+                "title": "Example App, tall",
+                "app": "Example App",
+                "format": "tall",
+                "source": "upload",
+                "ref": "example-app",
+                "take": 1,
+                "file": {
+                  "name": "example-app-tall.mp4",
+                  "mime": "video/mp4",
+                  "bytes": 5242880,
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "width": 1080,
+                  "height": 1920,
+                  "durationMs": 20000
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "This app already has the file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "video",
+                        "upload"
+                      ],
+                      "properties": {
+                        "video": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "title",
+                            "app",
+                            "format",
+                            "ref",
+                            "take",
+                            "source",
+                            "width",
+                            "height",
+                            "durationMs",
+                            "bytes",
+                            "status",
+                            "createdAt",
+                            "url"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "app": {
+                              "type": "string"
+                            },
+                            "format": {
+                              "type": "string",
+                              "enum": [
+                                "tall",
+                                "wide",
+                                "square",
+                                "store"
+                              ]
+                            },
+                            "ref": {
+                              "type": "string",
+                              "description": "Groups the takes of one video."
+                            },
+                            "take": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "lazycow",
+                                "upload"
+                              ]
+                            },
+                            "width": {
+                              "type": "integer"
+                            },
+                            "height": {
+                              "type": "integer"
+                            },
+                            "durationMs": {
+                              "type": "integer"
+                            },
+                            "bytes": {
+                              "type": "integer"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "pending",
+                                "ready"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "uri"
+                            }
+                          }
+                        },
+                        "upload": {
+                          "type": "null"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "video": {
+                      "id": "00000000-0000-4000-8000-000000000007",
+                      "title": "Example App, tall",
+                      "app": "Example App",
+                      "format": "tall",
+                      "ref": "example-app",
+                      "take": 1,
+                      "source": "upload",
+                      "width": 1080,
+                      "height": 1920,
+                      "durationMs": 20000,
+                      "bytes": 5242880,
+                      "status": "ready",
+                      "createdAt": "2026-01-15T09:30:00.000Z",
+                      "url": "https://storage.example.com/example-app-tall.mp4"
+                    },
+                    "upload": null
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Reserved. Send the file to `upload.url`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "video",
+                        "upload"
+                      ],
+                      "properties": {
+                        "video": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "title",
+                            "app",
+                            "format",
+                            "ref",
+                            "take",
+                            "source",
+                            "width",
+                            "height",
+                            "durationMs",
+                            "bytes",
+                            "status",
+                            "createdAt",
+                            "url"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "app": {
+                              "type": "string"
+                            },
+                            "format": {
+                              "type": "string",
+                              "enum": [
+                                "tall",
+                                "wide",
+                                "square",
+                                "store"
+                              ]
+                            },
+                            "ref": {
+                              "type": "string",
+                              "description": "Groups the takes of one video."
+                            },
+                            "take": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "lazycow",
+                                "upload"
+                              ]
+                            },
+                            "width": {
+                              "type": "integer"
+                            },
+                            "height": {
+                              "type": "integer"
+                            },
+                            "durationMs": {
+                              "type": "integer"
+                            },
+                            "bytes": {
+                              "type": "integer"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "pending",
+                                "ready"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "uri"
+                            }
+                          }
+                        },
+                        "upload": {
+                          "type": "object",
+                          "required": [
+                            "url",
+                            "method",
+                            "headers"
+                          ],
+                          "properties": {
+                            "url": {
+                              "type": "string",
+                              "format": "uri"
+                            },
+                            "method": {
+                              "type": "string",
+                              "enum": [
+                                "PUT"
+                              ]
+                            },
+                            "headers": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "video": {
+                      "id": "00000000-0000-4000-8000-000000000007",
+                      "title": "Example App, tall",
+                      "app": "Example App",
+                      "format": "tall",
+                      "ref": "example-app",
+                      "take": 1,
+                      "source": "upload",
+                      "width": 1080,
+                      "height": 1920,
+                      "durationMs": 20000,
+                      "bytes": 5242880,
+                      "status": "pending",
+                      "createdAt": "2026-01-15T09:30:00.000Z",
+                      "url": null
+                    },
+                    "upload": {
+                      "url": "https://storage.example.com/upload/example-app-tall.mp4",
+                      "method": "PUT",
+                      "headers": {
+                        "Content-Type": "video/mp4"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_ERROR: a field is wrong. TOO_MANY: the app has all the videos it can keep.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenKey"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/admin/projects/{id}/videos/{vid}/finalize": {
+      "post": {
+        "summary": "Finish an upload",
+        "description": "No body. The size and sha256 of the uploaded file are checked against the ones reserved.",
+        "operationId": "finalizeProjectVideo",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:write"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "vid",
+            "in": "path",
+            "required": true,
+            "description": "The video’s id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The video, ready to play.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "video"
+                      ],
+                      "properties": {
+                        "video": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "title",
+                            "app",
+                            "format",
+                            "ref",
+                            "take",
+                            "source",
+                            "width",
+                            "height",
+                            "durationMs",
+                            "bytes",
+                            "status",
+                            "createdAt",
+                            "url"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "app": {
+                              "type": "string"
+                            },
+                            "format": {
+                              "type": "string",
+                              "enum": [
+                                "tall",
+                                "wide",
+                                "square",
+                                "store"
+                              ]
+                            },
+                            "ref": {
+                              "type": "string",
+                              "description": "Groups the takes of one video."
+                            },
+                            "take": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            },
+                            "source": {
+                              "type": "string",
+                              "enum": [
+                                "lazycow",
+                                "upload"
+                              ]
+                            },
+                            "width": {
+                              "type": "integer"
+                            },
+                            "height": {
+                              "type": "integer"
+                            },
+                            "durationMs": {
+                              "type": "integer"
+                            },
+                            "bytes": {
+                              "type": "integer"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "pending",
+                                "ready"
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "uri"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "video": {
+                      "id": "00000000-0000-4000-8000-000000000007",
+                      "title": "Example App, tall",
+                      "app": "Example App",
+                      "format": "tall",
+                      "ref": "example-app",
+                      "take": 1,
+                      "source": "upload",
+                      "width": 1080,
+                      "height": 1920,
+                      "durationMs": 20000,
+                      "bytes": 5242880,
+                      "status": "ready",
+                      "createdAt": "2026-01-15T09:30:00.000Z",
+                      "url": "https://storage.example.com/example-app-tall.mp4"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "TOO_MANY: the app has all the videos it can keep.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenKey"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "ASSET_REFUSED: the file is not uploaded yet, or is not the one reserved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/v1/admin/projects/{id}/videos/{vid}": {
+      "delete": {
+        "summary": "Delete a video and its file",
+        "description": "The file goes too, and cannot be brought back. Not for viewers.",
+        "operationId": "deleteProjectVideo",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:write"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "vid",
+            "in": "path",
+            "required": true,
+            "description": "The video’s id.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "removed"
+                      ],
+                      "properties": {
+                        "removed": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "removed": true
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenKey"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
