@@ -29,6 +29,7 @@ import { parseCheckNameList } from './merge-queue.ts'
 import { ROOT_CAUSE_OF_GROUP } from './health-checks.ts'
 import { hookCheckNames, waitingCause, type ReportHistory, type WaitingCause } from './stuck-causes.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
+import { isFeatureRequest } from './report-category.ts'
 
 export const PIPELINE_STAGES = [
   { id: 'reported', label: 'Reported' },
@@ -179,6 +180,9 @@ export interface ReportRow {
   description: string | null
   created_at: string
   processing_error: string | null
+  /** What the reporter called it: an idea waits for a yes or no, not for a fix. */
+  user_category?: string | null
+  user_intent?: string | null
 }
 
 /** One open revert PR Mushi opened after a regression (revert-prs.ts), with the fix it would undo. */
@@ -1094,6 +1098,11 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       const history = input.history?.get(r.id)
       const cause: WaitingCause = input.history ? waitingCause(history) : 'never_tried'
       if (cause === 'none') continue
+      // An idea never expires (stuck-causes.ts planExpiry), so it is listed until a person answers it.
+      if (isFeatureRequest(r) && cause !== 'verdict') {
+        groups.add('idea_undecided', { stage: 'triaged', tone: 'stuck', noun: REPORT, text: 'an idea waiting for your yes or no', actions: ['dismiss'] }, item)
+        continue
+      }
       const spec = history ? waitingGroup(cause, history) : null
       if (spec && history) {
         const a = history.newest
