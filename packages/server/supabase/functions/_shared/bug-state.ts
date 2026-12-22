@@ -38,7 +38,7 @@ import {
 } from './fix-report-truth.ts'
 import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
-import { ownerRequest } from './no-change-reason.ts'
+import { notesWithoutRequest, ownerRequest } from './no-change-reason.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
@@ -484,8 +484,8 @@ function inlinePlain(s: string): string {
 export function agentReasonHead(error: string | null | undefined): string | null {
   const text = inlinePlain(
     (error ?? '')
-      .replace(/^agent (?:says this needs a person|found nothing to change|says the code is in another repo|found nothing it can tie to code):\s*/i, '')
-      .replace(/^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*\w+[*_`]*[ \t]*[.:—–-]?\s*/i, '')
+      .replace(/^agent [^:]+:\s*/i, '')
+      .replace(/^.*?mushi verdict[:：\s*`]*(?:already_fixed|wrong_repo|not_actionable|needs_human)[*_`]*[.:]?\s*/i, '')
       // Headings and quote marks only at a line start: "PR #1431" and "a > b" keep theirs.
       .replace(/(^|\n)\s*(?:#{1,6}|>)\s*/g, '$1'),
   )
@@ -523,13 +523,12 @@ export function verdictLine(category: string, error?: string | null): string {
       if (ALREADY_DONE.test(error ?? '')) return ALREADY_DONE_LINE
       return 'The coding agent found nothing in the code to change. Read the evidence and decide.'
     default: {
-      const body = error ?? ''
+      const body = notesWithoutRequest(error)
       if (ALREADY_DONE.test(body)) return ALREADY_DONE_LINE
       if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
       if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
       // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
       if (MISSING_FILES.test(body)) return 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
-      // The owner's question is an explicit request, never a sentence from the notes (818d37be).
       const request = ownerRequest(error)
       if (request) return `The coding agent needs your decision: "${request}"`
       return agentReasonHead(error)
@@ -806,12 +805,11 @@ function failedState(
     // The same answer twice in a row: Mushi stops retrying it (repeated-verdict.ts), and says so.
     const repeated = repeatedAgentVerdict(attempts) === category
     const line = repeated ? `${verdictLine(category, latest.error)} ${REPEATED_VERDICT_NOTE}` : verdictLine(category, latest.error)
-    // Its notes say the default branch already has it: the row offers "It is fixed: close" first (F10).
-    const alreadyDone = (category === 'needs_human' || category === 'not_actionable') && ALREADY_DONE.test(latest.error ?? '')
+    const alreadyDone=(category==='needs_human'||category==='not_actionable')&&ALREADY_DONE.test(notesWithoutRequest(latest.error))
     return {
       ...make('needs_you', line, { kind: 'triage', label: 'Read the notes' }, fixOffered),
       agent_verdict: category,
-      agent_reason: category === 'needs_human' ? ownerRequest(latest.error) : agentReasonHead(latest.error),
+      agent_reason: category==='needs_human'?ownerRequest(latest.error):agentReasonHead(latest.error),
       ...(repeated ? { agent_repeated: true } : {}),
       ...(alreadyDone ? { close_offered: true } : {}),
     }

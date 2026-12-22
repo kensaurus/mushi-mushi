@@ -420,6 +420,15 @@ describe('applyCloudAgentOutcome', () => {
     expect(labels).toContain('Verdict not sent to Sentry')
   })
 
+  // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
+  it('a needs_human cloud answer keeps a later request, not only the first sentence', async () => {
+    const { db, queries } = createFakeDb((q) => (q.table === 'fix_attempts' && q.op === 'update' ? { data: [{ id: 'fa-1' }] } : { data: null }))
+    await applyCloudAgentOutcome(db, TARGET, { kind: 'completed_no_pr', summary: 'Mushi verdict: needs_human. Returns 500 when the handler throws. Send the server log.' })
+    const error = String((findQueries(queries, 'fix_attempts', 'update')[0].payload as { error: string }).error)
+    expect(error).toContain('Send the server log.')
+    expect(error).toContain('Returns 500 when the handler throws.')
+  })
+
   it('completed_no_pr with notes but no verdict is unknown, not cursor_api_error (2026-10-21)', async () => {
     const { db, queries } = createFakeDb((q) => (q.table === 'fix_attempts' && q.op === 'update' ? { data: [{ id: 'fa-1' }] } : { data: null }))
     await applyCloudAgentOutcome(db, TARGET, {

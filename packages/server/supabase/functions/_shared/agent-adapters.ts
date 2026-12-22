@@ -1236,7 +1236,9 @@ export async function applyCloudAgentOutcome(
   if (!isFailure && !noPr?.category && (await attemptIsBranchOnly(db, target.attemptId))) {
     return await applyBranchOnlyFinish(db, target, outcome as Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>, now)
   }
-  const errorText = isFailure ? outcome.error.slice(0, 1000) : noPrErrorText(noPr!).slice(0, 1000)
+  const errorText = isFailure
+    ? outcome.error.slice(0, 1000)
+    : (noPr?.category === 'needs_human' ? noPrErrorText({ category: 'needs_human', reason: ((outcome.summary ?? '').replace(/^[\s\S]*?mushi verdict[*_\s:：]*needs_human[*_`]*[ \t]*[.:—–-]?\s*/i, '').replace(/\s+/g, ' ').trim() || noPr.reason).slice(0, 900) }) : noPrErrorText(noPr!)).slice(0, 1000)
   const failureCategory = isFailure
     ? failureCategoryFor(target.agent, outcome.failureCategory)
     : // A finished run with notes but no verdict is not an API error: the console

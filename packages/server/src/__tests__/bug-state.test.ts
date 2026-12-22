@@ -23,6 +23,7 @@ import {
 } from '../../supabase/functions/_shared/bug-state.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
 import { latestReviewVerdicts } from '../../supabase/functions/_shared/fix-report-truth-load.ts'
+import { noPrErrorText } from '../../supabase/functions/_shared/cloud-agent-no-pr.ts'
 import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
 import { lookFirstSentence, strataMap, type FixOutcomeStrata } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
 import type { LiveConfirmation } from '../../supabase/functions/_shared/assessment.ts'
@@ -587,10 +588,26 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     expect(s.agent_reason).toBe('Send the server log.')
   })
 
+  it('a cloud needs_human answer keeps a later request after the first sentence', () => {
+    const summary = 'Mushi verdict: needs_human. Returns 500 when the handler throws. Send the server log.'
+    const error = noPrErrorText({ category: 'needs_human', reason: summary.replace(/^[\s\S]*?mushi verdict[*_\s:：]*needs_human[*_`]*[ \t]*[.:—–-]?\s*/i, '') })
+    expect(error).toContain('Send the server log.')
+    expect(verdictLine('needs_human', error)).toBe('The coding agent needs your decision: "Send the server log."')
+    expect(stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })]).agent_reason).toBe('Send the server log.')
+  })
+
   it('a stored Request line is the question, and the notes stay on the attempt', () => {
     const error = `${NEEDS}Request: Send the server log. The handler never returns 500 when it throws.`
     expect(verdictLine('needs_human', error)).toBe('The coding agent needs your decision: "Send the server log."')
     expect(stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })]).agent_reason).toBe('Send the server log.')
+  })
+
+  it('a question about whether the fix is already live does not offer a close', () => {
+    const error = `${NEEDS}Request: Can you confirm whether the fix is already live? I checked api/orders.ts.`
+    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })])
+    expect(s.line).toBe('The coding agent needs your decision: "Can you confirm whether the fix is already live?"')
+    expect(s.close_offered).toBeUndefined()
+    expect(s.line).not.toMatch(/already done/)
   })
 
   it('a request that uses the report\'s words is kept as the question', () => {
@@ -615,6 +632,9 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     // Read "ETAXPAYSTEPS / ETAXUNVERIFIE" and "Bash()" before.
     const reason = `${NEEDS}Replace \`Bash(*)\` and mcp__playwright__* in ETAX_PAY_STEPS per PR #1431, a **narrow** _one-line_ change.`
     expect(agentReasonHead(reason)).toBe('Replace Bash(*) and mcp__playwright__* in ETAX_PAY_STEPS per PR #1431, a narrow one-line change.')
+    expect(verdictLine('needs_human', `${NEEDS}Confirm ETAX_PAY_STEPS and Bash(*).`)).toBe(
+      'The coding agent needs your decision: "Confirm ETAX_PAY_STEPS and Bash(*)."',
+    )
     expect(agentReasonHead(`${NEEDS}## Decide\n> The **tier** is yours.`)).toBe('Decide The tier is yours.')
   })
 

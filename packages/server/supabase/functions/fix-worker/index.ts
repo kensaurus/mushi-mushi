@@ -3078,7 +3078,7 @@ export async function recordNoChangeVerdict(
   // Keep the full answer in the notes. The owner's question is the request field (818d37be).
   const notes = fix.rationale.replace(/\s+/g, ' ').trim();
   const asked = (fix.request ?? '').replace(/\s+/g, ' ').trim();
-  const reason = (asked ? `Request: ${asked}${/[.!?]$/.test(asked) ? '' : '.'} ${notes}` : notes).slice(0, 400);
+  const reason = (asked ? `Request: ${asked}${/[.!?]$/.test(asked) ? '' : '.'} ${notes}` : `Request: none. ${notes}`).slice(0, 400);
   // UW-IDX: a model that found nothing to change in a partly indexed repository says how much it saw.
   const gap = await codeMapGapFor(db, dispatch.project_id);
   const error = noPrErrorText({ category: 'needs_human', reason: gap ? `${reason} ${gap}` : reason });

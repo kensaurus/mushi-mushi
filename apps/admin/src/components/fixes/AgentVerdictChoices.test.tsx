@@ -52,7 +52,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function render(verdict: string, onDone = vi.fn(), checkCommit = false, question: string | null = null) {
+async function render(verdict: string, onDone = vi.fn(), checkCommit = false, question: string | null = verdict === 'needs_human' ? 'Which file?' : null) {
   await act(async () => {
     root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict, onDone, checkCommit, question })))
   })
@@ -154,7 +154,7 @@ describe('AgentVerdictChoices', () => {
     await openMore()
     expect(q('fixes-queue-check-commit')).toBeNull()
     await openMore()
-    await render('needs_human', vi.fn(), true)
+    await render('needs_human', vi.fn(), true, 'Which file?')
     await openMore()
     expect(q('fixes-queue-check-commit')).toBeNull()
     await openMore()
@@ -223,6 +223,20 @@ describe('AgentVerdictChoices', () => {
     await render('wrong_repo')
     expect(q('fixes-queue-answer')).toBeNull()
   })
+
+  // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
+  it('with no question, does not lead with answering and does not require an answer', async () => {
+    await render('needs_human', vi.fn(), false, null)
+    expect(q('fixes-queue-decide')!.querySelector('button')!.textContent).toBe('Not a code bug')
+    await openMore()
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain('Add details and try again')
+    await click(q('fixes-queue-answer'))
+    expect(document.body.textContent).toContain('The coding agent asked for nothing.')
+    expect(document.body.textContent).not.toContain('The agent stopped to ask you something.')
+    expect(confirmBtn().disabled).toBe(false)
+    await click(confirmBtn())
+    expect(state.calls.find((c) => c.method === 'POST')?.body).toEqual({ reportId: 'r1', projectId: 'p1' })
+  })
 })
 
 // F10/F17 (owner walk 2026-12-09): the agent answered "needs a person" or "not actionable" because the
@@ -230,7 +244,7 @@ describe('AgentVerdictChoices', () => {
 describe('AgentVerdictChoices: notes that say it is already fixed', () => {
   it('leads with "It is fixed: close" and keeps "Answer and try again" in the menu', async () => {
     await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'needs_human', onDone: vi.fn(), saysFixed: true })))
+      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'needs_human', onDone: vi.fn(), saysFixed: true, question: 'Which file?' })))
     })
     expect(q('fixes-queue-decide')!.querySelector('button')!.textContent).toBe('It is fixed: close')
     await openMore()

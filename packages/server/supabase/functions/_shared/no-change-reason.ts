@@ -1,34 +1,9 @@
-/**
- * The owner's question is an explicit request, never a sentence from the notes
- * (report 818d37be). Pure: vitest imports it. `api` bundles it via bug-state.ts.
- */
+const ASKS=/\?$|^(?:please |can you |could you )?(?:confirm|send|share|add|provide|attach|decide|choose|pick|tell|reproduce|check)\b/i
+const REQ=/(?:^|[.!?]\s)request:\s*/i
+const plain=(e:string|null|undefined)=>(e??'').replace(/^agent [^:]+:\s*/i,'').replace(/^.*?mushi verdict[:：\s*`]*(?:already_fixed|wrong_repo|not_actionable|needs_human)[*_`]*[.:]?\s*/i,'').replace(/\*\*/g,'').replace(/\s+/g,' ').trim()
+const sentences=(t:string)=>t.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/).map(x=>x.trim()).filter(Boolean)
 
-const ASKS = /\?$|^(?:please |can you |could you )?(?:confirm|send|share|add|provide|attach|decide|choose|pick|tell|reproduce|check)\b/i
+const asAsk=(s?:string)=>s&&!/^(none|null)\.?$/i.test(s)&&ASKS.test(s)?s:null
 
-const NOTHING = /^(?:i (?:didn['’]t|did not) change (?:anything|any files)|i changed nothing|i made no changes)\b/i
-
-function clip(s: string): string {
-  return s.length > 140 ? `${s.slice(0, 139).trimEnd()}…` : s
-}
-
-function sentencesOf(text: string): string[] {
-  return text.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(\[])/).map((x) => x.trim()).filter(Boolean)
-}
-
-/** The owner's question, or null when the agent asked for nothing. */
-export function ownerRequest(error: string | null | undefined): string | null {
-  const text = (error ?? '')
-    .replace(/^agent (?:says this needs a person|found nothing to change|says the code is in another repo|found nothing it can tie to code):\s*/i, '')
-    .replace(/^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*\w+[*_`]*[ \t]*[.:—–-]?\s*/i, '')
-    .replace(/[*_`]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-  if (!text) return null
-  const marked = /(?:^|[.!?]\s+)request\s*[:：]\s*/i.exec(text)
-  if (marked) {
-    const one = sentencesOf(text.slice(marked.index + marked[0].length).trim())[0]
-    return one ? clip(one) : null
-  }
-  const asked = sentencesOf(text).find((s) => !NOTHING.test(s) && ASKS.test(s))
-  return asked ? clip(asked) : null
-}
+export function ownerRequest(error:string|null|undefined):string|null{const t=plain(error);if(!t)return null;const m=REQ.exec(t);return m?asAsk(sentences(t.slice(m.index+m[0].length).trim())[0]):asAsk(sentences(t).find(s=>!/^i (?:didn['’]t|did not) change|^i changed nothing|^i made no changes/i.test(s)&&ASKS.test(s)))}
+export function notesWithoutRequest(error:string|null|undefined):string{const t=plain(error);const m=REQ.exec(t);if(!m)return t;const rest=t.slice(m.index+m[0].length).trim();const one=sentences(rest)[0];return one?rest.slice(one.length).trim():''}

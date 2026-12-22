@@ -125,9 +125,11 @@ export function AgentVerdictChoices({
   const moreCloses: ReportCloseKind[] = ['not_reproducible', ...(source && ACCEPTED_RISK_SOURCES.has(source) ? (['accepted_risk'] as const) : [])]
   const who = useWhoPays({ open: answering, projectId, agent: 'project' })
   const answerable = ANSWERABLE.has(verdict) && projectId !== null
+  const asked = Boolean(question)
   // The row's one recommended action, from its state: the agent asked a question, so answer it;
   // it says the bug is already fixed, so close it as fixed; otherwise it is not a code bug.
-  const recommended: RowAction = quietClose ?? (verdict === 'already_fixed' || saysFixed ? 'fixed' : answerable ? 'answer' : 'dismissed')
+  // With no question, adding details stays available and is not the recommended action (818d37be).
+  const recommended: RowAction = quietClose ?? (verdict === 'already_fixed' || saysFixed ? 'fixed' : answerable && (verdict !== 'needs_human' || asked) ? 'answer' : 'dismissed')
   const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
   const runAction = (action: RowAction) => {
     if (action === 'answer') return setAnswering(true)
@@ -149,9 +151,9 @@ export function AgentVerdictChoices({
   // One request: the retry and the answer it carries. The server refuses it whole (too long, already running).
   const retryWithAnswer = async () => {
     const text = answer.trim()
-    if (!text || !projectId) return
+    if ((!text && (verdict !== 'needs_human' || asked)) || !projectId) return
     setBusy(true)
-    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, answer: text, ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) }) })
+    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, ...(text ? { answer: text } : {}), ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) }) })
     setBusy(false)
     if (!res.ok) {
       toast.error('Not started', res.error?.message ?? 'The fix could not start. Your answer is still in the box.')
@@ -196,7 +198,7 @@ export function AgentVerdictChoices({
         label={`Report ${reportId.slice(0, 8)}`}
         testId="fixes-queue-more"
         actions={[
-          ...(recommended !== 'answer' && answerable ? [{ key: 'answer', label: ACTION_LABEL.answer, onSelect: () => runAction('answer'), disabled: busy, testId: 'fixes-queue-answer' }] : []),
+          ...(recommended !== 'answer' && answerable ? [{ key: 'answer', label: verdict === 'needs_human' && !asked ? 'Add details and try again' : ACTION_LABEL.answer, onSelect: () => runAction('answer'), disabled: busy, testId: 'fixes-queue-answer' }] : []),
           ...(recommended !== 'fixed' ? [{ key: 'fixed', label: ACTION_LABEL.fixed, onSelect: () => runAction('fixed'), disabled: busy, testId: 'fixes-queue-decide-fixed' }] : []),
           ...(checkCommit && verdict === 'already_fixed'
             ? [{ key: 'check', label: 'Check this commit', onSelect: () => void runCheck(), busy: checking, disabled: busy, testId: 'fixes-queue-check-commit' }]
@@ -229,11 +231,11 @@ export function AgentVerdictChoices({
       ) : null}
       {answering && (
         <ConfirmDialog confirmKind="fix"
-          title="Answer and try again"
-          body="The agent stopped to ask you something. Answer it, and Mushi tries the fix again with your answer."
-          confirmLabel="Try again with my answer"
+          title={verdict === 'needs_human' && !asked ? 'Add details and try again' : 'Answer and try again'}
+          body={verdict === 'needs_human' && !asked ? 'The coding agent asked for nothing. You can add details, and Mushi tries the fix again.' : 'The agent stopped to ask you something. Answer it, and Mushi tries the fix again with your answer.'}
+          confirmLabel={verdict === 'needs_human' && !asked ? 'Try again' : 'Try again with my answer'}
           loading={busy}
-          confirmDisabled={!answer.trim() || answer.trim().length > AGENT_WORDS_MAX || !who.ready}
+          confirmDisabled={((verdict !== 'needs_human' || asked) && !answer.trim()) || answer.trim().length > AGENT_WORDS_MAX || !who.ready}
           onCancel={() => setAnswering(false)}
           onConfirm={() => retryWithAnswer()}
         >

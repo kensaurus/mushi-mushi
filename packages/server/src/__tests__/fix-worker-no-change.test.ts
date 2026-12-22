@@ -72,6 +72,7 @@ describe('fix-worker wiring for "no cause found"', () => {
     expect(res.status).toBe(200)
     const row = db.table('fix_attempts')[0]
     expect(row?.failure_category).toBe('needs_human')
+    expect(String(row?.error)).toContain('Request: none.')
     expect(String(row?.error)).toContain('The handler never returns 500 when it throws.')
     expect(String(row?.rationale)).toBe('The handler never returns 500 when it throws.')
   })
@@ -104,6 +105,26 @@ describe('fix-worker wiring for "no cause found"', () => {
     expect(String(row?.error)).toContain('Request: Send the server log.')
     expect(String(row?.error)).toContain('An exception in the handler produces an HTTP 500.')
     expect(String(row?.error)).toContain('I checked api/orders.ts.')
+  })
+
+  it('a null request with a symptom that starts with Add is stored as no request', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
+    const { recordNoChangeVerdict } = await import('../../supabase/functions/fix-worker/index.ts')
+    const db = makeFakeDb({
+      fix_attempts: [{ id: 'attempt-1' }],
+      fix_dispatch_jobs: [{ id: 'd1' }],
+    })
+    const fix: FixOutput = {
+      summary: 'No cause found',
+      rationale: 'Add to cart returns 500.',
+      files: [],
+      needsHumanReview: true,
+      request: null,
+    }
+    await recordNoChangeVerdict(db as never, { end: async () => {} }, { id: 'd1', report_id: 'r1', project_id: 'p1' }, 'attempt-1', 'claude', fix, {})
+    const row = db.table('fix_attempts')[0]
+    expect(String(row?.error)).toContain('Request: none.')
+    expect(String(row?.error)).toContain('Add to cart returns 500.')
   })
 })
 
