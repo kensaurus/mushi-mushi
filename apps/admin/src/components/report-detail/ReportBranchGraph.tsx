@@ -127,8 +127,18 @@ function badgeToneClass(
 
 const POLL_INTERVAL_MS = MIN_BACKGROUND_REFRESH_MS
 
+/**
+ * @internal Exported for tests only. Open by default only while there is something to watch or act on: the fix is still running, or it
+ * failed. A finished fix's event log is history (live measure 2026-12-19: 149 of the bug page's 215
+ * small-text elements were this panel, open on a fix that had finished days before). A person's own
+ * choice, kept per fix, still wins.
+ */
+export function branchGraphOpenByDefault(fix: Pick<ReportFixAttempt, 'status'>): boolean {
+  return fix.status === 'queued' || fix.status === 'running' || fix.status === 'failed'
+}
+
 export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = null }: Props) {
-  const [open, setOpen] = useState(() => readOpen(fix.id, true))
+  const [open, setOpen] = useState(() => readOpen(fix.id, branchGraphOpenByDefault(fix)))
   const [events, setEvents] = useState<FixTimelineEvent[] | null>(null)
   const [baseBranch, setBaseBranch] = useState<string | null>(null)
   const [loadError, setLoadError] = useState(false)
@@ -260,7 +270,7 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
           label: 'Diff size',
           value: (
             <span className="inline-flex items-center gap-1">
-              <SignalChip tone="neutral" className="font-mono">
+              <SignalChip tone="neutral">
                 {fix.files_changed.length} file{fix.files_changed.length === 1 ? '' : 's'}
               </SignalChip>
               {fix.lines_changed != null && (
@@ -283,29 +293,29 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
 
   return (
     <section
-      className={`overflow-hidden rounded-md border border-edge-subtle bg-surface-overlay/25 ${className}`}
+      className={`layout-section ${className}`}
       aria-label="Branch & PR timeline"
     >
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 rounded-t-md px-3 py-2.5 text-left hover:bg-surface-overlay/40 motion-safe:transition-opacity"
+        className="flex w-full items-center justify-between gap-2 rounded-sm text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span className="flex min-w-0 flex-wrap items-center gap-2">
           <IconGit />
-          <span className="text-xs font-semibold tracking-wide text-fg-secondary">
+          <span className="text-sm font-semibold text-fg">
             Branch & PR timeline
           </span>
           {shippedVia && <SignalChip tone="brand">Shipped in PR #{shippedVia.number}</SignalChip>}
           {folded && <SignalChip tone="neutral">Folded into PR #{folded.number}</SignalChip>}
           {fix.pr_number && (
-            <SignalChip tone={ownPrClosed ? 'neutral' : 'brand'} className="font-mono">
+            <SignalChip tone={ownPrClosed ? 'neutral' : 'brand'}>
               PR #{fix.pr_number}{ownPrClosed ? ' (closed)' : ''}
             </SignalChip>
           )}
           {hasCiSignal(fix) && !ownPrClosed ? (
-            <SignalChip tone={ciSignalTone as 'info' | 'danger' | 'warn' | 'neutral'} className="uppercase tracking-wide">
+            <SignalChip tone={ciSignalTone as 'info' | 'danger' | 'warn' | 'neutral'}>
               CI · {ciLabel(fix)}
             </SignalChip>
           ) : null}
@@ -316,14 +326,14 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
             </SignalChip>
           )}
         </span>
-        <Badge tone="neutral" className="shrink-0 font-mono" aria-hidden>
+        <Badge tone="neutral" className="shrink-0" aria-hidden>
           {open ? '▾' : '▸'}
         </Badge>
       </button>
       {open && (
         // This section is the card: what it holds draws no box of its own (ADR 0081).
         <InsideCardContext.Provider value>
-          <div className="space-y-2.5 border-t border-edge-subtle px-3 pb-3 pt-2.5">
+          <div className="mt-3 space-y-2.5 border-t border-rule-subtle pt-3">
             {metaRows.length > 0 && <DetailRows dense items={metaRows} />}
 
             <ActionPillRow>
@@ -385,7 +395,7 @@ export function ReportBranchGraph({ fix, traceUrl, className = '', foldedInto = 
                   hint="It will retry on the next refresh."
                 />
               ) : (
-                <p className="text-2xs text-fg-faint">Loading timeline…</p>
+                <p className="text-xs text-fg-faint">Loading timeline…</p>
               )}
             </ContainedBlock>
           </div>

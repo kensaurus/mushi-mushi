@@ -12,6 +12,7 @@ import { DESIGN_RULE_IDS } from '../../lib/recipeTypes'
 import type { DesignEditability, DesignRuleConfig, DesignRuleId, FindingSeverity } from '../../lib/recipeTypes'
 import { diffRuleDraft, ruleLabel, ruleToDraft, type RuleChange, type RuleDraft } from './designTokens'
 import { DesignChangePreview } from './DesignChangePreview'
+import { HelpNote } from '../ui/HelpNote'
 import { changeLocksInputs, type DesignChangeState } from './useDesignChange'
 
 const SEVERITIES: FindingSeverity[] = ['info', 'warn', 'error']
@@ -84,10 +85,10 @@ export function DesignRulesConfig({ rules, editable, change, onPreview, onConfir
   return (
     <Section title="Drift rules">
       <div className="flex flex-col gap-3">
-        <p className="text-xs text-fg-secondary">
+        <HelpNote>
           Rules live in your repo&apos;s mushi.recipe.json; tightening them each iteration is how the app converges on
           its design system.
-        </p>
+        </HelpNote>
         {!canWrite && (
           <p className="text-xs text-fg-muted">Read-only: {editable.reason ?? 'mushi.recipe.json is not writable for this project.'}</p>
         )}
@@ -111,7 +112,7 @@ export function DesignRulesConfig({ rules, editable, change, onPreview, onConfir
                     <DataTableCell>
                       <span className="flex flex-col gap-1">
                         <span className="text-fg">{ruleLabel(rule.id)}</span>
-                        <span className="font-mono text-2xs text-fg-faint">{rule.id}</span>
+                        <span className="text-2xs text-fg-faint">{rule.id}</span>
                         {rule.id === 'raw_interactive_element' && (
                           <label className="flex flex-col gap-0.5 text-2xs text-fg-muted">
                             Primitives (element=Component)

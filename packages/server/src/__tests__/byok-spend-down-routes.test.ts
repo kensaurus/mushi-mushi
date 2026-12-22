@@ -197,6 +197,38 @@ describe('GET spend-down', () => {
     expect(own.scoreboard).toMatchObject({ days: 7, rows: [], totals: { runs: 0, mergeableYield: null } })
   })
 
+  it('rolls a renewal date typed for a past cycle to the meter reset, as the worker does (2026-12-19)', async () => {
+    state.authMethod = 'jwt'
+    const { db, app } = setup()
+    const shared = db.table('byok_keys').find((k: Record<string, unknown>) => k.id === SHARED) as Record<string, unknown>
+    const reset = new Date(Date.now() + 2 * 86_400_000).toISOString()
+    Object.assign(shared, {
+      spend_down_enabled: true,
+      credits_expire_at: new Date(Date.now() - 28 * 86_400_000).toISOString(),
+      usage_reading: { at: new Date().toISOString(), first: 79, other: 88, total: 80, resetAt: reset, onDemand: null, firstModels: null, plan: null },
+    })
+    // The fake returns whole rows whatever is selected, so also prove the route asks for the reading.
+    const keyReads: string[] = []
+    const from = db.from.bind(db)
+    ;(db as unknown as { from: (t: string) => unknown }).from = (t: string) => {
+      const q = from(t) as unknown as { select: (cols?: string, o?: unknown) => unknown }
+      const select = q.select.bind(q)
+      q.select = (cols?: string, o?: unknown) => {
+        if (t === 'byok_keys' && cols) keyReads.push(cols)
+        return select(cols, o)
+      }
+      return q
+    }
+    const res = await app.call('GET', '/v1/admin/byok/spend-down', {})
+    expect(res.status).toBe(200)
+    const s = (res.body.data?.keys as Array<Record<string, unknown>>).find((k) => k.id === SHARED)!
+    expect(s.state).toBe('active')
+    // The page shows the real end; the form keeps what was typed.
+    expect(s.creditsEndAt).toBe(reset)
+    expect(s.creditsExpireAt).toBe(shared.credits_expire_at)
+    expect(keyReads.some((cols) => cols.includes('credits_expire_at') && cols.includes('usage_reading'))).toBe(true)
+  })
+
   it("returns each key's last-7-days scoreboard and each app's stop-loss state", async () => {
     state.authMethod = 'jwt'
     const { db, app } = setup()

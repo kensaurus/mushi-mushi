@@ -251,9 +251,9 @@ export async function enforceLlmBudget(
   try {
     const state = await assertLlmBudget(db, projectId);
     // Unpriced calls count at a conservative estimate from the price book
-    // (llm-budget.ts). Only calls no estimate exists for (the book could not
-    // be reached, or no price source) add no dollars: say so loudly, once per
-    // project per isolate, instead of letting the cap quietly undercount.
+    // (llm-budget.ts), or from this month's priced calls while the book cannot
+    // be reached. Only calls neither covers add no dollars: say so loudly, once
+    // per project per isolate, instead of letting the cap quietly undercount.
     if (state.budgetUsd != null && state.unestimatedCalls > 0 && !unpricedBudgetWarned.has(projectId)) {
       unpricedBudgetWarned.add(projectId);
       log.error('LLM budget leaves out unpriced calls', {
@@ -262,6 +262,7 @@ export async function enforceLlmBudget(
         unpricedCalls: state.unpricedCalls,
         unestimatedCalls: state.unestimatedCalls,
         unpricedTokens: state.unpricedTokens,
+        why: state.unestimatedWhy,
       });
     }
   } catch (err) {
@@ -939,22 +940,19 @@ async function reactivateKey(db: SupabaseClient, keyId: string): Promise<void> {
   if (error) log.warn('reactivateKey failed (non-fatal)', { keyId, error: error.message });
 }
 
+// A key ref that is not vault://<id> is a raw key stored in the row. Refused unless the
+// deployment opts in with MUSHI_ALLOW_RAW_KEY_REFS=1 (local development only). Until
+// 2026-12-14 raw refs were accepted whenever SUPABASE_ENV / NODE_ENV did not say
+// production, so a deployment that never set them (fail open) used raw keys.
 async function dereferenceKey(db: SupabaseClient, ref: string): Promise<string | null> {
   if (!ref.startsWith('vault://')) {
-    const env = Deno.env.get('SUPABASE_ENV') ?? Deno.env.get('NODE_ENV') ?? '';
-    const isProd = env === 'production' || env === 'prod';
-
-    if (isProd) {
-      log.error('BYOK raw key rejected in production environment — use vault://<id>', {});
+    if (Deno.env.get('MUSHI_ALLOW_RAW_KEY_REFS') !== '1') {
+      log.error('BYOK raw key ref refused: store the key in Vault (vault://<id>)', {});
       return null;
     }
-
     if (!warnedRaw) {
       warnedRaw = true;
-      log.warn(
-        'BYOK is using raw key in DB; this is only allowed in dev/staging. Switch to vault://<id> for production.',
-        {},
-      );
+      log.warn('BYOK is using a raw key ref (MUSHI_ALLOW_RAW_KEY_REFS=1): local development only.', {});
     }
     return ref;
   }

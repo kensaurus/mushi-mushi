@@ -27,6 +27,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { markRouterRunFinished } from './model-router-run.ts'
 import { log } from './logger.ts'
 import { keyScopeFor, ownerUserColumnReady, projectKeyOwner, withOwnerUserColumn } from './byok-scope.ts'
 import { isCursorKeyLimitError } from './spend-down.ts'
@@ -42,10 +43,10 @@ import {
   type CursorKeyPick,
   type CursorKeySource,
 } from './cursor-keys.ts'
-import { creditsEndFor, storedUsage } from './cursor-usage.ts'
+import { capsOf, creditsEndFor, poolForModel, storedUsage, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
 import { chosenAccountRefusal, payerLabel, payerNameFromRef, withPayerLine } from './cursor-payer.ts'
 import { payerNameFields, resolveChosenCursorKey } from './cursor-payer-db.ts'
-import { fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
+import { fetchPullRequestCommits, fetchPullRequestFiles, parseGithubRepoUrl, platformGithubTokenFor, prNumberFromUrl, resolveProjectGithubToken } from './github.ts'
 import { canonicalPrUrl, classifyPrSubstance, parsePullRequestUrl, type PrChangedFile } from './pr-substance.ts'
 import { classifyNoPrSummary, noPrErrorText } from './cloud-agent-no-pr.ts'
 import { generateCursorCloudBranchName, validateFixBranchName } from './github-pr.ts'
@@ -53,8 +54,9 @@ import { notifyTeamFixEvent } from './team-notify.ts'
 import { dispatchPluginEventDetached } from './plugins.ts'
 import { enqueueFixReview } from './fix-review-db.ts'
 import { moveCombinedReportsToFixing } from './fix-together-fanout.ts'
-import { transferFixPr, type FixPrTransferDb } from './fix-pr-reuse.ts'
-import { applyNoPrVerdict } from './agent-verdict.ts'
+import { prGainedWork, transferFixPr, type FixPrTransferDb, type PrCommit, type ReportFixPrRow } from './fix-pr-reuse.ts'
+import { isOpenFixPr } from './autofix-brakes.ts'
+import { applyNoPrVerdict } from './no-pr-verdict.ts'
 import { FIX_AGENT_CONTRACT, stripTaskSection } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
 import { AI_GENERATED_LABEL, withAiGeneratedLine } from './ai-disclosure.ts'
@@ -325,12 +327,37 @@ export function cursorKeyRestUntil(now: number, previousRestUntil: string | null
   return refusedAgain && Number.isFinite(renews) && renews > short.getTime() ? new Date(renews) : short
 }
 
-/** Mark a key used up for new agents (Cursor refused it for its usage limit). */
-export async function markCursorKeyExhausted(db: SupabaseClient, keyId: string, reason: string): Promise<void> {
+/**
+ * Cursor refused a model its plan bills to the other pool (Claude, GPT, Gemini…) while the Cursor
+ * pool (Composer, Grok…) is still under its cap: only the other pool is spent. 2026-12-19: kensaurus
+ * read 83% Cursor, 100% others, and the whole key rested until its reset, so 17% that Grok 4.7
+ * could have used was lost. Then only the other pool is marked full; keyRoom keeps other-pool
+ * models off the key and Cursor-pool models go on using it.
+ *
+ * @internal Exported for tests only.
+ */
+export function onlyOtherPoolSpent(model: string | null | undefined, usage: CursorUsage | null, caps: KeyCaps): boolean {
+  if (!model || !usage) return false
+  if (poolForModel(model, usage) !== 'other') return false
+  const first = usage.first ?? null
+  return first !== null && first < caps.first
+}
+
+/** Mark a key used up for new agents (Cursor refused it for its usage limit), or only its other pool (onlyOtherPoolSpent). */
+export async function markCursorKeyExhausted(db: SupabaseClient, keyId: string, reason: string, model?: string | null): Promise<void> {
   // ADR 0109: with no renewal date typed in, the account's own reset from its meter.
-  let res = await db.from('byok_keys').select('exhausted_until, credits_expire_at, usage_reading').eq('id', keyId).maybeSingle()
+  let res = await db.from('byok_keys').select('exhausted_until, credits_expire_at, usage_reading, usage_cap_first, usage_cap_other').eq('id', keyId).maybeSingle()
   if (res.error) res = await db.from('byok_keys').select('exhausted_until, credits_expire_at').eq('id', keyId).maybeSingle()
-  const row = (res.data ?? {}) as { exhausted_until?: string | null; credits_expire_at?: string | null; usage_reading?: unknown }
+  const row = (res.data ?? {}) as { exhausted_until?: string | null; credits_expire_at?: string | null; usage_reading?: unknown; usage_cap_first?: unknown; usage_cap_other?: unknown }
+  const usage = storedUsage(row.usage_reading)
+  if (onlyOtherPoolSpent(model, usage, capsOf(row))) {
+    const { error } = await db
+      .from('byok_keys')
+      .update({ usage_reading: { ...usage, other: 100 }, last_error: reason.slice(0, 500) })
+      .eq('id', keyId)
+    if (error) alog.warn('Cursor key other pool not marked full', { keyId, err: error.message })
+    return
+  }
   const until = cursorKeyRestUntil(Date.now(), row.exhausted_until, creditsEndFor(row.credits_expire_at, storedUsage(row.usage_reading)))
   const { error } = await db
     .from('byok_keys')
@@ -457,11 +484,11 @@ ${step1}
 2. Fix it as described under "How to fix it" below.
 ${step3}
 4. Never merge, never force-push, never touch secrets or CI credentials. A person can read every line before it merges.
-5. If you cannot find the cause, do NOT open a pull request. Finish the run without one, with the verdict line described below, and say what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi flags it as needs-investigation and leaves the report open.`)}
+5. If you cannot find the cause, do NOT open a pull request. Finish the run without one, with the verdict line described below, and say what you checked and what to look at next. A pull request that only adds notes, markdown or TODO comments is not a fix: Mushi Mushi flags it as needs-investigation and leaves the report open.`)}
 
 ${FIX_AGENT_CONTRACT}
 
-Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`
+Mushi Mushi reads the verdict line to decide whether to run an agent on this report again. Leave it out if none fits.`
 }
 
 /** Branch the agent is asked to use; the Cursor helper owns the prefix/validation rules. */
@@ -556,7 +583,7 @@ const cursorAdapter: CloudAgentAdapter = {
           // A person chose who pays: never another key. Plain words, and not Cursor's limit text,
           // which spend-down would send again on another key.
           const limited = isCursorKeyLimitError(message)
-          if (limited && key.keyId) await markCursorKeyExhausted(input.db, key.keyId, message)
+          if (limited && key.keyId) await markCursorKeyExhausted(input.db, key.keyId, message, input.model ?? null)
           if (!limited && !isCursorKeyRefused(err)) throw err
           const refusal = new Error(chosenAccountRefusal(`${payerLabel(key.label)} ${limited ? 'is out of usage.' : 'was refused by Cursor.'}`))
           attachCursorPayer(refusal, await payerRef())
@@ -574,7 +601,7 @@ const cursorAdapter: CloudAgentAdapter = {
           continue
         }
         if (!key.keyId || !isCursorKeyLimitError(message)) throw err
-        await markCursorKeyExhausted(input.db, key.keyId, message)
+        await markCursorKeyExhausted(input.db, key.keyId, message, input.model ?? null)
         if (input.pinnedCursorKeyId) throw err
         const next = limitSwaps++ === 0
           ? await cursorKeyForNewWork(input.db, input.projectId, { repoUrl: input.repoUrl, model: input.model ?? null, skipLegacy: legacyRefused })
@@ -662,11 +689,11 @@ async function cursorDispatchWithKey(input: CloudDispatchInput, client: { apiKey
     const created = await createCursorAgentV1(client, {
       prompt: `${input.prompt}
 
-Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fix attempt ${input.attemptId}.`,
+Mushi Mushi ids for this fix: project ${input.projectId}, report ${input.reportId}, fix attempt ${input.attemptId}.`,
       repoUrl: input.repoUrl,
       startingRef: input.baseRef,
       agentId,
-      name: input.name ?? `Mushi fix ${input.reportId.slice(0, 8)}`,
+      name: input.name ?? `Mushi Mushi fix ${input.reportId.slice(0, 8)}`,
       model: input.model,
       autoCreatePR: input.autoCreatePR ?? true,
       skipReviewerRequest: true,
@@ -848,7 +875,7 @@ export interface CloudAgentOutcomeTarget {
 
 export interface CloudAgentOutcomeResult {
   applied: boolean
-  reason?: 'already_has_pr' | 'pr_url_conflict' | 'not_open' | 'update_failed' | 'invalid_pr_url'
+  reason?: 'already_has_pr' | 'pr_url_conflict' | 'not_open' | 'update_failed' | 'invalid_pr_url' | 'pr_unread'
   /** The PR only adds notes (markdown / TODO comments), or the finished
    *  agent's PR changes nothing: the attempt is flagged needs-investigation
    *  and the report is NOT moved to fixing. */
@@ -869,6 +896,8 @@ export interface CloudAgentOutcomeDeps {
   inspectPr?: (db: SupabaseClient, projectId: string, prUrl: string) => Promise<CloudPrInspection>
   /** Moves the PR from an older attempt of the same report; injectable for tests. */
   takeOverPr?: (db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string) => Promise<void>
+  /** The open PR this run was told to push to, when it did; injectable for tests. */
+  continuedPr?: (db: SupabaseClient, target: CloudAgentOutcomeTarget) => Promise<ContinuedPr>
   /** Closes the report's older open PRs; injectable for tests. */
   supersede?: (db: SupabaseClient, target: CloudAgentOutcomeTarget, prUrl: string) => Promise<void>
   /** Marks the PR AI-generated (label and first line); injectable for tests. */
@@ -900,6 +929,57 @@ export async function takeOverPrFromSameReport(db: SupabaseClient, target: Cloud
   if (Number.isFinite(mineAt) && Number.isFinite(holderAt) && mineAt < holderAt) return
   const moved = await transferFixPr(db as unknown as FixPrTransferDb, { fromAttemptId: holder.id, toAttemptId: target.attemptId, now: new Date() })
   if (!moved.ok) alog.warn('PR not moved to the retry', { from: holder.id, to: target.attemptId, err: moved.error })
+}
+
+/** `unread`: GitHub or the database did not answer, so the run is not judged yet. */
+export type ContinuedPr = { kind: 'pushed'; prUrl: string; branch: string } | { kind: 'none' } | { kind: 'unread'; reason: string }
+
+/**
+ * A retry is told to push to its bug's open PR (buildCloudAgentPrompt step 1).
+ * Cursor then reports no PR, only a branch of its own that was never pushed,
+ * so "finished without a PR" is checked against that PR: a commit of its own
+ * since the dispatch means the run did its work. The PR and its review stay
+ * with the attempt that opened it: the push already queued a new review there.
+ * On 2026-12-17..20 three of three such runs were filed as failed.
+ * @internal Exported for unit tests; applyCloudAgentOutcome calls it.
+ */
+export async function findContinuedPr(
+  db: SupabaseClient,
+  target: CloudAgentOutcomeTarget,
+  deps: {
+    loadPrs?: (db: SupabaseClient, projectId: string, reportId: string) => Promise<ReportFixPrRow[] | null>
+    loadCommits?: (db: SupabaseClient, projectId: string, prUrl: string) => Promise<PrCommit[] | null>
+  } = {},
+): Promise<ContinuedPr> {
+  const { data, error } = await db.from('fix_attempts').select('external_agent_ref').eq('id', target.attemptId).maybeSingle()
+  if (error) return { kind: 'unread', reason: error.message }
+  const ref = (data as { external_agent_ref?: { branch_name?: unknown; dispatched_at?: unknown; auto_create_pr?: unknown } | null } | null)?.external_agent_ref
+  const branch = typeof ref?.branch_name === 'string' ? ref.branch_name : ''
+  const dispatchedAt = typeof ref?.dispatched_at === 'string' ? ref.dispatched_at : ''
+  if (!branch || !dispatchedAt || ref?.auto_create_pr === false) return { kind: 'none' }
+  try {
+    const rows = await (deps.loadPrs ?? loadReportPrs)(db, target.projectId, target.reportId)
+    if (!rows) return { kind: 'unread', reason: "the report's pull requests could not be read" }
+    const held = rows.find((r) => r.id !== target.attemptId && isOpenFixPr(r) && (r.branch === branch || r.branch_name === branch))
+    if (!held?.pr_url) return { kind: 'none' }
+    const commits = await (deps.loadCommits ?? loadPrCommits)(db, target.projectId, held.pr_url)
+    return commits && prGainedWork(commits, dispatchedAt) ? { kind: 'pushed', prUrl: held.pr_url, branch } : { kind: 'none' }
+  } catch (err) {
+    return { kind: 'unread', reason: String(err instanceof Error ? err.message : err).slice(0, 200) }
+  }
+}
+
+async function loadReportPrs(db: SupabaseClient, projectId: string, reportId: string): Promise<ReportFixPrRow[] | null> {
+  // Loaded on use, for the reason supersedeAfterCloudPr gives.
+  const { loadReportFixPrs } = await import('./fix-supersede.ts')
+  return await loadReportFixPrs(db as never, projectId, reportId)
+}
+
+/** Null when no token is stored or the PR is gone: there is nothing to wait for. */
+async function loadPrCommits(db: SupabaseClient, projectId: string, prUrl: string): Promise<PrCommit[] | null> {
+  const pr = parsePullRequestUrl(prUrl)
+  const token = pr ? await cloudPrToken(db, projectId, pr) : null
+  return pr && token ? await fetchPullRequestCommits(token, { owner: pr.owner, repo: pr.repo }, pr.number) : null
 }
 
 /** The project's GitHub token for a PR's repo (inspectCloudAgentPr's order). */
@@ -1060,6 +1140,9 @@ export async function applyCloudAgentOutcome(
   }
   const outcome: CloudAgentOutcome =
     preliminary.kind === 'pr_opened' ? { ...preliminary, prUrl: canonicalUrl! } : preliminary
+  // ADR 0140: the routed writer's run ended (Cursor opens its PR as it finishes). Whichever path
+  // closes the attempt first (poller, webhook, GitHub indexer) records it; the first write wins.
+  if (target.agent === 'cursor_cloud') await markRouterRunFinished(db, { attemptId: target.attemptId, role: 'write' }, null)
 
   if (outcome.kind === 'pr_opened') {
     const finished = outcome.agentFinished === true
@@ -1233,8 +1316,35 @@ export async function applyCloudAgentOutcome(
   // A branch-only run (`mushi fix --no-auto-pr`, cursor_auto_create_pr off)
   // finishing without a PR did what it was asked: it is not a failure, and it
   // does not count against the bug's tries. An explicit verdict still wins.
-  if (!isFailure && !noPr?.category && (await attemptIsBranchOnly(db, target.attemptId))) {
-    return await applyBranchOnlyFinish(db, target, outcome as Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>, now)
+  if (outcome.kind === 'completed_no_pr' && !noPr?.category) {
+    if (await attemptIsBranchOnly(db, target.attemptId)) {
+      const branch = outcome.branch ?? null
+      return await finishWithoutOwnPr(db, target, outcome, now, {
+        branch,
+        label: branch ? `Agent pushed ${branch}; no pull request was asked for` : 'Agent finished; no pull request was asked for',
+        detail: branch,
+        payload: { branch_only: true },
+      })
+    }
+    const continued = await (deps.continuedPr ?? findContinuedPr)(db, target)
+    if (continued.kind === 'unread') {
+      // The attempt stays open; agent-status-poll asks again (and gives up after 24 h).
+      alog.warn('Could not tell whether the run pushed to its open PR; trying again next tick', { attemptId: target.attemptId, reason: continued.reason })
+      return { applied: false, reason: 'pr_unread' }
+    }
+    if (continued.kind === 'pushed') {
+      const done = await finishWithoutOwnPr(db, target, outcome, now, {
+        branch: continued.branch,
+        label: `Agent pushed to pull request #${prNumberFromUrl(continued.prUrl)}, which was already open`,
+        detail: continued.prUrl,
+        payload: { continued_pr: continued.prUrl },
+        openPrUrl: continued.prUrl,
+      })
+      if (done.applied) {
+        await db.from('reports').update({ processing_error: null }).eq('id', target.reportId).eq('project_id', target.projectId)
+      }
+      return done
+    }
   }
   const errorText = isFailure
     ? outcome.error.slice(0, 1000)
@@ -1325,20 +1435,21 @@ async function attemptIsBranchOnly(db: SupabaseClient, attemptId: string): Promi
   return (data as { external_agent_ref?: { auto_create_pr?: unknown } | null } | null)?.external_agent_ref?.auto_create_pr === false
 }
 
-/** The branch-only run finished: close the attempt and job as done without a PR, say which branch. */
-async function applyBranchOnlyFinish(
+/** A run that did its work but opened no PR of its own (branch-only, or pushed to the open one): close the attempt and job as done. */
+async function finishWithoutOwnPr(
   db: SupabaseClient,
   target: CloudAgentOutcomeTarget,
   outcome: Extract<CloudAgentOutcome, { kind: 'completed_no_pr' }>,
   now: string,
+  what: { branch: string | null; label: string; detail: string | null; payload: Record<string, unknown>; openPrUrl?: string },
 ): Promise<CloudAgentOutcomeResult> {
-  const branch = outcome.branch ?? null
+  const { branch } = what
   const { data: closed, error } = await db
     .from('fix_attempts')
     .update({
       status: 'completed_no_pr',
       ...(outcome.summary ? { summary: outcome.summary.slice(0, 2000) } : {}),
-      ...(branch ? { branch } : {}),
+      ...(branch ? { branch, branch_name: branch } : {}),
       completed_at: now,
     })
     .eq('id', target.attemptId)
@@ -1349,9 +1460,10 @@ async function applyBranchOnlyFinish(
     return { applied: false, reason: 'update_failed' }
   }
   if (!closed || closed.length === 0) return { applied: false, reason: 'not_open' }
+  // The job says where the work is (it has no unique pr_url; the attempt's would collide with the PR's owner).
   await db
     .from('fix_dispatch_jobs')
-    .update({ status: 'completed_no_pr', finished_at: now })
+    .update(what.openPrUrl ? { status: 'completed', pr_url: what.openPrUrl, finished_at: now } : { status: 'completed_no_pr', finished_at: now })
     .eq('fix_attempt_id', target.attemptId)
     .in('status', ['queued', 'running'])
   await insertFixEvent(db, {
@@ -1359,10 +1471,10 @@ async function applyBranchOnlyFinish(
     project_id: target.projectId,
     kind: 'branch',
     status: 'ok',
-    label: branch ? `Agent pushed ${branch}; no pull request was asked for` : 'Agent finished; no pull request was asked for',
-    detail: branch,
+    label: what.label,
+    detail: what.detail,
     dedupe_key: `cloud-final:${target.attemptId}`,
-    payload: { agent: target.agent, branch_only: true, ...(branch ? { branch } : {}) },
+    payload: { agent: target.agent, ...what.payload, ...(branch ? { branch } : {}) },
   })
   return { applied: true }
 }
@@ -1657,6 +1769,23 @@ export async function cancelCloudAgentAttempt(
       alog.info('Cursor run cancel skipped', { attemptId: input.attemptId, err: String(err).slice(0, 200) })
     }
   }
+  if (input.kind === 'cursor_cloud') {
+    // ADR 0140: a fix still in its plan step has no writer yet; stop its planner instead. Before
+    // the router's migration the read fails and there is nothing to stop.
+    try {
+      const { data: planRow } = await db.from('fix_attempts').select('fix_plan').eq('id', input.attemptId).maybeSingle()
+      const plan = (planRow as { fix_plan?: { status?: unknown; agent_id?: unknown; run_id?: unknown; key_id?: unknown } | null } | null)?.fix_plan
+      if (plan?.status === 'running' && typeof plan.agent_id === 'string' && typeof plan.run_id === 'string') {
+        const apiKey = await cursorKeyForRun(db, input.projectId, { key_id: typeof plan.key_id === 'string' ? plan.key_id : null, key_source: 'pool' })
+        if (apiKey) {
+          await cancelCursorRun({ apiKey }, plan.agent_id, plan.run_id)
+          vendorCancelled = true
+        }
+      }
+    } catch (err) {
+      alog.info('Cursor plan run cancel skipped', { attemptId: input.attemptId, err: String(err).slice(0, 200) })
+    }
+  }
   await db
     .from('fix_attempts')
     .update({
@@ -1666,6 +1795,8 @@ export async function cancelCloudAgentAttempt(
     })
     .eq('id', input.attemptId)
     .in('status', OPEN_ATTEMPT_STATUSES)
+  // The run is over for the meter too: a cancelled writer kept a share of every rise (ADR 0140, 2026-12-17).
+  if (input.kind === 'cursor_cloud') for (const role of ['write', 'plan'] as const) await markRouterRunFinished(db, { attemptId: input.attemptId, role }, null)
   return { vendorCancelled }
 }
 

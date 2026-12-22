@@ -19,6 +19,7 @@ import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 const state = vi.hoisted(() => ({
   db: null as unknown,
   authMethod: 'jwt' as 'jwt' | 'apiKey',
+  userId: 'u1',
   access: { allowed: true, role: 'member' as string | null },
   classified: [] as Array<{ reportId: string; projectId: string }>,
   audits: [] as Array<{ action: string; resourceId?: string; metadata?: Record<string, unknown>; actorType?: string }>,
@@ -53,6 +54,7 @@ vi.mock('../../supabase/functions/_shared/audit.ts', () => ({
     state.audits.push({ action, resourceId, metadata, actorType: context?.actorType })
   },
 }))
+vi.mock('../../supabase/functions/_shared/fix-decisions.ts', () => ({ isAgentAccount: (id: string) => id === 'agent-1' }))
 vi.mock('../../supabase/functions/api/helpers.ts', () => ({
   triggerClassification: (reportId: string, projectId: string) => {
     state.classified.push({ reportId, projectId })
@@ -84,6 +86,7 @@ beforeAll(async () => {
 
 const P1 = '1000000a-0000-4000-8000-000000000000'
 const PATH = '/v1/admin/projects/:id/reports'
+const EVIDENCE_PATH = '/v1/admin/projects/:id/reports/:reportId/evidence'
 
 type Res = { status: number; body: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } }
 type Handler = (c: unknown, next?: () => Promise<void>) => Promise<unknown> | unknown
@@ -93,17 +96,20 @@ class FakeApp {
   post(path: string, ...h: Handler[]) {
     this.routes.push({ method: 'POST', path, handlers: h })
   }
-  async call(projectId: string, body: unknown, opts: { badJson?: boolean } = {}): Promise<Res> {
-    const route = this.routes.find((r) => r.method === 'POST' && r.path === PATH)
+  put(path: string, ...h: Handler[]) {
+    this.routes.push({ method: 'PUT', path, handlers: h })
+  }
+  async call(projectId: string, body: unknown, opts: { badJson?: boolean; evidenceOf?: string } = {}): Promise<Res> {
+    const route = this.routes.find((r) => (opts.evidenceOf ? r.method === 'PUT' && r.path === EVIDENCE_PATH : r.method === 'POST' && r.path === PATH))
     if (!route) throw new Error('route not registered')
-    const vars: Record<string, unknown> = { userId: 'u1', authMethod: state.authMethod }
+    const vars: Record<string, unknown> = { userId: state.userId, authMethod: state.authMethod }
     const c = {
       req: {
         json: async () => {
           if (opts.badJson) throw new SyntaxError('bad json')
           return body
         },
-        param: (k: string) => (k === 'id' ? projectId : undefined),
+        param: (k: string) => (k === 'id' ? projectId : k === 'reportId' ? opts.evidenceOf : undefined),
         header: () => undefined,
       },
       get: (k: string) => vars[k],
@@ -132,6 +138,7 @@ function setup(): { db: FakeDb; app: FakeApp } {
 
 beforeEach(() => {
   state.authMethod = 'jwt'
+  state.userId = 'u1'
   state.access = { allowed: true, role: 'member' }
   state.classified = []
   state.audits = []
@@ -295,5 +302,97 @@ describe('POST /v1/admin/projects/:id/reports', () => {
     expect(res.body.error?.message).toMatch(/takes captures only/)
     expect(rows(db, 'reports')).toHaveLength(0)
     expect(db.table('work_queue')).toHaveLength(0)
+  })
+})
+
+describe('how a filed report is known (ADR 0143)', () => {
+  const RUN = '8000000a-0000-4000-8000-000000000000'
+  const body = { title: 'Open table', description: 'Anyone can read it.' }
+  const withAudit = (db: FakeDb) => {
+    db.table('skill_pipeline_runs').push(
+      { id: RUN, project_id: P1, root_skill_slug: 'plan-rls-audit', verifies_run_id: null, status: 'completed' },
+      { id: 'check', project_id: P1, root_skill_slug: 'plan-rls-audit', verifies_run_id: RUN, avoid_family: 'claude', status: 'completed' },
+    )
+    db.table('skill_pipeline_step_runs').push({ run_id: RUN, step_index: 0, status: 'passed', model: 'gemini-3-pro', output: 'the audit' }, { run_id: 'check', status: 'passed', model: 'claude-opus-5-5', output: '```json\n{"verdicts":[{"finding":"1. Open table","verdict":"confirmed"}]}\n```' })
+  }
+
+  it("an agent's account in a console session files as an agent, not as the team; a person's says nothing", async () => {
+    const { db, app } = setup()
+    state.userId = 'agent-1'
+    expect((await app.call(P1, body)).status).toBe(201)
+    expect(rows(db, 'reports')[0]).toMatchObject({ reporter_kind: 'agent', known_by: 'inferred', evidence_level: 'suspected', custom_metadata: { filed_via: 'console' } })
+    state.userId = 'u1'
+    expect((await app.call(P1, body)).status).toBe(201)
+    // The insert trigger decides a person's: lived, with no evidence level.
+    for (const column of ['reporter_kind', 'known_by', 'evidence_level']) expect(rows(db, 'reports')[1]).not.toHaveProperty(column)
+  })
+
+  it('verified comes only from the stored verdict of another model family', async () => {
+    const { db, app } = setup()
+    withAudit(db)
+    state.userId = 'agent-1'
+    expect((await app.call(P1, { ...body, evidenceLevel: 'verified' })).status).toBe(422)
+    const ok = await app.call(P1, { ...body, riskKind: 'security', auditRun: { id: RUN, finding: 'Open table' } })
+    expect(ok.body.data).toMatchObject({ known_by: 'inferred', evidence_level: 'verified' })
+    expect(rows(db, 'reports')[0]).toMatchObject({ evidence_checks: ['second_model'], author_model: 'gemini-3-pro', checked_by: 'claude-opus-5-5' })
+    expect(rows(db, 'reports')[0]).toMatchObject({ risk_kind: 'security', detector: 'audit:plan-rls-audit', custom_metadata: { evidence: { run_id: RUN, finding: 'Open table', verdict: 'confirmed', verify_run_id: 'check' } } })
+    const unchecked = await app.call(P1, { ...body, auditRun: { id: RUN, finding: 'Another one' } })
+    expect(unchecked.body.data).toMatchObject({ evidence_level: 'suspected' })
+    const missing = await app.call(P1, { ...body, auditRun: { id: '8000000b-0000-4000-8000-000000000000', finding: 'x' } })
+    expect([missing.status, missing.body.error?.code]).toEqual([422, 'AUDIT_RUN_NOT_FOUND'])
+    expect(rows(db, 'reports')).toHaveLength(2)
+  })
+
+  it('over the day\'s places an audit files nothing; a checked security hole and what someone ran into still go in (ADR 0145)', async () => {
+    const { db, app } = setup()
+    withAudit(db)
+    state.userId = 'agent-1'
+    const scopes = () => (db as unknown as { rpcCalls: Array<{ args: { p_scope?: string } }> }).rpcCalls.map((c) => c.args.p_scope)
+    state.rpcError = { message: 'rate_limit_exceeded: scope=audit_report_file' }
+    const held = await app.call(P1, body)
+    expect([held.status, held.body.error]).toEqual([429, expect.objectContaining({ code: 'FILING_LIMIT', allowedToday: 1, closedPerDay: 0 })])
+    expect(scopes()).toEqual(['audit_report_file'])
+    expect(rows(db, 'reports')).toHaveLength(0)
+    state.rpcError = null
+    for (const free of [{ riskKind: 'security', auditRun: { id: RUN, finding: 'Open table' } }, { knownBy: 'lived' }]) {
+      db.rpcCalls.length = 0
+      expect((await app.call(P1, { ...body, ...free })).status).toBe(201)
+      expect(scopes()).toEqual(['admin_report_file'])
+    }
+  })
+
+  const ID = '9000000a-0000-4000-8000-000000000000'
+  const stored = (over: Record<string, unknown>) => ({ id: ID, project_id: P1, known_by: 'inferred', evidence_level: 'suspected', evidence_checks: [], author_model: null, risk_kind: null, detector: null, reporter_kind: 'agent', custom_metadata: { source: 'admin_file', security_check: { later: {} } }, ...over })
+
+  it('a filed finding can be raised later, keeps its other metadata, and is never lowered', async () => {
+    const { db, app } = setup()
+    withAudit(db)
+    db.table('reports').push(stored({}))
+    const res = await app.call(P1, { auditRun: { id: RUN, finding: '1' } }, { evidenceOf: ID })
+    expect(res.status).toBe(200)
+    expect(rows(db, 'reports')[0]).toMatchObject({ evidence_level: 'verified', custom_metadata: { source: 'admin_file', security_check: { later: {} }, evidence: { verdict: 'confirmed' } } })
+    await app.call(P1, { reproduced: 'Read the table with the public key.' }, { evidenceOf: ID })
+    expect(rows(db, 'reports')[0]).toMatchObject({ evidence_level: 'reproduced', custom_metadata: { evidence: { verdict: 'confirmed', reproduced: 'Read the table with the public key.' } } })
+    await app.call(P1, { auditRun: { id: RUN, finding: 'Another one' } }, { evidenceOf: ID })
+    expect(rows(db, 'reports')[0]).toMatchObject({ evidence_level: 'reproduced' })
+    expect(state.audits.map((a) => a.action)).toEqual(['report.evidence_set', 'report.evidence_set', 'report.evidence_set'])
+  })
+
+  it("nobody relabels a user's own report as read in code, which would take it out of the promises", async () => {
+    const { db, app } = setup()
+    db.table('reports').push(stored({ known_by: 'lived', evidence_level: null, reporter_kind: 'end_user' }))
+    for (const change of [{ knownBy: 'inferred' }, { riskKind: 'security' }]) {
+      const res = await app.call(P1, change, { evidenceOf: ID })
+      expect([res.status, res.body.error?.code]).toEqual([409, 'PERSON_REPORT'])
+    }
+    // Reproducing what they lived is welcome, and it stays theirs.
+    expect((await app.call(P1, { reproduced: 'Pressed Save twice on a slow network.' }, { evidenceOf: ID })).status).toBe(200)
+    expect(rows(db, 'reports')[0]).toMatchObject({ known_by: 'lived', evidence_level: 'reproduced' })
+    // The team's own report: a person may say it better, an agent may not.
+    rows(db, 'reports')[0]!.reporter_kind = 'operator'
+    state.userId = 'agent-1'
+    expect((await app.call(P1, { knownBy: 'inferred' }, { evidenceOf: ID })).status).toBe(409)
+    state.userId = 'u1'
+    expect((await app.call(P1, { knownBy: 'inferred' }, { evidenceOf: ID })).status).toBe(200)
   })
 })

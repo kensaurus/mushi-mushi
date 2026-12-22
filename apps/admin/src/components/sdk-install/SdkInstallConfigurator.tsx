@@ -263,7 +263,7 @@ export function SdkInstallConfigurator({
                 placeholder="e.g. #report-button"
                 className="mt-1 w-full px-2 py-1 bg-surface-raised border border-edge-subtle rounded-sm text-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand font-mono text-2xs"
               />
-              <p className="text-fg-faint text-2xs mt-0.5">Leave blank to set programmatically via <code>sdk.attachTo(el)</code>.</p>
+              <p className="text-fg-faint text-xs mt-0.5">Leave blank to set programmatically via <code>sdk.attachTo(el)</code>.</p>
             </label>
           )}
           <p className="mt-1 text-fg-faint inline-flex items-center gap-1">
@@ -342,7 +342,7 @@ export function SdkInstallConfigurator({
         </label>
       )}
       {(!onLockInCodeChange || isMobileFramework(framework) || isServerFramework(framework)) && (
-        <p className="text-2xs text-fg-faint -mt-1" data-testid="code-wins-note">
+        <p className="text-xs text-fg-faint -mt-1" data-testid="code-wins-note">
           Position, theme, trigger and colour: {CODE_WINS}
         </p>
       )}

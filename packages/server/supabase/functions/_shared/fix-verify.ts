@@ -722,7 +722,7 @@ export function budgetGate(a: DiffAnalysis, limits: { maxFiles: number; maxLines
     id: 'budget',
     status: 'fail',
     label: `Too big to merge on its own (${size})`,
-    detail: `Mushi merges on its own only up to ${limits.maxFiles} files and ${limits.maxLines} changed lines outside tests; read it and merge it yourself, or raise the budget under Settings → Fixes.`,
+    detail: `Mushi Mushi merges on its own only up to ${limits.maxFiles} files and ${limits.maxLines} changed lines outside tests; read it and merge it yourself, or raise the budget under Settings → Fixes.`,
     evidence,
   }
 }
@@ -824,7 +824,7 @@ export function readVerifyCheck(checkRun: VerifyCheckRunLike, headSha: string): 
   const base = { id: 'fail_to_pass' as const }
   const link = checkRun.html_url ?? null
   if ((checkRun.status ?? '').toLowerCase() !== 'completed') {
-    return { ...base, status: 'pending', label: 'Mushi verify is running', detail: 'The proof run has not finished; Mushi checks again in 10 minutes.', evidence: { checkUrl: link } }
+    return { ...base, status: 'pending', label: 'Mushi verify is running', detail: 'The proof run has not finished; Mushi Mushi checks again in 10 minutes.', evidence: { checkUrl: link } }
   }
   const result = parseVerifyResult(checkRun.output?.text)
   if (!result) {
@@ -832,7 +832,7 @@ export function readVerifyCheck(checkRun: VerifyCheckRunLike, headSha: string): 
       ...base,
       status: 'fail',
       label: 'Mushi verify: could not read result',
-      detail: 'The Mushi verify check has no result Mushi can read. Update the mushi-verify workflow from Settings → Fixes and re-run it.',
+      detail: 'The Mushi verify check has no result Mushi Mushi can read. Update the mushi-verify workflow from Settings → Fixes and re-run it.',
       evidence: { checkUrl: link, conclusion: checkRun.conclusion ?? null },
     }
   }
@@ -881,7 +881,7 @@ export function failToPassGate(checks: readonly VerifyCheckRunLike[], headSha: s
       id: 'fail_to_pass',
       status: 'not_set_up',
       label: 'Mushi verify is not set up',
-      detail: `Add ${VERIFY_WORKFLOW_PATH} (Settings → Fixes → Verified merge) so Mushi can prove a fix with a test.`,
+      detail: `Add ${VERIFY_WORKFLOW_PATH} (Settings → Fixes → Verified merge) so Mushi Mushi can prove a fix with a test.`,
     }
   }
   return {
@@ -890,7 +890,7 @@ export function failToPassGate(checks: readonly VerifyCheckRunLike[], headSha: s
     label: 'Waiting for Mushi verify',
     detail: workflowInstalled === true
       ? 'The mushi-verify workflow has not reported on this commit yet. It runs on cursor/, mushi/ and copilot/ branches and, since 2026-12-02, on any branch that names a Mushi report (*/MUSHI-*). A workflow added before then skips local and LLM fixes: update it from Settings, Fixes, Verified merge.'
-      : 'Mushi could not tell whether the mushi-verify workflow is installed; it checks again in 10 minutes.',
+      : 'Mushi Mushi could not tell whether the mushi-verify workflow is installed; it checks again in 10 minutes.',
   }
 }
 
@@ -927,7 +927,7 @@ export function ciGate(
   const infra = readFixCiInfra(opts.ciInfra)
   const relevant = checks.filter(isCiGateCheck)
   if (relevant.length === 0) {
-    return { id: 'ci', status: 'pending', label: 'Waiting for CI', detail: 'No CI check has reported on this commit yet; Mushi merges only after CI passes.', evidence: { checks: 0 } }
+    return { id: 'ci', status: 'pending', label: 'Waiting for CI', detail: 'No CI check has reported on this commit yet; Mushi Mushi merges only after CI passes.', evidence: { checks: 0 } }
   }
   const verdicts: NamedVerdict[] = relevant.map((c) => {
     const name = (c.name ?? '').trim() || 'check'
@@ -967,7 +967,7 @@ export function ciGate(
         id: 'ci',
         status: 'fail',
         label: `CI failed${worst ? ` (${worst.name})` : ''}`,
-        detail: 'Fix the failing check and push; Mushi checks the new commit from the start.',
+        detail: 'Fix the failing check and push; Mushi Mushi checks the new commit from the start.',
         evidence,
       }
     case 'waiting_for_runner':
@@ -981,7 +981,7 @@ export function ciGate(
         evidence,
       }
     default:
-      return { id: 'ci', status: 'pending', label: 'CI is running', detail: 'Mushi checks again in 10 minutes.', evidence }
+      return { id: 'ci', status: 'pending', label: 'CI is running', detail: 'Mushi Mushi checks again in 10 minutes.', evidence }
   }
 }
 
@@ -1010,7 +1010,7 @@ export function reviewGate(review: ReviewGateInput | null, headSha: string): Ver
       id,
       status: 'unavailable',
       label: review.status === 'skipped' ? 'AI review skipped' : 'AI review failed',
-      detail: `${review.reason ? `${review.reason.replace(/\.$/, '')}. ` : ''}Without an AI review Mushi does not merge on its own; re-run the review from the fix.`,
+      detail: `${review.reason ? `${review.reason.replace(/\.$/, '')}. ` : ''}Without an AI review Mushi Mushi does not merge on its own; re-run the review from the fix.`,
     }
   }
   if (review.headSha && review.headSha !== headSha) {
@@ -1018,7 +1018,7 @@ export function reviewGate(review: ReviewGateInput | null, headSha: string): Ver
       id,
       status: 'pending',
       label: `AI review: ${VERDICT_WORDS[review.verdict]} (older commit)`,
-      detail: 'The review is about an older commit; Mushi waits for the review of the latest one.',
+      detail: 'The review is about an older commit; Mushi Mushi waits for the review of the latest one.',
       evidence: { reviewedHeadSha: review.headSha },
     }
   }
@@ -1104,9 +1104,9 @@ export function secondReviewGate(state: SecondJudgeState, othersPass: boolean): 
   if (!state) return { id, status: 'pending', label: 'Second review running', detail: 'A second model family is reviewing this commit.' }
   if (state.kind === 'unavailable') {
     const words = {
-      off: { label: 'Second review is off', detail: 'Turn it on under Settings → Fixes → Verified merge; Mushi merges on its own only with it.' },
-      no_key: { label: 'Second review unavailable', detail: 'No OpenAI or OpenRouter key could run it: add one under Settings → AI keys; until then Mushi does not merge on its own.' },
-      budget: { label: 'Second review unavailable', detail: 'This app\'s monthly AI budget is used up; Mushi does not merge on its own until it resets or is raised.' },
+      off: { label: 'Second review is off', detail: 'Turn it on under Settings → Fixes → Verified merge; Mushi Mushi merges on its own only with it.' },
+      no_key: { label: 'Second review unavailable', detail: 'No OpenAI or OpenRouter key could run it: add one under Settings → AI keys; until then Mushi Mushi does not merge on its own.' },
+      budget: { label: 'Second review unavailable', detail: 'This app\'s monthly AI budget is used up; Mushi Mushi does not merge on its own until it resets or is raised.' },
     }[state.reason]
     return { id, status: 'unavailable', label: words.label, detail: state.detail ?? words.detail }
   }
@@ -1120,7 +1120,7 @@ export function secondReviewGate(state: SecondJudgeState, othersPass: boolean): 
       label: exhausted ? 'Second review failed' : 'Second review will retry',
       detail: exhausted
         ? `The second review failed ${r.tries ?? 1} times on this commit; re-check the fix to try again.`
-        : 'The second review did not finish; Mushi tries again in 10 minutes.',
+        : 'The second review did not finish; Mushi Mushi tries again in 10 minutes.',
       evidence,
     }
   }
@@ -1261,9 +1261,9 @@ export function autoMergeDecision(input: {
   if (input.reportStatus === 'fixed') return { merge: false, state: 'skipped', detail: 'The report is already fixed.' }
   const limit = input.settings.verifiedAutoMergeDailyLimit
   if (input.mergedToday >= limit) {
-    return { merge: false, state: 'skipped', detail: `Today's limit of ${limit} automatic merge${limit === 1 ? '' : 's'} for this app is reached; Mushi tries again tomorrow (UTC).` }
+    return { merge: false, state: 'skipped', detail: `Today's limit of ${limit} automatic merge${limit === 1 ? '' : 's'} for this app is reached; Mushi Mushi tries again tomorrow (UTC).` }
   }
-  return { merge: true, state: 'eligible', detail: 'Every check passed; Mushi merges it.' }
+  return { merge: true, state: 'eligible', detail: 'Every check passed; Mushi Mushi merges it.' }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1349,7 +1349,7 @@ export const COMPARE_FILE_LIMIT = 300
  * parent undoes exactly the fix. Anything Mushi cannot see in full is not safe.
  */
 export function revertSafety(prFiles: readonly string[], compare: CompareSummary | null): { safe: boolean; reason: string; touched: string[] } {
-  if (!compare) return { safe: false, reason: 'Mushi could not compare the merge commit with the default branch.', touched: [] }
+  if (!compare) return { safe: false, reason: 'Mushi Mushi could not compare the merge commit with the default branch.', touched: [] }
   if (compare.status === 'identical') return { safe: true, reason: 'No commit landed after the merge.', touched: [] }
   if (compare.status !== 'ahead') {
     return { safe: false, reason: 'The merge commit is no longer on the default branch.', touched: [] }
@@ -1382,7 +1382,7 @@ export function revertBranchName(mergeSha: string): string {
 export function revertPrBody(input: { signal: RegressionSignal; detail: string | null; prUrl: string | null; mergeSha: string; fixTitle?: string | null }): string {
   const fixTitle = input.fixTitle?.trim().slice(0, 2000) ?? ''
   return [
-    `Mushi opened this revert because ${REGRESSION_LABEL[input.signal].toLowerCase()} after it merged ${input.prUrl ?? 'a verified fix'} (commit ${input.mergeSha.slice(0, 7)}).`,
+    `Mushi Mushi opened this revert because ${REGRESSION_LABEL[input.signal].toLowerCase()} after it merged ${input.prUrl ?? 'a verified fix'} (commit ${input.mergeSha.slice(0, 7)}).`,
     '',
     fixTitle ? `The fix it reverts:\n\n${fixTitle.split('\n').map((l) => `> ${l}`).join('\n')}` : '',
     '',
@@ -1390,7 +1390,7 @@ export function revertPrBody(input: { signal: RegressionSignal; detail: string |
     '',
     'It restores the files that fix changed to their state before the merge. No later commit touched them.',
     '',
-    'Mushi never merges a revert on its own: read it and merge it if the fix caused the problem.',
+    'Mushi Mushi never merges a revert on its own: read it and merge it if the fix caused the problem.',
   ]
     .filter((l, i, a) => !(l === '' && a[i - 1] === ''))
     .join('\n')

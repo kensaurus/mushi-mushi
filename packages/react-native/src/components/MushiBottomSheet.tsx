@@ -31,7 +31,10 @@
  *   read. An older server without the route falls back to the comment list.
  *
  * NOTES:
- * - KeyboardAvoidingView wraps the sheet so the text input stays visible
+ * - KeyboardAvoidingView wraps the sheet so the text input stays visible. The
+ *   sheet is in its normal flow, sized in percent of the room it leaves: an
+ *   absolute sheet ignores the keyboard padding, and a height read once at
+ *   start is wrong after a rotation, a fold or a split screen.
  * - Chips come from core's REPORTER_CATEGORIES (bug, slow, visual, confusing,
  *   idea); "Idea" files a feature request
  * - accessibilityViewIsModal is iOS-only; RN's Modal is its own window on
@@ -55,12 +58,12 @@ import {
   Animated,
   PanResponder,
   StyleSheet,
-  Dimensions,
   Platform,
   KeyboardAvoidingView,
   ScrollView,
   AccessibilityInfo,
   useColorScheme,
+  useWindowDimensions,
   type ViewStyle,
   type TextStyle,
 } from 'react-native'
@@ -93,8 +96,6 @@ import { useMushiContext } from '../provider'
 import { resolveRNTheme, type MushiRNTheme } from '../theme'
 import { loadReporterThread, settleWithin, THREAD_LOAD_TIMEOUT_MS } from '../reporter-thread'
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window')
-const SHEET_HEIGHT = SCREEN_HEIGHT * 0.55
 const DISMISS_THRESHOLD = 80
 
 const CATEGORY_EMOJI: Record<ReporterCategory, string> = {
@@ -122,6 +123,8 @@ type ThreadStatus = 'idle' | 'loading' | 'ready' | 'error'
 type ReplyState = 'idle' | 'sending' | 'failed'
 
 export interface MushiBottomSheetProps {
+  /** The last person on this device has not signed in again: their reports stay closed. */
+  closedReports?: boolean
   visible: boolean
   onClose: () => void
   /** Tab to select when the sheet opens (controlled by MushiProvider). */
@@ -165,6 +168,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   theme,
   minDescriptionLength,
   emailOptIn = true,
+  closedReports = false,
 }) => {
   const mushi = useMushiContext()
   const t = getLocale()
@@ -176,7 +180,8 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const scheme = useColorScheme()
   const dark = scheme === 'dark'
 
-  const translateY = useRef(new Animated.Value(SHEET_HEIGHT)).current
+  const { height: windowHeight } = useWindowDimensions()
+  const translateY = useRef(new Animated.Value(windowHeight)).current
   const backdropOpacity = useRef(new Animated.Value(0)).current
 
   const [category, setCategory] = useState<ReporterCategory | null>(null)
@@ -205,6 +210,15 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   // Local shadow of the screenshot so we can clear it from inside the sheet
   const [screenshotAttached, setScreenshotAttached] = useState(true)
   const [emailState, setEmailState] = useState<EmailOptInState>('hidden')
+  // The reports closed (a null identity token): what was theirs goes; a report being typed stays.
+  useEffect(() => {
+    if (!closedReports) return
+    setInboxReports([])
+    setSelectedReportId(null)
+    setThreadItems([])
+    setAssistantTurns([])
+    setAssistantThreadId(null)
+  }, [closedReports])
   const [emailInput, setEmailInput] = useState('')
   const [reduceMotion, setReduceMotion] = useState(false)
 
@@ -418,7 +432,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     (cb?: () => void) => {
       Animated.parallel([
         Animated.timing(translateY, {
-          toValue: SHEET_HEIGHT,
+          toValue: windowHeight,
           duration: reduceMotion ? 0 : 220,
           useNativeDriver: true,
         }),
@@ -432,7 +446,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
         cb?.()
       })
     },
-    [translateY, backdropOpacity, resetForm, reduceMotion],
+    [translateY, backdropOpacity, resetForm, reduceMotion, windowHeight],
   )
 
   useEffect(() => {
@@ -518,8 +532,8 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
           setPhase('error')
           return
         }
-        // queued / retrying — still acknowledge without claiming success
-        setSubmitError('Queued for retry — we will send it when the connection is back.')
+        // Queued: acknowledge without claiming success. Not kept: say so.
+        setSubmitError(outcome.queued ? 'Queued for retry — we will send it when the connection is back.' : 'Could not send. Please try again.')
         setPhase('error')
         return
       }
@@ -734,8 +748,9 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     ) : null
     if (inboxFailed && inboxReports.length === 0) return failedRow
     if (inboxReports.length === 0) {
-      return <Text style={[{ color: colors.muted }, font]}>{rc.ui.empty}</Text>
+      return <Text style={[{ color: colors.muted }, font]}>{closedReports ? rc.ui.signIn : rc.ui.empty}</Text>
     }
+    // The last row says an AI wrote the titles, when one did (EU AI Act Art. 50(2)).
     return [failedRow, ...inboxReports.map((r) => {
       const view = reporterStatus(r, locale)
       const unread = (r.unread_count ?? 0) > 0
@@ -763,7 +778,6 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
         </TouchableOpacity>
       )
     }),
-    // An AI wrote these titles (EU AI Act Art. 50(2)).
     ...(inboxReports.some((r) => r.title_ai_generated)
       ? [
           <Text key="mushi-ai-titles" testID="mushi-ai-titles" style={[{ color: colors.muted, fontSize: 12, marginTop: 8 }, font]}>
@@ -774,9 +788,17 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={handleClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      // iOS defaults to portrait only; the app's own Info.plist still decides.
+      supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']}
+      onRequestClose={handleClose}
+    >
       <KeyboardAvoidingView
-        style={s.flex}
+        style={s.frame}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
@@ -940,7 +962,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
               <View style={s.sentWrap} accessibilityLiveRegion="polite">
                 <Text style={[s.sentEmoji]} importantForAccessibility="no">✅</Text>
-                <Text style={[s.sentText, { color: colors.fg }, font]}>{rc.ui.receipt}</Text>
+                <Text style={[s.sentText, { color: colors.fg }, font]}>{closedReports ? rc.ui.sentSignIn : rc.ui.receipt}</Text>
               </View>
               <View style={s.verifyRow}>
                 <TouchableOpacity
@@ -1150,11 +1172,12 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   )
 }
 
+// backdrop inlines StyleSheet.absoluteFillObject — RN 0.86 dropped it from the
+// StyleSheet TS types; the literal is equivalent and works on all RN >=0.72.
 const s = StyleSheet.create({
   flex: { flex: 1 },
+  frame: { flex: 1, justifyContent: 'flex-end' },
   backdrop: {
-    // Inlined StyleSheet.absoluteFillObject — RN 0.86 dropped it from the
-    // StyleSheet TS types; the literal is equivalent and works on all RN >=0.72.
     position: 'absolute',
     top: 0,
     left: 0,
@@ -1162,11 +1185,11 @@ const s = StyleSheet.create({
     bottom: 0,
   },
   sheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    minHeight: SHEET_HEIGHT,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    minHeight: '55%',
+    maxHeight: '92%',
     borderTopLeftRadius: MUSHI_RADIUS.sheet,
     borderTopRightRadius: MUSHI_RADIUS.sheet,
     paddingBottom: Platform.OS === 'ios' ? 34 : MUSHI_SPACING.roomy,

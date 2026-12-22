@@ -281,7 +281,7 @@ describe('GET /v1/admin/setup-gaps', () => {
     const m = byId((await get(`/v1/admin/setup-gaps?projectId=${P1}`)).json.data.projects[0].gaps)
     // A statement timeout reads in plain words, never as the raw Postgres text.
     expect(m.get('deploy_events')).toMatchObject({ status: 'unknown', summary: expect.stringContaining('connection reset') })
-    expect(m.get('github_access')).toMatchObject({ status: 'unknown', summary: "Mushi could not read this app's repos (the database was too slow to answer; try again in a minute)." })
+    expect(m.get('github_access')).toMatchObject({ status: 'unknown', summary: "Mushi Mushi could not read this app's repos (the database was too slow to answer; try again in a minute)." })
   })
 })
 

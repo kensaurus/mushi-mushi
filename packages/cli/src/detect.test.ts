@@ -11,6 +11,7 @@ import {
   isMushiSdkPackage,
   readPackageJson,
   FRAMEWORKS,
+  envFileFor,
 } from './detect.js'
 
 function makeTmp(): string {
@@ -101,6 +102,44 @@ describe('detectFramework', () => {
   it('falls back to vanilla when no recognised dep present', () => {
     writePkg(dir, { lodash: '^4.0.0' })
     expect(detectFramework(dir, readPackageJson(dir)).id).toBe('vanilla')
+  })
+
+  const write = (pkg: object) => writeFileSync(join(dir, 'package.json'), JSON.stringify(pkg))
+  const detect = () => detectFramework(dir, readPackageJson(dir)).id
+
+  it('detects plain Node from a Node start command, a bin, or a server framework without its own snippet', () => {
+    write({ scripts: { start: 'node --env-file=.env src/server.mjs' } })
+    expect(detect()).toBe('node')
+    write({ scripts: { dev: 'NODE_ENV=development tsx watch src/index.ts' } })
+    expect(detect()).toBe('node')
+    write({ bin: { tool: 'cli.js' } })
+    expect(detect()).toBe('node')
+    write({ dependencies: { '@nestjs/core': '^11' }, scripts: { start: 'nest start' } })
+    expect(detect()).toBe('node')
+  })
+
+  it('a browser app wins over plain Node even when a script runs node', () => {
+    const scripts = { start: 'node server.js' }
+    write({ scripts, dependencies: { react: '19' } })
+    expect(detect()).toBe('react')
+    write({ scripts, dependencies: { express: '5' } })
+    expect(detect()).toBe('express')
+    write({ scripts, devDependencies: { vite: '8' } })
+    expect(detect()).toBe('vanilla')
+    write({ scripts: { build: 'node build.js' } })
+    expect(detect()).toBe('vanilla')
+    write({ scripts })
+    writeFileSync(join(dir, 'index.html'), '')
+    expect(detect()).toBe('vanilla')
+  })
+
+  it('a Node server gets the env file its scripts load, else .env; a browser app .env.local', () => {
+    write({ scripts: { start: 'node server.js' } })
+    expect(envFileFor(dir, FRAMEWORKS.node)).toBe('.env')
+    expect(envFileFor(dir, FRAMEWORKS.express)).toBe('.env')
+    expect(envFileFor(dir, FRAMEWORKS.react)).toBe('.env.local')
+    write({ scripts: { start: 'node --env-file=.env.local server.js' } })
+    expect(envFileFor(dir, FRAMEWORKS.node)).toBe('.env.local')
   })
 
   it('detects Next.js by config file when package.json is missing', () => {
@@ -272,7 +311,7 @@ describe('FRAMEWORKS', () => {
       } else if (fw.id === 'expo') {
         expect(snip).toContain('EXPO_PUBLIC_MUSHI_PROJECT_ID')
         expect(snip).toContain('EXPO_PUBLIC_MUSHI_API_KEY')
-      } else if (fw.id === 'react-native' || fw.id === 'express' || fw.id === 'fastify' || fw.id === 'hono') {
+      } else if (fw.id === 'react-native' || fw.id === 'express' || fw.id === 'fastify' || fw.id === 'hono' || fw.id === 'node') {
         expect(snip).toContain('MUSHI_PROJECT_ID')
         expect(snip).toContain('MUSHI_API_KEY')
       } else if (VITE_FRAMEWORKS.has(fw.id)) {

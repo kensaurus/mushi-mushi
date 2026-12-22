@@ -6,6 +6,7 @@ import { safetyCheck, type SafetyVerdict } from './safety-stops.ts'
 import { selfPickBlock } from './autofix-brakes.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { loadFixOutcomeStrata } from './fix-outcome-strata-db.ts'
+import { reportHeld } from './team-card-gate.ts'
 import {
   CursorApiError,
   cancelCursorRun,
@@ -252,6 +253,13 @@ export async function dispatchPluginEvent(
     (p) => p.subscribed_events.length === 0 || p.subscribed_events.includes('*') || p.subscribed_events.includes(event),
   )
 
+  // A report on hold (team-card-gate.ts): its fix events carry the pull request link and a summary or
+  // error, and say nothing without them, so none goes out. A hold that cannot be read counts as one.
+  if (subscribedPlugins.length > 0 && event.startsWith('fix.')) {
+    const reportId = (data as { report?: { id?: unknown } } | null | undefined)?.report?.id
+    if (typeof reportId !== 'string' || (await reportHeld(db, reportId).catch(() => true))) return
+  }
+
   // Honor the console NotificationPrefsMatrix (project_settings.notification_prefs)
   // for NOTIFICATION-type plugins only. Automation plugins (cursor-cloud-agent,
   // jira, linear, github-issues, …) keep firing regardless — a "notifications"
@@ -444,7 +452,7 @@ export async function cursorPluginRefusal(
   deps: { safety?: (db: SupabaseClient, projectId: string) => Promise<SafetyVerdict> } = {},
 ): Promise<string | null> {
   if (!model.trim()) {
-    return 'No Cursor model is chosen for this plugin or this app, and Mushi never lets Cursor pick one. Choose one in Integrations > Cursor Cloud.'
+    return 'No Cursor model is chosen for this plugin or this app, and Mushi Mushi never lets Cursor pick one. Choose one in Integrations > Cursor Cloud.'
   }
   const safety = await (deps.safety ?? ((d, p) => safetyCheck(d, p, 'fix', { log: pluginLog })))(db, projectId)
   if (!safety.allowed) return safety.reason
@@ -601,7 +609,7 @@ async function deliverCursorAgent(
           prompt,
           repoUrl,
           agentId: agentIdFor,
-          name: `Mushi ${event} ${reportId.slice(0, 8)}`,
+          name: `Mushi Mushi ${event} ${reportId.slice(0, 8)}`,
           model,
           autoCreatePR,
           skipReviewerRequest: true,
@@ -697,13 +705,13 @@ async function deliverSkillPipelineStep(
   }
 
   const prompt = [
-    `# Mushi Skill Pipeline — Step ${d.stepIndex + 1}`,
+    `# Mushi Mushi Skill Pipeline — Step ${d.stepIndex + 1}`,
     ``,
     `Skill: \`${d.skillSlug}\``,
     `Pipeline run: ${d.runId}`,
     ``,
-    `You are executing step ${d.stepIndex + 1} of a Mushi skill pipeline.`,
-    `When done, call the Mushi MCP tool \`checkin_pipeline_step\` with runId, stepIndex, and status.`,
+    `You are executing step ${d.stepIndex + 1} of a Mushi Mushi skill pipeline.`,
+    `When done, call the Mushi Mushi MCP tool \`checkin_pipeline_step\` with runId, stepIndex, and status.`,
     ``,
     `─── Context Packet ────────────────────────────────────────────────────`,
     ``,
@@ -744,7 +752,7 @@ async function deliverSkillPipelineStep(
           prompt: promptWithBranch,
           repoUrl,
           agentId: stepAgentId,
-          name: `Mushi skill ${d.skillSlug.slice(0, 40)} #${d.stepIndex + 1}`,
+          name: `Mushi Mushi skill ${d.skillSlug.slice(0, 40)} #${d.stepIndex + 1}`,
           model: opts.model,
           autoCreatePR: opts.autoCreatePR,
           skipReviewerRequest: true,

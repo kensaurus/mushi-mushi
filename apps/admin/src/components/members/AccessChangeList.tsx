@@ -9,6 +9,7 @@
 
 import { usePageData } from '../../lib/usePageData'
 import { consoleDate, pluralizeWithCount } from '../../lib/format'
+import { HelpNote } from '../ui/HelpNote'
 import { Checkbox } from '../ui/forms'
 
 interface PlanKey {
@@ -34,6 +35,7 @@ export interface AccessPlan {
 
 /** What a key does, in words, from its scopes. */
 function keyUse(k: PlanKey): string {
+  if (k.scopes.length > 0 && k.scopes.every((s) => s === 'videos:write')) return 'sends app videos from Lazycow'
   const writes = k.scopes.some((s) => s === 'mcp:write' || s === 'fixes:dispatch' || s === 'ops:write')
   const base = writes ? 'reads and changes reports from an editor, CLI or CI' : 'reads reports from an editor, CLI or CI'
   return k.also_sends_reports ? `${base}; also sends bug reports, which stop` : base
@@ -69,8 +71,8 @@ export function AccessChangeList({
     `/v1/org/${orgId}/members/${userId}/access-plan?change=${change}`,
     { scope: 'none' },
   )
-  if (loading && !data) return <p className="text-2xs text-fg-muted">Checking what this changes…</p>
-  if (error) return <p className="text-2xs text-fg-muted">Mushi could not list what this changes. Keys this person made still stop working.</p>
+  if (loading && !data) return <p className="text-xs text-fg-muted">Checking what this changes…</p>
+  if (error) return <p className="text-xs text-fg-muted">Mushi Mushi could not list what this changes. Keys this person made still stop working.</p>
   if (!data?.available) return null
 
   const names = data.appNames ?? {}
@@ -84,7 +86,7 @@ export function AccessChangeList({
     onTickedChange?.(on ? [...new Set([...ticked, id])] : ticked.filter((x) => x !== id))
 
   const nothing = apps.length === 0 && revoked.length === 0 && narrowed.length === 0 && unknown.length === 0 && rows.length === 0 && moving === 0
-  if (nothing) return <p className="text-2xs text-fg-muted">No apps or keys change hands.</p>
+  if (nothing) return <p className="text-xs text-fg-muted">No apps or keys change hands.</p>
 
   return (
     <div className="space-y-2 text-2xs text-fg-secondary">
@@ -112,10 +114,10 @@ export function AccessChangeList({
       )}
       {narrowed.length > 0 && (
         <div>
-          <p>
+          <HelpNote>
             These keys they made also send bug reports. They keep sending reports, now as the team's owner, and can
             do nothing else:
-          </p>
+          </HelpNote>
           <ul className="mt-1 list-disc pl-4 space-y-0.5">
             {narrowed.map((k) => (
               <li key={k.id}>
@@ -129,10 +131,10 @@ export function AccessChangeList({
       {rows.length > 0 && <p>Their own access to {pluralizeWithCount(rows.length, 'app')} in this team is removed.</p>}
       {unknown.length > 0 && (
         <div>
-          <p>
-            Mushi does not know who made these keys, so they keep working unless you tick them. Tick any this person
+          <HelpNote>
+            Mushi Mushi does not know who made these keys, so they keep working unless you tick them. Tick any this person
             may hold:
-          </p>
+          </HelpNote>
           <div className="mt-1 space-y-1">
             {unknown.map((k) => (
               <div key={k.id} className="space-y-0.5">

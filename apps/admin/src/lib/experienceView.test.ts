@@ -8,7 +8,7 @@ import {
   breakdownFilterLabel,
   breakdownWords,
   cellSplitWords,
-  feltHeading,
+  feltIntentLine,
   firstReadChange,
   isPredictedFinding,
   modelVerdictHint,
@@ -184,15 +184,6 @@ describe('breakdown words (review r7 S4)', () => {
   })
 })
 
-describe('the Felt heading (review r7 S2)', () => {
-  it('says who felt or observed it, from the stored reporter_kind', () => {
-    expect(feltHeading('end_user')).toBe('Felt — by a user')
-    expect(feltHeading('operator')).toBe('Felt — by your team')
-    expect(feltHeading('agent')).toBe('Observed — by an agent')
-    expect(feltHeading('machine')).toBe('Observed — by a monitor or check')
-    expect(feltHeading(null)).toBe('Felt')
-  })
-})
 
 describe('a replaced first read (review r7 S4)', () => {
   const report = (history: unknown, eb_primary = 'exp') => ({ eb_primary, experience: { source: 'stage1', history } })
@@ -228,5 +219,28 @@ describe('why there is no trace (review r7)', () => {
     const check = traceAbsence({ source: 'ux_scorecard', console_logs: null })
     expect(check.state).toBe('not_collected')
     expect(check.hint).toContain('a check')
+  })
+})
+
+// Completion review 2026-12-14: a monitor's report read "Trying to The app attempted to fetch word-sync data."
+describe('the Felt column\'s intent line', () => {
+  it('shows a sentence with its own subject as it is, with no lead', () => {
+    for (const s of ['The app attempted to fetch word-sync data. (expected: The fetch would complete)', 'A visitor reads the support page after stopping at the site.', 'An offline review mutation was being replayed.', 'I tried to pay twice']) {
+      expect(feltIntentLine(s)).toEqual({ lead: null, text: s })
+    }
+  })
+
+  it('puts "Trying to" before a verb phrase, in lower case unless it is a name', () => {
+    expect(feltIntentLine('sign in to my account from my iPad in bed')).toEqual({ lead: 'Trying to ', text: 'sign in to my account from my iPad in bed' })
+    expect(feltIntentLine('Save a new display name on the profile page')).toEqual({ lead: 'Trying to ', text: 'save a new display name on the profile page' })
+    expect(feltIntentLine('to check out')).toEqual({ lead: 'Trying to ', text: 'check out' })
+    expect(feltIntentLine('iPad sync after sign-in')?.text).toBe('iPad sync after sign-in')
+    expect(feltIntentLine('API key rotation')?.text).toBe('API key rotation')
+  })
+
+  it('shows a bare reference as it is, and nothing when there is no intent', () => {
+    expect(feltIntentLine('backlog:BL-014')).toEqual({ lead: null, text: 'backlog:BL-014' })
+    expect(feltIntentLine('  ')).toBeNull()
+    expect(feltIntentLine(null)).toBeNull()
   })
 })

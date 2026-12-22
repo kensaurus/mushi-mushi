@@ -51,6 +51,7 @@ import {
   type McpAuthAccessPlan,
   type McpAuthProjectRow,
 } from '../lib/mcpAuthProjects'
+import { HelpNote } from '../components/ui/HelpNote'
 
 type TxnInfo = {
   status: 'pending' | 'approved' | 'denied' | 'expired'
@@ -389,7 +390,7 @@ export function McpAuthPage() {
               </span>
             </label>
           ) : null}
-          <p className="mt-3 text-2xs text-fg-muted">
+          <p className="mt-3 text-xs text-fg-muted">
             {keyNote} After approval you'll be sent back to{' '}
             <code className="font-mono">{txnInfo?.redirect_host}</code>.
           </p>
@@ -511,11 +512,11 @@ export function McpAuthPage() {
         </div>
 
         {/* Security note */}
-        <p className="mt-4 text-center text-2xs text-fg-muted">
+        <HelpNote className="mt-4">
           Only approve if you just started an MCP login from your own terminal or editor
           (e.g. <code className="font-mono">claude mcp login mushi</code>).
           Never approve a request you didn't initiate.
-        </p>
+        </HelpNote>
       </div>
     </div>
   )

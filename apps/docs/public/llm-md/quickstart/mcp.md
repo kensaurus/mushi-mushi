@@ -48,7 +48,7 @@ Try *"list mushi tools"*, then *"Get the latest Mushi Mushi report and fix it."*
 
 ```text
 Set up Mushi Mushi in this app. In the project folder, first run
-`npx mushi-mushi --dry-run` and tell me what it will change. Then run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
 I approve it. It sends a test report at the end. If it prints code and names a
 file, add the code there. Then run `npx mushi-mushi doctor` and tell me what it
@@ -180,7 +180,7 @@ Add to `.cursor/mcp.json` in your repo root:
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.36"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.39"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -217,7 +217,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.36"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.39"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."

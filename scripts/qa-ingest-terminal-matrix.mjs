@@ -195,7 +195,8 @@ for (const [label, args] of [
   }
   const content = call.json?.result?.content?.[0]?.text
   let parsed = {}
-  try { parsed = content ? JSON.parse(content) : call.json?.result?.structuredContent ?? {} } catch { /* */ }
+  // The text block is wrapped in <mushi-data> delimiters: read structuredContent first.
+  try { parsed = call.json?.result?.structuredContent ?? (content ? JSON.parse(content) : {}) } catch { /* */ }
   record(`MCP ${label}`, Boolean(parsed.summary), parsed.summary?.slice(0, 100))
 }
 

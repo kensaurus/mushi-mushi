@@ -39,6 +39,13 @@ export function regionEndpoint(region: MushiRegion): string {
  */
 const routingCache = new Map<string, { region: MushiRegion | null; expiresAt: number }>()
 const ROUTING_TTL_MS = 5 * 60 * 1000
+/**
+ * The id comes from a request header or query before any auth, so the cache takes only
+ * project-id-shaped values and stays bounded: past this many entries the expired ones go, and if
+ * that is not enough, all of them.
+ */
+export const REGION_CACHE_MAX = 10_000
+const PROJECT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * A project with no `region_routing` row (nearly all of them) is kept as
@@ -47,6 +54,8 @@ const ROUTING_TTL_MS = 5 * 60 * 1000
  * 2026-11-29). A failed read is not kept.
  */
 export async function lookupProjectRegion(projectId: string): Promise<MushiRegion | null> {
+  // Not a project id: no project has a region, and nothing is read or kept.
+  if (!PROJECT_ID_RE.test(projectId)) return null
   const cached = routingCache.get(projectId)
   if (cached && cached.expiresAt > Date.now()) return cached.region
 
@@ -59,6 +68,11 @@ export async function lookupProjectRegion(projectId: string): Promise<MushiRegio
 
   if (error) return null
   const region = data ? (data.region as MushiRegion) : null
+  if (routingCache.size >= REGION_CACHE_MAX) {
+    const now = Date.now()
+    for (const [id, entry] of routingCache) if (entry.expiresAt <= now) routingCache.delete(id)
+    if (routingCache.size >= REGION_CACHE_MAX) routingCache.clear()
+  }
   routingCache.set(projectId, { region, expiresAt: Date.now() + ROUTING_TTL_MS })
   return region
 }
@@ -66,6 +80,11 @@ export async function lookupProjectRegion(projectId: string): Promise<MushiRegio
 /** Test hook: forget every cached region. */
 export function clearRegionCache(): void {
   routingCache.clear()
+}
+
+/** Test hook: how many projects the cache holds. */
+export function regionCacheSize(): number {
+  return routingCache.size
 }
 
 /**

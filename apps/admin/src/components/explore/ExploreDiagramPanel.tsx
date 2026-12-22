@@ -13,6 +13,7 @@ import { githubPathUrl, type DiagramOverlayResponse, type DiagramResponse } from
 import { Btn, Card, ErrorAlert } from '../ui'
 import { ExploreDiagramCanvas } from './ExploreDiagramCanvas'
 import { ExploreDiagramPublishCard } from './ExploreDiagramPublishCard'
+import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
 interface Props {
@@ -101,10 +102,10 @@ export function ExploreDiagramPanel({ projectId }: Props) {
       <div data-testid="explore-diagram-empty">
       <Card className="p-6 space-y-3 text-center">
         <h3 className="text-sm font-semibold text-fg">See how your app fits together</h3>
-        <p className="mx-auto max-w-prose text-xs text-fg-muted">
+        <HelpNote className="mx-auto">
           Mushi Mushi reads your repo on GitHub at the latest commit and asks AI to draw the main parts and how they connect.
           Every file path is checked against the real repo. It costs one AI call, and nothing changes until you redraw.
-        </p>
+        </HelpNote>
         {canDraw ? (
           <Btn kind="run" onClick={() => void draw(false)} loading={drawing}>
             Draw diagram
@@ -142,7 +143,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-fg-muted">
           {diagram.repo_owner}/{diagram.repo_name} · commit{' '}
-          <span className="font-mono">{diagram.commit_sha.slice(0, 7)}</span> · drawn{' '}
+          <code>{diagram.commit_sha.slice(0, 7)}</code> · drawn{' '}
           {consoleDate(diagram.updated_at, { time: true })} · {diagram.graph.nodes.length} parts
           {invalid > 0 && ` · ${invalid} made-up path${invalid === 1 ? '' : 's'} removed`}
         </p>
@@ -176,7 +177,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
           {selected.description && <p className="text-xs text-fg-secondary">{selected.description}</p>}
           {selected.path ? (
             <a
-              className="inline-block font-mono text-xs text-brand underline"
+              className="inline-block text-xs text-brand underline"
               href={githubPathUrl(diagram.repo_owner, diagram.repo_name, diagram.commit_sha, selected.path)}
               target="_blank"
               rel="noreferrer"
@@ -223,7 +224,7 @@ export function ExploreDiagramPanel({ projectId }: Props) {
                     <span className="font-medium text-fg-secondary">{f.rule_id}</span>
                     <span className="text-fg-muted">: {f.message} </span>
                     <a
-                      className="font-mono text-brand underline"
+                      className="text-brand underline"
                       href={`${githubPathUrl(diagram.repo_owner, diagram.repo_name, diagram.commit_sha, f.file_path)}${f.line ? `#L${f.line}` : ''}`}
                       target="_blank"
                       rel="noreferrer"

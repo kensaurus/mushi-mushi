@@ -471,7 +471,7 @@ export async function probeIntegration(
             event_action: 'resolve',
             dedup_key: fakeDedup,
             payload: {
-              summary: 'Mushi health probe',
+              summary: 'Mushi Mushi health probe',
               severity: 'info',
               source: 'mushi-mushi-health-probe',
             },
@@ -765,7 +765,7 @@ export function slackChannelAdvice(channel: string, error: string): string {
     return `Slack channel ${channel} is archived (${error}). Pick another channel under Change notification channel.`
   }
   return (
-    `Mushi cannot post to Slack channel ${channel} (${error}). If it is a private channel, add the app: ` +
+    `Mushi Mushi cannot post to Slack channel ${channel} (${error}). If it is a private channel, add the app: ` +
     `in Slack open the channel, then channel details, Agents & apps (or Integrations), Add an app, mushi-mushi. ` +
     `Then press Send test. Or pick another channel under Change notification channel.`
   )

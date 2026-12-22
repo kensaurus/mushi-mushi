@@ -60,7 +60,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 
 | Command | Purpose |
 | ------- | ------- |
-| `mushi init` | Wizard: prerequisite step, framework detect, install SDK, write `.env.local`, whoami verify, optional test report |
+| `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), optional test report, and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
 | `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
 | `mushi setup` | Wire Cursor/Claude MCP from saved config; **not** SDK install (run `login` first) |
@@ -69,7 +69,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | `mushi config` | View or update CLI config |
 | `mushi upgrade` | Bump installed `@mushi-mushi/*` packages to latest stable |
 | `mushi migrate` | Suggest migration guides based on `package.json` |
-| `mushi project create` | Create project, mint key, write config |
+| `mushi project create` | Create a project, put a send-only key in `.env.local` and a key for your editor in your own CLI config |
 | `mushi doctor` | Local + optional server preflight checks |
 | `mushi nudge` | Print a phase-tuned `Mushi.init()` snippet (`alpha` / `beta` / `ga`) |
 | `mushi widget show` | The bug widget's look as the console serves it: colour, corner, theme, trigger text, launcher |
@@ -241,9 +241,17 @@ mushi fixes review <fixId> --show
 
 # The verified-merge gates for the PR's current head (ADR 0035)
 mushi fixes verify <fixId>
-mushi fixes verify <fixId> --rerun   # re-check now, then show
+mushi fixes verify <fixId> --rerun   # ask for a re-check; the result takes a few minutes
 mushi fixes verify <fixId> --json
 ```
+
+With `--json`, `status` says what `verification` is:
+
+| `status` | `verification` |
+| --- | --- |
+| `checked` | The current result |
+| `queued` | A re-check was accepted and its result is not in yet: the result from before it, or `null` |
+| `not_checked` | `null`: no result, and none was asked for |
 
 **Merge prerequisites:** the fix attempt must be `completed` with an open PR (`pr_url`
 + `pr_number`). Draft PRs are auto-readied via GitHub GraphQL before merge (same as the
@@ -347,7 +355,7 @@ mushi work --repo-dir ~/code/my-app --followups --model grok-4.7-xhigh
 
 | Flag | Description |
 | --- | --- |
-| `--repo-dir <path>` | A clone of the app repo; only worktrees are created in it |
+| `--repo-dir <path>` | A clone of the app repo, read for its address, settings and hooks and not changed. `mushi work` makes its own copy of the repo once (`~/.cache/mushi/clones`) and works from that. It takes the clone's own settings file as it is: a relative `include.path` there, or an `includeIf` in your global settings, does not reach it, so put credentials or an ssh command those lines give into the clone's settings or your global ones directly |
 | `--max <n>` | Reports per run (default 3, at most 10) |
 | `--report <id>` | Work on this report only |
 | `--agent <name>` | `cursor` (default) or `claude`. `claude` needs CLI 0.36.0 or later |
@@ -998,7 +1006,7 @@ console.
 | Variable | Purpose |
 | -------- | ------- |
 | `MUSHI_API_KEY` | Admin or ingest API key (prefer env over `--api-key` flag) |
-| `MUSHI_API_ENDPOINT` | API base URL |
+| `MUSHI_API_ENDPOINT` | API base URL. The key `mushi login` saved is used only for the server it was saved for; for another one, sign in there or set `MUSHI_API_KEY` too |
 | `MUSHI_PROJECT_ID` | Project UUID |
 | `MUSHI_CONSOLE_URL` | Admin console base for CLI hints + browser opens |
 | `MUSHI_BYOK_KEY` | BYOK key value for `mushi keys add` (keeps key out of shell history) |

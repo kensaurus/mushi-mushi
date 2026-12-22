@@ -76,6 +76,25 @@ registry token. Mushi Mushi refuses names it uses itself (`GH_*`, `GITHUB_*`,
 
 When a run fails because a host was blocked, its failure line names the host.
 
+## The repo's own agent settings are not trusted
+
+A repo can carry settings that make a coding agent run a script the moment it
+opens the folder. So:
+
+- **Before anything is installed or started**, Mushi Mushi reads the checkout's
+  agent and editor settings. If a planted auto-run script is there, it starts
+  no agent and says which file to look at
+  ([Scripts planted for coding agents](/security/agent-config-worms)).
+- **Claude Code** loads no settings file from the repo: no hooks, no `env`
+  block and no `apiKeyHelper`. Mushi Mushi tells it to read `CLAUDE.md` and
+  `AGENTS.md` itself, so your project's instructions still count. If a hook in
+  your repo does something the fix needs, such as formatting, put it in a git
+  hook or a script the instructions name.
+- **Cursor's CLI** has no documented way to leave project hooks out, so only
+  the check above covers it.
+
+This needs the CLI release after 0.52.1.
+
 ## Proved before it is used
 
 When the worker starts, it runs a small test inside the sandbox. The test
@@ -89,7 +108,7 @@ console's Workers tab says so for that machine, with the reason.
 | Console shows | Meaning |
 | --- | --- |
 | Sandbox: **on** | Agents run in the sandbox |
-| Sandbox: **off** | You turned it off. Its lanes still take code work, and the console warns: agents can read this machine's files |
+| Sandbox: **off** | You turned it off. Once you allow it, its lanes take code work but no security work, and the console warns: agents can read this machine's files |
 | Sandbox: **missing** | No working sandbox, so no lane takes work. The line says why |
 | Sandbox: **not reported** | The machine runs an older CLI. Update it |
 
@@ -194,7 +213,17 @@ without a sandbox on its card on the Workers page, with a reason (since release
 every app it serves; the decision and the reason go to the audit log. The card
 asks once; after that it shows your decision with **Change**. Once allowed, the
 console still warns on its card and on its lanes: "Runs its coding agents
-without the sandbox. Turn it on with the worker setting "sandbox": "auto"."
+without the sandbox, so it takes only low-risk reports (no security report, no
+report that names no file, no audit). Turn it on with the worker setting
+"sandbox": "auto"." The worker says the same once when it starts.
+
+Even when allowed, a machine without the sandbox takes no security or
+high-risk work: no security report (a security check, AI and agents scan or
+advisory finding, or the "security" category), no report whose fix is high
+risk (it names the database, sign-in, payments, CI or dependencies, or is
+about money or who may see whose data) or of unknown risk (it names no file),
+whether queued or picked by the lane, and no code-read audit, with any agent.
+The claim says why; send that work to a sandboxed machine's lane.
 
 A machine with no working sandbox (**missing**) or an older CLI that does not
 say (**not reported**) takes captures and first-time user tests only, never

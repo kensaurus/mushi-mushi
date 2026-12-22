@@ -129,7 +129,7 @@ describe('S-r8-5: a scan from before policy references', () => {
   it('says the last scan predates policy references, not that there is no scan', () => {
     const item = blastRadiusItem(files, null, NOW, { scanWithoutRefsAt: '2026-12-05T04:22:02Z' })
     expect(item.status).toBe('not_checked')
-    expect(item.detail).toContain('(2026-12-05) was made before Mushi recorded which tables each policy reads')
+    expect(item.detail).toContain('(2026-12-05) was made before Mushi Mushi recorded which tables each policy reads')
     expect(item.detail).not.toContain('no Security scan')
   })
 

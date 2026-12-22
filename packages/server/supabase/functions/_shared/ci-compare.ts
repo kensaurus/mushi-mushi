@@ -823,7 +823,7 @@ export function buildCiCompare(input: CompareInput): CiCompare {
           const busyNow = Math.min(1, home.busyHours / spanHours)
           const busyAfter = Math.min(1, (home.busyHours + (movedRaw * wfSpeed.factor) / 3600) / spanHours)
           const warnings: string[] = []
-          if (noYaml) warnings.push('Mushi has not read this repo\'s workflow files, so jobs pinned to GitHub may be counted as moving.')
+          if (noYaml) warnings.push('Mushi Mushi has not read this repo\'s workflow files, so jobs pinned to GitHub may be counted as moving.')
           if (m.online === false) warnings.push(`No runner on ${m.name} is online: moved jobs would wait, then expire after 24 h.`)
           if (busyAfter > BUSY_WARN_SHARE) warnings.push(`${m.name} would be busy ${Math.round(busyAfter * 100)}% of the time: jobs will queue.`)
           if (!wfSpeed.measured) warnings.push('Speed not measured (fewer than 5 passed runs on each side): assuming the same run time.')

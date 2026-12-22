@@ -18,6 +18,7 @@ import { plainApiError } from '../../lib/humanizeApiError'
 import { Btn, Badge, Card } from '../../components/ui'
 import { TableSkeleton } from '../../components/skeletons/TableSkeleton'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { HelpNote } from '../../components/ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
 interface CatalogItem {
@@ -324,11 +325,16 @@ export function TesterWalletPage() {
                   </div>
                 ))}
               </div>
-              <p className="text-xs text-fg-faint mt-3">
-                1,000 pts = $10 gift card (Tremendous) or $13 Mushi Mushi Pro credit (1.3× premium).
-                Gift cards capped at ${wallet.kycCapUsd ?? 599}/yr before KYC required.
-                {wallet.nextRedemptionEtaHours !== null && ` Gift card delivery: ~${wallet.nextRedemptionEtaHours}h based on recent orders.`}
-              </p>
+              {/* Money and KYC copy stays on screen as one line (text walls round 3, regression fix). */}
+              <div className="mt-3 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
+                <span>
+                  1,000 pts = $10 gift card · gift cards capped at ${wallet.kycCapUsd ?? 599}/yr before KYC.
+                </span>
+                <HelpNote>
+                  1,000 pts = $10 gift card (Tremendous) or $13 Mushi Mushi Pro credit (1.3× premium).
+                  {wallet.nextRedemptionEtaHours !== null && ` Gift card delivery: ~${wallet.nextRedemptionEtaHours}h based on recent orders.`}
+                </HelpNote>
+              </div>
             </div>
 
             {/* Recent ledger */}

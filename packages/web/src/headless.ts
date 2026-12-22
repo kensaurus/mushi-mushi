@@ -31,7 +31,7 @@
  * ```
  */
 
-import { DEFAULT_API_ENDPOINT } from '@mushi-mushi/core'
+import { DEFAULT_API_ENDPOINT, scrubReport, type MushiReport } from '@mushi-mushi/core'
 
 // ── Re-exports ────────────────────────────────────────────────────────────────
 
@@ -154,7 +154,8 @@ export function createHeadlessCapture(opts: HeadlessCaptureOptions): HeadlessCap
           'X-Mushi-Project': opts.projectId,
           'User-Agent': '@mushi-mushi/web:headless',
         },
-        body: JSON.stringify({
+        // The same last scrub as the widget's reports; who it is about is kept.
+        body: JSON.stringify(scrubReport({
           projectId: opts.projectId,
           category: event.category ?? 'bug',
           description: event.description,
@@ -175,7 +176,7 @@ export function createHeadlessCapture(opts: HeadlessCaptureOptions): HeadlessCap
           reporterToken: `headless-${opts.projectId}`,
           createdAt: new Date().toISOString(),
           sdkPackage: '@mushi-mushi/web',
-        }),
+        } as unknown as MushiReport)),
       })
       if (!res.ok) {
         warnOnce(`[mushi-mushi/web:headless] submit failed: HTTP ${res.status}`)

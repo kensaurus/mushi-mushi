@@ -98,7 +98,7 @@ describe('PipelineGroups header row', () => {
     // The one group to start with also carries a "Start here" label before its title.
     expect(toggle.textContent).toBe(`Start here: ${group.label}`)
     expect(toggle.className).not.toMatch(/(^|\s)flex-1(\s|$)/)
-    expect(side.textContent).toContain('oldest 17 d')
+    expect(side.textContent).toContain('oldest 17 days')
     expect(side.contains(q(host, 'pipeline-group-review_changes-settings'))).toBe(true)
     expect(side.contains(q(host, 'pipeline-group-review_changes-re_review'))).toBe(true)
     expect(side.contains(q(host, 'pipeline-group-review_changes-more-actions'))).toBe(true)
@@ -230,9 +230,9 @@ describe('PipelineGroups age grading and sections (2026-11-22)', () => {
     expect(card('week').className).toContain('border-l-warn')
     expect(card('month').className).toContain('border-l-danger/60')
     expect(card('ancient').className).toMatch(/(^|\s)border-l-danger(\s|$)/)
-    expect(card('fresh').getAttribute('data-age')).toBe('0–3 d')
-    expect(card('ancient').getAttribute('data-age')).toBe('30 d+')
-    expect(q(host, 'pipeline-group-ancient-age')!.textContent).toBe('oldest 45 d')
+    expect(card('fresh').getAttribute('data-age')).toBe('0–3 days')
+    expect(card('ancient').getAttribute('data-age')).toBe('30+ days')
+    expect(q(host, 'pipeline-group-ancient-age')!.textContent).toBe('oldest 45 days')
   })
 
   it('emphasises only the group to start with: a ring and a visible "Start here" label', () => {
@@ -269,28 +269,10 @@ describe('PipelineGroups age grading and sections (2026-11-22)', () => {
     expect(sectionBlocks([g('agent_failed', ['dismiss']), g('ci_red', ['rerun_ci'])]).map((b) => b.kind)).toEqual(['other'])
   })
 
-  it('a section whose fix the status line runs shows no second button, and sectionRun counts what both run on', () => {
+  it('sectionRun lists what the one button for a shared fix runs on (Start here, or the open row)', () => {
     const groups = [g('ci_a', ['rerun_ci'], 5), g('ci_b', ['rerun_ci'], 3)]
     expect(sectionRun(groups).ids).toEqual(['ci_a-1', 'ci_a-2', 'ci_b-1', 'ci_b-2'])
     expect(sectionOf(groups, 'ci_b')?.action).toBe('rerun_ci')
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const root = createRoot(host)
-    act(() =>
-      root.render(
-        createElement(
-          MemoryRouter,
-          null,
-          createElement(PipelineGroups, { groups, projectNames: new Map(), showApp: false, now: NOW, busyKey: null, results: new Map(), onAction: () => undefined, topGroupId: 'ci_a', heroRunsSection: true }),
-        ),
-      ),
-    )
-    cleanup.push(() => {
-      act(() => root.unmount())
-      host.remove()
-    })
-    expect(q(host, 'pipeline-action-section-rerun_ci-run')).toBeNull()
-    expect(q(host, 'pipeline-action-section-rerun_ci-above')!.textContent).toBe('Runs from Start here, above')
   })
 })
 

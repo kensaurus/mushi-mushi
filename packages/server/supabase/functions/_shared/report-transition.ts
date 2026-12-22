@@ -125,7 +125,7 @@ export function runStatusTransitionSideEffects(
         reportId: input.reportId,
         fixAttemptId: null,
         prUrl: null,
-        note: `marked fixed in Mushi by ${input.actor.kind === 'admin' ? 'a console user' : input.actor.kind}.`,
+        note: `marked fixed in Mushi Mushi by ${input.actor.kind === 'admin' ? 'a console user' : input.actor.kind}.`,
       })
         .then((r) => {
           if (r.failed.length) transitionLog.error('Sentry resolve on fixed failed', { reportId: input.reportId, failed: r.failed })

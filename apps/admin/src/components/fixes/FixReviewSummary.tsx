@@ -41,10 +41,10 @@ interface Props {
 
 export function FixReviewSummary({ review, loading, error, rerunning, onRerun, reusedNote, onRerunAnyway }: Props) {
   if (loading && !review) {
-    return <p className="text-2xs text-fg-faint">Loading the AI review…</p>
+    return <p className="text-xs text-fg-faint">Loading the AI review…</p>
   }
   if (error && !review) {
-    return <p className="text-2xs text-fg-muted">AI review: could not load ({error}).</p>
+    return <p className="text-xs text-fg-muted">AI review: could not load ({error}).</p>
   }
   if (!review) return null
 
@@ -65,18 +65,18 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
       </div>
 
       {review.state === 'not_reviewed' && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           No independent review of this pull request yet. Read the diff on GitHub before merging.
         </p>
       )}
       {(review.state === 'queued' || review.rerunning) && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           Reading the diff, a few minutes{review.verdict ? '; the last verdict applies until then.' : '.'}
         </p>
       )}
       {reusedNote && (
         <div className="flex items-center justify-between gap-2">
-          <p className="text-2xs text-fg-muted">{reusedNote}</p>
+          <p className="text-xs text-fg-muted">{reusedNote}</p>
           {onRerunAnyway && (
             <Btn kind="run" type="button" variant="ghost" size="sm" onClick={onRerunAnyway} disabled={rerunning}>
               Review it again anyway
@@ -85,17 +85,17 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
         </div>
       )}
       {review.stale && (
-        <p className="text-2xs text-warn">
+        <p className="text-xs text-warn">
           This verdict is about an older commit. The pull request has changed since; re-run the review.
         </p>
       )}
       {review.reason && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           <VitalText text={review.reason} />
         </p>
       )}
       {review.summary && (
-        <p className="text-2xs text-fg-secondary leading-relaxed">
+        <p className="text-xs text-fg-secondary leading-relaxed">
           <span className="text-fg-faint">AI reviewer: </span>
           <VitalText text={review.summary} />
         </p>
@@ -110,7 +110,7 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
                 {SEVERITY_LABEL[f.severity]}
               </span>
               {f.file !== '(general)' && (
-                <span className="font-mono text-fg-faint"> {f.file}{f.line ? `:${f.line}` : ''}</span>
+                <span className="text-fg-faint"> {f.file}{f.line ? `:${f.line}` : ''}</span>
               )}
               <span className="text-fg-secondary">
                 : <VitalText text={f.issue} />
@@ -147,7 +147,7 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
         </div>
       )}
       {review.needsHumanDecision && (
-        <p className="text-2xs">
+        <p className="text-xs">
           <span className="font-medium text-warn">Needs your decision: </span>
           <span className="text-fg-secondary">{review.needsHumanDecision}</span>
         </p>

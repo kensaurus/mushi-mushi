@@ -308,7 +308,7 @@ describe('the public demo (keep-but-hide)', () => {
       ...NO_FINDINGS,
       groups: [group('spend_cap_unset', ['glot', 'yen', 'demo']), group('key_unused_90d', ['twm', 'demo'])],
       sdkSkew: [
-        { projectId: 'demo', package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi SDK has reported from this project yet.' },
+        { projectId: 'demo', package: null, version: null, latest: null, status: 'unknown', reason: 'No Mushi Mushi SDK has reported from this project yet.' },
         { projectId: 'yen', package: '@mushi-mushi/web', version: '1.0.0', latest: '1.1.0', status: 'behind', reason: '' },
       ],
       holes: [{ projectId: 'demo', integration: 'github', siblingsWith: 5, reason: '' }, { projectId: 'demo', integration: 'sentry', siblingsWith: 5, reason: '' }, { projectId: 'twm', integration: 'sentry', siblingsWith: 5, reason: '' }],

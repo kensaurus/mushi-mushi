@@ -35,8 +35,32 @@ export interface ReleaseFlag {
 
 export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   {
+    name: 'attention_budget',
+    description: "Once you set how many minutes a week you can read fixes, Mushi Mushi starts on its own only as many fixes likely to need you as you can read in a week. While fixes already wait for you, half of that time is kept for them. The rest waits as \"Waiting for your time\". Your own Fix it, and fixes unlikely to need you, never wait. A checked high or critical security fix may start in a full week, two open at most.",
+    // attention-budget-db.ts (ADR 0142). It only holds fixes back.
+    stage: 'ring0',
+    added: '2026-12-16',
+    removeBy: '2027-01-15',
+  },
+  {
+    name: 'low_risk_holds_to_agent',
+    description: "When the AI review holds a low-risk fix, a coding agent gets up to two tries to make the changes it asked for, instead of the fix waiting for you. If the review still holds it, Decide for me closes the pull request and puts the bug back in line. High-risk fixes always wait for you.",
+    // review-followup (owner, 2026-12-17). It starts agents the app pays for, so it is never a silent default.
+    stage: 'ring0',
+    added: '2026-12-17',
+    removeBy: '2027-01-16',
+  },
+  {
+    name: 'held_prs_do_not_count',
+    description: "The limit on open fixes leaves out a fix that only waits for you to read it: its CI is green, and the AI review holds it or the quality gate wants a person. Fixes still being worked on count as before.",
+    // open-fix-prs-db.ts (owner, 2026-12-16). It lets more automatic fixes start, so it is never a silent default.
+    stage: 'ring0',
+    added: '2026-12-16',
+    removeBy: '2027-01-15',
+  },
+  {
     name: 'scan_closes_advisory',
-    description: 'When the dependency scan reads every lockfile and finds each package of a known-hole report upgraded past the hole, Mushi closes the report and says which version it found. A report reopens when the hole comes back.',
+    description: 'When the dependency scan reads every lockfile and finds each package of a known-hole report upgraded past the hole, Mushi Mushi closes the report and says which version it found. A report reopens when the hole comes back.',
     // vuln-watch-db.ts (R11, lead 2026-12-07). It closes report status by itself, hence owner only.
     ownerOnly: true,
     stage: 'ring0',
@@ -45,7 +69,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'rls_blast_radius',
-    description: "When a pull request changes database permissions, Mushi's check names the other tables whose access rules read what changed, and holds it until a person checks them.",
+    description: "When a pull request changes database permissions, Mushi Mushi's check names the other tables whose access rules read what changed, and holds it until a person checks them.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2026-12-31',
@@ -59,7 +83,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'pairwise_screen_hold',
-    description: 'When a fix seems to make a screen worse, Mushi also compares the old and new screen side by side 3 times, swapping their order, before it says the fix is worse.',
+    description: 'When a fix seems to make a screen worse, Mushi Mushi also compares the old and new screen side by side 3 times, swapping their order, before it says the fix is worse.',
     // The side-by-side check runs in the ci-sync sweep (screen-pairwise-db.ts, ADR 0122 decision 7).
     // Its AI calls fall back to Mushi's own key.
     ownerOnly: true,
@@ -114,21 +138,21 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'fix_pr_expectation_contract',
-    description: "Pull requests a Mushi fix opened say what they ask of you (the kind of change, its size and risk, about how long a review takes, and what Mushi did not check), at the end of their description and at the top of the Mushi check.",
+    description: "Pull requests a Mushi Mushi fix opened say what they ask of you (the kind of change, its size and risk, about how long a review takes, and what Mushi Mushi did not check), at the end of their description and at the top of the Mushi check.",
     stage: 'ring0',
     added: '2026-12-07',
     removeBy: '2027-01-05',
   },
   {
     name: 'verdict_auto_close',
-    description: "When the coding agent finds nothing in the code to change, or says the code lives in another repository, the bug closes with the agent's notes kept, instead of waiting in Needs you. Reopen it to send it again.",
+    description: "When the coding agent finds nothing in the code to change, the bug closes with the agent's notes kept, instead of waiting in Needs you. Reopen it to send it again.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',
   },
   {
     name: 'pr_check_migration_safety',
-    description: "Mushi's check reads the SQL a pull request adds to a migration and holds it when it drops a policy, a column or a table, takes a permission away, turns row level security off, adds a required column with no default or changes a column type. Missing lock timeouts and plain index builds are shown as notes.",
+    description: "Mushi Mushi's check reads the SQL a pull request adds to a migration and holds it when it drops a policy, a column or a table, takes a permission away, turns row level security off, adds a required column with no default or changes a column type. Missing lock timeouts and plain index builds are shown as notes.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',
@@ -142,21 +166,21 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'pr_check_test_weakening',
-    description: "Mushi's check holds a pull request a Mushi fix opened when it deletes a test file, skips a test, removes more assertions than it adds or changes a snapshot with no code change. On anyone else's pull request these are notes.",
+    description: "Mushi Mushi's check holds a pull request a Mushi Mushi fix opened when it deletes a test file, skips a test, removes more assertions than it adds or changes a snapshot with no code change. On anyone else's pull request these are notes.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',
   },
   {
     name: 'pr_check_api_contract',
-    description: "When a pull request changes an API route or OpenAPI spec, Mushi's check reads your CI's spec check (mcp-ci spec-drift) for that exact commit and holds the pull request when it breaks the API. With no result for the commit it says Not checked, without stopping the merge.",
+    description: "When a pull request changes an API route or OpenAPI spec, Mushi Mushi's check reads your CI's spec check (mcp-ci spec-drift) for that exact commit and holds the pull request when it breaks the API. With no result for the commit it says Not checked, without stopping the merge.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',
   },
   {
     name: 'ask_cap_and_source_floor',
-    description: "Mushi drafts a fix on its own only while fewer than 2 of the fixes it started on its own wait for you, across your apps, and never for a source whose fixes rarely ship (Sentry, library upgrades, AI scans). Your own reports, security findings and Fix it are never held.",
+    description: "Mushi Mushi drafts a fix on its own only while fewer than 2 of the fixes it started on its own wait for you, across your apps, and never for a source whose fixes rarely ship (Sentry, library upgrades, AI scans). Your own reports, security findings and Fix it are never held.",
     // Counts only asks opened on or after `added` (ask-cap-db.ts), so the backlog before it never holds an app.
     stage: 'ring0',
     added: '2026-12-06',
@@ -180,7 +204,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'pr_check_fold_quality',
-    description: "Mushi's check on a pull request that folds in Mushi fixes holds it while any folded fix's quality check said hold or asked a person and no owner approved it, the same check a fix gets when it merges on its own.",
+    description: "Mushi Mushi's check on a pull request that folds in Mushi Mushi fixes holds it while any folded fix's quality check said hold or asked a person and no owner approved it, the same check a fix gets when it merges on its own.",
     stage: 'ring0',
     added: '2026-12-06',
     removeBy: '2027-01-05',
@@ -202,7 +226,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'pr_check_bug_guards',
-    description: "Mushi's check holds a pull request an agent or Mushi opened when it deletes, skips or weakens a test that guards a fixed bug. On a person's pull request it is a note that names the guard and the bug it protects.",
+    description: "Mushi Mushi's check holds a pull request an agent or Mushi Mushi opened when it deletes, skips or weakens a test that guards a fixed bug. On a person's pull request it is a note that names the guard and the bug it protects.",
     stage: 'ring0',
     added: '2026-12-07',
     removeBy: '2027-01-06',
@@ -216,7 +240,7 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
   },
   {
     name: 'guard_recurrence_link',
-    description: "When a fixed bug comes back by the same Sentry issue or CloudWatch alarm, Mushi marks its guard test as too lax and records the recurrence on the fix; the same error in a new report is shown as a possible regression, never reopened. A merge or release never marks a security or AI scan finding fixed while the scan still finds it: it reads Merged, not live yet.",
+    description: "When a fixed bug comes back by the same Sentry issue or CloudWatch alarm, Mushi Mushi marks its guard test as too lax and records the recurrence on the fix; the same error in a new report is shown as a possible regression, never reopened. A merge or release never marks a security or AI scan finding fixed while the scan still finds it: it reads Merged, not live yet.",
     stage: 'ring0',
     added: '2026-12-07',
     removeBy: '2027-01-06',
@@ -261,11 +285,21 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     name: 'pq_readiness',
     description: "Security › Encryption checks each layer of the app for the move to post-quantum encryption (the site's key exchange and certificate chain, Supabase sign-in keys and SSL, database connections, the server runtime, the mobile app, certificate pins, the app's own keys), says what to do in one sentence and gives a fix prompt. It changes nothing.",
     // pq-check/ (ADR 0136). It opens raw TLS connections to the app's declared hosts and reads up to 80
-    // repo files, both new outbound traffic from Mushi's servers, hence owner only in ring 0.
-    ownerOnly: true,
-    stage: 'ring0',
+    // repo files, both new outbound traffic from Mushi's servers, hence owner only in ring 0
+    // (2026-12-09 to 12-22). Everyone since: two handshakes a day per host the app declares itself.
+    stage: 'everyone',
     added: '2026-12-09',
     removeBy: '2027-01-08',
+  },
+  {
+    name: 'fix_role_router',
+    description: "For each Cursor fix, Mushi Mushi picks the model that plans, the one that writes and the one that reviews by what has shipped and by what each account's credit is worth before it resets. A read-only agent plans first, and the pull request is reviewed on Cursor credit; the paid AI review answers if that fails.",
+    // ADR 0140. It starts extra agents (a plan and a review per fix) on the app's Cursor accounts,
+    // hence owner only in ring 0.
+    ownerOnly: true,
+    stage: 'ring0',
+    added: '2026-12-15',
+    removeBy: '2027-01-14',
   },
   {
     name: 'screens_explore',

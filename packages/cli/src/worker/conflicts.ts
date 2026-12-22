@@ -25,15 +25,15 @@
  *          queue row on (POST /v1/worker/claims/:id/done).
  */
 
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { blockedNote, clearWorktree, commitWithHooks, failureTail, git, hostGitRun, installDeps, pushChecked, runProc, type WorkStage, classifyFailure } from '../commands/work.js'
+import { blockedNote, commitIdentity, commitWithHooks, failureTail, git, hostGitRun, installDeps, pushChecked, runProc, type WorkStage, classifyFailure } from '../commands/work.js'
 import { agentRun, agentSpec, type LocalAgent } from '../commands/work-agents.js'
 import { ensureMirror, verifyCommit } from '../commands/work-push.js'
 import { agentAuthorArg } from '../commands/agent-identity.js'
 import type { ConflictTarget } from './protocol.js'
-import { emptyDir, prepareTarget, type RunFn, type Sandbox } from './sandbox.js'
+import { dropRun, forgetCommit, openRun, runSource, sealRun, takeCommit } from './run-store.js'
+import { emptyDir, type BoxTarget, type RunFn, type Sandbox } from './sandbox.js'
 
 const CONFLICT_AGENT_TIMEOUT_MS = 20 * 60_000
 
@@ -120,6 +120,28 @@ async function loosePaths(wt: string, box: RunFn): Promise<string[]> {
   return [...nulPaths(edited.stdout), ...nulPaths(untracked.stdout)]
 }
 
+/** The largest conflicted file (a lockfile, usually) whose markers are looked for; a bigger one is refused. */
+const MAX_RESOLVED_BYTES = 50_000_000
+
+/**
+ * @internal Exported for tests only. The files whose staged text still holds a
+ * conflict marker. Read from the index with git in the sandbox: that is what
+ * the commit will hold, and a path the agent left in the worktree may be a
+ * link to somewhere else. A deleted file has no staged text and passes.
+ */
+export async function stagedWithMarkers(wt: string, files: readonly string[], box: RunFn): Promise<string[]> {
+  const staged = parseLsFiles(await git(wt, ['--literal-pathspecs', 'ls-files', '-s', '-z', '--', ...files], box))
+  const marked: string[] = []
+  for (const f of files) {
+    const blob = staged.get(f)?.get(0)?.split(' ')[1]
+    if (!blob) continue
+    const r = await box('git', ['cat-file', 'blob', blob], { cwd: wt, timeoutMs: 60_000, maxBytes: MAX_RESOLVED_BYTES })
+    if (r.code !== 0 || r.timedOut || r.stdout.length >= MAX_RESOLVED_BYTES) throw new Error(`git could not read the resolved ${f}: ${failureTail(r, 200) || 'it is too big'}`)
+    if (markerLines(r.stdout).length > 0) marked.push(f)
+  }
+  return marked
+}
+
 /** @internal Exported for tests only. The agent's task: these files only, both intents kept, no git commands. */
 export function conflictPromptLocal(t: { repo: string; prNumber: number; base: string; files: readonly string[] }): string {
   return [
@@ -152,6 +174,7 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
   const root = join(homedir(), '.cache', 'mushi', 'conflicts', basename(o.repoDir))
   const wt = join(root, `pr-${t.prNumber}`)
   let keep = false
+  let target: BoxTarget | null = null
   try {
     const origin = await git(o.repoDir, ['remote', 'get-url', 'origin'])
     if (repoOfRemote(origin) !== t.repo.toLowerCase()) {
@@ -167,13 +190,11 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
     if (!/^[A-Za-z0-9._/-]{1,200}$/.test(pr.baseRefName) || pr.baseRefName.startsWith('-')) return { result: 'skipped', detail: 'the base branch name is not a plain branch name' }
     const base = pr.baseRefName
 
-    await git(o.repoDir, ['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`, t.headSha])
-    const baseSha = await git(o.repoDir, ['rev-parse', `refs/remotes/origin/${base}`])
-    mkdirSync(root, { recursive: true })
-    await clearWorktree(o.repoDir, wt)
-    await git(o.repoDir, ['worktree', 'add', '--detach', wt, t.headSha])
-    // From here the worktree's code runs in the sandbox: the install, git, the agent, the hooks (ADR 0087).
-    const target = await prepareTarget(hostGitRun, o.repoDir, wt)
+    const source = await runSource(o.repoDir, o.log)
+    await git(source, ['fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`, t.headSha])
+    const baseSha = await git(source, ['rev-parse', `refs/remotes/origin/${base}`])
+    // A checkout with its own git folder; from here its code runs in the sandbox: the install, git, the agent, the hooks (ADR 0087).
+    target = await openRun({ source, repoDir: o.repoDir, wt, sha: t.headSha, base, identity: await commitIdentity(o.repoDir), fullConfig: o.sandbox.state === 'off' })
     const box = o.sandbox.repo(target)
     // The commit hooks (lint, types, tests) need the dependencies.
     await installDeps(wt, o.log, box)
@@ -211,9 +232,9 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
       // The rules the result must pass before anything is staged or committed.
       if ((await mergeHead()).code !== 0) return { result: 'refused', detail: 'the merge is no longer in progress (the agent committed, aborted or reset it)' }
       if ((await git(wt, ['rev-parse', 'HEAD'], box)) !== t.headSha) return { result: 'refused', detail: 'HEAD moved during the agent run' }
-      const marked = files.filter((f) => existsSync(join(wt, f)) && markerLines(readFileSync(join(wt, f), 'utf8')).length > 0)
-      if (marked.length) return { result: 'refused', detail: `conflict markers remain in ${marked.slice(0, 5).join(', ')}` }
       await git(wt, ['add', '-A', '--', ...files], box)
+      const marked = await stagedWithMarkers(wt, files, box)
+      if (marked.length) return { result: 'refused', detail: `conflict markers remain in ${marked.slice(0, 5).join(', ')}` }
       const after = parseLsFiles(await git(wt, ['ls-files', '-s', '-z'], box))
       if (conflictedPaths(after).length) return { result: 'refused', detail: `still unmerged: ${conflictedPaths(after).slice(0, 5).join(', ')}` }
       const changed = outsideChanges({ before, after, conflicted: files, loosePaths: (await loosePaths(wt, box)).filter((p) => !looseBefore.has(p)) })
@@ -224,9 +245,9 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
     // The merge keeps git's own message; the agent identity is its author (ADR 0093).
     const author = agentAuthorArg(agentSpec(o.agent ?? 'cursor').label)
     await commitWithHooks(wt, ['--no-edit', '--quiet', ...(author ? [author] : [])], o.log, box)
-    // The host takes only the commit id, and checks its parents in Mushi's own mirror.
-    const sha = await git(wt, ['rev-parse', 'HEAD'], box)
-    const mirror = await ensureMirror({ repoDir: o.repoDir, commonDir: target.git!.commonDir, noHooksDir: emptyDir(), run: runProc })
+    // The host has only the commit, and checks its parents in Mushi's own mirror.
+    const mirror = await ensureMirror({ source, noHooksDir: emptyDir(), run: runProc })
+    const sha = await takeCommit({ box, target, mirror, bases: [t.headSha, baseSha] })
     try {
       await verifyCommit(mirror, sha, [t.headSha, baseSha], runProc)
     } catch {
@@ -235,17 +256,19 @@ export async function resolveConflict(t: ConflictTarget, o: ConflictRunOptions):
 
     stage = 'push'
     // Pinned to the head Mushi saw: read the remote branch right before a fast-forward-only push.
-    const remote = await runProc('git', ['ls-remote', 'origin', `refs/heads/${t.headRef}`], { cwd: o.repoDir, timeoutMs: 60_000 })
+    const remote = await hostGitRun('git', ['ls-remote', 'origin', `refs/heads/${t.headRef}`], { cwd: source, timeoutMs: 60_000 })
     const remoteSha = remote.stdout.split(/\s/)[0] ?? ''
     if (remote.code !== 0) return { result: 'failed', failureKind: 'infra', detail: `git ls-remote failed: ${failureTail(remote, 200)}` }
     if (remoteSha !== t.headSha) return { result: 'skipped', detail: `the branch moved to ${remoteSha.slice(0, 7) || 'nothing'} while the agent worked; nothing pushed` }
     await pushChecked({ box, target, mirror, url: origin, sha, branch: t.headRef, localRef: 'HEAD', remoteSha: t.headSha, log: o.log })
+    await forgetCommit(mirror, target)
     return { result: 'pushed', headAfter: sha, detail: `merged ${base} (${baseSha.slice(0, 7)}) into the PR and pushed ${sha.slice(0, 7)}: ${agentNote}` }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     keep = stage !== 'prepare'
     return { result: 'failed', failureKind: classifyFailure(message, stage), detail: `${message.slice(0, 600)}${keep ? ` (the worktree is kept in ${wt})` : ''}` }
   } finally {
-    if (!keep) await clearWorktree(o.repoDir, wt).catch(() => undefined)
+    if (keep && target) await sealRun(target, t.headSha)
+    else if (!keep) dropRun(wt)
   }
 }

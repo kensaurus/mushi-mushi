@@ -24,6 +24,7 @@ import { ORG_ADMIN_ONLY_HINT, useOrgCanManage } from '../../lib/useOrgCanManage'
 import { PageLoadError } from '../PageLoadError'
 import type { DigestPreviewResponse, DigestSettingsView } from '../../lib/radarTypes'
 import { consoleDate } from '../../lib/format'
+import { HelpNote } from '../ui/HelpNote'
 
 interface ProjectOption {
   projectId: string
@@ -110,7 +111,7 @@ export function DigestCard({ orgId, projects }: { orgId: string; projects: Proje
   const s = data?.settings
   return (
     <Section title="Daily digest">
-      <p className="mb-3 text-xs text-fg-muted">One message a day across all your apps: new reports, holes found, releases and a jump in AI spend, plus once a week each app's signups and activations from the team funnel. Off until you pick where it goes.</p>
+      <HelpNote className="mb-3">One message a day across all your apps: new reports, holes found, releases and a jump in AI spend, plus once a week each app's signups and activations from the team funnel. Off until you pick where it goes.</HelpNote>
       {error && <PageLoadError error={error} resource="the daily digest" endpoint={path} onRetry={reload} />}
       <TimedLoading waiting={loading && !data && !error} text="Building today's digest…" what="Daily digest" onRetry={reload} testId="portfolio-digest-not-checked" />
       {notice && (
@@ -143,7 +144,7 @@ export function DigestCard({ orgId, projects }: { orgId: string; projects: Proje
             <ProjectChannel label="Discord" what="Discord webhook" value={s.discordProjectId} projects={projects} onChange={(id) => save({ discordProjectId: id })} />
             <ProjectChannel label="Teams" what="Teams webhook" value={s.teamsProjectId} projects={projects} onChange={(id) => save({ teamsProjectId: id })} />
             <ProjectChannel label="Telegram" what="Telegram chats" value={s.telegramProjectId} projects={projects} onChange={(id) => save({ telegramProjectId: id })} />
-            <p className="text-2xs text-fg-faint">Each uses that app's own connection from Integrations; nothing new to set up.</p>
+            <p className="text-xs text-fg-faint">Each uses that app's own connection from Integrations; nothing new to set up.</p>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={s.email} onChange={(e) => save({ email: e.target.checked })} />
               <span>Email the team's owners and admins</span>

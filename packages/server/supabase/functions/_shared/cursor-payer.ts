@@ -32,7 +32,7 @@ export function parseCursorKeyChoice(raw: unknown): { ok: true; id: string | nul
   if (raw == null || raw === '' || raw === 'auto') return { ok: true, id: null }
   if (raw === INTEGRATIONS) return { ok: true, id: INTEGRATIONS }
   if (typeof raw === 'string' && UUID_RE.test(raw.trim())) return { ok: true, id: raw.trim() }
-  return { ok: false, message: 'cursorKeyId must be the id of a saved Cursor account, or left out so Mushi picks.' }
+  return { ok: false, message: 'cursorKeyId must be the id of a saved Cursor account, or left out so Mushi Mushi picks.' }
 }
 
 /**

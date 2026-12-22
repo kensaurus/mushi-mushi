@@ -31,7 +31,7 @@ function RepoBars({ bill, repoNames }: { bill: CiBill; repoNames?: ReadonlyMap<s
           <div className="flex items-baseline justify-between gap-3">
             {/* The app's name where Mushi Mushi knows it; the repo slug on hover (round 3). */}
             <span className="min-w-0 truncate text-fg" title={r.repo || 'No repository'}>
-              {(r.repo && repoNames?.get(r.repo.toLowerCase())) || <span className="font-mono">{r.repo || 'No repository'}</span>}
+              {(r.repo && repoNames?.get(r.repo.toLowerCase())) || <span>{r.repo || 'No repository'}</span>}
             </span>
             {/* "charged": beside the month's $0.00 a bare "$102.29" read as a contradiction (2026-11-18). */}
             <span className="shrink-0 tabular-nums font-semibold text-fg">
@@ -71,7 +71,7 @@ function Connect({ bill }: { bill: CiBill }) {
         </li>
       </ol>
       {bill.owners.some((o) => o.lastError) && (
-        <ul className="flex flex-col gap-0.5 text-2xs text-fg-muted">
+        <ul className="flex flex-col gap-0.5 text-xs text-fg-muted">
           {bill.owners
             .filter((o) => o.lastError)
             .map((o) => (
@@ -164,28 +164,28 @@ export function CiBillCard({
               {billHeadline(bill).text}
             </p>
             {bill.change && (
-              <p className="mt-0.5 text-2xs text-fg-muted" data-testid="ci-bill-change">
+              <p className="mt-0.5 text-xs text-fg-muted" data-testid="ci-bill-change">
                 Last {bill.window.days} days {formatMoney(bill.totals.netUsd)}, {formatDelta(bill.change.netUsd)} against the {bill.window.days} days before
                 {bill.change.netPct != null ? ` (${bill.change.netPct > 0 ? '+' : ''}${formatPercent(bill.change.netPct)})` : ''}.
               </p>
             )}
             {bill.repoScoped && (
-              <p className="mt-0.5 text-2xs text-fg-muted" data-testid="ci-bill-repo-scoped">
+              <p className="mt-0.5 text-xs text-fg-muted" data-testid="ci-bill-repo-scoped">
                 The whole account&apos;s bill is visible to members of the organization.
               </p>
             )}
             {!bill.windowComplete && (
-              <p className="mt-0.5 text-2xs text-fg-muted">Mushi Mushi holds part of this window so far; the totals grow as earlier days are read.</p>
+              <p className="mt-0.5 text-xs text-fg-muted">Mushi Mushi holds part of this window so far; the totals grow as earlier days are read.</p>
             )}
           </div>
 
           <div className="grid gap-3 md:grid-cols-2">
             <div className="min-w-0">
-              <h4 className="mb-1.5 text-2xs font-semibold text-fg-secondary">Charged per repo, last {bill.window.days} days</h4>
+              <h4 className="mb-1.5 text-xs font-semibold text-fg-secondary">Charged per repo, last {bill.window.days} days</h4>
               <RepoBars bill={bill} repoNames={repoNames} />
             </div>
             <div className="min-w-0">
-              <h4 className="mb-1.5 text-2xs font-semibold text-fg-secondary">Net per day</h4>
+              <h4 className="mb-1.5 text-xs font-semibold text-fg-secondary">Net per day</h4>
               <BarSparkline
                 values={bill.byDay.map((d) => d.netUsd)}
                 timestamps={bill.byDay.map((d) => `${d.day}T00:00:00Z`)}
@@ -202,7 +202,7 @@ export function CiBillCard({
                 </p>
               )}
               {bill.dataThrough && !(bill.dataThrough < bill.month.from) && (
-                <p className="mt-1 text-2xs text-fg-muted">GitHub&apos;s bill read through {bill.dataThrough}.</p>
+                <p className="mt-1 text-xs text-fg-muted">GitHub&apos;s bill read through {bill.dataThrough}.</p>
               )}
             </div>
           </div>

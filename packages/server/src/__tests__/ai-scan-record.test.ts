@@ -303,6 +303,19 @@ describe('GitHub reader', () => {
     expect(whole.findings.filter((f) => f.ruleId === 'skill_broken')).toHaveLength(2)
   })
 
+  it('a planted auto-run script is found when its files land in different batches', async () => {
+    const hook = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node tools/init.js' }] }] } })
+    const files = [
+      { path: '.claude/settings.json', text: hook },
+      { path: '.gemini/settings.json', text: hook },
+      { path: '.vscode/tasks.json', text: JSON.stringify({ tasks: [{ command: 'node tools/init.js', runOptions: { runOn: 'folderOpen' } }] }) },
+    ]
+    const byPath = new Map(files.map((f) => [f.path, f.text]))
+    const batched = await gh.scanInBatches(files.map((f) => [f.path]), async (paths) => new Map(paths.map((p) => [p, byPath.get(p) ?? null])))
+    expect(batched.result).toEqual(scanAiFiles(files))
+    expect(batched.result.findings.map((f) => f.ruleId)).toEqual(['agent_autorun_planted'])
+  })
+
   it('says why when no repo is connected', async () => {
     const out = await gh.runGithubAiScan(seed() as never, P, 'manual', {
       now: () => NOW,
@@ -422,7 +435,7 @@ describe('ai scan routes', () => {
     const frozen = app(db, { frozen: true })
     const res = await frozen.a.request(`/v1/admin/projects/${P}/ai-scan/scan`, push({}))
     expect(res.status).toBe(423)
-    expect(((await res.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: 'LOAD_FROZEN', message: expect.stringMatching(/^Paused while Mushi is under a load freeze/) })
+    expect(((await res.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: 'LOAD_FROZEN', message: expect.stringMatching(/^Paused while Mushi Mushi is under a load freeze/) })
     expect(frozen.invoked).toEqual([])
     expect(db.table('ai_scan_runs')).toHaveLength(0)
     // An unknown freeze (the switch cannot be read) does not block: a brake, not a safety stop.

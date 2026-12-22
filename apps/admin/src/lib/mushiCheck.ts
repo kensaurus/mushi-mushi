@@ -146,15 +146,15 @@ export function mushiCheckState(
   v: Pick<MushiCheckView, 'status' | 'outcome' | 'reasons' | 'override' | 'stale' | 'checks'> & { postError?: string | null },
   mode: MushiCheckMode | null = 'block',
 ): { word: MushiCheckWord; tone: 'ok' | 'danger' | 'warn' | 'info' | 'neutral'; line: string } {
-  if (v.stale) return { word: 'Not checked', tone: 'neutral', line: 'The pull request has a newer commit. Mushi checks it when GitHub says so, or press Check again.' }
+  if (v.stale) return { word: 'Not checked', tone: 'neutral', line: 'The pull request has a newer commit. Mushi Mushi checks it when GitHub says so, or press Check again.' }
   if (v.override) return { word: 'OK', tone: 'ok', line: `Let through: ${v.override.reason}` }
   const outcome = effectiveOutcome(v)
   if (v.status !== 'done') {
     const screens = v.checks.find((c) => c.id === 'screens')
-    return { word: 'Running', tone: 'info', line: screens?.status === 'not_checked' && screens.detail ? screens.detail : 'Mushi is reading the change.' }
+    return { word: 'Running', tone: 'info', line: screens?.status === 'not_checked' && screens.detail ? screens.detail : 'Mushi Mushi is reading the change.' }
   }
   // GitHub never saw a pass Mushi could not post: on GitHub this commit is not checked (never a silent OK).
-  if (outcome === 'pass' && v.postError) return { word: 'Not checked', tone: 'warn', line: "Not checked on GitHub: the app can't post checks yet. Nothing Mushi checked got worse." }
+  if (outcome === 'pass' && v.postError) return { word: 'Not checked', tone: 'warn', line: "Not checked on GitHub: the app can't post checks yet. Nothing Mushi Mushi checked got worse." }
   // Screens or policies not checked (no serve command, no Security scan: advisory setup gaps) is
   // never an OK, even when every other item passed (ADR 0116 promotion, 2026-12-06): neutral, with its reason.
   const setupGap = v.checks.find((c) => (c.id === 'screens' || c.id === 'policies') && c.status === 'not_checked')
@@ -166,9 +166,9 @@ export function mushiCheckState(
     const n = notes.length === 1 ? '1 note' : `${notes.length} notes`
     return { word: 'OK', tone: 'neutral', line: `${n}, never a hold: ${notes.map((c) => c.label).join('; ')}.` }
   }
-  if (outcome === 'pass') return { word: 'OK', tone: 'ok', line: 'Nothing Mushi checked got worse.' }
+  if (outcome === 'pass') return { word: 'OK', tone: 'ok', line: 'Nothing Mushi Mushi checked got worse.' }
   if (outcome === 'hold') return { word: 'Needs you', tone: mode === 'block' ? 'danger' : 'warn', line: `Held: ${v.reasons[0] ?? 'something got worse.'}` }
-  return { word: 'Not checked', tone: mode === 'block' && !onlyAdvisoryGaps(v.checks) ? 'warn' : 'neutral', line: v.reasons[0] ?? 'Mushi could not check this commit.' }
+  return { word: 'Not checked', tone: mode === 'block' && !onlyAdvisoryGaps(v.checks) ? 'warn' : 'neutral', line: v.reasons[0] ?? 'Mushi Mushi could not check this commit.' }
 }
 
 /** Every Not checked item is advisory (a side-by-side look that timed out): neutral, never a merge stop. */
@@ -189,7 +189,7 @@ export function mushiCheckBlocker(v: MushiCheckView | undefined, mode: MushiChec
 
 export const MUSHI_CHECK_MODE_META: Record<MushiCheckMode, { word: string; sentence: string }> = {
   block: { word: 'Block', sentence: 'Hold and Not checked stop the merge, on GitHub where the check is required and always in the console. An owner can let one commit through with a reason.' },
-  warn: { word: 'Report only', sentence: 'Mushi checks every pull request and shows the result, but nothing waits for it.' },
+  warn: { word: 'Report only', sentence: 'Mushi Mushi checks every pull request and shows the result, but nothing waits for it.' },
   off: { word: 'Off', sentence: 'Pull requests are not checked.' },
 }
 

@@ -11,6 +11,7 @@ import { usePageData } from '../../lib/usePageData'
 import { platformRequiredOk, sentryProjectsFromConfig } from '../../lib/platformIntegrationForm'
 import { PLATFORM_DEFS, type PlatformResponse } from '../integrations/types'
 import { SentryImportPanel } from '../integrations/SentryImportPanel'
+import { HelpNote } from '../ui/HelpNote'
 import { Btn, Card } from '../ui'
 
 const SENTRY_DEF = PLATFORM_DEFS.find((d) => d.kind === 'sentry')
@@ -31,10 +32,10 @@ export function ReportsSentryImport({ onClose, onImported }: Props) {
       <div className="flex items-start justify-between gap-3 px-3 pt-3">
         <div className="min-w-0 space-y-0.5">
           <h2 className="text-sm font-semibold text-fg">Import open Sentry issues</h2>
-          <p className="text-2xs text-fg-muted leading-snug">
+          <HelpNote>
             Each issue becomes a bug here with its Sentry link. Open one for the plain-English diagnosis, then
             Fix it. When the fix merges, Mushi Mushi resolves the issue in Sentry.
-          </p>
+          </HelpNote>
         </div>
         <Btn kind="quiet" type="button" variant="ghost" size="sm" onClick={onClose} aria-label="Close Sentry import">
           Close
@@ -54,8 +55,9 @@ export function ReportsSentryImport({ onClose, onImported }: Props) {
         <SentryImportPanel sentryProjects={sentryProjectsFromConfig(config)} onImported={onImported} showHeading={false} />
       ) : (
         <div className="border-t border-edge-subtle px-3 py-2 mt-2 flex flex-wrap items-center gap-2">
-          <p className="text-2xs text-fg-secondary flex-1 min-w-48">
-            Sentry is not connected for this app yet. Add your Sentry org slug and an auth token, then come back.
+          {/* The setup step is one visible line (text walls round 3, regression fix). */}
+          <p className="min-w-48 flex-1 text-2xs text-fg-secondary">
+            Sentry is not connected for this app yet. Add your Sentry org slug and an auth token.
           </p>
           <Btn kind="open" to="/integrations/config" size="sm">
             Connect Sentry

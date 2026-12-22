@@ -5,7 +5,9 @@ import { streamSSE } from 'npm:hono@4/streaming';
 import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.ts';
 import { AguiEmitter } from '../../_shared/agui.ts';
 import { getServiceClient } from '../../_shared/db.ts';
+import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts';
 import { log } from '../../_shared/logger.ts';
+import { scrubText, scrubUrl } from '../../_shared/scrub-url.ts';
 import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts';
 import { applyHeadCheckRollup, type HeadCheckDb } from '../../_shared/check-run-head.ts';
 import { pickHighestVersion } from '../../_shared/sdk-version-compare.ts';
@@ -38,6 +40,7 @@ import {
 import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { checkIngestQuota } from '../../_shared/quota.ts';
 import { classifyIngestRateLimitError } from './ingest-rate-limit.ts';
+import { claimSenderLimits } from './ingest-sender-limit.ts';
 import { currentRegion, lookupProjectRegion, regionEndpoint } from '../../_shared/region.ts';
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../../_shared/webhook-middleware.ts';
 import { getStorageAdapter, invalidateStorageCache } from '../../_shared/storage.ts';
@@ -69,6 +72,7 @@ import { isMissingAccentColumn, widgetPauseFrom, withoutAccentColumn, type Widge
 import { safeParse, ApiReportBodySchema } from '../../_shared/validate.ts';
 import { registerReporterFeatureBoardRoutes } from './reporter-feature-board.ts';
 import { registerReporterInboxRoutes } from './reporter-inbox.ts';
+import { ownNotifications, ownReport, reporterCaller, TOKEN_HASH_RE, type OwnedRow, type OwnNotification } from './reporter-own.ts';
 import { registerReporterPrefsRoutes } from './reporter-prefs.ts';
 import { emailProviderConfigured } from '../../_shared/email.ts';
 import { getVapidConfig } from '../../_shared/web-push.ts';
@@ -89,6 +93,7 @@ import { reporterKey, sentryReporterKey } from '../../_shared/reporter-token.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts';
 import { unsubscribeSecret, verifyUnsubscribeToken } from '../../_shared/lifecycle-unsubscribe.ts';
 import { brandFooterDefaultForProject } from '../../_shared/brand-footer.ts';
+import { clientIpOf } from '../../_shared/edge-proxy.ts';
 
 // Upper bound for reporter-supplied notes that feed `mushi_apply_reporter_feedback`
 // (these can seed a reopened child report's description). Keeps a hostile or
@@ -121,6 +126,28 @@ const REPORTER_NOTE_MAX = 2000;
  * Returns `null` when the caller is under the cap, otherwise the Retry-After
  * and message the route should send with its 429.
  */
+/**
+ * The 402 for an app over its quota. Anyone holding the app's public SDK key gets only the reason
+ * code; the plan, the counts and the reset date are for the app's own tooling (a private key).
+ */
+function quotaExceededBody(quota: Awaited<ReturnType<typeof checkIngestQuota>>, ownKey: boolean) {
+  if (!ownKey) {
+    return { ok: false, error: { code: 'QUOTA_EXCEEDED', message: 'This app cannot take more reports right now.', reason: quota.reason } };
+  }
+  return {
+    ok: false,
+    error: {
+      code: 'QUOTA_EXCEEDED',
+      message: `${quota.plan.display_name} plan quota of ${quota.limit?.toLocaleString() ?? 'n/a'} reports/month exceeded. Upgrade or wait until ${quota.periodResetsAt}.`,
+      used: quota.used,
+      limit: quota.limit,
+      plan: quota.plan,
+      reason: quota.reason,
+      periodResetsAt: quota.periodResetsAt,
+    },
+  };
+}
+
 async function claimReportIngestBurst(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
@@ -170,6 +197,13 @@ async function claimReportIngestBurst(
   return null;
 }
 
+/** The report a reopen makes belongs to the same person, so they still find it after a sign-out. */
+async function linkReopened(db: ReturnType<typeof getServiceClient>, childId: string, endUserId: string | null): Promise<void> {
+  if (!endUserId) return;
+  const { error } = await db.from('reports').update({ end_user_id: endUserId }).eq('id', childId).is('end_user_id', null);
+  if (error) log.warn('reopened_report_link_failed', { childId, error: error.message });
+}
+
 export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void {
   // ============================================================
   // SDK ROUTES (API key auth)
@@ -210,7 +244,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     c.html(
       unsubscribePage(
         'This unsubscribe link is not valid',
-        'It may have been cut off by your mail client. You can also turn setup emails off in the Mushi console under Settings.',
+        'It may have been cut off by your mail client. You can also turn setup emails off in the Mushi Mushi console under Settings.',
       ),
       400,
     );
@@ -223,7 +257,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.html(
       unsubscribePage(
         'Unsubscribe from setup emails?',
-        'Mushi will stop sending setup tips. Account notices you asked for (usage alerts, team invites) still arrive.',
+        'Mushi Mushi will stop sending setup tips. Account notices you asked for (usage alerts, team invites) still arrive.',
         `<form method="post" action="${action}"><button type="submit" style="font:inherit;padding:8px 16px;border-radius:6px;border:1px solid #18181b;background:#18181b;color:#fff;cursor:pointer">Unsubscribe</button></form>`,
       ),
     );
@@ -243,7 +277,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.html(
       unsubscribePage(
         "You're unsubscribed",
-        'No more setup emails from Mushi. Account notices you asked for (usage alerts, team invites) still arrive.',
+        'No more setup emails from Mushi Mushi. Account notices you asked for (usage alerts, team invites) still arrive.',
       ),
     );
   };
@@ -431,10 +465,11 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const { error: insErr } = await db.from('discovery_events').insert({
       project_id: projectId,
       route: event.route,
-      page_title: event.page_title,
-      dom_summary: event.dom_summary,
+      // Page text and request paths are scrubbed like a report: older SDKs send them as they are.
+      page_title: event.page_title ? scrubText(event.page_title) : event.page_title,
+      dom_summary: event.dom_summary ? scrubText(event.dom_summary) : event.dom_summary,
       testids: event.testids,
-      network_paths: event.network_paths,
+      network_paths: event.network_paths.map((p) => scrubUrl(p)),
       query_param_keys: event.query_param_keys,
       user_id_hash: event.user_id_hash,
       sdk_version: event.sdk_version,
@@ -488,8 +523,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       }
 
       const db = getServiceClient();
-      const ipAddress =
-        c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? c.req.header('x-real-ip');
+      const ipAddress = clientIpOf((n) => c.req.header(n)) ?? undefined;
       const userAgent = c.req.header('user-agent');
       // X-Mushi-User-Token: signed identity JWT forwarded by the SDK when
       // identifyWithToken() is used. Passed to ingestReport for verified linkage.
@@ -497,7 +531,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
       // Per-project burst rate limit — see claimReportIngestBurst above for the
       // cap, the fail-open/fail-closed classification, and the weighting rule.
-      const rateMiss = await claimReportIngestBurst(db, projectId, 1);
+      const rateMiss =
+        (await claimReportIngestBurst(db, projectId, 1)) ??
+        // One IP or one device can't use up the app's burst or its month (ingest-sender-limit.ts).
+        (await claimSenderLimits(db, projectId, ipAddress, [typeof body?.reporterToken === 'string' ? body.reporterToken : undefined]));
       if (rateMiss) {
         c.header('Retry-After', String(rateMiss.retryAfterSeconds));
         return c.json(
@@ -510,18 +547,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       if (!quota.allowed) {
         c.header('Retry-After', String(quota.retryAfterSeconds ?? 3600));
         return c.json(
-          {
-            ok: false,
-            error: {
-              code: 'QUOTA_EXCEEDED',
-              message: `${quota.plan.display_name} plan quota of ${quota.limit?.toLocaleString() ?? 'n/a'} reports/month exceeded. Upgrade or wait until ${quota.periodResetsAt}.`,
-              used: quota.used,
-              limit: quota.limit,
-              plan: quota.plan,
-              reason: quota.reason,
-              periodResetsAt: quota.periodResetsAt,
-            },
-          },
+          quotaExceededBody(quota, isOwnAutomationKey(c.get('apiKeyScopes') as string[] | undefined)),
           402,
         );
       }
@@ -572,8 +598,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
     const batch = reports.slice(0, 10);
     const db = getServiceClient();
-    const ipAddress =
-      c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? c.req.header('x-real-ip');
+    const ipAddress = clientIpOf((n) => c.req.header(n)) ?? undefined;
     const userAgent = c.req.header('user-agent');
 
     // Same per-project burst rate limit POST /v1/reports enforces, weighted by
@@ -581,7 +606,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // could bypass the cap entirely by wrapping every report in a batch of one.
     // Claimed for the truncated `batch`, not `reports` — anything past the
     // first 10 is dropped, so it must not be charged.
-    const rateMiss = await claimReportIngestBurst(db, projectId, batch.length);
+    const rateMiss =
+      (await claimReportIngestBurst(db, projectId, batch.length)) ??
+      // The same per-sender caps as a single report, one slot per report in the batch.
+      (await claimSenderLimits(db, projectId, ipAddress, batch.map((r) => (typeof r?.reporterToken === 'string' ? r.reporterToken : undefined))));
     if (rateMiss) {
       c.header('Retry-After', String(rateMiss.retryAfterSeconds));
       return c.json(
@@ -594,18 +622,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     if (!quota.allowed) {
       c.header('Retry-After', String(quota.retryAfterSeconds ?? 3600));
       return c.json(
-        {
-          ok: false,
-          error: {
-            code: 'QUOTA_EXCEEDED',
-            message: `${quota.plan.display_name} plan quota of ${quota.limit?.toLocaleString() ?? 'n/a'} reports/month exceeded. Upgrade or wait until ${quota.periodResetsAt}.`,
-            used: quota.used,
-            limit: quota.limit,
-            plan: quota.plan,
-            reason: quota.reason,
-            periodResetsAt: quota.periodResetsAt,
-          },
-        },
+        quotaExceededBody(quota, isOwnAutomationKey(c.get('apiKeyScopes') as string[] | undefined)),
         402,
       );
     }
@@ -656,7 +673,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const { readSentryHookHeaders, verifySentryDelivery } = await import('../../_shared/sentry-webhook-verify.ts');
     const hookHeaders = readSentryHookHeaders((name) => c.req.header(name));
     const body = await c.req.text();
-    const sourceIp = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ?? null;
+    const sourceIp = clientIpOf((n) => c.req.header(n));
 
     const auditRow = await audit(c as never, body, hookHeaders.requestId);
     try {
@@ -898,7 +915,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const { audit, hasAcceptedDuplicate, checkRateLimit } = createWebhookMiddleware('sentry_seer');
     const hookHeaders = readSentryHookHeaders((name) => c.req.header(name));
     const rawBody = await c.req.text();
-    const sourceIp = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ?? null;
+    const sourceIp = clientIpOf((n) => c.req.header(n));
 
     const auditRow = await audit(c as never, rawBody, hookHeaders.requestId);
     // Every return after this point goes through `done` so the audit row is
@@ -1069,7 +1086,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const sig = c.req.header('X-Hub-Signature-256') ?? '';
     const deliveryId = c.req.header('X-GitHub-Delivery') ?? null;
     const body = await c.req.text();
-    const sourceIp = c.req.header('CF-Connecting-IP') ?? c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ?? null;
+    const sourceIp = clientIpOf((n) => c.req.header(n));
 
     const auditRow = await audit(c as never, body, deliveryId);
     try {
@@ -1358,21 +1375,16 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       );
 
     const db = getServiceClient();
-    const { data: report, error: reportError } = await db
-      .from('reports')
-      .select('id')
-      .eq('id', reportId)
-      .eq('project_id', projectId)
-      .eq('reporter_token_hash', auth.tokenHash)
-      .maybeSingle();
+    const { report, error: reportError } = await ownReport(db, await reporterCaller(db, c, projectId, auth.tokenHash), projectId, reportId);
     if (reportError) return dbError(c, reportError);
     if (!report) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+    const threadKey = report.reporter_token_hash ?? '';
 
     const { data: comments, error } = await db
       .from('report_comments')
       .select('id, author_kind, author_name, body, visible_to_reporter, feedback_signal, created_at')
       .eq('report_id', reportId)
-      .or(`visible_to_reporter.eq.true,reporter_token_hash.eq.${auth.tokenHash}`)
+      .or(`visible_to_reporter.eq.true${TOKEN_HASH_RE.test(threadKey) ? `,reporter_token_hash.eq.${threadKey}` : ''}`)
       .order('created_at', { ascending: true });
     if (error) return dbError(c, error);
     return c.json({ ok: true, data: { comments: comments ?? [] } });
@@ -1464,22 +1476,20 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       );
     }
 
-    const { data: report, error: reportError } = await db
-      .from('reports')
-      .select('id, status, verified_at, custom_metadata')
-      .eq('id', reportId)
-      .eq('project_id', projectId)
-      .eq('reporter_token_hash', auth.tokenHash)
-      .maybeSingle();
+    const { report, error: reportError } = await ownReport<OwnedRow & { status: string; verified_at: string | null; custom_metadata: unknown }>(
+      db, await reporterCaller(db, c, projectId, auth.tokenHash), projectId, reportId, 'status, verified_at, custom_metadata',
+    );
     if (reportError) return dbError(c, reportError);
-    if (!report) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+    if (!report?.reporter_token_hash) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
+    // The thread belongs to the report's own token, which is not this device's after a sign-out or on a new phone.
+    const threadKey = report.reporter_token_hash;
 
     let feedbackOutcome: Record<string, unknown> | null = null;
     if (rawSignal) {
       const { data: outcome, error: rpcErr } = await db.rpc('mushi_apply_reporter_feedback', {
         p_report_id: reportId,
         p_signal: rawSignal,
-        p_reporter_token_hash: auth.tokenHash,
+        p_reporter_token_hash: threadKey,
         // `p_note` can seed a reopened child report's description. Cap it so a
         // huge reply body can't create an oversized report through this public
         // route (the comment body is capped separately at 10k below).
@@ -1493,7 +1503,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         // An acceptance check or a quiet signal already moved it to verified (ADR 0139), so the RPC
         // answers ALREADY_APPLIED. The reporter's own "it works" still counts: stamp verified_at once
         // and thank them, as for a fixed report.
-        const confirmsAutoVerified = code === 'ALREADY_APPLIED' && rawSignal === 'confirms' && awaitsReporterConfirmation(report as { status?: string | null; verified_at?: string | null; custom_metadata?: unknown });
+        const confirmsAutoVerified = code === 'ALREADY_APPLIED' && rawSignal === 'confirms' && awaitsReporterConfirmation(report);
         let stamped = false;
         if (confirmsAutoVerified) {
           const { data: moved, error: stampErr } = await db
@@ -1508,7 +1518,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
           if (stamped) feedbackOutcome = { ...feedbackOutcome, code: 'VERIFIED' };
         }
         if (code === 'VERIFIED' || stamped) {
-          await createNotification(db, projectId, reportId, auth.tokenHash, 'verified', {
+          await createNotification(db, projectId, reportId, threadKey, 'verified', {
             message: buildNotificationMessage('verified', {}),
             reportId,
           });
@@ -1516,7 +1526,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
           const childId = typeof feedbackOutcome.child_report_id === 'string'
             ? feedbackOutcome.child_report_id
             : reportId;
-          await createNotification(db, projectId, childId, auth.tokenHash, 'reopened', {
+          await linkReopened(db, childId, report.end_user_id);
+          await createNotification(db, projectId, childId, threadKey, 'reopened', {
             message: buildNotificationMessage('reopened', {}),
             reportId: childId,
           });
@@ -1530,7 +1541,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         report_id: reportId,
         project_id: projectId,
         author_kind: 'reporter',
-        reporter_token_hash: auth.tokenHash,
+        reporter_token_hash: threadKey,
         author_name: 'Reporter',
         // Chip-only replies still need a body for the audit trail —
         // synthesise a human-readable phrase from the signal so the
@@ -1578,22 +1589,16 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const note = (typeof body.note === 'string' ? body.note.trim() : '').slice(0, REPORTER_NOTE_MAX);
 
     const db = getServiceClient();
-    const { data: report, error: reportError } = await db
-      .from('reports')
-      .select('id, status')
-      .eq('id', reportId)
-      .eq('project_id', projectId)
-      .eq('reporter_token_hash', auth.tokenHash)
-      .maybeSingle();
+    const { report, error: reportError } = await ownReport(db, await reporterCaller(db, c, projectId, auth.tokenHash), projectId, reportId);
     if (reportError) return dbError(c, reportError);
-    if (!report) {
+    if (!report?.reporter_token_hash) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
     }
 
     const { data: outcome, error: rpcErr } = await db.rpc('mushi_apply_reporter_feedback', {
       p_report_id: reportId,
       p_signal: 'not_fixed',
-      p_reporter_token_hash: auth.tokenHash,
+      p_reporter_token_hash: report.reporter_token_hash,
       p_note: note || 'Reporter reopened this report',
     });
     if (rpcErr) return dbError(c, rpcErr);
@@ -1624,7 +1629,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // idempotent per (report, type, channel), but gating avoids the redundant
     // write entirely.
     if (code === 'REOPENED') {
-      await createNotification(db, projectId, childId, auth.tokenHash, 'reopened', {
+      await linkReopened(db, childId, report.end_user_id);
+      await createNotification(db, projectId, childId, report.reporter_token_hash, 'reopened', {
         message: buildNotificationMessage('reopened', {}),
         reportId: childId,
       });
@@ -1651,18 +1657,13 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const limit = Math.min(Math.max(Number(c.req.query('limit') ?? '20'), 1), 100);
 
     const db = getServiceClient();
-    let query = db
-      .from('reporter_notifications')
-      .select('id, report_id, notification_type, payload, read_at, created_at, body_override')
-      .eq('project_id', projectId)
-      .eq('reporter_token_hash', auth.tokenHash)
-      .eq('status', 'sent')
-      .order('created_at', { ascending: false })
-      .limit(limit);
-    if (!includeRead) query = query.is('read_at', null);
-    if (since) query = query.gt('created_at', since);
-
-    const { data: notifications, error } = await query;
+    const { rows: notifications, error } = await ownNotifications<ReporterNotificationRow & OwnNotification>(
+      db,
+      await reporterCaller(db, c, projectId, auth.tokenHash),
+      projectId,
+      'id, report_id, notification_type, payload, read_at, created_at, body_override',
+      { includeRead, since, limit },
+    );
     if (error) {
       return dbError(c, error);
     }
@@ -1674,7 +1675,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         // Payload text is re-rendered from templates on every read, so rows
         // written before Plan 018 ("classified as bug/high") never reach a
         // reporter, and category / severity are dropped.
-        notifications: ((notifications ?? []) as ReporterNotificationRow[]).map((n) => ({
+        notifications: notifications.map((n) => ({
           id: n.id,
           report_id: n.report_id ?? null,
           notification_type: n.notification_type === 'classified' ? 'reviewing' : n.notification_type,
@@ -1845,14 +1846,12 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       );
 
     const db = getServiceClient();
-    const { error } = await db
-      .from('reporter_notifications')
-      .update({ read_at: new Date().toISOString() })
-      .eq('id', notifId)
-      .eq('project_id', projectId)
-      .eq('reporter_token_hash', auth.tokenHash)
-      .eq('status', 'sent');
-    if (error) return dbError(c, error);
+    const unread = await ownNotifications(db, await reporterCaller(db, c, projectId, auth.tokenHash), projectId, 'id, report_id, created_at');
+    if (unread.error) return dbError(c, unread.error);
+    if (unread.rows.some((n) => String(n.id) === notifId)) {
+      const { error } = await db.from('reporter_notifications').update({ read_at: new Date().toISOString() }).eq('id', notifId);
+      if (error) return dbError(c, error);
+    }
     return c.json({ ok: true });
   });
 
@@ -1973,7 +1972,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   //
   // The endpoint is intentionally append-only: each CI push creates a new
   // gate_run row. The admin console's /code-health page shows the latest run.
-  app.post('/v1/ingest/metrics', apiKeyAuth, async (c) => {
+  app.post('/v1/ingest/metrics', apiKeyAuth, requireCiIngestKey(getServiceClient), async (c) => {
     const projectId = c.get('projectId') as string;
     const db = getServiceClient();
 
@@ -2109,7 +2108,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   //   Stores the map in the `sourcemaps` table for later stack-trace resolution.
   // ══════════════════════════════════════════════════════════════════════════
 
-  app.get('/v1/sourcemaps', apiKeyAuth, async (c) => {
+  app.get('/v1/sourcemaps', apiKeyAuth, requireCiIngestKey(getServiceClient), async (c) => {
     const projectId = c.get('projectId') as string;
     const sha256 = c.req.query('sha256') ?? '';
     const release = c.req.query('release') ?? '';
@@ -2128,7 +2127,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     return c.json({ ok: true, data: { exists: data !== null } });
   });
 
-  app.post('/v1/sourcemaps', apiKeyAuth, async (c) => {
+  app.post('/v1/sourcemaps', apiKeyAuth, requireCiIngestKey(getServiceClient), async (c) => {
     const projectId = c.get('projectId') as string;
     const db = getServiceClient();
 

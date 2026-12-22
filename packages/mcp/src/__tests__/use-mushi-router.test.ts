@@ -9,11 +9,15 @@
  *          filtering.
  */
 
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, it, expect, afterEach } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createMushiServer } from '../server.js'
 import { MUSHI_SERVER_INSTRUCTIONS, USE_MUSHI_INTENTS, routeUseMushiIntent } from '../catalog.js'
+import { matchMushiIntent } from '../intent-router.js'
 import { DEFAULT_FEATURE_GROUPS, type FeatureFilter } from '../feature-groups.js'
 
 let client: Client | null = null
@@ -98,6 +102,46 @@ describe('use_mushi on the lean default', () => {
   })
 })
 
+// What people and agents really type. The router matched the intent's key as a
+// substring, so most of these answered with project status (outside audit, 2026-12-20).
+describe('matchMushiIntent', () => {
+  const PHRASES: Record<string, string[]> = {
+    setup: [
+      'setup Mushi', 'set up Mushi', 'setting up', 'help me install Mushi', 'check my installation', 'is the SDK connected?', 'get started',
+      'add an API key', 'fix my setup', 'test my installation', 'Mushiを設定して', 'インストールを手伝って', '安装 Mushi', 'configura Mushi', 'instalar Mushi', 'ติดตั้ง Mushi',
+    ],
+    verify: [
+      'verify the fix', 'did the fix work?', 'is it fixed?', 'confirm the fix is live', 'was the checkout bug fixed', 'check for regressions',
+      'check that the fix worked', 'check if the login fix works', 'has the crash been fixed?', 'is the fix live', 'the fix works, right?', '¿funcionó el arreglo?',
+      '直ったか確認して', '修正を確認', '验证修复', 'verifica el arreglo',
+    ],
+    fix: [
+      'fix the top bug', 'fix the crash on checkout', 'why is checkout broken', 'diagnose the login error', 'triage new reports', 'debug this',
+      'fix the bug on the install page', 'Fix THE Bug!', 'fix login, it is broken', 'fix checkout, it does nothing', 'fix login so it works',
+      'is there a way to fix login', 'check what to fix next', 'does anyone know how to fix this', 'fix_the_top_bug', 'バグを直して', 'このエラーの原因は?', '修复这个错误', 'arregla el error', 'แก้บั๊กนี้',
+    ],
+    qa: ['run QA tests', 'show test coverage', 'テストを実行'],
+    pipeline: ['run a skill', 'start the pipeline'],
+    audit: ['audit my app', 'run an audit'],
+    design: ['use the design tokens', 'which color should I use', 'デザイントークン'],
+    status: ['', '   ', 'status', 'check project health', 'what should I work on today', 'something unrelated', 'hello', '今日は何をすべき?', 'prefix and suffix', 'latest news'],
+  }
+  it.each(Object.entries(PHRASES).flatMap(([key, list]) => list.map((text) => [text, key] as const)))('"%s" means %s', (text, key) => {
+    expect(matchMushiIntent(text)).toBe(key)
+  })
+
+  it('every intent is reachable by its own key, and only known intents are answered', () => {
+    for (const key of Object.keys(USE_MUSHI_INTENTS)) expect(matchMushiIntent(key), key).toBe(key)
+    expect(matchMushiIntent('verify the fix', (k) => k !== 'verify')).toBe('fix')
+  })
+
+  it('the hosted server runs the same file', () => {
+    const here = dirname(fileURLToPath(import.meta.url))
+    const stdio = readFileSync(join(here, '../intent-router.ts'), 'utf8')
+    expect(readFileSync(join(here, '../../../server/supabase/functions/mcp/intent-router.ts'), 'utf8')).toBe(stdio)
+  })
+})
+
 describe('routeUseMushiIntent', () => {
   it('falls back to the status intent and to a null first tool when nothing is available', () => {
     const route = routeUseMushiIntent('something unrelated', () => false)
@@ -105,5 +149,42 @@ describe('routeUseMushiIntent', () => {
     expect(route.tools).toEqual([])
     expect(route.firstTool).toBeNull()
     expect(route.hidden).toEqual(USE_MUSHI_INTENTS.status!.tools)
+  })
+})
+
+describe('use_mushi on an account connection (no MUSHI_PROJECT_ID)', () => {
+  async function accountConnect(overview: unknown, status = 200): Promise<Client> {
+    const server = createMushiServer({
+      version: '0.0.0-test',
+      apiEndpoint: 'https://api.test.mushimushi.dev',
+      apiKey: 'mushi_test_key_0123456789', // gitleaks:allow
+      fetch: (async (input: string | URL | Request) => {
+        if (!String(input).endsWith('/v1/admin/mcp/account-overview')) throw new Error(`unexpected call: ${String(input)}`)
+        return new Response(JSON.stringify(status === 200 ? { ok: true, data: overview } : { ok: false, error: { code: 'X', message: 'down' } }), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }) as typeof fetch,
+      features: 'all',
+    })
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+    const c = new Client({ name: 'use-mushi-account-test', version: '0.0.0' }, { capabilities: {} })
+    await Promise.all([server.connect(serverTransport), c.connect(clientTransport)])
+    client = c
+    return c
+  }
+
+  it("names the key's only project as the one project tools use", async () => {
+    const only = '22222222-2222-4222-8222-222222222222'
+    const c = await accountConnect({ projects: [{ id: only, name: 'shop' }], total: 1, defaultProjectId: null })
+    const text = await orientation(c, 'fix the top bug')
+    expect(text).toContain(`Project tools use \`${only}\` unless you pass projectId`)
+    expect(text).not.toContain('No project configured')
+  })
+
+  it('says why no project was chosen when the projects cannot be read', async () => {
+    const c = await accountConnect(null, 503)
+    const text = await orientation(c, 'status')
+    expect(text).toContain('No project chosen:')
   })
 })

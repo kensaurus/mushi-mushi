@@ -146,14 +146,15 @@ describe('GeneralPanel with a legacy branch pattern', () => {
     await render()
     await openAdvanced()
     expect(container.querySelector('#close-account')).toBeNull()
-    expect(container.textContent).not.toContain('account closing')
+    // Advanced's contents are tags now (text walls round 3): the Close account tag shows only when it may close.
+    expect(container.querySelector('#settings-advanced')!.textContent).not.toContain('Close account')
     act(() => root.unmount())
     root = createRoot(container)
     mocks.entitlements = { planId: 'free_cloud', planName: 'Free', closeAccount: true }
     await render()
     await openAdvanced()
     expect(container.querySelector('#close-account')).not.toBeNull()
-    expect(container.textContent).toContain('account closing')
+    expect(container.querySelector('#settings-advanced')!.textContent).toContain('Close account')
   })
 
   it('opens Advanced when a link points into it', async () => {

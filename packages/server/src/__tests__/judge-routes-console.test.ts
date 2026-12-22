@@ -223,10 +223,12 @@ describe('r7.2: the badge and Checks count only what asks a person, in 14 days',
     expect(d.disagreementCount).toBe(1)
   })
 
-  it('a vague_repro grade with accuracy 0.98 is a nit: not counted, not to review', async () => {
+  // Review r4 P1-7 (owner, 2026-12-15): one rule for "needs your review". A nit is still not counted
+  // in the badge, but it is listed under Worst disagreements, so it waits for a review like the rest.
+  it('a vague_repro grade with accuracy 0.98 is a nit: not counted in the badge, still to review', async () => {
     const d = await stats([evaluation(3, { classification_agreed: false, disagreement_reason: 'vague_repro', accuracy_score: 0.98, created_at: ago(1) })])
     expect(d.disagreementCount).toBe(0)
-    expect(d.recentToReview).toBe(0)
+    expect(d.recentToReview).toBe(1)
     // It still counts in the grade itself.
     expect(d.recentDisagreements).toBe(1)
   })
@@ -256,14 +258,14 @@ describe('r4: needing review is told apart from reviewed', () => {
     return (await get('/v1/admin/judge/stats')).json.data
   }
 
-  it('disagreements that are all nits: none needed review, none reviewed', async () => {
+  it('disagreements that are all nits: each waits for a review (r4 P1-7), none reviewed', async () => {
     const d = await stats([
       evaluation(11, { classification_agreed: false, disagreement_reason: 'vague_repro', accuracy_score: 0.98, created_at: ago(1) }),
       evaluation(12, { classification_agreed: false, disagreement_reason: 'vague_repro', accuracy_score: 0.97, created_at: ago(2) }),
     ])
     expect(d.recentDisagreements).toBe(2)
-    expect(d.recentToReview).toBe(0)
-    expect(d.recentNeedingReview).toBe(0)
+    expect(d.recentToReview).toBe(2)
+    expect(d.recentNeedingReview).toBe(2)
     expect(d.recentReviewed).toBe(0)
   })
 

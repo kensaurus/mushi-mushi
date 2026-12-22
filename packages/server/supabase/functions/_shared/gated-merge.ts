@@ -40,6 +40,15 @@
  *          past a failed gate, with a reason that goes to the audit log
  *          (`override` + `overrideReason`). An API key or MCP never can.
  *
+ *          An AI agent's own account (MUSHI_AGENT_USER_IDS) signs in to the console
+ *          like a person and is never one here: it overrides nothing, and it
+ *          merges only an AI fix whose quality gate says ship on the exact head
+ *          being merged (agentAccountRefusal below, ADR 0088 amendment).
+ *
+ *          In an app where "Only the owner merges" is on, nothing but an owner's own
+ *          merge passes, and it needs their fresh proof; no verdict, role or reason
+ *          gets past it (ownerOnlyRefusal below, ADR 0088 amendment).
+ *
  *          A service caller (`caller: 'service'`, the fix-verifier worker's
  *          verified merge, ADR 0035) never overrides anything; it also needs
  *          the verdict to be "merge" and names the head it checked
@@ -59,16 +68,27 @@ import { overrideRefusal } from './fix-review.ts'
 import { recordMergedHead, type MergedHeadTarget } from './fix-verify-db.ts'
 import { safetyCheck } from './safety-stops.ts'
 import { activeFreezes, freezeMessage, readQualityMode, readStoredVerdict } from './quality-gate-read.ts'
+import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from './owner-merges.ts'
+import { isAgentAccount } from './fix-decisions.ts'
 import { mushiCheckMergeRefusals } from './pr-check-read.ts'
 import { activeAskRefusal } from './person-changes-db.ts'
 import { type ProofRefusal } from './person-proof.ts'
 import { proofRefusalBody } from './person-proof-db.ts'
+import { log as rootLog } from './logger.ts'
+
+const glog = rootLog.child('gated-merge')
 
 export interface GatedMergeInput extends GateCaller {
   projectId: string
   token: string
   ref: GithubRepoRef
   number: number
+  /**
+   * Whose merge this is: the console user, the key's owner, or for a service merge the account that
+   * queued it (null when Mushi queued it itself). Required, so a new merge route cannot forget it:
+   * an AI agent's account is held to a `ship` verdict here, whatever route it came through.
+   */
+  userId: string | null
   /** The fix attempt being merged, when the caller knows it (the fix route). */
   fixAttemptId?: string | null
   /** The PR the caller already read from GitHub (head and base repo); fetched when omitted. */
@@ -130,7 +150,7 @@ async function untestedRefusal(db: SupabaseClient, token: string, ref: GithubRep
   const tested = await commitWasTested(token, ref, sha)
   if (tested === true) return null
   if (await mergeWithoutCiAllowed(db, projectId)) return null
-  if (tested === null) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the checks on this commit; it tries again.' }
+  if (tested === null) return { code: 'GITHUB_READ_FAILED', message: 'Mushi Mushi could not read the checks on this commit; it tries again.' }
   return { code: 'NO_CI', message: NO_CI_DETAIL }
 }
 
@@ -155,7 +175,7 @@ async function weakenedTestsRefusal(
   } catch {
     listed = null
   }
-  if (!listed) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the files of this pull request; it tries again.' }
+  if (!listed) return { code: 'GITHUB_READ_FAILED', message: 'Mushi Mushi could not read the files of this pull request; it tries again.' }
   const { data: settingsRow } = await db.from('project_settings').select('verify_protected_globs').eq('project_id', projectId).maybeSingle()
   const settings = verifySettingsFromRow((settingsRow as Record<string, unknown> | null) ?? null)
   let report: DependencyReportLike | null = null
@@ -192,7 +212,7 @@ async function ciRefusal(
   baseRef: string | null | undefined,
 ): Promise<GateFailure | null> {
   const read = await readCommitChecks(token, ref, sha)
-  if (!read) return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read the checks on this commit; it tries again.', overridable: false }
+  if (!read) return { code: 'GITHUB_READ_FAILED', message: 'Mushi Mushi could not read the checks on this commit; it tries again.', overridable: false }
   const required = baseRef ? new Set(await requiredChecks(token, ref, baseRef).catch(() => [] as string[])) : new Set<string>()
   const view = checksView(read.runs, required, read.statuses)
   if (view.failed.length > 0) {
@@ -267,6 +287,51 @@ async function qualityGateRefusals(
   return out
 }
 
+/**
+ * An AI agent's own account merges only what the quality gate says to ship, on
+ * the exact head being merged. It never stands in for the person a "needs you"
+ * waits for, so needs-you, hold, no verdict and a verdict on an older commit all
+ * refuse, whatever the app's gate mode, and nothing overrides it. A pull request
+ * that is no AI fix has no verdict, so it refuses too. `personApprovalCounts` is
+ * for the queue and the trains: Mushi merges there, and a person who approved this
+ * head decided it (readStoredVerdict ignores an agent account's approval).
+ */
+async function agentAccountRefusal(
+  db: SupabaseClient,
+  input: { attemptId: string | null; headSha: string; personApprovalCounts: boolean },
+): Promise<GateFailure | null> {
+  const refuse = (why: string): GateFailure => ({
+    code: 'AGENT_NEEDS_SHIP',
+    message: `Not merged: ${why} An AI agent's account merges only a commit the quality gate says to ship. A person merges this one.`,
+    overridable: false,
+  })
+  if (!input.attemptId) return refuse('this pull request is not a fix Mushi Mushi checked.')
+  try {
+    const stored = await readStoredVerdict(db, input.attemptId, input.headSha)
+    if (stored?.verdict === 'ship' || (input.personApprovalCounts && stored?.approvedAt)) return null
+    if (!stored) return refuse('the quality gate has not checked this exact commit.')
+    const why = stored.reasons[0] ?? 'no reason recorded'
+    return refuse(stored.verdict === 'needs_you' ? `a person looks first: ${why}` : `the quality gate holds it: ${why}`)
+  } catch (err) {
+    return refuse(`the quality gate could not be read (${(err instanceof Error ? err.message : String(err)).slice(0, 120)}).`)
+  }
+}
+
+/**
+ * "Only the owner merges": null when this merge may go on. Anything but a console session of an owner
+ * who just proved it is them is refused: Mushi's own merges, an admin, an API key (a person confirmed in
+ * their client or not), an agent's account. A key's request still passes (`checkOnly`): it merges nothing
+ * and asks the owner.
+ */
+async function ownerOnlyRefusal(db: SupabaseClient, input: GatedMergeInput, person: boolean): Promise<{ code: string; message: string } | null> {
+  const rule = await ownerMergesOnly(db, input.projectId)
+  if (rule === 'off' || input.checkOnly) return null
+  if (rule === 'unread') return { code: 'OWNER_RULE_UNAVAILABLE', message: 'Mushi Mushi could not read who may merge in this app, so it merged nothing. Try again in a minute.' }
+  if (!person || input.role !== 'owner') return { code: 'OWNER_MERGES', message: OWNER_MERGES_MESSAGE }
+  if (input.personVerified === true) return null
+  return proofRefusalBody(input.personProofRefusal, 'to merge in this app')
+}
+
 /** One gate that refused, and whether a console owner/admin may merge past it with a reason. */
 export interface GateFailure {
   code: string
@@ -283,7 +348,7 @@ function reviewOnHeadRefusal(review: GateEvaluation['review'] | null, currentHea
   if (!review || !review.verdict || review.state === 'not_reviewed' || review.state === 'skipped' || review.state === 'failed' || review.state === 'queued') {
     return {
       code: 'REVIEW_MISSING',
-      message: 'No AI review has finished on this pull request, so Mushi will not merge it. Start a review from the fix, or have an owner or admin merge anyway with a reason.',
+      message: 'No AI review has finished on this pull request, so Mushi Mushi will not merge it. Start a review from the fix, or have an owner or admin merge anyway with a reason.',
       overridable: true,
     }
   }
@@ -344,11 +409,14 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
   // Safety stops and kill switches (ADR 0092), before anything else. Mushi,
   // an API key or an MCP client is held by an open stop and the merge switch;
   // a person in the console only by the merge switch.
-  const person = input.caller !== 'service' && input.authMethod === 'jwt'
+  const agentAccount = isAgentAccount(input.userId)
+  const person = input.caller !== 'service' && input.authMethod === 'jwt' && !agentAccount
   const safety = await safetyCheck(db, input.projectId, person ? 'merge' : 'merge_auto')
   if (!safety.allowed) {
     return { ok: false, status: safety.code === 'SAFETY_UNAVAILABLE' ? 503 : 423, code: safety.code, message: safety.reason, review: null }
   }
+  const ownerOnly = await ownerOnlyRefusal(db, input, person)
+  if (ownerOnly) return { ok: false, status: ownerOnly.code === 'OWNER_RULE_UNAVAILABLE' ? 503 : 409, code: ownerOnly.code, message: ownerOnly.message, review: null, overridable: false }
   let pull = input.pull ?? null
   if (!pull) {
     try {
@@ -396,7 +464,7 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
       ok: false,
       status: 403,
       code: 'REPO_NOT_IN_PROJECT',
-      message: `${owner}/${repo} is not one of this project's repositories, so Mushi will not merge its pull requests from here.`,
+      message: `${owner}/${repo} is not one of this project's repositories, so Mushi Mushi will not merge its pull requests from here.`,
       review: null,
     }
   }
@@ -410,8 +478,8 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
     fixAttemptId: input.fixAttemptId ?? null,
   })
   // Only a console owner or admin is ever offered the override.
-  const canOverride = !service && input.authMethod === 'jwt' && (input.role === 'owner' || input.role === 'admin')
-  const gate = decidePrGate(found, currentHead, service ? SERVICE_CALLER : input, input.fixAttemptId ?? null)
+  const canOverride = person && (input.role === 'owner' || input.role === 'admin')
+  const gate = decidePrGate(found, currentHead, service ? SERVICE_CALLER : agentAccount ? { ...input, override: false, confirmPendingReview: false } : input, input.fixAttemptId ?? null)
   if (!gate.ok) {
     return { ...gate, overridable: canOverride && (gate.code === 'REVIEW_HOLD' || gate.code === 'REVIEW_PENDING') }
   }
@@ -422,7 +490,7 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
       ok: false,
       status: 409,
       code: 'REVIEW_NOT_MERGE',
-      message: 'Mushi merges on its own only when the AI review of this exact commit says merge.',
+      message: 'Mushi Mushi merges on its own only when the AI review of this exact commit says merge.',
       review: gate.review,
     }
   }
@@ -438,6 +506,11 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
     const unreviewed = reviewOnHeadRefusal(gate.review, currentHead)
     if (unreviewed) failures.push(unreviewed)
   }
+  // checkOnly asks a person for their OK, so a "needs you" has to reach them; the merge itself runs as whoever approves.
+  if (agentAccount && currentHead && !input.checkOnly) {
+    const refusal = await agentAccountRefusal(db, { attemptId: input.fixAttemptId ?? gate.attemptIds[0] ?? null, headSha: currentHead, personApprovalCounts: service })
+    if (refusal) failures.push(refusal)
+  }
   // A person's ask for changes is being worked on (MB-007): the old commit does not merge meanwhile.
   const changes = await activeAskRefusal(db, [...(input.fixAttemptId ? [input.fixAttemptId] : []), ...gate.attemptIds], `https://github.com/${owner}/${repo}/pull/${input.number}`)
   if (changes) failures.push(changes)
@@ -452,7 +525,7 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
       repo: `${owner}/${repo}`,
       number: input.number,
       headSha: currentHead,
-      service,
+      service: service || agentAccount,
       files: async () => (await fetchPullRequestFiles(input.token, ref, input.number, { maxPages: 30 }).catch(() => null))?.files.map((f) => f.filename) ?? null,
     }).catch((err) => [{ code: 'MUSHI_CHECK_HOLD' as const, message: `Mushi check could not be read (${(err instanceof Error ? err.message : String(err)).slice(0, 120)}); it tries again.`, overridable: false }])))
     // The quality gate (ADR 0102) for code Mushi's agents wrote; a person's own PR has none.
@@ -480,20 +553,20 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
           attemptIds: [...(input.fixAttemptId ? [input.fixAttemptId] : []), ...gate.attemptIds],
           headSha: currentHead,
           needOut: readNeed,
-          // R4-2: Mushi merging on its own (the queue, the verified merge) needs a verified read.
-          verifiedOnly: service,
+          // R4-2: Mushi merging on its own (the queue, the verified merge) needs a verified read; so does an agent's account.
+          verifiedOnly: service || agentAccount,
         })
         : input.listsNoFixes ? null : await foldDiffReadRefusal(db, input, ref, readNeed)
       if (unread) failures.push(unread)
       // R4-2: a person merging such a change from the console proves it is them. Service merges
       // (the queue, trains, the verified merge) act on the recorded read alone, as ADR 0132 says.
-      else if (readNeed.required && person && input.personVerified !== true) {
-        const refusal = proofRefusalBody(input.personProofRefusal, 'to merge a high-risk fix')
+      else if (readNeed.required && !service && input.authMethod === 'jwt' && (agentAccount || input.personVerified !== true)) {
+        const refusal = proofRefusalBody(agentAccount ? 'agent_account' : input.personProofRefusal, 'to merge a high-risk fix')
         failures.push({ code: refusal.code, message: refusal.message, overridable: false })
       }
     }
   } else {
-    failures.push({ code: 'GITHUB_READ_FAILED', message: 'GitHub did not say which commit this pull request is on, so Mushi cannot check it; it tries again.', overridable: false })
+    failures.push({ code: 'GITHUB_READ_FAILED', message: 'GitHub did not say which commit this pull request is on, so Mushi Mushi cannot check it; it tries again.', overridable: false })
   }
   const hard = failures.find((f) => !f.overridable)
   if (hard) {
@@ -501,7 +574,7 @@ export async function gatedMergePullRequest(db: SupabaseClient, input: GatedMerg
   }
   let gateOverrides: string[] = []
   if (failures.length > 0) {
-    if (service || !input.override) {
+    if (service || agentAccount || !input.override) {
       const first = failures[0]!
       return { ok: false, status: 409, code: first.code, message: first.message, review: gate.review, gates: failures, overridable: canOverride }
     }
@@ -553,10 +626,10 @@ async function foldDiffReadRefusal(db: SupabaseClient, input: GatedMergeInput, r
   let body: string | null = null
   try {
     const details = await fetchPullRequestDetails(input.token, ref, input.number)
-    if (!details) return { code: 'GITHUB_READ_FAILED', message: 'GitHub did not return this pull request, so Mushi cannot tell which fixes it carries; it tries again.', overridable: false }
+    if (!details) return { code: 'GITHUB_READ_FAILED', message: 'GitHub did not return this pull request, so Mushi Mushi cannot tell which fixes it carries; it tries again.', overridable: false }
     body = details.body ?? null
   } catch {
-    return { code: 'GITHUB_READ_FAILED', message: 'Mushi could not read this pull request\'s description, so it cannot tell which fixes it carries; it tries again.', overridable: false }
+    return { code: 'GITHUB_READ_FAILED', message: 'Mushi Mushi could not read this pull request\'s description, so it cannot tell which fixes it carries; it tries again.', overridable: false }
   }
   return (await diffReadGateForFold(db, { projectId: input.projectId, token: input.token, ref, prNumber: input.number, body, needOut }))
     ?? (await foldHeldRefusal(db, { projectId: input.projectId, prNumber: input.number, body }))
@@ -570,8 +643,11 @@ async function recordMergedHeads(db: SupabaseClient, attemptIds: string[], headS
     for (const a of (data ?? []) as MergedHeadTarget[]) {
       await recordMergedHead(db, a, { headSha, mergeSha, mergedAt })
     }
-  } catch {
+  } catch (err) {
     // The regression watch misses this merge; the merge itself stands.
+    glog.warn('merged head not recorded; the regression watch misses this merge', {
+      attemptIds, mergeSha, err: err instanceof Error ? err.message : String(err),
+    })
   }
 }
 
@@ -582,8 +658,15 @@ export interface TrainMember {
   headSha: string
 }
 
+/** The members an AI agent's account put in the queue; null when the queue cannot be read (the train waits). */
+async function agentQueuedMembers(db: SupabaseClient, attemptIds: string[]): Promise<Set<string> | null> {
+  const { data, error } = await db.from('fix_merge_queue').select('fix_attempt_id, queued_by').in('fix_attempt_id', attemptIds)
+  if (error) return null
+  return new Set(((data ?? []) as Array<{ fix_attempt_id: string; queued_by: string | null }>).filter((r) => isAgentAccount(r.queued_by)).map((r) => r.fix_attempt_id))
+}
+
 export type GatedTrainOutcome =
-  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'CI_FAILED' | 'CI_PENDING' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE' | 'RELEASE_FROZEN' | 'QUALITY_UNAVAILABLE' | 'MUSHI_CHECK'; message: string; refused: TrainRefusal[] }
+  | { ok: false; code: 'REPO_NOT_IN_PROJECT' | 'MEMBER_REFUSED' | 'REVIEW_UNAVAILABLE' | 'NO_CI' | 'CI_FAILED' | 'CI_PENDING' | 'GITHUB_READ_FAILED' | 'SAFETY_STOP' | 'PROJECT_PAUSED' | 'PLATFORM_PAUSED' | 'SAFETY_UNAVAILABLE' | 'RELEASE_FROZEN' | 'QUALITY_UNAVAILABLE' | 'MUSHI_CHECK' | 'OWNER_MERGES'; message: string; refused: TrainRefusal[] }
   | { ok: true; result: MergeResult }
 
 /**
@@ -603,10 +686,13 @@ export async function gatedTrainMerge(
   // A train is Mushi merging on its own (ADR 0092).
   const safety = await safetyCheck(db, input.projectId, 'merge_auto')
   if (!safety.allowed) return { ok: false, code: safety.code, message: safety.reason, refused: [] }
+  if ((await ownerMergesOnly(db, input.projectId)) !== 'off') return { ok: false, code: 'OWNER_MERGES', message: OWNER_MERGES_MESSAGE, refused: [] }
   const own = await connectedRepoRefs(db, input.projectId)
   if (!own.some((r) => sameRepo(r, input.ref))) {
     return { ok: false, code: 'REPO_NOT_IN_PROJECT', message: `${input.ref.owner}/${input.ref.repo} is not one of this project's repositories.`, refused: [] }
   }
+  const agentQueued = await agentQueuedMembers(db, input.members.map((m) => m.fixAttemptId))
+  if (!agentQueued) return { ok: false, code: 'QUALITY_UNAVAILABLE', message: 'Mushi Mushi could not read who queued these fixes; it tries again.', refused: [] }
   const refused: TrainRefusal[] = []
   for (const m of input.members) {
     const found = await loadReviewsForPr(db, {
@@ -651,6 +737,13 @@ export async function gatedTrainMerge(
     })
     const unavailable = quality.find((f) => f.code === 'QUALITY_UNAVAILABLE')
     if (unavailable) return { ok: false, code: 'QUALITY_UNAVAILABLE', message: unavailable.message, refused: [] }
+    if (agentQueued.has(m.fixAttemptId)) {
+      const refusal = await agentAccountRefusal(db, { attemptId: m.fixAttemptId, headSha: m.headSha, personApprovalCounts: true })
+      if (refusal) {
+        refused.push({ prNumber: m.prNumber, reason: refusal.message, blocked: true })
+        continue
+      }
+    }
     const frozen = quality.find((f) => f.code === 'RELEASE_FROZEN')
     if (frozen) return { ok: false, code: 'RELEASE_FROZEN', message: frozen.message, refused: [] }
     const held = quality.find((f) => f.code === 'QUALITY_HOLD' || f.code === 'QUALITY_NEEDS_YOU' || f.code === 'QUALITY_NOT_CHECKED')
@@ -703,8 +796,11 @@ export async function gatedTrainMerge(
         const head = input.members.find((m) => m.fixAttemptId === a.id)?.headSha
         if (head) await recordMergedHead(db, a, { headSha: head, mergeSha: result.sha, mergedAt })
       }
-    } catch {
+    } catch (err) {
       // The regression watch misses these merges; the merge itself stands.
+      glog.warn('train merged heads not recorded; the regression watch misses these merges', {
+        trainPr: input.trainPr, mergeSha: result.sha, err: err instanceof Error ? err.message : String(err),
+      })
     }
   }
   return { ok: true, result }

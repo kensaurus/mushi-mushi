@@ -8,23 +8,22 @@
  *            2. Release notes: their status, the latest notes with how many
  *               reporters were told, then tabs: Drafts | Published | New
  *               draft | Batch | App stores, readout at the foot. A release's
- *               drawer ends with "Ship it": its Security proof and its release
- *               kit, with store uploads as approval requests (Plan 025 P4-P6,
- *               ADR 0074).
+ *               panel has five tabs (ReleaseDrawer): Notes, Security, Video,
+ *               Stores and People (Plan 025 P4-P6, ADR 0074).
+ *          App videos (/releases?view=videos) is the page's second view: the
+ *          finished videos of the app, no release needed (AppVideos.tsx).
  *          Lead's walk 2026-12-10: the page led with "Your app is at 0.1.787"
  *          (a bug report five days old) and three seven-month-old test notes,
  *          while batch PRs had shipped all week.
  */
 
 import { NoAppState } from '../components/NoAppState'
-import { useState, useCallback, useEffect, useMemo } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { apiErrorText } from '../lib/apiErrorText'
-import { publishReleaseRequest } from '../lib/releasePublish'
 import { useEntitlements } from '../lib/useEntitlements'
-import { ConfirmDialog } from '../components/ConfirmDialog'
 import { usePageData } from '../lib/usePageData'
 import { statsWithProjectPresence } from '../lib/projectPresence'
 import { useRealtimeReload } from '../lib/realtime'
@@ -35,10 +34,8 @@ import { NextStep } from '../components/NextStep'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageCopy } from '../lib/copy'
 import { resolveReleasesLandingTab } from '../lib/releasesView'
-import { pluralizeWithCount } from '../lib/format'
 import {
   Card,
-  Badge,
   Btn,
   Input,
   ErrorAlert,
@@ -54,11 +51,12 @@ import { ReleasesProvenanceReadout } from '../components/releases/ReleasesProven
 import { AutoReleaseCard } from '../components/releases/AutoReleaseCard'
 import { ReleaseBatchTab } from '../components/releases/ReleaseBatchTab'
 import { ReleaseTimeline, type TimelineRelease } from '../components/releases/ReleaseTimeline'
-import { DeployTimeline, useDeployTimeline } from '../components/releases/DeployTimeline'
-import { SecurityProofPanel } from '../components/releases/SecurityProofPanel'
-import { ReleaseKitBuilder } from '../components/releases/ReleaseKitBuilder'
+import { DeployTimeline, useDeployTimeline, type DeployRow } from '../components/releases/DeployTimeline'
+import { ReleaseDrawer, ReleaseStatusBadge, type Release } from '../components/releases/ReleaseDrawer'
+import { AppVideos } from '../components/releases/AppVideos'
+import { AddVideoButton, useConnectLazycow } from '../components/releases/AppVideoActions'
+import type { AppVideo } from '../lib/appVideos'
 import {
-  InlineProof,
   SignalChip,
 } from '../components/report-detail/ReportSurface'
 import {
@@ -67,12 +65,10 @@ import {
   type ReleasesTabId,
 } from '../components/releases/ReleasesStatsTypes'
 import { IconReleases } from '../components/icons'
-import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { TabbedSubNav } from '../components/TabbedSubNav'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { FulfilledTicketsPicker } from '../components/support/FulfilledTicketsPicker'
-import { LINK_ACCENT, runStatusChipTone } from '../lib/chipTone'
 import { StorePanel } from '../components/portfolio/StorePanel'
 import { StoreReviewsPanel } from '../components/portfolio/StoreReviewsPanel'
 import { PageLoadError } from '../components/PageLoadError'
@@ -80,50 +76,6 @@ import { PageLoadError } from '../components/PageLoadError'
 function listRows<T>(payload: T[] | { data: T[] } | null | undefined): T[] {
   if (!payload) return []
   return Array.isArray(payload) ? payload : (payload.data ?? [])
-}
-
-interface Release {
-  id: string
-  project_id: string
-  version: string
-  title: string
-  body_md: string
-  status: 'draft' | 'published'
-  published_at: string | null
-  fixed_report_ids: string[]
-  credited_reporter_ids: string[]
-  fulfilled_ticket_ids?: string[]
-  created_at: string
-  updated_at: string
-  credits?: Credit[]
-  /** An AI model drafted body_md (EU AI Act Art. 50(2)); stays true after edits. */
-  ai_generated?: boolean
-  ai_model?: string | null
-  /** Set when a person changed body_md; end users then stop seeing "Drafted with AI". */
-  body_edited_at?: string | null
-}
-
-interface Credit {
-  id: string
-  end_user_id: string | null
-  report_id: string | null
-  contribution_type: 'reporter' | 'first_reproducer' | 'top_voter'
-  display_name_at_time: string | null
-  notified_at: string | null
-}
-
-const STATUS_CLS: Record<Release['status'], string> = {
-  draft: runStatusChipTone('draft'),
-  published: runStatusChipTone('published'),
-}
-
-const STATUS_LABEL: Record<Release['status'], string> = {
-  draft: 'Draft',
-  published: 'Published',
-}
-
-function statusBadge(status: Release['status']) {
-  return <Badge className={STATUS_CLS[status]}>{STATUS_LABEL[status]}</Badge>
 }
 
 // No Overview tab: the banner states the posture and the readout sits at the page foot.
@@ -217,290 +169,14 @@ function DraftForm({ onCreated, projectName, canEdit }: { onCreated: () => void;
           >
             Generate draft with AI
           </Btn>
-          <InlineProof className="max-w-xs @2xl:text-right">
+          {/* A sentence, so body text at 14 px (ADR 0147), not a 12 px chip. */}
+          <p className="max-w-xs text-xs text-fg-muted @2xl:text-right">
             Scans fixed reports in the last {windowDays} days
             {projectName ? ` for ${projectName}` : ''}, drafts a changelog, and credits reporters.
-          </InlineProof>
+          </p>
         </div>
       </div>
     </Card>
-  )
-}
-
-function ReleaseDrawer({
-  release,
-  onClose,
-  onPublished,
-  canEdit,
-}: {
-  release: Release
-  onClose: () => void
-  onPublished: () => void
-  canEdit: boolean
-}) {
-  const [body, setBody] = useState(release.body_md)
-  const [fulfilledTicketIds, setFulfilledTicketIds] = useState<string[]>(release.fulfilled_ticket_ids ?? [])
-  const [saving, setSaving] = useState(false)
-  const [publishing, setPublishing] = useState(false)
-  const [confirmPublish, setConfirmPublish] = useState(false)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const toast = useToast()
-
-  const { data: detailData } = usePageData<Release>(`/v1/admin/releases/${release.id}`)
-  const credits = detailData?.credits ?? []
-  const detailRelease = detailData ?? release
-  // The list row carries no changelog text, so the editor starts empty; fill
-  // it from the detail read unless the user has already typed (saving the
-  // empty editor used to overwrite the draft's changelog).
-  const [bodyTouched, setBodyTouched] = useState(false)
-  const detailBody = detailData?.body_md
-  useEffect(() => {
-    if (!bodyTouched && typeof detailBody === 'string') setBody(detailBody)
-  }, [detailBody, bodyTouched])
-  const ticketCount = fulfilledTicketIds.length
-
-  /** Returns null on success, or a plain-English reason. */
-  const persistDraft = useCallback(async (patch: { body_md?: string; fulfilled_ticket_ids?: string[] }): Promise<string | null> => {
-    try {
-      const res = await apiFetch(`/v1/admin/releases/${release.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(patch),
-      })
-      return res.ok ? null : apiErrorText(res.error, 'The draft could not be saved. Try again in a moment.')
-    } catch {
-      return 'Could not reach the server. Check your connection and try again.'
-    }
-  }, [release.id])
-
-  const handleSave = useCallback(async () => {
-    setSaving(true)
-    const problem = await persistDraft({ body_md: body, fulfilled_ticket_ids: fulfilledTicketIds })
-    setSaving(false)
-    if (problem) toast.error('Draft not saved', problem)
-    else toast.success('Draft saved')
-  }, [body, fulfilledTicketIds, persistDraft, toast])
-
-  const handleDelete = useCallback(async () => {
-    setDeleting(true)
-    try {
-      const res = await apiFetch(`/v1/admin/releases/${release.id}`, { method: 'DELETE' })
-      if (!res.ok) {
-        toast.error('Draft not deleted', apiErrorText(res.error, 'Try again in a moment.'))
-        return
-      }
-      toast.success('Draft deleted', 'Auto-release can draft the next build again.')
-      setConfirmDelete(false)
-      onPublished()
-      onClose()
-    } catch {
-      toast.error('Draft not deleted', 'Check your connection and try again.')
-    } finally {
-      setDeleting(false)
-    }
-  }, [release.id, onPublished, onClose, toast])
-
-  const handlePublish = useCallback(async () => {
-    setPublishing(true)
-    try {
-      const saveProblem = await persistDraft({ body_md: body, fulfilled_ticket_ids: fulfilledTicketIds })
-      if (saveProblem) {
-        toast.error('Not published', `The latest edits could not be saved first. ${saveProblem}`)
-        return
-      }
-      const outcome = await publishReleaseRequest(release.id)
-      if (outcome.kind === 'failed') {
-        toast.error('Not published', outcome.message)
-        return
-      }
-      setConfirmPublish(false)
-      if (outcome.kind === 'published-with-errors') {
-        // It is live: close and refresh so the list stops showing a draft.
-        toast.push({ tone: 'warning', title: 'Published, with problems', description: outcome.message })
-      } else {
-        const { told, held, failed, alreadyShipped } = outcome
-        const ticketMsg = ticketCount > 0 ? ` · ${ticketCount} feedback ticket${ticketCount === 1 ? '' : 's'} marked shipped` : ''
-        const heldMsg = held > 0 ? ` · ${held} waiting in the Outbox` : ''
-        const shippedMsg = alreadyShipped > 0
-          ? ` · ${alreadyShipped} fix${alreadyShipped === 1 ? '' : 'es'} already shipped in an earlier release (not messaged again)`
-          : ''
-        toast.success(`Published! ${told} reporter${told === 1 ? '' : 's'} told it shipped${heldMsg}${shippedMsg}${ticketMsg}.`)
-        if (failed > 0) toast.error(`${failed} reporter message${failed === 1 ? '' : 's'} could not be delivered`, 'See Notifications for the failed messages.')
-      }
-      onPublished()
-      onClose()
-    } finally {
-      setPublishing(false)
-    }
-  }, [release.id, body, fulfilledTicketIds, ticketCount, persistDraft, onPublished, onClose, toast])
-
-  return (
-    <Drawer open title={`v${release.version} — ${release.title}`} onClose={onClose} width="lg">
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          {statusBadge(release.status)}
-          <span className="text-xs text-fg-muted">
-            {pluralizeWithCount(release.fixed_report_ids.length, 'fix', 'fixes')}
-            {' · '}
-            {pluralizeWithCount(release.credited_reporter_ids.length, 'contributor', 'contributors')}
-            {ticketCount > 0 && (
-              <>
-                {' · '}
-                {pluralizeWithCount(ticketCount, 'feedback ticket', 'feedback tickets')}
-              </>
-            )}
-          </span>
-        </div>
-
-        {detailRelease.ai_generated && (
-          <p className="text-xs text-fg-secondary" data-ai-generated="true" data-testid="release-ai-drafted">
-            {detailRelease.body_edited_at
-              ? `Drafted with AI${detailRelease.ai_model ? ` (${detailRelease.ai_model})` : ''}, then edited by a person.`
-              : `Drafted with AI${detailRelease.ai_model ? ` (${detailRelease.ai_model})` : ''}. Your users see "Drafted with AI" until you edit the changelog.`}
-          </p>
-        )}
-
-        {release.fixed_report_ids.length > 0 && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-muted">
-            <span>Reports it fixes:</span>
-            {release.fixed_report_ids.slice(0, 12).map((id) => (
-              <Link key={id} to={`/reports/${id}`} className={`font-mono ${LINK_ACCENT}`}>
-                {id.slice(0, 8)}
-              </Link>
-            ))}
-            {release.fixed_report_ids.length > 12 && <span>+{release.fixed_report_ids.length - 12} more</span>}
-            <Link to="/fixes" className={LINK_ACCENT}>Open Fixes →</Link>
-          </div>
-        )}
-
-        {release.status === 'draft' && release.project_id && (
-          <FulfilledTicketsPicker
-            projectId={release.project_id}
-            selectedIds={fulfilledTicketIds}
-            onChange={setFulfilledTicketIds}
-            disabled={saving || publishing}
-          />
-        )}
-
-        {release.status === 'published' && (detailRelease.fulfilled_ticket_ids?.length ?? 0) > 0 && (
-          <p className="text-2xs text-ok">
-            {detailRelease.fulfilled_ticket_ids!.length} admin feedback submission
-            {detailRelease.fulfilled_ticket_ids!.length === 1 ? '' : 's'} credited in this release.
-          </p>
-        )}
-
-        {release.status === 'draft' && (
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-fg-secondary">
-              Changelog (Markdown)
-            </label>
-            <textarea
-              value={body}
-              onChange={(e) => {
-                setBodyTouched(true)
-                setBody(e.target.value)
-              }}
-              className="h-56 w-full resize-y rounded-lg border border-edge-subtle bg-surface px-3 py-2 font-mono text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
-            />
-          </div>
-        )}
-
-        {release.status === 'published' && (
-          <div>
-            <h3 className="mb-2 text-xs font-semibold text-fg-secondary">Changelog</h3>
-            <pre className="mushi-code-block mushi-code-body max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-code-surface-border p-3 text-sm">
-              {detailRelease.body_md}
-            </pre>
-          </div>
-        )}
-
-        {release.project_id && (
-          <div className="space-y-3" data-testid="release-ship-it">
-            <h3 className="text-xs font-semibold text-fg-secondary">Ship it</h3>
-            <SecurityProofPanel projectId={release.project_id} releaseId={release.id} canEdit={canEdit} />
-            <ReleaseKitBuilder projectId={release.project_id} releaseId={release.id} canEdit={canEdit} />
-          </div>
-        )}
-
-        {credits.length > 0 && (
-          <div>
-            <h3 className="mb-2 text-xs font-semibold text-fg-secondary">
-              Reporter credits ({credits.length})
-            </h3>
-            <div className="space-y-1">
-              {credits.map((credit) => (
-                <div key={credit.id} className="flex items-center justify-between rounded-md border border-edge-subtle p-2 text-sm">
-                  <span className="font-medium">
-                    {credit.display_name_at_time ?? `User-${credit.end_user_id?.slice(-4) ?? 'anon'}`}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Badge>{credit.contribution_type}</Badge>
-                    {credit.notified_at ? (
-                      <span className="text-xs text-ok">notified</span>
-                    ) : (
-                      <span className="text-xs text-warn">pending</span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {release.status === 'draft' && (
-          <div className="flex flex-wrap items-center gap-2 pt-2">
-            <Btn kind="save" loading={saving} variant="ghost" onClick={handleSave} disabled={!canEdit || publishing}>Save draft</Btn>
-            <Btn kind="send"
-              loading={publishing}
-              variant="primary"
-              onClick={() => setConfirmPublish(true)}
-              disabled={!canEdit || saving}
-              title={canEdit ? undefined : 'Viewers have read-only access and cannot publish.'}
-            >
-              Publish + notify
-            </Btn>
-            <Btn kind="destructive"
-              variant="danger"
-              className="ml-auto"
-              onClick={() => setConfirmDelete(true)}
-              disabled={!canEdit || saving || publishing}
-              title={canEdit ? 'Delete this draft. Nothing is sent to reporters.' : 'Viewers have read-only access and cannot delete drafts.'}
-            >
-              Delete draft
-            </Btn>
-          </div>
-        )}
-
-        {confirmPublish && (
-          <ConfirmDialog confirmKind="send"
-            title={`Publish v${release.version}?`}
-            body={`This publishes the changelog, marks ${pluralizeWithCount(release.fixed_report_ids.length, 'fix', 'fixes')} as shipped${ticketCount > 0 ? ` and ${pluralizeWithCount(ticketCount, 'feedback ticket', 'feedback tickets')} as shipped` : ''}, and messages ${pluralizeWithCount(release.credited_reporter_ids.length, 'credited reporter', 'credited reporters')}. A published release cannot be unpublished.`}
-            confirmLabel="Publish + notify"
-            cancelLabel="Not yet"
-            loading={publishing}
-            onConfirm={() => void handlePublish()}
-            onCancel={() => {
-              if (!publishing) setConfirmPublish(false)
-            }}
-          />
-        )}
-
-        {confirmDelete && (
-          <ConfirmDialog confirmKind="destructive"
-            title={`Delete draft v${release.version}?`}
-            body="The draft and its changelog text are removed. No reporter is messaged, and auto-release can draft the next build again."
-            confirmLabel="Delete draft"
-            cancelLabel="Keep draft"
-            tone="danger"
-            loading={deleting}
-            onConfirm={() => void handleDelete()}
-            onCancel={() => {
-              if (!deleting) setConfirmDelete(false)
-            }}
-          />
-        )}
-      </div>
-    </Drawer>
   )
 }
 
@@ -513,6 +189,7 @@ function ReleasesList({
   onReload,
   canEdit,
   hideEmpty = false,
+  deploys,
 }: {
   status: 'draft' | 'published'
   releases: Release[]
@@ -523,6 +200,7 @@ function ReleasesList({
   canEdit: boolean
   /** The status block above is already the empty state with the one Draft button. */
   hideEmpty?: boolean
+  deploys?: readonly DeployRow[]
 }) {
   const [selected, setSelected] = useState<Release | null>(null)
 
@@ -567,7 +245,7 @@ function ReleasesList({
             toggleLabel={`More on v${r.version}`}
             mark={<span className="text-xs font-semibold tabular-nums text-fg">v{r.version}</span>}
             title={<span className="text-sm font-normal text-fg-secondary" title={r.title}>{r.title}</span>}
-            meta={statusBadge(r.status)}
+            meta={<ReleaseStatusBadge status={r.status} />}
             actions={
               <>
                 <SignalChip tone={r.fixed_report_ids.length > 0 ? 'info' : 'neutral'}>
@@ -602,7 +280,7 @@ function ReleasesList({
       </ListRows>
 
       {selected && (
-        <ReleaseDrawer release={selected} onClose={() => setSelected(null)} onPublished={onReload} canEdit={canEdit} />
+        <ReleaseDrawer release={selected} onClose={() => setSelected(null)} onPublished={onReload} canEdit={canEdit} deploys={deploys} />
       )}
     </>
   )
@@ -613,7 +291,88 @@ export function releasesListTab(tab: ReleasesTabId): boolean {
   return tab === 'drafts' || tab === 'published'
 }
 
+/** The page's two views. App videos has its own address and reads none of the release data. */
+export function releasesVideosView(params: URLSearchParams): boolean {
+  return params.get('view') === 'videos'
+}
+
+function ReleasesViews() {
+  return (
+    <TabbedSubNav
+      flush
+      ariaLabel="Releases views"
+      tabs={[
+        { to: '/releases', label: 'Releases', match: (l) => !releasesVideosView(new URLSearchParams(l.search)) },
+        { to: '/releases?view=videos', label: 'App videos', match: (l) => releasesVideosView(new URLSearchParams(l.search)) },
+      ]}
+    />
+  )
+}
+
 export function ReleasesPage() {
+  const [params] = useSearchParams()
+  const projectId = useActiveProjectId()
+  // Keyed by project: a connect code or an upload never carries over to another app.
+  return releasesVideosView(params) ? <AppVideosView key={projectId ?? ''} projectId={projectId} /> : <ReleaseNotesView />
+}
+
+function AppVideosView({ projectId }: { projectId: string | null }) {
+  const copy = usePageCopy('/releases')
+  const { canEditProject, projectRole } = useEntitlements()
+  const projectName = useSetupStatus(projectId).activeProject?.project_name ?? null
+  const read = usePageData<{ videos: AppVideo[] }>(projectId ? `/v1/admin/projects/${projectId}/videos` : null)
+  const lazycow = useConnectLazycow(projectId ?? '', projectName ?? 'App')
+  const [, setParams] = useSearchParams()
+  // Making a key is for owners and admins; an unknown role is left to the API.
+  const canConnect = projectRole === 'owner' || projectRole === 'admin' || (projectRole === null && canEditProject)
+  const showAdded = (id: string) => {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('video', id)
+      return next
+    }, { replace: true })
+    read.reload()
+  }
+  usePublishPageContext({
+    route: '/releases',
+    title: projectName ? `App videos · ${projectName}` : 'App videos',
+    summary: 'Finished videos of the app, newest first',
+  })
+  return (
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-app-videos">
+      <PageHeaderBar
+        title={copy?.title ?? 'Releases'}
+        projectScope={projectName ?? undefined}
+        helpTitle="About App videos"
+        helpWhatIsIt="Finished videos of your app. They need no release. Lazycow, a free app that runs on your computer, makes them from your store page."
+        helpUseCases={[
+          'Watch and download every video of the app in one place',
+          'Compare a new take with an earlier one',
+        ]}
+        helpHowToUse="Connect Lazycow once and its videos arrive here, or add a video file. When a video was made more than once, choose a take beside it: it plays from the same second."
+      >
+        {projectId && canEditProject ? (
+          <>
+            {/* The empty view has its own Connect button. */}
+            {canConnect && read.data?.videos.length ? (
+              <Btn kind="save" glyph="link" size="sm" variant="ghost" onClick={lazycow.connect} loading={lazycow.busy}>Connect Lazycow</Btn>
+            ) : null}
+            <AddVideoButton projectId={projectId} appName={projectName ?? ''} onAdded={showAdded} />
+          </>
+        ) : null}
+      </PageHeaderBar>
+      <ReleasesViews />
+      {projectId ? (
+        <AppVideos projectId={projectId} canEdit={canEditProject} read={read} connect={canConnect ? { start: lazycow.connect, busy: lazycow.busy } : null} />
+      ) : (
+        <NoAppState purpose="see its videos" />
+      )}
+      {lazycow.dialog}
+    </div>
+  )
+}
+
+function ReleaseNotesView() {
   const copy = usePageCopy('/releases')
   const { canEditProject } = useEntitlements()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -741,7 +500,12 @@ export function ReleasesPage() {
   }
 
   if (statsError) {
-    return <PageLoadError error={statsError} resource="release stats" onRetry={reloadStats} />
+    return (
+      <div className={PAGE_CONTENT_STACK}>
+        <ReleasesViews />
+        <PageLoadError error={statsError} resource="release stats" onRetry={reloadStats} />
+      </div>
+    )
   }
 
   // The release notes and the AI draft: beside what is live on a desktop (PageColumns below); the Batch
@@ -750,7 +514,8 @@ export function ReleasesPage() {
   const releaseNotes = (
     <>
 
-    <h2 className="pt-2 text-sm font-semibold text-fg" id="release-notes">
+    <Card id="release-notes" className="scroll-mt-6">
+    <h2 className="text-sm font-semibold text-fg">
       Release notes
     </h2>
 
@@ -793,14 +558,17 @@ export function ReleasesPage() {
         },
       ]}
     />
+    </Card>
 
     {activeProjectId && stats.totalReleases > 0 ? <ReleaseTimeline onOpen={setTimelineOpen} /> : null}
     {linkedReleaseId && linkedRelease && linkedRelease.id === linkedReleaseId && (
       <ReleaseDrawer
         release={{ ...linkedRelease, fixed_report_ids: linkedRelease.fixed_report_ids ?? [], credited_reporter_ids: linkedRelease.credited_reporter_ids ?? [] }}
         onClose={closeLinkedRelease}
+        openWaitingUpload
         onPublished={reloadAll}
         canEdit={canEditProject}
+        deploys={deploys.data?.deploys}
       />
     )}
     {timelineOpen && (
@@ -809,6 +577,7 @@ export function ReleasesPage() {
         onClose={() => setTimelineOpen(null)}
         onPublished={reloadAll}
         canEdit={canEditProject}
+        deploys={deploys.data?.deploys}
       />
     )}
 
@@ -852,6 +621,7 @@ export function ReleasesPage() {
           onReload={reloadAll}
           canEdit={canEditProject}
           hideEmpty={emptyFirstStep}
+          deploys={deploys.data?.deploys}
         />
       )
     )}
@@ -898,6 +668,7 @@ export function ReleasesPage() {
           </Btn>
         )}
       </PageHeaderBar>
+      <ReleasesViews />
 
       {/* Desktop (2026-12-10, the lead on the owner's delegation): what is live and its deploys in the
           main column; the release notes and the AI draft beside them. The Batch and App stores views are

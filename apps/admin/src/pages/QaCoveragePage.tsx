@@ -46,6 +46,7 @@ import {
   RelativeTime,
   Badge,
   CountBadge,
+  FilterChip,
 } from '../components/ui'
 import { PageStatus, toMetrics } from '../components/ui/page-status'
 import { StatusMark, StatusPill } from '../components/signal/StatusMark'
@@ -70,8 +71,8 @@ import {
 } from '../components/qa-coverage/QaCoverageStatsTypes'
 import { QaProviderGuideCard } from '../components/qa-coverage/QaProviderGuideCard'
 import { useEntitlements } from '../lib/useEntitlements'
-import { CHIP_TONE, runStatusChipTone } from '../lib/chipTone'
 import { qaCoverageLinks } from '../lib/statCardLinks'
+import { HelpNote } from '../components/ui/HelpNote'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../lib/useFocusRefresh'
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -96,6 +97,8 @@ interface QaStoryCoverage {
   last_failure_url: string | null
   /** Pass/fail per UTC day for the last 7 days, oldest first; null when the server could not read it, absent on an older server. */
   last_7d?: RunStripDay[] | null
+  /** The newest run, when Firecrawl stopped it (out of credits, key refused): it did not run (review 2026-12-14 M3). */
+  last_did_not_run?: { reason: string; at: string } | null
 }
 
 interface QaStoryFull {
@@ -150,16 +153,6 @@ const PROVIDER_LABEL: Record<string, string> = {
   firecrawl_actions: 'Firecrawl',
 }
 
-/** Chip chrome per run status — routed through the shared console tone util. */
-const STATUS_BG: Record<string, string> = {
-  passed:  runStatusChipTone('passed'),
-  failed:  runStatusChipTone('failed'),
-  error:   runStatusChipTone('error'),
-  timeout: runStatusChipTone('timeout'),
-  running: runStatusChipTone('running'),
-  pending: CHIP_TONE.neutral,
-}
-
 const ACTIVE_STATUSES = new Set(['pending', 'running'])
 
 // ── Story card ─────────────────────────────────────────────────────────────
@@ -194,7 +187,7 @@ export function StoryCard({
 
   return (
     <Card
-      className={`group relative cursor-pointer p-3 transition-[transform,opacity] hover:shadow-md ${highlighted ? 'ring-2 ring-brand' : ''} ${why ? 'border-st-cancelled/60' : ''}`}
+      className={`group relative cursor-pointer p-3 transition-opacity ${highlighted ? 'ring-2 ring-brand' : ''} ${why ? 'border-st-cancelled/60' : ''}`}
     >
       {/* Sibling of Run and Replay. Card onClick would set role=button and nest those controls. */}
       <button
@@ -210,7 +203,7 @@ export function StoryCard({
             <span className="block truncate text-sm leading-snug font-bold text-fg">{coverage.name}</span>
             <span className="flex flex-wrap items-center gap-1.5">
               <StatusPill status={mark.status} label={mark.label} />
-              <span className="text-2xs text-fg-secondary" data-testid="qa-story-runner">{providerWords(coverage.browser_provider)}</span>
+              <span className="text-xs text-fg-secondary" data-testid="qa-story-runner">{providerWords(coverage.browser_provider)}</span>
             </span>
           </div>
 
@@ -233,13 +226,15 @@ export function StoryCard({
 
         {/* Why it did not run, and the fix, in the card itself (console-first). */}
         {why ? (
-          <div className="pointer-events-auto flex flex-col gap-1.5 rounded-sm border border-st-cancelled/45 bg-st-cancelled-soft px-2 py-1.5" data-testid="qa-skip-reason">
-            <p className="text-2xs leading-snug text-fg">{why.text}</p>
+          // A rule, not a box: the card is already the panel (ADR 0147). The pill above says "skipped".
+          <div className="pointer-events-auto flex flex-col gap-1.5 border-l-2 border-st-cancelled pl-2" data-testid="qa-skip-reason">
+            <p className="text-xs leading-snug text-fg">{why.text}</p>
             <div className="flex flex-wrap items-center gap-1.5">
               {why.cloudFixes && onRunInCloud ? (
+                // Tinted: a list row's action. The page lead's "Run all in the cloud" is the one filled button (ADR 0130 §7).
                 <Btn kind="run"
                   size="sm"
-                  variant="primary"
+                  variant="ghost"
                   loading={switching}
                   disabled={switching}
                   onClick={(e: React.MouseEvent) => { e.stopPropagation(); onRunInCloud(coverage.story_id) }}
@@ -255,7 +250,7 @@ export function StoryCard({
 
         {/* Pass rate over finished runs; skipped runs are counted apart, never as failures. */}
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-2xs">
+          <div className="flex items-center justify-between text-xs">
             <span className="text-fg-secondary tabular-nums">
               {/* Every attempt skipped: say so, so the card agrees with the lead's "never ran" (local check 2026-11-19). */}
               {coverage.runs_24h === 0 ? 'No runs in 24h' : allSkipped ? `${coverage.runs_24h} skipped · 24h` : `${coverage.runs_24h} run${coverage.runs_24h === 1 ? '' : 's'} · 24h`}
@@ -295,7 +290,7 @@ export function StoryCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => e.stopPropagation()}
-              className="pointer-events-auto relative z-10 flex items-center gap-0.5 text-2xs text-danger hover:underline"
+              className="pointer-events-auto relative z-10 flex items-center gap-0.5 text-xs text-danger hover:underline"
             >
               <IconExternalLink className="h-2.5 w-2.5" />
               Replay
@@ -341,7 +336,7 @@ export function RunDetail({
   return (
     <div className="border-t border-edge-subtle mt-2 pt-3 space-y-3">
       {/* Meta row */}
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-2xs text-fg-secondary">
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-secondary">
         <span>
           <span className="text-fg-faint">Triggered by</span>{' '}
           <span className="font-medium">{run.triggered_by ?? 'cron'}</span>
@@ -368,7 +363,7 @@ export function RunDetail({
 
       {/* Summary */}
       {run.summary && (
-        <p className="text-2xs text-fg-secondary leading-relaxed">{run.summary}</p>
+        <p className="text-xs text-fg-secondary leading-relaxed">{run.summary}</p>
       )}
 
       {/* Error message */}
@@ -382,11 +377,11 @@ export function RunDetail({
       {/* Assertion failures */}
       {run.assertion_failures?.length > 0 && (
         <div>
-          <div className="text-3xs font-semibold text-fg-secondary mb-1.5">
+          <div className="text-xs font-semibold text-fg-secondary mb-1.5">
             Assertion failures ({run.assertion_failures.length})
           </div>
-          <div className="rounded-sm border border-edge-subtle overflow-hidden">
-            <table className="w-full text-2xs">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
               <thead>
                 <tr className="bg-surface-raised border-b border-edge-subtle">
                   <th className="text-left px-2.5 py-1.5 font-medium text-fg-muted w-1/3">Step</th>
@@ -397,7 +392,7 @@ export function RunDetail({
               <tbody>
                 {run.assertion_failures.map((f, i) => (
                   <tr key={i} className="border-t border-edge-subtle/50 align-top">
-                    <td className="px-2.5 py-1.5 font-mono text-fg truncate max-w-0 w-1/3">
+                    <td className="px-2.5 py-1.5 text-fg truncate max-w-0 w-1/3">
                       <span title={f.step}>{f.step}</span>
                     </td>
                     <td className="px-2.5 py-1.5 text-fg-secondary italic max-w-0 w-1/3">
@@ -416,11 +411,11 @@ export function RunDetail({
 
       {/* Evidence */}
       {evLoading && (
-        <div className="text-2xs text-fg-faint italic">Loading evidence…</div>
+        <div className="text-xs text-fg-faint italic">Loading evidence…</div>
       )}
       {!evLoading && evidence.length > 0 && (
         <div>
-          <div className="text-3xs font-semibold text-fg-secondary mb-1.5">
+          <div className="text-xs font-semibold text-fg-secondary mb-1.5">
             Evidence ({evidence.length})
           </div>
           <div className="space-y-2">
@@ -430,7 +425,7 @@ export function RunDetail({
                 <div className="flex items-center gap-2 px-2.5 py-1.5 bg-surface-raised border-b border-edge-subtle">
                   <Badge>{ev.kind}</Badge>
                   {ev.step_label && (
-                    <span className="text-3xs font-mono text-fg-secondary truncate">{ev.step_label}</span>
+                    <span className="text-xs text-fg-secondary truncate">{ev.step_label}</span>
                   )}
                   <span className="text-3xs text-fg-faint ml-auto tabular-nums">
                     <RelativeTime value={ev.captured_at} />
@@ -458,7 +453,7 @@ export function RunDetail({
                       href={ev.signed_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-2xs text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
+                      className="inline-flex items-center gap-1 text-xs text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity"
                     >
                       <IconExternalLink className="h-3 w-3" />
                       Download {ev.kind}
@@ -472,14 +467,12 @@ export function RunDetail({
       )}
       {!evLoading && evidence.length === 0 && (
         isDirectFetch ? (
-          <div className="flex items-start gap-1.5 rounded-sm border border-edge-subtle/50 bg-surface-raised/60 px-2.5 py-2">
-            <span className="text-3xs font-medium text-fg-muted mt-px">Content-only mode</span>
-            <span className="text-2xs text-fg-faint leading-relaxed">
-              Assertions verified against raw HTML — no screenshots or session replay captured.
-            </span>
-          </div>
+          <p className="text-xs text-fg-muted">
+            <span className="font-medium text-fg-secondary">Content-only mode.</span>{' '}
+            Assertions verified against raw HTML — no screenshots or session replay captured.
+          </p>
         ) : (
-          <p className="text-2xs text-fg-faint italic">No evidence captured for this run.</p>
+          <p className="text-xs text-fg-faint italic">No evidence captured for this run.</p>
         )
       )}
 
@@ -489,7 +482,7 @@ export function RunDetail({
           href={run.provider_session_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-2xs text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity font-medium"
+          className="inline-flex items-center gap-1.5 text-xs text-accent-foreground hover:text-accent underline underline-offset-2 motion-safe:transition-opacity font-medium"
         >
           <IconExternalLink className="h-3 w-3" />
           Open session replay in {PROVIDER_LABEL[run.provider ?? ''] ?? run.provider}
@@ -575,9 +568,9 @@ function StoryDrawer({
       <div className="text-sm font-semibold text-fg leading-snug truncate">{story?.name ?? 'Story details'}</div>
       {story && (
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-2xs text-fg-secondary">{providerWords(story.browser_provider)}</span>
+          <span className="text-xs text-fg-secondary">{providerWords(story.browser_provider)}</span>
           {story.schedule_cron && (
-            <span className="inline-flex items-center gap-1 text-3xs font-mono text-fg-faint">
+            <span className="inline-flex items-center gap-1 text-3xs text-fg-faint">
               <IconClock className="h-2.5 w-2.5" />
               {story.schedule_cron}
             </span>
@@ -668,9 +661,9 @@ function StoryDrawer({
     >
       <div className="px-5 py-4 space-y-5">
           {story && canEditProject && (
-            <div className="space-y-3 rounded-sm border border-edge-subtle p-3">
+            <div className="space-y-3 border-b border-rule-subtle pb-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-2xs text-fg-secondary">
+                <p className="text-xs text-fg-secondary">
                   {story.enabled
                     ? 'On: runs on its schedule and from Run now.'
                     : 'Off: it will not run until you turn it on.'}
@@ -692,7 +685,7 @@ function StoryDrawer({
               </div>
               {/* Where it runs: a test on your computer is skipped by the schedule, so the switch sits here too. */}
               <div className="flex flex-wrap items-center justify-between gap-2" data-testid="qa-drawer-runner">
-                <p className="text-2xs text-fg-secondary">
+                <p className="text-xs text-fg-secondary">
                   Runs: <span className="font-bold text-fg">{providerWords(story.browser_provider)}</span>
                   {story.browser_provider === 'local' ? ' (the schedule skips it; run it with the command below)' : ''}
                 </p>
@@ -733,7 +726,7 @@ function StoryDrawer({
                   Save URL
                 </Btn>
               </div>
-              <p className={`text-2xs ${targetError ? 'text-danger' : 'text-fg-faint'}`}>
+              <p className={`text-xs ${targetError ? 'text-danger' : 'text-fg-faint'}`}>
                 {targetError
                   ? targetError.message
                   : story.target_url
@@ -750,17 +743,17 @@ function StoryDrawer({
 
           {story?.prompt && (
             <div className="space-y-1">
-              <span className="text-2xs font-semibold text-fg-secondary">Prompt</span>
+              <span className="text-xs font-semibold text-fg-secondary">Prompt</span>
               <p className="text-sm text-fg-secondary leading-relaxed">{story.prompt}</p>
             </div>
           )}
 
           {story?.script && (
             <details className="rounded-sm border border-edge-subtle">
-              <summary className="px-3 py-2 text-2xs font-medium text-fg cursor-pointer select-none hover:bg-surface-raised transition-opacity">
+              <summary className="px-3 py-2 text-xs font-medium text-fg cursor-pointer select-none hover:bg-surface-raised transition-opacity">
                 Script ({story.script_lang})
               </summary>
-              <pre className="px-3 pb-3 pt-1 text-2xs font-mono text-fg-secondary overflow-x-auto whitespace-pre-wrap max-h-48">
+              <pre className="px-3 pb-3 pt-1 text-xs font-mono text-fg-secondary overflow-x-auto whitespace-pre-wrap max-h-48">
                 {story.script}
               </pre>
             </details>
@@ -769,7 +762,7 @@ function StoryDrawer({
           {/* Run history */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-2xs font-semibold text-fg-secondary">
+              <span className="text-xs font-semibold text-fg-secondary">
                 Run history
               </span>
               {hasActiveRun && (
@@ -781,33 +774,30 @@ function StoryDrawer({
             </div>
 
             {isQueued && recentRuns.length === 0 && (
-              <Card  className="px-3 py-2.5 text-2xs text-fg-secondary leading-relaxed">
+              <p className="text-xs text-fg-secondary">
                 Queued. The runner picks it up within seconds, and this list updates by itself.
-              </Card>
+              </p>
             )}
 
             {recentRuns.length === 0 && !isQueued && (
-              <p className="text-2xs text-fg-faint italic">No runs yet. Trigger a run above.</p>
+              <p className="text-xs text-fg-faint italic">No runs yet. Trigger a run above.</p>
             )}
 
-            <div className="space-y-1.5">
+            {/* Ruled rows, not tinted boxes: the mark and its word carry the state (ADR 0077, 0147). */}
+            <div className="divide-y divide-rule-subtle border-y border-rule-subtle">
               {recentRuns.map((run) => {
                 const isExpanded = expandedRunId === run.id
 
                 return (
-                  <div
-                    key={run.id}
-                    className={`rounded-md border overflow-hidden transition-opacity ${STATUS_BG[run.status] ?? 'bg-surface-raised border-edge-subtle'}`}
-                  >
-                    {/* Run summary row — click to expand */}
-                    <Btn
+                  <div key={run.id} data-run-status={run.status}>
+                    {/* Run summary row: a disclosure, so a plain button with aria-expanded, not an action Btn. */}
+                    <button
                       type="button"
-                      variant="ghost"
-                      className="w-full flex items-center gap-2 px-3 py-2.5 text-left hover:bg-surface-overlay !border-0 !rounded-none !bg-transparent hover:!bg-surface-overlay shadow-none hover:-translate-y-0"
+                      className="flex min-h-10 w-full items-center gap-2 px-1 py-2 text-left hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                       onClick={() => setExpandedRunId(isExpanded ? null : run.id)}
                       aria-expanded={isExpanded}
                     >
-                      <span className="inline-flex shrink-0 items-center gap-1 text-2xs font-bold text-fg">
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-fg">
                         <StatusMark status={storyRunStatus({ enabled: true, last_run_status: run.status }).status} />
                         {storyRunStatus({ enabled: true, last_run_status: run.status }).label}
                       </span>
@@ -816,7 +806,7 @@ function StoryDrawer({
                           {(run.latency_ms / 1000).toFixed(1)}s
                         </span>
                       )}
-                      <span className="flex-1 min-w-0 text-2xs text-fg-secondary truncate">
+                      <span className="flex-1 min-w-0 text-xs text-fg-secondary truncate">
                         {run.summary ?? (run.error_message ? run.error_message.slice(0, 60) : '')}
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -828,11 +818,11 @@ function StoryDrawer({
                           : <IconChevronDown className="h-3 w-3 text-fg-faint shrink-0" />
                         }
                       </div>
-                    </Btn>
+                    </button>
 
                     {/* Expanded run detail */}
                     {isExpanded && (
-                      <div className="px-3 pb-3">
+                      <div className="px-1 pb-3">
                         <RunDetail run={run} projectId={projectId} storyId={storyId} isDirectFetch={isDirectFetch} />
                       </div>
                     )}
@@ -1113,7 +1103,7 @@ export function QaCoveragePage() {
                                 <StatusMark status="cancelled" label={`${t.name}: never ran`} />
                               </span>
                             ))}
-                            {lead.neverRanTests.length > 12 && <span className="font-mono text-2xs font-bold text-fg-secondary">+{lead.neverRanTests.length - 12}</span>}
+                            {lead.neverRanTests.length > 12 && <span className="text-2xs font-bold text-fg-secondary">+{lead.neverRanTests.length - 12}</span>}
                           </span>
                         ) : undefined,
                     },
@@ -1154,18 +1144,18 @@ export function QaCoveragePage() {
 
       {/* Generated tests waiting for a person: shown only when there are some. */}
       {pendingReview.length > 0 && (
-      <Card className="p-4 space-y-3 ring-1 ring-warn/40 border-warn/30 bg-surface-raised">
+      <Card className="space-y-3">
         <div className="flex items-center gap-2">
           <IconQaCoverage className="h-4 w-4 text-warn" />
           <span className="text-sm font-semibold text-fg">Generated tests to review</span>
           <CountBadge count={pendingReview.length} tone="warn" label={`${pendingReview.length} generated tests to review`} />
         </div>
-        <p className="text-2xs text-fg-muted">
+        <HelpNote>
           Mushi Mushi wrote these tests from your user stories or from a failing test. Approve to add one to the schedule, or reject to turn it off.
-        </p>
-          <div className="space-y-2">
+        </HelpNote>
+          <div className="divide-y divide-rule-subtle border-t border-rule-subtle">
             {pendingReview.map((story) => (
-              <div key={story.id} className="flex items-center gap-3 p-2.5 rounded-md bg-surface-overlay border border-edge-subtle text-2xs">
+              <div key={story.id} className="flex items-center gap-3 py-2 text-xs">
                 <div className="flex-1 min-w-0">
                   <p className="font-medium text-fg truncate">{story.name}</p>
                   {story.origin_story_node_id && (
@@ -1232,22 +1222,15 @@ export function QaCoveragePage() {
             const count = coverage.filter((c) => matchesQaCoverageFilter(c, f.id)).length
             const active = filter === f.id
             return (
-              <Btn
-                key={f.id}
-                size="sm"
-                variant={active ? 'primary' : 'ghost'}
-                aria-pressed={active}
-                onClick={() => setFilter(f.id)}
-              >
-                {f.label} <span className="tabular-nums opacity-70">{count}</span>
-              </Btn>
+              // A filter chip, not an action: the status lead keeps the page's one filled button (ADR 0130 §7).
+              <FilterChip key={f.id} label={f.label} count={count} active={active} onClick={() => setFilter(f.id)} />
             )
           })}
         </div>
       )}
 
       {!loading && coverage.length > 0 && visibleCoverage.length === 0 && (
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           No stories match this filter.{' '}
           <Btn kind="open" size="sm" variant="ghost" onClick={() => setFilter('all')}>
             Show all stories

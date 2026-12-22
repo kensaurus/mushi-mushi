@@ -1,5 +1,20 @@
 # @mushi-mushi/ux
 
+## 0.7.6
+
+### Patch Changes
+
+- ac237c0: The UX scorecard measures how each captured page's words look: of the visible text elements in the main content, the share set under 14 px and the share in a red ink. Both are stored with the page's facts and given to the scorer as one fact line; they never gate a score.
+- c60cb19: `mushi-ux clips` points to the release's Video tab, where recording clips is now turned on.
+
+## 0.7.5
+
+### Patch Changes
+
+- 45c6e20: Screens captures keep the elements each serious or critical axe rule flagged (up to 5 a rule), not only the rule's id, so a finding on every page can be traced to its control.
+- 30a7b16: A capture that starts right after an upgrade installs the browser its Playwright needs, once, instead of failing with "Executable doesn't exist".
+- 0c9cdb0: `mushi-ux upload --file` no longer fails an upload whose pages were already scored and closed when the filing is refused: the reason is printed with the other errors.
+
 ## 0.7.4
 
 ### Patch Changes

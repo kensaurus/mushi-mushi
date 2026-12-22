@@ -65,7 +65,7 @@ async function archiveOutageNoise(
       sentry.token,
       sentry.orgSlug,
       issueId,
-      'Archived by Mushi: a platform outage (the database could not be reached), not a bug in the code. Sentry brings it back if it escalates.',
+      'Archived by Mushi Mushi: a platform outage (the database could not be reached), not a bug in the code. Sentry brings it back if it escalates.',
       fetchImpl,
     );
   } catch {

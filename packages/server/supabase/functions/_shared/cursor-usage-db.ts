@@ -17,7 +17,8 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
-import { freshUsage, keyRoom, storedUsage, type CursorPool, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
+import { freshUsage, keyRoom, poolForModel, smoothedRate, storedUsage, type CursorPool, type CursorUsage, type KeyCaps } from './cursor-usage.ts'
+import { storeMeasuredShares } from './model-router-meter.ts'
 
 const ulog = log.child('cursor-usage')
 
@@ -76,10 +77,17 @@ export function spendDownPace(u: CursorUsage | null, pool: CursorPool, now: Date
   if (r.state === 'at_cap') return { state: 'at_cap', why: `Its account has used ${Math.round(r.used)}% of its plan (this key stops at ${pool === 'other' ? caps.other : caps.first}%).` }
   if (r.state !== 'room' || !fresh.resetAt || !fresh.prev) return { state: 'go' }
   const left = Date.parse(fresh.resetAt) - now.getTime()
-  const dt = Date.parse(fresh.at) - Date.parse(fresh.prev.at)
-  const before = r.billed === 'other' ? fresh.prev.other : fresh.prev.first
-  if (left <= 0 || dt <= 0 || before === null) return { state: 'go' }
-  const rate = (r.used - before) / dt
+  if (left <= 0) return { state: 'go' }
+  // The smoothed rate (smoothedRate); a reading stored before it existed falls back to the last gap.
+  const smoothed = r.billed === 'other' ? fresh.rate?.other : fresh.rate?.first
+  let rate: number
+  if (typeof smoothed === 'number') rate = smoothed
+  else {
+    const dt = Date.parse(fresh.at) - Date.parse(fresh.prev.at)
+    const before = r.billed === 'other' ? fresh.prev.other : fresh.prev.first
+    if (dt <= 0 || before === null) return { state: 'go' }
+    rate = (r.used - before) / dt
+  }
   const target = r.headroom / left
   if (rate > 1.5 * target) {
     const perDay = (n: number) => `${(n * DAY_MS).toFixed(1)} points a day`
@@ -87,6 +95,49 @@ export function spendDownPace(u: CursorUsage | null, pool: CursorPool, now: Date
   }
   return { state: 'go' }
 }
+/**
+ * The model spend-down runs on a pool its key's own model does not bill (spendDownPlan). One step
+ * below the top effort (2026-12-14, CursorBench 4.1): Grok 4.7 xhigh used about twice the tokens
+ * of high for 2.6 points; Opus 5.5 high wrote the widest diffs the fix review held, medium scores
+ * 50% on about 70% of the tokens. A held draft spends a place under the ask cap and ships nothing.
+ */
+export const SPEND_DOWN_POOL_MODEL: Readonly<Record<CursorPool, string>> = {
+  first: 'grok-4.7?reasoning_effort=high&context=500k',
+  other: 'claude-opus-5-5?effort=medium&context=1m',
+}
+
+/**
+ * Which pool and model one spend-down tick runs on. Cursor plans have two pools ("Cursor models" and
+ * "Other models"); a key's own model bills only one, so the other one expired unspent (2026-12-13:
+ * the owner's accounts at 5.6% and 0% Other). With a fresh reading of an account that cannot bill
+ * past its plan (on-demand off), the tick takes the pool with more room among those not ahead of
+ * pace or at their cap (each pool's cap is the key's own, Settings > AI keys); the key's model on its
+ * own pool, SPEND_DOWN_POOL_MODEL on the other. Without such a reading: the key's model, as before.
+ */
+export function spendDownPlan(
+  model: string | null | undefined,
+  u: CursorUsage | null,
+  now: Date,
+  caps: KeyCaps = { first: 98, other: 98 },
+): { pace: SpendDownPace; model: string | null; pool: CursorPool } {
+  const own = poolForModel(model, u)
+  const ownPace = spendDownPace(u, own, now, caps)
+  const fresh = freshUsage(u, now)
+  if (!fresh || fresh.onDemand?.enabled !== false) return { pace: ownPace, model: model ?? null, pool: own }
+  const room = (p: CursorPool) => {
+    const used = p === 'first' ? (fresh.first ?? fresh.total) : (fresh.other ?? fresh.total)
+    return used === null ? 0 : (p === 'first' ? caps.first : caps.other) - used
+  }
+  const other: CursorPool = own === 'first' ? 'other' : 'first'
+  const options = ([[own, ownPace], [other, spendDownPace(u, other, now, caps)]] as const)
+    .filter(([p, pace]) => pace.state === 'go' && room(p) > 0)
+    .sort((a, b) => room(b[0]) - room(a[0]))
+  const pick = options[0]
+  if (!pick) return { pace: ownPace, model: model ?? null, pool: own }
+  const [pool, pace] = pick
+  return { pace, model: pool === own ? (model ?? null) : SPEND_DOWN_POOL_MODEL[pool], pool }
+}
+
 const CURSOR_API = 'https://api2.cursor.sh'
 /** A reading younger than this is not read again. */
 export const USAGE_REFRESH_MS = 10 * 60_000
@@ -140,6 +191,8 @@ interface MeterRow {
   vault_secret_id: string | null
   usage_reading: unknown
   usage_read_at: string | null
+  usage_cap_first?: unknown
+  usage_cap_other?: unknown
 }
 
 /** Read the meters that are due. Returns what it did, for the tick's log line. */
@@ -152,7 +205,7 @@ export async function refreshCursorUsage(
   const deadline = o.deadlineMs ?? REFRESH_DEADLINE_MS
   const { data, error } = await db
     .from('byok_keys')
-    .select('id, vault_secret_id, usage_reading, usage_read_at')
+    .select('id, vault_secret_id, usage_reading, usage_read_at, usage_cap_first, usage_cap_other')
     .eq('provider_slug', 'cursor')
     .eq('status', 'active')
     .eq('usage_meter', true)
@@ -176,6 +229,7 @@ export async function refreshCursorUsage(
     read++
     const before = storedUsage(row.usage_reading)
     const usage: CursorUsage = { ...r.usage, prev: before && before.resetAt === r.usage.resetAt ? { at: before.at, first: before.first, other: before.other } : null }
+    usage.rate = smoothedRate(before, usage)
     const patch: Record<string, unknown> = { usage_reading: usage, usage_read_at: now.toISOString(), usage_read_error: null }
     if (onDemandRose(before, usage)) {
       // Billing past the plan: no new agent on it until it resets.
@@ -185,6 +239,9 @@ export async function refreshCursorUsage(
     }
     const { error: upErr } = await db.from('byok_keys').update(patch).eq('id', row.id)
     if (upErr) ulog.warn('usage reading not stored', { keyId: row.id, err: upErr.message })
+    // The role router's measured cost (ADR 0140): routed runs that ended since the last reading
+    // share its rise. Best effort; before the router's migration it finds nothing.
+    else await storeMeasuredShares(db, row.id, before, usage, row).catch(() => 0)
   }
   let deferred = 0
   for (let i = 0; i < due.length; i += CONCURRENCY) {

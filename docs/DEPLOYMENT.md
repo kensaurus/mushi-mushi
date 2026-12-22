@@ -113,7 +113,7 @@ before anyone else gets it.
 > **Post-release incident log (Jun 2026):** Critical SDK fixes shipped after the
 > pipeline release (`cli@0.22.1`, `web@1.21.1`, `react-native@0.20.1`) — env merge,
 > rewards listener idempotency, RN i18n types, Teams SSRF guards. Full write-up:
-> [`docs/audit-2026-06-23/post-release-critical-fixes.md`](./audit-2026-06-23/post-release-critical-fixes.md).
+> [`docs/archive/audits-2026-06/audit-2026-06-23/post-release-critical-fixes.md`](./archive/audits-2026-06/audit-2026-06-23/post-release-critical-fixes.md).
 
 ### 1.2 What the publish job enforces
 
@@ -180,6 +180,13 @@ that imports a changed `_shared/` file directly or through other local imports.
 A change it cannot trace (`config.toml`, `deno.json`, a non-code `_shared/`
 file, the deploy script or workflow) deploys all of them, and so does the
 nightly run at 03:17 JST, the backstop for anything the diff missed.
+
+Functions deploy in order: the ones others forward requests to go first, `api`
+last. When one fails, every function that forwards to it is not deployed either
+and keeps its working version, because the new one would send requests to routes
+that are not there yet. The run is red and names each. Fix the cause and re-run
+the workflow; `forwardTargets` in `scripts/edge-fns-affected.mjs` reads who
+forwards to whom from the code.
 
 A push or a dispatch without `ref` deploys only while its commit is still
 master's tip (`scripts/edge-deploy-current.mjs`). A run that starts after master

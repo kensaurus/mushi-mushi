@@ -10,6 +10,16 @@ import { checkSanctions } from './sanctions.ts'
 export const KYC_THRESHOLD_USD = 400
 export const KYC_ANNUAL_CAP_USD = 599
 
+/**
+ * Answers for a gift card over the yearly cap or past the identity-check
+ * threshold. The same limits are enforced again in the database, under the
+ * tester's lock (migration 20261216230000); a test keeps the numbers equal.
+ */
+export const GIFT_CARD_LIMIT_ANSWERS = {
+  annual_cap_exceeded: `Gift card redemptions are capped at $${KYC_ANNUAL_CAP_USD} per calendar year.`,
+  kyc_required: 'Identity verification required before additional gift card redemptions.',
+} as const
+
 export const DEFAULT_BOUNTY_POINTS: Record<string, number> = {
   bug_critical: 2500,
   bug_high: 1000,
@@ -40,8 +50,8 @@ export const REDEMPTION_CATALOG: Record<string, RedemptionCatalogEntry> = {
   'pro-1000': {
     kind: 'mushi_pro_credit',
     points_spent: 1000,
-    label: 'Mushi Pro credit — $13',
-    description: 'Apply 1,000 mushi-points toward your Mushi Pro subscription (1.3× premium).',
+    label: 'Mushi Mushi Pro credit — $13',
+    description: 'Apply 1,000 mushi-points toward your Mushi Mushi Pro subscription (1.3× premium).',
     category: 'pro',
     icon: '🚀',
     premiumMultiplier: 1.3,
@@ -345,7 +355,7 @@ export async function checkGiftCardKycAndCap(
     return {
       ok: false,
       code: 'annual_cap_exceeded',
-      message: `Gift card redemptions are capped at $${KYC_ANNUAL_CAP_USD} per calendar year.`,
+      message: GIFT_CARD_LIMIT_ANSWERS.annual_cap_exceeded,
       status: 402,
     }
   }
@@ -361,7 +371,7 @@ export async function checkGiftCardKycAndCap(
       return {
         ok: false,
         code: 'kyc_required',
-        message: 'Identity verification required before additional gift card redemptions.',
+        message: GIFT_CARD_LIMIT_ANSWERS.kyc_required,
         status: 402,
       }
     }
@@ -431,7 +441,7 @@ export function buildWalletCatalogItems(
     const proValue = entry.kind === 'mushi_pro_credit' ? 13 : (entry.face_value_usd ?? 10)
     const multiplier = entry.premiumMultiplier ?? 1
     const preview = entry.kind === 'mushi_pro_credit'
-      ? `${entry.points_spent.toLocaleString()} pts × ${multiplier}× = $13.00 Mushi Pro credit · arrives within 60s`
+      ? `${entry.points_spent.toLocaleString()} pts × ${multiplier}× = $13.00 Mushi Mushi Pro credit · arrives within 60s`
       : `${entry.points_spent.toLocaleString()} pts × 1.0× = $${entry.face_value_usd} ${entry.label.split('—')[0]?.trim() ?? 'gift card'} · email arrives within ${etaHours ?? 24}h`
 
     return {
@@ -448,4 +458,179 @@ export function buildWalletCatalogItems(
       conversionPreview: preview,
     }
   })
+}
+
+export type RedemptionRow = { id: string; [column: string]: unknown }
+
+export type CommitRedemptionResult =
+  | { ok: true; redemption: RedemptionRow; replay: boolean }
+  | { ok: false; status: number; code: string; message: string }
+
+/**
+ * The database's own gift-card limit check (trigger from migration
+ * 20261216230000, on a release of a withheld one too since 20261216233500)
+ * raises these messages under the tester's lock, so two redemptions at once
+ * cannot both pass the annual cap or the identity threshold. They map to the
+ * same answers as checkGiftCardKycAndCap.
+ */
+const DB_GIFT_CARD_LIMITS: Record<string, keyof typeof GIFT_CARD_LIMIT_ANSWERS> = {
+  gift_card_annual_cap_exceeded: 'annual_cap_exceeded',
+  gift_card_kyc_required: 'kyc_required',
+}
+
+/** Which gift-card limit the database refused a write for, or null when it was another error. */
+export function giftCardLimitFromDbError(error: { message?: string } | null | undefined): keyof typeof GIFT_CARD_LIMIT_ANSWERS | null {
+  const message = error?.message ?? ''
+  for (const [dbMessage, code] of Object.entries(DB_GIFT_CARD_LIMITS)) {
+    if (message.includes(dbMessage)) return code
+  }
+  return null
+}
+
+function refundFailed(): CommitRedemptionResult {
+  return {
+    ok: false,
+    status: 500,
+    code: 'refund_failed',
+    message: 'The redemption did not go through and we could not return your points yet. Mushi Mushi support will put them back.',
+  }
+}
+
+/**
+ * Takes the points and records the redemption (and, for a gift card, its
+ * Tremendous order) for POST /v1/tester/wallet/redeem.
+ *
+ * Security pass 2026-12-14:
+ * - Only the request that actually took the points may refund them. A second
+ *   request with the same key finds the deduct already done (an idempotent
+ *   skip): it returns the first request's redemption, or 409 while that row
+ *   is not written yet. It never inserts and never refunds. Before, its
+ *   failed insert refunded under a new key, so the tester kept the points and
+ *   got the gift card.
+ * - A gift card order that cannot be written closes the redemption and gives
+ *   the points back, instead of spending the points with no order.
+ * - A gift card the database refuses (cap or identity check) answers 402 and
+ *   gives the points back.
+ */
+export async function commitRedemption(
+  supabase: ReturnType<typeof getServiceClient>,
+  p: {
+    testerId: string
+    kind: RedemptionCatalogEntry['kind']
+    pointsSpent: number
+    faceValueUsd: number | null
+    premiumMultiplier: number
+    sku: string | null
+    idempotencyKey: string
+  },
+): Promise<CommitRedemptionResult> {
+  const deduct = await awardPointsChecked(supabase, {
+    testerId: p.testerId,
+    deltaPoints: -p.pointsSpent,
+    reason: 'redemption',
+    idempotencyKey: `deduct:${p.idempotencyKey}`,
+  })
+  if (!deduct.ok) {
+    return { ok: false, status: 400, code: deduct.error ?? 'deduction_failed', message: 'Could not deduct points for redemption.' }
+  }
+
+  if (deduct.idempotentSkip) {
+    const { data: existing, error: readErr } = await supabase
+      .from('tester_redemptions')
+      .select('*')
+      .eq('idempotency_key', p.idempotencyKey)
+      .maybeSingle()
+    if (!readErr && existing) return { ok: true, redemption: existing as RedemptionRow, replay: true }
+    return {
+      ok: false,
+      status: 409,
+      code: 'redemption_in_progress',
+      message: 'This redemption is already being processed. Check your wallet again in a minute.',
+    }
+  }
+
+  const refund = (why: string) =>
+    awardPointsChecked(supabase, {
+      testerId: p.testerId,
+      deltaPoints: p.pointsSpent,
+      reason: 'reversal',
+      idempotencyKey: `refund:${why}:${p.idempotencyKey}`,
+    })
+
+  const { data: redemption, error: redErr } = await supabase
+    .from('tester_redemptions')
+    .insert({
+      tester_id: p.testerId,
+      kind: p.kind,
+      points_spent: p.pointsSpent,
+      face_value_usd: p.faceValueUsd,
+      premium_multiplier: p.premiumMultiplier,
+      status: 'pending',
+      idempotency_key: p.idempotencyKey,
+    })
+    .select()
+    .single()
+
+  if (redErr || !redemption) {
+    // This request took the points and wrote nothing, so it gives them back.
+    const refunded = await refund('redeem-failed')
+    if (!refunded.ok) return refundFailed()
+    const limit = giftCardLimitFromDbError(redErr)
+    if (limit) return { ok: false, status: 402, code: limit, message: GIFT_CARD_LIMIT_ANSWERS[limit] }
+    return { ok: false, status: 500, code: 'DB_ERROR', message: 'We could not record the redemption. Your points are back in your wallet.' }
+  }
+
+  if (p.kind === 'gift_card' && p.faceValueUsd && p.sku) {
+    const { error: orderErr } = await supabase.from('tremendous_orders').insert({
+      tester_id: p.testerId,
+      redemption_id: redemption.id,
+      status: 'pending',
+      amount_usd: p.faceValueUsd,
+      sku: p.sku,
+    })
+    if (orderErr) {
+      // No order means no gift card. Refund first; if the refund fails too,
+      // the redemption goes to the withheld queue, where denying it refunds.
+      const refunded = await refund('order-failed')
+      const { error: closeErr } = await supabase
+        .from('tester_redemptions')
+        .update(
+          refunded.ok
+            ? { status: 'failed', failure_reason: 'gift_card_order_not_created' }
+            : { status: 'withheld', failure_reason: 'refund_failed', withheld_reason: 'gift_card_order_failed' },
+        )
+        .eq('id', redemption.id)
+      if (!refunded.ok || closeErr) return refundFailed()
+      return {
+        ok: false,
+        status: 500,
+        code: 'order_failed',
+        message: 'We could not place the gift card order. Your points are back in your wallet.',
+      }
+    }
+  }
+  return { ok: true, redemption: redemption as RedemptionRow, replay: false }
+}
+
+export const GIFT_CARD_NO_BUDGET_MESSAGE = "This app has no monthly gift-card budget, so it can't pay gift cards. Your points stay in your wallet."
+
+/**
+ * No budget, no gift card (lead, 2026-12-17, ADR 0146): the app a tester's gift card is charged to must
+ * have a monthly gift-card budget above 0 with room for it. A cap of 0, an app that cannot be told, or a
+ * budget that cannot be read all refuse: never "unlimited". `amountUsd` 0 checks an order already
+ * counted in this month's spend (the worker).
+ */
+export async function giftCardBudget(
+  supabase: ReturnType<typeof getServiceClient>,
+  testerId: string,
+  amountUsd: number,
+): Promise<{ ok: true; projectId: string } | { ok: false; code: 'gift_card_no_budget' | 'budget_exceeded' | 'budget_unavailable'; message: string; status: 402 | 503 }> {
+  const projectId = await resolveBudgetProjectId(supabase, testerId)
+  if (!projectId) return { ok: false, code: 'gift_card_no_budget', message: GIFT_CARD_NO_BUDGET_MESSAGE, status: 402 }
+  const { data, error } = await supabase.rpc('check_marketplace_budget', { p_project_id: projectId, p_requested_amount_usd: amountUsd })
+  const budget = data as { cap?: number | string | null; would_exceed?: boolean } | null
+  if (error || !budget) return { ok: false, code: 'budget_unavailable', message: 'Mushi Mushi could not read the gift-card budget. Try again later.', status: 503 }
+  if (!(Number(budget.cap) > 0)) return { ok: false, code: 'gift_card_no_budget', message: GIFT_CARD_NO_BUDGET_MESSAGE, status: 402 }
+  if (budget.would_exceed === true) return { ok: false, code: 'budget_exceeded', message: "This app's monthly gift-card budget is exhausted.", status: 402 }
+  return { ok: true, projectId }
 }

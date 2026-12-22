@@ -24,6 +24,7 @@ import {
   isAcceptableSelfHostUrl,
   type InstanceMode,
 } from '../../lib/env'
+import { HelpNote } from '../ui/HelpNote'
 
 export function BackendModePanel() {
   const current = checkEnv()
@@ -127,10 +128,10 @@ export function BackendModePanel() {
             onChange={e => setDraftKey(e.target.value)}
             error={keyErr}
           />
-          <p className="text-xs text-fg-muted">
+          <HelpNote>
             The anon key is meant to be public; your data stays behind row-level security. The service-role key stays in your
             edge function secrets.
-          </p>
+          </HelpNote>
         </div>
       )}
 
@@ -144,7 +145,7 @@ export function BackendModePanel() {
         <Btn kind="save" variant="primary" size="sm" onClick={handleSave} disabled={!isDirty}>
           Save and reload
         </Btn>
-        {isDirty && <span className="text-xs text-fg-muted">The page reloads to use the new backend.</span>}
+        {isDirty && <span className="text-xs text-fg-faint">The page reloads to use the new backend.</span>}
       </div>
     </div>
   )

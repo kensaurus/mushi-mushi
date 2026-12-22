@@ -15,6 +15,7 @@ import { DataTable, type ColumnDef } from '../DataTable'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PageLoadError } from '../PageLoadError'
 import type { BadgeTone } from '../ui/layout'
+import { HelpNote } from '../ui/HelpNote'
 
 /**
  * The server's AUDIT_ADMIN_ONLY message, word for word.
@@ -153,7 +154,7 @@ export function AuditMcpCalls({ scope }: { scope: 'project' | 'mine' }) {
         id: 'tool',
         header: 'Tool',
         accessorFn: (r) => r.tool_name,
-        cell: ({ row }) => <span className="font-mono text-xs">{row.original.tool_name}</span>,
+        cell: ({ row }) => <span className="text-xs">{row.original.tool_name}</span>,
       },
       {
         id: 'result',
@@ -256,7 +257,7 @@ function AuditOwnActions() {
         id: 'action',
         header: 'Action',
         accessorFn: (r) => r.action,
-        cell: ({ row }) => <span className="font-mono text-xs">{row.original.action}</span>,
+        cell: ({ row }) => <span className="text-xs">{row.original.action}</span>,
       },
       {
         id: 'resource',
@@ -312,9 +313,9 @@ export function AuditAdminOnly() {
     <div className="space-y-4" data-testid="audit-admin-only">
       <Card className="p-4">
         <p className="text-sm font-medium">{AUDIT_ADMIN_ONLY_MESSAGE}</p>
-        <p className="mt-1 text-xs text-fg-muted">
+        <HelpNote className="mt-1">
           Ask an owner or admin of this team for any other entry. Below are the actions you made and the MCP calls made with your own keys.
-        </p>
+        </HelpNote>
       </Card>
       <AuditOwnActions />
       <AuditMcpCalls scope="mine" />

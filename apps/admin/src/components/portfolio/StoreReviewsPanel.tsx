@@ -17,6 +17,7 @@ import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
 import { pullBlocker, pullSummary, ratingLabel, storeLabel, type StoreIntakeResult } from './storeReviewsView'
+import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
 interface StoreReviewsData {
@@ -89,9 +90,9 @@ export function StoreReviewsPanel({ projectId }: { projectId: string }) {
         </span>
       )}
     >
-      <p className="mb-3 text-xs text-fg-muted">
+      <HelpNote className="mb-3">
         Low-star App Store and Google Play reviews land in your reports queue, each once, with a diagnosis like any other report. Read-only toward the stores; reviewer names are never stored.
-      </p>
+      </HelpNote>
       {notice && (
         <Callout tone={notice.tone}>
           <span role="status">{notice.text}</span>
@@ -102,12 +103,13 @@ export function StoreReviewsPanel({ projectId }: { projectId: string }) {
       {data && s && data.sources.length === 0 && (
         // The blocker first and alone: the controls do nothing until a store is bound (round 3:
         // a checkbox and "Only reviews of 1–2 stars" came first, the reason at the bottom).
-        <p className="text-xs text-fg-secondary" data-testid="store-reviews-blocker">
-          No App Store Connect or Google Play source is bound to this app. Connect one under{' '}
+        // text walls round 3: the setup step is one visible line again (regression from #1498).
+        <p className="text-xs text-fg-secondary" data-testid="store-reviews-blocker" title="No App Store Connect or Google Play source is bound to this app.">
+          No store source is bound: connect one under{' '}
           <Link to="/portfolio?tab=spend#portfolio-connectors" className="font-medium text-brand hover:underline">
             Apps → Spend → Connected sources
           </Link>{' '}
-          and bind this app&apos;s Apple id or Android package.
+          then bind its Apple id or Android package.
         </p>
       )}
       {data && s && data.sources.length > 0 && (

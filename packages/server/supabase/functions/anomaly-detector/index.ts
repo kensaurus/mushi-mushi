@@ -18,6 +18,7 @@
 import { getServiceClient } from '../_shared/db.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
+import { PROMISE_SERIES_PREFIX } from '../_shared/promise-series.ts'
 
 // ─── Statistical helpers ──────────────────────────────────────────────────────
 
@@ -70,7 +71,9 @@ async function analyzeProject(
     .eq('project_id', projectId)
     .gte('ts', cutoff)
     .order('ts', { ascending: true })
+  // Promise numbers (promise-series.ts) are judged against their own targets, never against their past.
   if (metricFilter) q = q.eq('metric_name', metricFilter)
+  else q = q.not('metric_name', 'like', `${PROMISE_SERIES_PREFIX}%`)
   const { data: rows } = await q
 
   if (!rows?.length) return []

@@ -34,19 +34,19 @@ export function FixDiffReader({ fixId, prUrl, onRead }: { fixId: string; prUrl: 
   return (
     <section aria-label="The diff" data-testid="fix-diff-reader" className="mt-2 rounded-sm border border-edge-subtle bg-surface">
       {error ? (
-        <p className="p-2 text-2xs text-fg-muted">
+        <p className="p-2 text-xs text-fg-muted">
           {error}{' '}
           <a href={filesUrl} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
             Open it on GitHub
           </a>
         </p>
       ) : !diff ? (
-        <p className="p-2 text-2xs text-fg-muted">Loading the diff…</p>
+        <p className="p-2 text-xs text-fg-muted">Loading the diff…</p>
       ) : (
         <div className="max-h-72 overflow-auto">
           {diff.files.map((f) => (
             <div key={f.filename} className="border-b border-edge-subtle last:border-b-0">
-              <p className="sticky top-0 flex items-center justify-between gap-2 bg-surface-raised px-2 py-1 text-2xs text-fg">
+              <p className="sticky top-0 flex items-center justify-between gap-2 bg-surface-raised px-2 py-1 text-xs text-fg">
                 <code className="truncate" title={f.filename}>{f.filename}</code>
                 <span className="shrink-0 tabular-nums">
                   <span className="text-ok">+{f.additions}</span> <span className="text-danger">−{f.deletions}</span>
@@ -59,12 +59,12 @@ export function FixDiffReader({ fixId, prUrl, onRead }: { fixId: string; prUrl: 
                   <CodeBlock title={`Diff · ${f.filename}`} code={f.patch} language="diff" maxLines={80} />
                 </div>
               ) : (
-                <p className="px-2 py-1 text-2xs text-fg-muted">No diff from GitHub (binary or too large).</p>
+                <p className="px-2 py-1 text-xs text-fg-muted">No diff from GitHub (binary or too large).</p>
               )}
             </div>
           ))}
           {!diff.complete && (
-            <p className="p-2 text-2xs text-fg-muted">
+            <p className="p-2 text-xs text-fg-muted">
               More files than the console shows.{' '}
               <a href={filesUrl} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
                 Read the rest on GitHub

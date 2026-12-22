@@ -22,6 +22,11 @@
  *          lib/heldReason.ts), with the full sentence as its tooltip.
  */
 
+import { saveSetting, useSettingMarks } from '../../lib/settingMarks'
+import { SettingMarkChip } from '../settings/SettingMarkChip'
+import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
+import { InfoHint } from '../ui/fields'
+import { consoleDate } from '../../lib/format'
 import { useCallback, useEffect, useState } from 'react'
 import { Badge, Btn, Card, FILTER_SELECT_CLASS, RelativeTime, SegmentedControl, Toggle } from '../ui'
 import { useToast } from '../../lib/toast'
@@ -117,6 +122,8 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
   const [release, setRelease] = useState<ReleaseSettings | null>(null)
   const [saving, setSaving] = useState(false)
   /** Decide for me waiting for its reason: the value the person picked. */
+  const proof = useVerifyItsYou()
+  const marks = useSettingMarks(projectId)
   const [decidePending, setDecidePending] = useState<boolean | null>(null)
   const [decideWhy, setDecideWhy] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -156,13 +163,17 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     return () => window.clearInterval(t)
   }, [active.length, movingTrain, gatedLoad])
 
-  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean; reason?: string }) => {
+  const saveRelease = async (patch: { mode?: ReleaseMode; intervalMinutes?: number; autoDecide?: boolean; mergeWithoutCi?: boolean; readyLocalDrafts?: boolean; ownerMergesOnly?: boolean; reason?: string }) => {
     if (!projectId || !release) return
     const before = release
     setRelease({ ...release, ...patch })
     setSaving(true)
-    const res = await saveReleaseSettings(projectId, patch)
+    const res = await saveSetting(proof.ask, patch.autoDecide === true ? 'Decide for me: on' : patch.mergeWithoutCi === true ? 'Merge without CI: on' : patch.readyLocalDrafts === true ? 'Ready worker drafts: on' : 'How fixes are released', () => saveReleaseSettings(projectId, patch))
     setSaving(false)
+    if (!res) {
+      setRelease(before)
+      return
+    }
     if (!res.ok) {
       setRelease(before)
       toast.push({ tone: 'error', message: res.error?.message ?? 'Could not save how fixes are released.' })
@@ -170,6 +181,8 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     }
     // Read back who changed Decide for me, when and why, for the panel line.
     if (patch.autoDecide !== undefined) void load()
+    // Who set it now, and whether that was verified.
+    marks.reload()
   }
 
   const saveDecide = async () => {
@@ -275,7 +288,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
     <Card className="p-3 space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-xs font-semibold text-fg-secondary">Merge queue</h3>
-        <p className="text-2xs text-fg-muted">{mergeQueueSummary([...active, ...merged])}</p>
+        <p className="text-xs text-fg-muted">{mergeQueueSummary([...active, ...merged])}</p>
       </div>
       {release && (
         <div className="flex flex-wrap items-center gap-2">
@@ -302,6 +315,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
               </select>
             </label>
           )}
+          <SettingMarkChip marks={marks.marks} keys={['decide_for_me']} />
           <Toggle
             label="Decide for me"
             ariaLabel="Let Mushi Mushi merge approved fixes and close held ones"
@@ -320,6 +334,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             disabled={saving}
             onChange={(mergeWithoutCi) => void saveRelease({ mergeWithoutCi })}
           />
+          <SettingMarkChip marks={marks.marks} keys={['merge_without_ci']} />
           <Toggle
             label="Ready worker drafts"
             ariaLabel="Let Mushi Mushi mark local worker drafts ready after a merge review"
@@ -327,6 +342,15 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
             disabled={saving}
             onChange={(readyLocalDrafts) => void saveRelease({ readyLocalDrafts })}
           />
+          <SettingMarkChip marks={marks.marks} keys={['ready_local_drafts']} />
+          <Toggle
+            label="Only the owner merges"
+            ariaLabel="Let nothing merge in this app except an owner, who is asked to verify it is them"
+            checked={release.ownerMergesOnly === true}
+            disabled={saving}
+            onChange={(ownerMergesOnly) => void saveRelease({ ownerMergesOnly })}
+          />
+          <SettingMarkChip marks={marks.marks} keys={['owner_merges_only']} />
         </div>
       )}
       {decidePending !== null && (
@@ -339,7 +363,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           }}
         >
           <label className="text-fg-secondary" htmlFor="auto-decide-why-input">
-            {decidePending ? 'Why may Mushi merge on its own here?' : 'Why pause it? (optional)'}
+            {decidePending ? 'Why may Mushi Mushi merge on its own here?' : 'Why pause it? (optional)'}
           </label>
           <input
             id="auto-decide-why-input"
@@ -358,17 +382,21 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         </form>
       )}
       {release?.autoDecideChange?.on && release.autoDecide && (
-        <p className="text-2xs text-fg-muted wrap-anywhere" data-testid="auto-decide-change">
-          {autoDecideChangeLine(release.autoDecideChange)}
+        // One line; the person's full reason is the tooltip (owner, 2026-12-15: text walls).
+        // Who turned it on and why, in the (i) (text walls round 2); read in full to screen readers.
+        <p className="flex items-center gap-1 text-xs text-fg-muted" data-testid="auto-decide-change">
+          <span aria-hidden>Turned on {consoleDate(release.autoDecideChange.at)}</span>
+          <span className="sr-only">{autoDecideChangeLine(release.autoDecideChange)}</span>
+          <InfoHint content={autoDecideChangeLine(release.autoDecideChange)} />
         </p>
       )}
       {release?.autoDecide && (
         // Decide for me as a picture: Opus's verdict splits each fix two ways (ADR 0055).
         <p
-          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-fg-secondary"
+          className="flex max-w-reading flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary"
           data-testid="auto-decide-note"
         >
-          <span className="text-2xs font-semibold text-fg">The AI review decides:</span>
+          <span className="text-xs font-semibold text-fg">The AI review decides:</span>
           <span className="inline-flex items-center gap-1">
             <StatusGlyph tone="ok" />
             <span className="font-semibold text-fg">merge</span> → queue
@@ -379,20 +407,22 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
           </span>
           <span className="inline-flex items-center gap-1">
             <StatusGlyph tone="warn" />
-            <span className="font-semibold text-fg">quality gate</span> → a screen got worse, a design rule broke, a vague title, a risky file, or a model this app does not trust: held for you
+            <span className="font-semibold text-fg" title="A screen got worse, a design rule broke, a vague title, a risky file, or a model this app does not trust.">quality gate</span> → held for you
           </span>
           <span className="text-fg-muted">closed PRs can be reopened</span>
         </p>
       )}
       {release && !release.autoDecide && (
         // Paused is a state a person must see at a glance, not an unticked box (2026-12-04).
-        <p role="status" className="flex flex-wrap items-center gap-1 text-2xs text-fg-secondary" data-testid="auto-decide-paused">
+        <p role="status" className="flex flex-wrap items-center gap-1 text-xs text-fg-secondary" data-testid="auto-decide-paused">
           <StatusGlyph tone="warn" />
           <span className="font-semibold text-fg">Paused:</span>
-          <span>Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate.</span>
+          <span>nothing merges on its own</span>
+          <InfoHint content="Mushi Mushi queues and closes nothing on its own. Only fixes a person queues can merge, and each still needs the AI review, CI and the quality gate." />
           {release.autoDecideChange && !release.autoDecideChange.on && (
-            <span className="basis-full text-fg-muted wrap-anywhere" data-testid="auto-decide-paused-by">
-              {autoDecideChangeLine(release.autoDecideChange)}
+            <span className="inline-flex items-center gap-1 text-fg-muted" data-testid="auto-decide-paused-by">
+              <span className="sr-only">{autoDecideChangeLine(release.autoDecideChange)}</span>
+              <InfoHint content={autoDecideChangeLine(release.autoDecideChange)} />
             </span>
           )}
         </p>
@@ -404,7 +434,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
       {(active.length > 0 || onTrain > 0 || merged.length > 0) && (
         <div className="space-y-1" data-testid="merge-queue-train">
           <StageTrain label="Merge queue" stages={stages} />
-          <p className="text-3xs text-fg-secondary">
+          <p className="max-w-reading text-xs text-fg-secondary">
             {batching
               ? `Batch: one merge batch ${intervalLabel(release?.intervalMinutes ?? 360)}, one CI run, one merge · security fixes and critical bugs skip the wait`
               : 'Each PR: branch updated, CI and an AI review “merge” on the final commit, then merged, one per repo at a time'}{' '}
@@ -430,7 +460,7 @@ export function MergeQueuePanel({ projectId, refreshKey, onMerged }: Props) {
         </ul>
       )}
       <ReleaseRollbackList trains={trains} rollbackWorkflow={rollbackWorkflow} />
-      {shown.length === 0 && <p className="text-2xs text-fg-muted">Nothing in the merge queue.</p>}
+      {shown.length === 0 && <p className="text-xs text-fg-muted">Nothing in the merge queue.</p>}
       {listed.length > 0 && (
         <>
         <ul className="divide-y divide-edge-subtle" id="merge-queue-rows" data-testid="merge-queue-rows">

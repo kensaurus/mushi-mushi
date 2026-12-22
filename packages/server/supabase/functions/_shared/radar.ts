@@ -234,7 +234,7 @@ export function detectWebhookNeverDelivered(states: InboundWebhookState[], nowMs
             rule_id: 'webhook_never_delivered',
             severity: 'warn',
             message:
-              `${label.name} is connected, but in more than 7 days no ${label.name} webhook has reached Mushi. ` +
+              `${label.name} is connected, but in more than 7 days no ${label.name} webhook has reached Mushi Mushi. ` +
               'Events from it are not arriving.',
             suggested_fix: { kind: 'setup', source: s.source, step: label.setup },
           },

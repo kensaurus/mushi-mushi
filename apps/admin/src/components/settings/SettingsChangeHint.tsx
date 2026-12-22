@@ -24,7 +24,7 @@ export function SettingsChangeHint({
 
   return (
     <p
-      className="mt-1 flex flex-wrap items-baseline gap-x-1 text-2xs text-warn"
+      className="mt-1 flex flex-wrap items-baseline gap-x-1 text-xs text-warn"
       role="status"
       aria-live="polite"
     >

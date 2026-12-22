@@ -132,7 +132,7 @@ describe('landing cinematic copy SSOT', () => {
     expect(new Set([signup.id, cursor.id, npx.id, more.id]).size).toBe(4)
   })
 
-  it('installs from the hero: Lovable or Bolt first, then Claude Code, Cursor or another editor, then three steps (ADR 0056)', () => {
+  it('installs from its own box: Lovable or Bolt first, then Claude Code, Cursor or another editor, then three steps (ADR 0056)', () => {
     expect(LANDING_INSTALL.tabs.map((t) => t.id)).toEqual(['lovable', 'claude-code', 'cursor', 'other'])
     // The first tab is the one open on load.
     expect(read('components', 'landing', 'LandingInstallStrip.tsx')).toContain('useState<TabId>(LANDING_INSTALL.tabs[0].id)')
@@ -145,10 +145,10 @@ describe('landing cinematic copy SSOT', () => {
     expect(LANDING_SETUP_PROMPT).toContain('npx mushi-mushi --yes')
     expect(LANDING_SETUP_PROMPT).toContain('npx mushi-mushi test')
     expect(LANDING_FIX_PROMPT).toMatch(/latest Mushi Mushi report/)
-    const hero = readFileSync(join(__dirname, '..', 'components', 'landing', 'CinematicEditorialHero.tsx'), 'utf8')
-    expect(hero).toContain('<LandingInstallStrip />')
-    // The install lives in the hero only.
-    expect(read('content', 'index.mdx')).not.toContain('<LandingInstallStrip')
+    // One box, in LandingInstall, once on each page (ADR 0150); the diagnosis page links to its #install.
+    expect(read('components', 'landing', 'LandingInstall.tsx').match(/<LandingInstallStrip \/>/g)).toHaveLength(1)
+    expect(read('components', 'landing', 'LandingInstallStrip.tsx')).toContain('id="install"')
+    for (const page of ['index.mdx', 'ja.mdx']) expect(read('content', page).match(/<LandingInstall[ /]/g), page).toHaveLength(1)
   })
 
   it('gives Lovable and Bolt a no-terminal path: a script tag pasted through a prompt', () => {
@@ -186,13 +186,11 @@ describe('landing cinematic copy SSOT', () => {
     expect(LANDING_HERO.lead).toMatch(/fix prompt/)
   })
 
-  it('has one primary and one secondary action in the hero: the free check box, then the install box (ADR 0056)', () => {
+  it('has one action in the hero, the free check box; the install box comes after the diagnosis (ADR 0056, 0150)', () => {
     const hero = read('components', 'landing', 'CinematicEditorialHero.tsx')
-    // Exactly one of each, the check box first.
     expect(hero.match(/<LandingCheckBox \/>/g)).toHaveLength(1)
-    expect(hero.match(/<LandingInstallStrip \/>/g)).toHaveLength(1)
-    expect(hero.indexOf('<LandingCheckBox />')).toBeLessThan(hero.indexOf('<LandingInstallStrip />'))
-    // No links of the hero's own compete with the two actions.
+    expect(hero).not.toContain('<LandingInstall')
+    // No links of the hero's own compete with it.
     expect(hero).not.toMatch(/<Link\s/)
     expect(hero).not.toMatch(/<a\s/)
     expect(hero).not.toContain('LANDING_HERO_START')
@@ -280,10 +278,12 @@ describe('landing cinematic copy SSOT', () => {
     expect(guide).toContain('## What it collects from your users')
     expect(guide).toContain('## How to remove it')
     // True of the code: Free keeps reports 30 days (_shared/plans.ts), and the
-    // screenshot blacks out password and card boxes (ALWAYS_REDACT_SELECTORS).
+    // screenshot blacks out password and card boxes (ALWAYS_PRIVATE in capture/private.ts, which
+    // the screenshot code uses as ALWAYS_REDACT_SELECTORS).
     expect(collect?.a).toMatch(/deleted after 30 days/)
     expect(read('..', '..', 'packages', 'server', 'supabase', 'functions', '_shared', 'plans.ts')).toMatch(/max_projects: 3,\s+retention_days: 30,/)
-    expect(read('..', '..', 'packages', 'web', 'src', 'capture', 'screenshot.ts')).toContain('input[type="password"],input[autocomplete^="cc-"]')
+    expect(read('..', '..', 'packages', 'web', 'src', 'capture', 'private.ts')).toContain('ALWAYS_PRIVATE = `input[type="password"],input[autocomplete^="cc-"]')
+    expect(read('..', '..', 'packages', 'web', 'src', 'capture', 'screenshot.ts')).toContain("ALWAYS_PRIVATE as ALWAYS_REDACT_SELECTORS } from './private'")
     // The structured data is still one flat list of every question, grouped only on screen.
     const faq = read('components', 'landing', 'LandingFaq.tsx')
     expect(faq).toContain('<JsonLd data={faqJsonLd(shown)} />')
@@ -305,9 +305,17 @@ describe('landing cinematic copy SSOT', () => {
     expect(urlFromSearch(`?url=${encodeURIComponent(url)}`)).toBe(url)
   })
 
-  it('orders the landing: hero, how it works, more than bug reports, what it takes, FAQ, closing (ADR 0056)', () => {
+  it('shows a diagnosis right after the hero, in both languages, and never inside it (ADR 0150)', () => {
+    for (const page of ['index.mdx', 'ja.mdx']) {
+      const blocks = [...read('content', page).matchAll(/^<(\w+)/gm)].map((m) => m[1]).filter((b) => /^(Cinematic|RealDiagnosis|LandingInstall|DiagnosisScroll)/.test(b))
+      expect(blocks, page).toEqual(['CinematicEditorialHero', 'RealDiagnosisCard', 'LandingInstall', 'DiagnosisScrollStage'])
+    }
+    expect(read('components', 'landing', 'CinematicEditorialHero.tsx')).not.toContain('RealDiagnosisCard')
+  })
+
+  it('orders the landing: hero, a diagnosis, the install box, how it works, more than bug reports, what it takes, FAQ, closing (ADR 0056, 0150)', () => {
     const landing = read('content', 'index.mdx')
-    const order = ['<CinematicEditorialHero', '<DiagnosisScrollStage', '<LandingFeatures', '## What it takes', '<LandingFaq', '<ClosingCta']
+    const order = ['<CinematicEditorialHero', '<RealDiagnosisCard', '<LandingInstall', '<DiagnosisScrollStage', '<LandingFeatures', '## What it takes', '<LandingFaq', '<ClosingCta']
     const at = order.map((s) => landing.indexOf(s))
     expect(at.every((i) => i >= 0)).toBe(true)
     expect(at).toEqual([...at].sort((a, b) => a - b))

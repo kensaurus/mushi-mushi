@@ -20,6 +20,7 @@ import {
   checkTally,
   cleanLine,
   countLine,
+  didNotRunWords,
   groupBySeverity,
   hostOf,
   loadCheck,
@@ -41,7 +42,8 @@ import {
  * `error`, `advice` (what to try) and `summary.unreachable.reason`.
  */
 type CheckApiReport = CheckReport & {
-  failure?: 'unreachable' | 'error' | null
+  /** `did_not_run`: the checker's own Firecrawl stopped it (out of capacity); nothing was checked. */
+  failure?: 'unreachable' | 'error' | 'did_not_run' | null
   advice?: string | null
   summary: CheckReport['summary'] & { imagesChecked?: number; unreachable?: { reason?: string } }
 }
@@ -309,6 +311,19 @@ function Report({ report }: { report: CheckApiReport }) {
   }
 
   if (isUnreachable(report)) return <Unreachable report={report} host={host} />
+
+  if (report.failure === 'did_not_run') {
+    const words = didNotRunWords(host, report.error)
+    return (
+      <div className="space-y-3" role="status" data-testid="check-did-not-run">
+        <h1 className="text-2xl font-bold tracking-tight text-mushi-ink">{words.heading}</h1>
+        <p className="text-sm text-mushi-ink-muted">{words.line}</p>
+        <a href={`${CHECK_PAGE_URL}?url=${encodeURIComponent(report.url)}`} className="inline-block text-sm font-medium text-mushi-vermillion hover:underline">
+          Check again →
+        </a>
+      </div>
+    )
+  }
 
   if (report.status === 'failed') {
     return (

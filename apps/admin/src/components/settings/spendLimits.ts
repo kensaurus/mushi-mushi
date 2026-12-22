@@ -15,8 +15,10 @@ export type SpendLimitField =
 export interface SpendLimitMeta {
   field: SpendLimitField
   label: string
-  /** Plain-English explanation shown under the field. */
+  /** The whole rule, behind the (i). */
   help: string
+  /** The rule in a few words, on the row. */
+  short: string
   unit: 'usd' | 'count'
   placeholder: string
 }
@@ -25,6 +27,7 @@ export const SPEND_LIMITS: readonly SpendLimitMeta[] = [
   {
     field: 'monthly_llm_budget_usd',
     label: 'Monthly AI budget ($)',
+    short: 'All AI stops until the 1st',
     help:
       "All of this project's AI calls (triage, fixes, chat) stop once this calendar month's spend reaches it, and start again on the 1st. Calls on your own keys count too. Leave it empty and AI spending has no monthly limit.",
     unit: 'usd',
@@ -34,6 +37,7 @@ export const SPEND_LIMITS: readonly SpendLimitMeta[] = [
   {
     field: 'autofix_max_spend_usd',
     label: 'Auto-fix spend limit, last 30 days ($)',
+    short: 'Stops automatic fixes, not yours',
     help:
       'Mushi Mushi stops starting fixes on its own once its fixes have cost this much in the last 30 days. Fixes you start yourself still run. Leave empty for no limit.',
     unit: 'usd',
@@ -42,6 +46,7 @@ export const SPEND_LIMITS: readonly SpendLimitMeta[] = [
   {
     field: 'autofix_max_dispatches_per_day',
     label: 'Automatic fixes per day',
+    short: 'Counted per day, UTC',
     help:
       'How many fixes Mushi Mushi may start on its own each day (UTC). Fixes you start yourself do not count. Leave empty for no limit.',
     unit: 'count',
@@ -50,13 +55,15 @@ export const SPEND_LIMITS: readonly SpendLimitMeta[] = [
   {
     field: 'autofix_max_open_prs',
     label: 'Fixes waiting for review',
-    help: 'Automatic fixes pause while this many Mushi PRs are open. Empty: no limit.',
+    short: 'Automatic fixes pause at this many',
+    help: 'Fixes pause at this many open PRs. Empty: no limit.',
     unit: 'count',
     placeholder: 'No limit',
   },
   {
     field: 'autofix_approval_cost_threshold_usd',
     label: 'Ask me before fixes that may cost more than ($)',
+    short: 'Applies to every fix',
     help:
       'A high or critical fix estimated above this amount waits for your approval before Mushi Mushi opens a pull request. This applies to every fix, including ones you start. Leave empty to never ask.',
     unit: 'usd',

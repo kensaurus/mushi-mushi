@@ -61,7 +61,10 @@ describe('AcceptanceCheckSettingsCard', () => {
     await render({ ready: true, mode: 'off', canChange: true })
     expect(api.apiFetch).toHaveBeenCalledWith(PATH)
     const text = container.textContent ?? ''
-    expect(text).toContain('It counts as proof of a fix only after a person approves it.')
+    // Text walls round 3: the short name keeps "a person approves" on screen; the sentence is the (i)'s.
+    expect(text).toContain('Counts once a person approves')
+    const hint = Array.from(container.querySelectorAll('[aria-label]')).map((el) => el.getAttribute('aria-label') ?? '')
+    expect(hint.some((l) => l.includes('It counts as proof of a fix only after a person approves it.'))).toBe(true)
     expect(text).toContain('Only when someone asks on the bug page.')
     expect(segment('Off')?.getAttribute('aria-checked')).toBe('true')
   })
@@ -81,17 +84,15 @@ describe('AcceptanceCheckSettingsCard', () => {
     await render({ ready: true, mode: 'auto', canChange: false })
     expect(container.textContent).toContain('Only an owner or admin can change this.')
     expect(container.textContent).toContain('Counts once a person approves it.')
-    expect(segment('Off')!.disabled).toBe(true)
-    await act(async () => {
-      segment('Off')!.click()
-      await flush()
-    })
+    // The choice in words, and nothing to press (ADR 0147: no dead buttons).
+    expect(container.querySelector('[data-testid="setting-value"]')).not.toBeNull()
+    expect(container.querySelector('[role="radiogroup"]')).toBeNull()
     expect(api.apiFetchMutate).not.toHaveBeenCalled()
   })
 
   it('says when the server does not have the setting yet', async () => {
     await render({ ready: false, mode: 'off', canChange: true })
     expect(container.textContent).toContain('This setting becomes available after the next server update.')
-    expect(segment('Auto')!.disabled).toBe(true)
+    expect(container.querySelector('[role="radiogroup"]')).toBeNull()
   })
 })

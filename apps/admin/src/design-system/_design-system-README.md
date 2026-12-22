@@ -27,6 +27,10 @@ twice, no SQL name / UUID / CLI command outside a closed `<details>`, no other s
 The covered list in `src/design-system/comprehension.test.tsx` only grows. Spec: `docs/DESIGN-SYSTEM.md`
 ("Checks, verdicts and stages", "A page must read").
 
+### One level of panel (2026-12-18, ADR 0147)
+
+On every page but the maps (`pageSurfaceForPath`, `lib/pageLayout.ts`) a top-level `<Section>` or `<Card>` is drawn as a panel by one rule in `styles/components.css`; nested ones draw nothing. Lead numbers: `KpiRow` + `KpiTile` with a `StackedShareBar` or `TargetMeter`. A trend: `DayColumns`. Guide: `docs/DESIGN-SYSTEM.md`.
+
 ### Flat, ruled layout (2026-12-02, ADR 0099)
 
 | You need | Use | Not |
@@ -56,7 +60,7 @@ Radius is for controls only (≤ 6 px). Guard: the `mushi-mushi/no-layout-box` l
 | A row or inline action | `<Btn intent="fix">Fix →</Btn>`, `intent="triage"`, `"primary"`, `"neutral"`, `"destructive"`; `btnClassName({ intent })` when it can't be a `Btn` | per-page `bg-brand text-brand-fg` pills |
 | Freshness | `FreshnessPill` | — |
 
-Intent → colour: `fix` = solid danger red (the Critical hue), `triage` = solid amber `warn-fill` with **dark** ink (white on yellow fails AA; this is the High hue), `primary` = brand, `neutral` = ghost, `destructive` = red confirm (never a row action). The map is in `lib/actionIntent.ts`, and `reportRowIntent(status)` picks one for a report row.
+Intent → colour: `fix` = solid danger red (the Critical hue), `triage` = solid amber `warn-fill` with **dark** ink (white on yellow fails AA; this is the High hue), `primary` = brand, `neutral` = ghost, `destructive` = red confirm (never a row action). The map is in `lib/actionIntent.ts`. "Fix it" in the Bugs panel is the black primary: it opens the checklist, and the button that starts the agent is red (ADR 0147 decision 7).
 
 **Don't:** hand-roll a label `<span>` with a tone (ESLint `mushi-mushi/no-ad-hoc-tinted-chip`), put text on a flat tint with no edge, append `border`/`ring-1` to a `CHIP_TONE` recipe, or mix your own `/50` alpha. A heat-map cell, a full-width diff line, or a preview of the host app's own palette may keep a fill; mark it `// mushi-mushi-allowlist: <reason>`.
 
@@ -85,8 +89,6 @@ pnpm build:brand-tokens
 ```
 
 ## PagePosture slot recipes
-
-Vitest-rendered recipes live in `page-posture-recipes.ts` (Storybook-equivalent — no separate Storybook app in this package).
 
 | Recipe ID | Reference route | Slots |
 |-----------|-----------------|-------|

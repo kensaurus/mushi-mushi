@@ -30,6 +30,7 @@ import {
   type ScreensScoringView,
 } from '../../lib/qualityGate'
 import { ACTIVE_PROJECT_QUERY_PARAM } from '../../lib/activeProject'
+import { consoleDate } from '../../lib/format'
 
 interface Props {
   projectId: string
@@ -106,7 +107,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
   }
 
   if (!policy) return null
-  if (!installed) return <p className="text-2xs text-fg-muted">Quality gate: not set up on this server yet.</p>
+  if (!installed) return <p className="text-xs text-fg-muted">Quality gate: not set up on this server yet.</p>
 
   const save = async (patch: Partial<QualityPolicy> & { rollbackWorkflow?: string | null; reason?: string }, message: string) => {
     setSaving(true)
@@ -225,12 +226,32 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             setPendingMode(mode === policy.mode ? null : mode)
           }}
         />
-        <span className="min-w-0 text-fg-muted" data-testid="quality-gate-summary">
-          {policy.mode === 'off'
+        {/* The policy as chips; the sentence is the hover title and screen-reader text (text walls round 3). */}
+        {(() => {
+          const text = `${policy.mode === 'off'
             ? 'Off: fixes are not held for quality.'
-            : `${policy.mode === 'warn' ? 'Warn only · ' : ''}Screens may ship without you from: ${policy.uiModels.length ? policy.uiModels.join(', ') : 'no model'} · holds a ${policy.scoreDrop}-point score drop · risky files and vague titles wait for you`}
-          {workflow ? ` · rollback redeploys with ${workflow}` : ''}
-        </span>
+            : `${policy.mode === 'warn' ? 'Warn only · ' : ''}Screens may ship without you from: ${policy.uiModels.length ? policy.uiModels.join(', ') : 'no model'} · holds a ${policy.scoreDrop}-point score drop · risky files and vague titles wait for you`}${workflow ? ` · rollback redeploys with ${workflow}` : ''}`
+          const chip = 'rounded-sm border border-edge-subtle px-1 text-2xs whitespace-nowrap'
+          return (
+            <span className="flex min-w-0 flex-wrap items-center gap-1 text-fg-muted" data-testid="quality-gate-summary" title={text}>
+              <span className="sr-only">{text}</span>
+              {policy.mode === 'off' ? (
+                <span aria-hidden="true">Off: fixes are not held for quality.</span>
+              ) : (
+                <>
+                  {policy.mode === 'warn' ? <span aria-hidden="true" className="font-semibold">Warn only</span> : null}
+                  <span aria-hidden="true" className={chip}>
+                    screens ship alone: {policy.uiModels.length ? `${policy.uiModels.length} model${policy.uiModels.length === 1 ? '' : 's'}` : 'no model'}
+                  </span>
+                  <span aria-hidden="true" className={chip}>holds −{policy.scoreDrop} pts</span>
+                  <span aria-hidden="true" className={chip}>risky files wait</span>
+                  <span aria-hidden="true" className={chip}>vague titles wait</span>
+                </>
+              )}
+              {workflow ? <span aria-hidden="true" className={chip}>rollback: {workflow}</span> : null}
+            </span>
+          )
+        })()}
         {!open && (
           <Btn kind="open" size="sm" variant="ghost" onClick={startEdit} data-testid="quality-gate-change">
             Change
@@ -299,7 +320,8 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             <span className="text-fg-secondary">Fix screens: </span>
             {screens.serveCommand
               ? 'a worker serves each fix\'s base and head with the command below and compares the same pages.'
-              : 'no serve command yet, so a fix that changes screens waits for you.'}
+              : // A state and its consequence, short (text walls round 4); the field below is the fix.
+                'no serve command yet: screen changes wait for you.'}
           </p>
           <div className="flex flex-wrap items-center gap-1.5">
             <input
@@ -316,7 +338,7 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
           </div>
           {screens.signInGrant ? (
             <p className="text-fg-muted" data-testid="screens-signin-grant">
-              Automatic captures sign in with this app&apos;s test accounts until {new Date(screens.signInGrant.until).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+              Automatic captures sign in with this app&apos;s test accounts until {consoleDate(screens.signInGrant.until)}
               {screens.signInGrant.reason ? ` (${screens.signInGrant.reason})` : ''}.{' '}
               {screens.testAccounts === false && (
                 <span className="text-warn" data-testid="screens-signin-no-accounts">
@@ -332,8 +354,11 @@ export function QualityGateSettings({ projectId, onWorkflow }: Props) {
             </p>
           ) : screens.testAccounts === false ? (
             // A grant acts only through the app's test accounts: offering it here would change nothing.
+            // The setup step is one visible line with its link (text walls round 3, regression fix).
             <p className="text-fg-muted" data-testid="screens-signin-no-accounts">
-              Automatic captures run signed out: pages behind a sign-in are Not checked. To check them, this app needs test accounts first.{' '}
+              <span title="Signed-out captures leave pages behind a sign-in Not checked: this app needs test accounts first.">
+                Pages behind sign-in: Not checked · needs test accounts first.
+              </span>{' '}
               <Link to={`/personas?${ACTIVE_PROJECT_QUERY_PARAM}=${encodeURIComponent(projectId)}`} className={LINK}>
                 Set up test accounts
               </Link>

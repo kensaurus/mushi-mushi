@@ -171,7 +171,7 @@ export function GraphFilterChips({
               type="button"
               onClick={() => onToggleEdgeType(et)}
               aria-pressed={active}
-              className={`px-2 py-0.5 rounded-sm text-2xs border font-mono motion-safe:transition-opacity ${
+              className={`px-2 py-0.5 rounded-sm text-2xs border motion-safe:transition-opacity ${
                 active
                   ? 'border-edge bg-surface-raised text-fg-secondary'
                   : 'border-edge-subtle bg-transparent text-fg-faint hover:text-fg-muted'

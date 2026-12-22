@@ -64,7 +64,7 @@ export function liveRollbackGithub(db: ReturnType<typeof getServiceClient>): Rol
         paths: input.paths,
         title: input.title,
         signal: 'person_asked',
-        detail: 'A person asked for this revert from the Mushi console.',
+        detail: 'A person asked for this revert from the Mushi Mushi console.',
         prUrl: input.prUrl,
       }),
     setBranch: async (token, ref, branch, sha) => {

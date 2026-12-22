@@ -25,7 +25,7 @@ interface ShareResult {
 
 /** Pure: the line after a share. @internal Exported for tests. */
 export function shareOutcome(r: ShareResult, repo: string | null): { ok: boolean; text: string } {
-  if (r.probe?.status === 'ok') return { ok: true, text: `Done: Mushi can open ${repo ?? 'the repo'} with ${r.from}'s GitHub access.` }
+  if (r.probe?.status === 'ok') return { ok: true, text: `Done: Mushi Mushi can open ${repo ?? 'the repo'} with ${r.from}'s GitHub access.` }
   return { ok: false, text: `Saved, but GitHub still refused ${repo ?? 'the repo'}. Connect GitHub for this app instead.` }
 }
 
@@ -44,7 +44,7 @@ export function GitHubShareAccess({ projectId, onShared }: { projectId: string; 
       body: JSON.stringify({ sourceProjectId: c.projectId }),
     })
     setBusy(false)
-    if (!r.ok || !r.data) return setResult({ ok: false, text: r.error?.message ?? 'Mushi could not share the access. Try again.' })
+    if (!r.ok || !r.data) return setResult({ ok: false, text: r.error?.message ?? 'Mushi Mushi could not share the access. Try again.' })
     const out = shareOutcome(r.data, q.data?.repo ?? null)
     setResult(out)
     if (out.ok) onShared?.()

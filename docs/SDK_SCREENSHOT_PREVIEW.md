@@ -41,7 +41,7 @@ sequenceDiagram
   else on-report (web 1.38+)
     User->>Widget: Presses Send with no screenshot attached
     Widget->>Widget: onBeforeSubmit → capture; report NOT sent
-    Widget->>User: "Check the screenshot below, then press Send again"
+    Widget->>User: "Is this picture OK to send?" with Send with picture / Send without it
   end
   Widget->>User: Show <img> preview + privacy caption + Mark up + Remove
   alt User removes screenshot

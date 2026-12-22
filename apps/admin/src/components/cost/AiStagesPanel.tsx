@@ -18,6 +18,7 @@ import { EmptySectionMessage } from '../report-detail/ReportClassification'
 import { Btn, Input, Section, SelectField } from '../ui'
 import { ModelChip, UsdAmount } from './CostDisplayChips'
 import { formatMs, LOCAL_MODEL_TAG_RE, shadowVerdict, stageTableRows, taskLabel, whereLabel, type AiStagesData, type TaskPolicy } from './aiStagesView'
+import { HelpNote } from '../ui/HelpNote'
 
 export function AiStagesPanel({ projectId }: { projectId: string }) {
   const path = `/v1/admin/costs/stages?project_id=${projectId}`
@@ -78,11 +79,16 @@ function StageTable({ data }: { data: AiStagesData }) {
           </tbody>
         </table>
       </ResponsiveTable>
-      <p className="mt-2 text-2xs text-fg-muted">
-        Local calls cost $0: electricity is not counted. "Agrees" compares the local answer with the cloud model's
-        on category and severity; it is not accuracy, and the local answer is never used.
-        {data.queued ? ` ${data.queued} shadow run(s) wait for your worker.` : ''}
-      </p>
+      {/* text walls round 3: what is not counted and a waiting state stay on screen; "Agrees" is explained in the (i). */}
+      <div className="mt-2 flex items-start gap-1 text-2xs text-fg-secondary" data-testid="ai-stages-not-counted">
+        <span>
+          Local calls cost $0: electricity is not counted.
+          {data.queued ? ` ${data.queued} shadow run(s) wait for your worker.` : ''}
+        </span>
+        <HelpNote>
+          &quot;Agrees&quot; compares the local answer with the cloud model&apos;s on category and severity; it is not accuracy, and the local answer is never used.
+        </HelpNote>
+      </div>
     </>
   )
 }
@@ -119,13 +125,13 @@ function ShadowPolicies({ data, projectId, onSaved }: { data: AiStagesData; proj
 
   return (
     <Section title="Try a local model">
-      <p className="mb-3 text-xs text-fg-secondary">
-        For these small tasks, your own Mushi worker can run a local model (Ollama, vLLM, LM Studio) on the same input
+      <HelpNote className="mb-3">
+        For these small tasks, your own Mushi Mushi worker can run a local model (Ollama, vLLM, LM Studio) on the same input
         after the cloud model has decided, so you see how often they agree before you change anything. Security reports
         and critical or high ones are never sent. The worker needs <code className="font-mono">localModels</code> in its
         worker.json.
         {data.flagOn ? '' : ' This app is not in the early ring yet, so nothing runs until it is.'}
-      </p>
+      </HelpNote>
       <ResponsiveTable ariaLabel="Local model choices">
         <table className="w-full text-sm">
           <tbody>

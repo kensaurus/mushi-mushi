@@ -42,6 +42,7 @@ import { SignalChip } from '../components/report-detail/ReportSurface'
 import { docsUrl } from '../lib/docsUrl'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { Btn } from '../components/ui'
+import { HelpNote } from '../components/ui/HelpNote'
 
 type BridgeStatus =
   | 'pending'
@@ -188,11 +189,11 @@ export function DocsBridgePage() {
             <p className="text-base font-medium text-fg">
               Sign in to the docs as {session?.user?.email ?? 'your Mushi Mushi account'}?
             </p>
-            <p className="text-sm text-fg-muted">
-              <span className="font-mono text-fg">{returnOrigin}</span> is asking to use your Mushi Mushi
+            <HelpNote>
+              <span className="text-fg">{returnOrigin}</span> is asking to use your Mushi Mushi
               sign-in so it can sync your migration checklist. Only allow this if you opened it from
               the Mushi Mushi docs.
-            </p>
+            </HelpNote>
             <div className="flex justify-center gap-2">
               <Btn kind="quiet" variant="ghost" size="sm" onClick={cancel}>
                 Cancel

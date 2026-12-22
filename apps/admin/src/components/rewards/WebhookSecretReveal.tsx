@@ -13,6 +13,7 @@
  *   SDK blocks from screenshots.
  */
 
+import { SecretArea } from '../ui/SecretArea'
 import { Btn, Callout, CodeValue } from '../ui'
 
 export interface RevealedWebhookSecret {
@@ -52,22 +53,20 @@ export function WebhookSecretReveal({
       data-testid="reward-webhook-secret-reveal"
     >
       <Callout tone="warn" label="Copy this signing secret now — you won't see it again">
-        <p className="text-2xs text-fg-secondary leading-snug">
+        <p className="text-xs text-fg-secondary leading-snug">
           Set it as <code className="font-mono">MUSHI_REWARD_WEBHOOK_SECRET</code> on the server behind{' '}
-          <span className="font-mono wrap-anywhere">{revealed.url}</span>, then verify the{' '}
+          <span className="wrap-anywhere">{revealed.url}</span>, then verify the{' '}
           <code className="font-mono">X-Mushi-Signature</code> header with{' '}
           <code className="font-mono">createMushiRewardsHandler</code> from{' '}
           <code className="font-mono">mushi-mushi/node</code>. If you lose it, delete this webhook and add it again.
         </p>
       </Callout>
-      {/* data-auth-token: the console's own Mushi SDK blocks this element from
-          bug-report screenshots (lib/mushi-self.ts privacy.blockSelectors). */}
-      <div data-auth-token="">
+      <SecretArea>
         <CodeValue value={revealed.secret} copyable multiline />
-      </div>
+      </SecretArea>
       {!revealed.vaulted && revealed.message && (
         <Callout tone="danger" label="Extra step needed">
-          <p className="text-2xs text-fg-secondary leading-snug wrap-anywhere">{revealed.message}</p>
+          <p className="text-xs text-fg-secondary leading-snug wrap-anywhere">{revealed.message}</p>
         </Callout>
       )}
       <div className="flex justify-end">

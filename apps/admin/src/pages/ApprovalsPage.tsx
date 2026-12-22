@@ -64,7 +64,7 @@ export function ApprovalsPage() {
         title="Waiting for your OK"
         description="Merges and fixes an agent asked for. Nothing happens until you approve it here."
         helpTitle="About approvals"
-        helpWhatIsIt="An API key can ask Mushi to merge a fix's pull request or to start a fix. It cannot make it happen: a project member approves or declines each request here."
+        helpWhatIsIt="An API key can ask Mushi Mushi to merge a fix's pull request or to start a fix. It cannot make it happen: a project member approves or declines each request here."
         helpUseCases={[
           'Let a coding agent propose a merge without letting it merge on its own',
           'See which key asked, and from which tool',
@@ -75,7 +75,8 @@ export function ApprovalsPage() {
       {noApps ? (
         <NoAppState purpose="approve the merges and fixes its agents ask for" />
       ) : (
-        <p className="text-sm text-fg" role="status" data-testid="approvals-status">
+        // With nothing waiting, the panel below says it once; the line stays for screen readers.
+        <p className={approvals.length === 0 && !loading && !error ? 'sr-only' : 'text-sm text-fg'} role="status" data-testid="approvals-status">
           {status}
         </p>
       )}
@@ -91,7 +92,7 @@ export function ApprovalsPage() {
       {!error && !loading && approvals.length === 0 && !noApps && (
         <EmptyState
           title="Nothing is waiting"
-          description="When a coding agent or the CLI asks Mushi to merge a fix or start one, the request shows up here."
+          description="When a coding agent or the CLI asks Mushi Mushi to merge a fix or start one, the request shows up here."
         />
       )}
 
@@ -105,7 +106,7 @@ export function ApprovalsPage() {
 
       {answered.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h2 className="text-xs font-semibold text-fg">Answered</h2>
+          <h2 className="text-sm font-semibold text-fg">Answered</h2>
           <ul className="flex flex-col gap-2">
             {answered.map((a) => (
               <ApprovalRow key={a.id} approval={a} focused={a.id === focusId} onDecided={reload} />
@@ -206,7 +207,7 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
           <p className="min-w-0 text-sm font-medium text-fg wrap-break-word">{shown.summary}</p>
           <Badge tone={STATUS_TONE[shown.status]}>{STATUS_LABEL[shown.status]}</Badge>
         </div>
-        <p className="text-2xs text-fg-muted">
+        <p className="text-xs text-fg-muted">
           {approvalKindLabel(shown.kind)} · asked by {approvalRequester(shown)} · {formatRelative(shown.createdAt)}
           {waiting ? ` · expires ${formatRelative(shown.expiresAt)}` : ''}
         </p>
@@ -239,7 +240,7 @@ function ApprovalRow({ approval, focused, onDecided }: { approval: Approval; foc
           </div>
         )}
         {waiting && shown.kind === 'fix_merge' && (
-          <p className="text-2xs text-fg-muted">Approving merges it as you, after every merge check passes on the commit the key asked about.</p>
+          <p className="text-xs text-fg-muted">Approving merges it as you, after every merge check passes on the commit the key asked about.</p>
         )}
       </Card>
     </li>

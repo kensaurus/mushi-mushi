@@ -59,6 +59,6 @@ describe('QA mailbox', () => {
     const forged = await newestSignInMail(fetcher, 'k', addr, '2026-12-04T05:00:00Z')
     expect('error' in forged && forged.error).toContain('failed its sender checks')
     const down = await newestSignInMail(async () => new Response('', { status: 401 }), 'k', addr, null)
-    expect(down).toEqual({ error: "Mushi's mailbox answered HTTP 401" })
+    expect(down).toEqual({ error: "Mushi Mushi's mailbox answered HTTP 401" })
   })
 })

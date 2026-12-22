@@ -27,6 +27,7 @@ import {
   rememberLoginEmail,
 } from '../lib/rememberedLogin'
 import { LOGIN_HERO } from '../lib/public-copy-shared'
+import { docsUrl, getDocsBase } from '../lib/docsUrl'
 import { canUsePasskeys } from '../lib/passkeys'
 import { startSsoSignIn } from '../lib/ssoSignIn'
 import { useEnabledAuthProviders } from '../lib/authProviders'
@@ -39,6 +40,7 @@ import {
 } from '../lib/signupAttribution'
 import { Mascot } from '../components/mascot/Mascot'
 import { TermsNotice } from '../components/TermsNotice'
+import { HelpNote } from '../components/ui/HelpNote'
 import { loginGuide } from '../lib/fieldGuide'
 
 type HealthStatus = 'checking' | 'ok' | 'error' | 'unknown'
@@ -56,7 +58,18 @@ function classifyAuthError(raw: string): string {
   return classifyAuthErrorText(raw, { cloud })
 }
 
+/** Readable without an account, in this tab: the way back is the browser's own. */
+const EXPLORE_LINKS = [
+  { label: 'See a sample diagnosis', href: docsUrl('/demo/diagnosis') },
+  { label: 'Docs', href: docsUrl() },
+  { label: 'What is Mushi Mushi?', href: getDocsBase().replace(/\/docs\/?$/, '/') },
+] as const
+
+/** A phone's keyboard opened on arrival and scrolled the heading out of view; a mouse user still starts typing at once. */
+const startsWithFocus = (): boolean => typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches === true
+
 export function LoginPage() {
+  const [focusFirstField] = useState(startsWithFocus)
   const { session, signIn, signInWithMagicLink, signInAsTester, signInWithGitHub, signInWithGoogle, signInWithPasskey, signUp, resetPassword } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
@@ -269,7 +282,8 @@ export function LoginPage() {
   }[health]
 
   return (
-    <div className="min-h-full flex items-center justify-center overflow-y-auto bg-surface-root p-4">
+    // "safe": on a phone the form is taller than the screen, and plain centring puts its top where no scroll reaches.
+    <div className="min-h-full flex items-center-safe justify-center overflow-y-auto bg-surface-root p-4">
       <div className="w-full max-w-sm">
         <div className="text-center mb-6">
           {/* The product's name as it is written everywhere else, and no
@@ -287,10 +301,10 @@ export function LoginPage() {
             </p>
           )}
           {track === 'tester' && (mode === 'signup' || mode === 'magic') && !success && (
-            <p className="text-xs text-fg-secondary mt-2 leading-relaxed max-w-xs mx-auto" data-testid="tester-region">
+            <HelpNote className="mt-2 mx-auto" data-testid="tester-region">
               New testers: Bounties is not open to people who live in the EU or EEA for now, because of new EU rules on
               platform work.
-            </p>
+            </HelpNote>
           )}
         </div>
 
@@ -309,11 +323,11 @@ export function LoginPage() {
               </span>
             </div>
             <h2 className="text-sm font-semibold text-center">Check your email</h2>
-            <p className="text-xs text-fg-muted text-center">
+            <HelpNote>
               We sent a confirmation link to <strong className="text-fg">{email}</strong>.
               Click the link to activate your account, then come back here to sign in.
-            </p>
-            <p className="text-2xs text-fg-faint text-center">
+            </HelpNote>
+            <p className="text-xs text-fg-faint text-center">
               Didn't receive it? Check your spam folder or{' '}
               <Btn kind="open"
                 type="button"
@@ -374,16 +388,16 @@ export function LoginPage() {
             </div>
             <div className="space-y-1 text-center">
               <h2 className="text-sm font-semibold">Check your inbox</h2>
-              <p className="text-xs text-fg-muted">
+              <HelpNote>
                 We sent a sign-in link to <strong className="text-fg">{email}</strong>. Keep this tab open, then follow
                 the email link to land in your dashboard.
-              </p>
+              </HelpNote>
             </div>
             <div className="rounded-sm border border-edge-subtle bg-surface-raised/50 px-3 py-2">
-              <p className="text-2xs text-fg-faint">
+              <HelpNote>
                 Tip: if the link opens a new tab, every other signed-out tab will sync automatically once the session is
                 active.
-              </p>
+              </HelpNote>
             </div>
             <div className="flex gap-2">
               <Btn kind="open"
@@ -545,7 +559,7 @@ export function LoginPage() {
               <div className="rounded-sm border border-edge-subtle bg-surface-raised/40 px-3 py-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-2xs text-fg-secondary font-semibold">Last used email</p>
+                    <p className="text-xs text-fg-secondary font-semibold">Last used email</p>
                     <p className="truncate text-xs font-medium text-fg-secondary">{rememberedEmail}</p>
                   </div>
                   <Btn kind="quiet"
@@ -574,7 +588,7 @@ export function LoginPage() {
                 const message = emailFormatProblem(value)
                 return message ? { message } : null
               }}
-              autoFocus={!rememberedEmail}
+              autoFocus={!rememberedEmail && focusFirstField}
             />
 
             {mode !== 'forgot' && mode !== 'magic' && (
@@ -588,7 +602,7 @@ export function LoginPage() {
                 minLength={6}
                 placeholder={mode === 'signup' ? 'At least 6 characters' : 'Your password'}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                autoFocus={mode === 'login' && Boolean(rememberedEmail)}
+                autoFocus={mode === 'login' && Boolean(rememberedEmail) && focusFirstField}
               />
             )}
 
@@ -703,7 +717,7 @@ export function LoginPage() {
               </div>
             )}
 
-            <p className="text-center text-2xs text-fg-faint">
+            <p className="text-center text-xs text-fg-faint">
               {mode === 'forgot' ? (
                 <>
                   Remember your password?{' '}
@@ -736,7 +750,7 @@ export function LoginPage() {
             </p>
 
             {mode === 'signup' && (
-              <p className="text-center text-2xs text-fg-faint">
+              <p className="text-center text-xs text-fg-faint">
                 {cloud
                   ? LOGIN_HERO.signupReassurance
                   : (
@@ -756,6 +770,17 @@ export function LoginPage() {
               </p>
             )}
           </form>
+        )}
+
+        {/* Someone who followed a shared link lands here knowing nothing: let them look before signing up. */}
+        {cloud && !success && (
+          <nav aria-label="About Mushi Mushi" className="mt-6 flex flex-wrap items-center justify-center gap-x-4 border-t border-rule-subtle pt-2" data-testid="login-explore">
+            {EXPLORE_LINKS.map((l) => (
+              <a key={l.href} href={l.href} className="inline-flex min-h-10 items-center text-xs text-link hover:underline">
+                {l.label}
+              </a>
+            ))}
+          </nav>
         )}
       </div>
     </div>

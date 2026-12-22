@@ -31,12 +31,10 @@ export const TIERS: PricingTier[] = [
   { id: 'pro', name: 'Studio', apps: 10, baseUsd: 79, included: 3000, overageUsd: 0.03, capUsd: 200 },
 ]
 
-/** Studio's spend cap ($200) triggers at 7,034 diagnoses — the slider must reach that. */
+/** Studio's $200 spend cap is reached at 9,667 diagnoses (3,000 included + $200 / $0.03) — the slider must reach that. */
 export const MAX_SLIDER = 10_000
 
 export const ANNUAL_DISCOUNT_MONTHS = 2
-
-export const POPULAR_TIER_ID = 'indie'
 
 export interface CostEstimate {
   total: number

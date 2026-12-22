@@ -148,12 +148,28 @@ describe('buildPipeline', () => {
     expect(group(run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'review_off' })] }), 'review_no_key')).toBeNull()
   })
 
-  it('a review held at the three-round cap waits for a person, never counts as reviewed', () => {
+  it('a review held at the round cap waits for a person, never counts as reviewed', () => {
     const stages = run({ reviews: [review({ status: 'skipped', verdict: null, skip_reason: 'round_cap' })] })
     const hit = group(stages, 'review_capped')
     expect(hit?.stage.id).toBe('review')
-    expect(hit?.group).toMatchObject({ tone: 'stuck', label: '1 PR: reviewed 3 times on its own; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] })
+    expect(hit?.group).toMatchObject({ tone: 'stuck', label: '1 PR: automatic reviews used up; the newest commits wait for you to press Re-run', actions: ['re_review', 'close'] })
     expect(group(stages, 'review_no_key')).toBeNull()
+  })
+
+  it('a PR that fixes several reports is one PR with its own review, not one reviewed and the rest "never reviewed"', () => {
+    const siblings = ['f1', 'f2', 'f3'].map((id, i) => attempt({ id, report_id: `r${i + 1}` }))
+    const held = run({ attempts: siblings, reviews: [review({ fix_attempt_id: 'f2', verdict: 'hold' })] })
+    expect(group(held, 'review_slow')).toBeNull()
+    expect(group(held, 'hold')?.group).toMatchObject({ count: 1, label: '1 PR: the review says do not merge; you decide' })
+    // Actions go to the attempt that holds the review.
+    expect(group(held, 'hold')?.group.items.map((i) => i.id)).toEqual(['f2'])
+    // Its place in the merge queue is the PR's too, whichever attempt was queued.
+    const queued = run({ attempts: siblings, reviews: [review({ fix_attempt_id: 'f2' })], queue: [queue({ fix_attempt_id: 'f3' })] })
+    expect(group(queued, 'not_queued')).toBeNull()
+    expect(group(queued, 'next_train')?.group.count).toBe(1)
+    // Two different PRs stay two.
+    const other = attempt({ id: 'f9', report_id: 'r9', pr_number: 13, pr_url: 'https://github.com/Kensaurus/Glot.it/pull/13' })
+    expect(group(run({ attempts: [siblings[0], other], reviews: [] }), 'review_slow')?.group.count).toBe(2)
   })
 
   it('skipped is not green', () => {
@@ -400,7 +416,7 @@ describe('buildPipeline', () => {
 
   it('stage totals: count and stuck add up over groups', () => {
     const stages = run({
-      attempts: [attempt(), attempt({ id: 'f2', commit_sha: 'h2', pr_number: 13 })],
+      attempts: [attempt(), attempt({ id: 'f2', commit_sha: 'h2', pr_number: 13, pr_url: 'https://github.com/Kensaurus/Glot.it/pull/13' })],
       reviews: [review(), review({ fix_attempt_id: 'f2', verdict: 'hold' })],
       queue: [queue()],
     })
@@ -415,7 +431,7 @@ describe('buildPipeline', () => {
 
 describe('helpers', () => {
   it('queueDetailKind reads the worker sentences', () => {
-    expect(queueDetailKind('Its release train failed CI; it goes in a later one while Mushi finds the cause.')).toBe('train_failed')
+    expect(queueDetailKind('Its release train failed CI; it goes in a later one while Mushi Mushi finds the cause.')).toBe('train_failed')
     expect(queueDetailKind('Approved; waits for the next release train.')).toBe('next_train')
     expect(queueDetailKind(null)).toBe('next_train')
     expect(queueDetailKind('CI failed: Quality Gate, Build & Typecheck.')).toBe('ci_failed')
@@ -589,7 +605,7 @@ describe('the merge queue detail texts of 2026-10-26', () => {
     expect(queueDetailKind('The conflict agent did not push within 90 minutes. Resolve it on GitHub.')).toBe('conflict_person')
     expect(queueDetailKind('Merge conflict: a Cursor agent is merging the base branch into the PR.')).toBe('other')
     expect(queueDetailKind('Merge conflict. Review changes are off, so no agent may push to the branch.')).toBe('followups_off')
-    expect(queueDetailKind('A draft runs no CI. Mushi marks one draft ready per tick.')).toBe('draft')
+    expect(queueDetailKind('A draft runs no CI. Mushi Mushi marks one draft ready per tick.')).toBe('draft')
     expect(failedChecksFromDetail('CI fails on its own commit (Build & Test, Lint). With review follow-ups on…')).toEqual(['Build & Test', 'Lint'])
     expect(failedChecksFromDetail('Members failed CI: gate, check.')).toEqual(['gate', 'check'])
   })
@@ -716,7 +732,7 @@ describe('waiting reports by cause', () => {
     const stages = run({ reports: ['parked', 'closed', 'hook', 'usage', 'never'].map((id) => rep(id)), history, attempts: [], reviews: [] })
     const parked = group(stages, 'parked_after_tries')!.group
     // The per-report budget is 2 fixes since review r3 P1-2; a report parked under the old cap of 3 had more.
-    expect(parked.label).toBe('1 report: Mushi tried 2 or more fixes, closed each one and stopped')
+    expect(parked.label).toBe('1 report: Mushi Mushi tried 2 or more fixes, closed each one and stopped')
     expect(parked.actions).toEqual(['expire', 'dismiss'])
     expect(parked.oldestAt).toBe('2026-10-01T01:00:00Z')
     expect(parked.items[0]).toMatchObject({ prUrl: 'https://github.com/acme/app/pull/9', prNumber: 9, repo: 'acme/app' })
@@ -753,7 +769,7 @@ describe('waiting reports by cause', () => {
     const stages = run({ attempts: [], reviews: [], reverts: [rv('a', 'https://github.com/acme/app/pull/910', '2026-11-07T00:00:00Z'), rv('b', 'https://github.com/acme/app/pull/918', '2026-11-08T00:00:00Z')] })
     const g = group(stages, 'revert_open')!
     expect(g.stage.id).toBe('merged')
-    expect(g.group.label).toBe('2 PRs: Mushi opened a revert and nobody acted')
+    expect(g.group.label).toBe('2 PRs: Mushi Mushi opened a revert and nobody acted')
     expect(g.group.actions).toEqual(['close_revert'])
     expect(g.group.oldestAt).toBe('2026-11-07T00:00:00Z')
     expect(g.group.items[0]).toMatchObject({ id: 'a', title: 'Revert: Streak banner shows too much', prNumber: 910, repo: 'acme/app', reportId: 'r-a' })
@@ -765,7 +781,7 @@ describe('waiting reports by cause', () => {
     const g = group(stages, 'revert_held')!
     expect(g.stage.id).toBe('merged')
     expect(g.group.tone).toBe('stuck')
-    expect(g.group.label).toBe('1 PR: Mushi held a revert: a person decides')
+    expect(g.group.label).toBe('1 PR: Mushi Mushi held a revert: a person decides')
     expect(g.group.actions).toEqual(['keep_fix'])
     expect(g.group.items[0]).toMatchObject({ id: 'h1', title: 'Raise the framework floor', prNumber: 666, repo: 'acme/app', reportId: 'r-h1', lastError: expect.stringMatching(/security fix/) })
     // Listed and stuck, not counted: the stage says which of its stuck it does not count (lead's walk 2026-12-10).

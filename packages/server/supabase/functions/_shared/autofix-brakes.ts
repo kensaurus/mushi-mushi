@@ -35,12 +35,12 @@
 
 import { allowsAutomaticFixes, automaticFixBlockedByMode, type AutofixMode } from './autofix-mode.ts'
 import { SOURCE_VALUES_BY_KIND, reportSourceKindOf } from './report-source-kind.ts'
-import { personOnly, putOffUntil } from './security-check/later.ts'
+import { personOnlyWhy, putOffUntil } from './security-check/later.ts'
 import { contentClaimOf, contentClaimReason } from './content-claim.ts'
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
 import { WAITING_ON_OWNER_REASON, waitingOnOwner } from './waiting-on-owner.ts'
-import { certifiedFor, type FixOutcomeStrata } from './fix-outcome-strata.ts'
+import { certifiedFor, type CertifyPurpose, type FixOutcomeStrata } from './fix-outcome-strata.ts'
 import { automaticFixRefusal, type AutoPauseWhy } from './report-auto-budget.ts'
 
 /**
@@ -153,12 +153,18 @@ export function decideSourceDraft(r: DiagnosisReportRow, yields: Readonly<Record
   return {
     allowed: false,
     brake: 'source_floor',
-    reason: `Diagnosed, not drafted: few fixes Mushi drafted on its own for ${r.source} reports shipped (at most ${Math.round(lb * 100)}% in the last 30 days), so Mushi drafts one when you click Fix it.`,
+    reason: `Diagnosed, not drafted: few fixes Mushi Mushi drafted on its own for ${r.source} reports shipped (at most ${Math.round(lb * 100)}% in the last 30 days), so Mushi Mushi drafts one when you click Fix it.`,
   }
 }
 
 /** Fixes Mushi started on its own that may wait on a person at once. */
 export const AI_ASK_CAP = 2
+
+/** MUSHI_AI_ASK_CAP_OVERRIDE "<n> until <ISO>": a raise (to at most 10, never lower) that lapses at its time. */
+export function askCapFor(now: Date, v?: string | null): number {
+  const [n, , t] = (v ?? '').trim().split(/\s+/)
+  return now.getTime() < Date.parse(t) ? Math.min(10, Math.max(AI_ASK_CAP, Number(n) || 0)) : AI_ASK_CAP
+}
 
 export interface AskRow extends OpenFixPrRow {
   /** fix_attempts.id: a row in fix_decisions means a decision was made. */
@@ -195,25 +201,29 @@ export function decideAskCap(openAsks: number, cap = AI_ASK_CAP): BrakeVerdict {
   return {
     allowed: false,
     brake: 'ask_cap',
-    reason: `${openAsks} ${openAsks === 1 ? 'fix' : 'fixes'} Mushi started on its own wait for your OK before another draft is written. Review them, or press Fix it on this one.`,
+    reason: `${openAsks} ${openAsks === 1 ? 'fix' : 'fixes'} Mushi Mushi started on its own wait for your OK before another draft is written. Review them, or press Fix it on this one.`,
   }
 }
 
 /**
  * The open-PR cap. `cap` is project_settings.autofix_max_open_prs: null means
  * no cap (the owner cleared it), undefined means the column is not there yet
- * (before its migration), which falls back to the default.
+ * (before its migration), which falls back to the default. `waitingForRead`: open PRs `openPrs`
+ * leaves out because they wait only for a person to read them (open-fix-prs-db.ts), said in the reason.
  */
-export function decideOpenPrCap(openPrs: number, cap: number | null | undefined): BrakeVerdict {
+export function decideOpenPrCap(openPrs: number, cap: number | null | undefined, waitingForRead = 0): BrakeVerdict {
   const limit = cap === undefined ? DEFAULT_AUTOFIX_MAX_OPEN_PRS : cap
   if (limit == null || openPrs < limit) return { allowed: true }
-  const fixes = openPrs === 1 ? '1 Mushi fix is' : `${openPrs} Mushi fixes are`
+  const fixes = openPrs === 1 ? '1 Mushi Mushi fix is' : `${openPrs} Mushi Mushi fixes are`
+  const one = waitingForRead === 1
   return {
     allowed: false,
     brake: 'open_pr_cap',
     reason:
-      `Skipped: ${fixes} waiting for review; review those first. ` +
-      `Mushi starts new fixes on its own again below ${limit} open (Settings → General → Spend limits).`,
+      (waitingForRead > 0
+        ? `Skipped: ${fixes} open and not finished. ${waitingForRead} more ${one ? 'waits' : 'wait'} only for you to read and ${one ? 'does' : 'do'} not count. `
+        : `Skipped: ${fixes} waiting for review; review those first. `) +
+      `Mushi Mushi starts new fixes on its own again below ${limit} open (Settings → General → Spend limits).`,
   }
 }
 
@@ -397,7 +407,7 @@ export function fromPublicChannel(r: DiagnosisReportRow): boolean {
 }
 
 export const PUBLIC_REPORT_REASON =
-  "Waits for your team: it came through your app's public widget, which anyone can use, so Mushi starts a fix only when a member clicks Fix it or queues it."
+  "Waits for your team: it came through your app's public widget, which anyone can use, so Mushi Mushi starts a fix only when a member clicks Fix it or queues it."
 
 /**
  * Mushi Mushi may not start this fix with no person: its kind of report is not certified for
@@ -409,7 +419,7 @@ export const PUBLIC_REPORT_REASON =
 export function uncertifiedFor(
   r: DiagnosisReportRow,
   strata: FixOutcomeStrata | null | undefined,
-  purpose: 'auto' | 'spend_down' = 'auto',
+  purpose: CertifyPurpose = 'auto',
 ): boolean {
   if (r.custom_metadata?.source === 'admin_test_report') return false
   return !certifiedFor(r, strata, purpose)
@@ -482,6 +492,8 @@ export function decideAutomaticFixGate(input: {
   publicReportsWait?: boolean
   /** How often fixes for each kind of report shipped (fix-outcome-strata-db.ts). Missing = not certified. */
   strata?: FixOutcomeStrata | null
+  /** spend_down: a spend-down dispatch, certified at its own bound (ADR 0134 §4, prepaid credits). */
+  purpose?: CertifyPurpose
 }): BrakeVerdict {
   const byMode = automaticFixBlockedByMode(input.mode)
   if (byMode || !allowsAutomaticFixes(input.mode)) {
@@ -493,7 +505,9 @@ export function decideAutomaticFixGate(input: {
   // "Made outside your migrations": which objects to keep or remove is the person's call (ADR 0095).
   // A person marked this bug as waiting on the owner (waiting-on-owner.ts): no automatic retries.
   if (waitingOnOwner(input.report.custom_metadata ?? null)) return { allowed: false, brake: 'autonomy', reason: WAITING_ON_OWNER_REASON }
-  if (personOnly(input.report.custom_metadata ?? null)) return { allowed: false, brake: 'autonomy', reason: 'Skipped: only you can choose which of these objects to keep and which to remove. Choose on Security, then Fix it.' }
+  const personWhy = personOnlyWhy(input.report.custom_metadata ?? null)
+  if (personWhy === 'tenancy') return { allowed: false, brake: 'autonomy', reason: "Skipped: this fix changes who can read or write each tenant's data. Read the finding on Security, then Fix it yourself." }
+  if (personWhy) return { allowed: false, brake: 'autonomy', reason: 'Skipped: only you can choose which of these objects to keep and which to remove. Choose on Security, then Fix it.' }
   // Content, not code (a price, a translation, opening hours…): a person checks it, in every position of the dial.
   const claim = contentClaimOf(input.report)
   if (claim) return { allowed: false, brake: 'content_claim', reason: contentClaimReason(claim) }
@@ -505,7 +519,7 @@ export function decideAutomaticFixGate(input: {
   // Review r3 P1-2: one budget per report across every automatic path, a person's attempts counted.
   const spent = automaticFixRefusal(input.attempts, input.report.custom_metadata ?? null, input.report.reopened_at ?? null)
   if (spent) return { allowed: false, brake: 'report_budget', reason: spent.reason, pause: spent.why }
-  if (!uncertifiedFor(input.report, input.strata, 'auto')) return { allowed: true }
+  if (!uncertifiedFor(input.report, input.strata, input.purpose ?? 'auto')) return { allowed: true }
   // ADR 0134: the kind of report decides, never the model's own number (ADR 0133: no number in the words).
   const rare = 'fixes for reports like this have not shipped often enough'
   const who = reportFromPerson(input.report) ? 'a person reported it, but' : 'no person reported it, and'

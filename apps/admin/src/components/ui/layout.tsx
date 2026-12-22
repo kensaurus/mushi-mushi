@@ -22,8 +22,10 @@ import { ContainedBlock } from '../report-detail/ReportSurface';
 import { InsideCardContext, useInsideCard } from '../../lib/insideCard';
 import { flattenLayoutClasses } from '../../lib/flatLayout';
 import { InfoHint } from './fields';
+import { panelIcon } from './titleIcons';
 import { RelativeTime, formatRelative } from './metrics';
 import { noteUserInput, useIdleState } from '../../lib/userIdle';
+import { consoleDate } from '../../lib/format';
 
 
 /* ── LabelHelp ──────────────────────────────────────────────────────────────
@@ -314,7 +316,7 @@ interface PanelHeaderProps {
   level?: 'card' | 'section'
 }
 
-export function PanelHeader({
+function PanelHeader({
   title,
   action,
   icon,
@@ -392,7 +394,13 @@ export function PanelSectionLabel({
   children: ReactNode
   className?: string
 }) {
-  return <p className={`panel-section-label mb-2 ${className}`}>{children}</p>
+  const icon = typeof children === 'string' ? panelIcon(children) : null
+  return (
+    <p className={`panel-section-label mb-2 ${icon ? 'flex items-center gap-1.5 ' : ''}${className}`}>
+      {icon}
+      {children}
+    </p>
+  )
 }
 
 /* ── Section (labeled card for detail views) ────────────────────────────── */
@@ -416,6 +424,12 @@ export interface SectionFreshness {
   /** Realtime channel state — `dropped` adds a red ring + screen-reader
    *  warning so users know stale data is possible. */
   channel?: 'idle' | 'live' | 'dropped'
+  /**
+   * What the time is, when it is not when this page read the data: "Last graded" for numbers a job
+   * worked out (review 2026-12-14 M2: "Updated just now" stood beside grades a week old).
+   * Default "Updated".
+   */
+  verb?: string
 }
 
 interface SectionProps {
@@ -423,6 +437,7 @@ interface SectionProps {
   children: ReactNode
   className?: string
   action?: ReactNode
+  /** Default: the title's icon in titleIcons; `null` for none. */
   icon?: ReactNode
   /** Optional freshness pill rendered top-right. Pages opt in by passing
    *  `lastFetchedAt`/`isValidating` from `usePageData` plus the realtime
@@ -437,7 +452,7 @@ export function Section({ title, children, className = '', action, icon, freshne
     <Card id={id} className={`scroll-mt-6 ${className}`}>
       <PanelHeader
         title={title}
-        icon={icon}
+        icon={icon === undefined ? panelIcon(title) : icon}
         uppercase={false}
         level="section"
         action={
@@ -616,7 +631,7 @@ function freshWithinMinute(at: string | Date, now: number = Date.now()): boolean
   return Number.isFinite(t) && now - t < 60_000
 }
 
-export function FreshnessPill({ at, isValidating, channel, className = '' }: FreshnessPillProps) {
+export function FreshnessPill({ at, isValidating, channel, verb = 'Updated', className = '' }: FreshnessPillProps) {
   // Nobody has used the console for 15 minutes: live updates are paused (lib/userIdle.ts). Say so,
   // quietly, with one way back; any click or key also resumes and refreshes.
   const idle = useIdleState()
@@ -655,8 +670,8 @@ export function FreshnessPill({ at, isValidating, channel, className = '' }: Fre
     ? 'Refreshing data…'
     : at
     ? freshWithinMinute(at)
-      ? 'Updated just now'
-      : `Updated ${formatRelative(at)}`
+      ? `${verb} just now`
+      : `${verb} ${formatRelative(at)}`
     : 'Awaiting first data'
   return (
     <span
@@ -679,10 +694,10 @@ export function FreshnessPill({ at, isValidating, channel, className = '' }: Fre
           // Under a minute it says "just now": each re-render moved "now" to "1 second ago", "3 seconds ago"…,
           // so the header kept changing while the page loaded (Screens check 2026-12-05: Home settled at 6.9 s).
           freshWithinMinute(at) ? (
-            <span title={new Date(at).toLocaleString()}>Updated just now</span>
+            <span title={consoleDate(at, { time: true })}>{verb} just now</span>
           ) : (
             <>
-              Updated <RelativeTime value={at} className="cursor-default" />
+              {verb} <RelativeTime value={at} className="cursor-default" />
             </>
           )
         ) : (

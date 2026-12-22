@@ -137,7 +137,7 @@ function judgeOne(c: ExtractedClaim, e: ClaimEvidence): JudgedClaim {
     if (e.sdkDataCollectors.length > 0) return { claim: c, verdict: 'contradicted', because: `The app ships SDKs that collect data: ${e.sdkDataCollectors.slice(0, 5).join(', ')}.` }
     return { claim: c, verdict: 'unverifiable', because: 'No data-collecting SDK was found, but that does not prove no data is collected.' }
   }
-  return { claim: c, verdict: 'unverifiable', because: 'Mushi has no code evidence for this kind of claim yet.' }
+  return { claim: c, verdict: 'unverifiable', because: 'Mushi Mushi has no code evidence for this kind of claim yet.' }
 }
 
 /**
@@ -153,9 +153,10 @@ export function judgeClaims(claims: readonly ExtractedClaim[] | null, evidence: 
   const contra: StoreReviewFinding[] = []
   for (const j of judged) {
     if (j.verdict === 'contradicted') {
-      contra.push({ ruleId: 'listing_claim_contradicts_code', severity: 'error', message: `The listing says "${j.claim.quote.slice(0, 160)}", but ${j.because.charAt(0).toLowerCase()}${j.because.slice(1)}`, target: j.claim.quote.slice(0, 120), fix: `Change the listing text, or change the code if the claim is what you intend. ${NOT_LEGAL_ADVICE}`, evidence: { kind: j.claim.kind } })
+      // `checked`: the quoted line and the code fact were both read (finding-evidence.ts).
+      contra.push({ ruleId: 'listing_claim_contradicts_code', severity: 'error', message: `The listing says "${j.claim.quote.slice(0, 160)}", but ${j.because.charAt(0).toLowerCase()}${j.because.slice(1)}`, target: j.claim.quote.slice(0, 120), fix: `Change the listing text, or change the code if the claim is what you intend. ${NOT_LEGAL_ADVICE}`, evidence: { tier: 'checked', kind: j.claim.kind } })
     } else if (j.verdict === 'unverifiable' && (j.claim.kind === 'absolute' || /\b(never|always|100%|zero|no one)\b/i.test(j.claim.quote))) {
-      contra.push({ ruleId: 'listing_claim_contradicts_code', severity: 'warn', message: `The listing makes an absolute claim Mushi cannot check: "${j.claim.quote.slice(0, 160)}".`, target: j.claim.quote.slice(0, 120), fix: `Soften it unless you can prove it (for example "photos are processed on your phone" instead of "never leave your phone"). ${NOT_LEGAL_ADVICE}` })
+      contra.push({ ruleId: 'listing_claim_contradicts_code', severity: 'warn', message: `The listing makes an absolute claim Mushi Mushi cannot check: "${j.claim.quote.slice(0, 160)}".`, target: j.claim.quote.slice(0, 120), fix: `Soften it unless you can prove it (for example "photos are processed on your phone" instead of "never leave your phone"). ${NOT_LEGAL_ADVICE}` })
     }
   }
   const claimResult: StoreReviewResult = claims === null

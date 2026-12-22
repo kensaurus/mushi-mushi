@@ -16,7 +16,7 @@ import { useMemo } from 'react'
 import { usePageData } from '../../lib/usePageData'
 import { PageLoadError } from '../PageLoadError'
 import { SEVERITY_TRAFFIC } from '../../lib/severityTraffic'
-import { StatLine, type StatLineItem } from '../ui'
+import { InfoHint, StatLine, type StatLineItem } from '../ui'
 import { DayBars } from '../charts/DayBars'
 
 type SeverityKey = 'critical' | 'high' | 'medium' | 'low'
@@ -179,13 +179,16 @@ export function ReportsKpiStrip({ scope = 'project', activeSeverity, onFilter, w
       />
       {!trendHidden && items.some((i) => i.trailing) ? (
         // The bars and their busiest-day number said nothing on their own (Screens check 2026-12-05).
-        <p className="hidden text-2xs text-fg-muted sm:block" data-testid="reports-kpi-trend-key">
-          Bars: bugs filed each day over the last {windowDays} days; the small number is the busiest day.
+        // A key, not a sentence: the reading sits in the (i) (text walls round 3).
+        <p className="hidden items-center gap-1 text-2xs text-fg-muted sm:flex" data-testid="reports-kpi-trend-key">
+          <span>Bars: bugs a day, {windowDays} days</span>
+          <InfoHint content={`Bars: bugs filed each day over the last ${windowDays} days; the small number is the busiest day.`} />
         </p>
       ) : null}
       {trendHidden ? (
+        // Why a chart is missing is a not-shown reason: one visible line (text walls round 3, regression fix).
         <p className="text-2xs text-fg-muted" data-testid="reports-kpi-trend-cap">
-          Daily trend is hidden: this window has more bugs than the chart can read. The counts include every bug.
+          Daily trend hidden: too many bugs to chart. The counts include every bug.
         </p>
       ) : null}
     </div>

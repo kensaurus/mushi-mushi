@@ -23,6 +23,8 @@ interface FulfilledTicketsPickerProps {
   selectedIds: string[]
   onChange: (ids: string[]) => void
   disabled?: boolean
+  /** Draw nothing while loading and when there is no ticket to credit: it is optional. */
+  hideWhenEmpty?: boolean
 }
 
 export function FulfilledTicketsPicker({
@@ -30,6 +32,7 @@ export function FulfilledTicketsPicker({
   selectedIds,
   onChange,
   disabled,
+  hideWhenEmpty = false,
 }: FulfilledTicketsPickerProps) {
   const [expanded, setExpanded] = useState(selectedIds.length > 0)
   const query = usePageData<{ tickets: LinkableTicket[] }>(
@@ -48,6 +51,8 @@ export function FulfilledTicketsPicker({
       onChange([...selectedIds, id])
     }
   }
+
+  if (hideWhenEmpty && tickets.length === 0) return null
 
   if (query.loading) {
     return (
@@ -74,8 +79,8 @@ export function FulfilledTicketsPicker({
         <div>
           <h3 className="text-xs font-semibold text-fg">Credit admin feedback</h3>
           <ContainedBlock tone="muted" className="mt-0.5">
-            <p className="text-2xs text-fg-muted">
-              On publish, selected submitters see <span className="font-mono text-fg-secondary">Shipped in v…</span> on My feedback.
+            <p className="text-xs text-fg-muted">
+              On publish, selected submitters see <span className="text-fg-secondary">Shipped in v…</span> on My feedback.
             </p>
           </ContainedBlock>
         </div>

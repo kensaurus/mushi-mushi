@@ -175,7 +175,7 @@ describe('MergeQueuePanel', () => {
     expect(host.querySelector('[data-testid="auto-decide-note"]')).toBeNull()
     // Off reads as a plain "Paused" line, not only an unticked switch (2026-12-04).
     expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('Paused:')
-    expect(host.querySelector('[data-testid="auto-decide-paused"]')?.textContent).toContain('queues and closes nothing on its own')
+    expect(host.querySelector('[data-testid="auto-decide-paused"]')?.innerHTML).toContain('queues and closes nothing on its own')
     // Turning it on asks why first (owner 2026-12-05): nothing is saved until a reason is given.
     await act(async () => sw.click())
     expect(mocks.saved).toEqual([])
@@ -230,6 +230,16 @@ describe('MergeQueuePanel', () => {
     expect(sw.getAttribute('aria-checked')).toBe('false')
     await act(async () => sw.click())
     expect(mocks.saved).toEqual([{ readyLocalDrafts: true }])
+  })
+
+  it('"Only the owner merges" is off by default and saves as one switch', async () => {
+    mocks.saved = []
+    await render()
+    await answer([], [{ projectId: 'p1', mode: 'train', intervalMinutes: 360, maxMembers: 15, autoDecide: true }])
+    const sw = host.querySelector('button[role="switch"][aria-label="Let nothing merge in this app except an owner, who is asked to verify it is them"]') as HTMLButtonElement
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    await act(async () => sw.click())
+    expect(mocks.saved).toEqual([{ ownerMergesOnly: true }])
   })
 
   it('shows the proof state of a row, and a held row that no CI tested says so (ADR 0083)', async () => {

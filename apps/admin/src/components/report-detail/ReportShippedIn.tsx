@@ -19,6 +19,7 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { humanizeApiError } from '../../lib/humanizeApiError'
 import type { ReportFixAttempt } from './types'
+import { HelpNote } from '../ui/HelpNote'
 
 /** The batch PR this report's fix was folded into, once it merged without the fix's lines; null otherwise. */
 export function foldMergedOf(report: { status?: string | null; custom_metadata?: unknown }): number | null {
@@ -44,7 +45,7 @@ export function ReportShippedIn({
   const { shipped, linkable } = reportShippedIn(attempts)
   if (shipped) {
     return (
-      <p className="mb-3 text-xs text-fg-secondary" data-testid="report-shipped-in">
+      <p className="layout-section text-xs text-fg-secondary" data-testid="report-shipped-in">
         <ShippedInLink fix={shipped} testId="report-shipped-in-pr" />
       </p>
     )
@@ -64,10 +65,12 @@ export function ReportShippedIn({
   }
 
   return (
-    <div className="mb-3" id="report-shipped-in">
+    <div className="layout-section" id="report-shipped-in">
       {foldMerged != null && reportId ? (
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-fg-secondary" data-testid="report-fold-merged">
-          <span>{`Did #${foldMerged} ship this fix? If it did, give its number below. If it didn't, the bug goes back to Diagnosed.`}</span>
+          {/* The question these buttons answer stays visible (text walls round 3, regression fix). */}
+          <span>{`Did #${foldMerged} ship this fix?`}</span>
+          <HelpNote>{` If it did, give its number below. If it didn't, the bug goes back to Diagnosed.`}</HelpNote>
           <Btn kind="triage" size="sm" variant="ghost" disabled={busy} onClick={() => void notShipped()} data-testid="report-fold-not-shipped">
             It didn't ship
           </Btn>

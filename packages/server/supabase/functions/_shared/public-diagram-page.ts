@@ -19,12 +19,13 @@
  */
 
 import { stepEdgePath, type PublicDiagramPayload } from './repo-diagram.ts'
+import { SUPPORT_EMAIL } from './support.ts'
 
 const SITE = 'https://kensaur.us/mushi-mushi'
 const NODE_W = 220
 const NODE_H = 64
-/** docs/adr/0015: the product inbox. */
-const REPORT_EMAIL = 'kensaurus@gmail.com'
+/** docs/adr/0015: the product inbox, the instance's SUPPORT_EMAIL. */
+const REPORT_EMAIL = SUPPORT_EMAIL
 
 export interface PublicPageUrls {
   page: string
@@ -293,7 +294,7 @@ code{font-family:ui-monospace,monospace;font-size:.85em}h3{font-size:1rem;margin
 
 export function renderPublicDiagramHtml(d: PublicDiagramPayload): string {
   const u = publicPageUrls(d.owner, d.repo, d.sha)
-  const title = `${d.owner}/${d.repo} architecture diagram · Mushi`
+  const title = `${d.owner}/${d.repo} architecture diagram · Mushi Mushi`
   const description = publicPageDescription(d)
   const groupLabel = new Map(d.groups.map((g) => [g.id, g.label]))
   const byId = new Map(d.nodes.map((n) => [n.id, n]))
@@ -369,7 +370,7 @@ ${partsList}
 </ul>
 ${connections ? `<h2>Connections</h2>\n<ul>\n${connections}\n</ul>` : ''}
 <footer>
-<p>Made with Mushi: when something in your app breaks, Mushi Mushi tells you why in plain English, with the fix ready to go.</p>
+<p>Made with Mushi Mushi: when something in your app breaks, Mushi Mushi tells you why in plain English, with the fix ready to go.</p>
 <p><a href="${escapeHtml(u.signup)}">Get a diagram and plain-English bug fixes for your own app →</a></p>
 </footer>
 </main>
@@ -406,6 +407,6 @@ export function renderPublicDiagramMarkdown(d: PublicDiagramPayload): string {
       lines.push(`- ${escapeMd(byId.get(e.from)?.label ?? e.from)} → ${escapeMd(byId.get(e.to)?.label ?? e.to)}${e.label ? ` (${escapeMd(e.label)})` : ''}`)
     }
   }
-  lines.push('', `Made with Mushi: ${SITE}/`, '')
+  lines.push('', `Made with Mushi Mushi: ${SITE}/`, '')
   return lines.join('\n')
 }

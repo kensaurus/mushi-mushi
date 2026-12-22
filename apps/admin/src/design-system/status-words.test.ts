@@ -15,7 +15,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const RETIRED = ['Healthy', 'Unhealthy', 'Failing', 'Passing', 'Degraded', 'Partly checked', 'Having trouble', 'Operational', 'All good', 'Unverified', 'Needs action', 'Broken']
+// "Partly checked" left this list on 2026-12-15: the owner's review r4 (P0-2) made it one of the
+// promise tiles' states (lib/promiseTiles.ts, apart from the four status words); still never a status word.
+const RETIRED = ['Healthy', 'Unhealthy', 'Failing', 'Passing', 'Degraded', 'Having trouble', 'Operational', 'All good', 'Unverified', 'Needs action', 'Broken']
 
 /** Files where a retired word is a label for items or a fact, not a state. */
 const NOT_A_STATE: Record<string, string> = {

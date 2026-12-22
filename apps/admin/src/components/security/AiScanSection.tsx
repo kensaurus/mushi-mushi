@@ -40,6 +40,7 @@ import {
   acceptedNote,
   coverageLine,
   filedAiKeys,
+  fixedByHand,
   runChanges,
   stageLine,
   whereLine,
@@ -51,6 +52,7 @@ import {
   type AiScanResponse,
   type TokenReportView,
 } from '../../lib/aiScanView'
+import { HelpNote } from '../ui/HelpNote'
 
 /**
  * The page passes `data` and `reload` (it fetches once for its one Scan now)
@@ -123,7 +125,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
     }
     const res = await apiFetchMutate(`/v1/admin/reports/${encodeURIComponent(f.reportId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'dismissed', closed_reason: 'working_as_intended' }) })
     setBusy(null)
-    if (res.ok) toast.success('Accepted for this app', 'Mushi lists it here and files no report for it.')
+    if (res.ok) toast.success('Accepted for this app', 'Mushi Mushi lists it here and files no report for it.')
     else toast.error(res.error?.message ?? 'Accepted, but the report could not be dismissed. Dismiss it on the report.')
     reload()
   }
@@ -153,7 +155,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
     const overrides = withAcceptedKey(data.settings, f.key, reason, new Date().toISOString().slice(0, 10))
     const saved = await apiFetchMutate(`${path}/settings`, { method: 'PUT', body: JSON.stringify({ overrides }) })
     setBusy(null)
-    if (saved.ok) toast.success('Accepted for this app', 'Mushi lists it as accepted and never files it.')
+    if (saved.ok) toast.success('Accepted for this app', 'Mushi Mushi lists it as accepted and never files it.')
     else toast.error(saved.error?.message ?? 'Could not accept it.')
     reload()
   }
@@ -202,14 +204,14 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   // Listed items a person already filed (any report not closed) show under To fix instead.
   const worth = worthALook(run, filedAiKeys(findings))
   const toApprove = run?.toolsToApprove ?? []
-  const fixable = active.filter((f) => f.state === 'open' || f.state === 'reopened')
+  const fixable = active.filter((f) => (f.state === 'open' || f.state === 'reopened') && !fixedByHand(f))
 
   return (
     <div className="flex flex-col gap-4" data-testid="ai-scan-section">
       <Section title="AI and agents">
-        <p className="text-sm text-fg-secondary">
+        <HelpNote>
           Agent skills and rules, MCP servers and the code that calls a model, checked with fixed rules. No AI decides a finding.
-        </p>
+        </HelpNote>
         {/* The page's one status line carries this section's status; repeated here only when the section stands alone. */}
         {standalone && (
           <div className="mt-2">
@@ -269,10 +271,16 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
 
       {toApprove.length > 0 && (
         <Section title="MCP tools waiting for approval">
-          <p className="text-sm text-fg-secondary">
-            The latest CLI run listed {toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from this repo's MCP config that no one approved yet: {toApprove.slice(0, 8).join(', ')}
-            {toApprove.length > 8 ? ', …' : ''}. Once approved, a later change to a tool's description or inputs is flagged.
-          </p>
+          {/* Text walls round 3 regression: what needs approval stays on screen, one line plus the tool names as chips. */}
+          <HelpNote lead={<>{toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from the latest CLI run need your approval</>} className="text-sm text-fg-secondary" data-testid="ai-scan-tools-to-approve" label="What approval does">
+              The latest CLI run listed {toApprove.length} tool{toApprove.length === 1 ? '' : 's'} from this repo's MCP config that no one approved yet. Once approved, a later change to a tool's description or inputs is flagged.
+            </HelpNote>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {toApprove.slice(0, 8).map((t) => (
+              <code key={t} className="rounded-sm border border-edge-subtle px-1 font-mono text-2xs text-fg-secondary">{t}</code>
+            ))}
+            {toApprove.length > 8 ? <span className="text-2xs text-fg-muted">+{toApprove.length - 8}</span> : null}
+          </div>
           <div className="mt-2">
             <Btn kind="save" size="sm" variant="ghost" onClick={approveTools} disabled={busy === 'tools'} aria-busy={busy === 'tools' || undefined}>
               Approve these tools
@@ -303,7 +311,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
                     <li key={f.reportId}>
                       <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>{' '}
                       <Link to={`/reports/${f.reportId}`} className={LINK_ACCENT}>{f.title}</Link>
-                      {whereLine(f) ? <span className="font-mono text-xs text-fg-secondary"> {whereLine(f)}</span> : null}
+                      {whereLine(f) ? <span className="text-xs text-fg-secondary"> {whereLine(f)}</span> : null}
                       {f.proof ? <span className="text-fg-secondary"> — {f.proof}</span> : null}
                     </li>
                   ))}
@@ -385,10 +393,10 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
         <Badge tone={AI_STATE_LABEL[f.state].tone}>{AI_STATE_LABEL[f.state].label}</Badge>
         <Link to={`/reports/${f.reportId}`} className={`font-medium ${LINK_ACCENT}`}>{f.title}</Link>
       </div>
-      {where && <p className="mt-1 font-mono text-xs text-fg-secondary">{where}</p>}
+      {where && <p className="mt-1 text-xs text-fg-secondary">{where}</p>}
       {f.why && <p className="mt-1 text-sm text-fg-secondary">{f.why}</p>}
       {f.fix && <p className="mt-1 text-sm text-fg-secondary">Fix: {f.fix}</p>}
-      {f.state === 'merged_rescan_pending' && <p className="mt-1 text-sm text-fg-secondary">The fix merged. Mushi re-scans your repo now; it closes when the re-scan no longer finds it.</p>}
+      {f.state === 'merged_rescan_pending' && <p className="mt-1 text-sm text-fg-secondary">The fix merged. Mushi Mushi re-scans your repo now; it closes when the re-scan no longer finds it.</p>}
       {f.state === 'merged_still_open' && <p className="mt-1 text-sm text-fg-secondary">The fix merged, but the last full scan still finds it. Re-scan after it reaches your default branch.</p>}
       {(f.state === 'merged_rescan_pending' || f.state === 'merged_still_open') && f.scanner === 'llm_calls' && partialModelCalls && (
         <p className="mt-1 text-sm text-fg-secondary" data-testid="ai-scan-needs-cli">
@@ -396,7 +404,12 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
         </p>
       )}
       <div className="mt-2 flex flex-wrap gap-2">
-        {(f.state === 'open' || f.state === 'reopened') && (
+        {(f.state === 'open' || f.state === 'reopened') && fixedByHand(f) && (
+          <p className="text-sm font-medium text-fg" data-testid="ai-scan-by-hand">
+            Fix this one by hand. No agent starts here until a scan no longer finds it.
+          </p>
+        )}
+        {(f.state === 'open' || f.state === 'reopened') && !fixedByHand(f) && (
           <Btn kind="fix" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
             Fix it
           </Btn>
@@ -446,11 +459,11 @@ function TokenUse({ projectId }: { projectId: string }) {
   if (!data || !Array.isArray(data.stages)) return <p className="mt-2 text-sm text-fg-secondary">Loading the last 30 days of model calls.</p>
   return (
     <div className="mt-2 text-sm" data-testid="ai-scan-tokens">
-      <p className="text-fg-secondary">
+      <HelpNote>
         The model calls Mushi made for this app (diagnosis, fixes, reviews) in the last {data.days} days: {data.calls} calls, ${data.costUsd.toFixed(2)}
         {data.sampled ? ' (the newest 10,000 calls)' : ''}. From Mushi's own record of each call; no model reads it.
-      </p>
-      <p className="mt-1 text-fg-secondary">These are Mushi's stages, paid by your AI key. Mushi tunes them from these numbers; a smaller model replaces one only after it passes that stage's golden set.</p>
+      </HelpNote>
+      <HelpNote className="mt-1">These are Mushi Mushi's stages, paid by your AI key. Mushi Mushi tunes them from these numbers; a smaller model replaces one only after it passes that stage's golden set.</HelpNote>
       {data.suggestions.length > 0 ? (
         <ul className="mt-2 list-disc pl-5 text-fg-secondary">
           {data.suggestions.map((s) => (

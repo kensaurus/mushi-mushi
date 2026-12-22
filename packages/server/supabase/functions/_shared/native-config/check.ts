@@ -340,7 +340,7 @@ export function reportForFinding(f: NativeConfigFinding, repo: { repoUrl: string
   steps.push(`Run \`npx cap sync${f.platforms.length === 1 ? ` ${f.platforms[0]}` : ''}\` and build a new native app. A config change ships in a store build, not over the air.`)
   steps.push(`On a device, run the flow that uses ${f.pluginId} and confirm it works.`)
   steps.forEach((s, i) => lines.push(`${i + 1}. ${s}`))
-  lines.push('', `Found by Mushi's native config check from ${repo.repoUrl} at ${repo.commitSha.slice(0, 7)}, reading the published ${f.packageName}@${f.version} package. No app code was run.`)
+  lines.push('', `Found by Mushi Mushi's native config check from ${repo.repoUrl} at ${repo.commitSha.slice(0, 7)}, reading the published ${f.packageName}@${f.version} package. No app code was run.`)
   return {
     summary: summary.slice(0, 200),
     description: lines.join('\n').slice(0, 8000),

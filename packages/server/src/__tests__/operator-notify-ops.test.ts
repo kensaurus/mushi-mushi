@@ -58,6 +58,16 @@ describe('opsEventFor', () => {
     expect(e).not.toHaveProperty('amount_minor')
     expect(opsEventFor({ ...failed, amountMinor: 1200, currency: 'JPY' })).toMatchObject({ amount_minor: 1200, currency: 'JPY' })
   })
+
+  it('says live or test, and never counts test-mode money in the hub totals (owner 2026-12-14)', () => {
+    const test = opsEventFor({ ...failed, testMode: true, amountMinor: 1200, currency: 'JPY' })
+    expect(test.title).toBe('TEST · Payment failed')
+    expect(test).not.toHaveProperty('amount_minor')
+    expect(test.facts).toContainEqual({ label: 'Environment', value: 'Stripe test mode, not real money' })
+    const live = opsEventFor({ ...failed, testMode: false, amountMinor: 1200, currency: 'JPY' })
+    expect(live).toMatchObject({ title: 'Payment failed', amount_minor: 1200 })
+    expect(live.facts).toContainEqual({ label: 'Environment', value: 'Live, real money' })
+  })
 })
 
 describe('notifyOperator with the Ops hub', () => {

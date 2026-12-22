@@ -55,6 +55,7 @@ import {
 } from '../components/compliance/types'
 import { CHIP_TONE, runStatusChipTone, runStatusTone } from '../lib/chipTone'
 import { consoleDate } from '../lib/format'
+import { HelpNote } from '../components/ui/HelpNote'
 
 interface RetentionPolicy {
   project_id: string
@@ -80,6 +81,8 @@ interface Dsar {
   fulfilled_at: string | null
   /** When a waiting erasure runs, once its hold has ended. */
   erase_after?: string | null
+  /** Erased, but this many model-call traces still wait to be deleted. The request completes by itself. */
+  traces_pending?: number
   rejection_reason: string | null
   evidence_url: string | null
   notes: string | null
@@ -460,10 +463,16 @@ export function CompliancePage() {
     toast.success('Export downloaded', 'Screenshot links in the file work for one hour.')
   }
 
+  /** Traces still waiting: the person's data is erased, but the request is not complete. */
+  const tellErased = (message: string | undefined, done: string) =>
+    message
+      ? toast.warn(message, 'The request stays in progress. Mushi Mushi tries again every day and completes it when they are gone.')
+      : toast.success('Data erased', done)
+
   const confirmErase = async (typed: string) => {
     if (!erasingDsar) return
     setErasingBusy(true)
-    const res = await apiFetch(`/v1/admin/compliance/dsars/${erasingDsar.id}/erase`, {
+    const res = await apiFetch<{ message?: string }>(`/v1/admin/compliance/dsars/${erasingDsar.id}/erase`, {
       method: 'POST',
       body: JSON.stringify({ confirm: typed }),
     })
@@ -481,10 +490,7 @@ export function CompliancePage() {
       return
     }
     setErasingDsar(null)
-    toast.success(
-      'Data erased',
-      'The request is marked completed. Model-call traces can take up to 15 minutes to disappear.',
-    )
+    tellErased(res.data?.message, 'The request is marked completed. Model-call traces can take up to 15 minutes to disappear.')
     dsarsQuery.reload()
     reloadStats()
   }
@@ -929,7 +935,7 @@ export function CompliancePage() {
                     <tbody>
                       {visibleEvidence.map((ev) => (
                         <tr key={ev.id} className="border-b border-edge-subtle/40">
-                          <td className="py-1.5 font-mono">{ev.control}</td>
+                          <td className="py-1.5">{ev.control}</td>
                           <td>{ev.control_label}</td>
                           <td className="opacity-80">
                             {projectNameById.get(ev.project_id) ?? (
@@ -974,11 +980,11 @@ export function CompliancePage() {
                 </div>
               </div>
               <ContainedBlock tone="muted" className="max-w-2xl">
-                <p className="text-xs leading-relaxed">
-                  <strong>Stored in Tokyo, Japan.</strong> Mushi Cloud keeps every project's reports, screenshots
+                <HelpNote>
+                  <strong>Stored in Tokyo, Japan.</strong> Mushi Mushi Cloud keeps every project's reports, screenshots
                   and logs in one place: Tokyo (AWS ap-northeast-1). You cannot choose another region yet. If you
-                  self-host Mushi, the database and file storage are wherever you run them.
-                </p>
+                  self-host Mushi Mushi, the database and file storage are wherever you run them.
+                </HelpNote>
               </ContainedBlock>
             </Card>
           )}
@@ -1015,7 +1021,7 @@ export function CompliancePage() {
                           <div className="text-xs font-medium truncate">
                             {projectNameById.get(p.project_id) ?? 'Project'}
                           </div>
-                          <SignalChip tone="neutral" className="font-mono text-2xs mt-0.5">
+                          <SignalChip tone="neutral" className="text-2xs mt-0.5">
                             {p.project_id}
                           </SignalChip>
                         </div>
@@ -1103,7 +1109,7 @@ export function CompliancePage() {
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-medium truncate">{project.name}</div>
-                          <p className="text-2xs text-fg-muted">
+                          <p className="text-xs text-fg-muted">
                             {planWindow != null
                               ? `No policy yet. Reports are kept ${planWindow} days (the plan window).`
                               : 'No policy yet. Reports follow the plan window.'}
@@ -1150,10 +1156,10 @@ export function CompliancePage() {
                 )}
               </div>
               <ContainedBlock tone="muted" className="mb-3">
-                <p className="max-w-prose text-2xs leading-relaxed text-fg-muted">
+                <HelpNote>
                   File a request when a user invokes their GDPR/CCPA right to access, export, deletion, or rectification.
                   Mark it complete within {GDPR_SLA_DAYS} days to stay compliant.
-                </p>
+                </HelpNote>
               </ContainedBlock>
 
               {/* Filing form is hidden on focused views — the user clicked
@@ -1269,6 +1275,11 @@ export function CompliancePage() {
                               >
                                 {d.status === 'waiting_legal_hold' ? 'waiting: legal hold' : d.status.replace('_', ' ')}
                               </Badge>
+                              {!!d.traces_pending && (
+                                <span className="mt-0.5 block text-2xs text-warn">
+                                  erased; {d.traces_pending} AI {d.traces_pending === 1 ? 'trace' : 'traces'} waiting
+                                </span>
+                              )}
                               {scheduledErasures.includes(d) && (
                                 <span className="mt-0.5 block text-2xs text-warn">runs from {consoleDate(d.erase_after!)}</span>
                               )}
@@ -1296,13 +1307,15 @@ export function CompliancePage() {
                                       Start triage
                                     </Btn>
                                   )}
-                                  <Btn kind="save"
-                                    size="sm"
-                                    variant="success"
-                                    onClick={() => setDsarStatus(d.id, 'completed')}
-                                  >
-                                    Complete
-                                  </Btn>
+                                  {!d.traces_pending && (
+                                    <Btn kind="save"
+                                      size="sm"
+                                      variant="success"
+                                      onClick={() => setDsarStatus(d.id, 'completed')}
+                                    >
+                                      Complete
+                                    </Btn>
+                                  )}
                                   {d.subject_id && (
                                     <Btn kind="bring" glyph="download"
                                       size="sm"
@@ -1486,7 +1499,7 @@ export function CompliancePage() {
           validate={(v) => (v.trim().length >= 10 ? null : 'Give a reason of at least 10 characters')}
           onConfirm={async (reason) => {
             setErasingBusy(true)
-            const res = await apiFetch(`/v1/admin/compliance/dsars/${eraseDespiteHold.dsar.id}/erase`, {
+            const res = await apiFetch<{ message?: string }>(`/v1/admin/compliance/dsars/${eraseDespiteHold.dsar.id}/erase`, {
               method: 'POST',
               body: JSON.stringify({ confirm: eraseDespiteHold.typed, erase_despite_hold_reason: reason.trim() }),
             })
@@ -1497,7 +1510,7 @@ export function CompliancePage() {
               return
             }
             setEraseDespiteHold(null)
-            toast.success('Data erased', 'Erased despite the legal hold. The audit log has your reason.')
+            tellErased(res.data?.message, 'Erased despite the legal hold. The audit log has your reason.')
             dsarsQuery.reload()
             reloadStats()
           }}

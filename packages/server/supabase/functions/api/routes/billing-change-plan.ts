@@ -63,7 +63,7 @@ const REFUSAL_COPY: Record<PlanChangeRefusal, { status: 400 | 404 | 409; message
   },
   PLAN_NOT_SELF_SERVE: {
     status: 400,
-    message: `Only Indie and Pro can be changed here. For Enterprise, email ${SUPPORT_EMAIL}.`,
+    message: `Only Builder and Studio can be chosen here. For Enterprise, email ${SUPPORT_EMAIL}.`,
   },
   NO_CHANGE: {
     status: 400,
@@ -115,7 +115,7 @@ async function resolveChange(c: Ctx): Promise<Resolved | Response> {
 
   const cfg = stripeFromEnv();
   if (!cfg.secretKey) {
-    return c.json({ ok: false, error: { code: 'STRIPE_NOT_CONFIGURED', message: 'Payments are not set up on this Mushi server yet.' } }, 503);
+    return c.json({ ok: false, error: { code: 'STRIPE_NOT_CONFIGURED', message: 'Payments are not set up on this Mushi Mushi server yet.' } }, 503);
   }
 
   // The plan is the team's: change the organization's subscription, from

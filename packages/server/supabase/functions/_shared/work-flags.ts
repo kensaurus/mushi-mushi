@@ -461,7 +461,7 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
       const t = telemetry.get(claim.id)?.run
       const age = t?.ageSec ?? ageSince(claim.claimedAt, now) ?? 0
       if (age * 1000 < RUN_STUCK_MS) continue
-      const where = t ? `It has been ${STAGE_TEXT[t.stage]} for ${durationText(t.stageSec)}.` : 'The Mushi CLI on that machine does not report the stage yet; update it to see where the run is.'
+      const where = t ? `It has been ${STAGE_TEXT[t.stage]} for ${durationText(t.stageSec)}.` : 'The Mushi Mushi CLI on that machine does not report the stage yet; update it to see where the run is.'
       const hook = t && (t.stage === 'commit' || t.stage === 'push') ? ' A hook that hangs (a type check or lint under load) holds the space until git\'s time limit stops it.' : ''
       const title = `${lane.name}: a run has held an agent space for ${durationText(age)}`
       stuckTitles.push(`${lane.name} (${durationText(age)}${t ? `, ${t.stage === 'commit' || t.stage === 'push' ? `${t.stage} hook` : t.stage}` : ''})`)
@@ -548,7 +548,7 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
         severity: longest * 1000 >= 4 * LANE_WAIT_MS ? 'danger' : 'warn',
         ...base(host, null),
         title,
-        cause: `An agent space is one coding agent at a time; this machine allows ${max ?? 'a fixed number of'} at once. ${holders.length ? `They are held by ${holders.join(', ')}.` : 'The machine did not say which runs hold them; update the Mushi CLI there.'} Waiting: ${waiting.map((l) => l.name).join(', ')}.`,
+        cause: `An agent space is one coding agent at a time; this machine allows ${max ?? 'a fixed number of'} at once. ${holders.length ? `They are held by ${holders.join(', ')}.` : 'The machine did not say which runs hold them; update the Mushi Mushi CLI there.'} Waiting: ${waiting.map((l) => l.name).join(', ')}.`,
         sinceSec: longest,
         actions: [{ kind: 'copy_command', label: 'Find the runs on the machine', command: stuckCommand(host.platform) }],
       })
@@ -607,7 +607,7 @@ export function deriveWorkerFlags(input: FlagInput): WorkerFlag[] {
       laneName: null,
       projectId: run.projectId,
       title,
-      cause: 'A script on a machine started it (not mushi work --daemon), so Mushi cannot see its stage or stop it. If it hangs in a git hook it holds that machine\'s agents too. Move the machine to the worker: mushi worker install --lanes-conf <your lanes.conf>.',
+      cause: 'A script on a machine started it (not mushi work --daemon), so Mushi Mushi cannot see its stage or stop it. If it hangs in a git hook it holds that machine\'s agents too. Move the machine to the worker: mushi worker install --lanes-conf <your lanes.conf>.',
       sinceSec: age,
       actions: [
         { kind: 'open_report', label: 'Open the report', reportId: run.reportId },

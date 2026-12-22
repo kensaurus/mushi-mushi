@@ -324,7 +324,7 @@ export async function runStoreReviewIntake(db: Db, projectId: string, deps: Stor
       .eq('store', source.store)
       .in('review_id', reviews.map((r) => r.reviewId))
     if (seenErr) {
-      Object.assign(line, { status: 'error', detail: 'Mushi could not check which reviews it has already seen.' })
+      Object.assign(line, { status: 'error', detail: 'Mushi Mushi could not check which reviews it has already seen.' })
       continue
     }
     const seen = new Set(((seenRows ?? []) as Array<{ review_id: string }>).map((r) => r.review_id))
@@ -345,7 +345,7 @@ export async function runStoreReviewIntake(db: Db, projectId: string, deps: Stor
         seen_at: now.toISOString(),
       })
       if (claimErr) {
-        if (claimErr.code !== '23505') Object.assign(line, { status: 'error', detail: 'Mushi could not record a review it read.' })
+        if (claimErr.code !== '23505') Object.assign(line, { status: 'error', detail: 'Mushi Mushi could not record a review it read.' })
         continue
       }
       if (!file) continue

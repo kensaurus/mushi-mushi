@@ -58,6 +58,7 @@ import { SdkInstallPreview } from './sdk-install/SdkInstallPreview'
 import { SdkInstallSnippetColumn } from './sdk-install/SdkInstallSnippetColumn'
 import { HostingGuide } from './sdk-install/HostingGuide'
 import type { AssistantPreviewState, RemoteSdkConfig, SdkInstallCardProps } from './sdk-install/sdk-install-types'
+import { HelpNote } from './ui/HelpNote'
 import { useActiveGoal } from '../lib/startingPoint'
 
 export function SdkInstallCard({
@@ -259,10 +260,10 @@ export function SdkInstallCard({
           {/* This only checks that the console reaches the Mushi backend; it
               said it tracked the SDK heartbeat, so "All systems healthy"
               showed before any SDK was installed (QA bug 140). */}
-          <span className="text-2xs text-fg-muted">
+          <HelpNote>
             Checks that Mushi Mushi&apos;s backend is reachable. Whether your app has checked in shows on each key
             below (&ldquo;Never used&rdquo; until it does).
-          </span>
+          </HelpNote>
         </div>
       )}
 
@@ -284,9 +285,9 @@ export function SdkInstallCard({
       {!compact && (
         <div>
           <h3 className="text-sm font-semibold text-fg">Configure & install the SDK</h3>
-          <p className="text-xs text-fg-muted mt-1">
+          <HelpNote className="mt-1">
             Copy the snippet on the right into your app once. Save the widget settings on the left and your app picks them up at startup, no redeploy.
-          </p>
+          </HelpNote>
         </div>
       )}
       {/* Three install paths as one labelled list, not five stacked
@@ -315,7 +316,7 @@ export function SdkInstallCard({
                 : framework === 'react' && detectedBundler === 'next'
                   ? 'React on Next.js (key from .env.local)'
                   : `${framework}, from its package.json`}{' '}
-              in <span className="break-words font-mono text-fg-secondary">{stackRepo}</span>
+              in <span className="break-words text-fg-secondary">{stackRepo}</span>
             </dd>
           </>
         )}
@@ -330,12 +331,12 @@ export function SdkInstallCard({
         {isServerFramework(framework) ? (
           <SdkInstallShell embedded={embedded} className={`${embedded ? '' : 'px-4 py-3 '}text-xs text-fg-secondary leading-relaxed`}>
             <p className="font-medium text-fg mb-1">Server-side capture</p>
-            <p>
+            <HelpNote>
               <code className="px-1 py-0.5 rounded-sm bg-surface-overlay font-mono">mushi-mushi/node</code>{' '}
               runs in Node 18+ (and edge runtimes). It captures uncaught exceptions, unhandled rejections,
               and 5xx errors — no browser widget needed. Reports land in the same inbox as user-submitted bugs,
               so your team sees server and client failures in one queue.
-            </p>
+            </HelpNote>
             <p className="mt-2">
               Add <code className="px-1 py-0.5 rounded-sm bg-surface-overlay font-mono">MUSHI_PROJECT_ID</code> and{' '}
               <code className="px-1 py-0.5 rounded-sm bg-surface-overlay font-mono">MUSHI_API_KEY</code> to your
@@ -370,7 +371,7 @@ export function SdkInstallCard({
             onLockInCodeChange={setLockInCode}
           />
           <div className="flex items-center justify-between gap-2">
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               {loadingConfig ? 'Loading saved config…' : saveMessage ?? 'Saved config is served to SDKs at startup.'}
             </p>
             <button
@@ -393,7 +394,7 @@ export function SdkInstallCard({
         <div className={compact ? 'order-first' : undefined}>
         {holdCode ? (
           <div className="space-y-2 rounded-sm border border-edge-subtle p-3 text-xs text-fg-secondary" data-testid="sdk-code-after-key">
-            <p>The code for your app shows here with your key already in it, once you make a key above.</p>
+            <HelpNote>The code for your app shows here with your key already in it, once you make a key above.</HelpNote>
             <button
               type="button"
               onClick={() => setShowWithoutKey(true)}

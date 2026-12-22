@@ -277,7 +277,7 @@ export async function verifySnsDelivery(input: { body: string; nowMs: number }, 
       status: 403,
       code: 'UNKNOWN_TOPIC',
       auditOutcome: 'rejected_signature',
-      message: 'TopicArn is not bound to a Mushi project',
+      message: 'TopicArn is not bound to a Mushi Mushi project',
       messageId: msg.MessageId,
     };
   }

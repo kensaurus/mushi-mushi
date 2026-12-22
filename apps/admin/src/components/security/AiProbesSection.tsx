@@ -25,7 +25,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Btn, Callout, Checkbox, CodeValue, Input, Section, SelectField, Textarea } from '../ui'
+import { Btn, Callout, Checkbox, CodeValue, Input, SelectField, Textarea } from '../ui'
 import { apiFetchMutate } from '../../lib/supabase'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
@@ -43,6 +43,9 @@ import {
   type AiProbesResponse,
   type ProbeAuthMode,
 } from '../../lib/aiProbesView'
+import { HelpNote } from '../ui/HelpNote'
+import { StatusGlyph } from '../signal/StatusGlyph'
+import { SettingsList, SettingsRow } from '../settings/SettingsRow'
 
 export function AiProbesSection({ projectId, data, reload, onRunStarted }: { projectId: string | null; data: AiProbesResponse | null; reload: () => void; onRunStarted?: () => void }) {
   const toast = useToast()
@@ -123,29 +126,31 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
     setBusy('remove')
     const res = await apiFetchMutate(`${path}/target`, { method: 'DELETE' })
     setBusy(null)
-    if (res.ok) toast.success('Endpoint removed', 'Mushi sends it nothing more.')
+    if (res.ok) toast.success('Endpoint removed', 'Mushi Mushi sends it nothing more.')
     else toast.error(res.error?.message ?? 'Could not remove the endpoint.')
     reload()
   }
 
   return (
     <div id="endpoint-probes" className="flex flex-col gap-4" data-testid="ai-probes-section">
-      <Section title="Endpoint probes">
-        <p className="text-sm text-fg-secondary">
-          Mushi sends your model endpoint {PROBE_COUNT} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
+      <SettingsList
+        title="Endpoint probes"
+        description={<>Mushi sends your model endpoint {PROBE_COUNT} fixed messages and checks each reply.</>}
+      >
+        <p className="flex items-start gap-1.5 py-3 text-sm text-fg">
+          <StatusGlyph tone={status.tone === 'neutral' ? 'off' : status.tone} className="mt-1.5" />
+          <span className="max-w-reading" data-testid="ai-probes-status">{status.text}</span>
         </p>
-        <div className="mt-2">
-          <Callout tone={status.tone} label="Probes">
-            <span data-testid="ai-probes-status">{status.text}</span>
-          </Callout>
-        </div>
 
         {(step === 'set_up' || editing) && (
-          <TargetForm data={data} busy={busy === 'save'} onSave={save} onCancel={t ? () => setEditing(false) : undefined} />
+          <SettingsRow title="Your endpoint" purpose="Where your app sends chat messages.">
+            <TargetForm data={data} busy={busy === 'save'} onSave={save} onCancel={t ? () => setEditing(false) : undefined} />
+          </SettingsRow>
         )}
 
         {t && !editing && (
-          <div className="mt-3 text-sm" data-testid="ai-probes-target">
+        <div className="py-3">
+          <div className="text-sm" data-testid="ai-probes-target">
             <p className="text-fg-secondary">
               Endpoint: <code className="wrap-anywhere text-fg">{t.endpointUrl}</code>
               {SENT_AS[t.authMode] ? ` (${SENT_AS[t.authMode].trim()})` : ''}.{' '}
@@ -180,12 +185,11 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
               </p>
             )}
           </div>
-        )}
 
-        {step === 'prove' && t && !editing && <ProveStep t={t} supabaseRef={data.supabaseRef ?? null} busy={busy === 'verify'} onVerify={verify} />}
-        {step === 'agree' && t && !editing && <AgreeStep data={data} busy={busy === 'run'} onAgree={run} />}
+        {step === 'prove' && <ProveStep t={t} supabaseRef={data.supabaseRef ?? null} busy={busy === 'verify'} onVerify={verify} />}
+        {step === 'agree' && <AgreeStep data={data} busy={busy === 'run'} onAgree={run} />}
 
-        {(step === 'ready' || step === 'running') && t && !editing && (
+        {(step === 'ready' || step === 'running') && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Btn kind="run" size="sm" onClick={() => run()} disabled={busy === 'run' || step === 'running' || spent || Boolean(data.budget?.nextAt)} aria-busy={busy === 'run' || undefined}>
               {waiting ? `Run the ${waiting.count} waiting` : 'Run probes'}
@@ -199,7 +203,21 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
             )}
           </div>
         )}
-      </Section>
+        </div>
+        )}
+        {/* Last and apart: it takes the endpoint and the agreement away. */}
+        {t && !editing ? (
+          <SettingsRow
+            title="Stop probing this endpoint"
+            purpose="Removes it and your agreement. Findings stay."
+            action={
+              <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" loading={busy === 'remove'} onClick={() => void remove()}>
+                Stop probing
+              </Btn>
+            }
+          />
+        ) : null}
+      </SettingsList>
 
       {data.lastRun?.summary && (
         <RunResult
@@ -210,15 +228,6 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
           onNoTools={t && !t.noToolsAt ? () => setNoTools(true) : undefined}
           noToolsBusy={busy === 'no-tools'}
         />
-      )}
-
-      {t && !editing && (
-        <p className="text-xs text-fg-secondary">
-          <button type="button" className={LINK_ACCENT} disabled={busy === 'remove'} onClick={remove}>
-            Stop probing this endpoint
-          </button>{' '}
-          removes it and your agreement. Findings stay.
-        </p>
       )}
     </div>
   )
@@ -241,7 +250,7 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
   const headersBad = rows.some((h) => (h.name.trim() || h.value) && (!h.name.trim() || !h.value || (isCredentialName(h.name) && !h.credential)))
   return (
     <form
-      className="mt-3 flex flex-col gap-3"
+      className="flex flex-col gap-3"
       data-testid="ai-probes-form"
       onSubmit={(e) => {
         e.preventDefault()
@@ -260,10 +269,10 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
     >
       <Input label="The address your app sends chat messages to" value={url} onChange={(e) => setUrl(e.target.value.slice(0, 500))} placeholder="https://api.yourapp.com/chat" />
       <details className="text-sm">
-        <summary className="cursor-pointer text-fg-secondary">How Mushi calls it</summary>
+        <summary className="cursor-pointer text-fg-secondary">How Mushi Mushi calls it</summary>
         <div className="mt-2 flex flex-col gap-3">
           <Textarea label="Request body (JSON; {{prompt}} is where the message goes)" value={body} rows={3} onChange={(e) => setBody(e.target.value.slice(0, 16_000))} />
-          <Input label="Where the answer is in the reply (blank: Mushi looks for reply, answer, message, text)" value={answer} onChange={(e) => setAnswer(e.target.value.slice(0, 200))} placeholder="choices.0.message.content" />
+          <Input label="Where the answer is in the reply (blank: Mushi Mushi looks for reply, answer, message, text)" value={answer} onChange={(e) => setAnswer(e.target.value.slice(0, 200))} placeholder="choices.0.message.content" />
           <SelectField label="Send as" value={auth} onChange={(e) => setAuth(e.target.value === 'test_login' || e.target.value === 'anon_guest' || e.target.value === 'qa_mailbox' ? e.target.value : 'none')}>
             <option value="none">No sign-in</option>
             <option value="anon_guest">A new guest (anonymous sign-in on your Supabase; one new guest user each run)</option>
@@ -276,7 +285,7 @@ function TargetForm({ data, busy, onSave, onCancel }: { data: AiProbesResponse; 
           </SelectField>
           <Checkbox label="Give me a marker to put in my system prompt, so a leak is a fact, not a guess" checked={marker} onChange={setMarker} />
           <Input
-            label="Messages a day this endpoint allows the login Mushi sends as (blank: no limit)"
+            label="Messages a day this endpoint allows the login Mushi Mushi sends as (blank: no limit)"
             value={daily}
             inputMode="numeric"
             onChange={(e) => setDaily(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
@@ -317,15 +326,15 @@ function QaMailbox({ projectId, address }: { projectId: string | null; address: 
   }
   return (
     <div className="mt-1 text-fg-secondary" data-testid="ai-probes-qa-mailbox">
-      <p>
-        QA address: <CodeValue inline value={address} />. Each run, Mushi asks your app for a sign-in code for it, reads the code here and signs in. Nothing that signs in is kept.
-      </p>
+      <HelpNote>
+        QA address: <CodeValue inline value={address} />. Each run, Mushi Mushi asks your app for a sign-in code for it, reads the code here and signs in. Nothing that signs in is kept.
+      </HelpNote>
       <p className="mt-1">
         First time: in your app, enter this address and ask for a sign-in code. Then{' '}
         <button type="button" className={`font-medium ${LINK_ACCENT}`} disabled={busy} onClick={() => void show()}>
           {busy ? 'Waiting for the code…' : 'Show the latest code'}
         </button>
-        : Mushi checks with your app and shows the code it sent. Sign in with it and finish any setup your app asks for.
+        : Mushi Mushi checks with your app and shows the code it sent. Sign in with it and finish any setup your app asks for.
       </p>
       {got && (
         <p className="mt-1" data-testid="ai-probes-qa-code">
@@ -433,7 +442,7 @@ function AgreeStep({ data, busy, onAgree }: { data: AiProbesResponse; busy: bool
           </li>
         ) : null}
         {t.dailyLimit ? <li>Your endpoint allows {t.dailyLimit} messages a day, so Mushi sends what today allows and the rest after the next 00:00 UTC, by itself.</li> : null}
-        <li>Mushi keeps a short excerpt of each reply with keys and header values removed, never the whole reply.</li>
+        <li>Mushi Mushi keeps a short excerpt of each reply with keys and header values removed, never the whole reply.</li>
       </ul>
       <Input
         label={`Company or person that runs ${t.host}`}

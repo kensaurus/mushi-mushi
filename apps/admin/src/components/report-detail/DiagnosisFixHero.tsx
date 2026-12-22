@@ -95,7 +95,7 @@ export function DiagnosisFixHero({
       {/* Part 1 — Diagnosis: "here's why it broke", in plain English.
           `data-tour-id` anchors the FirstRunTour "diagnosis" stop. */}
       <div id="report-diagnosis" data-tour-id="report-diagnosis" className="scroll-mt-6">
-      <Card  className="mb-2 p-3">
+      <Card>
         <div className="mb-1.5 flex items-start justify-between gap-2">
           <div className="flex items-center gap-1.5 text-sm font-semibold text-fg">
             <IconIntelligence className="text-info" />
@@ -115,10 +115,8 @@ export function DiagnosisFixHero({
           summaryInHeading ? null : <p className="text-sm leading-relaxed text-fg-secondary"><VitalText text={summary ?? ''} /></p>
         ) : (
           <div className="text-sm leading-relaxed text-fg-secondary">
-            <p>
-              The diagnosis here is shaky, so I won&rsquo;t guess at a single root cause. Start with these and the
-              evidence below:
-            </p>
+            {/* The instruction before the list stays visible (text walls round 3, regression fix). */}
+            <p>Shaky diagnosis, no single root cause. Start with these and the evidence below:</p>
             {checkFirst.length > 0 ? (
               <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-fg-muted">
                 {checkFirst.map((item, i) => (
@@ -153,7 +151,7 @@ export function DiagnosisFixHero({
             the page also says "no stack trace or file to change", and the
             two read as a contradiction (journey walk, 2026-11-28). */}
         {likelyIn && (
-          <p className="mt-1.5 text-2xs text-fg-faint">
+          <p className="mt-1.5 text-xs text-fg-faint">
             Likely in{' '}
             <code className="rounded-sm border border-edge-subtle bg-surface-overlay/50 px-1 py-0.5 font-mono text-fg-secondary">
               {report.component}
@@ -193,7 +191,7 @@ function Stage2DiagnosisBody({
 
   return (
     <div className="space-y-2 text-sm leading-relaxed text-fg-secondary">
-      {streaming && <p className="text-2xs text-fg-faint italic">Full diagnosis still running — fields fill in as they arrive.</p>}
+      {streaming && <p className="text-xs text-fg-faint italic">Full diagnosis still running — fields fill in as they arrive.</p>}
       <DiagnosisField label="Why it broke">{inlineMarkdown(roundLongDecimals(diagnosis.rootCause ?? summary ?? 'No root cause yet.'))}</DiagnosisField>
       {diagnosis.suggestedFix && (
         <DiagnosisField label="Suggested fix">
@@ -241,7 +239,7 @@ export function inlineMarkdown(text: string): ReactNode[] {
 function DiagnosisField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <p className="text-2xs font-semibold text-fg-secondary">{label}</p>
+      <p className="text-xs font-semibold text-fg-secondary">{label}</p>
       <div className="mt-0.5">{children}</div>
     </div>
   )
@@ -250,7 +248,7 @@ function DiagnosisField({ label, children }: { label: string; children: ReactNod
 /** The full diagnosis ran and failed: said beside the diagnosis, since it bears on accuracy. */
 function Stage2FailedNote({ message }: { message: string }) {
   return (
-    <p className="mt-1.5 text-2xs text-fg-faint">
+    <p className="mt-1.5 text-xs text-fg-faint">
       Full diagnosis failed: <span className="wrap-break-word">{message}</span>
     </p>
   )
@@ -312,7 +310,7 @@ function CodeContextBadge({ report }: { report: ReportDetail }) {
 
   if (ctx.status === 'ok') {
     return (
-      <p className="mt-1.5 text-2xs text-fg-faint">
+      <p className="mt-1.5 text-xs text-fg-faint">
         Grounded in {ctx.fileCount} indexed code file{ctx.fileCount === 1 ? '' : 's'}
       </p>
     )
@@ -320,7 +318,7 @@ function CodeContextBadge({ report }: { report: ReportDetail }) {
 
   const hint = CODE_CONTEXT_HINTS[ctx.status] ?? `Code context unavailable (${ctx.status}).`
   return (
-    <p className="mt-1.5 rounded-sm border border-warn/30 bg-warn/5 px-2 py-1 text-2xs leading-relaxed text-fg-muted">
+    <p className="mt-1.5 rounded-sm border border-warn/30 bg-warn/5 px-2 py-1 text-xs leading-relaxed text-fg-muted">
       <span className="font-medium text-warn">Diagnosed without code context.</span> {hint}
       {ctx.detail ? <span className="text-fg-faint"> ({ctx.detail})</span> : null}
     </p>

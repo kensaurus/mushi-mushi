@@ -18,6 +18,7 @@ import { ObservedRouteCard, type ObservedRoute } from './ObservedRouteCard'
 import { ProposalReviewModal } from './ProposalReviewModal'
 import { SiteWatchCard } from './SiteWatchCard'
 import { consoleDate } from '../../lib/format'
+import { HelpNote } from '../ui/HelpNote'
 import { LIVE_RUN_POLL_MS, tabVisible } from '../../lib/useFocusRefresh'
 
 /**
@@ -313,7 +314,7 @@ export function DiscoveryTab({ projectId, onAccepted }: Props) {
       <Card className="p-4 space-y-3">
         <header className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-2xs text-fg-secondary font-semibold">SDK Passive Discovery</p>
+            <p className="text-xs text-fg-secondary font-semibold">SDK Passive Discovery</p>
             <h2 className="text-base font-semibold text-fg">From SDK ping to active inventory</h2>
           </div>
           <Btn kind="bring" glyph="refresh" type="button" size="sm" variant="ghost" onClick={() => discovery.reload()}>
@@ -423,12 +424,12 @@ function ActionCard({
           </div>
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-fg" data-testid="discovery-zero">No page views seen yet: discoverInventory is off</h3>
-            <p className="mt-1 text-xs text-fg-muted">
+            <HelpNote className="mt-1">
               Your SDK can be connected and still send nothing here: discovery is its own switch. Turn on{' '}
               <code className="px-1 py-0.5 rounded bg-surface-overlay/60 font-mono text-2xs">discoverInventory</code> in the{' '}
               <code className="px-1 py-0.5 rounded bg-surface-overlay/60 font-mono text-2xs">mushi-mushi</code> setup you already have. Each page
               view then sends its route, title, data-testids and API calls; after 3 routes and 10 views Claude can draft your stories.
-            </p>
+            </HelpNote>
           </div>
         </div>
         {/* The same package and init as the install guide on Manage apps (2026-11-18: this said @mushi-mushi/web). */}
@@ -450,13 +451,13 @@ function ActionCard({
             <SignalChip tone="warn" className="mb-1.5 text-3xs font-semibold">Step 2 — Observe</SignalChip>
             <h3 className="text-sm font-semibold text-fg">A bit more traffic and we can draft</h3>
             <ContainedBlock tone="muted" className="mt-2">
-              <p className="text-xs text-fg-muted">
+              <HelpNote>
                 We've seen <span className="text-fg font-medium tabular-nums">{eventCount}</span> event
                 {eventCount === 1 ? '' : 's'} across{' '}
                 <span className="text-fg font-medium tabular-nums">{routeCount}</span> route
                 {routeCount === 1 ? '' : 's'}. To make a useful proposal, Claude wants{' '}
                 <strong>at least 3 routes and 10 events</strong> — keep clicking through your app, or have a teammate try it out.
-              </p>
+              </HelpNote>
             </ContainedBlock>
             <div className="flex flex-wrap gap-1.5 mt-2">
               {needRoutes > 0 && <SignalChip tone="warn">Need {needRoutes} more route{needRoutes === 1 ? '' : 's'}</SignalChip>}
@@ -541,7 +542,7 @@ function ProposalsList({
     <Card className="p-4 space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-2xs text-fg-secondary font-semibold">All proposals</p>
+          <p className="text-xs text-fg-secondary font-semibold">All proposals</p>
           <h2 className="text-base font-semibold text-fg">Drafts &amp; accepted versions</h2>
         </div>
         <Btn kind="bring" glyph="refresh" type="button" size="sm" variant="ghost" onClick={onRefresh}>
@@ -563,7 +564,7 @@ function ProposalsList({
                   {p.observation_count} routes
                 </span>
               </p>
-              <p className="text-2xs text-fg-faint">
+              <p className="text-xs text-fg-faint">
                 {consoleDate(p.created_at, { time: true })}
                 {p.decided_at && p.status !== 'draft' && (
                   <> · decided {formatRelative(p.decided_at)}</>
@@ -614,7 +615,7 @@ function ObservedRoutesSection({
     <Card className="p-4 space-y-3">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-2xs text-fg-secondary font-semibold">SDK observations</p>
+          <p className="text-xs text-fg-secondary font-semibold">SDK observations</p>
           <h2 className="text-base font-semibold text-fg">Routes the SDK has seen</h2>
         </div>
         <span className="text-2xs text-fg-faint tabular-nums">
@@ -625,11 +626,11 @@ function ObservedRoutesSection({
         <p className="text-xs text-fg-muted">Loading observed routes…</p>
       ) : routes.length === 0 ? (
         <div className="rounded-md border border-dashed border-edge-subtle p-4 text-center">
-          <p className="text-xs text-fg-muted">
+          <HelpNote>
             No routes observed yet. Once your SDK is wired up with{' '}
             <code className="px-1 py-0.5 rounded bg-surface-overlay/60 font-mono text-2xs">discoverInventory: true</code>{' '}
             and someone navigates your app, this fills up automatically.
-          </p>
+          </HelpNote>
         </div>
       ) : (
         // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
@@ -874,7 +875,7 @@ function LiveCrawlCard({
             <span className="text-sm font-semibold text-fg">Map from live app</span>
             <SignalChip tone="info" className="text-3xs font-semibold">no SDK needed</SignalChip>
           </div>
-          <p className="text-2xs text-fg-muted mt-0.5">
+          <p className="text-xs text-fg-muted mt-0.5">
             Crawl any live URL with Firecrawl. Claude maps the pages into user stories — no hand-written YAML required.
           </p>
         </div>
@@ -890,12 +891,12 @@ function LiveCrawlCard({
         <div className="text-2xs text-fg-muted space-y-1">
           <div className="flex items-center gap-2">
             <span>Pages today:</span>
-            <span className={quota.pagesToday >= quota.maxPages ? 'text-danger font-semibold' : 'font-mono text-fg-secondary'}>
+            <span className={quota.pagesToday >= quota.maxPages ? 'text-danger font-semibold' : 'text-fg-secondary'}>
               {quota.pagesToday} / {quota.maxPages}
             </span>
             <span className="text-fg-faint">·</span>
             <span>Runs:</span>
-            <span className={quota.runsToday >= quota.maxRuns ? 'text-danger font-semibold' : 'font-mono text-fg-secondary'}>
+            <span className={quota.runsToday >= quota.maxRuns ? 'text-danger font-semibold' : 'text-fg-secondary'}>
               {quota.runsToday} / {quota.maxRuns}
             </span>
             <span className="text-fg-faint text-3xs">(resets 00:00 UTC)</span>
@@ -949,7 +950,7 @@ function LiveCrawlCard({
               />
               {/* No dollar estimate: the price catalog has no Firecrawl rate, so
                   any figure here would be invented (cost catalog, 2026-11-25). */}
-              <p className="text-2xs text-fg-faint">
+              <p className="text-xs text-fg-faint">
                 Each page uses Firecrawl credits and one model call drafts the stories. What a run cost shows on{' '}
                 <Link to="/cost" className="underline">AI spend</Link>.
               </p>
@@ -966,7 +967,7 @@ function LiveCrawlCard({
                   Browserbase (not available for crawls yet)
                 </option>
               </select>
-              <p className="text-2xs text-fg-faint">
+              <p className="text-xs text-fg-faint">
                 Live crawls run on Firecrawl. Browserbase is used for QA story runs, not for mapping.
               </p>
             </div>
@@ -994,8 +995,8 @@ function LiveCrawlCard({
         <div className="border-t border-edge/50 pt-3 flex items-center gap-3">
           <div className="w-4 h-4 border-2 border-brand border-t-transparent rounded-full animate-spin shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="text-2xs font-medium text-fg">Crawling {latestRun.base_url}…</p>
-            <p className="text-2xs text-fg-muted">
+            <p className="text-xs font-medium text-fg">Crawling {latestRun.base_url}…</p>
+            <p className="text-xs text-fg-muted">
               {latestRun.status === 'running' && latestRun.pages_crawled != null
                 ? `${latestRun.pages_crawled} pages scraped`
                 : 'Starting crawl…'}
@@ -1007,12 +1008,12 @@ function LiveCrawlCard({
       {/* Recent runs list */}
       {runs.length > 0 && !isActive && (
         <div className="border-t border-edge/50 pt-3 space-y-2">
-          <p className="text-2xs text-fg-secondary font-semibold">Recent crawls</p>
+          <p className="text-xs text-fg-secondary font-semibold">Recent crawls</p>
           {runs.slice(0, 5).map(run => (
             <div key={run.id} className="flex items-center gap-3 text-2xs">
               <Badge
                 tone={run.status === 'completed' ? 'ok' : run.status === 'failed' ? 'danger' : 'info'}
-                className="shrink-0 font-mono"
+                className="shrink-0"
               >{run.status}</Badge>
               <span className="text-fg-muted truncate flex-1">{run.base_url}</span>
               {run.status === 'completed' && run.proposal_id && (

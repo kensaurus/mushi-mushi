@@ -1,25 +1,21 @@
 'use client'
 
 /**
- * Cinematic landing hero (ADR 0056) — H1, the plain subline, then exactly two
- * actions: the PRIMARY one is the free check's address box (no sign-up,
- * nothing to install), with a facts row under it; the SECOND is the install
- * box (Lovable or Bolt first, then Claude Code, Cursor, other). The sample
- * diagnosis is one scroll down, in How it works. Motion stamp / line stagger.
- * No scroll timelines (docs/MOTION.md).
+ * Cinematic landing hero (ADR 0056, 0150) — H1, the plain subline, then exactly
+ * one action: the free check's address box (no sign-up, nothing to install),
+ * with a facts row under it. A diagnosis follows the hero, and the second
+ * action, the install box, follows that (LandingInstall). Motion stamp / line
+ * stagger. No scroll timelines (docs/MOTION.md).
  *
  * 2026-12-09: the three.js ink canvas (InkMothCanvas) and its radial-gradient
  * poster are gone; they painted grey and pink blobs under the hero visual that
- * read as a rendering fault. The install box now has its own full-width row
- * under the copy and the clip (globals.css lays its three steps side by side
- * from 1024px), so nothing sits beside empty space.
+ * read as a rendering fault.
  */
 import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { landingCopy, type LandingLang } from '@/lib/landing-copy-ja'
 import { LandingLangProvider } from './landing-lang'
 import { LandingCheckBox } from './LandingCheckBox'
-import { LandingInstallStrip } from './LandingInstallStrip'
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion'
 import { landingStampVariants } from './landing-stagger'
 import { LandingHeroVisual } from './LandingHeroVisual'
@@ -40,7 +36,7 @@ export function CinematicEditorialHero({
   lead,
   lang = 'en',
 }: CinematicEditorialHeroProps) {
-  const { LANDING_HERO, LANDING_INSTALL_LEAD, UI } = landingCopy(lang)
+  const { LANDING_HERO, UI } = landingCopy(lang)
   const reducedMotion = usePrefersReducedMotion()
   // Was `reducedMotion || useReducedMotion()`. Motion's hook reads matchMedia
   // during render, so it disagrees with the server on the hydration pass; the
@@ -105,12 +101,6 @@ export function CinematicEditorialHero({
             <li key={fact}>{fact}</li>
           ))}
         </ul>
-      </div>
-
-      {/* Second action: add the report button. Its own row, full width. */}
-      <div className="landing-cinematic-hero__install">
-        <p className="landing-install-lead">{LANDING_INSTALL_LEAD}</p>
-        <LandingInstallStrip />
       </div>
     </header>
     </LandingLangProvider>

@@ -99,8 +99,9 @@ export function MergeAnyway({ fixId, prUrl, label, onMerged }: Props) {
   return (
     <div className="flex w-full max-w-2xl flex-col gap-1.5" data-testid="fix-merge-anyway-form">
       {proof.dialog}
+      {/* A warning before the merge and its steps: one visible line (text walls round 3, regression fix). */}
       <p className="text-xs text-fg-secondary">
-        You merge it past the AI review. Say why in one line; it is kept with the merge. Then verify it's you.
+        You merge past the AI review. Give a one-line reason (kept with the merge), then verify it&apos;s you.
       </p>
       {unread && why ? (
         <>

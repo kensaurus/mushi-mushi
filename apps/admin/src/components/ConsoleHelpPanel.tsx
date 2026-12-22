@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch, apiFetchMutate } from '../lib/supabase'
 import { useEntitlements } from '../lib/useEntitlements'
 import { consoleDate } from '../lib/format'
+import { HelpNote } from './ui/HelpNote'
 import { Btn, Section } from './ui'
 
 interface Status {
@@ -65,10 +66,10 @@ function ConsoleHelpPanel() {
 
   return (
     <Section id="console-help-index" title="Console help index (only you see this)" freshness={{ at: status?.lastUpdated ?? null, isValidating: loading }}>
-      <p className="text-xs text-fg-muted mb-3 max-w-prose">
+      <HelpNote className="mb-3">
         Powers Cmd+K natural-language answers (how-to steps and page deep links). It is
         shared by every workspace and rebuilt after admin copy or recipe changes.
-      </p>
+      </HelpNote>
       {loading ? (
         <p className="text-xs text-fg-faint">Loading…</p>
       ) : (
@@ -81,7 +82,7 @@ function ConsoleHelpPanel() {
       <Btn kind="run" variant="ghost" size="sm" disabled={rebuilding || status?.schemaPending} onClick={() => void rebuild()}>
         {rebuilding ? 'Rebuilding…' : 'Rebuild console help index'}
       </Btn>
-      {message && <p className="text-2xs text-fg-muted mt-2">{message}</p>}
+      {message && <p className="text-xs text-fg-muted mt-2">{message}</p>}
     </Section>
   )
 }

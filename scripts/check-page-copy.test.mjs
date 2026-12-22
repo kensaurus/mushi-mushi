@@ -32,3 +32,11 @@ test('fails on a sidebar route with no entry, and on a ratchet line that no long
   const known = new Set([...KNOWN_WITHOUT_COPY, '/mcp'])
   assert.deepEqual(checkPageCopy(nav, copy, known).stale, ['/mcp'])
 })
+
+// Review r4 P2-11b (2026-12-15): Signals is a page of its own (/signals), with its own copy entry,
+// so its label is compared with its own title, never with /reports'.
+test('checks Signals as its own page, apart from Bugs', () => {
+  const r = checkPageCopy(nav, copy)
+  assert.ok(r.routes.some((x) => x.path === '/signals' && x.label === 'Signals'))
+  assert.ok(r.routes.some((x) => x.path === '/reports' && x.label === 'Bugs'))
+})

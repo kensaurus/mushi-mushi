@@ -43,6 +43,7 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 import { payerWasChosen } from './cursor-payer.ts'
+import { capsOf, creditsEndFor, freshUsage, storedUsage, type CursorPool } from './cursor-usage.ts'
 
 export interface SpendDownKey {
   id: string
@@ -78,6 +79,28 @@ export const SPEND_DOWN_DEFAULT_WINDOW_DAYS = 14
 export const SPEND_DOWN_MAX_OPEN_PER_PROJECT = 3
 /** A report dispatched in this many days is not picked again by spend-down. */
 export const SPEND_DOWN_REDISPATCH_COOLDOWN_DAYS = 7
+/**
+ * A report whose dispatch fix-worker skipped (a brake said no) in this many
+ * hours is not picked again by any path, a held or key-limited retry included:
+ * the same brake would skip it again (2026-12-13: one held widget report was
+ * sent and skipped every tick for 15 hours, and each tick read "dispatched").
+ */
+export const SPEND_DOWN_SKIP_COOLDOWN_HOURS = 6
+
+/** Reports with a dispatch job fix-worker skipped inside SPEND_DOWN_SKIP_COOLDOWN_HOURS. */
+export function reportsSkippedRecently(
+  jobs: ReadonlyArray<{ report_id: string; status?: string | null; created_at?: string | null }>,
+  now: Date,
+): Set<string> {
+  const since = now.getTime() - SPEND_DOWN_SKIP_COOLDOWN_HOURS * 3600_000
+  const out = new Set<string>()
+  for (const j of jobs) {
+    if (j.status !== 'skipped' || !j.created_at) continue
+    const at = Date.parse(j.created_at)
+    if (Number.isFinite(at) && at >= since) out.add(j.report_id)
+  }
+  return out
+}
 
 /**
  * A report whose latest fix attempt ended with one of these agent verdicts
@@ -106,10 +129,18 @@ export function reportsWithNoRetryVerdict(
 // required"; a run that hits the limit later fails with prose such as "You've
 // hit your usage limit". Match both, never a rate limit (429 backs off).
 const KEY_LIMIT_RE = /usage_limit_exceeded|on-demand usage is required|\b(?:hit|reached|exceeded) (?:your|the) (?:usage|plan|monthly)[ -]?limit|\busage limit (?:reached|exceeded)\b/i
+/**
+ * The same refusal by its shape, so a renamed code or a reworded message still rests the key:
+ * HTTP 402 (CursorApiError puts the status first, "Cursor API 402 …"), and any usage, quota,
+ * credit or spend code that says exceeded, exhausted or reached. 429 is a rate limit that passes
+ * in seconds, never a spent plan, so it is not here.
+ */
+const KEY_LIMIT_SHAPE_RE = /\bCursor API 402\b|\b(?:usage|quota|credits?|spend(?:ing)?|plan)[_ -](?:limit[_ -])?(?:exceeded|exhausted|reached|depleted)\b|\binsufficient[_ -](?:credits?|quota|balance|usage)\b/i
 
 /** A fix failure that is the Cursor account's usage limit (see KEY_LIMIT_RE). */
 export function isCursorKeyLimitError(message: string | null | undefined): boolean {
-  return KEY_LIMIT_RE.test(message ?? '')
+  const m = message ?? ''
+  return KEY_LIMIT_RE.test(m) || KEY_LIMIT_SHAPE_RE.test(m)
 }
 const KEY_LIMIT_MAX_RETRIES = 2
 
@@ -172,17 +203,27 @@ export const HELD_MAX_ATTEMPTS = 3
  * attempt did and why it was held (_shared/prior-attempts.ts), so it does not
  * start from the same theory. On 2026-10-24, 126 reports sat held while the
  * Cursor keys idled on "No open report to fix".
+ *
+ * It also covers a report Decide for me already closed the held PR of (back
+ * to `classified`), and the count starts at the report's last reopen
+ * (`reopenedAt`), the per-report budget's window (report-auto-budget.ts). On
+ * 2026-12-15 report f22ee9ef had its held PR #1494 closed with "starts a new
+ * fix", and no path would start one for 7 days: the retry only read `fixing`
+ * reports, and two attempts from before the report's reopen counted.
  */
 export function reportsToRetryAfterHold(
   attempts: Array<{ id: string; report_id: string; created_at: string }>,
   heldAttemptIds: ReadonlySet<string>,
   now: Date,
+  reopenedAt: ReadonlyMap<string, string | null> = new Map(),
 ): Set<string> {
   const byReport = new Map<string, Array<{ id: string; created_at: string }>>()
   for (const a of attempts) byReport.set(a.report_id, [...(byReport.get(a.report_id) ?? []), a])
   const out = new Set<string>()
   for (const [id, list] of byReport) {
-    if (list.length >= HELD_MAX_ATTEMPTS) continue
+    const since = Date.parse(reopenedAt.get(id) ?? '')
+    const counted = Number.isFinite(since) ? list.filter((a) => !(Date.parse(a.created_at) <= since)) : list
+    if (counted.length >= HELD_MAX_ATTEMPTS) continue
     const latest = list.reduce((x, y) => (y.created_at > x.created_at ? y : x))
     if (!heldAttemptIds.has(latest.id)) continue
     if (now.getTime() - Date.parse(latest.created_at) < HELD_RETRY_AFTER_MS) continue
@@ -194,10 +235,12 @@ export function reportsToRetryAfterHold(
 const DAY_MS = 86_400_000
 
 export function spendDownWindow(key: SpendDownKey, now: Date): SpendDownWindow {
-  const expiresAt = key.credits_expire_at
-  if (!key.spend_down_enabled || key.provider_slug !== 'cursor' || !expiresAt) {
-    return { state: 'off', startsAt: null, expiresAt: expiresAt ?? null }
+  const typed = key.credits_expire_at
+  if (!key.spend_down_enabled || key.provider_slug !== 'cursor' || !typed) {
+    return { state: 'off', startsAt: null, expiresAt: typed ?? null }
   }
+  // A typed date from a past cycle rolls to the account's next reset (creditsEndFor).
+  const expiresAt = creditsEndFor(typed, storedUsage(key.usage_reading), now) ?? typed
   const end = Date.parse(expiresAt)
   if (!Number.isFinite(end)) return { state: 'off', startsAt: null, expiresAt }
   const start = end - Math.max(1, key.spend_down_window_days) * DAY_MS
@@ -235,6 +278,26 @@ export interface CursorPoolKey {
   test_status: string | null
   /** Cursor refused this key for its plan's usage limit until then: new agents go to the next key. */
   exhausted_until?: string | null
+  /** Spend-down runs this key (only such a key can take over an app from a key at its cap). */
+  spend_down_enabled?: boolean | null
+  /** The key's last usage meter reading and its caps (ADR 0109), for the at-cap handover. */
+  usage_reading?: unknown
+  usage_cap_first?: unknown
+  usage_cap_other?: unknown
+}
+
+/**
+ * Whether this key's account has used its cap of `pool`, on a fresh reading. Strict to the pool
+ * (unlike keyRoom, a full Cursor pool does not count as room because Other has some): the handover
+ * is for a tick that spends this very pool. No fresh reading: not at the cap.
+ */
+export function poolAtCap(k: Pick<CursorPoolKey, 'usage_reading' | 'usage_cap_first' | 'usage_cap_other'>, pool: CursorPool, now: Date): boolean {
+  const u = freshUsage(storedUsage(k.usage_reading), now)
+  if (!u) return false
+  const caps = capsOf(k)
+  const margin = u.onDemand?.enabled ? 1 : 0
+  const used = pool === 'first' ? (u.first ?? u.total) : (u.other ?? u.total)
+  return used !== null && used >= (pool === 'first' ? caps.first : caps.other) - margin
 }
 
 /**
@@ -323,11 +386,83 @@ export function spendDownProjectIds(
   projects: SpendDownProject[],
   keys: CursorPoolKey[],
   reaches?: (keyId: string, projectId: string) => boolean,
+  /**
+   * The pool this key's tick spends (spendDownPlan). When an app's first key has used its cap of
+   * that pool, the app goes to the next spend-down key that has not: the resolver's order among the
+   * rest, and only keys with spend-down on (a key someone kept out of spend-down never pays).
+   * Pacing ("ahead") never hands over; only the cap does. Omitted: the resolver's first pick only.
+   */
+  handover?: { pool: CursorPool; now: Date },
 ): string[] {
   return projects
     .filter((p) => p.autofix_enabled && p.has_repo)
-    .filter((p) => firstCursorKeyFor(p, keys, Date.now(), reaches) === key.id)
+    .filter((p) => spendDownPayerFor(p, keys, handover?.now.getTime() ?? Date.now(), reaches, handover) === key.id)
     .map((p) => p.id)
+}
+
+/**
+ * The key spend-down bills for one app: the resolver's first pick, or, while that key has used its
+ * cap of the tick's pool, the next spend-down key under its cap. Null when none is left.
+ */
+export function spendDownPayerFor(
+  project: Pick<SpendDownProject, 'id' | 'organization_id' | 'has_legacy_key' | 'org_owner_ids'>,
+  keys: CursorPoolKey[],
+  nowMs: number,
+  reaches?: (keyId: string, projectId: string) => boolean,
+  handover?: { pool: CursorPool; now: Date },
+): string | 'legacy' | 'tie' | null {
+  const first = firstCursorKeyFor(project, keys, nowMs, reaches)
+  if (!handover || first === null || first === 'legacy' || first === 'tie') return first
+  const firstRow = keys.find((k) => k.id === first)
+  if (!firstRow) return first
+  // Use it or lose it (ADR 0028): of the spend-down keys that could pay, the one whose plan resets first.
+  const sooner = soonerEndingSpendDownKey(project, firstRow, keys, nowMs, handover, reaches)
+  if (sooner) return sooner
+  if (!poolAtCap(firstRow, handover.pool, handover.now)) return first
+  // The cap is reached: the remaining spend-down keys under their own cap, in the resolver's order.
+  const rest = keys.filter((k) => k.id !== first && k.spend_down_enabled === true && !poolAtCap(k, handover.pool, handover.now))
+  const next = firstCursorKeyFor(project, rest, nowMs, reaches)
+  return next === 'legacy' ? null : next
+}
+
+/** When a key's account resets its included usage, from a fresh meter reading; null when unknown. */
+function meterResetMs(k: Pick<CursorPoolKey, 'usage_reading'>, now: Date): number | null {
+  const reset = freshUsage(storedUsage(k.usage_reading), now)?.resetAt
+  const ms = reset ? Date.parse(reset) : NaN
+  return Number.isFinite(ms) ? ms : null
+}
+
+/**
+ * Spend-down exists to use credit before it is lost (ADR 0028), so among the spend-down keys of the
+ * resolver's first pick's own scope (same app, organization or owner: an app's own key still pays
+ * before its organization's), the one whose account resets soonest pays, while it is under its cap
+ * of the tick's pool and can serve the app alone. Read from each account's meter, so it follows
+ * every monthly cycle by itself: until 2026-12-19 this was hourly pg_cron jobs that swapped two
+ * keys' priorities by id and date (149, 150). Null when the first pick already resets soonest, or
+ * either reset is unknown; then the owner's order stands.
+ */
+export function soonerEndingSpendDownKey(
+  project: Pick<SpendDownProject, 'id' | 'organization_id' | 'has_legacy_key' | 'org_owner_ids'>,
+  firstRow: CursorPoolKey,
+  keys: CursorPoolKey[],
+  nowMs: number,
+  handover: { pool: CursorPool; now: Date },
+  reaches?: (keyId: string, projectId: string) => boolean,
+): string | null {
+  const firstReset = meterResetMs(firstRow, handover.now)
+  if (firstReset === null) return null
+  const scope = (k: CursorPoolKey) => `${k.project_id ?? ''}|${k.organization_id ?? ''}|${k.owner_user_id ?? ''}`
+  let best: { id: string; reset: number } | null = null
+  for (const k of keys) {
+    if (k.id === firstRow.id || k.spend_down_enabled !== true || scope(k) !== scope(firstRow)) continue
+    if (!usableForResolver(k, nowMs) || poolAtCap(k, handover.pool, handover.now)) continue
+    if (reaches && !reaches(k.id, project.id)) continue
+    const reset = meterResetMs(k, handover.now)
+    if (reset === null || reset >= firstReset) continue
+    if (firstCursorKeyFor(project, [k], nowMs, reaches) !== k.id) continue
+    if (!best || reset < best.reset || (reset === best.reset && k.id < best.id)) best = { id: k.id, reset }
+  }
+  return best?.id ?? null
 }
 
 /**
@@ -543,13 +678,16 @@ export function projectCapacity(args: {
  */
 export function spendDownDispatchMetadata(
   key: Pick<SpendDownKey, 'id' | 'spend_down_model'>,
-  opts: { probe?: boolean } = {},
+  opts: { probe?: boolean; routedPool?: 'first' | 'other' | null } = {},
 ): Record<string, unknown> {
   return {
     source: 'spend_down',
     agent_override: 'cursor_cloud',
     spend_down_key_id: key.id,
-    ...(key.spend_down_model ? { model_override: key.spend_down_model } : {}),
+    // ADR 0140 amendment: on an app with the role router, spend-down names the payer and the pool
+    // it chose (spendDownPlan) and the optimiser picks the model within that pool. Elsewhere the
+    // key's model (or SPEND_DOWN_POOL_MODEL for the other pool) runs, as before.
+    ...(opts.routedPool ? { spend_down_pool: opts.routedPool } : key.spend_down_model ? { model_override: key.spend_down_model } : {}),
     ...(opts.probe ? { spend_down_probe: true } : {}),
   }
 }
@@ -619,7 +757,8 @@ const OPEN_JOB_STATUSES = new Set(['queued', 'running'])
  *   - `validation_rejected` is a notes-only PR or a pre-PR guard stop, not a
  *     fix, so it is another failure even with a pr_url;
  *   - an agent verdict (already fixed, not actionable, ...) is a no-PR verdict;
- *   - then any PR counts as opened.
+ *   - then any PR counts as opened, also the open one a retry pushed to: only
+ *     its job names that PR (agent-adapters finishWithoutOwnPr).
  */
 export function classifySpendDownRun(
   job: { status: string | null; pr_url?: string | null },
@@ -630,10 +769,20 @@ export function classifySpendDownRun(
     if (attempt.failure_category === 'validation_rejected') return 'other_failure'
     if (attempt.failure_category && NO_RETRY_VERDICTS.has(attempt.failure_category)) return 'no_pr_verdict'
     if (nonEmptyText(attempt.pr_url)) return 'pr_opened'
+    if (attempt.status === 'completed_no_pr' && nonEmptyText(job.pr_url)) return 'pr_opened'
     return 'other_failure'
   }
   if (OPEN_JOB_STATUSES.has(job.status ?? '')) return 'in_flight'
   return nonEmptyText(job.pr_url) ? 'pr_opened' : 'other_failure'
+}
+
+/**
+ * A job fix-worker skipped before an agent started (the open-fix cap, a gate)
+ * ran nothing and spent nothing, so it is not a run. On 2026-12-20 the 7-day
+ * scoreboard showed 167 runs and 98 failures; about 90 of them were these.
+ */
+export function startedAnAgent(job: { status: string | null; fix_attempt_id?: string | null }): boolean {
+  return !!job.fix_attempt_id || job.status !== 'skipped'
 }
 
 /** One spend-down run of an app, as the stop-loss reads it. */

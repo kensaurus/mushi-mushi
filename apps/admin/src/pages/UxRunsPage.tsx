@@ -34,6 +34,7 @@ import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { sortSurfaces, UX_RUN_STATUS_LABEL, UX_STATUS_META, uxKeptEdits, type UxRunDetail, type UxRunListItem } from '../lib/uxRuns'
+import { HelpNote } from '../components/ui/HelpNote'
 
 export function UxRunsPage() {
   const projectId = useActiveProjectId()
@@ -57,8 +58,8 @@ function UxViewSwitch({ view }: { view: 'runs' | 'scorecard' }) {
   const [params, setParams] = useSearchParams()
   return (
     <SegmentedControl
-      ariaLabel="UX runs view"
-      size="sm"
+      appearance="tabs"
+      ariaLabel="UX runs sections"
       value={view}
       options={[
         { id: 'runs', label: 'Agent runs' },
@@ -148,9 +149,6 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
         helpFlowPath="/ux-runs"
       />
       <UxViewSwitch view="runs" />
-      <p className="text-2xs text-fg-muted">
-        Want to know if a new user gets through your app? That is the <Link className="text-brand underline underline-offset-2" to="/first-user-test">first-time user test</Link>.
-      </p>
 
         <PagePosture
           slots={[
@@ -178,14 +176,14 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
 
         {list.data && <UxStartRunCard hasRuns={runs.length > 0} projectId={projectId} />}
         {list.data && runs.length === 0 && (
-          <p className="text-2xs text-fg-muted">
+          <p className="text-sm text-fg-secondary">
             Exploring your app never sends a write request. Sign-in screens: run <code>mushi ux login --url http://localhost:5173</code> first.
           </p>
         )}
 
         {runs.length > 0 && (
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-            <nav aria-label="Runs" className="flex shrink-0 flex-col gap-1 lg:w-64">
+            <nav aria-label="Runs" className="layout-section flex shrink-0 flex-col gap-1 lg:w-64">
               {shownRuns.map((r) => (
                 <button
                   key={r.id}
@@ -195,7 +193,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                     setSelectedKey(null)
                   }}
                   aria-current={r.local_run_id === runId}
-                  className={`rounded-md border px-3 py-2 text-left text-xs ${r.local_run_id === runId ? 'border-brand/40 bg-surface-raised' : 'border-edge-subtle hover:bg-surface-raised'}`}
+                  className={`rounded-sm px-3 py-2 text-left text-sm ${r.local_run_id === runId ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-medium text-fg">{formatRelative(r.started_at)}</span>
@@ -229,9 +227,9 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                 />
               ) : (
                 run?.branch && (
-                  <p className="text-xs text-fg-secondary">
+                  <HelpNote>
                     Kept changes are on <code className="font-mono">{run.branch}</code>. When you are happy with them, open a draft PR with the Open draft PR button in the studio (<code className="font-mono">mushi ux ui</code>).
-                  </p>
+                  </HelpNote>
                 )
               )}
               <div className="flex flex-col gap-3 xl:flex-row xl:items-start">
@@ -245,7 +243,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                           type="button"
                           onClick={() => setSelectedKey(s.surface_key)}
                           aria-current={active}
-                          className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs ${active ? 'border-brand/40 bg-surface-raised' : 'border-edge-subtle hover:bg-surface-raised'}`}
+                          className={`flex w-full items-center justify-between gap-2 rounded-sm px-3 py-2 text-left text-sm ${active ? 'bg-accent-muted' : 'hover:bg-surface-hover'}`}
                         >
                           <span className="min-w-0">
                             <span className="flex items-center gap-1.5 truncate font-medium text-fg">
@@ -254,7 +252,7 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
                               )}
                               <span className="truncate">{s.label}</span>
                             </span>
-                            <span className="block truncate font-mono text-2xs text-fg-muted">{s.path}</span>
+                            <span className="block truncate text-2xs text-fg-muted">{s.path}</span>
                           </span>
                           <Badge tone={meta.tone} title={meta.hint} className="shrink-0">{meta.label}</Badge>
                         </button>
@@ -279,6 +277,9 @@ function ProjectUxRuns({ projectId }: { projectId: string }) {
             </div>
           </div>
         )}
+      <p className="text-sm text-fg-secondary">
+        Want to know if a new user gets through your app? That is the <Link className="text-brand underline underline-offset-2" to="/first-user-test">first-time user test</Link>.
+      </p>
     </div>
   )
 }

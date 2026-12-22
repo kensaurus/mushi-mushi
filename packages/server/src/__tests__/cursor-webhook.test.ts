@@ -40,7 +40,8 @@ const SECRET = 'f'.repeat(64)
 const secretFor = async () => SECRET
 
 function signedRequest(payload: unknown, opts: { webhookId?: string; badSignature?: boolean; project?: string } = {}): Request {
-  const body = JSON.stringify(payload)
+  // The signed body carries a fresh timestamp, as Cursor sends (replay window).
+  const body = JSON.stringify({ timestamp: new Date().toISOString(), ...(payload as object) })
   const hex = createHmac('sha256', SECRET).update(body).digest('hex')
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -112,7 +113,7 @@ describe('cursor-webhook — outcome mapping', () => {
       signedRequest(
         {
           event: 'statusChange',
-          timestamp: '2026-09-12T00:00:00Z',
+          timestamp: new Date().toISOString(),
           id: AGENT_ID,
           status: 'FINISHED',
           source: { repository: 'https://github.com/o/r', ref: 'main' },

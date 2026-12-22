@@ -44,6 +44,7 @@ import { MergeGateRefusal } from './MergeGateRefusal'
 import type { MergeRefusal } from '../../lib/mergeGates'
 import { CLOUD_FIX_AGENTS } from '../../lib/fixVerification'
 import type { CiInfraVerdict } from '../../lib/ciTypes'
+import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
   fixId: string
@@ -264,15 +265,16 @@ export function MergeFixPreflight({
           <div className="text-xs font-medium text-fg mb-1">
             {prState === 'draft' ? 'Merge draft PR' : 'Merge PR'}{prNumber ? ` #${prNumber}` : ''}
           </div>
-          <p className="text-2xs text-fg-muted leading-relaxed">
-            Squash-merge into your default branch via GitHub. This closes the linked report as{' '}
-            <span className="font-medium text-fg">Merged</span>, tells the reporter, and runs
-            your connected integrations (Sentry resolve, Jira done, etc.).{' '}
-            <span className="text-fg-faint">You confirm — nothing merges automatically.</span>
-          </p>
+          {/* What the merge does stays one visible line; the details sit in the (i) (text walls round 3, regression fix). */}
+          <HelpNote lead={<>Squash-merges via GitHub and closes the report as Merged.</>} className="text-2xs text-fg-secondary">
+              Squash-merge into your default branch via GitHub. This closes the linked report as{' '}
+              <span className="font-medium text-fg">Merged</span>, tells the reporter, and runs
+              your connected integrations (Sentry resolve, Jira done, etc.).{' '}
+              <span className="text-fg-faint">You confirm — nothing merges automatically.</span>
+            </HelpNote>
 
           {summary && (
-            <p className="mt-2 text-2xs text-fg-secondary line-clamp-2" title={summary}>
+            <p className="mt-2 text-xs text-fg-secondary line-clamp-2" title={summary}>
               {summary}
             </p>
           )}
@@ -293,9 +295,9 @@ export function MergeFixPreflight({
             {agent == null || CLOUD_FIX_AGENTS.has(agent) ? (
               <FixGateChecklist fixId={fixId} />
             ) : (
-              <p className="text-2xs text-fg-muted" data-testid="fix-gate-local">
+              <HelpNote data-testid="fix-gate-local">
                 Merge checks: a fix from your own lane is checked by its AI review above and its CI. The extra gates run on cloud agents&apos; pull requests.
-              </p>
+              </HelpNote>
             )}
           </div>
 
@@ -323,17 +325,21 @@ export function MergeFixPreflight({
           )}
 
           {reviewPending && (
-            <p className={`mt-2 rounded-sm px-2 py-1.5 text-2xs ${CHIP_TONE.warn}`}>
+            <p className={`mt-2 rounded-sm px-2 py-1.5 text-xs ${CHIP_TONE.warn}`}>
               The AI review is still running. Wait a few minutes for it; an owner or admin can merge anyway with a reason.
             </p>
           )}
 
           {reviewBlocksMerge(review) && !refusal && (
             <div className={`mt-2 rounded-sm px-2 py-1.5 text-2xs ${CHIP_TONE.danger}`}>
-              <p className="mb-1">
-                The review says hold: Mushi Mushi will not merge this until an owner or admin overrides it. Fix the findings
-                and re-run the review, or merge anyway if you have checked them yourself.
-              </p>
+              {/* The warning before the merge stays on screen as one line (text walls round 3, regression fix). */}
+              <div className="mb-1 flex flex-wrap items-center gap-1">
+                <span>The review says hold: no merge until an owner or admin overrides it.</span>
+                <HelpNote>
+                  Mushi Mushi will not merge this until an owner or admin overrides the hold. Fix the findings and re-run the
+                  review, or merge anyway if you have checked them yourself.
+                </HelpNote>
+              </div>
               <Checkbox label="Merge anyway (override the hold)" checked={overrideHold} onChange={setOverrideHold} />
               {overrideHold && (
                 <div className="mt-1.5">
@@ -408,7 +414,7 @@ export function MergeFixPreflight({
               <li className="flex items-start gap-1 text-warn">
                 <span aria-hidden="true" className="mt-0.5">!</span>
                 <span>
-                  CI is failing. Mushi will not merge until it passes; an owner or admin can merge
+                  CI is failing. Mushi Mushi will not merge until it passes; an owner or admin can merge
                   anyway with a reason.
                 </span>
               </li>
@@ -431,7 +437,7 @@ export function MergeFixPreflight({
           </ul>
 
           {error && !refusal && (
-            <p className={`mt-2 rounded-sm px-2 py-1 text-2xs ${CHIP_TONE.danger}`}>
+            <p className={`mt-2 rounded-sm px-2 py-1 text-xs ${CHIP_TONE.danger}`}>
               {error}
             </p>
           )}

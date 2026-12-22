@@ -91,7 +91,7 @@ const { gatedMergePullRequest, gatedTrainMerge } = await import('../../supabase/
 
 let db: FakeDb
 function seed(tables: Record<string, Row[]> = {}, opts?: Parameters<typeof makeFakeDb>[1]) {
-  db = makeFakeDb({ project_settings: [{ project_id: P }], fix_attempts: [{ id: FIX, project_id: P, report_id: REPORT, pr_number: 7, commit_sha: HEAD }], ...tables }, opts)
+  db = makeFakeDb({ project_settings: [{ project_id: P }], reports: [{ id: REPORT, title: 'The save button does nothing' }], fix_attempts: [{ id: FIX, project_id: P, report_id: REPORT, pr_number: 7, commit_sha: HEAD }], ...tables }, opts)
 }
 
 const AUTH_DIFF = { files: [{ filename: 'src/auth/session.ts', status: 'modified', additions: 3, deletions: 1, patch: '+x\n', previousFilename: null }], complete: true }
@@ -118,6 +118,7 @@ const base = {
   token: 'gh-token',
   ref: { owner: 'acme', repo: 'app' },
   number: 7,
+  userId: 'u1',
   merge: { mergeMethod: 'squash' as const },
 }
 // R4-2: the console person proved it is them (a fresh passkey); a test without it says so.

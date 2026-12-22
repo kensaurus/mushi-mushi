@@ -178,8 +178,14 @@ export interface ReporterCopy {
     addWords: string;
     developerReplied: string;
     updates: string;
+    /** `updates` for exactly one. */
+    update: string;
     /** Receipt after sending (replaces the form in place). */
     receipt: string;
+    /** The list while the last person on this device has not signed in again. */
+    signIn: string;
+    /** The receipt then: its replies open once they sign in. */
+    sentSignIn: string;
     trackIt: string;
     done: string;
     /** Email opt-in on the receipt / report detail (never pre-ticked). */
@@ -283,7 +289,10 @@ const EN: ReporterCopy = {
     addWords: 'Add a few words',
     developerReplied: 'Developer replied: “{text}”',
     updates: '{n} updates on your reports',
+    update: '1 update on your report',
     receipt: "Sent. We'll let you know here when there's news.",
+    signIn: 'Sign in to see your reports.',
+    sentSignIn: 'Sent. Sign in to follow its progress.',
     trackIt: 'Track it',
     done: 'Done',
     emailOptIn: 'Get updates by email',
@@ -384,7 +393,10 @@ const JA: ReporterCopy = {
     addWords: 'もう少し詳しく書いてください',
     developerReplied: '開発者からの返信:「{text}」',
     updates: 'あなたの報告に {n} 件の更新があります',
+    update: 'あなたの報告に 1 件の更新があります',
     receipt: '送信しました。進展があればここでお知らせします。',
+    signIn: '報告を見るにはサインインしてください。',
+    sentSignIn: '送信しました。サインインすると進み具合を確認できます。',
     trackIt: '経過を見る',
     done: '閉じる',
     emailOptIn: 'メールで更新を受け取る',
@@ -485,7 +497,10 @@ const ES: ReporterCopy = {
     addWords: 'Agrega algunas palabras',
     developerReplied: 'El desarrollador respondió: “{text}”',
     updates: '{n} novedades en tus reportes',
+    update: '1 novedad en tu reporte',
     receipt: 'Enviado. Te avisaremos aquí cuando haya novedades.',
+    signIn: 'Inicia sesión para ver tus reportes.',
+    sentSignIn: 'Enviado. Inicia sesión para seguir su progreso.',
     trackIt: 'Seguirlo',
     done: 'Listo',
     emailOptIn: 'Recibir novedades por correo',
@@ -586,7 +601,10 @@ const TH: ReporterCopy = {
     addWords: 'เพิ่มรายละเอียดอีกเล็กน้อย',
     developerReplied: 'นักพัฒนาตอบว่า: “{text}”',
     updates: 'มีความคืบหน้า {n} รายการในรายงานของคุณ',
+    update: 'มีความคืบหน้า 1 รายการในรายงานของคุณ',
     receipt: 'ส่งแล้ว เราจะแจ้งคุณที่นี่เมื่อมีความคืบหน้า',
+    signIn: 'ลงชื่อเข้าใช้เพื่อดูรายงานของคุณ',
+    sentSignIn: 'ส่งแล้ว ลงชื่อเข้าใช้เพื่อติดตามความคืบหน้า',
     trackIt: 'ติดตาม',
     done: 'เสร็จ',
     emailOptIn: 'รับความคืบหน้าทางอีเมล',
@@ -687,7 +705,10 @@ const ZH: ReporterCopy = {
     addWords: '请再多写几个字',
     developerReplied: '开发者回复：“{text}”',
     updates: '你的反馈有 {n} 条更新',
+    update: '你的反馈有 1 条更新',
     receipt: '已发送。有进展时会在这里通知你。',
+    signIn: '登录后即可查看你的反馈。',
+    sentSignIn: '已发送。登录后即可跟进进展。',
     trackIt: '查看进展',
     done: '完成',
     emailOptIn: '通过邮件接收更新',
@@ -962,7 +983,7 @@ export function reporterToastMessage(
   const kind = updates.unread_total === 1 ? updates.latest[0]?.kind : null;
   if (kind === 'comment' || kind === 'info_requested') return ui.toastReplied;
   if (kind === 'fixed' || kind === 'released') return ui.toastFixed;
-  return ui.updates.replace('{n}', String(updates.unread_total));
+  return updates.unread_total === 1 ? ui.update : ui.updates.replace('{n}', String(updates.unread_total));
 }
 
 /** A plain GitHub pull request page, the only link My reports shows for a fix. */

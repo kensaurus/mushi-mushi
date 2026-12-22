@@ -216,7 +216,7 @@ export function registerPersonaRoutes(app: Hono<{ Variables: Variables }>): void
     if (!(TEST_ACCOUNT_MODES as readonly unknown[]).includes(body.mode)) return jsonError(c, 'VALIDATION_ERROR', `mode is one of ${TEST_ACCOUNT_MODES.join(', ')}.`)
     const mode = body.mode as TestAccountMode
     if (mode === 'mushi' && !isOperatorUser(userId)) {
-      return jsonError(c, 'FORBIDDEN', "Accounts in Mushi's own sign-in are only for an app that signs in on this Mushi, and only its operators turn them on. Use your app's own test-account hook instead.", 403)
+      return jsonError(c, 'FORBIDDEN', "Accounts in Mushi Mushi's own sign-in are only for an app that signs in on this Mushi Mushi, and only its operators turn them on. Use your app's own test-account hook instead.", 403)
     }
     if (body.rotateSecret !== undefined && typeof body.rotateSecret !== 'boolean') return jsonError(c, 'VALIDATION_ERROR', 'rotateSecret must be true or false.')
 

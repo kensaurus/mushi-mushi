@@ -16,6 +16,8 @@
  * inside the SDK before client registration.
  */
 
+import { publicOrigin } from './public-origin.ts'
+
 /** Discovery metadata advertised to every client. */
 const SCOPES_SUPPORTED = ['mcp:read', 'mcp:write']
 /**
@@ -25,7 +27,7 @@ const SCOPES_SUPPORTED = ['mcp:read', 'mcp:write']
  */
 const AS_SCOPES_SUPPORTED = [...SCOPES_SUPPORTED, 'offline_access']
 const GRANT_TYPES_SUPPORTED = ['authorization_code', 'refresh_token', 'client_credentials']
-const RESOURCE_DOCUMENTATION = 'https://kensaur.us/mushi-mushi/docs/quickstart/mcp'
+const RESOURCE_DOCUMENTATION = `${publicOrigin()}/mushi-mushi/docs/quickstart/mcp`
 
 function publicBaseFromEnv(): string | null {
   const raw = Deno.env.get('MCP_PUBLIC_BASE_URL')?.trim()

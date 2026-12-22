@@ -18,6 +18,8 @@ import { reportGroupLabel, reportGroupSeverity, type ReportGroupLike } from '../
 import { severityTone } from '../../lib/chipTone'
 import { pluralize } from '../../lib/format'
 import { usePageCopy } from '../../lib/copy'
+import { HelpNote } from '../ui/HelpNote'
+import { shortGroupName } from './groupName'
 
 interface ClusterGroup extends ReportGroupLike {
   report_count: number
@@ -52,9 +54,9 @@ export function BugClusterList() {
       {loading && !data ? (
         <p className="text-xs text-fg-muted">Reading the clusters…</p>
       ) : clusters.length === 0 ? (
-        <p className="text-xs text-fg-muted" data-testid="graph-clusters-empty">
+        <HelpNote data-testid="graph-clusters-empty">
           No two bugs share a cause yet. Mushi Mushi groups reports with the same root cause as they are diagnosed.
-        </p>
+        </HelpNote>
       ) : (
         <ul className="divide-y divide-edge-subtle" data-testid="graph-clusters">
           {clusters.slice(0, MAX_SHOWN).map((g) => {
@@ -66,7 +68,11 @@ export function BugClusterList() {
                 <span className="w-16 shrink-0 text-xs tabular-nums text-fg-secondary">
                   {g.report_count} {pluralize(g.report_count, 'report')}
                 </span>
-                <span className="min-w-0 flex-1 basis-48 wrap-break-word text-xs font-medium text-fg">{reportGroupLabel(g)}</span>
+                {/* Text walls round 3: one short line; the full title is the tooltip and screen-reader copy. */}
+                <span className="min-w-0 flex-1 basis-48 truncate text-xs font-medium text-fg" title={reportGroupLabel(g)}>
+                  <span aria-hidden="true">{shortGroupName(reportGroupLabel(g))}</span>
+                  <span className="sr-only">{reportGroupLabel(g)}</span>
+                </span>
                 {severity && <Badge tone={severityTone(severity).tone}>{severity}</Badge>}
                 {state && <Badge tone={state.tone}>{state.label}</Badge>}
                 {main && (

@@ -181,7 +181,7 @@ export function Callout({ children, tone = 'neutral', label, icon, action, class
     <span aria-hidden="true" className={`mt-px shrink-0 [&>svg]:h-3.5 [&>svg]:w-3.5 ${CALLOUT_ICON_TONE[tone]}`}>{glyph}</span>
   ) : null
   return (
-    <div role={role} data-testid={testId} className={`border-l-2 px-2.5 py-2 ${CALLOUT_TONE[tone]} ${className}`}>
+    <div role={role} data-testid={testId} data-tone={tone} className={`notice border-l-2 px-2.5 py-2 ${CALLOUT_TONE[tone]} ${className}`}>
       {(label || action) && (
         <div className="mb-1.5 flex items-center justify-between gap-2">
           {label && (
@@ -351,7 +351,7 @@ export function DetailRows({ items, className = '', dense, boxed }: DetailRowsPr
     >
       {items.map((item) => {
         const valueToneCls = DETAIL_ROW_TONE[item.tone ?? 'neutral']
-        const valueFontCls = item.mono ? 'font-mono' : ''
+        const valueFontCls = item.mono ? '' : ''
         const valueTextCls = `text-2xs leading-snug wrap-break-word ${valueFontCls} ${valueToneCls}`
         const copyable = item.copyable && typeof item.value === 'string'
         return (
@@ -390,7 +390,8 @@ export function MetricHelpTrigger({
   nowrap?: boolean
 }) {
   return (
-    <Tooltip content={content} side="auto" portal nowrap={nowrap}>
+    // Tap to open (review 2026-12-16): a phone has no hover, and iOS does not focus a tapped button.
+    <Tooltip content={content} side="auto" portal nowrap={nowrap} tapToOpen>
       <button
         type="button"
         aria-label={ariaLabel}
@@ -729,7 +730,7 @@ export function IdField({ label, value, prefixLength = 12, tooltip, helpId, full
       </span>
       <div className="flex items-center gap-1 mt-0.5">
         <Tooltip content={value}>
-          <span className="text-sm font-mono text-fg-secondary cursor-help">{display}</span>
+          <span className="text-sm text-fg-secondary cursor-help">{display}</span>
         </Tooltip>
         <CopyButton value={value} />
       </div>

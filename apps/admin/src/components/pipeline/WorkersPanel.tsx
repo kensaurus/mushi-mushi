@@ -29,7 +29,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
-import { Badge, Btn, CodeValue, HelpPopover, Input, Loading, PageStatus, Section, toMetrics } from '../ui'
+import { Badge, Btn, CodeValue, HelpPopover, InfoHint, Input, Loading, PageStatus, Section, toMetrics } from '../ui'
 import { Details } from '../ui/Details'
 import { IconServer } from '../icons'
 import { BarCell } from '../signal/BarCell'
@@ -75,6 +75,7 @@ import { WorkerUpdateHint, WorkerUpdateLink } from './WorkerUpdateHint'
 import { WhoPaysSection } from './WhoPaysSection'
 import { workerAccounts } from '../../lib/whoPays'
 import { CURSOR_CLI_URL } from './LaneAgentPicker'
+import { HelpNote } from '../ui/HelpNote'
 import { maskEmail } from '../../lib/maskEmail'
 
 interface Props {
@@ -228,7 +229,7 @@ export function sandboxLine(status: unknown, unsandboxed?: WorkerHost['unsandbox
 }
 
 /** The one warning for a machine whose worker config says "sandbox": "off": it still takes code work. */
-const SANDBOX_OFF_WARNING = 'Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".'
+const SANDBOX_OFF_WARNING = 'Runs its coding agents without the sandbox, so it takes only low-risk reports (no security report, no report that names no file, no audit). Turn it on with the worker setting "sandbox": "auto".'
 
 /** What a machine with no working sandbox, or none reported, may do (server: hostMayRunCode, ADR 0087). */
 const SANDBOX_CAPTURES_ONLY = 'This machine can only take captures and first-time user tests, never code fixes or review changes'
@@ -261,7 +262,8 @@ function HostChecks({ host, now }: { host: WorkerHost; now: number }) {
   if (!t.checks && !t.slots) {
     return (
       <div className="text-2xs text-fg-faint" data-testid={`${testId}-update-cli`}>
-        <p>This machine's Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there to see them.</p>
+        {/* The recovery step stays visible (text walls round 3, regression fix). */}
+        <HelpNote lead={<>Update this machine&apos;s Mushi Mushi CLI to see its checks.</>}>This machine&apos;s Mushi Mushi CLI does not report its checks or what each agent space runs. Update it there to see them.</HelpNote>
         <WorkerUpdateHint platform={host.platform} />
       </div>
     )
@@ -320,7 +322,22 @@ function SandboxRow({ status, unsandboxed, stale, testId, platform }: { status: 
     <p className="flex flex-wrap items-center gap-1.5" data-testid={`${testId}-sandbox`}>
       <span>Sandbox:</span>
       <StatusPill status={stale ? 'idle' : sb.status} label={sb.label} />
-      <span>{sb.text}</span>
+      {sb.status === 'passed' ? (
+        // A working sandbox needs nothing from you: its rule is the (i), its disk use a chip (text walls round 3).
+        <>
+          <InfoHint content={sb.text} />
+          {(() => {
+            const d = (status as { sandbox?: { diskGb?: unknown; diskCapGb?: unknown } } | null)?.sandbox
+            return typeof d?.diskGb === 'number' ? (
+              <span className="rounded-sm border border-edge-subtle px-1 text-2xs tabular-nums">
+                run folders {d.diskGb} GB{typeof d.diskCapGb === 'number' ? ` / ${d.diskCapGb} GB` : ''}
+              </span>
+            ) : null
+          })()}
+        </>
+      ) : (
+        <span>{sb.text}</span>
+      )}
       {sb.update && <WorkerUpdateLink platform={platform} />}
     </p>
   )
@@ -362,7 +379,7 @@ function UnsandboxedDecision({ host, onChanged }: { host: WorkerHost; onChanged:
   }
   if (mode === 'decided' && !open) {
     return (
-      <p className="flex flex-wrap items-center gap-1.5 text-2xs text-fg-muted" data-testid={testId}>
+      <p className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted" data-testid={testId}>
         <span>
           {host.unsandboxed?.decision === 'allowed' ? 'You allowed code work without a sandbox' : 'You kept this machine on captures only'}
           {host.unsandboxed?.reason ? `: "${host.unsandboxed.reason}"` : ''}.
@@ -373,10 +390,11 @@ function UnsandboxedDecision({ host, onChanged }: { host: WorkerHost; onChanged:
   }
   return (
     <div className="space-y-1.5 rounded-sm border border-warn/40 p-2 text-2xs" data-testid={testId}>
-      <p className="text-fg">
-        Its worker config turns the sandbox off ("sandbox": "off"), so its coding agents could read every file and key on this machine.
-        Until you decide, it takes captures only. The reason goes to the audit log.
-      </p>
+      {/* The risk this decision carries stays on screen (text walls round 3, regression fix). */}
+      <HelpNote lead={<>Sandbox off: its coding agents could read every file and key on this machine.</>}>
+          Its worker config turns the sandbox off ("sandbox": "off"). Until you decide, it takes captures only. The reason goes to
+          the audit log.
+        </HelpNote>
       <Input id={`${testId}-reason`} label="Reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} data-testid={`${testId}-reason`} />
       <div className="flex flex-wrap gap-2">
         <Btn kind="save" size="sm" variant="danger" disabled={!reason.trim()} loading={busy} onClick={() => void decide(true)} data-testid={`${testId}-allow`}>
@@ -434,7 +452,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
       {/* ADR 0109: several Cursor accounts, each on its own key: who pays replaces the one sign-in and its switch. */}
       {workerAccounts(host.status).length && !host.revoked ? <WhoPaysSection host={host} now={now} onChanged={onChanged} /> : <CursorAccountRow host={host} onChanged={onChanged} />}
       <Details summary={host.mine && !host.revoked ? 'Machine details, limits and revoke' : 'Machine details'} testId={`${testId}-details`}>
-      <p className="mb-2 text-2xs text-fg-muted" data-testid={`${testId}-telemetry`}>
+      <p className="mb-2 text-xs text-fg-muted" data-testid={`${testId}-telemetry`}>
         {s.memAvailableGb != null ? `${String(s.memAvailableGb)} GB free` : 'free memory not reported'}
         {s.load1 != null && s.cpus ? ` · load ${String(s.load1)} on ${String(s.cpus)} cores` : ''}
         {s.ghRemaining != null ? ` · ${String(s.ghRemaining)} GitHub API calls left` : ''}
@@ -460,7 +478,7 @@ function HostCard({ host, label, now, onChanged }: { host: WorkerHost; label: st
           </Btn>
         </div>
       ) : host.revoked ? null : (
-        <p className="text-2xs text-fg-faint">
+        <p className="text-xs text-fg-faint">
           Limits: {host.guards.max_agents} agents at once, waits under {host.guards.min_free_mem_gb} GB free or {host.guards.gh_floor} GitHub calls left.
           {!host.mine && ' Only its owner changes them.'}
         </p>
@@ -551,7 +569,7 @@ function LaneMachineGroup({ group, children }: { group: LaneGroup; children: Rea
         </div>
       )}
       {host && !host.revoked && lanesSandboxLine(host.status, host.unsandboxed) && (
-        <p className="mt-1.5 text-2xs text-warn-foreground" data-testid={`${testId}-sandbox`}>{lanesSandboxLine(host.status, host.unsandboxed)}</p>
+        <p className="mt-1.5 text-xs text-warn-foreground" data-testid={`${testId}-sandbox`}>{lanesSandboxLine(host.status, host.unsandboxed)}</p>
       )}
       <ul className="divide-y divide-edge-subtle" data-testid={`${testId}-lanes`}>
         {children}
@@ -723,7 +741,8 @@ export function WorkersPanel({ projectId, now }: Props) {
             </p>
             <p>On the machine, with the Cursor CLI and gh signed in:</p>
             <CodeValue value={INSTALL_ONE} className="w-full" />
-            <p>Already run lanes from a lanes.conf file (name, profile, clone, app id, model, mode)? Import it; each lane keeps its model, and its queue now lives here:</p>
+            {/* The instruction before the command is a visible line (text walls round 3, regression fix). */}
+            <HelpNote lead={<>Already run lanes from a lanes.conf file? Import it:</>}>A lanes.conf line holds name, profile, clone, app id, model and mode. Each imported lane keeps its model, and its queue now lives here.</HelpNote>
             <CodeValue value={INSTALL_CONF} className="w-full" />
             {showKeyForm && <WorkerKeyForm projects={data.projects} onCreated={reload} />}
           </div>
@@ -805,7 +824,7 @@ export function WorkersPanel({ projectId, now }: Props) {
         ) : (
           <>
             {/* Settings every lane shares, said once (the same "1 at once" and stop date sat on all 20 cards). */}
-            {commonLine && <p className="mb-2 text-2xs text-fg-muted" data-testid="workers-lanes-common">{commonLine}</p>}
+            {commonLine && <p className="mb-2 text-xs text-fg-muted" data-testid="workers-lanes-common">{commonLine}</p>}
             {/* Grouped by machine: the same lane name on two machines was two look-alike cards (2026-12-04).
                 Lanes stay divider rows in one card (round-3 review 2026-11-19). */}
             <ul className="space-y-2" data-testid="workers-lanes-list">

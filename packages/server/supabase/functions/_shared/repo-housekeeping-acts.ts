@@ -19,4 +19,4 @@ export function isHousekeepingAction(action: string): action is HousekeepingActi
 }
 
 export const USE_REPO_CLEANUP_MESSAGE =
-  'Repo clean-up runs only from Repo → Clean up (/v1/admin/projects/:id/repo-cleanup): Mushi builds each list from a preview and re-checks every item when it runs.'
+  'Repo clean-up runs only from Repo → Clean up (/v1/admin/projects/:id/repo-cleanup): Mushi Mushi builds each list from a preview and re-checks every item when it runs.'

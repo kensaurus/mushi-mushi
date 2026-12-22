@@ -243,7 +243,7 @@ async function loadMergeOutcomeFailures(
         : 'merge_outcome:closed_unmerged',
       judgeReasoning:
         `The reviewer closed the auto-fix PR without merging. ` +
-        `Mushi's fix summary was: "${(row.summary ?? '').slice(0, 200)}". ` +
+        `Mushi Mushi's fix summary was: "${(row.summary ?? '').slice(0, 200)}". ` +
         (row.error ? `Worker error: ${String(row.error).slice(0, 200)}` : ''),
       suggestedCorrection: null,
     })

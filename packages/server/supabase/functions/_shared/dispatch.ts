@@ -13,7 +13,9 @@
  *                safety-stops.ts): no new fix while one is on
  *              - for a fix Mushi starts on its own, the per-source floor
  *                and the ask cap (ask-cap-db.ts, release flag
- *                ask_cap_and_source_floor): no job row is written
+ *                ask_cap_and_source_floor), then the owner's attention
+ *                budget (attention-gate.ts, release flag
+ *                attention_budget): no job row is written
  *              - inserting the fix_dispatch_jobs row
  *              - fire-and-forget invoke of the fix-worker
  *
@@ -34,6 +36,7 @@ import { emitFirstFixDispatched } from './funnel-steps.ts'
 import { safetyCheck, safetyStopFromDbError } from './safety-stops.ts'
 import { driftConfirmBlocks } from './security-check/drift-confirm.ts'
 import { askBrakeForReport } from './ask-cap-db.ts'
+import { attentionWait, clearAttentionWait } from './attention-gate.ts'
 
 export interface DispatchResult {
   ok: boolean
@@ -57,9 +60,11 @@ export interface DispatchResult {
     | 'DRIFT_CONFIRM_FIRST'
     // A fix Mushi would start on its own waits: its source rarely ships, or enough of its fixes wait on a person.
     | 'READY_TO_DRAFT'
+    // A fix Mushi would start on its own that is likely to need a person waits for the owner's weekly reading time.
+    | 'WAITING_FOR_TIME'
   message?: string
-  /** READY_TO_DRAFT only: which brake held it (the cap is app-wide; the floor is this report's source). */
-  brake?: 'ask_cap' | 'source_floor'
+  /** READY_TO_DRAFT / WAITING_FOR_TIME: which brake held it (the cap is app-wide; the floor is this report's source). */
+  brake?: 'ask_cap' | 'source_floor' | 'attention_budget'
 }
 
 interface DispatchInput {
@@ -137,7 +142,7 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
     return {
       ok: false,
       code: 'AUTOFIX_DISABLED',
-      message: 'This app is set to "Diagnose only", so Mushi does not draft fixes. Change it in Settings → General.',
+      message: 'This app is set to "Diagnose only", so Mushi Mushi does not draft fixes. Change it in Settings → General.',
     }
   }
 
@@ -223,6 +228,10 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
   if (input.trigger === 'automatic') {
     const asks = await askBrakeForReport(db, input.projectId, input.reportId)
     if (!asks.allowed) return { ok: false, code: 'READY_TO_DRAFT', message: asks.reason, brake: asks.brake === 'source_floor' ? 'source_floor' : 'ask_cap' }
+    // The owner's attention budget (release flag attention_budget, attention-gate.ts): a fix likely
+    // to need a person waits while what already waits for them, plus it, is over their weekly time.
+    const wait = await attentionWait(db, input.projectId, input.reportId)
+    if (wait) return { ok: false, code: 'WAITING_FOR_TIME', message: wait, brake: 'attention_budget' }
   }
 
   const { data: job, error: insertErr } = await db
@@ -245,6 +254,9 @@ export async function dispatchFixForReport(input: DispatchInput): Promise<Dispat
       message: insertErr?.message ?? 'Could not enqueue',
     }
   }
+
+  // Its fix started: it no longer waits for the owner's time (Home's "Waiting for your time").
+  void clearAttentionWait(db, input.projectId, input.reportId)
 
   invokeFixWorker(job.id).catch((err) => {
     log.warn('worker invocation failed', {

@@ -24,7 +24,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_NAV_STAT_SLICES, type NavStatSlices } from '../lib/extendedNavMeta'
 import { NAV_REGISTRY } from '../lib/navRegistry'
-import type * as LabsModule from '../lib/labs'
 
 const state = vi.hoisted(() => ({
   slices: null as unknown,
@@ -32,7 +31,7 @@ const state = vi.hoisted(() => ({
   recipe: null as unknown,
   firstUserTest: { runs: [], trend: [] } as unknown,
   features: new Set<string>(),
-  labs: new Set<string>(),
+  operator: false,
 }))
 
 vi.mock('../lib/usePageData', () => ({
@@ -48,12 +47,8 @@ vi.mock('../lib/usePageData', () => ({
 }))
 vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => 'p1' }))
 vi.mock('../lib/useEntitlements', () => ({
-  useEntitlements: () => ({ isSuperAdmin: false, has: (flag: string) => state.features.has(flag) }),
+  useEntitlements: () => ({ isSuperAdmin: false, isOperator: state.operator, has: (flag: string) => state.features.has(flag) }),
 }))
-vi.mock('../lib/labs', async (importOriginal) => {
-  const actual = await importOriginal<typeof LabsModule>()
-  return { ...actual, useLabs: () => ({ enabled: state.labs, isEnabled: (id: string) => state.labs.has(id), setEnabled: () => {} }) }
-})
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
 vi.mock('../components/PageHeaderBar', () => ({
   PageHeaderBar: ({ title }: { title: string }) => createElement('h1', null, title),
@@ -67,7 +62,8 @@ import { ChecksPage, checksStatus, idleSection, sortCheckCards } from './ChecksP
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const CORE_PATHS = ['/qa-coverage', '/health', '/fullstack-audit', '/inventory', '/recipe', '/design', '/content', '/first-user-test', '/judge', '/lessons']
-const LAB_PATHS = ['/ci', '/prompt-lab']
+// CI runners and AI prompts: Operator pages (ADR 0148), Labs before it; a builder never had their cards.
+const OPERATOR_CARD_PATHS = ['/ci', '/prompt-lab']
 const RECENT = new Date(Date.now() - 3_600_000).toISOString()
 
 function slices(over: Partial<NavStatSlices> = {}): NavStatSlices {
@@ -95,7 +91,7 @@ beforeEach(() => {
   state.recipe = null
   state.firstUserTest = { runs: [], trend: [] }
   state.features = new Set()
-  state.labs = new Set()
+  state.operator = false
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -113,7 +109,7 @@ function cardOrder(): string[] {
 describe('ChecksPage', () => {
   it('renders one card per core check with the registry label and description, linking to its path', () => {
     render()
-    expect(container.querySelector('h1')?.textContent).toBe('Checks')
+    expect(container.querySelector('h1')?.textContent).toBe('Health')
     for (const path of CORE_PATHS) {
       const entry = NAV_REGISTRY.find((e) => e.path === path)!
       const li = container.querySelector(`[data-testid="checks-card-${path.slice(1)}"]`)
@@ -244,12 +240,12 @@ describe('ChecksPage', () => {
     expect(container.querySelector('[data-testid="upgrade-inventory_v2"]')).toBeNull()
   })
 
-  it('lists a Lab page only while its Lab is on', () => {
+  it('lists CI runners and AI prompts for an operator only', () => {
     render()
-    for (const path of LAB_PATHS) expect(container.querySelector(`a[href="${path}"]`), path).toBeNull()
-    state.labs = new Set(['ai-prompts', 'ci-runners'])
+    for (const path of OPERATOR_CARD_PATHS) expect(container.querySelector(`a[href="${path}"]`), path).toBeNull()
+    state.operator = true
     render()
-    for (const path of LAB_PATHS) expect(container.querySelector(`a[href="${path}"]`), path).not.toBeNull()
+    for (const path of OPERATOR_CARD_PATHS) expect(container.querySelector(`a[href="${path}"]`), path).not.toBeNull()
   })
 
   it('reads a failed nav-meta as Status unavailable, never as a pass', () => {

@@ -35,7 +35,7 @@ export function safetyStopsUrl(consoleUrl: string, projectId: string): string {
 export function safetyStopText(projectName: string, stop: Pick<TrippedStop, 'message' | 'scope'>): { subject: string; text: string } {
   const what = stop.scope === 'project' ? 'automatic work' : stop.scope === 'cloud' ? 'cloud fixes' : 'a local lane'
   return {
-    subject: `Safety stop: Mushi paused ${what} for ${projectName}`,
+    subject: `Safety stop: Mushi Mushi paused ${what} for ${projectName}`,
     text: `${projectName}: ${stop.message} Nothing new starts until an owner or admin checks it and resets the stop with a reason.`,
   }
 }
@@ -184,7 +184,7 @@ export async function runSafetySweep(db: SupabaseClient, deps: SafetyNotifyDeps,
       if (due.length) {
         const name = await projectName(db, projectId)
         const lines = driftSentences(due)
-        const subject = `Mushi's agents are doing worse on ${name}`
+        const subject = `Mushi Mushi's agents are doing worse on ${name}`
         const text = `${name}: ${lines.join(' ')} Nothing was paused. Look at Health > Safety stops to see the trend.`
         const url = safetyStopsUrl(deps.consoleUrl, projectId)
         const { to, slack } = await channels(db, projectId, deps)

@@ -470,7 +470,7 @@ describe('worker problems are loud and fixable (ADR 0048 amendment 2026-10-28)',
         laneId: 'l1',
         laneName: 'glot',
         projectId: 'p1',
-        title: 'glot: a run has held an agent space for 4 h 10 min',
+        title: 'glot: a run has held an agent space for 4 hours 10 min',
         cause: "It has been in the repo's own commit hook (git commit) for 4 h.",
         sinceSec: 4 * 3600 + 600,
         stage: 'commit',
@@ -513,8 +513,8 @@ describe('worker problems are loud and fixable (ADR 0048 amendment 2026-10-28)',
     expect(list.textContent).toContain('An agent space is one coding agent running at a time')
     const stuck = q('worker-flag-run_stuck')!
     expect(stuck.textContent).toContain('Stuck run')
-    expect(stuck.textContent).toContain('glot: a run has held an agent space for 4 h 10 min')
-    expect(stuck.textContent).toContain('for 4 h 10 min')
+    expect(stuck.textContent).toContain('glot: a run has held an agent space for 4 hours 10 min')
+    expect(stuck.textContent).toContain('for 4 hours 10 min')
     expect(q('worker-flag-run_stuck-stage')!.textContent).toContain("in the repo's commit hook")
     expect(q('worker-flag-run_stuck-log')!.textContent).toContain('commit: pnpm exec tsc --noEmit')
     expect(stuck.textContent).toContain('Find it on the machine, on alienware:')
@@ -524,14 +524,14 @@ describe('worker problems are loud and fixable (ADR 0048 amendment 2026-10-28)',
     expect(q('workers-status')!.textContent).not.toContain('glot: a run has held an agent space')
     expect(q('workers-status')!.textContent).not.toContain('worker online')
     // The machine card says who holds the spaces, and the account check as it answered.
-    expect(q('worker-host-h1-slots')!.textContent).toContain("glot (4 h 10 min, in the repo's commit hook)")
+    expect(q('worker-host-h1-slots')!.textContent).toContain("glot (4 hours 10 min, in the repo's commit hook)")
     expect(q('worker-host-h1-checks')!.textContent).toContain('check timed out')
     expect(q('worker-host-h1-checks')!.textContent).toContain('(s***@g***.com) checked 15 min ago: "timed out after 90 s"')
     expect(q('worker-host-h1')!.textContent).toContain('load 37 on 16 cores')
     // The lane card shows the run's stage and log too.
     expect(q('worker-lane-l1-run-c9-detail')!.textContent).toContain("in the repo's commit hook")
     // Durations as of now: the lane row is a minute old (lastSeenAt 11:59), so a minute is added (laneRuns).
-    expect(q('worker-lane-l1-run-c9-detail')!.textContent).toContain('for 4 h 1 min · run 4 h 11 min · grok-4.7-xhigh-fast')
+    expect(q('worker-lane-l1-run-c9-detail')!.textContent).toContain('for 4 hours 1 min · run 4 hours 11 min · grok-4.7-xhigh-fast')
   })
 
   it('Stop this run asks first, then ends the claim', async () => {
@@ -697,7 +697,7 @@ describe('lane helpers', () => {
 describe('Workers round-3 review (2026-11-19)', () => {
   function offlineMachine(): WorkLanesData {
     const data = fixture()
-    // Last heartbeat 35 h ago; the machine's last word still says it was working.
+    // Last heartbeat 35 hours ago; the machine's last word still says it was working.
     data.hosts[0] = {
       ...data.hosts[0]!,
       online: false,
@@ -718,14 +718,14 @@ describe('Workers round-3 review (2026-11-19)', () => {
     state.data = offlineMachine()
     await render(createElement(WorkersPanel, { projectId: 'p1', now: NOW }))
     const heartbeat = q('worker-host-h1-heartbeat')!.textContent!
-    expect(heartbeat).toContain('35 h ago')
+    expect(heartbeat).toContain('35 hours ago')
     expect(heartbeat).not.toContain('working')
     expect(heartbeat).not.toContain('agents')
     expect(q('worker-host-h1-slots')!.textContent).toContain('At its last heartbeat')
     expect(q('worker-host-h1-slots')!.textContent).not.toContain('in use')
     expect(q('worker-host-h1-slots')!.textContent).not.toContain('coding agent at work')
     // The account check's age counts from now, not from the last heartbeat.
-    expect(q('worker-host-h1-checks')!.textContent).toContain('checked 35 h ago')
+    expect(q('worker-host-h1-checks')!.textContent).toContain('checked 35 hours ago')
     // Account, gh and (ADR 0087) the sandbox line: all idle on a machine that is offline.
     expect(pills(q('worker-host-h1-checks')!)).toEqual(['idle', 'idle', 'idle'])
     expect(pills(q('worker-host-h1-sandbox')!)).toEqual(['idle'])
@@ -810,12 +810,12 @@ describe('Workers round-3 review (2026-11-19)', () => {
     // Release 8: "off" takes captures only until its owner allowed code work without a sandbox (audited).
     expect(sandboxLine({ sandbox: { state: 'off', detail: '' } })).toEqual({ status: 'failed', label: 'off', text: 'This machine can only take captures and first-time user tests, never code fixes or review changes: its sandbox is turned off and its owner has not allowed code work without one.' })
     expect(sandboxLine({ sandbox: { state: 'off', detail: '' } }, { decision: 'refused', reason: 'not on this box', decidedAt: null }).status).toBe('failed')
-    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } }, { decision: 'allowed', reason: 'throwaway VM', decidedAt: null })).toEqual({ status: 'slow', label: 'off', text: `Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto". Its agents can read this machine's files. Its owner allowed code work without a sandbox: "throwaway VM".` })
+    expect(sandboxLine({ sandbox: { state: 'off', detail: '' } }, { decision: 'allowed', reason: 'throwaway VM', decidedAt: null })).toEqual({ status: 'slow', label: 'off', text: `Runs its coding agents without the sandbox, so it takes only low-risk reports (no security report, no report that names no file, no audit). Turn it on with the worker setting "sandbox": "auto". Its agents can read this machine's files. Its owner allowed code work without a sandbox: "throwaway VM".` })
     expect(sandboxLine({ sandbox: { state: 'none', detail: 'bubblewrap (bwrap) is not installed' } })).toMatchObject({ status: 'failed', label: 'missing', text: 'This machine can only take captures and first-time user tests, never code fixes or review changes: no sandbox is installed. bubblewrap (bwrap) is not installed' })
     expect(sandboxLine({}).text).toMatch(/^This machine can only take captures .* until its CLI says where its agents run/)
     // On the machine's lanes: one line, none when it runs the sandbox.
     expect(lanesSandboxLine({ sandbox: { state: 'off' } })).toBe('Sandbox off: this machine can only take captures until its owner allows code work without a sandbox. Its lanes take no code fixes or review changes.')
-    expect(lanesSandboxLine({ sandbox: { state: 'off' } }, { decision: 'allowed', reason: 'r', decidedAt: null })).toBe('Sandbox off: Runs its coding agents without the sandbox. Turn it on with the worker setting "sandbox": "auto".')
+    expect(lanesSandboxLine({ sandbox: { state: 'off' } }, { decision: 'allowed', reason: 'r', decidedAt: null })).toBe('Sandbox off: Runs its coding agents without the sandbox, so it takes only low-risk reports (no security report, no report that names no file, no audit). Turn it on with the worker setting "sandbox": "auto".')
     expect(lanesSandboxLine({ sandbox: { state: 'none' } })).toBe('Sandbox missing: this machine can only take captures. Its lanes take no code fixes or review changes.')
     expect(lanesSandboxLine({})).toBe('Sandbox not reported: this machine can only take captures. Its lanes take no code fixes or review changes.')
     expect(lanesSandboxLine({ sandbox: { state: 'bwrap' } })).toBeNull()

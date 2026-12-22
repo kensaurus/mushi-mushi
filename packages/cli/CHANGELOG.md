@@ -1,5 +1,57 @@
 # @mushi-mushi/cli
 
+## 0.53.0
+
+### Minor Changes
+
+- 42af6bb: `mushi security scan` finds a script that a repo's settings make Claude Code, Gemini CLI, Cursor or VS Code start by themselves, the way the AI Hulud malware spreads. A planted one is a high finding; other scripts that start by themselves are listed for you to read. The scan now also reads `.gemini/settings.json`, `.cursor/hooks.json`, `.github/hooks/*.json` and `.vscode/tasks.json`.
+
+  `mushi work` and local workers check their checkout for a planted script before they install or start anything, and start no agent when they find one. Claude Code runs load no settings, hooks or `apiKeyHelper` from the repo; they still read `CLAUDE.md` and `AGENTS.md`. If a Claude Code hook in your repo did something a fix needs, move it to a git hook or a script your `CLAUDE.md` names.
+
+- 731e67c: The setup wizard ends with a checklist of what it saw happen (dependencies, settings, code, app connected, test report) and says "Setup complete." only when all five are proven. A failed install now exits with status 1 and prints the command to run. On Windows the install works: npm, pnpm, yarn and bun start without a shell. Plain Node projects are detected (`--framework node`) and get `MUSHI_` names in `.env`, as Express, Fastify and Hono now do. `--dry-run` lists the same changes the run makes with the same flags, and a replaced setting or an edited file is named as done without asking. An app that already uses Mushi Mushi is not edited again, and other `MUSHI_*` settings in your env file are kept. The wizard's own calls no longer count as your app checking in. `mushi fixes verify --json` adds `status` (`checked`, `queued`, `not_checked`), so a queued re-check is not read as a result.
+
+## 0.52.1
+
+### Patch Changes
+
+- 64eee81: The wizard's sign-out check counts only real sign-out calls. Icon imports, type fields, text, other SDKs' sign-outs (RevenueCat, Google sign-in) and signing out other sessions no longer warn, and a call counts as covered when the function around it, or the app's own sign-out function it calls, reaches Mushi `reset()`. In a large app it now says it read the first 2,000 source files.
+
+## 0.52.0
+
+### Minor Changes
+
+- 6c37984: Plain `http://` to another machine is now refused: the CLI and the MCP server send an API key or a sign-in token only to an `https://` endpoint, or to `http://` on the same machine (`localhost`, `127.0.0.0/8`, `[::1]`). This corrects the previous release's note that plain-http self-hosts keep working.
+
+  - For your own server on another machine, put it behind `https://` (a reverse proxy such as Caddy, or a tunnel) and set that address with `mushi config endpoint https://…` or `MUSHI_API_ENDPOINT`.
+  - For a devcontainer, a CI container or a LAN self-host you cannot put behind HTTPS, set `MUSHI_ALLOW_INSECURE_HTTP=1`. It allows plain `http://` to a private-network address only (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `*.local`, `host.docker.internal`) and prints a warning, because anyone on that network can read the key. For the MCP server, put it in the server's `env` block.
+  - A public host over plain `http://` is refused, with or without the switch.
+
+  The refusal names the switch when the address is a private one. The VS Code extension follows the same rule (start VS Code with `MUSHI_ALLOW_INSECURE_HTTP=1` for a private-network address).
+
+- a22e9a6: `npx mushi-mushi` now looks for your app's sign-out code and warns when it finds no Mushi `reset()` near it. Calling `reset()` on sign-out is required: it starts the next person on the device with none of the last person's reports. The check only reads your source files.
+
+### Patch Changes
+
+- 6c37984: A worker with `"sandbox": "off"` no longer runs a code-read audit with any agent (before, only Cursor audits were refused). The server also stops handing such a machine security reports, reports whose fix is high risk or of unknown risk (one that names no file), and audits; the claim says why.
+
+## 0.51.0
+
+### Minor Changes
+
+- 689485f: The key `mushi login` saves is now used only for the server it was saved for. With `MUSHI_API_ENDPOINT`, `--endpoint` or `mushi config endpoint` naming another server, the CLI and the MCP server say so and ask you to sign in there (`mushi login --endpoint <url>`) or set `MUSHI_API_KEY` for it. A key given together with the address works as before, and so do plain `http:` servers of your own. An address set only in the environment is no longer written into the saved config by commands that save something else.
+
+  Keys in the OS keychain are now stored per profile and server, and the profile switched to with `mushi profile use` gets its own. With one profile nothing changes. A keychain entry from an older version with no key in the config file beside it is not used: the CLI asks you to run `mushi login` once.
+
+- 689485f: `mushi project create` now makes two keys, as `mushi init` does: a send-only key (`report:write`) for the app's `.env.local`, and a key that can also read reports in your own CLI config, where your editor's MCP server finds it. `.env.local` is written readable by you only, and the command warns when git does not ignore it.
+- 689485f: Every run of the local worker and of `mushi work` now has git storage of its own, thrown away with the run. The worker makes its own clone of each repo once, says so in one line, and no longer uses the git folder of the clone you configured for its runs. Several runs on one repo at the same time no longer affect each other, and one that was stopped half-way leaves nothing the next one reads. Every git command the worker starts has a time limit.
+
+### Patch Changes
+
+- 928c496: A fix's screen capture in the bubblewrap sandbox can start its capture tool again when `MUSHI_UX_BIN` points to a global install under the home folder. The sandbox now shows that package read-only. Before, every branch capture failed with `MODULE_NOT_FOUND` before taking a page.
+- 0c9cdb0: A signed-in Screens check on your worker now files its top causes as Mushi Mushi reports (at most 5 a check, within the app's open-report cap), as "Check my site" already did. Before, the check scored the pages but nobody filed what it found.
+- 689485f: Taking a fix branch's screens on a local worker now uses the same guarded git as the rest of the worker, with the repo's hooks off, and sends only the plain picture and facts files the capture made. Anything else in their place stops the run with a message.
+- 689485f: The local worker's red-green check now swaps files only with git inside the sandbox, and puts the fix back exactly as it was staged, also for deleted files, binary files and file names outside ASCII. After an agent has run, the worker no longer writes to its worktree or starts git or `gh` there from outside the sandbox.
+
 ## 0.50.0
 
 ### Minor Changes

@@ -44,6 +44,7 @@ import { dispatchRewardWebhook } from '../../_shared/reward-webhooks.ts'
 import { verifyHostJwt } from '../../_shared/verify-host-jwt.ts'
 import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts'
 import { reporterKeyOrNull } from '../../_shared/reporter-token.ts'
+import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import { exportSubjectData } from '../../_shared/report-objects.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import {
@@ -56,6 +57,9 @@ import { evaluateQuestProgress } from '../../_shared/quest-tracker.ts'
 import { log } from '../../_shared/logger.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
 import { heldProjectsOfOrg, isLegalHoldError, LEGAL_HOLD_PERSON_MESSAGE, queueErasureForHold } from '../../_shared/legal-hold.ts'
+import { isServerAwardedAction } from '../../_shared/reward-actions.ts'
+import { rateLimitActorId } from '../../_shared/tenant-observability.ts'
+import { forwardedClientIp } from '../../_shared/edge-proxy.ts'
 
 declare const Deno: { env: { get(name: string): string | undefined } }
 
@@ -118,8 +122,13 @@ export const rewardRulesBatchSchema = boundedArray(rewardRuleUpsertSchema, 200)
 /** @internal Exported for tests. */
 export const rewardTiersBatchSchema = boundedArray(rewardTierUpsertSchema, 200)
 
-const webhookCreateSchema = z.object({
-  url: z.string().url().refine((u) => u.startsWith('https://'), 'Must be HTTPS'),
+/**
+ * @internal Exported for tests. The URL must be a public https address: no
+ * private, loopback, link-local or metadata host, no credentials, no blocked
+ * port (assertSafeOutboundUrl). Delivery checks again after DNS (publicFetch).
+ */
+export const webhookCreateSchema = z.object({
+  url: z.string().url().refine((u) => assertSafeOutboundUrl(u).ok, 'Must be a public HTTPS URL (not a private, loopback or metadata address).'),
   // Optional: when omitted we mint a cryptographically-strong secret and return
   // it once (API-key style). Hosts paste it into MUSHI_REWARDS_SECRET.
   secret: z.string().min(16).max(256).optional(),
@@ -179,6 +188,75 @@ type EndUserAccess =
   | { ok: true; endUserId: string | null }
   | { ok: false; status: 401 | 403 | 429; code: string; message: string }
 
+type EndUserProof =
+  | { ok: true; hostProvider: boolean }
+  | { ok: false; status: 401 | 403; code: string; message: string }
+
+/**
+ * Proof, checked on THIS request, that the caller acts for `externalUserId`:
+ *   - when the project has an enabled host auth provider, a host JWT
+ *     (X-Mushi-Host-Jwt) whose `sub` is that user;
+ *   - otherwise X-Mushi-User-Token, signed by the host backend with the
+ *     project's identity secret, naming that user.
+ * The public SDK key is never proof (it is in every visitor's browser), and
+ * neither is a verification recorded earlier (end_users.jwt_verified_at).
+ * `need` starts the message a caller without proof gets ("Payout setup needs").
+ */
+async function proveEndUser(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  endUserId: string,
+  externalUserId: string,
+  need: string,
+): Promise<EndUserProof> {
+  const { count: providerCount } = await db
+    .from('host_auth_providers')
+    .select('project_id', { count: 'exact', head: true })
+    .eq('project_id', projectId)
+    .eq('enabled', true)
+
+  if ((providerCount ?? 0) > 0) {
+    const token = c.req.header('x-mushi-host-jwt')
+    if (!token) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'HOST_JWT_REQUIRED',
+        message: 'This project verifies end users: send the host JWT for this user in X-Mushi-Host-Jwt.',
+      }
+    }
+    try {
+      const verified = await verifyHostJwt({ token, projectId, endUserId, expectedSub: externalUserId })
+      if (verified.sub !== externalUserId) {
+        return { ok: false, status: 403, code: 'HOST_JWT_SUBJECT_MISMATCH', message: 'Host JWT subject does not match userId.' }
+      }
+    } catch {
+      return { ok: false, status: 403, code: 'HOST_JWT_INVALID', message: 'Host JWT failed verification.' }
+    }
+    return { ok: true, hostProvider: true }
+  }
+
+  // No host provider: the host backend's signature for this user (HS256 with
+  // the project's identity secret). Until 2026-09-22 the privacy routes took
+  // the public SDK key alone (audit #31).
+  const verified = await verifyEndUserToken(db, projectId, c.req.header(MUSHI_USER_TOKEN_HEADER))
+  if (!verified) {
+    return {
+      ok: false,
+      status: 401,
+      code: 'IDENTITY_PROOF_REQUIRED',
+      message:
+        `${need} proof that the request is for this user: send X-Mushi-User-Token signed with the ` +
+        "project's identity secret, or configure a host auth provider and send X-Mushi-Host-Jwt.",
+    }
+  }
+  if (verified.externalUserId !== externalUserId) {
+    return { ok: false, status: 403, code: 'IDENTITY_SUBJECT_MISMATCH', message: 'X-Mushi-User-Token subject does not match userId.' }
+  }
+  return { ok: true, hostProvider: false }
+}
+
 /** @internal Exported for tests (rewards-privacy-proof.test.ts). */
 export async function authorizeEndUserPrivacyAccess(
   c: Context,
@@ -205,52 +283,9 @@ export async function authorizeEndUserPrivacyAccess(
     .maybeSingle()
   if (!eu) return { ok: true, endUserId: null }
 
-  const { count: providerCount } = await db
-    .from('host_auth_providers')
-    .select('project_id', { count: 'exact', head: true })
-    .eq('project_id', projectId)
-    .eq('enabled', true)
-
-  if ((providerCount ?? 0) > 0) {
-    const token = c.req.header('x-mushi-host-jwt')
-    if (!token) {
-      return {
-        ok: false,
-        status: 401,
-        code: 'HOST_JWT_REQUIRED',
-        message: 'This project verifies end users: send the host JWT for this user in X-Mushi-Host-Jwt.',
-      }
-    }
-    try {
-      const verified = await verifyHostJwt({ token, projectId, endUserId: eu.id, expectedSub: externalUserId })
-      if (verified.sub !== externalUserId) {
-        return { ok: false, status: 403, code: 'HOST_JWT_SUBJECT_MISMATCH', message: 'Host JWT subject does not match userId.' }
-      }
-    } catch {
-      return { ok: false, status: 403, code: 'HOST_JWT_INVALID', message: 'Host JWT failed verification.' }
-    }
-    return { ok: true, endUserId: eu.id }
-  }
-
-  // No host provider: the request must carry the host backend's signature for
-  // this user (X-Mushi-User-Token, HS256 with the project's identity secret).
-  // A public SDK key alone is not proof — it is in every visitor's browser, so
-  // until 2026-09-22 anyone could export or erase any end user who had used
-  // the project, given only their external id (audit #31).
-  const verified = await verifyEndUserToken(db, projectId, c.req.header(MUSHI_USER_TOKEN_HEADER))
-  if (!verified) {
-    return {
-      ok: false,
-      status: 401,
-      code: 'IDENTITY_PROOF_REQUIRED',
-      message:
-        'Export and erasure need proof that the request is for this user: send X-Mushi-User-Token signed with the ' +
-        "project's identity secret, or configure a host auth provider and send X-Mushi-Host-Jwt.",
-    }
-  }
-  if (verified.externalUserId !== externalUserId) {
-    return { ok: false, status: 403, code: 'IDENTITY_SUBJECT_MISMATCH', message: 'X-Mushi-User-Token subject does not match userId.' }
-  }
+  const proof = await proveEndUser(c, db, projectId, eu.id, externalUserId, 'Export and erasure need')
+  if (!proof.ok) return proof
+  if (proof.hostProvider) return { ok: true, endUserId: eu.id }
 
   for (const table of END_USER_FOOTPRINT_TABLES) {
     const { count } = await db
@@ -266,6 +301,147 @@ export async function authorizeEndUserPrivacyAccess(
 }
 
 const SDK_ME_READ_MAX_PER_MINUTE = 300
+
+/**
+ * POST /v1/sdk/activity budgets. The SDK flushes a person's queue at most
+ * every 30 s (2 a minute), so the per-person cap leaves headroom for retries;
+ * the per-IP cap allows a shared (carrier NAT, office) address; the per-app
+ * cap bounds one key. All three fail closed.
+ */
+const ACTIVITY_LIMITS = {
+  perUserPerMinute: 10,
+  perIpPerMinute: 120,
+  perProjectPerMinute: 1200,
+} as const
+
+type LimitOutcome = 'ok' | 'limited' | 'unavailable'
+
+async function claimStrictLimit(
+  db: ReturnType<typeof getServiceClient>,
+  actorKey: string,
+  scope: string,
+  max: number,
+): Promise<LimitOutcome> {
+  const { error } = await db.rpc('scoped_rate_limit_claim', {
+    p_user_id: await rateLimitActorId(actorKey),
+    p_scope: scope,
+    p_max_per_window: max,
+    p_window: '1 minute',
+  })
+  if (!error) return 'ok'
+  if ((error.message ?? '').includes('rate_limit_exceeded')) return 'limited'
+  rlog.error('activity_rate_limit_claim_failed', { scope, error: error.message })
+  return 'unavailable'
+}
+
+/** The 429/503 for an activity batch over its budget, or null. */
+async function claimActivityLimits(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  externalUserId: string,
+): Promise<Response | null> {
+  const ip = (await forwardedClientIp((n) => c.req.header(n), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined)) ?? 'unknown'
+  const claims: Array<[string, string, number]> = [
+    [`${projectId}:${externalUserId}`, 'sdk_activity_user', ACTIVITY_LIMITS.perUserPerMinute],
+    [`sdk_activity_ip:${ip}`, 'sdk_activity_ip', ACTIVITY_LIMITS.perIpPerMinute],
+    [projectId, 'sdk_activity_project', ACTIVITY_LIMITS.perProjectPerMinute],
+  ]
+  for (const [actor, scope, max] of claims) {
+    const outcome = await claimStrictLimit(db, actor, scope, max)
+    if (outcome === 'limited') {
+      c.header('Retry-After', '60')
+      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many activity batches. Retry in 60 seconds.' } }, 429)
+    }
+    if (outcome === 'unavailable') {
+      c.header('Retry-After', '30')
+      return c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Activity is not accepted right now. Retry shortly.' } }, 503)
+    }
+  }
+  return null
+}
+
+/**
+ * True when the project has a way to prove its end users: an enabled host auth
+ * provider or an identity secret for X-Mushi-User-Token. A failed read counts
+ * as true (fail closed: nothing is credited without proof).
+ */
+async function projectVerifiesIdentity(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean> {
+  const { count, error: provErr } = await db
+    .from('host_auth_providers')
+    .select('project_id', { count: 'exact', head: true })
+    .eq('project_id', projectId)
+    .eq('enabled', true)
+  if (provErr) return true
+  if ((count ?? 0) > 0) return true
+  const { data, error } = await db
+    .from('project_settings')
+    .select('assistant_identity_secret_ref')
+    .eq('project_id', projectId)
+    .maybeSingle()
+  if (error) return true
+  return Boolean((data as { assistant_identity_secret_ref?: string | null } | null)?.assistant_identity_secret_ref)
+}
+
+type ActivityProof =
+  | { ok: true; verified: boolean }
+  | { ok: false; status: 403; code: string; message: string }
+
+/**
+ * Who sent an activity batch. A host JWT (body `host_jwt` or X-Mushi-Host-Jwt,
+ * when the project has a host auth provider) or X-Mushi-User-Token that names
+ * this user makes it verified; either one sent and failing is refused. A batch
+ * with neither is unverified, not refused: the SDK sends no proof when the
+ * host app has none to give.
+ */
+async function activityIdentityProof(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  endUserId: string,
+  externalUserId: string,
+  bodyHostJwt: string | undefined,
+): Promise<ActivityProof> {
+  const hostJwt = bodyHostJwt || c.req.header('x-mushi-host-jwt')
+  if (hostJwt) {
+    const { count: providerCount } = await db
+      .from('host_auth_providers')
+      .select('project_id', { count: 'exact', head: true })
+      .eq('project_id', projectId)
+      .eq('enabled', true)
+    // Without a provider there is nothing to check the token against; it is
+    // ignored, as before, rather than refused.
+    if ((providerCount ?? 0) > 0) {
+      try {
+        const verified = await verifyHostJwt({ token: hostJwt, projectId, endUserId, expectedSub: externalUserId })
+        if (verified.sub !== externalUserId) {
+          return { ok: false, status: 403, code: 'HOST_JWT_SUBJECT_MISMATCH', message: 'Host JWT subject does not match user_id.' }
+        }
+        return { ok: true, verified: true }
+      } catch {
+        return { ok: false, status: 403, code: 'HOST_JWT_INVALID', message: 'Host JWT failed verification.' }
+      }
+    }
+  }
+
+  const userToken = c.req.header(MUSHI_USER_TOKEN_HEADER)
+  if (userToken) {
+    const verified = await verifyEndUserToken(db, projectId, userToken)
+    if (!verified || verified.externalUserId !== externalUserId) {
+      return { ok: false, status: 403, code: 'IDENTITY_SUBJECT_MISMATCH', message: 'X-Mushi-User-Token does not match user_id.' }
+    }
+    return { ok: true, verified: true }
+  }
+  return { ok: true, verified: false }
+}
+
+/**
+ * Most bonus points one POST /v1/admin/rewards/bonus-points call may award
+ * (owner or admin, console or an mcp:write key). The MCP tool schema
+ * (packages/mcp server.ts and catalog.ts) and the console's input state the
+ * same limit.
+ */
+export const BONUS_POINTS_MAX_PER_CALL = 50_000
 
 /**
  * End user for the /v1/sdk/me/{points,tier,history} reads. These run on the
@@ -394,6 +570,16 @@ async function resolveRewardsOrgId(
   return requireRewardsOrg(c, userId)
 }
 
+/**
+ * Where Stripe Connect sends an app's end user back: setup finished, or the short-lived link ran
+ * out. Both are public console pages for them (apps/admin/src/lib/payoutSetupReturn.ts,
+ * PAYOUT_SETUP_PATHS); before 2026-12-14 neither had a route and Stripe returned to Not found.
+ */
+export function payoutOnboardingUrls(appUrl: string): { returnUrl: string; refreshUrl: string } {
+  const base = appUrl.replace(/\/+$/, '')
+  return { returnUrl: `${base}/rewards/payout/complete`, refreshUrl: `${base}/rewards/payout/onboard` }
+}
+
 // ─────────────────────────────────────────────────────────────
 export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void {
 
@@ -421,7 +607,24 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     const { user_id, user_traits, opted_in, reporter_token_hash, host_jwt, events } = parsed.data
+
+    // The public key may send only the app's own activity. Report outcomes,
+    // quest completions and legacy reputation actions are awarded by the
+    // server; a batch carrying one is refused whole, before anything is written.
+    const serverOnly = events.find((e) => isServerAwardedAction(e.action))
+    if (serverOnly) {
+      return c.json({
+        ok: false,
+        error: {
+          code: 'SERVER_ONLY_ACTION',
+          message: `"${serverOnly.action.slice(0, 64)}" is awarded by Mushi Mushi itself, not sent by an app. Send only your app's own activity.`,
+        },
+      }, 403)
+    }
+
     const db = getServiceClient()
+    const limited = await claimActivityLimits(c, db, projectId, user_id)
+    if (limited) return limited
 
     // Check rewards_enabled for this project
     const { data: ps } = await db
@@ -446,37 +649,72 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     // once here: the anti-fraud join and the reputation row both need it, and
     // the raw value must never reach storage.
     const reporterKey = await reporterKeyOrNull(reporter_token_hash)
+
+    // Consent is written below, after the identity check: the public key
+    // alone must not change an existing person's consent (any app in the org
+    // could otherwise opt every known user in or out).
+    const { data: existingRow, error: existingErr } = await db
+      .from('end_users')
+      .select('id')
+      .eq('organization_id', organizationId)
+      .eq('external_user_id', user_id)
+      .maybeSingle()
+    if (existingErr) {
+      rlog.error('end_user_lookup_failed', { projectId, error: existingErr.message })
+      return c.json({ ok: false, error: { code: 'END_USER_RESOLVE_FAILED', message: 'Could not resolve end user' } }, 503)
+    }
+
     const endUser = await resolveEndUser(db, {
       organizationId,
       externalUserId: user_id,
       traits: user_traits,
       reporterTokenHash: reporterKey,
-      optedInToRewards: opted_in,
     })
 
     if (!endUser) {
       return c.json({ ok: false, error: { code: 'END_USER_RESOLVE_FAILED', message: 'Could not resolve end user' } }, 500)
     }
 
-    // Drop if user has not opted in (GDPR compliance)
-    if (!endUser.optedInToRewards) {
-      return c.json({ ok: true, data: { accepted: 0, total: events.length, reason: 'not_opted_in' } })
+    // Identity proof on THIS request. Proof that is sent and fails is refused;
+    // no proof means the batch counts as unverified (app actions only, each
+    // within its daily cap; rules that require verification award nothing).
+    const proof = await activityIdentityProof(c, db, projectId, endUser.id, user_id, host_jwt)
+    if (!proof.ok) {
+      return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
     }
 
-    // P2: attempt JWT verification if host_jwt is present
-    if (host_jwt) {
-      try {
-        await verifyHostJwt({
-          token: host_jwt,
-          projectId,
-          endUserId: endUser.id,
-          expectedSub: user_id,
-        })
-      } catch (jwtErr) {
-        // Non-fatal — activity is still accepted; jwt_verified_at remains null.
-        // Monetary payouts require verified JWT but activity tracking does not.
-        rlog.warn('host_jwt_verification_failed', { error: String(jwtErr), endUserId: endUser.id })
+    let optedIn = endUser.optedInToRewards
+    let consentUnverified = false
+    if (typeof opted_in === 'boolean' && opted_in !== optedIn) {
+      if (proof.verified || !existingRow) {
+        const { error: consentErr } = await db
+          .from('end_users')
+          .update({ opted_in_to_rewards: opted_in, updated_at: new Date().toISOString() })
+          .eq('id', endUser.id)
+        if (consentErr) {
+          rlog.error('consent_write_failed', { projectId, error: consentErr.message })
+          return c.json({ ok: false, error: { code: 'CONSENT_WRITE_FAILED', message: 'Could not save consent' } }, 503)
+        }
+        optedIn = opted_in
+      } else {
+        consentUnverified = true
       }
+    }
+
+    // Drop if user has not opted in (GDPR compliance)
+    if (!optedIn) {
+      return c.json({
+        ok: true,
+        data: { accepted: 0, total: events.length, reason: consentUnverified ? 'consent_needs_identity' : 'not_opted_in' },
+      })
+    }
+
+    // A project that can prove who its users are (a host auth provider or an
+    // identity secret) credits only batches that prove it: otherwise anyone
+    // holding the public key could credit any of its users. Answered like the
+    // other drops (200, nothing accepted) so the SDK keeps sending.
+    if (!proof.verified && (await projectVerifiesIdentity(db, projectId))) {
+      return c.json({ ok: true, data: { accepted: 0, total: events.length, reason: 'identity_required' } })
     }
 
     // Award points for each event (in sequence to avoid race on velocity caps)
@@ -490,6 +728,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
           action: event.action,
           metadata: event.metadata as Record<string, unknown>,
           reporterTokenHash: reporterKey,
+          identityVerified: proof.verified,
         })
         accepted++
       } catch (err) {
@@ -522,20 +761,46 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     try { raw = await c.req.json() } catch {
       return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body was not valid JSON.' } }, 400)
     }
-    const s = z.object({ user_id: z.string(), opted_in: z.boolean() }).safeParse(raw)
+    const s = z.object({ user_id: z.string().min(1).max(512), opted_in: z.boolean() }).safeParse(raw)
     if (!s.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)
 
     const db = getServiceClient()
+    // Same per-app budget as the other privacy routes; fails closed.
+    const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
+      p_user_id: projectId,
+      p_scope: 'sdk_me_privacy',
+      p_max_per_window: PRIVACY_ROUTE_MAX_PER_MINUTE,
+      p_window: '1 minute',
+    })
+    if (rateErr) {
+      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many privacy requests. Retry in 60 seconds.' } }, 429)
+    }
+
     const organizationId = await getOrgIdForProject(db, projectId)
     if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
 
-    const endUser = await resolveEndUser(db, {
-      organizationId,
-      externalUserId: s.data.user_id,
-      optedInToRewards: s.data.opted_in,
-    })
+    const endUser = await resolveEndUser(db, { organizationId, externalUserId: s.data.user_id })
+    if (!endUser) {
+      return c.json({ ok: false, error: { code: 'END_USER_RESOLVE_FAILED', message: 'Could not resolve end user' } }, 500)
+    }
 
-    return c.json({ ok: !!endUser, data: { opted_in: s.data.opted_in } })
+    // Consent belongs to the person: the public SDK key is not proof of who
+    // that is (it ships in every visitor's browser).
+    const proof = await proveEndUser(c, db, projectId, endUser.id, s.data.user_id, 'Changing rewards consent needs')
+    if (!proof.ok) {
+      return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
+    }
+
+    const { error: consentErr } = await db
+      .from('end_users')
+      .update({ opted_in_to_rewards: s.data.opted_in, updated_at: new Date().toISOString() })
+      .eq('id', endUser.id)
+    if (consentErr) {
+      rlog.error('consent_write_failed', { projectId, error: consentErr.message })
+      return c.json({ ok: false, error: { code: 'CONSENT_WRITE_FAILED', message: 'Could not save consent' } }, 503)
+    }
+
+    return c.json({ ok: true, data: { opted_in: s.data.opted_in } })
   })
 
   // ===========================================================
@@ -721,7 +986,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   // ===========================================================
   // P2 SDK: POST /v1/sdk/me/payout/onboard
   // Returns a Stripe Connect Express onboarding URL for the end user.
-  // Requires JWT verification on the end user (jwt_verified_at must be set).
+  // Requires proof on this request that the caller acts for the end user
+  // (proveEndUser): a host JWT, or X-Mushi-User-Token.
   // ===========================================================
   app.post('/v1/sdk/me/payout/onboard', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string
@@ -746,35 +1012,42 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       }, 403)
     }
 
-    // Check if JWT verified for this user
-    const { data: eu } = await db
+    const { data: eu, error: euErr } = await db
       .from('end_users')
-      .select('id, jwt_verified_at, external_user_id')
+      .select('id')
       .eq('organization_id', organizationId)
       .eq('external_user_id', userId)
-      .single()
-
+      .maybeSingle()
+    if (euErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not look up this user. Retry shortly.' } }, 500)
     if (!eu) return c.json({ ok: false, error: { code: 'USER_NOT_FOUND' } }, 404)
 
-    if (!eu.jwt_verified_at) {
+    // Proof on this request that the caller acts for this user, before any
+    // payout account is read or created. Until 2026-12-14 the only gate was
+    // end_users.jwt_verified_at, a flag set by any earlier verification, so
+    // the public SDK key plus a user id got that user's onboarding link.
+    const proof = await proveEndUser(c, db, projectId, eu.id, userId, 'Payout setup needs')
+    if (!proof.ok) return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
+
+    // Stripe sends the person back to this server's console. No built-in
+    // fallback: a wrong origin would hand them to someone else's site.
+    const returnUrl = Deno.env.get('APP_URL')?.replace(/\/+$/, '')
+    if (!returnUrl) {
+      rootLog.error('payout_onboard_app_url_unset', { projectId })
       return c.json({
         ok: false,
-        error: {
-          code: 'JWT_VERIFICATION_REQUIRED',
-          message: 'Identity must be verified before Stripe onboarding. Call verifyUserToken first.',
-        },
-      }, 403)
+        error: { code: 'PAYOUTS_NOT_CONFIGURED', message: 'Payout setup is not configured on this server (APP_URL is not set).' },
+      }, 503)
     }
 
-    // Check if payout account already exists
-    const { data: existingAccount } = await db
+    const { data: existingAccount, error: accountErr } = await db
       .from('reward_payout_accounts')
-      .select('stripe_connect_account_id, kyc_status, onboarding_url_expires_at')
+      .select('stripe_connect_account_id, kyc_status')
       .eq('end_user_id', eu.id)
-      .single()
+      .maybeSingle()
+    // A failed read must not look like "no account": that would open a second one.
+    if (accountErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not read the payout account. Retry shortly.' } }, 500)
 
     const cfg = stripeFromEnv()
-    const returnUrl = Deno.env.get('APP_URL') ?? 'https://mushi.kensaur.us'
 
     let stripeAccountId: string
     let kycStatus: string
@@ -788,31 +1061,38 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
         return c.json({ ok: true, data: { status: 'complete', message: 'KYC already complete. Payouts are enabled.' } })
       }
     } else {
-      // Create a new Stripe Connect Express account
+      // One Connect account per end user: a retry after a lost response or a
+      // failed save gets the same account back from Stripe.
       const stripeAccount = await createConnectAccount(cfg, {
         endUserId: eu.id,
         metadata: { org_id: organizationId, project_id: projectId },
+        idempotencyKey: `payout-connect-account:${eu.id}`,
       })
       stripeAccountId = stripeAccount.id
       kycStatus = 'in_progress'
 
-      await db.from('reward_payout_accounts').upsert({
+      const { error: saveErr } = await db.from('reward_payout_accounts').upsert({
         end_user_id: eu.id,
         stripe_connect_account_id: stripeAccountId,
         kyc_status: 'in_progress',
       })
+      if (saveErr) {
+        rootLog.error('payout_account_save_failed', { projectId, endUserId: eu.id, stripeAccountId, err: saveErr.message })
+        return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Could not save the payout account. Retry shortly.' } }, 500)
+      }
     }
 
     // Generate a new onboarding link (short-lived, 5 min)
     const link = await createConnectOnboardingLink(cfg, {
       accountId: stripeAccountId,
-      returnUrl: `${returnUrl}/rewards/payout/complete`,
-      refreshUrl: `${returnUrl}/rewards/payout/onboard`,
+      ...payoutOnboardingUrls(returnUrl),
     })
 
-    await db.from('reward_payout_accounts')
+    const { error: expiryErr } = await db.from('reward_payout_accounts')
       .update({ onboarding_url_expires_at: new Date(link.expires_at * 1000).toISOString() })
       .eq('end_user_id', eu.id)
+    // The link works without the stored expiry; say so in the logs and answer.
+    if (expiryErr) rootLog.warn('payout_onboard_expiry_save_failed', { projectId, endUserId: eu.id, err: expiryErr.message })
 
     return c.json({
       ok: true,
@@ -2058,7 +2338,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       // Accept either the internal UUID or the external string ID
       end_user_id: z.string().uuid().optional(),
       external_user_id: z.string().min(1).optional(),
-      points: z.number().int().min(1).max(50000),
+      points: z.number().int().min(1).max(BONUS_POINTS_MAX_PER_CALL),
       reason: z.string().max(200),
     }).refine((d) => d.end_user_id || d.external_user_id, {
       message: 'Provide either end_user_id or external_user_id',
@@ -2092,17 +2372,13 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     })
     if (activityInsert.error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: activityInsert.error.message } }, 500)
 
-    // Update the denormalized totals
-    const { data: pts } = await db.from('end_user_points').select('total_points, points_30d, points_lifetime').eq('end_user_id', endUser.id).single()
-    const newTotal = (pts?.total_points ?? 0) + parsed.data.points
-    await db.from('end_user_points').upsert({
-      end_user_id: endUser.id,
-      organization_id: orgId,
-      total_points: newTotal,
-      points_30d: (pts?.points_30d ?? 0) + parsed.data.points,
-      points_lifetime: (pts?.points_lifetime ?? 0) + parsed.data.points,
-      last_evaluated_at: new Date().toISOString(),
-    }, { onConflict: 'end_user_id' })
+    // The insert's trigger (private.apply_activity_points) adds the points to
+    // end_user_points in the same statement, atomically. Until 2026-12-14 this
+    // route then read the total and wrote it back plus the points again:
+    // every bonus counted twice, and two awards at once could lose one.
+    const { data: pts, error: ptsErr } = await db.from('end_user_points').select('total_points').eq('end_user_id', endUser.id).maybeSingle()
+    if (ptsErr) rlog.warn('bonus_total_read_failed', { endUserId: endUser.id, err: ptsErr.message })
+    const newTotal = pts?.total_points ?? null
 
     return c.json({ ok: true, data: { end_user_id: endUser.id, points_awarded: parsed.data.points, new_total: newTotal } })
   })

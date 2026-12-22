@@ -205,7 +205,7 @@ export function summarizeDbHealth(
     )
   }
   if (warming && stats?.cacheHitPct != null && stats.cacheHitPct < 99) {
-    advice.push(`The database restarted ${new Date(startedMs).toISOString().slice(0, 16).replace('T', ' ')} UTC, so ${stats.cacheHitPct}% of reads from memory is the cache still filling. Mushi grades it again after a day.`)
+    advice.push(`The database restarted ${new Date(startedMs).toISOString().slice(0, 16).replace('T', ' ')} UTC, so ${stats.cacheHitPct}% of reads from memory is the cache still filling. Mushi Mushi grades it again after a day.`)
   }
   if (sizePct != null && sizePct >= 70 && tier) {
     advice.push(`The database is ${sizePct}% of the ${tier.recommendedMaxGb} GB Supabase recommends for ${tier.name}: add retention to log and history tables, or plan the next tier.`)
@@ -227,7 +227,7 @@ export function summarizeDbHealth(
   }
   const perf = issues.filter((i) => i.category === 'performance' && i.level !== 'INFO').slice(0, 2)
   for (const p of perf) advice.push(`${p.title} (${p.count}): see the fix link.`)
-  if (advice.length === 0) advice.push('Nothing needs attention. Mushi checks again on every visit.')
+  if (advice.length === 0) advice.push('Nothing needs attention. Mushi Mushi checks again on every visit.')
 
   const grade: DbGrade =
     counts.error > 0 || (cache != null && cache < 97) || (sizePct != null && sizePct >= 90)

@@ -8,6 +8,10 @@ import { logAudit } from '../../_shared/audit.ts';
 import { sendTestDelivery } from '../../_shared/plugins.ts';
 import { dbError, isProjectAdmin, requireProjectAdmin, resolveOwnedProject } from '../shared.ts';
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts';
+import { orQuote } from '../../_shared/postgrest-filter.ts';
+
+/** The row a :slug path names (slug, or the legacy name); the value is quoted, so it adds no conditions. */
+const bySlug = (s: string) => `plugin_slug.eq.${orQuote(s)},plugin_name.eq.${orQuote(s)}`;
 
 export function registerPluginsMarketplaceRoutes(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/plugins', jwtAuth, async (c) => {
@@ -134,7 +138,7 @@ export function registerPluginsMarketplaceRoutes(app: Hono<{ Variables: Variable
       .from('project_plugins')
       .delete()
       .eq('project_id', project.id)
-      .or(`plugin_slug.eq.${slug},plugin_name.eq.${slug}`);
+      .or(bySlug(slug));
     if (error) return dbError(c, error);
     await logAudit(db, project.id, userId, 'settings.updated', 'plugin', slug, {
       plugin: slug,
@@ -196,7 +200,7 @@ export function registerPluginsMarketplaceRoutes(app: Hono<{ Variables: Variable
       .from('project_plugins')
       .update(patch)
       .eq('project_id', project.id)
-      .or(`plugin_slug.eq.${slug},plugin_name.eq.${slug}`)
+      .or(bySlug(slug))
       .select('id')
       .maybeSingle();
     if (error) return dbError(c, error);
@@ -278,7 +282,7 @@ export function registerPluginsMarketplaceRoutes(app: Hono<{ Variables: Variable
         .from('project_plugins')
         .select('plugin_slug, plugin_name, webhook_secret_vault_ref')
         .eq('project_id', project.id)
-        .or(`plugin_slug.eq.${slug},plugin_name.eq.${slug}`)
+        .or(bySlug(slug))
         .maybeSingle();
       if (lookupErr) return dbError(c, lookupErr);
       if (!pluginRow) {
@@ -317,7 +321,7 @@ export function registerPluginsMarketplaceRoutes(app: Hono<{ Variables: Variable
           .from('project_plugins')
           .update({ webhook_secret_vault_ref: `vault://${secretName}` })
           .eq('project_id', project.id)
-          .or(`plugin_slug.eq.${slug},plugin_name.eq.${slug}`);
+          .or(bySlug(slug));
       }
 
       await logAudit(db, project.id, userId, 'settings.updated', 'plugin', slug, {

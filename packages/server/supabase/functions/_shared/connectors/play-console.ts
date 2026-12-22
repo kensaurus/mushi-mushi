@@ -138,7 +138,7 @@ export const playConsoleConnector: RecipeConnector = {
     snapshot: ['View app information (read-only)'],
     act: ['Release to production, exclude devices, and use Play App Signing', 'Release apps to testing tracks', 'Edit store listing, pricing and distribution (for listing images and the promo video)'],
   },
-  credentialNote: 'Invite a service account with app-level "View app information" for reading. Releasing (rollout %, promote a track) needs release permissions, and uploading listing images or setting the promo video needs "Edit store listing"; both use a separate write key, and every action is approved by a person first. Listing text is published by your own CI, never by Mushi.',
+  credentialNote: 'Invite a service account with app-level "View app information" for reading. Releasing (rollout %, promote a track) needs release permissions, and uploading listing images or setting the promo video needs "Edit store listing"; both use a separate write key, and every action is approved by a person first. Listing text is published by your own CI, never by Mushi Mushi.',
   actions: ['set_rollout', 'promote_track', 'upload_listing_images', 'set_promo_video'],
   async probe(ctx) {
     const sa = parseSa(ctx.readCredential)

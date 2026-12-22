@@ -53,8 +53,10 @@ export interface PublicFetchOptions {
    * Endpoint probes only (ADR 0107): a JSON POST to a host the app proved it
    * owns, with an optional `Authorization` (the app's own test login). Same
    * SSRF checks; redirects are refused, so the body never lands elsewhere.
+   * `contentType` replaces application/json for a JSON media type such as
+   * A2A's application/a2a+json (a2a-push-notify).
    */
-  jsonPost?: { body: string; authorization?: string; headers?: Record<string, string> }
+  jsonPost?: { body: string; authorization?: string; headers?: Record<string, string>; contentType?: string }
 }
 
 export interface PublicFetchResult {
@@ -160,7 +162,7 @@ export async function publicFetch(rawUrl: string, opts: PublicFetchOptions = {})
       if (lower === 'content-type' || (lower === 'authorization' && opts.jsonPost.authorization)) continue
       headers[k] = v
     }
-    headers['Content-Type'] = 'application/json'
+    headers['Content-Type'] = opts.jsonPost.contentType ?? 'application/json'
     if (opts.jsonPost.authorization) headers.Authorization = opts.jsonPost.authorization
   }
   const postBody = opts.signedPost?.body ?? opts.jsonPost?.body

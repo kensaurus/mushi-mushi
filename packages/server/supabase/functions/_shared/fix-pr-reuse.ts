@@ -135,8 +135,23 @@ export function supersedeComment(newPr: { url: string; number: number }): string
   return [
     `Replaced by #${newPr.number} (${newPr.url}), a newer Mushi Mushi fix for the same bug.`,
     '',
-    'Mushi keeps one pull request per bug, so this one is closed. Nothing here was merged.',
+    'Mushi Mushi keeps one pull request per bug, so this one is closed. Nothing here was merged.',
   ].join('\n')
+}
+
+export interface PrCommit {
+  committedAt: string | null
+  parentCount: number
+}
+
+/**
+ * Did a run started at `startedAt` add its own commit to the PR? A merge from
+ * the base branch is upkeep, not a fix, so it does not count.
+ */
+export function prGainedWork(commits: readonly PrCommit[], startedAt: string | null | undefined): boolean {
+  const start = Date.parse(startedAt ?? '')
+  if (!Number.isFinite(start)) return false
+  return commits.some((c) => c.parentCount < 2 && Date.parse(c.committedAt ?? '') >= start)
 }
 
 // ── Taking a PR over ─────────────────────────────────────────────────────────
@@ -151,6 +166,9 @@ export interface FixPrTransferDb {
   from(table: string): { update(values: Record<string, unknown>): UpdateQuery }
 }
 
+/** Time for the retry to write `pr_url` before its review runs. */
+const MOVED_REVIEW_DELAY_MS = 5 * 60_000
+
 /** Merge-queue states a PR leaves when it gets a new commit (fix-close.ts uses the same set). */
 const QUEUED_STATES = ['queued', 'waiting', 'resolving', 'blocked'] as const
 
@@ -164,6 +182,9 @@ const QUEUED_STATES = ['queued', 'waiting', 'resolving', 'blocked'] as const
  *   2. It records the retry in `superseded_by` (best effort: before
  *      migration 20261130180000 the column is missing).
  *   3. Its merge-queue entry is removed: the new commit is reviewed again.
+ *   4. The PR's review moves along and is queued again. It keeps its verdict
+ *      until then, so a hold still blocks; left behind, nothing could ever
+ *      clear it (an attempt without `pr_url` is not reviewed).
  */
 export async function transferFixPr(
   db: FixPrTransferDb,
@@ -178,5 +199,17 @@ export async function transferFixPr(
     .update({ state: 'removed', detail: 'A newer attempt pushed a new commit to this pull request; it is reviewed again.', updated_at: at, claimed_until: null })
     .eq('fix_attempt_id', input.fromAttemptId)
     .in('state', QUEUED_STATES)
+  await db
+    .from('fix_reviews')
+    .update({
+      fix_attempt_id: input.toAttemptId,
+      status: 'queued',
+      run_id: null,
+      skip_reason: null,
+      attempts: 0,
+      queued_at: new Date(input.now.getTime() + MOVED_REVIEW_DELAY_MS).toISOString(),
+      updated_at: at,
+    })
+    .eq('fix_attempt_id', input.fromAttemptId)
   return { ok: true }
 }

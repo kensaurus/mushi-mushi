@@ -28,7 +28,7 @@ tools**, `?tab=health` and `?tab=dev` open **SDK & connection**, `?tab=keys` ope
 ### General
 
 **Your app's web address** comes first: the address Screens' **Check my site** checks
-(owners and admins, `https://` only). Bug alerts (the Slack channel) come next. **Advanced → Show** holds the rest; it
+(owners and admins, `https://` only). Bug alerts (the Slack channel), fixes and spend limits come next. **Advanced → Show** holds the rest; it
 opens by itself when a link points into it or the saved fix branch pattern is refused:
 the older Slack webhook, error tracking (Sentry), an optional read-only link to your
 Supabase database, and **Bug sorting**: the AI models for triage, the quick check, the
@@ -58,7 +58,7 @@ own agent. Cursor needs a Cursor key in **AI keys** that serves the app. The sam
 choice is `GET`/`PUT /v1/admin/projects/:id/fix-agent` (`fix-agent.ts`), with the
 values `claude_code`, `cursor_cloud` and `github_cloud_agent`.
 
-**Take turns between accounts** (shown while Cursor writes the fixes and has a key)
+**Share fixes between accounts → Choose accounts** (shown while Cursor writes the fixes and has a key)
 shares the app's fixes between two or more Cursor accounts. It is off until you tick
 them. The account that paid longest ago goes next; one that fails its check or is at
 its usage cap is skipped. Only ticked accounts pay: when none of them can, the fix
@@ -77,7 +77,7 @@ empty for no limit.
 | **Monthly AI budget** | Every AI call for the project (triage, fixes, chat) stops until the 1st of next month (UTC). New reports get a short explanation instead of a diagnosis. Calls on your own API keys count too. |
 | **Auto-fix spend limit, last 30 days** | Mushi Mushi stops starting fixes on its own. Fixes you start yourself still run, and show the 30-day spend. |
 | **Automatic fixes per day** | Same, counted per UTC day. A limit of 3 allows 3 automatic fixes. |
-| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
+| **Fixes waiting for review** | Automatic fixes stop while this many Mushi pull requests are open in the app's repository, so drafts never pile up faster than you can review them. Default 5. In early access, one that only waits for you to read it does not count: its CI is green, and the AI review holds it or the quality gate wants a person. They also pause while most recent CI runs on your main branch fail, because a fix cannot go green on a red branch. |
 | **Ask me before fixes that may cost more than** | A high or critical fix estimated above this waits for your approval, including fixes you start. |
 
 New projects start with $2 per 30 days and 3 automatic fixes a day.
@@ -91,14 +91,20 @@ temporary read failure never stops triage, and it never passes unnoticed.
 Your own keys for Anthropic, OpenAI, OpenRouter, Cursor, Firecrawl, Browserbase and
 Supabase. Keys are stored encrypted in Supabase Vault, and after saving the list shows
 only a short hint of each key. A key can belong to one app or be shared with your other
-apps; an app's own key is tried first. The Cursor row also holds spend-down mode (see
-[Spend credits](/admin/credits)).
+apps; an app's own key is tried first.
+
+Each key is one row: its name and where it applies, its state, what was used in 30
+days, and when it was last used. The **⋯** at the end of the row holds everything you can
+do with the key: test it, read its details, change where it is used, set an expiry date,
+turn it off or remove it. On a Cursor key it also holds **Spend plan…**, for credits that
+expire (see [Spend credits](/admin/credits)).
 
 Each Cursor key has a usage meter, off until you turn it on. Turning it on asks for a
 reason, which goes in the audit log. Mushi Mushi then reads the account's usage every 10
-minutes with Cursor's own usage call, which Cursor does not document. The key shows how
-much of its plan the account has used, when that resets, and where new fixes stop using
-it (**Where it stops**: 98% by default, per pool, audited). A new cloud fix starts on the
+minutes with Cursor's own usage call, which Cursor does not document. The key's row shows
+how much of its plan the account has used and when that resets, with a tick where new
+fixes stop using it. Set that under **How AI runs → Stop using a Cursor key at** (98% by
+default, per key and pool, audited). A new cloud fix starts on the
 key whose account should pay, in this order:
 
 1. An app's own key first, then its organization's and universal keys, then each key's
@@ -149,7 +155,7 @@ providers that don't train.
   Mushi diagnoses a bug. Mushi Mushi always asks Firecrawl not to cache those pages.
   **Zero data retention** asks Firecrawl to keep nothing at all; it needs a Firecrawl plan
   with zero data retention, and without one Firecrawl refuses the request.
-- **Known fixes on the web**: the **Search the web for known fixes** switch.
+- **On each bug**: the **Search the web for known fixes** switch, and whether triage makes an acceptance check.
 - **Browserbase (cloud browser)**: runs [scheduled tests](/admin/qa-coverage) in a cloud
   browser when a story's provider is `browserbase`. Keys go through
   `GET|PUT /v1/admin/byok/browserbase`.
@@ -174,10 +180,13 @@ this browser only; it is never sent to the SDK or end users.
 
 How the console looks in this browser: theme (system, dark, light), density, table rows
 and focus mode (Ctrl/Cmd + . toggles it, Esc exits). The same controls open from your name
-at the foot of the sidebar. Below them, choose which extra pages (Labs) stay in the
-sidebar. Every other page is under **More pages**, except a few rarely used Labs, which have no
-sidebar row until you switch them on here (they still open from ⌘K). `?tab=labs` links still
-open this tab.
+at the foot of the sidebar. Below them, **Choose sidebar pages** has a switch for each
+optional page: Ops, Bug clusters, Voice reports, Reporter updates, Tester rewards, Spam &
+abuse, Code map, Releases, Research, UX runs, Improvement runs and Journey optimizer. A
+switch shows or hides the page in its own group in the sidebar (there is no separate Labs
+group any more). All are shown by default except Voice reports and Improvement runs. A
+hidden page still opens from ⌘K and by link. The **Account** group in the sidebar links
+here too. `?tab=labs` links still open this tab.
 
 ---
 

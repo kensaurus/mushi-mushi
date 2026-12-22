@@ -431,7 +431,7 @@ export function ProjectSwitcher() {
           label="Loading apps"
           trailing={<span className="text-fg-faint">Retrying…</span>}
           onClick={() => asUserRetry(setup.reload)}
-          title="Your apps are taking long to load. Mushi is trying again; click to try now."
+          title="Your apps are taking long to load. Mushi Mushi is trying again; click to try now."
         />
       )
     }
@@ -773,7 +773,7 @@ export function ProjectSwitcher() {
               <span aria-hidden className="text-fg-faint">→</span>
             </Link>
             {!mayCreateProject ? (
-              <p className="px-2.5 py-1.5 text-2xs text-fg-muted">
+              <p className="px-2.5 py-1.5 text-xs text-fg-muted">
                 Only team owners and admins can create projects. Ask one of them, or switch team.
               </p>
             ) : creating ? (
@@ -821,7 +821,7 @@ export function ProjectSwitcher() {
             )}
             {createError ? (
               // A plain line, not a boxed alert inside the panel.
-              <p role="alert" className="px-2.5 pb-1.5 text-2xs text-danger">
+              <p role="alert" className="px-2.5 pb-1.5 text-xs text-danger">
                 {createError.code === 'PLAN_APP_LIMIT' ? PLAN_APP_LIMIT_TITLE : "Couldn't create the app"}: {createError.message}
                 {createError.code === 'PLAN_APP_LIMIT' && (
                   <>

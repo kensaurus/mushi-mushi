@@ -14,6 +14,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   buildPromiseHealth,
+  isStale,
+  NIGHTLY_STALE_DAYS,
   percentile,
   promiseState,
   shippedPastHoldUnseen,
@@ -66,6 +68,16 @@ describe('buildPromiseHealth', () => {
     // Computed since D26, but with no read of sessions there is nothing to show.
     expect(metricOf(h, 'rage_clicks_per_1000_sessions').metric).toMatchObject({ computed: true, value: null, state: 'not_checked' })
     expect(metricOf(h, 'journey_completion').metric.computed).toBe(false)
+  })
+
+  it('a finding worked out from code is in no count, for either audience (ADR 0143)', () => {
+    const row = (reporter_kind: string, known_by: string | null, intent: string | null) => ({ reporter_kind, known_by, eb_primary: 'dead', eb_source: 'stage2', intent, created_at: daysAgo(1) })
+    const reports = [row('end_user', 'lived', 'Pay'), row('machine', null, 'Pay'), row('agent', 'inferred', null), row('agent', 'inferred', null)]
+    const breakdownGrades = [{ created_at: daysAgo(1), agreed: true, source: 'stage2', reporter_kind: 'machine', known_by: null }, { created_at: daysAgo(1), agreed: false, source: 'stage2', reporter_kind: 'agent', known_by: 'inferred' }]
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, reports }, NOW), 'intent_share').metric).toMatchObject({ value: 1, of: 1 })
+    const everyone = buildPromiseHealth({ ...EMPTY, reports, breakdownGrades }, NOW, 'everyone')
+    expect(metricOf(everyone, 'intent_share').metric).toMatchObject({ value: 1, of: 2 })
+    expect(metricOf(everyone, 'breakdown_agreement').metric).toMatchObject({ value: 1, of: 1 })
   })
 
   it('breakdown coverage under 80% is Needs you, with the counts it was measured on', () => {
@@ -166,8 +178,10 @@ describe('buildPromiseHealth', () => {
     const h = buildPromiseHealth({ ...EMPTY, strata: { kinds: 9, fittedAt: daysAgo(1) }, ambiguousRefusal: { evidence, at: daysAgo(1) } }, NOW)
     expect(metricOf(h, 'shipped_clean_by_kind').metric).toMatchObject({ value: 9, allApps: true, state: 'ok' })
     expect(metricOf(h, 'ambiguous_veto').metric).toMatchObject({ value: 0.312, of: 25, state: 'ok' })
+    // r4 P1-9: "its evidence still holds" is no target anybody can check: the number has none, so a
+    // dropped veto no longer turns it Needs you; how close it is to the clear rate is the finding.
     const drop = buildPromiseHealth({ ...EMPTY, ambiguousRefusal: { evidence: { ...evidence, holds: false }, at: daysAgo(1) } }, NOW)
-    expect(metricOf(drop, 'ambiguous_veto').metric.state).toBe('needs_you')
+    expect(metricOf(drop, 'ambiguous_veto').metric.state).toBe('ok')
     const before = buildPromiseHealth({ ...EMPTY, ambiguousRefusal: { evidence: null, at: daysAgo(1) } }, NOW)
     expect(metricOf(before, 'ambiguous_veto').metric.state).toBe('not_checked')
   })
@@ -302,9 +316,10 @@ describe('buildPromiseHealth', () => {
     // Grades that stopped 9 days ago: under the bar is still Needs you, as Home's row says.
     const stopped = Array.from({ length: 12 }, () => ({ created_at: daysAgo(9), classification_agreed: false }))
     expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades: stopped }, NOW), 'diagnosis_agreement').metric).toMatchObject({ value: 0, of: 12, producedLately: false, state: 'needs_you' })
-    // A stale pass is not OK.
+    // A stale pass is not OK: graded 9 days ago, over half the 14-day window, it is Needs you
+    // (North Star T3; it read Not checked before review 2026-12-14 M2).
     const stalePass = Array.from({ length: 12 }, () => ({ created_at: daysAgo(9), classification_agreed: true }))
-    expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades: stalePass }, NOW), 'diagnosis_agreement').metric.state).toBe('not_checked')
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, judgeGrades: stalePass }, NOW), 'diagnosis_agreement').metric).toMatchObject({ state: 'needs_you', stale: true, lastComputedAt: daysAgo(9) })
   })
 
   it('N3 counts end users\' reports closed without a fix and without a word to the reporter; bar none', () => {
@@ -536,5 +551,118 @@ describe('GET /v1/admin/projects/:id/promise-health', () => {
     expect((await app().request(`/v1/admin/projects/${P}/promise-health`)).status).toBe(404)
     role = 'member'
     expect((await app().request('/v1/admin/projects/nope/promise-health')).status).toBe(400)
+  })
+})
+
+// Review 2026-12-14 M1, M2, M5 (North Star G3; T1, T3, T6): every number says whose rows it counts,
+// how many, and when it was worked out; a job's number gone stale is Needs you; nothing is "Not
+// measured" without a reason.
+describe('who, when and why for every number', () => {
+  const FULL: PromiseHealthInputs = {
+    ...EMPTY,
+    reports: [{ eb_primary: 'mis', eb_source: 'stage2', intent: 'pay', reporter_kind: 'operator', created_at: daysAgo(1) }],
+    judgeGrades: [{ created_at: daysAgo(4), classification_agreed: true }],
+    breakdownGrades: [{ created_at: daysAgo(4), agreed: true, source: 'stage2', reporter_kind: 'operator' }],
+    strata: { kinds: 3, fittedAt: daysAgo(1) },
+    ownDisplays: { run: null, openMismatch: 0 },
+  }
+
+  it('T1: every metric has a population, an n and when it was computed', () => {
+    for (const audience of ['users', 'everyone'] as const) {
+      const h = buildPromiseHealth(FULL, NOW, audience)
+      for (const p of h.promises) {
+        for (const m of p.metrics) {
+          expect(['your_users', 'everyone', 'all_activity']).toContain(m.population)
+          expect(typeof m.windowFrom).toBe('string')
+          expect(typeof m.n).toBe('number')
+          // Counted now: always a time. A job's number with no run to read (a failed read) has none,
+          // and then it is not checked, with why.
+          if (m.computed && m.computedBy === 'request') expect(m.lastComputedAt).not.toBeNull()
+          if (m.computed && m.lastComputedAt == null) expect(m).toMatchObject({ state: 'not_checked', notMeasuredReason: expect.any(String) })
+          expect(m).toHaveProperty('lastComputedAt')
+        }
+      }
+    }
+  })
+
+  it('M1: the same number over two populations says which; numbers not from reports say their own', () => {
+    const users = buildPromiseHealth(FULL, NOW)
+    const all = buildPromiseHealth(FULL, NOW, 'everyone')
+    expect(metricOf(users, 'breakdown_agreement').metric).toMatchObject({ population: 'your_users', value: null, n: 0, notMeasuredReason: 'no_user_reports' })
+    expect(metricOf(all, 'breakdown_agreement').metric).toMatchObject({ population: 'everyone', value: 1, n: 1 })
+    // The Judge header's number: every grade, whichever switch is on.
+    expect(metricOf(users, 'diagnosis_agreement').metric.population).toBe('everyone')
+    expect(metricOf(users, 'closed_untold').metric.population).toBe('your_users')
+    expect(metricOf(all, 'closed_untold').metric.population).toBe('your_users')
+    // r4 P0-3: not counted from reports at all, said apart from Everyone; the window says what it counts from.
+    expect(metricOf(users, 'held_shipped_without_person').metric).toMatchObject({ population: 'all_activity', windowFrom: 'shipped' })
+    expect(metricOf(users, 'closed_untold').metric.windowFrom).toBe('closed')
+    expect(metricOf(users, 'intent_share').metric.windowFrom).toBe('reported')
+  })
+
+  // Review r4 P1-6 and P0-1.
+  it("the owner's targets: unset reads Needs you; set, the numbers are held to them", () => {
+    const sup = { days: 30, shipped: 20, byKind: { person: 0, agent: 0, fold_agent: 0, mushi_policy: 20, external: 0 }, byAuthor: null }
+    const unset = buildPromiseHealth({ ...EMPTY, supervision: sup, decisionsLastAt: daysAgo(1), ownerTargets: { high: null, other: null } }, NOW)
+    expect(metricOf(unset, 'decisions_by_person').metric).toMatchObject({ value: 0, state: 'needs_you', ownerTarget: null, notMeasuredReason: 'no_owner_target' })
+    const set = buildPromiseHealth({ ...EMPTY, supervision: sup, decisionsLastAt: daysAgo(1), ownerTargets: { high: 1, other: 0.8 } }, NOW)
+    expect(metricOf(set, 'decisions_by_person').metric).toMatchObject({ state: 'needs_you', ownerTarget: 0.8 })
+    expect(metricOf(set, 'decisions_by_person').metric.notMeasuredReason).toBeUndefined()
+    // Targets not read: nothing is said about them.
+    expect(metricOf(buildPromiseHealth({ ...EMPTY, supervision: sup, decisionsLastAt: daysAgo(1) }, NOW), 'decisions_by_person').metric.ownerTarget).toBeUndefined()
+  })
+
+  it('counts the high-risk "fine" decisions made after opening the diff', () => {
+    const fines = [{ decided_at: daysAgo(1), read: true }, { decided_at: daysAgo(2), read: false }]
+    const h = buildPromiseHealth({ ...EMPTY, highRiskFines: fines, ownerTargets: { high: 1, other: 0.8 } }, NOW)
+    expect(metricOf(h, 'high_risk_fine_read').metric).toMatchObject({ value: 0.5, of: 2, state: 'needs_you', population: 'all_activity', windowFrom: 'decided', detail: { read: 1, acknowledged: 1 } })
+  })
+
+  it('M2: a number counted now says now; the grader\'s says when it last graded, never the page load', () => {
+    const h = buildPromiseHealth(FULL, NOW)
+    expect(metricOf(h, 'intent_share').metric).toMatchObject({ computedBy: 'request', lastComputedAt: NOW.toISOString() })
+    expect(metricOf(h, 'diagnosis_agreement').metric).toMatchObject({ computedBy: 'grader', lastComputedAt: daysAgo(4), stale: false, state: 'ok' })
+    // The breakdown agreement was worked out when the grader last ran for the app, even under Your users.
+    expect(metricOf(h, 'breakdown_agreement').metric).toMatchObject({ computedBy: 'grader', lastComputedAt: daysAgo(4) })
+    expect(metricOf(h, 'shipped_clean_by_kind').metric).toMatchObject({ computedBy: 'nightly', lastComputedAt: daysAgo(1), stale: false })
+  })
+
+  it('T3: a stale number is Needs you, and so is its promise', () => {
+    const h = buildPromiseHealth({ ...FULL, judgeGrades: [{ created_at: daysAgo(8), classification_agreed: true }] }, NOW)
+    const { metric, promise } = metricOf(h, 'diagnosis_agreement')
+    expect(metric).toMatchObject({ value: 1, stale: true, state: 'needs_you', lastComputedAt: daysAgo(8) })
+    expect(promise.state).toBe('needs_you')
+    const nightly = buildPromiseHealth({ ...FULL, strata: { kinds: 3, fittedAt: daysAgo(NIGHTLY_STALE_DAYS + 0.5) } }, NOW)
+    expect(metricOf(nightly, 'shipped_clean_by_kind').metric).toMatchObject({ stale: true, state: 'needs_you' })
+  })
+
+  it('isStale is now minus the last computation over half the window; nothing to say without either', () => {
+    const now = NOW.getTime()
+    expect(isStale(daysAgo(7.1), 14, now)).toBe(true)
+    expect(isStale(daysAgo(6.9), 14, now)).toBe(false)
+    expect(isStale(null, 14, now)).toBe(false)
+    expect(isStale(daysAgo(30), null, now)).toBe(false)
+  })
+
+  it('T6: every metric that is not checked says why', () => {
+    for (const input of [EMPTY, FULL, { ...EMPTY, reports: null, judgeGrades: null, breakdownGrades: null, repair: null, userCloses: null, heldShips: null }]) {
+      for (const audience of ['users', 'everyone'] as const) {
+        for (const p of buildPromiseHealth(input, NOW, audience).promises) {
+          for (const m of p.metrics) {
+            if (m.state === 'not_checked') expect(m.notMeasuredReason, `${m.id} (${audience})`).toBeTruthy()
+            else expect(m.notMeasuredReason).toBeUndefined()
+          }
+        }
+      }
+    }
+  })
+
+  it('M5: the reasons are the true ones', () => {
+    const h = buildPromiseHealth(FULL, NOW)
+    expect(metricOf(h, 'mushi_own_displays').metric.notMeasuredReason).toBe('no_signed_in_check')
+    expect(metricOf(h, 'journey_completion').metric.notMeasuredReason).toBe('planned')
+    expect(metricOf(buildPromiseHealth({ ...FULL, ownDisplays: null }, NOW), 'mushi_own_displays').metric.notMeasuredReason).toBe('read_failed')
+    expect(metricOf(buildPromiseHealth(EMPTY, NOW, 'everyone'), 'intent_share').metric.notMeasuredReason).toBe('empty_window')
+    expect(metricOf(buildPromiseHealth(FULL, NOW), 'intent_share').metric.notMeasuredReason).toBe('no_user_reports')
   })
 })

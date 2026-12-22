@@ -8,6 +8,58 @@
     "packages": []
   },
   {
+    "majorMinor": "1.49",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "1.49.1",
+      "1.49.0"
+    ],
+    "highlights": [
+      {
+        "title": "`reset()` on sign-out is now required.",
+        "description": "Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code."
+      }
+    ],
+    "packages": [
+      {
+        "name": "@mushi-mushi/core",
+        "version": "1.49.1"
+      },
+      {
+        "name": "@mushi-mushi/web",
+        "version": "1.49.1"
+      },
+      {
+        "name": "mushi-mushi",
+        "version": "1.49.1"
+      }
+    ]
+  },
+  {
+    "majorMinor": "1.48",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "1.48.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/core",
+        "version": "1.48.0"
+      },
+      {
+        "name": "@mushi-mushi/web",
+        "version": "1.48.0"
+      },
+      {
+        "name": "mushi-mushi",
+        "version": "1.48.0"
+      }
+    ]
+  },
+  {
     "majorMinor": "1.47",
     "headline": null,
     "pending": false,
@@ -1456,6 +1508,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "1.3.9",
       "1.3.8",
       "1.3.7",
       "1.3.6",
@@ -1468,14 +1521,22 @@
     ],
     "highlights": [
       {
+        "title": "`reset()` on sign-out is now required.",
+        "description": "Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code."
+      },
+      {
         "title": "Hono and Fastify reports drop URL query values",
         "description": "the error handlers scrub query values (tokens, emails) from the request URL before putting it into the report description, as the Express handler already did."
       }
     ],
     "packages": [
       {
+        "name": "@mushi-mushi/capacitor",
+        "version": "1.3.0"
+      },
+      {
         "name": "@mushi-mushi/node",
-        "version": "1.3.8"
+        "version": "1.3.9"
       },
       {
         "name": "@mushi-mushi/web",
@@ -1488,6 +1549,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "1.2.2",
       "1.2.1",
       "1.2.0"
     ],
@@ -1524,7 +1586,7 @@
     "packages": [
       {
         "name": "@mushi-mushi/capacitor",
-        "version": "1.2.1"
+        "version": "1.2.2"
       },
       {
         "name": "@mushi-mushi/core",
@@ -1665,6 +1727,52 @@
       {
         "name": "@mushi-mushi/web",
         "version": "1.0.0"
+      }
+    ]
+  },
+  {
+    "majorMinor": "0.53",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "0.53.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/cli",
+        "version": "0.53.0"
+      }
+    ]
+  },
+  {
+    "majorMinor": "0.52",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "0.52.1",
+      "0.52.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/cli",
+        "version": "0.52.1"
+      }
+    ]
+  },
+  {
+    "majorMinor": "0.51",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "0.51.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/cli",
+        "version": "0.51.0"
       }
     ]
   },
@@ -1907,6 +2015,10 @@
       {
         "name": "@mushi-mushi/cli",
         "version": "0.39.0"
+      },
+      {
+        "name": "@mushi-mushi/mcp",
+        "version": "0.39.0"
       }
     ]
   },
@@ -1921,6 +2033,10 @@
     "packages": [
       {
         "name": "@mushi-mushi/cli",
+        "version": "0.38.0"
+      },
+      {
+        "name": "@mushi-mushi/mcp",
         "version": "0.38.0"
       }
     ]
@@ -1939,6 +2055,10 @@
       {
         "name": "@mushi-mushi/cli",
         "version": "0.37.2"
+      },
+      {
+        "name": "@mushi-mushi/mcp",
+        "version": "0.37.0"
       }
     ]
   },
@@ -2207,9 +2327,15 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.28.1",
       "0.28.0"
     ],
-    "highlights": [],
+    "highlights": [
+      {
+        "title": "`reset()` on sign-out is now required.",
+        "description": "Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code."
+      }
+    ],
     "packages": [
       {
         "name": "@mushi-mushi/cli",
@@ -2218,6 +2344,10 @@
       {
         "name": "@mushi-mushi/mcp",
         "version": "0.28.0"
+      },
+      {
+        "name": "@mushi-mushi/react-native",
+        "version": "0.28.1"
       }
     ]
   },
@@ -2262,6 +2392,10 @@
       },
       {
         "name": "@mushi-mushi/mcp",
+        "version": "0.27.0"
+      },
+      {
+        "name": "@mushi-mushi/react-native",
         "version": "0.27.0"
       }
     ]
@@ -3468,6 +3602,10 @@
         "version": "0.7.1"
       },
       {
+        "name": "@mushi-mushi/mcp-ci",
+        "version": "0.7.0"
+      },
+      {
         "name": "@mushi-mushi/plugin-cursor-cloud",
         "version": "0.7.0"
       },
@@ -3489,7 +3627,7 @@
       },
       {
         "name": "@mushi-mushi/ux",
-        "version": "0.7.4"
+        "version": "0.7.6"
       },
       {
         "name": "@mushi-mushi/vue",
@@ -3510,6 +3648,9 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.6.30",
+      "0.6.29",
+      "0.6.28",
       "0.6.27",
       "0.6.26",
       "0.6.25",
@@ -3624,7 +3765,7 @@
       },
       {
         "name": "create-mushi-mushi",
-        "version": "0.6.27"
+        "version": "0.6.30"
       },
       {
         "name": "mushi-mushi",

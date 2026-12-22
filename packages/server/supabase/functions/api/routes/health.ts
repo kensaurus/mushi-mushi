@@ -777,7 +777,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
  */
 async function runAnyJob(c: Context<{ Variables: Variables }>, db: ReturnType<typeof getServiceClient>, userId: string, job: string) {
   if (!isOperatorUser(userId)) {
-    return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only the Mushi operator can run a job for every app by hand.' } }, 403);
+    return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only the Mushi Mushi operator can run a job for every app by hand.' } }, 403);
   }
   const { data, error } = await db.rpc('mushi_scheduled_jobs');
   if (error) return dbError(c, error);

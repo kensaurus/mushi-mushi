@@ -40,6 +40,7 @@ import {
 } from '../lib/sdkHealth'
 import { CHIP_TONE } from '../lib/chipTone'
 import { asUserRetry } from '../lib/userRetry'
+import { HelpNote } from './ui/HelpNote'
 
 // JSX text does not decode \u escapes, so the glyph is a constant.
 const WARNING_SIGN = '⚠'
@@ -232,7 +233,7 @@ export function SdkHealthPanel({ projectId, bare, nativeApp = false }: SdkHealth
             <ul className="list-disc space-y-0.5 pl-4">
               {confirm.includes('sync_ci_secrets') && (
                 <li>
-                  Repo: <span className="font-mono">{repoLabel(health.data?.repoUrl ?? null)}</span>
+                  Repo: <code>{repoLabel(health.data?.repoUrl ?? null)}</code>
                 </li>
               )}
               {confirm.map((k) => (
@@ -334,9 +335,9 @@ function MintedKey({ rawKey, prefix }: { rawKey: string; prefix?: string }) {
           </Btn>
         )}
       </div>
-      <p className="text-2xs text-fg-faint">
+      <HelpNote>
         This is the only time the full key is shown. If the app also builds on a host (Vercel, Netlify, EAS), set it there too.
-      </p>
+      </HelpNote>
     </div>
   )
 }
@@ -477,7 +478,7 @@ function FixResult({ kind, fixes, readiness, autofix, ciCheck }: { kind: SdkHeal
           <CopyButton value={cmd} label="Copy command" copiedLabel="Copied" size="sm" />
         </div>
       ))}
-      {s.rawKey && <p className="text-2xs text-fg-faint">The command holds the new key. This is the only time it is shown.</p>}
+      {s.rawKey && <p className="text-xs text-fg-faint">The command holds the new key. This is the only time it is shown.</p>}
     </>
   )
   // Mushi Mushi cannot read the repo's secrets, so it cannot confirm them. After

@@ -28,9 +28,13 @@ import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '..
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { proofStateOf } from '../../_shared/fix-verify.ts';
 import { settleClosedQueueRows } from '../../_shared/merge-queue-settle.ts';
+import type { SettingChange } from '../../_shared/setting-guard.ts';
+import { guardSettings, markSettings } from '../../_shared/setting-marks-db.ts';
 import { autoDecideReason, latestAutoDecideChanges } from '../../_shared/auto-decide-change.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
 import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts';
+import { loosenRefusal } from '../../_shared/loosen-rule.ts';
+import { OWNER_MERGES_MESSAGE, ownerMergesOnly } from '../../_shared/owner-merges.ts';
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts';
 import { wantsProof } from '../../_shared/person-proof.ts';
 import { recordVerifiedReads } from '../../_shared/verified-read.ts';
@@ -72,7 +76,7 @@ const RELEASE_COLUMNS = 'project_id, release_mode, train_interval_minutes, train
  */
 async function releaseSettings(db: ReturnType<typeof getServiceClient>, projectIds: string[]): Promise<{ data: unknown[] | null }> {
   // Newest column first: each read before its migration drops it and asks again.
-  for (const cols of [`${RELEASE_COLUMNS}, merge_without_ci, ready_local_worker_drafts`, `${RELEASE_COLUMNS}, merge_without_ci`, RELEASE_COLUMNS]) {
+  for (const cols of [`${RELEASE_COLUMNS}, merge_without_ci, ready_local_worker_drafts, owner_merges_only`, `${RELEASE_COLUMNS}, merge_without_ci, ready_local_worker_drafts`, `${RELEASE_COLUMNS}, merge_without_ci`, RELEASE_COLUMNS]) {
     const res = await db.from('project_settings').select(cols).in('project_id', projectIds);
     if (!res.error) return { data: res.data };
     const code = (res.error as { code?: string }).code;
@@ -117,6 +121,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     if (error) return dbError(c, error);
 
     const roles = new Map<string, string | null>();
+    const rules = new Map<string, Awaited<ReturnType<typeof ownerMergesOnly>>>();
     const skipped: Array<{ fixId: string; reason: string }> = [];
     const rows: Array<Record<string, unknown>> = [];
     for (const id of fixIds) {
@@ -147,6 +152,11 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       const ref = parsePrRepoRef(a.pr_url);
       if (!ref || !a.pr_number) {
         skipped.push({ fixId: id, reason: 'No pull request.' });
+        continue;
+      }
+      if (!rules.has(a.project_id)) rules.set(a.project_id, await ownerMergesOnly(db, a.project_id));
+      if (rules.get(a.project_id) !== 'off') {
+        skipped.push({ fixId: id, reason: OWNER_MERGES_MESSAGE });
         continue;
       }
       rows.push({
@@ -269,7 +279,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
           proof: proofs.get(`${r.fix_attempt_id}:${r.head_sha ?? ''}`) ?? { state: 'not_run', label: 'Proof: not run' },
         })),
         trains: ((trains ?? []) as Array<Record<string, unknown>>).map((t) => ({ ...t, members: Array.isArray(t.members) ? (t.members as Array<{ prNumber: number }>).map((m) => m.prNumber) : [] })),
-        release: ((settings ?? []) as Array<{ project_id: string; release_mode: string | null; train_interval_minutes: number | null; train_max_members: number | null; auto_decide_enabled?: boolean | null; merge_without_ci?: boolean | null; ready_local_worker_drafts?: boolean | null }>).map((s) => ({
+        release: ((settings ?? []) as Array<{ project_id: string; release_mode: string | null; train_interval_minutes: number | null; train_max_members: number | null; auto_decide_enabled?: boolean | null; merge_without_ci?: boolean | null; ready_local_worker_drafts?: boolean | null; owner_merges_only?: boolean | null }>).map((s) => ({
           projectId: s.project_id,
           mode: s.release_mode ?? 'train',
           intervalMinutes: s.train_interval_minutes ?? 360,
@@ -278,6 +288,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
           autoDecideChange: changes.get(s.project_id) ?? null,
           mergeWithoutCi: s.merge_without_ci === true,
           readyLocalDrafts: s.ready_local_worker_drafts === true,
+          ownerMergesOnly: s.owner_merges_only === true,
         })),
       },
     });
@@ -292,7 +303,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404);
     const denied = denyViewerWrite(c, access.role, 'change how fixes are released');
     if (denied) return denied;
-    const body = (await c.req.json().catch(() => ({}))) as { mode?: unknown; intervalMinutes?: unknown; maxMembers?: unknown; autoDecide?: unknown; mergeWithoutCi?: unknown; readyLocalDrafts?: unknown; reason?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as { mode?: unknown; intervalMinutes?: unknown; maxMembers?: unknown; autoDecide?: unknown; mergeWithoutCi?: unknown; readyLocalDrafts?: unknown; ownerMergesOnly?: unknown; reason?: unknown };
     let reason: string | null = null;
     const patch: Record<string, unknown> = {};
     if (body.mode !== undefined) {
@@ -313,7 +324,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       if (typeof body.autoDecide !== 'boolean') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'autoDecide is true or false.' } }, 400);
       // Decide for me (ADR 0055) merges and closes PRs without a person: owners and admins only.
       if (access.role !== 'owner' && access.role !== 'admin') {
-        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi decide for this app.' } }, 403);
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi Mushi decide for this app.' } }, 403);
       }
       // Why: required to turn it on (Mushi then merges without a person), optional to turn it off.
       const why = autoDecideReason(body.reason, body.autoDecide);
@@ -325,7 +336,7 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       if (typeof body.mergeWithoutCi !== 'boolean') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'mergeWithoutCi is true or false.' } }, 400);
       // Merging what no CI tested (ADR 0083): owners and admins only.
       if (access.role !== 'owner' && access.role !== 'admin') {
-        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi merge without CI.' } }, 403);
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi Mushi merge without CI.' } }, 403);
       }
       patch.merge_without_ci = body.mergeWithoutCi;
     }
@@ -333,13 +344,40 @@ export function registerMergeQueueRoutes(app: Hono<{ Variables: Variables }>): v
       if (typeof body.readyLocalDrafts !== 'boolean') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'readyLocalDrafts is true or false.' } }, 400);
       // A ready PR is one Decide for me and the trains may merge: owners and admins only.
       if (access.role !== 'owner' && access.role !== 'admin') {
-        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi mark local worker drafts ready.' } }, 403);
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'Only an owner or admin can let Mushi Mushi mark local worker drafts ready.' } }, 403);
       }
       patch.ready_local_worker_drafts = body.readyLocalDrafts;
     }
+    if (body.ownerMergesOnly !== undefined) {
+      if (typeof body.ownerMergesOnly !== 'boolean') return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'ownerMergesOnly is true or false.' } }, 400);
+      // Turning it on only tightens: an owner or admin. Turning it off is the owner's (loosen-rule.ts).
+      if (body.ownerMergesOnly ? access.role !== 'owner' && access.role !== 'admin' : true) {
+        const refusal = body.ownerMergesOnly
+          ? { code: 'FORBIDDEN', message: 'Only an owner or admin can say who merges in this app.' }
+          : await loosenRefusal({ rule: 'owner_merges_only', projectId, userId, role: access.role });
+        if (refusal) return c.json({ ok: false, error: refusal }, 403);
+      }
+      patch.owner_merges_only = body.ownerMergesOnly;
+    }
     if (!Object.keys(patch).length) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'Nothing to change.' } }, 400);
+    // Two questions, each asked once. Who may loosen a rule: the role checks above, and loosen-rule.ts
+    // for the owner's own rules. Whether it is really that person: turning on Decide for me, merging
+    // without CI or marking local drafts ready, or turning off Only the owner merges, needs a fresh
+    // authenticator check bound to exactly that change (ADR 0144), one check for the whole save.
+    // Tightening never asks. This route runs in api-repo, so the check runs here, not over HTTP.
+    const changes: SettingChange[] = [];
+    const guarded = ([['auto_decide_enabled', 'decide_for_me'], ['merge_without_ci', 'merge_without_ci'], ['ready_local_worker_drafts', 'ready_local_drafts'], ['owner_merges_only', 'owner_merges_only']] as const).filter(([column]) => typeof patch[column] === 'boolean');
+    if (guarded.length) {
+      const { data: now, error: nowError } = await db.from('project_settings').select(guarded.map(([column]) => column).join(', ')).eq('project_id', projectId).maybeSingle();
+      if (nowError) return dbError(c, nowError);
+      const stored = (now ?? {}) as unknown as Record<string, boolean | null>;
+      for (const [column, key] of guarded) changes.push({ key, from: stored[column] === true, to: patch[column] as boolean });
+    }
+    const guard = await guardSettings(c, db, { projectId, userId }, changes);
+    if (guard instanceof Response) return guard;
     const { error } = await db.from('project_settings').update(patch).eq('project_id', projectId);
     if (error) return dbError(c, error);
+    await markSettings(db, { projectId, userId }, changes, guard.proofId);
     await logAudit(db, projectId, userId, 'settings.updated', 'release_settings', undefined, reason ? { ...patch, reason } : patch).catch(() => {});
     return c.json({ ok: true, data: { projectId, ...patch } });
   });

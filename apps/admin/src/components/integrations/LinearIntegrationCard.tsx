@@ -255,7 +255,7 @@ export function LinearIntegrationCard({
           Use a Linear API key instead (no OAuth required)
         </summary>
         <div className="mt-3 space-y-2">
-          <p className="text-2xs text-fg-muted leading-snug">
+          <p className="text-xs text-fg-muted leading-snug">
             Generates a personal API key at{' '}
             <a
               href="https://linear.app/settings/api"

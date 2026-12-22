@@ -10,6 +10,7 @@
  */
 
 import type { DetectorState, RadarSeverity } from './types.ts'
+import type { EvidenceTier } from '../finding-evidence.ts'
 
 export type SupabaseRuleId =
   | 'rpc_secret_reachable_by_anon'
@@ -43,27 +44,48 @@ export interface Phase2Result<R extends string = SupabaseRuleId> {
 /**
  * SECURITY DEFINER functions outside system schemas that look like they read
  * secrets, with whether `anon` or PUBLIC may execute them. A function counts
- * as secret-reading when its body touches Vault, decrypted secrets, or a
- * table whose name contains "secret" or "key".
+ * as secret-reading when its body, with SQL comments removed, touches Vault,
+ * pgsodium or decrypted secrets, or names something secret-like (secret,
+ * password, credential, api_key, private_key, signing/encryption key, access or
+ * refresh token, byok). A bare "key" does not count: config tables keyed by a
+ * `key` column, `*_key` lookup columns and the word in a comment made every
+ * public leaderboard look like a secret reader (2026-12-16, six false
+ * positives across glot.it and the shared kensaurus database). Trigger
+ * functions are skipped: Postgres refuses to call them directly, so no RPC
+ * can reach them.
+ *
+ * Words alone are a suspicion (finding-evidence.ts). Two more columns say when it is more:
+ * `reads_vault`, the body names vault.decrypted_secrets (the one view that returns a secret in
+ * plain text) and the function's owner really may read it; and `checks_caller`, the body looks at
+ * who is calling, so it may refuse strangers itself.
  */
+const SECRET_BODY = `regexp_replace(regexp_replace(p.prosrc, '/\\*.*?\\*/', ' ', 'g'), '--[^\\n]*', ' ', 'g')`
+const SECRET_TERMS = `[a-z_]*(secret|password|credential|api_?key|private_key|signing_key|encryption_key|service_role_key|access_token|refresh_token|byok)[a-z_]*`
 export const SQL_SECRET_RPCS = `
-select n.nspname as schema,
-       p.proname as name,
-       pg_get_function_identity_arguments(p.oid) as args,
-       p.prosecdef as security_definer,
-       has_function_privilege('anon', p.oid, 'EXECUTE') as anon_execute,
-       exists (
-         select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-          where a.grantee = 0 and a.privilege_type = 'EXECUTE'
-       ) as public_execute,
-       (p.prosrc ilike '%vault.%'
-        or p.prosrc ilike '%decrypted_secret%'
-        or p.prosrc ~* '\\m[a-z_]*(secret|key)s?[a-z_]*\\M') as reads_secrets
-  from pg_proc p
-  join pg_namespace n on n.oid = p.pronamespace
- where n.nspname not in ('pg_catalog', 'information_schema', 'vault', 'pgsodium', 'extensions', 'graphql', 'graphql_public', 'realtime', 'supabase_functions', 'storage', 'auth', 'net', 'cron')
-   and p.prokind = 'f'
-   and p.prosecdef
+select schema, name, args, security_definer, anon_execute, public_execute,
+       (body ~* '\\mvault\\.|decrypted_secret|\\mpgsodium\\.' or body ~* '\\m${SECRET_TERMS}\\M') as reads_secrets,
+       (select string_agg(distinct lower(m[1]), ',') from regexp_matches(body, '(\\mvault\\.[a-z_]+|decrypted_secrets?|\\mpgsodium\\.[a-z_]+|\\m${SECRET_TERMS}\\M)', 'gi') m) as secret_terms,
+       (body ~* '\\mvault\\.decrypted_secrets\\M' and owner_reads_vault) as reads_vault,
+       (body ~* '\\mauth\\.(uid|role|jwt|email)\\M|request\\.jwt|\\m(session_user|current_user|current_role)\\M') as checks_caller
+  from (
+    select n.nspname as schema,
+           p.proname as name,
+           pg_get_function_identity_arguments(p.oid) as args,
+           p.prosecdef as security_definer,
+           has_function_privilege('anon', p.oid, 'EXECUTE') as anon_execute,
+           exists (
+             select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+              where a.grantee = 0 and a.privilege_type = 'EXECUTE'
+           ) as public_execute,
+           coalesce(has_table_privilege(p.proowner, to_regclass('vault.decrypted_secrets')::oid, 'SELECT'), false) as owner_reads_vault,
+           ${SECRET_BODY} as body
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname not in ('pg_catalog', 'information_schema', 'vault', 'pgsodium', 'extensions', 'graphql', 'graphql_public', 'realtime', 'supabase_functions', 'storage', 'auth', 'net', 'cron', 'pgbouncer')
+       and p.prokind = 'f'
+       and p.prosecdef
+       and p.prorettype <> 'trigger'::regtype
+  ) f
  order by 1, 2
 `.trim()
 
@@ -105,6 +127,12 @@ export interface SecretRpcRow {
   anon_execute: boolean
   public_execute: boolean
   reads_secrets: boolean
+  /** Comma-separated secret-like terms the body matched, for the evidence. */
+  secret_terms?: string | null
+  /** Names vault.decrypted_secrets and its owner may read it. Missing from an older snapshot. */
+  reads_vault?: boolean | null
+  /** The body looks at who is calling. */
+  checks_caller?: boolean | null
 }
 
 function quoteIdent(s: string): string {
@@ -120,16 +148,26 @@ export function evaluateSecretRpcs(rows: readonly SecretRpcRow[] | null): Phase2
   }
   const findings = bad.map((r) => {
     const fn = `${quoteIdent(r.schema)}.${quoteIdent(r.name)}(${r.args})`
+    const tier: EvidenceTier = r.reads_vault === true && r.checks_caller === false ? 'checked' : 'suspected'
     return {
       ruleId,
-      severity: 'error' as const,
-      message: `${fn} reads secrets and anyone can call it without signing in.`,
+      severity: tier === 'checked' ? 'error' as const : 'warn' as const,
+      message: tier === 'checked'
+        ? `${fn} reads secrets from the vault and anyone can call it without signing in.`
+        : `${fn} can be called without signing in, and its text mentions secrets. Check what it returns.`,
       target: fn,
       fix: `Add a migration file (do not run it by hand on production) with:\n  revoke execute on function ${fn} from anon, public;\nThen apply it with your normal migration step. Copied functions keep their grants, so check the other projects too.`,
-      evidence: { anonExecute: r.anon_execute, publicExecute: r.public_execute },
+      evidence: { tier, anonExecute: r.anon_execute, publicExecute: r.public_execute, secretTerms: r.secret_terms ?? null },
     }
   })
-  return { ruleId, state: 'finding', reason: `${bad.length} function${bad.length === 1 ? '' : 's'} that read secrets can be called by anyone.`, findings }
+  const sure = findings.filter((f) => f.severity === 'error').length
+  const n = sure || bad.length
+  return {
+    ruleId,
+    state: 'finding',
+    reason: sure ? `${n} function${n === 1 ? '' : 's'} that read secrets can be called by anyone.` : `${n} open function${n === 1 ? ' mentions' : 's mention'} secrets. Check what ${n === 1 ? 'it returns' : 'they return'}.`,
+    findings,
+  }
 }
 
 // ── storage_orphaned_bytes ───────────────────────────────────────────────────
@@ -199,14 +237,15 @@ export function evaluateUnauthenticatedPaidFunctions(fns: readonly EdgeFunctionI
     if (!key || AUTH_CHECK.test(f.source)) continue
     findings.push({
       ruleId,
-      severity: 'error',
-      message: `The ${f.slug} function needs no sign-in and uses ${key[1]}. Anyone can call it and spend on that key.`,
+      // Whether the source checks its caller is read from its words (finding-evidence.ts).
+      severity: 'warn',
+      message: `The ${f.slug} function needs no sign-in and uses ${key[1]}, and no check of the caller was found in it. If there is none, anyone can spend on that key.`,
       target: f.slug,
       fix: `Add an auth check at the top of ${f.slug} (for example requireServiceRoleAuth for a cron, or check the user's session), or undeploy it if the app no longer uses it.`,
       evidence: { verifyJwt: false, key: key[1] },
     })
   }
-  if (findings.length > 0) return { ruleId, state: 'finding', reason: `${findings.length} open function${findings.length === 1 ? '' : 's'} can spend on a paid key.`, findings }
+  if (findings.length > 0) return { ruleId, state: 'finding', reason: `${findings.length} open function${findings.length === 1 ? '' : 's'} may let anyone spend on a paid key.`, findings }
   if (unread.length > 0) return { ruleId, state: 'unknown', reason: `${unread.length} function${unread.length === 1 ? ' needs' : 's need'} no sign-in, but the source could not be read to check what ${unread.length === 1 ? 'it uses' : 'they use'}.`, findings: [] }
   return { ruleId, state: 'ok', reason: open.length ? `${open.length} function${open.length === 1 ? '' : 's'} need no sign-in, and none spends on a paid key without a check.` : 'Every function needs a sign-in.', findings: [] }
 }

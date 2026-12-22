@@ -134,8 +134,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Build the packages the suite imports (and the CLI it runs)
-        run: pnpm turbo run build --filter=@mushi-mushi/e2e-dogfood^... --filter=@mushi-mushi/cli
+      - name: Build the CLI the suite runs (it imports no workspace package)
+        run: pnpm turbo run build --filter=@mushi-mushi/cli
 
       - name: Install Chromium
         run: pnpm --filter @mushi-mushi/e2e-dogfood exec playwright install --with-deps chromium

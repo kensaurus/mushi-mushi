@@ -43,9 +43,11 @@ import {
   type McpOAuthClientId,
 } from '@mushi-mushi/mcp/clients'
 import { RESOLVED_MCP_HTTP_URL, RESOLVED_MCP_OAUTH_URL } from '../lib/env'
+import { useForApp } from '../lib/useForApp'
 import { useToast } from '../lib/toast'
 import { getOrMintMcpKey, getPublishedMcpPinSpec, scopesForAccess, type McpAccess } from '../lib/mcpConnect'
 import { Btn, CodeValue } from './ui'
+import { HelpNote } from './ui/HelpNote'
 
 // ─── Config copy section ─────────────────────────────────────────────────────
 
@@ -111,7 +113,7 @@ export function ClientConnectButton({
 }: ClientConnectButtonProps) {
   const toast = useToast()
   const [loading, setLoading] = useState(false)
-  const [result, setResult] = useState<McpBuildResult | null>(null)
+  const [result, setResult] = useForApp<McpBuildResult>(projectId ?? 'none')
   const [showBlock, setShowBlock] = useState(expanded)
   const [access, setAccess] = useState<McpAccess>('read_write')
   const accessId = useId()
@@ -160,7 +162,7 @@ export function ClientConnectButton({
         pinSpec: await pinPromise,
       }
       const built = client.build(input)
-      setResult(built)
+      setResult(built, projectId ?? 'none')
 
       if (built.kind === 'deeplink') {
         window.open(built.url, '_self')
@@ -236,11 +238,11 @@ export function ClientConnectButton({
               <ConfigCopySection label="Run in your terminal" text={result.text} />
               {oauthFirst && !withKey && (
                 <div className="mt-2 space-y-1.5" data-testid="oauth-install-next">
-                  <p className="text-xs text-fg-secondary">
+                  <HelpNote>
                     Then in {client.label} type <code className="mushi-code-inline font-mono">/mcp</code>, pick{' '}
                     <code className="mushi-code-inline font-mono">mushi</code> and choose Authenticate. Your browser
                     opens, you sign in and pick the projects it may see. No key is created or copied.
-                  </p>
+                  </HelpNote>
                   {mints && (
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-2xs text-fg-muted">For CI or headless use (no browser to sign in with):</span>
@@ -259,10 +261,10 @@ export function ClientConnectButton({
                 </div>
               )}
               {oauthFirst && withKey && (
-                <p className="mt-2 text-2xs text-fg-muted">
+                <HelpNote className="mt-2">
                   A key was created for this command and is part of it. Keep it out of shared logs; revoke it under
                   Projects, Keys.
-                </p>
+                </HelpNote>
               )}
               <Btn kind="quiet"
                 type="button"

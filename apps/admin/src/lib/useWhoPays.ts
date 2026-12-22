@@ -88,7 +88,7 @@ export function useWhoPays(input: {
       // "No such route.") means this server predates the route.
       const code = res.error?.code
       const missing = !data && (code === 'NOT_FOUND' || (code === 'HTTP_ERROR' && /^404\b/.test(res.error?.message ?? '')))
-      setAnswer({ path, data, missing, error: data ? null : (res.error?.message ?? 'Mushi could not check who pays.') })
+      setAnswer({ path, data, missing, error: data ? null : (res.error?.message ?? 'Mushi Mushi could not check who pays.') })
     })
     return () => {
       alive = false
@@ -118,7 +118,7 @@ export function useWhoPays(input: {
   if (!data) return { ...base, state: 'error', note: current.error }
   if (!data.cursor) return { ...base, state: 'hidden', ready: true }
 
-  const options = [...(data.auto ? [{ value: MUSHI_PICKS, label: 'Mushi picks' }] : []), ...accountOptions(data.accounts)]
+  const options = [...(data.auto ? [{ value: MUSHI_PICKS, label: 'Mushi Mushi picks' }] : []), ...accountOptions(data.accounts)]
   const wanted = picked ?? startWith ?? MUSHI_PICKS
   const value = options.some((o) => o.value === wanted) ? wanted : ''
   const note = !data.accounts.length
@@ -127,8 +127,8 @@ export function useWhoPays(input: {
       ? wanted === MUSHI_PICKS ? 'Choose who pays.' : "The account you used can't pay for this fix now. Choose who pays."
       : value === MUSHI_PICKS
         ? data.pick
-          ? `Mushi picks ${data.pick.label} now${data.pick.remaining == null ? '' : ` (${data.pick.remaining}% left)`}. If it is out of usage when the fix starts, the next account takes over.`
-          : 'Mushi picks a saved account that can pay.'
+          ? `Mushi Mushi picks ${data.pick.label} now${data.pick.remaining == null ? '' : ` (${data.pick.remaining}% left)`}. If it is out of usage when the fix starts, the next account takes over.`
+          : 'Mushi Mushi picks a saved account that can pay.'
         : 'Only this account is billed. If it runs out, the fix stops and asks you.'
   return { ...base, state: 'choose', model: data.model ?? null, options, value, note, noAccount: !data.accounts.length && !data.auto, ready: value !== '', cursorKeyId: value && value !== MUSHI_PICKS ? value : undefined }
 }

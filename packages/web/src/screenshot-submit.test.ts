@@ -148,10 +148,26 @@ describe('screenshot submission', { timeout: 30_000 }, () => {
       expect(captures).toBe(1);
       await new Promise((resolve) => setTimeout(resolve, 600));
       expect(reports()).toHaveLength(0);
+      // The button changes its words, so the first press cannot read as "sent".
+      expect(shadow().querySelector('[data-action="submit"]')!.textContent).toContain('Send with picture');
 
       send();
       await vi.waitFor(() => expect(reports()).toHaveLength(1), WAIT);
       expect(reports()[0]!.body.screenshotDataUrl).toBe(MASKED_JPEG);
+      expect(captures).toBe(1);
+    });
+
+    it('on-report: "Send without it" at the review sends the report in one press, with no screenshot', async () => {
+      const sdk = Mushi.init(CONFIG);
+      sdk.report();
+      await describeBug();
+      expect(shadow().querySelector('[data-action="submit-text"]')).toBeNull();
+      send();
+      await vi.waitFor(() => expect(shadow().querySelector('[data-action="submit-text"]')).not.toBeNull(), WAIT);
+      (shadow().querySelector('[data-action="submit-text"]') as HTMLButtonElement).click();
+
+      await vi.waitFor(() => expect(reports()).toHaveLength(1), WAIT);
+      expect(reports()[0]!.body.screenshotDataUrl).toBeUndefined();
       expect(captures).toBe(1);
     });
 
@@ -169,6 +185,71 @@ describe('screenshot submission', { timeout: 30_000 }, () => {
       await vi.waitFor(() => expect(reports()).toHaveLength(1), WAIT);
       expect(reports()[0]!.body.screenshotDataUrl).toBeUndefined();
       expect(captures).toBe(1);
+    });
+
+    it('auto: the form stays on screen and keeps what is typed while the picture is being made', async () => {
+      let finish: (() => void) | undefined;
+      let svg = '';
+      vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement, v: string) {
+        if (!v.startsWith('data:image/svg+xml')) return;
+        svg = decodeURIComponent(v);
+        finish = () => this.onload?.(new Event('load'));
+      });
+      const panel = () => shadow().querySelector('.mushi-panel') as HTMLElement;
+      const camera = () => shadow().querySelector('[data-action="screenshot"]') as HTMLButtonElement | null;
+      const sdk = Mushi.init({ ...CONFIG, capture: { screenshot: 'auto' } });
+      sdk.report();
+      await vi.waitFor(() => expect(finish).toBeTypeOf('function'), WAIT);
+
+      expect(panel().classList.contains('open')).toBe(true);
+      expect(panel().style.display).not.toBe('none');
+      expect(document.getElementById('mushi-mushi-widget')!.style.visibility).not.toBe('hidden');
+      expect(camera()!.disabled).toBe(true);
+      await describeBug();
+      const typedInto = shadow().querySelector('textarea.mushi-textarea');
+      // The form is not in the picture, although it is on screen.
+      expect(svg).toContain('Checkout page');
+      expect(svg).not.toContain('mushi-mushi-widget');
+
+      finish!();
+      await vi.waitFor(() => expect(shadow().querySelector('.mushi-screenshot-preview img')).not.toBeNull(), WAIT);
+      // The same text box: replacing it would break Japanese input in the middle of a word.
+      expect(shadow().querySelector('textarea.mushi-textarea')).toBe(typedInto);
+      expect((typedInto as HTMLTextAreaElement).value).toBe('Checkout button does nothing on submit');
+    });
+
+    it('auto: closed and reopened while the first picture is being made, the form still gets its own', async () => {
+      const finish: Array<() => void> = [];
+      vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement, v: string) {
+        if (v.startsWith('data:image/svg+xml')) finish.push(() => this.onload?.(new Event('load')));
+      });
+      const camera = () => shadow().querySelector('[data-action="screenshot"]') as HTMLButtonElement | null;
+      const sdk = Mushi.init({ ...CONFIG, capture: { screenshot: 'auto' } });
+      sdk.report();
+      await vi.waitFor(() => expect(finish).toHaveLength(1), WAIT);
+      sdk.close();
+      sdk.report();
+      await vi.waitFor(() => expect(camera()!.disabled).toBe(true), WAIT);
+
+      finish[0]!();
+      await vi.waitFor(() => expect(finish).toHaveLength(2), WAIT);
+      // The first picture belongs to the form that was closed.
+      expect(shadow().querySelector('.mushi-screenshot-preview img')).toBeNull();
+      finish[1]!();
+      await vi.waitFor(() => expect(shadow().querySelector('.mushi-screenshot-preview img')).not.toBeNull(), WAIT);
+      expect(captures).toBe(2);
+    });
+
+    it('auto: a host provider that has no picture ends the spinner', async () => {
+      let answer: ((shot: string | null) => void) | undefined;
+      const screenshotProvider = () => new Promise<string | null>((resolve) => { answer = resolve; });
+      const camera = () => shadow().querySelector('[data-action="screenshot"]') as HTMLButtonElement | null;
+      const sdk = Mushi.init({ ...CONFIG, capture: { screenshot: 'auto', screenshotProvider } });
+      sdk.report();
+      await vi.waitFor(() => expect(answer).toBeTypeOf('function'), WAIT);
+      await vi.waitFor(() => expect(camera()!.disabled).toBe(true), WAIT);
+      answer!(null);
+      await vi.waitFor(() => expect(camera()!.disabled).toBe(false), WAIT);
     });
 
     it('auto: a screenshot removed after the open capture is not taken again at Send', async () => {

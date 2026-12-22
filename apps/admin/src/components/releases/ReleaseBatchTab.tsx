@@ -56,7 +56,7 @@ function MemberLine({ m }: { m: BatchMember }) {
         {m.express ? <Badge tone="info" className="whitespace-nowrap">Urgent: merges alone</Badge> : null}
       </div>
       <p className="text-xs leading-relaxed text-fg-muted break-words text-pretty">{m.why}</p>
-      {showQueue ? <p className="text-2xs text-fg-faint break-words">Merge queue: {m.queueDetail}</p> : null}
+      {showQueue ? <p className="text-xs text-fg-faint break-words">Merge queue: {m.queueDetail}</p> : null}
     </li>
   )
 }
@@ -66,7 +66,7 @@ function TrainLine({ b }: { b: RepoBatch }) {
   if (b.mode === 'each') {
     return (
       <p className="text-xs text-fg-muted">
-        This app merges each fix on its own (release mode &ldquo;each&rdquo;), so there is no batch. Change it in the{' '}
+        No batch: this app merges each fix on its own. Change it in the{' '}
         <Link to="/fixes" className={LINK_ACCENT}>
           merge queue on Fixes
         </Link>
@@ -105,7 +105,7 @@ function Gates({ b }: { b: RepoBatch }) {
   if (b.mode === 'each' || b.members.length === 0) return null
   return (
     <div data-testid="batch-gates">
-      <h4 className="text-2xs font-semibold text-fg-secondary">Rules to ride</h4>
+      <h4 className="text-xs font-semibold text-fg-secondary">Rules to ride</h4>
       <ul className="mt-1 space-y-0.5">
         {b.gates.map((g) => (
           <li key={g.id} className="flex items-baseline gap-2 text-xs">
@@ -126,11 +126,12 @@ function Migrations({ b }: { b: RepoBatch }) {
   const where = m.source === 'recipe' ? `the recipe's folder (${m.globs.join(', ')})` : m.globs.join(', ')
   return (
     <div data-testid="batch-migrations">
-      <h4 className="text-2xs font-semibold text-fg-secondary">Database migrations</h4>
+      <h4 className="text-xs font-semibold text-fg-secondary">Database migrations</h4>
       {m.files.length > 0 ? (
         <div className={`mt-1 rounded-sm px-2.5 py-2 ${CHIP_TONE.warn}`}>
-          <p className="text-xs">
-            This batch changes the database: {m.files.length} migration file{m.files.length === 1 ? '' : 's'}. Mushi Mushi does not run them; apply them when you deploy.
+          {/* text walls round 3: the required step is on screen again (regression from #1498). */}
+          <p className="text-xs text-fg-secondary" data-testid="batch-migrations-step">
+            This batch has {m.files.length} migration file{m.files.length === 1 ? '' : 's'}. Mushi Mushi does not run them: apply them when you deploy.
           </p>
           <ul className="mt-1 space-y-0.5">
             {m.files.map((f) => (
@@ -144,7 +145,7 @@ function Migrations({ b }: { b: RepoBatch }) {
         <p className="mt-1 text-xs text-fg-muted">{m.complete ? `No migration files in these changes (looked in ${where}).` : `None found so far (looked in ${where}).`}</p>
       )}
       {!m.complete ? (
-        <p className="mt-1 text-2xs text-warn-foreground">
+        <p className="mt-1 text-xs text-warn-foreground">
           {m.unread.length ? `Mushi Mushi could not read the changes of ${m.unread.map((n) => `#${n}`).join(', ')}, so this list may be incomplete.` : 'A change was too large to read in full, so this list may be incomplete.'}
         </p>
       ) : null}
@@ -156,7 +157,7 @@ function Deploy({ b }: { b: RepoBatch }) {
   const d = b.deploy
   return (
     <div data-testid="batch-deploy">
-      <h4 className="text-2xs font-semibold text-fg-secondary">Deploy after the last batch</h4>
+      <h4 className="text-xs font-semibold text-fg-secondary">Deploy after the last batch</h4>
       <p className="mt-1 text-xs text-fg-secondary">
         {d.train ? (
           <>
@@ -193,7 +194,7 @@ function RepoCard({ b, showApp }: { b: RepoBatch; showApp: boolean }) {
   return (
     <Card className="p-3 sm:p-4" data-testid={`batch-repo-${b.repo}`}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="min-w-0 break-all font-mono text-sm font-semibold text-fg">{b.repo}</h3>
+        <h3 className="min-w-0 break-all text-sm font-semibold text-fg">{b.repo}</h3>
         {showApp ? <span className="text-2xs text-fg-muted">{b.projectName}</span> : null}
       </div>
       {b.deploy.setupGapHref ? <DeployGap href={b.deploy.setupGapHref} /> : null}
@@ -272,7 +273,7 @@ export function ReleaseBatchTab({ projectId }: { projectId: string | null }) {
         }
       />
       {partial.length ? (
-        <p className="text-2xs text-warn-foreground" data-testid="batch-partial">
+        <p className="text-xs text-warn-foreground" data-testid="batch-partial">
           Mushi Mushi could not read {partial.map((p) => PARTIAL_WORDS[p] ?? p).join(', ')}; what depends on it may be incomplete.
         </p>
       ) : null}

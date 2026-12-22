@@ -1215,7 +1215,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
           ok: false,
           error: {
             code: 'RERUN_NEEDS_CONSOLE',
-            message: 'The AI review says hold for this commit. Only a person can ask for it again: open the fix in the Mushi console. New commits are reviewed automatically.',
+            message: 'The AI review says hold for this commit. Only a person can ask for it again: open the fix in the Mushi Mushi console. New commits are reviewed automatically.',
           },
         },
         403,
@@ -2100,7 +2100,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
         // archive / comment / route the Sentry issue otherwise.
         const category = updates.failure_category as NoPrCategory | undefined;
         if (category) {
-          const { applyNoPrVerdict } = await import('../../_shared/agent-verdict.ts');
+          const { applyNoPrVerdict } = await import('../../_shared/no-pr-verdict.ts');
           const errorText = typeof updates.error === 'string' ? updates.error : '';
           await applyNoPrVerdict(
             db,

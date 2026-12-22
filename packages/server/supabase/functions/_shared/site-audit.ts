@@ -361,7 +361,7 @@ export function reportDrafts(findings: PageFinding[], ctx: { appName: string; ba
       severity: t.severity,
       pages,
       description: [
-        `Found by Mushi's site audit of ${ctx.baseUrl} (${ctx.appName}) on ${ctx.checkedAt.slice(0, 10)}: a rendered crawl of the live site, checked by deterministic rules.`,
+        `Found by Mushi Mushi's site audit of ${ctx.baseUrl} (${ctx.appName}) on ${ctx.checkedAt.slice(0, 10)}: a rendered crawl of the live site, checked by deterministic rules.`,
         '',
         'What happens (page — evidence):',
         rows.join('\n') + more,

@@ -824,7 +824,7 @@ function failedState(
       const n = report.folded_into_pr
       return make(
         'needs_you',
-        `PR #${n} merged, but Mushi can't find the lines of ${prName(latest)} in it. Did #${n} ship this fix? Say so, or try the fix again.`,
+        `PR #${n} merged, but Mushi Mushi can't find the lines of ${prName(latest)} in it. Did #${n} ship this fix? Say so, or try the fix again.`,
         { kind: 'link_shipped', label: `Say if #${n} shipped it` },
         fixOffered,
       )

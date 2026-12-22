@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUTTON_KINDS, installButtonPress, type ButtonKind } from '../../lib/buttonKind'
-import { Btn, IntentDot, Toggle } from './forms'
+import { Btn, Toggle } from './forms'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -106,11 +106,10 @@ describe('Btn kind', () => {
   })
 
   it('a button without a kind looks as it did, and intent names one', () => {
-    const el = show(<><Btn variant="ghost">Plain</Btn><Btn intent="fix">Fix</Btn><IntentDot intent="triage" /></>)
+    const el = show(<><Btn variant="ghost">Plain</Btn><Btn intent="fix">Fix</Btn></>)
     const [plain, fix] = [...el.querySelectorAll('button')]
     expect(plain!.dataset.buttonKind).toBeUndefined()
     expect(fix!.dataset.buttonKind).toBe('fix')
-    expect(el.querySelector('[data-intent="triage"] svg')).not.toBeNull()
   })
 
   it('moves the icon once on press, and not under reduced motion', () => {

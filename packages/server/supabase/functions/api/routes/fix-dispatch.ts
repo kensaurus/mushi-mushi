@@ -41,6 +41,7 @@ import { withIdempotency } from '../../_shared/idempotency.ts';
 import { getPlan, listPlans } from '../../_shared/plans.ts';
 import { ANTHROPIC_SONNET } from '../../_shared/models.ts';
 import { dbError, ownedProjectIds, callerProjectIds, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
+import { fixActorAccess, VIEWER_CANNOT_FIX } from '../fix-actor.ts';
 import { featureRequestDispatchBlock } from '../../_shared/report-category.ts';
 import { signalDispatchBlock } from '../../_shared/report-signal.ts';
 import { fixDispatchResolvedBlock } from '../../_shared/fix-report-truth.ts';
@@ -63,6 +64,8 @@ import {
   type SdkConfigRow,
 } from '../helpers.ts';
 import { isRestricted, RESTRICTED_REASON } from '../../_shared/restricted-reports.ts';
+import { agentDispatchWait, consoleDispatchTrigger } from '../../_shared/agent-dispatch-gate.ts';
+import { clearAttentionWait } from '../../_shared/attention-gate.ts';
 
 /** POST /v1/admin/fixes/dispatch body. */
 export interface FixDispatchBody {
@@ -172,7 +175,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   const note = parsePersonAnswer(body.instructions, PERSON_NOTE_MAX);
   if (!note.ok) return c.json({ ok: false, error: { code: 'INVALID_INSTRUCTIONS', message: note.message } }, 400);
   if ((answer.text || note.text) && c.get('authMethod') !== 'jwt') {
-    return c.json({ ok: false, error: { code: 'ANSWER_CONSOLE_ONLY', message: 'Answer the agent in the Mushi console. A key cannot answer for a person.' } }, 403);
+    return c.json({ ok: false, error: { code: 'ANSWER_CONSOLE_ONLY', message: 'Answer the agent in the Mushi Mushi console. A key cannot answer for a person.' } }, 403);
   }
   const targetRepoId = body.targetRepoId ?? null;
   if (
@@ -220,23 +223,22 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   }
   // Choosing whose account is billed is a person's call, made in the console.
   if (cursorKeyChoice.id && c.get('authMethod') !== 'jwt') {
-    return c.json({ ok: false, error: { code: 'CONSOLE_ONLY', message: 'Choose who pays in the console. Leave cursorKeyId out and Mushi picks.' } }, 403);
+    return c.json({ ok: false, error: { code: 'CONSOLE_ONLY', message: 'Choose who pays in the console. Leave cursorKeyId out and Mushi Mushi picks.' } }, 403);
   }
 
   const db = getServiceClient();
 
   // Authorisation chain (Teams v1):
   //   1. Direct project owner.
-  //   2. Org-scoped membership (any role can dispatch — same gate as
-  //      legacy project_members which didn't role-check either).
+  //   2. Team membership above viewer.
   //   3. Per-project membership (legacy multi-collaborator projects).
-  // Centralised in callerCanAccessProject so we don't drift from the
-  // other dispatch / read endpoints; a project-bound API key is also held
-  // to its own project there.
-  const access = await callerCanAccessProject(c, db, userId, body.projectId);
-  if (!access.allowed) {
+  // A viewer may not start a fix (lead, 2026-12-18), as MCP and Slack.
+  // Centralised in fixActorAccess so we don't drift from the cancel routes;
+  // a project-bound API key is also held to its own project there.
+  const actor = await fixActorAccess(c, db, userId, body.projectId);
+  if (actor !== 'ok') {
     return c.json(
-      { ok: false, error: { code: 'FORBIDDEN', message: 'Not a member of this project' } },
+      { ok: false, error: { code: 'FORBIDDEN', message: actor === 'viewer' ? VIEWER_CANNOT_FIX : 'Not a member of this project' } },
       403,
     );
   }
@@ -382,7 +384,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
   // A local worker holds it (ADR 0048): its agent is on the report now.
   if ((await reportHasActiveWorkClaim(db, body.reportId)) !== false) {
     return c.json(
-      { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'An agent is working on this report right now (a local worker, or changes a person asked for), or Mushi could not check. Try again later.' } },
+      { ok: false, error: { code: 'ALREADY_DISPATCHED', message: 'An agent is working on this report right now (a local worker, or changes a person asked for), or Mushi Mushi could not check. Try again later.' } },
       409,
     );
   }
@@ -473,7 +475,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
             ok: false,
             error: {
               code: 'APPROVALS_UNAVAILABLE',
-              message: 'Mushi could not store the request for approval, so it did not start a fix. Try again in a minute.',
+              message: 'Mushi Mushi could not store the request for approval, so it did not start a fix. Try again in a minute.',
             },
           },
           503,
@@ -482,6 +484,11 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       throw err;
     }
   }
+
+  // An agent account is never a person (ADR 0124): its fix is an automatic one, held by the same brakes.
+  const trigger = consoleDispatchTrigger(userId);
+  const wait = await agentDispatchWait(db, userId, body.projectId, [body.reportId]);
+  if (wait) return c.json({ ok: false, error: { code: wait.code, message: wait.message } }, 409);
 
   const { data: job, error: insertErr } = await db
     .from('fix_dispatch_jobs')
@@ -497,10 +504,10 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
       // Agent override persisted into dispatch_metadata so the worker
       // can honour the caller's preference without a separate round-trip.
       // A person asked for this fix (console, CLI, MCP), so the auto-fix
-      // caps do not block it — fix-worker reads `trigger`.
+      // caps do not block it; an agent account's is capped. fix-worker reads `trigger`.
       // `target_repo_id` is the key fix-worker's resolveRepo() reads.
       dispatch_metadata: {
-        trigger: 'manual',
+        trigger,
         ...(req.approvalId ? { approval_id: req.approvalId } : {}),
         ...(req.confirmedVia ? { confirmed_via: req.confirmedVia } : {}),
         ...(agentOverride ? { agent_override: agentOverride } : {}),
@@ -545,6 +552,8 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
     });
   });
 
+  if (trigger === 'automatic') void clearAttentionWait(db, body.projectId, body.reportId);
+
   // The answer is kept with the job; the audit row says who answered, never the text.
   if (answer.text) {
     void logAudit(db, body.projectId, userId, 'fix.answered_and_retried', 'report', body.reportId, { dispatch_id: job.id, answer_chars: answer.text.length });
@@ -578,7 +587,7 @@ export async function runFixDispatch(c: Context, req: FixDispatchRequest): Promi
         autofix_approval_cost_threshold_usd:
           (capSettings?.autofix_approval_cost_threshold_usd as number | null) ?? null,
       },
-      { trigger: 'manual', excludeDispatchId: job.id },
+      { trigger, excludeDispatchId: job.id },
     );
     budget = {
       spendUsd30d: Math.round(check.spendUsd30d * 10_000) / 10_000,
@@ -710,9 +719,10 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
       .single();
     if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
 
-    // Teams v1: owner / org-member / project-member can all read & cancel.
-    const access = await callerCanAccessProject(c, db, userId, job.project_id);
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    // Owner and members cancel; a viewer reads only (lead, 2026-12-18).
+    const actor = await fixActorAccess(c, db, userId, job.project_id);
+    if (actor === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: VIEWER_CANNOT_FIX } }, 403);
+    if (actor !== 'ok') return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
 
     // Terminal states can't be cancelled — return 409 so the UI can show a
     // precise message instead of hiding the button state-dependently.
@@ -874,11 +884,13 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
         if (lastFixEventId) {
           // Get the `at` timestamp of the last seen event, then replay
           // events after it (exclusive).
+          // Only an event of this fix places the replay; any other id replays from the start.
           const { data: lastSeen } = await db
             .from('fix_events')
             .select('at')
             .eq('id', lastFixEventId)
-            .single()
+            .eq('fix_attempt_id', job.fix_attempt_id)
+            .maybeSingle()
           if (lastSeen?.at) {
             fixEventsQuery = fixEventsQuery.gt('at', lastSeen.at)
           }

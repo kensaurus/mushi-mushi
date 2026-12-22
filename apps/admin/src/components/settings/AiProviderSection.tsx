@@ -12,12 +12,15 @@
  *          list changes (`keysToken`), so the switch can be made right after.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { apiFetch } from '../../lib/supabase';
 import { usePageData } from '../../lib/usePageData';
 import { describeByokError } from '../../lib/byokErrors';
-import { Btn, InfoHint, ResultChip, SegmentedControl } from '../ui';
+import { Btn, InfoHint, ResultChip, SegmentedControl, Skeleton } from '../ui';
 import { StatusPill } from '../signal/StatusMark';
+import { BrandIcon } from '../ui/BrandIcon';
+import { BrandName } from '../ui/titleIcons';
+import { SettingsRow, SettingValue } from './SettingsRow';
 
 export type AiProvider = 'anthropic' | 'openai';
 
@@ -28,9 +31,9 @@ interface AiProviderResponse {
   hasOpenAiKey: boolean;
 }
 
-const OPTIONS: Array<{ id: AiProvider; label: string }> = [
-  { id: 'anthropic', label: 'Claude' },
-  { id: 'openai', label: 'OpenAI' },
+const OPTIONS: Array<{ id: AiProvider; label: string; icon: ReactNode }> = [
+  { id: 'anthropic', label: 'Claude', icon: <BrandIcon brand="claude" size={14} decorative /> },
+  { id: 'openai', label: 'OpenAI', icon: <BrandIcon brand="openai" size={14} decorative /> },
 ];
 
 /**
@@ -41,7 +44,7 @@ const OPTIONS: Array<{ id: AiProvider; label: string }> = [
 function aiProviderLine(provider: AiProvider): { line: string; models: string | null } {
   return provider === 'openai'
     ? {
-        line: 'Every AI step runs on your OpenAI keys. No Claude key is used.',
+        line: 'Every step uses OpenAI keys. No Claude key is used.',
         models: 'Fixes and pull request reviews: GPT-6.1 Sol. Sorting bugs and Review: GPT-6.1 Terra. Chat and summaries: GPT-6 Luna.',
       }
     : { line: 'Your Claude keys first; OpenAI only when Claude has no working key.', models: null };
@@ -53,9 +56,11 @@ interface Props {
   onNeedOpenAiKey: () => void;
   /** The saved choice, so the key cards below can say what each key is used for under it. */
   onProvider?: (provider: AiProvider) => void;
+  /** Off when the panel's heading already says who may change it. */
+  sayWho?: boolean;
 }
 
-export function AiProviderSection({ keysToken, onNeedOpenAiKey, onProvider }: Props) {
+export function AiProviderSection({ keysToken, onNeedOpenAiKey, onProvider, sayWho = true }: Props) {
   const status = usePageData<AiProviderResponse | null>('/v1/admin/byok/ai-provider', { deps: [keysToken] });
   const savedProvider = status.data?.aiProvider;
   useEffect(() => {
@@ -69,25 +74,29 @@ export function AiProviderSection({ keysToken, onNeedOpenAiKey, onProvider }: Pr
   // a slow or failed read rendered nothing (round-2 review 2026-11-18).
   if (status.loading && !data) {
     return (
-      <section id="ai-provider" aria-label="Run AI on" aria-busy="true" className="py-3 scroll-mt-20" data-testid="ai-provider-loading">
-        <p className="text-sm text-fg-muted">
-          <span className="font-medium text-fg">Run AI on</span> · reading the setting…
-        </p>
-      </section>
+      <div aria-busy="true" data-testid="ai-provider-loading">
+        <SettingsRow id="ai-provider" title="Run AI on" purpose="Reading the setting…" action={<Skeleton className="h-8 w-40" />} />
+      </div>
     );
   }
   if (!data) {
     return (
-      <section id="ai-provider" aria-label="Run AI on" className="flex flex-wrap items-center gap-2 py-3 scroll-mt-20" data-testid="ai-provider-error">
-        <h4 className="text-sm font-medium text-fg">Run AI on</h4>
-        <StatusPill status="failed" label="Could not load" />
-        <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => status.reload()}>
-          Retry
-        </Btn>
-      </section>
+      <div data-testid="ai-provider-error">
+        <SettingsRow
+          id="ai-provider"
+          title="Run AI on"
+          action={
+            <>
+              <StatusPill status="failed" label="Could not load" />
+              <Btn kind="bring" glyph="refresh" size="sm" variant="ghost" onClick={() => status.reload()}>
+                Retry
+              </Btn>
+            </>
+          }
+        />
+      </div>
     );
   }
-  const disabled = saving || !data.canManage;
   const copy = aiProviderLine(data.aiProvider);
 
   async function choose(next: AiProvider) {
@@ -113,24 +122,33 @@ export function AiProviderSection({ keysToken, onNeedOpenAiKey, onProvider }: Pr
   }
 
   return (
-    <section id="ai-provider" aria-label="Run AI on" className="space-y-1.5 py-3 scroll-mt-20">
-      <div className="flex flex-wrap items-center gap-2">
-        <h4 className="text-sm font-medium text-fg">Run AI on</h4>
-        <SegmentedControl
-          ariaLabel="Run AI on"
-          size="sm"
-          value={data.aiProvider}
-          options={OPTIONS}
-          onChange={(next) => void choose(next)}
-          disabled={disabled}
-        />
-        {notice && <ResultChip tone={notice.tone}>{notice.message}</ResultChip>}
-      </div>
-      <p className="flex items-center gap-1.5 text-xs text-fg-muted">
-        <span>{copy.line}</span>
-        {copy.models ? <InfoHint content={copy.models} /> : null}
-      </p>
-      {!data.canManage && <p className="text-xs text-fg-muted">An organization owner or admin can change this.</p>}
-    </section>
+    <SettingsRow
+      id="ai-provider"
+      title="Run AI on"
+      purpose={
+        <span className="inline-flex items-center gap-1">
+          <span>{copy.line}</span>
+          {copy.models ? <InfoHint content={copy.models} /> : null}
+        </span>
+      }
+      note={data.canManage || !sayWho ? undefined : 'An organization owner or admin can change this.'}
+      action={
+        // Who may not change it reads the choice; a dimmed switch looked broken (ADR 0147).
+        data.canManage ? (
+          <SegmentedControl
+            ariaLabel="Run AI on"
+            value={data.aiProvider}
+            options={OPTIONS}
+            onChange={(next) => void choose(next)}
+            disabled={saving}
+          />
+        ) : (
+          <SettingValue>
+            <BrandName brand={data.aiProvider === 'anthropic' ? 'claude' : data.aiProvider}>{OPTIONS.find((o) => o.id === data.aiProvider)?.label}</BrandName>
+          </SettingValue>
+        )
+      }
+      below={notice ? <ResultChip tone={notice.tone}>{notice.message}</ResultChip> : undefined}
+    />
   );
 }

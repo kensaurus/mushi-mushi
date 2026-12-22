@@ -215,3 +215,9 @@ d810328e21c76c0886d307304ab75ed70269ce0c:packages/mcp/src/__tests__/server.integ
 ebe56f28c8ff05ad89da87633f0aaa67d3679cbf:packages/cli/src/sanitize-config.test.ts:generic-api-key:57
 fa57067183f71b926719d800b8295453e94ad7ce:packages/server/src/__tests__/langfuse-privacy.test.ts:generic-api-key:24
 fa57067183f71b926719d800b8295453e94ad7ce:packages/server/src/__tests__/report-for-model.test.ts:generic-api-key:15
+# 2026-12-17: a made-up storage-sign test token ({url, iat}, signed by nothing) in the MCP wrap test; the test now builds it at runtime.
+3e33e05715bf5154c7f03ef2e1ef0077499bfd80:packages/mcp/src/wrap-untrusted.test.ts:jwt:89
+# 2026-12-17: the same made-up storage-sign test token ({url, iat}, signed by nothing) in the MCP triage test,
+# committed in #1565's squash; the test now builds it at runtime.
+6c379845d0bbf4bdb4f73e9c44aa8cdde91a51ca:packages/mcp/src/__tests__/triage-untrusted.test.ts:jwt:264
+6c379845d0bbf4bdb4f73e9c44aa8cdde91a51ca:packages/mcp/src/__tests__/triage-untrusted.test.ts:jwt:277

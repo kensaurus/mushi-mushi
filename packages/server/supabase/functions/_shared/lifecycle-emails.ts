@@ -226,7 +226,7 @@ export function buildLifecycleEmail(input: LifecycleEmailInput): LifecycleEmailC
       blocks = [
         { p: 'Hi,' },
         {
-          p: 'Your Mushi project is set up but no report has come in yet. That is normal on day two; most people have not shipped the widget yet.',
+          p: 'Your Mushi Mushi project is set up but no report has come in yet. That is normal on day two; most people have not shipped the widget yet.',
         },
         { p: 'You do not have to wait. Send a test report and see a real diagnosis in about a minute:' },
         { link: testReportUrl, label: 'Send a test report' },
@@ -241,7 +241,7 @@ export function buildLifecycleEmail(input: LifecycleEmailInput): LifecycleEmailC
       blocks = [
         { p: 'Hi,' },
         {
-          p: 'A week ago you created a Mushi project, and no report has come through since. No hard feelings. I would like to know why.',
+          p: 'A week ago you created a Mushi Mushi project, and no report has come through since. No hard feelings. I would like to know why.',
         },
         { p: 'What got in the way?' },
         {
@@ -255,7 +255,7 @@ export function buildLifecycleEmail(input: LifecycleEmailInput): LifecycleEmailC
       blocks = [
         { p: 'Hi,' },
         {
-          p: 'Your project has received its first report and Mushi has diagnosed it. The next step is to make the fix land where you work.',
+          p: 'Your project has received its first report and Mushi Mushi has diagnosed it. The next step is to make the fix land where you work.',
         },
         { p: 'Connect Cursor (or Claude Code) to the Mushi Mushi MCP server:' },
         { pre: CURSOR_SETUP },

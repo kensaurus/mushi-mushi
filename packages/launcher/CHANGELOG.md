@@ -1,5 +1,56 @@
 # mushi-mushi
 
+## 1.49.1
+
+### Patch Changes
+
+- 731e67c: The README says what `npx mushi-mushi` changes without asking when you pass `--yes`, and that a Node server's settings go to `.env`.
+- Updated dependencies [90e7b6b]
+- Updated dependencies [42af6bb]
+- Updated dependencies [c60cb19]
+- Updated dependencies [731e67c]
+- Updated dependencies [c60cb19]
+- Updated dependencies [731e67c]
+  - @mushi-mushi/web@1.49.1
+  - @mushi-mushi/cli@0.53.0
+  - @mushi-mushi/core@1.49.1
+
+## 1.49.0
+
+### Patch Changes
+
+- Updated dependencies [6c37984]
+- Updated dependencies [d1111e4]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [a22e9a6]
+- Updated dependencies [a22e9a6]
+- Updated dependencies [6c37984]
+  - @mushi-mushi/cli@0.52.0
+  - @mushi-mushi/core@1.49.0
+  - @mushi-mushi/web@1.49.0
+  - @mushi-mushi/node@1.3.9
+
+## 1.48.0
+
+### Patch Changes
+
+- Updated dependencies [689485f]
+- Updated dependencies [689485f]
+- Updated dependencies [689485f]
+- Updated dependencies [928c496]
+- Updated dependencies [0c9cdb0]
+- Updated dependencies [b3ee456]
+- Updated dependencies [b3ee456]
+- Updated dependencies [0611a07]
+- Updated dependencies [689485f]
+- Updated dependencies [689485f]
+- Updated dependencies [689485f]
+  - @mushi-mushi/cli@0.51.0
+  - @mushi-mushi/web@1.48.0
+  - @mushi-mushi/core@1.48.0
+
 ## 1.47.0
 
 ### Patch Changes

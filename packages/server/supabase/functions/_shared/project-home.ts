@@ -15,10 +15,12 @@
  */
 
 import type { PipelineStage } from './pipeline-view.ts'
+import { reporterKindOf, type ReporterKindInput } from './reporter-kind.ts'
 import { revokedKeyInUse } from './revoked-key.ts'
 import { canonicalRoute } from './app-sessions.ts'
 import { rootCauses, type HealthCheck, type HealthFix, type HealthPart, type HealthSeverity } from './health-checks.ts'
 import { JUDGE_AGREEMENT_BAR, JUDGE_AGREEMENT_DAYS, judgeAgreementNeedsYou } from './judge-agreement.ts'
+import { siteWatchRun } from './check-outcome.ts'
 
 // ── Section envelope ────────────────────────────────────────────────────────
 
@@ -137,7 +139,7 @@ export function siteSignal(input: SiteInput): HealthSignal {
   }
   if (!w && input.canaries && input.canaries.count > 0) return edgeOnlySignal(input.canaries, input.now)
   if (!w) {
-    return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Mushi is not checking your live site yet.', at: null, connect: SITE_WATCH_CONNECT }
+    return { ...base, status: 'not_connected', light: 'off', headline: 'Not watched', detail: 'Mushi Mushi is not checking your live site yet.', at: null, connect: SITE_WATCH_CONNECT }
   }
   const at = w.last_checked_at
   const speed = input.medianLatencyMs != null ? `Pages answer in about ${formatMs(input.medianLatencyMs)}.` : null
@@ -147,8 +149,15 @@ export function siteSignal(input: SiteInput): HealthSignal {
   if (input.brokenPages > 0) {
     return { ...base, status: 'ok', light: 'bad', headline: `${plural(input.brokenPages, 'page')} broken`, detail: `Checked ${hostOf(w.base_url)}; the broken pages are filed as reports.`, at, connect: null }
   }
-  if (w.last_error) {
-    return { ...base, status: 'ok', light: 'warn', headline: 'Last check failed', detail: w.last_error, at, connect: null }
+  // Failed and did not run are two outcomes (G5, review 2026-12-14 M3): a check that never ran
+  // because Firecrawl was out of credits, or refused the key, learned nothing about the site. It
+  // reads "Did not run" with its reason and a neutral light, never "Last check failed".
+  const run = siteWatchRun(w.last_error, at)
+  if (run.state === 'did_not_run') {
+    return { ...base, status: 'ok', light: 'off', headline: 'Last check did not run', detail: run.reason, at, connect: null }
+  }
+  if (run.state === 'failed') {
+    return { ...base, status: 'ok', light: 'warn', headline: 'Last check failed', detail: run.reason, at, connect: null }
   }
   if (!at) {
     return { ...base, status: 'ok', light: 'busy', headline: 'First check soon', detail: `Watching ${hostOf(w.base_url)}.`, at: null, connect: null }
@@ -299,7 +308,7 @@ export function sdkSignal(input: SdkInput): HealthSignal {
     return { ...base, status: 'not_connected', light: 'off', headline: 'No SDK key', detail: 'Create an SDK key and add the widget to your app.', at: null, connect }
   }
   if (!input.lastSeenAt) {
-    return { ...base, status: 'not_connected', light: 'off', headline: 'Never checked in', detail: 'Your app has not called Mushi with its SDK key yet.', at: null, connect }
+    return { ...base, status: 'not_connected', light: 'off', headline: 'Never checked in', detail: 'Your app has not called Mushi Mushi with its SDK key yet.', at: null, connect }
   }
   const age = input.now.getTime() - Date.parse(input.lastSeenAt)
   if (age <= SDK_QUIET_MS) {
@@ -659,7 +668,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   if (sdk && (sdk.light === 'bad' || sdk.status === 'not_connected')) {
     // Never set up is a step to take, not a fault to fix.
     const neverSent = sdk.status === 'not_connected'
-    items.push({ id: 'sdk_silent', impact: 65, text: neverSent ? 'Your app is not sending to Mushi yet, so users cannot report bugs.' : 'Your app stopped checking in over a week ago.', action: { label: neverSent ? 'Set up the SDK' : 'Fix it', to: sdk.href } })
+    items.push({ id: 'sdk_silent', impact: 65, text: neverSent ? 'Your app is not sending to Mushi Mushi yet, so users cannot report bugs.' : 'Your app stopped checking in over a week ago.', action: { label: neverSent ? 'Set up the SDK' : 'Fix it', to: sdk.href } })
   }
   if (input.fixQueue) {
     const n = input.fixQueue.needs_you
@@ -668,7 +677,8 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
         id: 'fixes_need_you',
         impact: 75,
         count: n,
-        text: `${plural(n, 'bug')} ${n === 1 ? 'needs' : 'need'} you: a fix to review, a fix that failed, or a decision.`,
+        // A count and its link (text walls round 2, owner 2026-12-15); Fixes says which kind each is.
+        text: `${plural(n, 'bug')} ${n === 1 ? 'needs' : 'need'} you`,
         action: { label: 'Open Fixes', to: `/fixes?project=${encodeURIComponent(input.projectId)}` },
       })
     }
@@ -761,7 +771,7 @@ export function buildNeedsYou(input: NeedsYouInput): NeedsYouItem[] {
   }
   if (input.sdk && (input.sdk.status === 'outdated' || input.sdk.status === 'deprecated')) {
     const range = input.sdk.version && input.sdk.latest ? ` from ${input.sdk.version} to ${input.sdk.latest}` : ''
-    items.push({ id: 'sdk_upgrade', impact: input.sdk.status === 'deprecated' ? 45 : 30, text: `Update the Mushi SDK${range}.`, action: { label: 'Update', to: '/connect' } })
+    items.push({ id: 'sdk_upgrade', impact: input.sdk.status === 'deprecated' ? 45 : 30, text: `Update the Mushi Mushi SDK${range}.`, action: { label: 'Update', to: '/connect' } })
   }
   return items.sort((a, b) => b.impact - a.impact).slice(0, NEEDS_YOU_MAX)
 }
@@ -1012,6 +1022,12 @@ export interface WeekRow {
    * wrong shape. Added 2026-11-18 for Home's per-row sparkline.
    */
   daily?: number[]
+  /**
+   * The same days split by who filed them (reports only; console review 2026-12-18 G2: one 60-report
+   * audit day flattened every other day). people + team + audits = daily, day by day. Absent when the
+   * rows could not all be read.
+   */
+  dailyParts?: Record<ReportOrigin, number[]>
 }
 
 /** Days in a week row's series: last week and this week. */
@@ -1035,6 +1051,28 @@ export function dailyCounts(timestamps: ReadonlyArray<string | null | undefined>
   return out
 }
 
+/**
+ * Who filed a report, in three groups for the week's chart: the app's people (end users, paid testers),
+ * the team, and audits and agents with the machines (reporter-kind.ts). An AI agent's own account is an
+ * agent's whatever its stored kind says: the database cannot read MUSHI_AGENT_USER_IDS, so its console
+ * filings are stored as the team's (reporter-kind.ts rule 6).
+ */
+export type ReportOrigin = 'people' | 'team' | 'audits'
+export const REPORT_ORIGINS: readonly ReportOrigin[] = ['people', 'team', 'audits']
+
+export function reportOrigin(row: ReporterKindInput & { filed_by?: string | null }, agentIds: ReadonlySet<string>): ReportOrigin {
+  if (row.filed_by && agentIds.has(row.filed_by)) return 'audits'
+  const kind = reporterKindOf(row)
+  return kind === 'end_user' || kind === 'tester' ? 'people' : kind === 'operator' ? 'team' : 'audits'
+}
+
+/** dailyCounts per origin; the three add up to dailyCounts of every row. */
+export function dailyOriginCounts(rows: ReadonlyArray<{ at: string | null | undefined; origin: ReportOrigin }>, start: string, days: number = WEEK_SERIES_DAYS): Record<ReportOrigin, number[]> {
+  const out = {} as Record<ReportOrigin, number[]>
+  for (const o of REPORT_ORIGINS) out[o] = dailyCounts(rows.filter((r) => r.origin === o).map((r) => r.at), start, days)
+  return out
+}
+
 export function buildWeek(c: {
   reports: [number, number]
   critical: [number, number]
@@ -1042,13 +1080,15 @@ export function buildWeek(c: {
   sessions: [number, number] | null
   /** Per-row daily series (dailyCounts); a row left out or null gets none. */
   daily?: Partial<Record<WeekRow['id'], number[] | null>>
+  /** The reports' days by origin (dailyOriginCounts); null when not read. */
+  reportParts?: Record<ReportOrigin, number[]> | null
 }): WeekRow[] {
   const series = (id: WeekRow['id']) => {
     const d = c.daily?.[id]
     return d && d.length > 0 ? { daily: d } : {}
   }
   const rows: WeekRow[] = [
-    { id: 'reports', label: 'Bug reports', thisWeek: c.reports[0], lastWeek: c.reports[1], moreIsBetter: false, href: '/reports?days=7', ...series('reports') },
+    { id: 'reports', label: 'Bug reports', thisWeek: c.reports[0], lastWeek: c.reports[1], moreIsBetter: false, href: '/reports?days=7', ...series('reports'), ...(c.reportParts && series('reports').daily ? { dailyParts: c.reportParts } : {}) },
     { id: 'critical', label: 'Critical bugs', thisWeek: c.critical[0], lastWeek: c.critical[1], moreIsBetter: false, href: '/reports?days=7&severity=critical', ...series('critical') },
     { id: 'merged', label: 'Fixes merged', thisWeek: c.merged[0], lastWeek: c.merged[1], moreIsBetter: true, href: FIXES_MERGED_HREF, ...series('merged') },
   ]

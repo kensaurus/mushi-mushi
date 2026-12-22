@@ -27,7 +27,7 @@ export function PublicDemoDeleteNotice({ name, onClose }: { name: string; onClos
         </div>
       }
     >
-      <p className="text-2xs text-fg-secondary leading-snug" data-testid="public-demo-delete-notice">
+      <p className="text-xs text-fg-secondary leading-snug" data-testid="public-demo-delete-notice">
         {PUBLIC_DEMO_DELETE_TEXT}
       </p>
     </Modal>

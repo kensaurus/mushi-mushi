@@ -138,7 +138,8 @@ describe("the grader's agreement: one number on the Judge page, in promise healt
     // The badge, the page's disagreement count and "Review N": r-b and r-c only (r-e's latest is a nit).
     expect(await judgeBadge()).toBe(2)
     expect(stats.disagreementCount).toBe(2)
-    expect(stats.recentToReview).toBe(2)
+    // "Review N" (r4 P1-7: every disagreement listed waits for a review): r-b, r-c and r-e, each once.
+    expect(stats.recentToReview).toBe(3)
     expect(await n7()).toEqual({ value: 0.769, of: 13, state: 'needs_you' })
     // Home reads the 14 days' rows (project-home.ts) and counts them with the same rule.
     const homeRead = grades

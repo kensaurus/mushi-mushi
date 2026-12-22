@@ -341,7 +341,7 @@ export type ReleaseKitManifest = ReleaseKit & { mushi: MushiKitExtension }
 
 export class EmptyKitError extends Error {
   constructor() {
-    super('The kit has no ready screenshot or recording yet. Copy the baselines or upload a recording first.')
+    super('The kit has no ready screenshot or recording yet. Press "Bring in screenshots" or upload a recording first.')
     this.name = 'EmptyKitError'
   }
 }

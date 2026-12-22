@@ -42,6 +42,7 @@ import { CopyRepoDigestButton } from '../explore/CopyRepoDigestButton'
 import { buildUrlFixPrompt } from './fixPrompt'
 import { useCopyFixPrompt } from './useCopyFixPrompt'
 import type { ReportDetail } from './types'
+import { HelpNote } from '../ui/HelpNote'
 
 interface FixWithAgentPanelProps {
   report: ReportDetail
@@ -126,7 +127,7 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
   return (
     // #fix-prompt: links that say "copy the fix prompt" land here.
     <div id="fix-prompt" className="scroll-mt-chrome">
-    <Card className="p-3 mb-3">
+    <Card>
       <h2 className="text-sm font-semibold text-fg">Fix it with your coding agent</h2>
       {/* One row: the primary copy, then the editor lanes as small secondary buttons. */}
       <div role="group" aria-label="Ways to fix it" className="mt-2 flex flex-wrap items-center gap-2">
@@ -168,10 +169,10 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
             </ol>
             {report.project_id && (
               <div className="mt-2.5 border-t border-edge-subtle pt-2.5">
-                <p className="mb-1.5 text-2xs text-fg-muted">
+                <HelpNote className="mb-1.5">
                   Optional: connect Mushi Mushi to Claude Code once, so the agent can look up other reports and mark this one
                   fixed when its PR is open. Skip this if you already did.
-                </p>
+                </HelpNote>
                 <ClientConnectButton
                   client={getMcpClient('claude-code')}
                   projectId={report.project_id}
@@ -191,10 +192,11 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
       {open === 'cursor' && (
         <div id="fix-lane-cursor" className="mt-2">
           <ContainedBlock tone="muted">
-            <p className="text-2xs leading-relaxed text-fg-muted">
-              Opens Cursor with a shorter copy of the fix prompt (a link can only carry so much). For the full prompt,
-              use Copy fix prompt and paste it into Cursor&rsquo;s chat.
-            </p>
+            {/* A warning that the prompt is cut: one visible line (text walls round 3, regression fix). */}
+            <HelpNote lead={<>The link carries a shorter prompt; for the full one, use Copy fix prompt.</>} className="text-2xs text-fg-secondary">
+                Opens Cursor with a shorter copy of the fix prompt (a link can only carry so much). For the full prompt,
+                use Copy fix prompt and paste it into Cursor&rsquo;s chat.
+              </HelpNote>
             <div className="mt-2 flex flex-wrap gap-2">
               <Btn kind="open"
                 variant="ghost"
@@ -212,7 +214,7 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
               </Btn>
             </div>
             {sentTo && (
-              <p className="mt-1.5 flex items-center gap-1 text-2xs font-medium text-ok-foreground" role="status" data-testid="fix-sent-to">
+              <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-ok-foreground" role="status" data-testid="fix-sent-to">
                 <span aria-hidden="true">✓</span> Sent to {sentTo}.
               </p>
             )}
@@ -223,10 +225,10 @@ export function FixWithAgentPanel({ report, cursorWorkspace, mainActionInHeader 
       {open === 'mcp' && (
         <div id="fix-lane-mcp" className="mt-2">
           <ContainedBlock tone="muted">
-            <p className="text-2xs leading-relaxed text-fg-muted">
+            <HelpNote>
               For agents with the Mushi Mushi MCP server connected. The agent loads the full context itself and marks the
               report fixed when its PR is open, which needs a read and write key.
-            </p>
+            </HelpNote>
             <div className="mt-2 flex flex-wrap gap-2">
               <Btn kind="bring" glyph="copy" variant="ghost" size="sm" onClick={() => void copy('mcp')}>
                 {copied === 'mcp' ? 'Copied' : 'Copy MCP prompt'}

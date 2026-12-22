@@ -3,7 +3,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { reportMessage } from '../../_shared/sentry.ts';
-import { compareSemver, resolveSdkFreshnessStatus } from '../../_shared/sdk-version-compare.ts';
+import { isSdkVersionDeprecated, latestStableSdk, resolveSdkFreshnessStatus } from '../../_shared/sdk-version-compare.ts';
 import {
   fetchLatestReportsBatch,
   fetchProjectSdkObservations,
@@ -262,7 +262,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
           .gte('created_at', thirtyDaysAgo),
         db
           .from('project_settings')
-          .select('project_id, github_repo_url')
+          .select('project_id, github_repo_url, crawler_base_url')
           .in('project_id', projectIds),
         // The latest-version catalogue and the fix truths used to run one
         // after the other once this batch finished; neither depends on it.
@@ -292,6 +292,9 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       settingsGithubByProject[s.project_id] =
         (s as { github_repo_url?: string | null }).github_repo_url ?? null;
     }
+    const siteUrlByProject = new Map(
+      ((projectSettingsRows.data ?? []) as Array<{ project_id: string; crawler_base_url?: string | null }>).map((s) => [s.project_id, s.crawler_base_url ?? null]),
+    );
 
     const countMap: Record<string, number> = Object.fromEntries(
       projectIds.map((pid) => [pid, projectCounts.get(pid)?.reports ?? 0]),
@@ -361,20 +364,14 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
       released_at: string;
     }
     const latestSdkVersions: Record<string, LatestSdk> = {};
-    for (const row of sdkCatalogRows ?? []) {
-      // Multiple catalogue rows per package (history). Pick the highest
-      // semver — released_at alone can lie when migrations backfill old rows.
-      const existing = latestSdkVersions[row.package];
-      const candidate: LatestSdk = {
-        version: row.version,
-        deprecated: !!row.deprecated,
-        deprecation_message:
-          (row as { deprecation_message?: string | null }).deprecation_message ?? null,
-        released_at: row.released_at,
+    // The newest stable release, as Home and All apps read it (console review 2026-12-18).
+    for (const [pkg, { latest }] of latestStableSdk(sdkCatalogRows ?? [])) {
+      latestSdkVersions[pkg] = {
+        version: latest.version,
+        deprecated: !!latest.deprecated,
+        deprecation_message: (latest as { deprecation_message?: string | null }).deprecation_message ?? null,
+        released_at: latest.released_at,
       };
-      if (!existing || compareSemver(candidate.version, existing.version) > 0) {
-        latestSdkVersions[row.package] = candidate;
-      }
     }
 
     const planBacklogMap: Record<string, number> = {};
@@ -563,7 +560,8 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         sdkPackage,
         sdkVersion,
         catalogVersion: latestForPackage?.version ?? null,
-        catalogDeprecated: !!latestForPackage?.deprecated,
+        // The catalog marks versions deprecated, never whole packages: the app's own version decides.
+        catalogDeprecated: isSdkVersionDeprecated(sdkCatalogRows ?? [], sdkPackage, sdkVersion),
       });
       // Repos for "About this project" surface. Primary first, others
       // trailing. We expose `github_app_connected` as a boolean rather
@@ -673,6 +671,8 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
         sdk_deprecation_message: latestForPackage?.deprecation_message ?? null,
         sdk_status: sdkStatus,
         primary_repo: primaryRepo,
+        // The app's live address, for its icon when no SDK key has reported from its own site.
+        site_url: siteUrlByProject.get(p.id) ?? null,
         repos,
         indexed_file_count: indexedFileCount,
         severity_breakdown_30d,
@@ -714,7 +714,7 @@ export function registerProjectsCrudRoutes(app: Hono<{ Variables: Variables }>):
     c.header('Server-Timing', [...timing, `total;dur=${Math.round(performance.now() - t0)}`].join(', '));
     c.header('Timing-Allow-Origin', '*');
     if (switcher) {
-      const SHOWN = ['id', 'name', 'slug', 'icon_url', 'organization_id', 'organization_role', 'last_report_at', 'open_critical', 'sdk_package', 'sdk_version', 'sdk_latest_version', 'sdk_deprecation_message', 'sdk_status', 'primary_repo', 'api_keys'] as const;
+      const SHOWN = ['id', 'name', 'slug', 'icon_url', 'site_url', 'organization_id', 'organization_role', 'last_report_at', 'open_critical', 'sdk_package', 'sdk_version', 'sdk_latest_version', 'sdk_deprecation_message', 'sdk_status', 'primary_repo', 'api_keys'] as const;
       const projects = enriched.map((p) => Object.fromEntries(SHOWN.map((k) => [k, p[k]])));
       return c.json({ ok: true, data: { projects, view: 'switcher' } });
     }

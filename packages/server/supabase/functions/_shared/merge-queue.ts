@@ -112,7 +112,7 @@ export function failuresOnBase(failed: string[], base: ChecksView): boolean {
  * Before 2026-12-03 the queue and the train marked any queued draft ready,
  * so "Decide for me" queued and merged agents' drafts.
  */
-export const DRAFT_WAITS_FOR_PERSON = 'A draft: Mushi marks it ready only when a person queued it. Mark it ready for review on GitHub and it merges once its CI is green.'
+export const DRAFT_WAITS_FOR_PERSON = 'A draft: Mushi Mushi marks it ready only when a person queued it. Mark it ready for review on GitHub and it merges once its CI is green.'
 
 export type QueueStep =
   | { do: 'done' }
@@ -161,14 +161,15 @@ export function reviewRefusal(
   message: string,
   review: { verdict?: string | null; stale?: boolean; rerunning?: boolean; needsHumanDecision?: string | null; skipReason?: string | null } | null,
 ): { state: 'waiting' | 'blocked'; detail: string; requeueReview: boolean } {
+  if (code === 'OWNER_MERGES' || code === 'AGENT_NEEDS_SHIP') return { state: 'blocked', detail: message, requeueReview: false }
   if (code === 'HEAD_MOVED' || code === 'REVIEW_PENDING') return { state: 'waiting', detail: message, requeueReview: false }
-  if (code === 'GITHUB_READ_FAILED') return { state: 'waiting', detail: message, requeueReview: false }
+  if (code === 'GITHUB_READ_FAILED' || code === 'OWNER_RULE_UNAVAILABLE') return { state: 'waiting', detail: message, requeueReview: false }
   // The automatic reviews of this PR are used up (ADR 0030 amendment 2026-12-09): nothing is
   // coming on its own, so the row says a person asks instead of "the review is checking".
   if (review?.skipReason === 'round_cap' && !review.rerunning) {
     return {
       state: 'blocked',
-      detail: 'Mushi Mushi reviewed this pull request 3 times on its own, which is the limit, and the newest commits are not reviewed. Open the fix and press Re-run review; it merges once the review says merge.',
+      detail: 'Mushi Mushi used the reviews it runs on its own for this pull request (two, or three for a low-risk fix), and the newest commits are not reviewed. Open the fix and press Re-run review; it merges once the review says merge.',
       requeueReview: false,
     }
   }

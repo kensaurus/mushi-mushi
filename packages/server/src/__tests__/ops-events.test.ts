@@ -425,7 +425,7 @@ describe('one post per release: GitHub deployment vs the app’s own post', () =
     expect(rows[0]).toMatchObject({ title: 'd26e4ff is live in production', body: 'fix(weather): alerts read the forecast time as a Date (#2210)' })
     expect(commitSubject).toHaveBeenCalledWith('o/r', sha, 1)
     const post = calls.find((c) => c.url.endsWith('chat.postMessage'))
-    expect(post?.body.text).toBe('🚀 glot.it: d26e4ff is live in production')
+    expect(post?.body.text).toBe('🚀 glot.it: d26e4ff is live in production — fix(weather): alerts read the forecast time as a Date (#2210)')
   })
 
   it('the app’s post arriving later deletes the GitHub post for the same commit', async () => {

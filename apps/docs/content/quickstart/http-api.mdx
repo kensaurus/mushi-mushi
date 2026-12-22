@@ -92,12 +92,16 @@ Each key has scopes. Use the smallest one that does the job.
 | Route | Limit, per project |
 | --- | --- |
 | `POST /v1/reports` and `/v1/reports/batch` | 120 reports a minute (you can change it per project); a batch counts each report |
+| The same routes, per sender | One IP address: 30 a minute and 500 a day. One reporter token: 10 a minute and 100 a day. So one sender can't use up the project's limit |
 | `POST /v1/ingest/spans` | 500 calls a minute |
 | `POST /v1/ingest/metrics` | 60 calls a minute |
 
 Over the limit you get `429 RATE_LIMITED` with a `Retry-After` header in
 seconds. When the plan's monthly reports run out you get
 `402 QUOTA_EXCEEDED`, also with `Retry-After`. Wait that long, then retry.
+With the app's public SDK key the 402 carries only `code`, `message` and
+`reason`; the plan, the counts and the reset date come only with a private
+key, or in the console.
 
 To make a retry safe, add an `id` to the body (a UUID you make once per
 report). Sending the same `id` again returns the report already stored instead

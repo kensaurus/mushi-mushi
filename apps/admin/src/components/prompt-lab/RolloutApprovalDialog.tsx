@@ -63,11 +63,11 @@ export function RolloutApprovalDialog({
   return (
     <Modal open onClose={onCancel} title={title} size="sm" dismissible={!busy}>
       <div className="space-y-2" data-testid="prompt-rollout-approval">
-        <p className="text-2xs text-fg-secondary leading-snug">{body}</p>
+        <p className="text-xs text-fg-secondary leading-snug">{body}</p>
 
         <div className="rounded-sm border border-edge-subtle bg-surface-overlay px-2 py-1.5 space-y-1">
-          <p className="text-2xs font-medium text-fg">Golden-set check</p>
-          <p className="text-2xs text-fg-secondary leading-snug" data-testid="prompt-rollout-check-line">{state.line}</p>
+          <p className="text-xs font-medium text-fg">Golden-set check</p>
+          <p className="text-xs text-fg-secondary leading-snug" data-testid="prompt-rollout-check-line">{state.line}</p>
           <Btn kind="run" type="button" variant="ghost" onClick={onRunCheck} loading={checking} disabled={approving}>
             {state.status === 'none' ? 'Run the check' : 'Run it again'}
           </Btn>

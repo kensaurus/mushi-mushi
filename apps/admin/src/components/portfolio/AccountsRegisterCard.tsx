@@ -38,6 +38,7 @@ import {
   type RegisterAccount,
   type TriState,
 } from './accountsRegisterView'
+import { HelpNote } from '../ui/HelpNote'
 
 export function AccountsRegisterCard({ orgId }: { orgId: string }) {
   const path = `/v1/admin/orgs/${orgId}/accounts`
@@ -144,7 +145,7 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
                 <li key={`${f.ruleId}:${f.resourceKey ?? ''}`}>
                   <Callout tone="warn" label={f.ruleId === 'account_single_owner' ? 'One person can get in' : 'Auto-renew off'}>
                     <p className="text-xs text-fg">{f.message}</p>
-                    <p className="mt-1 text-2xs text-fg-muted">{f.suggestedFix}</p>
+                    <p className="mt-1 text-xs text-fg-muted">{f.suggestedFix}</p>
                   </Callout>
                 </li>
               ))}
@@ -152,7 +153,7 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
           )}
 
           {data.accounts.length === 0 ? (
-            <p className="text-sm text-fg-muted">No accounts recorded yet. Start with the ones that would end the business if you lost them: Apple, Google Play, your registrar and your database host.</p>
+            <HelpNote>No accounts recorded yet. Start with the ones that would end the business if you lost them: Apple, Google Play, your registrar and your database host.</HelpNote>
           ) : (
             <ul className="flex flex-col divide-y divide-edge-subtle">
               {data.accounts.map((a) => {
@@ -164,7 +165,7 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
                         {a.name} <span className="text-xs font-normal text-fg-muted">{PROVIDER_LABEL[a.provider]}</span>
                         {open && <Badge tone="warn" className="ml-2">Look at</Badge>}
                       </p>
-                      <p className="text-2xs text-fg-muted">
+                      <p className="text-xs text-fg-muted">
                         Owner {a.ownerEmail ?? 'not recorded'} · 2FA {triLabel(a.twoFactorDeclared)} · {a.adminCount} {a.adminCount === 1 ? 'person' : 'people'} can get in
                         {' · '}recovery contact {a.recoveryContact ?? 'none'}
                         {a.provider === 'registrar' ? ` · auto-renew ${triLabel(a.autoRenew)}` : ''}
@@ -251,14 +252,14 @@ export function AccountsRegisterCard({ orgId }: { orgId: string }) {
                     </SelectField>
                   )}
                 </div>
-                <p className="text-2xs text-fg-faint">Never paste a password, key or recovery code here; anything shaped like one is refused.</p>
+                <p className="text-xs text-fg-faint">Never paste a password, key or recovery code here; anything shaped like one is refused.</p>
                 <div className="flex gap-2">
                   <Btn kind="save" glyph="plus" size="sm" onClick={save} loading={busy} disabled={busy}>{editing ? 'Save changes' : 'Add account'}</Btn>
                 </div>
               </div>
             </DisclosurePanel>
           ) : (
-            <p className="text-2xs text-fg-faint">Only team owners and admins can change the register.</p>
+            <p className="text-xs text-fg-faint">Only team owners and admins can change the register.</p>
           )}
         </div>
       )}

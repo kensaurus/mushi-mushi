@@ -63,6 +63,7 @@ import { SECURITY_SETTINGS_HREF, effectiveSecurityView, resolveSecurityView, sec
 import { EncryptionSection } from '../components/security/EncryptionSection'
 import type { PqReadinessResponse } from '../lib/pqReadinessView'
 import { ReadyToShipCard } from '../components/security/ReadyToShipCard'
+import { TenancySection } from '../components/security/TenancySection'
 import { activeAiFindings, aiStatusLine, scanPlan, type AiScanResponse } from '../lib/aiScanView'
 import type { AiProbesResponse } from '../lib/aiProbesView'
 import { readyToShip, type QualityFixRow } from '../lib/readyToShip'
@@ -91,6 +92,7 @@ import {
   withDecisions,
   type SecurityCheckResponse,
 } from '../lib/securityCheckView'
+import { HelpNote } from '../components/ui/HelpNote'
 import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
 
 /** While a check runs, the page refreshes itself until the result lands. */
@@ -214,7 +216,7 @@ export function SecurityPage() {
       : { reportId: f.reportId, title: f.title, outcome: 'failed', detail: res.error?.message ?? 'The fix could not start.' }
   }
 
-  const fixNext = 'Each fix opens a pull request on Fixes. After it merges and the migration is applied, Mushi re-tests it and closes it only if the re-test proves it.'
+  const fixNext = 'Each fix opens a pull request on Fixes. After it merges and the migration is applied, Mushi Mushi re-tests it and closes it only if the re-test proves it.'
 
   const fix = async (f: SecFindingView) => {
     if (!projectId || busy !== null) return
@@ -363,10 +365,10 @@ export function SecurityPage() {
       <PageHeaderBar
         title="Security"
         icon={<IconShieldCheck />}
-        purpose="Find what your Supabase data and your AI setup leave open, fix it, and prove it's closed."
+        purpose="Find what your data and AI setup leave open, fix it, prove it's closed."
         helpTitle="About Security"
-        helpWhatIsIt="Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. It also scans your repo's agent setup and model calls, and, if you agree, sends fixed prompt-injection probes to your own model endpoint. A finding closes only when a re-test proves it closed."
-        helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi re-tests it."
+        helpWhatIsIt="Mushi Mushi reads your connected Supabase project's settings (read-only), then tests them live with your public key: can anyone read a table, list a bucket, or, with two test logins, read another user's rows. Critical means a live test proved it. It also scans your repo's agent setup and model calls, and, if you agree, sends fixed prompt-injection probes to your own model endpoint. A finding closes only when a re-test proves it closed."
+        helpHowToUse="Read Ready to ship? first: one row per check, and where to go for any that blocks or did not run. Scan now runs every check your connections allow. Fix the open findings from the top, or Fix all. Tick the ones that are meant to be this way and accept them with one reason, or set them for later. After a fix merges and the migration is applied, Mushi Mushi re-tests it."
       >
         {scanSteps.supabase || scanSteps.ai ? (
           <Btn kind="run" size="sm" variant={primary === 'scan' ? 'primary' : 'ghost'} onClick={scan} disabled={busy === 'scan' || scanSteps.running} aria-busy={busy === 'scan' || undefined}>
@@ -406,7 +408,7 @@ export function SecurityPage() {
       {data?.available && !data.supabaseConnected && (
         <EmptyState
           title="Connect Supabase first"
-          description="Mushi tests only a project you connect with your own access token. That proves the project is yours."
+          description="Mushi Mushi tests only a project you connect with your own access token. That proves the project is yours."
           action={
             <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <Link to="/connect" className={`font-medium ${LINK_ACCENT}`}>Connect Supabase</Link>
@@ -448,6 +450,7 @@ export function SecurityPage() {
                 busy={busy !== null}
                 picked={selected.has(f.reportId)}
                 onPick={canBulkPick(f, sharedDb) ? (on) => toggle(f.reportId, on) : null}
+                pickColumn={active.some((x) => canBulkPick(x, sharedDb))}
                 onFix={() => fix(f)}
                 onRetest={() => retest(f)}
                 onOpen={() => setOpenId(f.reportId)}
@@ -467,6 +470,17 @@ export function SecurityPage() {
         />
       )}
 
+      {/* Tenancy (ADR 0095 amendment 2026-12-16): the model, one mark per rule, and the confirm step. */}
+      {pageView === 'findings' && projectId && data?.supabaseConnected && data.lastRun?.summary?.tenancy && (
+        <TenancySection
+          projectId={projectId}
+          run={data.lastRun.summary.tenancy}
+          choice={data.settings?.tenancy ?? null}
+          proposed={(data.lastRun.summary.findings ?? []).filter((f) => f.state === 'proposed').length}
+          onSaved={reload}
+        />
+      )}
+
       {/* ADR 0101: agent skills, MCP servers and model calls. */}
       {pageView === 'ai' && <AiScanSection projectId={projectId} data={ai.data ?? null} reload={ai.reload} onScanStarted={watchScan} primary={primary === 'ai'} />}
 
@@ -478,13 +492,23 @@ export function SecurityPage() {
 
       {pageView === 'history' && data?.lastRun && (
         <Section title="What this run checked">
-          <p className="text-sm text-fg-secondary">
-            {data.running
-              ? 'A check is running. What it checked appears here when it finishes.'
-              : data.lastRun.status === 'error'
-                ? lastRunStopped(data.lastRun)
-                : `Checked: ${(data.lastRun.summary?.checked ?? []).map((c) => CHECK_LABEL[c] ?? c).join(', ') || 'nothing'}.`}
-          </p>
+          {data.running || data.lastRun.status === 'error' ? (
+            <p className="text-sm text-fg-secondary">
+              {data.running ? 'A check is running. What it checked appears here when it finishes.' : lastRunStopped(data.lastRun)}
+            </p>
+          ) : (
+            // Text walls round 3: what ran is a row of chips, not a 40-word list sentence.
+            <p className="flex flex-wrap items-center gap-1 text-sm text-fg-secondary" data-testid="security-checked">
+              <span className="font-medium text-fg">Checked:</span>
+              {(data.lastRun.summary?.checked ?? []).length === 0 ? (
+                <span>nothing</span>
+              ) : (
+                (data.lastRun.summary?.checked ?? []).map((c) => (
+                  <span key={c} className="rounded-sm border border-edge-subtle px-1 text-2xs text-fg-secondary">{CHECK_LABEL[c] ?? c}</span>
+                ))
+              )}
+            </p>
+          )}
           {notChecked.length > 0 && (
             <ul className="mt-2 list-disc pl-5 text-sm text-fg-secondary" data-testid="security-not-checked">
               {/* Checks skipped for the same reason share one line: the live walk (2026-12-05) found one
@@ -595,7 +619,7 @@ function ResultPanel({ result, notChecked, onClose }: { result: ActionResult; no
  * any warning as a chip, then the action at the right edge. A warning's full sentence and link sit in
  * the row's detail, open from the start, so it is never hidden; a row with no warning opens on click.
  */
-function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onOpen, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; onFix: () => void; onRetest: () => void; onOpen: () => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
+function FindingListRow({ f, primary, busy, picked, onPick, pickColumn, onFix, onRetest, onOpen, sharedDb = null }: { f: SecFindingView; primary: boolean; busy: boolean; picked: boolean; onPick: ((on: boolean) => void) | null; /** Some row can be picked: every row keeps the box's place, so severities line up. */ pickColumn: boolean; onFix: () => void; onRetest: () => void; onOpen: () => void; sharedDb?: { apps: string[]; elsewhere: number } | null }) {
   const attributed = f.ruleId === 'live_only' && f.drift != null
   const driftReadOnly = f.ruleId === 'live_only' && sharedDb !== null && !attributed
   // Objects to keep or remove are decided in the drawer, so Fix it lives there.
@@ -613,6 +637,7 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
       defaultOpen={warned}
       mark={
         <>
+          {!onPick && pickColumn ? <span aria-hidden="true" className="w-5 shrink-0 max-sm:hidden" /> : null}
           {onPick && (
             // A 44px tap area around the box.
             <label className="-m-3 inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
@@ -626,10 +651,10 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
               />
             </label>
           )}
-          {sev && <Badge tone={sev.tone}>{sev.label}</Badge>}
+          {sev && <Badge tone={sev.tone} dot>{sev.label}</Badge>}
         </>
       }
-      title={<Link to={`/reports/${f.reportId}`} title={f.title} className={LINK_ACCENT}>{f.title}</Link>}
+      title={<Link to={`/reports/${f.reportId}`} title={f.title} className="text-fg hover:underline">{f.title}</Link>}
       sub={<span title={evidenceLine(f)}>{evidenceLine(f)}</span>}
       meta={
         <>
@@ -651,11 +676,11 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
           </Btn>
         </>
       }
-      detail={
+      // The evidence line shows whole once the row opens, so the detail holds only what is not in the row yet.
+      detail={!warned ? null : (
         <div className="flex flex-col gap-1 text-sm">
-          <p className="text-fg-secondary wrap-break-word">{evidenceLine(f)}</p>
           {backOpen && (
-            <p className="text-fg" data-testid="security-new-since-accepted">
+            <HelpNote data-testid="security-new-since-accepted">
               {/* Mushi Mushi's sentence; the names are the app's own database objects, shown as names (walk r9 #38). */}
               Back open: you accepted it for the database objects it named then. It now also names {f.newSinceAccepted!.length === 1 ? '1 more' : `${f.newSinceAccepted!.length} more`}:{' '}
               {f.newSinceAccepted!.map((name, i) => (
@@ -665,7 +690,7 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
                 </Fragment>
               ))}
               . Accept it again if {f.newSinceAccepted!.length === 1 ? 'this one is' : 'these are'} meant to be this way too.
-            </p>
+            </HelpNote>
           )}
           {f.prChecks && (
             <p className="text-warn wrap-anywhere" data-testid="security-pr-checks">
@@ -687,7 +712,7 @@ function FindingListRow({ f, primary, busy, picked, onPick, onFix, onRetest, onO
             </p>
           )}
         </div>
-      }
+      )}
     />
   )
 }

@@ -23,7 +23,9 @@
  *   not_actionable  archive the Sentry issue until it escalates (setting
  *                   `sentry_archive_not_actionable`, default on) and comment.
  *   needs_human     comment once; assign to `sentry_assignee` when set.
- *   wrong_repo      comment, never archive. When the issue's Sentry project
+ *   wrong_repo      comment, never archive. The report itself is sent once to the
+ *                   app's other linked repository, else back in line
+ *                   (no-pr-verdict.ts); it never closes. When the issue's Sentry project
  *                   belongs to another Mushi project (a misfiled issue), file
  *                   it there through the normal intake.
  *
@@ -55,9 +57,6 @@ import { consolePageUrl } from './console-page-url.ts';
 import { filesNamedByReport, judgeNamedCommit, namedCommits, type AlreadyFixedProof } from './already-fixed-proof.ts';
 import { readNamedCommit, type GithubRepoRef } from './github.ts';
 import { connectedRepoRefs, repoTokenResolver } from './github-pr-checks.ts';
-import { releaseFlagOn } from './rollout.ts';
-import { withCloseNotice } from './close-notice.ts';
-import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
 
 const log = rootLog.child('agent-verdict');
 
@@ -99,12 +98,12 @@ export interface VerdictSentryResult {
 }
 
 /** Statuses a report can leave for `resolved` when an agent finds the bug already gone. */
-const RESOLVABLE_REPORT_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'fixing', 'in_progress', 'reopened'];
+export const RESOLVABLE_REPORT_STATUSES = ['new', 'queued', 'pending', 'submitted', 'classified', 'triaged', 'grouped', 'fixing', 'in_progress', 'reopened'];
 
 /** Another attempt or PR still open for the report (merged ones excluded). */
-const OPEN_ATTEMPT_FILTER = 'status.in.(queued,running),pr_state.in.(open,draft),and(pr_url.not.is.null,pr_state.is.null)';
+export const OPEN_ATTEMPT_FILTER = 'status.in.(queued,running),pr_state.in.(open,draft),and(pr_url.not.is.null,pr_state.is.null)';
 
-async function fixEvent(
+export async function fixEvent(
   db: SupabaseClient,
   row: { attemptId: string; projectId: string; kind: string; status: 'ok' | 'fail'; label: string; detail?: string | null; dedupeKey: string; payload?: Record<string, unknown> },
 ): Promise<void> {
@@ -138,12 +137,12 @@ export function verdictCommentText(category: NoPrCategory, reason: string, repor
   const said = reason ? ` It said: "${reason}"` : '';
   const head =
     category === 'already_fixed'
-      ? `Mushi's fix agent says this is already fixed, but nothing has confirmed it yet, so the issue stays open.${said}`
+      ? `Mushi Mushi's fix agent says this is already fixed, but nothing has confirmed it yet, so the issue stays open.${said}`
       : category === 'not_actionable'
-      ? `Mushi's fix agent found nothing in the code it can tie this issue to.${said}`
+      ? `Mushi Mushi's fix agent found nothing in the code it can tie this issue to.${said}`
       : category === 'needs_human'
-        ? `Mushi's fix agent stopped: this needs a person to decide or check.${said}`
-        : `Mushi's fix agent says the code for this issue is in another repository.${said}`;
+        ? `Mushi Mushi's fix agent stopped: this needs a person to decide or check.${said}`
+        : `Mushi Mushi's fix agent says the code for this issue is in another repository.${said}`;
   const tail = archived ? ' Archived until it escalates: Sentry brings it back if it gets worse.' : '';
   // The quoted reason is the agent's own words (EU AI Act Art. 50(2)).
   const ai = reason ? `\n${aiNotice(AI_PART.reason)}` : '';
@@ -349,7 +348,7 @@ export async function applyVerdictToSentry(
           kind: 'pr_state_changed',
           status: 'fail',
           label: `Sentry issue ${link.external_id}: verdict not sent`,
-          detail: 'Mushi could not confirm that this Sentry issue belongs to one of this app’s Sentry projects, so it wrote nothing. It asks Sentry again next time.',
+          detail: 'Mushi Mushi could not confirm that this Sentry issue belongs to one of this app’s Sentry projects, so it wrote nothing. It asks Sentry again next time.',
           dedupeKey: `sentry_verdict_unconfirmed:${verdict.category}:${link.external_id}`,
         });
         result.failed.push({ issueId: link.external_id, error: 'project_unconfirmed' });
@@ -369,7 +368,7 @@ export async function applyVerdictToSentry(
                 kind: 'pr_state_changed',
                 status: 'ok',
                 label: `Sentry issue ${link.external_id} filed under its own project`,
-                detail: `It belongs to Sentry project "${slug}", which another Mushi project in this organization owns.`,
+                detail: `It belongs to Sentry project "${slug}", which another Mushi Mushi project in this organization owns.`,
                 dedupeKey: `sentry_verdict_routed:${link.external_id}`,
                 payload: { toProjectId: routed.projectId, reportId: routed.reportId },
               });
@@ -715,117 +714,6 @@ export async function confirmAlreadyFixedBySiteCheck(
     );
   } catch (err) {
     log.error('Site-check confirmation of an already-fixed verdict failed', { reportId: input.reportId, err: String(err).slice(0, 300) });
-    return 'error';
-  }
-}
-
-/**
- * One no-PR verdict, whichever agent reached it. Never throws.
- */
-export async function applyNoPrVerdict(
-  db: SupabaseClient,
-  target: VerdictTarget,
-  verdict: { category: NoPrCategory; reason: string | null },
-  deps: VerdictDeps = {},
-): Promise<void> {
-  if (verdict.category === 'already_fixed') {
-    await resolveAlreadyFixed(db, target, (deps.now?.() ?? new Date()).toISOString(), deps, { reason: verdict.reason });
-    return;
-  }
-  await applyVerdictToSentry(db, target, { category: verdict.category, reason: verdict.reason }, deps);
-  if (verdict.category === 'not_actionable' || verdict.category === 'wrong_repo') {
-    await closeOnVerdict(db, target, { category: verdict.category, reason: verdict.reason }, deps);
-  }
-}
-
-/** The close reason each machine-closeable verdict stores (null: "No reason"). */
-const VERDICT_CLOSED_REASON: Record<'not_actionable' | 'wrong_repo', string | null> = {
-  // The agent found nothing in the code to change: the r8 ledger counts it as a false finding.
-  not_actionable: 'not_reproducible',
-  // The code lives elsewhere: no judgement on the finding itself.
-  wrong_repo: null,
-};
-
-/**
- * Signal audit #9 (2026-12-06), release flag `verdict_auto_close` (ring 0
- * first): a `not_actionable` or `wrong_repo` verdict closes the report, with
- * the agent's notes kept as a fix event, instead of waiting in Needs you. On
- * 2026-12-05 eight such rows sat there with nothing for a person to decide.
- * `needs_human` never closes, and `already_fixed` keeps ADR 0082 (proof
- * first, resolveAlreadyFixed). Another attempt or open PR on the report
- * leaves it open. The write skips report-transition; an end user's reporter
- * is told the default line for the reason, recorded with the close
- * (close-notice.ts, 2026-12-09: no end user's report closes in silence).
- * A person reopens it from the bug page. Never throws.
- */
-async function closeOnVerdict(
-  db: SupabaseClient,
-  target: VerdictTarget,
-  verdict: { category: 'not_actionable' | 'wrong_repo'; reason: string | null },
-  deps: VerdictDeps = {},
-): Promise<'closed' | 'flag_off' | 'open_work' | 'not_open' | 'error'> {
-  try {
-    if (!(await releaseFlagOn(db, target.projectId, 'verdict_auto_close'))) return 'flag_off';
-    const { count, error: openErr } = await db
-      .from('fix_attempts')
-      .select('id', { count: 'exact', head: true })
-      .eq('report_id', target.reportId)
-      .neq('id', target.attemptId)
-      .is('merged_at', null)
-      .or(OPEN_ATTEMPT_FILTER);
-    if (openErr) throw new Error(openErr.message);
-    if ((count ?? 0) > 0) return 'open_work';
-    const nowDate = deps.now?.() ?? new Date();
-    const now = nowDate.toISOString();
-    const closedReason = VERDICT_CLOSED_REASON[verdict.category];
-    const patch: Record<string, unknown> = { status: 'dismissed', closed_reason: closedReason, updated_at: now };
-    const { data: before } = await db
-      .from('reports')
-      .select('status, reporter_token_hash, reporter_kind, source, custom_metadata')
-      .eq('id', target.reportId)
-      .eq('project_id', target.projectId)
-      .maybeSingle();
-    const closeNotice = before
-      ? closeNoticeFor({ row: before as never, closedReason, settings: await readReporterUpdateSettings(db, target.projectId), by: 'agent', now: nowDate })
-      : null;
-    const meta = withCloseNotice((before as { custom_metadata?: unknown } | null)?.custom_metadata, closeNotice);
-    if (meta) patch.custom_metadata = meta;
-    const write = (row: Record<string, unknown>) =>
-      db.from('reports').update(row).eq('id', target.reportId).eq('project_id', target.projectId).in('status', RESOLVABLE_REPORT_STATUSES).select('id');
-    let { data: changed, error } = await write({ ...patch, closed_via: 'agent' });
-    // Before migration 20261202110000 there is no closed_via column.
-    if (isMissingColumn(error)) ({ data: changed, error } = await write(patch));
-    if (error) throw new Error(error.message);
-    if (!changed || (changed as unknown[]).length === 0) return 'not_open';
-    const token = (before as { reporter_token_hash?: string | null } | null)?.reporter_token_hash ?? null;
-    if (closeNotice?.sent && token) {
-      const { notifyReportStatusTransition } = await import('./report-status-notify.ts');
-      await notifyReportStatusTransition(db, {
-        projectId: target.projectId,
-        reportId: target.reportId,
-        reporterTokenHash: token,
-        previousStatus: (before as { status?: string | null }).status ?? null,
-        newStatus: 'dismissed',
-        closedReason,
-        closeNotice,
-        // An agent's verdict, not the reporter's doing: no points lost.
-        awardDismissPoints: false,
-      }).catch((e: unknown) => log.warn('verdict close: reporter notice failed', { reportId: target.reportId, err: String(e) }));
-    }
-    const why = verdictReasonText(verdict.reason);
-    await fixEvent(db, {
-      attemptId: target.attemptId,
-      projectId: target.projectId,
-      kind: 'completed',
-      status: 'ok',
-      label: verdict.category === 'wrong_repo' ? 'Closed: the code lives in another repository' : 'Closed: nothing in the code to change',
-      detail: `The coding agent's evidence: ${why || 'it left no notes'}. Reopen the bug to send it again.`.slice(0, 500),
-      dedupeKey: `verdict-auto-close:${target.attemptId}`,
-      payload: { agent: target.agent, verdict: verdict.category, flag: 'verdict_auto_close' },
-    });
-    return 'closed';
-  } catch (err) {
-    log.error('verdict close failed; the report stays open', { reportId: target.reportId, err: err instanceof Error ? err.message : String(err) });
     return 'error';
   }
 }

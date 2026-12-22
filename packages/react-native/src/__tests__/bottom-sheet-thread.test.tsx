@@ -133,7 +133,7 @@ vi.mock('react-native', () => {
     },
     PanResponder: { create: () => ({ panHandlers: {} }) },
     StyleSheet: { create: <T,>(styles: T) => styles },
-    Dimensions: { get: () => ({ width: 375, height: 812 }) },
+    useWindowDimensions: () => ({ width: 375, height: 812 }),
     Platform: { OS: 'ios' },
     AccessibilityInfo: {
       isReduceMotionEnabled: () => Promise.resolve(true),
@@ -281,6 +281,19 @@ beforeEach(() => {
   mushi = makeClient()
 })
 
+describe('MushiBottomSheet on any screen', () => {
+  it('opens in every orientation the app allows and takes its size from the room it has', () => {
+    props = { visible: true, onClose: () => undefined }
+    renderOnce()
+    const modal = [...walk(tree)].find((el) => el.type === 'Modal')!
+    expect(modal.props.supportedOrientations).toEqual(expect.arrayContaining(['portrait', 'landscape-left', 'landscape-right']))
+    const sheet = [...walk(tree)].find((el) => el.props.accessibilityViewIsModal)!
+    // In normal flow, so the keyboard padding moves it; percent, so a rotation resizes it.
+    expect(Object.assign({}, ...(sheet.props.style as object[]))).toMatchObject({ minHeight: '55%', maxHeight: '92%', maxWidth: 560 })
+    expect(Object.assign({}, ...(sheet.props.style as object[]))).not.toHaveProperty('position')
+  })
+})
+
 describe('MushiBottomSheet thread', () => {
   it('shows a loading skeleton while the thread loads, then the timeline', async () => {
     await openThread()
@@ -390,6 +403,24 @@ describe('MushiBottomSheet Ask tab AI notice', () => {
     expect(askAssistant).toHaveBeenCalled()
     expect(screenText()).toContain('Tap Settings, then Profile.')
     expect(textOf(notice())).toBe(t.assistant.aiNotice)
+  })
+})
+
+describe('MushiBottomSheet while the last person on the device has not signed in again', () => {
+  it('says to sign in instead of "nothing yet", and only then', async () => {
+    mushi.listMyReports = vi.fn(async () => [])
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox', closedReports: true }
+    renderOnce()
+    await flush()
+    expect(screenText()).toContain('Sign in to see your reports.')
+    expect(screenText()).not.toContain(rc.ui.empty)
+
+    rt.slots = []
+    props = { visible: true, onClose: () => undefined, preferredTab: 'inbox' }
+    renderOnce()
+    await flush()
+    expect(screenText()).toContain(rc.ui.empty)
+    expect(screenText()).not.toContain('Sign in to see your reports.')
   })
 })
 

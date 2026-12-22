@@ -39,6 +39,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { resolveSenderAddress, sendTransactionalEmail } from '../_shared/email.ts'
 import { signUnsubscribeToken, unsubscribeSecret } from '../_shared/lifecycle-unsubscribe.ts'
+import { SUPPORT_EMAIL } from '../_shared/support.ts'
 import {
   buildLifecycleEmail,
   decideLifecycleEmail,
@@ -64,7 +65,8 @@ const LOOKBACK_DAYS = 14
 /** listUsers page size × max pages = 5,000 users scanned per tick. */
 const LIST_PAGE_SIZE = 200
 const LIST_MAX_PAGES = 25
-const REPLY_TO = 'kensaurus@gmail.com'
+/** Replies go to the instance's support inbox (SUPPORT_EMAIL, _shared/support.ts). */
+const REPLY_TO = SUPPORT_EMAIL
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type Db = ReturnType<typeof getServiceClient>

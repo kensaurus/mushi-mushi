@@ -9,7 +9,7 @@ description: Create a Mushi Mushi project, mint an API key, copy the install sni
 
 # Manage apps
 
-**Route:** `/projects` (sidebar: **Apps › Manage apps**)
+**Route:** `/projects` (sidebar: **Settings › Account › Manage apps**)
 
 > **Scenario:** You're setting up Mushi Mushi for a new mobile app. You need to create the
 > project, grab an API key, paste the install snippet into your codebase, and send a
@@ -70,6 +70,9 @@ Each project card lists its API keys:
    **Voice intake**, **Runner health** or **Local worker**.
 2. Click **Generate API key**.
 3. Copy the key immediately. It is only shown once in plaintext.
+
+A key called **Lazycow videos** (`videos:write`) comes from **Connect Lazycow** under
+[Releases → App videos](/admin/release-kits#videos-in-the-console), not from a preset.
 
 SDK ingest keys are for use in your frontend/mobile SDK. MCP read + write keys grant
 write access to Mushi Mushi via MCP tools: treat them like a service-role key and store them

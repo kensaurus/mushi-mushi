@@ -9,6 +9,7 @@
 
 import { Link } from 'react-router-dom'
 import { Section, Tooltip } from '../ui'
+import { InfoHint } from '../ui/fields'
 import { IconReports } from '../icons'
 import { usePageData } from '../../lib/usePageData'
 import { dismissedMeasure, type DismissalBreakdown } from '../../lib/dismissedMeasure'
@@ -46,7 +47,13 @@ export function DismissedMeasure({ projectId }: Props) {
           <span aria-hidden="true">{m.goalMet ? '● ' : '▲ '}</span>
           {m.goal}
         </p>
-        {m.estimateNote && <p className="text-2xs text-fg-muted">{m.estimateNote}</p>}
+        {/* How the old ones were split is read on request (text walls round 3); the chip says some are estimated. */}
+        {m.estimateNote && (
+          <p className="flex items-center gap-1 text-xs text-fg-muted" data-testid="pipeline-dismissed-estimate">
+            <span className="rounded-sm border border-edge-subtle px-1">some kinds estimated</span>
+            <InfoHint content={m.estimateNote} />
+          </p>
+        )}
       </div>
     </Section>
   )

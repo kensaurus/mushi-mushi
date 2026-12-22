@@ -19,7 +19,11 @@ npx mushi-mushi setup --ide cursor   # connect your editor: cursor, claude, cont
 npm install -g @mushi-mushi/cli      # optional: a global `mushi` command
 ```
 
-The wizard detects your framework and package manager, checks your credentials, installs the right SDK, writes framework-prefixed env vars (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`…) to `.env.local`, prints the snippet to paste, and offers to send a test report. It never overwrites an existing env var or edits your code.
+The wizard detects your framework and package manager, checks your credentials, installs the right SDK, writes framework-prefixed env vars (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`…) to `.env.local`, prints the snippet to paste, and offers to send a test report. A Node server gets plain `MUSHI_` names in `.env`.
+
+**What it changes without asking.** In a terminal it asks before it replaces Mushi Mushi settings already in your env file, and before it adds the snippet to a plain JavaScript app. With `--yes`, and in any terminal that cannot answer questions (CI, an AI editor), it does both without asking and says so. It never edits a React, Vue or other framework app's code. `--dry-run` with the same flags lists every change first.
+
+It ends with a checklist: dependencies installed, settings written, SDK in your code, app connected, test report received. A line is ticked only when that was seen to happen, and "Setup complete." needs all five. If the install fails, it still writes your settings, prints the command to run and exits with status 1.
 
 **Credentials** come from the [console](https://mushi.kensaur.us): the **project ID** is on the **Manage apps** page; the **API key** is under **Set up → Test it → Generate API key** (`report:write`), not the AI keys in Settings. No project yet? The wizard can open the console for you.
 
@@ -64,7 +68,7 @@ mushi init --yes --project-id <uuid> --api-key mushi_xxx --skip-test-report
 MUSHI_API_KEY=mushi_xxx mushi connect --project-id <uuid> --endpoint <url> --wait   # wire a repo, wait for the first SDK heartbeat
 ```
 
-Other `init` flags: `--framework next`, `--cwd apps/web` (monorepos), `--endpoint <url>` (self-hosted), `--skip-install`, `--audit` (check an existing install instead), `--dry-run` (show what it would install and write, change nothing).
+Other `init` flags: `--framework next`, `--cwd apps/web` (monorepos), `--endpoint <url>` (self-hosted), `--skip-install`, `--audit` (check an existing install instead), `--dry-run` (show what it would install and write, change nothing; add `--yes` to see what `--yes` does).
 
 **What needs your own key.** Reading reports, diagnoses and fix prompts does not. `mushi fix` hands the report to the built-in fixer by default (`--agent claude_code`): it uses your own Anthropic or OpenAI key when you have added one, and on hosted Mushi Mushi it falls back to Mushi Mushi's key when you have not. `--agent cursor_cloud` needs your own Cursor key. `mushi work` runs the Cursor CLI or Claude Code (`--agent claude`, CLI 0.36.0 or later) on your own computer instead, on the account that tool is signed in to.
 
@@ -74,7 +78,7 @@ Other `init` flags: `--framework next`, `--cwd apps/web` (monorepos), `--endpoin
 | --- | --- |
 | `MUSHI_API_KEY` | API key. Prefer it over `--api-key`, which shows up in `ps` |
 | `MUSHI_PROJECT_ID` | Project UUID |
-| `MUSHI_API_ENDPOINT` | API base URL (defaults to Mushi Mushi Cloud) |
+| `MUSHI_API_ENDPOINT` | API base URL (defaults to Mushi Mushi Cloud). The key `mushi login` saved is used only for the server it was saved for; for another one, sign in there or set `MUSHI_API_KEY` too |
 | `MUSHI_CONSOLE_URL` | Console base for links and browser opens |
 | `MUSHI_PROFILE` | Named credential profile to use (same as `--profile`) |
 | `MUSHI_BYOK_KEY` | Key for `mushi keys add`, kept out of shell history |

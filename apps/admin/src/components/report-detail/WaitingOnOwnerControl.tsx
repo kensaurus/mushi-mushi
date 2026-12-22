@@ -53,7 +53,7 @@ export function WaitingOnOwnerControl({ reportId, customMetadata, onChanged, sho
   if (hold) {
     if (show === 'action') return null
     return (
-      <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-fg-secondary" data-testid="waiting-on-owner">
+      <p className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary" data-testid="waiting-on-owner">
         <span>
           Automatic retries are off{hold.reason ? ` (${hold.reason})` : ''}. You can still start a fix.
         </span>
@@ -72,7 +72,7 @@ export function WaitingOnOwnerControl({ reportId, customMetadata, onChanged, sho
       {asking ? (
         <ConfirmDialog confirmKind="save"
           title="Stop automatic retries?"
-          body="Mushi stops retrying this bug on its own, for example while it waits on the app's owner. You can still start a fix yourself, and turn retries back on any time."
+          body="Mushi Mushi stops retrying this bug on its own, for example while it waits on the app's owner. You can still start a fix yourself, and turn retries back on any time."
           confirmLabel="Stop automatic retries"
           onCancel={() => setAsking(false)}
           onConfirm={() => {

@@ -27,12 +27,12 @@ describe('FixSupervisionStrip', () => {
 
   it('draws shipped-unread and regressed as bars over shipped, and deciders as one stacked bar', () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data })))
-    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toBe('5/12')
+    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toBe('5 of 12')
     expect(host.querySelector('[data-testid="fix-supervision-regressed"]')!.textContent).toBe('1/12')
     expect(host.querySelectorAll('[data-testid="bar-cell-fill"]')).toHaveLength(2)
     const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
     // R4-2: a person counts only when a fresh check proved it, so the label says so.
-    expect(bar.getAttribute('aria-label')).toBe('Who made the 13 decisions (merges, folds, rejections, closes): Person (verified) 2, Fold agent 7, Mushi policy 3, External 1')
+    expect(bar.getAttribute('aria-label')).toBe('Who made the 13 decisions (merges, folds, rejections, closes): Person (verified) 2, Fold agent 7, Mushi Mushi policy 3, External 1')
     expect(host.querySelector('[data-testid="fix-supervision-deciders-label"]')!.textContent).toBe('13 decisions, by')
   })
 
@@ -40,7 +40,7 @@ describe('FixSupervisionStrip', () => {
     // The server counts them inside byKind.external: 4 external, 3 of them unverified console decisions.
     act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, byKind: { ...data.byKind, external: 4 }, consoleUnverified: 3 } })))
     const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
-    expect(bar.getAttribute('aria-label')).toBe('Who made the 16 decisions (merges, folds, rejections, closes): Person (verified) 2, Fold agent 7, Mushi policy 3, Console (not verified) 3, External 1')
+    expect(bar.getAttribute('aria-label')).toBe('Who made the 16 decisions (merges, folds, rejections, closes): Person (verified) 2, Fold agent 7, Mushi Mushi policy 3, Console (not verified) 3, External 1')
   })
 
   // Console walk r8 (2026-12-11, #2): "Shipped unread 7/7" while 78 fixes shipped, 71 in batches nobody decided.
@@ -52,27 +52,29 @@ describe('FixSupervisionStrip', () => {
 
   it('keeps the decisions and the undecided ships apart, each adding up to its own total (r9 NEW 4)', () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data: walk })))
-    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toBe('78/78')
-    expect(host.querySelector('[data-testid="fix-supervision-no-decision"]')!.textContent).toBe('71/78')
+    expect(host.querySelector('[data-testid="fix-supervision-unread"]')!.textContent).toBe('78 of 78')
+    expect(host.querySelector('[data-testid="fix-supervision-no-decision"]')!.textContent).toBe('71 of 78')
     const { segments, total } = deciderSegments(walk)
     expect(total).toBe(15)
     expect(segments.reduce((n, s) => n + s.value, 0)).toBe(total)
     expect(segments.some((s) => s.key === 'no_decision')).toBe(false)
     expect(host.querySelector('[data-testid="fix-supervision-deciders-label"]')!.textContent).toBe('15 decisions, by')
     const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
-    expect(bar.getAttribute('aria-label')).toBe('Who made the 15 decisions (merges, folds, rejections, closes): Person (verified) 0, Agent (Claude) 0, Fold agent 7, Mushi policy 3, Console (not verified) 4, External 1')
+    expect(bar.getAttribute('aria-label')).toBe('Who made the 15 decisions (merges, folds, rejections, closes): Person (verified) 0, Agent (Claude) 0, Fold agent 7, Mushi Mushi policy 3, Console (not verified) 4, External 1')
   })
 
   it('says the read it counts is the one before the fix shipped (r9 #2: Holds counts reads after)', () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data: walk })))
-    expect(host.textContent).toContain('Shipped before a person read it')
+    expect(host.textContent).toContain('Shipped before anyone read the diff (all fixes)')
+    // Review 2026-12-16: named apart from Sign-offs' held-only counts.
+    expect(host.textContent).toContain('Shipped with no decision (all fixes)')
     expect(host.textContent).not.toContain('Shipped unread')
   })
 
   it("counts an agent's own account apart, as Agent (Claude), never as a person (R4-2)", () => {
     act(() => root.render(createElement(FixSupervisionStrip, { data: { ...data, byKind: { ...data.byKind, agent: 2 } } })))
     const bar = host.querySelector('[data-testid="stacked-share-bar"]')!
-    expect(bar.getAttribute('aria-label')).toBe('Who made the 15 decisions (merges, folds, rejections, closes): Person (verified) 2, Agent (Claude) 2, Fold agent 7, Mushi policy 3, External 1')
+    expect(bar.getAttribute('aria-label')).toBe('Who made the 15 decisions (merges, folds, rejections, closes): Person (verified) 2, Agent (Claude) 2, Fold agent 7, Mushi Mushi policy 3, External 1')
   })
 
   it('says "Not checked yet" for a number the server could not read', () => {

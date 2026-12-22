@@ -422,7 +422,7 @@ export function compareSummary(c: Pick<CheckComparison, 'verdict' | 'better' | '
   if (c.verdict === 'noise') {
     if (c.currentBuild && c.currentBuild === c.previousBuild) return 'Same version: differences come from the review, not your app.'
     if (!c.currentBuild && !c.previousBuild) return 'Neither check recorded an app version, so treat differences as the review’s, not your app’s.'
-    return 'One check has no app version, so Mushi cannot tell if your app changed. Treat differences as the review’s.'
+    return 'One check has no app version, so Mushi Mushi cannot tell if your app changed. Treat differences as the review’s.'
   }
   return `${c.previousBuild} → ${c.currentBuild}: ${c.better.length} better, ${c.worse.length} worse, ${c.same} within ±${c.margin}.`
 }

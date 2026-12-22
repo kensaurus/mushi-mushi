@@ -28,6 +28,8 @@ import { useProjectSnapshots } from '../lib/useProjectSnapshots'
 import { projectSdkFromSnapshot } from '../lib/projectSdkFromSnapshot'
 import { readJudgeStaleHours } from '../lib/judgeFreshness'
 import { useEntitlements } from '../lib/useEntitlements'
+import { useKnownSignOffCounts } from '../lib/useSignOffCounts'
+import { signOffBadgeCount } from '../lib/signOffs'
 import { UpgradePill } from './billing/UpgradeNudge'
 import { ProjectSwitcher, useActiveProjectId } from './ProjectSwitcher'
 import { useActiveGoal, useGoalFirstStepDone, useStartingPointOn } from '../lib/startingPoint'
@@ -35,9 +37,9 @@ import { OrgSwitcher } from './OrgSwitcher'
 import { useMediaQuery } from '../lib/useMediaQuery'
 import { stageForPath, type PdcaStageId } from '../lib/pdca'
 import { NAV_ITEM_BY_PATH, buildOperatorNav, type BuiltNavItem, type BuiltNavSection } from '../lib/buildNav'
-import { BUILDER_CORE_NAV_PATHS } from '../lib/navRegistry'
-import { LAB_FEATURES, useLabs } from '../lib/labs'
-import { NAV_CHILDREN, NAV_CHILD_GROUPS, activeParent, isNavPathActive, morePages } from '../lib/sidebarTree'
+import { BUILDER_CORE_NAV_PATHS, NAV_BAND_STARTS } from '../lib/navRegistry'
+import { useSidebarPages } from '../lib/sidebarPages'
+import { NAV_CHILDREN, activeParent, isSidebarRowCurrent, sidebarChildren, sidebarOperatorGroups } from '../lib/sidebarTree'
 import { Tooltip, Btn, Badge, CountBadge } from './ui'
 import { RouteProgress } from './RouteProgress'
 import { PAGE_FOOT_SLOT_ID } from './readout/ReadoutPanel'
@@ -66,7 +68,7 @@ import { isConsentFocusPath, useFocusMode } from '../lib/focusMode'
 import { useSidebarCollapsed } from '../lib/sidebarCollapsed'
 import { PageHelpProvider } from '../lib/pageHelpContext'
 import { appChromeHeaderClass, appChromeMainClass, mobileNavBelowAppChromeClass } from '../lib/appChrome'
-import { PAGE_SHELL_CLASS, pageLayoutWidthForPath } from '../lib/pageLayout'
+import { PAGE_SHELL_CLASS, pageLayoutWidthForPath, pageSurfaceForPath } from '../lib/pageLayout'
 import { AnimatedDisclosure } from './motion/AnimatedDisclosure'
 import { NavSectionStagger } from './motion/NavSectionStagger'
 import { CHIP_TONE, COUNT_TONE } from '../lib/chipTone'
@@ -78,13 +80,13 @@ type NavItem = BuiltNavItem
 type ChildGroup = { id: string; title: string | null; items: NavItem[] }
 
 /**
- * One sidebar for every account (console audit 2026-10-20): the core pages in
- * a flat list (a page's sub-pages open under it while you are in it), then a
- * "Labs" group with whatever the user keeps in the sidebar, then "More pages"
- * with every other page (lib/sidebarTree.ts). No modes, no numbering.
+ * One sidebar for every account (console audit 2026-10-20): Home and the top level in a flat list,
+ * in bands split by a thin rule, every other page folded under its top-level page (Home, Bugs,
+ * Fixes, Health, Settings; ADR 0148, lib/sidebarTree.ts), then, for operators only, the Operator
+ * section. No "More pages", no modes, no numbering.
  */
 interface NavSection extends Omit<BuiltNavSection, 'id'> {
-  id: BuiltNavSection['id'] | 'core' | 'labs'
+  id: BuiltNavSection['id'] | 'core' | 'operator'
 }
 
 // Sidebar follows the vibe-coding cycle (ADR 0027) — metadata from navRegistry.ts.
@@ -110,7 +112,6 @@ const STAGE_TONE: Record<NonNullable<NavSection['stage']>, string> = {
 function railSectionGlyph(section: NavSection): string {
   if (section.step) return String(section.step)
   if (section.stage) return section.stage
-  if (section.id === 'labs') return 'L'
   // Account (workspace) → "A"; Act is "5" now, so the letters no longer clash.
   return section.title.charAt(0).toUpperCase()
 }
@@ -156,9 +157,8 @@ export function Layout({ children }: { children: ReactNode }) {
   // both, each ran its hooks and data reads twice on every page.
   const isDesktopHeader = useMediaQuery('(min-width: 48rem)', true)
   const [railSignOutOpen, setRailSignOutOpen] = useState(false)
-  const labs = useLabs()
-  const [morePagesOpen, setMorePagesOpen] = useState(false)
-  // Pages under More pages whose sub-pages the user opened by hand (Checks › …).
+  const sidebarPages = useSidebarPages()
+  // Top-level pages whose sub-pages the user opened by hand (Health › …).
   const [openMoreParents, setOpenMoreParents] = useState<ReadonlySet<string>>(() => new Set())
   const palette = useCommandPalette()
   const askPanel = useAskMushiPanel()
@@ -184,8 +184,17 @@ export function Layout({ children }: { children: ReactNode }) {
     : undefined
   // Open critical bugs, any age (snapshot `open_critical`, server _shared/open-bugs.ts): the count Home's Needs you uses.
   const openCriticalBugs = activeProjectSnapshot?.open_critical ?? 0
-  const { isSuperAdmin, isOperator, has } = useEntitlements()
+  const { isSuperAdmin, isOperator, has, projectRole } = useEntitlements()
+  // Sign-offs' badge (spec §3.4): the counts Home or Sign-offs last read, never a read of its own
+  // (lib/useSignOffCounts.ts). Members who can act only: a viewer never decides a held fix.
+  const canDecideHeld = projectRole === 'owner' || projectRole === 'admin' || projectRole === 'member'
+  const knownSignOffs = useKnownSignOffCounts(activeProjectId, canDecideHeld)
+  const navExtras = useMemo(
+    () => ({ openCriticalBugs, signOffsWaiting: signOffBadgeCount(knownSignOffs ? { kind: 'ready', counts: knownSignOffs } : { kind: 'not_asked' }) }),
+    [openCriticalBugs, knownSignOffs],
+  )
   const pageShellWidth = pageLayoutWidthForPath(pathname)
+  const pageSurface = pageSurfaceForPath(pathname)
   const [focusModePreference, setFocusMode] = useFocusMode()
   /** Consent routes always hide chrome; preference still drives the toggle. */
   const focusMode = focusModePreference || isConsentFocusPath(pathname)
@@ -360,34 +369,37 @@ export function Layout({ children }: { children: ReactNode }) {
         .filter((i): i is NavItem => i != null)
         .filter(visibleByRole)
         .filter(visibleByFeature)
-    // Every account gets the five-page fix loop, the owner's too (ADR 0069): operator pages are Labs, off by default.
+    // Every account gets the same top level, the owner's too (ADR 0069, ADR 0148).
     const core = pick(BUILDER_CORE_NAV_PATHS)
-    const labItems = pick(LAB_FEATURES.filter((f) => labs.isEnabled(f.id)).map((f) => f.paths[0]))
     const sections: NavSection[] = [{ id: 'core', title: 'Pages', hint: 'The pages every account has.', items: core }]
-    if (labItems.length > 0) {
+    // Mushi Mushi's own machinery, for operators only (ADR 0148): empty for a builder, so no heading.
+    const operatorItems = pick(
+      sidebarOperatorGroups({ isOperator, isSuperAdmin }, sidebarPages.choices).flatMap((g) => g.entries.map((e) => e.path)),
+    )
+    if (operatorItems.length > 0) {
       sections.push({
-        id: 'labs',
-        title: 'Labs',
-        hint: 'Pages kept in your sidebar from Settings › Labs.',
-        items: labItems,
+        id: 'operator',
+        title: 'Operator',
+        hint: "Mushi Mushi's own machinery: its health, jobs, AI routes, grading and data. Only operators see this.",
+        items: operatorItems,
       })
     }
     return sections
-  }, [isSuperAdmin, isOperator, has, labs.enabled])
+  }, [isSuperAdmin, isOperator, has, sidebarPages.choices])
 
-  // One nav-meta request for the one sidebar (core pages plus enabled
-  // Labs). The current pathname used to be unioned in so
+  // One nav-meta request for the top level only. Sub-pages and the Operator
+  // section read the base counts, as sub-pages always have (ADR 0148), so the
+  // Operator section adds no read. The current pathname used to be unioned in so
   // `layoutHeroFromStats` could fill the route hero; that reader is gone,
   // and a page that is not in the sidebar does not read these slices.
   const navSlices = useMemo(
-    () => navSlicesForPaths(visibleNav.flatMap((s) => s.items.map((i) => i.path))),
+    () => navSlicesForPaths(visibleNav.filter((s) => s.id === 'core').flatMap((s) => s.items.map((i) => i.path))),
     [visibleNav],
   )
   const navCounts = useNavCounts({ live: true, slices: navSlices })
 
 
-  // Sub-pages of the core page you are in, listed under it (Checks › Scheduled
-  // tests, Team › Billing, …); every other page sits under "More pages".
+  // Sub-pages of the top-level page you are in (Health › Scheduled tests, Settings › Team, …).
   const openParent = activeParent(pathname, search)
   const childItems = useMemo((): NavItem[] => {
     if (!openParent) return []
@@ -397,60 +409,56 @@ export function Layout({ children }: { children: ReactNode }) {
       .filter(visibleByRole)
       .filter(visibleByFeature)
   }, [openParent, isSuperAdmin, isOperator, has])
-  const moreGroups = useMemo(() => {
-    const toItems = (entries: ReadonlyArray<{ path: string }>) =>
-      entries
-        .map((e) => NAV_ITEM_BY_PATH.get(e.path))
-        .filter((i): i is NavItem => i != null)
-        .filter(visibleByFeature)
-    return morePages({ isOperator, isSuperAdmin }, labs.enabled).map((g) => ({
-      sectionId: g.sectionId,
-      title: g.title,
-      items: toItems(g.entries),
-      // Sub-pages of a page that is itself under More pages (Checks › CI
-      // runners, Apps › Manage apps): listed under that page.
-      children: Object.fromEntries(
-        Object.entries(g.children).map(([parent, groups]) => [
-          parent,
-          groups
-            .map((cg) => ({ id: cg.id, title: cg.title, items: toItems(cg.entries) }))
-            .filter((cg) => cg.items.length > 0),
-        ]),
-      ) as Record<string, ChildGroup[]>,
-    }))
-  }, [isOperator, isSuperAdmin, has, labs.enabled])
-  const moreChildItems = useMemo(
-    () => moreGroups.flatMap((g) => Object.values(g.children).flatMap((cgs) => cgs.flatMap((cg) => cg.items))),
-    [moreGroups],
-  )
-  const isCurrent = (path: string) => isNavPathActive(pathname, search, path)
-  // A sub-page has its own row wherever its page is: under it in the sidebar,
-  // or under it in More pages. The parent marks where you are only when the
-  // sub-page you are on has no row of its own (one this viewer cannot see).
+  // Every page that is not top level, under its top-level page, for this viewer (lib/sidebarTree.ts).
+  const childGroupsByParent = useMemo((): Record<string, ChildGroup[]> => {
+    const out: Record<string, ChildGroup[]> = {}
+    for (const [parent, groups] of Object.entries(sidebarChildren({ isOperator, isSuperAdmin }, sidebarPages.choices))) {
+      const shown = groups
+        .map((g) => ({
+          id: g.id,
+          title: g.title,
+          items: g.entries
+            .map((e) => NAV_ITEM_BY_PATH.get(e.path))
+            .filter((i): i is NavItem => i != null)
+            .filter(visibleByFeature),
+        }))
+        .filter((g) => g.items.length > 0)
+      if (shown.length > 0) out[parent] = shown
+    }
+    return out
+  }, [isOperator, isSuperAdmin, has, sidebarPages.choices])
+  // The top-level row is current only when it is the most specific match (Signals over Bugs on ?view=signals).
+  const isCurrent = (path: string) => isSidebarRowCurrent(pathname, search, path)
+  // A sub-page has its own row under its page. The parent marks where you are only when the
+  // sub-page you are on has no row of its own (one this viewer cannot see, or one they hid).
+  const operatorRows = visibleNav.filter((sec) => sec.id === 'operator').flatMap((sec) => sec.items)
+  const onOperatorPage = operatorRows.some((i) => isCurrent(i.path))
   const currentChildHasRow =
-    childItems.some((c) => isCurrent(c.path)) || moreChildItems.some((c) => isCurrent(c.path))
+    (openParent ? childGroupsByParent[openParent] ?? [] : []).some((g) => g.items.some((c) => isCurrent(c.path))) ||
+    onOperatorPage
+  // The Operator section is folded until you open it or are on one of its pages.
+  const [operatorOpenByHand, setOperatorOpenByHand] = useState(false)
+  const operatorOpen = operatorOpenByHand || onOperatorPage
   // A parent is the current page only when none of its sub-pages is.
   const isCurrentNav = (path: string) =>
     (isCurrent(path) && !(path === openParent && currentChildHasRow)) ||
     (path === openParent && !currentChildHasRow)
-  const onMorePage =
-    moreGroups.some((g) => g.items.some((i) => isCurrentNav(i.path))) ||
-    moreChildItems.some((i) => isCurrentNav(i.path))
-  // What a closed "More pages" hides that needs you: one dot in the worst
-  // tone, the pages named in its label (owner rule: group repeats, a status
-  // is a mark, not a sentence).
-  const moreAttention = useMemo(() => {
-    const hits = [...moreGroups.flatMap((g) => g.items), ...moreChildItems]
-      .map((item) => ({ item, status: navBadgeStatus(resolveNavBadge(item.path, navCounts, { openCriticalBugs })) }))
+  /**
+   * What a folded parent hides that needs you: one dot in the worst tone, the pages named in its
+   * label (owner rule: group repeats, a status is a mark, not a sentence). It used to sit on "More pages".
+   */
+  const foldedAttention = (parentLabel: string, kids: ChildGroup[]) => {
+    const hits = kids
+      .flatMap((g) => g.items)
+      .map((item) => ({ item, status: navBadgeStatus(resolveNavBadge(item.path, navCounts, navExtras)) }))
       .filter((h) => h.status && (h.status.tone === 'danger' || h.status.tone === 'warn'))
     if (hits.length === 0) return null
     return {
       tone: hits.some((h) => h.status!.tone === 'danger') ? ('danger' as const) : ('warn' as const),
-      // "Needs you" is the bugs count only (Home, Fixes); this dot names pages (U1, 2026-12-01).
-      label: `Something to look at under More pages: ${hits.map((h) => h.item.label).join(', ')}`,
+      label: `Something to look at under ${parentLabel}: ${hits.map((h) => h.item.label).join(', ')}`,
     }
-  }, [moreGroups, moreChildItems, navCounts, openCriticalBugs])
-  /** Sub-pages under a More-pages entry are open while you are in that family, or when opened by hand. */
+  }
+  /** Sub-pages under a top-level page are open while you are in that family, or when opened by hand. */
   const moreParentOpen = (path: string) => path === openParent || openMoreParents.has(path)
   function toggleMoreParent(path: string) {
     setOpenMoreParents((prev) => {
@@ -460,12 +468,7 @@ export function Layout({ children }: { children: ReactNode }) {
       return next
     })
   }
-  // Opening a page that lives under "More pages" opens the list, so the
-  // sidebar always shows where you are.
-  useEffect(() => {
-    if (onMorePage) setMorePagesOpen(true)
-  }, [onMorePage])
-  // ...and scrolls it into view: a page low in "More pages" sat below the
+  // The page you are on scrolls into view: a sub-page low under Health sat below the
   // fold, so the highlight was there but you could not see it.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -474,7 +477,7 @@ export function Layout({ children }: { children: ReactNode }) {
         .forEach((el) => el.scrollIntoView?.({ block: 'nearest' }))
     })
     return () => cancelAnimationFrame(frame)
-  }, [pathname, search, morePagesOpen])
+  }, [pathname, search])
 
   function selectSection(id: string, options?: { expandSidebar?: boolean }) {
     if (options?.expandSidebar) {
@@ -505,7 +508,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <Icon className="nav-link-icon" />
         <span>{label}</span>
         {gated && requiresFeature && <UpgradePill flag={requiresFeature} className="ml-auto" />}
-        {renderNavBadge(path, navCounts, { openCriticalBugs })}
+        {renderNavBadge(path, navCounts, navExtras)}
       </Link>
     )
   }
@@ -521,7 +524,7 @@ export function Layout({ children }: { children: ReactNode }) {
         icon={icon}
         active={isCurrentNav(path)}
         gated={!!requiresFeature && !has(requiresFeature) && !isSuperAdmin}
-        badge={resolveNavBadge(path, navCounts, { openCriticalBugs })}
+        badge={resolveNavBadge(path, navCounts, navExtras)}
         onNavigate={() => setMobileOpen(false)}
       />
     )
@@ -531,27 +534,9 @@ export function Layout({ children }: { children: ReactNode }) {
     return compact ? renderRailLink(item) : renderFullNavLink(item)
   }
 
-  /**
-   * A page kept in the sidebar that has sub-pages (Checks, Apps as Labs):
-   * the same folded list More pages gives it. They used to show only while
-   * you were inside that family, so the 13 checks had no row elsewhere.
-   */
+  /** The sub-pages a top-level row lists for this viewer (none for a Lab row or a page with none). */
   function sidebarChildGroups(parent: string): ChildGroup[] {
-    const kids = NAV_CHILDREN[parent]
-    if (!kids) return []
-    const visible = new Map(
-      kids
-        .map((path) => NAV_ITEM_BY_PATH.get(path))
-        .filter((i): i is NavItem => i != null)
-        .filter(visibleByRole)
-        .filter(visibleByFeature)
-        .map((i) => [i.path, i] as const),
-    )
-    const headed = NAV_CHILD_GROUPS[parent]
-    const groups: ChildGroup[] = headed
-      ? headed.map((g) => ({ id: g.id, title: g.title, items: g.paths.map((p) => visible.get(p)).filter((i): i is NavItem => i != null) }))
-      : [{ id: parent, title: null, items: [...visible.values()] }]
-    return groups.filter((g) => g.items.length > 0)
+    return childGroupsByParent[parent] ?? []
   }
 
   /**
@@ -559,11 +544,12 @@ export function Layout({ children }: { children: ReactNode }) {
    * The number of sub-pages is in the toggle's name and tooltip only: a bare "1" beside "Apps"
    * read as "1 app" to a new account that had none (live walk 2026-12-05), like a badge count.
    */
-  function renderParentWithChildren(item: NavItem, kids: ChildGroup[], where: 'more' | 'sidebar') {
+  function renderParentWithChildren(item: NavItem, kids: ChildGroup[]) {
     const open = moreParentOpen(item.path)
     const kidCount = kids.reduce((n, cg) => n + cg.items.length, 0)
-    const listId = `nav-${where}-children-${item.path.replace(/\W+/g, '-')}`
+    const listId = `nav-children${item.path.replace(/\W+/g, '-')}`
     const toggleLabel = `${open ? 'Hide' : 'Show'} ${kidCount === 1 ? 'the page' : `the ${kidCount} pages`} under ${item.label}`
+    const attention = open ? null : foldedAttention(item.label, kids)
     return (
       <Fragment key={item.path}>
         <div className="flex items-center">
@@ -575,14 +561,19 @@ export function Layout({ children }: { children: ReactNode }) {
             aria-controls={listId}
             aria-label={toggleLabel}
             title={toggleLabel}
-            data-testid={where === 'more' ? 'nav-more-children-toggle' : 'nav-children-toggle'}
+            data-testid="nav-children-toggle"
             className="inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md px-1.5 text-fg-muted max-sm:min-h-10 max-sm:min-w-10 hover:bg-surface-overlay/40 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <IconChevronRight className={`h-3 w-3 motion-safe:transition-transform ${open ? 'rotate-90' : ''}`} />
+            {attention ? (
+              <span role="img" aria-label={attention.label} title={attention.label} className="ml-0.5 inline-flex items-center" data-testid="nav-folded-attention">
+                <span className={`inline-block h-1.5 w-1.5 rounded-full ${attention.tone === 'danger' ? 'bg-danger' : 'bg-warn'}`} />
+              </span>
+            ) : null}
           </button>
         </div>
         {open ? (
-          <div id={listId} className="ml-3 space-y-0.5 border-l border-edge/40 pl-2" data-testid={where === 'more' ? 'nav-more-children' : 'nav-children'}>
+          <div id={listId} className="ml-3 space-y-0.5 border-l border-edge/40 pl-2" data-testid="nav-children">
             {kids.map((cg) => (
               <div key={cg.id} className="space-y-0.5" data-testid={cg.title ? `nav-child-group-${cg.id}` : undefined}>
                 {cg.title ? (
@@ -591,6 +582,17 @@ export function Layout({ children }: { children: ReactNode }) {
                 {cg.items.map((child) => renderNavLink(child, false))}
               </div>
             ))}
+            {/* Where to hide or show the optional pages (ADR 0148). Plain words, never cut off. */}
+            {item.path === '/settings' ? (
+              <Link
+                to="/settings?tab=display#sidebar-pages"
+                onClick={() => setMobileOpen(false)}
+                className="nav-link w-full justify-start text-2xs text-fg-muted hover:text-fg-secondary"
+                data-testid="nav-choose-sidebar-pages"
+              >
+                Choose sidebar pages
+              </Link>
+            ) : null}
           </div>
         ) : null}
       </Fragment>
@@ -714,11 +716,15 @@ export function Layout({ children }: { children: ReactNode }) {
         {visibleNav.map((section, sectionIdx) => {
           const stageId = SECTION_TO_STAGE[section.id]
           const isActiveStage = stageId !== undefined && stageId === activeStage
-          const isExpanded = true
+          const isOperatorSection = section.id === 'operator'
+          // Operator folds (ADR 0148); the top level is always open.
+          const isExpanded = isOperatorSection ? operatorOpen : true
           // Per-stage staleness — surfaced on the collapsed section header
           // so advanced users can still see at a glance which PDCA stage
           // needs their attention without expanding.
           const staleness = computeStaleness(section.id, navCounts)
+          // The icon rail has no room for Operator's list: only the page you are on shows under its glyph.
+          const items = isOperatorSection && compact ? section.items.filter((i) => isCurrent(i.path)) : section.items
           return (
             <div
               key={section.id}
@@ -731,8 +737,25 @@ export function Layout({ children }: { children: ReactNode }) {
                   expanded={isExpanded}
                   isActiveStage={isActiveStage}
                   staleness={staleness}
-                  onSelect={() => selectRailSection(section.id)}
+                  onSelect={() => {
+                    if (isOperatorSection) setOperatorOpenByHand(true)
+                    selectRailSection(section.id)
+                  }}
                 />
+              ) : isOperatorSection ? (
+                // A plain disclosure, styled like the other section labels: no fill, no ring (ADR 0147).
+                <button
+                  type="button"
+                  onClick={() => setOperatorOpenByHand((v) => !v)}
+                  aria-expanded={isExpanded}
+                  aria-controls="nav-operator-list"
+                  title={section.hint}
+                  data-testid="nav-operator-toggle"
+                  className="nav-section flex w-full items-center gap-1.5 rounded-sm hover:text-fg-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand/40"
+                >
+                  <span className="flex-1 text-left">{section.title}</span>
+                  <IconChevronRight className={`h-2.5 w-2.5 shrink-0 text-fg-faint motion-safe:transition-transform ${isExpanded ? 'rotate-90' : ''}`} />
+                </button>
               ) : (
                 <SectionHeader
                   section={section}
@@ -742,15 +765,20 @@ export function Layout({ children }: { children: ReactNode }) {
                   onToggle={() => selectSection(section.id)}
                 />
               )}
-              <AnimatedDisclosure open={isExpanded} contentKey={section.id}>
+              <div id={isOperatorSection ? 'nav-operator-list' : undefined}>
+              <AnimatedDisclosure open={isExpanded || (compact && items.length > 0)} contentKey={section.id}>
                 <NavSectionStagger
                   animate={!compact}
                   className={compact ? 'flex flex-col gap-1' : 'space-y-0.5'}
                 >
-                  {section.items.map((item) => (
+                  {items.map((item) => (
                     <Fragment key={item.path}>
+                      {/* One thin rule above each band of the job (ADR 0148): a rule, never a box (ADR 0147). */}
+                      {section.id === 'core' && NAV_BAND_STARTS.includes(item.path) ? (
+                        <div aria-hidden="true" className={`border-t border-rule-subtle ${compact ? 'mx-1.5 my-0.5' : 'mx-2 my-1'}`} data-testid="nav-band-rule" />
+                      ) : null}
                       {!compact && sidebarChildGroups(item.path).length > 0
-                        ? renderParentWithChildren(item, sidebarChildGroups(item.path), 'sidebar')
+                        ? renderParentWithChildren(item, sidebarChildGroups(item.path))
                         : renderNavLink(item, compact)}
                       {/* The icon rail has no room for the list: it shows
                           only the sub-page you are on, under its page. */}
@@ -759,74 +787,9 @@ export function Layout({ children }: { children: ReactNode }) {
                         : null}
                     </Fragment>
                   ))}
-                  {section.id === 'core' && compact ? (
-                    <>
-                      {[...moreGroups.flatMap((group) => group.items), ...moreChildItems]
-                        .filter((item) => isCurrentNav(item.path))
-                        .map((item) => renderNavLink(item, true))}
-                      <Tooltip
-                        side="right"
-                        portal
-                        content={<NavRailFlyout title="More pages" description="Every other page, by section. Opens the full sidebar." />}
-                      >
-                        <Btn
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setSidebarCollapsed(false)
-                            setMorePagesOpen(true)
-                          }}
-                          className="nav-rail-item nav-rail-item--btn border-0"
-                          aria-label="More pages"
-                          data-testid="nav-rail-more"
-                        >
-                          <IconChevronRight className="nav-rail-icon" />
-                        </Btn>
-                      </Tooltip>
-                    </>
-                  ) : null}
-                  {section.id === 'core' && !compact ? (
-                    <>
-                      {/* Opens in place: every page not in the sidebar, one
-                          click away, and where to pin them (2026-10-24: the
-                          old link went to a page of switches all set to Off). */}
-                      <button
-                        type="button"
-                        className="nav-link w-full justify-start text-fg-muted hover:text-fg-secondary"
-                        aria-expanded={morePagesOpen}
-                        aria-controls="nav-more-pages"
-                        onClick={() => setMorePagesOpen((v) => !v)}
-                      >
-                        <IconChevronRight className={`nav-link-icon opacity-70 motion-safe:transition-transform ${morePagesOpen ? 'rotate-90' : ''}`} />
-                        <span>More pages</span>
-                        {!morePagesOpen && moreAttention ? (
-                          <span role="img" aria-label={moreAttention.label} title={moreAttention.label} className="ml-auto inline-flex items-center" data-testid="nav-more-attention">
-                            <span className={`inline-block h-1.5 w-1.5 rounded-full ${moreAttention.tone === 'danger' ? 'bg-danger' : 'bg-warn'}`} />
-                          </span>
-                        ) : null}
-                      </button>
-                      {morePagesOpen ? (
-                        <div id="nav-more-pages" className="ml-3 space-y-1.5 border-l border-edge/40 pl-2" data-testid="nav-more-pages">
-                          {moreGroups.map((group) => (
-                            <div key={group.sectionId} className="space-y-0.5">
-                              <p className="px-2 pt-1 text-3xs font-semibold text-fg-secondary">{group.title}</p>
-                              {group.items.map((item) => {
-                                const kids = group.children[item.path]
-                                if (!kids || kids.length === 0) return renderNavLink(item, false)
-                                return renderParentWithChildren(item, kids, 'more')
-                              })}
-                            </div>
-                          ))}
-                          <Link to="/settings?tab=display#sidebar-pages" className="nav-link w-full justify-start text-2xs text-fg-muted hover:text-fg-secondary">
-                            Keep pages in the sidebar…
-                          </Link>
-                        </div>
-                      ) : null}
-                    </>
-                  ) : null}
                 </NavSectionStagger>
               </AnimatedDisclosure>
+              </div>
             </div>
           )
         })}
@@ -1124,7 +1087,11 @@ export function Layout({ children }: { children: ReactNode }) {
         </header>}
 
         <PageHelpProvider>
-          <main id="main-content" className={`flex-1 min-h-0 overflow-y-auto overscroll-y-contain bg-surface ${appChromeMainClass}`}>
+          <main
+            id="main-content"
+            data-page-surface={pageSurface}
+            className={`flex-1 min-h-0 overflow-y-auto overscroll-y-contain ${pageSurface === 'panels' ? '' : 'bg-surface '}${appChromeMainClass}`}
+          >
             <div
               // pb-20 clears the docked setup-guide pill (fixed bottom-4): without it the
               // last control on a page (the Connect "Create Upgrade PR" button) sat

@@ -42,6 +42,7 @@ import {
 import { logAudit } from '../../_shared/audit.ts'
 import { dbError } from '../shared.ts'
 import { GATE_IDS } from '../../_shared/gate-ids.ts'
+import { cappedSeverity, evidenceTier, storedTier } from '../../_shared/finding-evidence.ts'
 import { gateEvidenceFromBody } from '../../_shared/gate-evidence.ts'
 import { loadLatestGateRuns } from './recipe-compose.ts'
 import {
@@ -773,7 +774,11 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
       if (severity) findingsQuery = findingsQuery.eq('severity', severity)
       const { data, error } = await findingsQuery
       if (error) return dbError(c, error)
-      findings = data ?? []
+      const gateOf = new Map((runs as Array<{ id: string; gate?: string }>).map((r) => [r.id, r.gate]))
+      findings = ((data ?? []) as Array<{ gate_run_id: string; rule_id: string | null; severity: string; suggested_fix: unknown }>).map((f) => {
+        const evidence = evidenceTier(f.rule_id, { gate: gateOf.get(f.gate_run_id), own: storedTier(f.suggested_fix) })
+        return { ...f, severity: cappedSeverity(f.severity, evidence), evidence }
+      })
     }
 
     return c.json({ ok: true, data: { runs: runs ?? [], findings } })

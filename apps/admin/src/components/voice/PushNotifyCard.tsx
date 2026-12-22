@@ -24,6 +24,7 @@ import {
   unsubscribeFromPush,
   type PushSubscriptionSummary,
 } from '../../lib/pwa'
+import { HelpNote } from '../ui/HelpNote'
 
 interface PushNotifyCardProps {
   /** Compact variant for the Settings card. */
@@ -93,9 +94,12 @@ export function PushNotifyCard({ compact }: PushNotifyCardProps) {
 
   const body = (
     <div className="space-y-2.5">
-      <p className="text-xs text-fg-secondary">
-        Get a push on this device when the transcript needs a confirmation, when the draft PR opens, or when a fix fails.
-      </p>
+      {/* Compact sits in a settings row, whose own line says this. */}
+      {compact ? null : (
+        <HelpNote>
+          Get a push on this device when the transcript needs a confirmation, when the draft PR opens, or when a fix fails.
+        </HelpNote>
+      )}
 
       {unsupportedCopy && (
         <SignalChip tone={iosNeedsInstall ? 'warn' : 'neutral'} className="whitespace-normal">

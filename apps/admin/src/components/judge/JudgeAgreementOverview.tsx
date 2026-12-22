@@ -16,6 +16,7 @@
  *       GET /v1/admin/judge/evaluations?disagreement=1&sort=score_asc&limit=3&from&to
  */
 
+import { InfoHint } from '../ui/fields'
 import { useState } from 'react'
 import { Loading, Section } from '../ui'
 import { usePageData } from '../../lib/usePageData'
@@ -23,6 +24,9 @@ import { judgeEvaluationsPath } from '../../lib/judgeFilters'
 import { AGREEMENT_TARGET_PCT, breakdownAgreementNote, type PeopleAgreement } from '../../lib/judgeReview'
 import { MiniInlineBar } from '../ui/metrics'
 import { STATUS_FILL, type RunStatus } from '../signal/StatusMark'
+import { judgeShare, SHARE_VERDICT_WORDS, type ShareVerdict } from '../../lib/uncertainty'
+
+const verdictOf = (s: RunStatus): ShareVerdict => (s === 'passed' ? 'meets' : s === 'failed' ? 'needs_you' : 'cant_tell')
 import { JudgeReviewRows, type ReviewRow } from './JudgeReviewRows'
 import { consoleDate } from '../../lib/format'
 
@@ -39,11 +43,15 @@ export function agreementPoints(weeks: readonly AgreementWeek[]): Array<{ ts: st
     .map((w) => ({ ts: `${w.weekStart}T00:00:00Z`, value: Math.round((w.agreed / w.graded) * 100) }))
 }
 
-/** @internal Exported for tests only. A week's bar colour against the target. */
-export function agreementStatus(pct: number): RunStatus {
-  if (pct >= AGREEMENT_TARGET_PCT) return 'passed'
-  if (pct >= 60) return 'slow'
-  return 'failed'
+/**
+ * @internal Exported for tests only. A share's colour against the target, from its 95% interval
+ * (lib/uncertainty.ts, review 2026-12-16): green when the whole interval meets it, red when it is all
+ * below, grey when it can't tell yet. 12 of 15 and 11 of 14 are both grey, never green beside amber.
+ */
+export function agreementStatus(agreed: number, graded: number): RunStatus {
+  const j = judgeShare(agreed, graded, AGREEMENT_TARGET_PCT / 100)
+  if (!j) return 'idle'
+  return j.verdict === 'meets' ? 'passed' : j.verdict === 'needs_you' ? 'failed' : 'idle'
 }
 
 /** "2026-11-09" → "9 Nov" (the console's date format). */
@@ -68,14 +76,14 @@ function AgreementBars({ weeks }: { weeks: readonly AgreementWeek[] }) {
         </span>
         {graded.map((w) => {
           const pct = Math.round((w.agreed / w.graded) * 100)
-          const status = agreementStatus(pct)
+          const status = agreementStatus(w.agreed, w.graded)
           return (
             <span
               key={w.weekStart}
               role="listitem"
               className="relative flex h-full min-w-0 flex-1 items-end"
-              title={`Week of ${shortWeek(w.weekStart)}: ${pct}% agreed (${w.agreed} of ${w.graded})`}
-              aria-label={`Week of ${shortWeek(w.weekStart)}: ${pct}% agreed, ${w.agreed} of ${w.graded}`}
+              title={`Week of ${shortWeek(w.weekStart)}: ${pct}% agreed (${w.agreed} of ${w.graded}), ${SHARE_VERDICT_WORDS[verdictOf(status)].toLowerCase()}`}
+              aria-label={`Week of ${shortWeek(w.weekStart)}: ${pct}% agreed, ${w.agreed} of ${w.graded}, ${SHARE_VERDICT_WORDS[verdictOf(status)].toLowerCase()}`}
               data-status={status}
             >
               <span className={`ci-rise w-full rounded-t-xs ${STATUS_FILL[status]}`} style={{ height: `${Math.max(2, pct)}%` }} />
@@ -116,7 +124,7 @@ function PeopleAgreementLine({ people }: { people: PeopleAgreement }) {
       <span>Agreement with people:</span>
       {people.family && people.code ? (
         <>
-          <PeopleShare label="Same kind" share={people.family} of={people.corrected} fill={STATUS_FILL[agreementStatus(people.family.pct)]} />
+          <PeopleShare label="Same kind" share={people.family} of={people.corrected} fill={STATUS_FILL[agreementStatus(people.family.agreed, people.corrected)]} />
           <PeopleShare
             label="Same label"
             share={people.code}
@@ -174,11 +182,13 @@ export function JudgeAgreementOverview({
     <div className={`grid min-w-0 gap-3 [&>*]:min-w-0 ${single ? '' : 'lg:grid-cols-2'}`} data-testid="judge-agreement-overview">
       {breakdown ? (
         <p className="m-0 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-fg-secondary lg:col-span-2" data-testid="judge-breakdown-agreement">
-          <span className={`inline-block size-2 rounded-full ${STATUS_FILL[agreementStatus(breakdown.pct)]}`} aria-hidden="true" />
+          <span className={`inline-block size-2 rounded-full ${STATUS_FILL[agreementStatus(breakdown.agreed, breakdown.graded)]}`} aria-hidden="true" />
           <span>{breakdownNote!.lead}</span>
           <span className="font-semibold tabular-nums">{breakdownNote!.value}</span>
           <span className="text-fg-muted tabular-nums">{breakdownNote!.detail}</span>
-          <span className="basis-full text-fg-muted" data-testid="judge-breakdown-agreement-note">{breakdownNote!.note}</span>
+          {/* What this line grades, in its (i) (text walls round 2); read in full to screen readers. */}
+          <span className="sr-only" data-testid="judge-breakdown-agreement-note">{breakdownNote!.note}</span>
+          <InfoHint content={breakdownNote!.note} />
         </p>
       ) : null}
       {people ? <PeopleAgreementLine people={people} /> : null}
@@ -187,7 +197,7 @@ export function JudgeAgreementOverview({
           {points.length > 0 ? (
             <>
               <AgreementBars weeks={weeks} />
-              {capped ? <p className="mt-1 text-2xs text-fg-faint">The oldest week may be missing some grades.</p> : null}
+              {capped ? <p className="mt-1 text-xs text-fg-faint">The oldest week may be missing some grades.</p> : null}
             </>
           ) : (
             <p className="text-xs text-fg-muted">No grades in the last 12 weeks.</p>

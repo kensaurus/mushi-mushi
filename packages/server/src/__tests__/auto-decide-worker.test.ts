@@ -27,9 +27,12 @@ interface Pr {
   verdict: 'merge' | 'fix_first' | 'hold'
   fixesReport?: boolean
   agent?: string
+  /** The AI review's risk and the files the PR changes; a small app fix unless said. */
+  risk?: string | null
+  files?: string[] | null
 }
 
-function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string; state: string }>; earlierPrs?: Record<string, number> } = {}) {
+function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string; state: string }>; earlierPrs?: Record<string, number>; repairing?: string[]; expectation?: unknown; ownerMerges?: boolean } = {}) {
   const attempts = prs.map((p) => ({
     id: p.id,
     project_id: 'p1',
@@ -42,6 +45,7 @@ function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string;
     repo_id: null,
     summary: null,
     created_at: '2026-10-20T00:00:00Z',
+    expectation: opts.expectation ?? null,
   }))
   const siblings = prs.flatMap((p) => [
     { id: p.id, report_id: p.report, pr_url: `u${p.n}`, pr_state: 'open', merged_at: null, created_at: '2026-10-20T00:00:00Z' },
@@ -54,13 +58,14 @@ function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string;
     verdict: p.verdict,
     head_sha: 'h1',
     fixes_report: p.fixesReport ?? true,
+    risk: p.risk === undefined ? 'low' : p.risk,
     skip_reason: null,
     completed_at: DAY_AGO,
     comment_url: `https://github.com/acme/app/pull/${p.n}#issuecomment-1`,
     created_at: DAY_AGO,
   }))
   const { db, queries } = createFakeDb((q: FakeQuery) => {
-    if (q.table === 'project_settings') return { data: [{ project_id: 'p1' }] }
+    if (q.table === 'project_settings') return q.columns === 'owner_merges_only' ? { data: { owner_merges_only: opts.ownerMerges === true } } : { data: [{ project_id: 'p1' }] }
     if (q.table === 'fix_attempts' && q.op === 'select') {
       if (q.columns?.startsWith('id, project_id, report_id, agent')) return { data: attempts }
       if (q.columns?.startsWith('id, report_id, pr_url')) return { data: siblings }
@@ -68,7 +73,7 @@ function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string;
     }
     if (q.table === 'fix_merge_queue' && q.op === 'select') return { data: opts.queueRows ?? [] }
     if (q.table === 'fix_reviews') return { data: reviews }
-    if (q.table === 'fix_review_followups') return { data: [] }
+    if (q.table === 'fix_review_followups') return { data: (opts.repairing ?? []).map((id) => ({ fix_attempt_id: id })) }
     if (q.table === 'reports' && q.op === 'select') return { data: prs.map((p) => ({ id: p.report, status: 'fixing' })) }
     return { data: null }
   })
@@ -82,6 +87,10 @@ function scenario(prs: Pr[], opts: { queueRows?: Array<{ fix_attempt_id: string;
       closed.push({ n, comment })
     },
     requeueReview: vi.fn(async () => 'requeued' as const),
+    files: async (_t, _r, n) => {
+      const p = prs.find((x) => x.n === n)
+      return p?.files === null ? null : { files: (p?.files ?? ['src/app/page.tsx']).map((filename) => ({ filename })), complete: true }
+    },
   }
   return { db, queries, deps, closed }
 }
@@ -122,6 +131,14 @@ describe('runAutoDecide', () => {
     expect(up.payload).toMatchObject({ fix_attempt_id: 'f1', state: 'queued', queued_by: null, repo: 'acme/app', pr_number: 11 })
     expect(up.options).toEqual({ onConflict: 'fix_attempt_id', ignoreDuplicates: true })
     expect(s.closed).toEqual([])
+  })
+
+  it('never queues an approved PR where only the owner merges', async () => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'merge' }], { ownerMerges: true })
+    const out = await runAutoDecide(s.db, s.deps)
+    expect(out.tally).toEqual({ wait: 1 })
+    expect(out.decisions[0]!.reason).toMatch(/^Only the owner merges in this app/)
+    expect(findQueries(s.queries, 'fix_merge_queue', 'upsert')).toEqual([])
   })
 
   // 2026-12-03: it queued agents' drafts, and the queue marked them ready and merged them.
@@ -228,6 +245,75 @@ describe('runAutoDecide', () => {
     expect(out.decisions.find((d) => d.fixAttemptId === 'drop')?.decision).toBe('close_superseded')
     expect(out.decisions.find((d) => d.fixAttemptId === 'keep')?.decision).toBe('queue')
     expect(findQueries(s.queries, 'reports', 'update')).toEqual([])
+  })
+})
+
+// Owner's choice, 2026-12-17: high-risk fixes always wait for the owner. Decide for me had closed one that held a
+// committed secret's removal, off his reading list, six hours after its review.
+describe('a fix that waits for a person is never closed', () => {
+  const waits = async (pr: Partial<Pr>, opts: Parameters<typeof scenario>[1] = {}) => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'hold', ...pr }], opts)
+    const out = await runAutoDecide(s.db, s.deps)
+    expect(out.tally).toEqual({ wait: 1 })
+    expect(s.closed).toEqual([])
+    expect(findQueries(s.queries, 'reports', 'update')).toEqual([])
+    expect(findQueries(s.queries, 'fix_events', 'insert')).toEqual([])
+    return out.decisions[0]!.reason
+  }
+
+  it.each([
+    ['server functions', ['supabase/functions/push/index.ts']],
+    ['a migration', ['supabase/migrations/20261216120000_x.sql', 'src/app/page.tsx']],
+    ['payments', ['src/app/checkout/stripe.ts']],
+  ])('%s, though the review called it low risk', async (_name, files) => {
+    expect(await waits({ files, risk: 'low' })).toMatch(/^This fix is high risk, so it waits for a person to read it\./)
+  })
+
+  it('also when its report spent its fix budget, or the review only asked for changes days ago', async () => {
+    await waits({ files: ['src/lib/auth/session.ts'] }, { earlierPrs: { r1: 5 } })
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'fix_first', files: ['package.json'] }])
+    s.deps.now = () => new Date('2026-11-05T12:00:00Z')
+    expect((await runAutoDecide(s.db, s.deps)).tally).toEqual({ wait: 1 })
+    expect(s.closed).toEqual([])
+  })
+
+  it('a review that said high risk, and a risk nobody could tell, wait too: unknown is never low', async () => {
+    expect(await waits({ risk: 'high' })).toMatch(/high risk/)
+    expect(await waits({ risk: null })).toMatch(/could not tell how risky/)
+    expect(await waits({ files: null })).toMatch(/could not tell how risky/)
+    // GitHub's list could not be read: the stored contract answers.
+    expect(await waits({ files: null }, { expectation: { version: 1, risk: 'high' } })).toMatch(/high risk/)
+  })
+
+  it('a medium-risk hold keeps its old rule: closed after the grace, its report back in line', async () => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'hold', risk: 'med' }])
+    expect((await runAutoDecide(s.db, s.deps)).tally).toEqual({ close_redo: 1 })
+  })
+
+  it('still closes one whose report is done or that a better pull request replaced', async () => {
+    const s = scenario([
+      { id: 'keep', report: 'r9', n: 21, verdict: 'merge' },
+      { id: 'drop', report: 'r9', n: 22, verdict: 'hold', files: ['package.json'] },
+    ])
+    expect((await runAutoDecide(s.db, s.deps)).decisions.find((d) => d.fixAttemptId === 'drop')?.decision).toBe('close_superseded')
+  })
+})
+
+describe('a low-risk fix the review holds', () => {
+  it('is not closed while an agent is making the changes', async () => {
+    const s = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'hold' }], { repairing: ['f1'] })
+    const out = await runAutoDecide(s.db, s.deps)
+    expect(out.tally).toEqual({ wait: 1 })
+    expect(out.decisions[0]!.reason).toMatch(/an agent is making the changes/)
+  })
+
+  it('is closed and its report goes back in line once the tries are over; after two fixes it stops', async () => {
+    const back = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'hold' }])
+    expect((await runAutoDecide(back.db, back.deps)).tally).toEqual({ close_redo: 1 })
+    expect(findQueries(back.queries, 'reports', 'update')[0]!.payload).toMatchObject({ status: 'classified' })
+    const second = scenario([{ id: 'f1', report: 'r1', n: 11, verdict: 'hold' }], { earlierPrs: { r1: 1 } })
+    expect((await runAutoDecide(second.db, second.deps)).tally).toEqual({ close_park: 1 })
+    expect(findQueries(second.queries, 'reports', 'update')[0]!.payload).toMatchObject({ status: 'triaged' })
   })
 })
 

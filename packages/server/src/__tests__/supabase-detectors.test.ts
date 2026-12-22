@@ -34,7 +34,7 @@ describe('rpc_secret_reachable_by_anon', () => {
   const row = (over: Partial<SecretRpcRow>): SecretRpcRow => ({ schema: 'public', name: 'get_byok_key', args: 'p_project uuid', security_definer: true, anon_execute: false, public_execute: false, reads_secrets: true, ...over })
 
   it('flags a secret-reading definer function anyone can call, with a migration-file fix', () => {
-    const r = evaluateSecretRpcs([row({ public_execute: true }), row({ name: 'safe_one' })])
+    const r = evaluateSecretRpcs([row({ public_execute: true, reads_vault: true, checks_caller: false }), row({ name: 'safe_one' })])
     expect(r.state).toBe('finding')
     expect(r.findings).toHaveLength(1)
     expect(r.findings[0].severity).toBe('error')
@@ -45,6 +45,32 @@ describe('rpc_secret_reachable_by_anon', () => {
   it('is ok when none is reachable, and unknown when not read', () => {
     expect(evaluateSecretRpcs([row({}), row({ anon_execute: true, reads_secrets: false })]).state).toBe('ok')
     expect(evaluateSecretRpcs(null).state).toBe('unknown')
+  })
+
+  it('puts the matched secret terms in the evidence', () => {
+    const r = evaluateSecretRpcs([row({ anon_execute: true, secret_terms: 'vault.decrypted_secrets' })])
+    expect(r.findings[0].evidence).toMatchObject({ anonExecute: true, secretTerms: 'vault.decrypted_secrets' })
+  })
+
+  // 2026-12-16: a bare "key" flagged six public functions (a `key` config
+  // column, `*_key` lookup columns, the word in a comment) as secret readers.
+  it('counts secret-like names, not every word containing "key"', () => {
+    // The term pattern exactly as the SQL sends it (Postgres word edges \m and \M become JS \b).
+    const terms = /\\m(\[a-z_\]\*\(secret\|[^)]*\)\[a-z_\]\*)\\M'\)/.exec(SQL_SECRET_RPCS)?.[1]
+    expect(terms).toBeTruthy()
+    const term = new RegExp(`\\b${terms}\\b`, 'i')
+    for (const hit of ['vault_secret_id', 'twm_webhook_secret', 'api_key', 'project_api_keys', 'apikey', 'private_key', 'signing_key', 'service_role_key', 'refresh_token', 'byok_keys', 'password_hash', 'oauth_credentials']) {
+      expect(term.test(hit), hit).toBe(true)
+    }
+    for (const miss of ['key', 'noun_key', 'classifier_key', 'distractor_keys', 'glot_pos_category_key', 'component_key', 'keyword', 'monkey', 'idempotency_key']) {
+      expect(term.test(miss), miss).toBe(false)
+    }
+  })
+
+  it('strips SQL comments before matching and skips trigger functions', () => {
+    expect(SQL_SECRET_RPCS).toContain("regexp_replace(regexp_replace(p.prosrc, '/\\*.*?\\*/', ' ', 'g'), '--[^\\n]*', ' ', 'g')")
+    expect(SQL_SECRET_RPCS).toContain("p.prorettype <> 'trigger'::regtype")
+    expect(SQL_SECRET_RPCS).not.toMatch(/\(secret\|key\)/)
   })
 })
 
@@ -72,7 +98,7 @@ describe('edge_fn_unauthenticated_paid', () => {
   it('flags an open function that spends on a paid key with no auth check', () => {
     const r = evaluateUnauthenticatedPaidFunctions([{ slug: 'old-tts', verifyJwt: false, source: paid }])
     expect(r.state).toBe('finding')
-    expect(r.findings[0]).toMatchObject({ severity: 'error', target: 'old-tts' })
+    expect(r.findings[0]).toMatchObject({ severity: 'warn', target: 'old-tts' })
   })
 
   it('accepts an auth check, a JWT-verified function, and reads unknown when the source is missing', () => {

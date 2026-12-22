@@ -14,7 +14,7 @@ import { accountLabel, ageLabel, allSharedAccounts, balanceWhy, PROVIDER_STATE_W
 import type { SetupProject } from '../../lib/useSetupStatus'
 import { faviconSourceFromProject } from '../../lib/resolveProjectDomain'
 import { ProjectFavicon } from '../ProjectFavicon'
-import { Btn, Toggle } from '../ui'
+import { Btn, Card, Toggle } from '../ui'
 import { IconSliders } from '../icons'
 import { Chip } from '../signal/Chip'
 import { ThresholdBar } from '../signal/BarCell'
@@ -82,8 +82,9 @@ export function ProvidersTable({ providers, routes, incidents, now, pending, onT
   const cols = providerColumns(providers, incidents)
   const sharedAll = allSharedAccounts(providers)
   return (
-    <div className="flex flex-col gap-1.5">
-    <ul className="list-none divide-y divide-edge-subtle overflow-hidden rounded-md border border-edge p-0" aria-label="Provider accounts, worst first" data-testid="providers-rows">
+    // One panel (ADR 0147): the accounts stay a ruled list inside it, not a box on the page.
+    <Card className="flex flex-col gap-1.5">
+    <ul className="list-none divide-y divide-edge-subtle p-0" aria-label="Provider accounts, worst first" data-testid="providers-rows">
       {/* Column names (2026-11-18: "11m" and "—" had no label). Wide screens only; each cell keeps its own title. */}
       <li
         aria-hidden="true"
@@ -196,7 +197,7 @@ export function ProvidersTable({ providers, routes, incidents, now, pending, onT
               </Btn>
             </span>
             {needs ? (
-              <p className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-fg-secondary md:pl-32" data-testid="provider-needs">
+              <p className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-secondary md:pl-32" data-testid="provider-needs">
                 <span className="min-w-0">{needs.text}</span>
                 {needs.action === 'turn_on' ? (
                   <Btn kind="save" size="sm" variant="ghost" disabled={busy} onClick={() => onToggle(p, true)}>
@@ -210,10 +211,10 @@ export function ProvidersTable({ providers, routes, incidents, now, pending, onT
       })}
     </ul>
     {cols.note && (
-      <p className="text-2xs text-fg-muted" data-testid="providers-columns-note">
+      <p className="text-xs text-fg-muted" data-testid="providers-columns-note">
         {cols.note}
       </p>
     )}
-    </div>
+    </Card>
   )
 }

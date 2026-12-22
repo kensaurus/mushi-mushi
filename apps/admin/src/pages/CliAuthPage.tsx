@@ -29,13 +29,14 @@
  */
 
 import { useEffect, useState } from 'react'
-import { afterApproveNotFound, interpretClaimPoll } from '../lib/cliAuthPoll'
+import { afterApproveNotFound, interpretClaimPoll, signInOriginWords, type SignInOrigin } from '../lib/cliAuthPoll'
 import { describeActionError } from '../lib/actionError'
 import { useSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { CliAuthReadout } from '../components/cli-auth/CliAuthReadout'
 import { Btn, Callout, ErrorAlert } from '../components/ui'
 import { LIVE_RUN_POLL_MS } from '../lib/useFocusRefresh'
+import { HelpNote } from '../components/ui/HelpNote'
 
 type ApproveState = 'idle' | 'approving' | 'waiting' | 'connected' | 'denied' | 'error'
 
@@ -111,6 +112,21 @@ export function CliAuthPage() {
   // Use code from URL (CLI opens the page with ?code=XXXX-XXXX) or
   // fall back to the manual input (user typed it themselves).
   const userCode = (codeParam || manualCode).trim().toUpperCase()
+  // RFC 8628 §5.4: when and from where this sign-in started, read before anyone approves it.
+  const [origin, setOrigin] = useState<SignInOrigin | null>(null)
+  useEffect(() => {
+    setOrigin(null)
+    if (!/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(userCode)) return
+    let cancelled = false
+    void apiFetch<SignInOrigin & { status: string }>(`/v1/cli/auth/device/status?user_code=${encodeURIComponent(userCode)}`, { cache: 'no-store', scope: 'none' })
+      .then((res) => {
+        if (!cancelled && res.ok && res.data) setOrigin(res.data)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [userCode])
 
   // After approval, verify the terminal actually claimed the token before
   // declaring success. Approval alone proves nothing to the user — the CLI
@@ -218,10 +234,10 @@ export function CliAuthPage() {
         />
         <div>
           <h1 className="text-2xl font-bold text-fg">Approved — waiting for your terminal…</h1>
-          <p className="mt-2 text-sm text-fg-muted">
+          <HelpNote className="mt-2">
             Keep this tab open for a moment. It will confirm as soon as your
             terminal picks up the connection (usually within a few seconds).
-          </p>
+          </HelpNote>
           {pollTrouble && (
             <p className="mt-2 text-xs text-fg-muted" role="status">
               Can&apos;t reach Mushi Mushi to confirm right now. Your approval stands; still checking.
@@ -317,11 +333,15 @@ export function CliAuthPage() {
           <p className="font-mono text-3xl font-bold tracking-[0.15em] text-fg select-all">
             {userCode}
           </p>
-          <p className="mt-2 text-2xs text-fg-muted">
+          <p className="mt-2 text-xs text-fg-muted">
             Expires in 10 minutes. If it doesn't match, close this tab and run{' '}
             <code className="font-mono">mushi login</code> again.
           </p>
         </div>
+
+        <p className="mb-3 text-sm font-medium text-fg" data-testid="cli-auth-origin">
+          {signInOriginWords(origin)}
+        </p>
 
         <Callout tone="warn" className="mb-4">
           <p className="text-sm text-fg-muted">
@@ -393,7 +413,7 @@ export function CliAuthPage() {
         </div>
 
         {/* Security note */}
-        <p className="mt-4 text-center text-2xs text-fg-muted">
+        <p className="mt-4 text-center text-xs text-fg-muted">
           Only approve if you just ran{' '}
           <code className="font-mono">mushi login</code> or{' '}
           <code className="font-mono">npx mushi-mushi</code> in your terminal.

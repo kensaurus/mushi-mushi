@@ -12,7 +12,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown, payers: null as unknown }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown, payers: null as unknown, gate: 'can' as 'can' | 'viewer' | 'loading' }))
+vi.mock('../../lib/fixGate', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), useFixGate: () => state.gate }))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -42,6 +43,7 @@ beforeEach(() => {
   state.patch = {}
   state.mutate = { ok: true }
   state.payers = { ok: true, data: { cursor: false, accounts: [], auto: true, note: null } }
+  state.gate = 'can'
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -260,5 +262,20 @@ describe('AgentVerdictChoices: Sentry archived it and has not seen it since (F8)
     expect(q('fixes-queue-decide')!.querySelector('button')!.textContent).toBe('Not a code bug')
     await openMore()
     expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).toContain('Answer and try again')
+  })
+})
+
+describe('AgentVerdictChoices for a viewer (lead, 2026-12-18)', () => {
+  it('an owner or a member gets the choices; a viewer the line; nothing while the role loads', async () => {
+    await render('needs_human')
+    expect(q('fixes-queue-decide')).not.toBeNull()
+    state.gate = 'viewer'
+    await render('needs_human')
+    expect(q('fixes-queue-decide')).toBeNull()
+    expect(q('fixes-queue-decide-viewer')?.textContent).toBe('Only an owner or member can start a fix or close this bug.')
+    state.gate = 'loading'
+    await render('needs_human')
+    expect(q('fixes-queue-decide')).toBeNull()
+    expect(q('fixes-queue-decide-viewer')).toBeNull()
   })
 })

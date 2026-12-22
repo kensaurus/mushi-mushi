@@ -22,7 +22,7 @@ import { useRealtimeReload } from '../lib/realtime'
 import { usePublishPageContext } from '../lib/pageContext'
 import { usePlatformIntegrations } from '../lib/usePlatformIntegrations'
 import { pluralize, pluralizeWithCount } from '../lib/format'
-import { Btn, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge, SelectField } from '../components/ui'
+import { Btn, Card, DisclosurePanel, SegmentedControl, ErrorAlert, FreshnessPill, Badge, SelectField } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { EmptySectionMessage } from '../components/report-detail/ReportClassification'
@@ -34,6 +34,7 @@ import { claimBatchProof } from '../lib/personProof'
 import { useVerifyItsYou } from '../components/security/VerifyItsYouDialog'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { FIX_VIEWER_LINE, useFixGate } from '../lib/fixGate'
 import type { FixTimelineEvent } from '../components/FixGitGraph'
 import { FixRecommendation } from '../components/fixes/FixRecommendation'
 import { InflightDispatches } from '../components/fixes/InflightDispatches'
@@ -165,6 +166,9 @@ interface CodebaseStats {
 export function FixesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const activeProjectId = useActiveProjectId()
+  // Retry starts a fix: a viewer is told who can, no button (lib/fixGate). Nothing while the role loads.
+  const fixGate = useFixGate(activeProjectId)
+  const mayStartFix = fixGate === 'can'
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
   const copy = usePageCopy('/fixes')
@@ -881,7 +885,7 @@ export function FixesPage() {
     actions: [
       // Retry re-dispatches retry candidates only (one per still-unfixed
       // report), so the label counts those, not the wider "Failed / skipped" bucket.
-      ...(failedFixes.length > 0
+      ...(failedFixes.length > 0 && mayStartFix
         ? [{
             id: 'retry-all-failed',
             label: `Retry ${pluralizeWithCount(failedFixes.length, 'unfixed report', 'unfixed reports')}`,
@@ -979,7 +983,11 @@ export function FixesPage() {
         <FreshnessPill at={lastFetchedAt ?? statsFetchedAt} isValidating={isValidating || statsValidating} channel={channelState} />
         {/* "0 attempts" beside "No fixes in the last 30 days" was noise (round-2 review). */}
         {fixes.length > 0 && (
-          <Badge tone="neutral" className="whitespace-nowrap tabular-nums">
+          <Badge
+            tone="neutral"
+            className="whitespace-nowrap tabular-nums"
+            title={fixesTotal != null && fixesTotal > fixes.length ? `The counts on this page cover the ${fixes.length} newest attempts, not all ${fixesTotal}.` : undefined}
+          >
             {fixesTotal != null && fixesTotal > fixes.length
               ? `${fixes.length} of ${pluralizeWithCount(fixesTotal, 'attempt')}`
               : pluralizeWithCount(fixes.length, 'attempt')}
@@ -1054,7 +1062,7 @@ export function FixesPage() {
       )}
 
       {mergeFailures.length > 0 && (
-        <section aria-label="Pull requests that did not merge" className="rounded-md border border-warn/30 bg-warn-muted/40 p-3 space-y-2">
+        <section aria-label="Pull requests that did not merge" data-tone="warn" className="notice space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-semibold text-warn-foreground">
               {mergeFailures.length} {pluralize(mergeFailures.length, 'pull request', 'pull requests')} did not merge
@@ -1068,9 +1076,9 @@ export function FixesPage() {
           </div>
           <ul className="space-y-1">
             {mergeFailures.map(({ fix, reason }) => (
-              <li key={fix.id} className="flex items-baseline gap-1.5 text-2xs text-fg-secondary" data-testid="fixes-merge-failure">
+              <li key={fix.id} className="flex items-baseline gap-1.5 text-xs text-fg-secondary" data-testid="fixes-merge-failure">
                 <StatusMark status="failed" label="Did not merge" className="self-center" />
-                <a href={fix.pr_url} target="_blank" rel="noreferrer" className="font-mono hover:underline">
+                <a href={fix.pr_url} target="_blank" rel="noreferrer" className="hover:underline">
                   #{fix.pr_number ?? '?'}
                 </a>
                 <span className="min-w-0">
@@ -1091,7 +1099,7 @@ export function FixesPage() {
       {(fixes.length > 0 || stoppedWithoutPr > 0) && (
         <section id="fixes-automation" aria-label="Automation" className="scroll-mt-6" data-testid="fixes-automation">
           <DisclosurePanel
-            title={<span className="text-xs font-semibold text-fg">Automation</span>}
+            title={<span className="font-semibold">Automation</span>}
             open={automationOpen}
             onOpenChange={setAutomationOpen}
             trailing={
@@ -1115,7 +1123,7 @@ export function FixesPage() {
           >
             <div className="space-y-3">
               {indexOff && (
-                <p className="text-2xs text-fg-secondary" role="status" data-testid="fixes-codebase-unindexed-banner">
+                <p className="max-w-reading text-xs text-fg-secondary" role="status" data-testid="fixes-codebase-unindexed-banner">
                   <span aria-hidden="true" className="mr-1 text-warn">⚠</span>
                   <strong className="font-semibold text-fg">Autofix writes stub PRs until your code is indexed</strong>:{' '}
                   {codebaseStats?.codebase_index_enabled
@@ -1136,7 +1144,8 @@ export function FixesPage() {
                   stoppedTotal={fixesStats.failed}
                   busy={bulkBusy || retryingAll}
                   onShowCause={reviewFailedCause}
-                  onRetry={(list, label, otherAgent) => setRetryRequest({ kind: 'list', fixes: list, label, agent: (otherAgent ? otherRetryAgent : commonRetryAgent)(list.map((f) => f.agent)) })}
+                  onRetry={mayStartFix ? (list, label, otherAgent) => setRetryRequest({ kind: 'list', fixes: list, label, agent: (otherAgent ? otherRetryAgent : commonRetryAgent)(list.map((f) => f.agent)) }) : undefined}
+                  retryNote={fixGate === 'viewer' ? FIX_VIEWER_LINE : null}
                   agentsOut={agentCredits.state?.out === true}
                 />
               )}
@@ -1153,7 +1162,8 @@ export function FixesPage() {
       )}
 
       {fixes.length === 0 ? null : (
-        <>
+        // The list, its filter and its bulk line are one panel (ADR 0147).
+        <Card className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <SegmentedControl<StatusBucket>
               scrollable
@@ -1164,17 +1174,12 @@ export function FixesPage() {
             />
             <Link
               to="/fixes?view=prs"
-              className="text-2xs text-fg-muted underline-offset-2 hover:text-fg hover:underline"
+              className="text-xs font-medium text-link underline-offset-2 hover:underline"
               title="Counts here are fix attempts. PR open counts every attempt with an open PR, as Pull requests does."
             >
               See pull requests →
             </Link>
           </div>
-          {fixesTotal != null && fixesTotal > fixes.length && (
-            <p className="text-2xs text-fg-muted" data-testid="fixes-tab-scope">
-              The tab counts cover the {fixes.length} newest attempts shown here, not all {fixesTotal}.
-            </p>
-          )}
           {statusBucket === 'failed' && (
             <FixesFailedSummary fixes={scopedFixes} onReviewCategory={reviewFailedCause} />
           )}
@@ -1238,9 +1243,9 @@ export function FixesPage() {
                 busy={bulkBusy}
                 progressLabel={bulkProgress}
                 onMergeSelected={() => setBulkMergeConfirm(true)}
-                onRetrySelected={() =>
+                onRetrySelected={mayStartFix ? () =>
                   setRetryRequest({ kind: 'selected', agent: commonRetryAgent(selectedFailed.map((f) => f.agent)) })
-                }
+                  : undefined}
                 onClear={clearSelection}
               />
               <FixesTable
@@ -1254,16 +1259,18 @@ export function FixesPage() {
                 inFlightReportIds={inFlightReportIds}
                 inventoryActions={inventoryActions}
                 onToggle={(fixId) => setExpanded(expanded === fixId ? null : fixId)}
-                onRetry={requestRetryOne}
+                onRetry={mayStartFix ? requestRetryOne : undefined}
                 onRefreshed={loadFixes}
                 selectedIds={selectedIds}
                 onSelectFix={toggleSelectFix}
                 selectionDisabled={bulkBusy}
               />
               {fixesTotal != null && fixesTotal > fixes.length ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-2xs text-fg-muted">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-2xs text-fg-muted">
                   <span>
-                    Showing the latest {fixes.length} of {pluralizeWithCount(fixesTotal, 'attempt')}. Filter counts cover the loaded ones.
+                    <span className="rounded-sm border border-edge-subtle px-1 tabular-nums" title="Filter counts cover the loaded attempts.">
+                      latest {fixes.length} of {pluralizeWithCount(fixesTotal, 'attempt')}
+                    </span>
                   </span>
                   <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={() => void loadOlderFixes()} loading={loadingOlder}>
                     Load {Math.min(FIXES_PAGE_SIZE, fixesTotal - fixes.length)} older
@@ -1272,7 +1279,7 @@ export function FixesPage() {
               ) : null}
             </>
           )}
-        </>
+        </Card>
       )}
 
       {retryRequest ? (() => {
@@ -1340,7 +1347,7 @@ export function FixesPage() {
             <ul className="max-h-40 overflow-y-auto space-y-0.5">
               {selectedMergeable.map((f) => (
                 <li key={f.id} className="truncate">
-                  <span className="font-mono">#{f.pr_number ?? '?'}</span> <VitalText text={fixReportLabel(f)} />
+                  <span>#{f.pr_number ?? '?'}</span> <VitalText text={fixReportLabel(f)} />
                 </li>
               ))}
             </ul>
@@ -1356,7 +1363,7 @@ export function FixesPage() {
             if (!bulkBusy) setBulkMergeConfirm(false)
           }}
         >
-          <p className="text-2xs text-fg-muted">
+          <p className="text-xs text-fg-muted">
             Or{' '}
             <button
               type="button"

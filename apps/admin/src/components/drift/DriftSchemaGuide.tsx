@@ -55,7 +55,7 @@ export function DriftSchemaGuide({ topPriority, stats }: Props) {
         {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
         <table className="w-full min-w-[28rem] text-left text-2xs">
           <thead>
-            <tr className="border-b border-edge-subtle text-fg-faint uppercase tracking-wider">
+            <tr className="border-b border-edge-subtle text-fg-faint">
               <th className="pb-2 pr-3 font-medium">Severity</th>
               <th className="pb-2 pr-3 font-medium">Means</th>
               <th className="pb-2 font-medium">Example</th>

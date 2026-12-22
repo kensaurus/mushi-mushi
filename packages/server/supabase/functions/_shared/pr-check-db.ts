@@ -35,6 +35,7 @@ import { log } from './logger.ts'
 import { PR_CHECK_COLUMNS, type PrCheckRow } from './pr-check-read.ts'
 import { releaseFlagOn } from './rollout.ts'
 import { privilegeChanges, type PolicyRef, type PolicyScan } from './rls-blast-radius.ts'
+import { fixAboutAreas } from './fix-about-db.ts'
 import { computeExpectation, withExpectationBlock, type Expectation } from './expectation-contract.ts'
 import { isApiPath, SPEC_CHECK_WINDOW_DAYS, type ApiContractState, type ApiFinding } from './api-contract-item.ts'
 import { isAgentPr } from './bug-guards.ts'
@@ -153,7 +154,7 @@ async function patchRow(db: SupabaseClient, id: string, patch: Record<string, un
 
 /** Words for a GitHub refusal to post a check run. */
 function postErrorWords(status: string): string {
-  return `GitHub refused to post the check (${status}). The Mushi GitHub App needs "Checks: Read and write": accept the new permission on GitHub (Settings, Applications, Mushi Mushi), then press Check again.`
+  return `GitHub refused to post the check (${status}). The Mushi Mushi GitHub App needs "Checks: Read and write": accept the new permission on GitHub (Settings, Applications, Mushi Mushi), then press Check again.`
 }
 
 /**
@@ -460,7 +461,7 @@ export const SERVE_SETUP_WHY = "Screens are not compared on this app yet: set ho
 
 /** Read the change, decide what the screens need, store and post. */
 /** Why a fork's screens are not captured (ADR 0116): its code is nobody's we know. */
-export const FORK_SCREENS_WHY = "This pull request comes from a fork, so Mushi does not run its code on your worker. A person looks at its screens."
+export const FORK_SCREENS_WHY = "This pull request comes from a fork, so Mushi Mushi does not run its code on your worker. A person looks at its screens."
 
 /**
  * The pull request's branch, read from GitHub, for a run that has no event to take it from (the sweep,
@@ -478,7 +479,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
   try {
     access = await gh.access(installationId, row.repo)
   } catch (err) {
-    const why = `Mushi could not read this repo with its GitHub App: ${String((err as Error)?.message ?? err).slice(0, 200)}`
+    const why = `Mushi Mushi could not read this repo with its GitHub App: ${String((err as Error)?.message ?? err).slice(0, 200)}`
     await finish(db, deps, row, policy, null, { outcome: 'not_checked', checks: [], reasons: [why], uiTouched: false })
     return
   }
@@ -488,7 +489,7 @@ async function runCheck(db: SupabaseClient, deps: PrCheckDeps, row: PrCheckRow, 
   let checkRunId = row.check_run_id
   let postError: string | null = access.canPostChecks ? null : postErrorWords('the installation has no Checks: write')
   if (access.canPostChecks) {
-    const body = { name: PR_CHECK_NAME, head_sha: row.head_sha, status: 'in_progress', details_url: detailsUrl, external_id: row.id, output: { title: 'Checking this pull request', summary: 'Mushi is reading the change.' } }
+    const body = { name: PR_CHECK_NAME, head_sha: row.head_sha, status: 'in_progress', details_url: detailsUrl, external_id: row.id, output: { title: 'Checking this pull request', summary: 'Mushi Mushi is reading the change.' } }
     const r = checkRunId ? await gh.updateCheck(access.token, row.repo, checkRunId, body) : await gh.createCheck(access.token, row.repo, body)
     if ('error' in r) postError = postErrorWords(r.error)
     else if ('id' in r) checkRunId = r.id
@@ -602,7 +603,7 @@ async function apiContractFor(db: SupabaseClient, row: Pick<PrCheckRow, 'project
     .gte('started_at', since)
     .order('started_at', { ascending: false })
     .limit(50)
-  if (error) return { state: 'missing', why: 'Mushi could not read the spec check results.' }
+  if (error) return { state: 'missing', why: 'Mushi Mushi could not read the spec check results.' }
   const list = (runs ?? []) as Array<{ id: string; commit_sha: string | null; status: string }>
   if (list.length === 0) return { state: 'no_spec' }
   const mine = list.find((r) => r.commit_sha === row.head_sha)
@@ -615,7 +616,7 @@ async function apiContractFor(db: SupabaseClient, row: Pick<PrCheckRow, 'project
     .eq('gate_run_id', mine.id)
     .eq('severity', 'error')
     .limit(40)
-  if (fErr) return { state: 'missing', why: 'Mushi could not read the spec check findings.' }
+  if (fErr) return { state: 'missing', why: 'Mushi Mushi could not read the spec check findings.' }
   const breaking: ApiFinding[] = ((found ?? []) as Array<{ rule_id: string | null; message: string; file_path: string | null; suggested_fix: { method?: string; path?: string } | null }>).map((f) => ({
     rule: f.rule_id ?? 'spec-drift',
     message: f.message,
@@ -639,6 +640,8 @@ async function policyScanFor(db: SupabaseClient, projectId: string, files: reado
     .select('finished_at, summary')
     .eq('project_id', projectId)
     .eq('status', 'done')
+    // A fix_live re-test reads one report's finding only: not a scan of the app's policies.
+    .neq('trigger', 'fix_live')
     .order('finished_at', { ascending: false })
     .limit(1)
     .maybeSingle()
@@ -834,7 +837,7 @@ async function recordExpectation(
   try {
     const fix = await fixOfPr(db, row)
     if (!fix) return null
-    const e = computeExpectation({ files: files.files, filesComplete: files.complete, checks: result.checks, outcome: result.outcome })
+    const e = computeExpectation({ files: files.files, filesComplete: files.complete, checks: result.checks, outcome: result.outcome, about: await fixAboutAreas(db, [fix.id]) })
     const a = await db.from('pr_checks').update({ expectation: e }).eq('id', row.id)
     const b = await db.from('fix_attempts').update({ expectation: e }).eq('id', fix.id)
     if (a.error || b.error) plog.warn('expectation not stored', { checkId: row.id, err: String(a.error?.message ?? b.error?.message ?? '').slice(0, 200) })
@@ -906,15 +909,15 @@ export async function checkPullNow(
   const policy = await loadQualityPolicy(db, input.projectId)
   if (!policy || policy.prCheckMode === 'off') return { ok: false, code: 'OFF', message: 'Mushi check is off for this app. Turn it on first (Fixes, Automation).' }
   const installationId = await installationFor(db, input.projectId, repo)
-  if (!installationId) return { ok: false, code: 'NO_APP', message: `${repo} is not connected through the Mushi GitHub App, so Mushi cannot read or check its pull requests.` }
+  if (!installationId) return { ok: false, code: 'NO_APP', message: `${repo} is not connected through the Mushi Mushi GitHub App, so Mushi Mushi cannot read or check its pull requests.` }
   const access = await deps.gh.access(installationId, repo)
   const pull = await deps.gh.readPull(access.token, repo, input.prNumber)
   if (!pull) return { ok: false, code: 'NOT_FOUND', message: `Pull request #${input.prNumber} was not found in ${repo}.` }
   if (!pull.open) return { ok: false, code: 'NOT_OPEN', message: `Pull request #${input.prNumber} is not open.` }
-  if (pull.draft) return { ok: false, code: 'DRAFT', message: 'This pull request is a draft. Mushi checks it when it is ready for review.' }
+  if (pull.draft) return { ok: false, code: 'DRAFT', message: 'This pull request is a draft. Mushi Mushi checks it when it is ready for review.' }
   const rows = await startPrCheck(db, deps, { ...pull, installationId, repo, prNumber: input.prNumber }, { force: true })
   const row = rows.find((r) => r.project_id === input.projectId)
-  if (!row) return { ok: false, code: 'OFF', message: 'Another app connected this repo first, and Mushi checks it there.' }
+  if (!row) return { ok: false, code: 'OFF', message: 'Another app connected this repo first, and Mushi Mushi checks it there.' }
   return { ok: true, row }
 }
 
@@ -977,7 +980,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       const installationId = await installationFor(db, row.project_id, row.repo)
       const policy = await loadQualityPolicy(db, row.project_id)
       if (!installationId || !policy) {
-        await patchRow(db, row.id, { status: 'done', outcome: 'not_checked', reasons: ['This repo is no longer connected through the Mushi GitHub App.'], completed_at: now.toISOString() }, now)
+        await patchRow(db, row.id, { status: 'done', outcome: 'not_checked', reasons: ['This repo is no longer connected through the Mushi Mushi GitHub App.'], completed_at: now.toISOString() }, now)
         continue
       }
       if (row.status === 'running') {
@@ -1035,7 +1038,7 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
         await patchRow(db, row.id, { status: 'waiting', outcome: 'not_checked', checks: result.checks, reasons: result.reasons }, now)
         if (access.canPostChecks && row.check_run_id) {
           const out = waitingOutput(
-            'A screen seems worse; Mushi is comparing its old and new picture side by side.',
+            'A screen seems worse; Mushi Mushi is comparing its old and new picture side by side.',
             'The result replaces this when the comparison is done. If it is not done within 3 hours, the screen says Not checked.',
           )
           const r = await deps.gh.updateCheck(access.token, row.repo, row.check_run_id, { status: 'in_progress', details_url: deps.detailsUrl(row.project_id, row.id), output: out })

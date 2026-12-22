@@ -44,6 +44,12 @@ function isEnabled(): boolean {
   );
 }
 
+/**
+ * Left out of the console's own bug-report screenshots (components/ui/SecretArea.tsx).
+ * @internal Exported for tests only.
+ */
+export const mushiSelfBlockSelectors: readonly string[] = ['[data-payment]', '[data-auth-token]'];
+
 /** True when the admin console dogfoods the Mushi web SDK, launcher included. */
 export function isMushiSelfEnabled(): boolean {
   return isEnabled();
@@ -101,7 +107,10 @@ export async function initMushiSelf(options?: {
           position: 'bottom-right',
           theme: 'auto',
           mode: 'simple',
-          locale: 'auto',
+          // The console is English (index.html lang="en"), so its own widget is too: 'auto' read
+          // navigator.language and showed a Japanese widget on an English page (console review
+          // 2026-12-18, U5). Host apps keep their own setting.
+          locale: 'en',
           trigger: 'auto',
           // The console ships the SDK it was built with: no "is there a newer one?" read per page load.
           outdatedBanner: 'off',
@@ -145,7 +154,7 @@ export async function initMushiSelf(options?: {
 
         privacy: {
           maskSelectors: ['input[type="password"]', 'input[type="email"]', '[data-mushi-mask]'],
-          blockSelectors: ['[data-payment]', '[data-auth-token]'],
+          blockSelectors: [...mushiSelfBlockSelectors],
           allowUserRemoveScreenshot: true,
         },
 

@@ -22,7 +22,7 @@ describe('aiStagesView', () => {
 
   it('says agreement, never accuracy, and how many more runs a suggestion needs', () => {
     expect(shadowVerdict(shadow({}), 35)).toBe('No shadow runs yet')
-    expect(shadowVerdict(shadow({ runs: 12, compared: 12, agreed: 11, lowerBound: 0.66 }), 35)).toBe('Agrees on 11 of 12 (at least 66%, 90% sure). 23 more needed before Mushi suggests anything.')
+    expect(shadowVerdict(shadow({ runs: 12, compared: 12, agreed: 11, lowerBound: 0.66 }), 35)).toBe('Agrees on 11 of 12 (at least 66%, 90% sure). 23 more needed before Mushi Mushi suggests anything.')
     expect(shadowVerdict(shadow({ runs: 40, compared: 40, agreed: 39, lowerBound: 0.88, enough: true }), 35)).toMatch(/clears the 85% bar. Switching stays your decision./)
     expect(shadowVerdict(shadow({ runs: 40, compared: 40, agreed: 30, lowerBound: 0.66, enough: true }), 35)).toMatch(/under the 85% bar. Keep the cloud model./)
     for (const s of [shadow({}), shadow({ compared: 40, agreed: 40, lowerBound: 0.94, enough: true })]) expect(shadowVerdict(s, 35)).not.toMatch(/accura/i)

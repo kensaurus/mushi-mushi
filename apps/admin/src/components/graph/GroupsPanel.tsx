@@ -27,6 +27,7 @@ interface ReportGroup {
 
 import { severityChipTone } from '../../lib/chipTone'
 import { reportGroupCategory, reportGroupLabel, reportGroupSeverity } from '../../lib/reportGroupDisplay'
+import { shortGroupName } from './groupName'
 import { apiErrorMessage } from '../../lib/humanizeApiError'
 
 export function GroupsPanel() {
@@ -108,8 +109,10 @@ export function GroupsPanel() {
                 return (
                   <tr key={g.id} className="border-t border-edge-subtle align-top">
                     <td className="px-2 py-1.5 max-w-96">
-                      <div className="text-fg-secondary line-clamp-2">
-                        {reportGroupLabel(g)}
+                      {/* Text walls round 3: the short name, the full title on hover and for screen readers. */}
+                      <div className="text-fg-secondary line-clamp-1" title={reportGroupLabel(g)}>
+                        <span aria-hidden="true">{shortGroupName(reportGroupLabel(g), 72)}</span>
+                        <span className="sr-only">{reportGroupLabel(g)}</span>
                       </div>
                       {category ? (
                         <div className="text-2xs text-fg-faint font-mono mt-0.5">{category}</div>
@@ -162,10 +165,12 @@ export function GroupsPanel() {
       >
         {mergeSource && (
           <div className="space-y-3">
-            <p className="text-2xs text-fg-faint">
-              All {mergeSource.report_count} reports from{' '}
-              <span className="font-medium text-fg-muted">{reportGroupLabel(mergeSource).slice(0, 80)}</span>
-              {' '}will move into the destination group. This group is then deleted, and a merge cannot be undone.
+            {/* Text walls round 3 regression: what a merge does is a warning before a destructive action, so it stays on screen. */}
+            <p className="text-xs text-fg-secondary" data-testid="graph-merge-warning">
+              All {mergeSource.report_count} reports move into the destination; this group is deleted. A merge cannot be undone.
+            </p>
+            <p className="truncate text-2xs text-fg-muted" title={reportGroupLabel(mergeSource)}>
+              From <span className="font-medium">{shortGroupName(reportGroupLabel(mergeSource), 80)}</span>
             </p>
             <div>
               <label className="text-2xs text-fg-muted block mb-1">Destination group</label>

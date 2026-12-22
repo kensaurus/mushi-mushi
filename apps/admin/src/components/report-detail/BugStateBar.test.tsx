@@ -228,6 +228,50 @@ describe('BugStateBar', () => {
     expect(buttons()).toHaveLength(0)
   })
 
+  // North Star R3/G2 (the owner's spec 2026-12-14): one status, one sentence, not a chip beside the PR's own state.
+  it('says the state and what happened to the fix PR in one sentence', () => {
+    const diagnosed: BugState = {
+      state: 'diagnosed',
+      label: 'Diagnosed',
+      line: 'PR #1442 was closed without merging. Copy the fix prompt, or close the bug.',
+      action: { kind: 'fix', label: 'Copy fix prompt' },
+      fix_offered: true,
+    }
+    render(diagnosed, { prClause: 'fix PR #1442 closed, not merged' })
+    expect(q('bug-state-chip')?.textContent).toBe('Diagnosed · fix PR #1442 closed, not merged')
+    // The line does not say the same PR fact again; its advice stays.
+    expect(q('bug-state-line')?.textContent).toBe('Copy the fix prompt, or close the bug.')
+    // Still one status display: the chip is the only state on the bar.
+    expect(container.querySelectorAll('[data-badge]')).toHaveLength(1)
+    expect(comprehensionProblems(container)).toEqual([])
+    // While this page drafts a new fix, the older PR is not the bug's state.
+    render(diagnosed, { prClause: 'fix PR #1442 closed, not merged', dispatchBusy: true })
+    expect(q('bug-state-chip')?.textContent).toBe('Drafting')
+    // A line about another PR, or with no clause on the chip, is kept whole.
+    render(diagnosed, { prClause: 'fix PR #14 open' })
+    expect(q('bug-state-line')?.textContent).toBe(diagnosed.line)
+    render(diagnosed)
+    expect(q('bug-state-line')?.textContent).toBe(diagnosed.line)
+    // With no code location, the chip carries the PR fact and the line gives the reason.
+    render(diagnosed, { prClause: 'fix PR #1442 closed, not merged', hasCodeLocation: false })
+    expect(q('bug-state-line')?.textContent).not.toContain('#1442')
+    expect(q('bug-state-line')?.textContent).toContain('Not a code bug')
+  })
+
+  // Text walls round 3 (live walk 2026-12-15): "Live since 5 Dec · fix PR #28 closed, folded into #30
+  // (merged)" sat beside "The fix shipped in PR #30 and is running in production. Not confirmed yet."
+  it('drops the line\'s PR sentence when the chip names that PR as the batch it was folded into', () => {
+    const live: BugState = {
+      state: 'live',
+      label: 'Live',
+      line: 'The fix shipped in PR #30 and is running in production. Not confirmed yet.',
+      action: { kind: 'none', label: '' },
+      fix_offered: false,
+    }
+    render(live, { prClause: 'fix PR #28 closed, folded into #30 (merged)' })
+    expect(q('bug-state-line')?.textContent).toBe('Not confirmed yet.')
+  })
+
   it("this page's own running dispatch reads Drafting, with no button", () => {
     render(FAILED, { dispatchBusy: true })
     expect(q('bug-state-chip')?.textContent).toBe('Drafting')
@@ -319,7 +363,9 @@ describe('BugStateBar', () => {
   })
 
   // P-SBC2 (live walk 2026-12-04): the line said "or close the bug" with no button beside it.
-  it('a PR closed without merging offers Close as fixed beside the main button, asking how it was fixed', async () => {
+  // Review r4 P2-10b: closing a bug whose fix never merged, with no evidence, is the quiet "Close without
+  // proof" and closes it as not reproduced (dismissed: N3's closed without a fix), never as fixed.
+  it('a PR closed without merging offers a quiet Close without proof, closing it as not reproduced', async () => {
     const closedPr: BugState = {
       state: 'diagnosed',
       label: 'Diagnosed',
@@ -331,24 +377,19 @@ describe('BugStateBar', () => {
     const onDone = vi.fn()
     render(closedPr, { decide: { reportId: 'r1', projectId: 'p1', onDone } })
     expect(q('bug-state-action')?.textContent).toBe('Copy the fix prompt')
-    expect(q('bug-state-close-fixed')?.textContent).toBe('Close as fixed')
-    act(() => (q('bug-state-close-fixed') as HTMLButtonElement).click())
-    const field = document.body.querySelector('[data-testid="fixed-how"]') as HTMLInputElement
-    expect(field).not.toBeNull()
-    act(() => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-      set.call(field, 'abc1234 on main')
-      field.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Close as fixed' && b !== q('bug-state-close-fixed'))!
+    expect(q('bug-state-close-without-proof')?.textContent).toBe('Close without proof')
+    act(() => (q('bug-state-close-without-proof') as HTMLButtonElement).click())
+    expect(document.body.querySelector('[data-testid="fixed-how"]')).toBeNull()
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Close it')!
     await act(async () => confirm.click())
-    expect(vi.mocked(apiFetch)).toHaveBeenCalledWith('/v1/admin/reports/r1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'fixed', fixed_how: 'abc1234 on main' }) }))
-    expect(onDone).toHaveBeenCalledTimes(1)
+    const call = vi.mocked(apiFetch).mock.calls.find((c) => c[0] === '/v1/admin/reports/r1')
+    expect(call).toBeDefined()
+    expect(JSON.parse(String((call![1] as RequestInit).body))).toMatchObject({ status: 'dismissed' })
   })
 
-  it('no Close as fixed when the server does not offer it', () => {
+  it('no Close without proof when the server does not offer it', () => {
     render(FAILED, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
-    expect(q('bug-state-close-fixed')).toBeNull()
+    expect(q('bug-state-close-without-proof')).toBeNull()
   })
 })
 
@@ -383,6 +424,10 @@ describe('BugStateBar: a failed fix says why and where', () => {
     expect(q('bug-state-repo-check-since')?.textContent).toMatch(/^Stopping fixes since 30 Nov or earlier/)
     // The main button already opens the details: no second link to them.
     expect(q('bug-state-see-details')).toBeNull()
+    // One filled button in the bar (ADR 0130 §7): Try again keeps the red Fix kind, tinted, not filled.
+    expect(container.querySelectorAll('[data-button-strength="main"]').length).toBe(1)
+    expect(retry.getAttribute('data-button-kind')).toBe('fix')
+    expect(retry.getAttribute('data-button-strength')).toBe('second')
     expect(comprehensionProblems(container)).toEqual([])
   })
 
@@ -390,5 +435,25 @@ describe('BugStateBar: a failed fix says why and where', () => {
     render({ state: 'diagnosed', label: 'Diagnosed', line: 'x', action: { kind: 'fix', label: 'Copy fix prompt' }, fix_offered: true })
     expect(q('bug-state-see-details')).toBeNull()
     expect(q('bug-state-retry-secondary')).toBeNull()
+  })
+})
+
+describe('BugStateBar retry for a viewer (lead, 2026-12-18)', () => {
+  it('an owner or a member gets Try again; a viewer the line; nothing while the role loads', () => {
+    render(FAILED, { fixGate: 'can' })
+    expect(q('bug-state-action')?.textContent).toBe('Try again')
+    render(FAILED, { fixGate: 'viewer' })
+    expect(q('bug-state-action')).toBeNull()
+    expect(q('bug-state-viewer')?.textContent).toBe('Only an owner or member can start a fix')
+    render(FAILED, { fixGate: 'loading' })
+    expect(q('bug-state-action')).toBeNull()
+    expect(q('bug-state-viewer')).toBeNull()
+  })
+  it('the second Try again beside a blocking repo check follows the same rule', () => {
+    const blocked: BugState = { ...FAILED, action: { kind: 'triage', label: 'See the failing check' }, repo_check: { checks: ['knip-all'], others: 0, since: '2026-11-30T12:00:00Z' } }
+    render(blocked, { fixGate: 'viewer' })
+    expect(q('bug-state-retry-secondary')).toBeNull()
+    render(blocked, { fixGate: 'can' })
+    expect(q('bug-state-retry-secondary')).not.toBeNull()
   })
 })

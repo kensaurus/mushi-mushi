@@ -268,6 +268,14 @@ export interface TriageNotice {
   aiWritten?: boolean
 }
 
+/** Severity in words a reader acts on. */
+const TRIAGE_SEVERITY_WORDS: Record<string, string> = {
+  critical: 'critical: users are blocked',
+  high: 'high: a main flow is broken',
+  medium: 'medium: something works badly',
+  low: 'low: a small problem',
+}
+
 /** Deep link into the console for this report, when ADMIN_BASE_URL is set. */
 function reportUrl(reportId: string, projectId?: string | null): string | null {
   const adminBase = env('ADMIN_BASE_URL').replace(/\/$/, '')
@@ -300,8 +308,10 @@ export async function notifyTriage(notice: TriageNotice): Promise<boolean> {
     const category = notice.category?.trim() || 'other'
     const summary = firstLine(notice.summary ?? '') || `report ${notice.reportId.slice(0, 8)}…`
 
+    // What happened first, in words (owner 2026-12-14): "🔴 New bug report in
+    // **glot.it** · high: a main flow is broken", then the user's problem.
     const parts: string[] = [
-      `${emoji} **${severity}** · \`${app}\` · ${category}`,
+      `${emoji} New ${category} report in **${app}** · ${TRIAGE_SEVERITY_WORDS[severity] ?? severity}`,
       summary,
     ]
 
@@ -314,7 +324,7 @@ export async function notifyTriage(notice: TriageNotice): Promise<boolean> {
     if (meta.length) parts.push(meta.join(' · '))
 
     const url = reportUrl(notice.reportId, notice.projectId)
-    parts.push(url ?? `report id: \`${notice.reportId}\``)
+    parts.push(url ? `🔗 [Open the report: diagnosis and fix prompt](<${url}>)` : `report id: \`${notice.reportId}\``)
     // The summary is the classifier's (EU AI Act Art. 50(2)).
     if (notice.aiWritten !== false && firstLine(notice.summary ?? '')) parts.push(`-# ${aiNotice(AI_PART.summary)}`)
 

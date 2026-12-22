@@ -247,7 +247,7 @@ describe('only objects the scan attributed to this app are dropped', () => {
 
   it('refuses a removal of an object that is not in the owned list, and names it', () => {
     const d = driftDraftOf(withOwned(['public.execute_sql', 'public.project_api_keys.api_keys_owner_select']))!
-    expect(driftOwnershipRefusal(d)).toBe("public.projects.projects_owner_select is not this app's: Mushi drops only objects the scan found to be this app's own. Scan again, then choose.")
+    expect(driftOwnershipRefusal(d)).toBe("public.projects.projects_owner_select is not this app's: Mushi Mushi drops only objects the scan found to be this app's own. Scan again, then choose.")
   })
 
   it('allows removals that are all owned, and a draft from before attribution', () => {

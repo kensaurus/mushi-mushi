@@ -1,0 +1,110 @@
+{
+ "route": "/releases",
+ "scenario": "lorem ipsum: app videos, one with 3 takes",
+ "search": "?view=videos",
+ "responses": {
+  "GET /v1/admin/projects/:project/videos": {
+   "ok": true,
+   "data": {
+    "videos": [
+     {
+      "id": "00000000-0000-4000-8000-0000000000c1",
+      "title": "Lorem ipsum dolor sit amet",
+      "app": "Example app",
+      "format": "tall",
+      "ref": "app/social",
+      "take": 3,
+      "source": "lazycow",
+      "width": 1080,
+      "height": 1920,
+      "durationMs": 24000,
+      "bytes": 8000000,
+      "status": "ready",
+      "createdAt": "2026-12-06T05:00:00.000Z",
+      "url": "https://example.test/app193.mp4"
+     },
+     {
+      "id": "00000000-0000-4000-8000-0000000000c2",
+      "title": "Consectetur adipiscing elit",
+      "app": "Example app",
+      "format": "wide",
+      "ref": "app/wide",
+      "take": 1,
+      "source": "lazycow",
+      "width": 1920,
+      "height": 1080,
+      "durationMs": 65000,
+      "bytes": 8000000,
+      "status": "ready",
+      "createdAt": "2026-12-05T05:00:00.000Z",
+      "url": "https://example.test/app194.mp4"
+     },
+     {
+      "id": "00000000-0000-4000-8000-0000000000c3",
+      "title": "Lorem ipsum dolor sit amet",
+      "app": "Example app",
+      "format": "tall",
+      "ref": "app/social",
+      "take": 2,
+      "source": "lazycow",
+      "width": 1080,
+      "height": 1920,
+      "durationMs": 26000,
+      "bytes": 8000000,
+      "status": "ready",
+      "createdAt": "2026-12-04T05:00:00.000Z",
+      "url": "https://example.test/app195.mp4"
+     },
+     {
+      "id": "00000000-0000-4000-8000-0000000000c4",
+      "title": "Sed eiusmod tempor",
+      "app": "Example app",
+      "format": "square",
+      "ref": "app/square",
+      "take": 1,
+      "source": "lazycow",
+      "width": 1080,
+      "height": 1080,
+      "durationMs": 18000,
+      "bytes": 8000000,
+      "status": "ready",
+      "createdAt": "2026-12-03T05:00:00.000Z",
+      "url": "https://example.test/app196.mp4"
+     },
+     {
+      "id": "00000000-0000-4000-8000-0000000000c5",
+      "title": "Incididunt labore",
+      "app": "Example app",
+      "format": "store",
+      "ref": "app/store",
+      "take": 1,
+      "source": "lazycow",
+      "width": 886,
+      "height": 1920,
+      "durationMs": 28000,
+      "bytes": 8000000,
+      "status": "ready",
+      "createdAt": "2026-12-02T05:00:00.000Z",
+      "url": "https://example.test/app197.mp4"
+     },
+     {
+      "id": "00000000-0000-4000-8000-0000000000c6",
+      "title": "Lorem ipsum dolor sit amet",
+      "app": "Example app",
+      "format": "tall",
+      "ref": "app/social",
+      "take": 1,
+      "source": "lazycow",
+      "width": 1080,
+      "height": 1920,
+      "durationMs": 22000,
+      "bytes": 8000000,
+      "status": "ready",
+      "createdAt": "2026-12-01T05:00:00.000Z",
+      "url": "https://example.test/app198.mp4"
+     }
+    ]
+   }
+  }
+ }
+}

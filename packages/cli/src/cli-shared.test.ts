@@ -93,3 +93,32 @@ describe('apiCall', () => {
     }
   })
 })
+
+describe('apiCall never sends the key over plain http:// to another machine', () => {
+  it.each(['http://api.example.com', 'http://mushi.local/functions/v1/api', 'http://localhost.evil.test', 'http://127.0.0.1.nip.io'])(
+    'refuses %s without a request',
+    async (endpoint) => {
+      const seen: string[] = []
+      vi.stubGlobal('fetch', async (url: string) => {
+        seen.push(String(url))
+        return jsonResponse(200, { ok: true, data: {} })
+      })
+      const r = await apiCall('/v1/admin/reports', { ...config, endpoint })
+      expect(seen).toEqual([])
+      expect(r).toMatchObject({ ok: false, error: { code: 'INSECURE_ENDPOINT' } })
+    },
+  )
+
+  it.each(['http://localhost:54321/functions/v1/api', 'http://127.0.0.1:8080', 'http://[::1]:3000', 'https://api.example.com'])(
+    'sends to %s',
+    async (endpoint) => {
+      const seen: string[] = []
+      vi.stubGlobal('fetch', async (url: string) => {
+        seen.push(String(url))
+        return jsonResponse(200, { ok: true, data: {} })
+      })
+      expect((await apiCall('/x', { ...config, endpoint })).ok).toBe(true)
+      expect(seen).toHaveLength(1)
+    },
+  )
+})

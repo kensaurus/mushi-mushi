@@ -10,8 +10,9 @@ import { Link } from 'react-router-dom'
 import { Badge, RelativeTime, Section, type BadgeTone } from '../ui'
 import { initialsOf, type HomeAccess, type HomeSection, type SdkFreshness } from '../../lib/projectHome'
 import { HomeSectionBody } from './HomeSectionBody'
+import { BrandIcon } from '../ui/BrandIcon'
 import { groupHomeKeys } from '../../lib/homeView'
-import { aheadOfStable } from '../../lib/sdkVersionCompare'
+import { AHEAD_OF_STABLE_TEXT, aheadOfStable } from '../../lib/sdkVersionCompare'
 import { appKeysHref, appMintKeyHref } from '../../lib/projectKeys'
 
 const SDK_TONE: Record<SdkFreshness, { tone: BadgeTone; text: string }> = {
@@ -21,8 +22,8 @@ const SDK_TONE: Record<SdkFreshness, { tone: BadgeTone; text: string }> = {
   unknown: { tone: 'neutral', text: 'Version not seen yet' },
 }
 
-/** A version newer than the latest stable (a -next prerelease): never "Up to date" (lead's walk, 2026-12-10). */
-const AHEAD = { tone: 'ok' as BadgeTone, text: 'Ahead of stable (prerelease)' }
+/** A version newer than the latest stable (a -next prerelease): never a bare "Up to date" (lead's walk, 2026-12-10). */
+const AHEAD = { tone: 'ok' as BadgeTone, text: AHEAD_OF_STABLE_TEXT }
 
 /** @internal Exported for tests. The SDK chip: ahead of stable wins over the server's verdict. */
 export function sdkChip(sdk: Pick<HomeAccess['sdk'], 'version' | 'latest' | 'status'>): { tone: BadgeTone; text: string } {
@@ -52,6 +53,7 @@ export function AccessCard({ section, auditLog, sdkLinkElsewhere = false, showFi
             <Row term="Repo">
               {a.repo ? (
                 <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <BrandIcon brand="github" size={14} decorative className="shrink-0 text-fg" />
                   <a href={a.repo.url} target="_blank" rel="noreferrer" className="min-w-0 truncate text-link hover:underline max-sm:leading-10">
                     {a.repo.url.replace(/^https?:\/\/(www\.)?github\.com\//, '')} ↗
                   </a>
@@ -124,7 +126,7 @@ function KeyList({ keys, keysTotal, projectId }: { keys: HomeAccess['keys']; key
   return (
     <ul className="space-y-1">
       {g.used.map((k) => (
-        <li key={`${k.label}-${k.kind}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        <li key={`${k.label}-${k.kind}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-meta>
           <span className="min-w-0 truncate text-fg">
             {k.label}
             {k.count > 1 && <span className="ml-1 text-fg-muted">×{k.count}</span>}
@@ -139,7 +141,7 @@ function KeyList({ keys, keysTotal, projectId }: { keys: HomeAccess['keys']; key
       ))}
       {/* Never-used keys on one line: "never used" ×3 was one fact three times (round-2 sweep 2026-11-18). */}
       {g.unused.length > 0 && (
-        <li className="text-xs text-fg-muted" data-testid="home-keys-unused">
+        <li className="text-xs text-fg-muted" data-meta data-testid="home-keys-unused">
           <span className="text-fg-secondary">{g.unused.length} never used:</span>{' '}
           {g.unused.map((k) => `${k.label}${k.count > 1 ? ` ×${k.count}` : ''}`).join(', ')}
         </li>

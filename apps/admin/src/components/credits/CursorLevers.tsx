@@ -13,9 +13,10 @@ import { StatusPill } from '../signal/StatusMark'
 import { spendDownSwitchLocked, spendDownUnused } from '../../lib/creditsView'
 import { apiFetch, type ApiResult } from '../../lib/supabase'
 import { describeByokError } from '../../lib/byokErrors'
-import { expiryLabel, shortKeyHint } from '../../lib/creditPlan'
+import { expiryLabel, shortKeyHint, creditsEnd } from '../../lib/creditPlan'
 import { cursorModelLabel } from '../../lib/cursorModelLabel'
 import { spendDownLine, spendDownOutOfWork, type SpendDownKeyStatus, type SpendDownResponse } from '../settings/spendDown'
+import { HelpNote } from '../ui/HelpNote'
 import type { ReviewFollowupsResponse } from '../settings/reviewFollowups'
 
 interface Props {
@@ -69,7 +70,7 @@ export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
         {keys.map((k) => {
           const line = spendDownLine(k)
           const modelName = cursorModelLabel(k.model) ?? "each app's Cursor model"
-          const expiry = expiryLabel(k.creditsExpireAt, now)
+          const expiry = expiryLabel(creditsEnd(k), now)
           const editable = canChangeSpendDown(k, canManageOrg)
           const unused = spendDownUnused(k)
           // Expired credits can't be spent: no switch at all, not a dead one (2026-11-19).
@@ -142,11 +143,11 @@ export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
               }
             />
           </div>
-          <p className="text-xs text-fg-secondary">
+          <HelpNote>
             When The AI review says &ldquo;fix first&rdquo;, a new agent fixes exactly its findings on the same pull request (two rounds at most).
             {' '}Rounds run on {cursorModelLabel(fu.model) ?? "each app's model"}
             {fu.escalationModel ? `; the last round on ${cursorModelLabel(fu.escalationModel)}` : ''}.
-          </p>
+          </HelpNote>
           <p className="text-xs text-fg-muted">
             Models, key and daily limit:{' '}
             <Link className="text-brand underline underline-offset-2" to="/settings?tab=byok">Settings → AI keys</Link>.

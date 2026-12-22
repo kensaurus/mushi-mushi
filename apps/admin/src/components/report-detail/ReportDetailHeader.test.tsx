@@ -20,6 +20,7 @@ vi.mock('./DeleteReportMenu', () => ({ DeleteReportMenu: () => null }))
 
 import { ReportDetailHeader } from './ReportDetailHeader'
 import { deployLiveLabel } from './deployLive'
+import { feltHeading } from '../../lib/reporterLabel'
 
 let container: HTMLDivElement
 let root: Root
@@ -150,6 +151,30 @@ describe('reporter chip outside operator accounts', () => {
     )
     const label = Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Reporter:')
     expect(label?.nextElementSibling?.textContent).toBe('A signed-in user · view all')
+  })
+})
+
+// Review 2026-12-14 M4 (T5): the Reporter row said "A signed-in user" while the Felt strip said
+// "Felt — by your team" for the same report. Both read the stored reporter_kind now.
+describe('reporter chip for a report your team wrote', () => {
+  it('names the team, the same as the Felt heading, never "A signed-in user"', () => {
+    const appUserId = 'b850e61a-1d1c-4b2e-9a8e-2f0c5de9d7a1'
+    act(() =>
+      root.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ReportDetailHeader, {
+            report: report({ reporter_display_name: appUserId, end_user_id: 'eu-1', status: 'classified', reporter_kind: 'operator' }),
+            reporterShort: 'abc123',
+          }),
+        ),
+      ),
+    )
+    const label = Array.from(container.querySelectorAll('span')).find((s) => s.textContent === 'Reporter:')
+    expect(label?.nextElementSibling?.textContent).toBe('Someone on your team · view all')
+    expect(feltHeading('operator')).toBe('Felt — by your team')
+    expect(container.textContent).not.toContain('signed-in user')
   })
 })
 

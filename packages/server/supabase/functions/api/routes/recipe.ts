@@ -684,7 +684,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const userId = c.get('userId') as string
     const title = req.title?.trim() || defaultChangeTitle(req)
     const prBody = [
-      'Proposed from the Mushi console design plane (Plan 019).',
+      'Proposed from the Mushi Mushi console design plane (Plan 019).',
       '',
       ...files.map((x) => `- \`${x.ch.path}\`: ${x.ch.reason}`),
       '',

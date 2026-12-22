@@ -22,7 +22,7 @@
 
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
-import { HeatGrid, columnMax, heatCellClass, type HeatCellValue, type HeatColumn, type HeatRow } from '../signal/HeatGrid'
+import { HeatGrid, columnDarkFrom, columnMax, heatCellClass, type HeatCellValue, type HeatColumn, type HeatRow } from '../signal/HeatGrid'
 import { StatusGlyph, type SignalTone } from '../signal/StatusGlyph'
 import { useLinked } from '../signal/linkedHighlight'
 import { appKey, lastShipOf, shortAge, type AppSignals } from '../../lib/appSignals'
@@ -61,7 +61,9 @@ function signalCells(r: AppSignals, now: number): Record<string, HeatCellValue> 
   const sdk: HeatCellValue =
     r.sdk === 'behind'
       ? { value: 1, tone: 'warn', display: 'behind', title: `SDK behind: ${r.sdkNote}` }
-      : r.sdk === 'current'
+      : r.sdk === 'new'
+        ? { value: 0, tone: 'info', display: 'new out', title: `SDK: ${r.sdkNote}` }
+        : r.sdk === 'current'
         ? { value: 0, tone: 'ok', display: 'latest', title: `SDK: ${r.sdkNote}` }
         : { value: null, tone: 'off', display: '?', title: `SDK unknown: ${r.sdkNote}` }
   const ship = lastShipOf(r.card)
@@ -128,7 +130,7 @@ export function sparseColumns(columns: readonly HeatColumn[], rows: readonly Hea
 }
 
 /** One app as a stacked block on a narrow screen: the name, then every signal as a labelled cell. */
-function StackedApp({ row, columns, maxes, renderLabel }: { row: HeatRow; columns: readonly HeatColumn[]; maxes: number[]; renderLabel: (row: HeatRow) => ReactNode }) {
+function StackedApp({ row, columns, maxes, darkFroms, renderLabel }: { row: HeatRow; columns: readonly HeatColumn[]; maxes: number[]; darkFroms: number[]; renderLabel: (row: HeatRow) => ReactNode }) {
   const keys = row.keys ?? []
   const link = useLinked(keys, keys[0] ?? row.id, keys.length > 0)
   return (
@@ -143,7 +145,7 @@ function StackedApp({ row, columns, maxes, renderLabel }: { row: HeatRow; column
             <div key={col.id} className="min-w-0">
               <dt className="truncate text-3xs text-fg-secondary">{col.label}</dt>
               <dd
-                className={`sig-cell flex h-6 items-center justify-center gap-1 rounded-xs px-1 text-2xs font-bold tabular-nums ${heatCellClass(col, cell, maxes[ci] ?? 0)}`}
+                className={`sig-cell flex h-6 items-center justify-center gap-1 rounded-xs px-1 text-2xs font-bold tabular-nums ${heatCellClass(col, cell, maxes[ci] ?? 0, darkFroms[ci] ?? 0)}`}
                 title={cell?.title}
                 data-col={col.id}
               >
@@ -173,6 +175,7 @@ export function AppSignalGrid({ rows, now }: { rows: readonly AppSignals[]; now:
   const hidden = new Set(sparse.map((c) => c.id))
   const columns = COLUMNS.filter((c) => !hidden.has(c.id))
   const maxes = columns.map((c) => columnMax(c, heatRows))
+  const darkFroms = columns.map((c) => columnDarkFrom(c, heatRows))
   const renderLabel = (row: HeatRow) => {
     const r = byId.get(row.id)
     return (
@@ -195,10 +198,10 @@ export function AppSignalGrid({ rows, now }: { rows: readonly AppSignals[]; now:
         <HeatGrid caption="Each app at a glance" columns={columns} rows={heatRows} testId="portfolio-signal-grid" renderLabel={renderLabel} />
       </div>
       <div className="@2xl:hidden">
-        <p className="pb-1 text-3xs font-bold tracking-wider text-fg uppercase">Each app at a glance</p>
+        <p className="pb-1 text-xs font-semibold text-fg">Each app at a glance</p>
         <ul className="divide-y divide-edge-subtle" data-testid="portfolio-signal-stack">
           {heatRows.map((row) => (
-            <StackedApp key={row.id} row={row} columns={columns} maxes={maxes} renderLabel={renderLabel} />
+            <StackedApp key={row.id} row={row} columns={columns} maxes={maxes} darkFroms={darkFroms} renderLabel={renderLabel} />
           ))}
         </ul>
       </div>

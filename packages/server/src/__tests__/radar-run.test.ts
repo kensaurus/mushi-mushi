@@ -22,6 +22,11 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
   adminOrApiKey: () => async (_c: unknown, next: () => Promise<void>) => next(),
   apiKeyAuth: async (_c: unknown, next: () => Promise<void>) => next(),
   jwtAuth: async (_c: unknown, next: () => Promise<void>) => next(),
+  // Read by requireCiIngestKey on POST /v1/ingest/radar (same rule as the real one).
+  mcpKeyBrowserExposure: (
+    h: { origin?: string | null; referer?: string | null; secFetchSite?: string | null },
+    k: { last_seen_origin?: string | null; browser_seen_at?: string | null },
+  ) => (h.origin || h.referer || h.secFetchSite ? 'browser_request' : k.browser_seen_at || k.last_seen_origin ? 'key_seen_in_browser' : null),
 }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/sdk-diagnostics.ts', async (importOriginal) => ({
@@ -199,7 +204,8 @@ describe('connector-backed radar rules', () => {
     expect(summary.results.find((r) => r.ruleId === 'rpc_secret_reachable_by_anon')).toMatchObject({ state: 'finding' })
     expect(summary.results.find((r) => r.ruleId === 'pitr_disabled')?.state).toBe('unknown')
     expect(summary.results.find((r) => r.ruleId === 'key_shared_across_apps')).toMatchObject({ state: 'unknown' })
-    expect(summary.status).toBe('fail')
+    // Words in the function's text alone: suspected, so the run warns and never fails.
+    expect(summary.status).toBe('warn')
   })
 
   it('a failed connector snapshot reads as error, never ok', async () => {

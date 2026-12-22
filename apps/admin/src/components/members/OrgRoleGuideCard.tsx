@@ -19,13 +19,12 @@ export function OrgRoleGuideCard() {
       title="What each role can do"
       summary="Roles control invites, billing, triage, and starting fixes. Assign the smallest role that still lets someone do their job."
       category="roles"
-      variant="inset"
     >
       <div className="overflow-x-auto">
         {/* mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas) */}
-        <table className="w-full min-w-[32rem] text-left text-2xs">
+        <table className="w-full min-w-[32rem] text-left text-sm">
           <thead>
-            <tr className="border-b border-edge-subtle text-fg-faint uppercase tracking-wider">
+            <tr className="border-b border-edge-subtle text-2xs text-fg-secondary">
               <th className="pb-2 pr-3 font-medium">Role</th>
               <th className="pb-2 pr-3 font-medium">Good for</th>
               <th className="pb-2 pr-3 font-medium">Can do</th>

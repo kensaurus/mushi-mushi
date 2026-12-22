@@ -93,7 +93,9 @@ describe('get_ci_costs', () => {
     const manifest = JSON.parse(readFileSync(resolve(ROOT, 'packages/server/supabase/functions/_shared/mcp-hosted-tool-manifest.json'), 'utf8')) as Record<string, { scope: string; method: string; path: string }>
     expect(manifest['get_ci_costs']).toMatchObject({ scope: 'mcp:read', method: 'GET', path: '/v1/admin/ci/compare?project_id={projectId}&days={days|30}' })
     const hosted = readFileSync(resolve(ROOT, 'packages/server/supabase/functions/mcp/index.ts'), 'utf8')
-    const untrusted = hosted.match(/const UNTRUSTED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? ''
-    expect(untrusted).toContain("'get_ci_costs'")
+    // Hosted wraps every tool not in UNWRAPPED_TOOLS.
+    const unwrapped = hosted.match(/const UNWRAPPED_TOOLS[^=]*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1]
+    expect(unwrapped).toContain("'use_mushi'")
+    expect(unwrapped).not.toContain("'get_ci_costs'")
   })
 })

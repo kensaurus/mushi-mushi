@@ -125,7 +125,7 @@ export function GraphSidePanel({ node, blastRadius, blastLoading, onClear }: Pro
                   style={{ backgroundColor: NODE_COLORS[b.node_type] ?? 'oklch(0.45 0 0)' }}
                 />
                 <span className="truncate">{b.label}</span>
-                <span className="text-fg-faint font-mono shrink-0">d{b.min_depth}</span>
+                <span className="text-fg-faint shrink-0">d{b.min_depth}</span>
               </li>
             ))}
           </ul>

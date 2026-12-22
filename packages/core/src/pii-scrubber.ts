@@ -59,6 +59,17 @@ const DEFAULT_CONFIG: PiiScrubberConfig = RAW_PATTERNS.reduce<PiiScrubberConfig>
   return acc;
 }, {});
 
+/**
+ * The end of a full ISO time, `…T12:30:45.123-0500`: the phone pattern takes `45.123-0500` for a
+ * number. Only this form is kept, because nothing else looks like it. A bare clock, a compact stamp
+ * or epoch milliseconds can be a national ID, a phone or part of an email, so it is redacted
+ * (2026-12-18). At ingest: _shared/time-text.ts.
+ */
+const ISO_HEAD = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:$/;
+const ISO_TAIL = /^\d\d\.\d{3,4}-(?:0\d|1[0-2])[0-5]\d$/;
+/** What follows makes it part of a longer number or word: `…45.090-1234-5678`, `…45.090-1234 5678`. */
+const ISO_JOINED = /^(?:[\w@:/+-]|\.\w|\s\d{3})/;
+
 export function createPiiScrubber(config: PiiScrubberConfig = {}) {
   const merged = { ...DEFAULT_CONFIG, ...config };
 
@@ -68,7 +79,10 @@ export function createPiiScrubber(config: PiiScrubberConfig = {}) {
     if (!text) return text;
     let result = text;
     for (const { regex, replacement } of activePatterns) {
-      result = result.replace(new RegExp(regex.source, regex.flags), replacement);
+      // No pattern has a capture group, so the arguments are the match, its offset and the whole text.
+      result = result.replace(new RegExp(regex.source, regex.flags), (m: string, at: number, all: string) =>
+        ISO_TAIL.test(m) && ISO_HEAD.test(all.slice(0, at)) && !ISO_JOINED.test(all.slice(at + m.length)) ? m : replacement,
+      );
     }
     return result;
   }
@@ -151,21 +165,48 @@ function scrubQueryPairs(query: string, scrub: (s: string) => string): string {
 }
 
 /**
+ * Text made of IDs (a path segment, a tag, a CSS class): an email, a JWT or a key is taken out,
+ * never a phone, card or number, which would eat IDs and break grouping.
+ */
+let idScrubber: ReturnType<typeof createPiiScrubber> | undefined;
+export function scrubIds(text: string): string {
+  idScrubber ??= createPiiScrubber({ phones: false, creditCards: false, ssns: false, ipAddresses: false, ipv6: false });
+  return idScrubber.scrub(text);
+}
+
+function scrubPath(path: string): string {
+  return path
+    .split('/')
+    .map((seg) => {
+      let decoded = seg;
+      try {
+        decoded = decodeURIComponent(seg);
+      } catch {
+        /* malformed escape — scrub the raw segment */
+      }
+      const clean = scrubIds(decoded);
+      return clean === decoded ? seg : clean;
+    })
+    .join('/');
+}
+
+/**
  * Scrub the query-string portion(s) of a URL — both the standard `?…` part
  * and any `?…` inside the hash fragment (hash routers like RealWorld's
- * `#/path?query` carry their query inside the fragment). Path segments and
- * param keys are left untouched; only values are redacted. Accepts absolute
- * or relative URLs and never throws.
+ * `#/path?query` carry their query inside the fragment), and a fragment that is
+ * `name=value` pairs itself (`#access_token=…`, some sign-in flows). Param keys are kept; values
+ * are redacted. Path segments (and a hash route's) lose an email, a JWT or a key (scrubPath); the
+ * rest of the path and plain anchors are kept. Accepts absolute or relative URLs and never throws.
  */
 export function scrubUrl(url: string, config?: PiiScrubberConfig): string {
-  if (!url || (!url.includes('?') && !url.includes('#'))) return url;
+  if (!url) return url;
   const { scrub } = createPiiScrubber(config);
-  const scrubPart = (part: string): string => {
-    const qIdx = part.indexOf('?');
-    if (qIdx === -1) return part;
-    return part.slice(0, qIdx + 1) + scrubQueryPairs(part.slice(qIdx + 1), scrub);
-  };
-  const hashIdx = url.indexOf('#');
-  if (hashIdx === -1) return scrubPart(url);
-  return scrubPart(url.slice(0, hashIdx)) + scrubPart(url.slice(hashIdx));
+  return url
+    .split('#')
+    .map((part, i) => {
+      if (i && /^[^=&/?]+=/.test(part)) return scrubQueryPairs(part, scrub);
+      const qIdx = part.indexOf('?') + 1;
+      return qIdx ? scrubPath(part.slice(0, qIdx)) + scrubQueryPairs(part.slice(qIdx), scrub) : scrubPath(part);
+    })
+    .join('#');
 }

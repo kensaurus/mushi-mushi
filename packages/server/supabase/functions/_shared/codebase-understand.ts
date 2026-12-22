@@ -332,7 +332,7 @@ export function buildCodebaseChatSystemPrompt(args: {
 
   // Writing rules last (_shared/plain-writing.ts), after the retrieved code.
   return withPlainWriting([
-    'You are a codebase understanding assistant for the Mushi admin console.',
+    'You are a codebase understanding assistant for the Mushi Mushi admin console.',
     'Answer questions about the indexed repository using ONLY the code context below.',
     'Be plain-English, concise, and actionable. Use markdown for structure.',
     'When referencing code, cite paths like `path/to/file.ts:42` matching the citations list.',

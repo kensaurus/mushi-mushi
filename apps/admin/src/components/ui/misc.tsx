@@ -8,7 +8,7 @@ import { RelativeTime } from './metrics';
 import { shouldTooltipNowrap, tooltipLayoutClasses } from './tooltip-layout';
 import { TOOLTIP_POPOVER_SHELL } from '../../lib/pageHelpSurfaces';
 import { CHIP_TONE, GLYPH_TONE } from '../../lib/chipTone'
-import { InsideCardContext } from '../../lib/insideCard'
+import { InsideCardContext, useInsideCard } from '../../lib/insideCard'
 import { asUserRetry } from '../../lib/userRetry'
 
 
@@ -134,8 +134,8 @@ interface DisclosurePanelProps {
 }
 
 /**
- * Collapsible chrome shell — rounded-md border, brand focus ring, chevron icons.
- * Used by Connect hub endpoint-mismatch detail and similar compact readouts.
+ * A panel that opens (ADR 0147): closed, one line with its name and a chevron. Inside another
+ * panel it draws nothing but a hairline.
  */
 export function DisclosurePanel({
   title,
@@ -145,6 +145,7 @@ export function DisclosurePanel({
   children,
   trailing,
 }: DisclosurePanelProps) {
+  const nested = useInsideCard()
   const [internalOpen, setInternalOpen] = useState(defaultOpen)
   const open = controlledOpen ?? internalOpen
   const setOpen = (next: boolean) => {
@@ -153,14 +154,14 @@ export function DisclosurePanel({
   }
 
   return (
-    <div className="rounded-md border border-edge-subtle bg-surface">
+    <div className={nested ? 'layout-nested border-t border-rule-subtle py-2' : 'layout-section'}>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center justify-between gap-3 rounded-md px-4 py-3 text-sm font-medium text-fg hover:bg-surface-hover motion-safe:transition-opacity focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+        className="group/disclosure flex min-h-6 w-full items-center justify-between gap-3 rounded-sm text-left text-sm font-medium text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none max-sm:min-h-10"
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 underline-offset-2 group-hover/disclosure:underline">
           {title}
           {trailing}
         </span>
@@ -178,7 +179,7 @@ export function DisclosurePanel({
       </button>
       {open && (
         // The panel is the surface: a readout's rows and blocks inside it draw no box of their own (ADR 0081).
-        <div className="border-t border-edge-subtle px-4 pb-4 pt-3">
+        <div className="mt-3 border-t border-rule-subtle pt-3">
           <InsideCardContext.Provider value>{children}</InsideCardContext.Provider>
         </div>
       )}
@@ -338,6 +339,11 @@ interface TooltipProps {
    *  the default `inline-flex` from collapsing children that rely on `w-full` to fill
    *  their parent's width (e.g. RecencyHeatLabel inside a flex-col container). */
   className?: string
+  /**
+   * A tap or click opens it at once and keeps it open until a tap elsewhere or Escape (review
+   * 2026-12-16: an (i) was hover-only, and a phone has no hover; iOS does not focus a tapped button).
+   */
+  tapToOpen?: boolean
 }
 
 const TOOLTIP_SURFACE =
@@ -445,9 +451,12 @@ export function Tooltip({
   nowrap,
   portal = true,
   className,
+  tapToOpen = false,
 }: TooltipProps) {
   const resolvedNowrap = shouldTooltipNowrap(content, nowrap)
-  const [visible, setVisible] = useState(false)
+  const [hovered, setVisible] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const visible = hovered || pinned
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const anchorRef = useRef<HTMLSpanElement>(null)
   const tooltipRef = useRef<HTMLSpanElement>(null)
@@ -489,6 +498,24 @@ export function Tooltip({
   useEffect(() => {
     return () => { if (timeoutRef.current) clearTimeout(timeoutRef.current) }
   }, [])
+
+  // A pinned tip closes on a tap outside its anchor, or on Escape.
+  useEffect(() => {
+    if (!pinned) return
+    const outside = (e: PointerEvent) => {
+      if (anchorRef.current && e.target instanceof Node && anchorRef.current.contains(e.target)) return
+      setPinned(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPinned(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [pinned])
 
   useLayoutEffect(() => {
     if (!visible || !portal) return
@@ -548,6 +575,8 @@ export function Tooltip({
       onMouseLeave={hide}
       onFocusCapture={show}
       onBlurCapture={hide}
+      onClick={tapToOpen ? () => { hide(); setPinned((p) => !p) } : undefined}
+      data-tip-open={tapToOpen ? (visible ? 'true' : 'false') : undefined}
     >
       {children}
       {portal && tooltipNode && typeof document !== 'undefined'

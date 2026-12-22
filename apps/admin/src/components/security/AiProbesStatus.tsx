@@ -14,6 +14,7 @@ import { LINK_ACCENT } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
 import { PROBE_COUNT, SENT_AS, budgetLine, dailyLimitSpent, probeStatusLine, probeStep, waitingInfo, type AiProbesResponse } from '../../lib/aiProbesView'
 import { SECURITY_SETTINGS_HREF } from '../../lib/securityViews'
+import { HelpNote } from '../ui/HelpNote'
 import { RunResult } from './AiProbesResults'
 
 const SETUP_LINK: Record<string, string> = {
@@ -48,9 +49,9 @@ export function AiProbesStatus({ projectId, data, reload, onRunStarted }: { proj
   return (
     <div id="endpoint-probes" className="flex flex-col gap-4" data-testid="ai-probes-section">
       <Section title="Endpoint probes">
-        <p className="text-sm text-fg-secondary">
+        <HelpNote>
           Mushi sends your model endpoint {PROBE_COUNT} fixed messages that try to take it over, and checks each reply with code. No AI decides a result.
-        </p>
+        </HelpNote>
         <div className="mt-2">
           <Callout tone={status.tone} label="Probes">
             <span data-testid="ai-probes-status">{status.text}</span>

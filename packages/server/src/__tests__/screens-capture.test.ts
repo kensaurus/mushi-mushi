@@ -132,7 +132,7 @@ describe("the card's line about the computer", () => {
   it('says where captures run, or the one thing missing', () => {
     expect(captureRunnerLine(r('ready'), '0.44.0')).toBe('Captures run on your computer k.')
     expect(captureRunnerLine(r('outdated'), '0.44.0')).toBe("Your worker k needs Android Studio's emulator. Install it, then restart the worker.")
-    expect(captureRunnerLine(r('outdated'), '0.43.1')).toBe('The Mushi CLI on k is too old to take captures. Update it there.')
+    expect(captureRunnerLine(r('outdated'), '0.43.1')).toBe('The Mushi Mushi CLI on k is too old to take captures. Update it there.')
     // The console draws the update command under that line, for the machine's platform (worker-update.ts).
     expect(captureRunnerUpdate({ ...r('outdated'), platform: 'wsl2' }, '0.43.1')).toEqual({ platform: 'wsl2' })
     expect(captureRunnerUpdate(r('outdated'), '0.43.1')).toEqual({ platform: null })
@@ -286,7 +286,7 @@ describe("a website's signed-in pages (ADR 0110)", () => {
     for (const state of ['ready', 'busy', 'none', 'offline', 'paused', 'outdated'] as const) {
       expect(webCaptureRunnerLine({ state, hostname: 'k', lastSeenAt: null })).not.toMatch(/Android|emulator/)
     }
-    expect(webCaptureRunnerLine({ state: 'outdated', hostname: 'k', lastSeenAt: null })).toBe('The Mushi CLI on k is too old to open the pages. Update it there.')
+    expect(webCaptureRunnerLine({ state: 'outdated', hostname: 'k', lastSeenAt: null })).toBe('The Mushi Mushi CLI on k is too old to open the pages. Update it there.')
     expect(captureRunnerUpdate({ state: 'outdated', hostname: 'k', lastSeenAt: null, platform: 'linux' }, null, true)).toEqual({ platform: 'linux' })
   })
 })

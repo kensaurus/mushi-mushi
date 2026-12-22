@@ -10,6 +10,7 @@ import {
   ProjectCreatedSuccessPanel,
   type CreatedProjectInfo,
 } from '../ProjectCreatedSuccessPanel'
+import { HelpNote } from '../ui/HelpNote'
 import type { OrgRole } from './project-models'
 
 interface CreateError {
@@ -61,10 +62,10 @@ export function ProjectsCreatePanel({
           {/* No grey box beside the field's ⓘ (round 3): "one per app or environment" is in the ⓘ;
               which team it lands in stays as one plain line. */}
           {teamName && (
-            <p className="mb-2 text-2xs leading-relaxed text-fg-muted" data-testid="create-project-team">
+            <HelpNote className="mb-2" data-testid="create-project-team">
               It goes into team <strong className="text-fg-secondary">{teamName}</strong>, so everyone in that team sees it.
               Switch team at the top to put it somewhere else.
-            </p>
+            </HelpNote>
           )}
           {orgDataLoaded && !canManageProjects && (
             <ContainedBlock tone="warn" className="mb-3">
@@ -77,7 +78,7 @@ export function ProjectsCreatePanel({
                         ? 'Owner or admin access required'
                         : 'No team found'}
                   </p>
-                  <p className="mt-0.5 text-2xs text-fg-muted">
+                  <p className="mt-0.5 text-xs text-fg-muted">
                     {activeOrgRole === 'guest'
                       ? 'You can look at the apps it shares with you. To add an app, switch to your own team at the top.'
                       : activeOrgRole === 'member' || activeOrgRole === 'viewer'

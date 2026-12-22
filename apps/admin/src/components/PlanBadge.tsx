@@ -17,9 +17,14 @@ import { Badge } from './ui/layout'
 
 // A plan is a tag, not a state: every tier is the outlined neutral tag and the
 // glyph tells them apart (ADR 0077). A green "Studio" read as "healthy".
+// Keys are pricing_plans ids, not names: free_cloud = Free, indie = Builder, pro = Studio. The
+// badge always shows the plan's display_name; hobby and starter are retired rows kept for old
+// subscriptions.
 const TONE: Record<string, string> = {
   hobby: CHIP_TONE.neutral,
   starter: CHIP_TONE.neutral,
+  free_cloud: CHIP_TONE.neutral,
+  indie: CHIP_TONE.neutral,
   pro: CHIP_TONE.neutral,
   enterprise: CHIP_TONE.neutral,
 }
@@ -27,8 +32,15 @@ const TONE: Record<string, string> = {
 const GLYPH: Record<string, string> = {
   hobby: '○',
   starter: '◆',
+  free_cloud: '○',
+  indie: '◆',
   pro: '◆◆',
   enterprise: '★',
+}
+
+/** @internal Exported for tests: the glyph a plan id gets (unknown ids read as Free). */
+export function planGlyph(planId: string): string {
+  return GLYPH[planId] ?? GLYPH.free_cloud
 }
 
 // Complimentary — ghost text row in sidebar; bordered pill in header only.
@@ -118,7 +130,7 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
   }
 
   const tone = TONE[plan.planId] ?? TONE.hobby
-  const glyph = GLYPH[plan.planId] ?? GLYPH.hobby
+  const glyph = planGlyph(plan.planId)
   const label = plan.displayName
   const tooltip = [
     `${plan.displayName}${plan.monthlyPriceUsd > 0 ? ` · $${plan.monthlyPriceUsd}/mo` : ''}`,
@@ -143,7 +155,7 @@ export function PlanBadge({ density = 'header' }: PlanBadgeProps) {
         </span>
       )}
       {!plan.overQuota && plan.usagePct != null && plan.usagePct >= 80 && (
-        <span className="ml-0.5 shrink-0 font-mono text-2xs font-semibold text-warn-foreground" aria-label={`${plan.usagePct}% used`}>
+        <span className="ml-0.5 shrink-0 text-2xs font-semibold text-warn-foreground" aria-label={`${plan.usagePct}% used`}>
           {plan.usagePct}%
         </span>
       )}

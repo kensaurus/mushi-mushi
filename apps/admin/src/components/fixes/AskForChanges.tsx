@@ -105,7 +105,7 @@ function AskDialog(props: DialogProps) {
   return (
     <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmKind="bring" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
       {options.error ? (
-        <p className="mt-3 text-xs text-danger" role="alert" data-testid="fix-ask-options-error">Mushi could not check this pull request. It is still open.</p>
+        <p className="mt-3 text-xs text-danger" role="alert" data-testid="fix-ask-options-error">Mushi Mushi could not check this pull request. It is still open.</p>
       ) : (
         <p className="mt-3 text-xs text-fg-muted" role="status">Checking this pull request…</p>
       )}
@@ -138,7 +138,7 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
     })
     setBusy(false)
     if (!res.ok) return setRefused(res)
-    const name = runner === 'cursor_cloud' ? 'Cursor' : runner === 'builtin' ? "Mushi's fixer" : `Your worker${res.lane ? ` ${res.lane}` : ''}`
+    const name = runner === 'cursor_cloud' ? 'Cursor' : runner === 'builtin' ? "Mushi Mushi's fixer" : `Your worker${res.lane ? ` ${res.lane}` : ''}`
     // One neutral line for a change request and a question alike (live test run 3: a question that asked for no
     // change was told "Changes sent … adds them"). Telling the two apart from the words would be guesswork.
     toast.success(`Sent to ${name} on ${pr}`, `It stays open until ${name} is done.`)
@@ -150,7 +150,7 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
   return (
     <ConfirmDialog
       title="Ask for changes"
-      body={`An agent adds your changes to ${pr}, on the same branch. The pull request stays open. Mushi does not quote you on GitHub.`}
+      body={`An agent adds your changes to ${pr}, on the same branch. The pull request stays open. Mushi Mushi does not quote you on GitHub.`}
       confirmLabel="Send the changes"
       confirmKind="fix"
       loading={busy}
@@ -165,10 +165,10 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
           <option value="cursor_cloud">Cursor</option>
           {lanes.map((l) => (
             <option key={l.id} value={l.id} disabled={!l.ready}>
-              {l.ready ? `Your worker ${l.name}` : `Your worker ${l.name} (update its Mushi CLI first)`}
+              {l.ready ? `Your worker ${l.name}` : `Your worker ${l.name} (update its Mushi Mushi CLI first)`}
             </option>
           ))}
-          {options.builtin ? <option value="builtin">Mushi&apos;s fixer</option> : null}
+          {options.builtin ? <option value="builtin">Mushi Mushi&apos;s fixer</option> : null}
         </SelectField>
         {oldLanes.length ? (
           <p className="text-xs text-fg-muted" data-testid="fix-ask-old-lanes">
@@ -228,7 +228,7 @@ function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBac
   return (
     <ConfirmDialog
       title={chosen ? 'Start over' : 'Ask for changes'}
-      body={`This closes ${pr} and starts again from the base branch. Write what to change: the new fix covers the same findings, with your words. The comment Mushi leaves on GitHub does not quote you.`}
+      body={`This closes ${pr} and starts again from the base branch. Write what to change: the new fix covers the same findings, with your words. The comment Mushi Mushi leaves on GitHub does not quote you.`}
       confirmLabel="Close it and redo the fix"
       confirmKind="fix"
       tone={chosen ? 'danger' : 'default'}

@@ -11,6 +11,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { Btn } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 import { scoreTheRest, scoreTheRestUsd, type UploadProgress } from '../../lib/screens'
 
 /** @internal Exported for tests only. Pure: the line for a check whose budget ran out. */
@@ -79,14 +80,14 @@ export function ScreensScoreAnyway({
 }: ScoreScreensProps & { keys: readonly string[]; line?: boolean; primary?: boolean; notes?: ReactNode; testId?: string }) {
   const { run, busy, error, working } = useScoreScreens(props, keys)
   return (
-    <div className={line ? 'flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3' : 'flex flex-col items-start gap-1'} role="status" data-testid={testId}>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
+    <div data-tone={line ? 'warn' : undefined} className={line ? 'notice flex flex-col gap-1' : 'flex flex-col items-start gap-1'} role="status" data-testid={testId}>
+      <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
         {line || working ? <span className="font-medium">{working ?? looksLikeHomeLine(keys.length)}</span> : null}
         <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy}>
           {busy ? 'Scoring…' : scoreAnywayLabel(keys.length)}
         </Btn>
       </p>
-      {line && notes ? <p className="text-xs text-fg-muted">{notes}</p> : null}
+      {line && notes ? <p className="text-sm text-fg-secondary">{notes}</p> : null}
       {error ? (
         <p className="text-sm text-danger" role="alert">
           {error}
@@ -114,19 +115,20 @@ export function ScreensScoreTheRest({
   const { run, busy, error, working } = useScoreScreens(props)
   return (
     <div
-      className={inGroup ? 'flex flex-col items-start gap-1' : 'flex flex-col gap-1 border-l-2 border-warn py-0.5 pl-3'}
+      data-tone={inGroup ? undefined : 'warn'}
+      className={inGroup ? 'flex flex-col items-start gap-1.5' : 'notice flex flex-col gap-1.5'}
       role="status"
       data-testid={inGroup ? 'screens-group-score-the-rest' : 'screens-budget-left'}
     >
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg">
+      <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">{working ?? budgetLeftLine(left, covered)}</span>
         <Btn kind="run" size="sm" variant={primary ? 'primary' : 'ghost'} onClick={() => void run()} disabled={busy} data-testid="screens-score-the-rest">
           {busy ? 'Scoring…' : scoreTheRestLabel(left)}
         </Btn>
       </p>
-      <p className="text-xs text-fg-muted">
+      <HelpNote>
         It holds more of this app&apos;s monthly AI budget for these screens only, and gives back what it does not use. {notes}
-      </p>
+      </HelpNote>
       {error ? (
         <p className="text-sm text-danger" role="alert">
           {error}

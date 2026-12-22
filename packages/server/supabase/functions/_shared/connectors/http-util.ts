@@ -37,8 +37,8 @@ export function statusReason(vendor: string, status: number): string {
   if (status === 401) return `${vendor} rejected the credential. It may be revoked or mistyped.`
   if (status === 403) return `${vendor} accepted the credential but it lacks a permission this needs.`
   if (status === 404) return `${vendor} could not find that account, project or app with this credential.`
-  if (status === 429) return `${vendor} is rate-limiting this credential. Mushi will try again later.`
-  if (status >= 500) return `${vendor} answered with a server error (${status}). Mushi will try again later.`
+  if (status === 429) return `${vendor} is rate-limiting this credential. Mushi Mushi will try again later.`
+  if (status >= 500) return `${vendor} answered with a server error (${status}). Mushi Mushi will try again later.`
   return `${vendor} answered ${status}.`
 }
 

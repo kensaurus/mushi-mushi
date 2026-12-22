@@ -12,10 +12,10 @@ robots:
 
 # AI prompts
 
-**Route:** `/prompt-lab` (sidebar: **AI prompts**; formerly Prompt lab). `/fine-tuning` redirects here.
+**Route:** `/prompt-lab` (sidebar: **Operator › AI prompts**; formerly Prompt lab). `/fine-tuning` redirects here.
 
-AI prompts is a Lab: it is under **More pages** in the sidebar, and Settings → Display & sidebar can keep it in the sidebar. The page
-works by URL either way.
+AI prompts is an Operator page: it is under **Operator** in the sidebar, for Mushi Mushi operators only. The page
+also opens from ⌘K and by URL.
 
 **First on the page:** one recommendation in plain words and its button, picked from
 every step:

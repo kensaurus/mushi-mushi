@@ -105,11 +105,13 @@ describe('EncryptionSection', () => {
     expect(comprehensionProblems(host)).toEqual([])
     const text = visibleText(host)
     expect(text).not.toMatch(/\bsecure\b|quantum-safe/i)
-    expect(text).toContain('Mushi Mushi')
     expect(text).not.toMatch(/\bMushi\b(?! Mushi)(?<!Mushi Mushi)/)
-    // Opened, the disclosures still never say secure or quantum-safe.
+    // Opened, the disclosures still never say secure or quantum-safe, and name the product in full
+    // (its explanation moved behind an (i), owner 2026-12-15: text walls).
     host.querySelectorAll('details').forEach((d) => d.setAttribute('open', ''))
     expect(host.textContent).not.toMatch(/\bsecure\b|quantum-safe/i)
+    expect(host.textContent).toContain('Mushi Mushi')
+    expect(host.textContent).not.toMatch(/\bMushi\b(?! Mushi)(?<!Mushi Mushi)/)
   })
 
   it('Check now posts to its route and marks every layer Running until the result lands', async () => {
@@ -122,5 +124,15 @@ describe('EncryptionSection', () => {
     render({ ...DATA, checkedAt: '2026-12-09T06:01:00Z' } as PqReadinessResponse)
     await act(async () => {})
     expect(words()).toEqual(['needs_you', 'not_checked', 'not_checked', 'ok', 'ok'])
+  })
+})
+
+// Text walls round 4: a partial read keeps its reason on screen, short; the full sentence is the tooltip.
+describe('compactPqSentence', () => {
+  it('shortens the partial-read and no-site sentences and keeps anything else', async () => {
+    const { compactPqSentence } = await import('./EncryptionSection')
+    expect(compactPqSentence('Not checked fully: Mushi Mushi read 80 files (its limit) and found no certificate pin in them.')).toBe('80 files read (its limit) · none found')
+    expect(compactPqSentence('Not checked: this app declares no site address, so there is no site to test.')).toBe('Not checked: no site address declared')
+    expect(compactPqSentence('Your server offers the new key exchange.')).toBeNull()
   })
 })

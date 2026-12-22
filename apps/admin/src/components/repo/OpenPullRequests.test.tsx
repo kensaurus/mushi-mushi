@@ -15,9 +15,14 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const P = '1000000f-0000-4000-8000-000000000000'
-const mocks = vi.hoisted(() => ({ usePageData: vi.fn(), apiFetchMutate: vi.fn() }))
+const mocks = vi.hoisted(() => ({ usePageData: vi.fn(), apiFetchMutate: vi.fn(), apiFetch: vi.fn() }))
 vi.mock('../../lib/usePageData', () => ({ usePageData: mocks.usePageData }))
-vi.mock('../../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate }))
+vi.mock('../../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate, apiFetch: mocks.apiFetch }))
+// The reader has its own tests; here it is the button that says "a person read it".
+vi.mock('../fixes/FixDiffReader', () => ({
+  FixDiffReader: ({ fixId, onRead }: { fixId: string; onRead?: () => void }) =>
+    createElement('button', { type: 'button', 'data-testid': 'diff-reader', 'data-fix': fixId, onClick: onRead }, 'the diff'),
+}))
 
 import { OpenPullRequests, countCiFailing, countMergeable, openPrMergeBlocker, prCiChip } from './OpenPullRequests'
 import { failingTile, repoSentence } from './RepoSnapshotStrip'
@@ -50,6 +55,8 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   mocks.apiFetchMutate.mockReset()
+  mocks.apiFetch.mockReset()
+  mocks.apiFetch.mockResolvedValue({ ok: true, data: { diff_read: null } })
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -94,13 +101,13 @@ describe('PR list: every PR and its CI', () => {
     expect(countCiFailing([{ checks: mixed }, pr(2, [check('gate', 'failure')]), pr(3, [check('gate', null)])])).toBe(1)
   })
 
-  it('shows "Optional check failing" beside a passing required check, and reports what the tile counts', () => {
+  it('shows an optional failing check beside a passing required check, and reports what the tile counts', () => {
     const optional = (c: ReturnType<typeof check>) => ({ ...c, required: false })
     const onCounts = vi.fn()
     const p = { ...pr(14, [check('gate', 'success')]), checks: { ...pr(14, [check('gate', 'success')]).checks, items: [check('gate', 'success'), optional(check('lint', 'failure'))] } }
     mocks.usePageData.mockReturnValue({ data: { pullRequests: [p, pr(15, [check('gate', 'failure')])], repos: ['o/web'] }, loading: false, error: null, reload: vi.fn() })
     act(() => root.render(createElement(OpenPullRequests, { projectId: P, onCounts })))
-    expect(host.textContent).toContain('Optional check failing')
+    expect(host.textContent).toContain('Optional ✕')
     expect(onCounts).toHaveBeenLastCalledWith({ open: 2, mergeable: 1, ciFailing: 1 })
   })
 
@@ -124,7 +131,8 @@ describe('PR list: every PR and its CI', () => {
 describe('OpenPullRequests', () => {
   it('merges only after the confirmation, with the chosen method', async () => {
     const { reload } = render([pr(7, [check('gate', 'success')])])
-    expect(host.textContent).toContain('its required check passed')
+    // The checks sentence is the CI chip's tooltip; the row shows the chip (owner 2026-12-15: text walls).
+    expect(host.innerHTML).toContain('its required check passed')
     act(() => button('Merge')?.click())
     expect(mocks.apiFetchMutate).not.toHaveBeenCalled()
     mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { merged: true, alreadyMerged: false } })
@@ -142,8 +150,11 @@ describe('OpenPullRequests', () => {
 
   it('keeps Merge off while a required check fails', () => {
     render([pr(8, [check('gate', 'failure')])])
-    expect(button('Merge')?.disabled).toBe(true)
-    expect(host.textContent).toContain('Required check failing: gate.')
+    // No disabled Merge that reads as clickable: one word, its sentence in the tooltip (owner, 2026-12-15).
+    expect(button('Merge')).toBeUndefined()
+    const off = host.querySelector('[data-testid="open-pr-merge-off"]')!
+    expect(off.textContent).toBe('Merge off · CI failing')
+    expect(off.getAttribute('title')).toBe('Required check failing: gate.')
   })
 
   // Changed for ADR 0088: confirming no longer skips a running review (confirmPendingReview is gone);
@@ -151,7 +162,7 @@ describe('OpenPullRequests', () => {
   it('a merge while the fix PR\'s first review runs sends no confirmPendingReview', async () => {
     render([{ ...pr(11, [check('gate', 'success')]), review: { state: 'queued', label: 'Review in progress', fixId: null, verdict: null } }])
     act(() => button('Merge')?.click())
-    expect(host.textContent).toContain('Its AI review is still running; Mushi merges once it finishes, or an owner or admin can merge anyway.')
+    expect(host.textContent).toContain('Its AI review is still running; Mushi Mushi merges once it finishes, or an owner or admin can merge anyway.')
     mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { merged: true, alreadyMerged: false } })
     await act(async () => {
       button('Confirm merge')?.click()
@@ -166,7 +177,7 @@ describe('OpenPullRequests', () => {
   it('says the review is running when ANY linked review is pending, even if the one shown has a verdict', async () => {
     render([{ ...pr(12, [check('gate', 'success')]), review: { state: 'merge', label: 'AI review: merge', fixId: null, verdict: 'merge', pending: true } }])
     act(() => button('Merge')?.click())
-    expect(host.textContent).toContain('Its AI review is still running; Mushi merges once it finishes, or an owner or admin can merge anyway.')
+    expect(host.textContent).toContain('Its AI review is still running; Mushi Mushi merges once it finishes, or an owner or admin can merge anyway.')
     mocks.apiFetchMutate.mockResolvedValueOnce({ ok: true, data: { merged: true, alreadyMerged: false } })
     await act(async () => {
       button('Confirm merge')?.click()
@@ -220,8 +231,30 @@ describe('OpenPullRequests', () => {
     expect(host.textContent).toContain('AI review: hold')
     expect(host.textContent).toContain('AI review: merge')
     const mergeIn = (group: string) => [...host.querySelectorAll(`[data-testid="open-prs-${group}"] button`)].find((b) => b.textContent?.trim() === 'Merge') as HTMLButtonElement
-    expect(mergeIn('hold').disabled).toBe(true)
+    expect(mergeIn('hold')).toBeUndefined()
+    expect(host.querySelector('[data-testid="open-prs-hold"] [data-testid="open-pr-merge-off"]')!.textContent).toBe('Merge off · Held by review')
     expect(mergeIn('mergeable').disabled).toBe(false)
+  })
+
+  it('is one line a row: the branch, and why Merge is off, open with it (ADR 0147)', () => {
+    render([{ ...pr(8, [check('gate', 'failure')]), title: 'fix: cut egress (MUSHI-ec70e4b8-2212-49a6-97a6-00245a252f66)' }])
+    const link = host.querySelector('a[href$="/pull/8"]')!
+    // The bug's id is noise on the row; the whole title is the link's tooltip.
+    expect(link.textContent).toBe('#8 fix: cut egress')
+    expect(link.getAttribute('title')).toContain('MUSHI-ec70e4b8')
+    expect(host.textContent).not.toContain('release/8')
+    act(() => (host.querySelector('[data-testid="list-row-toggle"]') as HTMLButtonElement).click())
+    expect(host.textContent).toContain('release/8 → main · kenji')
+    expect(host.textContent).toContain('Merge is off. Required check failing: gate.')
+  })
+
+  it("GitHub's Details link (#mushi-check-<id>) opens its row, with the whole check", () => {
+    const mushiCheck = { id: 'c9', status: 'done', outcome: 'pass', reasons: [], override: null, stale: false, headSha: 'abcdef1', checks: [] }
+    window.location.hash = '#mushi-check-c9'
+    render([{ ...pr(8, [check('gate', 'success')]), mushiCheck }, pr(9, [check('gate', 'success')])])
+    expect(host.querySelector('#mushi-check-c9')).not.toBeNull()
+    expect([...host.querySelectorAll('[data-list-row]')].map((r) => r.getAttribute('data-open'))).toEqual(['true', 'false'])
+    window.location.hash = ''
   })
 
   it('groups PRs by what can be done: mergeable first, then needs a fix, hold, waiting', () => {
@@ -267,7 +300,7 @@ describe('the settings slot', () => {
     mocks.usePageData.mockReturnValue({ data: { pullRequests: [pr(7, [check('gate', 'success')])], repos: ['o/web'] }, loading: false, error: null, reload })
     act(() => root.render(createElement(OpenPullRequests, { projectId: P, settings: createElement('div', { 'data-testid': 'slot' }, 'Mushi check') })))
     const slot = host.querySelector('[data-testid="slot"]')!
-    const heading = [...host.querySelectorAll('h2')].find((h) => h.textContent === 'Open pull requests')!
+    const heading = [...host.querySelectorAll('h2')].find((h) => h.textContent?.startsWith('Open pull requests'))!
     const firstGroup = host.querySelector('section[data-testid^="open-prs-"]')!
     expect(heading.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(slot.compareDocumentPosition(firstGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -310,5 +343,46 @@ describe('Ask for changes beside Merge', () => {
     await act(async () => button('Confirm merge')!.click())
     expect(host.textContent).toContain('Merged')
     expect(host.querySelector('[data-testid="fix-ask-for-changes"]')).toBeNull()
+  })
+})
+
+// The owner pressed Merge on a payments fix, was told to open the diff, and had nothing to press (2026-12-21).
+describe('a fix a person must read first (ADR 0132)', () => {
+  const FIX = '4000000f-0000-4000-8000-000000000000'
+  const fixPr = { ...pr(1765, [check('gate', 'success')]), review: { state: 'completed', label: 'AI review: merge', fixId: FIX, verdict: 'merge' } }
+  const unreadView = { required: true, read: false, status: 'not_read', via: null, areas: ['payments'], reason: null }
+  const open = async () => {
+    mocks.usePageData.mockReturnValue({ data: { pullRequests: [fixPr], repos: ['o/web'] }, loading: false, error: null, reload: vi.fn() })
+    act(() => root.render(createElement(MemoryRouter, null, createElement(OpenPullRequests, { projectId: P }))))
+    await act(async () => button('Merge')!.click())
+  }
+
+  it('asks its question in words, opens the diff right there, and lets the merge go on once it is read', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { diff_read: unreadView } })
+    await open()
+    expect(host.textContent).toContain('Merge #1765 into main?')
+    expect(host.querySelector('[data-testid="open-pr-diff-read"]')?.textContent).toContain('It touches payments.')
+    expect(button('Confirm merge')!.disabled).toBe(true)
+    act(() => button('Open the diff to review')!.click())
+    const reader = host.querySelector<HTMLButtonElement>('[data-testid="diff-reader"]')!
+    expect(reader.dataset.fix).toBe(FIX)
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { diff_read: { ...unreadView, read: true, status: 'read', via: 'console' } } })
+    await act(async () => reader.click())
+    expect(host.querySelector('[data-testid="open-pr-diff-read"]')).toBeNull()
+    expect(button('Confirm merge')!.disabled).toBe(false)
+    expect(mocks.apiFetchMutate).not.toHaveBeenCalled()
+  })
+
+  it('a refusal for an unread diff brings the button too, when the list did not know before', async () => {
+    mocks.apiFetchMutate.mockResolvedValue({
+      ok: false,
+      error: { code: 'MERGE_REFUSED', message: 'Not merged.' },
+      data: { overridable: false, gates: [{ code: 'DIFF_NOT_READ', message: 'Open the diff and read it before merging this change: it touches payments.', overridable: false }] },
+    })
+    await open()
+    expect(button('Open the diff to review')).toBeUndefined()
+    await act(async () => button('Confirm merge')!.click())
+    expect(host.querySelector('[data-testid="merge-gate-refusal"]')).not.toBeNull()
+    expect(button('Open the diff to review')).toBeDefined()
   })
 })

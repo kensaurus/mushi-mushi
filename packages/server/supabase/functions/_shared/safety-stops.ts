@@ -46,7 +46,7 @@ export type SafetyVerdict =
 const NOT_DEPLOYED = new Set(['PGRST202', 'PGRST205', '42883', '42P01'])
 
 export const SAFETY_UNAVAILABLE_REASON =
-  'Mushi could not check its safety stops just now, so it did not start this. Try again in a minute.'
+  'Mushi Mushi could not check its safety stops just now, so it did not start this. Try again in a minute.'
 
 /** A database error from a path that hit the insert triggers, or null. */
 export function safetyStopFromDbError(err: { message?: string | null; hint?: string | null } | null | undefined): { code: SafetyCode; reason: string } | null {
@@ -137,7 +137,7 @@ export class LlmPausedError extends Error {
   constructor(readonly scope: 'platform' | 'project', reason: string | null) {
     super(
       scope === 'platform'
-        ? `llm_paused: AI calls are paused for every app by the Mushi operator${reason ? `: ${reason}` : ''}. They resume when the operator turns them back on.`
+        ? `llm_paused: AI calls are paused for every app by the Mushi Mushi operator${reason ? `: ${reason}` : ''}. They resume when the operator turns them back on.`
         : `llm_paused: AI calls are paused for this app${reason ? `: ${reason}` : ''}. An owner or admin can turn them back on in Health > Safety stops.`,
     )
     this.name = 'LlmPausedError'
@@ -147,7 +147,7 @@ export class LlmPausedError extends Error {
 export class LlmSwitchUnavailableError extends Error {
   readonly code = 'LLM_SWITCH_UNAVAILABLE'
   constructor(detail: string) {
-    super(`llm_switch_unavailable: Mushi could not check whether AI calls are paused (${detail}), so it did not call the model. Try again in a minute.`)
+    super(`llm_switch_unavailable: Mushi Mushi could not check whether AI calls are paused (${detail}), so it did not call the model. Try again in a minute.`)
     this.name = 'LlmSwitchUnavailableError'
   }
 }

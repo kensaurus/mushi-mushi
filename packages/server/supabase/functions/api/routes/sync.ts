@@ -481,7 +481,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
 
     const ReplyBody = z.object({
       message: z.string().min(1).max(10_000),
-      author_name: z.string().max(100).optional().default('Mushi Admin'),
+      author_name: z.string().max(100).optional().default('Mushi Mushi Admin'),
     })
 
     const parsed = ReplyBody.safeParse(rawBody)
@@ -532,7 +532,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   //
   // Delegates to the same code-indexer + createEmbedding pipeline as the admin
   // route so both write to `project_codebase_files` with proper embeddings.
-  app.post('/v1/sync/codebase/upload', apiKeyAuth, requireApiKeyScope('mcp:read'), async (c) => {
+  app.post('/v1/sync/codebase/upload', apiKeyAuth, requireApiKeyScope('mcp:write'), async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
 

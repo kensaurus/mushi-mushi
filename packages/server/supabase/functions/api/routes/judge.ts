@@ -287,9 +287,19 @@ export function registerJudgeRoutes(app: Hono<{ Variables: Variables }>): void {
     // Null together with recentToReview. Rows past REVIEW_CHECK_CAP count as not reviewed.
     let recentNeedingReview: number | null = null;
     let recentReviewed: number | null = null;
-    const toReviewRows = substantiveRes
-      ? substantiveRes.filter((r): r is { reportId: string; gradedAt: string } => Boolean(r.reportId))
-      : agreement?.recentDisagreementRows ?? null;
+    // Review r4 P1-7 (2026-12-15): one rule for "needs your review". The page said "None of them need
+    // your review" while it listed the same disagreements under Worst disagreements and the report
+    // said "Review disagrees: check the triage". Every disagreement in the window now waits for a
+    // verified review; the substantive ones still drive the badge and Checks below.
+    // One row per report, by its latest grade: a re-graded report is one disagreement.
+    const latestPerReport = (rows: ReadonlyArray<{ reportId: string; gradedAt: string }>) => {
+      const by = new Map<string, { reportId: string; gradedAt: string }>();
+      for (const r of rows) if (!by.has(r.reportId) || r.gradedAt > by.get(r.reportId)!.gradedAt) by.set(r.reportId, r);
+      return [...by.values()];
+    };
+    const toReviewRows = agreement?.recentDisagreementRows
+      ? latestPerReport(agreement.recentDisagreementRows)
+      : (substantiveRes ? substantiveRes.filter((r): r is { reportId: string; gradedAt: string } => Boolean(r.reportId)) : null);
     if (toReviewRows) {
       const pending = toReviewRows.slice(0, REVIEW_CHECK_CAP);
       if (pending.length === 0) {

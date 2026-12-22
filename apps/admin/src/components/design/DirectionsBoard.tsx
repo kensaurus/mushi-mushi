@@ -11,13 +11,14 @@
  */
 
 import { useCallback, useState } from 'react'
-import { ErrorAlert, Loading } from '../ui'
+import { Card, ErrorAlert, Loading } from '../ui'
 import { usePageData } from '../../lib/usePageData'
 import type { DesignDirectionsResponse } from '../../lib/recipeTypes'
 import { DirectionCard, type DirectionAction } from './DirectionCard'
 import type { DuplicateRequest } from './DuplicateDirectionForm'
 import { changeLocksInputs, useDesignChange } from './useDesignChange'
 import { useFontStylesheets } from './useFontStylesheets'
+import { HelpNote } from '../ui/HelpNote'
 
 export function DirectionsBoard({ projectId }: { projectId: string }) {
   const path = `/v1/admin/projects/${projectId}/design/directions`
@@ -54,8 +55,8 @@ export function DirectionsBoardView({ projectId, data }: { projectId: string; da
   if (data.directions.length === 0) {
     return (
       <p className="text-sm text-fg-muted">
-        No art directions found. Put each direction&apos;s token files in its own <span className="font-mono">directions/&lt;name&gt;/</span>{' '}
-        folder and point mushi.recipe.json at the active one.
+        No art directions: add token folders under <code>directions/&lt;name&gt;/</code>{' '}
+        and point mushi.recipe.json at one.
       </p>
     )
   }
@@ -63,19 +64,20 @@ export function DirectionsBoardView({ projectId, data }: { projectId: string; da
   const names = data.directions.map((d) => d.name)
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-xs text-fg-muted">
+    // One panel for the board (ADR 0147): the three directions are columns of it, not loose blocks.
+    <Card className="flex flex-col gap-3">
+      <HelpNote>
         {data.directions.length} directions, each drawn from its own tokens on the same lesson moment.
         {data.activeDirection ? (
           <>
             {' '}
-            Active: <span className="font-mono">{data.activeDirection}</span>.
+            Active: <code>{data.activeDirection}</code>.
           </>
         ) : (
           ' No direction is active.'
         )}{' '}
         Fonts load from Google Fonts; a family it does not serve falls back to your system font.
-      </p>
+      </HelpNote>
       <div
         className="grid min-w-0 grid-cols-1 border-y border-edge min-[1100px]:grid-cols-3"
         data-testid="directions-board"
@@ -99,6 +101,6 @@ export function DirectionsBoardView({ projectId, data }: { projectId: string; da
           />
         ))}
       </div>
-    </div>
+    </Card>
   )
 }

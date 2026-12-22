@@ -20,31 +20,42 @@
  * says per source what is collected (lib/signalHistory.ts), its empty state
  * follows from that, and guesses that keep coming back over 30 days are
  * listed, rows that already left included.
+ *
+ * North Star spec (2026-12-14, §3.5, G4, G5, G10): each source is a card that
+ * says Collecting or Not run yet (never Failed), with the sessions the web SDK
+ * saw; under the list, the last 30 days per screen (SignalHeatStrip), where a
+ * day nobody watched never looks like a quiet one and a signal that left the
+ * list keeps its day.
  */
 
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { usePageData } from '../../lib/usePageData'
 import { signalTrailLines, type SignalTrailHour } from '../../lib/signalTrail'
-import { comingBack, emptyCopy, sourceLines, type CollectionSource, type SignalPersistence, type SourceTone } from '../../lib/signalHistory'
+import { comingBack, emptyCopy, sourceCards, type CollectionSource, type SignalPersistence, type SourceTone } from '../../lib/signalHistory'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { usePromoteSignal } from '../../lib/promoteSignal'
 import { reportDetailPath } from '../../lib/reportUrl'
-import { Btn, EmptyState } from '../ui'
+import { Btn, Card, EmptyState } from '../ui'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PageLoadError } from '../PageLoadError'
 import type { ReportRow } from './types'
+import { SignalHeatStrip } from './SignalHeatStrip'
+import { HelpNote } from '../ui/HelpNote'
 
 const SIGNALS_PAGE_SIZE = 50
 
-/** The glyph's colour; the glyph and the words carry the state too. */
+/**
+ * The state word's colour; the glyph and the words carry the state too. Not run yet and could not
+ * read are neutral, never the red of a failure (G5: did not run is not failed).
+ */
 const TONE_CLASS: Readonly<Record<SourceTone, string>> = {
-  off: 'text-fg-faint',
+  off: 'text-fg-secondary',
   on: 'text-ok',
   found: 'text-brand',
-  unknown: 'text-fg-faint',
-  error: 'text-danger',
+  unknown: 'text-fg-secondary',
+  error: 'text-fg-secondary',
 }
 
 interface SignalTrailData {
@@ -70,7 +81,8 @@ const SIGNAL_KIND_ORIGIN: Readonly<Record<string, string>> = {
 
 /** Where a signal came from, in a few words. @internal Exported for tests. */
 export function signalOrigin(row: Pick<ReportRow, 'source' | 'description' | 'signal_kind'>): string {
-  if (row.source === 'code_audit') return 'Code audit'
+  // r4 P2-11: named apart from CI's code count (Promises › Predicted): a different job.
+  if (row.source === 'code_audit') return "Mushi Mushi's code audit"
   const byKind = row.signal_kind ? SIGNAL_KIND_ORIGIN[row.signal_kind] : undefined
   if (byKind) return byKind
   const head = (row.description ?? '').slice(0, 10).toLowerCase()
@@ -181,7 +193,7 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
   const trail = usePageData<SignalTrailData>(enabled ? '/v1/admin/bug-trail/signals' : null, { deps: [scope], scope })
   const trailLines = signalTrailLines(trail.data?.hours)
   const sources = trail.data?.collection ?? null
-  const lines = sourceLines(sources)
+  const cards = sourceCards(sources)
   const back = comingBack(trail.data?.persistence)
   // Loaded, but the 30-day sum could not be read (or an older API): say so instead of showing nothing.
   const persistenceUnread = !trail.loading && trail.data != null && !trail.data.persistence
@@ -228,37 +240,14 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
   const groups = groupSignals(rows)
 
   return (
-    <section aria-label="Signals" data-testid="mushi-signals">
-      <p className="mb-3 text-sm text-fg-secondary text-pretty">
+    <section aria-label="Signals" className="flex min-w-0 flex-col gap-[var(--page-gap,1.5rem)]" data-testid="mushi-signals">
+      {/* What you can act on first: the guesses on the list now (ADR 0147). */}
+      <Card>
+      <HelpNote className="mb-1" lead={<h2 className="text-sm font-semibold text-fg">On the list now</h2>}>
         Nobody reported these. They are code-audit findings, rage clicks, and the Sentry issues your Sentry settings
         keep out of Bugs (web vitals, noise titles, issues under your minimum). A new one is not diagnosed or counted
         until you promote it. Each leaves after 14 days.
-      </p>
-      {lines.length > 0 && (
-        <ul className="mb-3 space-y-0.5 text-xs" aria-label="What is collected" data-testid="mushi-signals-sources">
-          {lines.map((l) => (
-            <li key={l.id} data-testid="mushi-signal-source" data-state={l.tone}>
-              <span aria-hidden="true" className={TONE_CLASS[l.tone]}>
-                {l.glyph}
-              </span>{' '}
-              <span className="font-medium text-fg-secondary">{l.label}:</span>{' '}
-              <span className={l.tone === 'error' ? 'text-danger' : 'text-fg-muted'}>{l.text}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {trail.data?.trailError && (
-        <p className="mb-3 text-xs text-fg-muted" data-testid="mushi-signals-trail-unread">
-          Could not read which signals left the list and how. Try again in a moment.
-        </p>
-      )}
-      {trailLines.length > 0 && (
-        <ul className="mb-3 space-y-0.5 text-xs text-fg-muted" aria-label="Signals that left" data-testid="mushi-signals-trail">
-          {trailLines.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
+      </HelpNote>
       {rows.length === 0 ? (
         <EmptyState
           {...(trail.loading
@@ -268,12 +257,12 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
               : emptyCopy(sources, { comingBack: back.rows.length > 0 }))}
         />
       ) : (
-        <ul className="divide-y divide-edge-subtle rounded-md border border-edge-subtle bg-surface-raised">
+        <ul className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle">
           {groups.map(({ lead: row, members }) => {
             const leaves = leavesIn(row.signal_expires_at)
             const evidence = signalEvidence(members)
             return (
-              <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5" data-testid="mushi-signal-row">
+              <li key={row.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 hover:bg-surface-hover" data-testid="mushi-signal-row">
                 <div className="min-w-0 flex-1">
                   <Link
                     to={reportDetailPath(row.id, row.project_id)}
@@ -328,14 +317,52 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
           })}
         </ul>
       )}
+      {/* Rows are causes now, so the line names both numbers. */}
+      {total > rows.length || groups.length < rows.length ? (
+        <p className="mt-2 text-xs text-fg-muted" data-testid="mushi-signals-footer">
+          {total > rows.length ? `Showing the newest ${rows.length} of ${total} guesses` : `${rows.length} guesses`}
+          {groups.length < rows.length ? `, as ${groups.length} rows (one per cause).` : '.'}
+        </p>
+      ) : null}
+      {trail.data?.trailError && (
+        <p className="mt-2 text-xs text-fg-secondary" data-testid="mushi-signals-trail-unread">
+          Could not read which signals left the list and how. Try again in a moment.
+        </p>
+      )}
+      {trailLines.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-xs text-fg-secondary" aria-label="Signals that left" data-testid="mushi-signals-trail">
+          {trailLines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      </Card>
+      {cards.length > 0 && (
+        // Every source in one row: Collecting, or Not run yet, never "Failed" (North Star spec 2026-12-14, §3.5).
+        <Card>
+          <h2 className="mb-2 text-sm font-semibold text-fg">Where signals come from</h2>
+          <ul className="grid gap-x-4 gap-y-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="What is collected" data-testid="mushi-signals-sources">
+            {cards.map((card) => (
+              <li key={card.id} className="flex min-w-0 flex-col gap-0.5 text-sm" data-testid="mushi-signal-source" data-state={card.tone} data-outcome={card.outcome}>
+                <span className="font-medium text-fg">{card.label}</span>
+                <span className={`font-medium ${TONE_CLASS[card.tone]}`} data-testid="mushi-signal-source-state">
+                  <span aria-hidden="true">{card.glyph}</span> {card.state}
+                </span>
+                <span className="text-fg-secondary">{card.note}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      <SignalHeatStrip scope={scope} enabled={enabled} />
       {back.rows.length > 0 ? (
-        <section aria-label="Keeps coming back" className="mt-4" data-testid="mushi-signals-coming-back">
-          <h3 className="mb-1 text-xs font-semibold text-fg-secondary">
+        <section aria-label="Keeps coming back" className="layout-section" data-testid="mushi-signals-coming-back">
+          <h2 className="mb-2 text-sm font-semibold text-fg">
             Keeps coming back: the last 30 days, signals that left the list included
-          </h3>
-          <ul className="divide-y divide-edge-subtle border-y border-edge-subtle">
+          </h2>
+          <ul className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle">
             {back.rows.map((r) => (
-              <li key={`${r.group.projectId}:${r.group.leadId}`} className="px-3 py-2" data-testid="mushi-signal-coming-back-row">
+              <li key={`${r.group.projectId}:${r.group.leadId}`} className="px-4 py-2" data-testid="mushi-signal-coming-back-row">
                 <Link
                   to={reportDetailPath(r.group.leadId, r.group.projectId)}
                   className="block truncate text-sm font-medium text-fg hover:underline"
@@ -359,15 +386,8 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
           ) : null}
         </section>
       ) : persistenceUnread ? (
-        <p className="mt-3 text-xs text-fg-muted" data-testid="mushi-signals-coming-back-unread">
+        <p className="layout-section text-sm text-fg-secondary" data-testid="mushi-signals-coming-back-unread">
           Could not add up the signals of the last 30 days. Try again in a moment.
-        </p>
-      ) : null}
-      {/* Rows are causes now, so the line names both numbers. */}
-      {total > rows.length || groups.length < rows.length ? (
-        <p className="mt-2 text-xs text-fg-muted" data-testid="mushi-signals-footer">
-          {total > rows.length ? `Showing the newest ${rows.length} of ${total} guesses` : `${rows.length} guesses`}
-          {groups.length < rows.length ? `, as ${groups.length} rows (one per cause).` : '.'}
         </p>
       ) : null}
     </section>

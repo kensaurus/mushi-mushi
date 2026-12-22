@@ -10,6 +10,7 @@
 import type { HistoryRow } from '../../lib/providersView'
 import { ageLabel, groupHistory, plainChanges } from '../../lib/providersView'
 import { Chip } from '../signal/Chip'
+import { Card } from '../ui'
 
 
 const OP_WORD: Record<HistoryRow['op'], string> = { INSERT: 'added', UPDATE: 'changed', DELETE: 'deleted' }
@@ -31,24 +32,39 @@ function When({ at, now }: { at: string; now: number }) {
   )
 }
 
+/** A change longer than this many words folds behind its field name. */
+const LONG_CHANGE_WORDS = 6
+
 /** What changed, in plain words (plainChanges); wraps instead of cutting off at 390. */
 function Changes({ changes }: { changes: readonly string[] }) {
   return (
-    <span className="flex min-w-0 flex-wrap gap-x-2" data-testid="hist-changes">
-      {changes.map((c) => (
-        <span key={c} className="min-w-0 wrap-anywhere text-fg-secondary">
-          {c}
-        </span>
-      ))}
-    </span>
+    <div className="flex min-w-0 flex-wrap gap-x-2" data-testid="hist-changes">
+      {changes.map((c) => {
+        // text walls round 3: a long free-text change ("note: …" before → after) is its field name; the text opens on request.
+        const cut = c.indexOf(': ')
+        if (c.split(/\s+/).length > LONG_CHANGE_WORDS && cut > 0) {
+          return (
+            <details key={c} className="min-w-0 text-fg-secondary">
+              <summary className="cursor-pointer whitespace-nowrap">{c.slice(0, cut)} changed</summary>
+              <span className="block wrap-anywhere">{c.slice(cut + 2)}</span>
+            </details>
+          )
+        }
+        return (
+          <span key={c} className="min-w-0 wrap-anywhere text-fg-secondary">
+            {c}
+          </span>
+        )
+      })}
+    </div>
   )
 }
 
 function Row({ r, now, showKind }: { r: HistoryRow; now: number; showKind: boolean }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-0.5 bg-surface px-2.5 py-1 text-2xs" data-testid={`history-${r.id}`}>
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-xs" data-testid={`history-${r.id}`}>
       <When at={r.at} now={now} />
-      <span className="font-mono font-semibold text-fg">{r.actor}</span>
+      <span className="font-semibold text-fg">{r.actor}</span>
       <OpBadge op={r.op} />
       {showKind && <Chip>{r.kind}</Chip>}
       <span className="font-bold text-fg">{r.subject}</span>
@@ -63,14 +79,16 @@ export function HistoryPanel({ rows, now }: { rows: readonly HistoryRow[]; now: 
   // "route" on every row said nothing: the kind chip shows only when routes and accounts mix.
   const showKind = new Set(rows.map((r) => r.kind)).size > 1
   return (
-    <ul className="list-none divide-y divide-edge-subtle overflow-hidden rounded-md border border-edge p-0" aria-label="Changes, newest first" data-testid="providers-history">
+    // One panel holds the list (ADR 0147); the rows are ruled, the list is not a box.
+    <Card>
+    <ul className="list-none divide-y divide-edge-subtle p-0" aria-label="Changes, newest first" data-testid="providers-history">
       {items.map((it) =>
         it.type === 'row' ? (
           <Row key={it.row.id} r={it.row} now={now} showKind={showKind} />
         ) : it.type === 'same' ? (
-          <li key={it.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 bg-surface px-2.5 py-1 text-2xs" data-testid={`history-${it.id}`}>
+          <li key={it.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-xs" data-testid={`history-${it.id}`}>
             <When at={it.rows[0]!.at} now={now} />
-            <span className="font-mono font-semibold text-fg">{it.actor}</span>
+            <span className="font-semibold text-fg">{it.actor}</span>
             <Changes changes={it.changes} />
             <span className="text-fg-muted">on</span>
             <span className="flex min-w-0 flex-wrap gap-x-1.5 font-bold text-fg">
@@ -83,11 +101,11 @@ export function HistoryPanel({ rows, now }: { rows: readonly HistoryRow[]; now: 
             </span>
           </li>
         ) : (
-          <li key={it.id} className="bg-surface text-2xs" data-testid={`history-${it.id}`}>
+          <li key={it.id} className="text-xs" data-testid={`history-${it.id}`}>
             <details>
               <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 px-2.5 py-1 hover:bg-surface-hover">
                 <When at={it.rows[0]!.at} now={now} />
-                <span className="font-mono font-semibold text-fg">{it.actor}</span>
+                <span className="font-semibold text-fg">{it.actor}</span>
                 <OpBadge op={it.op} />
                 <span className="font-bold text-fg">
                   {it.rows.length} {it.kind === 'route' ? 'routes' : 'accounts'}
@@ -106,5 +124,6 @@ export function HistoryPanel({ rows, now }: { rows: readonly HistoryRow[]; now: 
         ),
       )}
     </ul>
+    </Card>
   )
 }

@@ -14,8 +14,7 @@ import { apiFetch } from '../../lib/supabase'
 import { usePageData } from '../../lib/usePageData'
 import { useToast } from '../../lib/toast'
 import { Toggle } from '../ui'
-import { IconBell } from '../icons'
-import { SettingsList, SettingsRow } from './SettingsRow'
+import { SettingsRow } from './SettingsRow'
 
 interface LifecycleEmailsState {
   enabled: boolean
@@ -52,31 +51,29 @@ export function LifecycleEmailsToggle() {
   }
 
   return (
-    <SettingsList title="Your account" description="Settings for you, not just this project. They save straight away.">
-      <SettingsRow
-        icon={<IconBell size={16} />}
-        title="Onboarding emails"
-        purpose="A short series while you set up: a welcome with your snippet, a nudge if no report has arrived after two days, and a one-question check-in after a week. Account email only; no marketing list, no tracking pixels."
-        status={
-          error ? (
-            <p className="text-sm text-danger">
-              Couldn&apos;t load this setting.{' '}
-              <button type="button" onClick={reload} className="underline underline-offset-2 hover:text-fg">
-                Retry
-              </button>
-            </p>
-          ) : undefined
-        }
-        action={
-          <Toggle
-            ariaLabel="Onboarding emails"
-            label={enabled ? 'On' : 'Off'}
-            checked={enabled}
-            disabled={loading || saving || Boolean(error)}
-            onChange={(next) => void setEnabled(next)}
-          />
-        }
-      />
-    </SettingsList>
+    <SettingsRow
+      title="Onboarding emails"
+      tag="Setup emails"
+      purpose="A short series while you set up: a welcome with your snippet, a nudge if no report has arrived after two days, and a one-question check-in after a week. Account email only; no marketing list, no tracking pixels."
+      status={
+        error ? (
+          <p className="text-xs text-danger">
+            Couldn&apos;t load this setting.{' '}
+            <button type="button" onClick={reload} className="underline underline-offset-2 hover:text-fg">
+              Retry
+            </button>
+          </p>
+        ) : undefined
+      }
+      action={
+        <Toggle
+          ariaLabel="Onboarding emails"
+          label={enabled ? 'On' : 'Off'}
+          checked={enabled}
+          disabled={loading || saving || Boolean(error)}
+          onChange={(next) => void setEnabled(next)}
+        />
+      }
+    />
   )
 }

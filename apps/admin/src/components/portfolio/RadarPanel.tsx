@@ -28,7 +28,9 @@ import { CopyPromptButton } from '../gates/CopyFixPromptButton'
 import { DependencyHolesTable } from '../recipe/DependencyHolesTable'
 import { fixAllHolesPrompt, type HoleRow } from '../recipe/dependencyHoles'
 import { DEPENDENCY_RULE, rankProblems } from '../recipe/recipeVerdict'
+import { HelpNote } from '../ui/HelpNote'
 import { groupRadarDetectors, radarBadge, radarErrorSentence } from './portfolioView'
+import { SUSPECTED_HINT } from '../../lib/findingEvidence'
 
 type Detector = RadarView['detectors'][number]
 
@@ -67,7 +69,9 @@ export function checkFixPrompt(d: Pick<Detector, 'title' | 'reason' | 'findings'
 
 function glyphFor(d: Detector): { tone: SignalTone; word: string } {
   if (d.state === 'error') return { tone: 'off', word: 'Could not finish' }
-  return radarBadge(d).tone === 'danger' ? { tone: 'danger', word: 'Error' } : { tone: 'warn', word: 'Warning' }
+  const badge = radarBadge(d)
+  if (badge.tone === 'neutral') return { tone: 'off', word: badge.label }
+  return badge.tone === 'danger' ? { tone: 'danger', word: 'Error' } : { tone: 'warn', word: 'Warning' }
 }
 
 export function RadarPanel({
@@ -97,9 +101,9 @@ export function RadarPanel({
         </Btn>
       }
     >
-      <p className="mb-2 text-xs text-fg-muted">
+      <HelpNote className="mb-2 text-sm text-fg-secondary" lead="Problems that never throw an error.">
         Problems that never throw an error: store rules, an expiring domain, a broken privacy link, a known hole in a dependency.
-      </p>
+      </HelpNote>
       {notice && (
         <Callout tone={notice.tone}>
           <span role="status">{notice.text}</span>
@@ -122,8 +126,8 @@ export function RadarPanel({
             </p>
           )}
           {groups.notChecked.length > 0 && (
-            <details className="rounded-sm border border-edge-subtle px-2.5 py-1.5">
-              <summary className="cursor-pointer text-xs text-fg-secondary hover:text-fg">
+            <details className="border-t border-rule-subtle pt-2">
+              <summary className="cursor-pointer text-sm text-fg-secondary hover:text-fg">
                 <StatusGlyph tone="off" className="mr-1 inline" />
                 {groups.notChecked.length} not checked yet (not a pass)
               </summary>
@@ -131,8 +135,8 @@ export function RadarPanel({
             </details>
           )}
           {groups.passing.length > 0 && (
-            <details className="rounded-sm border border-edge-subtle px-2.5 py-1.5">
-              <summary className="cursor-pointer text-xs text-fg-secondary hover:text-fg">
+            <details className="border-t border-rule-subtle pt-2">
+              <summary className="cursor-pointer text-sm text-fg-secondary hover:text-fg">
                 <StatusGlyph tone="ok" className="mr-1 inline" />
                 {groups.passing.length} passing
               </summary>
@@ -141,7 +145,7 @@ export function RadarPanel({
           )}
         </div>
       )}
-      <p className="mt-2 border-t border-edge-subtle pt-2 text-2xs text-fg-muted">
+      <p className="mt-2 border-t border-edge-subtle pt-2 text-xs text-fg-muted">
         Mushi Mushi's own setup checks (provider keys, spend caps, webhooks, index freshness) are on the{' '}
         <Link to="/fullstack-audit" className={LINK_ACCENT}>Full-stack audit</Link> page.
       </p>
@@ -160,7 +164,7 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
         <StatusGlyph tone={g.tone} label={g.word} />
         <span className="min-w-0 flex-1 basis-56">
           <span className="text-sm font-semibold text-fg" title={d.prevents}>{d.title}</span>
-          <span className={`ml-2 text-2xs font-bold uppercase ${TONE_INK[g.tone]}`}>{d.state === 'error' ? 'could not finish' : 'not met'}</span>
+          <span className={`ml-2 text-sm font-medium ${TONE_INK[g.tone]}`} title={d.state !== 'error' && g.tone === 'off' ? SUSPECTED_HINT : undefined}>{d.state === 'error' ? 'Could not finish' : g.tone === 'off' ? 'Suspected' : 'Not met'}</span>
           <span className="block truncate text-xs text-fg-secondary" title={cause}>{cause}</span>
         </span>
         <span className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -178,7 +182,7 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
       {d.state === 'error' && (
         <details className="pl-5 text-2xs text-fg-muted">
           <summary className="cursor-pointer hover:text-fg-secondary">Details</summary>
-          <p className="mt-1 font-mono wrap-break-word">{d.reason}</p>
+          <p className="mt-1 wrap-break-word">{d.reason}</p>
         </details>
       )}
       {dependency ? (
@@ -192,6 +196,10 @@ function ProblemRow({ d, holes, onRerun, running }: { d: Detector; holes: HoleRo
   )
 }
 
+/** A finding message longer than this shows its first words and opens the rest. */
+const LONG_FINDING_WORDS = 12
+const FINDING_PREVIEW_WORDS = 8
+
 /**
  * A check's findings, each with its own labeled "Copy fix prompt" (ADR 0078:
  * visible name, 28px on a desktop, 40px on a phone). An icon-only 24px target
@@ -202,7 +210,15 @@ function FindingList({ findings }: { findings: Detector['findings'] }) {
     <ul className="flex flex-col gap-0.5 border-l-2 border-edge-subtle pl-2.5" data-testid="radar-findings">
       {list.map((f) => (
         <li key={f.id} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
-          <span className="min-w-0 text-fg">{f.message}</span>
+          {/* text walls round 3: a long finding shows its first words; the whole message opens under it. */}
+          {f.message.split(/\s+/).length > LONG_FINDING_WORDS ? (
+            <details className="min-w-0 flex-1 text-fg">
+              <summary className="cursor-pointer truncate">{f.message.split(/\s+/).slice(0, FINDING_PREVIEW_WORDS).join(' ')}…</summary>
+              <span className="block text-fg-secondary">{f.message}</span>
+            </details>
+          ) : (
+            <span className="min-w-0 text-fg">{f.message}</span>
+          )}
           {f.fix && (
             <span className="shrink-0">
               <CopyPromptButton text={`${f.message}\n\nFix: ${f.fix}`} label="Copy fix prompt" testId="copy-finding-prompt" />
@@ -215,7 +231,7 @@ function FindingList({ findings }: { findings: Detector['findings'] }) {
   if (findings.length <= 3) return <div className="pl-5">{rows(findings)}</div>
   return (
     <details className="pl-5">
-      <summary className="cursor-pointer text-xs text-fg-secondary hover:text-fg">{findings.length} findings</summary>
+      <summary className="cursor-pointer text-sm text-fg-secondary hover:text-fg">{findings.length} findings</summary>
       <div className="mt-1">{rows(findings)}</div>
     </details>
   )

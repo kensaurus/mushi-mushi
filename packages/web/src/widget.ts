@@ -20,6 +20,7 @@ import { readPageFaviconHref, isMushiReportFeeling, MUSHI_COPY, MUSHI_GEOMETRY }
 import { FEATURE_REQUEST_INTENT, REPORTER_READ_DEADLINE_MS, bindFaviconFallbacks, isNotSentOutcome, isSubmitShortcut, loadAssistantSession, saveAssistantSession, clearAssistantSession, readLauncherDismissed, routeMatches, withDeadline, writeLauncherDismissed } from './widget-helpers';
 import type {
   AssistantTurn,
+  NotSentKind,
   PendingReply,
   ScreenshotErrorReason,
   WidgetCallbacks,
@@ -32,8 +33,8 @@ import type {
 // Re-exported so existing `from './widget'` import sites and the package barrel
 // keep resolving these public contracts unchanged after the helper split.
 export type { WidgetCallbacks, WidgetRewardsState, WidgetSubmitOutcome } from './widget-helpers';
-import { feelingShown, intentFromFeeling, LAZY_STEPS, renderBrandFooter, renderKit, renderOutdatedBanner, renderView, resolveReporterCopy } from './widget-render';
-import type { WidgetRenderCtx } from './widget-render';
+import { categoryFromFeeling, feelingLabel, feelingShown, intentFromFeeling, LAZY_STEPS, needSomethingWords, renderBrandFooter, renderKit, renderOutdatedBanner, renderView, resolveReporterCopy } from './widget-render';
+import type { FeelingCtx, WidgetRenderCtx } from './widget-render';
 
 /** Heuristic: hedging / capability-limit answers should offer a report escape. */
 function looksUnsureAssistantAnswer(text: string): boolean {
@@ -68,7 +69,7 @@ const REGIONS = ['notice', 'header', 'lead', 'meter', 'body', 'footer', 'brand']
 type Region = (typeof REGIONS)[number];
 
 /** Form fields whose value, focus and caret survive a region patch. */
-const FIELDS = ['description', 'reporter-reply', 'magic-link-email', 'optin-email'] as const;
+const FIELDS = ['trying', 'description', 'reporter-reply', 'magic-link-email', 'optin-email'] as const;
 const BUILTIN: readonly string[] = ['bug', 'slow', 'visual', 'confusing', 'other'];
 const FOCUSABLE = 'button:not([disabled]),textarea:not([disabled]),input:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
 
@@ -113,8 +114,6 @@ export class MushiWidget {
   private intent: string | null = null;
   /** The optional "What happened?" choice (ADR 0131); null = skipped. */
   private feeling: MushiReportFeeling | null = null;
-  /** Host custom categories revealed under "More…". */
-  private showAllCategories = false;
   /** Header overflow menu. */
   private showMoreNav = false;
   /** Send was pressed below the minimum; the meter stays red until the text is long enough. */
@@ -146,11 +145,14 @@ export class MushiWidget {
   private elementSelected = false;
   private elementCapturing = false;
   private elementError = false;
+  private focusBeforeHide: string | null = null;
   private submitting = false;
   /** Hint element injected outside the shadow DOM during element selection. */
   private selectorHint: HTMLDivElement | null = null;
   private triggerVisible = true;
   private triggerShrunk = false;
+  /** The on-demand views did not load; asked again on Try again or the next open. */
+  private viewsFailed = false;
   private triggerHiddenByScroll = false;
   private sdkFreshness: { latest: string | null; current: string; deprecated: boolean; message?: string | null } | null = null;
   /** Brand-footer ref (SDK sets it once hashed) + once-per-instance impression latch. */
@@ -215,7 +217,7 @@ export class MushiWidget {
   private lastSubmitFailureKind: WidgetSubmitOutcome['failureKind'];
   private lastSubmitScreenshotDropped = false;
   /** The last submit never left the device; the report step says why. */
-  private submitNotSent: 'blocked' | 'throttled' | null = null;
+  private submitNotSent: NotSentKind | null = null;
   /** Whether the user has clicked ✕ on the header banner this session. */
   private bannerDismissed = false;
   private bannerResizeObserver: ResizeObserver | null = null;
@@ -293,7 +295,8 @@ export class MushiWidget {
       outdatedBanner: config.outdatedBanner ?? 'auto',
       screenshotSensitiveHint: config.screenshotSensitiveHint ?? true,
       betaMode: config.betaMode ?? {},
-      minDescriptionLength: config.minDescriptionLength ?? 8,
+      // Deprecated and ignored (no minimum length since the owner's console audit, 2026-12-16).
+      minDescriptionLength: config.minDescriptionLength ?? 0,
       dashboardUrl: config.dashboardUrl ?? '',
       responseSlaLabel: config.responseSlaLabel ?? '',
       featureRequestCard: config.featureRequestCard ?? true,
@@ -436,6 +439,7 @@ export class MushiWidget {
     if (this.isOpen || this.captureMode) return;
     this.rememberOpener();
     this.isOpen = true;
+    this.viewsFailed = false;
     this.openCount++;
     this.screenshotAttached = false;
     this.screenshotCapturing = false;
@@ -448,6 +452,7 @@ export class MushiWidget {
     this.elementSelected = false;
     this.elementCapturing = false;
     this.elementError = false;
+    this.focusBeforeHide = null;
     this.submitting = false;
     this.submittedAt = null;
     this.removeSelectorHint();
@@ -469,7 +474,6 @@ export class MushiWidget {
     const custom = cat ? this.resolveCustomCategory(cat) : undefined;
     // 'other' is a tile now (ADR 0070), so it preselects like the rest.
     this.chip = options?.featureRequest ? 'idea' : custom ? cat! : cat && BUILTIN.includes(cat) ? cat : null;
-    this.showAllCategories = Boolean(custom);
     this.removeToast();
     this.barClearance = this.measureFixedBars();
     this.render();
@@ -479,7 +483,6 @@ export class MushiWidget {
   close(): void {
     if (!this.isOpen) return;
     this.isOpen = false;
-    this.showAllCategories = false;
     this.showMoreNav = false;
     this.betaOpen = false;
     this.render();
@@ -504,6 +507,7 @@ export class MushiWidget {
     if (this.isOpen || this.captureMode) return;
     this.rememberOpener();
     this.isOpen = true;
+    this.viewsFailed = false;
     this.openCount++;
     this.callbacks.onOpen();
   }
@@ -693,6 +697,7 @@ export class MushiWidget {
     this.elementCapturing = capturing;
     if (capturing) {
       this.elementError = false;
+      this.focusBeforeHide = '[data-action="element"]';
       this.showSelectorHint();
     } else {
       this.removeSelectorHint();
@@ -702,21 +707,35 @@ export class MushiWidget {
 
   /** Hide the panel (keep the host) during element selection so page clicks reach the page. */
   hidePanel(): void {
+    if (!this.focusBeforeHide) {
+      const active = this.shadow.activeElement as HTMLElement | null;
+      if (active && this.panel.contains(active)) {
+        this.focusBeforeHide = focusKey(active);
+      }
+    }
     this.panel.style.display = 'none';
   }
 
   showPanel(): void {
     this.panel.style.display = '';
+    const key = this.focusBeforeHide;
+    this.focusBeforeHide = null;
+    if (this.isOpen && key) {
+      const target =
+        this.panel.querySelector<HTMLElement>(key) ??
+        Array.from(this.panel.querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => !el.closest('[hidden]'));
+      target?.focus({ preventScroll: true });
+    }
   }
 
   private showSelectorHint(): void {
     this.removeSelectorHint();
     const hint = document.createElement('div');
     hint.id = 'mushi-selector-hint';
-    hint.setAttribute('role', 'status');
-    hint.setAttribute('aria-live', 'polite');
-    hint.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483646;background:rgba(17,17,17,.92);color:#fff;font:12px/1.4 system-ui,sans-serif;padding:8px 16px;border-radius:20px;pointer-events:none;white-space:nowrap;box-shadow:0 2px 12px rgba(0,0,0,.35)';
-    hint.textContent = this.locale.step3.elementSelectorHint;
+    hint.style.cssText = 'position:fixed;bottom:calc(24px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:2147483646;background:rgba(17,17,17,.92);color:#fff;font:12px/1.4 system-ui,sans-serif;padding:14px 16px;border-radius:24px;white-space:nowrap;box-shadow:0 2px 12px rgba(0,0,0,.35)';
+    // A finger has no Tab or Esc: say what to tap. The picker cancels on a tap on this hint.
+    const { elementCapturing, elementSelectorHint } = this.locale.step3;
+    hint.textContent = `${window.matchMedia?.('(pointer: coarse)').matches ? elementCapturing : elementSelectorHint}  ✕`;
     document.body.appendChild(hint);
     this.selectorHint = hint;
   }
@@ -763,6 +782,26 @@ export class MushiWidget {
 
   setIdentifiedUser(user: { name?: string; email?: string } | null): void {
     this.identifiedUser = user;
+    if (this.isOpen) this.render();
+  }
+
+  /** The person signed out, or another one signed in: nothing of theirs stays in the panel. */
+  forgetPerson(): void {
+    this.close();
+    this.closePerson();
+    this.lastReportId = null;
+    this.pendingReplies = [];
+    this.drafts = {};
+    this.setScreenshotPreview(null);
+  }
+
+  /** Their reports closed (a null identity token): hide what was theirs, keep what is being typed. */
+  closePerson(): void {
+    this.identifiedUser = this.testerJwt = this.testerInfo = this.crossAppReports = this.testerReputation = null;
+    this.rewardsState = this.selectedReportId = this.timeline = null;
+    this.reporterReports = [];
+    this.reporterComments = [];
+    this.clearAssistantTranscript();
     if (this.isOpen) this.render();
   }
 
@@ -1413,8 +1452,9 @@ export class MushiWidget {
 
   private buildTrigger(effective: string): HTMLButtonElement {
     const tab = effective === 'edge-tab';
+    const words = isTextLabel(this.config.triggerText);
     const trigger = document.createElement('button');
-    trigger.className = `mushi-trigger ${this.config.position}${tab ? ' edge-tab' : ''}${tab && isTextLabel(this.config.triggerText) ? ' text' : ''}${this.triggerShrunk ? ' shrunk' : ''}`;
+    trigger.className = `mushi-trigger ${this.config.position}${tab ? ' edge-tab' : ''}${words ? ' text' : ''}${this.triggerShrunk ? ' shrunk' : ''}`;
     if (tab) {
       const face = document.createElement('span');
       face.className = 'mushi-trigger-face';
@@ -1423,7 +1463,8 @@ export class MushiWidget {
     } else {
       trigger.textContent = this.config.triggerText;
     }
-    trigger.setAttribute('aria-label', this.locale.widget.trigger);
+    // Words on the button are its name (WCAG 2.5.3): voice control users say what they see.
+    if (!words) trigger.setAttribute('aria-label', this.locale.widget.trigger);
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.style.zIndex = String(this.config.zIndex);
     trigger.addEventListener('click', () => {
@@ -1505,7 +1546,8 @@ export class MushiWidget {
       return;
     }
     const ctx = this.renderCtx();
-    if (!viewsModule && (LAZY_STEPS.has(this.step) || (this.step === 'success' && (this.channels.email || this.channels.push)))) {
+    // One try per need: a chunk that cannot load (offline, CSP, an old deploy) shows Try again instead of asking forever.
+    if (!viewsModule && !this.viewsFailed && (LAZY_STEPS.has(this.step) || (this.step === 'success' && (this.channels.email || this.channels.push)))) {
       void this.preloadViews().then(() => { if (this.isOpen) this.render(); });
     }
     const view = renderView(ctx);
@@ -1566,8 +1608,9 @@ export class MushiWidget {
    * the textarea, else the title, so screen readers announce where they are.
    */
   private focusView(): void {
+    // ① first on a fresh report screen; the free text once something is written or an idea is picked.
     const firstStep = this.step === 'report' && !this.chip && !(this.drafts.description ?? '').trim()
-      ? this.panel.querySelector<HTMLElement>('.mushi-tile[tabindex="0"]')
+      ? this.panel.querySelector<HTMLElement>('[data-role="trying"]')
       : null;
     const target = firstStep
       ?? this.panel.querySelector<HTMLElement>('[data-role="description"]')
@@ -1841,16 +1884,21 @@ export class MushiWidget {
     this.teardownViewportHandlers();
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     if (!vv) return;
+    let last = 0;
     const update = () => {
-      const keyboardInset = window.innerHeight - vv.height - vv.offsetTop;
-      if (keyboardInset > 50) {
-        panel.style.setProperty('--mushi-keyboard-inset', `${Math.round(keyboardInset)}px`);
-        panel.classList.add('keyboard-open');
-      } else {
-        panel.style.setProperty('--mushi-keyboard-inset', '0px');
-        panel.classList.remove('keyboard-open');
-      }
+      // Pinch zoom shrinks the visual viewport too, and that is no keyboard: measure it unzoomed.
+      const height = vv.height * vv.scale;
+      const gap = Math.round(window.innerHeight - height - (vv.scale > 1 ? 0 : vv.offsetTop));
+      const inset = gap > 50 ? gap : 0;
+      panel.style.setProperty('--mushi-keyboard-inset', `${inset}px`);
+      // Attributes, not classes: every render rewrites the class list.
+      panel.toggleAttribute('data-tight', height < 700 || window.innerWidth < 361);
+      panel.toggleAttribute('data-lift', inset > 0 || height < 500);
+      // The keyboard took the room under the field being typed in.
+      if (inset > last) this.shadow.activeElement?.scrollIntoView?.({ block: 'nearest' });
+      last = inset;
     };
+    update();
     vv.addEventListener('resize', update, { passive: true });
     vv.addEventListener('scroll', update, { passive: true });
     const onFocus = () => requestAnimationFrame(update);
@@ -1868,25 +1916,34 @@ export class MushiWidget {
   }
 
   /**
-   * Minimum description length (default 8, Plan 018 §1.1), halved for CJK
-   * locales where each character carries more meaning.
+   * Any one thing the reporter said or showed: a line in either box, a "What happened?" answer,
+   * a quick pick, a pointed-at element or a screenshot they took. No minimum length (owner's
+   * console audit, 2026-12-16); `minDescriptionLength` is ignored.
    */
-  private effectiveMinLength(): number {
-    const base = this.config.minDescriptionLength ?? 8;
-    return /^(ja|zh|ko)$/.test(this.lang) ? Math.max(4, Math.floor(base / 2)) : base;
-  }
-
-  /** Enough words, or something the reporter attached on purpose. */
   private canSend(): boolean {
-    return (this.drafts.description ?? '').trim().length >= this.effectiveMinLength()
+    return Boolean((this.drafts.description ?? '').trim())
+      || (this.chip !== 'idea' && Boolean((this.drafts.trying ?? '').trim()))
+      || (this.feeling !== null && feelingShown(this.feelingCtx()))
+      || this.intent !== null
       || this.elementSelected
       || (this.screenshotAttached && this.screenshotByUser);
   }
 
-  /** Characters still needed for Send (0 once `canSend()`), for the meter. */
+  /** The few fields `feelingShown` reads, without building a render context (which calls `canSend`). */
+  private feelingCtx(): FeelingCtx {
+    return { config: this.config, chip: this.chip, locale: this.locale, resolveCustomCategory: (id) => this.resolveCustomCategory(id) };
+  }
+
+  /** 0 once `canSend()`, else 1: the meter says what is enough, never a count of characters. */
   private charsNeeded(): number {
-    if (this.canSend()) return 0;
-    return Math.max(1, this.effectiveMinLength() - (this.drafts.description ?? '').trim().length);
+    return this.canSend() ? 0 : 1;
+  }
+
+  /** Clears the "say something" nudge the moment Send would go through, and says so once. */
+  private noteReady(wasReady: boolean): void {
+    if (wasReady || !this.canSend()) return;
+    this.lengthNudge = false;
+    this.announce(this.locale.panel.ready ?? 'Ready to send');
   }
 
   private unreadCount(): number {
@@ -1901,15 +1958,14 @@ export class MushiWidget {
       rc: this.rc,
       lang: this.lang,
       views: viewsModule,
+      viewsFailed: this.viewsFailed,
       step: this.step,
       callbacks: this.callbacks,
       chip: this.chip,
       intent: this.intent,
       feeling: this.feeling,
-      showAllCategories: this.showAllCategories,
       draftLength: (this.drafts.description ?? '').length,
       charsNeeded: this.charsNeeded(),
-      minLength: this.effectiveMinLength(),
       lengthNudge: this.lengthNudge,
       nudgeShake: this.nudgeShake,
       betaOpen: this.betaOpen,
@@ -2001,14 +2057,12 @@ export class MushiWidget {
       const el = e.target as HTMLTextAreaElement;
       const role = el.dataset?.role;
       if (!role) return;
-      const wasReady = role === 'description' && this.canSend();
+      const sendInput = role === 'description' || role === 'trying';
+      const wasReady = sendInput && this.canSend();
       this.drafts[role] = el.value;
       if (el.tagName === 'TEXTAREA' && role !== 'description') autoGrow(el);
-      if (role === 'description') {
-        if (!wasReady && this.canSend()) {
-          this.lengthNudge = false;
-          this.announce(this.locale.panel.ready ?? 'Ready to send');
-        }
+      if (sendInput) {
+        this.noteReady(wasReady);
         this.render();
       }
     });
@@ -2083,25 +2137,30 @@ export class MushiWidget {
       case 'hide-launcher': this.dismissLauncherForSession(); return;
       case 'toggle-more-nav': this.showMoreNav = !this.showMoreNav; this.betaOpen = false; this.render(); return;
       case 'toggle-beta': this.betaOpen = !this.betaOpen; this.showMoreNav = false; this.render(); return;
-      case 'show-all-categories': this.showAllCategories = true; this.render(); return;
       case 'chip': {
         const id = el.dataset.category ?? '';
+        const wasReady = this.canSend();
         // A second tap on the picked chip clears it: the type is optional.
         this.chip = this.chip === id ? null : id;
         this.intent = null;
+        this.noteReady(wasReady);
         this.render();
         return;
       }
       case 'intent': {
         const it = el.dataset.intent ?? null;
+        const wasReady = this.canSend();
         this.intent = this.intent === it ? null : it;
+        this.noteReady(wasReady);
         this.render();
         return;
       }
       case 'feeling': {
         // Optional: a second tap on the picked choice clears it.
         const f = isMushiReportFeeling(value) ? value : null;
+        const wasReady = this.canSend();
         this.feeling = this.feeling === f ? null : f;
+        this.noteReady(wasReady);
         this.render();
         return;
       }
@@ -2117,11 +2176,13 @@ export class MushiWidget {
       }
       case 'element': this.callbacks.onElementSelectorRequest?.(); return;
       case 'submit': this.submitReport(); return;
+      case 'submit-text': this.callbacks.onScreenshotRemove?.(); this.submitReport(); return;
       case 'done': this.close(); return;
       case 'track-report': if (this.lastReportId) void this.openTrackedReport(this.lastReportId); return;
       case 'copy-report-id': copyId(el); return;
       case 'reports': this.showMoreNav = false; void this.loadReporterReports(); return;
       case 'retry-list': void this.loadReporterReports(); return;
+      case 'retry-views': this.viewsFailed = false; this.render(); return;
       case 'retry-thread': if (this.selectedReportId) void this.openThread(this.selectedReportId); return;
       case 'reporter-reply': this.submitReporterReply(); return;
       case 'retry-reply': void this.sendPendingReply(Number(value)); return;
@@ -2179,7 +2240,6 @@ export class MushiWidget {
     };
     this.step = parent[this.step] ?? 'report';
     if (this.step === 'reports') this.selectedReportId = null;
-    if (this.step === 'report') this.showAllCategories = Boolean(this.chip && this.resolveCustomCategory(this.chip));
     this.render();
   }
 
@@ -2193,8 +2253,9 @@ export class MushiWidget {
       this.lengthNudge = true;
       this.nudgeShake = true;
       this.render();
-      this.announce(this.rc.ui.addWords);
-      this.panel.querySelector<HTMLTextAreaElement>('[data-role="description"]')?.focus();
+      this.announce(needSomethingWords(this.locale));
+      (this.panel.querySelector<HTMLElement>('[data-role="trying"]')
+        ?? this.panel.querySelector<HTMLElement>('[data-role="description"]'))?.focus();
       return;
     }
     // A screenshot taken by this Send (on-report) is shown first, never sent unseen.
@@ -2216,28 +2277,40 @@ export class MushiWidget {
         this.screenshotReview = true;
         this.previewOpen = true;
         this.render();
+        this.panel.querySelector('[data-role="screenshot-review"]')?.scrollIntoView?.();
         this.announce(this.locale.step3.screenshotReview);
         return;
       }
     }
     this.screenshotReview = false;
-    const description = (this.drafts.description ?? '').trim();
     const chip = this.chip;
     const custom = chip ? this.resolveCustomCategory(chip) : undefined;
     const hostCategories = (this.config.categories?.length ?? 0) > 0;
     const idea = chip === 'idea';
-    const category: MushiReportCategory = idea || !chip
+    const ctx = this.renderCtx();
+    // Only a "What happened?" answer that is on screen rides along: the step is hidden for an Idea,
+    // for a type with its own quick picks, and when the host turned it off.
+    const feeling = feelingShown(ctx) ? this.feeling : null;
+    const trying = idea ? '' : (this.drafts.trying ?? '').trim();
+    const words = (this.drafts.description ?? '').trim();
+    // The words never arrive empty: with no free text, the report reads as what they said in ① and ②,
+    // and with nothing said, as what they attached (an empty description is refused at ingest).
+    const s3 = this.locale.step3;
+    const description = words
+      || [trying, feeling ? feelingLabel(ctx, feeling) : '', this.intent ?? ''].filter(Boolean).join(' · ')
+      || [this.elementSelected ? s3.elementSelected : '', this.screenshotAttached ? s3.screenshotAttached : ''].filter(Boolean).join(' · ');
+    // Mushi Mushi works out the type (the classifier writes the final category); the widget's first
+    // guess comes from the "What happened?" answer when no type was picked.
+    const category: MushiReportCategory = idea
       ? 'other'
-      : custom ? (custom.baseCategory ?? 'other') : chip as MushiReportCategory;
+      : custom ? (custom.baseCategory ?? 'other')
+      : chip ? chip as MushiReportCategory
+      : categoryFromFeeling(feeling);
     // A host custom category id is the documented user_category contract;
     // ideas land as 'feature' so they never read as an "other" bug.
     const userCategory = custom ? chip! : idea ? 'feature' : hostCategories && chip ? chip : undefined;
-    // Only a "What happened?" answer that is on screen rides along: the step is hidden for an Idea,
-    // for a type with its own quick picks, and when the host turned it off.
-    const ctx = this.renderCtx();
-    const feeling = feelingShown(ctx) ? this.feeling : null;
-    // A Bug's quick pick is derived from the answer that replaced it.
-    const intent = idea ? FEATURE_REQUEST_INTENT : this.intent ?? intentFromFeeling(ctx, feeling);
+    // ① is the intent: what they were trying to do. A Bug's quick pick is derived from the answer that replaced it.
+    const intent = idea ? FEATURE_REQUEST_INTENT : this.intent ?? (trying || intentFromFeeling(ctx, feeling));
 
     this.submitting = true;
     this.submittedAt = new Date();
@@ -2312,14 +2385,14 @@ export class MushiWidget {
   }
 
   /** Back to the report step with the reporter's text, saying the report was not sent. */
-  private showNotSent(kind: 'blocked' | 'throttled', keptDrafts: Record<string, string>): void {
+  private showNotSent(kind: NotSentKind, keptDrafts: Record<string, string>): void {
     this.submitting = false;
     this.step = 'report';
     this.drafts = keptDrafts;
     this.submitNotSent = kind;
     this.render();
     const s3 = this.locale.step3;
-    this.announce(kind === 'throttled' ? s3.notSentThrottled : s3.notSentBlocked);
+    this.announce(kind === 'throttled' ? s3.notSentThrottled : kind === 'not_saved' ? s3.notSentNotSaved : s3.notSentBlocked);
   }
 
   // ─── Your reports ──────────────────────────────────────────────────
@@ -2566,9 +2639,11 @@ export class MushiWidget {
   async preloadViews(): Promise<void> {
     try {
       await loadViews();
+      this.viewsFailed = false;
     } catch {
-      // A failed chunk fetch (offline, CSP) is retried on the next need.
+      // A failed chunk fetch (offline, CSP) is retried on Try again or the next open.
       viewsLoading = null;
+      this.viewsFailed = true;
     }
   }
 
@@ -2705,7 +2780,8 @@ export class MushiWidget {
 
   /** @internal */
   getRecorderCategoryButton(category: MushiReportCategory): Element | null {
-    return this.shadow.querySelector(`[data-category="${category}"]`);
+    // The built-in types are no longer tiles: the recorder's cursor goes to ① instead.
+    return this.shadow.querySelector(`[data-category="${category}"]`) ?? this.shadow.querySelector('[data-role="trying"]');
   }
 
   /** @internal */

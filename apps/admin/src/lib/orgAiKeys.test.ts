@@ -47,7 +47,7 @@ describe('a key on the team page', () => {
   it("removing another owner's key says it is tested first and its owner is told", () => {
     const text = orgKeyRemoveConfirm({ removal: 'if_dead', scope: 'universal', providerName: 'Anthropic (Claude)', keyHint: '…RwAA' }, 'mushi-company')
     expect(text).toBe(
-      'Mushi tests the Anthropic (Claude) key ending in RwAA first. It is removed only if Anthropic (Claude) rejects it, and then from every organization its owner uses it in. Its owner gets an email.',
+      'Mushi Mushi tests the Anthropic (Claude) key ending in RwAA first. It is removed only if Anthropic (Claude) rejects it, and then from every organization its owner uses it in. Its owner gets an email.',
     )
   })
 })

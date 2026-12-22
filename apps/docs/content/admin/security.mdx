@@ -5,7 +5,7 @@ description: Find what your Supabase data leaves open, prove it with a live test
 
 # Security check
 
-**Route:** `/security` (sidebar: **Security**, between Fixes and Connect)
+**Route:** `/security` (sidebar: **Health › Scans › Security**)
 
 > **Scenario:** You built your app with an AI coding tool on Supabase. You want
 > to know whether anyone with your app's public key can read your users' data,
@@ -173,6 +173,56 @@ functions.
   its roles by default, so a live grant cannot be told apart from one a
   migration made.
 
+## Tenancy
+
+For an app where many customers share one database (companies, workspaces,
+teams), Mushi checks that each customer's rows stay with that customer. It
+reads your catalog only, like the rules above.
+
+**The tenancy model.** Mushi looks for the column that names the tenant
+(`company_id`, `workspace_id`, `organization_id`, `project_id`, …): the one that
+at least three tables point at one table with a foreign key. The Security page
+shows it with **Confirm** and **No tenants**. Until you confirm it, tenancy
+findings are only shown, never filed. An app with no such column has no tenancy
+findings: the per-user rules above cover it. On a database other apps share,
+only the tables your own migrations create are judged, and login roles and
+functions (they belong to the whole database) are shown, not filed.
+
+| Rule | What it finds | Severity |
+| --- | --- | --- |
+| Policy does not check the tenant | A client policy on a tenant table that checks neither the tenant column nor the row's owner | High when it changes or deletes rows, or reads personal-looking columns; else Medium |
+| Access decided by user_metadata | A policy, or a function that reads a tenant or role key, that uses `user_metadata`, which every user can change | High |
+| Writes can name another tenant | A client write policy that checks the row's owner but not the tenant column | Medium |
+| Tenant data without row level security | A tenant table no client can reach, with row level security off | Medium |
+| Server role skips row level security | A login role of your own (not Supabase's) that is a superuser, has `BYPASSRLS`, or owns tenant tables without `FORCE ROW LEVEL SECURITY` | Medium |
+| Unique across all tenants | A unique key a person types (a slug, an email, a name, an integer number) that leaves out the tenant column | Low |
+| Foreign key can cross tenants | A key between two tenant tables that leaves out the tenant column, on a table a client can write. A key only your server writes is counted, not filed | Low |
+| No index on the tenant | A tenant table with no index that starts with the tenant column, the owner column, or the column its policies filter on | Low |
+| Tenant column without a foreign key | A tenant table whose tenant column has no foreign key to the tenant table, so offboarding cannot find its rows | Low |
+
+Each rule with many tables is one finding that lists them. A fix that changes
+who reaches which tenant's data starts only when a person starts it; the index
+fix can run on its own.
+
+**Shown, never filed.** When the catalog cannot tell, Mushi says so instead of
+guessing:
+
+- a policy that calls a function of your own is *not judged*;
+- a policy only the service role passes, or only a role in `app_metadata`
+  (which only your server sets), grants clients nothing new;
+- a policy that shows every caller the same rows (`visibility = 'public'`) is
+  public by design;
+- a table a trigger fills the tenant column on is not judged by the write and
+  key rules;
+- audit, archive and history tables, and child rows deleted with their parent
+  row, are not offboarding findings;
+- tables whose rows stay when their tenant is deleted (no `ON DELETE CASCADE`)
+  are counted: some apps must keep records.
+
+**Closed means proven** here too: a tenancy finding closes when the same model,
+read again, no longer shows it. If you change the model, open findings stay as
+they are until you close them.
+
 ## What "nothing found" means
 
 It means nothing was found in the checks that ran. It does not mean your app
@@ -278,12 +328,12 @@ an AI-built app that no database check sees, with fixed rules and no AI model:
 
 | Scanner | What it looks for |
 | --- | --- |
-| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); skills an agent cannot load or that share a name |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor or VS Code starts by itself ([more](/security/agent-config-worms)); skills an agent cannot load or that share a name |
 | MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
 | Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
 
 Each finding names the file and line, why it matters, the fix, and its OWASP
-ids (Top 10 for LLM Applications 2025, Top 10 for Agentic Applications 2026).
+ids (Top 10 for LLM Applications, Top 10 for Agentic Applications).
 A static scan proves nothing live, so nothing here is ever **Critical**.
 
 ### Run it
@@ -506,9 +556,9 @@ post-quantum encryption and says what to do, one layer per row. Mushi Mushi
 only checks: it never encrypts your traffic, puts anything in front of your
 app, rotates a key or changes a setting. Nothing here is urgent: US agencies
 said on 2 December 2026 that recent reports are no immediate threat, and NIST
-retires today's key exchange and signatures after 2030 (NIST IR 8547). The view
-is in early access (release flag `pq_readiness`), and it is not a row of
-**Ready to ship?**, so a layer that was not checked never holds a release.
+retires today's key exchange and signatures after 2030 (NIST IR 8547). It is not
+a row of **Ready to ship?**, so a layer that was not checked never holds a
+release. How Mushi Mushi itself stands: [Post-quantum encryption](/security/post-quantum).
 
 | Layer | What Mushi Mushi reads | Needs you when |
 | --- | --- | --- |
@@ -517,7 +567,7 @@ is in early access (release flag `pq_readiness`), and it is not a row of
 | Supabase sign-in keys | Your project's public key list (JWKS) | sign-ins are signed with the legacy shared secret: move to signing keys |
 | Supabase SSL enforcement | The setting, with the Supabase token the app already saved | the database still accepts connections without SSL |
 | Database connections in your code | Up to 80 repo files (never `.env` files) | a connection turns off certificate checks (`sslmode=require`, `rejectUnauthorized: false`): use `sslmode=verify-full` |
-| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime, CI `node-version`) | Node.js is older than 22.20 or 24.5 |
+| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime; CI `node-version` only when nothing else names a version) | Node.js is older than 22.20 or 24.5 |
 | Mobile app | Capacitor, React Native, OkHttp and Conscrypt settings | the Android app's own requests use Android's built-in TLS (it needs an app update) |
 | Certificate pins | Pins in the app | any pin: add a backup pin before a host changes its certificate |
 | Keys your code makes | Signing and key code | never: it is listed for later |

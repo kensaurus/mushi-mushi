@@ -133,7 +133,7 @@ export async function reconcileSentryLinks(
       if (item.action === 'resolve') {
         const r = await resolve(
           db,
-          { projectId: item.projectId, reportId: item.reportId, fixAttemptId: null, prUrl: null, note: 'the report was already closed in Mushi, so Mushi caught Sentry up.' },
+          { projectId: item.projectId, reportId: item.reportId, fixAttemptId: null, prUrl: null, note: 'the report was already closed in Mushi Mushi, so Mushi Mushi caught Sentry up.' },
           backDeps,
         );
         summary.resolved += r.resolved.length;

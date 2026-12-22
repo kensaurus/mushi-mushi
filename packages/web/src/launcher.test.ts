@@ -118,6 +118,10 @@ describe('launcher shape', () => {
     const label = new MushiWidget({ triggerText: 'Report bug' }, noopCallbacks);
     label.mount();
     expect(trigger(label)!.classList.contains('edge-tab')).toBe(false);
+    // The button grows around the words, and they are its accessible name.
+    expect(trigger(label)!.classList.contains('text')).toBe(true);
+    expect(trigger(label)!.hasAttribute('aria-label')).toBe(false);
+    expect(trigger(label)!.textContent).toBe('Report bug');
     label.destroy();
     const labelTab = new MushiWidget({ trigger: 'edge-tab', triggerText: 'Report bug' }, noopCallbacks);
     labelTab.mount();
@@ -293,8 +297,27 @@ describe('stylesheet', () => {
 
   it('stops the pulsing dot and the tuck slide under reduced motion', () => {
     const reduced = css.split('@media (prefers-reduced-motion: reduce)').slice(1).join('');
-    expect(reduced).toContain('.mushi-trigger::after { animation: none; }');
+    expect(reduced).toMatch(/\.mushi-trigger::before,\s*\.mushi-trigger::after \{ animation: none; \}/);
     expect(reduced).toContain('.mushi-trigger.edge-tab.tucked .mushi-trigger-face { transform: none !important; }');
+  });
+
+  // A box-shadow keyframe restyles and repaints the host page on every frame
+  // (measured 2026-12-16: about 235 style recalcs a second with the launcher
+  // shown). The dot may only animate what the compositor can run alone.
+  it('pulses the dot with transform and opacity only, a set number of times', () => {
+    const keyframes = (name: string) => css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?\\})\\s*\\}`))?.[1] ?? '';
+    for (const name of ['mushi-pulse', 'mushi-pulse-ring']) {
+      const props = [...keyframes(name).matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]);
+      expect(props.length).toBeGreaterThan(0);
+      expect(props.filter((p) => p !== 'transform' && p !== 'opacity')).toEqual([]);
+    }
+    expect(css).toMatch(/\.mushi-trigger::before \{[^}]*animation: mushi-pulse-ring 2\.4s [^;]* \d+;/);
+    expect(css).toMatch(/\.mushi-trigger::after \{[^}]*animation: mushi-pulse 2\.4s [^;]* \d+;/);
+    expect(css).not.toMatch(/animation: mushi-pulse[^;]*infinite/);
+  });
+
+  it('draws no dot or ring on the edge tab', () => {
+    expect(css).toMatch(/\.mushi-trigger\.edge-tab::before,\s*\.mushi-trigger\.edge-tab::after \{ display: none; \}/);
   });
 });
 

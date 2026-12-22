@@ -6,6 +6,8 @@ import type { Variables } from './types.ts';
 
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts';
+import { routeGuard } from '../_shared/route-guard.ts';
+import { ROUTE_KEYS } from './route-keys.generated.ts';
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts';
 import { proxyToFunction } from '../_shared/edge-proxy.ts';
 import { registerConsoleKnowledgeRoutes } from './routes/console-knowledge.ts';
@@ -34,9 +36,7 @@ import { registerSyncRoutes } from './routes/sync.ts';
 import { registerPdcaRoutes } from './routes/pdca.ts';
 import { registerDriftRoutes } from './routes/drift.ts';
 import { registerAnomaliesRoutes } from './routes/anomalies.ts';
-import { registerEvolutionRoutes } from './routes/evolution.ts';
 import { registerRecipeRoutes } from './routes/recipe.ts';
-import { registerPortfolioRoutes } from './routes/portfolio.ts';
 import { registerFindingExplainRoutes } from './routes/finding-explain.ts';
 import { registerGateFindingDismissRoutes } from './routes/gate-finding-dismiss.ts';
 import { registerWorkspaceNavMetaRoutes } from './routes/workspace-nav-meta.ts';
@@ -49,7 +49,6 @@ import { forwardPageView } from './page-view-forward.ts';
 import { registerLifecycleEmailRoutes } from './routes/lifecycle-emails.ts';
 import { registerSlackEventsRoutes } from './routes/slack-events.ts';
 import { registerIntakeVoiceRoutes } from './routes/intake-voice.ts';
-import { registerReportFileRoutes } from './routes/report-file.ts';
 import { registerReportDeleteRoute } from './routes/report-delete.ts';
 import { registerAccountCloseRoutes } from './routes/account-close.ts';
 import { registerRunnerIngestRoute } from './routes/ci-runner-ingest.ts';
@@ -87,22 +86,30 @@ function forwardToApiMore(paths: string[]): void {
  * The route groups that read or change an app's connected repo run in `api-repo` (2026-12-09): api-ext and
  * api-more were over their upload budgets and api-loop had about 35 KB left.
  */
-function forwardToApiRepo(paths: string[]): void {
-  forwardTo('api-repo', paths);
+function forwardToApiRepo(paths: string[], methods?: ForwardMethod[]): void {
+  forwardTo('api-repo', paths, methods);
 }
-function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo', paths: string[]): void {
+type ForwardMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+/**
+ * Forwards every method on `paths`, or only `methods` when given: a parameter path such as
+ * `/v1/admin/byok/:provider` must not catch another method's route registered later in api.
+ */
+function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo', paths: string[], methods?: ForwardMethod[]): void {
   for (const path of paths) {
-    app.all(path, (c) =>
+    const forward = (c: { req: { raw: Request; path: string } }) =>
       proxyToFunction(c.req.raw, fn, c.req.path.replace(/^\/api(?=\/)/, ''), {
         supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
         // Signs the visitor's IP for per-IP limits in api-ext (production-check.ts).
         clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
-      }),
-    );
+      });
+    if (methods) app.on(methods, path, forward);
+    else app.all(path, forward);
   }
 }
 
 app.use('*', requestLoggingMiddleware());
+// Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
+app.use('*', routeGuard('/api', ROUTE_KEYS));
 // Records tool calls from the stdio MCP server (npx @mushi-mushi/mcp) after the
 // route's own auth has run; a no-op for every other caller.
 app.use('/v1/*', stdioMcpUsage());
@@ -608,6 +615,35 @@ registerReportsDashboardRoutes(app);
 
 registerSettingsResearchRoutes(app);
 
+// AI keys (byok-keys.ts) and Research (research.ts): served by api-repo since 2026-12-14, when api was 254 bytes
+// under its upload budget. Registered where the groups used to be, so route order is unchanged. The legacy
+// `:provider` slots forward only their own methods: `/v1/admin/byok/:provider` would otherwise catch
+// GET /v1/admin/byok/spend-down and PATCH /v1/admin/byok/ai-provider, which api-ext serves below.
+forwardToApiRepo([
+  '/v1/admin/byok',
+  '/v1/admin/byok/ai-privacy',
+  '/v1/admin/byok/firecrawl',
+  '/v1/admin/byok/firecrawl/test',
+  '/v1/admin/byok/browserbase',
+  '/v1/admin/byok/browserbase/test',
+]);
+forwardToApiRepo(['/v1/admin/byok/:provider'], ['PUT', 'DELETE']);
+forwardToApiRepo(['/v1/admin/byok/:provider/test'], ['POST']);
+forwardToApiRepo([
+  '/v1/admin/research/search',
+  '/v1/admin/research/stats',
+  '/v1/admin/research/sessions',
+  '/v1/admin/research/sessions/:id',
+  '/v1/admin/research/snippets/:id/attach',
+  '/v1/admin/byok/credits',
+  '/v1/admin/byok/keys',
+  '/v1/admin/byok/keys/:keyId/expiry',
+  '/v1/admin/byok/keys/:keyId',
+  '/v1/admin/byok/keys/:keyId/test',
+  '/v1/admin/byok/keys/:keyId/scope',
+  '/v1/admin/byok/health',
+]);
+
 forwardToApiExt([
   // Modernization, health history, entitlements, super-admin metrics
   // (modernization-health-super.ts); deploy size limit, 2026-10-22.
@@ -643,6 +679,17 @@ forwardToApiLoop(['/v1/org/:id/security', '/v1/admin/sso/domains', '/v1/admin/ss
 // org-byok-keys.ts: an organization's AI keys without an app (lead, 2026-12-05); api-more (api and api-loop size budgets).
 forwardToApiMore(['/v1/org/:id/byok/keys', '/v1/org/:id/byok/keys/:keyId']);
 
+// plugins-marketplace.ts: served by api-repo (api upload budget, 2026-12-14: the money-path security fixes).
+forwardToApiRepo([
+  '/v1/admin/plugins',
+  '/v1/admin/plugins/dispatch-log',
+  '/v1/admin/plugins/:slug',
+  '/v1/admin/plugins/:slug/test-event',
+  '/v1/admin/plugins/:slug/rotate-secret',
+  '/v1/marketplace/plugins',
+  '/v1/marketplace/submissions',
+  '/v1/admin/marketplace/stats',
+]);
 registerEnterpriseIntegrationsRoutes(app);
 
 // migration-progress.ts: served by api-more (api upload budget, release 8, 2026-12-06).
@@ -741,8 +788,8 @@ forwardToApiLoop([
 // policy above matches this path, but X-Mushi-Erase-Token is not in its
 // allowHeaders, so a browser preflight fails: only host servers can call it.
 registerEraseSubjectRoutes(app);
-// Owner/admin export and erase for a DSAR (G-14) run in api-loop: api is near its upload budget.
-forwardToApiLoop(['/v1/admin/compliance/dsars/:id/export', '/v1/admin/compliance/dsars/:id/erase']);
+// Owner/admin export and erase for a DSAR (G-14) run in api-repo (api-loop's upload budget, 2026-12-17).
+forwardToApiRepo(['/v1/admin/compliance/dsars/:id/export', '/v1/admin/compliance/dsars/:id/erase']);
 
 // RFC 8628 device-auth (CLI login) + CLI-authenticated project endpoints.
 registerCliAuthRoutes(app);
@@ -845,7 +892,9 @@ forwardToApiLoop([
 ]);
 // The Costs page (costs.ts): served by api-more since 2026-12-05 (api's upload budget, release 5).
 forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*']);
-registerEvolutionRoutes(app);
+// Privacy status and the judge's evolution history (evolution.ts): api-repo since 2026-12-17 (api's upload
+// budget in batch 5, with the route guard).
+forwardToApiRepo(['/v1/admin/projects/:id/privacy-status', '/v1/admin/privacy-status', '/v1/admin/projects/:id/evolution-history'], ['GET']);
 // tester-marketplace.ts (tester portal, public marketplace and roadmap,
 // submission and redemption review, Tremendous webhook); deploy size limit,
 // 2026-10-26. Exact /v1/tester/* paths: community.ts serves others there.
@@ -881,8 +930,9 @@ forwardToApiExt([
   '/v1/admin/published-apps/:projectId/marketplace-settings',
   '/v1/admin/published-apps/:projectId/stats',
 ]);
-// Database health (advisors + stats, _shared/db-health.ts): served by api-ext (api size budget).
-forwardToApiExt(['/v1/admin/projects/:id/db-advisors']);
+// Database health (advisors + stats, _shared/db-health.ts): api-repo since 2026-12-17 (api-ext's upload
+// budget in batch 5, with the route guard).
+forwardToApiRepo(['/v1/admin/projects/:id/db-advisors'], ['GET']);
 // Content quality (content-quality.ts): served by api-more (api upload budget, 2026-12-04 r2).
 forwardToApiMore([
   '/v1/admin/content-quality', '/v1/admin/content-quality/:id', '/v1/admin/content-quality/:id/regen',
@@ -893,7 +943,7 @@ forwardToApiMore([
 // api upload budget: the viewer read-only rule and guest teams).
 forwardToApiExt(['/v1/admin/feature-board', '/v1/admin/feature-board/*']);
 // backend.ts (an app's backend spans, functions, logs and schema): api-more since 2026-12-06 (api upload budget, release 8).
-forwardToApiMore(['/v1/admin/projects/:id/backend-spans', '/v1/admin/projects/:id/backend/functions', '/v1/admin/projects/:id/backend/logs', '/v1/admin/projects/:id/backend/schema']);
+forwardToApiRepo(['/v1/admin/projects/:id/backend-spans', '/v1/admin/projects/:id/backend/functions', '/v1/admin/projects/:id/backend/logs', '/v1/admin/projects/:id/backend/schema'], ['GET']);
 forwardToApiExt([
   // fullstack-audit.ts; deploy size limit, 2026-10-22.
   '/v1/admin/fullstack-audit/stats',
@@ -901,28 +951,30 @@ forwardToApiExt([
 ]);
 // site-audit.ts (ADR 0040); deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/site-audit', '/v1/admin/projects/:id/site-audit/run']);
-// merge-queue.ts (ADR 0041); deploy size limit, 2026-10-23.
-forwardToApiExt(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/merge-queue/:id/restore', '/v1/admin/projects/:id/release-settings']);
+// merge-queue.ts (ADR 0041): served by api-repo (api-ext's upload budget, 2026-12-17).
+forwardToApiRepo(['/v1/admin/merge-queue', '/v1/admin/merge-queue/:id', '/v1/admin/merge-queue/:id/restore', '/v1/admin/projects/:id/release-settings']);
 // pipeline.ts (console /pipeline); deploy size limit, 2026-10-26.
 forwardToApiExt(['/v1/admin/pipeline', '/v1/admin/pipeline/actions', '/v1/admin/pipeline/fix/:id']);
 // report-sentry.ts (close a closed report's Sentry issues from the report page); deploy size limit, 2026-10-30.
 forwardToApiExt(['/v1/admin/reports/:id/sentry/close']);
 
 forwardToApiExt(['/v1/admin/projects/:id/local-followups', '/v1/admin/fixes/:id/local-followup', '/v1/admin/fixes/:id/local-followup/done']);
-// skill-runs.ts (ADR 0042); deploy size limit, 2026-10-23.
-forwardToApiExt(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']);
+// skill-runs.ts (ADR 0042): api-ext from 2026-10-23 (deploy size limit), api-repo since 2026-12-16 (api-ext's upload budget).
+forwardToApiRepo(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']);
 // search-rank.ts; deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/search-ranks/run']);
 // code-health.ts: served by api-repo (api upload budget, 2026-12-12: the MCP breakdown words took api past it).
 forwardToApiRepo(['/v1/admin/code-health', '/v1/admin/code-health/stats']);
 registerRecipeRoutes(app);
-registerPortfolioRoutes(app);
+// The portfolio page's two reads (portfolio.ts): api-repo since 2026-12-18 (api's upload budget in batch 7,
+// with the route guard).
+forwardToApiRepo(['/v1/admin/orgs/:orgId/portfolio', '/v1/admin/orgs/:orgId/portfolio/findings'], ['GET']);
 // radar.ts: served by api-more (api upload budget, release 8, 2026-12-06).
 forwardToApiMore(['/v1/admin/projects/:id/radar', '/v1/admin/projects/:id/radar/run', '/v1/admin/orgs/:orgId/radar', '/v1/ingest/radar']);
 // pq-readiness.ts: Security › Encryption, post-quantum readiness by layer (ADR 0136); api-more.
 forwardToApiMore(['/v1/admin/projects/:id/pq-readiness', '/v1/admin/projects/:id/pq-readiness/run']);
-// The operator digest (_shared/operator-digest.ts): served by api-ext (api size budget, 2026-11-21, ADR 0065).
-forwardToApiExt(['/v1/admin/orgs/:orgId/digest', '/v1/admin/orgs/:orgId/digest/settings', '/v1/admin/orgs/:orgId/digest/send']);
+// The operator digest (_shared/operator-digest.ts): api-ext from 2026-11-21 (ADR 0065), api-repo since 2026-12-16.
+forwardToApiRepo(['/v1/admin/orgs/:orgId/digest', '/v1/admin/orgs/:orgId/digest/settings', '/v1/admin/orgs/:orgId/digest/send']);
 // Recipe connectors (connectors.ts, ADR 0017): served by api-loop (api size budget, 2026-11-30).
 // Exact paths: connector-actions under the same org prefix stays here (recipe-changes.ts).
 forwardToApiLoop([
@@ -1089,11 +1141,11 @@ registerIdentitySecretRoutes(app);
 registerSessionRoutes(app);
 registerEventRoutes(app);
 // growth.ts (the growth funnel): api-more since release 9 (api upload budget).
-forwardToApiMore(['/v1/admin/growth/funnel']);
+forwardToApiRepo(['/v1/admin/growth/funnel'], ['GET']);
 // Daily GTM scorecard and the cookieless landing page-view beacon
 // (landing-visits.ts in api-ext; api only hashes the visitor IP into the
 // beacon's rate-limit bucket, page-view-forward.ts).
-forwardToApiExt(['/v1/admin/growth/daily', '/v1/admin/kensaurus/ops']);
+forwardToApiExt(['/v1/admin/growth/daily', '/v1/admin/kensaurus/ops', '/v1/admin/kensaurus/revenue']);
 app.post('/v1/public/page-view', forwardPageView);
 // events-admin.ts (Analytics): served by api-ext (api upload budget, release 15).
 forwardToApiExt([
@@ -1109,7 +1161,12 @@ registerSlackEventsRoutes(app);
 forwardToApiMore(['/v1/admin/needs-you/counts']);
 // fix-agent.ts (who writes an app's fixes, r9) and Who pays: api-loop since release 16 (api-more upload budget).
 forwardToApiLoop(['/v1/admin/projects/:id/fix-agent', '/v1/admin/projects/:id/cursor-payers']);
-// cursor-turns.ts (which accounts take turns) stays on api-more beside settings-research's key guards.
+// fix-roles.ts (ADR 0140: the models that plan, write and review each fix): api-repo, the overflow with room.
+forwardToApiRepo(['/v1/admin/projects/:id/fix-roles']);
+// audit-pipelines.ts (read-only audit steps on the pool, routed like a plan step): api-repo, beside fix-roles.
+forwardToApiRepo(['/v1/admin/projects/:id/audit-pipelines'], ['POST']);
+forwardToApiRepo(['/v1/admin/projects/:id/audit-pipelines/:runId/not-filed'], ['GET']);
+// cursor-turns.ts (which accounts take turns) stays on api-more; its key guards are in byok-key-guards.ts.
 forwardToApiMore(['/v1/admin/projects/:id/cursor-turns']);
 // telegram-admin.ts (bind a Telegram chat): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/telegram/bind-code', '/v1/admin/telegram/bindings/:chatId', '/v1/admin/telegram/setup', '/v1/admin/telegram/status']);
@@ -1120,7 +1177,10 @@ forwardToApiExt(['/v1/push/vapid-public-key', '/v1/push/subscriptions', '/v1/pus
 forwardToApiExt(['/v1/admin/projects/:id/sentry/import']);
 // Sentry noise and verdict settings (sentry-policy.ts, ADR 0076): served by api-ext too.
 forwardToApiExt(['/v1/admin/projects/:id/sentry/policy', '/v1/admin/sentry/verdict-backfill']);
-registerReportFileRoutes(app);
+// Filing a report from the console, MCP or an agent (report-file.ts, ADR 0143/0145): api-repo since
+// 2026-12-17 (api's upload budget after batch 2).
+forwardToApiRepo(['/v1/admin/projects/:id/reports'], ['POST']);
+forwardToApiRepo(['/v1/admin/projects/:id/reports/:reportId/evidence'], ['PUT']);
 registerReportDeleteRoute(app);
 registerAccountCloseRoutes(app);
 // CI runners you can see (Plan 022): CI overview, re-run tests, runner keys.
@@ -1165,9 +1225,16 @@ forwardToApiLoop([
   '/v1/admin/projects/:id/security-workflow',
   '/v1/admin/projects/:id/security-workflow/pr',
   '/v1/admin/projects/:id/releases/:rid/*',
+  // App videos (project-videos.ts, 2026-12-22): finished videos kept with the app.
+  '/v1/admin/projects/:id/videos',
+  '/v1/admin/projects/:id/videos/:vid',
+  '/v1/admin/projects/:id/videos/:vid/finalize',
 ]);
-// Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27.
-forwardToApiLoop(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
+// Fine-tuning (fine-tuning.ts, its OpenAI webhook included); api size budget, 2026-11-27; api-repo since
+// 2026-12-17 (api-loop's upload budget).
+forwardToApiRepo(['/v1/admin/fine-tuning', '/v1/admin/fine-tuning/*', '/v1/webhooks/fine-tuning/openai']);
+// The tester redemption switch (redemption-switch.ts, ADR 0146): beside the setting guard in api-repo.
+forwardToApiRepo(['/v1/admin/rewards/redemptions']);
 // Known holes in dependencies and the runtime (ADR 0038); api-loop since 2026-11-30 (api-ext size budget).
 forwardToApiLoop(['/v1/admin/projects/:id/vulnerabilities', '/v1/admin/projects/:id/vulnerabilities/*']);
 // The Security page's groups run in api-more (upload budgets, 2026-12-04 r2):
@@ -1190,12 +1257,18 @@ forwardToApiExt(['/v1/admin/projects/:id/sdk-health', '/v1/admin/projects/:id/sd
 forwardToApiExt(['/v1/admin/projects/:id/home', '/v1/admin/projects/:id/home/thumbnail', '/v1/admin/projects/:id/home/live-site']);
 // experience-heat.ts: Home's "Where flow breaks" grid (ADR 0131); api's and api-ext's deploy size limits.
 forwardToApiLoop(['/v1/admin/projects/:id/experience/heat']);
-// promise-health.ts: the Judge page's Promise health (owner's review 2026-12-09, P1-8); api's and api-ext's upload budgets.
-forwardToApiMore(['/v1/admin/projects/:id/promise-health']);
+// promise-health.ts: Promise health, the owner's targets and the attention budget; api-repo since 2026-12-16 (api-more's upload budget).
+forwardToApiRepo(['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:id/promise-targets', '/v1/admin/projects/:id/attention-budget', '/v1/admin/projects/:id/north-star-baseline', '/v1/admin/projects/:id/promise-owner', '/v1/admin/projects/:id/setting-marks', '/v1/admin/projects/:id/detectors']);
+// security-line.ts: Home's open security findings and what is being done; api's upload budget.
+forwardToApiRepo(['/v1/admin/projects/:id/security-line']);
+// credit-bought.ts: Spend credits' "What the credit bought"; api's upload budget.
+forwardToApiRepo(['/v1/admin/byok/credit-bought']);
+// signal-heat.ts: the Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5); api's upload budget.
+forwardToApiMore(['/v1/admin/signals/heat']);
 // held-fixes.ts: Shipped past a hold and a person's decision on a held fix (review r3 P0-2, D22); api's upload budget.
-forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide', '/v1/admin/projects/:id/held-fixes/decide-batch']);
+forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide', '/v1/admin/projects/:id/held-fixes/decide-batch', '/v1/admin/projects/:id/held-fixes/sample', '/v1/admin/projects/:id/held-fixes/sample/:runId/accept']);
 // person-proof.ts: a person's passkeys and their new-factor alerts (R4-2); api's upload budget.
-forwardToApiMore(['/v1/admin/me/person-proof', '/v1/admin/me/person-proof/confirm', '/v1/admin/me/person-proof/batch']);
+forwardToApiMore(['/v1/admin/me/person-proof', '/v1/admin/me/person-proof/confirm', '/v1/admin/me/person-proof/batch', '/v1/admin/me/decisions', '/v1/admin/me/decisions/:id/confirm']);
 // breakdown-labels.ts (ADR 0138: the Judge page's blind labels) and acceptance-checks.ts (D20: the
 // bug page's acceptance check); api's and api-loop's upload budgets, 2026-12-09.
 forwardToApiMore([
@@ -1229,14 +1302,14 @@ forwardToApiLoop(['/v1/admin/slack/link', '/v1/admin/slack/links', '/v1/admin/sl
 // since 2026-12-06 (api upload budget, release 8). The proxy streams the body, so SSE still flows.
 forwardToApiMore(['/v1/a2a/tasks', '/v1/a2a/tasks/*']);
 
-// openapi.ts (the static OpenAPI document): served by api-loop (api size budget, 2026-12-02).
-forwardToApiLoop([
+// openapi.ts (the static OpenAPI document): api-repo since 2026-12-22 (api-loop upload budget).
+forwardToApiRepo([
   '/openapi.json',
   '/v1/openapi.json',
 ]);
 
 // schemas.ts (the public JSON schemas): api-more since release 9 (api upload budget).
-forwardToApiMore(['/v1/schemas', '/v1/schemas/:name']);
+forwardToApiRepo(['/v1/schemas', '/v1/schemas/:name'], ['GET']);
 
 function isStatusZeroRangeError(err: unknown): err is RangeError {
   return (

@@ -6,6 +6,7 @@
  */
 import { useState } from 'react'
 import { Modal } from '../Modal'
+import { HelpNote } from '../ui/HelpNote'
 import { Btn, CopyButton, Textarea } from '../ui'
 
 type Lang = 'en' | 'ja'
@@ -51,10 +52,10 @@ export function HoldReplyDialog({ appName, onClose }: { appName: string; onClose
       }
     >
       <div className="space-y-3 text-sm">
-        <p className="text-fg-secondary">
+        <HelpNote>
           Send this yourself within one month of the request. Check that it fits your case first: it is a starting
           point, not legal advice.
-        </p>
+        </HelpNote>
         <div className="flex items-center gap-2">
           <Btn kind="quiet" glyph="none" size="sm" variant={lang === 'en' ? 'primary' : 'ghost'} aria-pressed={lang === 'en'} onClick={() => pick('en')}>
             English

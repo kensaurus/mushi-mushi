@@ -38,7 +38,7 @@ import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { checkIngestQuota } from '../../_shared/quota.ts'
 import { queueReportClassification } from '../../_shared/report-classification.ts'
-import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file.ts'
+import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file-rate.ts'
 import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { withAnthropicOrOpenAi } from '../../_shared/llm-failover.ts'
@@ -114,6 +114,7 @@ import {
 } from '../../_shared/ux-scorecard-stats.ts'
 import { isBudgetLeftSurface, UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckPageTags, siteCheckScopeLabel, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
+import { siteCheckDidNotRunReason } from '../../_shared/check-outcome.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
@@ -192,18 +193,6 @@ function rescored(pages: readonly ScoredPage[], platform: string | null | undefi
     const r = rescorePage(p.score, facts, notCounted ? (i) => notCounted(p.key, i) : undefined)
     return { ...p, score: r.score, rescored: r.rescored }
   })
-}
-
-/**
- * Charge one model call to the run's reservation (ADR 0073), or the refusal
- * to send. A run with no reservation (a CLI scorecard scored on the server,
- * or one started before reservations) goes on under the monthly budget alone.
- */
-async function chargeOrRefuse(c: Ctx, db: Db, runRowId: string, usd: number): Promise<Response | null> {
-  const charged = await chargeRunBudget(db, runRowId, usd)
-  if (charged === 'spent') return jsonError(c, 'RUN_BUDGET_SPENT', SCORECARD_BUDGET_SPENT_MESSAGE, 402)
-  if (charged === 'unavailable') return jsonError(c, 'RUN_BUDGET_UNAVAILABLE', 'The run’s AI budget could not be read, so the page was not scored. Retry in a minute.', 503)
-  return null
 }
 
 /** Pattern keys of the app's open scorecard reports. */
@@ -521,8 +510,13 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       }
     }
     // A cached verdict costs nothing, so the run's reservation is charged only for a model call.
-    const budgetRefusal = await chargeOrRefuse(c, db, run.id, UX_SCORE_CALL_RESERVE_USD)
-    if (budgetRefusal) return budgetRefusal
+    // The grouping runs after the last page: a page is scored only while the grouping's share is still
+    // held, so a capture that took more screens than its budget covers still groups (the 2026-12-11/12
+    // explore runs scored 24 of 64 screens, then /group was refused and the check found no causes).
+    const charged = await chargeRunBudget(db, run.id, UX_SCORE_CALL_RESERVE_USD + UX_GROUP_CALL_RESERVE_USD)
+    if (charged === 'spent') return jsonError(c, 'RUN_BUDGET_SPENT', SCORECARD_BUDGET_SPENT_MESSAGE, 402)
+    if (charged === 'unavailable') return jsonError(c, 'RUN_BUDGET_UNAVAILABLE', 'The run’s AI budget could not be read, so the page was not scored. Retry in a minute.', 503)
+    if (charged === 'charged') await refundRunBudget(db, run.id, UX_GROUP_CALL_RESERVE_USD)
     const paths = shotNames.map((n) => scorecardShotPath(a.projectId, run.id, n)).filter((p): p is string => !!p)
     const images: string[] = []
     if (paths.length) {
@@ -616,9 +610,12 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const base = groupCauses(read.pages, prior)
     let causes: UxCause[] = base
     let modelUsed: string | null = null
-    if (read.pages.length >= 2) {
-      const budgetRefusal = await chargeOrRefuse(c, db, run.id, UX_GROUP_CALL_RESERVE_USD)
-      if (budgetRefusal) return budgetRefusal
+    // A run whose budget is spent still groups, by code (shared causes and evidence matches need no
+    // model): a refusal here closed checks with no causes, so nothing could be filed from them.
+    const charged = read.pages.length >= 2 ? await chargeRunBudget(db, run.id, UX_GROUP_CALL_RESERVE_USD) : 'none'
+    if (charged === 'unavailable') return jsonError(c, 'RUN_BUDGET_UNAVAILABLE', 'The run’s AI budget could not be read, so the causes were not grouped. Retry in a minute.', 503)
+    if (charged === 'spent') slog.info('run budget spent; grouping by code only', { projectId: a.projectId, run: a.localRunId })
+    if (read.pages.length >= 2 && charged !== 'spent') {
       const prompt = groupingPrompt(read.pages, prior)
       const usage = (model: string, keySource: 'byok' | 'env') => ({ functionName: 'api', stage: `${FEATURE}-group`, projectId: a.projectId, model, keySource, promptVersion: UX_SCORECARD_PROMPT_VERSION })
       try {
@@ -657,7 +654,9 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
   })
 
   // ── CLI: file the top root causes ─────────────────────────────────────────
-  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/file', adminOrApiKeyWrite(), async (c) => {
+  // A worker files its own capture's causes, as the server's site check does (writeAccess binds a worker
+  // key to the run its machine claimed): signed-in checks used to close with findings nobody filed.
+  app.post('/v1/admin/projects/:pid/ux-scorecard/:runId/file', adminOrWorker(), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
@@ -881,6 +880,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
             scopeLabel: siteCheckScopeLabel(p.scope),
             lookAlike: p.failed.filter((f) => f.code === 'look_alike').length,
             pages: siteCheckPageTags(p),
+            // Firecrawl stopped it (no credits, a refused key): why it did not run, never a failure (check-outcome.ts).
+            didNotRun: siteCheckDidNotRunReason(r.error as string | null | undefined),
           }
         : null
       // A phone capture's coverage (R4): the screens it planned, of the screens the app is known to have.

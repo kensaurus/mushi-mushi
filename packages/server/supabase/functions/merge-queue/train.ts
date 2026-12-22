@@ -18,8 +18,10 @@ import type { finalizeFixMerge } from '../_shared/fix-merge.ts'
 import type { gatedTrainMerge, TrainMember } from '../_shared/gated-merge.ts'
 import type { requeueReviewForNewHead } from '../_shared/fix-review-db.ts'
 import { DRAFT_WAITS_FOR_PERSON, MAX_CONFLICT_AGENTS, NO_CI_DETAIL, checkNameList, failuresOnBase, nothingTested, splitRefusedMembers, type ChecksView } from '../_shared/merge-queue.ts'
+import { isAgentAccount } from '../_shared/fix-decisions.ts'
 import { FOLLOWUP_MAX_PER_PR } from '../_shared/review-followup.ts'
 import { log as rootLog } from '../_shared/logger.ts'
+import { landed, must } from '../_shared/db-must.ts'
 import {
   DEFAULT_TRAIN_INTERVAL_MINUTES,
   DEFAULT_TRAIN_MAX_MEMBERS,
@@ -155,9 +157,30 @@ export function rowsToRewrite(rows: ReadonlyArray<Record<string, unknown> & { id
   })
 }
 
+/**
+ * Queue rows: logged, not thrown. Every path that writes them already changed GitHub or the train,
+ * and the next tick reconciles a row left behind (a member no longer riding rebuilds its train).
+ */
 async function setRows(db: SupabaseClient, ids: string[], patch: Record<string, unknown>) {
   if (!ids.length) return
-  await db.from('fix_merge_queue').update({ ...patch, updated_at: new Date().toISOString(), claimed_until: null }).in('id', ids)
+  const result = await db.from('fix_merge_queue').update({ ...patch, updated_at: new Date().toISOString(), claimed_until: null }).in('id', ids)
+  landed(result, 'merge queue rows', log, { rows: ids.length, state: patch.state ?? null })
+}
+
+/**
+ * A train's state change (abandoned, failed, a CI re-run counted): thrown when it does not land, so
+ * the tick stops before it moves the members. Carrying on left the train `testing` in the database
+ * while its members were requeued or bisected, and a bisect opened a second active train for the
+ * repo. runMergeQueue catches the throw for this repo (train_error); the next tick finds the train
+ * still active, reads its PR, and takes the same path again.
+ */
+async function setTrainState(db: SupabaseClient, trainId: string, patch: Record<string, unknown>) {
+  must(await db.from('release_trains').update(patch).eq('id', trainId), `release train ${trainId} -> ${String(patch.state ?? 'ci re-run')}`)
+}
+
+/** A train's status line (detail, head): logged, not thrown. The next tick writes it again. */
+async function setTrainNote(db: SupabaseClient, trainId: string, patch: Record<string, unknown>) {
+  landed(await db.from('release_trains').update(patch).eq('id', trainId), 'release train note', log, { trainId })
 }
 
 async function trainEvent(db: SupabaseClient, rows: Array<{ fix_attempt_id: string; project_id: string; repo: string; pr_number: number }>, status: 'ok' | 'fail' | 'pending', label: string, detail: string, dedupe: string) {
@@ -241,7 +264,14 @@ async function buildTrain(
 
 async function finishMerged(db: SupabaseClient, train: TrainRow, mergeSha: string | null, deps: TrainDeps, squash?: { token: string; ref: GithubRepoRef }) {
   const now = new Date().toISOString()
-  await db.from('release_trains').update({ state: 'merged', merged_at: now, merge_sha: mergeSha, updated_at: now, detail: `Merged ${train.members.length} fixes.` }).eq('id', train.id)
+  // Logged, not thrown: GitHub has merged the train, so the members' bookkeeping below must still
+  // run. A train row left `testing` is merged again next tick (its PR reads merged) and rewritten.
+  landed(
+    await db.from('release_trains').update({ state: 'merged', merged_at: now, merge_sha: mergeSha, updated_at: now, detail: `Merged ${train.members.length} fixes.` }).eq('id', train.id),
+    'release train -> merged',
+    log,
+    { trainId: train.id },
+  )
   await setRows(db, train.members.map((m) => m.rowId), { state: 'merged', merged_at: now, detail: `Merged in release train #${train.pr_number}.` })
   const { data: attempts } = await db
     .from('fix_attempts')
@@ -269,7 +299,7 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
   const now = new Date().toISOString()
   const pr = train.pr_number ? await deps.pull(token, ref, train.pr_number) : null
   if (!pr) {
-    await db.from('release_trains').update({ state: 'abandoned', updated_at: now, detail: 'The train PR is gone.' }).eq('id', train.id)
+    await setTrainState(db, train.id, { state: 'abandoned', updated_at: now, detail: 'The train PR is gone.' })
     await setRows(db, train.members.map((m) => m.rowId), { state: 'queued', train_id: null, detail: null })
     return 'abandoned'
   }
@@ -278,7 +308,7 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
     return 'merged'
   }
   if (pr.state && pr.state !== 'open') {
-    await db.from('release_trains').update({ state: 'abandoned', updated_at: now, detail: 'The train PR was closed.' }).eq('id', train.id)
+    await setTrainState(db, train.id, { state: 'abandoned', updated_at: now, detail: 'The train PR was closed.' })
     await setRows(db, train.members.map((m) => m.rowId), { state: 'queued', train_id: null, detail: 'Its release train was closed; it goes in the next one.' })
     return 'abandoned'
   }
@@ -289,19 +319,19 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
   if (left.length) {
     await deps.closePr(token, ref, train.pr_number!, `Rebuilding this train: ${left.map((m) => `#${m.prNumber}`).join(', ')} left the merge queue.`)
     await deps.deleteBranch(token, ref, train.branch)
-    await db.from('release_trains').update({ state: 'abandoned', updated_at: now, detail: `${left.map((m) => `#${m.prNumber}`).join(', ')} left the queue.` }).eq('id', train.id)
+    await setTrainState(db, train.id, { state: 'abandoned', updated_at: now, detail: `${left.map((m) => `#${m.prNumber}`).join(', ')} left the queue.` })
     await setRows(db, train.members.filter((m) => riding.has(m.rowId)).map((m) => m.rowId), { state: 'queued', train_id: null, detail: null })
     return 'rebuild'
   }
   const head = pr.headSha ?? train.head_sha
   if ((pr.mergeableState ?? '').toLowerCase() === 'behind' && head) {
     const r = await deps.updateBranch(token, ref, train.pr_number!, head)
-    await db.from('release_trains').update({ updated_at: now, detail: r.ok ? 'Updated with the base branch; CI runs again.' : `Could not update the train: ${r.message ?? 'GitHub refused'}` }).eq('id', train.id)
+    await setTrainNote(db, train.id, { updated_at: now, detail: r.ok ? 'Updated with the base branch; CI runs again.' : `Could not update the train: ${r.message ?? 'GitHub refused'}` })
     return 'updated'
   }
   const checks = head ? await deps.checks(token, ref, head) : { pending: 1, failed: [] }
   if (checks.pending > 0 || pr.mergeable == null) {
-    await db.from('release_trains').update({ updated_at: now, head_sha: head, detail: `CI is running for ${train.members.length} fixes (${checks.pending} check${checks.pending === 1 ? '' : 's'} left).` }).eq('id', train.id)
+    await setTrainNote(db, train.id, { updated_at: now, head_sha: head, detail: `CI is running for ${train.members.length} fixes (${checks.pending} check${checks.pending === 1 ? '' : 's'} left).` })
     return 'testing'
   }
   if (checks.failed.length) return redTrain(db, train, token, ref, checks.failed, settings, deps, head)
@@ -309,19 +339,19 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
   // allow merging without it. It holds its repo like any running train;
   // rebuilding it would only open the same untested train again.
   if (nothingTested(checks) && !(deps.mergeWithoutCi ? await deps.mergeWithoutCi(db, train.project_id).catch(() => false) : false)) {
-    await db.from('release_trains').update({ updated_at: now, head_sha: head, detail: NO_CI_DETAIL }).eq('id', train.id)
+    await setTrainNote(db, train.id, { updated_at: now, head_sha: head, detail: NO_CI_DETAIL })
     return 'testing'
   }
   const gate = trainMergeGate({ mergeableState: pr.mergeableState, detail: train.detail, updatedAt: train.updated_at, now: deps.now?.() ?? new Date() })
   if (gate === 'hold') {
-    await db.from('release_trains').update({ updated_at: now, detail: `${TRAIN_BLOCKED_DETAIL_PREFIX} a required check did not pass (a cancelled run reads as no failure). Re-run CI on #${train.pr_number}, or it is rebuilt in 30 minutes.` }).eq('id', train.id)
+    await setTrainNote(db, train.id, { updated_at: now, detail: `${TRAIN_BLOCKED_DETAIL_PREFIX} a required check did not pass (a cancelled run reads as no failure). Re-run CI on #${train.pr_number}, or it is rebuilt in 30 minutes.` })
     return 'testing'
   }
   if (gate === 'wait') return 'testing'
   if (gate === 'abandon') {
     await deps.closePr(token, ref, train.pr_number!, 'Rebuilding this train: GitHub would not merge it, and its required checks were not re-run.')
     await deps.deleteBranch(token, ref, train.branch)
-    await db.from('release_trains').update({ state: 'abandoned', updated_at: now, detail: 'GitHub blocked the merge; its required checks did not pass.' }).eq('id', train.id)
+    await setTrainState(db, train.id, { state: 'abandoned', updated_at: now, detail: 'GitHub blocked the merge; its required checks did not pass.' })
     await setRows(db, train.members.map((m) => m.rowId), { state: 'queued', train_id: null, detail: null })
     return 'rebuild'
   }
@@ -343,13 +373,13 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
     // tick sees a red train), its checks could not be read, a rollback froze the repo,
     // or the quality gate could not run (ADR 0102): wait, never rebuild.
     if (outcome.code === 'NO_CI' || outcome.code === 'CI_FAILED' || outcome.code === 'CI_PENDING' || outcome.code === 'GITHUB_READ_FAILED' || outcome.code === 'RELEASE_FROZEN' || outcome.code === 'QUALITY_UNAVAILABLE') {
-      await db.from('release_trains').update({ updated_at: now, detail: outcome.message }).eq('id', train.id)
+      await setTrainNote(db, train.id, { updated_at: now, detail: outcome.message })
       return 'testing'
     }
     // A member lost its approval (a new commit, a hold): rebuild without it.
     await deps.closePr(token, ref, train.pr_number!, `Rebuilding this train: ${outcome.refused.map((r) => `#${r.prNumber}`).join(', ')} no longer pass the review gate.`)
     await deps.deleteBranch(token, ref, train.branch)
-    await db.from('release_trains').update({ state: 'abandoned', updated_at: now, detail: outcome.message }).eq('id', train.id)
+    await setTrainState(db, train.id, { state: 'abandoned', updated_at: now, detail: outcome.message })
     const split = splitRefusedMembers(train.members, outcome.refused)
     await setRows(db, split.requeue, { state: 'queued', train_id: null, detail: null })
     // A member whose own diff weakens tests is held, or every rebuild would take it again (ADR 0083).
@@ -357,7 +387,7 @@ async function tickTrain(db: SupabaseClient, train: TrainRow, token: string, ref
     return 'rebuild'
   }
   if (!outcome.result.merged) {
-    await db.from('release_trains').update({ updated_at: now, detail: outcome.result.message ?? 'GitHub did not merge the train yet; trying again.' }).eq('id', train.id)
+    await setTrainNote(db, train.id, { updated_at: now, detail: outcome.result.message ?? 'GitHub did not merge the train yet; trying again.' })
     return 'testing'
   }
   await finishMerged(db, train, outcome.result.sha ?? null, deps, method === 'squash' ? { token, ref } : undefined)
@@ -374,7 +404,7 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
     const why = `${train.base_ref} is red too (${checkNameList(failed)}); the train waits for it to pass.`
     await deps.closePr(token, ref, train.pr_number!, `${why} No pull request in it is blamed; they ride the next train.`)
     await deps.deleteBranch(token, ref, train.branch)
-    await db.from('release_trains').update({ state: 'failed', updated_at: now, detail: why }).eq('id', train.id)
+    await setTrainState(db, train.id, { state: 'failed', updated_at: now, detail: why })
     await setRows(db, train.members.map((m) => m.rowId), { state: 'queued', train_id: null, detail: why })
     await trainEvent(db, memberRows(train), 'pending', 'Release train waits for the base branch', why, `train-base-red:${train.id}`)
     return 'base_red'
@@ -386,14 +416,14 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
   if (head && deps.rerunFailed && shouldRerunTrain(train.ci_reruns)) {
     const rerun = await deps.rerunFailed(token, ref, head).catch(() => 0)
     if (rerun > 0) {
-      await db.from('release_trains').update({ ci_reruns: (train.ci_reruns ?? 0) + 1, updated_at: now, detail: `${TRAIN_RERUN_DETAIL_PREFIX} ${names}.` }).eq('id', train.id)
+      await setTrainState(db, train.id, { ci_reruns: (train.ci_reruns ?? 0) + 1, updated_at: now, detail: `${TRAIN_RERUN_DETAIL_PREFIX} ${names}.` })
       return 'rerun'
     }
   }
   const why = `CI failed: ${names}.`
-  await deps.closePr(token, ref, train.pr_number!, `${why} Mushi retries part of this train to find the pull request that breaks it.`)
+  await deps.closePr(token, ref, train.pr_number!, `${why} Mushi Mushi retries part of this train to find the pull request that breaks it.`)
   await deps.deleteBranch(token, ref, train.branch)
-  await db.from('release_trains').update({ state: 'failed', updated_at: now, detail: `${RED_TRAIN_DETAIL_PREFIX} ${names}.` }).eq('id', train.id)
+  await setTrainState(db, train.id, { state: 'failed', updated_at: now, detail: `${RED_TRAIN_DETAIL_PREFIX} ${names}.` })
   const { retry, deferred, failedAlone } = bisectTrain(train.members)
   if (failedAlone) {
     // Stays out of trains at this head (benchReason reads this train back).
@@ -401,7 +431,7 @@ async function redTrain(db: SupabaseClient, train: TrainRow, token: string, ref:
     await trainEvent(db, [{ fix_attempt_id: failedAlone.fixAttemptId, project_id: train.project_id, repo: train.repo, pr_number: failedAlone.prNumber }], 'fail', 'Release train: this fix breaks CI', why, `train-alone:${train.id}`)
     return 'held'
   }
-  await setRows(db, deferred.map((m) => m.rowId), { state: 'queued', train_id: null, detail: 'Its release train failed CI; it goes in a later one while Mushi finds the cause.' })
+  await setRows(db, deferred.map((m) => m.rowId), { state: 'queued', train_id: null, detail: 'Its release train failed CI; it goes in a later one while Mushi Mushi finds the cause.' })
   const candidates: TrainCandidate[] = retry.map((m) => ({
     rowId: m.rowId,
     fixAttemptId: m.fixAttemptId,
@@ -552,16 +582,16 @@ export async function runTrainTick(
       c.benched = benchReason(history, r.id, c.headSha)
       if (c.benched) {
         notes.set(r.id, { state: 'blocked', detail: c.benched })
-      } else if (c.draft && !r.queued_by) {
+      } else if (c.draft && (!r.queued_by || isAgentAccount(r.queued_by))) {
         notes.set(r.id, { state: 'queued', detail: DRAFT_WAITS_FOR_PERSON })
       } else if (c.draft) {
-        let detail = 'A draft runs no CI. Mushi marks one draft ready per tick; it rides a release train once its CI is green.'
+        let detail = 'A draft runs no CI. Mushi Mushi marks one draft ready per tick; it rides a release train once its CI is green.'
         if (readied < DRAFTS_READIED_PER_TICK) {
           readied++
           const res = await deps.ready(args.token, ref, r.pr_number)
           detail = res.ok
             ? 'Marked ready for review so its CI runs; it rides a release train once CI is green.'
-            : `A draft runs no CI, and Mushi could not mark it ready: ${(res.message ?? 'GitHub refused').slice(0, 200)}`
+            : `A draft runs no CI, and Mushi Mushi could not mark it ready: ${(res.message ?? 'GitHub refused').slice(0, 200)}`
         }
         notes.set(r.id, { state: 'queued', detail })
       } else {

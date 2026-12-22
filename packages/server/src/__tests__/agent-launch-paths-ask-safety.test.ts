@@ -96,11 +96,15 @@ const LAUNCH = /(?<!function )\b(createCursorAgentV1|createCursorAgentV0|createG
  * `safety` dependency before the launch runs. Add a row only with that check.
  */
 const GUARDED_BY: Record<string, { file: string; asks: RegExp }> = {
-  '_shared/agent-adapters.ts': { file: 'fix-worker/index.ts', asks: /safetyCheck\(db, dispatch\.project_id, 'fix'/ },
+  // fix-worker/index.ts runs these gates (runFixGates) before any agent starts; see safety-stops.test.ts.
+  '_shared/agent-adapters.ts': { file: 'fix-worker/fix-gates.ts', asks: /safetyCheck\(db, dispatch\.project_id, 'fix'/ },
   '_shared/plugins.ts': { file: '_shared/plugins.ts', asks: /safetyCheck\(d, p, 'fix'/ },
   'merge-queue/index.ts': { file: 'merge-queue/worker.ts', asks: /const safety = await deps\.safety\(db, row\.project_id\)[\s\S]*?deps\.createAgent\(/ },
   'review-followup/index.ts': { file: 'review-followup/index.ts', asks: /const safety = await d\.safety\(db, row\.project_id\)[\s\S]*?d\.createAgent\(/ },
   'story-mapper/index.ts': { file: 'story-mapper/index.ts', asks: /safetyCheck\(db, project_id, 'fix'[\s\S]*?api\.cursor\.com\/v0\/agents/ },
+  // ADR 0140: the plan step starts from fix-worker after runFixGates (fix-gates.ts, above); the
+  // Cursor review asks the stops itself before it starts a reviewer.
+  '_shared/cursor-readonly-agent.ts': { file: '_shared/cursor-review-db.ts', asks: /const safety = await \(deps\.safety \?\? \(\(d, p\) => safetyCheck\(d, p, 'fix'\)\)\)\(db, input\.projectId\)[\s\S]*?\(deps\.start \?\? startReadOnlyAgent\)\(/ },
 }
 
 describe('every edge function path that starts a coding agent asks the safety stops (ADR 0121)', () => {
@@ -118,6 +122,13 @@ describe('every edge function path that starts a coding agent asks the safety st
 
   it.each(Object.entries(GUARDED_BY))('%s is guarded in %s', (_launcher, guard) => {
     expect(readFileSync(join(FUNCTIONS, guard.file), 'utf8')).toMatch(guard.asks)
+  })
+
+  it('ADR 0140: the plan step starts only in fix-worker after its gates, and the writer after a plan asks the stops again', () => {
+    const fw = readFileSync(join(FUNCTIONS, 'fix-worker/index.ts'), 'utf8')
+    expect(fw.indexOf('const gate = await runFixGates(db, dispatch, log);')).toBeGreaterThan(-1)
+    expect(fw.indexOf('await startPlanStep(db, {')).toBeGreaterThan(fw.indexOf('const gate = await runFixGates(db, dispatch, log);'))
+    expect(readFileSync(join(FUNCTIONS, '_shared/fix-plan-phase-db.ts'), 'utf8')).toMatch(/const safety = await safetyCheck\(db, w\.projectId, 'fix'\)[\s\S]*?await startCloudWriter\(db, \{/)
   })
 
   it('the merge queue wires the live safety check to the same pause as fixes', () => {

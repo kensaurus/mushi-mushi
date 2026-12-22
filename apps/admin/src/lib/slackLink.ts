@@ -23,7 +23,7 @@ export interface SlackLink {
 export const SLACK_LINK_INVALID =
   'This link was already used or has expired. Press the button in Slack again to get a new one.'
 
-export const SLACK_LINKS_EMPTY = 'No Slack account is linked. Press any Mushi button in Slack to get a link.'
+export const SLACK_LINKS_EMPTY = 'No Slack account is linked. Press any Mushi Mushi button in Slack to get a link.'
 
 export async function previewSlackLink(token: string): Promise<{ ok: true; preview: SlackLinkPreview } | { ok: false; message: string }> {
   const res = await apiFetch<SlackLinkPreview>(`/v1/admin/slack/link?token=${encodeURIComponent(token)}`, {

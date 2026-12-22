@@ -244,7 +244,7 @@ describe('VerifiedMergeCard', () => {
 
     writeText.mockRejectedValueOnce(new Error('denied'))
     await click(button('Copy workflow'))
-    const box = host.querySelector('textarea[aria-label="Mushi verify workflow file"]') as HTMLTextAreaElement
+    const box = host.querySelector('textarea[aria-label="Mushi Mushi verify workflow file"]') as HTMLTextAreaElement
     expect(box.value).toBe(YAML)
     expect(document.activeElement).toBe(box)
 
@@ -269,11 +269,14 @@ describe('VerifiedMergeCard', () => {
     state.role = 'viewer'
     await render()
     expect(q('verified-merge-readonly')).not.toBeNull()
-    expect(toggle().disabled).toBe(true)
+    // Words where the controls were (ADR 0147: no dead controls), and nothing to press.
+    expect(toggle()).toBeNull()
     expect(q('verify-label-suggestions')).toBeNull()
     expect(host.querySelector('[id="add-a-label"]')).toBeNull()
     expect(host.querySelector('[aria-label="Remove ubuntu-latest"]')).toBeNull()
-    expect((host.querySelector('#command') as HTMLInputElement).disabled).toBe(true)
+    expect(host.querySelector('#command')).toBeNull()
+    expect(host.querySelectorAll('[data-testid="settings-readout"]').length).toBeGreaterThan(3)
+    expect(host.textContent).toContain('Most merges a day')
     expect(button('Open a PR that adds it')).toBeUndefined()
     expect(button('Copy workflow')).toBeDefined()
   })

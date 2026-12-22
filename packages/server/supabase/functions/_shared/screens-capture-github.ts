@@ -70,7 +70,7 @@ export async function findCaptureArtifact(
   if ((j?.repository?.full_name ?? '').toLowerCase() !== `${r.owner}/${r.repo}`.toLowerCase()) return { ok: false, message: 'That workflow run is in another repo.' }
   if (!j?.path || !j.path.endsWith(workflowFile)) return { ok: false, message: 'That workflow run is not the Mushi screens workflow.' }
   const list = await fetchImpl(`${api}/runs/${githubRunId}/artifacts?name=${encodeURIComponent(CAPTURE_APK_ARTIFACT)}&per_page=5`, { headers: headers(r.token), signal: AbortSignal.timeout(10_000) }).catch(() => null)
-  if (!list?.ok) return { ok: false, message: 'GitHub did not list the run\'s files. Check that Mushi\'s GitHub access can read Actions.' }
+  if (!list?.ok) return { ok: false, message: 'GitHub did not list the run\'s files. Check that Mushi Mushi\'s GitHub access can read Actions.' }
   const a = (await list.json().catch(() => null)) as { artifacts?: Array<{ id?: number; name?: string; expired?: boolean }> } | null
   const hit = (a?.artifacts ?? []).find((x) => x.name === CAPTURE_APK_ARTIFACT && !x.expired && typeof x.id === 'number')
   if (!hit) return { ok: false, message: `The run uploaded no ${CAPTURE_APK_ARTIFACT}.` }

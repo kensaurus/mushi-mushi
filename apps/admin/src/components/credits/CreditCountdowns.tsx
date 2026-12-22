@@ -22,6 +22,7 @@ import { creditCountdowns, cursorCreditsEndedNote, type CreditCountdown, type Fi
 import type { SpendDownKeyStatus } from '../settings/spendDown'
 import { canChangeSpendDown } from './CursorLevers'
 import type { FirecrawlBalance } from './FirecrawlLevers'
+import { BrandName } from '../ui/titleIcons'
 import { agentCreditsTitle, creditsBackLine, type AgentCreditsState } from '../../lib/agentCredits'
 import { countdownDisplayTone, countdownStatusTone, expiringSpendStatus, worstFirstStatus } from '../../lib/creditsView'
 
@@ -156,6 +157,7 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
         }
       />
       {notice && <ResultChip tone={notice.ok ? 'success' : 'error'}>{notice.message}</ResultChip>}
+      <Card className="flex flex-col gap-2.5">
       <ul aria-label="Credits by expiry date" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {liveFirst(cards).map((c) => (
           <li key={c.id} className="min-w-0">
@@ -169,8 +171,9 @@ export function CreditCountdowns({ keys, balance, canManageOrg, now, onChanged, 
         </p>
       ) : null}
       {cards.some((c) => c.provider === 'cursor') && (
-        <p className="text-2xs text-fg-muted">Cursor doesn&apos;t report a balance, so its cards count fixes instead of credits.</p>
+        <p className="text-xs text-fg-muted">Cursor doesn&apos;t report a balance, so its cards count fixes instead of credits.</p>
       )}
+      </Card>
     </div>
   )
 }
@@ -197,7 +200,7 @@ function CountdownCard({ card }: { card: CreditCountdown }) {
       <Card className="h-full p-3" data-testid="credit-countdown-expired">
         <div className="flex min-w-0 items-start justify-between gap-3">
           <p className="min-w-0 text-sm font-medium text-fg-secondary [overflow-wrap:anywhere]" title={card.name}>
-            {card.name}
+            <BrandName brand={card.provider}>{card.name}</BrandName>
           </p>
           {/* "Credits ended", never "Expired": the key itself may still work (Integrations says Working). */}
           <p className="shrink-0 text-sm font-semibold text-fg-secondary">Credits ended</p>
@@ -212,7 +215,7 @@ function CountdownCard({ card }: { card: CreditCountdown }) {
       <div className="flex min-w-0 items-start justify-between gap-3">
         {/* Wraps instead of cutting the key hint ("kenji.sakuramoto (crsr_8821bf7...24…"). */}
         <p className="min-w-0 text-sm font-medium text-fg [overflow-wrap:anywhere]" title={card.name}>
-          {card.name}
+          <BrandName brand={card.provider}>{card.name}</BrandName>
         </p>
         {/* Under two days it counts hours, as the worker flag above it does. */}
         <p className="shrink-0 text-right leading-none">
@@ -229,7 +232,7 @@ function CountdownCard({ card }: { card: CreditCountdown }) {
           )}
         </p>
       </div>
-      <p className="mt-0.5 text-2xs text-fg-muted">
+      <p className="mt-0.5 text-xs text-fg-muted">
         {card.daysLeft === 0 ? (card.verb === 'expires' ? 'Credits ended' : 'Resets today') : `${card.verb === 'expires' ? 'Expires' : 'Resets'} ${card.date}`}
       </p>
       <div

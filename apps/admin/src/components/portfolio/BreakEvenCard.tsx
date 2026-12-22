@@ -32,9 +32,10 @@ import { docsUrl } from '../../lib/docsUrl'
 import { actionErrorText } from '../../lib/actionErrorText'
 import { BENCHMARK_CATEGORIES, CURRENCIES, PRICE_PERIODS, type BenchmarkCategory, type BreakEvenApp, type BreakEvenResponse, type CostLine, type Currency, type PricePeriod } from '../../lib/breakEvenTypes'
 import { formatUsd } from './portfolioView'
+import { HelpNote } from '../ui/HelpNote'
 import { CATEGORY_LABEL, CONNECT_PAYMENTS_PATH, costCell, costImporterCommand, gapCell, hasAnyCost, headline, installsBasis, installsCell, payerSourceText, payersCell, payersConnectHint, pct, priceSourceText, shortDate, SOURCE_LABEL, supabaseBinding, targetCell, withoutDemo, type Cell } from './breakEvenView'
 
-const TD = 'px-2 py-1.5 text-right font-mono tabular-nums'
+const TD = 'px-2 py-1.5 text-right tabular-nums'
 const TH = 'whitespace-nowrap px-2 py-1 text-right align-bottom text-xs font-semibold text-fg-secondary'
 const INPUT = 'w-24 rounded-sm border border-edge bg-surface-root px-2 py-1 text-sm'
 
@@ -79,7 +80,7 @@ function LineRow({ line, canEdit, onOverride }: { line: CostLine; canEdit: boole
         {typeof line.inputs?.followUp === 'string' && <span className="block text-2xs text-fg-secondary" data-testid="break-even-followup">To fix: {line.inputs.followUp}.</span>}
         {binding && (
           <span className="block text-2xs text-fg-muted" data-testid="break-even-binding">
-            Project <span className="font-mono">{binding.ref}</span>{binding.observedAt ? ` · read ${shortDate(binding.observedAt)}` : ''}
+            Project <code>{binding.ref}</code>{binding.observedAt ? ` · read ${shortDate(binding.observedAt)}` : ''}
             {line.projectId && <> · <Link className="text-link hover:underline" to={`/settings?tab=general&project=${line.projectId}#supabase`}>Wrong project? Change it in the app’s settings</Link></>}
           </span>
         )}
@@ -234,12 +235,19 @@ function DrillDown({ app, data, canEdit, onOverride, onSaveInputs }: { app: Brea
           </p>
         )}
         {r.installs && <p>Installs: {r.installs.conversion.label}{r.installs.conversion.url ? <> (<a className="underline" href={r.installs.conversion.url} target="_blank" rel="noreferrer">source</a>)</> : null}</p>}
-        <p>
+        {/* text walls round 3: the fee rates (money) stay on screen as short facts; sources and read dates stay in the (i). */}
+        <p className="flex flex-wrap gap-x-2" data-testid="break-even-fees">
+          <span>Fees:</span>
+          <span>App Store {pct(fees.appleSmallBusinessCommission?.value ?? 0)}</span>
+          <span>Google Play {pct((fees.playSubscriptionServiceFee?.value ?? 0) + (fees.playBillingFee?.value ?? 0))}</span>
+          <span>Stripe {pct(fees.stripeJpCard?.value ?? 0)} + {pct(fees.stripeJpCurrencyConversion?.value ?? 0)} conversion</span>
+        </p>
+        <HelpNote>
           Fees: App Store {pct(fees.appleSmallBusinessCommission?.value ?? 0)} (<a className="underline" href={fees.appleSmallBusinessCommission?.url} target="_blank" rel="noreferrer">Small Business Program</a>),
           Google Play {pct((fees.playSubscriptionServiceFee?.value ?? 0) + (fees.playBillingFee?.value ?? 0))} on subscriptions (<a className="underline" href={fees.playSubscriptionServiceFee?.url} target="_blank" rel="noreferrer">service + billing fee</a>),
           Stripe {pct(fees.stripeJpCard?.value ?? 0)} + {pct(fees.stripeJpCurrencyConversion?.value ?? 0)} when a currency conversion is needed (<a className="underline" href={fees.stripeJpCard?.url} target="_blank" rel="noreferrer">stripe.com/jp/pricing</a>), read {fees.stripeJpCard?.readDate}.
           {bench && <> Benchmark for {CATEGORY_LABEL[app.inputs.category]}: {pct(bench.value)}, read {bench.readDate}.</>}
-        </p>
+        </HelpNote>
       </div>
       {canEdit && <PriceForm app={app} onSave={onSaveInputs} />}
     </div>

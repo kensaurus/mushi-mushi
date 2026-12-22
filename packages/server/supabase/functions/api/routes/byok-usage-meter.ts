@@ -6,7 +6,7 @@
  *          Mushi reads a Cursor key's usage meter (Cursor's own, undocumented
  *          dashboard call). Off: its usage counts as unknown, so keys with a
  *          reading go first. Same guards as the key's other settings
- *          (settings-research.ts). Runs in api-more (upload budgets).
+ *          (byok-key-guards.ts). Runs in api-more (upload budgets).
  */
 
 import type { Hono } from 'npm:hono@4'
@@ -17,7 +17,7 @@ import { requireFeature } from '../../_shared/entitlements.ts'
 import { byokKeyIdSchema } from '../../_shared/byok-validation.ts'
 import { keyOwnerFilter } from '../../_shared/byok-scope.ts'
 import { dbError, resolveOwnedProject } from '../shared.ts'
-import { manageKeyOwner, sharedKeyWriteGuard } from './settings-research.ts'
+import { manageKeyOwner, sharedKeyWriteGuard } from './byok-key-guards.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { parseUsageSettings } from '../../_shared/cursor-usage.ts'
 

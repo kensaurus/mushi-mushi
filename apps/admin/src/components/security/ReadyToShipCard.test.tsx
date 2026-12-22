@@ -116,3 +116,18 @@ describe('ReadyToShipCard', () => {
     expect(comprehensionProblems(twice)).toContain('repeat: 2x "Two open findings were found by the last scan."')
   })
 })
+
+// Text walls round 3 (2026-12-15): two stale rows said "Scan again before you ship." twice.
+describe('ReadyToShipCard stale rows', () => {
+  it('says the instruction once in the headline and keeps the reason on each row', async () => {
+    const stale = 'Last scanned 9 days ago. Scan again before you ship.'
+    await render(verdict([
+      row({ id: 'supabase', state: 'not_checked', detail: stale, note: stale }),
+      row({ id: 'ai_scan', state: 'not_checked', detail: stale, note: stale }),
+    ]), { supabase: <span>5 open findings.</span> })
+    expect(host.querySelector('[data-testid="ready-to-ship-headline"]')!.textContent).toContain('Scan again before you ship.')
+    const rows = [...host.querySelectorAll('[data-testid="ready-to-ship-rows"] > li')].map((li) => li.textContent ?? '')
+    expect(rows.every((t) => t.includes('Last scanned 9 days ago.'))).toBe(true)
+    expect(rows.some((t) => t.includes('Scan again'))).toBe(false)
+  })
+})

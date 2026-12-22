@@ -28,7 +28,7 @@ describe('stats deep links land on something', () => {
   })
 
   it('Research "Attach evidence" opens the session holding the snippets', () => {
-    expect(read(resolve(API, 'settings-research.ts'))).toContain('/research?tab=search&session=')
+    expect(read(resolve(API, 'research.ts'))).toContain('/research?tab=search&session=')
     expect(read(resolve(ADMIN, 'pages/ResearchPage.tsx'))).toContain("searchParams.get('session')")
   })
 

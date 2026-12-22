@@ -8,10 +8,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const route = readFileSync(
-  resolve(__dirname, '../../supabase/functions/api/routes/settings-research.ts'),
-  'utf8',
-);
+// The AI key routes left settings-research.ts on 2026-12-14 (byok-keys.ts, byok-key-guards.ts,
+// research.ts); read them together so every assertion still covers the same handlers.
+const route = ['settings-research.ts', 'byok-key-guards.ts', 'byok-keys.ts', 'research.ts']
+  .map((f) => readFileSync(resolve(__dirname, '../../supabase/functions/api/routes', f), 'utf8'))
+  .join('\n');
 const resolver = readFileSync(
   resolve(__dirname, '../../supabase/functions/_shared/byok.ts'),
   'utf8',

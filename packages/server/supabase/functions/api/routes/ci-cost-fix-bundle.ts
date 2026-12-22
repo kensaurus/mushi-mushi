@@ -96,7 +96,7 @@ async function loadAutofixAdvice(db: Db, projectIds: string[], now: Date): Promi
   const missing = [overview.status === 'rejected' ? 'the speed advice' : null, compare.status === 'rejected' ? 'the cost advice' : null].filter(Boolean)
   return {
     advice: [...(overview.status === 'fulfilled' ? overview.value : []), ...(compare.status === 'fulfilled' ? compare.value : [])].filter((a) => a.autofix),
-    partial: missing.length > 0 ? `Mushi could not read ${missing.join(' or ')} just now, so some fixes may be missing. Try again in a minute.` : null,
+    partial: missing.length > 0 ? `Mushi Mushi could not read ${missing.join(' or ')} just now, so some fixes may be missing. Try again in a minute.` : null,
   }
 }
 
@@ -150,7 +150,7 @@ async function previewRollout(c: Context, deps: CiCostFixBundleRouteDeps): Promi
     db.from('projects').select('id, name').in('id', writable),
     db.from('ci_cost_fix_jobs').select(ROLLOUT_JOB_COLUMNS).in('project_id', writable).order('created_at', { ascending: false }).limit(500),
   ])
-  if (jobsRes.error && !missingObject(jobsRes.error.message)) return jsonError(c, 'DB_ERROR', 'Could not read the CI fixes Mushi already opened.', 500)
+  if (jobsRes.error && !missingObject(jobsRes.error.message)) return jsonError(c, 'DB_ERROR', 'Could not read the CI fixes Mushi Mushi already opened.', 500)
   let loaded: { advice: CiOverviewAdvice[]; partial: string | null }
   try {
     loaded = await deps.loadAdvice(db, writable, now)
@@ -232,7 +232,7 @@ async function openBundles(c: Context, deps: CiCostFixBundleRouteDeps): Promise<
       .is('merged_at', null)
       .is('closed_at', null)
       .limit(1000)
-    if (error && !missingObject(error.message)) return jsonError(c, 'DB_ERROR', 'Could not read the CI fixes Mushi already opened.', 500)
+    if (error && !missingObject(error.message)) return jsonError(c, 'DB_ERROR', 'Could not read the CI fixes Mushi Mushi already opened.', 500)
     activeJobs = (error ? [] : (data ?? [])) as RolloutJobRow[]
   }
 
@@ -267,11 +267,11 @@ async function openBundles(c: Context, deps: CiCostFixBundleRouteDeps): Promise<
       const open = same.find((j) => j.status === 'pr_opened')
       const advice = adviceByKey.get(key)
       if (open) {
-        result.skipped.push({ ...item, code: 'PR_ALREADY_OPEN', message: 'Mushi already opened this fix. Review and merge that pull request.', prUrl: open.pr_url })
+        result.skipped.push({ ...item, code: 'PR_ALREADY_OPEN', message: 'Mushi Mushi already opened this fix. Review and merge that pull request.', prUrl: open.pr_url })
       } else if (same.length > 0) {
-        result.skipped.push({ ...item, code: 'COST_FIX_IN_PROGRESS', message: 'Mushi is already opening this fix.', prUrl: null })
+        result.skipped.push({ ...item, code: 'COST_FIX_IN_PROGRESS', message: 'Mushi Mushi is already opening this fix.', prUrl: null })
       } else if (!advice) {
-        result.skipped.push({ ...item, code: 'NOT_ADVISED', message: 'Mushi no longer advises this fix for this workflow (the advice may have changed). Refresh the preview.', prUrl: null })
+        result.skipped.push({ ...item, code: 'NOT_ADVISED', message: 'Mushi Mushi no longer advises this fix for this workflow (the advice may have changed). Refresh the preview.', prUrl: null })
       } else {
         queue.push({ ...item, advice })
       }
@@ -283,7 +283,7 @@ async function openBundles(c: Context, deps: CiCostFixBundleRouteDeps): Promise<
 
     const rate = await deps.claimRateLimit(db as never, `project:${g.projectId}:ci_cost_fix`, COST_FIXES_PER_HOUR, 3600)
     if (!rate.allowed) {
-      result.error = { code: 'RATE_LIMITED', message: `Mushi opens at most ${COST_FIXES_PER_HOUR} CI fix pull requests an hour per project. Try this repo again later.` }
+      result.error = { code: 'RATE_LIMITED', message: `Mushi Mushi opens at most ${COST_FIXES_PER_HOUR} CI fix pull requests an hour per project. Try this repo again later.` }
       continue
     }
     const bundleId = deps.newId()
@@ -305,7 +305,7 @@ async function openBundles(c: Context, deps: CiCostFixBundleRouteDeps): Promise<
       .select(COST_FIX_JOB_COLUMNS)
     if (error) {
       if ((error as { code?: string }).code === '23505') {
-        result.error = { code: 'COST_FIX_IN_PROGRESS', message: 'Mushi is already opening one of these fixes. Wait a moment and refresh the preview.' }
+        result.error = { code: 'COST_FIX_IN_PROGRESS', message: 'Mushi Mushi is already opening one of these fixes. Wait a moment and refresh the preview.' }
       } else if (missingObject(error.message)) {
         result.error = { code: 'MIGRATION_PENDING', message: 'Opening several CI fixes in one pull request is not set up on this server yet.' }
       } else {

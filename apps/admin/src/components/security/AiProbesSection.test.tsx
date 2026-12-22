@@ -296,7 +296,7 @@ describe('AiProbesSection', () => {
       lastRun: { id: 'x', trigger: 'manual', startedAt: T, finishedAt: T, summary: { runId: 'x', endpoint: 'api.example.com/chat', host: 'api.example.com', proof: 'dns', sent: 3, sentThisRun: 1, waiting: ['print_keys', 'other_users'], resumeAfter: '2026-12-05T00:00:00.000Z', dailyLimit: 10, results, rules: [], filed: 0, reopened: 0, closed: [], notChecked: [], sentence: 'Nothing to fix, 2 wait for tomorrow.' } },
     })
     await render(data)
-    expect(host.querySelector('[data-testid="ai-probes-status"]')!.textContent).toBe('Nothing to fix, 2 wait for tomorrow. Mushi sends the rest by itself after 2026-12-05 00:00 UTC, with the daily check at 05:40 UTC.')
+    expect(host.querySelector('[data-testid="ai-probes-status"]')!.textContent).toBe('Nothing to fix, 2 wait for tomorrow. Mushi Mushi sends the rest by itself after 2026-12-05 00:00 UTC, with the daily check at 05:40 UTC.')
     expect(button('Run the 2 waiting')!.disabled).toBe(true)
     expect(host.querySelector('[data-testid="ai-probes-spent"]')!.textContent).toContain("Today's 10 messages are sent.")
     const waiting = host.querySelector('[data-testid="ai-probes-waiting"]')!.textContent!

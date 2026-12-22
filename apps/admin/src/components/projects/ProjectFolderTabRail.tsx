@@ -12,7 +12,7 @@
 import { Badge } from '../ui'
 import { SignalChip } from '../report-detail/ReportSurface'
 import { ProjectFavicon } from '../ProjectFavicon'
-import { FAVICON_SHARED_HOSTS, sdkOriginFromApiKeys } from '../../lib/resolveProjectDomain'
+import { faviconSourceFromRow } from '../../lib/resolveProjectDomain'
 import {
   bottleneckHumanHeadline,
 } from '../../lib/pdcaBottleneck'
@@ -26,6 +26,8 @@ import {
 } from '../../lib/heartbeat'
 
 interface ProjectFolderTabItem {
+  icon_url?: string | null
+  site_url?: string | null
   id: string
   name: string
   slug: string
@@ -98,17 +100,6 @@ function projectStatusDot(project: ProjectFolderTabItem): string {
   if (project.report_count > 0) return 'bg-warn'
   if (project.active_key_count > 0) return 'bg-warn'
   return 'bg-fg-faint'
-}
-
-function faviconSource(project: ProjectFolderTabItem) {
-  return {
-    project_id: project.id,
-    project_name: project.name,
-    project_slug: project.slug,
-    sdk_origin: sdkOriginFromApiKeys(project.api_keys),
-    repo_url: project.primary_repo?.repo_url ?? null,
-    shared_hosts: FAVICON_SHARED_HOSTS,
-  }
 }
 
 /**
@@ -216,7 +207,7 @@ function FolderTabButton({
   layout: 'vertical' | 'horizontal'
 }) {
   const dot = projectStatusDot(project)
-  const source = faviconSource(project)
+  const source = faviconSourceFromRow(project)
   const lastReport = relativeShort(project.last_report_at)
 
   if (layout === 'horizontal') {
@@ -317,7 +308,7 @@ export function ProjectFolderTabRail({ projects, activeId, onSelect }: ProjectFo
           aria-label="Apps"
           className="flex flex-col gap-0.5 bg-surface-root/50 p-1.5"
         >
-          <p className="px-2 pb-1 pt-0.5 text-2xs font-semibold text-fg-muted">
+          <p className="px-2 pb-1 pt-0.5 text-xs font-semibold text-fg-muted">
             Apps
           </p>
           <StuckSummary lines={stuck} className="px-2 pb-1" />

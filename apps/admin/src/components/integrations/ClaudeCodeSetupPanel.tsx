@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { Btn, DisclosurePanel, ErrorAlert } from '../ui'
 import { IconExternalLink } from '../icons'
+import { HelpNote } from '../ui/HelpNote'
 
 interface SetupPayload {
   workflowYaml: string
@@ -59,7 +60,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
 
   if (!configured) {
     return (
-      <p className="text-2xs text-fg-faint border-t border-edge-subtle px-3 py-2">
+      <p className="text-xs text-fg-faint border-t border-edge-subtle px-3 py-2">
         Save your Anthropic API key above, then add the workflow and GitHub secrets below.
       </p>
     )
@@ -67,7 +68,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
 
   if (loading && !data) {
     return (
-      <p className="text-2xs text-fg-faint border-t border-edge-subtle px-3 py-2 animate-pulse">
+      <p className="text-xs text-fg-faint border-t border-edge-subtle px-3 py-2 animate-pulse">
         Loading setup instructions…
       </p>
     )
@@ -87,14 +88,12 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
     <div className="border-t border-edge-subtle px-3 py-3">
       <DisclosurePanel title="Repo setup">
         <div className="space-y-3">
-          <p className="text-2xs text-fg-muted leading-snug">
-            Add this workflow file and these secrets to your own GitHub repo. Keys stay in your repo&apos;s
-            secrets, never in the workflow file.
-          </p>
+          {/* Text walls round 3 regression: a required setup step, one visible line. */}
+          <HelpNote lead={<>Add this workflow file and these secrets to your own GitHub repo.</>} className="text-xs text-fg-secondary" label="Where the keys live">Keys stay in your repo&apos;s secrets, never in the workflow file.</HelpNote>
 
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-2xs font-mono text-fg-secondary">{data.workflowPath}</span>
+              <span className="text-2xs text-fg-secondary">{data.workflowPath}</span>
               <Btn kind="bring" glyph="copy"
                 size="sm"
                 variant="ghost"
@@ -111,7 +110,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
           </div>
 
           <div>
-            <p className="text-2xs font-medium text-fg mb-1">GitHub Actions secrets (your repo)</p>
+            <p className="text-xs font-medium text-fg mb-1">GitHub Actions secrets (your repo)</p>
             <ul className="space-y-2">
               {data.githubSecrets.map((s) => (
                 <li key={s.name} className="text-2xs">
@@ -132,7 +131,7 @@ export function ClaudeCodeSetupPanel({ configured, workflowEvent }: Props) {
             </div>
           )}
 
-          <p className="text-2xs text-fg-faint leading-snug">{data.serviceRoleHint}</p>
+          <p className="text-xs text-fg-faint leading-snug">{data.serviceRoleHint}</p>
 
           <a
             href="https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions"

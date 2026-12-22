@@ -92,6 +92,7 @@ export {
   MUSHI_SDK_VERSION_HEADER,
   type ApiClientOptions,
   type MushiInternalRequestKind,
+  reportAuthorId,
 } from './api-client';
 /** @public */
 export {
@@ -132,7 +133,19 @@ export { createOfflineQueue, type OfflineQueue } from './queue';
 /** @public */
 export { captureEnvironment } from './environment';
 /** @public */
-export { getReporterToken } from './reporter-token';
+export {
+  claimReporterToken,
+  endReporterRun,
+  getReporterToken,
+  personReporterToken,
+  onReporterTokenDropped,
+  personMark,
+  reporterConfirmed,
+  reporterSettled,
+  resetReporterToken,
+  unconfirmReporter,
+} from './reporter-token';
+export type { ReporterClaimResult } from './reporter-token';
 /** @public */
 export { sha256Hex, hmacSha256Hex } from './digest';
 /** @public */
@@ -192,6 +205,7 @@ export {
 export { createRateLimiter, type RateLimiter, type RateLimiterConfig } from './rate-limiter';
 /** @public */
 export { createPiiScrubber, scrubPii, scrubUrl, type PiiScrubberConfig } from './pii-scrubber';
+export { scrubDiscovery, scrubReport } from './report-scrub';
 /** @public */
 export {
   createBreadcrumbBuffer,

@@ -296,3 +296,45 @@ the verdict, but no new fix starts on its own: the report's approved acceptance 
 production, and otherwise a person checks. A person's request (the note sent with Start a fix, or an
 Ask for changes) reaches the review as the intended goal, fenced as untrusted data, so a fix a
 person steered is judged against what they asked, not only the original report.
+
+## Amendment (2026-12-15): the review can run on Cursor credit
+
+Serves promise: N4 and N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
+
+On apps with the release flag `fix_role_router` (ADR [0140](0140-an-optimiser-picks-the-model-that-plans-writes-and-reviews-each-fix.md)),
+a read-only Cursor agent reviews the pull request first, on Cursor credit, before the review on the
+app's own AI key.
+
+- **The model** is the role router's pick for review: never of the writer's family, chosen by our
+  reviews' agreement with what happened and the published review benchmark, priced against what the
+  account's credit is worth before its reset. An app can fix it (`fix_review_model`).
+- **The same review.** The agent checks out the pull request's head (it opens no pull request and
+  never pushes to the branch, so no `synchronize` re-queues the review), reads the same instructions
+  and input the API review reads, and answers with the same verdict object. That object goes through
+  `normalizeReview`, the PR comment, the timeline and the merge gate unchanged. The reviewer is named
+  by its family ("Gemini review: hold").
+- **It spans ticks.** While the agent works, the review row goes back to the queue every 4 minutes
+  without counting a try. The app's safety stops are asked before a reviewer starts.
+- **Never unreviewed.** If the agent cannot start, fails, answers without a valid verdict, opens a
+  pull request, or takes 30 minutes, the API review answers in the same tick, as before this
+  amendment. `fix_reviews.review_path` records `cursor`, `api` or `api_fallback`; `cursor_review`
+  records the run, why it fell back, and whether the fallback reviewer shares the writer's family
+  (an app whose only AI key is OpenAI cannot avoid it when GPT wrote the fix: it is recorded, not
+  hidden).
+- A Cursor review spends no AI budget and records no AI usage; its cost is the router's decision row.
+
+## Amended 2026-12-17: two automatic reviews, three on a low-risk fix
+
+An automatic review is skipped (`round_cap`) after two reviews of a pull request, not three. A
+low-risk fix gets a third, because its changes are the agent's work (D31).
+
+- **Why:** of 95 first reviews, 14 said merge; of 45 second, 11; of 40 third and later, 2
+  (pull requests of nine apps, to 2026-12-17).
+- **What happens then:** a low-risk fix never lands on the owner's list. "Decide for me", where it is
+  on, closes it six hours later and puts the bug back in line, at most two fixes per bug. Medium, high
+  and unknown risk wait for a person: Re-run review, merge or close. Before this, a pull request
+  whose reviews were used up waited with no end.
+- **No change nobody checks:** review changes (ADR 0032) are skipped with `no_review_left` once no
+  automatic review is left to read them. A check that also fails on the base branch, or that the test
+  machine stopped, is not such a change: the queue updates the branch and CI runs again, as before.
+- A person's Re-run review and Ask for changes stay uncapped.

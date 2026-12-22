@@ -68,7 +68,7 @@ export function orgKeyNoRemoveReason(key: Pick<OrgAiKey, 'scope'>): string {
 export function orgKeyRemoveConfirm(key: Pick<OrgAiKey, 'removal' | 'scope' | 'providerName' | 'keyHint'>, orgName: string): string {
   const which = `the ${key.providerName} key${key.keyHint ? ` ending in ${key.keyHint.replace(/^[.…]+/, '')}` : ''}`
   if (key.removal === 'if_dead') {
-    return `Mushi tests ${which} first. It is removed only if ${key.providerName} rejects it, and then from every organization its owner uses it in. Its owner gets an email.`
+    return `Mushi Mushi tests ${which} first. It is removed only if ${key.providerName} rejects it, and then from every organization its owner uses it in. Its owner gets an email.`
   }
   return key.scope === 'organization'
     ? `Every app in ${orgName} stops using ${which}. Apps with a key of their own keep it.`

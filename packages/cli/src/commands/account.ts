@@ -4,13 +4,13 @@
  */
 
 import type { Command } from 'commander';
-import { CONFIG_PATH, loadConfig, resolveProfileName, saveConfig, type CliConfig } from '../config.js';
+import { CONFIG_PATH, keyServer, loadConfig, activeProfileName, updateSavedConfig, type CliConfig } from '../config.js';
 import { syncKeychainAfterKeyChange } from '../keychain.js';
 import { runInit } from '../init.js';
 import { runLogin } from '../login.js';
 import { runMigrate } from '../migrate.js';
-import type { FrameworkId } from '../detect.js';
-import { assertEndpoint } from '../endpoint.js';
+import { FRAMEWORK_IDS, type FrameworkId } from '../detect.js';
+import { assertEndpoint, CLOUD_API_ENDPOINT, sameOrigin } from '../endpoint.js';
 import { apiCall, die, requireConfig, pad, probeEndpointHealth } from '../cli-shared.js';
 import type { WhoamiData, StatsData, ActivationData } from '../cli-types.js';
 import { envKeyOverrideLines } from '../env-key-override.js';
@@ -23,9 +23,9 @@ program
   .description('Set up the Mushi Mushi SDK in this project (auto-detects framework)')
   .option('--project-id <id>', 'Skip the prompt — pass UUID from the Projects page')
   .option('--api-key <key>', 'Skip the prompt — pass the API key (CI only)')
-  .option('--framework <id>', 'Force a framework (next, react, vue, nuxt, svelte, sveltekit, angular, expo, react-native, capacitor, vanilla)')
+  .option('--framework <id>', `Force a framework (${FRAMEWORK_IDS.join(', ')})`)
   .option('--skip-install', "Print the install command instead of running it")
-  .option('-y, --yes', 'Accept detected framework without prompting')
+  .option('-y, --yes', 'Take the defaults without asking: replaces Mushi Mushi settings already in your env file, and adds the snippet to a plain JavaScript app')
   .option('--cwd <path>', 'Run the wizard in a different directory')
   .option('--endpoint <url>', 'Override the Mushi API endpoint (self-hosted)')
   .option('--skip-test-report', 'Skip the end-of-wizard "send a test report" prompt')
@@ -119,7 +119,7 @@ Useful after 'mushi login' to confirm credentials are correct.`)
           console.log('    Mint one on the console MCP page, or run `mushi login`.')
         }
       }
-      for (const line of envKeyOverrideLines(process.env, tryLoadKeyFromKeychain() ?? undefined)) console.log(`  ${line}`)
+      for (const line of envKeyOverrideLines(process.env, tryLoadKeyFromKeychain(activeProfileName(), config.endpoint) ?? undefined)) console.log(`  ${line}`)
     }
   })
 
@@ -207,11 +207,15 @@ Examples:
         process.exit(2)
       }
       const safeValue = key === 'endpoint' ? assertEndpoint(value) : value
-      ;(config as Record<string, unknown>)[key] = safeValue
-      saveConfig(config)
+      // A key typed here is for the server this config names, also when it is the key already saved for another one.
+      updateSavedConfig(key === 'apiKey' ? { apiKey: safeValue, apiKeyEndpoint: config.endpoint ?? CLOUD_API_ENDPOINT } : { [key]: safeValue })
       // A key set here must reach the keychain too, or the stored one wins.
-      if (key === 'apiKey') syncKeychainAfterKeyChange(safeValue, resolveProfileName())
+      if (key === 'apiKey') syncKeychainAfterKeyChange(safeValue, activeProfileName(), config.endpoint ?? CLOUD_API_ENDPOINT)
       console.log(`✓ Set ${key}`)
+      if (key === 'endpoint' && config.apiKey && !sameOrigin(safeValue, keyServer(config))) {
+        console.log(`  Your saved key is for ${keyServer(config)} and is not sent to this server.`)
+        console.log(`  Sign in there: mushi login --endpoint ${safeValue}   or save its key: mushi config apiKey <key>`)
+      }
     } else {
       // Never print the full API key value to the terminal
       const safe = {

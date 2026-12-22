@@ -6,6 +6,7 @@ import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { ACTION_INTENT_VARIANT, type ActionIntent } from '../../lib/actionIntent'
 import { BUTTON_KINDS, strengthOf, type ButtonGlyph, type ButtonKind, type ButtonStrength } from '../../lib/buttonKind'
 import { ButtonGlyphIcon } from './button-glyph'
+import { tabIcons } from './titleIcons'
 import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS, TAB_STRIP_CLASS } from '../../lib/appChrome'
 import { useEdgeFade } from '../../lib/useEdgeFade'
 import { StripScrollFrame } from './strip-scroll'
@@ -60,6 +61,12 @@ export interface SegmentedControlOption<T extends string> {
   id: T
   label: string
   count?: number | string
+  /** A state mark after the label (`tabs` only): a tab that says how far its part is. */
+  mark?: ReactNode
+  /** Hover text, when the word cannot carry the rule (`tabs` only). */
+  hint?: string
+  /** A logo or icon before the label. Tabs take theirs from titleIcons by label. */
+  icon?: ReactNode
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -112,10 +119,11 @@ export function SegmentedControl<T extends string>({
   // added the fade; walk r9 found it read as a cut word at 390 px, so the arrow joined it.
   const fade = useEdgeFade<HTMLDivElement>(`${appearance}:${scrollable}:${options.length}`, { selected: value })
   if (appearance === 'tabs') {
+    const icons = tabIcons(options.map((o) => o.label))
     return (
       <StripScrollFrame fade={fade} className={className}>
       <div ref={fade.ref} data-more={fade.more || undefined} role="tablist" aria-label={ariaLabel ?? label} aria-disabled={disabled || undefined} data-segment-appearance="tabs" className={`${TAB_STRIP_CLASS} ${fade.className}${disabled ? ' opacity-40' : ''}`}>
-        {options.map((opt) => {
+        {options.map((opt, i) => {
           const active = opt.id === value
           return (
             <button
@@ -123,14 +131,17 @@ export function SegmentedControl<T extends string>({
               type="button"
               role="tab"
               aria-selected={active}
+              title={opt.hint}
               disabled={disabled}
               onClick={() => {
                 if (!disabled) onChange(opt.id)
               }}
               className={`${TAB_CLASS} ${active ? TAB_ACTIVE_CLASS : TAB_IDLE_CLASS}`}
             >
+              {opt.icon ?? icons?.[i]}
               {opt.label}
               {opt.count !== undefined && <span className="tabular-nums text-fg-muted">{opt.count}</span>}
+              {opt.mark}
             </button>
           )
         })}
@@ -177,6 +188,7 @@ export function SegmentedControl<T extends string>({
                 : 'text-fg-secondary hover:text-fg hover:bg-segment-active/60'
             }`}
           >
+            {opt.icon ? <span className="mr-1.5 inline-flex align-text-bottom">{opt.icon}</span> : null}
             {opt.label}
             {opt.count !== undefined && (
               // Full token: brand-foreground/80 on brand-subtle is 3.8:1 in light mode.
@@ -373,22 +385,6 @@ export function btnClassName({
 }): string {
   const v = intent ? ACTION_INTENT_VARIANT[intent] : variant
   return `${BTN_BASE} ${FORCED_EDGE[strengthOf(v)]} ${BTN_SIZES[size]} ${BTN_VARIANTS[v]} ${className}`.trim()
-}
-
-/**
- * A row action's intent as a small sealed icon, for the quiet row button (ADR 0081): every row's
- * action keeps the same outline `sm` button, and the seal keeps the owner's hues (2026-11-27: Fix
- * red, Triage yellow) without a filled block per row. It was a bare dot until ADR 0130: a dot
- * told Fix from Triage by colour alone. Neutral and primary intents draw nothing.
- */
-export function IntentDot({ intent }: { intent: ActionIntent }) {
-  if (intent !== 'fix' && intent !== 'triage') return null
-  const spec = BUTTON_KINDS[intent]
-  return (
-    <span aria-hidden="true" className={`grid size-4.5 shrink-0 place-items-center rounded-full ${spec.cellOn.rest}`} data-intent={intent}>
-      <ButtonGlyphIcon name={spec.glyph} size={12} />
-    </span>
-  )
 }
 
 /** The kinds an `intent` already names. `primary` and `neutral` say strength, not kind. */
@@ -973,18 +969,18 @@ interface EmptyStateProps {
  */
 function EditorialEmptyState({ title, description, action, hints, icon }: EmptyStateProps) {
   return (
-    <div className="py-3 text-left" data-testid="empty-state">
+    <div className="page-block py-3 text-left" data-testid="empty-state">
       {icon && (
         <div
           aria-hidden="true"
-          className="mb-3 grid h-11 w-11 place-items-center rounded-sm font-mono bg-brand/12 text-brand border border-brand/28 shadow-[inset_0_-3px_0_var(--color-brand)]"
+          className="mb-3 grid h-11 w-11 place-items-center rounded-sm bg-surface-overlay text-fg-secondary"
         >
           {icon}
         </div>
       )}
       <p className="text-sm font-semibold leading-snug text-fg">{title}</p>
       {description && (
-        <p className="text-fg-muted text-xs mt-2 max-w-prose leading-relaxed text-pretty wrap-break-word">
+        <p className="mt-1 max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty wrap-break-word">
           {description}
         </p>
       )}
@@ -1009,10 +1005,10 @@ function EditorialEmptyState({ title, description, action, hints, icon }: EmptyS
  */
 function CompactEmptyState({ title, description, action, hints }: EmptyStateProps) {
   return (
-    <div className="py-3 text-left" data-testid="empty-state">
-      <p className="text-fg-muted text-sm">{title}</p>
+    <div className="page-block py-3 text-left" data-testid="empty-state">
+      <p className="text-sm font-medium text-fg">{title}</p>
       {description && (
-        <p className="text-fg-muted text-xs mt-2 max-w-prose leading-relaxed text-pretty wrap-break-word">
+        <p className="mt-1 max-w-reading text-sm leading-relaxed text-fg-secondary text-pretty wrap-break-word">
           {description}
         </p>
       )}

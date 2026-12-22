@@ -54,7 +54,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
   const scores = iterations.map((i) => i.score ?? 0)
 
   return (
-    <Drawer open={open} onClose={onClose} title={`Run: ${run.target_url}`} width="lg">
+    <Drawer padded open={open} onClose={onClose} title={`Run: ${run.target_url}`} width="lg">
       <div className="space-y-5 pb-8">
         <div className="flex flex-wrap items-center gap-3">
           {statusBadge(run.status)}
@@ -120,7 +120,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
             Iterations
           </p>
           {iterations.length === 0 ? (
-            <p className="text-2xs italic text-fg-muted">
+            <p className="text-xs italic text-fg-muted">
               {run.status === 'queued'
                 ? 'Waiting to start — click Trigger now to invoke the runner.'
                 : 'No iterations recorded yet.'}
@@ -142,12 +142,12 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <ScoreBar score={iter.score} />
-                      <span className="font-mono text-3xs text-fg-faint">
+                      <span className="text-3xs text-fg-faint">
                         {(iter.ms_elapsed / 1000).toFixed(1)}s · {iter.model_cost_usd == null ? 'unpriced' : `$${Number(iter.model_cost_usd).toFixed(4)}`}
                       </span>
                     </div>
                     {iter.critique_text && (
-                      <p className="mt-1 line-clamp-2 text-2xs text-fg-muted">{iter.critique_text}</p>
+                      <p className="mt-1 line-clamp-2 text-xs text-fg-muted">{iter.critique_text}</p>
                     )}
                   </div>
                 </button>
@@ -198,11 +198,11 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
           </div>
           <div className="flex gap-2">
             <span className="w-28 shrink-0">Producer</span>
-            <span className="font-mono">{run.primary_model}</span>
+            <span>{run.primary_model}</span>
           </div>
           <div className="flex gap-2">
             <span className="w-28 shrink-0">Judge</span>
-            <span className="font-mono">{run.judge_model}</span>
+            <span>{run.judge_model}</span>
           </div>
           <div className="flex gap-2">
             <span className="w-28 shrink-0">Persona</span>
@@ -229,7 +229,7 @@ export function PdcaRunDrawer({ run, open, onClose, onAbort, onTrigger, onRefres
         {run.status === 'succeeded' && iterations.length > 0 && (
           <div className="rounded-md border border-ok/30 bg-ok/5 px-4 py-3">
             <p className="text-sm font-medium text-ok">Run succeeded — export critique</p>
-            <p className="mt-1 text-2xs text-fg-muted">
+            <p className="mt-1 text-xs text-fg-muted">
               Copy the full critique chain to paste into a GitHub PR description or Linear issue.
             </p>
             <Btn kind="bring" glyph="copy"

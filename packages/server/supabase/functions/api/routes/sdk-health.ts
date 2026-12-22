@@ -393,7 +393,7 @@ export function registerSdkHealthRoutes(app: Hono<{ Variables: Variables }>): vo
     if (csp === null) return c.json({ ok: false, error: { code: 'NO_SITE', message: 'No live site address is known. Add it in Site watch first.' } }, 412)
     if (!csp.ok) return c.json({ ok: false, error: { code: 'SITE_UNREADABLE', message: csp.reason } }, 502)
     if (csp.value.verdict.allowed) {
-      return c.json({ ok: false, error: { code: 'CSP_ALLOWS_API', message: "The site's policy already allows the Mushi API. Reload SDK health." } }, 409)
+      return c.json({ ok: false, error: { code: 'CSP_ALLOWS_API', message: "The site's policy already allows the Mushi Mushi API. Reload SDK health." } }, 409)
     }
     const repo = await resolveRecipeRepo(db, a.projectId).catch(() => null)
     return fileTask(c, db, a.projectId, taskKind, cspTaskReport({

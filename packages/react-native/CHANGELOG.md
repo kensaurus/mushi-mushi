@@ -1,5 +1,75 @@
 # @mushi-mushi/react-native
 
+## 0.28.1
+
+### Patch Changes
+
+- c60cb19: A single update on a report reads "1 update on your report", not "1 updates on your reports". Spanish matches.
+- Updated dependencies [90e7b6b]
+- Updated dependencies [c60cb19]
+- Updated dependencies [731e67c]
+- Updated dependencies [c60cb19]
+  - @mushi-mushi/web@1.49.1
+  - @mushi-mushi/core@1.49.1
+
+## 0.28.0
+
+### Minor Changes
+
+- a22e9a6: The reporter token on a device now opens only its own person's reports.
+
+  - When a person signed in on this device before, a new page load keeps their reports closed until a sign-in names them again. Until then every call uses a token for this page only, "Your reports" says "Sign in to see your reports.", and a report's receipt says "Sent. Sign in to follow its progress."
+  - Anyone else who signs in becomes a new reporter: the last person's stored token and marks are removed before their first report (a report waits for the check).
+  - The mark of who signed in is one set per device: `s2:` plus SHA-256 of a per-device salt and the id, whichever way the app named the person (`identify()`/`setUser()` or `identifyWithToken()`). Old marks still match and are rewritten. A second id named the other way is linked to the person only within 30 seconds (monotonic clock) of the sign-in that confirmed the page, once per page load.
+  - Storage that can't be read keeps the reports closed and removes nothing.
+  - `identifyWithToken(null)` now closes the reports and clears the signed-in identity, but forgets nothing else: a failed token refresh keeps this page's log, and the same person's next token opens the reports again. On a device where nobody was ever marked, a visitor's reports stay open.
+  - **`reset()` on sign-out is now required.** Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code.
+  - When a token is replaced, the web SDK ends that token's push subscription.
+  - Core: `claimReporterToken(projectId, kind, id, settled?)` takes a callback for the result of the check; new `reporterConfirmed`, `reporterSettled`, `unconfirmReporter` and `onReporterTokenDropped`.
+
+- 6c37984: React Native keeps offline reports in plain storage on the device until `react-native-quick-crypto` is installed. Hermes has no WebCrypto, so `expo-secure-store` alone never encrypted the queue, although the docs said it did. With both `expo-secure-store` and `react-native-quick-crypto` installed, the queue is encrypted with AES-GCM and a key kept in the keychain/keystore. When they are installed and encryption still fails, the report is not kept, and the sheet says it was not sent instead of "Queued for retry". Set `storage.secureStorage: false` to keep plain storage on purpose.
+
+### Patch Changes
+
+- 6c37984: Every report gets one last scrub before it is sent or stored to send later, whichever SDK built it, and after your `beforeSend` / `beforeSendFeedback`. It covers the description, console and network lines, the timeline, breadcrumbs, the selected element's text and your `metadata`. Who the report is about (`user`, `userId`, `userEmail`, `userName`) is kept as you set it. Sign-in codes and tokens in an address quoted in text (`?code=…`, `?token=…`) are now scrubbed too, and an email, a JWT or a key in an address's path (`/users/jake@example.com`) is replaced. IDs in paths stay as they are, so routes still group. Capacitor's `report()` and React Native's offline queue use the same scrub. The page inventory's title, summary and request paths are scrubbed the same way.
+
+  New in `@mushi-mushi/core`: `scrubReport()` and `scrubDiscovery()`.
+
+- Updated dependencies [d1111e4]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [6c37984]
+- Updated dependencies [a22e9a6]
+  - @mushi-mushi/core@1.49.0
+  - @mushi-mushi/web@1.49.0
+
+## 0.27.0
+
+### Minor Changes
+
+- 689485f: Reports follow the person who sent them.
+
+  - `reset()` is new on the web and React Native SDKs. Call it on sign-out when you identify people with `identify()` or `setUser()`. `identifyWithToken(null)` does the same, and so does identifying a different person. The next person starts as a new reporter. A visitor who signs in for the first time keeps their earlier reports.
+  - A report saved offline is sent with its author's identity, or with none when that person is no longer signed in. Two apps on one origin keep their saved reports apart.
+  - React Native: a saved report that cannot be sent no longer drops the ones after it.
+  - Page addresses are sent without the values of sensitive parameters, also in a `#name=value` ending.
+  - The text of a clicked element follows your privacy selectors, as the element picker already did.
+  - The rewards badge shows the tier's name.
+
+  Upgrade notes:
+
+  - With `identify()` alone, reports sent before a sign-out no longer show in the widget after signing back in. Use `identifyWithToken()` if people should find them again.
+  - The rewards badge and the rewards question load on demand.
+
+### Patch Changes
+
+- Updated dependencies [689485f]
+- Updated dependencies [b3ee456]
+- Updated dependencies [b3ee456]
+- Updated dependencies [0611a07]
+  - @mushi-mushi/web@1.48.0
+  - @mushi-mushi/core@1.48.0
+
 ## 0.26.3
 
 ### Patch Changes

@@ -2,7 +2,7 @@
  * FILE: edge-proxy.test.ts
  * PURPOSE: `api` forwards CI runner, inventory and Ask Mushi paths to
  *          `api-ext` (deploy size limit, 2026-10-21), and `/openapi.json` to
- *          `api-loop`. The forward must keep the caller's auth headers,
+ *          `api-repo`. The forward must keep the caller's auth headers,
  *          method, query and body, drop hop-by-hop headers, and hand back a
  *          response whose headers `api`'s CORS middleware can still set.
  */
@@ -33,14 +33,14 @@ describe('proxyTargetUrl', () => {
   })
 
   // The public spec lives at /functions/v1/api/openapi.json (agent card). It
-  // moved to api-loop with the 2026-12-02 size split, so the forward path is
+  // is served by api-repo (2026-12-22 size split), so the forward path is
   // /openapi.json, outside the /v1/ prefix every other forward uses.
-  it('forwards /openapi.json to api-loop', () => {
-    expect(proxyTargetUrl(SUPABASE, 'api-loop', '/openapi.json', '')).toBe(
-      `${SUPABASE}/functions/v1/api-loop/openapi.json`,
+  it('forwards /openapi.json to api-repo', () => {
+    expect(proxyTargetUrl(SUPABASE, 'api-repo', '/openapi.json', '')).toBe(
+      `${SUPABASE}/functions/v1/api-repo/openapi.json`,
     )
-    expect(proxyTargetUrl(`${SUPABASE}/`, 'api-loop', '/openapi.json', '?x=1')).toBe(
-      `${SUPABASE}/functions/v1/api-loop/openapi.json?x=1`,
+    expect(proxyTargetUrl(`${SUPABASE}/`, 'api-repo', '/openapi.json', '?x=1')).toBe(
+      `${SUPABASE}/functions/v1/api-repo/openapi.json?x=1`,
     )
   })
 })

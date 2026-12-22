@@ -28,7 +28,7 @@ export function PromptEditorModal({ prompt, onChange, onClose, onSave, saving }:
       }
     >
       <ContainedBlock tone="muted" className="mb-2">
-        <p className="text-2xs text-fg-muted inline-flex items-center gap-1 flex-wrap">
+        <p className="text-xs text-fg-muted inline-flex items-center gap-1 flex-wrap">
           <span>
             The prompt is hot-reloaded by the pipeline within seconds. Use{' '}
             <code className="font-mono text-fg-secondary">{'{{report_text}}'}</code>{' '}

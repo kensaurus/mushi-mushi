@@ -18,6 +18,10 @@ import { useToast } from '../../lib/toast'
 import { LABEL_CHOICES, counterLine, extractRows, type NextLabelResponse, type PersonLabelCode, type SaveLabelResponse } from '../../lib/personLabels'
 import { proofReasonWords, withPersonProof } from '../../lib/personProof'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
+import { HelpNote } from '../ui/HelpNote'
+import { BarCell } from '../signal/BarCell'
+
+const CHIP = 'rounded-sm border border-edge-subtle px-1 text-2xs whitespace-nowrap'
 
 export function BlindLabelSection({ projectId }: { projectId: string | null }) {
   const q = usePageData<NextLabelResponse>(projectId ? `/v1/admin/projects/${projectId}/breakdown-labels/next` : null)
@@ -63,22 +67,26 @@ export function BlindLabelSection({ projectId }: { projectId: string | null }) {
   const rows = item?.extract ? extractRows(item.extract) : []
   return (
     <Section title="Label blind">
-      <p className="mb-2 text-xs text-fg-muted" data-testid="blind-label-counter">
+      {/* The counter as a bar and chips, not a run-on line (text walls round 3). */}
+      <p className="mb-2 flex flex-wrap items-center gap-1 text-xs text-fg-muted" data-testid="blind-label-counter">
+        <BarCell value={Math.min(counts.labelled, counts.target)} max={counts.target} label={counterLine(counts)} />
         <span className="font-medium text-fg">{counterLine(counts)}</span>
-        {' · '}You labelled {counts.mineThisWeek} this week (about {counts.perWeek} a week helps)
-        {' · '}{remaining} left here
+        <span className={CHIP} title={`You labelled ${counts.mineThisWeek} this week (about ${counts.perWeek} a week helps)`}>
+          {counts.mineThisWeek} by you this week · ~{counts.perWeek}/week helps
+        </span>
+        <span className={CHIP}>{remaining} left here</span>
         {counts.unverified ? (
-          <span data-testid="blind-label-unverified">{` · ${counts.unverified} not counted (not verified)`}</span>
+          <span className={CHIP} data-testid="blind-label-unverified">{`${counts.unverified} not counted (not verified)`}</span>
         ) : null}
       </p>
       {proof.dialog}
       {!item ? (
-        <p className="text-sm text-fg-secondary" data-testid="blind-label-empty">
-          Nothing to label in this app now. Reports arrive here once both Stage 2 and the System One model have read them.
-        </p>
+        // The empty state stays visible; when reports arrive sits in the (i) (text walls round 3).
+        <HelpNote lead={<>Nothing to label in this app now.</>} className="text-xs text-fg-secondary" data-testid="blind-label-empty">Reports arrive here once both Stage 2 and the System One model have read them.</HelpNote>
       ) : (
         <div className="space-y-2" data-testid="blind-label-item">
-          <p className="text-xs text-fg-muted">How did the experience break for this person? You see only what the reporter said, as Stage 2 reads it.</p>
+          {/* The question to answer is the instruction: on screen (text walls round 3, regression fix). */}
+          <HelpNote lead={<>How did the experience break for this person?</>} className="text-xs text-fg-secondary">You see only what the reporter said, as Stage 2 reads it.</HelpNote>
           {unverifiedHere.has(item.reportId) ? (
             <p className="text-xs font-medium text-fg" data-testid="blind-label-again">
               You labelled this one without verifying. Label it again and verify to count it.

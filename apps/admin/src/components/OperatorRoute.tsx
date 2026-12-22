@@ -15,6 +15,7 @@
 
 import type { ReactNode } from 'react'
 import { useEntitlements } from '../lib/useEntitlements'
+import { HelpNote } from './ui/HelpNote'
 import { Btn, Loading } from './ui'
 
 export function OperatorRoute({ children }: { children: ReactNode }) {
@@ -34,10 +35,10 @@ export function OperatorRoute({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto max-w-md space-y-3 py-12 text-center" data-testid="operator-only">
       <h1 className="text-base font-semibold text-fg">This page is for the Mushi Mushi team</h1>
-      <p className="text-sm text-fg-secondary">
+      <HelpNote>
         It shows how Mushi Mushi itself runs, not your app. Your bugs, their explanations and fixes are on the pages in
         your sidebar.
-      </p>
+      </HelpNote>
       <Btn kind="open" size="sm" variant="primary" to="/dashboard">
         Go to Home
       </Btn>

@@ -42,7 +42,9 @@ import { NoAppState } from '../components/NoAppState'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
-import { Badge, Btn, Callout, Loading, PageColumns, SegmentedControl, StatLine } from '../components/ui'
+import { Badge, Btn, Callout, Card, KpiRow, KpiTile, Loading, PageColumns, SegmentedControl } from '../components/ui'
+import { StackedShareBar } from '../components/charts/StackedShareBar'
+import { StatusGlyph } from '../components/signal/StatusGlyph'
 import { ScoreHistogram } from '../components/charts/ScoreHistogram'
 import { PageLoadError } from '../components/PageLoadError'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
@@ -79,6 +81,7 @@ import { screensBandsLine,
   pagesKnownLine,
   runInProgress,
   runPlatformLabel,
+  runStateWord,
   runTypical,
   screenProblems,
   screensDate,
@@ -88,6 +91,7 @@ import { screensBandsLine,
   type UxScorecardData,
   type UxScorecardRun,
 } from '../lib/uxScorecard'
+import { HelpNote } from '../components/ui/HelpNote'
 
 type View = 'overview' | 'checks' | 'add'
 const VIEWS: Array<{ id: View; label: string }> = [
@@ -241,8 +245,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   )
   const tabs = (
     <SegmentedControl<View>
-      ariaLabel="Screens view"
-      size="sm"
+      appearance="tabs"
+      ariaLabel="Screens sections"
       value={view}
       options={VIEWS}
       onChange={(v) => set({ view: v === 'overview' ? null : v })}
@@ -304,7 +308,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         {!run || run.saved === 0 ? (
           <div>
             <h2 className="text-lg font-semibold text-fg">See your app's screens, and what to fix</h2>
-            <p className="mt-1 max-w-reading text-sm text-fg-secondary">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</p>
+            <HelpNote className="mt-1">Add your app's screenshots. Claude reviews each one, and you get a map of every screen with its problems and fixes beside it.</HelpNote>
           </div>
         ) : (
           <p className="max-w-reading text-sm text-fg-secondary">Set up checks opens the ways to add screens.</p>
@@ -438,8 +442,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       {failedLine}
       {runningLine}
       {readyLine}
-      {/* ADR 0137: how much of the app the newest explore run reached; nothing while the flag is off. */}
-      {view !== 'checks' ? <ScreensCoverage projectId={projectId} /> : null}
       {view === 'checks' ? (
         <PastChecks
           projectId={projectId}
@@ -451,6 +453,56 @@ function ProjectScreens({ projectId }: { projectId: string }) {
         />
       ) : (
         <>
+          {/* A test account with no apps saw every page empty: say so before any score reads as the app's (review r4). */}
+          {data!.emptyAccount ? (
+            <Callout tone="warn" label="Checked empty" data-testid="screens-empty-account">
+              {data!.emptyAccount}
+            </Callout>
+          ) : null}
+          {/* The check's numbers in fixed places (ADR 0147): how the screens did as one bar, then what to
+              fix. Serious and On many screens open the list below, filtered. */}
+          <div data-testid="screens-summary">
+            <KpiRow label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}>
+              {/* ADR 0133 / P2-12: how the screens did is the spread over the three bands, never one typical number. */}
+              <KpiTile
+                label="Screens scored"
+                value={summary.screens}
+                unit={`${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `of ${screens.length} in this check`}${again ? `, from ${screensDate(run.started_at)}` : ''}`}
+                help={[summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null, 'Scores run from 1 to 10: 1–4 need work, 5–6 OK with problems, 7–10 good'].filter(Boolean).join('. ')}
+                data-testid="screens-bands"
+              >
+                <StackedShareBar
+                  ariaLabel="Screens by score"
+                  segments={[
+                    { key: 'need-work', label: 'need work', value: bands.needsWork, barClass: 'bg-danger', textClass: 'text-danger', glyph: '▲' },
+                    { key: 'ok', label: 'OK with problems', value: bands.ok, barClass: 'bg-warn', textClass: 'text-warn', glyph: '◆' },
+                    { key: 'good', label: 'good', value: bands.good, barClass: 'bg-ok', textClass: 'text-ok', glyph: '●' },
+                  ]}
+                />
+              </KpiTile>
+              {/* Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted. */}
+              <KpiTile
+                mark={<StatusGlyph tone={notGrouped ? 'off' : liveCount(seriousCauses) > 0 ? 'danger' : 'ok'} />}
+                label="Serious problems"
+                value={notGrouped ? null : liveCount(seriousCauses)}
+                unread="Not grouped: this check stopped early"
+                unit="High impact, seen on the screen"
+                to={notGrouped ? undefined : filterLink('serious')}
+                linkLabel="Show"
+              />
+              <KpiTile
+                label="On many screens"
+                value={notGrouped ? null : liveCount(manyCauses)}
+                unread="Not grouped: this check stopped early"
+                unit={contradictions ? `${contradictions} where screens disagree` : 'Problems seen on 2 or more screens'}
+                to={notGrouped ? undefined : filterLink('many')}
+                linkLabel="Show"
+              />
+              {/* R6: how often the review was right, from your marks on every check. */}
+              <KpiTile label="Marked findings that were real" value={accuracy.value} unit={accuracy.detail} />
+            </KpiRow>
+          </div>
+          {/* The one notice of the page, under the numbers it is about; they carry their own date (ADR 0147). */}
           <ScreensStatusLine
             again={again}
             moved={moved}
@@ -464,53 +516,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             onCheckAgain={() => set({ view: 'add' })}
             onCheckMoved={checkThere}
           />
-          {/* A test account with no apps saw every page empty: say so before any score reads as the app's (review r4). */}
-          {data!.emptyAccount ? (
-            <Callout tone="warn" label="Checked empty" data-testid="screens-empty-account">
-              {data!.emptyAccount}
-            </Callout>
-          ) : null}
-          {/* The check's numbers on one line across the page, above its columns (ADR 0081; they were five
-              tiles 100 px tall). Each tile's sub-line is the hover text and is read after the number;
-              Serious and On many screens open the list below, filtered. */}
-          <StatLine
-            data-testid="screens-summary"
-            spread
-            label={again ? `This check in numbers, from ${screensDate(run.started_at)}` : 'This check in numbers'}
-            items={[
-                {
-                  key: 'screens',
-                  label: 'Scored screens',
-                  value: summary.screens,
-                  detail: [summary.duplicates ? `${summary.duplicates} ${summary.duplicates === 1 ? 'duplicate' : 'duplicates'} set aside` : 'No duplicates', summary.notReached ? `${summary.notReached} didn't reach` : null].filter(Boolean).join(' · '),
-                },
-                // ADR 0133 / P2-12: how the screens did is the spread over the three bands, one entry each,
-                // never one typical number.
-                { key: 'need-work', label: '1–4 need work', value: bands.needsWork, dot: bands.needsWork > 0 ? 'danger' : undefined, detail: `${smaller ? `${smaller.now} ${smaller.now === 1 ? 'screen' : 'screens'} (${smaller.before} last time)` : `${summary.screens} ${summary.screens === 1 ? 'screen' : 'screens'} scored`}` },
-                { key: 'ok', label: '5–6 OK with problems', value: bands.ok, dot: bands.ok > 0 ? 'warn' : undefined },
-                { key: 'good', label: '7–10 good', value: bands.good, dot: bands.good > 0 ? 'ok' : undefined },
-                // R6: how often the review was right, from your marks on every check.
-                { key: 'accuracy', label: 'Marked findings that were real', value: accuracy.value, detail: accuracy.detail },
-                // Problems to fix, counted once each (not once per screen): the list below, filtered. Marked "not a problem" is not counted.
-                {
-                  key: 'serious',
-                  label: 'Serious problems',
-                  value: notGrouped ? '—' : liveCount(seriousCauses),
-                  dot: !notGrouped && liveCount(seriousCauses) > 0 ? 'danger' : undefined,
-                  detail: notGrouped ? 'Not grouped: this check stopped early' : 'High impact, seen on the screen',
-                  to: notGrouped ? undefined : filterLink('serious'),
-                  linkText: notGrouped ? undefined : 'Show the serious problems',
-                },
-                {
-                  key: 'many',
-                  label: 'On many screens',
-                  value: notGrouped ? '—' : liveCount(manyCauses),
-                  detail: notGrouped ? 'Not grouped: this check stopped early' : contradictions ? `${contradictions} where screens disagree` : 'Problems seen on 2 or more screens',
-                  to: notGrouped ? undefined : filterLink('many'),
-                  linkText: notGrouped ? undefined : 'Show the problems on many screens',
-                },
-              ]}
-          />
           {/* Desktop (2026-12-10): what to fix and the map in the main column; which check this is,
               its score spread and how it compares beside them. */}
           <PageColumns
@@ -523,7 +528,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                 {/* Which check this is, whole (it was one line cut at the edge). */}
                 <p
                   className="text-xs text-fg-secondary wrap-break-word"
-                  title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? run.status : null].filter(Boolean).join(' · ')}
+                  title={[`Check from ${screensDate(run.started_at, { time: true })}`, afterDeployOf(run.detail), runProvenance(run, appName), pagesLine, run.status !== 'done' ? runStateWord(run) : null].filter(Boolean).join(' · ')}
                   data-testid="screens-check-line"
                 >
                   <span className="font-medium text-fg">Check from {screensDate(run.started_at, { time: true })}</span>
@@ -534,7 +539,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                       <span title={run.siteCheck ? PAGES_KNOWN_HINT : undefined} data-testid="screens-coverage">{pagesLine}</span>
                     </>
                   ) : ''}
-                  {run.status !== 'done' ? ` · ${run.status}` : ''}
+                  {run.status !== 'done' ? ` · ${runStateWord(run)}` : ''}
                   {run.partial ? ` · partial (${run.saved ?? 0} ${run.saved === 1 ? 'screen' : 'screens'})` : ''}
                 </p>
                 {newerPartial ? (
@@ -553,22 +558,14 @@ function ProjectScreens({ projectId }: { projectId: string }) {
                 ) : null}
                 {data!.oldRule ? <p className="text-xs text-fg-muted">Some screens were scored with the old rule and show their first score.</p> : null}
                 {counted.length > 1 ? (
-                  <figure className="flex flex-wrap items-end gap-x-6 gap-y-1" data-testid="screens-score-spread">
+                  // The bar above carries the three bands and their counts; this is each score on its own.
+                  <figure className="mt-1" data-testid="screens-score-spread">
+                    <figcaption className="text-2xs text-fg-faint">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</figcaption>
                     <ScoreHistogram scores={counted.map((r) => r.overall)} label="Screens by score" />
-                    <figcaption className="text-2xs leading-relaxed text-fg-muted">
-                      <span className="block font-medium text-fg-secondary">Screens by score{again ? `, ${screensDate(run.started_at)}` : ''}</span>
-                      <span className="block">
-                        <span className="text-danger-foreground">■</span> 1–4 need work {bands.needsWork}
-                      </span>
-                      <span className="block">
-                        <span className="text-warn-foreground">■</span> 5–6 OK with problems {bands.ok}
-                      </span>
-                      <span className="block">
-                        <span className="text-ok-foreground">■</span> 7–10 good {bands.good}
-                      </span>
-                    </figcaption>
                   </figure>
                 ) : null}
+                {/* ADR 0137: how much of the app the newest explore run reached; nothing while the flag is off. */}
+                <ScreensCoverage projectId={projectId} />
               </section>
             }
           >
@@ -639,7 +636,7 @@ function PastChecks({
   const tick = (id: string) => setTicked((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id].slice(-2)))
   const pair = ticked.map((id) => data.runs.find((r) => r.local_run_id === id)).filter((r): r is UxScorecardRun => !!r)
   return (
-    <div className="flex flex-col gap-2">
+    <Card className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Btn kind="open" size="sm" variant="ghost" disabled={pair.length !== 2} onClick={() => pair.length === 2 && setComparing([pair[0]!, pair[1]!])} data-testid="screens-compare-two">
           Compare
@@ -647,7 +644,7 @@ function PastChecks({
         <span className="text-sm text-fg-secondary">{pair.length === 2 ? 'Compare the two ticked checks, screen by screen.' : `Tick two checks to compare (${pair.length} of 2 ticked).`}</span>
       </div>
       {comparing ? <ScreensCompareChecks key={comparing.map((r) => r.local_run_id).join('|')} projectId={projectId} runs={comparing} onClose={() => setComparing(null)} /> : null}
-      <ol className="flex flex-col gap-1.5" data-testid="screens-checks">
+      <ol className="panel-bleed divide-y divide-rule-subtle border-t border-rule-subtle" data-testid="screens-checks">
         {data.runs.map((r) => {
           // ADR 0133 / P2-12: a past check says how its screens spread over the bands, never one typical number.
           const bands = r.counts?.bands ?? null
@@ -655,7 +652,7 @@ function PastChecks({
           const canTick = comparable(r)
           const screensSaved = r.saved ?? r.counts?.pages ?? 0
           return (
-            <li key={r.local_run_id} className={`flex flex-wrap items-center gap-3 rounded-card border px-4 py-3 shadow-card ${shown ? 'border-brand' : 'border-edge-subtle'} bg-surface-raised`}>
+            <li key={r.local_run_id} className={`flex flex-wrap items-center gap-3 px-4 py-2 ${shown ? 'bg-surface-overlay' : 'hover:bg-surface-hover'}`}>
               <input
                 type="checkbox"
                 checked={ticked.includes(r.local_run_id)}
@@ -685,7 +682,7 @@ function PastChecks({
               ) : r.upload?.stalled ? (
                 <Badge tone="warn">review stopped</Badge>
               ) : r.status !== 'done' ? (
-                <Badge tone="neutral">{runInProgress(r) ? 'checking now' : r.status}</Badge>
+                <Badge tone="neutral">{runInProgress(r) ? 'checking now' : runStateWord(r)}</Badge>
               ) : null}
               {shown ? (
                 <Badge tone="brand">Showing</Badge>
@@ -701,7 +698,7 @@ function PastChecks({
           )
         })}
       </ol>
-    </div>
+    </Card>
   )
 }
 

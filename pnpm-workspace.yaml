@@ -83,7 +83,7 @@ overrides:
   # resolves them to the newest major (js-yaml 5.x, nanoid 6.x), which breaks
   # the CJS consumers that pull them in (@changesets/parse, read-yaml-file,
   # postcss, @react-navigation/native). nanoid is pinned exactly rather than
-  # ranged — see the minimumReleaseAgeExclude entry below.
+  # ranged, for the same reason.
   'js-yaml@>=3.0.0 <3.15.1': '>=3.15.1 <4'
   'js-yaml@>=4.0.0 <4.3.1': '>=4.3.1 <5'
   'nanoid@<3.3.18': '3.3.18'
@@ -104,6 +104,18 @@ overrides:
   'ws@>=8.0.0 <8.23.0': '>=8.23.0 <9'
   'ws@>=7.0.0 <7.5.14': '>=7.5.14 <8'
   'ws@>=6.0.0 <6.2.4': '>=6.2.4'
+  # glob: GHSA-c6wh-w8c3-cv3g and GHSA-qxr8-q827-836c are fixed only in 14.0.6;
+  # there is no fixed 13.x or 11.x, and every parent pins an older major (@expo/*
+  # 55 ask for ^13, workbox-build 7.4.1 for ^11), so this crosses a major on
+  # purpose. glob 14 keeps 13's exports and drops only the `debug` option; those
+  # parents gave the same output on 13.0.7 and 14.0.6 (2026-12-17).
+  # minimatch: GHSA-3924-r96c-gp9w is fixed in 11.0.10; parents still ask for ^10.
+  # The applied entries are package.json#pnpm.overrides (`glob@13`,
+  # `workbox-build>glob`, `minimatch@10`); these dormant ones keep the same floors.
+  # semver 6.3.2 (GHSA-rfgr-cjwv-66j6) needs none: its parents accept ^6.3.1.
+  'glob@>=13.0.0 <14.0.6': '>=14.0.6 <15'
+  'workbox-build>glob': '>=14.0.6 <15'
+  'minimatch@>=10.0.0 <11.0.10': '>=11.0.10 <12'
   'shell-quote@<=1.8.4': '1.10.0'
   'react-router@>=7.0.0 <7.15.0': '>=7.15.0'
   'brace-expansion': '5.0.9'
@@ -137,16 +149,14 @@ auditConfig:
     #     zod-to-json-schema: they validate model responses from the allowlisted
     #     AI hosts, not user input. NOT mitigated; leaves with the ai@5 move.
     #   - @cursor/sdk 1.0.28 (optional peer of packages/agents): zod used inside
-    #     the SDK, never on Mushi request bodies. NOT mitigated; leaves when it
-    #     moves to zod 4.
-    #   - apps__docs > @react-three/fiber > expo > @expo/cli: docs build only,
-    #     never untrusted input.
+    #     the SDK, never on Mushi request bodies. NOT mitigated; leaves with a
+    #     bump: 1.1.0 and later declare no zod (2026-12-17).
+    #   - apps__docs > @react-three/fiber > expo > @expo/cli 55: docs build only,
+    #     never untrusted input. Leaves with Expo 57, whose CLI declares no zod
+    #     (55 and 56 still ask for ^3.25.76).
     # Remove when packages/server and the edge functions move to zod 4 (with
-    # ai@5 / @ai-sdk/*@2), @cursor/sdk moves to zod 4, and @expo/cli leaves docs.
+    # ai@5 / @ai-sdk/*@2), and @cursor/sdk and @expo/cli are past those versions.
     - 'GHSA-mrhx-c7xc-m3w5'
-    # react-router RSC-mode CSRF (GHSA-qwww-vcr4-c8h2): see the react-router
-    # note under minimumReleaseAgeExclude. Admin uses BrowserRouter, not RSC.
-    - 'GHSA-qwww-vcr4-c8h2'
     # braces <=3.0.3 (GHSA-vfj7-8cjw-p6xm, high): no fixed release exists.
     # Reachability: only via @changesets/cli > @changesets/config > micromatch,
     # a release-time dev tool that globs our own package names. Never in a
@@ -165,6 +175,13 @@ auditConfig:
     # edge functions through deno.lock. Bodies are read only from the AI hosts
     # allowlisted in byok-validation.ts. Remove with the ai@5 migration.
     - 'GHSA-866g-f22w-33x8'
+    # plist <5.0.1 (GHSA-rwwr-mcmf-whxp, high): a hole in the binary
+    # property-list parser. The locked 3.1.1 has no binary parser (checked in
+    # its source, 2026-12-22): simple-plist, its one parent, uses it for XML and
+    # bplist-parser for binary files. Path: packages/react-native > expo-secure-store
+    # > expo > @expo/config-plugins > xcode, optional peers installed for
+    # development. Remove when simple-plist moves to plist 5.
+    - 'GHSA-rwwr-mcmf-whxp'
 
 # ---------------------------------------------------------------------------
 # Supply-chain hardening (pnpm)
@@ -178,7 +195,8 @@ auditConfig:
 #     published less than 7 days ago, slamming shut the window in which
 #     real-world npm supply-chain attacks were detected and removed
 #     (Axios 1.14.1 / 0.30.4: ~5 hours; Shai-Hulud worm Sept 2025: <12 h).
-#     A 7-day cooldown would have blocked every public 2025–2026 incident.
+#     It does not help against a bad release nobody notices for 7 days, one
+#     already in the lockfile, or an attack that never goes through npm.
 #     SOURCE: https://pnpm.io/settings#minimumreleaseage
 #
 # minimumReleaseAgeExclude:
@@ -189,100 +207,12 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@mushi-mushi/*'
   - 'mushi-mushi'
-  # Clear high advisories blocking required CI (postcss 8.5.18 path traversal,
-  # brace-expansion 5.0.9 DoS, react-router 7.18 DoS).
-  # GHSA-qwww-vcr4-c8h2 (react-router RSC CSRF, patched only in
-  # react-router>=8.3.0) is ignored via this file's auditConfig —
-  # react-router-dom has no 8.x release yet, and admin uses BrowserRouter
-  # (not RSC). Remove the ignore when react-router-dom@8.3+ ships.
-  - 'postcss'
-  - 'brace-expansion'
-  # body-parser 2.4.0 (2026-10-22) clears GHSA-27r3-jxmh-p828 (high DoS) on
-  # examples/realworld/backend-express > express. Pinned exactly so the
-  # exclusion admits only this release. Drop the entry after 2026-10-29.
-  - 'body-parser@2.4.0'
-  # cross-spawn 7.1.2 (2026-11-29) clears GHSA-ghv9-86vm-4v8m (critical, >=7.0.0 <7.1.0)
-  # on apps/docs > @react-three/fiber > expo > @expo/cli > @expo/spawn-async. Pinned
-  # exactly so the exclusion admits only this release; override in package.json.
-  # Drop the entry after 2026-12-06.
-  - 'cross-spawn@7.1.2'
-  - 'react-router'
-  - 'react-router-dom'
-  # Security-patched transitive dep. fast-uri 3.1.6 / 4.1.3 clear the SSRF,
-  # host-confusion and scheme-normalisation advisories (GHSA-f65p-4m7j-42xc,
-  # GHSA-fph4-wmhf-6fwf, GHSA-jqff-g426-hqxp) pulled in via
-  # @modelcontextprotocol/sdk → ajv, superseding the earlier path-traversal
-  # fix. These moved the 4.x floor from 4.1.2 to 4.1.3, so the previous pin
-  # had itself become vulnerable. 4.1.3 shipped 2026-08-23 and is past the
-  # 7-day cooldown, so this exemption is now belt-and-braces. 4.1.4 is
-  # deliberately NOT taken: it is 5 days old, inside the cooldown, and 4.1.3
-  # is already the advisory floor.
-  - 'fast-uri'
-  # devalue 5.8.1 fixes GHSA-77vg-94rm-hx3p (DoS via sparse array). Patch
-  # shipped 2026-05-15; exempt from 7-day cooldown — CI dependency-review
-  # and npm audit --audit-level=high both gate on this advisory.
-  - 'devalue'
-  # protobufjs 7.5.6 fixes GHSA-66ff-xgx4-vchm / GHSA-jvwf-75h9-cwgg /
-  # GHSA-75px-5xx7-5xc7 / GHSA-685m-2w69-288q (4 HIGH CVEs). Exempt from
-  # 7-day cooldown — same compensating controls as devalue above.
-  - 'protobufjs'
-  # form-data 4.0.6 fixes GHSA-fjxv-7rqg-78g4 (HIGH: CRLF injection via
-  # unescaped field names). Pulled in transitively via node-fetch in the dev
-  # SDKs. Published 2026-06-13; exempt from the 7-day cooldown because the
-  # vuln is in every <4.0.6 release and CI runs npm audit + provenance as
-  # compensating controls. Enforced tree-wide via pnpm.overrides.
-  - 'form-data'
-  # source-map-js 1.2.2 fixes GHSA-68fv-2mgg-jv7q (HIGH: event-loop DoS via
-  # indexed source-map section offsets), pulled in by @tailwindcss/node and
-  # postcss. Published 2026-09-30, inside the cooldown when the advisory turned
-  # the audit gate red on 2026-10-07. Enforced via pnpm.overrides.
-  - 'source-map-js'
-  # undici 7.29.0 / 8.9.0 include the current fixes for TLS validation bypass,
-  # WebSocket DoS, and private-cache cross-user disclosure. Dev/test-only in
-  # this tree (pulled via jsdom for the admin vitest DOM env). Patches shipped
-  # 2026-06-15; exempt from the 7-day cooldown so the pnpm.overrides above can
-  # resolve the patched versions, keeping the `npm audit --audit-level=high`
-  # CI gate green. undici is maintained by the Node.js core team (low
-  # supply-chain risk) and provenance/audit-signatures run as compensating controls.
-  - 'undici'
-  # ip-address 10.3.1 fixes leading-zero octet ambiguity that can bypass SSRF
-  # trust boundaries when parsers and resolvers disagree. It is transitive via
-  # express-rate-limit; exempt only so the security override can resolve now.
-  - 'ip-address'
-  # next 16.2.11 fixes three HIGH advisories (middleware/proxy auth bypass in
-  # App Router w/ Turbopack single locale, Server Actions DoS, Server Actions
-  # SSRF on custom servers) affecting every >=16.0.0 <16.2.11 release.
-  # Exempt from the 7-day cooldown so the pnpm.overrides pin can resolve the
-  # patch and keep the `npm audit --audit-level=high` CI gate green. Vercel-
-  # maintained; provenance + audit signatures run as compensating controls.
-  - 'next'
-  # next's version-locked runtime env and platform SWC binaries must move in
-  # lockstep with the next override above. Named one by one (the lockfile's
-  # full @next/* set) rather than '@next/*', so a new @next package still
-  # waits out the cooldown.
-  - '@next/env'
-  - '@next/swc-darwin-arm64'
-  - '@next/swc-darwin-x64'
-  - '@next/swc-linux-arm64-gnu'
-  - '@next/swc-linux-arm64-musl'
-  - '@next/swc-linux-x64-gnu'
-  - '@next/swc-linux-x64-musl'
-  - '@next/swc-win32-arm64-msvc'
-  - '@next/swc-win32-x64-msvc'
-  # nanoid pinned exactly to 3.3.18 (2026-08-16): a new HIGH advisory
-  # (custom generators loop indefinitely when size is 0) hits every
-  # <3.3.18 release, on top of the earlier GHSA-2v37-7h3g-55p8 /
-  # GHSA-28wg-ghj8-5hjv fixes that motivated the previous 3.3.17 pin.
-  # 3.3.18 shipped 2026-08-07 and is past the 7-day cooldown, so this
-  # exemption is now belt-and-braces; the exact pin (not a range) still
-  # prevents silently pulling a newer, less-vetted release. Provenance +
-  # audit signatures run as compensating controls. Drop this entry when
-  # the pin next relaxes to a range.
-  - 'nanoid'
-  # find-my-way 9.7.0 fixes the HTTP/2 DDoS advisory (<=9.6.0). Dev/test-only
-  # in this tree (pulled via fastify in the Node SDK's framework-adapter
-  # tests). Same compensating controls as above.
-  - 'find-my-way'
+  # Nothing else (2026-12-22). A security fix younger than 7 days may be added as
+  # an exact version ('name@1.2.3', never a bare name, which would let a hijacked
+  # next release in as well), with the advisory id and the date to drop it: 7 days
+  # after its release. The bare names that stood here (postcss, next, undici and
+  # others) and two pins past their date are gone; every version of those packages
+  # in the lockfile was 22 days old or more.
 
 # strictDepBuilds: fail-fast on any dep that tries to run a postinstall
 # hook the workspace hasn't pre-approved via this file's allowBuilds. Without

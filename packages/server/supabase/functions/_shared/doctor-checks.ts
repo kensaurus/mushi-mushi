@@ -13,6 +13,8 @@
  *   fail  broken; a pipeline step does not run
  */
 
+import { publicOrigin } from './public-origin.ts'
+
 export type DoctorStatus = 'pass' | 'info' | 'warn' | 'fail'
 
 export interface DoctorCheck {
@@ -65,7 +67,7 @@ export function doctorWorst(checks: ReadonlyArray<{ status: DoctorStatus }>): 'p
 }
 
 /** Where the self-host docs live (the console and the CLI link here). */
-export const SELF_HOST_DOCS = 'https://kensaur.us/mushi-mushi/docs/self-hosting'
+export const SELF_HOST_DOCS = `${publicOrigin()}/mushi-mushi/docs/self-hosting`
 
 /** Re-applies migrations, runtime config, the screenshots bucket and plan limits: both install paths. */
 export const REAPPLY_SETUP =

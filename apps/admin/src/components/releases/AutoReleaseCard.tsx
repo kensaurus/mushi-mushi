@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { Btn, Callout, Card, ErrorAlert, Toggle } from '../ui'
+import { HelpNote } from '../ui/HelpNote'
 import { consoleDate } from '../../lib/format'
 
 interface AutoReleaseSettings {
@@ -90,11 +91,11 @@ export function AutoReleaseCard({ projectId }: { projectId: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <h3 className="text-sm font-semibold text-fg">Release automatically when you ship</h3>
-          <p className="text-2xs text-fg-secondary leading-snug">
+          <HelpNote>
             When you ship, Mushi Mushi drafts a release from the reports fixed since the last one and publishes it. Each
             reporter hears their bug is live. Nothing happens when no report was fixed.
-          </p>
-          <details className="text-2xs text-fg-faint leading-snug">
+          </HelpNote>
+          <details className="text-xs text-fg-muted">
             <summary className="cursor-pointer hover:text-fg-secondary">What counts as shipping</summary>
             <p className="mt-1">
               A GitHub release is published, a production deploy succeeds, or your CI sends
@@ -114,7 +115,7 @@ export function AutoReleaseCard({ projectId }: { projectId: string }) {
         />
       </div>
       {!available && enabled !== null ? (
-        <p className="text-2xs text-fg-faint">Auto-release becomes available after the next server update.</p>
+        <p className="text-xs text-fg-faint">Auto-release becomes available after the next server update.</p>
       ) : null}
       {blocking?.stale ? (
         <Callout
@@ -126,15 +127,15 @@ export function AutoReleaseCard({ projectId }: { projectId: string }) {
             </Btn>
           }
         >
-          <p className="text-2xs text-fg-secondary leading-snug">
-            The automatic release <span className="font-mono">{blocking.version}</span> has been a draft since{' '}
+          <p className="text-xs text-fg-secondary leading-snug">
+            The automatic release <span>{blocking.version}</span> has been a draft since{' '}
             {consoleDate(blocking.createdAt, { time: true })} because its publish did not finish. Mushi Mushi releases nothing
             else automatically until you publish or delete it under Drafts.
           </p>
         </Callout>
       ) : blocking ? (
-        <p className="text-2xs text-fg-faint">
-          Publishing the automatic release <span className="font-mono">{blocking.version}</span> now.
+        <p className="text-xs text-fg-faint">
+          Publishing the automatic release <span>{blocking.version}</span> now.
         </p>
       ) : null}
       {loadError ? <ErrorAlert title="Auto-release" message={loadError} /> : null}

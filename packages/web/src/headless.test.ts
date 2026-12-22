@@ -49,6 +49,24 @@ describe('createHeadlessCapture', () => {
     vi.restoreAllMocks()
   })
 
+  it('scrubs the description, metadata, tags and error before they leave the device', async () => {
+    const email = 'jake@example.com'
+    const capture = createHeadlessCapture(BASE)
+    await capture.captureEvent({
+      description: `Mail ${email}`,
+      metadata: { note: { to: email }, userEmail: email, count: 3 },
+      tags: { owner: email },
+      error: { name: 'Error', message: `no user ${email}` },
+    })
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(init.body as string) as { metadata: Record<string, unknown> }
+    const { userEmail, ...metadata } = body.metadata
+    expect(userEmail).toBe(email)
+    expect(metadata).toMatchObject({ count: 3 })
+    expect(JSON.stringify({ ...body, metadata })).not.toContain(email)
+  })
+
   it('POSTs to /v1/reports at the default endpoint', async () => {
     const capture = createHeadlessCapture(BASE)
     await capture.captureEvent({ description: 'Widget crashed' })
@@ -190,5 +208,17 @@ describe('headless re-exports', () => {
   it('exports DEFAULT_API_ENDPOINT as a string', () => {
     expect(typeof DEFAULT_API_ENDPOINT).toBe('string')
     expect(DEFAULT_API_ENDPOINT).toContain('supabase.co')
+  })
+})
+
+describe('headless page address', () => {
+  it('is sent without a token in it', async () => {
+    const fetchMock = makeFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    history.replaceState(null, '', '/cb?token=S3CRET')
+    await createHeadlessCapture(BASE).captureEvent({ description: 'Something broke on the page' })
+    history.replaceState(null, '', '/')
+    vi.unstubAllGlobals()
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1].body)).environment.url).toMatch(/\/cb\?token=\[Scrubbed\]$/)
   })
 })

@@ -36,6 +36,7 @@ import { SentrySecretMissingPanel } from './SentrySecretMissingPanel'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { usePageData } from '../../lib/usePageData'
 import { platformRequiredOk, projectStoredSecretFields, sentryProjectsFromConfig } from '../../lib/platformIntegrationForm'
+import { HelpNote } from '../ui/HelpNote'
 
 /**
  * Triggers a one-shot success-pulse signal when the latest probe transitions
@@ -491,7 +492,7 @@ export function PlatformIntegrationCard({
             />
           </div>
 
-          <p className="text-2xs text-fg-secondary mt-1.5 pl-2 border-l border-brand/20 leading-snug">{def.whyItMatters}</p>
+          <p className="text-xs text-fg-secondary mt-1.5 pl-2 border-l border-brand/20 leading-snug">{def.whyItMatters}</p>
 
           {requiredOk && !isEditing && (
             <IntegrationCredentialChips fields={fields} config={config} />
@@ -537,7 +538,7 @@ export function PlatformIntegrationCard({
               <span>Last probe <RelativeTime value={latestProbe.checked_at} /></span>
             )}
             {latestProbe?.latency_ms != null && (
-              <span className="font-mono">{latestProbe.latency_ms}ms</span>
+              <span>{latestProbe.latency_ms}ms</span>
             )}
             {sparkline.length > 1 && <HealthSparkline rows={sparkline.slice(0, 14)} />}
           </div>
@@ -556,7 +557,7 @@ export function PlatformIntegrationCard({
             />
           )}
           {def.docsUrl && (
-            <p className="text-2xs text-fg-faint">
+            <p className="text-xs text-fg-faint">
               Need a token?{' '}
               <a
                 href={def.docsUrl}
@@ -598,9 +599,9 @@ export function PlatformIntegrationCard({
                       autoComplete="off"
                     />
                     {field.name === 'cursor_default_model' ? (
-                    <p className="mt-1 text-2xs text-fg-muted" data-testid="cursor-model-after-save">
+                    <HelpNote className="mt-1" data-testid="cursor-model-after-save">
                       The model list is for the saved key. Save the new key to pick from its models, or type a model id now.
-                    </p>
+                    </HelpNote>
                     ) : null}
                   </div>
                 ) : isCursorModel ? (
@@ -642,14 +643,14 @@ export function PlatformIntegrationCard({
                 )}
                 {/* Source coverage hint — shown when the draft is empty but covered */}
                 {isDraftEmpty && fieldSource === 'env' && (
-                  <p className="mt-0.5 text-2xs text-fg-faint leading-snug">
+                  <p className="mt-0.5 text-xs text-fg-faint leading-snug">
                     ↳ Provided by environment variable — leave empty to keep using it, or enter a value to override.
                   </p>
                 )}
                 {isDraftEmpty && fieldSource === 'org' && (
-                  <p className="mt-0.5 text-2xs text-fg-faint leading-snug">
+                  <HelpNote className="mt-0.5">
                     ↳ Inherited from org defaults — leave empty to keep using it, or enter a value to set a project override.
-                  </p>
+                  </HelpNote>
                 )}
                 {field.help ? <InlineProof className="mt-1">{field.help}</InlineProof> : null}
               </div>

@@ -21,6 +21,8 @@ import {
   releaseVersion,
   buildWeek,
   dailyCounts,
+  dailyOriginCounts,
+  reportOrigin,
   ciSignal,
   currentTrain,
   detectPlatforms,
@@ -40,6 +42,7 @@ import {
   type HealthSignal,
 } from '../../supabase/functions/_shared/project-home.ts'
 import type { PipelineStage } from '../../supabase/functions/_shared/pipeline-view.ts'
+import { SITE_WATCH_SENTENCE, siteWatchFailedSentence } from '../../supabase/functions/_shared/check-outcome.ts'
 
 const NOW = new Date('2026-10-27T12:00:00Z')
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString()
@@ -76,8 +79,28 @@ describe('siteSignal', () => {
   })
 
   it('is amber when the last check failed or is over 3 days old', () => {
-    expect(siteSignal({ watch: { ...watch, last_error: 'Firecrawl out of credits' }, brokenPages: 0, medianLatencyMs: null, now: NOW }).light).toBe('warn')
+    const failed = siteSignal({ watch: { ...watch, last_error: siteWatchFailedSentence('crawl timed out') }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(failed.light).toBe('warn')
+    expect(failed.headline).toBe('Last check failed')
+    expect(failed.detail).toBe('crawl timed out')
     expect(siteSignal({ watch: { ...watch, last_checked_at: ago(4 * 24 * H) }, brokenPages: 0, medianLatencyMs: null, now: NOW }).headline).toBe('Not checked lately')
+  })
+
+  // Review 2026-12-14 M3 (T4): all 8 live watches held "skipped: out of credits" and Home read
+  // "Last check failed". A check that did not run says so, with its reason and no amber.
+  it.each([
+    SITE_WATCH_SENTENCE.skippedNoCredits,
+    SITE_WATCH_SENTENCE.noCredits,
+    SITE_WATCH_SENTENCE.authRejected,
+    SITE_WATCH_SENTENCE.noKey,
+    // A row written before the sentences moved to check-outcome.ts.
+    'Mushi could not read the last check; the next hourly read retries.',
+  ])('reads "did not run", never failed, for %s', (lastError) => {
+    const s = siteSignal({ watch: { ...watch, last_error: lastError }, brokenPages: 0, medianLatencyMs: null, now: NOW })
+    expect(s.headline).toBe('Last check did not run')
+    expect(s.headline).not.toMatch(/fail/i)
+    expect(s.light).toBe('off')
+    expect(s.detail).toMatch(/Firecrawl|Mushi/)
   })
 
   it('reads slow over 3 s and green otherwise, naming the speed', () => {
@@ -449,7 +472,7 @@ describe('buildNeedsYou', () => {
     const items = buildNeedsYou({ projectId: 'p1', health: [], criticalWaiting: 0, pipeline, sdk: null, fixQueue: { needs_you: 4 } })
     expect(items.map((i) => i.id)).toEqual(['pipeline_review_no_key', 'fixes_need_you'])
     expect(items[1]).toMatchObject({
-      text: '4 bugs need you: a fix to review, a fix that failed, or a decision.',
+      text: '4 bugs need you',
       action: { label: 'Open Fixes', to: '/fixes?project=p1' },
       // The number itself, for Home's "+3 since you last looked" (live walk 2026-12-01).
       count: 4,
@@ -745,5 +768,43 @@ describe('latestSeenVersion (live walk 2026-12-01: "1.105.0 seen live 2 months a
     expect(releaseVersion('@scope/app@3.1.0')).toBe('3.1.0')
     expect(releaseVersion('1.2.3')).toBe('1.2.3')
     expect(releaseVersion('')).toBeNull()
+  })
+})
+
+
+// Console review 2026-12-18 G2: one 60-report audit day flattened every other day of the week's chart.
+describe('the week by who filed it', () => {
+  const AGENT = '6c799457-32dc-4582-8a21-c877d252f1e6'
+  const agents = new Set([AGENT])
+
+  it("people are the app's users and testers; the team is the team; audits are agents and machines", () => {
+    expect(reportOrigin({ reporter_kind: 'end_user' }, agents)).toBe('people')
+    expect(reportOrigin({ reporter_kind: 'tester' }, agents)).toBe('people')
+    expect(reportOrigin({ reporter_kind: 'operator' }, agents)).toBe('team')
+    expect(reportOrigin({ reporter_kind: 'agent' }, agents)).toBe('audits')
+    expect(reportOrigin({ reporter_kind: 'machine' }, agents)).toBe('audits')
+    // An agent's own account filing through the console is stored as the team's; it is an audit here.
+    expect(reportOrigin({ reporter_kind: 'operator', filed_by: AGENT }, agents)).toBe('audits')
+    // No stored kind: the same rules as reporter-kind.ts.
+    expect(reportOrigin({ source: 'widget' }, agents)).toBe('people')
+    expect(reportOrigin({ source: 'sentry' }, agents)).toBe('audits')
+  })
+
+  it('the three parts add up to the day, and the reports row carries them', () => {
+    const start = '2026-12-05T00:00:00.000Z'
+    const rows = [
+      { at: '2026-12-17T03:00:00Z', origin: 'audits' as const },
+      { at: '2026-12-17T04:00:00Z', origin: 'audits' as const },
+      { at: '2026-12-17T05:00:00Z', origin: 'people' as const },
+      { at: '2026-12-18T05:00:00Z', origin: 'team' as const },
+    ]
+    const parts = dailyOriginCounts(rows, start)
+    const all = dailyCounts(rows.map((r) => r.at), start)
+    expect(all.map((_, i) => parts.people[i]! + parts.team[i]! + parts.audits[i]!)).toEqual(all)
+    expect(parts.audits[12]).toBe(2)
+    const week = buildWeek({ reports: [4, 0], critical: [0, 0], merged: [0, 0], sessions: null, daily: { reports: all }, reportParts: parts })
+    expect(week.find((r) => r.id === 'reports')!.dailyParts).toEqual(parts)
+    // No daily series: no parts either.
+    expect(buildWeek({ reports: [4, 0], critical: [0, 0], merged: [0, 0], sessions: null, reportParts: parts }).find((r) => r.id === 'reports')!.dailyParts).toBeUndefined()
   })
 })

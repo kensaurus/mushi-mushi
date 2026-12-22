@@ -81,7 +81,7 @@ describe('cron_too_frequent', () => {
     const advice = adviseCiCost(input({ workflows: [wf('.github/workflows/fresh.yml', yaml)], facts: facts({ events: [ev({ workflow_name: 'Freshness', job_name: 'check', event: 'schedule', runs: 600, billed_minutes: 600 })] }) }))
     const [a] = byRule(advice, 'cron_too_frequent')
     expect(a.title).toBe('.github/workflows/fresh.yml runs on a schedule 168 times a week')
-    expect(a.evidence).toContain('Mushi recorded 600 scheduled runs that billed 600 min in 30 days')
+    expect(a.evidence).toContain('Mushi Mushi recorded 600 scheduled runs that billed 600 min in 30 days')
     // 600 min × $0.006, keeping 30/7 ≈ 4.3 of 600 runs.
     expect(a.monthSavingUsd).toBeCloseTo(3.57, 2)
     expect(a.autofix).toEqual({ kind: 'weekly_cron', projectId: P1, repo: REPO, workflowPath: '.github/workflows/fresh.yml' })
@@ -219,7 +219,7 @@ describe('abandoned_pr_minutes', () => {
     const f = facts({ prs: [row(1, 40), row(2, 60), row(3, 500)] })
     const [a] = byRule(adviseCiCost(input({ facts: f, pullRequests: [pr(1, false, 'cursor/mushi-fix-1'), pr(2, false, 'feature/x'), pr(3, true, 'feature/y')] })), 'abandoned_pr_minutes')
     expect(a.title).toBe('Pull requests nobody merged billed 100 min on acme/app')
-    expect(a.evidence).toContain('2 pull requests closed without merging in 30 days billed 100 min, 40 min of it on Mushi agent branches (#1, #2')
+    expect(a.evidence).toContain('2 pull requests closed without merging in 30 days billed 100 min, 40 min of it on Mushi Mushi agent branches (#1, #2')
     expect(a.monthSavingUsd).toBe(0.6)
     expect(a.autofix).toBeNull()
   })

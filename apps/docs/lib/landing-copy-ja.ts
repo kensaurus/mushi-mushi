@@ -35,6 +35,7 @@ import {
   LANDING_PLUG_IN,
   LANDING_PRICING_STRIP,
   LANDING_PROMISE,
+  LANDING_REAL_DIAGNOSIS,
   LANDING_SAMPLE_LINK,
   LANDING_SETUP_PROMPT,
   LANDING_TRUST_HEADLINE,
@@ -275,12 +276,13 @@ export function jaTierPrice(monthly: string): string {
 
 const LANDING_PRICING_STRIP_JA: Localized<typeof LANDING_PRICING_STRIP> = {
   heading: '料金',
-  lead: 'プランは、Mushi Mushi に見てもらうアプリの数で決まります。どのプランにも診断（Mushi Mushi が説明するバグ 1 件）が含まれ、エラーのたびに課金されることはありません。重複やノイズは無料で取り除かれ、有料プランには自分で決める利用上限があります。料金は米ドル建てです。',
+  lead: 'プランは、Mushi Mushi に見てもらうアプリの数で決まります。どのプランにも診断（Mushi Mushi が説明するバグ 1 件）が含まれ、エラーのたびに課金されることはありません。重複やノイズは無料で取り除かれ、有料プランには自分で決める利用上限があります。',
   tierIds: LANDING_PRICING_STRIP.tierIds,
   startHere: 'まずはここから',
   diagnosesLabel: '月の診断件数',
   appsLabel: 'アプリ数',
   perMonth: '／月',
+  priceNote: '料金は米ドル建てで、該当する地域では税金が別途かかります。',
   cta: '料金の詳細と見積もり（英語）→',
   href: LANDING_PRICING_STRIP.href,
   ctaId: LANDING_PRICING_STRIP.ctaId,
@@ -507,17 +509,44 @@ export const LANDING_FEATURE_MOCKS_JA: Localized<typeof LANDING_FEATURE_MOCKS> =
 
 /** The "bug-to-fix" walkthrough's chapters, in Japanese (the video's own captions stay English). */
 export const WALKTHROUGH_BUG_TO_FIX_JA = {
-  summary: 'Mushi Mushi 自身の管理画面で起きた実際のバグです。平易な説明（英語）、エディタ向けの修正プロンプト、そしてそれを直したプルリクエストまで。',
+  summary: 'Mushi Mushi 自身の管理画面で起きた実際のバグです。平易な説明（英語）、それを直したプルリクエスト、そしてエディタ向けの修正プロンプトまで。',
   chapters: [
-    { title: 'すべてのバグがひとつの一覧に', detail: 'ユーザーの報告、Sentry のエラー、Mushi Mushi 自身のチェックが、深刻な順に並びます。' },
-    { title: 'バグを検索して開く', detail: '「Fix first」の一番上から始めることもできます。' },
-    { title: 'バグの説明を読む', detail: 'Mushi Mushi が報告を誰にでもわかる形に書き直し、深刻度を判定します。' },
-    { title: '壊れた理由と直し方を見る', detail: '診断が原因、直し方、再現の手順を示します。ここまでに、リポジトリのファイルを 5 つ読んでいます。' },
-    { title: '修正を AI エディタに渡す', detail: 'プロンプトを Claude Code、Cursor、Windsurf、Lovable にコピーするか、エディタに MCP で取りに行かせます。' },
-    { title: 'またはエージェントにプルリクエストを作らせる', detail: '修正エージェントが変更を書き、CI が走り、マージ前に別の AI が報告と照らし合わせてレビューします。' },
-    { title: '診断に至った経緯を確かめる', detail: '報告からマージされた修正まで、各段階で Mushi Mushi がどれだけ確かだったかも含めて追えます。' },
+    { title: 'バグの説明を読む', detail: '何がおかしいかを一文で示します。切り替えは「All apps」なのに、ページには 1 つのアプリしか出ていません。' },
+    { title: '壊れた理由を見る', detail: '診断が原因を示します。ここまでに、リポジトリのファイルを 5 つ読んでいます。' },
+    { title: '直し方と確かめ方を見る', detail: '修正案と、バグを再現する手順です。' },
+    { title: 'エージェントにプルリクエストを作らせる', detail: 'これは修正エージェントが書きました。4 ファイル、53 行、マージ済みです。プルリクエストは公開されています。' },
+    { title: 'または自分の AI エディタに渡す', detail: '未解決のバグには、コピーできる修正プロンプトがあります。画面は公開サンプルなので、アカウントなしで試せます。' },
   ],
 } as const
+
+/**
+ * @internal Exported for tests. The diagnosis card. The report and the model's answer stay in English, as
+ * written: diagnoses are English only, and a translation would not be what the
+ * model said. Only the words around them are Japanese.
+ */
+export const LANDING_REAL_DIAGNOSIS_JA: Localized<typeof LANDING_REAL_DIAGNOSIS> = {
+  ...LANDING_REAL_DIAGNOSIS,
+  heading: '診断は、こんなふうに届きます',
+  evidence: '手がかり 1 つ',
+  evidenceFrom: 'ユーザーの言葉',
+  provenance:
+    '公開デモプロジェクトで、2026-09-20 に AI が実際に出力した診断です。省略した箇所は「…」で示しています（回答内の番号や見出しも省略）。報告文は、実際の報告に似せて私たちが書いたサンプルです。診断は AI の読み取りなので、間違うこともあります。取り込む前に確認してください。',
+  nextLabel: 'Cursor や Claude Code で診断を受け取る（英語）→',
+  labels: {
+    report: '届いた報告（英語）',
+    diagnosis: 'Mushi Mushi の診断（英語）',
+    classification: '分類',
+    severity: '深刻度',
+    category: '種類',
+    evidence: '根拠',
+    cause: 'ありそうな原因',
+    fix: '直し方の提案',
+    editor: 'エディタでは',
+  },
+  editorLead: 'AI アシスタントが Mushi Mushi から報告を受け取り（',
+  editorRest:
+    'ツール）、そのまま貼れる修正プロンプトを 1 つ用意します。中身は、この診断、バグの再現手順、直し方の提案、関係するコードです。自分の AI キーは要りません。',
+}
 
 /** Every copy constant the hero's client subtree reads, by language. */
 export function landingCopy(lang: LandingLang = 'en') {
@@ -545,6 +574,7 @@ export function landingCopy(lang: LandingLang = 'en') {
     LANDING_BEFORE_AFTER: ja ? LANDING_BEFORE_AFTER_JA : (LANDING_BEFORE_AFTER as Localized<typeof LANDING_BEFORE_AFTER>),
     LANDING_PLUG_IN: ja ? LANDING_PLUG_IN_JA : (LANDING_PLUG_IN as Localized<typeof LANDING_PLUG_IN>),
     LANDING_FEATURE_MOCKS: ja ? LANDING_FEATURE_MOCKS_JA : (LANDING_FEATURE_MOCKS as Localized<typeof LANDING_FEATURE_MOCKS>),
+    LANDING_REAL_DIAGNOSIS: ja ? LANDING_REAL_DIAGNOSIS_JA : (LANDING_REAL_DIAGNOSIS as Localized<typeof LANDING_REAL_DIAGNOSIS>),
     UI: LANDING_UI[lang],
   }
 }

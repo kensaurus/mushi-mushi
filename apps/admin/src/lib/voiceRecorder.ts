@@ -10,8 +10,8 @@
 /** Hard cap from the plan (C1 "PWA"): recordings stop at 120 s. */
 export const MAX_RECORDING_MS = 120_000
 /**
- * Server-side ceiling (voice-intake bucket file_size_limit is 25 MiB).
- * @internal Exported for tests only.
+ * Server-side ceiling (voice-intake bucket file_size_limit is 25 MiB). The
+ * service worker also refuses a larger shared file before keeping it.
  */
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 

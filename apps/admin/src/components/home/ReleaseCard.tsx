@@ -72,7 +72,7 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-warn-foreground" data-testid="home-release-stuck">
                     <StatusGlyph tone="warn" />
                     <span>{releaseStuckLine(r.stations)}</span>
-                    <Link to={stuckViewHref(projectId)} className="text-xs font-medium underline underline-offset-2">
+                    <Link to={stuckViewHref(projectId)} className="inline-flex min-h-6 items-center text-sm font-medium underline underline-offset-2">
                       See what is stuck
                     </Link>
                   </p>
@@ -80,7 +80,7 @@ export function ReleaseCard({ section, projectId }: { section: HomeSection<HomeR
                 <ReleaseStations stations={r.stations} href={pipelineHref} stuckHref={stuckViewHref(projectId)} />
               </>
             )}
-            <div className="grid gap-2 text-xs text-fg-secondary sm:grid-cols-2">
+            <div className="grid gap-2 text-sm text-fg-secondary sm:grid-cols-2">
               <p>
                 {releaseIsEmpty(r) ? (
                   <span className="inline-flex items-center gap-1.5 text-fg-muted" data-testid="home-release-empty">
@@ -133,7 +133,7 @@ function LiveLine({ live, seenInApp }: { live: LiveDeploy | null; seenInApp: See
         <span className="text-fg-muted">No deploy seen yet.</span>
       )}
       {seenInApp && seenInApp.version !== live?.version ? (
-        <span className="text-2xs text-fg-muted" data-testid="home-release-seen-in-app">
+        <span className="text-2xs text-fg-muted" data-meta data-testid="home-release-seen-in-app">
           {appVersionLabel(seenInApp.version)} seen in a bug report <RelativeTime value={seenInApp.at} />
         </span>
       ) : null}
@@ -143,7 +143,7 @@ function LiveLine({ live, seenInApp }: { live: LiveDeploy | null; seenInApp: See
 
 function WaitingBar({ waiting, error }: { waiting: HomeRelease['waiting']; error: string | null }) {
   if (!waiting) {
-    return <p className="text-xs text-danger-foreground">Could not count the open bugs{error ? `: ${error}` : ''}.</p>
+    return <p className="text-sm text-danger-foreground">Could not count the open bugs{error ? `: ${error}` : ''}.</p>
   }
   const parts = SEVERITIES.filter((s) => waiting.counts[s] > 0)
   return (

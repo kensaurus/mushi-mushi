@@ -250,13 +250,13 @@ export function trainPullRequest(args: { members: TrainMemberLine[]; attempt: nu
     // rejected "release:", so every train there failed on its title).
     title: `fix: release train, ${n} fix${n === 1 ? '' : 'es'} (${date})${args.attempt > 1 ? `, retry ${args.attempt}` : ''}`,
     body: [
-      `Mushi release train: ${n} pull request${n === 1 ? '' : 's'} the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).`,
+      `Mushi Mushi release train: ${n} pull request${n === 1 ? '' : 's'} the AI review approved, merged together so they ship as one deploy and one release (ADR 0044).`,
       '',
       ...lines,
       '',
       args.skipped ? `${args.skipped} more approved pull request${args.skipped === 1 ? '' : 's'} wait for the next train (conflict, or the batch was full).` : '',
       args.method === 'squash'
-        ? 'This repo keeps a linear history, so Mushi squash-merges this PR, then closes each PR above as shipped and marks its report fixed.'
+        ? 'This repo keeps a linear history, so Mushi Mushi squash-merges this PR, then closes each PR above as shipped and marks its report fixed.'
         : 'Merging this PR with a merge commit marks every PR above as merged. Do not squash it.',
     ]
       .filter((l, i, a) => l !== '' || a[i - 1] !== '')

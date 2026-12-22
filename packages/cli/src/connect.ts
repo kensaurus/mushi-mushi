@@ -9,8 +9,8 @@ import type { CliConfig } from './config.js'
 import { CONFIG_PATH, saveConfig, savedSdkKeyFor } from './config.js'
 import { assertEndpoint } from './endpoint.js'
 import { requireUuid } from './cli-shared.js'
-import { detectFramework, envVarsToWrite, readPackageJson } from './detect.js'
-import { waitForIngestReady } from './heartbeat-wait.js'
+import { detectFramework, envFileFor, envVarsToWrite, isServerFramework, readPackageJson } from './detect.js'
+import { checkInSource, waitForIngestReady } from './heartbeat-wait.js'
 import { describeUnsafeSdkKey, probeKeyScope, type ProbeKeyScope } from './key-scopes.js'
 import { buildMcpServerBlock, buildMcpServerName, writeMcpServerEntry } from './mcp-config.js'
 
@@ -27,13 +27,15 @@ export interface ConnectOptions {
   projectId: string
   endpoint: string
   cwd?: string
-  /** Write MUSHI_* / VITE_* env lines to .env.local (merge, never overwrite keys). */
+  /** Write MUSHI_* / VITE_* env lines to .env.local, or .env for a Node server (merge, never overwrite keys). */
   writeEnv?: boolean
   /** Run mushi setup --ide cursor after saving config. */
   wireIde?: boolean
   /** Poll ingest-setup until sdk_installed is true. */
   wait?: boolean
   waitTimeoutSec?: number
+  /** Passed to the wait: a check-in that does not count (see waitForIngestReady). */
+  ignoreSeenAt?: string | null
   json?: boolean
   /** Test seam for the key-scope probe. */
   probeKeyScope?: ProbeKeyScope
@@ -121,6 +123,7 @@ export async function runConnect(
     apiKey: opts.apiKey,
     projectId,
     endpoint,
+    apiKeyEndpoint: endpoint,
     ...(sdkEnvKey?.ok ? { sdkKey: { projectId, key: sdkEnvKey.key } } : {}),
   }
   saveConfig(config)
@@ -139,7 +142,7 @@ export async function runConnect(
     const pkg = readPackageJson(cwd)
     const framework = detectFramework(cwd, pkg)
     const lines = envVarsToWrite(sdkEnvKey.key, projectId, framework).split('\n')
-    envPath = join(cwd, '.env.local')
+    envPath = join(cwd, isServerFramework(framework.id) ? envFileFor(cwd, framework, pkg) : '.env.local')
     const wrote = await mergeEnvFile(envPath, lines)
     messages.push(
       wrote
@@ -184,6 +187,7 @@ export async function runConnect(
       apiKey: opts.apiKey,
       projectId,
       maxAttempts,
+      ignoreSeenAt: opts.ignoreSeenAt,
       onPoll: (payload, attempt) => {
         if (!opts.json && attempt % 3 === 0) {
           const sdk = payload.steps.find((s) => s.id === 'sdk_installed')
@@ -202,6 +206,11 @@ export async function runConnect(
       messages.push(
         `✗ The backend rejected these credentials (${heartbeat.error ?? 'auth error'}). ` +
           'Double-check --api-key, --project-id, and --endpoint, then re-run `mushi connect --wait`.',
+      )
+    } else if (checkInSource(heartbeat.payload) === 'terminal') {
+      messages.push(
+        '✗ Only this terminal has checked in so far, not your app. Start your app with the snippet in place. ' +
+          'The server records one check-in every 5 minutes, so it can take that long to show; then re-run `mushi connect --wait`.',
       )
     } else {
       messages.push(

@@ -298,6 +298,12 @@ export interface CiJobRow {
   html_url: string | null
   source: 'poll' | 'webhook'
   updated_at: string
+  /**
+   * The run's end (GitHub's run updated_at) when this row came from a job list read after the run
+   * completed; null while it runs. Absent (left as stored) when the caller had no run: a one-job
+   * re-read or a webhook never says the run's jobs are all stored.
+   */
+  run_updated_at?: string | null
 }
 
 const JOB_STATUSES = new Set(['queued', 'in_progress', 'completed', 'waiting', 'requested', 'pending'])
@@ -365,6 +371,7 @@ export function ciJobRow(input: {
     html_url: job.html_url ?? null,
     source: input.source,
     updated_at: input.now.toISOString(),
+    ...(run ? { run_updated_at: run.status === 'completed' ? run.updated_at ?? null : null } : {}),
   }
 }
 

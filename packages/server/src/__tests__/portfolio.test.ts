@@ -56,6 +56,15 @@ describe('sdkSkew', () => {
     expect(demo[0]).toMatchObject({ package: null, status: 'unknown' })
   })
 
+  // Console review 2026-12-18 G4: the day after a weekly release most apps read "behind".
+  it('says a release came out this week instead of flagging the app, when the check says so', () => {
+    const obs = [{ project_id: 'p1', sdk_package: '@mushi-mushi/web', sdk_version: '1.28.2' }]
+    const fresh = sdkSkew(['p1'], obs, latest, () => true)[0]!
+    expect(fresh).toMatchObject({ status: 'behind', fresh: true })
+    expect(fresh.reason).toBe('On 1.28.2; 1.29.0 came out this week.')
+    expect(sdkSkew(['p1'], obs, latest)[0]).not.toHaveProperty('fresh')
+  })
+
   it('never reports current for an unreadable version or a package missing from the catalog', () => {
     const out = sdkSkew(['p'], [
       { project_id: 'p', sdk_package: '@mushi-mushi/web', sdk_version: null },
@@ -72,12 +81,12 @@ describe('cardProblems', () => {
   it('names every element that makes the headline worse than ok, worst first, and skips "not set up"', () => {
     const elements = {
       schema: el('schema', 'not_connected'), design: el('design', 'ok'), routes: el('routes', 'unknown'),
-      gates: el('gates', 'drift', '1 problem to fix: Mushi setup check (1). Open each one for its fix.'),
+      gates: el('gates', 'drift', '1 problem to fix: Mushi Mushi setup check (1). Open each one for its fix.'),
       ci: el('ci', 'error'), deploy: el('deploy', 'ok'), env: el('env', 'ok'), integrations: el('integrations', 'not_connected'),
     }
     const out = cardProblems(elements as never, keys)
     expect(out.map((p) => [p.element, p.state])).toEqual([['ci', 'error'], ['gates', 'drift'], ['routes', 'unknown']])
-    expect(out[1]).toEqual({ element: 'gates', label: 'gates label', state: 'drift', reason: '1 problem to fix: Mushi setup check (1). Open each one for its fix.' })
+    expect(out[1]).toEqual({ element: 'gates', label: 'gates label', state: 'drift', reason: '1 problem to fix: Mushi Mushi setup check (1). Open each one for its fix.' })
   })
 
   it('is empty when nothing is wrong, so an ok card names no problem', () => {
@@ -111,7 +120,7 @@ describe('groupRepeatedFindings', () => {
       { project_id: 'b', gate: 'radar', rule_id: 'spend_cap_unset', severity: 'warn', message: 'No monthly AI budget is set.' },
     ])
     expect(groups.find((g) => g.ruleId === 'key_unused_90d')).toMatchObject({ title: 'No keys left unused for 90 days', gateLabel: 'Hole check' })
-    expect(groups.find((g) => g.ruleId === 'spend_cap_unset')).toMatchObject({ title: null, gateLabel: 'Mushi setup check', sampleMessage: 'No monthly AI budget is set.' })
+    expect(groups.find((g) => g.ruleId === 'spend_cap_unset')).toMatchObject({ title: null, gateLabel: 'Mushi Mushi setup check', sampleMessage: 'No monthly AI budget is set.' })
   })
 
   it('returns an empty list, not an error, when nothing repeats', () => {

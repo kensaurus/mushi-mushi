@@ -38,6 +38,7 @@ import {
   type MarketingLinkProps,
   type MarketingTheme,
 } from '@mushi-mushi/marketing-ui'
+import { HelpNote } from '../components/ui/HelpNote'
 import { SUPPORT_EMAIL } from '../lib/supportContact'
 
 const DOCS_BASE = PUBLIC_DOCS_BASE
@@ -224,7 +225,7 @@ function IntegrationTile({ integration }: { integration: Integration }) {
             <p className="font-medium leading-none text-editorial-ink">
               {integration.name}
             </p>
-            <p className="mt-1 font-mono text-2xs text-editorial-ink-faint">
+            <p className="mt-1 font-mono text-xs text-editorial-ink-faint">
               {integration.pkg}
             </p>
           </div>
@@ -376,7 +377,7 @@ export function PublicIntegrationsPage() {
             aria-labelledby="integrations-heading"
             className="rounded-[1.5rem] border border-editorial-rule bg-editorial-paper px-5 py-8 sm:px-8 sm:py-10"
           >
-            <p className="font-mono text-2xs uppercase tracking-[0.32em] text-editorial-ink-muted">
+            <p className="font-mono text-xs uppercase tracking-[0.32em] text-editorial-ink-muted">
               <span className="text-editorial-ink">Ecosystem</span>
               <span className="mx-2 opacity-40">/</span>
               plug in, don&rsquo;t rip out
@@ -387,12 +388,12 @@ export function PublicIntegrationsPage() {
             >
               {inboundCount} sources in. {outboundCount} destinations out.
             </h1>
-            <p className="mt-3 max-w-2xl text-[1.0625rem] leading-relaxed text-editorial-ink-muted">
+            <HelpNote className="mt-3">
               Mushi Mushi is the layer between your existing observability stack and your
               team&rsquo;s workflow tools. Wire an inbound adapter to receive alerts from
               Datadog, Sentry, or Crashlytics — then route triaged reports out to
               Jira, Slack, or PagerDuty without changing how your team operates.
-            </p>
+            </HelpNote>
 
             {/* Stats row */}
             <div className="mt-6 flex flex-wrap gap-4">
@@ -408,7 +409,7 @@ export function PublicIntegrationsPage() {
                   <p className="font-serif text-2xl font-semibold leading-none text-editorial-ink">
                     {n}
                   </p>
-                  <p className="mt-1 font-mono text-2xs uppercase tracking-[0.16em] text-editorial-ink-muted">
+                  <p className="mt-1 font-mono text-xs uppercase tracking-[0.16em] text-editorial-ink-muted">
                     {hint ? <span className="opacity-60">{hint} </span> : null}
                     {label}
                   </p>
@@ -428,7 +429,7 @@ export function PublicIntegrationsPage() {
                 orphan onto a second row. */}
             <p
               aria-hidden
-              className="flex items-center gap-1.5 font-mono text-2xs uppercase tracking-[0.16em] text-editorial-ink-faint"
+              className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.16em] text-editorial-ink-faint"
             >
               <IconSliders size={12} />
               Filter by category
@@ -538,7 +539,7 @@ export function PublicIntegrationsPage() {
                 'linear-gradient(135deg, var(--color-editorial-paper) 0%, color-mix(in oklch, var(--color-editorial-vermillion) 8%, var(--color-editorial-paper)) 100%)',
             }}
           >
-            <p className="font-mono text-2xs uppercase tracking-[0.32em] text-editorial-ink-muted">
+            <p className="font-mono text-xs uppercase tracking-[0.32em] text-editorial-ink-muted">
               <span className="text-editorial-vermillion">Plugin SDK</span>
               <span className="mx-2 opacity-40">/</span>
               yours in minutes
@@ -546,14 +547,14 @@ export function PublicIntegrationsPage() {
             <h2 className="mt-2 font-serif text-xl leading-snug tracking-[-0.02em] text-editorial-ink sm:text-2xl">
               Don&rsquo;t see your tool? Build the adapter.
             </h2>
-            <p className="mt-2 max-w-xl text-[0.9375rem] leading-relaxed text-editorial-ink-muted">
+            <HelpNote className="mt-2">
               <code className="rounded bg-editorial-paper-wash px-1.5 py-0.5 font-mono text-[0.8125rem] text-editorial-ink">
                 @mushi-mushi/plugin-sdk
               </code>{' '}
               exposes the same webhook-to-report and report-to-destination
               interface the built-in adapters use. Ship a custom plugin in a
               single TypeScript file.
-            </p>
+            </HelpNote>
             <div className="mt-5 flex flex-wrap gap-3">
               <a
                 href={PLUGIN_SDK_DOCS_URL}
@@ -597,7 +598,7 @@ function GroupLabel({
 }) {
   return (
     <div className="mb-3 mt-2 flex items-center gap-3">
-      <p className="font-mono text-2xs font-semibold uppercase tracking-[0.24em] text-editorial-ink">
+      <p className="font-mono text-xs font-semibold uppercase tracking-[0.24em] text-editorial-ink">
         <span
           className={`mr-1.5 ${direction === 'inbound' ? 'text-editorial-vermillion' : 'text-editorial-ink-muted'}`}
           aria-hidden

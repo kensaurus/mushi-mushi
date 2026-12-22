@@ -85,13 +85,13 @@ export const githubConnector: RecipeConnector = {
     propose: ['contents:write', 'pull_requests:write'],
     act: [
       'variables:write (LINUX_RUNNER, RUNNER_<WORKFLOW> and CI_PROFILE only)',
-      'contents:write (repo clean-up: delete or restore branches Mushi recorded)',
-      "pull_requests:write (repo clean-up: close Mushi's own fix PRs)",
+      'contents:write (repo clean-up: delete or restore branches Mushi Mushi recorded)',
+      "pull_requests:write (repo clean-up: close Mushi Mushi's own fix PRs)",
       'administration:write (optional: turn on "Automatically delete head branches")',
     ],
   },
   actions: [...PLACEMENT_ACTIONS, ...HOUSEKEEPING_ACTIONS],
-  credentialNote: 'Uses the GitHub token already connected to this project. Mushi reads files, runs and secret NAMES, never secret values, and writes only draft pull requests.',
+  credentialNote: 'Uses the GitHub token already connected to this project. Mushi Mushi reads files, runs and secret NAMES, never secret values, and writes only draft pull requests.',
   async probe(ctx) {
     const r = repoOf(ctx)
     if (!r) return notConnected('No GitHub repo is connected to this project.')
@@ -268,7 +268,7 @@ export const githubConnector: RecipeConnector = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const VARIABLES_PERMISSION =
-  'The GitHub token Mushi uses for this project cannot change Actions variables. Either approve the Mushi GitHub App’s "Variables: Read and write" permission on this repository’s account (GitHub → Settings → Applications → Mushi Mushi App → Review request), or store a fine-grained token with that permission (or a classic token with the repo scope) in the project settings.'
+  'The GitHub token Mushi Mushi uses for this project cannot change Actions variables. Either approve the Mushi Mushi GitHub App’s "Variables: Read and write" permission on this repository’s account (GitHub → Settings → Applications → Mushi Mushi App → Review request), or store a fine-grained token with that permission (or a classic token with the repo scope) in the project settings.'
 
 /** `owner/repo` as a URL path, each segment encoded. */
 function repoPath(repo: string): string {
@@ -311,7 +311,7 @@ async function actOnRunnerVariable(ctx: ConnectorContext, action: ApprovedConnec
   // The repo must still be bound to the project the request was made for.
   if (!ctx.projectId) return { ok: false, code: 'REPO_NOT_IN_PROJECT', status: 403, detail: 'This change names no project.' }
   const { data: bindings, error: bindErr } = await ctx.db.from('project_repos').select('repo_url').eq('project_id', ctx.projectId)
-  if (bindErr) return { ok: false, code: 'POLICY_UNREADABLE', status: 409, detail: 'Mushi could not read the project\'s repositories, so it did not change anything.' }
+  if (bindErr) return { ok: false, code: 'POLICY_UNREADABLE', status: 409, detail: 'Mushi Mushi could not read the project\'s repositories, so it did not change anything.' }
   const bound = ((bindings ?? []) as Array<{ repo_url: string | null }>).some((b) => {
     const m = /github\.com\/([^/\s]+)\/([^/\s#?]+?)(?:\.git)?\/?$/i.exec(b.repo_url ?? '')
     return !!m && `${m[1]}/${m[2]}`.toLowerCase() === p.repo.toLowerCase()
@@ -321,14 +321,14 @@ async function actOnRunnerVariable(ctx: ConnectorContext, action: ApprovedConnec
   // Policy again, at execution, with the repo's visibility as GitHub says now.
   const { data: policyRow, error: policyErr } = await ctx.db.from('ci_runner_policies').select('*').eq('organization_id', ctx.organizationId).maybeSingle()
   if (policyErr && !/does not exist|schema cache|PGRST205|42P01/i.test(`${policyErr.code ?? ''} ${policyErr.message ?? ''}`)) {
-    return { ok: false, code: 'POLICY_UNREADABLE', status: 409, detail: 'Mushi could not read your CI policy, so it did not change anything.' }
+    return { ok: false, code: 'POLICY_UNREADABLE', status: 409, detail: 'Mushi Mushi could not read your CI policy, so it did not change anything.' }
   }
   const policy = normalizePolicy((policyRow as PolicyRow | null) ?? null)
   const info = await gh(ctx, `/repos/${repoPath(p.repo)}`)
   const visibility = info.status === 200 && typeof info.body?.private === 'boolean' ? (info.body.private ? 'private' : 'public') : 'unknown'
   // This project's runners only: another tenant binding the same repo must not change the verdict.
   const { data: runnerRows, error: runnersErr } = await ctx.db.from('ci_runners').select('runner_name, status, busy, labels, kind').eq('project_id', ctx.projectId).eq('repo', p.repo)
-  if (runnersErr) return { ok: false, code: 'POLICY_UNREADABLE', status: 409, detail: 'Mushi could not read this repo\'s runners, so it did not change anything.' }
+  if (runnersErr) return { ok: false, code: 'POLICY_UNREADABLE', status: 409, detail: 'Mushi Mushi could not read this repo\'s runners, so it did not change anything.' }
   const fallbacks = p.fallbackLabels ?? (action.action === 'delete_actions_variable' ? p.expectedLabels : [])
   const verdict = placementVerdict(policy, { repo: p.repo, visibility, name: p.name, value: p.value, fallbacks, runners: (runnerRows ?? []) as RunnerSeen[] })
   if (!verdict.allowed) return { ok: false, code: verdict.code ?? 'POLICY_REFUSED', status: 403, detail: verdict.reason ?? 'Your CI agreement refuses this change.' }
@@ -351,7 +351,7 @@ async function actOnRunnerVariable(ctx: ConnectorContext, action: ApprovedConnec
   else if (now.state.exists) status = await ghWrite(ctx, token, 'PATCH', `/repos/${repoPath(p.repo)}/actions/variables/${encodeURIComponent(p.name)}`, { name: p.name, value: p.value })
   else status = await ghWrite(ctx, token, 'POST', `/repos/${repoPath(p.repo)}/actions/variables`, { name: p.name, value: p.value })
   if (status === 403) return { ok: false, code: 'GITHUB_VARIABLES_PERMISSION', status: 403, detail: VARIABLES_PERMISSION }
-  if (status === 404 || status === 409) return { ok: false, code: 'VARIABLE_MOVED', status: 409, detail: `${p.name} changed while Mushi was writing it. Preview again.` }
+  if (status === 404 || status === 409) return { ok: false, code: 'VARIABLE_MOVED', status: 409, detail: `${p.name} changed while Mushi Mushi was writing it. Preview again.` }
   if (status < 200 || status >= 300) return { ok: false, detail: statusReason('GitHub', status) }
 
   const after = await readActionsVariable(ctx, token, p.repo, p.name)

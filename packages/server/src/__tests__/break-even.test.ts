@@ -249,8 +249,8 @@ describe('cost lines', () => {
       L({ vendor: 'sentry', source: 'override', monthlyUsd: 2 }),
       L({ vendor: 'revenuecat', source: 'list_price', monthlyUsd: 0 }),
       L({ vendor: 'llm', source: 'assumption', monthlyUsd: 4, kind: 'variable_per_payer' }),
-    ], { supabase: 'Supabase', sentry: 'Sentry', mushi: 'Mushi AI' })
-    expect(r).toEqual(['Mushi AI', 'Sentry', 'Supabase'])
+    ], { supabase: 'Supabase', sentry: 'Sentry', mushi: 'Mushi Mushi AI' })
+    expect(r).toEqual(['Mushi Mushi AI', 'Sentry', 'Supabase'])
   })
 
   it('shows what no line explains as a residual, not a forced fit', () => {
@@ -417,7 +417,7 @@ describe('the break-even view of a team', () => {
     expect(a.lines.find((l) => l.component === 'bill.github')?.monthlyUsd).toBe(2)
     // Vendor names read as the vendor writes them, and one call is "1 call".
     expect(a.lines.find((l) => l.component === 'bill.github')?.label).toBe('GitHub bill (imported)')
-    expect(a.lines.find((l) => l.component === 'llm.mushi')?.formula).toMatch(/^Σ metered cost of 1 Mushi AI call, /)
+    expect(a.lines.find((l) => l.component === 'llm.mushi')?.formula).toMatch(/^Σ metered cost of 1 Mushi Mushi AI call, /)
     expect(a.superseded.find((l) => l.component === 'ci.github_actions')?.supersededBy).toMatch(/github bill/)
   })
 
@@ -440,7 +440,7 @@ describe('the break-even view of a team', () => {
     expect(b.totals.target).toBe(app(b, P3).result.target)
     // Alpha $4 Mushi AI + the shared $17.50 Supabase project (counted once), Gamma $17.50 = $39 of a known $100.
     // The total is the owner's estimate: the residual is not imported yet, and no vendor has an imported bill.
-    expect(b.calibration).toEqual({ knownMonthlyUsd: 100, knownAsOf: '2026-11-24', attributedUsd: 39, residualUsd: 61, notBilled: ['Mushi AI', 'Supabase'] })
+    expect(b.calibration).toEqual({ knownMonthlyUsd: 100, knownAsOf: '2026-11-24', attributedUsd: 39, residualUsd: 61, notBilled: ['Mushi Mushi AI', 'Supabase'] })
   })
 
   it('a failed read is named and never counts as $0', async () => {

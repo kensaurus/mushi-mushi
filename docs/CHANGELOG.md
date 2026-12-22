@@ -8,6 +8,30 @@ For per-package, per-bullet detail see each package's `CHANGELOG.md`.
 
 ## Unreleased *(pending release)*
 
+## v1.49.x
+
+Latest tag: `v1.49.1`
+
+### Highlights
+
+- **`reset()` on sign-out is now required.** — Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code.
+
+### Packages bumped
+
+- `@mushi-mushi/core` → 1.49.1
+- `@mushi-mushi/web` → 1.49.1
+- `mushi-mushi` → 1.49.1
+
+## v1.48.x
+
+Latest tag: `v1.48.0`
+
+### Packages bumped
+
+- `@mushi-mushi/core` → 1.48.0
+- `@mushi-mushi/web` → 1.48.0
+- `mushi-mushi` → 1.48.0
+
 ## v1.47.x
 
 Latest tag: `v1.47.0`
@@ -601,20 +625,22 @@ Latest tag: `v1.4.0`
 
 ## v1.3.x
 
-Latest tag: `v1.3.8`
+Latest tag: `v1.3.9`
 
 ### Highlights
 
+- **`reset()` on sign-out is now required.** — Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code.
 - **Hono and Fastify reports drop URL query values** — the error handlers scrub query values (tokens, emails) from the request URL before putting it into the report description, as the Express handler already did.
 
 ### Packages bumped
 
-- `@mushi-mushi/node` → 1.3.8
+- `@mushi-mushi/capacitor` → 1.3.0
+- `@mushi-mushi/node` → 1.3.9
 - `@mushi-mushi/web` → 1.3.0
 
 ## v1.2.x
 
-Latest tag: `v1.2.1`
+Latest tag: `v1.2.2`
 
 ### Highlights
 
@@ -628,7 +654,7 @@ Latest tag: `v1.2.1`
 
 ### Packages bumped
 
-- `@mushi-mushi/capacitor` → 1.2.1
+- `@mushi-mushi/capacitor` → 1.2.2
 - `@mushi-mushi/core` → 1.2.0
 - `@mushi-mushi/node` → 1.2.0
 - `@mushi-mushi/react` → 1.2.0
@@ -675,6 +701,30 @@ Latest tag: `v1.0.7`
 - `@mushi-mushi/svelte` → 1.0.6
 - `@mushi-mushi/vue` → 1.0.6
 - `@mushi-mushi/web` → 1.0.0
+
+## v0.53.x
+
+Latest tag: `v0.53.0`
+
+### Packages bumped
+
+- `@mushi-mushi/cli` → 0.53.0
+
+## v0.52.x
+
+Latest tag: `v0.52.1`
+
+### Packages bumped
+
+- `@mushi-mushi/cli` → 0.52.1
+
+## v0.51.x
+
+Latest tag: `v0.51.0`
+
+### Packages bumped
+
+- `@mushi-mushi/cli` → 0.51.0
 
 ## v0.50.x
 
@@ -793,6 +843,7 @@ Latest tag: `v0.39.0`
 ### Packages bumped
 
 - `@mushi-mushi/cli` → 0.39.0
+- `@mushi-mushi/mcp` → 0.39.0
 
 ## v0.38.x
 
@@ -801,6 +852,7 @@ Latest tag: `v0.38.0`
 ### Packages bumped
 
 - `@mushi-mushi/cli` → 0.38.0
+- `@mushi-mushi/mcp` → 0.38.0
 
 ## v0.37.x
 
@@ -809,6 +861,7 @@ Latest tag: `v0.37.2`
 ### Packages bumped
 
 - `@mushi-mushi/cli` → 0.37.2
+- `@mushi-mushi/mcp` → 0.37.0
 
 ## v0.36.x
 
@@ -917,12 +970,17 @@ Latest tag: `v0.29.2`
 
 ## v0.28.x
 
-Latest tag: `v0.28.0`
+Latest tag: `v0.28.1`
+
+### Highlights
+
+- **`reset()` on sign-out is now required.** — Call it whichever way you sign people in; the docs say so, and `npx mushi-mushi` warns when it finds no reset near your sign-out code.
 
 ### Packages bumped
 
 - `@mushi-mushi/cli` → 0.28.0
 - `@mushi-mushi/mcp` → 0.28.0
+- `@mushi-mushi/react-native` → 0.28.1
 
 ## v0.27.x
 
@@ -941,6 +999,7 @@ Latest tag: `v0.27.1`
 
 - `@mushi-mushi/cli` → 0.27.1
 - `@mushi-mushi/mcp` → 0.27.0
+- `@mushi-mushi/react-native` → 0.27.0
 
 ## v0.26.x
 
@@ -1362,19 +1421,20 @@ Latest tag: `v0.7.17`
 - `@mushi-mushi/cli` → 0.7.0
 - `@mushi-mushi/core` → 0.7.0
 - `@mushi-mushi/mcp` → 0.7.1
+- `@mushi-mushi/mcp-ci` → 0.7.0
 - `@mushi-mushi/plugin-cursor-cloud` → 0.7.0
 - `@mushi-mushi/plugin-sdk` → 0.7.0
 - `@mushi-mushi/react` → 0.7.0
 - `@mushi-mushi/react-native` → 0.7.0
 - `@mushi-mushi/svelte` → 0.7.0
-- `@mushi-mushi/ux` → 0.7.4
+- `@mushi-mushi/ux` → 0.7.6
 - `@mushi-mushi/vue` → 0.7.0
 - `@mushi-mushi/web` → 0.7.0
 - `mushi-mushi` → 0.7.17
 
 ## v0.6.x
 
-Latest tag: `v0.6.27`
+Latest tag: `v0.6.30`
 
 ### Highlights
 
@@ -1401,7 +1461,7 @@ Latest tag: `v0.6.27`
 - `@mushi-mushi/plugin-cursor-cloud` → 0.6.6
 - `@mushi-mushi/plugin-sdk` → 0.6.0
 - `@mushi-mushi/ux` → 0.6.0
-- `create-mushi-mushi` → 0.6.27
+- `create-mushi-mushi` → 0.6.30
 - `mushi-mushi` → 0.6.5
 
 ## v0.5.x

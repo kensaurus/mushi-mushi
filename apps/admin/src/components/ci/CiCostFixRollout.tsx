@@ -33,6 +33,7 @@ import { Modal } from '../Modal'
 import { Btn } from '../ui'
 import { IconExternalLink } from '../icons'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
+import { HelpNote } from '../ui/HelpNote'
 import { clearVisibleTimeout, visibleTimeout } from '../../lib/visibleTimeout'
 
 /** How often a bundle in flight is read again, and for how long. */
@@ -130,7 +131,7 @@ function RolloutModal({ onClose }: { onClose: () => void }) {
     </div>
   ) : (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-2xs text-fg-secondary" role="status">
+      <p className="text-xs text-fg-secondary" role="status">
         {request && request.repos.length > 0
           ? `${request.repos.length} ${request.repos.length === 1 ? 'repo' : 'repos'}, ${request.items} ${request.items === 1 ? 'fix' : 'fixes'}: ${rolloutSavingText(request.monthSavingUsd, request.unpriced)}.`
           : 'Pick the fixes to open.'}
@@ -166,10 +167,10 @@ function RolloutModal({ onClose }: { onClose: () => void }) {
           <p className="text-fg-secondary">No CI cost fix Mushi Mushi can open for your apps right now.{preview.partial ? ` ${preview.partial}` : ''}</p>
         ) : (
           <>
-            <p className="text-fg-secondary">
+            <HelpNote>
               Each repo gets <strong>one draft pull request</strong> with all its fixes, so it runs CI once. Nothing changes until you review, mark ready and
               merge each one. Mushi Mushi still refuses an edit that could do harm, and lists it in the pull request.
-            </p>
+            </HelpNote>
             {preview.partial && <p className="text-warn">{preview.partial}</p>}
             <ul className="flex flex-col gap-2">
               {preview.repos.map((r) => (
@@ -226,19 +227,19 @@ function RepoGroup({ repo, selected, onToggle }: { repo: CiRolloutRepo; selected
         <span className="min-w-0 flex-1">
           <span className="font-medium text-fg wrap-break-word">{repo.repo}</span>
           {repo.projectName && <span className="text-fg-muted"> · {repo.projectName}</span>}
-          <span className="block text-2xs text-fg-secondary">
+          <span className="block text-xs text-fg-secondary">
             {ready.length > 0 ? `${ready.length} ready: ${rolloutSavingText(repo.monthSavingUsd, repo.unpricedItems)}` : 'Nothing new to open here.'}
           </span>
         </span>
       </label>
       {repo.block && (
-        <p className="mt-1 text-2xs text-warn wrap-break-word" role="note">
+        <p className="mt-1 text-xs text-warn wrap-break-word" role="note">
           {repo.block.message}
         </p>
       )}
       <ul className="mt-1.5 flex flex-col gap-1 pl-5">
         {repo.items.map((i) => (
-          <li key={i.key} className="flex min-w-0 items-start gap-2 text-2xs">
+          <li key={i.key} className="flex min-w-0 items-start gap-2 text-xs">
             <input
               type="checkbox"
               className="mt-0.5 h-3 w-3 accent-brand"
@@ -317,17 +318,17 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium text-fg wrap-break-word">{r.repo}</span>
               {bundle?.prUrl && (
-                <a href={bundle.prUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-2xs text-brand hover:underline">
+                <a href={bundle.prUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-brand hover:underline">
                   {bundle.prNumber ? `PR #${bundle.prNumber}` : 'Pull request'}
                   <IconExternalLink size={11} />
                 </a>
               )}
             </div>
-            <p role="status" className={`text-2xs wrap-break-word ${failed ? 'text-danger' : 'text-fg-secondary'}`}>
+            <p role="status" className={`text-xs wrap-break-word ${failed ? 'text-danger' : 'text-fg-secondary'}`}>
               {bundleResultText(r, bundle)}
             </p>
             {bundle && !isBundleInFlight(bundle) && (
-              <ul className="mt-1 flex flex-col gap-0.5 pl-3 text-2xs text-fg-secondary">
+              <ul className="mt-1 flex flex-col gap-0.5 pl-3 text-xs text-fg-secondary">
                 {bundle.items.map((j) => (
                   <li key={j.id} className={`wrap-break-word ${j.status === 'refused' || j.status === 'failed' ? 'text-danger' : ''}`}>
                     <span className="text-fg">{KIND_LABEL[j.kind] ?? j.kind}</span> in <code className="font-mono">{fileOf(j.workflowPath)}</code>: {bundleItemText(j)}
@@ -336,7 +337,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
               </ul>
             )}
             {r.skipped.length > 0 && (
-              <ul className="mt-1 flex flex-col gap-0.5 pl-3 text-2xs text-fg-muted">
+              <ul className="mt-1 flex flex-col gap-0.5 pl-3 text-xs text-fg-muted">
                 {r.skipped.map((s) => (
                   <li key={`${s.workflowPath}:${s.kind}`} className="wrap-break-word">
                     {KIND_LABEL[s.kind] ?? s.kind} in <code className="font-mono">{fileOf(s.workflowPath)}</code>: {s.message}{' '}
@@ -353,7 +354,7 @@ function RolloutResults({ results }: { results: CiBundleResult[] }) {
         )
       })}
       {pending.length > 0 && polls >= BUNDLE_POLL_LIMIT && (
-        <li className="text-2xs text-fg-muted">Still opening. Reload the CI page in a few minutes to see each pull request on its fix card.</li>
+        <li className="text-xs text-fg-muted">Still opening. Reload the CI page in a few minutes to see each pull request on its fix card.</li>
       )}
     </ul>
   )

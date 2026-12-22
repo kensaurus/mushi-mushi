@@ -78,7 +78,7 @@ function supabaseRow(s: ShipInputs['supabase'], now: Date): ShipRow {
   const row = { id: 'supabase' as const, label: 'Supabase data', href: '/security' }
   const d = s.data
   if (s.missing || !d?.available) return { ...row, state: 'not_checked', detail: 'The Supabase check is not set up on this server.' }
-  if (!d.supabaseConnected) return { ...row, state: 'not_checked', detail: 'Connect Supabase so Mushi can test your tables and buckets.', href: '/connect' }
+  if (!d.supabaseConnected) return { ...row, state: 'not_checked', detail: 'Connect Supabase so Mushi Mushi can test your tables and buckets.', href: '/connect' }
   // A finding whose fix merged and that waits only for its re-test needs nothing from a person
   // (owner walk 2026-12-09, F12: "Merged, re-test pending" counted as Needs you). It never makes
   // the row OK either (ADR 0107 §11): until the re-test runs, nothing is proven.
@@ -156,7 +156,7 @@ function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): Sh
   const read = last.summary.results.filter((r) => r.outcome === 'needs_you').length
   if (read) return { ...row, state: 'needs_you', detail: `${plural(read, 'reply', 'replies')} for you to read.` }
   const waiting = d.target.waiting?.length ?? 0
-  if (waiting) return { ...row, state: 'partial', detail: `${plural(waiting, 'probe')} wait${waiting === 1 ? 's' : ''} for your endpoint's daily limit to reset. Mushi sends ${waiting === 1 ? 'it' : 'them'} after midnight UTC.` }
+  if (waiting) return { ...row, state: 'partial', detail: `${plural(waiting, 'probe')} wait${waiting === 1 ? 's' : ''} for your endpoint's daily limit to reset. Mushi Mushi sends ${waiting === 1 ? 'it' : 'them'} after midnight UTC.` }
   const notRun = last.summary.results.filter((r) => r.outcome === 'not_run').length
   // None ran: not checked. Some ran and held: partly checked.
   if (notRun) return { ...row, state: notRun === last.summary.results.length ? 'not_checked' : 'partial', detail: `${plural(notRun, 'probe')} did not run: ${last.summary.notChecked[0] ?? 'see the run'}` }

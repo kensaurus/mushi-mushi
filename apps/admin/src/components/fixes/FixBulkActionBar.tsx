@@ -23,7 +23,8 @@ interface Props {
   busy?: boolean
   progressLabel?: string | null
   onMergeSelected: () => void
-  onRetrySelected: () => void
+  /** Absent when the reader may not start a fix (a viewer, lib/fixGate): no Retry. */
+  onRetrySelected?: () => void
   onClear: () => void
 }
 
@@ -61,8 +62,8 @@ export function FixBulkActionBar({
       role="region"
       aria-label="Bulk actions for fix attempts"
       data-testid="fixes-bulk-action-bar"
-      // mushi-mushi-allowlist: hand-rolled surface (cn/template; not Card tile)
-      className="sticky top-1 z-20 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-md border border-brand/45 bg-surface-raised px-3 py-2 shadow-md ring-1 ring-brand/15 backdrop-blur supports-[backdrop-filter]:bg-surface-raised/95 motion-safe:animate-mushi-fade-in"
+      // One quiet line in the list's panel; with rows picked it stays in view and tints (ADR 0147).
+      className={`panel-bleed sticky top-0 z-20 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-rule-subtle px-4 py-1 ${hasSelection ? 'bg-brand-subtle' : 'bg-surface-raised'}`}
     >
       <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-fg-secondary hover:text-fg motion-safe:transition-opacity">
         <input
@@ -98,7 +99,7 @@ export function FixBulkActionBar({
             {busy && progressLabel?.startsWith('Merging') ? progressLabel : `Merge ${mergeableCount}`}
           </Btn>
 
-          <Btn kind="fix"
+          {onRetrySelected ? <Btn kind="fix"
             type="button"
             variant="ghost"
             size="sm"
@@ -111,7 +112,7 @@ export function FixBulkActionBar({
             }
           >
             {busy && progressLabel?.startsWith('Sending') ? progressLabel : `Retry ${failedCount}`}
-          </Btn>
+          </Btn> : null}
 
           {skippedMerge > 0 && mergeableCount > 0 && (
             <span className="text-2xs text-fg-muted whitespace-nowrap">

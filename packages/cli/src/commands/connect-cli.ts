@@ -14,7 +14,7 @@ export function registerConnectCommand(program: Command): void {
     .requiredOption('--project-id <id>', 'Project UUID')
     .requiredOption('--endpoint <url>', 'Supabase edge function URL')
     .option('--cwd <path>', 'Target repo')
-    .option('--write-env', 'Force-write SDK env vars to .env.local (default; overrides --no-env)')
+    .option('--write-env', 'Force-write SDK env vars to .env.local, or .env for a Node server (default; overrides --no-env)')
     .option('--wire-ide', 'Force-wire Cursor MCP into .cursor/mcp.json (default; overrides --no-ide)')
     .option('--no-env', 'Skip writing .env.local')
     .option('--no-ide', 'Skip writing .cursor/mcp.json')
@@ -44,7 +44,7 @@ A key that can read reports is refused for .env.local; it still works for the CL
       waitTimeout: string
       json?: boolean
     }) => {
-      const saved = loadConfig()
+      const saved = loadConfig(undefined, { endpoint: opts.endpoint })
       // The setup wizard and `mushi login` already saved a key: use it, so the
       // command the wizard prints works as it is.
       const apiKey = process.env.MUSHI_API_KEY ?? opts.apiKey ?? saved.apiKey

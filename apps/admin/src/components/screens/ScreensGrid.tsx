@@ -90,7 +90,7 @@ export function ScreensGrid<T extends OverviewScreen>({
     scrollScreenGroup(id)
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Screen groups">
           {chips.map((g) => (
@@ -151,6 +151,7 @@ export function ScreensGrid<T extends OverviewScreen>({
             renderTile={renderTile}
             caption={caption}
             action={groupAction?.(g.id) ?? null}
+            total={groups.reduce((n, x) => n + x.count, 0)}
           />
         )
       })}

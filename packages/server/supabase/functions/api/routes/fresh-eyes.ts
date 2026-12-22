@@ -29,7 +29,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { isOperatorUser, requireOperator } from '../../_shared/operator-gate.ts'
 import { checkIngestQuota } from '../../_shared/quota.ts'
 import { queueReportClassification } from '../../_shared/report-classification.ts'
-import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file.ts'
+import { FILE_REPORT_RATE_SCOPE, FILED_REPORTS_PER_HOUR } from '../../_shared/report-file-rate.ts'
 import { UX_CAPTURES_BUCKET } from '../../_shared/ux-runs.ts'
 import { isWorkerOnlyKey } from '../../_shared/work-claims.ts'
 import { mintSyntheticAccount } from '../../_shared/synthetic-accounts.ts'
@@ -185,7 +185,7 @@ export function registerFreshEyesRoutes(app: Hono<{ Variables: Variables }>): vo
         'TEST_ACCOUNT_UNAVAILABLE',
         mode === 'hook'
           ? "This app makes its own test accounts through its hook: start the test with Run now on the console, or give the app's own test account in MUSHI_FRESH_EYES_EMAIL and MUSHI_FRESH_EYES_PASSWORD."
-          : "Accounts in this Mushi's sign-in are off for this app. An owner or admin turns them on under Personas → Test accounts, only for an app that signs in on this Mushi.",
+          : "Accounts in this Mushi Mushi's sign-in are off for this app. An owner or admin turns them on under Personas → Test accounts, only for an app that signs in on this Mushi Mushi.",
         403,
       )
     }

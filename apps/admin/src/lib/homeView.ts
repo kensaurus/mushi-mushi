@@ -11,6 +11,7 @@
  *            - zero rows and unused keys folded to one line each.
  */
 
+import { HEALTH_MAX_AGE_MS, isStaleAt } from './freshness'
 import { LIGHT_WORD, type ActivityLine, type HealthSignal, type HomeAccess, type HomeSection, type NeedsYouItem, type ProjectHome, type WeekRow } from './projectHome'
 import type { SignalTone } from '../components/signal/StatusGlyph'
 
@@ -124,8 +125,10 @@ const LIGHT_TONE: Record<HealthSignal['light'], SignalTone> = { good: 'ok', warn
  * read as "bugs are good". New bugs that need no alarm are information (■ blue);
  * "None new" stays green.
  */
-export function healthDisplayTone(s: Pick<HealthSignal, 'id' | 'light' | 'headline' | 'status'>): SignalTone {
+export function healthDisplayTone(s: Pick<HealthSignal, 'id' | 'light' | 'headline' | 'status'> & Partial<Pick<HealthSignal, 'at'>>, now: number = Date.now()): SignalTone {
   if (s.status === 'error') return 'off'
+  // Owner's console audit, 2026-12-16: "Last test 2 months ago" read green. Past its age, a good light is not current.
+  if (s.light === 'good' && isStaleAt(s.at, HEALTH_MAX_AGE_MS[s.id], now)) return 'off'
   if (s.id === 'errors' && s.light === 'good' && !/^none\b/i.test(s.headline)) return 'info'
   return LIGHT_TONE[s.light]
 }
@@ -135,8 +138,9 @@ export function healthDisplayTone(s: Pick<HealthSignal, 'id' | 'light' | 'headli
  * (server siteSignal, r8 (c)), and "No signal" beside "Up at last check" contradicted it: it reads
  * "Not current". A light with nothing behind it (not watched, not applicable) stays "No signal".
  */
-export function healthLightWord(s: Pick<HealthSignal, 'light' | 'status' | 'at'>): string {
+export function healthLightWord(s: Pick<HealthSignal, 'light' | 'status' | 'at'> & Partial<Pick<HealthSignal, 'id'>>, now: number = Date.now()): string {
   if (s.status === 'error') return 'Unknown'
+  if (s.light === 'good' && s.id && isStaleAt(s.at, HEALTH_MAX_AGE_MS[s.id], now)) return 'Not current'
   if (s.light === 'off' && s.status === 'ok' && s.at) return 'Not current'
   return LIGHT_WORD[s.light]
 }

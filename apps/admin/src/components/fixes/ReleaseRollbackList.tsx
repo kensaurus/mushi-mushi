@@ -42,7 +42,7 @@ export function ReleaseRollbackList({ trains, rollbackWorkflow }: Props) {
 
   return (
     <div className="space-y-1" data-testid="release-rollbacks">
-      <p className="text-2xs font-semibold text-fg-secondary">Released in the last day</p>
+      <p className="text-xs font-semibold text-fg-secondary">Released in the last day</p>
       <ul className="divide-y divide-edge-subtle">
         {released.map((t) => {
           const n = t.members.length

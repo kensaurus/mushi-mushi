@@ -995,6 +995,10 @@ describe('cloudfront-mushi-console-headers (mushi.kensaur.us)', () => {
     assert.ok(!csp().includes("'unsafe-eval'"));
   });
 
+  it('plays video from signed Supabase storage links (release-kit clips, App videos)', () => {
+    assert.equal(directive('media-src'), "media-src 'self' blob: https://*.supabase.co");
+  });
+
   it('cannot be framed by anyone', () => {
     assert.equal(directive('frame-ancestors'), "frame-ancestors 'none'");
     assert.equal(run()['x-frame-options'].value, 'DENY');
@@ -1130,4 +1134,30 @@ describe('console pages load every script from a file', () => {
       assert.ok(!/javascript:/i.test(html), `javascript: URL in ${page}`);
     });
   }
+});
+
+describe('the self-hosted console (deploy/nginx-admin.conf)', () => {
+  const conf = readFileSync(new URL('../deploy/nginx-admin.conf', import.meta.url), 'utf8');
+  const headers = readFileSync(new URL('../deploy/nginx-admin-headers.conf', import.meta.url), 'utf8');
+  const INCLUDE = 'include /etc/nginx/mushi-headers.conf;';
+
+  it('sends the hosted console\'s framing and script rules', () => {
+    for (const rule of ["script-src 'self'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'"]) assert.ok(headers.includes(rule), rule);
+    assert.match(headers, /X-Frame-Options "DENY" always;/);
+    assert.match(headers, /X-Content-Type-Options "nosniff" always;/);
+    // The operator picks the Supabase address when the container starts.
+    assert.doesNotMatch(headers, /^add_header.*(connect-src|default-src)/m);
+  });
+
+  it('every location with a header of its own includes them, or nginx would drop them', () => {
+    const locations = conf.match(/location [^{]*\{[^}]*\}/g) ?? [];
+    assert.ok(locations.length >= 5);
+    for (const block of locations) if (block.includes('add_header')) assert.ok(block.includes(INCLUDE), block);
+    assert.ok(conf.slice(0, conf.indexOf('location ')).includes(INCLUDE));
+    assert.match(readFileSync(new URL('../deploy/Dockerfile.admin', import.meta.url), 'utf8'), /COPY deploy\/nginx-admin-headers\.conf \/etc\/nginx\/mushi-headers\.conf/);
+  });
+
+  it('a console build ships no page but the console', () => {
+    assert.deepEqual(readdirSync(new URL('../apps/admin/public', import.meta.url)).filter((f) => f.endsWith('.html')), []);
+  });
 });

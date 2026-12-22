@@ -27,7 +27,7 @@
  *
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
- *          rewards, release notes and the OpenAPI document from `api`.
+ *          rewards and release notes from `api`.
  *          Later that day the safety stop view and controls (ADR 0092) from `api`.
  *
  *          Same contract as `api-ext`: `api` forwards these paths
@@ -43,6 +43,8 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { routeGuard } from '../_shared/route-guard.ts'
+import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { registerUxCloudRoutes } from '../api/routes/ux-cloud.ts'
@@ -58,7 +60,7 @@ import { registerUxCaptureBuildRoutes } from '../api/routes/ux-capture-build.ts'
 import { registerPersonaRoutes } from '../api/routes/personas.ts'
 import { registerSecurityProofRoutes } from '../api/routes/security-proof.ts'
 import { registerReleaseKitRoutes } from '../api/routes/release-kits.ts'
-import { registerFineTuningRoutes } from '../api/routes/fine-tuning.ts'
+import { registerProjectVideoRoutes } from '../api/routes/project-videos.ts'
 import { registerSiteWatchRoutes } from '../api/routes/site-watch.ts'
 import { registerFixAskRoutes } from '../api/routes/fix-ask.ts'
 import { registerFixTogetherRoutes } from '../api/routes/fix-together.ts'
@@ -77,9 +79,7 @@ import { registerBugTrailRoutes } from '../api/routes/bug-trail.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerReleaseDeploysRoutes } from '../api/routes/release-deploys.ts'
-import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerPromptGovernanceRoutes } from '../api/routes/prompt-lab-governance.ts'
-import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
 import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
 import { registerIdentityRoutes } from '../api/routes/identity.ts'
 import { registerSafetyRoutes } from '../api/routes/safety.ts'
@@ -96,6 +96,8 @@ const app = new Hono<{ Variables: Variables }>().basePath('/api-loop')
 
 app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
+// Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
+app.use('*', routeGuard('/api-loop', ROUTE_KEYS))
 app.use('/v1/*', stdioMcpUsage())
 
 // First-time user tests (ADR 0053), the UX scorecard (ADR 0067). UX runs (ADR 0020) moved to api-repo on
@@ -121,8 +123,8 @@ registerPersonaRoutes(app)
 // its kit for a product video, and store media uploads as approval requests.
 registerSecurityProofRoutes(app)
 registerReleaseKitRoutes(app)
-// Fine-tuning jobs and the OpenAI fine-tuning webhook.
-registerFineTuningRoutes(app)
+// App videos (ADR 0074, 2026-12-22): finished videos kept with the app, no release needed.
+registerProjectVideoRoutes(app)
 // Rarely called groups moved for the api and api-ext upload budgets (2026-11-30); api forwards them.
 registerSiteWatchRoutes(app)
 registerStoreOpsRoutes(app)
@@ -144,11 +146,8 @@ registerRewardsRoutes(app)
 // The deploy timeline (2026-12-10): before releases.ts, so "deploys" is never read as a release id.
 registerReleaseDeploysRoutes(app)
 registerReleasesRoutes(app)
-registerOpenApiRoute(app)
 // Prompt Lab golden-set checks, approvals, proposals and drift (ADR 0089, 2026-12-02).
 registerPromptGovernanceRoutes(app)
-// DSAR export and erase buttons in Compliance (G-14), added 2026-12-02 with api near its budget.
-registerDsarActionRoutes(app)
 // ADR 0093: link a Slack user to your Mushi account.
 registerSlackLinkRoutes(app)
 // ADR 0093: team sign-in rules and SSO domain proof.
@@ -185,6 +184,12 @@ for (const path of [
   '/v1/admin/projects/:pid/ux-runs/:runId/pull-request',
   '/v1/admin/projects/:pid/ux-runs/:runId/surfaces/:key/report',
   '/v1/admin/projects/:pid/ux-runs/:runId/uploads',
+  // Export and erase for a data request, moved to api-repo on 2026-12-17 the same way.
+  '/v1/admin/compliance/dsars/:id/export',
+  '/v1/admin/compliance/dsars/:id/erase',
+  // The OpenAPI document, moved to api-repo on 2026-12-22 the same way.
+  '/openapi.json',
+  '/v1/openapi.json',
 ]) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-loop(?=\/)/, ''), {

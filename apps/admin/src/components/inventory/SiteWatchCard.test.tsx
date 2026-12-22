@@ -141,6 +141,26 @@ describe('SiteWatchCard', () => {
     expect(container.querySelector('a[href="/reports/r9"]')).toBeTruthy()
   })
 
+  // Review 2026-12-14 M3 (T4): out of credits is "did not run", never "failed", and never amber.
+  it('says a check that did not run did not run, with its reason, apart from one that failed', async () => {
+    mocks.data = {
+      watch: { ...WATCH, last_error: 'The last check was skipped: the Firecrawl account is out of credits.', last_run: { state: 'did_not_run', reason: 'The Firecrawl account is out of credits.', ranAt: WATCH.last_checked_at } },
+      openPages: [],
+      suggestedUrl: null,
+      firecrawlReady: true,
+    }
+    await render()
+    const line = container.querySelector('[data-testid="site-watch-last-run"]')
+    expect(line?.getAttribute('data-state')).toBe('did_not_run')
+    expect(line?.textContent).toBe('Last check did not run: The Firecrawl account is out of credits.')
+    expect(line?.className).not.toContain('warn')
+    expect(container.textContent).not.toMatch(/failed/i)
+
+    mocks.data = { ...(mocks.data as object), watch: { ...WATCH, last_error: 'The last check failed: crawl timed out', last_run: { state: 'failed', reason: 'crawl timed out', ranAt: null } } }
+    await render()
+    expect(container.querySelector('[data-testid="site-watch-last-run"]')?.textContent).toBe('Last check failed: crawl timed out')
+  })
+
   it('shows a watch whose monitor is gone as needing attention, with the reason', async () => {
     mocks.data = {
       watch: { ...WATCH, status: 'error', last_error: 'The Firecrawl monitor no longer exists. Turn the watch off and on again.' },

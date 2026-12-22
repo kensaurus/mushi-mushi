@@ -291,7 +291,7 @@ export function pairVerdict(
       line,
       detail: total === 0
         ? 'No page of this fix was captured, so a person looks before it ships.'
-        : `${compared} of ${total} compared, none worse. ${notCheckedText} A page Mushi could not compare is never a pass.`,
+        : `${compared} of ${total} compared, none worse. ${notCheckedText} A page Mushi Mushi could not compare is never a pass.`,
     }
   }
 

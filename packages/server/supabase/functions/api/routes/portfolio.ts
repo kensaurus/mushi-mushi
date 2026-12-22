@@ -32,6 +32,7 @@ import {
   type SdkObservationRow,
   type SdkVersionRow,
 } from '../../_shared/portfolio.ts'
+import { freshlyBehind, latestStableSdk } from '../../_shared/sdk-version-compare.ts'
 import type {
   CrossProjectFinding,
   PortfolioCard,
@@ -60,6 +61,7 @@ import { composeRecipe, latestPerGate, loadLatestDesignScans, type ComposeDeps }
 import { defaultRecipeDeps } from './recipe.ts'
 import { openBugsQuery } from '../../_shared/open-bugs.ts'
 import { isLiveObservation } from '../../_shared/live-observation.ts'
+import { cappedSeverity, evidenceTier } from '../../_shared/finding-evidence.ts'
 
 const plog = log.child('portfolio')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -149,6 +151,15 @@ function latestRunsByProject(runs: readonly RunRow[]): RunRow[] {
 // "no release" / "healthy". The project list, gate runs, findings and open
 // reports throw instead: without them the page has nothing true to show.
 
+/** Behind only by a release out under a week (console review 2026-12-18 G4): said, not flagged. */
+function freshCheck(catalog: ReturnType<typeof latestStableSdk>): (pkg: string, version: string) => boolean {
+  const now = Date.now()
+  return (pkg, version) => {
+    const entry = catalog.get(pkg)
+    return !!entry && freshlyBehind(entry, version, now)
+  }
+}
+
 /** Row ceilings per read; past them the read is reported as truncated. */
 const MAX_RUN_ROWS = 20_000
 const MAX_FINDING_ROWS = 20_000
@@ -203,11 +214,11 @@ async function loadOpenFindings(db: Db, runs: readonly RunRow[], errs: ReadError
   const runIds = runs.map((r) => r.id)
   if (runIds.length === 0) return []
   const gateOf = new Map(runs.map((r) => [r.id, r.gate]))
-  type Row = { gate_run_id: string; project_id: string; rule_id: string; severity: string; message: string | null }
+  type Row = { gate_run_id: string; project_id: string; rule_id: string; severity: string; message: string | null; tier?: string | null }
   const read = await readAllPages<Row>(
     (from, to, count) => db
       .from('gate_findings')
-      .select('id, gate_run_id, project_id, rule_id, severity, message', { count })
+      .select('id, gate_run_id, project_id, rule_id, severity, message, tier:suggested_fix->evidence->>tier', { count })
       .in('gate_run_id', runIds)
       .eq('allowlisted', false)
       .order('id', { ascending: true })
@@ -223,11 +234,12 @@ async function loadOpenFindings(db: Db, runs: readonly RunRow[], errs: ReadError
     rule_id: f.rule_id,
     severity: f.severity,
     message: f.message,
+    tier: f.tier ?? null,
   }))
 }
 
 /** null when the SDK observations or the version catalog could not be read. */
-async function loadSdk(db: Db, projectIds: string[], errs: ReadErrors): Promise<{ observations: SdkObservationRow[]; latest: Map<string, string> } | null> {
+async function loadSdk(db: Db, projectIds: string[], errs: ReadErrors): Promise<{ observations: SdkObservationRow[]; latest: Map<string, string>; catalog: ReturnType<typeof latestStableSdk> } | null> {
   try {
     const [obs, versions] = await Promise.all([
       projectIds.length
@@ -245,7 +257,7 @@ async function loadSdk(db: Db, projectIds: string[], errs: ReadErrors): Promise<
       readAllPages<SdkVersionRow>(
         (from, to, count) => db
           .from('sdk_versions')
-          .select('package, version, deprecated', { count })
+          .select('package, version, deprecated, created_at', { count })
           .order('package', { ascending: true })
           .order('version', { ascending: true })
           .range(from, to),
@@ -253,14 +265,14 @@ async function loadSdk(db: Db, projectIds: string[], errs: ReadErrors): Promise<
       ),
     ])
     if (versions.truncated) {
-      noteTruncated(errs, 'sdk', `The Mushi SDK release catalog has more than ${MAX_SDK_VERSION_ROWS.toLocaleString('en-US')} versions; "latest" may be out of date.`)
+      noteTruncated(errs, 'sdk', `The Mushi Mushi SDK release catalog has more than ${MAX_SDK_VERSION_ROWS.toLocaleString('en-US')} versions; "latest" may be out of date.`)
     }
     if (obs.truncated) {
-      noteTruncated(errs, 'sdk', "Not every app's Mushi SDK version was read; some apps show no SDK.")
+      noteTruncated(errs, 'sdk', "Not every app's Mushi Mushi SDK version was read; some apps show no SDK.")
     }
-    return { observations: obs.rows, latest: latestSdkVersions(versions.rows) }
+    return { observations: obs.rows, latest: latestSdkVersions(versions.rows), catalog: latestStableSdk(versions.rows) }
   } catch (err) {
-    noteFailed(errs, 'sdk', 'The Mushi SDK versions could not be read.', err instanceof Error ? err.message : String(err))
+    noteFailed(errs, 'sdk', 'The Mushi Mushi SDK versions could not be read.', err instanceof Error ? err.message : String(err))
     return null
   }
 }
@@ -325,10 +337,14 @@ const STATUS_RANK: Record<string, number> = { error: 4, fail: 3, warn: 2, pass: 
  * declared to check is `nothing_to_check` — neither reads as green.
  */
 export function radarColumn(runs: readonly RunRow[], findings: readonly OpenFindingRow[]): PortfolioRadarColumn {
-  if (runs.length === 0) return { checkedAt: null, status: 'never_run', open: { error: 0, warn: 0, info: 0 }, unchecked: 0, errored: 0 }
+  if (runs.length === 0) return { checkedAt: null, status: 'never_run', open: { error: 0, warn: 0, info: 0 }, suspected: 0, unchecked: 0, errored: 0 }
   const open = { error: 0, warn: 0, info: 0 }
+  let suspected = 0
   for (const f of findings) {
-    if (f.severity === 'error' || f.severity === 'warn' || f.severity === 'info') open[f.severity]++
+    const tier = evidenceTier(f.rule_id, { gate: f.gate, own: f.tier })
+    const severity = cappedSeverity(f.severity, tier)
+    if (severity === 'error' || severity === 'warn' || severity === 'info') open[severity]++
+    if (tier === 'suspected' && severity === 'warn') suspected++
   }
   const worst = runs.reduce((w, r) => ((STATUS_RANK[r.status] ?? 4) > (STATUS_RANK[w.status] ?? 4) ? r : w))
   const errored = runs.reduce((n, r) => n + Number((r.summary as { errored?: number } | null)?.errored ?? 0), 0)
@@ -339,7 +355,7 @@ export function radarColumn(runs: readonly RunRow[], findings: readonly OpenFind
     : worst.status === 'pass' || worst.status === 'warn' ? worst.status : 'error'
   const unchecked = runs.reduce((n, r) => n + Number((r.summary as { unchecked?: number } | null)?.unchecked ?? 0), 0)
   const checkedAt = runs.map((r) => r.completed_at ?? r.started_at).sort().pop() ?? null
-  return { checkedAt, status, open, unchecked: Number.isFinite(unchecked) ? unchecked : 0, errored: Number.isFinite(errored) ? errored : 0 }
+  return { checkedAt, status, open, suspected, unchecked: Number.isFinite(unchecked) ? unchecked : 0, errored: Number.isFinite(errored) ? errored : 0 }
 }
 
 const EMPTY_SPEND: PortfolioSpendColumn = { llmUsd30d: 0, llmCalls30d: 0, partial: false, autofixCapUsd: null, monthlyLlmBudgetUsd: null, capsKnown: true }
@@ -357,7 +373,7 @@ async function loadSpend(db: Db, projectIds: string[], since: string, errs: Read
   ])
   const countErr = counts.find((r) => r.error)?.error
   if (!costs || countErr) {
-    noteFailed(errs, 'spend', "Mushi's AI spend could not be read.", countErr?.message ?? 'cost sum failed')
+    noteFailed(errs, 'spend', "Mushi Mushi's AI spend could not be read.", countErr?.message ?? 'cost sum failed')
     for (const s of out.values()) {
       s.llmUsd30d = null
       s.llmCalls30d = null
@@ -571,7 +587,7 @@ export async function buildPortfolio(
     timed('deploys', loadLastDeploys(db, pageIds).catch(() => null)),
   ])
   const findings = await timed('findings', loadOpenFindings(db, runs, errs))
-  const skew = sdk ? sdkSkew(pageIds, sdk.observations, sdk.latest) : []
+  const skew = sdk ? sdkSkew(pageIds, sdk.observations, sdk.latest, freshCheck(sdk.catalog)) : []
   const freshIcons = opts.forceIcons && iconTask ? await settleWithin(iconTask, ICON_FORCE_WAIT_MS) : null
 
   const composed = await composing
@@ -649,12 +665,12 @@ export async function buildPortfolioFindings(db: Db, deps: PortfolioRouteDeps, o
     organizationId: orgId,
     generatedAt: deps.compose.now().toISOString(),
     groups: groupRepeatedFindings(findings),
-    sdkSkew: sdk ? sdkSkew(ids, sdk.observations, sdk.latest) : [],
+    sdkSkew: sdk ? sdkSkew(ids, sdk.observations, sdk.latest, freshCheck(sdk.catalog)) : [],
     holes: presence ? integrationHoles(presence) : [],
     // A cross-project finding is shown only when the caller can see every project it names.
     crossProject: ((crossErr ? [] : cross ?? []) as CrossRow[])
       .filter((f) => f.project_ids.every((p) => ids.includes(p)))
-      .map((f) => ({ id: f.id, ruleId: f.rule_id, severity: f.severity, projectIds: f.project_ids, resourceKey: f.resource_key, message: f.message, suggestedFix: f.suggested_fix?.text ?? null })),
+      .map((f) => ({ id: f.id, ruleId: f.rule_id, severity: f.severity, evidence: evidenceTier(f.rule_id), projectIds: f.project_ids, resourceKey: f.resource_key, message: f.message, suggestedFix: f.suggested_fix?.text ?? null })),
     readErrors: errs,
   }
 }

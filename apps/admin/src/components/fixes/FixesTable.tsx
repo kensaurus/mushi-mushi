@@ -15,6 +15,7 @@ import { FixDetailPanel } from './FixDetailPanel'
 import type { FixAttempt } from './types'
 import { pluralizeWithCount } from '../../lib/format'
 import { useMediaQuery } from '../../lib/useMediaQuery'
+import { plainTitle } from '../../lib/plainTitle'
 import { FIXES_STICKY_LEAD, FIXES_TABLE_COL, TABLE_CELL } from './fixesTableLayout'
 import { Btn } from '../ui'
 
@@ -82,7 +83,8 @@ interface Props {
   inFlightReportIds: Set<string>
   inventoryActions: Record<string, InventoryActionNodeLike | null | undefined>
   onToggle: (fixId: string) => void
-  onRetry: (reportId: string) => void
+  /** Absent when the reader may not start a fix (a viewer, lib/fixGate): no Retry in any row. */
+  onRetry?: (reportId: string) => void
   onRefreshed?: () => void
   /** Bulk selection by row (console QA 92). */
   selectedIds?: ReadonlySet<string>
@@ -96,6 +98,15 @@ interface Props {
     expand?: string
     collapse?: string
   }
+}
+
+/**
+ * The row above has the same summary: say it once (text walls round 4). Not only the same bug: one
+ * grouped fix gave six reports one summary each ("The six reports are…", live walk 2026-12-15).
+ */
+function sameSummaryAsAbove(above: FixAttempt, fix: FixAttempt): boolean {
+  const a = plainTitle(above.summary)
+  return Boolean(a) && a === plainTitle(fix.summary)
 }
 
 export function FixesTable({
@@ -128,11 +139,12 @@ export function FixesTable({
     isExpanded: expandedId === fix.id,
     isInFlight: inFlightReportIds.has(fix.report_id),
     onToggle: () => onToggle(fix.id),
-    onRetry: () => onRetry(fix.report_id),
+    onRetry: onRetry ? () => onRetry(fix.report_id) : undefined,
     selected: selectedIds?.has(fix.id) ?? false,
     onSelectChange: onSelectFix ? (on: boolean) => onSelectFix(fix.id, on) : undefined,
     selectionDisabled,
     actionLabels,
+    repeatsAbove: idx > 0 && sameSummaryAsAbove(fixes[idx - 1]!, fix),
   })
   const detail = (fix: FixAttempt) => (
     <FixDetailPanel
@@ -140,21 +152,20 @@ export function FixesTable({
       timeline={timelines[fix.id]}
       baseBranch={baseBranches?.[fix.id]}
       traceUrl={traceUrlFor(fix.langfuse_trace_id)}
-      onRetry={() => Promise.resolve(onRetry(fix.report_id))}
+      onRetry={onRetry ? () => Promise.resolve(onRetry(fix.report_id)) : undefined}
       onRefreshed={onRefreshed}
       isInFlight={inFlightReportIds.has(fix.report_id)}
       inventoryAction={inventoryActionFor(fix.inventory_action_node_id, inventoryActions)}
     />
   )
   return (
-    <div className="border border-edge-subtle rounded-md overflow-hidden bg-surface-raised/30">
-      <div className="px-3 py-1.5 border-b border-edge-subtle bg-surface-raised/50">
-        <span className="text-2xs text-fg-muted">
-          {pluralizeWithCount(fixes.length, 'fix', 'fixes')} — tap a row for details
-        </span>
-      </div>
+    <div className="panel-bleed border-t border-rule-subtle">
+      {/* Read to screen readers: on screen the filter carries the count and the chevron says "opens". */}
+      <p className="sr-only">
+        {pluralizeWithCount(fixes.length, 'fix', 'fixes')} — tap a row for details
+      </p>
       {phone ? (
-        <ul className="divide-y divide-edge-subtle" aria-label="Fix attempts" data-testid="fixes-card-list">
+        <ul className="divide-y divide-rule-subtle" aria-label="Fix attempts" data-testid="fixes-card-list">
           {fixes.slice(0, drawn).map((fix, idx) => (
             <FixRowCard key={fix.id} {...rowProps(fix, idx)}>
               {expandedId === fix.id ? detail(fix) : null}
@@ -168,7 +179,8 @@ export function FixesTable({
           stickyOffsets={FIXES_STICKY_LEAD}
         >
           <table
-            className={`w-full table-fixed border-collapse text-sm ${'min-w-[44rem]'}`}
+            // mushi-mushi-allowlist: the table's columns need this width before it scrolls sideways inside its panel
+            className="w-full min-w-[44rem] table-fixed border-collapse text-sm"
             aria-label="Fix attempts"
           >
             <colgroup>
@@ -186,7 +198,7 @@ export function FixesTable({
                 <th scope="col" className={`${FIXES_TABLE_COL.report} ${TABLE_CELL.pxLead} py-2 text-left font-medium`}>Report</th>
 
                 <th scope="col" className={`${FIXES_TABLE_COL.started} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>Started</th>
-                <th scope="col" className={`${FIXES_TABLE_COL.action} ${TABLE_CELL.pxMeta} py-2 text-right font-medium`}>
+                <th scope="col" className={`${FIXES_TABLE_COL.action} py-2 pr-4 pl-1 text-right font-medium`}>
                   {actionLabels?.nextStepHeader ?? 'Actions'}
                 </th>
               </tr>
@@ -210,7 +222,7 @@ export function FixesTable({
       )}
       {notShown > 0 ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-edge-subtle px-3 py-1.5 text-2xs text-fg-muted"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-rule-subtle px-4 pt-2 text-2xs text-fg-muted"
           data-testid="fixes-table-more"
         >
           <span>

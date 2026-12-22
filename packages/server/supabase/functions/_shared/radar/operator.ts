@@ -227,7 +227,7 @@ export async function operatorRadarResults(db: Db, projectId: string, manifest: 
     db.from('connector_bindings').select('connector_instance_id').eq('project_id', projectId),
     db.from('connector_instances').select(INSTANCE_COLS).eq('project_id', projectId),
   ])
-  note('keys', 'the Mushi keys', keysRes.error)
+  note('keys', 'the Mushi Mushi keys', keysRes.error)
   note('byok', 'the stored provider keys', byokRes.error)
   note('activity', 'the latest report', reportRes.error)
   note('activity', 'the latest page view', eventRes.error)

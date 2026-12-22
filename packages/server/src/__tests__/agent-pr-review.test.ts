@@ -86,7 +86,7 @@ import {
   runAgentPrReview,
   type ReviewDeps,
 } from '../../supabase/functions/agent-pr-review/index.ts'
-import { REVIEW_COMMENT_MARKER, type AgentPrReviewRaw } from '../../supabase/functions/_shared/fix-review.ts'
+import { REVIEW_COMMENT_MARKER, VERDICT_LABEL, type AgentPrReviewRaw } from '../../supabase/functions/_shared/fix-review.ts'
 import { ClaudeRefusalError } from '../../supabase/functions/_shared/claude-request.ts'
 
 const PROJECT = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
@@ -369,7 +369,7 @@ describe('a completed review', () => {
     expect(ev.payload).toMatchObject({ verdict: 'hold', blockers: 1, model: 'claude-opus-5-5' })
 
     expect(d.calls.comment).toHaveLength(1)
-    expect(d.calls.comment[0]).toContain("### Mushi review: Hold: don't merge this as it is")
+    expect(d.calls.comment[0]).toContain("### Mushi Mushi review: Hold: don't merge this as it is")
     expect(d.calls.comment[0]).toContain('Reviewed by Claude Opus 5.5')
     expect(d.calls.comment[0]).toContain('https://console.example/reports/' + REPORT)
     // The comment never quotes the report or the summary.
@@ -418,7 +418,7 @@ describe('a completed review', () => {
     const summary = await runAgentPrReview(db, {}, d)
     expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: 'merge' })
     expect(prompt).toContain('Lesson page crashes for new learners')
-    expect(prompt).toContain("Mushi's diagnosis of the likely cause:")
+    expect(prompt).toContain("Mushi Mushi's diagnosis of the likely cause:")
     expect(prompt).toContain('-export function ResumeBanner() {}')
     expect(payloads(queries).some((u) => u.status === 'completed')).toBe(true)
   })
@@ -933,7 +933,7 @@ describe('experience findings (ADR 0131): show-only until 2027-01-05', () => {
     const without = await runAgentPrReview(plain.db, {}, deps())
     expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: (without.results[0] as { verdict?: string }).verdict })
     const body = prompt.slice(prompt.indexOf('<bug_report'), prompt.indexOf('</bug_report>'))
-    expect(body).toContain("How the person's experience broke (Mushi's diagnosis): dead (Stuck, no way forward), then body (Hard to use)")
+    expect(body).toContain("How the person's experience broke (Mushi Mushi's diagnosis): dead (Stuck, no way forward), then body (Hard to use)")
     expect(body).toContain('- be: The level is never set for new accounts Test: Sign up and read the level from the API')
     const done = payloads(queries).find((u) => u.status === 'completed')!
     const plainDone = payloads(plain.queries).find((u) => u.status === 'completed')!
@@ -977,5 +977,82 @@ describe('experience findings (ADR 0131): show-only until 2027-01-05', () => {
     expect(missingReviewColumn({ code: '42703', message: 'column fix_reviews.verdict does not exist' })).toBeNull()
     expect(missingReviewColumn({ code: '23505', message: 'experience duplicate' })).toBeNull()
     expect(missingReviewColumn(null)).toBeNull()
+  })
+})
+
+describe('the Cursor review turn (ADR 0140, ADR 0030 amendment 2026-12-15)', () => {
+  const MERGE_OBJ = { ...HOLD, findings: [], removes_behavior: [], scope_creep: false, risk: 'low', verdict: 'merge' } as AgentPrReviewRaw
+  const RUNNING = { status: 'running' as const, model: 'gemini-4-neon?reasoning_effort=high', key_id: 'kenji', agent_id: 'bc-r', run_id: 'run-r', head_sha: 'abcdef1234567', started_at: NOW.toISOString(), decision_id: 'd' }
+
+  it('while the Cursor reviewer works, the row goes back to the queue without counting a try, and no model is called', async () => {
+    const { db, queries } = scripted()
+    const d = deps({ cursorReview: async () => ({ kind: 'pending', state: RUNNING }) })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'retry' })
+    expect(d.calls.model).toBe(0)
+    const back = payloads(queries).find((p) => p.status === 'queued' && 'cursor_review' in p)!
+    expect(back).toMatchObject({ attempts: 0, run_id: null, cursor_review: RUNNING })
+    expect(Date.parse(back.queued_at as string)).toBeGreaterThan(NOW.getTime())
+  })
+
+  it("a Cursor verdict is saved through the same rules and path, with the Cursor model and no API spend", async () => {
+    const { db, queries } = scripted()
+    const d = deps({ cursorReview: async () => ({ kind: 'answered', object: MERGE_OBJ, state: { ...RUNNING, status: 'answered' }, durationMs: 60_000 }) })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: 'merge' })
+    expect(d.calls.model).toBe(0)
+    expect(mocks.recordLlmUsage).not.toHaveBeenCalled()
+    const saved = payloads(queries).find((p) => p.status === 'completed')!
+    expect(saved).toMatchObject({ verdict: 'merge', review_path: 'cursor', model: 'gemini-4-neon?reasoning_effort=high', cursor_review: { status: 'answered' } })
+    expect(findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)).toContain(`Gemini review: ${VERDICT_LABEL.merge}`)
+  })
+
+  it('a failed Cursor review falls back to the API review in the same tick, and says so', async () => {
+    const { db, queries } = scripted()
+    const d = deps({ cursorReview: async () => ({ kind: 'fallback', why: 'the Cursor review did not finish within 30 minutes', state: RUNNING }) })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: 'hold' })
+    expect(d.calls.model).toBe(1)
+    const saved = payloads(queries).find((p) => p.status === 'completed')!
+    expect(saved).toMatchObject({ review_path: 'api_fallback', cursor_review: { status: 'fallback', why: 'the Cursor review did not finish within 30 minutes' } })
+  })
+
+  it('an app with Cursor credit but no AI key still gets the Cursor review', async () => {
+    const { db, queries } = scripted()
+    const d = deps({
+      resolveAnthropicKey: async () => null,
+      cursorReview: async () => ({ kind: 'answered', object: MERGE_OBJ, state: { ...RUNNING, status: 'answered' }, durationMs: 60_000 }),
+    })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed', verdict: 'merge' })
+    expect(d.calls.model).toBe(0)
+    expect(payloads(queries).find((p) => p.status === 'completed')).toMatchObject({ review_path: 'cursor' })
+  })
+
+  it('no AI key and a Cursor review that falls back: no reviewer is available, so it skips', async () => {
+    const { db } = scripted()
+    const d = deps({
+      resolveAnthropicKey: async () => null,
+      cursorReview: async () => ({ kind: 'fallback', why: 'no Cursor account may pay for the review', state: null }),
+    })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'skipped', reason: 'no_anthropic_key' })
+    expect(d.calls.model).toBe(0)
+  })
+
+  it('a database without the new columns still saves the verdict', async () => {
+    const { db, queries } = scripted({ missingColumns: ['review_path', 'cursor_review'] })
+    const d = deps({ cursorReview: async () => ({ kind: 'off' }) })
+    const summary = await runAgentPrReview(db, {}, d)
+    expect(summary.results[0]).toMatchObject({ outcome: 'completed' })
+    const saved = payloads(queries).filter((p) => p.status === 'completed').at(-1)!
+    expect(saved).not.toHaveProperty('review_path')
+    expect(saved.verdict).toBe('hold')
+  })
+
+  it('names the reviewer by its family', () => {
+    expect(reviewerName('gemini-4-neon?reasoning_effort=high')).toBe('Gemini')
+    expect(reviewerName('claude-sonnet-5-5')).toBe('Sonnet')
+    expect(reviewerName('grok-4.7')).toBe('Grok')
   })
 })

@@ -89,9 +89,9 @@ export function SentryIntakePanel({ canManage = true, autoImportOn = false }: Pr
   return (
     <div className="border-t border-edge-subtle px-3 py-2 space-y-3">
       <div className="space-y-1">
-        <p className="text-xs font-medium text-fg">What Mushi files from Sentry</p>
+        <p className="text-xs font-medium text-fg">What Mushi Mushi files from Sentry</p>
         {filteredTotal === 0 ? (
-          <p className="text-2xs text-fg-faint leading-snug">Nothing was left out of Bugs in the last {days} days.</p>
+          <p className="text-xs text-fg-faint leading-snug">Nothing was left out of Bugs in the last {days} days.</p>
         ) : (
           <div className="text-2xs text-fg-muted leading-snug">
             <p>

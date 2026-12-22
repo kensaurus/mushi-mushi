@@ -9,7 +9,7 @@ description: The User activity view on Home in the Mushi Mushi console shows an 
 
 # User activity
 
-**Route:** `/portfolio?view=users` (**Apps → User activity**). The old `/activity` and
+**Route:** `/portfolio?view=users` (**All apps → User activity**). The old `/activity` and
 `/dashboard?view=users` links redirect there.
 
 > **Scenario:** You want to know whether end users are actually opening sessions

@@ -32,6 +32,21 @@ const plog = log.child('reward-payout-aggregator')
 // How many payouts to process per run (safety cap)
 const BATCH_SIZE = 100
 
+/**
+ * withheld_reason set by claim_reward_payout (migration 20261216231000) when a
+ * payout would exceed its organization's monthly cap. Only this withhold is
+ * retried on later runs; an anti-fraud withhold waits for a person.
+ */
+const BUDGET_WITHHELD_REASON = 'monthly_budget_cap_exceeded'
+
+/** Answer of claim_reward_payout. */
+interface PayoutClaim {
+  claimed: boolean
+  withheld?: boolean
+  reason?: string
+  pct_used?: number | null
+}
+
 interface PendingPayout {
   id: string
   end_user_id: string
@@ -80,7 +95,10 @@ async function runAggregator(): Promise<{
         anti_fraud_flags
       )
     `)
-    .eq('status', 'pending')
+    // Pending payouts, and payouts withheld only for the monthly budget: those
+    // are paid on a later run once the budget allows (claim_reward_payout
+    // decides), instead of staying withheld for ever.
+    .or(`status.eq.pending,and(status.eq.withheld,withheld_reason.eq.${BUDGET_WITHHELD_REASON})`)
     .order('requested_at', { ascending: true })
     .limit(BATCH_SIZE) as { data: PendingPayout[] | null; error: unknown }
 
@@ -128,32 +146,35 @@ async function runAggregator(): Promise<{
       continue
     }
 
-    // P3: check monthly budget cap before processing
-    const { data: budgetCheck } = await db.rpc('check_payout_budget', {
-      p_organization_id: payout.organization_id,
-      p_amount_usd: payout.amount_usd,
-    }) as { data: { would_exceed: boolean; pct_used: number | null } | null }
+    // P3: the monthly budget check and the claim (status -> processing) are one
+    // transaction under a per-organization lock, so two runs cannot both pass
+    // the same headroom or pay the same row. Until 2026-12-14 a failed budget
+    // read came back as null and the payout went ahead: any error, or an
+    // answer that is not a claim, now pays nothing and leaves the payout as it
+    // was for the next run.
+    const { data: claim, error: claimErr } = await db.rpc('claim_reward_payout', {
+      p_payout_id: payout.id,
+    }) as { data: PayoutClaim | null; error: { message: string } | null }
 
-    if (budgetCheck?.would_exceed) {
+    if (claimErr || !claim) {
+      plog.error('payout_claim_failed', { payoutId: payout.id, error: claimErr?.message ?? 'no answer' })
+      stats.skipped++
+      continue
+    }
+    if (claim.withheld) {
       plog.warn('payout_budget_cap_exceeded', {
         payoutId: payout.id,
         amountUsd: payout.amount_usd,
-        pctUsed: budgetCheck.pct_used,
+        pctUsed: claim.pct_used ?? null,
       })
-      // Withhold this run; will be retried next month after operator increases cap
-      await db.from('reward_payouts').update({
-        status: 'withheld',
-        withheld_reason: 'monthly_budget_cap_exceeded',
-      }).eq('id', payout.id)
       stats.withheld++
       continue
     }
-
-    // Mark as processing to prevent concurrent picks
-    await db.from('reward_payouts').update({
-      status: 'processing',
-      processing_started_at: new Date().toISOString(),
-    }).eq('id', payout.id).eq('status', 'pending')
+    if (claim.claimed !== true) {
+      plog.info('payout_not_claimable', { payoutId: payout.id, reason: claim.reason ?? 'unknown' })
+      stats.skipped++
+      continue
+    }
 
     // Build idempotency key (stable across retries)
     const idempotencyKey = payout.idempotency_key ?? `mushi-payout-${payout.id}`
@@ -173,22 +194,26 @@ async function runAggregator(): Promise<{
         },
       })
 
-      await db.from('reward_payouts').update({
+      const { error: paidErr } = await db.from('reward_payouts').update({
         status: 'paid',
         stripe_transfer_id: transfer.id,
         paid_at: new Date().toISOString(),
         idempotency_key: idempotencyKey,
       }).eq('id', payout.id)
+      // The money moved; the row stays 'processing' (never picked again, so
+      // never paid twice). Page with the transfer id so it can be recorded.
+      if (paidErr) plog.error('payout_paid_record_failed', { payoutId: payout.id, transferId: transfer.id, error: paidErr.message })
 
       stats.paid++
       plog.info('payout_paid', { payoutId: payout.id, transferId: transfer.id, amountCents })
     } catch (err) {
       const errMsg = String(err)
-      await db.from('reward_payouts').update({
+      const { error: failedErr } = await db.from('reward_payouts').update({
         status: 'failed',
         stripe_failure_code: errMsg.slice(0, 256),
         idempotency_key: idempotencyKey,
       }).eq('id', payout.id)
+      if (failedErr) plog.error('payout_failed_record_failed', { payoutId: payout.id, error: failedErr.message })
 
       stats.failed++
       plog.error('payout_failed', { payoutId: payout.id, error: errMsg })

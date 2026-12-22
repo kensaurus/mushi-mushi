@@ -17,6 +17,8 @@ export interface CliConfigSnapshot {
   apiKey?: string
   projectId?: string
   endpoint?: string
+  /** The server `apiKey` was saved for, when the CLI's endpoint was changed afterwards (packages/cli/src/config.ts). */
+  apiKeyEndpoint?: string
   /** Absolute path that was checked — quoted verbatim in the report. */
   path: string
   /** True when the file existed and parsed (it may still lack an apiKey). */
@@ -51,29 +53,89 @@ export interface ResolvedStdioCredentials {
   /** Env vars whose value was an unexpanded placeholder, with that literal value. */
   placeholders: Array<{ name: CredentialEnvVar; value: string }>
   /**
-   * Set when the configured endpoint is not an http(s) URL. `endpoint` is then
+   * Set when the configured endpoint is not https:// (or http:// to this machine). `endpoint` is then
    * '' — the key is never sent anywhere, and never to the default endpoint
    * instead of the one the operator meant.
    */
   endpointError: string | null
+  /** Set when MUSHI_ALLOW_INSECURE_HTTP=1 lets the key go over plain http:// to a private-network address. */
+  endpointWarning: string | null
+  /**
+   * Set when the CLI config has a key for another server than `endpoint`. The
+   * key is then left out: it goes only to the server it was saved for.
+   */
+  savedKeyFor: string | null
 }
 
-/** An absolute http: or https: URL: the only kind of endpoint the key may be sent to. */
-function isHttpUrl(value: string): boolean {
+/** Whether two addresses are the same server (scheme, host and port). */
+function sameOrigin(a: string, b: string): boolean {
   try {
-    const u = new URL(value)
-    return u.protocol === 'https:' || u.protocol === 'http:'
+    return new URL(a).origin === new URL(b).origin
   } catch {
     return false
   }
 }
 
 /**
+ * This machine, by name or address: localhost, 127.0.0.0/8
+ * and ::1. A copy of the CLI's rule (packages/cli/src/endpoint.ts); both are
+ * held to the same cases by their tests.
+ */
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  // Only `localhost` itself: a `*.localhost` name can reach DNS where no local resolver maps it.
+  if (host === 'localhost') return true
+  if (host === '[::1]') return true
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  return !!v4 && v4[1] === '127' && v4.slice(1).every((o) => Number(o) <= 255)
+}
+
+/**
+ * A machine on the private network: RFC 1918 IPv4, `*.local` or
+ * `host.docker.internal`. A copy of the CLI's privateNetworkHost.
+ */
+function privateNetworkHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  if (host === 'host.docker.internal' || host.endsWith('.local')) return true
+  const v4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)
+  if (!v4 || !v4.slice(1).every((o) => Number(o) <= 255)) return false
+  const [a, b] = [Number(v4[1]), Number(v4[2])]
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)
+}
+
+/**
+ * Whether the key may be sent to `value`: `safe` for an https: URL or http:
+ * to this machine; `lan` for http: to the private network, allowed only with
+ * MUSHI_ALLOW_INSECURE_HTTP=1; `no` otherwise (plain http: to a public host
+ * would carry the key unencrypted).
+ * @internal Exported for tests only.
+ */
+export function endpointKeySafety(value: string): 'safe' | 'lan' | 'no' {
+  try {
+    const u = new URL(value)
+    if (u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackHost(u.hostname))) return 'safe'
+    return u.protocol === 'http:' && privateNetworkHost(u.hostname) ? 'lan' : 'no'
+  } catch {
+    return 'no'
+  }
+}
+
+/**
+ * The only endpoints the key may be sent to without the switch: an https:
+ * URL, or http: to this machine.
+ * @internal Exported for tests only.
+ */
+export function isKeySafeEndpoint(value: string): boolean {
+  return endpointKeySafety(value) === 'safe'
+}
+
+/**
  * Precedence: env var → CLI config → default. An empty env value falls
  * through (manifest configs use `${MUSHI_API_KEY:-}`, which expands to '' when
  * unset), and so does an unexpanded placeholder — it is never a usable value.
- * A configured endpoint that is not an http(s) URL is an error, not a reason
- * to fall back.
+ * A configured endpoint that is not https:// (or http:// to this machine) is
+ * an error, not a reason to fall back. The CLI config's key is used only for the server it was saved
+ * for; a key in the env goes with whatever address is configured.
  */
 export function resolveStdioCredentials(
   env: Readonly<Record<string, string | undefined>>,
@@ -95,17 +157,29 @@ export function resolveStdioCredentials(
   const cliKey = cli.apiKey?.trim() ?? ''
   const cliEndpoint = cli.endpoint?.trim() ?? ''
   const configured = envEndpoint || cliEndpoint
+  const safety = configured ? endpointKeySafety(configured) : 'safe'
+  const allowLan = safety === 'lan' && env.MUSHI_ALLOW_INSECURE_HTTP === '1'
   const endpointError =
-    configured && !isHttpUrl(configured)
-      ? `${envEndpoint ? 'MUSHI_API_ENDPOINT' : `"endpoint" in ${cli.path}`} is not an http(s) URL: ${JSON.stringify(configured.slice(0, 200))}`
+    safety !== 'safe' && !allowLan
+      ? `${envEndpoint ? 'MUSHI_API_ENDPOINT' : `"endpoint" in ${cli.path}`} is not an https:// URL (plain http:// works only for this machine: localhost, 127.0.0.1, [::1]` +
+        `${safety === 'lan' ? '; for this private-network address set MUSHI_ALLOW_INSECURE_HTTP=1 in the server\'s env block' : ''}): ${JSON.stringify(configured.slice(0, 200))}`
       : null
+  const endpointWarning = allowLan
+    ? `Sending the key to ${configured.slice(0, 200)} over plain http:// (MUSHI_ALLOW_INSECURE_HTTP=1); anyone on that network can read it.`
+    : null
+  const endpoint = endpointError ? '' : configured || defaultEndpoint
+  const keyServer = cli.apiKeyEndpoint?.trim() || cliEndpoint || defaultEndpoint
+  const savedKeyFor = !envKey && cliKey && endpoint && !sameOrigin(endpoint, keyServer) ? keyServer : null
+  const usableCliKey = savedKeyFor ? '' : cliKey
   return {
-    apiKey: envKey || cliKey,
+    apiKey: envKey || usableCliKey,
     projectId: envProject || cli.projectId?.trim() || '',
-    endpoint: endpointError ? '' : configured || defaultEndpoint,
-    apiKeySource: envKey ? 'env' : cliKey ? 'cli-config' : '',
+    endpoint,
+    apiKeySource: envKey ? 'env' : usableCliKey ? 'cli-config' : '',
     placeholders,
     endpointError,
+    endpointWarning,
+    savedKeyFor,
   }
 }
 
@@ -156,7 +230,9 @@ export function missingApiKeyReport({ env, cli, resolved }: MissingKeyReportInpu
           : 'set'
   const cliState = !cli.found
     ? 'no file at this path'
-    : cli.apiKey
+    : resolved.savedKeyFor
+      ? `has a key for ${resolved.savedKeyFor}, which is not sent to ${resolved.endpoint}`
+      : cli.apiKey
       ? 'present'
       : 'file exists but has no "apiKey" field'
   const endpointEnv = env.MUSHI_API_ENDPOINT?.trim()
@@ -173,7 +249,9 @@ export function missingApiKeyReport({ env, cli, resolved }: MissingKeyReportInpu
     '',
     ...(placeholderLines.length > 0 ? [...placeholderLines, ''] : []),
     '  Fix either one:',
-    '    • Run `mushi login` (writes the config file above), or',
+    resolved.savedKeyFor
+      ? `    • Run \`mushi login --endpoint ${resolved.endpoint}\` to sign in to that server, or`
+      : '    • Run `mushi login` (writes the config file above), or',
     '    • Add the key to the "env" block of your MCP client config',
     '      (.cursor/mcp.json · claude_desktop_config.json · .vscode/mcp.json):',
     '',

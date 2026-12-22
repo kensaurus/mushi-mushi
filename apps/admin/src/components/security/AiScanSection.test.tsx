@@ -219,6 +219,14 @@ describe('AiScanSection', () => {
     expect(result).toContain('Your worker takes it after what it is working on now.')
   })
 
+  it('a planted auto-run script has no Fix it and stays out of Fix all: no agent may open the repo', async () => {
+    await render(response({ findings: [finding(), finding({ reportId: 'r2', ruleId: 'agent_autorun_planted', key: 'ai_scan:agent_autorun_planted:.github/setup.js:auto-run', title: 'Hidden script starts when a tool opens this repo' })] }))
+    expect(host.querySelector('[data-testid="ai-scan-by-hand"]')?.textContent).toContain('Fix this one by hand')
+    const rows = [...host.querySelectorAll('[data-testid="ai-scan-finding"]')].map((r) => [...r.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Fix it'))
+    expect(rows).toEqual([true, false])
+    expect(host.textContent).not.toContain('Fix all')
+  })
+
   it('Fix all that cannot start names every finding and the reason', async () => {
     await render(response({ findings: [finding(), finding({ reportId: 'r3', key: 'k4', title: 'Secret written into an MCP config', file: '.cursor/mcp.json' })] }))
     await click('Fix all 2')

@@ -19,6 +19,7 @@ import { Btn, Callout, ErrorAlert, Loading, Section, Toggle } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
+import { HelpNote } from '../ui/HelpNote'
 import type { DesignActionSettingsView, DesignFindingsDispatchResult } from '../../lib/recipeTypes'
 
 /** Files sent per click; the server allows 1–20. */
@@ -101,9 +102,9 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
   return (
     <Section title="When the score is too high">
       <div className="flex flex-col gap-3">
-        <p className="text-xs text-fg-secondary">
+        <HelpNote>
           Off by default. Above the threshold, Mushi Mushi can fail your CI check and start a fix for drift that is new since the last scan.
-        </p>
+        </HelpNote>
         {error && <ErrorAlert message={error} endpoint={path} onRetry={reload} />}
         {loading && !data && <Loading text="Reading design settings…" />}
         {data && (
@@ -133,12 +134,12 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
                 Save threshold
               </Btn>
               {score !== null && (
-                <span className={`text-2xs ${over ? 'text-warn' : 'text-fg-muted'}`}>
+                <span className={`text-xs ${over ? 'text-warn' : 'text-fg-muted'}`}>
                   Latest score {score}{over ? ', above the threshold' : ''}
                 </span>
               )}
             </div>
-            {!parsed.ok && <p className="text-2xs text-danger">{parsed.error}</p>}
+            {!parsed.ok && <p className="text-xs text-danger">{parsed.error}</p>}
             <div className="flex flex-col gap-2">
               <Toggle
                 label="Fail mushi recipe check --push above the threshold"
@@ -154,11 +155,11 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
                 disabled={off}
                 onChange={(v) => void save({ autofix: v })}
               />
-              <p className="text-2xs text-fg-muted">
+              <HelpNote>
                 A CI push sets the shown score and may dispatch only with a CLI key from{' '}
                 <code className="font-mono">mushi login</code>. A push with the SDK key keeps its findings and
                 the CI check, because that key ships inside your app.
-              </p>
+              </HelpNote>
             </div>
             {data.canEdit && (
               <div className="flex flex-wrap items-center gap-2">
@@ -172,7 +173,7 @@ export function DesignActionsCard({ projectId, score }: { projectId: string; sco
                 >
                   Send findings to agent
                 </Btn>
-                <span className="text-2xs text-fg-muted">
+                <span className="text-xs text-fg-muted">
                   The latest scan&apos;s findings, one report per file, {FILES_PER_SEND} files at a time. Token files are never sent.
                 </span>
               </div>

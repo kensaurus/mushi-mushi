@@ -59,6 +59,7 @@ import type { Context } from 'jsr:@hono/hono'
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { isTransientGatewayStatus, logDbFailure } from './error-codes.ts'
+import { clientIpOf } from './edge-proxy.ts'
 
 type WebhookSource =
   | 'sentry' | 'sentry_seer' | 'github' | 'jira' | 'pagerduty'
@@ -159,10 +160,11 @@ async function sha256hex(text: string): Promise<string> {
 /**
  * Extract the best available source IP from CF/proxy headers.
  *
- * Header preference order matches the typical Supabase + Cloudflare deployment:
+ * Same rule as every other per-IP limit (edge-proxy.ts clientIpOf):
  *   1. CF-Connecting-IP (Cloudflare-set, the actual client IP)
- *   2. X-Real-IP (set by some proxies as a single canonical client IP)
- *   3. X-Forwarded-For (RFC 7239 chain — first hop is the original client)
+ *   2. the RIGHTMOST X-Forwarded-For hop, the one the nearest proxy added.
+ * The leftmost hop and X-Real-IP are whatever the caller sent, so reading
+ * them (as before 2026-12-14) let a caller rotate past the rate limit.
  *
  * Returns `null` if none of the headers carry a value that LOOKS like a
  * legitimate IPv4 / IPv6 address. `webhook_audit_log.source_ip` is a
@@ -188,11 +190,7 @@ function isLikelyIp(value: string): boolean {
 }
 
 function extractSourceIp(c: Context): string | null {
-  const raw =
-    c.req.header('CF-Connecting-IP') ??
-    c.req.header('X-Real-IP') ??
-    c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ??
-    null
+  const raw = clientIpOf((n) => c.req.header(n))
   if (!raw) return null
   return isLikelyIp(raw) ? raw : null
 }
