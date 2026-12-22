@@ -2858,6 +2858,50 @@
     },
     {
       "method": "GET",
+      "path": "/v1/admin/projects/{id}/videos/voices",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "getProjectVideoVoices",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/project-videos.ts"
+    },
+    {
+      "method": "PUT",
+      "path": "/v1/admin/projects/{id}/videos/voices",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "putProjectVideoVoices",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/project-videos.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/admin/projects/{id}/videos/voices/pick",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "pickProjectVideoVoice",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/project-videos.ts"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/admin/projects/{id}/videos/voices/picks",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "listProjectVideoVoicePicks",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/project-videos.ts"
+    },
+    {
+      "method": "GET",
       "path": "/v1/admin/projects/{id}/vulnerabilities",
       "auth": "adminOrApiKey",
       "status": "contract-debt",

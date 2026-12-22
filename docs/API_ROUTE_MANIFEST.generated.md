@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-22 · **1138** routes, 30 middleware, 505 forwarders.
+> Generated: 2026-12-22 · **1142** routes, 30 middleware, 508 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -28,7 +28,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Auth | Count |
 | --- | ---: |
-| `adminOrApiKey` | 349 |
+| `adminOrApiKey` | 353 |
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
@@ -41,7 +41,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Auth kind | Routes |
 | --- | ---: |
-| `adminOrApiKey` | 364 |
+| `adminOrApiKey` | 368 |
 | `apiKey` | 62 |
 | `jwt` | 648 |
 | `public` | 56 |
@@ -50,7 +50,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 950 |
+| `checked` | 954 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
@@ -62,7 +62,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | Stability | Routes |
 | --- | ---: |
 | `internal` | 1067 |
-| `public` | 71 |
+| `public` | 75 |
 
 ## Routes by path
 
@@ -706,6 +706,10 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:id/videos` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
 | DELETE | `/v1/admin/projects/:id/videos/:vid` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
 | POST | `/v1/admin/projects/:id/videos/:vid/finalize` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| GET | `/v1/admin/projects/:id/videos/voices` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| PUT | `/v1/admin/projects/:id/videos/voices` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| POST | `/v1/admin/projects/:id/videos/voices/pick` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
+| GET | `/v1/admin/projects/:id/videos/voices/picks` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withProject | public | api-loop | `packages/server/supabase/functions/api/routes/project-videos.ts` |
 | GET | `/v1/admin/projects/:id/vulnerabilities` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, getVulns, projectAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/vulnerabilities.ts` |
 | PATCH | `/v1/admin/projects/:id/vulnerabilities/groups` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, projectAccess, setGroupStatus | internal | api-loop | `packages/server/supabase/functions/api/routes/vulnerabilities.ts` |
 | POST | `/v1/admin/projects/:id/vulnerabilities/scan` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess, scanNow | internal | api-loop | `packages/server/supabase/functions/api/routes/vulnerabilities.ts` |
@@ -1532,6 +1536,9 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/videos` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/videos/:vid` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/videos/:vid/finalize` | api | api-loop |
+| ALL | `/v1/admin/projects/:id/videos/voices` | api | api-loop |
+| ALL | `/v1/admin/projects/:id/videos/voices/pick` | api | api-loop |
+| ALL | `/v1/admin/projects/:id/videos/voices/picks` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/vulnerabilities` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/vulnerabilities/*` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/content-quality/dismiss` | api | api-more |

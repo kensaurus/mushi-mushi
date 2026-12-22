@@ -3,7 +3,8 @@
  * PURPOSE: Releases → App videos (/releases?view=videos&video=<id>): the finished videos of the
  *          app, sent by Lazycow Studio, with no release needed (ADR 0074, 2026-12-22). A list of
  *          videos beside one player; a video made more than once plays its earlier takes from the
- *          same second, so old and new can be compared.
+ *          same second, so old and new can be compared. A video Lazycow sent voices for has
+ *          "Compare voices" (CompareVoicesDialog.tsx).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -25,10 +26,11 @@ import { consoleDate } from '../../lib/format'
 import { LAZYCOW_GET_URL } from '../../lib/releaseShipView'
 import { apiFetchMutate } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
-import type { PageDataState } from '../../lib/usePageData'
+import { usePageData, type PageDataState } from '../../lib/usePageData'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PageLoadError } from '../PageLoadError'
 import { Btn, Callout, PageEmpty, PageFirstStep, Skeleton } from '../ui'
+import { CompareVoicesDialog } from './CompareVoicesDialog'
 
 /** The player's height: a tall video fits a laptop screen with the page's header over it. */
 const STAGE = '[--stage:clamp(18rem,calc(100dvh-26rem),38rem)] @3xl:[--stage:clamp(18rem,calc(100dvh-19rem),38rem)]'
@@ -50,7 +52,14 @@ export function AppVideos({ projectId, canEdit, read, connect }: Props) {
   const [busy, setBusy] = useState(false)
   // Out of the list at once, before the next read confirms it.
   const [removed, setRemoved] = useState<readonly string[]>([])
-  const { linkOf, renew } = useHeldLinks(data?.videos, lastFetchedAt, reload)
+  // The videos with voices to compare. While it cannot be read (an older server too), no video offers them.
+  const { data: voices, reload: reloadVoices } = usePageData<{ picks: Array<{ ref: string }> }>(`/v1/admin/projects/${projectId}/videos/voices/picks`)
+  const [comparing, setComparing] = useState<string | null>(null)
+  const readAgain = useCallback(() => {
+    reload()
+    reloadVoices()
+  }, [reload, reloadVoices])
+  const { linkOf, renew } = useHeldLinks(data?.videos, lastFetchedAt, readAgain)
 
   const wanted = params.get('video')
   const choose = useCallback(
@@ -122,10 +131,19 @@ export function AppVideos({ projectId, canEdit, read, connect }: Props) {
       <div className={`grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[17rem_minmax(0,1fr)] @3xl:gap-6 ${STAGE}`}>
         <VideoList groups={groups} current={group.ref} linkOf={linkOf} onChoose={choose} />
         <section aria-label={video.title} className="flex min-w-0 flex-wrap items-start justify-center gap-x-6 gap-y-4 @3xl:justify-start">
-          <Player video={video} url={linkOf(video)} onRetry={renew} />
-          <Details group={group} video={video} url={linkOf(video)} canEdit={canEdit} onChoose={choose} onDelete={() => setDeleting(video)} />
+          <Player video={video} url={linkOf(video)} hush={comparing !== null} onRetry={renew} />
+          <Details
+            group={group}
+            video={video}
+            url={linkOf(video)}
+            canEdit={canEdit}
+            onChoose={choose}
+            onDelete={() => setDeleting(video)}
+            onCompare={voices?.picks.some((p) => p.ref === group.ref) ? () => setComparing(group.ref) : undefined}
+          />
         </section>
       </div>
+      {comparing !== null ? <CompareVoicesDialog projectId={projectId} videoRef={comparing} canEdit={canEdit} onClose={() => setComparing(null)} /> : null}
       {deleting ? (
         <ConfirmDialog
           title="Delete this video?"
@@ -244,8 +262,12 @@ function Thumb({ video, url }: { video: AppVideo; url: string | null }) {
   )
 }
 
-function Player({ video, url, onRetry }: { video: AppVideo; url: string | null; onRetry: () => void }) {
+function Player({ video, url, hush, onRetry }: { video: AppVideo; url: string | null; hush: boolean; onRetry: () => void }) {
   const el = useRef<HTMLVideoElement>(null)
+  // The voices are open over it: two sounds at once compare nothing.
+  useEffect(() => {
+    if (hush) el.current?.pause()
+  }, [hush])
   // Where the person is in this video, kept when another take or a fresh link replaces the file.
   const spot = useRef({ ref: video.ref, time: 0, playing: false })
   const [failed, setFailed] = useState<string | null>(null)
@@ -296,7 +318,16 @@ function Player({ video, url, onRetry }: { video: AppVideo; url: string | null; 
   )
 }
 
-function Details({ group, video, url, canEdit, onChoose, onDelete }: { group: VideoGroup; video: AppVideo; url: string | null; canEdit: boolean; onChoose: (id: string) => void; onDelete: () => void }) {
+function Details({ group, video, url, canEdit, onChoose, onDelete, onCompare }: {
+  group: VideoGroup
+  video: AppVideo
+  url: string | null
+  canEdit: boolean
+  onChoose: (id: string) => void
+  onDelete: () => void
+  /** Only when there are voices to compare for this video. */
+  onCompare?: () => void
+}) {
   return (
     <div className="flex min-w-0 flex-1 basis-60 flex-col gap-4">
       <div className="min-w-0">
@@ -308,6 +339,7 @@ function Details({ group, video, url, canEdit, onChoose, onDelete }: { group: Vi
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {url ? <Btn kind="open" glyph="tray" size="sm" variant="primary" href={downloadUrl(video, url)} external={false}>Download</Btn> : null}
+        {onCompare ? <Btn kind="open" size="sm" variant="ghost" onClick={onCompare}>Compare voices</Btn> : null}
         <Btn
           kind="destructive"
           size="sm"

@@ -108,8 +108,8 @@ with that URL.
 A finished video does not need a release. Lazycow sends it to the app, and it
 plays under **Releases → App videos** (`/releases?view=videos`). Auth is the
 same as the kit uploads: a console JWT or an API key in the `X-Mushi-Api-Key`
-header. The key holds `videos:write` (all four routes), or `mcp:read` for the
-list and `mcp:write` for the rest. Call from Lazycow's own process, never from
+header. The key holds `videos:write` (every route below), or `mcp:read` for the
+reads and `mcp:write` for the rest. Call from Lazycow's own process, never from
 its web page: a request with an `Origin`, `Referer` or `Sec-Fetch-Site` header
 is refused (403). Answers are `{ ok: true, data }`, or
 `{ ok: false, error: { code, message } }`.
@@ -148,3 +148,31 @@ the file and its row.
 Limits: 100 MB and 2 minutes a video, title 120 characters, app 80, `ref` 120,
 and 60 videos an app (400 `TOO_MANY` says to delete one). An upload that is not
 finished within a day is cleared when the next one starts.
+
+### Voices to compare
+
+Lazycow can send the same line of a video read by several voices. The person
+plays them under **Compare voices** beside that video and picks one; Lazycow
+reads the pick and uses it when it makes the video again. Mushi makes no audio.
+Same key, same answers as above.
+
+1. `PUT /v1/admin/projects/:id/videos/voices` with
+   `{ ref, app, lang: "ja" | "en", line, current, options: [{ id, name, group, paid, audio }] }`
+   → `{ voices: { ref, count, updatedAt } }`. `ref` is the video's own `ref`,
+   `current` the id of the voice it has now (or `null`), `group` the engine's
+   name, `audio` an MP3 in base64 (no `data:` prefix). The set replaces the one
+   before it for this `ref` and clears its pick.
+2. `GET /v1/admin/projects/:id/videos/voices/picks` →
+   `{ picks: [{ ref, pick, pickedAt, updatedAt }] }`: every set of the app, no
+   audio. `pick` is `null` until someone picks.
+
+The console reads `GET …/videos/voices?ref=…` (`{ voices }` with the audio and
+the pick, or `null`) and saves with `POST …/videos/voices/pick`
+`{ ref, id }` → `{ ref, pick, pickedAt }`; `id: null` clears it. An `id` that is
+not in the set is 400, a `ref` with no set 404.
+
+Limits: 2 to 16 voices with their own ids, 90,000 bytes an MP3, `line` 300
+characters, `id` 300, `name` 80, `group` 60, a body of 2.5 MB (413), and sets
+for 60 videos an app. At 60, the oldest set whose video is gone makes room;
+with none, 400 `TOO_MANY`. A server without the table answers 409
+`MIGRATION_PENDING`.
