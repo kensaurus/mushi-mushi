@@ -49,7 +49,9 @@ const MAX_FOLLOWED_USES = 12
 const FETCH_DEADLINE_MS = 20_000
 
 const SOURCE_RE = /\.(?:tsx?|jsx?|mjs|cjs|mts|cts|py|go|rb|rs|java|kt|kts|swift|vue|svelte|astro|php|cs|dart|exs?|scala|s?css|less|html|sql|graphql|gql)$/i
-const TEST_RE = /(?:^|\/)(?:__tests__|__mocks__|e2e|tests?)\/|\.(?:test|spec)\.[a-z]+$/i
+const TEST_FOLDER_RE = /(?:^|\/)(?:__tests__|__mocks__|e2e|tests?)\//i
+const TEST_FILE_RE = /\.(?:test|spec)\.[a-z]+$/i
+const isTestPath = (path: string) => TEST_FOLDER_RE.test(path) || TEST_FILE_RE.test(path)
 const IMPORT_EXTENSIONS = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '/index.ts', '/index.tsx', '/index.js']
 
 export interface ReviewChangedFile {
@@ -99,7 +101,7 @@ export function filesOfNamedParts(names: readonly string[], paths: readonly stri
   const wanted = new Set(names.map(flat))
   const byStem = new Map<string, string[]>()
   for (const p of paths) {
-    if (!SOURCE_RE.test(p) || TEST_RE.test(p)) continue
+    if (!SOURCE_RE.test(p) || isTestPath(p)) continue
     const stem = flat((p.split('/').pop() ?? p).replace(/\..*$/, ''))
     if (wanted.has(stem)) byStem.set(stem, [...(byStem.get(stem) ?? []), p])
   }
@@ -313,7 +315,7 @@ export async function gatherReviewFiles(input: GatherReviewFilesInput): Promise<
   const reportNames = [...words(input.reportText ?? '')].filter(codeLike)
   for (const p of filesOfNamedParts(reportNames, basePaths)) if (!changedPaths.has(p) && !named.includes(p)) named.push(p)
   // A changed file the report names first, tests last.
-  const rank = (p: string) => (TEST_RE.test(p) ? 2 : input.named.some((n) => resolveNamedPath(n, [p]).length) ? 0 : 1)
+  const rank = (p: string) => (isTestPath(p) ? 2 : input.named.some((n) => resolveNamedPath(n, [p]).length) ? 0 : 1)
   const changed = input.changed
     .filter((f) => f.status !== 'removed' && f.patch && SOURCE_RE.test(f.filename))
     .sort((a, b) => rank(a.filename) - rank(b.filename))
@@ -328,7 +330,7 @@ export async function gatherReviewFiles(input: GatherReviewFilesInput): Promise<
     return text === null ? [] : [{ path: f.filename, patch: f.patch, text }]
   })
   const used = head
-    ? modulesUsedByChange(shownChanged.filter((f) => !TEST_RE.test(f.path)), new Set(headSize.keys()))
+    ? modulesUsedByChange(shownChanged.filter((f) => !isTestPath(f.path)), new Set(headSize.keys()))
         .filter((m) => !changedPaths.has(m.path) && !named.includes(m.path) && SOURCE_RE.test(m.path))
         .slice(0, MAX_IMPORTED)
     : []
@@ -345,11 +347,11 @@ export async function gatherReviewFiles(input: GatherReviewFilesInput): Promise<
     const text = usable(path, namedText.get(path))
     if (text !== null) show({ path, why: 'named', at: 'base' }, text, { names: reportNames })
   }
-  const sources = shownChanged.filter((f) => !TEST_RE.test(f.path)).length
+  const sources = shownChanged.filter((f) => !isTestPath(f.path)).length
   const cap = Math.min(WHOLE_FILE_MAX_CHARS, Math.max(MIN_CHANGED_CAP, Math.floor(CHANGED_FILES_SHARE / Math.max(1, sources))))
   const showChanged = (tests: boolean) => {
     for (const f of shownChanged) {
-      if (TEST_RE.test(f.path) !== tests) continue
+      if (isTestPath(f.path) !== tests) continue
       show({ path: f.path, why: 'changed', at: 'head' }, f.text, { lines: patchHeadLines(f.patch), names: tests ? [] : namesToFollow(f.patch, f.text) }, cap)
     }
   }

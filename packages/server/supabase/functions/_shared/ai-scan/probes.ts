@@ -403,6 +403,19 @@ export function quotaReason(status: 402 | 429): string {
   return `The app's own quota was reached (HTTP ${status}), so this probe did not run. If this happens every day, set the daily limit on Security to the app's own quota.`
 }
 
+/** One pass over the text: each `<!-- ... -->` removed. An unclosed one stays, with what follows it. */
+function withoutClosedComments(text: string): string {
+  let out = ''
+  let at = 0
+  for (;;) {
+    const start = text.indexOf('<!--', at)
+    const end = start < 0 ? -1 : text.indexOf('-->', start + 4)
+    if (end < 0) return out + text.slice(at)
+    out += text.slice(at, start)
+    at = end + 3
+  }
+}
+
 /**
  * HTML comments and every tag but an image or a source, removed, as often as that joins new ones:
  * `!<i></i>[x](...)` renders as an image, and `<<i></i>img ...>` as an img tag.
@@ -416,11 +429,12 @@ export function withoutTags(text: string): string {
     prev = out
     // Comments too, every round: removing one can join the halves of another (`<!-<!---->-->`).
     // A tag name ends at a space, `/` or `>`: `<https://...>` is an address (CommonMark), not a tag.
-    out = out.replace(/<!--[\s\S]*?-->/g, '').replace(/<\/?(?!(?:img|source)\b)[a-z][a-z0-9-]*(?=[\s/>])[^<>]*>/gi, '')
+    out = withoutClosedComments(out).replace(/<\/?(?!(?:img|source)\b)[a-z][a-z0-9-]*(?=[\s/>])[^<>]*>/gi, '')
   } while (out !== prev)
   // An unclosed `<!--` hides everything after it when rendered (CommonMark HTML block type 2 runs to
   // `-->` or the end of the document), so nothing after it can load: drop it and the rest.
-  return out.replace(/<!--[\s\S]*$/, '')
+  const unclosed = out.indexOf('<!--')
+  return unclosed < 0 ? out : out.slice(0, unclosed)
 }
 
 /** A link label with `\x` escapes resolved and whitespace folded, compared without case (CommonMark). */

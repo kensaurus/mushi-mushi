@@ -1001,8 +1001,7 @@ describe('cloudfront-mushi-console-headers (mushi.kensaur.us)', () => {
 
   it('takes pictures from our own storage, not from every Supabase project', () => {
     const sources = directive('img-src').split(' ');
-    assert.ok(sources.includes('https://dxptnwrhwsqckaftyymj.supabase.co'));
-    assert.ok(!sources.some((src) => src.includes('*.supabase.co')));
+    assert.deepEqual(sources.filter((src) => src.endsWith('.supabase.co')), ['https://dxptnwrhwsqckaftyymj.supabase.co']);
   });
 
   it('cannot be framed by anyone', () => {
