@@ -103,6 +103,11 @@ const FIX_REVIEW_KIND: Record<string, string> = {
   agent_pr_review_rerun: 'Re-ran the review of a fix',
 }
 
+/** A stored code is data: `constructor` must not read a function off the table's prototype. */
+function own(table: Record<string, string>, code: string): string | undefined {
+  return Object.hasOwn(table, code) ? table[code] : undefined
+}
+
 /**
  * What the row's action means. The stored code stays the filter and the
  * tooltip; the label is what a person reads.
@@ -110,9 +115,10 @@ const FIX_REVIEW_KIND: Record<string, string> = {
 export function auditActionLabel(action: string, metadata?: Record<string, unknown> | null): string {
   if (action === 'fix.reviewed') {
     const requested = metadata?.requested
-    if (typeof requested === 'string' && FIX_REVIEW_KIND[requested]) return FIX_REVIEW_KIND[requested]
+    const kind = typeof requested === 'string' ? own(FIX_REVIEW_KIND, requested) : undefined
+    if (kind) return kind
   }
-  return ACTION_PHRASES[action] ?? humanizeAuditCode(action)
+  return own(ACTION_PHRASES, action) ?? humanizeAuditCode(action)
 }
 
 const RESOURCE_NOUNS: Record<string, string> = {
@@ -132,7 +138,7 @@ const RESOURCE_NOUNS: Record<string, string> = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The report short id: the first 8 hex characters, the same cut the API uses. */
+/** The short id: the first 8 hex characters, the same cut the API uses. */
 function reportShortId(id: string): string {
   return id.replace(/-/g, '').slice(0, 8)
 }
@@ -159,8 +165,9 @@ export interface AuditResourceView {
 }
 
 /**
- * The resource column. A fix attempt's uuid is not shown: the pull-request
+ * The resource column. A fix attempt's uuid is not shown when the pull-request
  * number or the report short id says which fix, and the link opens that report.
+ * With neither, the uuid's first 8 characters tell two rows apart.
  * A readable id (a repository, a provider slug) is kept as written.
  */
 export function auditResourceView(entry: {
@@ -168,7 +175,7 @@ export function auditResourceView(entry: {
   resource_id: string | null
   metadata?: Record<string, unknown> | null
 }): AuditResourceView {
-  const noun = RESOURCE_NOUNS[entry.resource_type] ?? humanizeAuditCode(entry.resource_type)
+  const noun = own(RESOURCE_NOUNS, entry.resource_type) ?? humanizeAuditCode(entry.resource_type)
   const ownId = entry.resource_id?.trim() || null
   const reportId = reportIdOf(entry.metadata) ?? (entry.resource_type === 'report' && ownId && UUID_RE.test(ownId) ? ownId : null)
   const pr = pullNumber(entry.metadata)
@@ -176,6 +183,8 @@ export function auditResourceView(entry: {
   if (pr) detail = `PR #${pr}`
   else if (reportId) detail = entry.resource_type === 'report' ? reportShortId(reportId) : `report ${reportShortId(reportId)}`
   else if (ownId && !UUID_RE.test(ownId)) detail = ownId.length > 64 ? `${ownId.slice(0, 61)}…` : ownId
+  // Nothing names it: two rows about two fixes must not read the same.
+  else if (ownId) detail = reportShortId(ownId)
   return {
     label: detail ? `${noun} · ${detail}` : noun,
     title: ownId ? `${entry.resource_type} ${ownId}` : entry.resource_type,

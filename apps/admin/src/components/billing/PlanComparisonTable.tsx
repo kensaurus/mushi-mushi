@@ -16,17 +16,22 @@
  *          comparison lives on `/billing` by default, not behind a click.
  */
 
-import type { ReactNode } from 'react'
-import { Badge, Btn, Card, InfoHint } from '../ui'
+import { useState, type ReactNode } from 'react'
+import { Badge, Btn, Card, InfoHint, SegmentedControl } from '../ui'
 import { ContainedBlock } from '../report-detail/ReportSurface'
 import { useMediaQuery } from '../../lib/useMediaQuery'
 import { ENTERPRISE_MAILTO, isSalesLedPlan } from '../../lib/salesContact'
+import { ADD_FIRST_APP_TO } from '../../lib/noAppCopy'
+
+const isFreePlan = (id: string) => id === 'hobby' || id === 'free_cloud'
 
 interface PlanCatalogEntry {
   id: string
   display_name: string
   position: number
   monthly_price_usd: number
+  /** USD a year; null or absent = yearly is not offered for this plan right now. */
+  annual_price_usd?: number | null
   /** Apps a team may watch on this plan; null = no limit. */
   max_projects?: number | null
   included_diagnoses_per_month?: number | null
@@ -196,8 +201,12 @@ export function isPlanToFill(
 }
 
 /** @internal Exported for tests only. Header price: Enterprise is sales-led but still shows where it starts. */
-export function planPriceLabel(p: Pick<PlanCatalogEntry, 'id' | 'monthly_price_usd' | 'is_self_serve'>): string {
+export function planPriceLabel(
+  p: Pick<PlanCatalogEntry, 'id' | 'monthly_price_usd' | 'is_self_serve' | 'annual_price_usd'>,
+  interval: BillingInterval = 'monthly',
+): string {
   if (isSalesLedPlan(p)) return p.monthly_price_usd > 0 ? `From $${p.monthly_price_usd}/mo` : 'Contact us'
+  if (interval === 'annual' && p.annual_price_usd != null) return `$${p.annual_price_usd.toLocaleString()} a year`
   return p.monthly_price_usd > 0 ? `$${p.monthly_price_usd}/mo` : 'Free'
 }
 
@@ -222,11 +231,19 @@ interface CurrentUsage {
   contextLabel?: string
 }
 
+type BillingInterval = 'monthly' | 'annual'
+
 interface Props {
   plans: PlanCatalogEntry[]
   currentPlanId: string
   busy?: boolean
-  onSelectPlan?: (planId: string) => void
+  onSelectPlan?: (planId: string, interval: BillingInterval) => void
+  /** How the team is billed now; the Monthly / Yearly switch starts there. */
+  currentInterval?: BillingInterval
+  /** Opens Stripe's page where a paid plan is cancelled; shown in the Free column of a paying team. */
+  onCancelPlan?: () => void
+  /** The team has no app yet, and a plan is bought for a team's app: says so where the buttons would be. */
+  needsApp?: boolean
   /** When provided, each plan column shows a "your usage" annotation under the
    *  price so the comparison doubles as a downgrade / upgrade fit check. */
   currentUsage?: CurrentUsage
@@ -288,15 +305,20 @@ export function PlanComparisonTable({
   currentPlanId,
   busy = false,
   onSelectPlan,
+  currentInterval = 'monthly',
+  onCancelPlan,
+  needsApp = false,
   currentUsage,
   footer,
 }: Props) {
+  const [interval, setPlanInterval] = useState<BillingInterval>(currentInterval)
   const wide = useMediaQuery('(min-width: 768px)', true)
   const sorted = [...plans]
     .filter(p => p.active)
     .sort((a, b) => a.position - b.position)
   if (sorted.length === 0) return null
-  const headProps = { currentPlanId, plans, busy, onSelectPlan, currentUsage }
+  const yearlyOffered = sorted.some((p) => p.annual_price_usd != null)
+  const headProps = { currentPlanId, plans, busy, onSelectPlan, onCancelPlan, interval, currentUsage }
 
   return (
     // The panel is the shared Card (ADR 0147: one level of panel), not a hand-drawn box.
@@ -333,12 +355,32 @@ export function PlanComparisonTable({
         <span className="text-3xs text-fg-secondary font-semibold">
           Your plan is highlighted
         </span>
+        {onSelectPlan && yearlyOffered ? (
+          <SegmentedControl
+            value={interval}
+            onChange={setPlanInterval}
+            size="sm"
+            ariaLabel="Billing interval"
+            options={[
+              { id: 'monthly', label: 'Monthly' },
+              { id: 'annual', label: 'Yearly' },
+            ]}
+          />
+        ) : null}
       </header>
+      {needsApp ? (
+        <p className="mb-3 flex flex-wrap items-center gap-2 text-sm text-fg-secondary" data-testid="plans-need-app">
+          A plan starts from an app, and this team has none yet.
+          <Btn kind="open" size="sm" variant="ghost" to={ADD_FIRST_APP_TO}>
+            Add your first app
+          </Btn>
+        </p>
+      ) : null}
 
       {/* Each plan needs 8rem, so a narrow screen stacks the plans instead (review 2026-12-18; the
           sideways scroll ran 222 px past the page at 390, consistency pass 2026-12-06). The padding
           keeps the current plan's ring inside the scroll area, which clipped its top. */}
-      {!wide ? <PlanStack plans={sorted} currentPlanId={currentPlanId} busy={busy} onSelectPlan={onSelectPlan} currentUsage={currentUsage} /> : (
+      {!wide ? <PlanStack {...headProps} plans={sorted} /> : (
       <div className="overflow-x-auto overscroll-x-contain p-1" data-testid="plan-comparison-scroll">
       <div
         role="table"
@@ -381,15 +423,22 @@ interface PlanHeadProps {
   currentPlanId: string
   plans: PlanCatalogEntry[]
   busy: boolean
-  onSelectPlan?: (planId: string) => void
+  interval: BillingInterval
+  onSelectPlan?: (planId: string, interval: BillingInterval) => void
+  onCancelPlan?: () => void
   currentUsage?: CurrentUsage
   /** Phone: one plan under another, left-aligned, the name as a heading. */
   stacked?: boolean
 }
 
 /** A plan's name, price, fit and button: the table's column head, or a stacked plan's top. */
-function PlanHead({ p, currentPlanId, plans, busy, onSelectPlan, currentUsage, stacked = false }: PlanHeadProps & { p: PlanCatalogEntry }) {
+function PlanHead({ p, currentPlanId, plans, busy, interval, onSelectPlan, onCancelPlan, currentUsage, stacked = false }: PlanHeadProps & { p: PlanCatalogEntry }) {
   const isCurrent = p.id === currentPlanId
+  const onFree = isFreePlan(currentPlanId)
+  // Going to Free is cancelling, which happens at Stripe: a "Switch to Free" button could only fail.
+  const isWayToFree = isFreePlan(p.id) && !isCurrent && !onFree
+  // A plan with no readable yearly price is bought monthly, whatever the switch says.
+  const boughtInterval: BillingInterval = interval === 'annual' && p.annual_price_usd == null ? 'monthly' : interval
   const Name = stacked ? 'h4' : 'div'
   return (
     <>
@@ -402,7 +451,7 @@ function PlanHead({ p, currentPlanId, plans, busy, onSelectPlan, currentUsage, s
         )}
       </Name>
       <div className="text-sm text-fg-secondary mt-1">
-        {planPriceLabel(p)}
+        {planPriceLabel(p, boughtInterval)}
       </div>
       {currentUsage && (() => {
         const fit = planFit(currentUsage, p)
@@ -428,15 +477,23 @@ function PlanHead({ p, currentPlanId, plans, busy, onSelectPlan, currentUsage, s
           </div>
         )
       })()}
-      {onSelectPlan && !isCurrent && !isSalesLedPlan(p) && (
+      {isWayToFree && onCancelPlan ? (
+        <>
+          <Btn external kind="open" size="sm" variant="ghost" className={stacked ? 'mt-2' : 'mt-2 w-full'} onClick={onCancelPlan}>
+            Cancel plan
+          </Btn>
+          <p className="mt-1 text-xs text-fg-secondary">Your plan runs to the end of the paid period.</p>
+        </>
+      ) : null}
+      {onSelectPlan && !isCurrent && !isWayToFree && !isSalesLedPlan(p) && (
         <Btn kind="send" variant={isPlanToFill(p.id, currentPlanId, plans) ? 'primary' : 'ghost'} glyph="pay"
           size="sm"
           className={stacked ? 'mt-2' : 'mt-2 w-full'}
-          onClick={() => onSelectPlan(p.id)}
+          onClick={() => onSelectPlan(p.id, boughtInterval)}
           disabled={busy}
           loading={busy}
         >
-          {currentPlanId === 'hobby' || currentPlanId === 'free_cloud' ? `Start ${p.display_name}` : `Switch to ${p.display_name}`}
+          {onFree ? `Start ${p.display_name}` : `Switch to ${p.display_name}`}
         </Btn>
       )}
       {isSalesLedPlan(p) && !isCurrent && (

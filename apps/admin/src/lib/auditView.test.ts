@@ -117,6 +117,13 @@ describe('auditResourceView', () => {
     })
     expect(auditResourceView({ resource_type: 'report', resource_id: REPORT }).label).toBe('Report · 0dd17364')
     expect(auditResourceView({ resource_type: 'report', resource_id: REPORT }).href).toBe(`/reports/${REPORT}`)
-    expect(auditResourceView({ resource_type: 'fix_attempt', resource_id: FIX }).label).toBe('Fix')
+    // No pull request and no report: the short id keeps two such rows apart.
+    expect(auditResourceView({ resource_type: 'fix_attempt', resource_id: FIX }).label).toBe(`Fix · ${FIX.slice(0, 8)}`)
+  })
+
+  it('reads a code that is also an object method as words', () => {
+    expect(auditActionLabel('constructor')).toBe('Constructor')
+    expect(auditActionLabel('fix.reviewed', { requested: 'toString' })).toBe(auditActionLabel('fix.reviewed'))
+    expect(auditResourceView({ resource_type: 'constructor', resource_id: null }).label).toBe('Constructor')
   })
 })

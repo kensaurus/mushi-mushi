@@ -1093,10 +1093,9 @@ export function Layout({ children }: { children: ReactNode }) {
             className={`flex-1 min-h-0 overflow-y-auto overscroll-y-contain ${pageSurface === 'panels' ? '' : 'bg-surface '}${appChromeMainClass}`}
           >
             <div
-              // pb-20 clears the docked setup-guide pill (fixed bottom-4): without it the
-              // last control on a page (the Connect "Create Upgrade PR" button) sat
-              // under the pill with no scroll room left to uncover it.
-              className={`${PAGE_SHELL_CLASS[pageShellWidth]} pb-20 motion-safe:transition-[transform,opacity] motion-safe:duration-base`}
+              // pb-24 (96px) keeps the bottom-right corner free: the report launcher is 52px on a
+              // 24px gutter, plus 16px of air, so the last control on a page can scroll clear of it.
+              className={`${PAGE_SHELL_CLASS[pageShellWidth]} pb-24 motion-safe:transition-[transform,opacity] motion-safe:duration-base`}
               data-page-width={pageShellWidth}
             >
               <ScrollToHashAnchor />

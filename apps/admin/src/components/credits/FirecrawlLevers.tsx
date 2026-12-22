@@ -15,7 +15,7 @@
 
 import { Link } from 'react-router-dom'
 import { StatusGlyph } from '../signal/StatusGlyph'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Btn, InfoHint, Input, ResultChip, Toggle } from '../ui'
 import { StatusPill } from '../signal/StatusMark'
 import { appsWorstFirst, auditRunStatus, auditScheduleSummary, watchSummary } from '../../lib/creditsView'
@@ -62,12 +62,30 @@ interface Props {
   onPace?: (pace: Pick<FirecrawlPace, 'perDay' | 'unused'> | null) => void
 }
 
+/** One app's row: its watch, its audit and its search ranks. */
+async function readApp(p: { id: string; name: string }): Promise<AppWatch> {
+  const [res, audit, ranks] = await Promise.all([
+    apiFetch<{ watch: WatchRow | null; suggestedUrl: string | null; firecrawlReady: boolean }>(`/v1/admin/projects/${p.id}/site-watch`),
+    apiFetch<{ audit: AuditRow | null; findings: unknown[] }>(`/v1/admin/projects/${p.id}/site-audit`),
+    apiFetch<{ keywords: RankKeyword[]; target: string | null }>(`/v1/admin/projects/${p.id}/search-ranks`),
+  ])
+  const auditPart = {
+    audit: audit.ok ? (audit.data?.audit ?? null) : null,
+    auditFindings: audit.ok ? (audit.data?.findings?.length ?? 0) : 0,
+    ranks: ranks.ok ? (ranks.data?.keywords ?? []) : [],
+    rankTarget: ranks.ok ? (ranks.data?.target ?? null) : null,
+  }
+  if (!res.ok || !res.data) return { projectId: p.id, name: p.name, watch: null, suggestedUrl: null, firecrawlReady: false, error: 'Could not read', ...auditPart }
+  return { projectId: p.id, name: p.name, ...res.data, ...auditPart }
+}
+
 /** Columns of the app table (header and rows share them, so they line up). */
 const APP_GRID = 'sm:grid sm:grid-cols-[minmax(8rem,1.1fr)_minmax(7rem,0.9fr)_minmax(7rem,0.9fr)_minmax(6rem,auto)_minmax(0,2fr)] sm:items-center sm:gap-x-3'
 
 export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = false, onPace }: Props) {
   const [apps, setApps] = useState<AppWatch[] | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
+  /** The newest read per app: an older answer never replaces a newer one. */
+  const reads = useRef(new Map<string, number>())
   const [busy, setBusy] = useState<string | null>(null)
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [confirmOff, setConfirmOff] = useState<AppWatch | null>(null)
@@ -77,30 +95,29 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
   useEffect(() => {
     if (projects == null) return
     let live = true
-    void Promise.all(
-      projects.map(async (p): Promise<AppWatch> => {
-        const [res, audit, ranks] = await Promise.all([
-          apiFetch<{ watch: WatchRow | null; suggestedUrl: string | null; firecrawlReady: boolean }>(`/v1/admin/projects/${p.id}/site-watch`),
-          apiFetch<{ audit: AuditRow | null; findings: unknown[] }>(`/v1/admin/projects/${p.id}/site-audit`),
-          apiFetch<{ keywords: RankKeyword[]; target: string | null }>(`/v1/admin/projects/${p.id}/search-ranks`),
-        ])
-        const auditPart = {
-          audit: audit.ok ? (audit.data?.audit ?? null) : null,
-          auditFindings: audit.ok ? (audit.data?.findings?.length ?? 0) : 0,
-          ranks: ranks.ok ? (ranks.data?.keywords ?? []) : [],
-          rankTarget: ranks.ok ? (ranks.data?.target ?? null) : null,
-        }
-        if (!res.ok || !res.data) return { projectId: p.id, name: p.name, watch: null, suggestedUrl: null, firecrawlReady: false, error: 'Could not read', ...auditPart }
-        return { projectId: p.id, name: p.name, ...res.data, ...auditPart }
-      }),
-    ).then((rows) => {
-      if (live) setApps(rows)
+    const turn = projects.map((p) => {
+      const n = (reads.current.get(p.id) ?? 0) + 1
+      reads.current.set(p.id, n)
+      return n
+    })
+    void Promise.all(projects.map(readApp)).then((rows) => {
+      // A row re-read after a change meanwhile keeps its newer answer.
+      if (live) setApps((prev) => rows.map((row, i) => (reads.current.get(row.projectId) === turn[i] ? row : (prev?.find((a) => a.projectId === row.projectId) ?? row))))
     })
     return () => {
       live = false
     }
-    // `ids` stands for the project list (a new array each render); reloadKey re-reads after a change.
-  }, [ids, reloadKey])
+    // `ids` stands for the project list (a new array each render).
+  }, [ids])
+
+  /** After a change to one app only its row is read again, not every app's three. */
+  const refreshApp = useCallback(async (app: Pick<AppWatch, 'projectId' | 'name'>) => {
+    const turn = (reads.current.get(app.projectId) ?? 0) + 1
+    reads.current.set(app.projectId, turn)
+    const row = await readApp({ id: app.projectId, name: app.name })
+    if (reads.current.get(app.projectId) !== turn) return
+    setApps((prev) => prev?.map((a) => (a.projectId === row.projectId ? row : a)) ?? prev)
+  }, [])
 
   async function put(app: AppWatch, baseUrl: string, pageLimit: number, done: string) {
     setBusy(app.projectId)
@@ -110,7 +127,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
     })
     setBusy(null)
     setNotice(res.ok ? { ok: true, message: done } : { ok: false, message: res.error?.message ?? 'Not saved. Retry in a moment.' })
-    if (res.ok) setReloadKey((n) => n + 1)
+    if (res.ok) void refreshApp(app)
   }
 
   async function turnOff(app: AppWatch) {
@@ -119,7 +136,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
     const res = await apiFetch(`/v1/admin/projects/${app.projectId}/site-watch`, { method: 'DELETE' })
     setBusy(null)
     setNotice(res.ok ? { ok: true, message: `Stopped watching ${app.name}.` } : { ok: false, message: res.error?.message ?? 'Not stopped. Retry in a moment.' })
-    if (res.ok) setReloadKey((n) => n + 1)
+    if (res.ok) void refreshApp(app)
   }
 
   const watches = (apps ?? []).map((a) => a.watch).filter((w): w is WatchRow => w != null)
@@ -191,7 +208,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                   firecrawlReady={a.firecrawlReady}
                   onChanged={(m) => {
                     setNotice(m)
-                    if (m.ok) setReloadKey((n) => n + 1)
+                    if (m.ok) void refreshApp(a)
                   }}
                 />
                 <SearchRankControl
@@ -203,7 +220,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                   showChips={!inTable}
                   onChanged={(m) => {
                     setNotice(m)
-                    if (m.ok) setReloadKey((n) => n + 1)
+                    if (m.ok) void refreshApp(a)
                   }}
                 />
       </>

@@ -41,7 +41,7 @@ const ROLE_DESCRIPTION: Record<PreviewResponse['invitation']['role'], string> = 
 }
 
 export function AcceptInvitePage() {
-  const { session, loading: sessionLoading } = useAuth()
+  const { session, loading: sessionLoading, signOut } = useAuth()
   const [params] = useSearchParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -105,6 +105,12 @@ export function AcceptInvitePage() {
     setActiveOrgIdSnapshot(res.data.organizationId)
     setAcceptDone(true)
     setTimeout(() => navigate('/dashboard', { replace: true }), 900)
+  }
+
+  // Signed in as someone else: sign out and come straight back here from sign-in.
+  async function switchAccount() {
+    await signOut()
+    navigate(loginTo, { state: { from: location } })
   }
 
   if (!token) return <Navigate to="/dashboard" replace />
@@ -215,11 +221,15 @@ export function AcceptInvitePage() {
   const acceptErrorView = acceptError ? humanizeApiError(acceptError.message, acceptError.code) : null
   const emailMismatchHint =
     acceptError?.code === 'EMAIL_MISMATCH' ? (
-      <p className="mt-2 text-xs text-warn">
-        You're signed in as <span className="font-medium">{session.user.email}</span> but this invite is for{' '}
-        <span className="font-medium">{preview.invitation.email}</span>. Sign out and sign back in with the
-        invited email to accept.
-      </p>
+      <>
+        <p className="mt-2 text-xs text-warn">
+          You're signed in as <span className="font-medium">{session.user.email}</span> but this invite is for{' '}
+          <span className="font-medium">{preview.invitation.email}</span>.
+        </p>
+        <Btn kind="open" type="button" size="sm" variant="ghost" className="mt-2" onClick={() => void switchAccount()}>
+          Switch account
+        </Btn>
+      </>
     ) : null
 
   return (
