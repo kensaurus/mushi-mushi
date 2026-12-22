@@ -97,8 +97,11 @@ describe('ReportPreviewDrawer onSeen', () => {
     const ladder = document.body.querySelector('[data-testid="preview-evidence"]')!
     expect(ladder.getAttribute('data-level')).toBe('E2')
     expect(ladder.textContent).toContain('Two kinds of evidence agree')
-    expect(document.body.innerHTML).not.toContain('97%')
-    expect(document.body.innerHTML).not.toContain('aria-valuenow="97"')
+    // The slide can stop on a transform such as translateX(13.4697%). That is
+    // not the model confidence the drawer must keep off the page.
+    const shown = document.body.innerHTML.replace(/\sstyle="[^"]*"/g, '')
+    expect(shown).not.toContain('97%')
+    expect(shown).not.toContain('aria-valuenow="97"')
   })
 
   it('does not report a failed load as seen', async () => {
