@@ -160,6 +160,28 @@ describe('PublishingTab form inputs', () => {
   })
 })
 
+describe('PublishingTab platforms', () => {
+  const platformButtons = () => {
+    const label = [...container.querySelectorAll('label')].find((l) => l.textContent === 'Platforms')
+    return [...label!.parentElement!.querySelectorAll('button')]
+  }
+
+  it('names each platform the way people write it', async () => {
+    await render()
+    expect(platformButtons().map((b) => b.textContent)).toEqual(['Web', 'iOS', 'Android', 'Desktop'])
+  })
+
+  it('still saves the plain value of the platform that was picked', async () => {
+    server.apiFetch.mockResolvedValue({ ok: true, data: {} })
+    await render()
+    await act(async () => { platformButtons()[1]!.click() })
+    const save = [...container.querySelectorAll('button')].find((b) => /save listing|save draft/i.test(b.textContent ?? ''))
+    await act(async () => { save!.click() })
+    const put = server.apiFetch.mock.calls.find(([path, opts]) => path === '/v1/admin/published-apps/proj-1' && opts?.method === 'PUT')
+    expect(JSON.parse(put![1].body as string).platforms).toEqual(['web', 'ios'])
+  })
+})
+
 describe('PublishingTab round 2 (2026-11-18)', () => {
   it('reads Paused on every enabled bounty while rewards are off, with no card inside the section', async () => {
     await act(async () => {

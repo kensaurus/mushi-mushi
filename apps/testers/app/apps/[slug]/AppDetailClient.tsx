@@ -2,6 +2,7 @@
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { platformLabel } from '@mushi-mushi/brand/platforms'
 import { TestersPageShell } from '../../components/TestersPageShell'
 import { appSlugFrom } from '../../../lib/app-slug'
 
@@ -139,7 +140,7 @@ export default function AppDetailClient() {
             {app.tagline && <p className="testers-muted mt-1">{app.tagline}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               {app.platforms.map(p => (
-                <span key={p} className="testers-chip capitalize">{p}</span>
+                <span key={p} className="testers-chip">{platformLabel(p)}</span>
               ))}
               {maxPoints > 0 && (
                 <span className="testers-badge">

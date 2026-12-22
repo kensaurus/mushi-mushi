@@ -9,6 +9,7 @@
  *   org doesn't have the entitlement.
  */
 
+import { MARKETPLACE_PLATFORMS, platformLabel } from '@mushi-mushi/brand/platforms'
 import { NoAppState } from '../NoAppState'
 import { useState, useCallback, useEffect, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -508,7 +509,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
             <div>
               <label className="block text-xs font-medium text-fg-muted mb-1">Platforms</label>
               <div className="flex flex-wrap gap-2">
-                {['web', 'ios', 'android', 'desktop'].map(p => (
+                {MARKETPLACE_PLATFORMS.map(p => (
                   <button
                     key={p}
                     type="button"
@@ -519,7 +520,7 @@ export function PublishingTab({ paused = false }: { paused?: boolean }) {
                         : 'border-edge-subtle bg-transparent text-fg-muted hover:border-fg-muted'
                     }`}
                   >
-                    {p}
+                    {platformLabel(p)}
                   </button>
                 ))}
               </div>

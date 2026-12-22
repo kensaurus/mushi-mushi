@@ -16,7 +16,7 @@ import { TableSkeleton } from '../../components/skeletons/TableSkeleton'
 import { TesterPageIntro } from '../../components/tester/tester-ui'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { RESOLVED_PUBLIC_ORIGIN } from '../../lib/env'
-import { platformLabel } from '../../components/report-detail/reportLogFormat'
+import { platformLabel } from '@mushi-mushi/brand/platforms'
 
 interface BountyTier {
   action: string
