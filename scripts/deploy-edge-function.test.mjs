@@ -177,10 +177,10 @@ describe('api upload size', () => {
     })
   }
 
-  // The OpenAPI contract (api/routes/openapi.ts) ships inside api-loop. It grows only by
+  // The OpenAPI contract (api/routes/openapi.ts) ships inside api-repo. It grows only by
   // deliberate promotion; the full route reference is a static docs file instead
   // (scripts/gen-rest-reference.mjs). Ceiling: its 2026-12-06 size (48,371 compacted bytes)
-  // plus 100,000, which keeps more than 130 KB of api-loop headroom.
+  // plus 100,000. It moved from api-loop to api-repo on 2026-12-22, which has room for it.
   it('the OpenAPI contract stays under its promotion ceiling', () => {
     const root = fileURLToPath(new URL('../', import.meta.url))
     const rel = 'packages/server/supabase/functions/api/routes/openapi.ts'

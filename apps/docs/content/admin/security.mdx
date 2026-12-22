@@ -328,12 +328,12 @@ an AI-built app that no database check sees, with fixed rules and no AI model:
 
 | Scanner | What it looks for |
 | --- | --- |
-| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); skills an agent cannot load or that share a name |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor or VS Code starts by itself ([more](/security/agent-config-worms)); skills an agent cannot load or that share a name |
 | MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
 | Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
 
 Each finding names the file and line, why it matters, the fix, and its OWASP
-ids (Top 10 for LLM Applications 2025, Top 10 for Agentic Applications 2026).
+ids (Top 10 for LLM Applications, Top 10 for Agentic Applications).
 A static scan proves nothing live, so nothing here is ever **Critical**.
 
 ### Run it
@@ -556,9 +556,9 @@ post-quantum encryption and says what to do, one layer per row. Mushi Mushi
 only checks: it never encrypts your traffic, puts anything in front of your
 app, rotates a key or changes a setting. Nothing here is urgent: US agencies
 said on 2 December 2026 that recent reports are no immediate threat, and NIST
-retires today's key exchange and signatures after 2030 (NIST IR 8547). The view
-is in early access (release flag `pq_readiness`), and it is not a row of
-**Ready to ship?**, so a layer that was not checked never holds a release.
+retires today's key exchange and signatures after 2030 (NIST IR 8547). It is not
+a row of **Ready to ship?**, so a layer that was not checked never holds a
+release. How Mushi Mushi itself stands: [Post-quantum encryption](/security/post-quantum).
 
 | Layer | What Mushi Mushi reads | Needs you when |
 | --- | --- | --- |
@@ -567,7 +567,7 @@ is in early access (release flag `pq_readiness`), and it is not a row of
 | Supabase sign-in keys | Your project's public key list (JWKS) | sign-ins are signed with the legacy shared secret: move to signing keys |
 | Supabase SSL enforcement | The setting, with the Supabase token the app already saved | the database still accepts connections without SSL |
 | Database connections in your code | Up to 80 repo files (never `.env` files) | a connection turns off certificate checks (`sslmode=require`, `rejectUnauthorized: false`): use `sslmode=verify-full` |
-| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime, CI `node-version`) | Node.js is older than 22.20 or 24.5 |
+| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime; CI `node-version` only when nothing else names a version) | Node.js is older than 22.20 or 24.5 |
 | Mobile app | Capacitor, React Native, OkHttp and Conscrypt settings | the Android app's own requests use Android's built-in TLS (it needs an app update) |
 | Certificate pins | Pins in the app | any pin: add a backup pin before a host changes its certificate |
 | Keys your code makes | Signing and key code | never: it is listed for later |

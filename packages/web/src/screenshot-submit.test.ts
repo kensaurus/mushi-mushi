@@ -161,10 +161,10 @@ describe('screenshot submission', { timeout: 30_000 }, () => {
       const sdk = Mushi.init(CONFIG);
       sdk.report();
       await describeBug();
-      expect(shadow().querySelector('[data-action="submit-without-screenshot"]')).toBeNull();
+      expect(shadow().querySelector('[data-action="submit-text"]')).toBeNull();
       send();
-      await vi.waitFor(() => expect(shadow().querySelector('[data-action="submit-without-screenshot"]')).not.toBeNull(), WAIT);
-      (shadow().querySelector('[data-action="submit-without-screenshot"]') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(shadow().querySelector('[data-action="submit-text"]')).not.toBeNull(), WAIT);
+      (shadow().querySelector('[data-action="submit-text"]') as HTMLButtonElement).click();
 
       await vi.waitFor(() => expect(reports()).toHaveLength(1), WAIT);
       expect(reports()[0]!.body.screenshotDataUrl).toBeUndefined();

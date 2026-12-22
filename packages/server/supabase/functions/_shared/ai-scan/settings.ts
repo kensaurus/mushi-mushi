@@ -23,6 +23,8 @@ export const AI_RULE_ID_LIST = [
   'skill_broken',
   'skill_duplicate',
   'instructions_oversized',
+  'agent_autorun_planted',
+  'agent_autorun',
   'mcp_literal_secret',
   'mcp_unpinned',
   'mcp_cleartext',

@@ -2146,7 +2146,7 @@ export class MushiWidget {
       }
       case 'element': this.callbacks.onElementSelectorRequest?.(); return;
       case 'submit': this.submitReport(); return;
-      case 'submit-without-screenshot': this.callbacks.onScreenshotRemove?.(); this.submitReport(); return;
+      case 'submit-text': this.callbacks.onScreenshotRemove?.(); this.submitReport(); return;
       case 'done': this.close(); return;
       case 'track-report': if (this.lastReportId) void this.openTrackedReport(this.lastReportId); return;
       case 'copy-report-id': copyId(el); return;
@@ -2246,7 +2246,7 @@ export class MushiWidget {
         this.screenshotReview = true;
         this.previewOpen = true;
         this.render();
-        this.panel.querySelector('[data-role="screenshot-review"]')?.scrollIntoView?.({ block: 'nearest' });
+        this.panel.querySelector('[data-role="screenshot-review"]')?.scrollIntoView?.();
         this.announce(this.locale.step3.screenshotReview);
         return;
       }

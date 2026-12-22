@@ -307,7 +307,10 @@ function runtime(repo: RepoInput): DetectorResult {
   const rule = 'pq_runtime'
   const un = repoUnavailable(rule, repo)
   if (un || repo.kind !== 'read') return un!
-  const pins = repo.facts.node
+  // A workflow's node-version also names the versions a library is tested on (a floor of 20.19 beside
+  // 22 and 24). It says what the server runs only when nothing else in the repo does.
+  const stated = repo.facts.node.filter((p) => p.how !== 'workflow_node_version')
+  const pins = stated.length > 0 ? stated : repo.facts.node
   if (pins.length === 0) return notChecked(rule, 'your repo pins no Node.js version Mushi Mushi can read.')
   const old = pins.filter((p) => nodeVerdict(p.version) === 'old')
   if (old.length) {

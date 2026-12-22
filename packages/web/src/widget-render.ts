@@ -488,13 +488,13 @@ function reportView(ctx: WidgetRenderCtx): ViewRegions {
     ? `<p class="mushi-note mushi-error-inline" data-role="not-sent">${esc(ctx.submitNotSent === 'throttled' ? s3.notSentThrottled : ctx.submitNotSent === 'not_saved' ? s3.notSentNotSaved : s3.notSentBlocked)}</p>`
     : '';
   const who = ctx.identifiedUser?.name ?? ctx.identifiedUser?.email;
-  const privacyShort = p.privacyShort ?? 'Goes privately to the app’s team';
+  const privacyShort = p.privacyShort ?? p.privacy;
   // Footer: one 🔒 line (the full sentence is its tooltip and screen-reader
   // text) beside Send. Send is never disabled for length: the meter says why.
   const privacy = `<span class="mushi-privacy" title="${esc(p.privacy)}">${icon('lock')}<span class="mushi-privacy-text" aria-hidden="true">${esc(privacyShort)}${who ? ` · ${esc(who)}` : ''}</span><span class="mushi-sr">${esc(p.privacy)}${who ? ` ${esc(who)}` : ''}</span></span>`;
   // At the review, Send says what it will do and the other choice takes the 🔒 line's place.
   const without = reviewing && ctx.allowScreenshotRemove && s3.sendWithoutScreenshot
-    ? btn('submit-without-screenshot', esc(s3.sendWithoutScreenshot), 'mushi-btn', ctx.submitting ? ' disabled' : '')
+    ? btn('submit-text', esc(s3.sendWithoutScreenshot), 'mushi-btn')
     : '';
   const send = (reviewing && s3.sendWithScreenshot) || p.send;
   return {
