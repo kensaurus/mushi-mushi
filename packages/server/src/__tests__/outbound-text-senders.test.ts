@@ -56,8 +56,9 @@ describe('GitHub text', () => {
       reportId: 'r1',
       whatBroke: TEXT,
       whatChanged: TEXT,
-      files: [{ path: 'src/a.ts', reason: TEXT }],
-      evidence: { test: 'a.test.ts', noTest: null, checks: [{ command: 'npm test', result: `ok ![x](${ADDRESS})` }] },
+      files: [{ path: `src/a\`![p](${ADDRESS})`, reason: TEXT }],
+      evidence: { test: `a\`${TEXT}`, noTest: TEXT, checks: [{ command: `npm\`${TEXT}`, result: `ok ![x](${ADDRESS})` }] },
+      checkedBy: [TEXT],
       needsReview: TEXT,
       alsoReports: [],
     } as never)
@@ -180,6 +181,12 @@ describe('chat messages show no link preview', () => {
     await postTriageNotice(`See ${ADDRESS} and <https://a.example/b>`)
     expect(sent[0]!.body.flags).toBe(4)
     expect(sent[1]!.body.content).toBe(`See <${ADDRESS}> and <https://a.example/b>`)
+    await postTriageNotice('See <https://a.example/open now, HTTPS://A.EXAMPLE/B')
+    expect(sent[2]!.body.content).toBe('See <https://a.example/open> now, <HTTPS://A.EXAMPLE/B>')
+    await postTriageNotice(`${'x'.repeat(1_880)} ${ADDRESS} ${'https://a.example/b '.repeat(20)}`)
+    const long = String(sent[3]!.body.content)
+    expect(long.length).toBeLessThanOrEqual(2_000)
+    expect(long.replace(/<https?:\/\/[^\s<>]+>/g, '')).not.toContain('http')
   })
 })
 

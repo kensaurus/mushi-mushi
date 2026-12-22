@@ -589,7 +589,7 @@ function githubHeaders(token: string): Record<string, string> {
 }
 
 /** The review with every text in it as words (outbound-text.ts): the comment is on GitHub, the console keeps the original. */
-export function wordsOnly<T>(value: T): T {
+function wordsOnly<T>(value: T): T {
   if (typeof value === 'string') return textOnly(value) as T
   if (Array.isArray(value)) return value.map(wordsOnly) as T
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wordsOnly(v)])) as T

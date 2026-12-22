@@ -74,9 +74,9 @@ describe('buildPRBody', () => {
     const text = 'Save fails ![a chart](https://pictures.example.com/p.png?d=1)'
     const body = buildPRBody(
       { ...context, report: { ...context.report, summary: text, rootCause: text }, reproductionSteps: [text] } as FixContext,
-      { ...fixResult, summary: text },
+      { ...fixResult, summary: text, filesChanged: [`src/a\`${text}`] },
     )
-    expect(body.match(/Save fails \[Picture not shown: a chart\]/g)).toHaveLength(4)
+    expect(body.match(/Save fails \[Picture not shown: a chart\]/g)).toHaveLength(5)
     expect(body).not.toContain('![')
   })
 })

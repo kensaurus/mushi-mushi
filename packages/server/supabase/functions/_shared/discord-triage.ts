@@ -173,8 +173,16 @@ function safeHost(url: string): string {
   }
 }
 
-function truncate(text: string): string {
-  return text.length <= MAX_CONTENT_CHARS ? text : `${text.slice(0, MAX_CONTENT_CHARS - 1)}…`
+function truncate(text: string, max = MAX_CONTENT_CHARS): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`
+}
+
+/** The relay takes only text, and Discord shows no preview of an address in <>. The cut comes first, so every > stays. */
+function withoutPreviews(content: string): string {
+  const wrap = (text: string) => text.replace(/<(https?:\/\/[^\s<>]+)>|<?(https?:\/\/[^\s<>)]+)/gi, (_all, inside?: string, bare?: string) => `<${inside ?? bare}>`)
+  const text = truncate(content)
+  const added = wrap(text).length - text.length
+  return wrap(added > 0 ? truncate(content, MAX_CONTENT_CHARS - added) : text)
 }
 
 /**
@@ -213,8 +221,7 @@ export async function postTriageNotice(content: string): Promise<boolean> {
     headers = { 'Content-Type': 'application/json', 'x-relay-token': relayToken }
     // Must be sent explicitly — the relay treats an absent `thread` as sales.
     payload.thread = env('MUSHI_TRIAGE_RELAY_THREAD') || 'support'
-    // The relay takes only text: Discord shows no preview of an address in <>.
-    payload.content = truncate(content.replace(/(?<![<\w])https?:\/\/[^\s<>)]+/g, '<$&>'))
+    payload.content = withoutPreviews(content)
     transport = 'relay'
   } else {
     return false

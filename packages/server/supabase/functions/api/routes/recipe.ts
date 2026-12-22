@@ -687,7 +687,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const prBody = [
       'Proposed from the Mushi Mushi console design plane (Plan 019).',
       '',
-      ...files.map((x) => `- \`${x.ch.path}\`: ${textOnly(x.ch.reason)}`),
+      ...files.map((x) => `- \`${textOnly(x.ch.path)}\`: ${textOnly(x.ch.reason)}`),
       '',
       'This PR stays a **draft** so your CI does not run until you mark it ready for review.',
       `Requested by ${c.get('authMethod') === 'apiKey' ? `API key ${String(c.get('apiKeyPrefix') ?? '')}` : `console user ${userId}`}.`,

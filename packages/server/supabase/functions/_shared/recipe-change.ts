@@ -226,7 +226,7 @@ export async function executeRecipeChangeJob(db: Db, jobId: string, input: Recip
       body: [
         'Proposed by Mushi Mushi from the app recipe (Plan 019).',
         '',
-        ...plan.files.map((f) => `- \`${f.path}\`: ${textOnly(f.reason)}`),
+        ...plan.files.map((f) => `- \`${textOnly(f.path)}\`: ${textOnly(f.reason)}`),
         '',
         input.element === 'store' || input.element === 'release'
           ? 'After you merge, your own CI publishes the listing with your own key. Mushi Mushi never publishes to a store.'

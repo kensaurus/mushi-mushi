@@ -15,13 +15,13 @@ export function buildPRBody(context: FixContext, fixResult: FixResult): string {
     : 'No reproduction steps available'
 
   const sentry = context.sentryAnalysis
-    ? `\n### Sentry Correlation\n- Issue: ${context.sentryAnalysis.issueUrl ?? 'N/A'}\n- Root Cause: ${textOnly(context.sentryAnalysis.rootCause ?? 'N/A')}`
+    ? `\n### Sentry Correlation\n- Issue: ${textOnly(context.sentryAnalysis.issueUrl ?? 'N/A')}\n- Root Cause: ${textOnly(context.sentryAnalysis.rootCause ?? 'N/A')}`
     : ''
 
   return `## Mushi Mushi Auto-Fix
 
 **Report**: \`${context.reportId}\`
-**Category**: ${context.report.category} | **Severity**: ${context.report.severity}
+**Category**: ${textOnly(context.report.category)} | **Severity**: ${context.report.severity}
 
 ### Summary
 ${textOnly(context.report.summary ?? context.report.description.slice(0, 200))}
@@ -36,7 +36,7 @@ ${reproSteps}
 ${textOnly(fixResult.summary)}
 
 ### Changes
-- Files: ${fixResult.filesChanged.join(', ')}
+- Files: ${textOnly(fixResult.filesChanged.join(', '))}
 - Lines changed: ${fixResult.linesChanged}
 ${sentry}
 

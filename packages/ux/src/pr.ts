@@ -68,7 +68,7 @@ export function prBody(state: RunState): string {
     const kept = keptOf(s.iterations)
     const tried = s.iterations.length
     if (tried === 0) continue
-    lines.push(`### ${textOnly(s.surface.label)} \`${s.surface.path}\``, `${kept.length} of ${tried} attempts kept.`, '')
+    lines.push(`### ${textOnly(s.surface.label)} \`${textOnly(s.surface.path)}\``, `${kept.length} of ${tried} attempts kept.`, '')
     for (const it of kept) {
       const what = textOnly((it.step ?? it.reason).replace(/\s+/g, ' ')).slice(0, 220)
       const checker = it.checker ? ` ${it.checker.model}: ${it.checker.error ? 'could not review' : it.checker.verdict === 'keep' ? 'agrees' : 'unsure'}.` : ''
