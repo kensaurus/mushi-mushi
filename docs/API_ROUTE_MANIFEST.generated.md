@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-22 · **1143** routes, 30 middleware, 509 forwarders.
+> Generated: 2026-12-22 · **1143** routes, 30 middleware, 523 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -554,16 +554,16 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/cursor-turns` | `jwtAuth` | jwt | checked | callerCanAccessProject, keyDenied, resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/cursor-turns.ts` |
 | PUT | `/v1/admin/projects/:id/cursor-turns` | `jwtAuth` | jwt | checked | callerCanAccessProject, keyDenied, resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/cursor-turns.ts` |
 | GET | `/v1/admin/projects/:id/db-advisors` | `jwtAuth` | jwt | checked | resolveOwnedProject, summarizeDbHealth | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
-| GET | `/v1/admin/projects/:id/design` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, composeDesignPlane, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| POST | `/v1/admin/projects/:id/design/changes` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| GET | `/v1/admin/projects/:id/design/deviance` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| POST | `/v1/admin/projects/:id/design/deviance/run` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| GET | `/v1/admin/projects/:id/design/directions` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| POST | `/v1/admin/projects/:id/design/dispatch-findings` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| GET | `/v1/admin/projects/:id/design/excerpt` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, composeDesignPlane, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| GET | `/v1/admin/projects/:id/design/settings` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| PUT | `/v1/admin/projects/:id/design/settings` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| GET | `/v1/admin/projects/:id/design/tokens` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/design` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, composeDesignPlane, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| POST | `/v1/admin/projects/:id/design/changes` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/design/deviance` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| POST | `/v1/admin/projects/:id/design/deviance/run` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/design/directions` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| POST | `/v1/admin/projects/:id/design/dispatch-findings` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/design/excerpt` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, composeDesignPlane, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/design/settings` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| PUT | `/v1/admin/projects/:id/design/settings` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/design/tokens` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/detectors` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/evolution-history` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
 | GET | `/v1/admin/projects/:id/experience/heat` | `jwtAuth` | jwt | checked | aggregateBreakdownCoverage, breakdownCoverage, diagnosed, empty, userCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/experience-heat.ts` |
@@ -621,14 +621,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | PUT | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | GET | `/v1/admin/projects/:id/radar` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-more | `packages/server/supabase/functions/api/routes/radar.ts` |
 | POST | `/v1/admin/projects/:id/radar/run` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-more | `packages/server/supabase/functions/api/routes/radar.ts` |
-| GET | `/v1/admin/projects/:id/recipe` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, composeRecipe, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/recipe` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, composeRecipe, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | POST | `/v1/admin/projects/:id/recipe/changes` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | GET | `/v1/admin/projects/:id/recipe/changes/:jobId` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | GET | `/v1/admin/projects/:id/recipe/changes/:jobId/stream` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | GET | `/v1/admin/projects/:id/recipe/drift` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, loadLatestDesignScans | internal | api-more | `packages/server/supabase/functions/api/routes/recipe-ingest.ts` |
-| GET | `/v1/admin/projects/:id/recipe/elements/:element` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, composeRecipe, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| GET | `/v1/admin/projects/:id/recipe/history` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
-| POST | `/v1/admin/projects/:id/recipe/refresh` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/recipe/elements/:element` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, composeRecipe, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/admin/projects/:id/recipe/history` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| POST | `/v1/admin/projects/:id/recipe/refresh` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/admin/projects/:id/recipe/sources` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, readRecipeSources | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
 | POST | `/v1/admin/projects/:id/release-freezes/:freezeId/lift` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/quality-gate.ts` |
 | PUT | `/v1/admin/projects/:id/release-settings` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/merge-queue.ts` |
@@ -1031,7 +1031,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | DELETE | `/v1/cli/projects/:id/keys/:keyPrefix/revoke` | `cliToken` | jwt | checked | callerCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/cli-auth.ts` |
 | POST | `/v1/content-quality` | `apiKeyAuth` | apiKey | checked | checkIngestQuota | internal | api-more | `packages/server/supabase/functions/api/routes/content-quality.ts` |
 | POST | `/v1/content-quality/callback` | `public` | public | signature | A project's content-regeneration hook calls it; the callback HMAC is verified with that project's own webhook secret; no secret means refused before anything is read or written | internal | api-more | `packages/server/supabase/functions/api/routes/content-quality.ts` |
-| GET | `/v1/design-assets/:projectId` | `public` | public | token | A design asset by a signed, expiring URL (verifyAssetSignature over project, path and expiry); the path must be listed in that project | internal | api | `packages/server/supabase/functions/api/routes/recipe.ts` |
+| GET | `/v1/design-assets/:projectId` | `public` | public | token | A design asset by a signed, expiring URL (verifyAssetSignature over project, path and expiry); the path must be listed in that project | internal | api-repo | `packages/server/supabase/functions/api/routes/recipe.ts` |
 | GET | `/v1/health` | `public` | public | none | Liveness probe (versioned alias); the same document for every caller, no tenant data | public | api | `packages/server/supabase/functions/api/routes/discovery.ts` |
 | POST | `/v1/ingest/ai-scan` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject, ingest | internal | api-more | `packages/server/supabase/functions/api/routes/ai-scan.ts` |
 | POST | `/v1/ingest/metrics` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/public.ts` |
@@ -1451,6 +1451,15 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/codebase/wiki/sources/:sourceId/retry` | api, api-more | api-repo |
 | ALL | `/v1/admin/projects/:id/cursor-payers` | api, api-more | api-loop |
 | ALL | `/v1/admin/projects/:id/cursor-turns` | api | api-more |
+| ALL | `/v1/admin/projects/:id/design` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/design/changes` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/design/deviance` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/design/deviance/run` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/design/directions` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/design/dispatch-findings` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/design/excerpt` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/design/settings` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/design/tokens` | api | api-repo |
 | ALL | `/v1/admin/projects/:id/detectors` | api, api-more | api-repo |
 | ALL | `/v1/admin/projects/:id/experience/heat` | api | api-loop |
 | ALL | `/v1/admin/projects/:id/fix-agent` | api, api-more | api-loop |
@@ -1491,10 +1500,14 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/quality-policy` | api | api-more |
 | ALL | `/v1/admin/projects/:id/radar` | api | api-more |
 | ALL | `/v1/admin/projects/:id/radar/run` | api | api-more |
+| ALL | `/v1/admin/projects/:id/recipe` | api | api-repo |
 | ALL | `/v1/admin/projects/:id/recipe/changes` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/recipe/changes/:jobId` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/recipe/changes/:jobId/stream` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/recipe/drift` | api | api-more |
+| ALL | `/v1/admin/projects/:id/recipe/elements/:element` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/recipe/history` | api | api-repo |
+| ALL | `/v1/admin/projects/:id/recipe/refresh` | api | api-repo |
 | ALL | `/v1/admin/projects/:id/recipe/sources` | api | api-ext |
 | ALL | `/v1/admin/projects/:id/release-freezes/:freezeId/lift` | api | api-more |
 | ALL | `/v1/admin/projects/:id/release-settings` | api | api-repo |
@@ -1697,6 +1710,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/work/*` | api | api-more |
 | ALL | `/v1/content-quality` | api | api-more |
 | ALL | `/v1/content-quality/callback` | api | api-more |
+| ALL | `/v1/design-assets/:projectId` | api | api-repo |
 | ALL | `/v1/ingest/ai-scan` | api | api-more |
 | ALL | `/v1/ingest/radar` | api | api-more |
 | ALL | `/v1/ingest/recipe` | api | api-more |

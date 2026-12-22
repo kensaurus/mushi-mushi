@@ -219,6 +219,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'production-check', register: 'registerProductionCheckRoutes', count: 2 },
   { file: 'spend-ledger', register: 'registerSpendLedgerRoutes', count: 3 },
   { file: 'pull-requests', register: 'registerPullRequestRoutes', count: 2 },
+  // 2026-12-23, from api (7 KB under its upload budget): the App Recipe and the design plane.
+  { file: 'recipe', register: 'registerRecipeRoutes', count: 14 },
 ]
 
 describe('route groups that run in api-more', () => {

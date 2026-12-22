@@ -80,6 +80,7 @@ import { registerProductionCheckRoutes } from '../api/routes/production-check.ts
 import { registerSpendLedgerRoutes } from '../api/routes/spend-ledger.ts'
 import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
+import { registerRecipeRoutes } from '../api/routes/recipe.ts'
 
 ensureSentry('api-repo')
 
@@ -153,6 +154,8 @@ registerProductionCheckRoutes(app)
 registerSpendLedgerRoutes(app)
 registerPullRequestRoutes(app)
 registerOpenApiRoute(app)
+// The App Recipe and the design plane, from api on 2026-12-23 (its upload budget): their imports already ship here.
+registerRecipeRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
