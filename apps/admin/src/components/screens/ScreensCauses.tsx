@@ -145,9 +145,9 @@ export function ScreensCauses({
   )
 }
 
-/** "Seen on 6 screens": a link-weight button in the row's meta column, 32 px tall without growing it. */
+/** "Seen on Settings": a link-weight button on the row's second line, 32 px tall without growing it. */
 const SEEN_ON =
-  '-my-1.5 inline-flex min-h-8 max-w-56 shrink-0 items-center rounded-md px-1.5 text-xs font-medium text-link hover:bg-surface-overlay hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:my-0 max-sm:min-h-10'
+  '-my-1.5 inline-flex min-h-8 max-w-56 items-center rounded-md align-middle text-xs font-medium text-link hover:bg-surface-overlay hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:my-0 max-sm:min-h-10'
 
 /**
  * One problem, one line (2026-12-10, the lead on the owner's delegation): its mark, the problem, its
@@ -202,14 +202,10 @@ function CauseRow({
         </span>
       }
       sub={
+        // Where it was seen sits on this line, not in the shared facts column: with that column and
+        // one long verdict, every title in the list had no width left (live, 2026-12-22).
         <span title={c.fix}>
-          <span className="font-medium text-fg">Fix: </span>
-          {c.fix}
-        </span>
-      }
-      meta={
-        <>
-          {c.mark && causeDismissed(c) ? <span className="text-fg-muted">{markLine(c.mark)}</span> : null}
+          {c.mark && causeDismissed(c) ? <span className="text-fg-muted">{markLine(c.mark)} · </span> : null}
           {screens.length === 1 ? (
             <button type="button" className={SEEN_ON} title={screens[0]!.label} onClick={() => onOpenScreen(screens[0]!.key)}>
               <span className="truncate">
@@ -219,7 +215,10 @@ function CauseRow({
           ) : screens.length > 1 ? (
             <span className="whitespace-nowrap">{disagree ? `Compares ${screens.length} screens` : `Seen on ${screens.length} screens`}</span>
           ) : null}
-        </>
+          {screens.length > 0 ? ' · ' : null}
+          <span className="font-medium text-fg">Fix: </span>
+          {c.fix}
+        </span>
       }
       actions={verdicts ? <ScreensFindingActions projectId={verdicts.projectId} runId={verdicts.runId} cause={c} onChanged={verdicts.onChanged} checkedAt={verdicts.checkedAt ?? null} compact /> : null}
       detail={
