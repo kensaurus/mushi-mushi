@@ -41,12 +41,13 @@ import {
 import { parsePullRequestUrl } from '../_shared/pr-substance.ts'
 import { branchBusy } from '../_shared/work-asks.ts'
 import { cursorModelsCached, loadFollowupSettings, orgFollowupsToday, type FollowupKey } from '../_shared/review-followup-db.ts'
+import { legacyKeyFingerprint } from '../_shared/cursor-payer.ts'
 import type { FollowupDeps } from './index.ts'
 
 const log = rootLog.child('person-changes')
 const BATCH = 20
 const COLUMNS =
-  'id, project_id, fix_attempt_id, report_id, report_count, pr_url, body, runner, status, head_sha_before, model, failed_model, retried, cursor_agent_id, cursor_run_id, key_id, key_kind, dispatched_at, created_at, updated_at, finished_at'
+  'id, project_id, fix_attempt_id, report_id, report_count, pr_url, body, runner, status, head_sha_before, model, failed_model, retried, cursor_agent_id, cursor_run_id, key_id, key_kind, source, legacy_key_sha256, dispatched_at, created_at, updated_at, finished_at'
 
 export interface AskRow {
   id: string
@@ -69,6 +70,9 @@ export interface AskRow {
   /** The account that pays. `key_kind` null: nobody chose one yet, so Mushi picks. */
   key_id: string | null
   key_kind: 'pool' | 'legacy' | null
+  /** console or github_comment. A comment-started legacy ask keeps the original key fingerprint. */
+  source?: 'console' | 'github_comment' | null
+  legacy_key_sha256?: string | null
   dispatched_at: string | null
   created_at: string
   updated_at: string
@@ -321,6 +325,13 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     ? await d.keyForRun(db, row as never, organizationId)
     : await d.resolveKey(db, { projectId: row.project_id, organizationId, keyId: row.key_id })
   if (!key.ok) return needsPerson(`The Cursor account for this cannot be used: ${FOLLOWUP_REASONS[key.reason]}`)
+  if (row.source === 'github_comment' && row.key_kind === 'legacy') {
+    const stored = typeof row.legacy_key_sha256 === 'string' ? row.legacy_key_sha256 : ''
+    const current = key.apiKey ? await legacyKeyFingerprint(key.apiKey) : ''
+    if (!/^[0-9a-f]{64}$/.test(stored) || current !== stored) {
+      return needsPerson('The Cursor account that paid for this fix is no longer the one connected.')
+    }
+  }
   const spec = row.model ?? ((ctx.settings?.cursor_default_model as string | null | undefined)?.trim() || null)
   if (!spec) return needsPerson('No Cursor model is set for this app. Choose one in Integrations.')
   let checked: ReturnType<typeof validateCursorModel>

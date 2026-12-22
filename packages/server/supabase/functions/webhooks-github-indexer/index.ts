@@ -2561,7 +2561,12 @@ app.post('/webhooks-github-indexer', async (c) => {
   // ~10 distinct event-type branches/early-returns below — threading a
   // second resolve() through each would duplicate that bookkeeping without
   // adding signal to the webhook_audit_log dashboard.
-  await auditRow.resolve('accepted', 200, Date.now() - t0);
+  // issue_comment is recorded accepted only after the comment handler finishes.
+  // A crash before the ask exists must leave the delivery open, so GitHub's
+  // redelivery can resume it. Other events keep the earlier gate record.
+  if (event !== 'issue_comment') {
+    await auditRow.resolve('accepted', 200, Date.now() - t0);
+  }
 
   // pull_request.*: covers opened / reopened / converted_to_draft /
   // ready_for_review / closed. Each updates `fix_attempts.pr_state`, emits a
@@ -2614,8 +2619,15 @@ app.post('/webhooks-github-indexer', async (c) => {
   // "/mushi change" on a Mushi pull request asks for changes, when the commenter may change the repository
   // (github-comment-ask.ts). Other comments, including @cursor, are ignored there, without a reply.
   if (event === 'issue_comment') {
-    const outcome = await handleIssueCommentDelivery(JSON.parse(raw) as IssueCommentPayload, deliveryId);
-    return c.json({ ok: true, outcome: outcome.outcome, reason: outcome.reason }, 202);
+    try {
+      const outcome = await handleIssueCommentDelivery(JSON.parse(raw) as IssueCommentPayload, deliveryId);
+      await auditRow.resolve('accepted', 202, Date.now() - t0);
+      return c.json({ ok: true, outcome: outcome.outcome, reason: outcome.reason }, 202);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'comment ask failed';
+      await auditRow.resolve('error', 500, Date.now() - t0, message);
+      throw err;
+    }
   }
 
   // check_run.*: emits ci_started / ci_resolved fix_events and keeps the

@@ -94,6 +94,27 @@ describe('starting', () => {
     expect(t.row()).toMatchObject({ status: 'dispatched', head_sha_before: 'head2' })
   })
 
+  it('a comment-started legacy ask starts no agent when the Integrations key was replaced after admission', async () => {
+    const { legacyKeyFingerprint } = await import('../../supabase/functions/_shared/cursor-payer.ts')
+    const paid = 'crsr_original'
+    const fingerprint = await legacyKeyFingerprint(paid)
+    const replaced = setup(
+      ask({ key_id: null, key_kind: 'legacy', source: 'github_comment', legacy_key_sha256: fingerprint }),
+      { keyForRun: async () => ({ ok: true, apiKey: 'crsr_replacement', keyId: null, cacheKey: 'legacy:p1', source: 'legacy' }) },
+    )
+    await replaced.tick()
+    expect(replaced.calls.create).toEqual([])
+    expect(replaced.row()).toMatchObject({ status: 'needs_person', reason: expect.stringContaining('no longer the one connected') })
+
+    const same = setup(
+      ask({ key_id: null, key_kind: 'legacy', source: 'github_comment', legacy_key_sha256: fingerprint, retried: true }),
+      { keyForRun: async () => ({ ok: true, apiKey: paid, keyId: null, cacheKey: 'legacy:p1', source: 'legacy' }) },
+    )
+    await same.tick()
+    expect(same.calls.create).toHaveLength(1)
+    expect(same.calls.create[0]!.apiKey).toBe(paid)
+  })
+
   it('a chosen account that was deleted, or is out of credit, goes to the person and never to another account', async () => {
     const gone = setup(ask({ key_id: null }))
     await gone.tick()

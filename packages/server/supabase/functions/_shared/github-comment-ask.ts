@@ -102,6 +102,8 @@ export interface CommentPayer {
   /** The pool key that pays; null for the app's own Integrations key. */
   keyId: string | null
   kind: 'pool' | 'legacy'
+  /** SHA-256 of the Integrations key that paid for the original fix. Null for a pool key. */
+  legacyKeySha256?: string | null
 }
 
 /** A delivery already recorded. `received` or `failed` with no ask is resumed, not treated as done. */

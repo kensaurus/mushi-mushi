@@ -1,7 +1,9 @@
 /**
  * Runs the GitHub comment-ask migrations on PGlite: deleting a project keeps
- * the repository's admission rows, and settle_github_comment_ask never clears
- * a queued ask. Not run against a hosted database.
+ * the repository's admission rows, settle_github_comment_ask never clears
+ * a queued ask, a comment ask stores the Integrations key fingerprint, and
+ * settlement takes the repository lock before the comment row. Not run
+ * against a hosted database.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -37,7 +39,8 @@ beforeAll(async () => {
   await db.exec(sql('20261220100000_github_comment_asks.sql'))
   await db.exec(sql('20261220110000_github_comment_ask_admit.sql'))
   await db.exec(sql('20261220120000_github_comment_ask_keep.sql'))
-  await db.exec(sql('20261220120000_github_comment_ask_keep.sql'))
+  await db.exec(sql('20261222100000_github_comment_ask_dispatch.sql'))
+  await db.exec(sql('20261222100000_github_comment_ask_dispatch.sql'))
 })
 afterAll(async () => db.close())
 
@@ -77,5 +80,28 @@ describe('github comment asks survive a project delete and a failed redelivery',
     )).rows[0]
     expect(after).toEqual({ outcome: 'queued', ask_id: row.ask_id })
     expect(queued.rows[0]?.outcome).toBe('refused')
+  })
+
+  it('a comment ask stores the Integrations key fingerprint, and settlement locks the repository before the row', async () => {
+    const hash = 'a'.repeat(64)
+    const stored = await db.query<{ admit: { status: string } }>(
+      `select public.admit_github_comment_ask('d-hash', 300, $1, 'o/hash', 'https://github.com/o/hash/pull/3', 'reviewer', 42, $2, array[$3]::uuid[], 'keep it', 'abc', null, 'legacy', $4) as admit`,
+      [P2, F2, R2, hash],
+    )
+    expect(stored.rows[0]!.admit.status).toBe('queued')
+    const row = await db.query<{ legacy_key_sha256: string }>(
+      `select legacy_key_sha256 from fix_change_requests where comment_id = 300`,
+    )
+    expect(row.rows[0]!.legacy_key_sha256).toBe(hash)
+
+    const settle = sql('20261222100000_github_comment_ask_dispatch.sql')
+    const body = settle.slice(settle.indexOf('create or replace function public.settle_github_comment_ask'))
+    const unlocked = body.indexOf('select repo into v_repo')
+    const advisory = body.indexOf('pg_advisory_xact_lock')
+    const locked = body.indexOf('for update')
+    expect(unlocked).toBeGreaterThan(0)
+    expect(advisory).toBeGreaterThan(unlocked)
+    expect(locked).toBeGreaterThan(advisory)
+    expect(body.slice(unlocked, advisory)).not.toContain('for update')
   })
 })

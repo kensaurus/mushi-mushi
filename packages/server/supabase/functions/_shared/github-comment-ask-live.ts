@@ -159,8 +159,9 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
         if (error) return { ok: false }
         const settings = data as { cursor_default_model?: string | null; cursor_api_key_ref?: string | null } | null
         const model = settings?.cursor_default_model ?? null
+        let stored: string | null = null
         if (startWith === INTEGRATIONS) {
-          const stored = legacyFingerprintOf(fix.external_agent_ref)
+          stored = legacyFingerprintOf(fix.external_agent_ref)
           if (!stored) return { ok: false }
           const secret = await resolveVaultRef(db as never, settings?.cursor_api_key_ref ?? null)
           if (!secret) return { ok: false }
@@ -170,7 +171,7 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
         if (!chosen.ok) return { ok: false }
         if (startWith === INTEGRATIONS) {
           if (chosen.key.source !== 'legacy') return { ok: false }
-          return { ok: true, payer: { keyId: null, kind: 'legacy' } }
+          return { ok: true, payer: { keyId: null, kind: 'legacy', legacyKeySha256: stored } }
         }
         if (!chosen.key.keyId || chosen.key.keyId !== startWith) return { ok: false }
         return { ok: true, payer: { keyId: chosen.key.keyId, kind: 'pool' } }
@@ -199,6 +200,7 @@ function liveDeps(db: Db, installationId: number): CommentAskDeps {
         p_head_sha: input.headSha,
         p_key_id: input.payer.keyId,
         p_key_kind: input.payer.kind,
+        p_legacy_key_sha256: input.payer.kind === 'legacy' ? input.payer.legacyKeySha256 ?? null : null,
       })
       if (error) {
         log.warn('comment ask not stored', { fixId: input.fix.id, err: error.message })

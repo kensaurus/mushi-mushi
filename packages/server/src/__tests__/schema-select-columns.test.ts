@@ -58,6 +58,10 @@ const PENDING_COLUMNS: Record<string, { migration: string; columns: string[] }> 
     migration: '20261220100000_github_comment_asks',
     columns: ['id', 'delivery_id', 'comment_id', 'project_id', 'repo', 'pr_url', 'commenter_login', 'commenter_id', 'outcome', 'reason', 'ask_id', 'created_at', 'updated_at'],
   },
+  fix_change_requests: {
+    migration: '20261220100000_github_comment_asks, 20261222100000_github_comment_ask_dispatch',
+    columns: ['source', 'requested_by_login', 'requested_by_github_id', 'comment_id', 'legacy_key_sha256'],
+  },
   project_settings: {
     migration: '20261209300100_local_model_shadow, 20261212400000_cursor_accounts_take_turns, 20261215110000_reporter_fix_link_setting, 20261217130000_fix_role_router, 20261218260000_owner_merges_only',
     columns: ['ai_task_policies', 'cursor_turn_key_ids', 'reporter_fix_link', 'fix_plan_model', 'fix_write_model', 'fix_review_model', 'fix_plan_mode', 'owner_merges_only'],

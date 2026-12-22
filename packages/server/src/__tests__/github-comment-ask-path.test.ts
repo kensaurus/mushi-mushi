@@ -121,6 +121,7 @@ function admitOn(db: ReturnType<typeof makeFakeDb>, args: Record<string, unknown
       head_sha_before: args.p_head_sha,
       key_id: args.p_key_id,
       key_kind: args.p_key_kind,
+      legacy_key_sha256: args.p_legacy_key_sha256 ?? null,
       source: 'github_comment',
       requested_by_login: args.p_login,
       requested_by_github_id: args.p_github_user_id,
@@ -508,6 +509,21 @@ describe('a /mushi change comment through the webhook and the worker', () => {
       }],
     })
     expect((await handleIssueCommentDelivery(comment(), 'delivery-legacy-same')).outcome).toBe('queued')
-    expect(same.table('fix_change_requests')[0]).toMatchObject({ key_id: null, key_kind: 'legacy' })
+    expect(same.table('fix_change_requests')[0]).toMatchObject({ key_id: null, key_kind: 'legacy', legacy_key_sha256: fingerprint })
+  })
+
+  it('the webhook records an issue_comment delivery accepted only after the comment handler returns', () => {
+    const src = readFileSync(resolve(__dirname, '../../supabase/functions/webhooks-github-indexer/index.ts'), 'utf8')
+    const early = src.indexOf("if (event !== 'issue_comment')")
+    const handler = src.indexOf('await handleIssueCommentDelivery(')
+    const accepted = src.indexOf("await auditRow.resolve('accepted', 202")
+    const failed = src.indexOf("await auditRow.resolve('error', 500")
+    expect(early).toBeGreaterThan(0)
+    expect(handler).toBeGreaterThan(early)
+    expect(accepted).toBeGreaterThan(handler)
+    expect(failed).toBeGreaterThan(handler)
+    const gate = src.slice(early, src.indexOf('// pull_request.*'))
+    expect(gate).toContain("if (event !== 'issue_comment')")
+    expect(gate).toContain("resolve('accepted', 200")
   })
 })
