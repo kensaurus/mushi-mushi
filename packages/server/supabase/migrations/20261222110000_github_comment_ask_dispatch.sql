@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration: 20261222100000_github_comment_ask_dispatch
+-- Migration: 20261222110000_github_comment_ask_dispatch
 -- Purpose:   A comment-started ask keeps the Integrations key fingerprint from
 --            the fix it continues, and settlement takes the repository lock
 --            before the comment row, the same order as admission.

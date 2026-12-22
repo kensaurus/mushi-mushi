@@ -39,8 +39,8 @@ beforeAll(async () => {
   await db.exec(sql('20261220100000_github_comment_asks.sql'))
   await db.exec(sql('20261220110000_github_comment_ask_admit.sql'))
   await db.exec(sql('20261220120000_github_comment_ask_keep.sql'))
-  await db.exec(sql('20261222100000_github_comment_ask_dispatch.sql'))
-  await db.exec(sql('20261222100000_github_comment_ask_dispatch.sql'))
+  await db.exec(sql('20261222110000_github_comment_ask_dispatch.sql'))
+  await db.exec(sql('20261222110000_github_comment_ask_dispatch.sql'))
 })
 afterAll(async () => db.close())
 
@@ -94,7 +94,7 @@ describe('github comment asks survive a project delete and a failed redelivery',
     )
     expect(row.rows[0]!.legacy_key_sha256).toBe(hash)
 
-    const settle = sql('20261222100000_github_comment_ask_dispatch.sql')
+    const settle = sql('20261222110000_github_comment_ask_dispatch.sql')
     const body = settle.slice(settle.indexOf('create or replace function public.settle_github_comment_ask'))
     const unlocked = body.indexOf('select repo into v_repo')
     const advisory = body.indexOf('pg_advisory_xact_lock')
