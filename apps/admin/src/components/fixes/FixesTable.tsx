@@ -140,7 +140,6 @@ export function FixesTable({
     isInFlight: inFlightReportIds.has(fix.report_id),
     onToggle: () => onToggle(fix.id),
     onRetry: onRetry ? () => onRetry(fix.report_id) : undefined,
-    onRefreshed,
     selected: selectedIds?.has(fix.id) ?? false,
     onSelectChange: onSelectFix ? (on: boolean) => onSelectFix(fix.id, on) : undefined,
     selectionDisabled,

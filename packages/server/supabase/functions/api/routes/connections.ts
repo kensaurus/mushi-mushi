@@ -23,7 +23,6 @@ import { loadIntegrationHealth } from '../../_shared/integration-health-rollup.t
 import { hostOnline } from '../../_shared/work-lanes.ts'
 import { SCREENS_KEY_LABEL, SCREENS_LANDED_STATUSES, SCREENS_WORKFLOW_SOURCES } from '../../_shared/screens-setup.ts'
 import { buildConnections } from '../../_shared/connections-health.ts'
-import { cursorKeyAppsFor, type CursorAppScope } from '../../_shared/fix-availability.ts'
 import { callerCanAccessProjects, enumerateAccessibleProjectIds, jsonError } from '../shared.ts'
 
 const MAX_APPS = 50
@@ -40,8 +39,8 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
 
     const roles = await callerCanAccessProjects(c, db, userId, ids)
     const [projectsRes, settingsRes, reposRes, lanesRes, keysRes, prsRes, capturesRes] = await Promise.all([
-      db.from('projects').select('id, name, organization_id, owner_id').in('id', ids),
-      db.from('project_settings').select('project_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref, autofix_enabled, autofix_agent, autofix_mode').in('project_id', ids),
+      db.from('projects').select('id, name').in('id', ids),
+      db.from('project_settings').select('project_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref, autofix_enabled').in('project_id', ids),
       db.from('project_repos').select('project_id, repo_url, is_primary, github_app_installation_id').in('project_id', ids),
       db.from('work_lanes').select('project_id, host_id').in('project_id', ids),
       db.from('project_api_keys').select('project_id, is_active').in('project_id', ids).eq('label', SCREENS_KEY_LABEL),
@@ -67,19 +66,6 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
     const online = new Set(((hosts ?? []) as Array<{ id: string; last_heartbeat_at: string | null; revoked_at: string | null }>).filter((h) => !h.revoked_at && hostOnline(h.last_heartbeat_at, now)).map((h) => h.id))
     const workersOnline = new Set(lanes.filter((l) => online.has(l.host_id)).map((l) => l.project_id))
 
-    const settingsRows = (settingsRes.data ?? []) as Array<{ project_id: string; autofix_agent?: string | null }>
-    const agentOf = new Map(settingsRows.map((s) => [s.project_id, s.autofix_agent ?? null]))
-    const apps = ((projectsRes.data ?? []) as Array<{ id: string; organization_id: string | null; owner_id: string | null }>).map((p): CursorAppScope => ({
-      id: p.id,
-      organization_id: p.organization_id,
-      owner_id: p.owner_id,
-      autofix_agent: agentOf.get(p.id) ?? null,
-    }))
-    // No Cursor apps: do not read keys (an empty project list must not build an empty filter). A failed
-    // read keeps every other line and says Cursor could not be checked.
-    const cursor = await cursorKeyAppsFor(db, apps, now.getTime())
-    const cursorKeyApps = cursor.served
-
     const lastCaptures = new Map<string, string>()
     for (const r of (capturesRes.data ?? []) as Array<{ project_id: string; started_at: string }>) if (!lastCaptures.has(r.project_id)) lastCaptures.set(r.project_id, r.started_at)
 
@@ -93,8 +79,6 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
       repos: (reposRes.data ?? []) as never,
       health,
       workersOnline,
-      cursorKeyApps,
-      cursorKeysUnknown: cursor.unknown,
       screensKeys: (keysRes.data ?? []) as Array<{ project_id: string; is_active: boolean }>,
       screensPrs: new Set(((prsRes.data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id)),
       lastCaptures,

@@ -99,49 +99,16 @@ function AskDialog(props: DialogProps) {
   const { fix, projectId, onClose } = props
   const [startOver, setStartOver] = useState(false)
   const options = usePageData<AskOptions>(askOptionsPath(projectId, fix.id), { scope: 'project' })
-  // Ask for changes never closes the pull request. Start over is only reached by its own step, which says so.
-  if (startOver) return <StartOverDialog {...props} options={options.data ?? null} onBack={() => setStartOver(false)} />
-  if (options.data?.continues === true) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
-  if (options.data?.continues === false) return <NotContinuingDialog {...props} onStartOver={() => setStartOver(true)} />
-  const failed = !!options.error || !!options.data
+  // Only a server that says it continues gets the continue step. Every other answer (an older server) starts over.
+  if (startOver || (options.data && options.data.continues !== true)) return <StartOverDialog {...props} options={options.data ?? null} onBack={startOver ? () => setStartOver(false) : undefined} />
+  if (options.data) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
   return (
-    <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmKind="bring" confirmDisabled={!failed} onCancel={onClose} onConfirm={() => options.reload()}>
-      {failed ? (
-        <div className="mt-3 space-y-2">
-          <p className="text-xs text-danger" role="alert" data-testid="fix-ask-options-error">Mushi Mushi could not check this pull request. It is still open.</p>
-          <p className="text-xs text-fg-muted">
-            Wrong approach?{' '}
-            <button type="button" onClick={() => setStartOver(true)} className="underline hover:text-fg" data-testid="fix-ask-start-over">
-              Start over
-            </button>{' '}
-            closes this pull request and does the fix again.
-          </p>
-        </div>
+    <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmKind="bring" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
+      {options.error ? (
+        <p className="mt-3 text-xs text-danger" role="alert" data-testid="fix-ask-options-error">Mushi Mushi could not check this pull request. It is still open.</p>
       ) : (
         <p className="mt-3 text-xs text-fg-muted" role="status">Checking this pull request…</p>
       )}
-    </ConfirmDialog>
-  )
-}
-
-/** The app cannot add changes to the pull request yet. Nothing is sent; Start over is a separate, explicit step. */
-function NotContinuingDialog({ fix, onClose, onStartOver }: DialogProps & { onStartOver: () => void }) {
-  const pr = fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request'
-  return (
-    <ConfirmDialog
-      title="Ask for changes"
-      body={`Mushi Mushi cannot add changes to ${pr} yet, so nothing is sent and the pull request stays open.`}
-      onCancel={onClose}
-      onConfirm={onStartOver}
-      hideConfirm
-    >
-      <p className="mt-3 text-xs text-fg-muted">
-        Wrong approach?{' '}
-        <button type="button" onClick={onStartOver} className="underline hover:text-fg" data-testid="fix-ask-start-over">
-          Start over
-        </button>{' '}
-        closes {pr} and does the fix again.
-      </p>
     </ConfirmDialog>
   )
 }

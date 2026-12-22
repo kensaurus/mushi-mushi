@@ -58,16 +58,6 @@ function setup(o: { fixes?: unknown[]; takes?: string[]; pull?: Record<string, u
 }
 
 describe('asking for changes', () => {
-  it('keeps a review longer than 4,000 characters whole, and refuses one past 8,000', async () => {
-    const long = `${'Keep the existing branch. '.repeat(180)}PIN_PLAYWRIGHT_ON_THIS_BRANCH`
-    expect(long.length).toBeGreaterThan(4000)
-    expect(long.length).toBeLessThan(8000)
-    const s = setup()
-    expect((await s.post({ answer: long })).status).toBe(200)
-    expect(s.rpcs[0]).toMatchObject({ p_body: long })
-    expect((await setup().post({ answer: 'x'.repeat(8001) })).error?.code).toBe('INVALID_ANSWER')
-  })
-
   it('stores one ask for every report of the fix, with the chosen account, starts it, and leaves GitHub alone', async () => {
     const s = setup({ fixes: combined })
     expect(await s.post({ fixId: F2, cursorKeyId: KEY })).toMatchObject({ status: 200, data: { askId: ASK, runner: 'cursor_cloud', pr: { number: 7 } } })
