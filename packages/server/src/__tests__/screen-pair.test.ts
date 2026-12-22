@@ -114,7 +114,7 @@ describe('pairVerdict', () => {
     expect(r.line).toBe('Screens: not checked (no page was captured)')
   })
 
-  it('a hold still reports what was not checked, and how many more pages got worse', () => {
+  it('a hold still reports what was not checked, and names every other page that got worse', () => {
     const r = pairVerdict([
       page('/a', side([8, 8], { shotHash: 'a' }), side([5, 5], { shotHash: 'b' })),
       page('/b', side([7, 7], { shotHash: 'a' }), side([5, 5], { shotHash: 'b' })),
@@ -122,8 +122,23 @@ describe('pairVerdict', () => {
     ])
     expect(r.verdict).toBe('hold')
     expect(r.worst?.path).toBe('/a')
-    expect(r.detail).toContain('1 more page got worse.')
+    expect(r.detail).toContain('Also worse: /b (7 → 5).')
     expect(r.detail).toContain('1 not checked: 1 needs a sign-in.')
+  })
+
+  it('says why each page is worse, and counts the ones past the first six', () => {
+    const fell = (path: string) => page(path, side([8, 8], { shotHash: 'a' }), side([5, 5], { shotHash: 'b' }))
+    const sig = (overflowX: boolean) => ({ overflowX, consoleErrors: 0, axeSerious: 0, axeRules: [] as string[], controls: ['Save'] })
+    const wide = page('/wide', side([7], { shotHash: 'a', signals: sig(false) }), side([7], { shotHash: 'b', signals: sig(true) }))
+    const gone = page('/gone', side([7]), side([], { broken: true }))
+    const r = pairVerdict([fell('/a'), wide, gone, fell('/b'), fell('/c'), fell('/d'), fell('/e')])
+    expect(r.worst?.path).toBe('/gone')
+    expect(r.detail).toContain('Also worse: /wide (it scrolls sideways now), /a (8 → 5), /b (8 → 5), /c (8 → 5), /d (8 → 5), and 1 more.')
+  })
+
+  it('one worse page is not repeated', () => {
+    const r = pairVerdict([page('/a', side([8, 8], { shotHash: 'a' }), side([5, 5], { shotHash: 'b' }))])
+    expect(r.detail).not.toContain('Also worse')
   })
 })
 

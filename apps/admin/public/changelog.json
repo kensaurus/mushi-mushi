@@ -12,6 +12,17 @@
       }
     },
     {
+      "id": "2026-12-22-screen-check-names-every-page",
+      "date": "2026-12-22",
+      "title": "A held pull request names every page that got worse",
+      "summary": "When the screen check holds a pull request, it lists each worse page with its reason: up to six by name, the rest as a number. Before, it named one and said how many more there were, so fixing the first page led to a second hold.",
+      "upgrade": {
+        "change": "Only the words of a hold change. What is held, and when, stays the same.",
+        "default": "unchanged",
+        "turnOff": "There is nothing to turn off."
+      }
+    },
+    {
       "id": "2026-12-22-widget-without-email-sign-in",
       "date": "2026-12-22",
       "title": "The widget no longer offers email sign-in",
