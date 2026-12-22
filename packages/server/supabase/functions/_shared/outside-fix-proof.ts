@@ -44,7 +44,9 @@ interface PrCommit {
   merge?: boolean
 }
 
-const TEST_FILE = /(?:^|\/)(?:__tests__|tests?|e2e|specs?)\/|\.(?:test|spec|unit)\.[a-z]+$/i
+// Two expressions, not one with `|`: only the file ending is anchored, and CodeQL reads the mix as a slip.
+const TEST_DIR = /(?:^|\/)(?:__tests__|tests?|e2e|specs?)\//i
+const TEST_FILE = /\.(?:test|spec|unit)\.[a-z]+$/i
 
 /** A commit that takes something back: "Revert …", "revert: take … out", "undo …", "back out …". */
 function isUndo(message: string): boolean {
@@ -103,7 +105,7 @@ function linesLeft(changes: ChangedLines[], unread: ReadonlySet<string>): { line
   }
   const usable = (all: AddedLines): AddedLines => {
     const rows = Object.entries(all).filter(([path, lines]) => lines.length > 0 && !unread.has(path))
-    const code = rows.filter(([path]) => !TEST_FILE.test(path))
+    const code = rows.filter(([path]) => !TEST_DIR.test(path) && !TEST_FILE.test(path))
     return Object.fromEntries(code.length > 0 ? code : rows)
   }
   const plus = usable(added)
