@@ -7,9 +7,8 @@
  *
  *          Reading dropped files, dedupe, the map's sections and a zip writer
  *          are pure; uploadScreens drives the ADR 0073 routes the CLI uses
- *          (`POST /v1/ux/captures`, a PUT per shot) with the console session,
- *          so no key has to be minted to add screens, then hands the review
- *          (score, group, close) to the server (`…/ux-scorecard/:runId/review`).
+ *          (`POST /v1/ux/captures`, a PUT per shot, score, group, close) with
+ *          the console session, so no key has to be minted to add screens.
  */
 
 import { apiFetch, apiFetchMutate } from './supabase'
@@ -551,140 +550,6 @@ export interface UploadProgress {
   step: UploadStep
   done: number
   total: number
-  /** The server reviews the screens: the page only watches, and may be closed. */
-  server?: boolean
-  /**
-   * Screens with a score, when `done` counts every screen the review has
-   * finished (a score, or recorded as not reviewed).
-   */
-  scored?: number
-  /** Why the server's last close request was refused, while it retries. */
-  closeError?: string | null
-}
-
-/** The count on the upload line. `done` is screens finished; `scored` is named when it is lower. */
-export function uploadProgressCount(p: Pick<UploadProgress, 'step' | 'done' | 'total' | 'scored'>): string {
-  if (p.step !== 'uploading' && p.step !== 'reviewing') return ''
-  const base = ` · ${p.done} of ${p.total}`
-  return p.step === 'reviewing' && typeof p.scored === 'number' && p.scored !== p.done ? `${base}, ${p.scored} scored` : base
-}
-
-/** How often the page asks the server how far a folder's review got. */
-const REVIEW_POLL_MS = 3000
-/** Progress calls that may fail in a row before the page stops watching (the review goes on). */
-const REVIEW_POLL_MISSES = 5
-
-type ReviewAnswer = { status?: string; total?: number; scored?: number; handled?: number; failed?: Array<{ page: string; why: string }>; step?: string; closeError?: string | null }
-
-/** What uploadScreens returns. `contact: 'lost'` means the review was not confirmed finished. */
-export interface FolderUploadResult {
-  runId: string
-  reviewed: number
-  errors: string[]
-  /** The page could not confirm the start, or lost the server's progress. The review may still be running. */
-  contact?: 'lost'
-  /** The server could not prove it owns the review. Retry this same run. */
-  handoff?: 'unconfirmed'
-  /** The page reviewed the screens itself (a server without the review route). */
-  by?: 'page'
-}
-
-const REVIEW_LOST = 'This page lost contact with the review. It may still be running. Open the saved check to see it.'
-const REVIEW_UNCONFIRMED = 'The review may have started, but this page could not confirm it. Open the saved check to see it.'
-
-/** The server itself verified that the review route is absent. Proxy 404s are ambiguous. */
-function reviewRouteUnavailable(error: { code?: string; message?: string } | undefined): boolean {
-  return error?.message === 'No such route.'
-}
-
-/** The route answered and refused. Scoring in the page would run beside that answer. */
-function reviewRefused(error: { code?: string; message?: string } | undefined): boolean {
-  return !!error && (error.code === 'NOT_AN_UPLOAD' || error.code === 'NOT_YOURS' || error.code === 'NO_SCREENS' || error.code === 'FORBIDDEN' || error.code === 'VALIDATION_ERROR' || (error.code === 'NOT_FOUND' && error.message !== 'No such route.'))
-}
-
-/** Screens with a score. An answer without `handled` still counts `scored` as finished, and the failures come off it. */
-function reviewedOf(d: ReviewAnswer, total: number): number {
-  if (typeof d.handled === 'number') return Math.max(0, d.scored ?? 0)
-  return Math.max(0, (d.scored ?? total) - (d.failed?.length ?? 0))
-}
-
-/**
- * Hand a stored folder to the server's review (report 7e8b054a: the review ran
- * in this tab, 2 of 70 after 3 minutes, and stopped when the tab closed), then
- * watch it. Null only when this server has no review route: the caller reviews
- * in the page, as before. Any other unsuccessful start is retried once (the
- * handoff is idempotent) and then reported, never scored from the page.
- */
-async function reviewOnServer(
-  projectId: string,
-  runId: string,
-  app: string,
-  total: number,
-  onProgress: (p: UploadProgress) => void,
-  pollMs = REVIEW_POLL_MS,
-  allowBrowserFallback = true,
-): Promise<Omit<FolderUploadResult, 'runId'> | null> {
-  const path = `/v1/admin/projects/${projectId}/ux-scorecard/${encodeURIComponent(runId)}/review`
-  const post = (idempotencyKey?: string) => apiFetchMutate<ReviewAnswer>(path, { method: 'POST', body: JSON.stringify({ app }), ...(idempotencyKey ? { idempotencyKey } : {}) })
-  const startKey = crypto.randomUUID()
-  let r = await post(startKey)
-  if (!r.ok || !r.data?.status) {
-    if (reviewRouteUnavailable(r.error) && allowBrowserFallback) return null
-    if (reviewRefused(r.error)) throw new Error(r.error?.message ?? 'The review did not start.')
-    r = await post(startKey)
-    if (!r.ok || !r.data?.status) {
-      if (reviewRefused(r.error)) throw new Error(r.error?.message ?? 'The review did not start.')
-      return { reviewed: 0, errors: [REVIEW_UNCONFIRMED], contact: 'lost', handoff: 'unconfirmed' }
-    }
-  }
-  let misses = 0
-  for (;;) {
-    const d = r.ok ? r.data : null
-    if (d?.status) {
-      misses = 0
-      const n = d.total || total
-      const failed = d.failed ?? []
-      const finished = Math.min(typeof d.handled === 'number' ? d.handled : (d.scored ?? 0), n)
-      if (d.status !== 'running') {
-        onProgress({ step: 'done', done: n, total: n, server: true, ...(typeof d.scored === 'number' ? { scored: d.scored } : {}) })
-        if (d.status === 'stopped') return { reviewed: reviewedOf(d, n), errors: ['The review was stopped.'] }
-        if (d.status !== 'done') return { reviewed: reviewedOf(d, n), errors: ['The review did not finish. Its reason is shown on the check.'] }
-        return { reviewed: reviewedOf(d, n), errors: failed.map((f) => `${f.page}: ${f.why}`) }
-      }
-      onProgress({
-        step: d.step === 'group' || d.step === 'done' ? 'grouping' : 'reviewing',
-        done: finished,
-        total: n,
-        server: true,
-        ...(typeof d.handled === 'number' && typeof d.scored === 'number' ? { scored: d.scored } : {}),
-        ...(d.closeError ? { closeError: d.closeError } : {}),
-      })
-    } else if (++misses >= REVIEW_POLL_MISSES) {
-      return { reviewed: 0, errors: [REVIEW_LOST], contact: 'lost' }
-    }
-    await new Promise((res) => setTimeout(res, pollMs))
-    r = await post()
-  }
-}
-
-/** Retry an unconfirmed server handoff without uploading the pictures into a second run. */
-export async function resumeUploadReview(
-  projectId: string,
-  runId: string,
-  app: string,
-  total: number,
-  onProgress: (p: UploadProgress) => void,
-): Promise<FolderUploadResult> {
-  const result = await reviewOnServer(projectId, runId, app, total, onProgress, REVIEW_POLL_MS, false)
-  return {
-    runId,
-    ...(result ?? {
-      reviewed: 0,
-      errors: [REVIEW_UNCONFIRMED],
-      contact: 'lost' as const,
-      handoff: 'unconfirmed' as const,
-    }),
-  }
 }
 
 /**
@@ -825,16 +690,14 @@ async function closeUploadReview(projectId: string, runId: string, status: 'done
 /**
  * Put screens into a new run and have Claude review them: one run per
  * upload, a capped budget, each screen scored, the causes grouped, the run
- * closed. Once the pictures are stored the server does the review and this
- * page only watches; against a server without that route, the page reviews
- * as before. Returns the run id the page then opens.
+ * closed. Returns the run id the page then opens.
  */
 export async function uploadScreens(
   projectId: string,
   screens: readonly PreparedScreen[],
-  opts: { platform: string; device?: string; app?: string; maxCostUsd?: number; build?: ScreensBuild; pollMs?: number },
+  opts: { platform: string; device?: string; app?: string; maxCostUsd?: number; build?: ScreensBuild },
   onProgress: (p: UploadProgress) => void,
-): Promise<FolderUploadResult> {
+): Promise<{ runId: string; reviewed: number; errors: string[] }> {
   const total = screens.length
   onProgress({ step: 'sending', done: 0, total })
   const startedAt = new Date().toISOString()
@@ -875,9 +738,6 @@ export async function uploadScreens(
     shotNames.set(u.page, [u.name])
     onProgress({ step: 'uploading', done: ++up, total })
   }
-  // Every picture is stored: the server reviews them, and closing this page no longer stops it.
-  const onServer = await reviewOnServer(projectId, runId, opts.app ?? 'this app', total, onProgress, opts.pollMs)
-  if (onServer) return { runId, ...onServer }
   const errors: string[] = []
   const scores = new Map<string, unknown>()
   let reviewed = 0
@@ -922,5 +782,5 @@ export async function uploadScreens(
   })
   if (!closed.ok) errors.push(`closing: ${closed.error?.message ?? 'failed'}`)
   onProgress({ step: 'done', done: total, total })
-  return { runId, reviewed: scores.size, errors, by: 'page' }
+  return { runId, reviewed: scores.size, errors }
 }

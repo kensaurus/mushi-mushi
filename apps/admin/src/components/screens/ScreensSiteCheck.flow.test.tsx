@@ -67,13 +67,6 @@ describe('Check my website with no address saved', () => {
     expect(JSON.parse(mocks.apiFetchMutate.mock.calls[0][1].body)).toEqual({ url: 'https://kensaur.us/yen-yen', viewport: 'phone' })
   })
 
-  it('never drives a folder of screenshots the server is reviewing as if it were a website check', async () => {
-    await act(async () => mount(info({ url: 'https://glot.example', suggested: null, active: { runId: '20261213-100000-ab12', status: 'running', kind: 'upload_review' } })))
-    expect(mocks.apiFetchMutate).not.toHaveBeenCalled()
-    await act(async () => mount(info({ url: 'https://glot.example', suggested: null, active: { runId: '20261213-100000-cd34', status: 'running', kind: 'site_check' } })))
-    expect(mocks.apiFetchMutate.mock.calls[0]?.[0]).toBe(`/v1/admin/projects/${P}/ux-site-check/20261213-100000-cd34/advance`)
-  })
-
   it('with an address saved, it is a plain check', () => {
     mount(info({ url: 'https://glot.example', suggested: null }))
     expect(startButton().textContent).toBe('Check my site')

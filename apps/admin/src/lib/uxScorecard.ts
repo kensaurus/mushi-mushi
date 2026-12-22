@@ -272,16 +272,12 @@ export interface UxCheckingNow {
   total: number
   captured: number
   scored: number
-  /** Screens a folder review has finished, including ones recorded as not reviewed. Absent on a website check. */
-  handled?: number
   failed?: Array<{ page: string; why: string; code?: 'not_loaded' }>
   notLoaded?: number
   step: 'probe' | 'capture' | 'score' | 'group' | 'done' | string
   address?: string | null
   known?: number | null
   version?: UxSiteCheckVersion | null
-  /** Why a folder review's last close request was refused, while it retries. */
-  closeError?: string | null
 }
 
 /** A run's platform; a missing or unknown one is a browser run. */
@@ -512,20 +508,12 @@ export function cancelSiteCheckPath(projectId: string, runId: string): string {
  * "Checking now: 6 of 25": pictures taken while it takes them, then pages
  * reviewed; "Checking now" before the pages are known.
  */
-export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | 'scored' | 'step' | 'handled' | 'closeError'>): string {
-  if (c.closeError) return `The check could not be closed: ${c.closeError}`
+export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | 'scored' | 'step'>): string {
   // The last minute groups the problems and closes the check (R12: "25 of 25" sat there saying nothing).
   if (c.step === 'group' || c.step === 'done') return 'Writing the summary…'
   if (!c.total) return 'Checking now'
   // 'probe' (the not-found page, before any picture) counts as taking pictures: 0 of N, never N of N.
-  if (c.step === 'capture' || c.step === 'probe') return `Checking now: ${Math.min(c.captured ?? 0, c.total)} of ${c.total}`
-  // A folder review counts screens it has finished. When some have no score, the line says both numbers.
-  if (c.step === 'score' && typeof c.handled === 'number') {
-    const done = Math.min(c.handled, c.total)
-    const scored = Math.min(c.scored ?? 0, done)
-    return scored === done ? `Checking now: ${done} of ${c.total}` : `Checking now: ${done} of ${c.total}, ${scored} scored`
-  }
-  const done = c.step === 'score' ? c.scored : c.total
+  const done = c.step === 'capture' || c.step === 'probe' ? c.captured : c.step === 'score' ? c.scored : c.total
   return `Checking now: ${Math.min(done ?? 0, c.total)} of ${c.total}`
 }
 

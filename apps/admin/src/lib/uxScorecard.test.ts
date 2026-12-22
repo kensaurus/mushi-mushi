@@ -176,12 +176,9 @@ describe('a running check (live walk 2026-12-01: it replaced the finished one on
     const now = { runId: 'new', startedAt: '2026-12-01T09:53:00Z', total: 25, captured: 6, scored: 0, step: 'capture' }
     expect(runningCheckLine(now)).toBe('Checking now: 6 of 25')
     expect(runningCheckLine({ ...now, captured: 25, scored: 9, step: 'score' })).toBe('Checking now: 9 of 25')
-    expect(runningCheckLine({ ...now, captured: 6, total: 6, scored: 2, handled: 3, step: 'score' })).toBe('Checking now: 3 of 6, 2 scored')
-    expect(runningCheckLine({ ...now, captured: 6, total: 6, scored: 2, handled: 2, step: 'score' })).toBe('Checking now: 2 of 6')
     expect(runningCheckLine({ ...now, total: 0 })).toBe('Checking now')
     // R12: the last minute says what it is doing.
     expect(runningCheckLine({ ...now, captured: 25, scored: 25, step: 'group' })).toBe('Writing the summary…')
-    expect(runningCheckLine({ ...now, captured: 6, scored: 6, handled: 6, total: 6, step: 'done', closeError: 'The run is locked.' })).toBe('The check could not be closed: The run is locked.')
     expect(runInProgress(run({ status: 'running' }))).toBe(true)
     expect(runInProgress(run({}))).toBe(false)
     expect(cancelSiteCheckPath('p1', 'run 1')).toBe('/v1/admin/projects/p1/ux-site-check/run%201/cancel')

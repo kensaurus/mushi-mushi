@@ -398,8 +398,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       projectId={projectId}
       checking={data!.checking ?? null}
       onFinished={(id, done) => {
-        // The check open on the page finished: show its result in place.
-        if (done && id !== run.local_run_id) setReadyRun(id)
+        if (done) setReadyRun(id)
         else q.reload()
       }}
     />
