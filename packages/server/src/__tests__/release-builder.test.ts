@@ -57,6 +57,17 @@ describe('sanitizeReleaseLine / deterministicReleaseBody', () => {
     expect(sanitizeReleaseLine('x'.repeat(500))).toHaveLength(160)
   })
 
+  it('cuts a long line at a word, and keeps only the headline of a "headline — explanation" summary', () => {
+    const line = sanitizeReleaseLine(`${'word '.repeat(31)}acrosstheline and more`)
+    expect(line.endsWith('word…')).toBe(true)
+    expect(line.length).toBeLessThanOrEqual(160)
+    expect(deterministicReleaseBody([{ summary: 'Dates show as numbers on Thai pages. — They appear as YYYY-MM-DD', description: null }])).toBe(
+      '## Bug fixes\n\n- Fixed: Dates show as numbers on Thai pages.',
+    )
+    // A dash early in the text is part of the sentence, not a headline.
+    expect(deterministicReleaseBody([{ summary: 'iOS — login fails', description: null }])).toContain('iOS — login fails')
+  })
+
   it('lists each fixed report on its own "- Fixed:" line', () => {
     expect(deterministicReleaseBody([])).toBe('No changes tracked for this release.')
     expect(deterministicReleaseBody([{ summary: null, description: 'Crash on save' }, { summary: '  ', description: null }])).toBe(

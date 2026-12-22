@@ -96,12 +96,14 @@ describe('ReleaseDrawer', () => {
   })
 
   it('cannot publish without text, and starts the notes from the fixes in one click', async () => {
-    page.detail = { ...RELEASE, credits: CREDITS, fixed_reports: [], plain_body: '## Bug fixes\n\n- Fixed: Login' }
+    page.detail = { ...RELEASE, ai_generated: true, ai_model: 'gpt-6-luna', credits: CREDITS, fixed_reports: [], plain_body: '## Bug fixes\n\n- Fixed: Login' }
     await render()
     expect(button('Publish').disabled).toBe(true)
     expect(document.body.textContent).toContain('Write the notes first')
     act(() => button('Start from the 2 fixes').click())
     expect(notes().value).toContain('Fixed: Login')
+    // The AI saved no text, so this list is not its work.
+    expect(document.querySelector('[data-testid="release-ai-drafted"]')).toBeNull()
     expect(button('Publish').disabled).toBe(false)
   })
 
