@@ -1,26 +1,10 @@
 /**
  * FILE: site-audit-worker.test.ts
- * PURPOSE: Verify the site-audit worker from ADR 0040 with controlled inputs.
- *
- * OVERVIEW:
- * - Exercises batch start, completion, report filing, and rescheduling.
- * - Verifies report deduplication and reopening behavior.
- * - Covers worker-level locale-link regressions from Firecrawl page payloads.
- *
- * DEPENDENCIES:
- * - Vitest supplies mocks, assertions, and the test runner.
- * - fake-supabase.ts provides an in-memory Supabase-compatible test database.
- * - site-audit/index.ts provides the worker entry point under test.
- *
- * USAGE:
- * - Run with the @mushi-mushi/server Vitest suite or target this file.
- *
- * TECHNICAL DETAILS:
- * - fakeFetch emulates Firecrawl map and batch-scrape responses.
- * - Fixed timestamps keep cadence and lease assertions deterministic.
- *
- * NOTES:
- * - No network, real database, or external credentials are used.
+ * PURPOSE: The site-audit worker (ADR 0040) on an in-memory database and a
+ *          fake Firecrawl: a due audit starts a batch; the next tick reads it,
+ *          files one report per failing rule and schedules the next run; a
+ *          rule whose report is still open is not filed twice; a fixed one
+ *          that fails again is.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'

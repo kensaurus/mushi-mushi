@@ -160,7 +160,6 @@ export function isUnreadableRender(page: Pick<AuditPage, 'title' | 'description'
  * that scan into its upload.
  */
 
-
 /** Hosts that refuse automated requests: a 4xx from them says nothing. */
 const SKIP_HOSTS = /(^|\.)(facebook|instagram|linkedin|x|twitter|tiktok|threads)\.com$|(^|\.)calendar\.google\.com$|(^|\.)line\.me$/i
 
