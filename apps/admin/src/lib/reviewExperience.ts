@@ -11,7 +11,7 @@ import type { FixReviewExperience } from './fixReview'
 import type { StatusWordState } from './statusWords'
 
 interface ReviewExperienceRow {
-  key: 'restores_flow' | 'new_breakdowns' | 'vertical_fit' | 'hypothesis_tested' | 'hides_useful_seam' | 'cause_shown'
+  key: 'restores_flow' | 'new_breakdowns' | 'vertical_fit' | 'hypothesis_tested' | 'hides_useful_seam' | 'cause_shown' | 'undone_part'
   label: string
   state: StatusWordState
   /** A short reason after the word; null when the word says it all. */
@@ -46,6 +46,16 @@ export function reviewExperienceRows(exp: FixReviewExperience | null | undefined
       state: exp.hides_useful_seam ? 'needs_you' : 'ok',
       reason: exp.hides_useful_seam ? 'It may hide one' : null,
     },
+    ...(exp.undone_part !== undefined
+      ? [
+          {
+            key: 'undone_part' as const,
+            label: 'Does everything the report asks',
+            state: (exp.undone_part ? 'needs_you' : 'ok') as StatusWordState,
+            reason: exp.undone_part ? `Left undone: ${exp.undone_part}` : null,
+          },
+        ]
+      : []),
     ...(exp.cause_shown
       ? [
           {

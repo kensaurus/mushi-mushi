@@ -73,6 +73,7 @@ export const CURSOR_REVIEW_FIELDS = `{
   "hides_useful_seam": true | false,
   "cause_shown": "yes" | "no" | "unknown",
   "cause_proof_step": "the one check that would prove or disprove the cause" | null,
+  "undone_part": "what the report asks for that the diff leaves out" | null,
   "removals_asked": ["yes" | "no" | "unknown", one per removes_behavior entry, same order]
 }`
 

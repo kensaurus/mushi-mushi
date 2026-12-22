@@ -152,6 +152,11 @@ export const agentPrReviewSchema = z.object({
     .nullable()
     .optional()
     .describe('When cause_shown is no or unknown: the one smallest check that would prove or disprove the cause, in one plain sentence (what to run or open, and what it would show). Null otherwise.'),
+  undone_part: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('What the report asks for that the diff leaves undone or does in the wrong place, in one plain sentence that names it. Null when nothing is left undone, also when the only doubt is whether the cause is the right one.'),
   removals_asked: z
     .array(z.enum(TRI_ANSWERS))
     .optional()
@@ -196,6 +201,8 @@ export interface ReviewExperience {
   cause_shown?: TriAnswer
   /** The one check that would settle the cause (≤ 400 characters); absent when it is shown. */
   cause_proof_step?: string
+  /** What the report asks for that the diff leaves out (≤ 400 characters); null when nothing. Absent when not answered. */
+  undone_part?: string | null
   /** Per `removes_behavior` entry, same order: was it asked for? Absent when the two do not line up. */
   removals_asked?: TriAnswer[]
 }
@@ -228,8 +235,22 @@ export function normalizeReviewExperience(raw: unknown, removals?: { answered: n
     hides_useful_seam: r.hides_useful_seam === true,
     ...(cause ? { cause_shown: cause } : {}),
     ...(step ? { cause_proof_step: step } : {}),
+    ...(r.undone_part === null || typeof r.undone_part === 'string' ? { undone_part: clip(r.undone_part ?? '', 400) || null } : {}),
     ...(lined.length ? { removals_asked: lined } : {}),
   }
+}
+
+/**
+ * The three answers to "does it fix the report?" (ADR 0131, amended 2026-12-22). `not_proven`: the
+ * diff does what the report asks, and the only doubt is whether it found the right cause. A sample of
+ * 20 refusals (2026-12-22) had 9 of these, all told "does not fix", which reads as a fault in the diff.
+ * The verdict is the same for `no` and `not_proven`.
+ */
+export type FixAnswer = 'yes' | 'not_proven' | 'no'
+export function fixAnswer(fixes: boolean, experience: ReviewExperience | null): FixAnswer {
+  if (fixes) return 'yes'
+  const doubt = experience?.cause_shown === 'no' || experience?.cause_shown === 'unknown'
+  return doubt && experience?.undone_part === null ? 'not_proven' : 'no'
 }
 
 /** What a combined fix's review says about one of its reports. */
@@ -303,6 +324,8 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
   const removed = (raw.removes_behavior ?? []).map((r, i) => ({ i, text: clip(r, 300) })).filter((r) => r.text).slice(0, MAX_REMOVED)
   const removes = removed.map((r) => r.text)
   const decision = clip(raw.needs_human_decision ?? '', 1000) || null
+  // Never feeds the verdict: it only picks the words for a refusal, and is stored to be shown.
+  const experience = normalizeReviewExperience(raw, { answered: (raw.removes_behavior ?? []).length, kept: removed.map((r) => r.i) })
   const risk: ReviewRisk = REVIEW_RISKS.includes(raw.risk) ? raw.risk : 'med'
 
   let verdict: ReviewVerdict = REVIEW_VERDICTS.includes(raw.verdict) ? raw.verdict : 'hold'
@@ -326,7 +349,9 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
     if (regressed.length) apply('hold', `The diff makes report ${regressed.join(', ')} of ${ids.length} worse.`)
     if (notFixed.length === ids.length) apply('hold', 'The diff does not fix any of the reports in this combined fix.')
     else if (notFixed.length) apply('fix_first', `The diff does not fix report ${notFixed.join(', ')} of ${ids.length} in this combined fix.`)
-  } else if (raw.fixes_report !== true) apply('hold', 'The diff does not fix the reported bug.')
+  } else if (raw.fixes_report !== true) {
+    apply('hold', fixAnswer(false, experience) === 'not_proven' ? 'It may fix the bug, but nothing shows yet that this was the cause.' : 'The diff does not fix the reported bug.')
+  }
   if (findings.some((f) => f.severity === 'blocker')) apply('hold', 'A finding is a blocker.')
   if (decision) apply('hold', 'A product decision needs the owner.')
   if (ctx.sourceOmitted) apply('hold', 'A source file was too large to review in full.')
@@ -359,8 +384,8 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
     summary: clip(raw.summary, 2000) || 'The review returned no summary.',
     rules_applied: rules,
     members,
-    // Show-only until 2027-01-05 (ADR 0131): read after the verdict is final and never fed back into it.
-    experience: normalizeReviewExperience(raw, { answered: (raw.removes_behavior ?? []).length, kept: removed.map((r) => r.i) }),
+    // Show-only until 2027-01-05 (ADR 0131): never fed back into the verdict.
+    experience,
     // Review r3 P1-3: an explicit field, never inferred from the summary. Evidence only with the flag.
     possibly_already_fixed: raw.possibly_already_fixed === true,
     already_fixed_evidence: raw.possibly_already_fixed === true ? clip(raw.already_fixed_evidence ?? '', 500) || null : null,
@@ -606,7 +631,7 @@ Verdict:
 - fix_first: fixes or nearly fixes the report, and its problems are major or minor ones that can be fixed in this PR.
 - hold: does not fix the report, has a blocker, removes behaviour users rely on, needs an owner decision, or you could not see enough of the diff to judge.
 
-After the verdict, answer these questions about the person whose flow broke and about the evidence. They are recorded and shown to the developer, and they never change the verdict. restores_flow: after this change, can the person get back to what they were doing (yes, partly, no, unknown). new_breakdowns: the ways people's experience may break after this change, as codes: ${EB_CODES.filter((c) => c !== 'none').map((c) => `${c} (${EB_LABEL[c]})`).join(', ')}; look hardest for hab (a moved control, renamed page or changed default breaks a learned habit), void (an empty or missing state with no explanation) and dead (an error with no next step). vertical_fit: does the change act on the layer (${TRACE_LAYERS.join(', ')}) the diagnosis blamed in its layer trace. hypothesis_tested: do the PR's tests or CI run the check the diagnosis named. hides_useful_seam: true when the change hides a failure a person or tool needs to see: an empty catch, a removed error or status message, a dropped log or check. cause_shown: is the cause this diff fixes shown by evidence (a failing test, a log, an error, code that must behave this way), or only likely? When it is not shown, cause_proof_step names the one smallest check that would settle it: what to run or open, and what it would show. removals_asked: for each removes_behavior entry, in the same order, did the bug report or a person ask for that removal.
+After the verdict, answer these questions about the person whose flow broke and about the evidence. They are recorded and shown to the developer, and they never change the verdict. restores_flow: after this change, can the person get back to what they were doing (yes, partly, no, unknown). new_breakdowns: the ways people's experience may break after this change, as codes: ${EB_CODES.filter((c) => c !== 'none').map((c) => `${c} (${EB_LABEL[c]})`).join(', ')}; look hardest for hab (a moved control, renamed page or changed default breaks a learned habit), void (an empty or missing state with no explanation) and dead (an error with no next step). vertical_fit: does the change act on the layer (${TRACE_LAYERS.join(', ')}) the diagnosis blamed in its layer trace. hypothesis_tested: do the PR's tests or CI run the check the diagnosis named. hides_useful_seam: true when the change hides a failure a person or tool needs to see: an empty catch, a removed error or status message, a dropped log or check. cause_shown: is the cause this diff fixes shown by evidence (a failing test, a log, an error, code that must behave this way), or only likely? When it is not shown, cause_proof_step names the one smallest check that would settle it: what to run or open, and what it would show. undone_part: when the diff leaves out something the report asks for, or does it in another place, name that part; answer null when nothing is left out, and also when your only doubt is whether the cause is the right one, so that a developer can tell a gap in the fix from a cause that still needs one check. removals_asked: for each removes_behavior entry, in the same order, did the bug report or a person ask for that removal.
 
 When the diff was cut to fit, say so in the summary and do not answer merge unless what you could not see is plainly mechanical. Only report what you can point to in the diff; do not invent files or lines. The summary is one paragraph of plain English for a developer who builds with AI and may not know this code: what the PR does, whether it fixes the bug, and what to do next.`
 
@@ -935,6 +960,8 @@ function findingBlock(f: NormalizedReview['findings'][number], i: number): strin
   ]
 }
 
+const ASKED_NOTE: Record<TriAnswer, string> = { yes: ' (the report asked for this)', no: ' (**the report did not ask for this**)', unknown: '' }
+
 export function formatReviewComment(
   review: NormalizedReview,
   meta: {
@@ -952,18 +979,23 @@ export function formatReviewComment(
     '',
     '| Fixes the report | Risk | Scope creep |',
     '| :-- | :-- | :-- |',
-    `| ${review.members ? `${review.members.filter((m) => m.outcome === 'fixed').length} of ${review.members.length} reports` : review.fixes_report ? 'Yes' : 'No'} | ${RISK_LABEL[review.risk]} | ${review.scope_creep ? 'Yes' : 'No'} |`,
+    `| ${review.members ? `${review.members.filter((m) => m.outcome === 'fixed').length} of ${review.members.length} reports` : { yes: 'Yes', not_proven: 'Not proven', no: 'No' }[fixAnswer(review.fixes_report, review.experience)]} | ${RISK_LABEL[review.risk]} | ${review.scope_creep ? 'Yes' : 'No'} |`,
     '',
   ]
   if (review.members) {
     const word = { fixed: 'Fixed', not_fixed: 'Not fixed', regressed: 'Made worse' } as const
     lines.push('**Each report in this combined fix**', ...review.members.map((m, i) => `${i + 1}. ${word[m.outcome]}: ${commentSafe(shortLabel(m.note, 200))}`), '')
   }
+  if (!review.members && !review.fixes_report) {
+    const { undone_part: undone, cause_proof_step: step } = review.experience ?? {}
+    if (undone) lines.push(`**Left undone:** ${commentSafe(shortLabel(undone, 300))}`, '')
+    if (step) lines.push(`**To settle the cause:** ${commentSafe(shortLabel(step, 300))}`, '')
+  }
   // Worst first: what blocks or must change, then what is worth fixing.
   const ordered = [...review.findings].sort((a, b) => ({ blocker: 0, major: 1, minor: 2 })[a.severity] - ({ blocker: 0, major: 1, minor: 2 })[b.severity])
   ordered.forEach((f, i) => lines.push(...findingBlock(f, i + 1)))
   if (review.removes_behavior.length > 0) {
-    lines.push('**Removes existing behaviour**', ...review.removes_behavior.map((r) => `- ${commentSafe(shortLabel(r, 80))}`), '')
+    lines.push('**Removes existing behaviour**', ...review.removes_behavior.map((r, i) => `- ${commentSafe(shortLabel(r, 80))}${ASKED_NOTE[review.experience?.removals_asked?.[i] ?? 'unknown']}`), '')
   }
   const personDecides = scopeIsOnlyObjection(review)
   if (review.needs_human_decision) {

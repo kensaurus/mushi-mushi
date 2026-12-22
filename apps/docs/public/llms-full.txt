@@ -33803,6 +33803,10 @@ diagnosis + a paste-ready fix*, as a single block:
    Codex, Windsurf) with no MCP setup. **Use with Claude Code**, **Use with
    Cursor** (IDE deeplink or cloud agent) and **Use MCP** (the tool-driven
    prompt for agents with Mushi Mushi MCP connected) sit underneath.
+   When the report holds text written for an AI ("ignore previous instructions",
+   a note in invisible characters, a fake tool call), the page says so and the
+   copied prompt warns your agent. It is a fixed check that never changes the
+   diagnosis. It cannot catch every wording, so no warning is not a promise.
 
 **Fail-graceful, by design.** Accuracy matters most for this audience: a
 confident-but-wrong diagnosis is worse than none. So when classifier

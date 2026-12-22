@@ -150,7 +150,31 @@ describe('show-only: the findings never change the verdict or the gate', () => {
     }
   }
 
-  it('the PR comment says nothing about them (a PR may be public)', () => {
+  it('an unproven cause is not called a diff that does not fix the bug; the verdict is the same', () => {
+    const meta = { model: 'claude-opus-5-5', headSha: 'abcdef1', diff: { shownFiles: 1, totalFiles: 1, truncated: false }, reportUrl: null }
+    const say = (x: object) => {
+      const review = normalizeReview({ ...BASE, fixes_report: false, removes_behavior: ['The hover tooltip', 'The old link'], removals_asked: ['no', 'yes'], ...x } as unknown as AgentPrReviewRaw, CTX)
+      expect(review).toMatchObject({ verdict: 'hold', fixes_report: false })
+      return `${review.rules_applied[0]}\n${formatReviewComment(review, meta)}`
+    }
+    const unproven = say({ cause_shown: 'no', cause_proof_step: 'Open /plans signed out.', undone_part: null })
+    expect(unproven).toContain('It may fix the bug, but nothing shows yet that this was the cause.')
+    expect(unproven).toContain('| Not proven |')
+    expect(unproven).toContain('**To settle the cause:** Open /plans signed out.')
+    expect(unproven).toContain('- The hover tooltip (**the report did not ask for this**)')
+    expect(unproven).toContain('- The old link (the report asked for this)')
+    expect(unproven).not.toContain('does not fix')
+
+    const half = say({ cause_shown: 'no', cause_proof_step: 'Open /plans signed out.', undone_part: 'The map still disappears.' })
+    expect(half).toContain('The diff does not fix the reported bug.')
+    expect(half).toContain('**Left undone:** The map still disappears.')
+    expect(half).not.toContain('Not proven')
+    // An answer that does not say whether something is left out (an older review) keeps the plain refusal.
+    expect(say({ cause_shown: 'no' })).toContain('The diff does not fix the reported bug.')
+    expect(say({ cause_shown: 'yes', undone_part: null })).toContain('The diff does not fix the reported bug.')
+  })
+
+  it('the PR comment says nothing about the person\'s experience (a PR may be public)', () => {
     const meta = { model: 'claude-opus-5-5', headSha: 'abcdef1', diff: { shownFiles: 1, totalFiles: 1, truncated: false }, reportUrl: null }
     const plain = formatReviewComment(normalizeReview(BASE as unknown as AgentPrReviewRaw, CTX), meta)
     const withExp = formatReviewComment(normalizeReview({ ...BASE, ...EXPERIENCE } as unknown as AgentPrReviewRaw, CTX), meta)

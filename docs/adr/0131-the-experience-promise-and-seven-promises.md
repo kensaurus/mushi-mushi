@@ -130,8 +130,13 @@ the consensus at κ 0.81). Numbers and method: [docs/experience/validation.md](.
   *Amended 2026-12-22:* the review also says whether the cause is shown by evidence, the one check
   that would settle it when it is not, and whether the report asked for each behaviour the diff
   removes. Many held fixes were held for one of these reasons, and the person deciding had to work
-  it out from the summary. Shown only as well: an asked-for removal still holds. These answers need
-  four weeks of their own before anyone decides whether they become a rule.
+  it out from the summary. It also names what the diff leaves undone, so a refusal has three answers
+  instead of two: it fixes the report, it leaves something out, or it does what the report asks and
+  only the cause is not proven. In 20 refusals checked by hand, 9 were the last kind and all read
+  "does not fix". None of this changes a verdict: an asked-for removal and an unproven cause still
+  hold. These four answers are about the diff, like the findings, so the pull request comment shows
+  them; the answers about the person's experience stay in the console. They need four weeks of their
+  own before anyone decides whether they become a rule.
 - **People filling in who reported a bug.** It is computed from evidence (see Consequences); a
   form field would be skipped or guessed.
 - **Committing the full plan.** It holds report text from private apps and this repository is

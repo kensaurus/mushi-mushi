@@ -46,6 +46,10 @@ describe('is the cause shown, and was a removal asked for', () => {
     expect(cause({})).toBeUndefined()
     expect(cause({ cause_shown: 'yes' })).toMatchObject({ state: 'ok', reason: null })
     expect(cause({ cause_shown: 'no', cause_proof_step: 'Open /plans signed out.' })).toMatchObject({ state: 'needs_you', reason: 'To settle it: Open /plans signed out.' })
+    const undone = (x: object) => reviewExperienceRows({ ...base, ...x }).find((r) => r.key === 'undone_part')
+    expect(undone({})).toBeUndefined()
+    expect(undone({ undone_part: null })).toMatchObject({ state: 'ok', reason: null })
+    expect(undone({ undone_part: 'The map still disappears.' })).toMatchObject({ state: 'needs_you', reason: 'Left undone: The map still disappears.' })
     expect(cause({ cause_shown: 'unknown' })).toMatchObject({ state: 'not_checked', reason: null })
   })
 
