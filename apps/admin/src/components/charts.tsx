@@ -441,8 +441,10 @@ export function LineSparkline({
         aria-hidden="true"
       >
         {showAxes && (
-          <polyline
-            points={points}
+          // Down to the zero line at both ends: closed from the last day straight to the first, it drew growth that was not there.
+          <polygon
+            data-area
+            points={`${xAt(0).toFixed(2)},${yAt(0).toFixed(2)} ${points} ${xAt(values.length - 1).toFixed(2)},${yAt(0).toFixed(2)}`}
             fill="currentColor"
             fillOpacity={0.08}
             stroke="none"
