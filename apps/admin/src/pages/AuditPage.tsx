@@ -203,28 +203,6 @@ function actionTone(action: string): string {
   return 'bg-surface-overlay text-fg-secondary'
 }
 
-function AuditResource({ entry }: { entry: AuditEntry }) {
-  const view = auditResourceView(entry)
-  const className = 'truncate text-xs text-fg-secondary'
-  if (!view.href) {
-    return (
-      <span className={className} title={view.title}>
-        {view.label}
-      </span>
-    )
-  }
-  return (
-    <Link
-      to={view.href}
-      title={view.title}
-      className={`${className} text-link hover:underline`}
-      onClick={(event) => event.stopPropagation()}
-    >
-      {view.label}
-    </Link>
-  )
-}
-
 function isExpandable(g: AuditGroup<AuditEntry>): boolean {
   return g.entries.length > 1 || Boolean(g.first.metadata && Object.keys(g.first.metadata).length > 0)
 }

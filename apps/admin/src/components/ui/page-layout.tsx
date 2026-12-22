@@ -155,7 +155,8 @@ export function ListRow({ mark, title, sub, meta, actions, detail, defaultOpen =
         {sub != null && sub !== false ? <div className={`min-w-0 text-xs text-fg-secondary ${open ? 'wrap-break-word' : 'truncate'}`} data-list-row-sub="">{sub}</div> : null}
       </div>
       {noMeta ? null : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-2xs text-fg-secondary empty:hidden max-sm:basis-full sm:justify-end sm:empty:block">{meta}</div>}
-      <div className="flex shrink-0 items-center justify-end gap-1.5 max-sm:ml-auto">
+      {/* On a phone the buttons wrap inside the row: as one unbreakable line they pushed the page 50 px sideways (live, 2026-12-22). */}
+      <div className="flex shrink-0 items-center justify-end gap-1.5 max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap">
         {actions}
         {hasDetail ? (
           <button

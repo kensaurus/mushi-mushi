@@ -36,6 +36,8 @@
  *   C10  at 1440 and at 390, no control sits so close to the next that a tap can land on the neighbour
  *        (2.5.8 spacing, and the invisible hit area C8 relies on; owner's recheck 2026-12-16). Same
  *        file; `crowdedSelfTest` first proves the rule still sees a crowded column.
+ *   C11  at 390 the page never scrolls sideways. The console scrolls inside <main>, so main and what
+ *        holds it are measured, not the window (2026-12-22: Screens was 50 px too wide on a phone).
  *   C5   its first load makes at most BUDGET API calls, the shell's included, and never the same
  *        GET twice (each call fans out into several database reads).
  *        Each measured page also returns `callKeys`, its calls in order (`METHOD /v1/…?query`, ids
@@ -280,6 +282,21 @@ function desktopUse(line) {
   return { reach: bands.size ? round(reach.size / bands.size) : null, parts: Math.max(children, lists >= 2 ? 2 : 0) }
 }
 
+/**
+ * How many pixels the page itself scrolls sideways (C11). The console scrolls inside `main`, so the
+ * window's own width says nothing: look at main and what holds it. A wide table in its own scroller
+ * is fine and is not counted. (2026-12-22: Screens was 50 px too wide at 390 and every check passed.)
+ */
+export function sidewaysScroll() {
+  let el = document.querySelector('main') ?? document.body
+  let most = 0
+  for (; el; el = el.parentElement) {
+    const scrolls = el === document.documentElement || ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)
+    if (scrolls) most = Math.max(most, el.scrollWidth - el.clientWidth)
+  }
+  return most > 1 ? most : 0
+}
+
 /** One page, one fresh browser context: the default view at 1440, its calls, then the same view at 390. */
 async function measure(browser, base, route, fixture, shell, shots = null, shuffle = 0) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
@@ -375,6 +392,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   await page.setViewportSize({ width: 390, height: 900 })
   await clock.run(page, 600)
   const at390 = await view()
+  const sideways390 = await page.evaluate(sidewaysScroll)
   await shot(390)
   crowded.push([390, (await page.evaluate(crowdedTargets)).pairs])
   // The first load's calls, before the opened state reloads the page.
@@ -406,7 +424,7 @@ async function measure(browser, base, route, fixture, shell, shots = null, shuff
   await ctx.close()
   const repeats = loadKeys.filter((c, i) => c.startsWith('GET ') && loadKeys.indexOf(c) !== i)
   // A `route@view` fixture names itself, so two scenarios of one route read apart.
-  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, targets1440, sentences1440, crowded, vp1440: at1440.vp, vp390: at390.vp, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
+  return { route: `${route}${search}${fixture.label?.includes('@') ? ` [${fixture.label}]` : ''}`, use1440, cls1440, targets1440, sentences1440, crowded, vp1440: at1440.vp, vp390: at390.vp, sideways390, longCode: at1440.longCode, opened, calls: loadKeys.length, callKeys: loadKeys, repeats: [...new Set(repeats)], misses: [...new Set(misses)], settled }
 }
 
 /** Every NAV_REGISTRY route: measured if it has a fixture, else listed as not measured. */
@@ -467,6 +485,7 @@ export async function checkPageLayout({ only = null, shots = null } = {}) {
     const max = later && later.wave !== DUE ? later : LIMITS
     if (m.vp1440 > max.vp1440) violations.push(`${m.route}: C1 ${m.vp1440} viewports at 1440 (at most ${max.vp1440}${max === LIMITS ? '' : `, until ${later.wave}`})`)
     if (m.vp390 > max.vp390) violations.push(`${m.route}: C1b ${m.vp390} viewports at 390 (at most ${max.vp390}${max === LIMITS ? '' : `, until ${later.wave}`})`)
+    if (m.sideways390) violations.push(`${m.route}: C11 the page scrolls ${m.sideways390} px sideways at 390 (a row or a control is wider than the phone)`)
     for (const o of m.opened) {
       const limit = o.w === 1440 ? LIMITS.vp1440 : LIMITS.vp390
       if (o.code.length) violations.push(`${m.route}: C3b opened at ${o.w}: ${o.code.length} visible code block(s) of ${o.code.join(', ')} lines (collapse past ${LIMITS.codeLines})`)
