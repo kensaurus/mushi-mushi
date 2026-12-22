@@ -674,7 +674,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   detachAutoBreadcrumbs = installAutoBreadcrumbs(breadcrumbs, clickText);
 
   // Reentrance guard: prevents a user tapping the camera icon while
-  // autoCaptureScreenshot is already mid-capture from double-hiding the panel.
+  // autoCaptureScreenshot is already mid-capture from starting a second one.
   let screenshotCaptureInFlight = false;
   /** Set when the host screenshotProvider was refused permission this attempt. */
   let screenshotProviderDenied = false;
@@ -843,7 +843,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }
   }
 
-  async function takeScreenshotWithoutChrome(): Promise<string | null> {
+  async function takePageScreenshot(): Promise<string | null> {
     if (screenshotCaptureInFlight) return null;
     screenshotProviderDenied = false;
     const provider = activeConfig.capture?.screenshotProvider;
@@ -879,11 +879,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     }
     if (!screenshotCap) return null;
     screenshotCaptureInFlight = true;
-    const panelWasVisible = widget.getIsOpen();
-    if (panelWasVisible) widget.hidePanel();
-    const host = document.getElementById('mushi-mushi-widget');
-    const prevVisibility = host?.style.visibility ?? '';
-    if (host) host.style.visibility = 'hidden';
+    // The page copy leaves the widget out (screenshot-dom.ts), so the form stays on screen: hiding it
+    // made a tap on "report" look dead for seconds on a large page. Two frames let it paint first.
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
@@ -891,8 +888,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       return await screenshotCap.take();
     } finally {
       screenshotCaptureInFlight = false;
-      if (host) host.style.visibility = prevVisibility;
-      if (panelWasVisible) widget.showPanel();
     }
   }
 
@@ -912,8 +907,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (activeConfig.capture?.screenshot !== 'auto' || !automaticScreenshotWanted()) return;
     log.debug('Auto-capturing screenshot on open');
     const session = panelSession;
+    widget.setScreenshotCapturing(true);
     const run = (async () => {
-      const shot = await takeScreenshotWithoutChrome().catch(() => null);
+      const shot = await takePageScreenshot().catch(() => null);
+      // The built-in capturer reports its own failure; a host provider's empty answer just ends the spinner.
+      if (!shot && !screenshotCap && session === panelSession) widget.setScreenshotCapturing(false);
       // The reporter may have closed the panel, or removed or taken one, meanwhile.
       if (session !== panelSession || pendingScreenshot || screenshotDeclined || !shot) return;
       pendingScreenshot = shot;
@@ -941,7 +939,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (!automaticScreenshotWanted()) return false;
     log.debug('Capturing screenshot for review before send', { mode: activeConfig.capture?.screenshot });
     const session = panelSession;
-    const shot = await takeScreenshotWithoutChrome().catch(() => null);
+    const shot = await takePageScreenshot().catch(() => null);
     // Closed while it was being taken: the reporter never saw it, so drop it.
     if (!shot || session !== panelSession) return false;
     pendingScreenshot = shot;
@@ -1033,7 +1031,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       const session = panelSession;
       let shot: string | null = null;
       try {
-        shot = await takeScreenshotWithoutChrome();
+        shot = await takePageScreenshot();
       } catch (err) {
         log.warn('Screenshot capture threw', {
           error: err instanceof Error ? err.message : String(err),
