@@ -80,7 +80,7 @@ The controls below apply to all of them.
   first model's structured summary.
 - Screenshots go to a separate image-only call.
 - Model output must match a fixed schema, or it is thrown away.
-- More than 60 synthetic injection cases run through every prompt builder
+- 82 synthetic injection cases run through every prompt builder
   in CI. A red-team script runs the same cases end to end against a test
   project.
 
@@ -150,6 +150,11 @@ environment, so a hook or install script the agent edited never runs with
 your tokens. No model vendor API key is passed into the agent unless you add
 one.
 
+A repo's own agent settings are not trusted either. Claude Code lanes load no
+settings file and no hook from the repo, and no agent starts on a repo that
+carries a planted auto-run script
+([Scripts planted for coding agents](/security/agent-config-worms)).
+
 The agent's model endpoint is on the allowlist, so the agent can still send
 worktree content to its own model provider. That is how coding agents work.
 
@@ -218,7 +223,7 @@ worktree content to its own model provider. That is how coding agents work.
   ([SOC 2 readiness](/security/soc2)). No audit has been performed.
 - **No third-party penetration test.**
 - **No SCIM.** Members are invited and removed in the console.
-- **No data residency outside Tokyo.** You can pick a region, but today all
+- **No data residency outside Tokyo.** There is no region to choose; all
   hosted data is stored in Tokyo ([Data residency](/security/data-residency)).
 - **No zero-retention terms with the model providers.** Bring your own key
   if you need calls to run under your own provider agreement. The console's

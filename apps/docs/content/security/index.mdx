@@ -31,6 +31,9 @@ on that. Every row links to the page with the mechanism and the evidence.
 | **Tenant isolation** | Row-level security is enabled on the public tables, and policies scope rows to the projects you own or belong to (`(SELECT auth.uid())`) | Live | [No client data leakage](/security/no-leakage-claim) |
 | **Nightly RLS coverage check** | `mushi_rls_coverage_snapshot()` lists every public table and whether RLS is enabled; the `soc2-evidence` job records the result as control CC6.1 | Live, nightly | [SOC 2 → automated controls](/security/soc2#automated-controls) |
 | **Prompt-injection defence** | The diagnosis runs in two stages so the main model never reads raw report text; text sent to the fix and review agents passes `sanitizeForLLM()`; screenshots go to an image-only call; an OWASP LLM01-style corpus runs in CI | Live | [Prompt-injection defence](/security/prompt-injection) |
+| **Planted agent scripts** | A scan finds scripts that Claude Code, Gemini CLI, Cursor or VS Code would start when they open your repo, the way the AI Hulud malware spreads. No agent starts on a repo that has one | Live. Workflow files are not read | [Scripts planted for agents](/security/agent-config-worms) |
+| **Old packages** | The exact versions in your lockfiles and runtime pins are checked daily against published holes, with attacked ones first; each fixable one becomes a bug with the upgrade | Live, daily | [Known holes](/concepts/known-holes) |
+| **Post-quantum encryption** | Browsers that support it reach the console, docs and API over the new hybrid key exchange (X25519MLKEM768) | Partly ready. Certificates, signatures and some server-to-server calls are not | [Post-quantum encryption](/security/post-quantum) |
 | **Encryption** | TLS in transit; Supabase disk encryption at rest; model and storage keys in Supabase Vault. Report columns are not encrypted separately | Live | [SOC 2 readiness](/security/soc2) |
 | **Audit log** | `audit_logs` is append-only for every role and sealed in a per-project hash chain (`audit_log_verify`); entries outlive project deletion; key, member, SSO, settings, merge and prompt changes refuse to run when their entry cannot be written; owners and admins read it on every plan | Live | [Activity log](/admin/audit) |
 | **DSAR tracking** | File and track data-subject requests per project in **Compliance → DSARs**. The row is the audit trail; you fulfil the request yourself | Live | [SOC 2 → DSAR](/security/soc2#dsar-data-subject-access-request) |
@@ -71,6 +74,7 @@ include are in
 - No cross-region attestation runs yet, and report columns are not encrypted
   beyond Supabase's disk encryption.
 - No uptime SLA on any self-serve plan.
+- Mushi Mushi is not "quantum-safe". [What is ready and what is not](/security/post-quantum).
 - Prompt-injection defences reduce risk; they do not make model output safe to
   merge unreviewed. Keep the fix agent on draft PRs.
 

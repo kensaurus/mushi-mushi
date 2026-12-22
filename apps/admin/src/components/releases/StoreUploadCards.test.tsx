@@ -130,9 +130,22 @@ describe('StoreUploadCards', () => {
     expect(api.apiFetchMutate).toHaveBeenCalledWith('/v1/admin/orgs/org-1/connector-actions/act-1/approve', { method: 'POST', body: JSON.stringify({ payloadSha256: HASH }) })
   })
 
+  it('with nothing to upload, hides the language and device and sends you to Video', async () => {
+    const onVideo = vi.fn()
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(StoreUploadCards, { projectId: PID, releaseId: RID, data: { ...data(), assets: [] }, canEdit: true, onChanged, onVideo })))
+      await flush()
+    })
+    expect(container.textContent).toContain('No screenshots yet.')
+    expect(container.textContent).not.toContain('Language')
+    expect([...container.querySelectorAll('button')].some((b) => b.textContent?.includes('Ask for approval'))).toBe(false)
+    act(() => button(container, 'Add them in Video').click())
+    expect(onVideo).toHaveBeenCalledTimes(1)
+  })
+
   it('says when the connector cannot run an upload yet', async () => {
     const d = data()
     await render({ ...d, storeTargets: [{ ...d.storeTargets[0], actEnabled: false }] })
-    expect(container.textContent).toContain('Turn on Act for this connector and add a write key')
+    expect(container.textContent).toContain('Turn on Act and add a write key first.')
   })
 })

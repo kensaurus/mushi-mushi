@@ -1302,8 +1302,8 @@ forwardToApiLoop(['/v1/admin/slack/link', '/v1/admin/slack/links', '/v1/admin/sl
 // since 2026-12-06 (api upload budget, release 8). The proxy streams the body, so SSE still flows.
 forwardToApiMore(['/v1/a2a/tasks', '/v1/a2a/tasks/*']);
 
-// openapi.ts (the static OpenAPI document): served by api-loop (api size budget, 2026-12-02).
-forwardToApiLoop([
+// openapi.ts (the static OpenAPI document): api-repo since 2026-12-22 (api-loop upload budget).
+forwardToApiRepo([
   '/openapi.json',
   '/v1/openapi.json',
 ]);

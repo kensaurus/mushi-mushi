@@ -285,9 +285,9 @@ export const RELEASE_FLAGS: readonly ReleaseFlag[] = [
     name: 'pq_readiness',
     description: "Security › Encryption checks each layer of the app for the move to post-quantum encryption (the site's key exchange and certificate chain, Supabase sign-in keys and SSL, database connections, the server runtime, the mobile app, certificate pins, the app's own keys), says what to do in one sentence and gives a fix prompt. It changes nothing.",
     // pq-check/ (ADR 0136). It opens raw TLS connections to the app's declared hosts and reads up to 80
-    // repo files, both new outbound traffic from Mushi's servers, hence owner only in ring 0.
-    ownerOnly: true,
-    stage: 'ring0',
+    // repo files, both new outbound traffic from Mushi's servers, hence owner only in ring 0
+    // (2026-12-09 to 12-22). Everyone since: two handshakes a day per host the app declares itself.
+    stage: 'everyone',
     added: '2026-12-09',
     removeBy: '2027-01-08',
   },

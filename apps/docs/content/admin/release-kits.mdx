@@ -5,7 +5,7 @@ description: "A release kit gathers a release's screenshots, flow clips, changel
 
 # Release kits
 
-**Where:** Releases → open a release → **Ship it** → Video for this release
+**Where:** Releases → open a release → **Video** and **Stores**
 
 > Only want an intro video for an app that is already in a store? You need no release and no
 > kit: paste the App Store or Google Play link in [Lazycow](https://github.com/kensaurus/lazycow-studio),
@@ -21,8 +21,8 @@ A release kit holds what a product video and fresh store media need for one rele
   recordings** you upload (native apps).
 - **Changelog lines** from the release notes, and your **brand** (name, accent colour,
   theme) from the widget settings. Both are editable.
-- A **preset**: App Store preview, Google Play promo, Social 9:16 or Social 1:1. Each
-  asset shows inline whether it fits the preset's spec. Image sizes are read from the
+- A **preset**: App Store preview, Google Play promo, Social 9:16 or Social 1:1. The
+  **Video** tab draws its real shape and lists what is still missing. Each asset shows inline whether it fits the preset's spec. Image sizes are read from the
   file; a video's length, frame rate and codec are shown as declared.
 
 Mushi Mushi never renders video.
@@ -31,7 +31,7 @@ Mushi Mushi never renders video.
 
 ## Record clips (opt-in)
 
-Turn on **Record clips for release kits** in the kit, then:
+Turn on **Record clips for release kits** in the **Video** tab, then:
 
 ```bash
 mushi-ux clips --url https://staging.example.com --release <release id> \
@@ -86,14 +86,14 @@ disconnect, revoke it there.
 ## Put media on the stores (approval first)
 
 With App Store Connect or Google Play connected and **Act** turned on for it (with a
-separate write key), the kit's **Store uploads** card asks for:
+separate write key), the release's **Stores** tab asks for:
 
 - App Store: screenshots for one device size, or app previews (15–30 s, H.264 or ProRes
   422 HQ, at most 30 fps).
 - Google Play: listing images (phone screenshots, feature graphic, icon), or the promo
   video as a YouTube link.
 
-Asking does not upload anything. An owner or admin approves the exact request (every file
+Asking does not upload anything. Each request shows how far it got: asked, approved, sent. An owner or admin approves the exact request (every file
 is pinned by its hash), then runs it once within the hour. Agents can ask with
 `request_store_media_upload`; only a person in the console can approve. Listing text
 still goes through your repo and your CI.

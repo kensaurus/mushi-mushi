@@ -1,17 +1,10 @@
 [
   {
-    "majorMinor": "next",
-    "headline": "Unreleased",
-    "pending": true,
-    "versions": [],
-    "highlights": [],
-    "packages": []
-  },
-  {
     "majorMinor": "1.49",
     "headline": null,
     "pending": false,
     "versions": [
+      "1.49.1",
       "1.49.0"
     ],
     "highlights": [
@@ -23,15 +16,15 @@
     "packages": [
       {
         "name": "@mushi-mushi/core",
-        "version": "1.49.0"
+        "version": "1.49.1"
       },
       {
         "name": "@mushi-mushi/web",
-        "version": "1.49.0"
+        "version": "1.49.1"
       },
       {
         "name": "mushi-mushi",
-        "version": "1.49.0"
+        "version": "1.49.1"
       }
     ]
   },
@@ -1730,6 +1723,21 @@
     ]
   },
   {
+    "majorMinor": "0.53",
+    "headline": null,
+    "pending": false,
+    "versions": [
+      "0.53.0"
+    ],
+    "highlights": [],
+    "packages": [
+      {
+        "name": "@mushi-mushi/cli",
+        "version": "0.53.0"
+      }
+    ]
+  },
+  {
     "majorMinor": "0.52",
     "headline": null,
     "pending": false,
@@ -1998,6 +2006,10 @@
     "packages": [
       {
         "name": "@mushi-mushi/cli",
+        "version": "0.39.0"
+      },
+      {
+        "name": "@mushi-mushi/mcp",
         "version": "0.39.0"
       }
     ]
@@ -2307,6 +2319,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.28.1",
       "0.28.0"
     ],
     "highlights": [
@@ -2326,7 +2339,7 @@
       },
       {
         "name": "@mushi-mushi/react-native",
-        "version": "0.28.0"
+        "version": "0.28.1"
       }
     ]
   },
@@ -3606,7 +3619,7 @@
       },
       {
         "name": "@mushi-mushi/ux",
-        "version": "0.7.5"
+        "version": "0.7.6"
       },
       {
         "name": "@mushi-mushi/vue",
@@ -3627,6 +3640,7 @@
     "headline": null,
     "pending": false,
     "versions": [
+      "0.6.30",
       "0.6.29",
       "0.6.28",
       "0.6.27",
@@ -3743,7 +3757,7 @@
       },
       {
         "name": "create-mushi-mushi",
-        "version": "0.6.29"
+        "version": "0.6.30"
       },
       {
         "name": "mushi-mushi",

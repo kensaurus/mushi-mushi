@@ -58,7 +58,7 @@ The reporter sees every screenshot before it is sent, and can blur parts of it (
 | `capture.screenshot` | When the screenshot is taken |
 | --- | --- |
 | Not set | Only when the reporter presses the camera button |
-| `'on-report'` | When the reporter presses **Send**. It is shown first; a second **Send** sends it |
+| `'on-report'` | When the reporter presses **Send**. It is shown first, with **Send with picture** and **Send without it** |
 | `'auto'` | When the report opens; shown while they write |
 | `'off'` | Never; the camera button is hidden |
 
