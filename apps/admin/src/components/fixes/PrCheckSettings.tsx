@@ -225,7 +225,8 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
               return (
                 <li key={c.id} className="flex flex-wrap items-center gap-2 py-1">
                   <Badge tone={s.tone}>{s.word}</Badge>
-                  <span className="min-w-0 flex-1 wrap-break-word text-fg-secondary">
+                  {/* The least width: on a phone the link takes its own line, not half of a long reason. */}
+                  <span className="min-w-48 flex-1 wrap-break-word text-fg-secondary">
                     #{c.prNumber} {c.title ?? ''}
                     {c.override ? ` · let through by ${c.overrideBy ?? 'a member'}: ${c.override.reason}` : c.outcome !== 'pass' || c.status !== 'done' ? ` · ${s.line}` : ''}
                   </span>
