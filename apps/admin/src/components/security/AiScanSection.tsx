@@ -40,6 +40,7 @@ import {
   acceptedNote,
   coverageLine,
   filedAiKeys,
+  fixedByHand,
   runChanges,
   stageLine,
   whereLine,
@@ -203,7 +204,7 @@ export function AiScanSection({ projectId, data: given, reload: givenReload, onS
   // Listed items a person already filed (any report not closed) show under To fix instead.
   const worth = worthALook(run, filedAiKeys(findings))
   const toApprove = run?.toolsToApprove ?? []
-  const fixable = active.filter((f) => f.state === 'open' || f.state === 'reopened')
+  const fixable = active.filter((f) => (f.state === 'open' || f.state === 'reopened') && !fixedByHand(f))
 
   return (
     <div className="flex flex-col gap-4" data-testid="ai-scan-section">
@@ -403,7 +404,12 @@ function AiFindingRow({ f, quiet, partialModelCalls, busy, onFix, onRetest, onAc
         </p>
       )}
       <div className="mt-2 flex flex-wrap gap-2">
-        {(f.state === 'open' || f.state === 'reopened') && (
+        {(f.state === 'open' || f.state === 'reopened') && fixedByHand(f) && (
+          <p className="text-sm font-medium text-fg" data-testid="ai-scan-by-hand">
+            Fix this one by hand. Mushi Mushi starts no agent on this repo until a scan no longer finds it.
+          </p>
+        )}
+        {(f.state === 'open' || f.state === 'reopened') && !fixedByHand(f) && (
           <Btn kind="fix" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onFix} disabled={busy} aria-busy={busy || undefined}>
             Fix it
           </Btn>

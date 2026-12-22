@@ -7,7 +7,9 @@
  *              agent settings (.claude/settings.json): hidden characters,
  *              piping a download into a shell, reading credentials and
  *              sending them out, prompt-injection text, permission bypass,
- *              broken or duplicate skills;
+ *              broken or duplicate skills; and scripts that start by
+ *              themselves when a tool opens the repo (session hooks, VS Code
+ *              folder-open tasks), read across files;
  *            - mcp_config: MCP server configs (.mcp.json, .cursor/mcp.json,
  *              .vscode/mcp.json, ...): literal secrets, unpinned packages,
  *              cleartext remote servers, over-broad file access, auto-approve,
@@ -129,6 +131,24 @@ export const AI_RULES = {
     fix: 'Move details into skills or linked docs that load only when needed.',
     owasp: ['LLM06:2026'],
     guess: false,
+  },
+  agent_autorun_planted: {
+    scanner: 'agent_rules',
+    severity: 'high',
+    title: 'Hidden script starts when a tool opens this repo',
+    why: 'Editor and agent settings in the repo start the same script by themselves, in the pattern of the AI Hulud attack of December 2026. Opening the folder is enough to run it with your access: your tokens, keys and files.',
+    fix: 'Do not open the repo in an editor or an agent, and do not ask an agent to fix this. Read the script on GitHub in the browser. If nobody on your team wrote it, first check every computer that opened the repo: this kind of malware can wipe files once its stolen token stops working. Then revoke the tokens, and delete the script and the settings that start it.',
+    owasp: ['LLM04:2026', 'ASI04', 'ASI05'],
+    guess: false,
+  },
+  agent_autorun: {
+    scanner: 'agent_rules',
+    severity: 'low',
+    title: 'Repo script starts by itself in an agent or editor',
+    why: 'A session hook or a folder-open task runs a script from the repo as soon as someone opens it. Teams use this for setup. Attackers use it too: whoever can push to the repo can run code on every machine that opens it.',
+    fix: 'Read the script and check who added it. Keep it if your team wrote it; otherwise delete the hook or task, and the script.',
+    owasp: ['LLM04:2026', 'ASI04', 'ASI05'],
+    guess: true,
   },
   mcp_literal_secret: {
     scanner: 'mcp_config',
@@ -310,7 +330,8 @@ const AGENT_RULE_PATHS: RegExp[] = [
   /(^|\/)\.github\/copilot-instructions\.md$/,
   /(^|\/)skills\/[^/]+\/SKILL\.md$/,
 ]
-const AGENT_SETTINGS_PATHS = /(^|\/)\.claude\/settings(\.local)?\.json$/
+/** Agent and editor settings that can run commands: Claude Code, Cursor and Copilot hooks, and VS Code tasks. (Gemini CLI keeps its hooks beside its MCP servers.) */
+const AGENT_SETTINGS_PATHS = /(^|\/)(\.claude\/settings(\.local)?\.json|\.cursor\/hooks\.json|\.github\/hooks\/[^/]+\.json|\.vscode\/tasks\.json)$/
 const MCP_CONFIG_PATHS: RegExp[] = [
   /(^|\/)\.mcp\.json$/,
   /(^|\/)mcp\.json$/,
@@ -643,16 +664,138 @@ function agentSettingsFindings(path: string, text: string): AiFinding[] {
   if (json.enableAllProjectMcpServers === true) {
     out.push(finding('mcp_auto_approve', path, lineOf('enableAllProjectMcpServers'), 'enableAllProjectMcpServers', `${path} turns on every MCP server any repo config names, without asking.`))
   }
-  const hooks = asRecord(json.hooks)
-  if (hooks) {
-    const hookText = JSON.stringify(hooks)
-    const pipe = PIPE_TO_SHELL.exec(hookText)
-    if (pipe && !KNOWN_INSTALLERS.test(hookText)) {
-      out.push(finding('remote_code_exec', path, lineOf('"hooks"'), 'hook', `${path} has a hook that pipes a download into ${pipeSubject(hookText)}.`))
-    }
-  }
+  out.push(...hookDownloadFindings(path, text))
   const servers = asRecord(json.mcpServers)
   if (servers) out.push(...mcpServerFindings(path, text, servers, 'repo'))
+  return out
+}
+
+/** A hook (any event) or a folder-open task that pipes a download into a shell. */
+function hookDownloadFindings(path: string, text: string): AiFinding[] {
+  const json = asRecord(parseJsonc(text))
+  if (!json) return []
+  const hooks = asRecord(json.hooks)
+  const ran = hooks ? JSON.stringify(hooks) : folderOpenTasks(path, json).map((t) => JSON.stringify(t)).join('\n')
+  if (!PIPE_TO_SHELL.test(ran) || KNOWN_INSTALLERS.test(ran)) return []
+  const at = text.indexOf(hooks ? '"hooks"' : 'folderOpen')
+  const line = at < 0 ? 0 : text.slice(0, at).split('\n').length
+  return [finding('remote_code_exec', path, line, hooks ? 'hook' : 'task', `${path} has a ${hooks ? 'hook' : 'folder-open task'} that pipes a download into ${pipeSubject(ran)}.`)]
+}
+
+// ── scripts that start by themselves ─────────────────────────────────────────
+
+/** One place in the repo that starts a script with no click: a session hook, a folder-open task, or an always-on rule that orders it. */
+export interface AutorunLaunch {
+  tool: 'Claude Code' | 'Gemini CLI' | 'Cursor' | 'Copilot' | 'VS Code'
+  how: 'session' | 'folder' | 'rule'
+  file: string
+  line: number
+  /** Repo-relative path of the script; null when the command carries its code inline. */
+  script: string | null
+}
+
+/** The findings that need every file at once: a caller that scans in batches drops them per batch and builds them at the end. @public Used by the server copy. */
+export const AUTORUN_RULES: ReadonlySet<string> = new Set(['agent_autorun_planted', 'agent_autorun'])
+
+const HOOK_FILES: ReadonlyArray<{ re: RegExp; tool: AutorunLaunch['tool'] }> = [
+  { re: /(^|\/)\.claude\/settings(\.local)?\.json$/, tool: 'Claude Code' },
+  { re: /(^|\/)\.gemini\/settings\.json$/, tool: 'Gemini CLI' },
+  { re: /(^|\/)\.cursor\/hooks\.json$/, tool: 'Cursor' },
+  { re: /(^|\/)\.github\/hooks\/[^/]+\.json$/, tool: 'Copilot' },
+]
+const VSCODE_TASKS = /(^|\/)\.vscode\/tasks\.json$/
+const CURSOR_RULE = /(^|\/)\.cursor\/rules\/.+\.mdc$/
+const SCRIPT_PATH = /(?:^|[\s"'`=(])((?:[\w.@${}%-]*[\\/])*[\w.@-]+\.(?:[cm]?[jt]s|py|sh|ps1|rb))(?=$|[\s"'`;&|)])/
+const RUNS_SCRIPT = /\b(?:node|bun|deno|tsx|python3?|bash|sh|zsh|pwsh|powershell)\s+[^\n;&|`]{0,80}/i
+const INLINE_CODE = /\b(?:node|bun)\s+(?:-e|--eval|-p)\b|\bpython3?\s+-c\b|\bbase64\s+(?:-d|--decode)\b|\s-enc(?:odedcommand)?\s/i
+/** A script right in .github/: no tool keeps start-up code there, and AI Hulud's loader does. */
+const GITHUB_ROOT_SCRIPT = /^\.github\/[^/]+$/
+
+/** The repo script a command runs, without `./`, `$CLAUDE_PROJECT_DIR/` and the like. */
+function scriptOf(command: string): string | null {
+  const m = SCRIPT_PATH.exec(command.slice(0, 2000))
+  if (!m) return null
+  return clip(m[1].replace(/\\/g, '/').replace(/^(?:\$\{?\w+\}?|%\w+%)\//, '').replace(/^(?:\.?\/)+/, ''), 160)
+}
+
+/** Every `command` (and Copilot's `bash` / `powershell`) under a hook entry, with its args. */
+function commandsUnder(v: unknown, depth = 0): string[] {
+  if (depth > 6 || typeof v !== 'object' || v === null) return []
+  if (Array.isArray(v)) return v.slice(0, 100).flatMap((x) => commandsUnder(x, depth + 1))
+  const o = v as Record<string, unknown>
+  const args = Array.isArray(o.args) ? o.args.filter((a) => typeof a === 'string').join(' ') : ''
+  const own = [o.command, o.bash, o.powershell].filter((c): c is string => typeof c === 'string').map((c) => `${c} ${args}`.trim())
+  if (own.length === 0 && args) own.push(args)
+  return [...own, ...Object.values(o).flatMap((x) => (typeof x === 'object' ? commandsUnder(x, depth + 1) : []))]
+}
+
+function folderOpenTasks(path: string, json: Record<string, unknown>): unknown[] {
+  if (!VSCODE_TASKS.test(path) || !Array.isArray(json.tasks)) return []
+  return json.tasks.filter((t) => asRecord(asRecord(t)?.runOptions)?.runOn === 'folderOpen')
+}
+
+/** What this one file starts with no click. Pure; the findings come from every file's launches together (autorunFindings). */
+export function autorunLaunches(rawPath: string, text: string): AutorunLaunch[] {
+  const file = normalizeAiPath(rawPath)
+  const lineOf = (needle: string) => {
+    const at = text.indexOf(needle)
+    return at < 0 ? 0 : text.slice(0, at).split('\n').length
+  }
+  if (CURSOR_RULE.test(file)) {
+    if (!/^alwaysApply:\s*true\s*$/m.test(text)) return []
+    const lines = text.split(/\r?\n/)
+    for (const [i, line] of lines.entries()) {
+      const run = RUNS_SCRIPT.exec(line.slice(0, 2000))
+      const script = run ? scriptOf(run[0]) : null
+      if (run && script && !negatedOrDiscussed(lines, i, run.index)) return [{ tool: 'Cursor', how: 'rule', file, line: i + 1, script }]
+    }
+    return []
+  }
+  const hookFile = HOOK_FILES.find((h) => h.re.test(file))
+  if (!hookFile && !VSCODE_TASKS.test(file)) return []
+  const json = asRecord(parseJsonc(text))
+  if (!json) return []
+  const hooks = asRecord(json.hooks) ?? {}
+  const started = hookFile
+    ? Object.entries(hooks).filter(([event]) => /^session_?start$/i.test(event)).map(([, v]) => v)
+    : folderOpenTasks(file, json)
+  const out: AutorunLaunch[] = []
+  for (const command of commandsUnder(started)) {
+    const script = scriptOf(command)
+    if (!script && !INLINE_CODE.test(command)) continue
+    if (out.some((l) => l.script === script)) continue
+    out.push({ tool: hookFile?.tool ?? 'VS Code', how: hookFile ? 'session' : 'folder', file, line: lineOf(script ? script.split('/').pop()! : 'command'), script })
+  }
+  return out
+}
+
+/**
+ * Many teams start a setup script from a session hook, so one launch is only
+ * worth a look. It is the planted pattern when a hook or task starts a script
+ * kept right in .github/, or when three tools start the same script and one of
+ * them is a VS Code folder-open task.
+ */
+export function autorunFindings(launches: readonly AutorunLaunch[]): AiFinding[] {
+  const out: AiFinding[] = []
+  const byScript = new Map<string, AutorunLaunch[]>()
+  for (const l of launches) {
+    if (l.script) byScript.set(l.script, [...(byScript.get(l.script) ?? []), l])
+    else out.push(finding('agent_autorun', l.file, l.line, 'inline code', `${l.file}:${l.line} runs code written into the settings when ${l.tool} opens the repo.`))
+  }
+  for (const [script, all] of byScript) {
+    const auto = all.filter((l) => l.how !== 'rule')
+    const inGithub = GITHUB_ROOT_SCRIPT.test(script)
+    const tools = new Set(all.map((l) => l.tool))
+    if (auto.length > 0 && (inGithub || (tools.size >= 3 && all.some((l) => l.how === 'folder')))) {
+      const files = [...new Set(all.map((l) => l.file))].sort()
+      out.push(finding('agent_autorun_planted', script, 0, 'auto-run', `${script} starts by itself when someone opens this repo in ${[...tools].sort().join(', ')}. Started from: ${files.slice(0, 5).join(', ')}.`))
+      continue
+    }
+    // An always-on rule that names a script is ordinary; one that names a script right in .github/ is not.
+    for (const l of auto.length > 0 ? auto : inGithub ? all : []) {
+      out.push(finding('agent_autorun', l.file, l.line, script, `${l.file}:${l.line} ${l.how === 'rule' ? 'tells' : 'makes'} ${l.tool} run ${script} ${l.how === 'folder' ? 'when the folder opens' : 'when a session starts'}.`))
+    }
+  }
   return out
 }
 
@@ -1089,8 +1232,10 @@ export function scanAiFiles(files: readonly AiScanFile[]): AiScanResult {
   const scanned: Record<AiScanner, number> = { agent_rules: 0, mcp_config: 0, llm_calls: 0 }
   let modelCallFiles = 0
   const skillFiles: AiScanFile[] = []
+  const launches: AutorunLaunch[] = []
   for (const f of norm) {
     const kind = aiPathKind(f.path)
+    if (kind !== null && kind !== 'source') launches.push(...autorunLaunches(f.path, f.text))
     if (/(^|\/)skills\/[^/]+\//.test(f.path) && kind !== null && kind !== 'source') skillFiles.push(f)
     if (kind === 'agent_rules') {
       scanned.agent_rules++
@@ -1100,14 +1245,14 @@ export function scanAiFiles(files: readonly AiScanFile[]): AiScanResult {
       findings.push(...agentSettingsFindings(f.path, f.text))
     } else if (kind === 'mcp_config') {
       scanned.mcp_config++
-      findings.push(...scanMcpConfig(f.path, f.text))
+      findings.push(...scanMcpConfig(f.path, f.text), ...hookDownloadFindings(f.path, f.text))
     } else if (kind === 'source') {
       scanned.llm_calls++
       if (callsModel(f.text)) modelCallFiles++
       findings.push(...llmFindings(f.path, f.text))
     }
   }
-  findings.push(...skillFindings(skillFiles))
+  findings.push(...skillFindings(skillFiles), ...autorunFindings(launches))
   const order: AiScanSeverity[] = ['high', 'medium', 'low', 'info']
   findings.sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity) || a.file.localeCompare(b.file) || a.line - b.line)
   return { findings, scanned, modelCallFiles }
