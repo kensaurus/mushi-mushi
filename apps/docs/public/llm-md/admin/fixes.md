@@ -575,6 +575,9 @@ It checks:
   variation reads **Not conclusive**, never OK. A page that fell below the
   app's floor holds too: 6 of 10 for apps added from 5 December 2026, none for apps that existed before
   (set it next to the switch).
+  **See the screens** opens each page before and after, and says why a page got
+  worse. It is on the row when a person should look, and beside each of the last
+  pull requests checked, merged ones included.
 - **Design rules:** the same rules as the quality gate.
 - **Easy to understand:** the same sentence twice in one screen, a raw id
   (a key, a hash, an API path) outside a developer-details disclosure, two

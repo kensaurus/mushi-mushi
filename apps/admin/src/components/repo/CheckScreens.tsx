@@ -29,6 +29,15 @@ function whyLine(why: string): string {
   return `This page ${notComparedWords(why)}.`
 }
 
+/** The empty frame already says that this side was never captured. */
+const saidByPicture = (p: CheckScreen) => {
+  const side = p.notCompared === 'no_base' ? p.before : p.notCompared === 'no_head' ? p.after : null
+  return side !== null && 'missing' in side && side.missing === 'not_captured'
+}
+
+/** "2 more console errors" as a sentence. */
+const sentence = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}`
+
 /** Worse or not compared: a person looks at these first. */
 const needsLook = (p: CheckScreen) => p.worse || p.notCompared !== null
 
@@ -39,7 +48,8 @@ function Page({ p }: { p: CheckScreen }) {
         <h4 className="min-w-0 text-sm font-medium text-fg wrap-anywhere">{p.path === '/' ? 'Start page' : p.path}</h4>
         {p.worse ? <Badge tone="danger">Got worse</Badge> : p.notCompared ? <Badge tone="warn">Look yourself</Badge> : <Badge tone="neutral">Compared</Badge>}
       </div>
-      {p.notCompared && <p className="text-xs text-fg-secondary">{whyLine(p.notCompared)}</p>}
+      {p.worse && p.worseWhy && <p className="text-xs text-fg-secondary wrap-anywhere" data-testid="check-screen-worse-why">{sentence(p.worseWhy)}</p>}
+      {p.notCompared && !saidByPicture(p) && <p className="text-xs text-fg-secondary">{whyLine(p.notCompared)}</p>}
       <SideBySide before={shotOf(p.before, 'Before', p.path)} after={shotOf(p.after, 'After', p.path)} stack openFull />
     </li>
   )

@@ -177,6 +177,18 @@ describe('PrCheckSettings', () => {
     expect(fold.querySelector('summary')!.textContent).toBe('Last 2 pull requests checked')
   })
 
+  // 2026-12-23: once merged, a pull request's screens could not be opened anywhere.
+  it('opens the screens of a checked pull request, merged or not, when its pictures are stored', async () => {
+    const row = (id: string, prNumber: number, hasScreens?: boolean) => ({ id, headSha: id, stale: false, status: 'done' as const, outcome: 'pass' as const, reasons: [], checks: [], postError: null, override: null, checkedAt: 'x', repo: 'acme/shop', prNumber, title: 't', author: 'kit', overrideBy: null, hasScreens })
+    await render(list({ checks: [row('a', 795, true), row('b', 796, false), row('c', 797)] }))
+    const links = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="see-screens-link"]')]
+    expect(links).toHaveLength(1)
+    expect(links[0]!.closest('li')!.textContent).toContain('795')
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { headSha: 'a', pages: [] } })
+    await act(async () => links[0]!.click())
+    expect(mocks.apiFetch).toHaveBeenLastCalledWith(`/v1/admin/projects/${P}/pr-checks/a/screens`)
+  })
+
   // One switch, one place (2026-12-05): it lived only under the quality gate in All attempts,
   // while its results showed on Pull requests.
   it('is the place All attempts links to, and points at Fix screens by a link, not "above"', async () => {

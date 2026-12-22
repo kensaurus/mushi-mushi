@@ -19,6 +19,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Btn, SegmentedControl } from '../ui'
 import { Details } from '../ui/Details'
 import { StatusGlyph } from '../signal/StatusGlyph'
+import { SeeTheScreens } from '../repo/CheckScreens'
 import { InfoHint } from '../ui/fields'
 import {
   loadMushiChecks,
@@ -228,6 +229,7 @@ export function PrCheckSettings({ projectId }: { projectId: string }) {
                     #{c.prNumber} {c.title ?? ''}
                     {c.override ? ` · let through by ${c.overrideBy ?? 'a member'}: ${c.override.reason}` : c.outcome !== 'pass' || c.status !== 'done' ? ` · ${s.line}` : ''}
                   </span>
+                  {c.hasScreens && <SeeTheScreens link projectId={projectId} number={c.prNumber} checkId={c.id} />}
                 </li>
               )
             })}

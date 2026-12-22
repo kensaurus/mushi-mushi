@@ -85,10 +85,13 @@ describe('where it is offered', () => {
     }
   })
 
-  it('is a visible link in the row when the check asks a person to look, and only then', async () => {
+  it('is a visible link in the row when a screen got worse or a person has to look, and only then', async () => {
     await list(view())
     expect(find('see-screens-link')?.textContent).toBe('See the screens')
+    // 2026-12-23: "Screen got worse" is when a person most wants to look.
     await list(held)
+    expect(find('see-screens-link')?.textContent).toBe('See the screens')
+    await list(view({ outcome: 'hold', checks: [{ id: 'screens', status: 'pass', label: 'Screens: none worse', detail: 'x' }, { id: 'design_rules', status: 'fail', label: 'Design rules', detail }] }))
     expect(find('see-screens-link')).toBeNull()
     await list(view({ hasScreens: false }))
     expect(find('see-screens-link')).toBeNull()
@@ -120,6 +123,20 @@ describe('the pages', () => {
     expect(dialog.textContent).toContain('No picture: this page was not captured before the change.')
     expect(dialog.textContent).toContain('No picture: the one taken with the change is no longer stored.')
     expect(dialog.querySelectorAll('img')).toHaveLength(2)
+  })
+
+  it('says why a page got worse, under its name', async () => {
+    const dialog = await open([page('/', { worse: true, worseWhy: '2 more console errors' }), page('/faq', { worse: true })])
+    const items = [...dialog.querySelectorAll('[data-testid="check-screen"]')]
+    expect(items[0]!.querySelector('[data-testid="check-screen-worse-why"]')!.textContent).toBe('2 more console errors.')
+    // An older check kept no reason for this page: no empty line, and no guess.
+    expect(items[1]!.querySelector('[data-testid="check-screen-worse-why"]')).toBeNull()
+  })
+
+  it('says once that a page was never captured', async () => {
+    const dialog = await open([page('/new', { before: { missing: 'not_captured' }, notCompared: 'no_base' }), page('/gone', { after: { missing: 'not_captured' }, notCompared: 'no_head' })])
+    expect(dialog.textContent!.match(/not captured before the change/g)).toHaveLength(1)
+    expect(dialog.textContent!.match(/not captured with the change/g)).toHaveLength(1)
   })
 
   it('a picture that does not load says so', async () => {

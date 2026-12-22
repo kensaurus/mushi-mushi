@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-23-see-the-screens-of-any-checked-pull-request",
+      "date": "2026-12-23",
+      "title": "The screens of a check are easier to find, and say what got worse",
+      "summary": "\"See the screens\" now also shows on the row when a screen got worse, and beside the last pull requests checked, merged ones included. Each page that got worse says why under its name."
+    },
+    {
       "id": "2026-12-23-a-renamed-link-is-a-note",
       "date": "2026-12-23",
       "title": "A renamed link no longer holds a pull request",

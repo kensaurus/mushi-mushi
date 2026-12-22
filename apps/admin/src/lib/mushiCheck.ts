@@ -62,6 +62,8 @@ export interface CheckScreen {
   before: CheckScreenSide
   after: CheckScreenSide
   worse: boolean
+  /** What got worse; absent when it did not, or an older check kept no reason. */
+  worseWhy?: string
   /** The reason code (qualityGate.ts notComparedWords); null when it was compared. */
   notCompared: string | null
 }
@@ -133,9 +135,9 @@ export function screensCoverageLine(c: MushiCheckList['screensCoverage']): { tex
   return { text: `${parts.join('; ')}.`, unconfigured: c.unconfigured > 0 }
 }
 
-/** A finished check that could not settle the screens: looking is the person's next step, and there are pictures to look at. */
+/** A finished check that found a screen worse or could not settle the screens: looking is the person's next step, and there are pictures to look at. */
 export function screensNeedLook(v: Pick<MushiCheckView, 'status' | 'stale' | 'override' | 'checks' | 'hasScreens'>): boolean {
-  return v.hasScreens === true && v.status === 'done' && !v.stale && !v.override && v.checks.some((c) => c.id === 'screens' && c.status === 'not_checked' && !c.advisory)
+  return v.hasScreens === true && v.status === 'done' && !v.stale && !v.override && v.checks.some((c) => c.id === 'screens' && (c.status === 'not_checked' || c.status === 'fail') && !c.advisory)
 }
 
 /** A fail that never holds (pr_check_rules_advisory): the console shows it as a Note. */

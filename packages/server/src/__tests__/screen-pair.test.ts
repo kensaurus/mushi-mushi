@@ -261,6 +261,21 @@ describe('a link with new words on the same address', () => {
   })
 })
 
+describe('why each page got worse', () => {
+  it('is kept for every page that got worse, not only the ones the sentence names', () => {
+    const sig = { overflowX: false, consoleErrors: 0, axeSerious: 0, axeRules: [] as string[], controls: [] as string[] }
+    const r = pairVerdict([
+      page('/dead', side([8, 8], { shotHash: 'a' }), side([], { shotHash: 'b', broken: true })),
+      page('/wide', side([8, 8], { shotHash: 'a', signals: sig }), side([8, 8], { shotHash: 'b', signals: { ...sig, overflowX: true } })),
+      ...['/a', '/b', '/c', '/d', '/e', '/f'].map((p) => page(p, side([8, 8], { shotHash: 'a' }), side([5, 5], { shotHash: 'b' }))),
+      page('/ok', side([8, 8], { shotHash: 'a' }), side([8, 8], { shotHash: 'b' })),
+    ])
+    expect(r.worse?.map((w) => w.path)).toEqual(['/dead', '/wide', '/a', '/b', '/c', '/d', '/e', '/f'])
+    expect(r.worse?.slice(0, 3).map((w) => w.why)).toEqual(['It loaded before the change and does not load with it', 'it scrolls sideways now', 'The score fell from 8 to 5 of 10'])
+    expect(pairVerdict([page('/ok', side([8, 8], { shotHash: 'a' }), side([8, 8], { shotHash: 'b' }))])).not.toHaveProperty('worse')
+  })
+})
+
 describe('helpers', () => {
   it('formats scores with one decimal only when needed, and counts not-checked reasons biggest first', () => {
     expect(fmtScore(7)).toBe('7')

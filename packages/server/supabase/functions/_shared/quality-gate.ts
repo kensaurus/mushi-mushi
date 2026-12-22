@@ -952,7 +952,7 @@ export function screensCheck(
   // A look that timed out is no longer awaited (side_by_side_timed_out): needsPairwise stays empty, so the
   // stored verdict is reused again instead of being asked on every merge path.
   const r = pairVerdict(pair, { scoreDrop: policy.scoreDrop, floor: policy.screensFloor, pairwise: opts.pairwise, pairwiseTimedOut: opts.pairwiseTimedOut })
-  const evidence = { line: r.line, worst: r.worst, compared: r.compared, changed: r.changed, notChecked: r.notChecked.slice(0, 30), needsConfirm: r.needsConfirm, ...(opts.pairwise ? { needsPairwise: r.needsPairwise } : {}), scoreDrop: policy.scoreDrop, floor: policy.screensFloor, noise: JUDGE_NOISE, ...(r.renamed ? { renamed: r.renamed } : {}) }
+  const evidence = { line: r.line, worst: r.worst, ...(r.worse ? { worse: r.worse } : {}), compared: r.compared, changed: r.changed, notChecked: r.notChecked.slice(0, 30), needsConfirm: r.needsConfirm, ...(opts.pairwise ? { needsPairwise: r.needsPairwise } : {}), scoreDrop: policy.scoreDrop, floor: policy.screensFloor, noise: JUDGE_NOISE, ...(r.renamed ? { renamed: r.renamed } : {}) }
   // Not compared is never a pass: a page Mushi could not compare asks a person (lead, 2026-12-04).
   const status = r.verdict === 'hold' ? 'fail' : r.verdict === 'ship' ? 'pass' : 'needs_person'
   const words = status === 'needs_person' && opts.pairwise ? sideBySideWords(r.notChecked) : null

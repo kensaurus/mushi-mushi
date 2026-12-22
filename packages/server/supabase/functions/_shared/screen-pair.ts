@@ -106,6 +106,8 @@ export interface PairResult {
   changed: number
   /** The largest confirmed drop, or the page that stopped loading. */
   worst: { path: string; before: number | null; after: number | null; drop: number | null; stoppedLoading: boolean; belowFloor?: boolean; signals?: string[] } | null
+  /** Every page that got worse and why, the lead one first (30 at most). Absent when none did. */
+  worse?: Array<{ path: string; why: string }>
   notChecked: Array<{ path: string; why: NotCheckedWhy; spread?: number }>
   /** Pages that fell past the threshold on one judgment: the worker asks the judge once more on both sides. */
   needsConfirm: string[]
@@ -331,6 +333,14 @@ export function pairVerdict(
       ...flagged.map((f) => `${f.path} (${f.signals.join('; ')})`),
       ...drops.map((d) => `${d.path} (${fmtScore(d.before)} → ${fmtScore(d.after)})`),
     ].slice(1)
+    const worse = [
+      ...stopped.map((path) => ({ path, why: 'It loaded before the change and does not load with it' })),
+      ...flagged.map((f) => ({ path: f.path, why: f.signals.join('; ').slice(0, 300) })),
+      ...drops.map((d) => ({
+        path: d.path,
+        why: `The score fell from ${fmtScore(d.before)} to ${fmtScore(d.after)} of 10${d.belowFloor ? `, below this app's floor of ${floor}` : ''}${opts.pairwise ? ', and side by side the old screen won' : ''}`,
+      })),
+    ].slice(0, 30)
     const unnamed = others.length - MAX_NAMED_WORSE
     const alsoWorse = others.length === 0
       ? ''
@@ -347,6 +357,7 @@ export function pairVerdict(
       compared,
       changed,
       worst,
+      worse,
       notChecked,
       needsConfirm,
       needsPairwise,
