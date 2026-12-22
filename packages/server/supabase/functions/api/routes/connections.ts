@@ -22,7 +22,8 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { loadIntegrationHealth } from '../../_shared/integration-health-rollup.ts'
 import { hostOnline } from '../../_shared/work-lanes.ts'
 import { SCREENS_KEY_LABEL, SCREENS_LANDED_STATUSES, SCREENS_WORKFLOW_SOURCES } from '../../_shared/screens-setup.ts'
-import { buildConnections } from '../../_shared/connections-health.ts'
+import { buildConnections, cursorKeyApps, type ConnectionsInput } from '../../_shared/connections-health.ts'
+import { cursorKeyStartsFixes } from '../../_shared/fix-availability-db.ts'
 import { callerCanAccessProjects, enumerateAccessibleProjectIds, jsonError } from '../shared.ts'
 
 const MAX_APPS = 50
@@ -40,7 +41,7 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
     const roles = await callerCanAccessProjects(c, db, userId, ids)
     const [projectsRes, settingsRes, reposRes, lanesRes, keysRes, prsRes, capturesRes] = await Promise.all([
       db.from('projects').select('id, name').in('id', ids),
-      db.from('project_settings').select('project_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref, autofix_enabled').in('project_id', ids),
+      db.from('project_settings').select('project_id, github_repo_url, github_installation_token_ref, sentry_org_slug, sentry_auth_token_ref, autofix_enabled, autofix_mode, autofix_agent').in('project_id', ids),
       db.from('project_repos').select('project_id, repo_url, is_primary, github_app_installation_id').in('project_id', ids),
       db.from('work_lanes').select('project_id, host_id').in('project_id', ids),
       db.from('project_api_keys').select('project_id, is_active').in('project_id', ids).eq('label', SCREENS_KEY_LABEL),
@@ -69,7 +70,7 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
     const lastCaptures = new Map<string, string>()
     for (const r of (capturesRes.data ?? []) as Array<{ project_id: string; started_at: string }>) if (!lastCaptures.has(r.project_id)) lastCaptures.set(r.project_id, r.started_at)
 
-    const result = buildConnections({
+    const input: ConnectionsInput = {
       now,
       projects: ((projectsRes.data ?? []) as Array<{ id: string; name: string | null }>).map((p) => {
         const role = roles.get(p.id)?.role ?? null
@@ -82,7 +83,10 @@ export function registerConnectionsRoutes(app: Hono<{ Variables: Variables }>): 
       screensKeys: (keysRes.data ?? []) as Array<{ project_id: string; is_active: boolean }>,
       screensPrs: new Set(((prsRes.data ?? []) as Array<{ project_id: string }>).map((r) => r.project_id)),
       lastCaptures,
-    })
+    }
+    // Only for the apps nothing else answers: their Cursor key, as the next fix would pick it.
+    const cursorKeyStarts = new Map(await Promise.all(cursorKeyApps(input).map(async (a) => [a.projectId, await cursorKeyStartsFixes(db, a.projectId, a.repoUrl)] as const)))
+    const result = buildConnections({ ...input, cursorKeyStarts })
     return c.json({ ok: true, data: { ...result, truncated: all.length > ids.length } })
   })
 }

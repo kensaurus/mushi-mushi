@@ -17,6 +17,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { AuditStatusBanner, isAuditStatusBannerCritical } from '../components/audit/AuditStatusBanner'
 import { AuditSnapshotStrip } from '../components/audit/AuditSnapshotStrip'
 import { AuditReadout } from '../components/audit/AuditReadout'
+import { AuditResource } from '../components/audit/AuditResource'
 import { AuditAdminOnly, AuditExportButton, AuditIntegrityBadge, AuditMcpCalls } from '../components/audit/AuditTrailPanels'
 import {
   EMPTY_AUDIT_STATS,
@@ -201,28 +202,6 @@ function actionTone(action: string): string {
     return CHIP_TONE.warn
   }
   return 'bg-surface-overlay text-fg-secondary'
-}
-
-function AuditResource({ entry }: { entry: AuditEntry }) {
-  const view = auditResourceView(entry)
-  const className = 'truncate text-xs text-fg-secondary'
-  if (!view.href) {
-    return (
-      <span className={className} title={view.title}>
-        {view.label}
-      </span>
-    )
-  }
-  return (
-    <Link
-      to={view.href}
-      title={view.title}
-      className={`${className} text-link hover:underline`}
-      onClick={(event) => event.stopPropagation()}
-    >
-      {view.label}
-    </Link>
-  )
 }
 
 function isExpandable(g: AuditGroup<AuditEntry>): boolean {

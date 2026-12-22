@@ -104,7 +104,15 @@ const newFileSchema = z
   })
   .strict()
 
-export const fixSchema = z.object({
+/**
+ * A payload without `request` still parses: '' marks "the agent did not say",
+ * which the worker keeps apart from null, "it needs nothing from a person".
+ * Outside the object, so the JSON schema the model gets still requires the field.
+ */
+const keepUnsaidRequest = (v: unknown): unknown =>
+  v && typeof v === 'object' && !Array.isArray(v) && (v as { request?: unknown }).request === undefined ? { ...v, request: '' } : v
+
+const fixObject = z.object({
   // Single short-form summary that becomes the PR title.
   summary: z
     .string()
@@ -152,22 +160,26 @@ export const fixSchema = z.object({
       'Set true when confidence is low or the fix touches security-sensitive code. A change still opens as a draft PR labelled needs-review; with files empty no PR is opened and the report waits for a person.',
     ),
 
-  // The owner's question when files is empty (report 818d37be). Null when the
-  // agent asks for nothing. Required and nullable so OpenAI strict structured
-  // outputs still accept the schema (ADR 0002).
+  // Its own field (report 818d37be): asked for inside the rationale, the
+  // request was lost behind the findings, and the console quoted a repeated
+  // symptom as the question. Nullable, not optional: strict structured output
+  // needs every field.
   request: z
     .string()
-    .max(400)
+    .max(300)
     .nullable()
     .describe(
-      'When files is empty: the one question or request for the owner, or null when you ask for nothing. Never restate the report. Null when files is not empty.',
+      'Only with files empty: the ONE thing you need from a person, as a question or an instruction (a decision, a fact, a file, access). Never the symptom or what you found; that goes in the rationale. null when you need nothing from a person.',
     ),
 }).refine((fix) => fix.files.length > 0 || fix.needsHumanReview === true, {
   message: 'files may be empty only with needsHumanReview=true (no cause found in the code shown)',
   path: ['files'],
 })
 
-export type FixOutput = z.infer<typeof fixSchema>
+export type FixOutput = z.infer<typeof fixObject>
+
+/** Typed as what it wraps: z.preprocess says its input is `unknown`, and the model call takes its result type from that. */
+export const fixSchema = z.preprocess(keepUnsaidRequest, fixObject) as z.ZodType<FixOutput, z.ZodTypeDef, FixOutput>
 export type FixFileEntry = FixOutput['files'][number]
 export type FixEditFileEntry = z.infer<typeof editFileSchema>
 
@@ -186,4 +198,4 @@ export const FIX_OUTPUT_CONTRACT = `Output format (enforced by the worker, appli
 - You have the full file: change only what is needed, via find/replace. For an EXISTING file emit { path, edits: [{ find, replace }], reason }. Each \`find\` is copied verbatim from the file, without the gutter, and must occur exactly once in it; add surrounding lines until it is unique. Edits apply in order.
 - Emit { path, contents, reason } ONLY to create a NEW file that does not exist yet (for example a test). Never emit \`contents\` for an existing file.
 - Never rewrite a file you were not shown in full, and never write a \`find\` for text you have not seen. If the code you need is only in a preview, or not shown at all, set needsHumanReview=true and name the file and symbol you would need in the rationale.
-- No cause found: return files: [] with needsHumanReview=true. Put findings in the rationale. Put the owner's question in \`request\`, or null when you ask for nothing. Never restate the report as the request. That is a valid answer. Never add a guard, a try/catch or a log line just to have a change.`
+- No cause found: return files: [] with needsHumanReview=true and put the one thing you need from a person in \`request\` (null when a person cannot help). What you found, and the file or symbol you were not shown, go in the rationale. That is a valid answer. Never add a guard, a try/catch or a log line just to have a change.`

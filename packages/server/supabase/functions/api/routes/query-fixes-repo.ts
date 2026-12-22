@@ -1941,7 +1941,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     }
     if (declared.verdict) {
       updates.status = 'failed';
-      updates.error = noPrErrorText({ category: declared.verdict, reason: declared.reason });
+      updates.error = noPrErrorText({ category: declared.verdict, reason: declared.reason, request: declared.request });
       updates.failure_category = declared.verdict;
       updates.completed_at ??= new Date().toISOString();
     } else if (updates.status === 'failed') {

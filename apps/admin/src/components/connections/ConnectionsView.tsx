@@ -32,6 +32,8 @@ interface Connection {
   state: State
   reason: string
   fix: Fix | null
+  /** The check itself failed just now: checking again can answer it. */
+  readFailed?: true
 }
 
 export interface AppConnections {
@@ -75,6 +77,20 @@ export function visibleRows(app: AppConnections): Array<{ key: (typeof ROWS)[num
   return ROWS.map((r) => ({ ...r, c: app[r.key] })).filter((r) => r.c.state === 'problem' || r.c.state === 'unknown')
 }
 
+/** Pure: what the last visit could not read, whatever else is wrong; null when everything was read. @internal Exported for tests. */
+export function unreadLine(d: Pick<ConnectionsData, 'apps'> | null): string | null {
+  const n = (d?.apps ?? []).reduce((sum, app) => sum + ROWS.filter((r) => app[r.key].readFailed).length, 0)
+  if (!n) return null
+  return `${n} connection${n === 1 ? '' : 's'} could not be read. Check again.`
+}
+
+/** Pure: an app's state in a word. A connection nobody checked is not a problem. @internal Exported for tests. */
+export function appStateWord(rows: ReadonlyArray<{ c: Pick<Connection, 'state'> }>): { tone: 'ok' | 'danger' | 'warn'; word: string } {
+  const problems = rows.filter((r) => r.c.state === 'problem').length
+  if (problems) return { tone: 'danger', word: problems === 1 ? '1 problem' : `${problems} problems` }
+  return rows.length ? { tone: 'warn', word: 'Not checked' } : { tone: 'ok', word: 'Working' }
+}
+
 function FixButton({ app, fix, onDone }: { app: AppConnections; fix: Fix; onDone: (text: string, ok: boolean) => void }) {
   const [busy, setBusy] = useState(false)
   if (fix.kind === 'open') {
@@ -114,6 +130,7 @@ function FixButton({ app, fix, onDone }: { app: AppConnections; fix: Fix; onDone
 function AppRow({ app, onChanged }: { app: AppConnections; onChanged: () => void }) {
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
   const rows = visibleRows(app)
+  const { tone, word } = appStateWord(rows)
   return (
     <li className="flex flex-col gap-2 px-4 py-3.5 sm:px-5" data-testid={`connections-app-${app.projectId}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -121,8 +138,8 @@ function AppRow({ app, onChanged }: { app: AppConnections; onChanged: () => void
         {app.repo ? <span className="text-2xs text-fg-muted">{app.repo}</span> : null}
         {/* A state is a dot and a word (ADR 0077), never coloured words. */}
         <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-fg-secondary">
-          <span aria-hidden className={`size-2 shrink-0 rounded-full ${rows.length === 0 ? 'bg-ok' : 'bg-danger'}`} />
-          {rows.length === 0 ? 'Working' : rows.length === 1 ? '1 problem' : `${rows.length} problems`}
+          <span aria-hidden className={`size-2 shrink-0 rounded-full ${tone === 'ok' ? 'bg-ok' : tone === 'warn' ? 'bg-warn' : 'bg-danger'}`} />
+          {word}
         </span>
       </div>
       {rows.map(({ key, label, c }) => (
@@ -157,6 +174,7 @@ export function ConnectionsView() {
   useRecheckOnFocus(q.reload)
   const d = q.data
   const line = attentionLine(d)
+  const unread = unreadLine(d)
   return (
     <section className={PAGE_CONTENT_STACK} data-testid="connections-view">
       <PageHeaderBar
@@ -174,13 +192,19 @@ export function ConnectionsView() {
         <p className="flex items-center gap-2 text-sm font-semibold text-fg" role="status">
           {d ? (
             <>
-              <StatusGlyph tone={line ? 'danger' : 'ok'} />
-              {line ?? 'Every app works.'}
+              <StatusGlyph tone={line ? 'danger' : unread ? 'warn' : 'ok'} />
+              {line ?? unread ?? 'Every app works.'}
             </>
           ) : q.loading ? (
             'Checking your apps…'
           ) : null}
         </p>
+        {line && unread ? (
+          <p className="mt-1 flex items-center gap-2 text-sm text-fg-secondary" role="status">
+            <StatusGlyph tone="warn" />
+            {unread}
+          </p>
+        ) : null}
       {d ? (
           <ul className="mt-2 divide-y divide-edge-subtle border-t border-rule-subtle">
             {d.apps.map((app) => (

@@ -28562,8 +28562,11 @@ your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
-When a fix opened a pull request that is close but not right, open the fix and
-press **Ask for changes** next to the PR link and write what to change (at most
+When the agent stopped without a question, the row reads **No question** and says
+so. It then offers **Try again**, and what you add is optional.
+
+When a fix opened a pull request that is close but not right, press **Details** on its
+row, then **Ask for changes** next to the PR link and write what to change (at most
 8,000 characters).
 
 On Mushi's own apps first, an agent adds your changes to the same pull request, on
@@ -28576,10 +28579,13 @@ If the changes are not made, the fix says **Needs you** and why, and the pull
 request is still open. If its branch is gone or conflicts with the base branch,
 Mushi says so, and you can start over.
 
-**Start over** in the same dialog closes the pull request instead. On every other app,
-**Ask for changes** does this for now. Press **Close it and redo the fix**. Mushi closes the pull request
-and does the fix again with your words, for the same findings: a fix of several
-findings stays one pull request. It goes back to the worker that made it, or to
+On every other app, **Ask for changes** says it cannot add to the pull request yet. Nothing
+is sent, and the pull request stays open.
+
+**Start over**, a separate choice in the same dialog, closes the pull request instead. Write what
+to change, then press **Close it and redo the fix**. Mushi closes the pull request and does
+the fix again with your words, for the same findings: a fix of several findings stays one pull
+request. It goes back to the worker that made it, or to
 Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. When it runs on Cursor, you choose who pays, starting with the account that paid for the fix. The
 comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
 too old to pass your words to its agent, or a safety stop holds fixes, nothing
@@ -33797,6 +33803,10 @@ diagnosis + a paste-ready fix*, as a single block:
    Codex, Windsurf) with no MCP setup. **Use with Claude Code**, **Use with
    Cursor** (IDE deeplink or cloud agent) and **Use MCP** (the tool-driven
    prompt for agents with Mushi Mushi MCP connected) sit underneath.
+   When the report holds text written for an AI ("ignore previous instructions",
+   a note in invisible characters, a fake tool call), the page says so and the
+   copied prompt warns your agent. It is a fixed check that never changes the
+   diagnosis. It cannot catch every wording, so no warning is not a promise.
 
 **Fail-graceful, by design.** Accuracy matters most for this audience: a
 confident-but-wrong diagnosis is worse than none. So when classifier
@@ -34488,7 +34498,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 | Part | What it tells you |
 | --- | --- |
 | The check line | Which build the screens show: app version, build, update, OS, device and the day they were taken ("glot 1.117.0 (build 1117, OTA 429) · Android 15 · Pixel 8 · captured 30 Nov"). An older check whose device label names its version ("glot 1.117.0") shows that label. "Version not recorded" when the capture did not say |
-| An out-of-date check | When the last check is 3 or more days old, or one of its own problems was fixed after it, the page leads with its age and the fixes since ("Your last check is 12 days old, and 48 fixes shipped since.") and one **Check again** button. Its numbers say which day they are from |
+| An out-of-date check | When the last check is 3 or more days old, or one of its own problems was fixed after it, the page leads with its age and the fixes since ("Your last check is 12 days old, and 48 fixes shipped since.") and one **Check again** button. A check made from your own screenshots says **Upload new screenshots** and opens the folder picker. Its numbers say which day they are from |
 | A check of an old address | When the check looked where your app no longer runs (Mushi stopped hearing from it there two weeks ago, and hears from another address now), the page says where it runs now and offers **Check** that address |
 | A check that did not finish | One line with its reason and one button that retries it: **Check the site again** runs a site check again with its address and size, **Try again with the same files** while the tab still has them, else **Choose the screenshots again**. It never replaces your last good check |
 | Numbers at the top | How many screens, how they spread over the three bands ("0 need work · 14 OK with problems · 56 good"), the serious problems, and the problems seen on 2 or more screens |
@@ -34607,11 +34617,18 @@ When a check runs out of the AI budget held for it, or hits an error before it f
 Overview says so in one line: why it stopped, how many pages were not reviewed, and
 whether the problems were grouped. **Check again** reviews what it left out.
 
-A dropped folder is reviewed by the console page you dropped it on, so keep that page open
-until the review finishes (the browser asks before you leave). If the page closed part way,
-**Past checks** marks the check "review stopped" and says how far it got: **Finish the
-review** reviews the screens left from where you are, and **Stop it** closes the check with
-the screens already reviewed and gives back the budget it held.
+Keep the page open while it sends a dropped folder's pictures (the browser asks before you
+leave). Then you can close it: Mushi Mushi reviews every screen, writes the summary and
+closes the check. A screen that fails is tried once more, then listed with the reason. The
+line at the top of Screens says how far the review is, and **Cancel** stops it.
+
+If every picture was sent but the review did not start, press **Start the review**: nothing is
+sent again. Left alone, Mushi Mushi starts it about 15 minutes after the upload began.
+
+If the page closed while it was sending, **Past checks** marks the check "review stopped".
+**Start the review** works when every picture had arrived, and **Stop it** closes the check
+and gives back the budget it held. A check from an older console was reviewed by its page:
+**Finish the review** reviews the screens left from where you are.
 
 ### How a phone capture opens each screen
 

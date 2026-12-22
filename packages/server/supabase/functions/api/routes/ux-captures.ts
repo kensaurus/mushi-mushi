@@ -35,6 +35,7 @@ import { newLocalRunId } from '../../_shared/fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from '../../_shared/llm-reservations.ts'
 import { capturesBodyError, capturesPartRefusal, capturesSurfaceKeys, capturesPlan, capturesRunRow, capturesViewport, UX_CAPTURE_MAX_PNG_BYTES, UxCapturesBody } from '../../_shared/ux-captures.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
+import { readUploadReview } from '../../_shared/upload-review.ts'
 import { log } from '../../_shared/logger.ts'
 import { callerCanAccessProject, dbError, jsonError } from '../shared.ts'
 
@@ -64,6 +65,8 @@ export function registerUxCaptureRoutes(app: Hono<{ Variables: Variables }>): vo
 
     const viewport = capturesViewport(body)
     if (!viewport) return jsonError(c, 'VALIDATION_ERROR', 'viewport must look like 390x844 (320–3840 wide, 320–2400 high).')
+    // The server's review is started from the console only, so only a console session may open an upload for it.
+    if (body.review === 'server' && c.get('authMethod') !== 'jwt') return jsonError(c, 'VALIDATION_ERROR', 'review: "server" is for the console. Score the run with its score route.')
     const now = new Date()
 
     // A worker key: only the capture its own machine claimed (ADR 0079).
@@ -86,10 +89,12 @@ export function registerUxCaptureRoutes(app: Hono<{ Variables: Variables }>): vo
         .eq('id', runRowId)
       if (error) return dbError(c, error)
     } else if (body.runId) {
-      const { data: prior, error } = await db.from('ux_runs').select('id, kind, status, counts').eq('project_id', projectId).eq('local_run_id', body.runId).maybeSingle()
+      const { data: prior, error } = await db.from('ux_runs').select('id, kind, status, counts, current_progress').eq('project_id', projectId).eq('local_run_id', body.runId).maybeSingle()
       if (error) return dbError(c, error)
       if (!prior || (prior as { kind: string }).kind !== 'scorecard') return jsonError(c, 'NOT_FOUND', 'No scorecard run with that id in this app.', 404)
       if ((prior as { status: string }).status !== 'running') return jsonError(c, 'RUN_ENDED', 'That run has ended. Upload to a new run.', 409)
+      const review = readUploadReview((prior as { current_progress?: unknown }).current_progress)
+      if (review && review.phase !== 'uploading') return jsonError(c, 'REVIEW_STARTED', 'The review of that check has started. Upload to a new check.', 409)
       runRowId = (prior as { id: string }).id
       localRunId = body.runId
       // A later part of a check sent in parts: never past the screens its first part held budget for.

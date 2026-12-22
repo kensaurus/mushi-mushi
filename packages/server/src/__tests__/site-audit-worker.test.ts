@@ -109,6 +109,26 @@ describe('runSiteAudits', () => {
     expect((audit.last_summary as { pages: number }).pages).toBe(2)
   })
 
+  // mushi-report 8aa02534: the full page is gone by the time the rules run, so the worker must keep the toggle.
+  it("does not report the page's own language switch, and still reports a plain link to the same page", async () => {
+    const run = async (anchor: string) => {
+      const db = seed({ batch_id: 'batch-1', batch_started_at: T0.toISOString() })
+      const { f } = fakeFetch({})
+      const original = PAGES[0]!.html
+      PAGES[0]!.html = `<img src="/a.jpg" alt="A > B">${anchor}`
+      try {
+        await w.runSiteAudits(db as never, { now: () => T0, fetch: f, resolveKey: async () => 'fc-test' })
+      } finally {
+        PAGES[0]!.html = original
+      }
+      return db.table('reports').map((r) => (r.custom_metadata as { rule: string }).rule)
+    }
+    const toggle = '<a href="/events/pizza" hreflang="ja">日本語</a>'
+    expect(await run('')).toContain('locale_link_drop')
+    expect(await run(toggle)).not.toContain('locale_link_drop')
+    expect(await run(`${toggle}<a href="/events/pizza">pizza</a>`)).toContain('locale_link_drop')
+  })
+
   it('keeps an open report, files again after a fix, and leaves a dismissed one alone', async () => {
     const db = seed()
     const { f } = fakeFetch({ 'https://firecrawl.dev/privacy': 404 })

@@ -388,6 +388,14 @@
     "packages/server/supabase/migrations/20261218290000_redemption_switch_and_gift_card_budget.sql": {
       "reason": "Changed on the branch before it was ever applied (audits2's review, 2026-12-17): the trigger checks the proof the mark rests on. Applied once, with the final code, in batch 4.",
       "hash": "2027408757228f9d"
+    },
+    "deploy/helm/migrations/20261222120000_upload_review_tick_gate.sql": {
+      "reason": "Changed on the branch before it was ever applied (review of report 7e8b054a, 2026-12-22): the tick wakes for a folder nobody started after 15 minutes, not an hour. Not on hosted when changed (read 2026-12-22); apply it once, with this code.",
+      "hash": "bec23ff801bdbb3a"
+    },
+    "packages/server/supabase/migrations/20261222120000_upload_review_tick_gate.sql": {
+      "reason": "Changed on the branch before it was ever applied (review of report 7e8b054a, 2026-12-22): the tick wakes for a folder nobody started after 15 minutes, not an hour. Not on hosted when changed (read 2026-12-22); apply it once, with this code.",
+      "hash": "bec23ff801bdbb3a"
     }
   }
 }

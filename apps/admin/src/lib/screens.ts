@@ -6,9 +6,9 @@
  *          act → check it worked", not a list of features).
  *
  *          Reading dropped files, dedupe, the map's sections and a zip writer
- *          are pure; uploadScreens drives the ADR 0073 routes the CLI uses
- *          (`POST /v1/ux/captures`, a PUT per shot, score, group, close) with
- *          the console session, so no key has to be minted to add screens.
+ *          are pure; uploadScreens sends a folder (`POST /v1/ux/captures`, a
+ *          PUT per shot) with the console session, so no key has to be minted
+ *          to add screens, and the server reviews it (ux-upload-review.ts).
  */
 
 import { apiFetch, apiFetchMutate } from './supabase'
@@ -687,100 +687,142 @@ async function closeUploadReview(projectId: string, runId: string, status: 'done
   return r.ok ? { ok: true, message: '' } : { ok: false, message: r.error?.message ?? 'The check was not closed. Try again.' }
 }
 
+/** Where a folder's review is: GET …/ux-upload-review/:runId. */
+interface UploadReviewStatus {
+  status: string
+  phase: 'uploading' | 'reviewing' | 'closing' | 'ended'
+  total: number
+  scored: number
+  waiting: number
+  notReviewed: number
+  failures: Array<{ label: string; why: string }>
+  error: string | null
+}
+
+/** How often the page asks how far the review is. */
+const REVIEW_POLL_MS = 4000
+/** Answers that may fail in a row (a dropped connection, a restart) before the page stops asking. The review goes on either way. */
+const REVIEW_POLL_MISSES = 6
+/** Codes that never get better by asking again. */
+const REVIEW_POLL_FINAL = new Set(['FORBIDDEN', 'UNAUTHORIZED', 'NOT_FOUND', 'VALIDATION_ERROR'])
+
+/** Start the server's review of a folder that has fully arrived. Asked again for a lost answer: starting twice is safe. */
+export async function startUploadReview(projectId: string, runId: string): Promise<{ ok: boolean; message: string; incomplete?: boolean }> {
+  const ask = () => apiFetchMutate<UploadReviewStatus>(`/v1/admin/projects/${projectId}/ux-upload-review/${encodeURIComponent(runId)}/start`, { method: 'POST', body: '{}' })
+  let r = await ask()
+  if (!r.ok && r.error?.code !== 'UPLOAD_INCOMPLETE' && !REVIEW_POLL_FINAL.has(r.error?.code ?? '')) r = await ask()
+  return r.ok ? { ok: true, message: '' } : { ok: false, message: r.error?.message ?? 'The review did not start. Try again.', incomplete: r.error?.code === 'UPLOAD_INCOMPLETE' }
+}
+
+/** Stop the server's review: it closes with the screens already reviewed, and gives back the budget it held. */
+export async function stopServerReview(projectId: string, runId: string): Promise<{ ok: boolean; message: string }> {
+  const r = await apiFetchMutate<UploadReviewStatus>(`/v1/admin/projects/${projectId}/ux-upload-review/${encodeURIComponent(runId)}/stop`, { method: 'POST', body: '{}' })
+  return r.ok ? { ok: true, message: '' } : { ok: false, message: r.error?.message ?? 'The check was not stopped. Try again.' }
+}
+
+/** Follow one review until it ends. Only its own run is read, so another check finishing never reads as this one. */
+async function followUploadReview(projectId: string, runId: string, onProgress: (p: UploadProgress) => void): Promise<UploadReviewStatus> {
+  let misses = 0
+  for (;;) {
+    const r = await apiFetch<UploadReviewStatus>(`/v1/admin/projects/${projectId}/ux-upload-review/${encodeURIComponent(runId)}`, { cache: 'no-store' })
+    if (r.ok && r.data) {
+      misses = 0
+      const s = r.data
+      if (s.status !== 'running') return s
+      onProgress(s.waiting ? { step: 'reviewing', done: s.total - s.waiting, total: s.total } : { step: 'grouping', done: s.total, total: s.total })
+    } else if (REVIEW_POLL_FINAL.has(r.error?.code ?? '') || ++misses >= REVIEW_POLL_MISSES) {
+      throw new Error(`${r.error?.message ?? 'The connection was lost.'} The review goes on: open it from Past checks.`)
+    }
+    await new Promise((done) => setTimeout(done, REVIEW_POLL_MS))
+  }
+}
+
+interface UploadOutcome {
+  runId: string
+  /** Null when this page lost sight of a review that goes on, or that has not started. */
+  reviewed: number | null
+  errors: string[]
+  /** Every picture is saved but the review did not start: ask again with `reviewSentFolder`, never by sending again. */
+  notStarted?: true
+}
+
 /**
- * Put screens into a new run and have Claude review them: one run per
- * upload, a capped budget, each screen scored, the causes grouped, the run
- * closed. Returns the run id the page then opens.
+ * Put screens into a new check and have Claude review them. This page sends
+ * the pictures; from there the server reviews each one, writes the summary
+ * and closes the check, so the page may close (report 7e8b054a). Returns the
+ * check the page then opens, with what the server saved.
  */
 export async function uploadScreens(
   projectId: string,
   screens: readonly PreparedScreen[],
   opts: { platform: string; device?: string; app?: string; maxCostUsd?: number; build?: ScreensBuild },
   onProgress: (p: UploadProgress) => void,
-): Promise<{ runId: string; reviewed: number; errors: string[] }> {
+): Promise<UploadOutcome> {
   const total = screens.length
   onProgress({ step: 'sending', done: 0, total })
-  const startedAt = new Date().toISOString()
   // One check, sent in parts of 60: the first part opens it for every screen (and holds their budget), the rest add to it.
   const parts = uploadParts(screens)
   let runId = ''
-  const uploads: Array<{ page: string; name: string; signedUrl: string }> = []
-  for (const [i, part] of parts.entries()) {
-    const sent = await apiFetchMutate<{ runId: string; uploads: Array<{ page: string; name: string; signedUrl: string }> }>('/v1/ux/captures', {
-      method: 'POST',
-      body: JSON.stringify({
-        projectId,
-        ...(i > 0 ? { runId } : {}),
-        platform: opts.platform,
-        ...(opts.device ? { device: opts.device } : {}),
-        source: 'other',
-        ...(opts.app ? { app: opts.app } : {}),
-        ...(opts.maxCostUsd ? { maxCostUsd: opts.maxCostUsd } : {}),
-        ...(i === 0 && parts.length > 1 ? { totalPages: screens.length } : {}),
-        ...readBuild(opts.build),
-        pages: part.map((s) => ({ facts: s.facts, shots: ['settled'] })),
-      }),
-    })
-    if (!sent.ok || !sent.data?.runId) throw new Error(`${sent.error?.message ?? 'The screens were not accepted.'}${i > 0 ? ` (part ${i + 1} of ${parts.length})` : ''}`)
-    runId = sent.data.runId
-    uploads.push(...(sent.data.uploads ?? []))
-  }
-  const byKey = new Map(screens.map((s) => [s.key, s]))
-  const shotNames = new Map<string, string[]>()
-  let up = 0
-  for (const u of uploads ?? []) {
-    const s = byKey.get(u.page) ?? byKey.get(pageKeyOf(u.page))
-    // Never skip a picture quietly: a screen with no upload would be reviewed blind.
-    if (!s) throw new Error(`The server named a screen this upload does not have (${u.page.slice(0, 80)}). Start over and try again.`)
-    // Storage keeps the Cache-Control it is sent (else no-cache), so the Screens page can read the picture from the browser's cache.
-    const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=31536000' }, body: s.file })
-    if (!put.ok) throw new Error(`Screen ${s.key} was not stored (${put.status}). Try again.`)
-    shotNames.set(u.page, [u.name])
-    onProgress({ step: 'uploading', done: ++up, total })
-  }
-  const errors: string[] = []
-  const scores = new Map<string, unknown>()
-  let reviewed = 0
-  const labels = screens.map((s) => s.facts.label)
-  let next = 0
-  const worker = async () => {
-    while (next < screens.length) {
-      const s = screens[next++]!
-      const ask = () =>
-        apiFetchMutate<{ score?: { overall: number } }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/score`, {
-          method: 'POST',
-          body: JSON.stringify({ facts: s.facts, shots: shotNames.get(s.key) ?? [], app: opts.app ?? 'this app', other_pages: labels.filter((l) => l !== s.facts.label), ...(s.shotHash ? { shot_hash: s.shotHash } : {}) }),
-        })
-      let r = await ask()
-      if (!r.ok && r.error?.code !== 'RUN_BUDGET_SPENT') r = await ask()
-      if (r.ok && r.data?.score) scores.set(s.key, r.data.score)
-      else errors.push(`${s.facts.label}: ${r.error?.message ?? 'not reviewed'}`)
-      onProgress({ step: 'reviewing', done: ++reviewed, total })
+  try {
+    const uploads: Array<{ page: string; name: string; signedUrl: string }> = []
+    for (const [i, part] of parts.entries()) {
+      const sent = await apiFetchMutate<{ runId: string; uploads: Array<{ page: string; name: string; signedUrl: string }> }>('/v1/ux/captures', {
+        method: 'POST',
+        body: JSON.stringify({
+          projectId,
+          ...(i > 0 ? { runId } : { review: 'server' }),
+          platform: opts.platform,
+          ...(opts.device ? { device: opts.device } : {}),
+          source: 'other',
+          ...(opts.app ? { app: opts.app } : {}),
+          ...(opts.maxCostUsd ? { maxCostUsd: opts.maxCostUsd } : {}),
+          ...(i === 0 && parts.length > 1 ? { totalPages: screens.length } : {}),
+          ...readBuild(opts.build),
+          pages: part.map((s) => ({ facts: s.facts, shots: ['settled'], ...(s.shotHash ? { shotHash: s.shotHash } : {}) })),
+        }),
+      })
+      if (!sent.ok || !sent.data?.runId) throw new Error(`${sent.error?.message ?? 'The screens were not accepted.'}${i > 0 ? ` (part ${i + 1} of ${parts.length})` : ''}`)
+      runId = sent.data.runId
+      uploads.push(...(sent.data.uploads ?? []))
     }
+    const byKey = new Map(screens.map((s) => [s.key, s]))
+    let up = 0
+    for (const u of uploads) {
+      const s = byKey.get(u.page) ?? byKey.get(pageKeyOf(u.page))
+      // Never skip a picture quietly: a screen with no upload would be reviewed blind.
+      if (!s) throw new Error(`The server named a screen this upload does not have (${u.page.slice(0, 80)}). Start over and try again.`)
+      // Storage keeps the Cache-Control it is sent (else no-cache), so the Screens page can read the picture from the browser's cache.
+      const put = await fetch(u.signedUrl, { method: 'PUT', headers: { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=31536000' }, body: s.file })
+      if (!put.ok) throw new Error(`Screen ${s.key} was not stored (${put.status}). Try again.`)
+      onProgress({ step: 'uploading', done: ++up, total })
+    }
+  } catch (err) {
+    // Not fully sent, and its files are only in this page: end the check now, so it does not hold budget for an hour.
+    if (runId) await stopServerReview(projectId, runId).catch(() => null)
+    throw err
   }
-  await Promise.all([worker(), worker(), worker()])
-  onProgress({ step: 'grouping', done: total, total })
-  const grouped = await apiFetchMutate<{ causes?: unknown[] }>(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}/group`, { method: 'POST', body: '{}' })
-  const causes = grouped.ok ? (grouped.data?.causes ?? []) : []
-  if (!grouped.ok) errors.push(`grouping: ${grouped.error?.message ?? 'failed'}`)
-  const first = screens[0]!.facts.viewport
-  const closed = await apiFetchMutate(`/v1/admin/projects/${projectId}/ux-scorecard/${runId}`, {
-    method: 'PUT',
-    body: JSON.stringify({
-      status: 'done',
-      viewport: `${first.width}x${first.height}`,
-      scored_by: 'server',
-      started_at: startedAt,
-      finished_at: new Date().toISOString(),
-      error: null,
-      // A check sent in parts closes from the pages the server holds; one part sends them, as before.
-      ...(parts.length > 1
-        ? { pages: [], fromSaved: true }
-        : { pages: screens.map((s) => ({ facts: s.facts, score: scores.get(s.key) ?? null, shots: shotNames.get(s.key) ?? [], ...(scores.has(s.key) ? {} : { error: 'Not reviewed.' }) })) }),
-      causes,
-    }),
-  })
-  if (!closed.ok) errors.push(`closing: ${closed.error?.message ?? 'failed'}`)
+  return reviewSentFolder(projectId, runId, total, onProgress)
+}
+
+/**
+ * Start the review of a folder that was sent, and follow it to its end. A
+ * start that fails never ends the check: the pictures are on the server, so
+ * calling this again is enough. Only when the server says that some are
+ * missing is it ended, because the folder must then be sent again.
+ */
+export async function reviewSentFolder(projectId: string, runId: string, total: number, onProgress: (p: UploadProgress) => void): Promise<UploadOutcome> {
+  const started = await startUploadReview(projectId, runId)
+  if (!started.ok) {
+    if (!started.incomplete) return { runId, reviewed: null, errors: [started.message], notStarted: true }
+    await stopServerReview(projectId, runId).catch(() => null)
+    throw new Error(started.message)
+  }
+  onProgress({ step: 'reviewing', done: 0, total })
+  const end = await followUploadReview(projectId, runId, onProgress).catch((err: unknown) => (err instanceof Error ? err.message : String(err)))
+  if (typeof end === 'string') return { runId, reviewed: null, errors: [end] }
   onProgress({ step: 'done', done: total, total })
-  return { runId, reviewed: scores.size, errors }
+  const errors = end.failures.map((f) => `${f.label}: ${f.why}`)
+  if (end.error) errors.unshift(end.error)
+  if (end.status === 'stopped') errors.unshift('The review was stopped.')
+  return { runId, reviewed: end.scored, errors }
 }

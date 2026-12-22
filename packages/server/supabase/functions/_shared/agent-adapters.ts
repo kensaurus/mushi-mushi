@@ -1346,9 +1346,7 @@ export async function applyCloudAgentOutcome(
       return done
     }
   }
-  const errorText = isFailure
-    ? outcome.error.slice(0, 1000)
-    : (noPr?.category === 'needs_human' ? noPrErrorText({ category: 'needs_human', reason: ((outcome.summary ?? '').replace(/^[\s\S]*?mushi verdict[*_\s:：]*needs_human[*_`]*[ \t]*[.:—–-]?\s*/i, '').replace(/\s+/g, ' ').trim() || noPr.reason).slice(0, 900) }) : noPrErrorText(noPr!)).slice(0, 1000)
+  const errorText = isFailure ? outcome.error.slice(0, 1000) : noPrErrorText(noPr!).slice(0, 1000)
   const failureCategory = isFailure
     ? failureCategoryFor(target.agent, outcome.failureCategory)
     : // A finished run with notes but no verdict is not an API error: the console
@@ -1413,7 +1411,7 @@ export async function applyCloudAgentOutcome(
   // The verdict reaches the report and its Sentry issue (ADR 0076): resolve on
   // already_fixed (or wait for an open PR), archive / comment / route otherwise.
   if (noPr?.category) {
-    await applyNoPrVerdict(db, target, { category: noPr.category, reason: noPr.reason }, { now: () => new Date(now) })
+    await applyNoPrVerdict(db, target, { category: noPr.category, reason: noPr.reason, ...('request' in noPr ? { request: noPr.request } : {}) }, { now: () => new Date(now) })
   }
 
   dispatchPluginEventDetached(db, target.projectId, 'fix.failed', {

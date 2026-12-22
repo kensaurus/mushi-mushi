@@ -53,6 +53,7 @@ import { registerUxScorecardRoutes } from '../api/routes/ux-scorecard.ts'
 import { registerUxTimelineRoutes } from '../api/routes/ux-timeline.ts'
 import { registerUxCaptureRoutes } from '../api/routes/ux-captures.ts'
 import { registerUxSiteCheckRoutes } from '../api/routes/ux-site-check.ts'
+import { registerUxUploadReviewRoutes } from '../api/routes/ux-upload-review.ts'
 import { registerUxCaptureSetupRoutes } from '../api/routes/ux-capture-setup.ts'
 import { registerUxCaptureSignedInRoutes } from '../api/routes/ux-capture-signed-in.ts'
 import { registerUxCaptureCoverageRoutes } from '../api/routes/ux-capture-coverage.ts'
@@ -110,6 +111,8 @@ registerUxTimelineRoutes(app)
 registerUxCaptureRoutes(app)
 // Screens' "Check my site": a public web app captured from its address (ux-site-check.ts).
 registerUxSiteCheckRoutes(app)
+// A dropped folder of screenshots, reviewed by the server (ux-upload-review.ts).
+registerUxUploadReviewRoutes(app)
 // Screens' "Set up automatic captures": a capture workflow PR and Capture now (ux-capture-setup.ts).
 registerUxCaptureSetupRoutes(app)
 // Screens' "Check signed-in pages": a computer of the person's signs in and takes them (ux-capture-signed-in.ts, ADR 0110).

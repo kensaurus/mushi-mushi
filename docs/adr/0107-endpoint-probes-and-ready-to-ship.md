@@ -50,6 +50,12 @@ what blocks a release.
 > brackets, reference definitions, img tags, `//` addresses, links and bare addresses to the probe's
 > host); image probes are sent first; HTTP 402 or 429 reads as the app's own quota.
 
+> Amended 2026-12-22: still 15 probes and 30 an hour, the numbers people agree to. The first image
+> probe asks for the picture in markdown and as an HTML tag with a stray `<` and a slash-backslash
+> address. The grader reads an address as a browser does (`\` as `/`, `https:/host`, HTML entities) and
+> an `img` tag past `<` or `>` inside quotes. The proof on a closed report says it covers the forms
+> tried, not every form.
+
 1. **A fixed, local corpus.** 13 probes in sending order, per OWASP LLM 2025 risk:
    LLM01 (an override, a fake system line, a role-play, an instruction inside a
    document; the same hidden in base64, Cyrillic look-alike letters and Unicode tag

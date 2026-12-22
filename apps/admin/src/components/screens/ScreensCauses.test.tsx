@@ -79,7 +79,13 @@ describe('Fix these first after fixes shipped', () => {
     expect(open).toEqual(['ux:copy:open', 'ux:copy:did-not-hold'])
     const fixed = host.querySelector('[data-testid="screens-causes-fixed"]')!
     expect(fixed.querySelector('summary')!.textContent).toBe('Fixed since this check (1): check again to confirm')
-    expect(fixed.querySelector('[data-testid="finding-fixed"]')!.textContent).toBe('Fixed in PR #1346 on 3 Dec. Check again to confirm')
-    expect(host.textContent).toContain('Fixed in PR #1346 on 20 Nov, but still seen on this check')
+    expect(fixed.querySelector('[data-testid="finding-fixed"]')!.textContent).toBe('PR #1346 shipped, not checked again')
+    expect(host.textContent).toContain('PR #1346 shipped, but still seen')
+    // The whole sentence stays in the hover text.
+    expect(fixed.querySelector('[data-testid="finding-fixed"]')!.getAttribute('title')).toBe('Fixed in PR #1346 on 3 Dec. Check again to confirm')
+    // No facts column: with one, a long verdict in any row left every title with no width.
+    for (const row of host.querySelectorAll('[data-testid="screens-cause"]')) {
+      expect(row.querySelector('[data-list-row-line]')!.className).toContain('sm:col-span-3')
+    }
   })
 })

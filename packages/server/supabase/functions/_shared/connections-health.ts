@@ -18,6 +18,7 @@
  * Pure: no Deno globals, no npm: imports, so vitest imports it directly.
  */
 
+import { chosenFixAgent, fixerRunsOnRequest } from './fix-availability.ts'
 import { healthSeverity, type HealthRollupRow } from './integration-health-rollup.ts'
 
 /** The same parse as github.ts parseGithubRepoUrl (that module needs Deno; this one stays pure). */
@@ -39,6 +40,8 @@ export interface Connection {
   /** One plain line: what is true now. */
   reason: string
   fix: ConnectionFix | null
+  /** The check itself failed just now (`unknown`): checking again can answer it. */
+  readFailed?: true
 }
 
 export interface AppConnections {
@@ -100,12 +103,16 @@ export interface ConnectionsInput {
     sentry_org_slug?: string | null
     sentry_auth_token_ref?: string | null
     autofix_enabled?: boolean | null
+    autofix_mode?: string | null
+    autofix_agent?: string | null
   }>
   repos: Array<{ project_id: string; repo_url: string | null; is_primary?: boolean | null; github_app_installation_id: number | null }>
   /** Latest probe per (project, kind). */
   health: HealthRollupRow[]
   /** Apps with a local worker lane on a host that is online now. */
   workersOnline: ReadonlySet<string>
+  /** The apps cursorKeyApps names: whether a fix can start on a Cursor key now; undefined when that could not be read. */
+  cursorKeyStarts?: ReadonlyMap<string, boolean | undefined>
   /** Capture keys "Set it up for me" minted (active or not). */
   screensKeys: Array<{ project_id: string; is_active: boolean }>
   /** Apps with a Screens setup pull request on record. */
@@ -127,7 +134,7 @@ function repoOf(input: ConnectionsInput, projectId: string): string | null {
   return ref ? `${ref.owner}/${ref.repo}` : null
 }
 
-function latest(input: ConnectionsInput, projectId: string, kind: string): HealthRollupRow | null {
+function latest(input: Pick<ConnectionsInput, 'health'>, projectId: string, kind: string): HealthRollupRow | null {
   return input.health.find((h) => h.project_id === projectId && h.kind === kind) ?? null
 }
 
@@ -164,13 +171,44 @@ function sentryConnection(input: ConnectionsInput, projectId: string): Connectio
 }
 
 const AGENT_NAMES: Record<string, string> = { cursor_cloud: 'Cursor', claude_code_agent: 'Claude Code' }
+/** Who writes the fixes when the app chose it, as Settings names them. */
+const CHOSEN_NAMES: Record<string, string> = { cursor_cloud: 'Cursor', github_cloud_agent: "GitHub's coding agent" }
+
+const workingAgents = (input: Pick<ConnectionsInput, 'health'>, projectId: string) =>
+  Object.keys(AGENT_NAMES).filter((k) => input.health.some((h) => h.project_id === projectId && h.kind === k) && healthSeverity(latest(input, projectId, k)?.last_status) === 'ok')
+
+/** The app has a repo a fix can go to, wherever it is hosted (Home's rule asks the same). */
+function repoUrlOf(input: Pick<ConnectionsInput, 'repos' | 'settings'>, projectId: string): string | null {
+  const rows = input.repos.filter((r) => r.project_id === projectId && r.repo_url)
+  return (rows.find((r) => r.is_primary) ?? rows[0])?.repo_url ?? (input.settings.find((s) => s.project_id === projectId)?.github_repo_url?.trim() || null)
+}
+
+/** Pure: the apps whose fix agent line needs the Cursor key read, with the repo a fix goes to. The rest are answered already. */
+export function cursorKeyApps(input: Pick<ConnectionsInput, 'projects' | 'settings' | 'repos' | 'health' | 'workersOnline'>): Array<{ projectId: string; repoUrl: string }> {
+  return input.projects.flatMap((p) => {
+    const s = input.settings.find((x) => x.project_id === p.id)
+    const repoUrl = repoUrlOf(input, p.id)
+    if (!repoUrl || s?.autofix_enabled !== true || chosenFixAgent(s) !== 'cursor_cloud') return []
+    // A check of Cursor itself, good or bad, says more than the saved key.
+    if (input.workersOnline.has(p.id) || workingAgents(input, p.id).length || latest(input, p.id, 'cursor_cloud')) return []
+    return [{ projectId: p.id, repoUrl }]
+  })
+}
 
 function fixAgentConnection(input: ConnectionsInput, projectId: string): Connection {
   if (input.workersOnline.has(projectId)) return { state: 'ok', reason: 'Your own worker is online.', fix: null }
-  const working = Object.keys(AGENT_NAMES).filter((k) => healthSeverity(latest(input, projectId, k)?.last_status) === 'ok' && latest(input, projectId, k))
+  const working = workingAgents(input, projectId)
   if (working.length) return { state: 'ok', reason: `${working.map((k) => AGENT_NAMES[k]).join(' and ')} can fix bugs.`, fix: null }
-  const autofix = input.settings.find((s) => s.project_id === projectId)?.autofix_enabled === true
-  if (!autofix) return { state: 'off', reason: 'Auto-fix is off.', fix: null }
+  const settings = input.settings.find((s) => s.project_id === projectId)
+  if (settings?.autofix_enabled !== true) return { state: 'off', reason: 'Auto-fix is off.', fix: null }
+  // The rule Home and Spend credits use (fix-availability.ts). For Cursor, a failed check of the agent itself wins.
+  const agent = chosenFixAgent(settings)
+  const refused = agent === 'cursor_cloud' && !!latest(input, projectId, agent)
+  const starts = input.cursorKeyStarts?.get(projectId)
+  if (input.cursorKeyStarts?.has(projectId) && starts === undefined) return { state: 'unknown', reason: 'Its Cursor key could not be read just now.', fix: null, readFailed: true }
+  if (!refused && fixerRunsOnRequest(settings, !!repoUrlOf(input, projectId), starts === true)) {
+    return { state: 'ok', reason: `${CHOSEN_NAMES[agent] ?? "Mushi Mushi's fixer"} can fix bugs.`, fix: null }
+  }
   const checked = Object.keys(AGENT_NAMES).some((k) => latest(input, projectId, k))
   return {
     state: 'problem',

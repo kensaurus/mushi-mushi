@@ -32,11 +32,14 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
+import { agentAnswerText, askIn, splitAgentAnswer } from './agent-request.ts'
+
 export type NoPrVerdict =
   | { category: 'already_fixed'; reason: string }
   | { category: 'wrong_repo'; reason: string }
-  | { category: 'not_actionable'; reason: string }
-  | { category: 'needs_human'; reason: string }
+  | { category: 'not_actionable'; reason: string; request?: string | null }
+  /** `request`: what it asks a person for; null = it asks for nothing; absent = it did not say (agent-request.ts). */
+  | { category: 'needs_human'; reason: string; request?: string | null }
   | { category: null; reason: string | null }
 
 /**
@@ -134,22 +137,36 @@ function openingParagraph(text: string): string {
   return paragraphs.find((p) => !isFillerOnly(p)) ?? paragraphs[0] ?? ''
 }
 
+/**
+ * The verdict with the agent's request kept whole: `reason` is one sentence, and
+ * "Returns 500 when the handler throws. Send the server log." lost its second one.
+ */
+function withRequest(category: 'needs_human' | 'not_actionable', reason: string, answer: ReturnType<typeof splitAgentAnswer>): NoPrVerdict {
+  if (answer.declared !== 'unsaid') return { category, reason, request: answer.request }
+  const ask = askIn(answer.notes)
+  return ask && !reason.includes(firstSentence(ask)) ? { category, reason, request: ask } : { category, reason }
+}
+
 export function classifyNoPrSummary(summary: string | null | undefined): NoPrVerdict {
   let text = (summary ?? '').trim()
   if (!text) return { category: null, reason: null }
   const declared = VERDICT_LINE.exec(text.slice(0, 200))
   if (declared) {
     text = text.slice(0, declared.index) + text.slice(declared.index + declared[0].length)
-    const rest = text.trim()
-    return { category: declared[1].toLowerCase() as (typeof NO_PR_CATEGORIES)[number], reason: rest ? firstSentence(rest) : declared[1] }
+    const category = declared[1].toLowerCase() as (typeof NO_PR_CATEGORIES)[number]
+    const answer = splitAgentAnswer(text.trim())
+    const reason = answer.notes ? firstSentence(answer.notes) : declared[1]
+    return category === 'needs_human' || category === 'not_actionable' ? withRequest(category, reason, answer) : { category, reason }
   }
+  const answer = splitAgentAnswer(text)
+  text = answer.notes || text
   const head = openingParagraph(text).slice(0, HEAD_CHARS)
   const reason = firstSentence(text)
   if (WRONG_REPO.some((re) => re.test(head))) return { category: 'wrong_repo', reason }
   if (ALREADY_FIXED.some((re) => re.test(head))) return { category: 'already_fixed', reason }
-  if (NOT_ACTIONABLE.some((re) => re.test(head))) return { category: 'not_actionable', reason }
-  if (NEEDS_HUMAN.some((re) => re.test(head))) return { category: 'needs_human', reason }
-  if (BACKLOG_ROW.test(head) && LEFT_UNCHANGED.test(head)) return { category: 'needs_human', reason }
+  if (NOT_ACTIONABLE.some((re) => re.test(head))) return withRequest('not_actionable', reason, answer)
+  if (NEEDS_HUMAN.some((re) => re.test(head))) return withRequest('needs_human', reason, answer)
+  if (BACKLOG_ROW.test(head) && LEFT_UNCHANGED.test(head)) return withRequest('needs_human', reason, answer)
   return { category: null, reason }
 }
 
@@ -157,8 +174,8 @@ export function classifyNoPrSummary(summary: string | null | undefined): NoPrVer
 export function noPrErrorText(verdict: NoPrVerdict): string {
   if (verdict.category === 'already_fixed') return `Agent found nothing to change: ${verdict.reason}`
   if (verdict.category === 'wrong_repo') return `Agent says the code is in another repo: ${verdict.reason}`
-  if (verdict.category === 'not_actionable') return `Agent found nothing it can tie to code: ${verdict.reason}`
-  if (verdict.category === 'needs_human') return `Agent says this needs a person: ${verdict.reason}`
+  if (verdict.category === 'not_actionable') return `Agent found nothing it can tie to code: ${agentAnswerText(verdict.request, verdict.reason)}`
+  if (verdict.category === 'needs_human') return `Agent says this needs a person: ${agentAnswerText(verdict.request, verdict.reason)}`
   if (verdict.reason) return `Cloud agent finished without opening a pull request. Its notes: ${verdict.reason}`
   return 'Cloud agent finished without opening a pull request.'
 }
@@ -171,7 +188,7 @@ export function noPrErrorText(verdict: NoPrVerdict): string {
 export function parseDeclaredVerdict(
   body: Record<string, unknown> | null | undefined,
 ):
-  | { ok: true; verdict: (typeof NO_PR_CATEGORIES)[number]; reason: string }
+  | { ok: true; verdict: (typeof NO_PR_CATEGORIES)[number]; reason: string; request?: string | null }
   | { ok: true; verdict: null }
   | { ok: false; message: string } {
   const v = body?.verdict
@@ -184,8 +201,11 @@ export function parseDeclaredVerdict(
     : typeof body?.summary === 'string'
       ? body.summary
       : ''
-  const reason = raw.trim() ? firstSentence(raw, 300) : v.replace('_', ' ')
-  return { ok: true, verdict: v as (typeof NO_PR_CATEGORIES)[number], reason }
+  const answer = splitAgentAnswer(raw.trim())
+  const reason = answer.notes ? firstSentence(answer.notes, 300) : v.replace('_', ' ')
+  if (v !== 'needs_human' && v !== 'not_actionable') return { ok: true, verdict: v as (typeof NO_PR_CATEGORIES)[number], reason }
+  const { request } = withRequest(v, reason, answer) as { request?: string | null }
+  return { ok: true, verdict: v, reason, ...(request === undefined ? {} : { request }) }
 }
 
 /** The category in a noPrErrorText line (also `mushi work`'s, which sends only `error`). */

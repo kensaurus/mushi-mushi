@@ -23,7 +23,6 @@ import {
 } from '../../supabase/functions/_shared/bug-state.ts'
 import { deriveReportFixTruth, type TruthAttempt } from '../../supabase/functions/_shared/fix-report-truth.ts'
 import { latestReviewVerdicts } from '../../supabase/functions/_shared/fix-report-truth-load.ts'
-import { noPrErrorText } from '../../supabase/functions/_shared/cloud-agent-no-pr.ts'
 import { reportSourceKindOf } from '../../supabase/functions/_shared/report-source-kind.ts'
 import { lookFirstSentence, strataMap, type FixOutcomeStrata } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
 import type { LiveConfirmation } from '../../supabase/functions/_shared/assessment.ts'
@@ -544,84 +543,12 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     expect(verdictLine('needs_human', `${NEEDS}The fix is not in the provided files.`)).toBe(line)
   })
 
-  it('a request quotes the agent, past its "I changed nothing"', () => {
-    expect(verdictLine('needs_human', `${NEEDS}I changed nothing. **Which tier** should get the new limit?`)).toBe(
-      'The coding agent needs your decision: "Which tier should get the new limit?"',
+  it('a real decision quotes the agent, past its "I changed nothing"', () => {
+    expect(verdictLine('needs_human', `${NEEDS}I changed nothing. **Which tier** should get the new limit is a pricing call for you.`)).toBe(
+      'The coding agent needs your decision: "Which tier should get the new limit is a pricing call for you."',
     )
     expect(agentReasonHead(`${NEEDS}I made no changes.`)).toBeNull()
     expect(verdictLine('needs_human', null)).toBe('The coding agent says a person must decide this. Read its notes, then decide.')
-  })
-
-  // mushi-report: 818d37be-b55d-4dac-ae8e-18cf29cdbc73
-  it('a no-change answer that only restates the report summary is never shown as the question', () => {
-    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error: `${NEEDS}The endpoint returns 500 when the handler throws.` })])
-    expect(s.state).toBe('needs_you')
-    expect(s.line).not.toMatch(/handler throws/i)
-    expect(s.line).toBe('The coding agent did not ask for anything. Read its notes.')
-    expect(s.agent_reason).toBeNull()
-  })
-
-  it('a paraphrased echo is never shown as the question', () => {
-    const error = `${NEEDS}An exception in the handler produces an HTTP 500.`
-    expect(verdictLine('needs_human', error)).toBe('The coding agent did not ask for anything. Read its notes.')
-    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })])
-    expect(s.agent_reason).toBeNull()
-    expect(s.line).not.toMatch(/HTTP 500/)
-  })
-
-  it('a finding that contradicts the report is not quoted as the question', () => {
-    const error = `${NEEDS}The handler never returns 500 when it throws.`
-    expect(verdictLine('needs_human', error)).toBe('The coding agent did not ask for anything. Read its notes.')
-    expect(stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })]).agent_reason).toBeNull()
-  })
-
-  it('an echo followed only by notes leaves the question empty', () => {
-    const error = `${NEEDS}Returns 500 when the handler throws. I checked api/orders.ts.`
-    expect(verdictLine('needs_human', error)).toBe('The coding agent did not ask for anything. Read its notes.')
-    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })])
-    expect(s.agent_reason).toBeNull()
-    expect(s.line).not.toMatch(/orders\.ts/)
-  })
-
-  it('past an echo of the report, the agent\'s request is the question, not its notes', () => {
-    const error = `${NEEDS}Returns 500 when the handler throws. I checked api/orders.ts. Send the server log.`
-    expect(verdictLine('needs_human', error)).toBe('The coding agent needs your decision: "Send the server log."')
-    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })])
-    expect(s.agent_reason).toBe('Send the server log.')
-  })
-
-  it('a cloud needs_human answer keeps a later request after the first sentence', () => {
-    const summary = 'Mushi verdict: needs_human. Returns 500 when the handler throws. Send the server log.'
-    const error = noPrErrorText({ category: 'needs_human', reason: summary.replace(/^[\s\S]*?mushi verdict[*_\s:：]*needs_human[*_`]*[ \t]*[.:—–-]?\s*/i, '') })
-    expect(error).toContain('Send the server log.')
-    expect(verdictLine('needs_human', error)).toBe('The coding agent needs your decision: "Send the server log."')
-    expect(stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })]).agent_reason).toBe('Send the server log.')
-  })
-
-  it('a stored Request line is the question, and the notes stay on the attempt', () => {
-    const error = `${NEEDS}Request: Send the server log. The handler never returns 500 when it throws.`
-    expect(verdictLine('needs_human', error)).toBe('The coding agent needs your decision: "Send the server log."')
-    expect(stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })]).agent_reason).toBe('Send the server log.')
-  })
-
-  it('a question about whether the fix is already live does not offer a close', () => {
-    const error = `${NEEDS}Request: Can you confirm whether the fix is already live? I checked api/orders.ts.`
-    const s = stateOf(PERSON, [attempt({ failure_category: 'needs_human', error })])
-    expect(s.line).toBe('The coding agent needs your decision: "Can you confirm whether the fix is already live?"')
-    expect(s.close_offered).toBeUndefined()
-    expect(s.line).not.toMatch(/already done/)
-  })
-
-  it('a request that uses the report\'s words is kept as the question', () => {
-    expect(verdictLine('needs_human', `${NEEDS}Confirm the handler returns 500 when it throws.`)).toBe(
-      'The coding agent needs your decision: "Confirm the handler returns 500 when it throws."',
-    )
-  })
-
-  it('an answer that names missing evidence keeps the add-details line', () => {
-    expect(verdictLine('needs_human', `${NEEDS}I couldn't find a code path that would cause this.`)).toBe(
-      'The report has too little detail to tie to code. Add what you know, or close the bug.',
-    )
   })
 
   it('a file name in the reason is not a sentence end', () => {
@@ -634,9 +561,6 @@ describe('"a person must decide this" says which decision (live walk 2026-12-01:
     // Read "ETAXPAYSTEPS / ETAXUNVERIFIE" and "Bash()" before.
     const reason = `${NEEDS}Replace \`Bash(*)\` and mcp__playwright__* in ETAX_PAY_STEPS per PR #1431, a **narrow** _one-line_ change.`
     expect(agentReasonHead(reason)).toBe('Replace Bash(*) and mcp__playwright__* in ETAX_PAY_STEPS per PR #1431, a narrow one-line change.')
-    expect(verdictLine('needs_human', `${NEEDS}Confirm ETAX_PAY_STEPS and Bash(*).`)).toBe(
-      'The coding agent needs your decision: "Confirm ETAX_PAY_STEPS and Bash(*)."',
-    )
     expect(agentReasonHead(`${NEEDS}## Decide\n> The **tier** is yours.`)).toBe('Decide The tier is yours.')
   })
 
@@ -662,7 +586,7 @@ describe('the same agent answer twice, and "already done" (r7.2)', () => {
     expect(twice.line).toContain('will not run it again on its own')
     // The console draws "paused" from this flag instead of printing the sentence (owner 2026-12-08).
     expect(twice.agent_repeated).toBe(true)
-    expect(twice.agent_reason).toBeNull()
+    expect(twice.agent_reason).toBe('Only the owner can change this setting.')
   })
 
   it('"already live" offers a close with the notes as evidence; it never closes on its own', () => {

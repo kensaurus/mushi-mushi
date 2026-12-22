@@ -79,8 +79,13 @@ describe('AuditAdminOnly', () => {
       scope: 'mine',
     })
     pageData.byPath.set('/v1/admin/audit?', {
-      logs: [{ id: 'a1', project_name: 'Shop', action: 'api_key.created', resource_type: 'api_key', resource_id: 'k1', created_at: '2026-12-02T02:00:00Z' }],
-      count: 1,
+      logs: [
+        { id: 'a1', project_name: 'Shop', action: 'api_key.created', resource_type: 'api_key', resource_id: 'k1', created_at: '2026-12-02T02:00:00Z' },
+        { id: 'a2', project_name: 'Shop', action: 'fix.merge', resource_type: 'fix_attempt', resource_id: 'f1', metadata: { pr_number: 12 }, created_at: '2026-12-02T01:00:00Z' },
+        { id: 'a3', project_name: 'Shop', action: 'settings.updated', resource_type: null, resource_id: null, created_at: '2026-12-02T00:00:00Z' },
+        { id: 'a4', project_name: 'Shop', action: 'report.updated', resource_type: 'report', resource_id: '0dd17364-9811-40c8-b190-12ac548db78a', created_at: '2026-12-01T00:00:00Z' },
+      ],
+      count: 4,
       scope: 'own',
     })
     act(() => root.render(createElement(MemoryRouter, null, createElement(AuditAdminOnly))))
@@ -88,7 +93,15 @@ describe('AuditAdminOnly', () => {
     expect(host.textContent).toContain('made with your keys')
     expect(host.textContent).toContain('get_report')
     // Their own entries, as the server scoped them.
-    expect(host.querySelector('[data-testid="audit-own-actions"]')?.textContent).toContain('api_key.created')
-    expect(host.textContent).toContain('1 action you made.')
+    const own = host.querySelector('[data-testid="audit-own-actions"]')?.textContent ?? ''
+    expect(own).toContain('API key created')
+    expect(own).toContain('Merged a fix')
+    expect(own).toContain('Fix · PR #12')
+    expect(own).toContain('Settings updated')
+    // The stored codes are for the hover text, never the words a member reads.
+    for (const code of ['api_key', 'fix.merge', 'fix_attempt', 'settings.updated']) expect(own).not.toContain(code)
+    expect(host.textContent).toContain('4 actions you made.')
+    // A row about a report opens it, as in the owner's log.
+    expect(host.querySelector('[data-testid="audit-own-actions"] a')?.getAttribute('href')).toBe('/reports/0dd17364-9811-40c8-b190-12ac548db78a')
   })
 })

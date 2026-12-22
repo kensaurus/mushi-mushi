@@ -182,6 +182,7 @@ describe('a running check (live walk 2026-12-01: it replaced the finished one on
     expect(runInProgress(run({ status: 'running' }))).toBe(true)
     expect(runInProgress(run({}))).toBe(false)
     expect(cancelSiteCheckPath('p1', 'run 1')).toBe('/v1/admin/projects/p1/ux-site-check/run%201/cancel')
+    expect(cancelSiteCheckPath('p1', 'run 1', 'upload')).toBe('/v1/admin/projects/p1/ux-upload-review/run%201/stop')
   })
 })
 

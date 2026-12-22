@@ -38,13 +38,13 @@ import {
 } from './fix-report-truth.ts'
 import { AGENT_OUT_OF_USAGE_BUCKET } from './agent-out-of-usage.ts'
 import { REPEATED_VERDICT_NOTE, repeatedAgentVerdict } from './repeated-verdict.ts'
-import { notesWithoutRequest, ownerRequest } from './no-change-reason.ts'
 import { readFixCiInfra } from './ci-infra.ts'
 import { reportSourceKindOf } from './report-source-kind.ts'
 import { reportLane } from './report-signal.ts'
 import { SAMPLE_REPORT_METADATA_SOURCE } from './sample-report-source.ts'
 import type { AskStatus } from './person-changes-status.ts'
 import { clipAtBoundary } from './clip-text.ts'
+import { requestOf, splitAgentAnswer } from './agent-request.ts'
 import { humanizeFixError } from './humanize-error.ts'
 import { hookCheckNames, isHookRefusal, type RepoCheckBlock } from './repo-hook-check.ts'
 import { lookFirstReason, lookFirstSentence, type FixOutcomeStrata } from './fix-outcome-strata.ts'
@@ -259,6 +259,8 @@ function machineGuessReason(): string {
 /** @internal Exported for unit tests only. */
 export interface BugStateReport extends FixOfferInput {
   status?: string | null
+  /** The report's own title, summary and description: an agent's request that only repeats them is not a question. */
+  words?: string | null
   processing_error?: string | null
   /** A diagnosis exists (stage 1 or stage 2 ran, or a person classified it). */
   diagnosed: boolean
@@ -369,8 +371,10 @@ export function bugStateReportInput(row: Record<string, unknown>): BugStateRepor
     !row.stage2_category &&
     row.stage2_confidence == null &&
     !(typeof row.stage2_model === 'string' && row.stage2_model)
+  const words = [row.title, row.summary, row.description].filter((v): v is string => typeof v === 'string' && v.trim() !== '').join('\n')
   return {
     status,
+    ...(words ? { words } : {}),
     source: typeof row.source === 'string' ? row.source : null,
     metadata_source: metadataSource,
     platform,
@@ -476,6 +480,22 @@ function inlinePlain(s: string): string {
   return plain.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => spans[Number(i)] ?? '')
 }
 
+/** The agent's stored answer without the prefix and the verdict line. */
+function answerBody(error: string | null | undefined): string {
+  return (error ?? '')
+    .replace(/^agent (?:says this needs a person|found nothing to change|says the code is in another repo|found nothing it can tie to code):\s*/i, '')
+    .replace(/^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*\w+[*_`]*[ \t]*[.:—–-]?\s*/i, '')
+}
+
+/** What the agent asks a person for, in plain text, or null when it asks for nothing (agent-request.ts). */
+function agentRequest(category: string, error: string | null | undefined, reportText: string | null | undefined): { request: string | null; declared: boolean; notes: string } {
+  const answer = splitAgentAnswer(answerBody(error))
+  const found = category === 'needs_human' || category === 'not_actionable' ? requestOf(answer, reportText) : null
+  return { request: found ? inlinePlain(found) : null, declared: answer.declared !== 'unsaid', notes: answer.notes }
+}
+
+const questionLine = (request: string): string => `The coding agent needs your decision: "${request}"`
+
 /**
  * The agent's own reason, without the stored prefix and verdict line: its
  * first sentence that says more than "I changed nothing", at most 140 chars.
@@ -483,9 +503,7 @@ function inlinePlain(s: string): string {
  */
 export function agentReasonHead(error: string | null | undefined): string | null {
   const text = inlinePlain(
-    (error ?? '')
-      .replace(/^agent [^:]+:\s*/i, '')
-      .replace(/^.*?mushi verdict[:：\s*`]*(?:already_fixed|wrong_repo|not_actionable|needs_human)[*_`]*[.:]?\s*/i, '')
+    splitAgentAnswer(answerBody(error)).notes
       // Headings and quote marks only at a line start: "PR #1431" and "a > b" keep theirs.
       .replace(/(^|\n)\s*(?:#{1,6}|>)\s*/g, '$1'),
   )
@@ -512,7 +530,10 @@ export function agentReasonHead(error: string | null | undefined): string | null
  */
 const ALREADY_DONE_LINE = 'The coding agent says this is already done. Check its notes, then close the bug with them as the evidence.'
 
-export function verdictLine(category: string, error?: string | null): string {
+export function verdictLine(category: string, error?: string | null, reportText?: string | null): string {
+  const { request, declared, notes } = agentRequest(category, error, reportText)
+  // A request the agent put on its own line leads, whatever its notes say.
+  if (request && declared) return questionLine(request)
   switch (category) {
     case 'already_fixed':
       return 'The coding agent says this is already fixed. Check it, then close the bug.'
@@ -520,19 +541,18 @@ export function verdictLine(category: string, error?: string | null): string {
       return 'The coding agent says this code lives in another repository. Pick the right one, then try again.'
     case 'not_actionable':
       // "Nothing to change" because the default branch already handles it: a close, not a question (F10).
-      if (ALREADY_DONE.test(error ?? '')) return ALREADY_DONE_LINE
+      if (ALREADY_DONE.test(notes)) return ALREADY_DONE_LINE
       return 'The coding agent found nothing in the code to change. Read the evidence and decide.'
     default: {
-      const body = notesWithoutRequest(error)
-      if (ALREADY_DONE.test(body)) return ALREADY_DONE_LINE
-      if (THIN_EVIDENCE.test(body)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
-      if (LARGER_TASK.test(body)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
+      if (ALREADY_DONE.test(notes)) return ALREADY_DONE_LINE
+      if (THIN_EVIDENCE.test(notes)) return 'The report has too little detail to tie to code. Add what you know, or close the bug.'
+      if (LARGER_TASK.test(notes)) return 'The coding agent says this is a larger task, not a bug one fix can close. Plan it, or close the bug.'
       // Screens check 2026-12-05 (Fixes, "Missing recovery action for unavailable files"): say which button retries it.
-      if (MISSING_FILES.test(body)) return 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
-      const request = ownerRequest(error)
-      if (request) return `The coding agent needs your decision: "${request}"`
+      if (MISSING_FILES.test(notes)) return 'The coding agent was not given the files this needs. Send it to your worker, which has the whole repo, or close the bug.'
+      if (request) return questionLine(request)
+      if (declared) return 'The coding agent asked you for nothing. Read its notes, then try again or close the bug.'
       return agentReasonHead(error)
-        ? 'The coding agent did not ask for anything. Read its notes.'
+        ? 'The coding agent left notes and no question. Read them, then try again or close the bug.'
         : 'The coding agent says a person must decide this. Read its notes, then decide.'
     }
   }
@@ -804,12 +824,17 @@ function failedState(
   if (AGENT_VERDICT_CATEGORIES.has(category)) {
     // The same answer twice in a row: Mushi stops retrying it (repeated-verdict.ts), and says so.
     const repeated = repeatedAgentVerdict(attempts) === category
-    const line = repeated ? `${verdictLine(category, latest.error)} ${REPEATED_VERDICT_NOTE}` : verdictLine(category, latest.error)
-    const alreadyDone=(category==='needs_human'||category==='not_actionable')&&ALREADY_DONE.test(notesWithoutRequest(latest.error))
+    const said = verdictLine(category, latest.error, report.words)
+    const line = repeated ? `${said} ${REPEATED_VERDICT_NOTE}` : said
+    const asked = agentRequest(category, latest.error, report.words)
+    const question = asked.request && said === questionLine(asked.request) ? asked.request : null
+    // Its notes say the default branch already has it: the row offers "It is fixed: close" first (F10).
+    const alreadyDone = (category === 'needs_human' || category === 'not_actionable') && !question && ALREADY_DONE.test(asked.notes)
     return {
       ...make('needs_you', line, { kind: 'triage', label: 'Read the notes' }, fixOffered),
       agent_verdict: category,
-      agent_reason: category==='needs_human'?ownerRequest(latest.error):agentReasonHead(latest.error),
+      // The question when there is one: the console quotes it, and the answer box repeats it.
+      agent_reason: question ?? agentReasonHead(latest.error),
       ...(repeated ? { agent_repeated: true } : {}),
       ...(alreadyDone ? { close_offered: true } : {}),
     }

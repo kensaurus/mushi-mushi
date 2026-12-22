@@ -85,6 +85,7 @@ export function ScreensStatusLine({
   launch,
   quiet,
   scoreProps,
+  uploaded = false,
   onCheckAgain,
   onCheckMoved,
 }: {
@@ -98,11 +99,14 @@ export function ScreensStatusLine({
   /** A failed check or a finished check already has the page's filled button. */
   quiet: boolean
   scoreProps: ScoreScreensProps
+  /** Made from screenshots a person added: the button asks for new ones, and `onCheckAgain` opens the folder picker. */
+  uploaded?: boolean
   onCheckAgain: () => void
   onCheckMoved: (to: string) => void
 }) {
   const lead = statusLead({ stale: !!(again || moved), budget: budgetLeft > 0, early: !!early, alike: alike.length > 0, launch: !!launch })
   if (!lead) return null
+  const againLabel = uploaded ? 'Upload new screenshots' : 'Check again'
   const extras = extraNodes({ lead, early, budgetLeft, covered, alike: alike.length, launch })
   if (lead === 'budget') return <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={covered} primary={!quiet} notes={extras} />
   if (lead === 'alike') return <ScreensScoreAnyway {...scoreProps} keys={alike} line primary={!quiet} notes={extras} />
@@ -126,8 +130,8 @@ export function ScreensStatusLine({
           <span className="font-medium" title={early.detail}>
             {early.line}
           </span>
-          <Btn kind="run" glyph="refresh" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onCheckAgain} data-testid="screens-stopped-early-again">
-            Check again
+          <Btn kind={uploaded ? 'bring' : 'run'} glyph={uploaded ? undefined : 'refresh'} size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onCheckAgain} data-testid="screens-stopped-early-again">
+            {againLabel}
           </Btn>
         </p>
         {mutedLine([extras])}
@@ -145,8 +149,8 @@ export function ScreensStatusLine({
     <div data-tone="warn" className="notice flex flex-col gap-1" role="status" data-testid="screens-stale">
       <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">{moved ? `This check looked at ${plainAddress(moved.from)}. Your app runs at ${plainAddress(moved.to)} now.` : again!.line}</span>
-        <Btn kind="run" glyph="refresh" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => (moved ? onCheckMoved(moved.to) : onCheckAgain())} data-testid="screens-check-again">
-          {moved ? `Check ${plainAddress(moved.to)}` : 'Check again'}
+        <Btn kind={uploaded && !moved ? 'bring' : 'run'} glyph={uploaded && !moved ? undefined : 'refresh'} size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => (moved ? onCheckMoved(moved.to) : onCheckAgain())} data-testid="screens-check-again">
+          {moved ? `Check ${plainAddress(moved.to)}` : againLabel}
         </Btn>
       </p>
       {mutedLine([detail ? `${detail} ` : null, extras])}

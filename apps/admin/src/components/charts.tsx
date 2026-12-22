@@ -29,6 +29,7 @@ import {
 import { ChartInlineDataLabels } from './charts/ChartInlineDataLabels'
 import {
   buildYTickValues,
+  distinctYTicks,
   formatChartCount,
   formatChartDayLabel,
   formatChartUsd,
@@ -373,18 +374,21 @@ export function LineSparkline({
   const countAxis = valueFormat === 'count'
   // Count axes: whole-number ticks. scaleToData only sets the headroom used
   // to pick the step; the plot top is always the top tick.
-  const yTickValues = buildYTickValues(rawPeak, dataFloor, 4, countAxis && !scaleToData ? 0 : 0.12, {
+  const yTickValues = distinctYTicks(buildYTickValues(rawPeak, dataFloor, 4, countAxis && !scaleToData ? 0 : 0.12, {
     integer: countAxis,
-  })
+  }))
+  // With axes the plot's top is the top tick, for money and shares too.
   const chartMax = countAxis
     ? resolvePlotChartMax(values, yTickValues[0], scaleToData)
-    : resolveChartMax(values, scaleToData)
+    : showAxes && yTickValues.length > 1
+      ? yTickValues[0]!
+      : resolveChartMax(values, scaleToData)
   // Integer mode snaps a negative floor onto the step. The plot minimum is
   // that same floor (the bottom tick) so grid lines match point positions.
   const min = countAxis ? (yTickValues[yTickValues.length - 1] ?? dataFloor) : dataFloor
   const plotHeight = showAxes ? Math.max(height, 56) : height
   const xAt = (i: number) => seriesXPercent(i, values.length, showAxes ? 0 : 2)
-  const yAt = (v: number) => seriesYPercent(v, min, chartMax, showAxes ? 2 : 2)
+  const yAt = (v: number) => seriesYPercent(v, min, chartMax, showAxes ? 0 : 2)
   const points = values
     .map((v, i) => `${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`)
     .join(' ')
@@ -433,7 +437,7 @@ export function LineSparkline({
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
-        className={`pointer-events-none absolute inset-0 h-full w-full ${accent}`}
+        className={`pointer-events-none absolute inset-0 h-full w-full ${showAxes ? 'overflow-visible' : ''} ${accent}`}
         aria-hidden="true"
       >
         {showAxes && (
@@ -480,6 +484,7 @@ export function LineSparkline({
           xAt={xAt}
           yAt={yAt}
           activeIdx={activeIdx}
+          onAxes={showAxes}
         />
       )}
 
@@ -607,9 +612,9 @@ export function BarSparkline({
   // Non-count: master path — plot max first, then ticks from chartMax/1.12 so
   // the top label equals the domain. Count: nice integer ticks + resolvePlotChartMax.
   const chartMaxBase = resolveChartMax(values, scaleToData)
-  const yTickValues = countAxis
+  const yTickValues = distinctYTicks(countAxis
     ? buildYTickValues(rawPeak, 0, 4, scaleToData ? 0.12 : 0, { integer: true })
-    : buildYTickValues(chartMaxBase / 1.12, 0, 4)
+    : buildYTickValues(chartMaxBase / 1.12, 0, 4))
   const chartMax = countAxis
     ? resolvePlotChartMax(values, yTickValues[0], scaleToData)
     : chartMaxBase
@@ -658,17 +663,21 @@ export function BarSparkline({
           v > 0 && chartMax > 0
             ? Math.max(4, Math.round((v / chartMax) * plotHeight))
             : 0
+        /** On axes a bar is its exact share of the plot; 2 px keeps the smallest one visible. */
+        const barShare = `max(2px, ${chartMax > 0 ? (Math.max(0, v) / chartMax) * 100 : 0}%)`
         return (
           <div
             key={i}
             title={barTitles?.[i]}
-            className={`group relative flex h-full min-w-0 flex-col items-start justify-end ${isHovered ? 'z-10' : ''}`}
+            className={`group relative flex h-full min-w-0 flex-col justify-end ${showAxes ? 'items-center' : 'items-start'} ${isHovered ? 'z-10' : ''}`}
           >
             {label && !isHovered && (
               <span
-                className={`pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
+                data-value-label={v}
+                className={`pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 ${showAxes ? '' : 'bottom-full mb-1'} whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
                   isPeak ? 'text-brand font-semibold' : 'text-fg-muted'
                 }`}
+                style={showAxes ? { bottom: `calc(${barShare} + 2px)` } : undefined}
                 aria-hidden="true"
               >
                 {label}
@@ -681,8 +690,10 @@ export function BarSparkline({
               style={{ left: '50%', bottom: '100%', marginBottom: '4px' }}
             />
             {isIdle && showIdleBaseline ? (
+              // Centred on the 0 line, so its height does not read as a value.
               <div
-                className={`h-1 rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
+                data-mark-value={0}
+                className={`h-1 translate-y-1/2 rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
                   sparseBars ? 'w-[6px]' : 'w-full max-w-[6px]'
                 } ${
                   isToday ? 'ring-1 ring-edge-subtle ring-offset-1 ring-offset-transparent' : ''
@@ -690,14 +701,16 @@ export function BarSparkline({
               />
             ) : (
               <div
+                data-mark-value={v}
                 className={`${sparseBars ? '' : 'w-full'} min-w-[3px] ${accent} rounded-t-sm motion-safe:transition-[transform,opacity] ${
                   isPeak || isHovered
                     ? 'opacity-100 shadow-sm shadow-brand/40'
                     : 'opacity-80 group-hover:opacity-100'
                 } ${isToday && v > 0 ? 'ring-1 ring-brand/40 ring-offset-1 ring-offset-transparent' : ''}`}
                 style={{
-                  height: barPx > 0 ? `${barPx}px` : undefined,
-                  minHeight: v > 0 ? '4px' : 0,
+                  ...(showAxes
+                    ? { height: v > 0 ? barShare : undefined }
+                    : { height: barPx > 0 ? `${barPx}px` : undefined, minHeight: v > 0 ? '4px' : 0 }),
                   ...(sparseBars ? { width: `${barMaxWidthPx}px`, maxWidth: '100%' } : undefined),
                 }}
               />
@@ -785,7 +798,9 @@ export function Histogram({
           <div key={i} className="group relative flex h-full flex-1 flex-col justify-end">
             {v > 0 && showAxes && (
               <span
-                className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-0.5 -translate-x-1/2 text-3xs text-fg-faint tabular-nums"
+                data-value-label={v}
+                className="pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 text-3xs text-fg-faint tabular-nums"
+                style={{ bottom: `calc(${(v / chartMax) * 100}% + 2px)` }}
                 aria-hidden="true"
               >
                 {formatChartValue(v, valueFormat)}
@@ -804,6 +819,7 @@ export function Histogram({
               type="button"
               tabIndex={v > 0 ? 0 : -1}
               aria-label={summary}
+              data-mark-value={v}
               className={`w-full ${accent} rounded-t-sm motion-safe:transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 cursor-default`}
               style={{
                 height: `${(v / chartMax) * 100}%`,

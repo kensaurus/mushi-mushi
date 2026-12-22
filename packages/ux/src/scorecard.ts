@@ -30,7 +30,7 @@ import { AUDIT_DEFAULT_ALLOW, auditHome } from './audit.js'
 import { gotoPatiently, openSession, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { askApi, askClaudeCode, askCursor } from './checker.js'
 import { discover } from './discover.js'
-import type { AllowRule } from './guard.js'
+import { isGuardNoise, type AllowRule } from './guard.js'
 import { dHash } from './image.js'
 import { isFrameworkNoise, runProbes } from './probes.js'
 import { routesFromSource, trimTrailingSlashes } from './routes.js'
@@ -164,6 +164,16 @@ export interface PageCapture {
   settled: Buffer
 }
 
+/** The page's own console errors and uncaught errors, filled as they happen. A request the harness refused is not one. */
+export function collectPageErrors(page: Pick<Page, 'on'>): string[] {
+  const errors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && !isGuardNoise(msg.text()) && !isFrameworkNoise(msg.text())) errors.push(msg.text().slice(0, 300))
+  })
+  page.on('pageerror', (err) => errors.push(String(err.message).slice(0, 300)))
+  return errors
+}
+
 /** Load one page and capture what a person sees early and once it settles. Works on any Playwright page. */
 export async function capturePage(
   page: Page,
@@ -182,11 +192,7 @@ export async function capturePage(
     signedOut?: boolean
   },
 ): Promise<PageCapture> {
-  const consoleErrors: string[] = []
-  page.on('console', (msg) => {
-    if (msg.type() === 'error' && !isFrameworkNoise(msg.text())) consoleErrors.push(msg.text().slice(0, 300))
-  })
-  page.on('pageerror', (err) => consoleErrors.push(String(err.message).slice(0, 300)))
+  const consoleErrors = collectPageErrors(page)
   await page.setViewportSize(input.viewport)
   let t0 = Date.now()
   await gotoPatiently(page, surfaceUrl(input.baseUrl, input.path))
