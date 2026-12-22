@@ -3,7 +3,9 @@
  * The address behind each link's words (ADR 0152), so a new label on the same address reads as
  * "renamed" and not as "gone". Read in the page by FACTS_SCRIPT, kept as fingerprints.
  */
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { parseCaptureRequest } from './capture-request.js'
 import { linkTargets } from './link-targets.js'
 import { FACTS_SCRIPT } from './scorecard.js'
 
@@ -60,15 +62,33 @@ describe('the links a page shows', () => {
 })
 
 describe('linkTargets', () => {
-  it('keeps a fingerprint, never the address: it can carry a token', () => {
-    const [link] = linkTargets([['Join', '/invite/secret-token-123']])
+  const KEY = 'k'.repeat(32)
+
+  it('keeps a keyed fingerprint, never the address: it can carry a token', () => {
+    const [link] = linkTargets([['Join', '/invite/secret-token-123']], KEY)
     expect(link).toEqual({ label: 'Join', to: expect.stringMatching(/^[0-9a-f]{16}$/) })
-    expect(linkTargets([['Join now', '/invite/secret-token-123']])[0]!.to).toBe(link!.to)
-    expect(linkTargets([['Join', '/invite/other']])[0]!.to).not.toBe(link!.to)
+    expect(linkTargets([['Join now', '/invite/secret-token-123']], KEY)[0]!.to).toBe(link!.to)
+    expect(linkTargets([['Join', '/invite/other']], KEY)[0]!.to).not.toBe(link!.to)
+  })
+
+  it('cannot be looked up from a guessed address: another key gives another fingerprint', () => {
+    const [mine] = linkTargets([['Prices', '/pricing']], KEY)
+    expect(linkTargets([['Prices', '/pricing']], 'x'.repeat(32))[0]!.to).not.toBe(mine!.to)
+    expect(createHash('sha256').update('/pricing').digest('hex').slice(0, 16)).not.toBe(mine!.to)
   })
 
   it('leaves out words a button shows too, and says each link once', () => {
-    expect(linkTargets([['Open', '/a'], ['Open', '/b'], ['Open', '/a'], ['Edit', '/c'], ['Edit', '']]).map((l) => l.label)).toEqual(['Open', 'Open'])
-    expect(linkTargets(undefined)).toEqual([])
+    expect(linkTargets([['Open', '/a'], ['Open', '/b'], ['Open', '/a'], ['Edit', '/c'], ['Edit', '']], KEY).map((l) => l.label)).toEqual(['Open', 'Open'])
+    expect(linkTargets(undefined, KEY)).toEqual([])
+  })
+})
+
+describe('the key of a capture', () => {
+  const base = { url: 'http://127.0.0.1:4100/', viewport: { width: 1440, height: 900 }, pages: [{ path: '/' }] }
+
+  it('comes with the request, or the capture has none', () => {
+    expect(parseCaptureRequest({ ...base, linkKey: 'a'.repeat(64) }).linkKey).toBe('a'.repeat(64))
+    expect(parseCaptureRequest(base).linkKey).toBeNull()
+    expect(() => parseCaptureRequest({ ...base, linkKey: 'short' })).toThrow(/linkKey/)
   })
 })

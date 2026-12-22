@@ -24,6 +24,7 @@
  *          (copyCapturedPages).
  */
 
+import { randomBytes } from 'node:crypto'
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -94,12 +95,13 @@ export function sideScript(o: { serveCommand: string; port: number; captureArgv:
 }
 
 /** @internal Exported for tests. What `mushi-ux capture` reads on stdin for one side: the side's keys, the real paths. */
-export function sideRequest(t: BranchCaptureTarget, side: BranchSide, port: number): string {
+export function sideRequest(t: BranchCaptureTarget, side: BranchSide, port: number, linkKey: string): string {
   return JSON.stringify({
     url: `http://127.0.0.1:${port}/`,
     viewport: t.viewport,
     pages: t.pages.map((p) => ({ key: sidePageKey(side, p.path), path: p.path, label: `${side === 'base' ? 'Before' : 'After'}: ${p.label}` })),
     account: t.account ? { email: t.account.email, password: t.account.password, name: t.account.name } : null,
+    linkKey,
   })
 }
 
@@ -192,6 +194,8 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
   const workRoot = join(homedir(), '.cache', 'mushi', 'work', `branch-${t.runId}`)
   const combined = mkdtempSync(join(tmpdir(), 'mushi-branch-capture-'))
   const trees: string[] = []
+  // Both sides fingerprint their links with it (ADR 0152). Made for this pair, never stored or sent to Mushi.
+  const linkKey = randomBytes(32).toString('hex')
   try {
     opts.log(`fix screens ${t.runId}: ${t.repo} at ${t.headSha.slice(0, 7)}, ${t.pages.length} page(s)${t.account ? ', with a test account' : ', signed out'}`)
     source = await runSource(opts.repoDir, opts.log, run)
@@ -223,7 +227,7 @@ export async function runBranchCaptureClaim(t: BranchCaptureTarget, opts: Opts):
       const cap = uxCommandLine(['capture', '--request-stdin', '--out', join(wt, OUT, 'out')], base)
       if (cap.shell) return { result: 'failed', failureKind: 'infra', detail: "npm's npx was not found next to Node on this computer. Install @mushi-mushi/ux and set MUSHI_UX_BIN to its cli.js." }
       const script = sideScript({ serveCommand: t.serveCommand, port: BRANCH_SERVE_PORT, captureArgv: [cap.cmd, ...cap.argv] })
-      const r = await box('sh', ['-c', script], { cwd: wt, timeoutMs: SIDE_TIMEOUT_MS, signal: opts.signal, input: sideRequest(t, side, BRANCH_SERVE_PORT) })
+      const r = await box('sh', ['-c', script], { cwd: wt, timeoutMs: SIDE_TIMEOUT_MS, signal: opts.signal, input: sideRequest(t, side, BRANCH_SERVE_PORT, linkKey) })
       if (opts.signal.aborted) return branchOutcome('capture', null, { aborted: true })
       if (r.timedOut || r.code !== 0) return branchOutcome(r.code === 3 ? 'serve' : 'capture', r, { side })
       try {

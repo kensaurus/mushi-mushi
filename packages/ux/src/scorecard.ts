@@ -208,6 +208,8 @@ export async function capturePage(
     key?: string
     /** The browser has no account: a page that does not turn into a sign-in is a public page (its look is asked about). */
     signedOut?: boolean
+    /** The key of the links' fingerprints, shared by the two captures that are compared (ADR 0152). Without one no links are kept. */
+    linkKey?: string | null
   },
 ): Promise<PageCapture> {
   const consoleErrors = collectPageErrors(page)
@@ -242,7 +244,7 @@ export async function capturePage(
       headings: f.headings,
       text: f.text.slice(0, 8000),
       controls: f.controls,
-      ...(f.linkAddresses ? { links: linkTargets(f.linkAddresses) } : {}),
+      ...(f.linkAddresses && input.linkKey ? { links: linkTargets(f.linkAddresses, input.linkKey) } : {}),
       ...(earlyFacts && earlyFacts.text !== f.text ? { earlyText: earlyFacts.text.slice(0, 3000) } : {}),
       settleMs,
       // targets: the elements each rule flagged (up to 5 selectors a rule). With ids alone, a rule

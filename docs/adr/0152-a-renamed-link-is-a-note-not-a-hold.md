@@ -17,8 +17,11 @@ learn to pass protects nothing.
 
 ## Decision
 
-1. A capture keeps the address behind each link's words, as a fingerprint (the first 16 characters
-   of its SHA-256). Never the address: it can carry a token.
+1. A capture keeps the address behind each link's words, as a keyed fingerprint (the first 16
+   characters of an HMAC-SHA-256). Never the address: it can carry a token. The key is random, made
+   by the worker for one pair of captures, given to both on their input and then forgotten. It is
+   not stored and not sent to Mushi Mushi, so a guessed address cannot be looked up in what is kept.
+   A capture that is not compared with another gets no key and keeps no link addresses at all.
    What the page returns while it is read has another field name, and the server drops it.
 2. A link whose words are gone is **renamed** when every address those words led to is still on the
    page under words that address did not have before. One new name accounts for one old one.
@@ -33,6 +36,7 @@ learn to pass protects nothing.
 
 ## Rejected
 
+- **A plain hash of the address.** Most addresses of an app can be guessed, and so looked up.
 - **Match by similar words.** "Delete" and "Deselect" are close, and a full rename is far.
 - **Match by place on the page.** A new layout moves everything.
 - **Ignore the address's query.** `?tab=a` and `?tab=b` are two places; a query that changes on
@@ -42,4 +46,6 @@ learn to pass protects nothing.
 
 - A link that now says something wrong no longer holds by itself. The note names it, and the judge
   still scores the page.
-- It works once the worker runs the CLI released with this change.
+- It works once the worker runs the CLI and `@mushi-mushi/ux` released with this change. With only one
+  of the two, links are compared by words, as before.
+- Fingerprints of two different runs never match. Nothing compares them.

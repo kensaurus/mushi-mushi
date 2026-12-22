@@ -38,13 +38,14 @@ describe('the pure parts', () => {
     expect(installCommand(['pnpm-lock.yaml', 'package.json'])).toBe('corepack pnpm install --frozen-lockfile')
     expect(installCommand(['package-lock.json'])).toBe('npm ci --no-audit --no-fund')
     expect(installCommand(['package.json'])).toBe('npm install --no-audit --no-fund')
-    const req = JSON.parse(sideRequest({ ...target, account: { email: 't@x.dev', password: 'pw', name: 'T' } }, 'head', BRANCH_SERVE_PORT))
+    const req = JSON.parse(sideRequest({ ...target, account: { email: 't@x.dev', password: 'pw', name: 'T' } }, 'head', BRANCH_SERVE_PORT, 'ab'.repeat(32)))
     expect(req.url).toBe(`http://127.0.0.1:${BRANCH_SERVE_PORT}/`)
     expect(req.pages).toEqual([
       { key: '/__head__', path: '/', label: 'After: Start page' },
       { key: '/__head__/settings', path: '/settings', label: 'After: /settings' },
     ])
     expect(req.account.email).toBe('t@x.dev')
+    expect(req.linkKey).toBe('ab'.repeat(32))
   })
 
   it('serves with the port filled in and stdin closed, waits for it, captures, and always stops the app', () => {
@@ -128,6 +129,11 @@ describe('runBranchCaptureClaim', () => {
     // The sandbox never gets a Mushi key; the capture's request (base, then head) goes on stdin.
     expect(JSON.stringify(boxed.map((c) => c.env ?? {}))).not.toContain('mk_worker')
     expect(boxed.filter((c) => c.input).map((c) => JSON.parse(c.input!).pages[0].key)).toEqual(['/__base__', '/__head__'])
+    // Both sides share one random key, so their links compare. It goes on stdin only and is not sent on.
+    const keys = boxed.filter((c) => c.input).map((c) => JSON.parse(c.input!).linkKey as string)
+    expect(keys[0]).toMatch(/^[0-9a-f]{64}$/)
+    expect(keys[1]).toBe(keys[0])
+    expect(JSON.stringify(calls.map((c) => [c.args, c.env]))).not.toContain(keys[0])
     const upload = calls.find((c) => c.args.includes('upload'))!
     expect(upload.where).toBe('host')
     expect(upload.args).toEqual(expect.arrayContaining(['--confirm-changed', '--commit', r.head, '--platform', 'web']))
