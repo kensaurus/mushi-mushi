@@ -8,12 +8,18 @@
  *          nothing. The console's words match the server's.
  */
 
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { UX_LOOK_SIGNS } from '../../../../../packages/server/supabase/functions/_shared/ux-scorecard'
 import { lookLine, UX_LOOK_SIGN_LABEL, type UxScorecardRow } from '../../lib/uxScorecard'
 import { ScreensMap } from './ScreensMap'
+
+// Imported at run time: the server's source is outside this app's build (HomeSections.test.tsx does the same).
+const { UX_LOOK_SIGNS } = (await import(/* @vite-ignore */ pathToFileURL(resolve(__dirname, '../../../../../packages/server/supabase/functions/_shared/ux-scorecard.ts')).href)) as {
+  UX_LOOK_SIGNS: Record<string, { label: string }>
+}
 
 type Look = NonNullable<UxScorecardRow['look']>
 const ALL = Object.keys(UX_LOOK_SIGN_LABEL) as Array<keyof typeof UX_LOOK_SIGN_LABEL>
