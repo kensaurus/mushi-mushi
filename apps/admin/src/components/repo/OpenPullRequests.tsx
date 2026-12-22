@@ -396,7 +396,7 @@ function OpenPullRequestRow({
 
   // The stored check in one word, or "Not checked" while the app has it on; the open row holds the rest.
   const mushi = merged || pr.draft ? null : pr.mushiCheck ? mushiCheckState(pr.mushiCheck, mushiMode) : mushiMode && mushiMode !== 'off' ? { word: 'Not checked' as const, tone: 'neutral' as const, line: 'This pull request was open before Mushi check was on.' } : null
-  const mushiWhy = pr.mushiCheck && mushi && mushi.word !== 'OK' ? shortReason(mushi.line) : null
+  const mushiWhy = pr.mushiCheck && mushi && mushi.word !== 'OK' ? shortReason(mushi.line, pr.mushiCheck) : null
   const linked = pr.mushiCheck != null && typeof window !== 'undefined' && window.location.hash === `#mushi-check-${pr.mushiCheck.id}`
 
   const linkedId = linked ? pr.mushiCheck!.id : null
