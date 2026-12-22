@@ -115,6 +115,18 @@ describe('tool input schemas', () => {
     expect(props('query_lessons').diffText?.description).toContain('`diff_text` is accepted too')
   })
 
+  it('list_skills passes any family through, and names the families that exist when one has no skills (issue 1402)', async () => {
+    const { stub, calls } = recordingFetch(({ url }) =>
+      url.includes('category=core') ? [{ slug: 'research', category: 'core' }] : url.includes('category=') ? [] : [{ slug: 'a', category: 'plan' }, { slug: 'b', category: 'core' }],
+    )
+    const c = await connect(stub)
+    const read = async (category: string) =>
+      JSON.parse(((await c.callTool({ name: 'list_skills', arguments: { category } })).content as Array<{ text: string }>)[0]!.text)
+    expect(await read('core')).toMatchObject({ count: 1 })
+    expect(await read('nope')).toEqual({ skills: [], count: 0, categories: ['core', 'plan'] })
+    expect(calls.length).toBeGreaterThan(0)
+  })
+
   it('use enums for closed value sets', async () => {
     const c = await connect(recordingFetch(() => ({})).stub)
     const { tools } = await c.listTools()
@@ -124,7 +136,9 @@ describe('tool input schemas', () => {
       expect.arrayContaining(['dead_handler', 'mock_leak', 'crawl', 'status_claim', 'code_health']),
     )
     expect(prop('list_gate_findings', 'severity')?.enum).toEqual(['info', 'warn', 'error'])
-    expect(prop('list_skills', 'category')?.enum).toEqual(expect.arrayContaining(['workflow', 'debug', 'audit', 'other']))
+    // Not a closed set: the families come from the synced packs (issue 1402).
+    expect(prop('list_skills', 'category')).toBeDefined()
+    expect(prop('list_skills', 'category')?.enum).toBeUndefined()
     expect(prop('search_codebase', 'mode')?.enum).toEqual(['semantic', 'name'])
     expect(prop('dispatch_fix', 'agent')?.enum).toEqual(expect.arrayContaining(['auto', 'cursor_cloud', 'github_cloud_agent']))
     const out = tools.find((t) => t.name === 'search_codebase')!.outputSchema!.properties as Record<string, { enum?: string[] }>
