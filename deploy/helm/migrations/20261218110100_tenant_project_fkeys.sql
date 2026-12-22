@@ -12,6 +12,12 @@
 --
 -- mcp_tool_invocations stays without a project foreign key. ADR 0090
 -- keeps that call log after the project is gone.
+--
+-- Explicit transaction: Supabase CLI 3.x adds none. The foreign keys and
+-- the trigger replacement commit together, so a failed VALIDATE cannot
+-- leave the old delete upsert in place.
+
+begin;
 
 set lock_timeout = '5s';
 
@@ -92,3 +98,5 @@ begin
   return null;
 end;
 $$;
+
+commit;

@@ -9,6 +9,8 @@
 --     each have a validated foreign key to public.projects(id) ON DELETE CASCADE.
 --   * mcp_tool_invocations still has no project foreign key (ADR 0090).
 --   * The composite (project_id, organization_id) key on project_group_members stays.
+--   * Deleting a project that has integration_health_history rows succeeds and
+--     leaves no integration_health_daily row for that project.
 
 BEGIN;
 
@@ -66,6 +68,43 @@ BEGIN
   ) INTO v_ok;
   IF v_ok THEN
     RAISE EXCEPTION 'mcp_tool_invocations must stay without a project foreign key';
+  END IF;
+END $$;
+
+DO $$
+DECLARE
+  v_owner uuid := gen_random_uuid();
+  v_org uuid := gen_random_uuid();
+  v_project uuid := gen_random_uuid();
+  v_daily integer;
+BEGIN
+  INSERT INTO auth.users(id, email) VALUES (v_owner, 'tenant-fk-owner@example.test');
+  INSERT INTO public.organizations(id, slug, name, owner_id, plan_id)
+  VALUES (v_org, 'test-org-tenant-fk', 'Tenant FK Test Org', v_owner, 'pro');
+  INSERT INTO public.projects(id, slug, name, owner_id, organization_id)
+  VALUES (v_project, 'tenant-fk-test-project', 'Tenant FK Test Project', v_owner, v_org);
+
+  INSERT INTO public.integration_health_history (project_id, kind, status, source)
+  VALUES (v_project, 'github', 'ok', 'manual');
+
+  SELECT count(*) INTO v_daily
+    FROM public.integration_health_daily
+   WHERE project_id = v_project;
+  IF v_daily < 1 THEN
+    RAISE EXCEPTION 'expected a daily health row after inserting history for the test project';
+  END IF;
+
+  DELETE FROM public.projects WHERE id = v_project;
+
+  IF EXISTS (SELECT 1 FROM public.projects WHERE id = v_project) THEN
+    RAISE EXCEPTION 'project delete failed';
+  END IF;
+
+  SELECT count(*) INTO v_daily
+    FROM public.integration_health_daily
+   WHERE project_id = v_project;
+  IF v_daily <> 0 THEN
+    RAISE EXCEPTION 'integration_health_daily still has % rows after the project was deleted', v_daily;
   END IF;
 END $$;
 
