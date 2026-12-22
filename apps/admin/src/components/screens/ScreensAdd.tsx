@@ -86,9 +86,15 @@ export function ScreensAdd({
   }, [ready, onReadyChange])
   useEffect(() => {
     if (!pickNonce) return
-    const pick = dropZone.current?.querySelector<HTMLButtonElement>('[data-pick-folder]')
-    pick?.scrollIntoView?.({ block: 'center' })
-    pick?.focus()
+    // After the drawer opening with it has focused its own first button (its effect runs after this one).
+    const t = setTimeout(() => {
+      const pick = dropZone.current?.querySelector<HTMLButtonElement>('[data-pick-folder]')
+      pick?.scrollIntoView?.({ block: 'center' })
+      pick?.focus()
+      // Still inside the press that asked for it, so the browser opens the folder window.
+      pick?.click()
+    }, 0)
+    return () => clearTimeout(t)
   }, [pickNonce])
 
   const take = async (files: File[]) => {

@@ -17,6 +17,7 @@ describe('upload review close claim on Postgres', () => {
     db = new PGlite()
     await db.waitReady
     await db.exec(`
+      set time zone 'UTC';
       create table public.ux_runs (
         id uuid primary key,
         status text not null,
