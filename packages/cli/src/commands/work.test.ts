@@ -181,6 +181,11 @@ describe('mushi work: branch, prompt and PR', () => {
   it('reads the agent verdict from its first lines', () => {
     expect(parseVerdict('Mushi verdict: already_fixed — the chart rounds ticks on master.\nmore')).toEqual({ verdict: 'already_fixed', reason: 'the chart rounds ticks on master.' })
     expect(parseVerdict('I changed nothing.').verdict).toBeNull()
+    // What the agent asks a person for goes first: the reason is cut at 300 characters.
+    const asked = parseVerdict(`Mushi verdict: needs_human the upload fails. ${'x'.repeat(400)}\nNeeds from you: Send the server log.\nmore`)
+    expect(asked.verdict).toBe('needs_human')
+    expect(asked.reason).toMatch(/^Needs from you: Send the server log\. the upload fails\./)
+    expect(parseVerdict('Mushi verdict: needs_human\nNeeds from you: nothing').reason).toContain('Needs from you: nothing')
   })
 })
 

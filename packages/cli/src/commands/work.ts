@@ -394,7 +394,11 @@ When you changed something, start your final message with one short paragraph: w
 export function parseVerdict(output: string): { verdict: string | null; reason: string } {
   const head = output.slice(0, 2000)
   const m = /^[\s>*_#-]*mushi verdict[*_]*\s*[:：][\s*_`]*(already_fixed|wrong_repo|not_actionable|needs_human)\b[*_`]*[ \t]*[.:—–-]?[ \t]*(.*)$/im.exec(head)
-  if (m) return { verdict: m[1]!, reason: cap(m[2] || head, 300) }
+  if (m) {
+    // The contract's "Needs from you" line goes first, so the cut never drops what the agent asks a person for.
+    const asks = m[2] ? /^[\s>*_#-]*needs from you[*_]*\s*[:：].*$/im.exec(head) : null
+    return { verdict: m[1]!, reason: cap(asks ? `${asks[0]} ${m[2]}` : m[2] || head, 300) }
+  }
   return { verdict: null, reason: cap(head.split('\n').find((l) => l.trim()) ?? '', 300) }
 }
 
