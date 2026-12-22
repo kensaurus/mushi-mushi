@@ -51,6 +51,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { API_ERROR_CODES } from '../../_shared/error-codes.ts'
 import { publicOrigin } from '../../_shared/public-origin.ts'
+import { requestOrigin } from '../../_shared/request-origin.ts'
 import { REPORT_CATEGORY_UNION } from '../../_shared/report-category.ts'
 import { REPORTER_FEELINGS } from '../../_shared/experience-breakdown.ts'
 
@@ -87,26 +88,18 @@ const OPENAPI_HEADERS: Record<string, string> = {
 }
 
 export function registerOpenApiRoute(app: Hono<{ Variables: Variables }>): void {
-  app.get('/openapi.json', (c) => {
-    const url = new URL(c.req.raw.url)
-    const apiBase = `${url.protocol}//${url.host}/functions/v1/api`
-    return new Response(JSON.stringify(buildSpec(apiBase), null, 2), {
+  const serve = (c: { req: { raw: Request } }) =>
+    new Response(JSON.stringify(buildSpec(`${requestOrigin(c.req.raw)}/functions/v1/api`), null, 2), {
       status: 200,
       headers: OPENAPI_HEADERS,
     })
-  })
+
+  app.get('/openapi.json', serve)
 
   // Backwards-compat alias under /v1 — the agent card has historically
   // referenced `${apiBase}/openapi.json` (so /functions/v1/api/openapi.json),
   // and that's the canonical location. Some clients hard-code /v1/openapi.json.
-  app.get('/v1/openapi.json', (c) => {
-    const url = new URL(c.req.raw.url)
-    const apiBase = `${url.protocol}//${url.host}/functions/v1/api`
-    return new Response(JSON.stringify(buildSpec(apiBase), null, 2), {
-      status: 200,
-      headers: OPENAPI_HEADERS,
-    })
-  })
+  app.get('/v1/openapi.json', serve)
 }
 
 /** The contract document. Exported so scripts/gen-rest-reference.mjs can publish it as a static file. */

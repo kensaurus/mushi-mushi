@@ -59,6 +59,40 @@ function collectRefs(node: unknown, out: string[] = []): string[] {
   return out
 }
 
+/** The server address the document advertises to a caller at `url`. */
+async function serverUrl(url: string, headers: Record<string, string> = {}): Promise<string> {
+  const app = new Hono()
+  registerOpenApiRoute(app as never)
+  const res = await app.request(new Request(url, { headers }))
+  return ((await res.json()) as Json).servers[0].url as string
+}
+
+// A generated client sends its API key to servers[0].url, and the gateway hands
+// every function an http:// request (found on the live document, 2026-12-22).
+describe('OpenAPI spec: the server address', () => {
+  const HOSTED = 'http://project-ref.supabase.co/functions/v1/api'
+
+  it.each(['/openapi.json', '/v1/openapi.json'])('is https behind a gateway that sends no header (%s)', async (path) => {
+    expect(await serverUrl(`http://project-ref.supabase.co${path}`)).toBe(HOSTED.replace('http:', 'https:'))
+  })
+
+  it('follows X-Forwarded-Proto, first hop first', async () => {
+    const at = 'http://project-ref.supabase.co/openapi.json'
+    expect(await serverUrl(at, { 'x-forwarded-proto': 'https' })).toBe(HOSTED.replace('http:', 'https:'))
+    expect(await serverUrl(at, { 'x-forwarded-proto': 'https, http' })).toBe(HOSTED.replace('http:', 'https:'))
+    // A self-hoster on a plain-http LAN address, behind a proxy that says so.
+    expect(await serverUrl('http://192.168.0.10:8000/openapi.json', { 'x-forwarded-proto': 'http' })).toBe('http://192.168.0.10:8000/functions/v1/api')
+  })
+
+  it.each(['localhost:54321', '127.0.0.1:54321', '[::1]:54321'])('stays http on loopback (%s)', async (host) => {
+    expect(await serverUrl(`http://${host}/openapi.json`)).toBe(`http://${host}/functions/v1/api`)
+  })
+
+  it('does not take a host that only starts like loopback for loopback', async () => {
+    expect(await serverUrl('http://localhost.example.com/openapi.json')).toBe('https://localhost.example.com/functions/v1/api')
+  })
+})
+
 describe('OpenAPI spec: SDK-less ingest', () => {
   it('is OpenAPI 3.1 and serves the same document at /v1/openapi.json', async () => {
     const spec = await fetchSpec()
