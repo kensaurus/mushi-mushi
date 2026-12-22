@@ -11,7 +11,9 @@
  *     controls, axe counts and rules, sideways scroll, whether the console
  *     had errors;
  *   - a perceptual hash of the settled screenshot (the CLI's 64-bit dHash),
- *     so a moved layout or a new colour is a new key.
+ *     so a moved layout or a new colour is a new key;
+ *   - for a public page only, the look question's version (ADR 0067,
+ *     2026-12-22). A signed-in page's key is the same as before it.
  * Left out: settle time, layout shift, the early text and the error count.
  * Those vary run to run, and the two caps they feed are re-applied to the
  * reused score from today's facts (reuseScore), so a slower page still loses
@@ -26,6 +28,7 @@ import {
   applyFacts,
   evidenceSeenIn,
   UX_DIMENSIONS,
+  UX_LOOK_VERSION,
   UX_SCORECARD_PROMPT_VERSION,
   type UxDimension,
   type UxPageFacts,
@@ -52,6 +55,7 @@ export function scoreCacheInput(facts: UxPageFacts, shotHash: string, promptVers
     facts.overflowX,
     facts.consoleErrors > 0,
     shotHash,
+    ...(facts.publicPage === true ? [UX_LOOK_VERSION] : []),
   ])
 }
 
@@ -109,6 +113,7 @@ export function reuseScore(cached: unknown, facts: UxPageFacts, promptVersion = 
     claims: Array.isArray(c.claims) ? c.claims : [],
     promptVersion,
     ...(typeof c.model === 'string' ? { model: c.model } : {}),
+    ...(facts.publicPage === true && c.look?.version === UX_LOOK_VERSION ? { look: c.look } : {}),
   }
 }
 

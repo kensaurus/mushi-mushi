@@ -96,7 +96,13 @@ type Tracker = { track: (name: string, props: EventProps, reserved?: ReservedPro
 const QUEUE_MAX = 50
 
 /** Plain words (2026-11-12): what is counted, and that it goes nowhere else. */
-const SITE_ANALYTICS_CONSENT_COPY = 'Can we count which pages people visit? No ads, nothing shared.'
+const SITE_ANALYTICS_CONSENT_COPY = {
+  en: { region: 'Analytics consent', text: 'Can we count which pages people visit? No ads, nothing shared.', yes: 'OK', no: 'No thanks' },
+  ja: { region: 'アクセス計測の確認', text: 'どのページが見られたかを数えてもいいですか？広告には使わず、だれにも渡しません。', yes: 'OK', no: 'いいえ' },
+} as const
+
+/** The pages written in Japanese: the landing and the commercial-law notice. Everything else is English. */
+const JAPANESE_PAGES = new Set(['/ja', '/legal/tokushoho'])
 
 /**
  * The bar waits for the first scroll, so it never sits on the landing's
@@ -399,23 +405,27 @@ export function MushiSiteAnalytics() {
 
   if (!CONFIG || !showBar) return null
 
+  // The static export serves /ja/, a client navigation says /ja.
+  const lang = JAPANESE_PAGES.has(pathname.replace(/(.)\/$/, '$1')) ? 'ja' : 'en'
+  const words = SITE_ANALYTICS_CONSENT_COPY[lang]
+
   return (
-    <div className="docs-consent-bar not-prose" role="region" aria-label="Analytics consent">
-      <p className="docs-consent-bar__text">{SITE_ANALYTICS_CONSENT_COPY}</p>
+    <div className="docs-consent-bar not-prose" role="region" aria-label={words.region} lang={lang}>
+      <p className="docs-consent-bar__text">{words.text}</p>
       <div className="docs-consent-bar__actions">
         <button
           type="button"
           className="landing-hero-cta landing-hero-cta--primary docs-consent-bar__btn"
           onClick={() => decide('granted')}
         >
-          OK
+          {words.yes}
         </button>
         <button
           type="button"
           className="landing-hero-cta landing-hero-cta--secondary docs-consent-bar__btn"
           onClick={() => decide('denied')}
         >
-          No thanks
+          {words.no}
         </button>
       </div>
     </div>

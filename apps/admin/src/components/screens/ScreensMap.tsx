@@ -17,11 +17,12 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Btn, Card, ScoreBadge } from '../ui'
-import { DOT_TONE } from '../../lib/chipTone'
-import { causeIsSerious, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, type SitePageTag, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
+import { DOT_TONE, GLYPH_TONE } from '../../lib/chipTone'
+import { causeIsSerious, lookLine, problemsLabel, screenDimensions, screenProblems, UX_DIMENSION_LABEL, UX_LOOK_SIGN_LABEL, type SitePageTag, type UxScorecardCause, type UxScorecardRow } from '../../lib/uxScorecard'
 import { markLine, ScreensFindingActions } from './ScreensFindingActions'
 import { ScreensGrid } from './ScreensGrid'
 import { HelpNote } from '../ui/HelpNote'
+import { IconAlertTriangle, IconCheck } from '../icons'
 import type { ScreenGroupId } from '../../lib/screensOverview'
 
 /** Where a verdict on a finding is saved (R5): the app, the check shown, the causes, what to do after. */
@@ -274,6 +275,41 @@ function bandBar(score: number): string {
   return score <= 4 ? 'bg-danger' : score <= 6 ? 'bg-warn' : 'bg-ok'
 }
 
+/** A public page's look, one line under its score (ADR 0067): not in the score, files nothing. The signs and the one change open under it. */
+function PageLook({ look }: { look: UxScorecardRow['look'] }) {
+  const line = lookLine(look)
+  if (!look || !line) return null
+  if (!look.plain) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-fg-secondary" data-testid="screen-look">
+        <IconCheck className={`shrink-0 ${GLYPH_TONE.ok}`} />
+        {line}
+      </p>
+    )
+  }
+  return (
+    <details data-testid="screen-look">
+      <summary className="flex min-h-8 cursor-pointer items-center gap-2 text-sm font-medium text-fg hover:underline max-sm:min-h-10">
+        <IconAlertTriangle className={`shrink-0 ${GLYPH_TONE.warn}`} />
+        {line}
+      </summary>
+      <ul className="mt-2 flex flex-col gap-2 text-sm text-fg-secondary">
+        {look.signs.map((s) => (
+          <li key={s.sign} className="max-w-reading">
+            <span className="font-semibold text-fg first-letter:uppercase">{UX_LOOK_SIGN_LABEL[s.sign]}:</span> {s.where}
+          </li>
+        ))}
+        {look.change ? (
+          <li className="max-w-reading text-fg">
+            <span className="font-semibold">Change first: </span>
+            {look.change}
+          </li>
+        ) : null}
+      </ul>
+    </details>
+  )
+}
+
 function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, scoreAnyway }: { screen: MapScreen; sameAsLabel: string | null; onClose: () => void; verdicts: MapVerdicts | null; focusFinding: string | null; scoreAnyway?: (key: string) => ReactNode }) {
   const [full, setFull] = useState(false)
   const ref = useRef<HTMLElement>(null)
@@ -353,6 +389,7 @@ function ScreenReview({ screen, sameAsLabel, onClose, verdicts, focusFinding, sc
             </span>
             <p className="text-sm text-fg-secondary">{problemsLabel(counts) ?? 'Claude found nothing to fix here.'}</p>
           </div>
+          <PageLook look={screen.row.look} />
           {dimensions.length ? (
             <div>
               <h3 className="mb-2 text-sm font-semibold text-fg">Score by part</h3>

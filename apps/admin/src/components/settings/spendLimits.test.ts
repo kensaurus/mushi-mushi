@@ -26,6 +26,13 @@ describe('spend limits', () => {
     expect(parseLimit(usd, '2.345')).toEqual({ ok: true, value: 2.35 })
   })
 
+  it('a lone $ is a half-typed amount, never "no limit"', () => {
+    for (const raw of ['$', ' $ ', '$  ']) {
+      expect(parseLimit(usd, raw), raw).toEqual({ ok: false, message: 'Enter a number, or leave it empty.' })
+    }
+    expect(buildLimitsPatch({ monthly_llm_budget_usd: '$' }, { monthly_llm_budget_usd: 50 }).patch).toEqual({})
+  })
+
   it('rejects zero, negatives, text and out-of-range values', () => {
     expect(parseLimit(usd, '0').ok).toBe(false)
     expect(parseLimit(usd, '-1').ok).toBe(false)

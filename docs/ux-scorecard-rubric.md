@@ -46,6 +46,34 @@ Every scored page stores this version (`ux_surfaces.scorecard.promptVersion`, `u
 - A website check waits for each page to load and retries a page that still shows a loading state (placeholders, `aria-busy`, only a loading message, almost no text) once with a longer wait; a page that never loads is shown as "did not finish loading" and is not scored, so it is in no number.
 - Stored rows are never rewritten. Old runs are read again under these rules from their per-dimension scores (`rescorePage`).
 
+## The look question (public pages only)
+
+Version: `ux-look-2026-12-22.2` (ADR 0067 amendment, 2026-12-22). It has its own version because the rubric above did not change: a new rubric version would score every signed-in page again and cut its trend.
+
+- Asked only when a web page was opened with no account and is not a sign-in page (`withPublicPage`). A signed-in page's prompt and cache key are the same as before.
+- Never in the overall, never an issue, never a report. It is stored in the page's scorecard as `look`.
+- "Plain" with fewer than 2 known signs that each say where they are counts as no answer (`parseLook`).
+- A help article or a how-to guide gets no answer: it may be plain. The model says which kind of page it is; no code reads that from the address.
+- A page that mixes a real picture with plain parts reads "not plain".
+- The picture is the first screen, so the answer says nothing about what is further down.
+
+The text added after the system prompt below, word for word:
+
+```text
+One more question, for this page only: `look`. It is asked beside the rubric. It changes no score, and what you see for it is not an issue: score the page and list its issues first, as if it were not asked.
+- `page`: "public" when the page presents, compares or prices something for a visitor (a landing page, pricing, a comparison, a template, a list to look things up in). "other" for a help article or a how-to guide, a screen people work in, a form, a sign-in, an error or legal text; then leave the rest empty.
+- The screenshot is usually the first screen only. Judge what is in the picture. Never name a sign from the page text, and never guess what is further down.
+- `signs`: the ones you can point at, each with where it is on the screenshot (for example "the three cards under the title"). "Dated" or "boring" is taste, not a sign:
+  - no_picture: No picture, illustration or real screen of the product is in view. Small icons, emoji, logos, store badges and a faint background tint are not a picture.
+  - same_boxes: Two or more sections or cards are the same box: same shape, colour and layout, and only the words change.
+  - one_text_style: Below the title, one text size and weight carries almost everything.
+  - no_focus: No colour or shape marks what matters most on this page (its main action, the price, the answer). A button in the top bar does not count.
+  - long_text: A long run of text or tick lines has nothing to look at beside it.
+  - empty_areas: About a third or more of the picture is empty background.
+- `plain`: "yes" when at least 2 signs hold and no picture, real screen or strong use of colour and shape carries the page; words and a large title alone do not. "no" when one of those does, even if another part of the page is plain.
+- `change`: for a plain page, the one change that would help most, in one short sentence: what to add or change, and where.
+```
+
 ## The system prompt
 
 ```text

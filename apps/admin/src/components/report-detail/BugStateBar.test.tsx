@@ -211,7 +211,7 @@ describe('BugStateBar', () => {
     render({
       state: 'needs_you',
       label: 'Needs you',
-      line: "PR #1698 merged, but Mushi can't find the lines of PR #1692 in it. Did #1698 ship this fix? Say so, or try the fix again.",
+      line: "PR #1698 merged, but Mushi can't find the lines of PR #1692 in it. Did #1698 ship this fix? Say so, close the bug, or try the fix again.",
       action: { kind: 'link_shipped', label: 'Say if #1698 shipped it' },
       fix_offered: true,
     })

@@ -332,13 +332,15 @@ export function OrganizationSettingsPage() {
       reloadAll()
     },
   })
-  // Source of truth: server-resolved entitlements (reflects all gating
-  // including legacy grandfathered plans). Falls back to the org's
-  // declared plan_id only while entitlements are still loading so the
-  // page never reads as "locked" mid-fetch on a paid org.
-  const teamsEnabled = entitlements.loading
-    ? data?.organization?.plan_id === 'pro' || data?.organization?.plan_id === 'enterprise'
-    : entitlements.has('teams')
+  // Source of truth: this team's plan as the server resolved it, the same answer the Plan label
+  // shows. Entitlements answer for the open app's team, which can be another one: the page then said
+  // "Plan: Studio" and "You're on Free" together (report 9db915d0). Until the stats answer, the
+  // team's declared plan stands in, so a paid team never reads as locked mid-fetch.
+  const teamsEnabled =
+    stats.teamsEnabled ??
+    (statsData && !entitlements.loading
+      ? entitlements.has('teams')
+      : data?.organization?.plan_id === 'pro' || data?.organization?.plan_id === 'enterprise')
 
   usePublishPageContext({
     route: '/organization/members',

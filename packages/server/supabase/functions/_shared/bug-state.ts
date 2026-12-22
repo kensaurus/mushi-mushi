@@ -821,12 +821,15 @@ function failedState(
     // person's word). Ask now instead of holding it in Fixing until the 14-day hold lets go.
     if (report.folded_into_merged) {
       const n = report.folded_into_pr
-      return make(
-        'needs_you',
-        `PR #${n} merged, but Mushi Mushi can't find the lines of ${prName(latest)} in it. Did #${n} ship this fix? Say so, or try the fix again.`,
-        { kind: 'link_shipped', label: `Say if #${n} shipped it` },
-        fixOffered,
-      )
+      return {
+        ...make(
+          'needs_you',
+          `PR #${n} merged, but Mushi Mushi can't find the lines of ${prName(latest)} in it. Did #${n} ship this fix? Say so, close the bug, or try the fix again.`,
+          { kind: 'link_shipped', label: `Say if #${n} shipped it` },
+          fixOffered,
+        ),
+        close_offered: true,
+      }
     }
     return {
       ...make(

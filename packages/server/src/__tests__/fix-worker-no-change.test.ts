@@ -7,7 +7,9 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 const src = readFileSync(resolve(__dirname, '../../supabase/functions/fix-worker/index.ts'), 'utf8')
 const prompt = src.slice(src.indexOf('const SYSTEM_PROMPT = `'), src.indexOf('`;', src.indexOf('const SYSTEM_PROMPT = `')))
@@ -40,6 +42,21 @@ describe('fix-worker wiring for "no cause found"', () => {
     expect(fn).toContain("failure_category: 'needs_human'")
     expect(fn).toContain("status: 'skipped'")
     expect(fn).toContain("applyNoPrVerdict(db as never")
+  })
+
+  // mushi-report c87a84a3
+  it('a dispatch cancelled while it ran stops before anything is pushed', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
+    const { stoppedByPerson } = await import('../../supabase/functions/fix-worker/index.ts')
+    const db = makeFakeDb({
+      fix_attempts: [{ id: 'a1', status: 'running' }, { id: 'a2', status: 'running' }],
+      fix_dispatch_jobs: [{ id: 'd1', status: 'cancelled' }, { id: 'd2', status: 'running' }],
+    })
+    expect(await stoppedByPerson(db as never, 'd2', 'a2')).toBe(false)
+    expect(await stoppedByPerson(db as never, 'd1', 'a1')).toBe(true)
+    expect(db.table('fix_attempts').map((a) => a.status)).toEqual(['cancelled', 'running'])
+    expect(src.indexOf('await stoppedByPerson(')).toBeGreaterThan(0)
+    expect(src.indexOf('await stoppedByPerson(')).toBeLessThan(src.indexOf('await commitFixToBranch({'))
   })
 })
 

@@ -21,6 +21,7 @@
 import { isAgentOutOfUsageError } from './agent-out-of-usage.ts'
 import { MAX_PR_ATTEMPTS_PER_REPORT } from './auto-decide.ts'
 import { hookCheckNames, isHookFailure } from './repo-hook-check.ts'
+import { isFeatureRequest } from './report-category.ts'
 
 // The hook regex and its check-name parser live in repo-hook-check.ts (one copy, ADR 0131 N3/N4).
 export { hookCheckNames }
@@ -132,6 +133,9 @@ export interface ExpiryReportRow {
   /** When it was last reopened; a reopen counts as progress (isStale). */
   reopened_at?: string | null
   closed_reason?: string | null
+  /** What the reporter called it; an idea is never expired (planExpiry). */
+  user_category?: string | null
+  user_intent?: string | null
   custom_metadata?: Record<string, unknown> | null
 }
 
@@ -145,6 +149,9 @@ export type ExpiryPlan = {
  * the merge-queue tick, which only takes what Mushi itself gave up on and
  * only after STALE_EXPIRE_DAYS without a fix run; a person may expire any
  * waiting cause but a verdict (that one is closed, with its reason).
+ *
+ * An idea is never expired, on its own or by hand: someone asked for it, and "we couldn't get to
+ * it" is no answer (five end users got exactly that by 2026-12-22). A person says yes or no.
  */
 export function planExpiry(
   rows: readonly ExpiryReportRow[],
@@ -155,6 +162,10 @@ export function planExpiry(
   for (const r of rows) {
     if (!EXPIRABLE_STATUSES.includes(r.status)) {
       out.refused.push({ id: r.id, message: 'It is not waiting for a fix any more.' })
+      continue
+    }
+    if (isFeatureRequest(r)) {
+      out.refused.push({ id: r.id, message: 'It is an idea: say yes with a fix, or close it with a reason.' })
       continue
     }
     if (opts.queued?.has(r.id)) {

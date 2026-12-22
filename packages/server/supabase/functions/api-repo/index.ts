@@ -75,6 +75,10 @@ import { registerSchemaRoutes } from '../api/routes/schemas.ts'
 import { registerBackendRoutes } from '../api/routes/backend.ts'
 import { registerPortfolioRoutes } from '../api/routes/portfolio.ts'
 import { registerDsarActionRoutes } from '../api/routes/dsar-actions.ts'
+import { registerTesterMarketplaceRoutes } from '../api/routes/tester-marketplace.ts'
+import { registerProductionCheckRoutes } from '../api/routes/production-check.ts'
+import { registerSpendLedgerRoutes } from '../api/routes/spend-ledger.ts'
+import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 
 ensureSentry('api-repo')
@@ -143,6 +147,11 @@ registerPortfolioRoutes(app)
 // Export and erase for a data request (Compliance, G-14), from api-loop on 2026-12-17 (its upload budget).
 registerDsarActionRoutes(app)
 // The OpenAPI document, from api-loop on 2026-12-22 (complete schemas and examples took it past its upload budget).
+// Moved from api-ext and api-more for their upload budgets (2026-12-22).
+registerTesterMarketplaceRoutes(app)
+registerProductionCheckRoutes(app)
+registerSpendLedgerRoutes(app)
+registerPullRequestRoutes(app)
 registerOpenApiRoute(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))

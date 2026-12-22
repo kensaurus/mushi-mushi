@@ -41,6 +41,7 @@ import { bugStateLabel, BUG_STATE_TONE, connectKeyHref, reopenedHistoryLine, typ
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
 import { statusSentence } from '../../lib/statusSentence'
+import { StopFixButton, type StopTarget } from './StopFixButton'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
 import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
 
@@ -79,6 +80,8 @@ interface Props {
    * The optional reason is kept as a team note with the reopen, never sent to the reporter.
    */
   onReopen?: (reason?: string) => void
+  /** The run a coding agent has on this bug now (StopFixButton stopTargetOf); null when none. */
+  stop?: { target: StopTarget; onDone: () => void } | null
   /** What happened to the bug's fix PR ("fix PR #1442 closed, not merged", fixPrClause); null without one. */
   prClause?: string | null
 }
@@ -165,6 +168,7 @@ export function BugStateBar(props: Props) {
         </p>
       )}
       {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
+      {props.stop && props.fixGate !== 'viewer' && props.fixGate !== 'loading' ? <StopFixButton {...props.stop} /> : null}
       {!live && !verdict && bugState.state === 'fix_failed' ? <FailedExtras {...props} /> : null}
       {/* The earlier fix as history, never as the bug's state (review r3 P1-1: "Live since 7 Dec" on a reopened bug). */}
       {bugState.reopened ? (
