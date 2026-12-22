@@ -36,7 +36,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
-/** After a rotation, fold or split screen: keep the distance to the edge the button was nearest to. */
+/** @internal Exported for tests only. After a rotation, fold or split screen: keep the distance to the edge the button was nearest to. */
 export function fabXAfterResize(x: number, oldWidth: number, newWidth: number): number {
   const nearRight = x + FAB_SIZE / 2 > oldWidth / 2
   return clamp(nearRight ? newWidth - (oldWidth - x) : x, 0, newWidth - FAB_SIZE)

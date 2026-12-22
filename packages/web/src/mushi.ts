@@ -1334,9 +1334,13 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   syncCaptureModules();
   if (captureMode) widget.setCaptureMode(true);
 
+  // Named, so destroy() can take them back.
+  const mountWhenReady = () => widget.mount();
+  let onPageHide: (() => void) | null = null;
+  let markRunClean: (() => void) | null = null;
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => widget.mount());
+      document.addEventListener('DOMContentLoaded', mountWhenReady, { once: true });
     } else {
       widget.mount();
     }
@@ -2036,6 +2040,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       unsubRageConsent?.();
       proactiveManager?.reset();
       destroyEventTracker();
+      if (typeof document !== 'undefined') document.removeEventListener('DOMContentLoaded', mountWhenReady);
+      if (onPageHide) window.removeEventListener('pagehide', onPageHide);
+      // Shut down on purpose: the next init must not call this run a crash.
+      markRunClean?.();
       widget.destroy();
       consoleCap?.destroy();
       networkCap?.destroy();
@@ -2500,11 +2508,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       // browsers stopped guaranteeing `beforeunload`/`unload` years
       // ago. Listener is `{ once: false }` because bfcache may resume
       // the same page later and we want a fresh sentinel each time.
-      window.addEventListener('pagehide', () => {
+      markRunClean = () => {
         try { localStorage.setItem(SENTINEL_KEY, 'clean'); } catch { /* noop */ }
+      };
+      onPageHide = () => {
+        markRunClean?.();
         markPageUnloading();
         flushLastOutboundOnUnload();
-      });
+      };
+      window.addEventListener('pagehide', onPageHide);
     } catch { /* noop — addEventListener never actually throws on Window */ }
     if (typeof bootstrapConfig.onCrashedLastRun === 'function') {
       try {

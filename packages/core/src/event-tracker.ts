@@ -91,6 +91,7 @@ let _initialized = false;
 let _flushing = false;
 let _pendingIdentify = false;
 let _unsubscribeConsent: (() => void) | null = null;
+let _removePageListeners: (() => void) | null = null;
 
 const CONSENT_BUFFER_MAX = 50;
 const SPILL_MAX = 200;
@@ -340,7 +341,12 @@ export function initEventTracker(opts: EventTrackerOptions): void {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') void flushNow();
   };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onHide, { passive: true });
-  window.addEventListener('pagehide', () => { void flushNow(); }, { passive: true });
+  const onPagehide = () => { void flushNow(); };
+  window.addEventListener('pagehide', onPagehide, { passive: true });
+  _removePageListeners = () => {
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onHide);
+    window.removeEventListener('pagehide', onPagehide);
+  };
 
   if (_config.autoPageviews) patchHistory();
 }
@@ -411,6 +417,8 @@ export function destroyEventTracker(): void {
   }
   _unsubscribeConsent?.();
   _unsubscribeConsent = null;
+  _removePageListeners?.();
+  _removePageListeners = null;
   _initialized = false;
   _client = null;
   _buffer = [];

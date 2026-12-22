@@ -151,6 +151,8 @@ export class MushiWidget {
   private selectorHint: HTMLDivElement | null = null;
   private triggerVisible = true;
   private triggerShrunk = false;
+  /** The on-demand views did not load; asked again on Try again or the next open. */
+  private viewsFailed = false;
   private triggerHiddenByScroll = false;
   private sdkFreshness: { latest: string | null; current: string; deprecated: boolean; message?: string | null } | null = null;
   /** Brand-footer ref (SDK sets it once hashed) + once-per-instance impression latch. */
@@ -437,6 +439,7 @@ export class MushiWidget {
     if (this.isOpen || this.captureMode) return;
     this.rememberOpener();
     this.isOpen = true;
+    this.viewsFailed = false;
     this.openCount++;
     this.screenshotAttached = false;
     this.screenshotCapturing = false;
@@ -504,6 +507,7 @@ export class MushiWidget {
     if (this.isOpen || this.captureMode) return;
     this.rememberOpener();
     this.isOpen = true;
+    this.viewsFailed = false;
     this.openCount++;
     this.callbacks.onOpen();
   }
@@ -1542,7 +1546,8 @@ export class MushiWidget {
       return;
     }
     const ctx = this.renderCtx();
-    if (!viewsModule && (LAZY_STEPS.has(this.step) || (this.step === 'success' && (this.channels.email || this.channels.push)))) {
+    // One try per need: a chunk that cannot load (offline, CSP, an old deploy) shows Try again instead of asking forever.
+    if (!viewsModule && !this.viewsFailed && (LAZY_STEPS.has(this.step) || (this.step === 'success' && (this.channels.email || this.channels.push)))) {
       void this.preloadViews().then(() => { if (this.isOpen) this.render(); });
     }
     const view = renderView(ctx);
@@ -1953,6 +1958,7 @@ export class MushiWidget {
       rc: this.rc,
       lang: this.lang,
       views: viewsModule,
+      viewsFailed: this.viewsFailed,
       step: this.step,
       callbacks: this.callbacks,
       chip: this.chip,
@@ -2176,6 +2182,7 @@ export class MushiWidget {
       case 'copy-report-id': copyId(el); return;
       case 'reports': this.showMoreNav = false; void this.loadReporterReports(); return;
       case 'retry-list': void this.loadReporterReports(); return;
+      case 'retry-views': this.viewsFailed = false; this.render(); return;
       case 'retry-thread': if (this.selectedReportId) void this.openThread(this.selectedReportId); return;
       case 'reporter-reply': this.submitReporterReply(); return;
       case 'retry-reply': void this.sendPendingReply(Number(value)); return;
@@ -2632,9 +2639,11 @@ export class MushiWidget {
   async preloadViews(): Promise<void> {
     try {
       await loadViews();
+      this.viewsFailed = false;
     } catch {
-      // A failed chunk fetch (offline, CSP) is retried on the next need.
+      // A failed chunk fetch (offline, CSP) is retried on Try again or the next open.
       viewsLoading = null;
+      this.viewsFailed = true;
     }
   }
 

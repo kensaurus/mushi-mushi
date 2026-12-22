@@ -618,7 +618,7 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
     /* --- brand variant (widgetAccent — editorial, app-quality) --- */
     .mushi-banner.brand {
       background: #E03C2C;
-      color: #ffffff;
+      color: black;
       border-bottom: 1.5px solid #B52F1F;
     }
     .mushi-banner.brand.bottom {
@@ -626,12 +626,12 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
       border-bottom: none;
     }
     .mushi-banner.brand .mushi-banner-btn {
-      background: rgba(255,255,255,0.18);
-      color: #ffffff;
-      border: 1px solid rgba(255,255,255,0.32);
+      background: black;
+      color: white;
+      border: 1px solid black;
     }
     .mushi-banner.brand .mushi-banner-btn:hover {
-      background: rgba(255,255,255,0.28);
+      opacity: 0.85;
     }
 
     /* --- subtle variant (frosted-glass, muted — least disruptive) ---
@@ -775,8 +775,8 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
       line-height: 1;
     }
     .mushi-banner-btn:focus-visible {
-      outline: 2px solid #E03C2C;
-      outline-offset: 2px;
+      outline: 2px solid currentColor;
+      outline-offset: -4px;
     }
 
     .mushi-banner-dismiss {

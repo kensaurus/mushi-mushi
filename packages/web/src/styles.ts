@@ -48,11 +48,12 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     shadowInk,
     ok,
     danger,
-    inverse,
     neonBannerBg,
     neonBannerFg,
     neonBannerBorder,
     brandBannerBorder,
+    brandBannerFg,
+    brandBannerBtnFg,
     statusSent,
     statusReview,
     statusFixing,
@@ -703,7 +704,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     /* --- brand variant (widgetAccent — editorial, app-quality) --- */
     .mushi-banner.brand {
       background: ${widgetAccent};
-      color: ${inverse};
+      color: ${brandBannerFg};
       border-bottom: 1.5px solid ${brandBannerBorder};
     }
     .mushi-banner.brand.bottom {
@@ -711,12 +712,12 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       border-bottom: none;
     }
     .mushi-banner.brand .mushi-banner-btn {
-      background: rgba(255,255,255,0.18);
-      color: ${inverse};
-      border: 1px solid rgba(255,255,255,0.32);
+      background: ${brandBannerFg};
+      color: ${brandBannerBtnFg};
+      border: 1px solid ${brandBannerFg};
     }
     .mushi-banner.brand .mushi-banner-btn:hover {
-      background: rgba(255,255,255,0.28);
+      opacity: 0.85;
     }
 
     /* --- subtle variant (frosted-glass, muted — least disruptive) ---
@@ -860,8 +861,8 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       line-height: 1;
     }
     .mushi-banner-btn:focus-visible {
-      outline: 2px solid ${widgetAccent};
-      outline-offset: 2px;
+      outline: 2px solid currentColor;
+      outline-offset: -4px;
     }
 
     .mushi-banner-dismiss {
