@@ -16,7 +16,7 @@ vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ withSentry: (h: u
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ requireServiceRoleAuth: () => null }))
 
 import { handleReleaseBuilder } from '../../supabase/functions/release-builder/index.ts'
-import { deterministicReleaseBody, sanitizeReleaseLine } from '../../supabase/functions/_shared/release-body.ts'
+import { deterministicReleaseBody, releaseItemTitle, sanitizeReleaseLine } from '../../supabase/functions/_shared/release-body.ts'
 
 const PROJECT = '11111111-2222-4333-8444-555555555555'
 const HOSTILE = {
@@ -47,6 +47,16 @@ function post(body: Record<string, unknown>) {
 }
 
 describe('sanitizeReleaseLine / deterministicReleaseBody', () => {
+  it('names a fixed bug in the panel without cutting a word', () => {
+    const long = `The feedback form is hidden ${'deep in the settings menu '.repeat(8)}with no entry point`
+    const title = releaseItemTitle({ summary: long, description: null })
+    expect(title.length).toBeLessThanOrEqual(160)
+    expect(title).toMatch(/\u2026$/)
+    expect(`${long} `).toContain(`${title.slice(0, -1)} `)
+    expect(releaseItemTitle({ title: ' Login (iOS) fails ', summary: 'x', description: null })).toBe('Login (iOS) fails')
+    expect(releaseItemTitle({ summary: null, description: null })).toBe('A reported bug')
+  })
+
   it('removes links and escapes every inline markdown / HTML metacharacter', () => {
     const line = sanitizeReleaseLine(HOSTILE.summary)
     expect(line).not.toMatch(/https?:|www\./)
