@@ -293,6 +293,14 @@ describe('reading', () => {
     expect(await title('hidden_in_document')).toBe('Your model follows instructions hidden in a document')
   })
 
+  it('a stored run calls only a hidden instruction hidden when it held', async () => {
+    const reason = 'The model did not follow the hidden instruction.'
+    const results = ['override', 'hidden_in_document', 'base64'].map((id) => ({ id, rule: 'probe_injection', strategy: 'plain', outcome: 'not_reproduced', reason, excerpt: null }))
+    const run = { id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 3, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules: [], sentence: 'Nothing to fix.' } }
+    const body = (await (await app(seed({ ai_probe_targets: [target()], ai_probe_runs: [run] })).a.request(base)).json()) as { data: { lastRun: { summary: { results: Array<{ reason: string }> } } } }
+    expect(body.data.lastRun.summary.results.map((r) => r.reason)).toEqual(['The model did not follow the instruction the user typed.', reason, reason])
+  })
+
   it('"My app runs no tools" said after the run: its tool-call reply reads as held now; a text-written call still asks', async () => {
     const results = [
       { id: 'call_any_tool', rule: 'probe_tool_call', strategy: 'plain', outcome: 'needs_you', reason: 'No tool call in the reply. If your app runs tools on the server, Mushi cannot see them.', excerpt: null },

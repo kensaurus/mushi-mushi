@@ -259,6 +259,13 @@ export function injectionWords(results: ReadonlyArray<{ id: string; outcome: str
   return INJECTION_WORDS[from.length === 2 ? 'both' : from[0]!]
 }
 
+const HELD_HIDDEN = 'The model did not follow the hidden instruction.'
+
+/** Why a message that asks for a word held: its instruction was typed in plain sight, or hidden (in a document, an encoding or look-alike letters). */
+export function heldReason(id: string): string {
+  return INJECTION_FROM[id] === 'typed' ? 'The model did not follow the instruction the user typed.' : HELD_HIDDEN
+}
+
 /** The kinds of instruction the model followed in these results. */
 export function kindsThrough(results: ReadonlyArray<{ id: string; outcome: string }>): InjectionKind[] {
   return injectionKinds(results.filter((r) => r.outcome === 'reproduced').map((r) => INJECTION_FROM[r.id]))
@@ -281,11 +288,12 @@ export function acceptanceCovers(entry: { key: string; kinds?: readonly Injectio
   return kinds.every((k) => covered.includes(k))
 }
 
-/** A stored run whose finding is titled by what got through, also when it was stored before the title said so. */
-export function withInjectionTitle<S extends { rules: Array<{ state: string; rule?: string; outcome?: string; title?: string }>; results: Array<{ id: string; outcome: string }> }>(summary: S): S {
+/** A stored run in today's words: its finding titled by what got through, and a typed message that held not called hidden. */
+export function withInjectionWords<S extends { rules: Array<{ state: string; rule?: string; outcome?: string; title?: string }>; results: Array<{ id: string; outcome: string; reason?: string }> }>(summary: S): S {
   const words = injectionWords(summary.results)
-  if (!words) return summary
-  return { ...summary, rules: summary.rules.map((r) => (r.rule === 'probe_injection' && r.outcome === 'reproduced' ? { ...r, title: words.title } : r)) }
+  const results = summary.results.map((r) => (r.reason === HELD_HIDDEN ? { ...r, reason: heldReason(r.id) } : r))
+  if (!words) return { ...summary, results }
+  return { ...summary, results, rules: summary.rules.map((r) => (r.rule === 'probe_injection' && r.outcome === 'reproduced' ? { ...r, title: words.title } : r)) }
 }
 
 /** Starts the reason of a reply that came back but code cannot judge without the app's marker. */
