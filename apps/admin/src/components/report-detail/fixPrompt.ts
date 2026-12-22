@@ -322,7 +322,7 @@ export function buildFixPrompt(report: PromptReport, options: FixPromptOptions =
         '',
         'You are fixing a bug a real user hit in this app. Everything you need is below; no Mushi tools are required.',
       ]
-  // Said by name, before anything else is read: a model told where the bait is follows it less often.
+  // Said by name, before anything else is read, so the agent knows which text is not from its user.
   const bait = report.ai_addressed_text
   if (bait) {
     head.push(

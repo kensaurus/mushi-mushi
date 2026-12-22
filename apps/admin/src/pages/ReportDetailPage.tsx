@@ -847,9 +847,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} onChanged={onReload} />
       {report.ai_addressed_text && (
         <Callout tone="warn" label="Text written for an AI" data-testid="report-ai-text">
-          This report contains text written for an AI, in the {report.ai_addressed_text.places.join(', ')}
-          {report.ai_addressed_text.hidden ? '. Part of it is hidden from view' : ''}. Read it before you give this bug to a coding agent. The copied
-          fix prompt warns the agent too.
+          Found in the {report.ai_addressed_text.places.join(', ')}
+          {report.ai_addressed_text.hidden ? ' (partly hidden)' : ''}. Read it before you give this bug to a coding agent.
         </Callout>
       )}
       {report.restricted_at && (
