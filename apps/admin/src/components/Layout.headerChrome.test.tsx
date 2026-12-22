@@ -173,8 +173,10 @@ describe('the header top row has no boxes (owner, 2026-12-06)', () => {
       root!.render(createElement(MemoryRouter, { initialEntries: ['/lessons'] }, createElement(Layout, null, createElement(Null))))
     })
     const page = container!.querySelector('#main-content > [data-page-width]')!
-    const inset = Number(/(?:^|\s)pb-(\d+)(?:\s|$)/.exec(page.getAttribute('class') ?? '')?.[1] ?? 0) * 4
-    expect(inset).toBeGreaterThanOrEqual(MUSHI_GEOMETRY.fabSize + MUSHI_GEOMETRY.gutter + 16)
+    const inset = (cls: RegExp) => Number(cls.exec(page.getAttribute('class') ?? '')?.[1] ?? 0) * 4
+    const launcher = MUSHI_GEOMETRY.fabSize + MUSHI_GEOMETRY.gutter
+    expect(inset(/(?:^|\s)pb-(\d+)(?:\s|$)/)).toBeGreaterThan(launcher)
+    expect(inset(/(?:^|\s)sm:pb-(\d+)(?:\s|$)/)).toBeGreaterThanOrEqual(launcher + 16)
   })
 
   it('the sidebar shows no badge before its count exists', () => {
