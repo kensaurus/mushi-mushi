@@ -220,6 +220,17 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       top: var(--mushi-top, calc(${gutter}px + env(safe-area-inset-top, 0px)));
       left: var(--mushi-left, calc(${gutter}px + env(safe-area-inset-left, 0px)));
     }
+    /* Words on the button: it grows around them, and wraps before it is wider
+       than the screen. The right side keeps room for the dot. */
+    .mushi-trigger.text:not(.edge-tab) {
+      width: max-content;
+      height: auto;
+      max-width: calc(100vw - ${gutter * 2}px);
+      padding: 12px 20px 14px 14px;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.25;
+    }
     /* ── Edge tab ───────────────────────────────────────────────────────
        The button is only the tap area (${touchTarget}px wide, transparent);
        the face drawn inside it is ${edgeTabWidth}×${edgeTabHeight}px, flush with

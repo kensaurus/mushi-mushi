@@ -1448,8 +1448,9 @@ export class MushiWidget {
 
   private buildTrigger(effective: string): HTMLButtonElement {
     const tab = effective === 'edge-tab';
+    const words = isTextLabel(this.config.triggerText);
     const trigger = document.createElement('button');
-    trigger.className = `mushi-trigger ${this.config.position}${tab ? ' edge-tab' : ''}${tab && isTextLabel(this.config.triggerText) ? ' text' : ''}${this.triggerShrunk ? ' shrunk' : ''}`;
+    trigger.className = `mushi-trigger ${this.config.position}${tab ? ' edge-tab' : ''}${words ? ' text' : ''}${this.triggerShrunk ? ' shrunk' : ''}`;
     if (tab) {
       const face = document.createElement('span');
       face.className = 'mushi-trigger-face';
@@ -1458,7 +1459,8 @@ export class MushiWidget {
     } else {
       trigger.textContent = this.config.triggerText;
     }
-    trigger.setAttribute('aria-label', this.locale.widget.trigger);
+    // Words on the button are its name (WCAG 2.5.3): voice control users say what they see.
+    if (!words) trigger.setAttribute('aria-label', this.locale.widget.trigger);
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.style.zIndex = String(this.config.zIndex);
     trigger.addEventListener('click', () => {
