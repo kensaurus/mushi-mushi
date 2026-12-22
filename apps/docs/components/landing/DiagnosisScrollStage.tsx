@@ -10,6 +10,8 @@
 import Link from 'next/link'
 import { motion } from 'motion/react'
 import { landingCopy, type LandingLang } from '@/lib/landing-copy-ja'
+import { LandingButtonClip } from './LandingButtonClip'
+import { LandingLangProvider } from './landing-lang'
 import { LandingStagger, LandingStaggerItem } from './landing-stagger'
 import { PillarGlyph } from '../PillarGlyph'
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion'
@@ -45,6 +47,11 @@ export function DiagnosisScrollStage({ lang = 'en' }: { lang?: LandingLang } = {
           />
         </LandingStaggerItem>
       )}
+
+      {/* Phones and tablets: the clip the hero shows on a desktop. */}
+      <LandingLangProvider lang={lang}>
+        <LandingButtonClip place="steps" />
+      </LandingLangProvider>
 
       <div className="landing-diagnosis-track landing-diagnosis-track--four">
         {LANDING_HOW_STEPS.map((step) => (

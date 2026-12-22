@@ -35,6 +35,19 @@
   .cart { grid-column: 1; grid-row: 1; }
   main > section { grid-column: 2; grid-row: 1; }
   .checkout { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 10px; background: var(--leaf); color: #fff; font-weight: 700; font-size: 16px; }
+  /* The landing's phone clip: the cart first, one column. */
+  @media (max-width: 600px) {
+    header { padding: 14px 18px; }
+    nav a:not(:last-child) { display: none; }
+    main { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 18px; }
+    .cart { grid-row: 1; padding: 18px; }
+    main > section { grid-column: 1; grid-row: 2; }
+    h1 { font-size: 22px; }
+    .grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .pic { height: 88px; font-size: 42px; }
+    .qty button { width: 40px; height: 40px; }
+    .total { font-size: 24px; }
+  }
 </style>
 </head>
 <body>
@@ -62,6 +75,20 @@
     <button class="checkout" id="checkout">Check out</button>
   </aside>
 </main>
+<script>
+  // The Japanese landing films the same shop in Japanese (?lang=ja).
+  if (new URLSearchParams(location.search).get('lang') === 'ja') {
+    const JA = {
+      'Easy-care plants': '育てやすい植物', 'Your cart': 'カート', Monstera: 'モンステラ', 'Golden cactus': '金鯱サボテン', Pothos: 'ポトス',
+      Orchid: '胡蝶蘭', 'Snake plant': 'サンスベリア', 'Seedling kit': '苗のセット', Total: '合計', 'Check out': '購入する',
+      Plants: '植物', Pots: '鉢', Care: '育て方', 'Cart (2)': 'カート (2)',
+    }
+    document.documentElement.lang = 'ja'
+    document.title = '植物の店'
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode()) if (JA[walk.currentNode.data]) walk.currentNode.data = JA[walk.currentNode.data]
+  }
+</script>
 <script>
   // The bug on purpose: the quantity is read as text, so "1" + 1 = "11", and
   // the price maths then turns the total into NaN.

@@ -26,7 +26,7 @@
  * - The reporter journey runs on a made-up shop (demo-app.html) served by the
  *   recorder; its SDK requests are answered here and never leave the machine.
  * - A journey without `requiresSignIn` runs in a fresh browser with no stored
- *   sign-in. Its only allowed writes are the ones it names (`allowWrites`),
+ *   sign-in, or in the signed-out profile WALKTHROUGH_GUEST_PROFILE names. Its only allowed writes are the ones it names (`allowWrites`),
  *   such as the free Production Check's start request.
  * - A `terminal` journey films terminal.html, which prints the real output of
  *   the published `mushi-mushi` package, run in a throwaway app with an empty
@@ -34,6 +34,10 @@
  * - Names of private apps and the account email are swapped out of the page
  *   text (PRIVACY), and a run fails if any other app's name (DENYLIST) is
  *   visible after a filmed step.
+ *
+ * A journey may set `view` (screen size), `outWidth`, `locale` and `touch` (a
+ * fingertip instead of a pointer): the landing's phone clips do.
+ * WALKTHROUGH_WIDGET=next films the shop with that npm version of the widget.
  *
  * Frames come from the Chrome DevTools screencast at device scale 2, not
  * Playwright's video recorder, so text stays sharp after encoding.
@@ -71,7 +75,13 @@ const DATA_FILE = join(ROOT, 'apps/docs/data/walkthroughs.generated.json')
 const VIEW = { width: 1280, height: 800 }
 const SCALE = 2
 const OUT_WIDTH = 1600
-const DEMO_HTML = readFileSync(join(HERE, 'demo-app.html'), 'utf8')
+const GUEST_PROFILE = process.env.WALKTHROUGH_GUEST_PROFILE || null
+/** The npm version or tag of the widget on the demo shop; the shop's own tag is the current major. */
+const WIDGET = process.env.WALKTHROUGH_WIDGET || '1'
+if (!/^[a-z0-9.-]+$/.test(WIDGET)) throw new Error('WALKTHROUGH_WIDGET must be an npm version or tag')
+const viewOf = (journey) => journey.view ?? VIEW
+const outWidthOf = (journey) => journey.outWidth ?? OUT_WIDTH
+const DEMO_HTML = readFileSync(join(HERE, 'demo-app.html'), 'utf8').replace('@mushi-mushi/web@1/', `@mushi-mushi/web@${WIDGET}/`)
 const TERMINAL_HTML = readFileSync(join(HERE, 'terminal.html'), 'utf8')
 const OVERLAY = readFileSync(join(HERE, 'overlay.js'), 'utf8')
 
@@ -147,7 +157,7 @@ async function guard(ctx, journey, transcript) {
 }
 
 /** Starts the DevTools screencast; frames keep their capture time. */
-async function startScreencast(page) {
+async function startScreencast(page, view) {
   const cdp = await page.context().newCDPSession(page)
   const frames = []
   cdp.on('Page.screencastFrame', async (f) => {
@@ -157,8 +167,8 @@ async function startScreencast(page) {
   await cdp.send('Page.startScreencast', {
     format: 'jpeg',
     quality: 92,
-    maxWidth: VIEW.width * SCALE,
-    maxHeight: VIEW.height * SCALE,
+    maxWidth: view.width * SCALE,
+    maxHeight: view.height * SCALE,
     everyNthFrame: 1,
   })
   return {
@@ -179,7 +189,7 @@ class Driver {
     this.t0 = null
     // Waits the video plays faster: [{ from, to, factor }] in capture seconds.
     this.fast = []
-    this.cursor = { x: VIEW.width * 0.62, y: VIEW.height * 0.55 }
+    this.cursor = { x: viewOf(journey).width * 0.62, y: viewOf(journey).height * 0.55 }
     this.zoomed = null
   }
 
@@ -401,7 +411,7 @@ function encode(journey, frames, t0, tEnd, workDir, map) {
   const r = spawnSync(
     FFMPEG,
     ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list,
-      '-vf', `fps=30,scale=${OUT_WIDTH}:-2:flags=lanczos,format=yuv420p`,
+      '-vf', `fps=30,scale=${outWidthOf(journey)}:-2:flags=lanczos,format=yuv420p`,
       '-c:v', 'libx264', '-preset', 'slow', '-crf', '27', '-tune', 'stillimage',
       '-movflags', '+faststart', '-an', mp4],
     { stdio: 'inherit' },
@@ -418,12 +428,19 @@ function encode(journey, frames, t0, tEnd, workDir, map) {
 async function record(journey) {
   log(`${journey.id}: starting`)
   const transcript = journey.terminal ? captureTerminal(journey) : null
-  const ctxOptions = { viewport: VIEW, deviceScaleFactor: SCALE, colorScheme: journey.colorScheme ?? 'dark' }
+  const ctxOptions = {
+    viewport: viewOf(journey),
+    deviceScaleFactor: SCALE,
+    colorScheme: journey.colorScheme ?? 'dark',
+    ...(journey.locale ? { locale: journey.locale } : {}),
+  }
   let browser = null
   let ctx
   if (journey.requiresSignIn) {
     if (!existsSync(PROFILE)) fail(`profile missing: ${PROFILE}`)
     ctx = await chromium.launchPersistentContext(PROFILE, { ...ctxOptions, channel: CHANNEL, headless: false, args: ['--hide-scrollbars'] })
+  } else if (GUEST_PROFILE) {
+    ctx = await chromium.launchPersistentContext(GUEST_PROFILE, { ...ctxOptions, channel: CHANNEL, headless: process.env.WALKTHROUGH_HEADED !== '1', args: ['--hide-scrollbars'] })
   } else {
     // Public pages only: a fresh browser, so no stored sign-in can reach a frame.
     browser = await chromium.launch({ channel: CHANNEL, headless: process.env.WALKTHROUGH_HEADED !== '1', args: ['--hide-scrollbars'] })
@@ -434,7 +451,7 @@ async function record(journey) {
   try {
     await guard(ctx, journey, transcript)
     if (journey.init) await ctx.addInitScript({ content: journey.init })
-    await ctx.addInitScript({ content: `window.__WT_PRIVACY__ = ${JSON.stringify(PRIVACY)};\n${OVERLAY}` })
+    await ctx.addInitScript({ content: `window.__WT_PRIVACY__ = ${JSON.stringify(PRIVACY)};\nwindow.__WT_TOUCH__ = ${journey.touch === true};\n${OVERLAY}` })
     const page = ctx.pages()[0] ?? (await ctx.newPage())
     if (journey.requiresSignIn) {
       await page.goto(journey.signInCheckUrl, { waitUntil: 'domcontentloaded' })
@@ -442,7 +459,7 @@ async function record(journey) {
       const signedIn = await page.evaluate(() => Object.keys(localStorage).some((k) => /auth-token/.test(k)))
       if (!signedIn) fail(`profile ${PROFILE} is signed out; sign it in by hand first (the recorder never types a password)`)
     }
-    const cast = await startScreencast(page)
+    const cast = await startScreencast(page, viewOf(journey))
     const d = new Driver(page, journey)
     for (const step of journey.steps) {
       try {
@@ -472,8 +489,8 @@ async function record(journey) {
       summary: journey.summary,
       video: `/walkthroughs/${journey.id}.mp4?v=${rev(mp4)}`,
       poster: `/walkthroughs/${journey.id}.jpg?v=${rev(poster)}`,
-      width: OUT_WIDTH,
-      height: Math.round((OUT_WIDTH * VIEW.height) / VIEW.width),
+      width: outWidthOf(journey),
+      height: Math.round((outWidthOf(journey) * viewOf(journey).height) / viewOf(journey).width),
       duration,
       chapters: d.chapters.map((c) => ({ ...c, t: +map(d.t0 + c.t).toFixed(2) })),
     }

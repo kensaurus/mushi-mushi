@@ -1319,7 +1319,7 @@ html.dark .docs-screenshot__img--light {
 }
 
 /* The hero's right half on a desktop (LandingHeroVisual, owner 2026-11-14):
-   the real-bug clip's poster in a frame, play on click, with Field Kenji at
+   a phone playing the button clip (.landing-button-clip), with Field Kenji at
    its lower-right corner peering in through his magnifier. A paper spot sits
    behind the watercolour so he reads on the dark theme, as in <Mascot>.
    The guide slot holds one figure or a pair ([data-guides="2"]): side by
@@ -1340,81 +1340,9 @@ html.dark .docs-screenshot__img--light {
     position: relative;
     z-index: 1;
     align-self: center;
-    /* Room for Kenji, who stands at the frame's lower-right corner. */
-    padding-bottom: 3rem;
+    /* Room for Kenji, who stands at the phone's lower-right corner. */
+    padding-bottom: 1rem;
     pointer-events: none;
-  }
-
-  .landing-hero-visual__frame {
-    position: relative;
-    width: 86%;
-    max-width: 36rem;
-    overflow: hidden;
-    border: 1px solid var(--mushi-rule);
-    border-radius: 0.75rem;
-    background: var(--mushi-paper-wash);
-    box-shadow: 0 1.25rem 2.5rem -1.25rem color-mix(in oklch, var(--mushi-ink) 35%, transparent);
-    pointer-events: auto;
-  }
-
-  .dark .landing-hero-visual__frame {
-    box-shadow: 0 1.25rem 2.5rem -1.25rem rgba(0, 0, 0, 0.7);
-  }
-
-  .landing-hero-visual__media {
-    display: block;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 16 / 10;
-    object-fit: cover;
-    background: var(--mushi-paper-wash);
-  }
-
-  /* Centred: the poster carries the walkthrough's own caption at its foot. */
-  .landing-hero-visual__play {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.45rem 0.85rem 0.45rem 0.7rem;
-    border: 0;
-    border-radius: 9999px;
-    /* Cream on the dark poster in both themes (the theme's ink pill vanished
-       on it in light mode). */
-    background: var(--mushi-dark-ink);
-    color: var(--mushi-dark-paper);
-    font-family: var(--mushi-font-mono);
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    cursor: pointer;
-    box-shadow: 0 0.4rem 1rem -0.4rem rgba(0, 0, 0, 0.45);
-  }
-
-  .landing-hero-visual__play:hover {
-    opacity: 0.92;
-  }
-
-  .landing-hero-visual__play:focus-visible {
-    outline: 2px solid var(--mushi-vermillion);
-    outline-offset: 2px;
-  }
-
-  .landing-hero-visual__play-long {
-    display: none;
-  }
-
-  .landing-hero-visual__play-icon {
-    width: 0;
-    height: 0;
-    border-top: 0.32rem solid transparent;
-    border-bottom: 0.32rem solid transparent;
-    border-left: 0.5rem solid var(--mushi-vermillion);
   }
 
   .landing-hero-guide {
@@ -1459,15 +1387,6 @@ html.dark .docs-screenshot__img--light {
     user-select: none;
   }
 
-  /* While the clip plays he steps aside, clear of the video controls. */
-  .landing-hero-visual[data-playing='true'] .landing-hero-guide {
-    /* translate and scale, not transform: the entrance animation holds
-       transform (fill-mode both) and would override it. */
-    translate: 0 58%;
-    scale: 0.8;
-    transform-origin: 100% 100%;
-  }
-
   .landing-hero-guide[data-guides='2'] {
     display: flex;
     align-items: flex-end;
@@ -1497,14 +1416,10 @@ html.dark .docs-screenshot__img--light {
   .landing-cinematic-hero {
     --landing-copy-width: 40rem;
   }
-
-  .landing-hero-visual__play-long {
-    display: inline;
-  }
 }
 
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
-  .landing-hero-visual__frame {
+  .landing-hero-visual .landing-button-clip {
     animation: docs-guide-enter var(--mushi-duration-slow) var(--mushi-ease-stamp) 120ms both;
   }
   .landing-hero-guide {
@@ -1513,10 +1428,112 @@ html.dark .docs-screenshot__img--light {
   .landing-hero-guide img {
     animation: docs-guide-idle 3600ms ease-in-out 1200ms 3;
   }
-  .landing-hero-visual[data-playing='true'] .landing-hero-guide {
-    transition:
-      translate var(--mushi-duration-slow) var(--mushi-ease-stamp),
-      scale var(--mushi-duration-slow) var(--mushi-ease-stamp);
+}
+
+/* The button clip: a phone, a round play and pause button, one line saying
+   the shop is made up. In the hero from 1024px, in "How it works" below that
+   (data-place); the other copy is never drawn and never downloaded. */
+.landing-button-clip {
+  width: fit-content;
+  margin: 0 auto 1.75rem;
+  pointer-events: auto;
+}
+
+.landing-button-clip__phone {
+  position: relative;
+  width: 13rem;
+  aspect-ratio: 390 / 760;
+  overflow: hidden;
+  border: 0.4rem solid var(--mushi-ink);
+  border-radius: 1.6rem;
+  background: #fff;
+  box-shadow: 0 1.25rem 2.5rem -1.25rem color-mix(in oklch, var(--mushi-ink) 45%, transparent);
+}
+
+.dark .landing-button-clip__phone {
+  border-color: var(--mushi-dark-ink);
+  box-shadow: 0 1.25rem 2.5rem -1.25rem rgba(0, 0, 0, 0.7);
+}
+
+.landing-button-clip__phone img,
+.landing-button-clip__phone video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 44px to press, a 2rem disc to see. */
+.landing-button-clip__toggle {
+  position: absolute;
+  left: 0.15rem;
+  bottom: 0.15rem;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.landing-button-clip__toggle > span {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: rgba(20, 20, 24, 0.78);
+}
+
+.landing-button-clip__toggle > [data-icon='play']::before {
+  content: '';
+  margin-left: 0.15rem;
+  border-top: 0.36rem solid transparent;
+  border-bottom: 0.36rem solid transparent;
+  border-left: 0.58rem solid #fff;
+}
+
+.landing-button-clip__toggle > [data-icon='pause']::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.7rem;
+  border-inline: 0.18rem solid #fff;
+}
+
+.landing-button-clip__toggle:focus-visible {
+  outline: 3px solid var(--mushi-vermillion);
+  outline-offset: -4px;
+  border-radius: 999px;
+}
+
+.landing-button-clip figcaption {
+  max-width: 13rem;
+  margin: 0.6rem auto 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--mushi-ink-muted);
+}
+
+.dark .landing-button-clip figcaption {
+  color: var(--mushi-dark-ink-muted);
+}
+
+@media (min-width: 1024px) {
+  .landing-button-clip[data-place='steps'] {
+    display: none;
+  }
+
+  .landing-button-clip[data-place='hero'] {
+    margin-bottom: 0;
+  }
+
+  .landing-button-clip[data-place='hero'] .landing-button-clip__phone {
+    width: 14.5rem;
   }
 }
 
