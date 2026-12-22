@@ -250,6 +250,16 @@ describe('a public page is asked whether it looks plain', () => {
     expect(rows.find((r) => r.key === '/pricing')).toMatchObject({ overall: 8, look: { plain: true, change: look.change } })
   })
 
+  it('the closing sync, whose facts do not say public, leaves the answer to be reused by the next run for free', async () => {
+    const first = await score({ platform: 'web', has_account: false })
+    await app.call('PUT', '/v1/admin/projects/:pid/ux-scorecard/:runId', { pid: P, runId: RUN }, { status: 'done', start_url: 'https://app.example', viewport: '1440x900', scored_by: 'server', started_at: '2026-11-27T09:15:00Z', pages: [{ facts: pricing, score: (first.body.data as { score: unknown }).score, shots: [] }], causes: [] })
+    const NEXT = '20261128-091500-cd4e'
+    db.table('ux_runs').push({ ...db.table('ux_runs').find((r) => r.id === 'run-new')!, id: 'run-next', local_run_id: NEXT, status: 'running', has_account: false })
+    const again = await app.call('POST', scorePath, { pid: P, runId: NEXT }, { facts: pricing, shots: [], shot_hash: SHOT })
+    expect(again.body.data).toMatchObject({ cached: true, score: { look: { plain: true } } })
+    expect(state.modelCalls).toBe(1)
+  })
+
   it('an earlier score without the answer is scored once more; the next check reuses the answer', async () => {
     db.table('ux_surfaces').push({ run_id: 'run-old', project_id: P, surface_key: 'pricing', path: '/pricing', label: 'Pricing', score: 9, scorecard: { key: '/pricing', page: 'x', scores: Object.fromEntries(UX_DIMENSIONS.map((d) => [d, 9])), why: {}, capped: {}, overall: 9, issues: [], claims: [], promptVersion: UX_SCORECARD_PROMPT_VERSION }, capture_hash: await scoreCacheKey(pricing, SHOT), updated_at: new Date().toISOString() })
     await score({ platform: 'web', has_account: false })
