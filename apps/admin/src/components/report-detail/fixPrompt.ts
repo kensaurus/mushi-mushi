@@ -97,6 +97,7 @@ type PromptReport = Pick<
   | 'sdk_package'
   | 'sdk_version'
   | 'source'
+  | 'custom_metadata'
 >
 
 /** Collapse whitespace and cut to `max` chars with an ellipsis. */
@@ -262,6 +263,35 @@ function buildSetupTaskPrompt(report: PromptReport, maxChars: number | null): st
   return `${head}\n\n${task.slice(0, room).trimEnd()}${note}${tail}`
 }
 
+/** `custom_metadata.source` of the sample bug every new project starts with (server: _shared/sample-report-source.ts). */
+const SAMPLE_SOURCE = 'mushi_sample'
+
+/**
+ * The first lines of the prompt for Mushi Mushi's own sample bug. Its diagnosis
+ * reads like a real one but its files are in nobody's repo, so an editor that
+ * gets it must change nothing. Same rule as MCP's SAMPLE_FIX_PROMPT
+ * (packages/mcp/src/report-shapes.ts). It comes first because every trimmed
+ * copy keeps the start of the prompt.
+ */
+function sampleHead(id: string): string[] {
+  return [
+    `# SAMPLE, do not fix (Mushi report ${id})`,
+    '',
+    "This is Mushi Mushi's sample bug, not a report from your app. The app and the files named below are made up and are not in this project.",
+    '',
+    '**Do not change any code, and do not open a pull request.** Reply that this is a sample, and stop.',
+    '',
+    'Everything below only shows what a real fix prompt looks like.',
+  ]
+}
+
+/** The closing of the sample prompt: what a real one asks for, never as an instruction. */
+const SAMPLE_TAIL = [
+  '## When you are done',
+  'Nothing to do: this is a sample. Do not change any code, and do not open a pull request.',
+  'A real prompt ends by asking for the smallest fix, a test that covers it, and a pull request that names the report.',
+]
+
 /**
  * Build the self-contained fix prompt for one report. Pure: same input, same
  * string. Never throws on partial or malformed report rows.
@@ -270,6 +300,7 @@ export function buildFixPrompt(report: PromptReport, options: FixPromptOptions =
   if (isSetupTask(report)) return buildSetupTaskPrompt(report, options.maxChars ?? null)
   const maxChars = options.maxChars ?? FIX_PROMPT_MAX_CHARS
   const includeCode = options.includeCode ?? true
+  const sample = report.custom_metadata?.source === SAMPLE_SOURCE
 
   const view = reportDiagnosisView(report)
   const d = view.kind === 'full' || view.kind === 'streaming' ? view.diagnosis : null
@@ -283,11 +314,13 @@ export function buildFixPrompt(report: PromptReport, options: FixPromptOptions =
     report.summary?.trim() ||
     (report.description?.trim() ? 'Not summarised yet. See what the user said below.' : 'A user reported a bug.')
 
-  const head: string[] = [
-    `# Fix this bug (Mushi report ${report.id})`,
-    '',
-    'You are fixing a bug a real user hit in this app. Everything you need is below; no Mushi tools are required.',
-  ]
+  const head: string[] = sample
+    ? sampleHead(report.id)
+    : [
+        `# Fix this bug (Mushi report ${report.id})`,
+        '',
+        'You are fixing a bug a real user hit in this app. Everything you need is below; no Mushi tools are required.',
+      ]
   const facts = [
     report.severity ? `Severity: ${report.severity}` : null,
     report.category ? `Category: ${report.category}` : null,
@@ -376,22 +409,26 @@ export function buildFixPrompt(report: PromptReport, options: FixPromptOptions =
       codeBlocks.push(`### \`${f.path}\``, '```', defuse(snippet), '```')
     }
   }
-  const code = codeBlocks.length > 0 ? ['## Relevant code (from your repository index)', ...codeBlocks] : []
+  const code = codeBlocks.length > 0
+    ? [sample ? '## Relevant code (made up for this sample)' : '## Relevant code (from your repository index)', ...codeBlocks]
+    : []
 
   const area = component ? `\`${component}\`` : 'the affected area'
-  const tail = [
-    '## Done when',
-    steps.length > 0
-      ? '- Following "How to reproduce" no longer shows the bug.'
-      : '- You reproduced the bug, and after your change it no longer happens.',
-    '- A test covers it: it fails without your change and passes with it.',
-    `- Nothing else in ${area} changes behaviour, and the existing test suite passes.`,
-    '- The patch is the smallest one that fixes the root cause.',
-    '',
-    '## When you are done',
-    `Run the project's tests, then open a pull request whose description has the line "Mushi report: ${report.id}". Mushi links the pull request to this report by that line.`,
-    'If you are not confident the diagnosis is right, say what you checked and why instead of guessing.',
-  ]
+  const tail = sample
+    ? SAMPLE_TAIL
+    : [
+        '## Done when',
+        steps.length > 0
+          ? '- Following "How to reproduce" no longer shows the bug.'
+          : '- You reproduced the bug, and after your change it no longer happens.',
+        '- A test covers it: it fails without your change and passes with it.',
+        `- Nothing else in ${area} changes behaviour, and the existing test suite passes.`,
+        '- The patch is the smallest one that fixes the root cause.',
+        '',
+        '## When you are done',
+        `Run the project's tests, then open a pull request whose description has the line "Mushi report: ${report.id}". Mushi links the pull request to this report by that line.`,
+        'If you are not confident the diagnosis is right, say what you checked and why instead of guessing.',
+      ]
 
   const assemble = (evidenceBudget: number, withCode: boolean) =>
     [head, diagnosis, buildContext(evidenceBudget), fileList, withCode ? code : [], tail]

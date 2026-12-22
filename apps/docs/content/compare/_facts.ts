@@ -25,6 +25,8 @@ export const FACTS_REVIEWED_AT = '2026-10-29'
 /** Mushi's own facts follow its pricing page (Free / Builder / Studio, 2026-10-28); competitor facts keep FACTS_REVIEWED_AT. */
 const MUSHI_FACTS_REVIEWED_AT = '2026-10-29'
 export const NEXT_REVIEW_DUE = '2027-01-29'
+/** Sentry's prices changed on 2026-12-08, so its facts were read again on their own day. */
+export const SENTRY_FACTS_REVIEWED_AT = '2026-12-20'
 /** The agency feedback tools page (Marker.io, BugHerd, Userback) was read on its own day. */
 export const AGENCY_FACTS_REVIEWED_AT = '2026-11-11'
 export const AGENCY_NEXT_REVIEW_DUE = '2027-02-11'
@@ -36,7 +38,7 @@ interface Fact {
   value: string
   /** The page the fact was read from on `reviewedAt`. */
   sourceUrl: string
-  reviewedAt: typeof FACTS_REVIEWED_AT | typeof MUSHI_FACTS_REVIEWED_AT | typeof AGENCY_FACTS_REVIEWED_AT
+  reviewedAt: typeof FACTS_REVIEWED_AT | typeof MUSHI_FACTS_REVIEWED_AT | typeof SENTRY_FACTS_REVIEWED_AT | typeof AGENCY_FACTS_REVIEWED_AT
   /** True when the source page did not confirm the value on `reviewedAt`. */
   unverified?: boolean
 }
@@ -81,26 +83,29 @@ export const MUSHI: Vendor = {
 const SENTRY_PRICING = 'https://sentry.io/pricing/'
 const SENTRY_PRICING_DOCS = 'https://docs.sentry.io/pricing/'
 const SENTRY_SELF_HOSTED = 'https://develop.sentry.dev/self-hosted/'
+const SENTRY_FEEDBACK = 'https://docs.sentry.io/platforms/javascript/user-feedback/'
+const S = SENTRY_FACTS_REVIEWED_AT
 
 export const SENTRY: Vendor = {
   name: 'Sentry',
   url: 'https://sentry.io/',
   whatItIs:
-    'Error and performance monitoring: SDKs capture exceptions, traces and releases, and Seer is a paid AI debugging agent on top.',
+    'Error and performance monitoring: SDKs capture exceptions, traces and releases, users can send feedback from a widget, and Seer is an AI debugging agent on the paid plans.',
   facts: [
-    { claim: 'Free tier', value: 'Developer plan: $0, 5k errors, limited to one user', sourceUrl: SENTRY_PRICING, reviewedAt: R },
-    { claim: 'Paid tiers', value: 'Team $26/mo · Business $80/mo, billed annually ($29 and $89 billed monthly) · Enterprise custom', sourceUrl: SENTRY_PRICING, reviewedAt: R },
+    { claim: 'Free tier', value: 'Developer plan: $0, 5k errors, limited to one user. Seer\'s root cause analysis and fix generation are not included', sourceUrl: SENTRY_PRICING, reviewedAt: S },
+    { claim: 'Paid tiers', value: 'Team $26/mo · Business $80/mo, billed annually ($29 and $89 billed monthly), each with unlimited users and 50k errors · Enterprise custom', sourceUrl: SENTRY_PRICING, reviewedAt: S },
     {
       claim: 'Seer (AI debugging agent)',
-      value: 'An add-on to the Team or Business plan at $40 per active contributor per month, billed as its own monthly charge, separate from pay-as-you-go. An active contributor is anyone who opens two or more pull requests in a month to a Seer-enabled repo. The older $20-a-month-plus-credits pricing stopped being offered in January 2026.',
+      value: 'On every paid plan, billed by use. Each plan includes $5 of Seer credit per billing cycle. Each action is charged by the cent: the AI provider\'s token cost plus a 5% markup. You can buy more credit; it expires 12 months after your latest purchase and does not count toward the pay-as-you-go budget.',
       sourceUrl: SENTRY_PRICING_DOCS,
-      reviewedAt: R,
+      reviewedAt: S,
     },
+    { claim: 'Reports from users', value: 'A User Feedback widget: people can write in at any time, with no error needed, and attach a screenshot (desktop only).', sourceUrl: SENTRY_FEEDBACK, reviewedAt: S },
     {
       claim: 'Self-host',
       value: 'Yes: getsentry/self-hosted (Docker Compose; 4 cores, 16 GB RAM + 16 GB swap, 20 GB disk). Seer is closed source and not available in self-hosted Sentry.',
       sourceUrl: SENTRY_SELF_HOSTED,
-      reviewedAt: R,
+      reviewedAt: S,
     },
   ],
 }
@@ -114,8 +119,8 @@ export const SENTRY_PRICING_ROWS: readonly LandingComparisonRow[] = [
   },
   {
     label: 'AI diagnosis',
-    foil: 'Seer: $40 per active contributor per month, an add-on to Team ($26/mo billed annually) or Business',
-    mushi: 'Included in every diagnosis, free tier onward',
+    foil: 'Seer, on paid plans: $5 of use included per billing cycle, then token cost plus 5%. Not on the free plan',
+    mushi: 'On every plan, Free included, up to the plan\'s diagnoses',
   },
   {
     label: 'Self-host',
@@ -135,7 +140,15 @@ export const SENTRY_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'Does Sentry have an AI fix loop?',
-    a: 'Seer is Sentry\'s AI debugging agent. Sentry sells it as an add-on to the Team or Business plan at $40 per active contributor per month, where an active contributor is anyone who opens two or more pull requests in a month to a Seer-enabled repo. It is billed as its own monthly charge, separate from pay-as-you-go, and it is not available in self-hosted Sentry.',
+    a: 'Yes. Seer is Sentry\'s AI debugging agent: it looks for the root cause of an issue and can open a pull request. It comes with every paid plan and is billed by use, with $5 of credit included per billing cycle; after that you pay the AI provider\'s token cost plus 5%. Root cause analysis and fix generation are not on the free Developer plan, and Seer is not in self-hosted Sentry.',
+  },
+  {
+    q: 'Can Sentry catch a bug that throws no error?',
+    a: 'Yes, if you add its User Feedback widget: people can write in without an error having happened. The difference is what comes next. Mushi Mushi writes a plain-English diagnosis and a fix prompt for each bug, on every plan, up to the plan\'s diagnoses (300 a month on Free).',
+  },
+  {
+    q: 'Is Mushi Mushi cheaper than Sentry?',
+    a: 'For one developer, about the same. On 2026-12-20 Sentry Team was $26 a month billed annually or $29 monthly, with $5 of Seer credit included, and Mushi Mushi Builder was $29 with 1,000 diagnoses included. The free plans differ more: Mushi Mushi Free includes 300 diagnoses a month, and Sentry\'s free plan has no Seer root cause analysis or fix generation.',
   },
   {
     q: 'What does Mushi Mushi cost?',
@@ -354,7 +367,7 @@ export const ALTERNATIVES: readonly AlternativeRow[] = [
     url: 'https://sentry.io/',
     freeTier: 'Developer: 5k errors/mo, one user',
     selfHost: 'Yes, getsentry/self-hosted (Docker; 4 cores / 16 GB RAM); no Seer',
-    aiFix: 'Seer: $40 per active contributor/mo, an add-on to Team ($26/mo), Business or Enterprise',
+    aiFix: 'Seer, on paid plans from Team ($26/mo billed annually): root cause and fix PRs, billed by use with $5 of credit included per billing cycle. Not on the free plan',
     pickIf: 'You want the deepest error, tracing and release tooling and expect to grow into a team plan.',
     sourceUrl: SENTRY_PRICING,
     moreSources: [
@@ -432,7 +445,7 @@ export const ALTERNATIVES_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'Which of these explain the bug instead of showing a stack trace?',
-    a: 'Most now have something. Sentry\'s Seer is an add-on to Team or Business at $40 per active contributor per month. Rollbar Resolve works out what is wrong, writes a fix, runs your tests in an isolated environment and opens a pull request, using credits the Free plan does not include. PostHog has a "Fix with AI" prompt on every error issue and, in open beta, draft pull requests for recurring errors: 3 a month free, then $15 each. Bugsnag\'s pricing page lists no AI feature; SmartBear\'s MCP server offers AI fix suggestions in the IDE. Mushi Mushi writes a plain-English diagnosis on every plan: up to 100 a month on Free (a hard stop; later reports are kept but not diagnosed until next month), 1,000 included on Builder, and unlimited self-hosted with your own LLM key. Like the others, it is an AI reading and can be wrong. The report it starts from is what a user said and saw, not only what threw.',
+    a: 'Most now have something. Sentry\'s Seer comes with every paid plan and is billed by use, with $5 of credit included per billing cycle; it is not on the free plan. Rollbar Resolve works out what is wrong, writes a fix, runs your tests in an isolated environment and opens a pull request, using credits the Free plan does not include. PostHog has a "Fix with AI" prompt on every error issue and, in open beta, draft pull requests for recurring errors: 3 a month free, then $15 each. Bugsnag\'s pricing page lists no AI feature; SmartBear\'s MCP server offers AI fix suggestions in the IDE. Mushi Mushi writes a plain-English diagnosis on every plan: up to 300 a month on Free (a hard stop; later reports are kept but not diagnosed until next month), 1,000 included on Builder, and unlimited self-hosted with your own LLM key. Like the others, it is an AI reading and can be wrong. The report it starts from is what a user said and saw, not only what threw.',
   },
   {
     q: 'Do I have to rip out Sentry to try Mushi Mushi?',
@@ -440,7 +453,7 @@ export const ALTERNATIVES_FAQ: readonly FaqEntry[] = [
   },
   {
     q: 'How current is this page?',
-    a: 'Every number was read on 2026-10-29 from the vendor\'s own pages, linked under each tool\'s name. A value that cannot be confirmed on a review date is marked unverified or removed instead of guessed. The next scheduled review is 2027-01-29.',
+    a: 'Every number was read on 2026-10-29 from the vendor\'s own pages, linked under each tool\'s name. Sentry\'s were read again on 2026-12-20, after it changed its prices. A value that cannot be confirmed on a review date is marked unverified or removed instead of guessed. The next scheduled review is 2027-01-29.',
   },
 ]
 
@@ -669,7 +682,7 @@ export const README_COMPARISON = {
       label: 'Who presses the button',
       cells: [
         { text: 'Your users, in your live app', basis: MUSHI.whatItIs },
-        { text: 'Nobody has to: it catches the errors your code throws', basis: SENTRY.whatItIs },
+        { text: 'Nobody has to: it catches thrown errors. Users can send feedback too', basis: SENTRY.whatItIs },
         { text: 'A teammate or tester with the extension, or anyone you send a Recording Link', basis: foilOf(JAM_ROWS, 'Who presses record') },
         { text: 'Mostly your client and your team, reviewing a site', basis: foilOf(AGENCY_ROWS, 'Who presses the button') },
       ],
@@ -687,7 +700,7 @@ export const README_COMPARISON = {
       label: 'Help with the fix',
       cells: [
         { text: 'Your AI editor reads the diagnosis; an agent can draft the pull request', basis: MUSHI.whatItIs },
-        { text: 'Seer, a paid add-on: $40 per active contributor a month', basis: basisOf(SENTRY, 'Seer (AI debugging agent)') },
+        { text: 'Seer, on paid plans: billed by use, $5 per billing cycle included', basis: basisOf(SENTRY, 'Seer (AI debugging agent)') },
         { text: 'Your agent can read the recording\'s logs over MCP', basis: basisOf(JAM, 'Agent access') },
         { text: 'Your agent can read the feedback over MCP (Userback: from its Team plan)', basis: [MARKER, BUGHERD, USERBACK].map((v) => basisOf(v, 'AI')).join(' ') },
       ],

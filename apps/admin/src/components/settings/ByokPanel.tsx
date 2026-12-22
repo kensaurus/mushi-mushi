@@ -54,6 +54,8 @@ import { AiPrivacySection } from './AiPrivacySection';
 import { SupabaseTokenReuse } from './SupabaseTokenReuse';
 import { MoreActionsMenu, type MoreAction } from '../signal/MoreActionsMenu';
 import { CursorReachLine } from './CursorReachLine';
+import { BrandIcon } from '../ui/BrandIcon';
+import { panelIcon } from '../ui/titleIcons';
 import { CursorCapsRow, MeterReasonForm, type UsagePatch } from './CursorUsageLine';
 import { consoleDate } from '../../lib/format';
 import { relativeTime } from '../../lib/setupGuideSteps';
@@ -177,6 +179,16 @@ const PROVIDER_TAG: Record<string, string> = {
 // Kept on one line: byok-lifecycle-contract.test.ts asserts the provider order.
 // prettier-ignore
 const DISPLAY_PROVIDERS = ['anthropic', 'openai', 'openrouter', 'cursor', 'firecrawl', 'browserbase', 'supabase'] as const;
+/** A service's logo, then what names its row. The logo's slot is one width, so every name starts at the same place. */
+function ServiceCell({ provider, children }: { provider: string; children: ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-start gap-2.5">
+      <BrandIcon brand={provider} size={20} decorative className="text-fg" />
+      <span className="min-w-0 flex-1">{children}</span>
+    </span>
+  );
+}
+
 /** Providers whose 30-day AI calls for this app the credits read reports (spend30d). */
 const SPEND_PROVIDERS: ReadonlySet<string> = new Set(['anthropic', 'openai', 'openrouter']);
 
@@ -897,12 +909,14 @@ export function ByokPanel() {
       <Fragment key={k.id}>
         <tr className={ROW} data-testid="byok-key-row" data-key-id={k.id}>
           <th scope="row" className={`${CELL} text-left font-medium text-fg max-sm:pr-12`}>
-            <span className="block truncate max-sm:whitespace-normal" title={keyName(k)}>{keyName(k)}</span>
-            <span className="block text-2xs font-normal text-fg-faint" title={poolKey ? scopeChipLabel(poolKey, sharing) : undefined}>
-              {poolKey ? scopeChipLabel(poolKey, null) : 'legacy credential'}
-              {/* A name tells two keys apart; without one, or with the same name twice, the key's own ends do. */}
-              {!k.label || isLegacyKey(k) || duplicates.has(k.id) ? <> <code>{k.key_hint ?? '…****'}</code></> : null}
-            </span>
+            <ServiceCell provider={k.provider_slug}>
+              <span className="block truncate max-sm:whitespace-normal" title={keyName(k)}>{keyName(k)}</span>
+              <span className="block text-2xs font-normal text-fg-faint" title={poolKey ? scopeChipLabel(poolKey, sharing) : undefined}>
+                {poolKey ? scopeChipLabel(poolKey, null) : 'legacy credential'}
+                {/* A name tells two keys apart; without one, or with the same name twice, the key's own ends do. */}
+                {!k.label || isLegacyKey(k) || duplicates.has(k.id) ? <> <code>{k.key_hint ?? '…****'}</code></> : null}
+              </span>
+            </ServiceCell>
           </th>
           <td className={CELL}>
             <StateCell view={view} note={note} onOpen={(what) => openPanel(k.id, what)} />
@@ -943,13 +957,15 @@ export function ByokPanel() {
     return (
       <tr className={ROW} data-testid="byok-empty-row">
         <th scope="row" className={`${CELL} text-left font-medium text-fg`}>
-          <span className="flex items-center gap-1">
-            {providerShortName(provider)}
-            <InfoHint content={`${providerPurpose(provider, aiProvider) ?? meta.purpose} ${meta.emptyHint}`} />
-          </span>
-          <span className="block text-2xs font-normal text-fg-faint" data-testid={`byok-purpose-${provider}`}>
-            {providerTag(provider, aiProvider)}
-          </span>
+          <ServiceCell provider={provider}>
+            <span className="flex items-center gap-1">
+              {providerShortName(provider)}
+              <InfoHint content={`${providerPurpose(provider, aiProvider) ?? meta.purpose} ${meta.emptyHint}`} />
+            </span>
+            <span className="block text-2xs font-normal text-fg-faint" data-testid={`byok-purpose-${provider}`}>
+              {providerTag(provider, aiProvider)}
+            </span>
+          </ServiceCell>
         </th>
         <td className={CELL}>
           {noKeys ? (
@@ -1180,7 +1196,7 @@ export function ByokPanel() {
 
       <Card className="scroll-mt-6" id="ai-keys" data-testid="byok-keys">
         <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="text-sm font-semibold text-fg">Keys</h2>
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">{panelIcon('Keys')}Keys</h2>
           {/* One line; the rest behind the (i). It ran to six lines at 390 px (round-2 review 2026-11-18). */}
           <span className="inline-flex items-center gap-1 text-2xs text-fg-faint">
             Encrypted, billed to you
@@ -1214,9 +1230,9 @@ export function ByokPanel() {
             <caption className="sr-only">Saved keys and the services you can connect</caption>
             <thead className="border-t border-rule-subtle bg-surface max-sm:sr-only">
               <tr>
-                <th scope="col" className={`${HEAD} w-1/5`}>Key</th>
+                <th scope="col" className={`${HEAD} w-1/4`}>Key</th>
                 <th scope="col" className={`${HEAD} w-1/5`}>{noKeys ? 'Until you add one' : 'State'}</th>
-                <th scope="col" className={`${HEAD} w-3/10`}>
+                <th scope="col" className={`${HEAD} w-1/4`}>
                   <span className="inline-flex items-center gap-1">
                     Used, 30 days
                     <InfoHint content="What this app spent through the service, on any key. A Cursor key shows how much of its account's plan is used; the tick is where new fixes stop using it." />

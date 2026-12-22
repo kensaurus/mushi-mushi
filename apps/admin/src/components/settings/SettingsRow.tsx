@@ -15,13 +15,21 @@
  * SettingsFold and DeveloperDetails (closed groups) live in components/ui/DeveloperDetails.tsx.
  *
  * No panel inside a panel: rows are separated by a divider, never boxed, and
- * nothing stands before a row's name, so every name starts at the same place.
+ * nothing stands before a row's name, so every name starts at the same place. A panel's icon stands
+ * before its title, and a service's logo beside its value (ui/titleIcons).
  */
 
 import type { ReactNode } from 'react'
 import { Card, InfoHint } from '../ui'
+import { panelIcon } from '../ui/titleIcons'
 import { ConnectionStatus, type ConnectionState } from '../ui/ConnectionStatus'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
+
+/** The panel's icon (ui/titleIcons), with the gap its title needs. */
+function PanelGlyph({ title }: { title: string }) {
+  const glyph = panelIcon(title)
+  return glyph ? <span className="mr-1 inline-flex" aria-hidden="true">{glyph}</span> : null
+}
 
 export function SettingsList({
   title,
@@ -47,6 +55,7 @@ export function SettingsList({
     <Card id={id} className="scroll-mt-6">
       <div className="mb-3 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="flex items-center gap-1 text-sm font-semibold text-fg">
+          <PanelGlyph title={title} />
           {title}
           {hint ? <InfoHint content={hint} /> : null}
         </h2>

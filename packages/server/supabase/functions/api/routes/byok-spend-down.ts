@@ -42,6 +42,7 @@ import {
 } from '../../_shared/byok-scope.ts'
 import { parseByokExpiry } from '../../_shared/byok-expiry.ts'
 import { parseCursorModelSpec } from '../../_shared/cursor-cloud.ts'
+import { creditsEndFor, storedUsage } from '../../_shared/cursor-usage.ts'
 import {
   SPEND_DOWN_DEFAULT_DAILY_LIMIT,
   SPEND_DOWN_DEFAULT_WINDOW_DAYS,
@@ -262,6 +263,8 @@ export function registerByokSpendDownRoutes(app: Hono<{ Variables: Variables }>)
         status: row.status,
         enabled: row.spend_down_enabled,
         creditsExpireAt: row.credits_expire_at,
+        // When the credit really ends: a date typed for a past cycle rolls to the meter's reset, as the worker reads it.
+        creditsEndAt: creditsEndFor(row.credits_expire_at, storedUsage(row.usage_reading), now),
         model: row.spend_down_model,
         dailyLimit: row.spend_down_daily_limit,
         windowDays: row.spend_down_window_days,

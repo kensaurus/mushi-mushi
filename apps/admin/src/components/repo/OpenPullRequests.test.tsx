@@ -15,9 +15,14 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const P = '1000000f-0000-4000-8000-000000000000'
-const mocks = vi.hoisted(() => ({ usePageData: vi.fn(), apiFetchMutate: vi.fn() }))
+const mocks = vi.hoisted(() => ({ usePageData: vi.fn(), apiFetchMutate: vi.fn(), apiFetch: vi.fn() }))
 vi.mock('../../lib/usePageData', () => ({ usePageData: mocks.usePageData }))
-vi.mock('../../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate }))
+vi.mock('../../lib/supabase', () => ({ apiFetchMutate: mocks.apiFetchMutate, apiFetch: mocks.apiFetch }))
+// The reader has its own tests; here it is the button that says "a person read it".
+vi.mock('../fixes/FixDiffReader', () => ({
+  FixDiffReader: ({ fixId, onRead }: { fixId: string; onRead?: () => void }) =>
+    createElement('button', { type: 'button', 'data-testid': 'diff-reader', 'data-fix': fixId, onClick: onRead }, 'the diff'),
+}))
 
 import { OpenPullRequests, countCiFailing, countMergeable, openPrMergeBlocker, prCiChip } from './OpenPullRequests'
 import { failingTile, repoSentence } from './RepoSnapshotStrip'
@@ -50,6 +55,8 @@ beforeEach(() => {
   document.body.appendChild(host)
   root = createRoot(host)
   mocks.apiFetchMutate.mockReset()
+  mocks.apiFetch.mockReset()
+  mocks.apiFetch.mockResolvedValue({ ok: true, data: { diff_read: null } })
 })
 afterEach(() => {
   act(() => root.unmount())
@@ -339,5 +346,46 @@ describe('Ask for changes beside Merge', () => {
     await act(async () => button('Confirm merge')!.click())
     expect(host.textContent).toContain('Merged')
     expect(host.querySelector('[data-testid="fix-ask-for-changes"]')).toBeNull()
+  })
+})
+
+// The owner pressed Merge on a payments fix, was told to open the diff, and had nothing to press (2026-12-21).
+describe('a fix a person must read first (ADR 0132)', () => {
+  const FIX = '4000000f-0000-4000-8000-000000000000'
+  const fixPr = { ...pr(1765, [check('gate', 'success')]), review: { state: 'completed', label: 'AI review: merge', fixId: FIX, verdict: 'merge' } }
+  const unreadView = { required: true, read: false, status: 'not_read', via: null, areas: ['payments'], reason: null }
+  const open = async () => {
+    mocks.usePageData.mockReturnValue({ data: { pullRequests: [fixPr], repos: ['o/web'] }, loading: false, error: null, reload: vi.fn() })
+    act(() => root.render(createElement(MemoryRouter, null, createElement(OpenPullRequests, { projectId: P }))))
+    await act(async () => button('Merge')!.click())
+  }
+
+  it('asks its question in words, opens the diff right there, and lets the merge go on once it is read', async () => {
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { diff_read: unreadView } })
+    await open()
+    expect(host.textContent).toContain('Merge #1765 into main?')
+    expect(host.querySelector('[data-testid="open-pr-diff-read"]')?.textContent).toContain('It touches payments.')
+    expect(button('Confirm merge')!.disabled).toBe(true)
+    act(() => button('Open the diff to review')!.click())
+    const reader = host.querySelector<HTMLButtonElement>('[data-testid="diff-reader"]')!
+    expect(reader.dataset.fix).toBe(FIX)
+    mocks.apiFetch.mockResolvedValue({ ok: true, data: { diff_read: { ...unreadView, read: true, status: 'read', via: 'console' } } })
+    await act(async () => reader.click())
+    expect(host.querySelector('[data-testid="open-pr-diff-read"]')).toBeNull()
+    expect(button('Confirm merge')!.disabled).toBe(false)
+    expect(mocks.apiFetchMutate).not.toHaveBeenCalled()
+  })
+
+  it('a refusal for an unread diff brings the button too, when the list did not know before', async () => {
+    mocks.apiFetchMutate.mockResolvedValue({
+      ok: false,
+      error: { code: 'MERGE_REFUSED', message: 'Not merged.' },
+      data: { overridable: false, gates: [{ code: 'DIFF_NOT_READ', message: 'Open the diff and read it before merging this change: it touches payments.', overridable: false }] },
+    })
+    await open()
+    expect(button('Open the diff to review')).toBeUndefined()
+    await act(async () => button('Confirm merge')!.click())
+    expect(host.querySelector('[data-testid="merge-gate-refusal"]')).not.toBeNull()
+    expect(button('Open the diff to review')).toBeDefined()
   })
 })

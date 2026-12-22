@@ -287,3 +287,42 @@ describe('kensaurus ops proxy: POST', () => {
     expect(JSON.stringify(logged)).not.toContain(TOKEN)
   })
 })
+
+describe('kensaurus ops proxy: revenue', () => {
+  const revenue = { month: '2026-12', totals: [], payments: [] }
+  const read = (h: Harness, q = '') => h.app.request(`/v1/admin/kensaurus/revenue${q}`)
+
+  it('is for the operator only, and exposes nothing when unconfigured', async () => {
+    const h = harness()
+    h.as(OTHER)
+    expect((await read(h)).status).toBe(403)
+    expect(h.calls).toHaveLength(0)
+    const bare = harness({})
+    expect((await read(bare)).status).toBe(404)
+    expect(bare.calls).toHaveLength(0)
+  })
+
+  it('asks upstream for the revenue view and holds it apart from the AI snapshot', async () => {
+    const h = harness()
+    h.answer.body = { ok: true, revenue }
+    const first = (await (await read(h)).json()) as { data: { revenue: unknown; cached: boolean } }
+    expect(first.data).toMatchObject({ revenue, cached: false })
+    expect(h.calls[0]).toMatchObject({ url: `${URL_}?view=revenue`, method: 'GET' })
+    expect(h.calls[0].headers['x-kensaurus-ops-token']).toBe(TOKEN)
+    expect(((await (await read(h)).json()) as { data: { cached: boolean } }).data.cached).toBe(true)
+    expect(h.calls).toHaveLength(1)
+    await read(h, '?fresh=1')
+    expect(h.calls).toHaveLength(2)
+
+    h.answer.body = SNAPSHOT
+    expect(((await (await get(h)).json()) as { data: { snapshot: unknown } }).data.snapshot).toEqual(SNAPSHOT.snapshot)
+    expect(h.calls[2].url).toBe(URL_)
+  })
+
+  it('says so when upstream is too old to know the view', async () => {
+    const h = harness()
+    const res = await read(h)
+    expect(res.status).toBe(502)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('upstream_invalid')
+  })
+})

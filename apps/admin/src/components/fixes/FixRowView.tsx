@@ -9,6 +9,7 @@
  *   carries the same state, report lines and one action, and holds its opened detail itself.
  */
 
+import { BrandName } from '../ui/titleIcons'
 import { memo, useCallback, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { RelativeTime, Tooltip, Btn } from '../ui'
@@ -168,7 +169,7 @@ function FixRowAgent({ model, payer }: { model: FixRowModel; payer?: string | nu
   const text = payer ? `${model.agentShort} · ${payer}` : model.agentShort
   return (
     <span className="truncate text-2xs text-fg-faint" data-testid="fix-row-payer" title={text}>
-      {text}
+      <BrandName brand={model.agentShort} size={12} truncate>{text}</BrandName>
     </span>
   )
 }

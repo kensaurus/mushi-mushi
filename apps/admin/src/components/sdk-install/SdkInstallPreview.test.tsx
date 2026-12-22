@@ -44,7 +44,7 @@ describe('SdkInstallPreview — mirrors the one-screen report', () => {
     ])
     expect(panel.textContent).toContain('Screenshot')
     expect(panel.textContent).toContain('Point at it')
-    expect(panel.textContent).toContain('Shown only to the app’s developer')
+    expect(panel.textContent).toContain('Goes privately to the app’s team')
     expect(panel.textContent).toContain('Your reports')
     // None of the retired 3-step copy.
     expect(panel.textContent).not.toMatch(/What kind of issue|Report an issue|Something is broken/)

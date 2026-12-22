@@ -21,7 +21,7 @@ One command. It signs you in through your browser, installs the report button an
 **[Check your live app free](https://kensaur.us/mushi-mushi/docs/check?src=github-readme)** (no sign-up) · **[Add it to Lovable or Bolt with one prompt](https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt?src=github-readme)** · **[See a sample diagnosis](https://kensaur.us/mushi-mushi/docs/demo/diagnosis?src=github-readme)**
 
 Made for the solo builder who ships with Cursor, Claude Code, Lovable or Bolt.<br/>
-Sentry starts from the errors your code throws. Mushi Mushi starts from what a user saw, so it also catches the button that does nothing. You don't need Sentry or an AI key.
+Sentry starts from the errors your code throws, and can take user feedback too. Mushi Mushi starts from what a user saw, even if nothing crashed. You don't need Sentry or an AI key.
 
 [![npm](https://img.shields.io/npm/v/mushi-mushi?label=mushi-mushi&color=cb3837)](https://www.npmjs.com/package/mushi-mushi)
 [![Server licence: AGPL-3.0](https://img.shields.io/badge/server-AGPL--3.0-brightgreen.svg)](./packages/server/LICENSE)
@@ -80,15 +80,15 @@ Nothing gets ripped out: Sentry, Linear, Jira, GitHub Issues and Slack stay.
 <!-- comparison:start (generated: pnpm gen:readme-comparison) -->
 |  | Mushi Mushi | Sentry | Jam | Marker.io, BugHerd, Userback |
 | --- | --- | --- | --- | --- |
-| **Who presses the button** | Your users, in your live app | Nobody has to: it catches the errors your code throws | A teammate or tester with the extension, or anyone you send a Recording Link | Mostly your client and your team, reviewing a site |
+| **Who presses the button** | Your users, in your live app | Nobody has to: it catches thrown errors. Users can send feedback too | A teammate or tester with the extension, or anyone you send a Recording Link | Mostly your client and your team, reviewing a site |
 | **What you get** | The likely cause in plain English, and a fix prompt | Errors, performance traces and releases | A video with console and network logs | A comment pinned to the page, with a screenshot |
-| **Help with the fix** | Your AI editor reads the diagnosis; an agent can draft the pull request | Seer, a paid add-on: $40 per active contributor a month | Your agent can read the recording's logs over MCP | Your agent can read the feedback over MCP (Userback: from its Team plan) |
+| **Help with the fix** | Your AI editor reads the diagnosis; an agent can draft the pull request | Seer, on paid plans: billed by use, $5 per billing cycle included | Your agent can read the recording's logs over MCP | Your agent can read the feedback over MCP (Userback: from its Team plan) |
 | **Free plan** | 3 apps, 300 diagnoses a month, no card | 5k errors, one user | 30 Jams a month, 5 creator seats | Userback only: 2 sites, feedback viewable for 7 days |
 | **Run it yourself** | Yes, free | Yes, without Seer | Not on its pricing page | Not on their pricing pages |
 
 Pick another tool when it fits better: [Sentry](https://kensaur.us/mushi-mushi/docs/compare/sentry-vs-mushi?src=github-readme) if you want performance traces and release health, and you read stack traces. It also works alongside Mushi Mushi; [Jam](https://kensaur.us/mushi-mushi/docs/compare/jam-vs-mushi?src=github-readme) if your own testers record bugs on video; [Marker.io, BugHerd or Userback](https://kensaur.us/mushi-mushi/docs/compare/agency-feedback-tools?src=github-readme) if clients review a site you are building for them.
 
-<sub>Facts checked 2026-10-29 (Marker.io, BugHerd and Userback: 2026-11-11) on each vendor's own pages. Every source is on the [comparison pages](https://kensaur.us/mushi-mushi/docs/compare?src=github-readme).</sub>
+<sub>Facts checked 2026-10-29 (Sentry: 2026-12-20; Marker.io, BugHerd and Userback: 2026-11-11) on each vendor's own pages. Every source is on the [comparison pages](https://kensaur.us/mushi-mushi/docs/compare?src=github-readme).</sub>
 <!-- comparison:end -->
 
 ## What's next
@@ -110,7 +110,7 @@ Paste this into Cursor or Claude Code:
 
 ```text
 Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run` and tell me what it will change. Then run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
 I approve it in my browser. It sends a test report at the end. If it prints
 code and names a file, add the code there. Then run `npx mushi-mushi doctor`
@@ -133,7 +133,7 @@ export function App() {
 
 Vue, Svelte, Angular, Node, mobile and plain JavaScript: [quickstarts](https://kensaur.us/mushi-mushi/docs/quickstart?src=github-readme). iOS, Android and Flutter SDKs are previews.
 
-**Before you deploy:** the command writes two settings to `.env.local`, which never reaches your host. Add them where your site is built (Vercel, Netlify and so on) and redeploy, or the button won't appear on the live site.
+**Before you deploy:** it writes two settings to `.env.local` (`.env` for Node), which never reaches your host. Add them where your site is built (Vercel, Netlify and so on) and redeploy, or the button won't appear on the live site.
 
 </details>
 
@@ -163,7 +163,7 @@ Questions: [Discussions](https://github.com/kensaurus/mushi-mushi/discussions). 
 
 SDKs, CLI, MCP server and plugins are [MIT](./LICENSE). The server and console are [AGPLv3](./packages/server/LICENSE): run and change them freely. If you offer a changed version as a service, publish your changes or get a [commercial license](./docs/legal/COMMERCIAL-LICENSE.md). [Enterprise features](./packages/server/ee/LICENSE) are paid for production use. The name and logo follow the [trademark policy](./docs/legal/TRADEMARK.md). [Why it is set up this way](./docs/adr/0036-licensing-posture.md) · [Vision](./docs/VISION.md)
 
-<sub>Repo at a glance (run `pnpm docs-stats`): ~880K TS lines · ~3,800 source files · 45 workspace / 37 npm packages · 84 edge functions · 791 SQL migrations · 19 pipeline agents.</sub>
+<sub>Repo at a glance (run `pnpm docs-stats`): ~890K TS lines · ~3,900 source files · 45 workspace / 37 npm packages · 84 edge functions · 791 SQL migrations · 19 pipeline agents.</sub>
 
 ### More apps from the same maker
 

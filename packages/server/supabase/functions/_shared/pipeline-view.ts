@@ -741,6 +741,34 @@ function reportTitle(r: ReportRow): string {
   return clip(r.title ?? r.summary ?? r.description, 140) ?? 'Untitled report'
 }
 
+/**
+ * One pull request can fix several reports, with one attempt per report; its review, queue place and
+ * follow-up hang on only one of them. The attempt that speaks for the PR (the one with the newest
+ * review, else the newest attempt) takes the others' queue row and follow-up. Returns the rest, which
+ * are not counted again: on 2026-12-20, 6 reviewed PRs read as "17 PRs: never reviewed".
+ */
+function sharedPrAttempts(attempts: readonly AttemptRow[], reviews: ReadonlyMap<string, ReviewRow>, queue: Map<string, QueueRow>, followups: Set<string>): ReadonlySet<string> {
+  const byPr = new Map<string, AttemptRow[]>()
+  for (const a of attempts) {
+    if (!a.pr_url || a.merged_at || a.shipped_at || (a.pr_state !== 'open' && a.pr_state !== 'draft')) continue
+    const key = `${a.project_id} ${a.pr_url.toLowerCase()}`
+    byPr.set(key, [...(byPr.get(key) ?? []), a])
+  }
+  const rest = new Set<string>()
+  for (const group of byPr.values()) {
+    if (group.length < 2) continue
+    const askedAt = (a: AttemptRow) => { const rv = reviews.get(a.id); return rv ? (rv.queued_at ?? rv.created_at) : '' }
+    const [lead, ...others] = [...group].sort((x, y) => askedAt(y).localeCompare(askedAt(x)) || y.created_at.localeCompare(x.created_at))
+    for (const o of others) {
+      rest.add(o.id)
+      const row = queue.get(o.id)
+      if (row && !queue.has(lead.id)) queue.set(lead.id, row)
+      if (followups.has(o.id)) followups.add(lead.id)
+    }
+  }
+  return rest
+}
+
 // ── The classifier ──────────────────────────────────────────────────────────
 
 export function buildPipeline(input: PipelineInput): PipelineStage[] {
@@ -749,6 +777,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
   const reviews = latestReviews(input.reviews)
   const queueByAttempt = new Map(input.queue.filter((q) => ACTIVE_QUEUE.has(q.state)).map((q) => [q.fix_attempt_id, q]))
   const followupActive = new Set(input.followups.filter((f) => ACTIVE_FOLLOWUP.has(f.status)).map((f) => f.fix_attempt_id))
+  const countedWithItsPr = sharedPrAttempts(input.attempts, reviews, queueByAttempt, followupActive)
   const reportsById = new Map([...(input.titleReports ?? []), ...input.reports].map((r) => [r.id, r]))
   const lastEvent = new Map<string, EventRow>()
   for (const e of input.events ?? []) {
@@ -857,6 +886,7 @@ export function buildPipeline(input: PipelineInput): PipelineStage[] {
       continue
     }
     if (a.pr_state !== 'open' && a.pr_state !== 'draft') continue
+    if (countedWithItsPr.has(a.id)) continue
 
     const q = queueByAttempt.get(a.id) ?? null
     const rv = reviews.get(a.id) ?? null

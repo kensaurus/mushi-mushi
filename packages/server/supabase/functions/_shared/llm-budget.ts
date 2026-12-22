@@ -35,15 +35,17 @@
  * if the book has it now, else the highest price the book gives that usage
  * on any model Mushi knows from the same provider. That estimate is part of
  * `spendUsd`, so headroom, alerts and `over` all include it, and
- * `unpricedEstimateUsd` says how much. Calls no figure exists for (the book
- * unreachable, a self-hosted install without a price source) are counted in
- * `unestimatedCalls` and add no dollars.
+ * `unpricedEstimateUsd` says how much. While the book cannot be reached the
+ * figure comes from the prices it already put on this app's own calls this
+ * month (`ledgerCeilingUsd`). Calls no figure exists for (no such call yet, a
+ * self-hosted install without a price source) are counted in
+ * `unestimatedCalls`, named in `unestimatedWhy`, and add no dollars.
  *
  * Pure apart from the injected client and estimator; no Deno globals.
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { budgetEstimateUsd, type LlmCostInput } from './llm-cost.ts'
+import { budgetEstimateUsd, normalizeTokenUsage, providerForModel, type LlmCostInput } from './llm-cost.ts'
 
 /**
  * Same rule as the Costs page: the stored cost, or null when the row is
@@ -70,6 +72,42 @@ export function unpricedEstimateNote(s: { unpricedEstimateUsd?: number; unpriced
   // Only the calls the estimate covers; ones with no figure add nothing.
   const calls = Math.max(0, (s.unpricedCalls ?? 0) - (s.unestimatedCalls ?? 0))
   return ` That includes an estimated $${usd.toFixed(2)} for ${calls} call${calls === 1 ? '' : 's'} not yet priced, counted at the most they could cost by the price book.`
+}
+
+/** One call's tokens by the kinds the price book rates apart, and its whole prompt. */
+interface CallTokens {
+  kinds: [input: number, output: number, cacheRead: number, cacheWrite: number]
+  prompt: number
+}
+
+function callTokens(c: LlmCostInput): CallTokens {
+  const t = normalizeTokenUsage(providerForModel(c.model), c)
+  return { kinds: [t.uncachedInput, c.outputTokens ?? 0, t.cacheRead, t.cacheWrite], prompt: t.totalInput }
+}
+
+/**
+ * The most `usage` can cost, from calls of the same model the price book
+ * already priced: no token kind can cost more each than a whole call that used
+ * it, divided by how many it used, so the lowest such quotient is a ceiling on
+ * that kind's rate. Only calls with a prompt at least as long as
+ * `longestPrompt` count, because a longer prompt can move to a dearer tier.
+ * Null when a kind has no such call, or no tokens were counted: then there is no
+ * figure. Holds no price of its own. Pure; exported for tests.
+ */
+export function ledgerCeilingUsd(
+  usage: LlmCostInput,
+  longestPrompt: number,
+  priced: ReadonlyArray<LlmCostInput & { costUsd: number }>,
+): number | null {
+  const peers = priced.filter((p) => p.costUsd > 0).map((p) => ({ ...callTokens(p), costUsd: p.costUsd })).filter((p) => p.prompt >= longestPrompt)
+  let usd: number | null = null
+  for (const [kind, used] of callTokens(usage).kinds.entries()) {
+    if (used <= 0) continue
+    const rates = peers.filter((p) => p.kinds[kind]! > 0).map((p) => p.costUsd / p.kinds[kind]!)
+    if (rates.length === 0) return null
+    usd = (usd ?? 0) + used * Math.min(...rates)
+  }
+  return usd
 }
 
 export class LlmBudgetExceededError extends Error {
@@ -117,6 +155,8 @@ export interface LlmBudgetState {
   unpricedEstimateUsd: number
   /** Unpriced calls no estimate exists for; they add no dollars. */
   unestimatedCalls: number
+  /** Model and stored reason of those calls, one line per model, for the log. */
+  unestimatedWhy?: string[]
   over: boolean
   resetsAt: string
 }
@@ -160,11 +200,13 @@ export async function readLlmBudgetState(
   let unpricedCalls = 0
   let unpricedTokens = 0
   // Unpriced usage summed per model: one estimate per model, not per row.
-  const unpriced = new Map<string, LlmCostInput & { calls: number }>()
+  const unpriced = new Map<string, { usage: LlmCostInput; calls: number; longestPrompt: number; reason: string | null }>()
+  // Priced calls per model: the figure to fall back on while the book is unreachable.
+  const priced = new Map<string, Array<LlmCostInput & { costUsd: number }>>()
   for (let from = 0; spendUsd < limit; from += PAGE) {
     const { data, error } = await db
       .from('llm_invocations')
-      .select('used_model, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, cost_usd')
+      .select('used_model, input_tokens, output_tokens, cache_read_input_tokens, cache_creation_input_tokens, cost_usd, price_source, unpriced_reason')
       .eq('project_id', projectId)
       .gte('created_at', since)
       .order('created_at', { ascending: true })
@@ -177,22 +219,39 @@ export async function readLlmBudgetState(
       cache_read_input_tokens?: number | null
       cache_creation_input_tokens?: number | null
       cost_usd: number | null
+      price_source?: string | null
+      unpriced_reason?: string | null
     }>
     for (const r of rows) {
       const cost = resolveCostUsd(r.cost_usd)
+      const model = r.used_model ?? ''
+      const call: LlmCostInput = {
+        model,
+        inputTokens: r.input_tokens,
+        outputTokens: r.output_tokens,
+        cacheReadTokens: r.cache_read_input_tokens,
+        cacheWriteTokens: r.cache_creation_input_tokens,
+      }
       if (cost === null) {
         unpricedCalls++
         unpricedTokens += (r.input_tokens ?? 0) + (r.output_tokens ?? 0)
-        const model = r.used_model ?? ''
-        const u = unpriced.get(model) ?? { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, calls: 0, at: now }
-        u.inputTokens! += r.input_tokens ?? 0
-        u.outputTokens! += r.output_tokens ?? 0
-        u.cacheReadTokens! += r.cache_read_input_tokens ?? 0
-        u.cacheWriteTokens! += r.cache_creation_input_tokens ?? 0
+        const u = unpriced.get(model) ?? { usage: { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, at: now }, calls: 0, longestPrompt: 0, reason: null }
+        u.usage.inputTokens! += r.input_tokens ?? 0
+        u.usage.outputTokens! += r.output_tokens ?? 0
+        u.usage.cacheReadTokens! += r.cache_read_input_tokens ?? 0
+        u.usage.cacheWriteTokens! += r.cache_creation_input_tokens ?? 0
         u.calls++
+        u.longestPrompt = Math.max(u.longestPrompt, callTokens(call).prompt)
+        u.reason ??= r.unpriced_reason ?? null
         unpriced.set(model, u)
       } else {
         spendUsd += cost
+        // A provider's own charge can carry a discount, so it is no ceiling.
+        if (cost > 0 && r.price_source !== 'vendor_actual') {
+          const seen = priced.get(model) ?? []
+          seen.push({ ...call, costUsd: cost })
+          priced.set(model, seen)
+        }
       }
     }
     if (rows.length < PAGE) break
@@ -209,18 +268,26 @@ export async function readLlmBudgetState(
 
   let unpricedEstimateUsd = 0
   let unestimatedCalls = 0
+  const unestimatedWhy: string[] = []
   if (spendUsd < limit) {
     const groups = [...unpriced.values()]
-    const estimates = await Promise.all(groups.map(({ calls: _calls, ...call }) => estimate(call).catch(() => null)))
+    const estimates = await Promise.all(groups.map((g) => estimate(g.usage).catch(() => null)))
     groups.forEach((g, i) => {
-      const usd = estimates[i]
-      if (usd === null || usd === undefined || !Number.isFinite(usd)) unestimatedCalls += g.calls
-      else unpricedEstimateUsd += usd
+      const fromBook = estimates[i]
+      const usd = typeof fromBook === 'number' && Number.isFinite(fromBook)
+        ? fromBook
+        : ledgerCeilingUsd(g.usage, g.longestPrompt, priced.get(g.usage.model ?? '') ?? [])
+      if (usd === null) {
+        unestimatedCalls += g.calls
+        unestimatedWhy.push(`${g.usage.model || 'no model id'}: ${g.reason ?? 'no reason stored'}`.slice(0, 200))
+      } else {
+        unpricedEstimateUsd += usd
+      }
     })
     spendUsd += unpricedEstimateUsd
   }
 
-  return { budgetUsd: hasBudget ? budgetUsd : null, spendUsd, unpricedCalls, unpricedTokens, unpricedEstimateUsd, unestimatedCalls, over: hasBudget && spendUsd >= (budgetUsd as number), resetsAt }
+  return { budgetUsd: hasBudget ? budgetUsd : null, spendUsd, unpricedCalls, unpricedTokens, unpricedEstimateUsd, unestimatedCalls, unestimatedWhy, over: hasBudget && spendUsd >= (budgetUsd as number), resetsAt }
 }
 
 /** Per-isolate cache: the hot path (fast-filter, every report) reads at most once a minute per project. */

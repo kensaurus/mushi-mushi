@@ -142,6 +142,14 @@ describe('repo layers', () => {
     expect(layer(inputs({ repo: { kind: 'read', facts: { ...emptyRepo, node: [pin('20')] }, partial: false, filesRead: 2 } }), 'pq_runtime').findings[0].severity).toBe('warn')
   })
 
+  it('Node: a version CI only tests on is not what the server runs, unless nothing else says', () => {
+    const pin = (version: string, how: 'nvmrc' | 'workflow_node_version') => ({ runtime: 'node' as const, version, exact: false, cycle: version.split('.')[0], source: how === 'nvmrc' ? '.nvmrc' : '.github/workflows/ci.yml', line: 1, how })
+    const read = (node: RepoPqFacts['node']) => layer(inputs({ repo: { kind: 'read', facts: { ...emptyRepo, node }, partial: false, filesRead: 2 } }), 'pq_runtime')
+    expect(read([pin('22', 'nvmrc'), pin('20.19.0', 'workflow_node_version')]).state).toBe('ok')
+    expect(read([pin('20', 'nvmrc'), pin('24', 'workflow_node_version')]).findings.map((f) => f.filePath)).toEqual(['.nvmrc'])
+    expect(read([pin('20.19.0', 'workflow_node_version')]).state).toBe('finding')
+  })
+
   it('own keys are information only', () => {
     const r = layer(inputs({ repo: { kind: 'read', facts: { ...emptyRepo, ownKeys: [{ path: 'src/sign.ts', line: 3, kind: 'create_sign' }] }, partial: false, filesRead: 2 } }), 'pq_own_keys')
     expect(r.findings.map((f) => f.severity)).toEqual(['info'])

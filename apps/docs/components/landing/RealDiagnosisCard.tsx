@@ -2,45 +2,46 @@
  * One real diagnosis, laid out like the report drawer: what the user wrote,
  * then the plain-English read. Copy and provenance live in
  * LANDING_REAL_DIAGNOSIS (lib/landing-copy.ts) — the provenance line is part
- * of the claim, so it renders every time the card does.
+ * of the claim, so it renders every time the card does. The report and the
+ * model's answer stay in English on both pages; `lang` sets the words around them.
  */
 import Link from 'next/link'
-import { LANDING_REAL_DIAGNOSIS as D } from '@/lib/landing-copy'
+import { landingCopy, type LandingLang } from '../../lib/landing-copy-ja'
 
-export function RealDiagnosisCard() {
+export function RealDiagnosisCard({ lang = 'en' }: { lang?: LandingLang } = {}) {
+  const { LANDING_REAL_DIAGNOSIS: D } = landingCopy(lang)
+  const L = D.labels
   return (
     <figure className="landing-real-diagnosis not-prose" aria-labelledby="landing-real-diagnosis-title">
       <div className="landing-real-diagnosis__report">
-        <span className="landing-real-diagnosis__label">The report</span>
-        <blockquote className="landing-real-diagnosis__quote">{D.report}</blockquote>
+        <span className="landing-real-diagnosis__label">{L.report}</span>
+        <blockquote className="landing-real-diagnosis__quote" lang="en">{D.report}</blockquote>
       </div>
 
       <div className="landing-real-diagnosis__read">
-        <span className="landing-real-diagnosis__label">Mushi Mushi’s diagnosis</span>
-        <p id="landing-real-diagnosis-title" className="landing-real-diagnosis__title">
+        <span className="landing-real-diagnosis__label">{L.diagnosis}</span>
+        <p id="landing-real-diagnosis-title" className="landing-real-diagnosis__title" lang="en">
           {D.title}
         </p>
-        <ul className="landing-real-diagnosis__chips" aria-label="Classification">
+        <ul className="landing-real-diagnosis__chips" aria-label={L.classification}>
           <li>
-            severity <strong>{D.severity}</strong>
+            {L.severity} <strong lang="en">{D.severity}</strong>
           </li>
           <li>
-            category <strong>{D.category}</strong>
+            {L.category} <strong lang="en">{D.category}</strong>
           </li>
           <li>
-            confidence <strong>{D.confidence}</strong>
+            {L.evidence} <strong>{D.evidence}</strong> · {D.evidenceFrom}
           </li>
         </ul>
         <dl className="landing-real-diagnosis__fields">
-          <dt>Likely cause</dt>
-          <dd>{D.rootCause}</dd>
-          <dt>Suggested fix</dt>
-          <dd>{D.suggestedFix}</dd>
-          <dt>In your editor</dt>
+          <dt>{L.cause}</dt>
+          <dd lang="en">{D.rootCause}</dd>
+          <dt>{L.fix}</dt>
+          <dd lang="en">{D.suggestedFix}</dd>
+          <dt>{L.editor}</dt>
           <dd>
-            Your AI assistant asks Mushi Mushi for the report (the <code>{D.editorCmd}</code> tool) and
-            gets one fix prompt, ready to paste: this diagnosis, the steps to reproduce the bug, the
-            suggested fix and the relevant code. You do not need an AI key of your own for this.
+            {D.editorLead} <code>{D.editorCmd}</code> {D.editorRest}
           </dd>
         </dl>
         <Link

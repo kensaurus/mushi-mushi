@@ -1,5 +1,5 @@
 {
-  "_comment": "SAMPLE, not a real user's report. Written by the Mushi team in the shape Mushi stores a classified report (reports row: description, environment, console_logs, network_logs, stage2_analysis, fix_packet) plus the widget's breadcrumbs. Rendered by apps/docs/content/demo/diagnosis.mdx. The fix prompts in sample-fix-prompt.json are generated from this file by the console's own builder (apps/admin/src/components/report-detail/fixPrompt.ts); apps/admin/src/components/report-detail/fixPrompt.sample.test.ts fails if they drift. After editing this file run that test with -u.",
+  "_comment": "SAMPLE, not a real user's report. Written by the Mushi team in the shape Mushi stores a classified report (reports row: description, environment, console_logs, network_logs, stage2_analysis, fix_packet) plus the widget's breadcrumbs. Rendered by apps/docs/content/demo/diagnosis.mdx. custom_metadata.source is the mark the console puts on its own sample bug: it makes the builder write the do-not-fix version of the prompt. screenshot_path stands for the screenshot the page draws. The fix prompts in sample-fix-prompt.json are generated from this file by the console's own builder (apps/admin/src/components/report-detail/fixPrompt.ts); apps/admin/src/components/report-detail/fixPrompt.sample.test.ts fails if they drift. After editing this file run that test with -u.",
   "id": "sample-checkout-pay-now",
   "description": "Checkout button does nothing on my phone. I put my card in and tapped Pay now three times. No error, no spinner, nothing. Did it on my laptop instead and it worked.",
   "title": "Pay now does nothing on phones: the postcode check fails silently",
@@ -9,6 +9,8 @@
   "component": "CheckoutForm",
   "confidence": 0.81,
   "status": "classified",
+  "custom_metadata": { "source": "mushi_sample" },
+  "screenshot_path": "sample/checkout-390.png",
   "environment": {
     "url": "https://shop.example.com/checkout",
     "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
@@ -45,6 +47,20 @@
     "confidence": 0.81
   },
   "fix_packet": "# Fix this Mushi report: sample-checkout-pay-now\n\n## Relevant code\n### `src/components/CheckoutForm.tsx`\n```\nasync function handlePay(e: React.FormEvent) {\n  e.preventDefault()\n  if (!address.postcode) return\n  setPaying(true)\n  await startCheckout({ cart, card, address })\n}\n\n<input\n  name=\"postcode\"\n  className=\"hidden sm:block\"\n  value={address.postcode}\n  onChange={(e) => setAddress({ ...address, postcode: e.target.value })}\n/>\n```",
+  "evidence": {
+    "label": "Two kinds of evidence agree",
+    "signs": "the user's words and a screenshot",
+    "observed": [
+      "Three taps on Pay now",
+      "No request to /api/checkout after them",
+      "No error in the console"
+    ],
+    "check": {
+      "steps": "Open /checkout in a window 390px wide, fill in the card and tap Pay now. Then show the hidden postcode field with your browser's developer tools, enter a postcode and tap Pay now again.",
+      "confirms": "The form now sends a request to /api/checkout: the cause is right.",
+      "disproves": "Still no request: the cause is something else, so don't apply this fix."
+    }
+  },
   "affected": {
     "file": "src/components/CheckoutForm.tsx",
     "lines": [

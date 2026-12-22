@@ -76,6 +76,25 @@ registry token. Mushi Mushi refuses names it uses itself (`GH_*`, `GITHUB_*`,
 
 When a run fails because a host was blocked, its failure line names the host.
 
+## The repo's own agent settings are not trusted
+
+A repo can carry settings that make a coding agent run a script the moment it
+opens the folder. So:
+
+- **Before anything is installed or started**, Mushi Mushi reads the checkout's
+  agent and editor settings. If a planted auto-run script is there, it starts
+  no agent and says which file to look at
+  ([Scripts planted for coding agents](/security/agent-config-worms)).
+- **Claude Code** loads no settings file from the repo: no hooks, no `env`
+  block and no `apiKeyHelper`. Mushi Mushi tells it to read `CLAUDE.md` and
+  `AGENTS.md` itself, so your project's instructions still count. If a hook in
+  your repo does something the fix needs, such as formatting, put it in a git
+  hook or a script the instructions name.
+- **Cursor's CLI** has no documented way to leave project hooks out, so only
+  the check above covers it.
+
+This needs the CLI release after 0.52.1.
+
 ## Proved before it is used
 
 When the worker starts, it runs a small test inside the sandbox. The test

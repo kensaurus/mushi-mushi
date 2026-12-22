@@ -148,7 +148,7 @@ registerBillingChangePlanRoutes(app)
 registerSpendLedgerRoutes(app)
 // The org's accounts and domains (accounts-register.ts), moved 2026-11-18 for the api size budget.
 // The Ops hub moved to api-more on 2026-12-05 (ADR 0120 took api-ext past its upload budget).
-// Providers & AI routes (operator only): proxy to the kensaurus-ops API on kenji.
+// Providers & AI routes, Payments & revenue (operator only): proxy to the kensaurus-ops API on kenji.
 registerKensaurusOpsRoutes(app)
 // Connected apps: the user's MCP clients and one Remove each (forwarded from api; api size budget).
 registerMcpConnectionRoutes(app)

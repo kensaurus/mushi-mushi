@@ -13,7 +13,7 @@ import { StatusPill } from '../signal/StatusMark'
 import { spendDownSwitchLocked, spendDownUnused } from '../../lib/creditsView'
 import { apiFetch, type ApiResult } from '../../lib/supabase'
 import { describeByokError } from '../../lib/byokErrors'
-import { expiryLabel, shortKeyHint } from '../../lib/creditPlan'
+import { expiryLabel, shortKeyHint, creditsEnd } from '../../lib/creditPlan'
 import { cursorModelLabel } from '../../lib/cursorModelLabel'
 import { spendDownLine, spendDownOutOfWork, type SpendDownKeyStatus, type SpendDownResponse } from '../settings/spendDown'
 import { HelpNote } from '../ui/HelpNote'
@@ -70,7 +70,7 @@ export function CursorLevers({ spendDown, followups, now, onChanged }: Props) {
         {keys.map((k) => {
           const line = spendDownLine(k)
           const modelName = cursorModelLabel(k.model) ?? "each app's Cursor model"
-          const expiry = expiryLabel(k.creditsExpireAt, now)
+          const expiry = expiryLabel(creditsEnd(k), now)
           const editable = canChangeSpendDown(k, canManageOrg)
           const unused = spendDownUnused(k)
           // Expired credits can't be spent: no switch at all, not a dead one (2026-11-19).
