@@ -6,6 +6,7 @@ import { CHIP_TONE, LINK_ACCENT } from '../../lib/chipTone'
 import { ACTION_INTENT_VARIANT, type ActionIntent } from '../../lib/actionIntent'
 import { BUTTON_KINDS, strengthOf, type ButtonGlyph, type ButtonKind, type ButtonStrength } from '../../lib/buttonKind'
 import { ButtonGlyphIcon } from './button-glyph'
+import { tabIcons } from './titleIcons'
 import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS, TAB_STRIP_CLASS } from '../../lib/appChrome'
 import { useEdgeFade } from '../../lib/useEdgeFade'
 import { StripScrollFrame } from './strip-scroll'
@@ -60,8 +61,12 @@ export interface SegmentedControlOption<T extends string> {
   id: T
   label: string
   count?: number | string
+  /** A state mark after the label (`tabs` only): a tab that says how far its part is. */
+  mark?: ReactNode
   /** Hover text, when the word cannot carry the rule (`tabs` only). */
   hint?: string
+  /** A logo or icon before the label. Tabs take theirs from titleIcons by label. */
+  icon?: ReactNode
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -114,10 +119,11 @@ export function SegmentedControl<T extends string>({
   // added the fade; walk r9 found it read as a cut word at 390 px, so the arrow joined it.
   const fade = useEdgeFade<HTMLDivElement>(`${appearance}:${scrollable}:${options.length}`, { selected: value })
   if (appearance === 'tabs') {
+    const icons = tabIcons(options.map((o) => o.label))
     return (
       <StripScrollFrame fade={fade} className={className}>
       <div ref={fade.ref} data-more={fade.more || undefined} role="tablist" aria-label={ariaLabel ?? label} aria-disabled={disabled || undefined} data-segment-appearance="tabs" className={`${TAB_STRIP_CLASS} ${fade.className}${disabled ? ' opacity-40' : ''}`}>
-        {options.map((opt) => {
+        {options.map((opt, i) => {
           const active = opt.id === value
           return (
             <button
@@ -132,8 +138,10 @@ export function SegmentedControl<T extends string>({
               }}
               className={`${TAB_CLASS} ${active ? TAB_ACTIVE_CLASS : TAB_IDLE_CLASS}`}
             >
+              {opt.icon ?? icons?.[i]}
               {opt.label}
               {opt.count !== undefined && <span className="tabular-nums text-fg-muted">{opt.count}</span>}
+              {opt.mark}
             </button>
           )
         })}
@@ -180,6 +188,7 @@ export function SegmentedControl<T extends string>({
                 : 'text-fg-secondary hover:text-fg hover:bg-segment-active/60'
             }`}
           >
+            {opt.icon ? <span className="mr-1.5 inline-flex align-text-bottom">{opt.icon}</span> : null}
             {opt.label}
             {opt.count !== undefined && (
               // Full token: brand-foreground/80 on brand-subtle is 3.8:1 in light mode.

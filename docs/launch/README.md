@@ -78,7 +78,7 @@ it is posted.
 | SDKs are MIT, server AGPLv3, self-host is one command | LICENSE files, landing FAQ, `/self-hosting` | verified |
 | Free: 3 apps, 300 diagnoses a month, no card | docs/VISION.md §2.2, `PRICING_TIERS` | verified |
 | Plugins (Linear, Jira, Slack…) need Indie or above, or self-host | `pricing_plans.feature_flags.plugins` in production: free_cloud false, indie/pro/enterprise true | verified |
-| Sentry's Seer is a paid add-on ($40 per active contributor per month), not in self-hosted Sentry | docs/VISION.md §1.6, sentry.io/pricing checked 2026-09-21 | re-check before posting |
+| Sentry's Seer is on every paid plan, billed by use with $5 of credit per billing cycle; not on the free plan or in self-hosted Sentry | docs/VISION.md §1.6, sentry.io/pricing checked 2026-12-20 | re-check before posting |
 | A project's first real report always gets the full diagnosis | commit `6eea0b30` (fast-filter forwards it to classify-report) | in the 2026-10-02 batch — needs deploy |
 | The fix agent reads every file on the base branch before writing, and does not open a PR that failed review | commit `9e297db5` | in the batch — needs deploy |
 | Widget screenshots work again in Chrome | commit `742d6521` (data: URL capture, verified on one live site) | in the batch — needs deploy |

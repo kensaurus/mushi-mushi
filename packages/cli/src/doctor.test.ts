@@ -657,3 +657,36 @@ describe('checkHashRouterCapture', () => {
     expect(check).toMatchObject({ ok: true, warn: true });
   });
 });
+
+describe('a check-in from this terminal is not the app', () => {
+  const setup = (origin: string | null, userAgent: string) =>
+    mockFetch(200, {
+      ok: true,
+      data: {
+        ready: true,
+        required_complete: 4,
+        required_total: 4,
+        steps: [{ id: 'sdk_installed', label: 'SDK heartbeat', complete: true, required: true }],
+        diagnostic: {
+          last_sdk_seen_at: '2026-12-20T09:00:00Z',
+          last_sdk_origin: origin,
+          last_sdk_user_agent: userAgent,
+          last_sdk_endpoint_host: null,
+          admin_endpoint_host: null,
+        },
+      },
+    });
+  const heartbeat = async (origin: string | null, userAgent: string) => {
+    const result = await runDoctor(
+      { apiKey: 'mushi_test_key_1234567890', endpoint: 'https://api.test', projectId: '11111111-2222-4333-8444-555555555555' },
+      { cwd: '/nonexistent-path', fetch: setup(origin, userAgent), server: false },
+    );
+    return result.checks.find((c) => c.name === '[ingest] Last SDK heartbeat');
+  };
+
+  it('warns when the last check-in came from a terminal, and not when it came from the app', async () => {
+    expect(await heartbeat(null, 'node')).toMatchObject({ ok: true, warn: true });
+    expect((await heartbeat(null, 'node'))?.detail).toContain("doesn't prove your app's SDK works");
+    expect((await heartbeat('http://localhost:3000', 'Mozilla/5.0'))?.warn).toBeFalsy();
+  });
+});

@@ -7,6 +7,7 @@
  * Calls now group by run (a pause of over a minute starts a new one), each
  * call is one wrapping line, and a cost shows only when a call recorded one.
  */
+import { BrandName, modelBrand } from '../ui/titleIcons'
 import { modelWords } from '../../lib/modelWords'
 import { Card, Badge } from '../ui'
 import type { ReportDetail } from './types'
@@ -114,7 +115,7 @@ export function AgentTracePanel({ report, bare = false }: Props) {
                   return (
                     <li key={r.id} className="flex min-w-0 flex-wrap items-baseline gap-x-3 text-2xs" data-testid="agent-trace-call">
                       <span className="min-w-0 break-words text-fg-secondary">{r.function_name}{r.stage ? `:${r.stage}` : ''}</span>
-                      <span className="min-w-0 break-all text-fg-muted" title={r.used_model ?? undefined}>{modelWords(r.used_model) ?? 'model not recorded'}</span>
+                      <span className="min-w-0 break-all text-fg-muted" title={r.used_model ?? undefined}><BrandName brand={modelBrand(r.used_model)} size={12}>{modelWords(r.used_model) ?? 'model not recorded'}</BrandName></span>
                       <span className="whitespace-nowrap tabular-nums text-fg-muted">{n != null ? `${n.toLocaleString('en-US')} tokens` : 'tokens not recorded'}</span>
                       {r.cost_usd != null ? (
                         <span className="whitespace-nowrap tabular-nums text-fg-muted">${Number(r.cost_usd).toFixed(4)}</span>

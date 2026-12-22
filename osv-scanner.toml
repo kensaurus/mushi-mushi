@@ -11,21 +11,26 @@
 # reasoning still holds (move the date, say why in the commit).
 
 [[IgnoredVulns]]
-id = "GHSA-qwww-vcr4-c8h2"
-ignoreUntil = 2026-12-31
-reason = "react-router RSC CSRF, fixed only in react-router >= 8.3.0; react-router-dom has no 8.x release yet. The admin console uses BrowserRouter, not React Server Components, so the vulnerable path is not reachable."
-
-[[IgnoredVulns]]
-id = "GHSA-86w9-cpqp-85rv"
-ignoreUntil = 2026-12-31
-reason = "node-forge, no fixed release exists. Only reachable through @expo/cli, pulled in by the React Native SDK's optional expo peers that pnpm auto-installs for development; nothing that ships imports it. Owner decision 2026-10-02."
-
-[[IgnoredVulns]]
 id = "GHSA-vfj7-8cjw-p6xm"
-ignoreUntil = 2026-12-31
-reason = "braces, no fixed release exists. Only reachable through @changesets/cli, a release-time dev tool that globs this repository's own package names; never in a published package or an edge function."
+ignoreUntil = 2027-03-31
+reason = "braces, no fixed release exists (checked 2026-12-22). Only reachable through @changesets/cli, a release-time dev tool that globs this repository's own package names; never in a published package or an edge function."
+
+[[IgnoredVulns]]
+id = "GHSA-fc5q-39xc-vjpf"
+ignoreUntil = 2027-03-31
+reason = "picomatch, no fixed release exists (checked 2026-12-22). Build and test tools only, all matching this repository's own paths; no published package depends on it and the edge functions' deno.lock has no copy."
+
+[[IgnoredVulns]]
+id = "GHSA-mrhx-c7xc-m3w5"
+ignoreUntil = 2027-03-31
+reason = "zod 3, fixed only in zod 4.6.6. Request bodies are length-checked before their elements (_shared/bounded-array.ts, held by no-bare-zod-collections.test.ts); the other copies validate replies from allowlisted AI hosts or run at docs build time. Leaves with the zod 4 and ai@5 migration."
 
 [[IgnoredVulns]]
 id = "GHSA-866g-f22w-33x8"
-ignoreUntil = 2026-12-31
+ignoreUntil = 2027-03-31
 reason = "@ai-sdk/provider-utils 2.2.8 unbounded response-body reads. Pulled in by ai@4 / @ai-sdk/ui-utils@1 (a packages/server test devDependency here; the edge functions resolve the same version through deno.lock). Bodies are read only from the AI provider hosts allowlisted in byok-validation.ts, and the blast radius is one edge invocation. The fix is the ai@5 migration."
+
+[[IgnoredVulns]]
+id = "GHSA-rwwr-mcmf-whxp"
+ignoreUntil = 2027-03-31
+reason = "plist < 5.0.1, a hole in its binary property-list parser. The locked 3.1.1 has no binary parser (checked in its source, 2026-12-22); its one parent, simple-plist, uses it for XML only. Pulled in by the React Native SDK's optional expo peers for development; nothing that ships imports it."

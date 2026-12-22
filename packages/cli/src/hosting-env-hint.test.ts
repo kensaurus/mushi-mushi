@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { envVarNames, hostingEnvHint } from './hosting-env-hint';
+import { envVarNames, hostingEnvHint, serverEnvHint } from './hosting-env-hint';
 
 const NEXT_BLOCK = [
   'NEXT_PUBLIC_MUSHI_PROJECT_ID=7c3e2b9a-0000-4000-8000-000000000001',
@@ -37,5 +37,14 @@ describe('hostingEnvHint', () => {
 
   it('sends Lovable and Bolt to the script-tag page, which needs no variables', () => {
     expect(hint).toContain('https://kensaur.us/mushi-mushi/docs/quickstart/lovable-bolt');
+  });
+});
+
+describe('serverEnvHint', () => {
+  it('names the variables and how Node loads the file, never a value or a rebuild', () => {
+    const hint = serverEnvHint('MUSHI_PROJECT_ID=7c3e2b9a\nMUSHI_API_KEY=mushi_secret', '.env');
+    expect(hint).toContain('MUSHI_PROJECT_ID');
+    expect(hint).toContain('node --env-file=.env');
+    expect(hint).not.toMatch(/7c3e2b9a|mushi_secret|VITE_|redeploy/);
   });
 });

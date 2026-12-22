@@ -81,7 +81,7 @@ const ALL_APPS_EXACT: readonly string[] = ['/reports']
  * name (console audit 2026-11-21). Ops is every app's events for the team,
  * filtered by app in its own URL (report 5b386672: it said "one app at a time").
  */
-const ACCOUNT_WIDE_ROUTE_PREFIXES: readonly string[] = ['/portfolio', '/projects', '/org/', '/providers', '/users', '/docs-bridge', '/feedback', '/ops']
+const ACCOUNT_WIDE_ROUTE_PREFIXES: readonly string[] = ['/portfolio', '/projects', '/org/', '/providers', '/revenue', '/users', '/docs-bridge', '/feedback', '/ops']
 
 type AllAppsSupport = 'combined' | 'account' | 'single' | 'mixed'
 

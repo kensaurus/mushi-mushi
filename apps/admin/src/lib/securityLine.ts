@@ -41,7 +41,7 @@ export function securityListPath(projectId: string): string {
 }
 
 /** A finding's furthest step, as `fix_state` on the Bugs list (server: _shared/security-findings.ts). */
-export const SECURITY_FIX_STATES = ['waiting_for_release', 'fix_waiting', 'being_fixed', 'held', 'not_started'] as const
+const SECURITY_FIX_STATES = ['waiting_for_release', 'fix_waiting', 'being_fixed', 'held', 'not_started'] as const
 export type SecurityFixState = (typeof SECURITY_FIX_STATES)[number]
 
 /** The list's chip says what the Home row said, so the click lands where it promised. */
@@ -58,7 +58,7 @@ export function parseSecurityFixState(raw: string | null | undefined): SecurityF
 }
 
 /** The Bugs list on exactly the findings one Home row counts. */
-export function securityStatePath(projectId: string, state: SecurityFixState, severity?: 'critical' | 'high'): string {
+function securityStatePath(projectId: string, state: SecurityFixState, severity?: 'critical' | 'high'): string {
   const sev = severity ? `&severity=${severity}` : ''
   return `/reports?project=${encodeURIComponent(projectId)}&risk_kind=security&status=unresolved&fix_state=${state}${sev}&sort=severity&dir=desc`
 }

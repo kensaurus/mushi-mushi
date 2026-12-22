@@ -33,6 +33,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { useEdgeFade } from '../lib/useEdgeFade'
 import { StripScrollFrame } from './ui/strip-scroll'
 import { TAB_ACTIVE_CLASS, TAB_CLASS, TAB_IDLE_CLASS } from '../lib/appChrome'
+import { tabIcons } from './ui/titleIcons'
 
 interface TabbedSubNavTab {
   to: string
@@ -64,6 +65,7 @@ export function TabbedSubNav({ ariaLabel, tabs, trailing, flush = false }: Tabbe
   // at 390 px opened with Settings off screen).
   const activeTo = tabs.find((tab) => (tab.match ?? defaultMatch(tab.to))({ pathname: location.pathname, hash: location.hash, search: location.search }))?.to ?? null
   const fade = useEdgeFade<HTMLUListElement>(tabs.length, { selected: activeTo })
+  const icons = tabIcons(tabs.map((tab) => tab.label))
   return (
     <nav
       aria-label={ariaLabel}
@@ -75,7 +77,7 @@ export function TabbedSubNav({ ariaLabel, tabs, trailing, flush = false }: Tabbe
           scrollbar with arrows showed (2026-11-07): tabs stay one line, the strip still swipes. */}
       <StripScrollFrame fade={fade}>
       <ul ref={fade.ref} data-more={fade.more || undefined} className={`flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${fade.className}`} role="tablist">
-        {tabs.map((tab) => {
+        {tabs.map((tab, i) => {
           const isActive = (tab.match ?? defaultMatch(tab.to))({
             pathname: location.pathname,
             hash: location.hash,
@@ -92,6 +94,7 @@ export function TabbedSubNav({ ariaLabel, tabs, trailing, flush = false }: Tabbe
                 data-active={isActive || undefined}
                 className={`${TAB_CLASS} ${isActive ? TAB_ACTIVE_CLASS : TAB_IDLE_CLASS}`}
               >
+                {icons?.[i]}
                 {tab.label}
                 {tab.badge !== undefined && (
                   <span

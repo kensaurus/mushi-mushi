@@ -119,7 +119,16 @@ interface CliVerification {
   passed: boolean
   autoMerge?: { state: string; detail: string | null } | null
   regressions?: Array<Record<string, unknown>>
+  /** When the gates were last checked; tells a fresh result from one before a --rerun. */
+  evaluatedAt?: string | null
 }
+
+/**
+ * What `verification` is: `checked` = the current result; `queued` = a re-check
+ * was accepted and its result is not in, so `verification` is the one from
+ * before it, or null; `not_checked` = no result and none asked for.
+ */
+type VerificationStatus = 'checked' | 'queued' | 'not_checked'
 
 const GATE_MARK: Record<string, [string, string]> = {
   pass: ['✓', 'pass'],
@@ -561,40 +570,56 @@ fixes
 fixes
   .command('verify <fixId>')
   .description("Show the verified-merge gates for a fix PR's current head (ADR 0035), or re-check them with --rerun")
-  .option('--rerun', 'Re-check the gates now, then show them')
+  .option('--rerun', 'Ask for a re-check now; its result takes a few minutes')
   .option('--json', 'Machine-readable JSON output')
   .addHelpText('after', `
 Gates: AI review, CI, a test that fails without the fix, no tests weakened,
 a small change, and a second review. Mushi merges on its own only when every
 gate passes and Verified merge is on for the project.
+JSON: "status" is checked, queued (a re-check runs; "verification" is the result from before it, or null)
+or not_checked.
 Docs: https://kensaur.us/mushi-mushi/docs/admin/verified-merge`)
   .action(async (fixId: string, opts: { rerun?: boolean; json?: boolean }) => {
     requireUuid(fixId, 'fixId')
     const config = requireConfig()
     const json = outputIsJson(opts.json)
+    let evaluatedBefore: string | null = null
     if (opts.rerun) {
-      const started = await apiCall(`/v1/admin/fixes/${fixId}/verify`, config, { method: 'POST' })
+      const started = await apiCall<CliVerification | null>(`/v1/admin/fixes/${fixId}/verify`, config, { method: 'POST' })
       if (!started.ok) {
         if (json) console.log(JSON.stringify({ ok: false, error: started.error }, null, 2))
         else console.error('Re-check not started:', started.error.message)
         process.exit(1)
       }
+      evaluatedBefore = started.data?.evaluatedAt ?? null
     }
     const result = await apiCall<CliVerification>(`/v1/admin/fixes/${fixId}/verification`, config)
-    if (!result.ok) {
+    // The server answers NOT_FOUND until the first check. After an accepted
+    // re-check that is "not yet", not a failure.
+    const notYet = opts.rerun && !result.ok && result.error.code === 'NOT_FOUND'
+    if (!result.ok && !notYet) {
       if (json) console.log(JSON.stringify({ ok: false, error: result.error }, null, 2))
       else console.error('Could not read the verification:', result.error.message)
       process.exit(1)
     }
+    const verification = result.ok ? (result.data ?? null) : null
+    const evaluatedAt = verification?.evaluatedAt ?? null
+    const fresh = !opts.rerun || (evaluatedAt !== null && evaluatedAt !== evaluatedBefore)
+    const status: VerificationStatus = verification && fresh ? 'checked' : opts.rerun ? 'queued' : 'not_checked'
     if (json) {
-      console.log(JSON.stringify({ ok: true, verification: result.data ?? null }, null, 2))
+      console.log(JSON.stringify({ ok: true, status, verification }, null, 2))
       return
     }
-    if (!result.data) {
+    if (status === 'queued') {
+      console.log(`Re-check queued; its result is not in yet. See it in a few minutes: mushi fixes verify ${fixId}`)
+      if (!verification) return
+      console.log(`The result from before the re-check${evaluatedAt ? ` (${evaluatedAt})` : ''}:`)
+    }
+    if (!verification) {
       console.log('No verification for this fix yet. Mushi checks open agent PRs every 10 minutes after their review.')
       return
     }
-    for (const line of renderVerification(result.data)) console.log(line)
+    for (const line of renderVerification(verification)) console.log(line)
   })
 
 fixes

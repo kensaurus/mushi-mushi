@@ -3,7 +3,8 @@
 /**
  * FILE: packages/cli/src/init.ts
  * PURPOSE: `mushi init` wizard — detects framework, asks for credentials,
- *          installs the right SDK, writes env vars, prints next-step snippet.
+ *          installs the right SDK, writes env vars, adds or prints the snippet,
+ *          and ends with a checklist of what is proven (wizard-milestones.ts).
  *
  * Modeled on the Sentry / PostHog wizard pattern: one shell command, minimal
  * prompts, transparent about every file it touches.
@@ -12,21 +13,26 @@
 import * as p from '@clack/prompts';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import {
   detectFramework,
   detectPackageManager,
+  envFileFor,
   envVarsToWrite,
   FRAMEWORKS,
   installCommand,
+  isLauncherOnly,
   isMushiSdkPackage,
+  isServerFramework,
   readPackageJson,
   type Framework,
   type FrameworkId,
   type PackageManager,
 } from './detect.js';
-import { hostingEnvHint } from './hosting-env-hint.js';
+import { envVarNames, hostingEnvHint, serverEnvHint } from './hosting-env-hint.js';
+import type { IngestSetupPayload } from './heartbeat-wait.js';
+import { windowsInstaller } from './package-manager-spawn.js';
 import { signOutResetHint } from './sign-out-hint.js';
 
 /** Store builds bake env at build time on EAS / Xcode / Gradle, not on a web host. */
@@ -81,7 +87,8 @@ import {
   TEST_REPORT_FETCH_TIMEOUT_MS,
 } from './endpoint.js';
 import { checkFreshness } from './freshness.js';
-import { ENTRY_CANDIDATES, injectSnippet, MUSHI_MARKER_START } from './snippet-inject.js';
+import { ENTRY_CANDIDATES, findSdkImport, injectSnippet, MUSHI_MARKER_START } from './snippet-inject.js';
+import { appCheckIn, milestoneLines, wizardMilestones, wizardOutro, type WizardEvidence } from './wizard-milestones.js';
 import { detectWorkspaceHint, type WorkspaceHint } from './monorepo.js';
 import { MUSHI_CLI_VERSION } from './version.js';
 import { printAuthBanner } from './auth-ui.js';
@@ -134,8 +141,6 @@ export interface WizardCredentials {
   sdkKey: string;
   cliKey?: string;
 }
-
-const ENV_FILES = ['.env.local', '.env'] as const;
 
 /** Both stdin and stdout are terminals, so clack prompts can be answered. */
 function isInteractive(): boolean {
@@ -214,36 +219,31 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
   options = { ...options, endpoint };
 
   const credentials = await acquireCredentials(options, consoleBase, endpoint);
-  await verifyCredentials(credentials, options, consoleBase);
+  const before = await verifyCredentials(credentials, options, consoleBase);
 
   const pm = detectPackageManager(cwd);
   const packagesToInstall = framework.needsWebPackage
     ? [framework.packageName, 'mushi-mushi']
     : [framework.packageName];
 
+  let install: WizardEvidence['install'];
   if (!options.skipInstall) {
-    await installPackages(pm, packagesToInstall, cwd);
+    install = await installPackages(pm, packagesToInstall, cwd);
   } else {
-    p.log.info(`Skipped install. Run \`${installCommand(pm, packagesToInstall)}\` yourself.`);
+    const command = installCommand(pm, packagesToInstall);
+    install = { ok: isSdkInstalled(cwd, framework.packageName), failed: false, command };
+    p.log.info(`Skipped install. ${install.ok ? `${framework.packageName} is already here.` : `Run \`${command}\` yourself.`}`);
   }
 
   // Only the ingest key goes into app env; the CLI key stays in the private
   // CLI config (see planCliConfigUpdate).
-  const envFile = await writeEnvFile(
-    cwd,
-    credentials.sdkKey,
-    credentials.projectId,
-    framework,
-    endpoint,
-    Boolean(options.yes),
-  );
+  const envVars = envVarsToWrite(credentials.sdkKey, credentials.projectId, framework, endpoint);
+  const env = await writeEnvFile(cwd, envVars, framework, Boolean(options.yes));
   // Installs stalled on localhost because .env.local never reaches the
   // deployed site: name the variables and where they go (names only).
   if (!NATIVE_FRAMEWORK_IDS.has(framework.id)) {
-    p.note(
-      hostingEnvHint(envVarsToWrite(credentials.sdkKey, credentials.projectId, framework, endpoint), envFile),
-      'Before you deploy:',
-    );
+    const hint = isServerFramework(framework.id) ? serverEnvHint : hostingEnvHint;
+    p.note(hint(envVars, env.file), 'Before you deploy:');
   }
   persistCliConfig(credentials, endpoint);
   emitWizardFunnelEvent(credentials, endpoint, 'wizard_env_written', { framework: framework.id });
@@ -252,21 +252,54 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
 
   const enableRewards = await maybeEnableRewards(options);
 
-  const snippet = await maybeInjectSnippet(cwd, framework, options);
+  const snippet = await maybeInjectSnippet(cwd, framework, options, install.failed);
 
   printNextSteps(framework, consoleBase, enableRewards, snippet);
   const signOutHint = signOutResetHint(cwd);
   if (signOutHint.warning) p.log.warn(signOutHint.warning);
   if (signOutHint.note) p.log.info(signOutHint.note);
 
-  await maybeSendTestReport(credentials, { ...options, endpoint, consoleBase });
-
   p.note(sampleBugSnippet(framework.id), 'Send a sample bug from your app:');
-  p.log.info('No code change: `npx mushi-mushi test` sends one from this terminal.');
 
-  await maybeOfferConnect(credentials, options, consoleBase);
+  // A check-in from before this run changed the settings proves nothing about
+  // the new ones.
+  const ignoreSeenAt = env.changed ? (before.diagnostic?.last_sdk_seen_at ?? null) : null;
+  // Before the test report: the server records one check-in per key every 5
+  // minutes, and the report would take that slot from the app.
+  const connected = install.failed ? null : await maybeOfferConnect(credentials, options, ignoreSeenAt);
 
-  p.outro('Setup complete.');
+  const report = await maybeSendTestReport(credentials, { ...options, endpoint, consoleBase }, before);
+
+  const imported = await findSdkImport(cwd);
+  const milestones = wizardMilestones({
+    install,
+    settings: { ok: hasSettings(cwd, env.file, envVars), file: env.file },
+    code: imported
+      ? { file: relative(cwd, imported.file).replace(/\\/g, '/') }
+      : { pasteInto: snippet.kind === 'manual' ? snippet.target : snippet.file },
+    appCheckIn: appCheckIn(connected ?? before, ignoreSeenAt),
+    startApp: isServerFramework(framework.id)
+      ? 'start your server and send the sample bug above'
+      : 'start your app and open it',
+    report,
+  });
+  p.note(milestoneLines(milestones).join('\n'), 'Where you are:');
+  if (install.failed) {
+    p.log.error(`The SDK is not installed. Run this in ${cwd}:\n${install.command}`);
+    process.exitCode = 1;
+  }
+  p.outro(wizardOutro(milestones, install));
+}
+
+/** True when the SDK is in package.json and on disk (the old 0.x setup command is not the SDK). */
+function isSdkInstalled(cwd: string, name: string): boolean {
+  const pkg = readPackageJson(cwd);
+  const spec = pkg?.dependencies?.[name] ?? pkg?.devDependencies?.[name];
+  if (!spec || isLauncherOnly(name, spec)) return false;
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, 'node_modules', name, 'package.json'))) return true;
+    if (dirname(dir) === dir) return false;
+  }
 }
 
 /**
@@ -311,9 +344,7 @@ function maybeSuggestAudit(pkg: ReturnType<typeof readPackageJson>): void {
  * path is the full flag set.
  */
 function ensureInteractiveOrBailOut(options: InitOptions): void {
-  if (isInteractive()) return;
-  if (options.yes) return;
-  if (options.framework && options.projectId && options.apiKey) return;
+  if (isInteractive() || canRunUnasked(options)) return;
 
   process.stderr.write(
     'mushi-mushi: non-interactive terminal detected.\n' +
@@ -323,6 +354,11 @@ function ensureInteractiveOrBailOut(options: InitOptions): void {
       'CI with no browser: npx mushi-mushi --yes --project-id <uuid> --api-key <ingest-only key>\n',
   );
   process.exit(1);
+}
+
+/** The flags that let a run finish in a terminal nobody can answer. */
+function canRunUnasked(options: InitOptions): boolean {
+  return Boolean(options.yes || (options.framework && options.projectId && options.apiKey));
 }
 
 async function chooseFramework(detected: Framework, options: InitOptions): Promise<Framework> {
@@ -860,16 +896,22 @@ async function collectCredentialsManually(
   return { projectId, sdkKey: apiKey };
 }
 
+/**
+ * Check the key, and read what the project has seen so far. Uses
+ * /v1/sync/ingest-setup: the server records most other calls made with the
+ * app's key as a check-in from the app, so the old whoami call here made it
+ * say "SDK installed" before the app had ever run.
+ */
 async function verifyCredentials(
   credentials: WizardCredentials,
   options: InitOptions,
   consoleBase: string,
-): Promise<void> {
+): Promise<IngestSetupPayload> {
   const endpoint = resolveCloudEndpoint(options.endpoint);
   const spinner = p.spinner();
   spinner.start('Verifying credentials…');
 
-  const result = await apiCall<{ project_name: string; project_id: string }>('/v1/sync/whoami', {
+  const result = await apiCall<IngestSetupPayload>('/v1/sync/ingest-setup', {
     apiKey: credentials.sdkKey,
     projectId: credentials.projectId,
     endpoint,
@@ -904,7 +946,7 @@ async function verifyCredentials(
   }
 
   // The API key is the source of truth for which project it belongs to —
-  // `/v1/sync/whoami` resolves `project_id` from the key server-side and
+  // the server resolves `project_id` from the key and
   // ignores whatever `projectId` the client sent alongside it. A stale saved
   // config (e.g. the key was later rotated for a different project) would
   // otherwise pass verification here and then silently write the WRONG
@@ -913,12 +955,21 @@ async function verifyCredentials(
   // no data. Self-heal by adopting the authoritative id before it's written.
   if (result.data.project_id && result.data.project_id !== credentials.projectId) {
     p.log.warn(
-      `Project ID ${redact(credentials.projectId)} doesn't match this API key's project — using the key's actual project (${result.data.project_name}) instead.`,
+      `Project ID ${redact(credentials.projectId)} doesn't match this API key's project — using the key's actual project (${result.data.project_name ?? 'unnamed'}) instead.`,
     );
     credentials.projectId = result.data.project_id;
   }
 
-  spinner.stop(`Connected to ${result.data.project_name}`);
+  // These go into the app's env file as NAME=value lines. A line break in one
+  // (the project ID comes from the server) would add settings nobody asked for.
+  if (![credentials.sdkKey, credentials.projectId, endpoint].every((v) => /^[\x21-\x7e]+$/.test(v))) {
+    spinner.stop('The project ID, key or endpoint has characters that cannot go in an env file.');
+    throw new Error('Unexpected characters in the project ID, API key or endpoint — nothing was changed.');
+  }
+
+  // Not "Connected": whether the app is has its own line in the checklist.
+  spinner.stop(`Key works for project ${result.data.project_name || credentials.projectId}`);
+  return result.data;
 }
 
 /**
@@ -966,7 +1017,11 @@ async function promptText(opts: {
   return value;
 }
 
-async function installPackages(pm: PackageManager, packages: string[], cwd: string): Promise<void> {
+async function installPackages(
+  pm: PackageManager,
+  packages: string[],
+  cwd: string,
+): Promise<WizardEvidence['install']> {
   const command = installCommand(pm, packages);
   const spinner = p.spinner();
   spinner.start(`Installing ${packages.join(', ')} via ${pm}…`);
@@ -974,25 +1029,30 @@ async function installPackages(pm: PackageManager, packages: string[], cwd: stri
   try {
     await runCommand(pm, packages, cwd);
     spinner.stop(`Installed ${packages.join(', ')}`);
+    return { ok: true, failed: false, command };
   } catch (err) {
-    spinner.stop(`Install failed — run \`${command}\` manually.`);
+    spinner.stop('Install failed. Carrying on with the steps that still work.');
     // Surface only the terse error shape — never leak the full command with
     // secrets that might have landed in argv via --api-key.
     p.log.error(err instanceof Error ? err.name + ': ' + err.message : String(err));
+    return { ok: false, failed: true, command };
   }
 }
 
 /**
- * Spawn the package manager safely across platforms without relying on
- * `shell: true`. On Windows npm / pnpm / yarn / bun ship as `.cmd` shims, so
- * we resolve the platform-specific executable name up-front.
+ * Start the package manager without a shell on every platform. On Windows npm,
+ * pnpm and yarn are `.cmd` shims that Node refuses to spawn (EINVAL), so
+ * windowsInstaller finds the program behind the shim.
  */
 function runCommand(pm: PackageManager, packages: string[], cwd: string): Promise<void> {
   const verb = pm === 'npm' ? 'install' : 'add';
-  const command = process.platform === 'win32' ? `${pm}.cmd` : pm;
+  const pathDirs = (process.env.PATH ?? '').split(';');
+  const spawnable = windowsInstaller([pm, [verb, ...packages]], process.platform, process.execPath, existsSync, pathDirs);
+  if (!spawnable) return Promise.reject(new Error(`could not find ${pm} on this computer`));
+  const [command, args] = spawnable;
 
   return new Promise((resolve, reject) => {
-    const child = spawn(command, [verb, ...packages], {
+    const child = spawn(command, args, {
       stdio: 'inherit',
       shell: false,
       cwd,
@@ -1006,63 +1066,79 @@ function runCommand(pm: PackageManager, packages: string[], cwd: string): Promis
   });
 }
 
+/** The three settings the wizard owns, under any framework's prefix. Other MUSHI_* lines are the user's. */
+const WIZARD_ENV_LINE =
+  /^(?:NEXT_PUBLIC_|NUXT_PUBLIC_|VITE_|EXPO_PUBLIC_|REACT_APP_|PUBLIC_)?MUSHI_(?:PROJECT_ID|API_KEY|API_ENDPOINT)=.*$/gm;
+
+interface EnvPlan {
+  file: string;
+  content: string;
+  /** The wizard's own settings already in the file, which a write replaces. */
+  current: string[];
+}
+
+/** What a write would do to the env file. Read-only; the dry run and the real run share it. */
+function planEnvWrite(cwd: string, framework: Framework): EnvPlan {
+  const file = envFileFor(cwd, framework);
+  // Read instead of existsSync()-then-read: a missing file is '', with no
+  // check-then-use window (CodeQL js/file-system-race).
+  let content = '';
+  try {
+    content = readFileSync(join(cwd, file), 'utf-8');
+  } catch {
+    content = '';
+  }
+  return { file, content, current: (content.match(WIZARD_ENV_LINE) ?? []).map((l) => l.trim()) };
+}
+
+/** True when every setting the app needs has a value in the file. */
+function hasSettings(cwd: string, file: string, envVars: string): boolean {
+  let content: string;
+  try {
+    content = readFileSync(join(cwd, file), 'utf-8');
+  } catch {
+    return false;
+  }
+  const lines = content.split(/\r?\n/);
+  return envVarNames(envVars).every((name) =>
+    lines.some((line) => line.startsWith(`${name}=`) && line.slice(name.length + 1).trim() !== ''),
+  );
+}
+
 async function writeEnvFile(
   cwd: string,
-  apiKey: string,
-  projectId: string,
+  newVars: string,
   framework: Framework,
-  endpoint: string,
   overwrite: boolean,
-): Promise<string> {
-  const target = ENV_FILES.find((f) => existsSync(join(cwd, f))) ?? ENV_FILES[0];
-  const targetPath = join(cwd, target);
-  const newVars = envVarsToWrite(apiKey, projectId, framework, endpoint);
-
-  // Read-then-branch instead of existsSync()-then-readFileSync(): a missing
-  // file just yields '' here, avoiding the check→use TOCTOU window CodeQL
-  // flags as js/file-system-race (same pattern as connect.ts).
-  let existing = '';
-  try {
-    existing = readFileSync(targetPath, 'utf-8');
-  } catch {
-    existing = '';
+): Promise<{ file: string; changed: boolean }> {
+  const { file, content, current } = planEnvWrite(cwd, framework);
+  if (current.length > 0 && [...current].sort().join('\n') === newVars.split('\n').sort().join('\n')) {
+    p.log.info(`The Mushi Mushi settings in ${file} are already up to date.`);
+    return { file, changed: false };
   }
-  if (existing.includes('MUSHI_PROJECT_ID')) {
-    let shouldOverwrite = overwrite;
-    if (!shouldOverwrite) {
-      const answer = await p.confirm({
-        message: `Existing MUSHI_* vars found in ${target}. Update with new credentials?`,
-        initialValue: true,
-      });
-      if (p.isCancel(answer)) {
-        p.log.info(`Kept existing env vars in ${target}.`);
-        return target;
-      }
-      shouldOverwrite = Boolean(answer);
+  const replaces = envVarNames(current.join('\n')).join(', ');
+  if (replaces && !overwrite) {
+    const answer = await p.confirm({
+      message: `${file} already has ${replaces}. Replace with the new values?`,
+      initialValue: true,
+    });
+    if (p.isCancel(answer) || !answer) {
+      p.log.info(`Kept existing env vars in ${file}. Re-run and confirm to overwrite.`);
+      return { file, changed: false };
     }
-    if (!shouldOverwrite) {
-      p.log.info(`Kept existing env vars in ${target}. Re-run and confirm to overwrite.`);
-      return target;
-    }
-    // Replace existing MUSHI_* lines (framework-prefixed and bare).
-    const MUSHI_LINE_RE = /^(NEXT_PUBLIC_|NUXT_PUBLIC_|VITE_|EXPO_PUBLIC_)?MUSHI_[A-Z_]+=.*/gm;
-    const stripped = existing
-      .replace(MUSHI_LINE_RE, '')
-      .replace(/\n{3,}/g, '\n\n')
-      .trimEnd();
-    const prefix = stripped.length > 0 ? '\n' : '';
-    writeFileSync(targetPath, `${stripped}${prefix}\n# Mushi Mushi\n${newVars}\n`);
-    p.log.success(`Updated MUSHI_* env vars in ${target}`);
-    warnIfMissingFromGitignore(cwd, target);
-    return target;
   }
 
-  const prefix = existing.length > 0 && !existing.endsWith('\n') ? '\n' : '';
-  appendFileSync(targetPath, `${prefix}\n# Mushi Mushi\n${newVars}\n`);
-
-  p.log.success(`Wrote env vars to ${target}`);
-  warnIfMissingFromGitignore(cwd, target);
-  return target;
+  const kept = replaces
+    ? content.replace(WIZARD_ENV_LINE, '').replace(/^# Mushi Mushi\r?$/gm, '').replace(/\n{3,}/g, '\n\n').trimEnd()
+    : content.trimEnd();
+  writeFileSync(join(cwd, file), `${kept}${kept ? '\n\n' : ''}# Mushi Mushi\n${newVars}\n`);
+  p.log.success(
+    replaces
+      ? `Updated ${file}: replaced ${replaces}${overwrite ? ' without asking' : ''}.`
+      : `Wrote env vars to ${file}`,
+  );
+  warnIfMissingFromGitignore(cwd, file);
+  return { file, changed: true };
 }
 
 /**
@@ -1205,6 +1281,8 @@ export type SnippetPlan =
       /** The block is already there and up to date: nothing to write. */
       unchanged: boolean;
     }
+  /** The app already imports the SDK (a starter, or a hand-made setup): nothing to add. */
+  | { kind: 'present'; file: string }
   | {
       kind: 'manual';
       /** Where to paste the snippet, from its first comment line. */
@@ -1248,6 +1326,7 @@ function existingEntryVariant(cwd: string, target: string): string {
  */
 export async function planSnippetInjection(cwd: string, framework: Framework): Promise<SnippetPlan> {
   const candidates = ENTRY_CANDIDATES[framework.id] ?? [];
+  const imported = await findSdkImport(cwd);
   const { readFile } = await import('node:fs/promises');
   for (const rel of candidates) {
     const abs = join(cwd, rel);
@@ -1257,6 +1336,8 @@ export async function planSnippetInjection(cwd: string, framework: Framework): P
     } catch {
       continue;
     }
+    // A second init next to the app's own one would start the SDK twice.
+    if (imported && !source.includes(MUSHI_MARKER_START)) break;
     const next = injectSnippet(source, framework.snippet());
     return {
       kind: 'inject',
@@ -1267,12 +1348,13 @@ export async function planSnippetInjection(cwd: string, framework: Framework): P
       unchanged: next === source,
     };
   }
+  if (imported) return { kind: 'present', file: relative(cwd, imported.file).replace(/\\/g, '/') };
   return { kind: 'manual', target: snippetTarget(framework, cwd) };
 }
 
 /** What happened to the init snippet, for the next-steps checklist. */
 export type SnippetOutcome =
-  | { kind: 'written'; file: string }
+  | { kind: 'written' | 'present'; file: string }
   | { kind: 'manual'; target: string };
 
 /**
@@ -1287,6 +1369,10 @@ export async function applySnippetPlan(
   opts: { yes: boolean; confirm: (message: string) => Promise<boolean> },
 ): Promise<SnippetOutcome> {
   if (plan.kind === 'manual') return plan;
+  if (plan.kind === 'present') {
+    p.log.info(`${plan.file} already uses Mushi Mushi, so your code was left alone.`);
+    return plan;
+  }
   if (plan.unchanged) {
     p.log.info(`The Mushi Mushi init block in ${plan.file} is already up to date.`);
     return { kind: 'written', file: plan.file };
@@ -1301,7 +1387,9 @@ export async function applySnippetPlan(
   }
   const { writeFile } = await import('node:fs/promises');
   await writeFile(plan.abs, plan.next, 'utf8');
-  p.log.success(`${plan.alreadyInjected ? 'Updated' : 'Added'} the Mushi Mushi init block in ${plan.file}`);
+  p.log.success(
+    `${plan.alreadyInjected ? 'Updated' : 'Added'} the Mushi Mushi init block in ${plan.file}${opts.yes ? ' without asking' : ''}`,
+  );
   return { kind: 'written', file: plan.file };
 }
 
@@ -1315,8 +1403,13 @@ async function maybeInjectSnippet(
   cwd: string,
   framework: Framework,
   options: InitOptions,
+  installFailed: boolean,
 ): Promise<SnippetOutcome> {
   const plan = await planSnippetInjection(cwd, framework);
+  if (installFailed && plan.kind === 'inject' && !plan.alreadyInjected) {
+    p.log.warn(`Left ${plan.file} alone: importing a package that is not installed would break your app.`);
+    return { kind: 'manual', target: plan.file };
+  }
   const outcome = await applySnippetPlan(plan, {
     yes: Boolean(options.yes) || !isInteractive(),
     confirm: async (message) => {
@@ -1337,7 +1430,9 @@ function printNextSteps(
   enableRewards = false,
   snippet: SnippetOutcome = { kind: 'manual', target: snippetTarget(framework) },
 ): void {
-  p.note(framework.snippet(), snippet.kind === 'written' ? `Added to ${snippet.file}:` : 'Add this to your app:');
+  if (snippet.kind !== 'present') {
+    p.note(framework.snippet(), snippet.kind === 'written' ? `Added to ${snippet.file}:` : 'Add this to your app:');
+  }
 
   if (enableRewards) {
     const badgeSnippet =
@@ -1349,32 +1444,22 @@ function printNextSteps(
     p.log.info('Users will earn points for bug reports, screen navigation, and app activity.');
   }
 
-  p.note(
-    [
-      snippet.kind === 'written'
-        ? `  [x] 1. Init snippet added to ${snippet.file}`
-        : `  [ ] 1. Paste the init snippet above (${snippet.target})`,
-      '  [ ] 2. Start your dev server',
-      '  [ ] 3. Wire your editor: npx mushi-mushi setup --ide cursor   (or --ide claude)',
-      `  [ ] 4. Open the Test it tab to send a test report: ${consoleUrl(consoleBase, '/onboarding?tab=verify')}`,
-    ].join('\n'),
-    'Next steps:',
-  );
+  p.log.info('To let your editor read the reports: npx mushi-mushi setup --ide cursor   (or --ide claude)');
 }
 
 async function maybeOfferConnect(
   credentials: WizardCredentials,
   options: InitOptions,
-  _consoleBase: string,
-): Promise<void> {
-  if (options.yes) return;
+  ignoreSeenAt: string | null,
+): Promise<IngestSetupPayload | null> {
+  if (options.yes) return null;
 
   const answer = await p.confirm({
     message:
-      'Run `mushi connect --write-env --wire-ide --wait` now? (SDK env + Cursor MCP + heartbeat check)',
+      'Set up Cursor and wait for your app to check in? (writes .cursor/mcp.json; waits up to 2 minutes while you start your app)',
     initialValue: false,
   });
-  if (p.isCancel(answer) || !answer) return;
+  if (p.isCancel(answer) || !answer) return null;
 
   const endpoint = resolveCloudEndpoint(options.endpoint);
   try {
@@ -1389,19 +1474,23 @@ async function maybeOfferConnect(
         projectId: credentials.projectId,
         endpoint,
         cwd: options.cwd,
-        writeEnv: true,
+        // The wizard has just written them, or was told to keep the old ones.
+        writeEnv: false,
         wireIde: true,
         wait: true,
+        ignoreSeenAt,
       },
       saved,
     );
     for (const line of result.messages) p.log.message(line);
+    return result.heartbeat?.payload ?? null;
   } catch (err) {
     p.log.warn(err instanceof Error ? err.message : String(err));
     // The key comes from the CLI config persistCliConfig just wrote, so it never lands in shell history.
     p.log.info(
       `You can run it yourself: npx mushi-mushi connect --project-id ${credentials.projectId} --endpoint ${endpoint} --write-env --wire-ide --wait`,
     );
+    return null;
   }
 }
 
@@ -1419,32 +1508,39 @@ async function maybeEnableRewards(options: InitOptions): Promise<boolean> {
 /**
  * Close the loop: send a real report through the public ingest endpoint so
  * the user immediately sees their first classified bug in the console.
- * Opt-in via prompt (or `--yes` auto-accepts it).
+ * Opt-in via prompt (or `--yes` auto-accepts it). It goes straight from this
+ * process, so it proves the key and the server, never the SDK in the app; the
+ * wording here and in the checklist says so.
  */
 async function maybeSendTestReport(
   credentials: WizardCredentials,
   options: InitOptions & { endpoint?: string; consoleBase?: string },
-): Promise<void> {
-  if (options.sendTestReport === false) return;
+  before: IngestSetupPayload,
+): Promise<WizardEvidence['report']> {
+  const hasReports = before.steps?.some((s) => s.id === 'first_report_received' && s.complete) ?? false;
+  const notSent = hasReports
+    ? { received: true, detail: 'this project already has reports' }
+    : { received: false, detail: 'run `npx mushi-mushi test`' };
+  if (options.sendTestReport === false) return notSent;
 
   let shouldSend: boolean;
   if (options.sendTestReport === true || options.yes) {
     shouldSend = true;
   } else {
     const answer = await p.confirm({
-      message: 'Send a test report now to verify the pipeline?',
+      message: 'Send a test report from this terminal? It checks your key and the server, not the SDK in your app.',
       initialValue: true,
     });
-    if (p.isCancel(answer)) return;
+    if (p.isCancel(answer)) return notSent;
     shouldSend = answer;
   }
 
-  if (!shouldSend) return;
+  if (!shouldSend) return notSent;
 
   const endpoint = normalizeEndpoint(resolveCloudEndpoint(options.endpoint));
 
   const spinner = p.spinner();
-  spinner.start('Sending test report…');
+  spinner.start('Sending a test report from this terminal…');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TEST_REPORT_FETCH_TIMEOUT_MS);
 
@@ -1456,6 +1552,7 @@ async function maybeSendTestReport(
         'Content-Type': 'application/json',
         'X-Mushi-Api-Key': credentials.sdkKey,
         'X-Mushi-Project': credentials.projectId,
+        'X-Mushi-Cli-Version': MUSHI_CLI_VERSION,
       },
       body: JSON.stringify({
         projectId: credentials.projectId,
@@ -1483,12 +1580,11 @@ async function maybeSendTestReport(
       p.log.warn(
         res.status === 401 || res.status === 403
           ? 'Credentials did not authenticate — double-check the project ID and API key.'
-          : 'Skipping test report. You can retry with `mushi test`.',
+          : 'Skipping test report.',
       );
-      return;
+      return { received: false, detail: `refused (HTTP ${res.status}); retry with \`npx mushi-mushi test\`` };
     }
 
-    spinner.stop('Test report sent.');
     let reportId: string | undefined;
     try {
       const body = (await res.json()) as { data?: { reportId?: string } };
@@ -1497,11 +1593,19 @@ async function maybeSendTestReport(
       // non-fatal — fall back to the reports list
     }
     const consoleBase = options.consoleBase ?? resolveConsoleUrlSync(options.cwd);
-    p.log.success(`View it at ${reportsUrl(consoleBase, reportId)}`);
+    const link = reportsUrl(consoleBase, reportId);
+    if (!reportId) {
+      spinner.stop('The server answered, but gave no report id.');
+      return { received: false, detail: `look for it at ${link}` };
+    }
+    spinner.stop('The server received the test report this terminal sent.');
+    p.log.success(`View it at ${link}`);
+    return { received: true, detail: "sent from this terminal, so it doesn't prove the SDK in your app works" };
   } catch (err) {
     const aborted = err instanceof Error && err.name === 'AbortError';
     spinner.stop(aborted ? 'Timed out reaching the Mushi API.' : 'Could not reach the Mushi API.');
     p.log.warn(err instanceof Error ? err.message : String(err));
+    return { received: false, detail: 'could not reach the server; retry with `npx mushi-mushi test`' };
   } finally {
     clearTimeout(timer);
   }
@@ -1626,6 +1730,8 @@ import { mushi } from './instrument'
 
 await mushi.captureException(new Error('Sample bug from Mushi Mushi setup'))`;
 
+const PLAIN_NODE_SAMPLE_BUG = NODE_SAMPLE_BUG.replace("'./instrument'", "'./instrument.mjs'");
+
 const NATIVE_SAMPLE_BUG = `// In any component inside <MushiProvider>, e.g. a button's onPress:
 import { useMushi } from '@mushi-mushi/react-native'
 
@@ -1657,6 +1763,7 @@ const SAMPLE_BUG_SNIPPETS: Record<FrameworkId, string> = {
   express: NODE_SAMPLE_BUG,
   fastify: NODE_SAMPLE_BUG,
   hono: NODE_SAMPLE_BUG,
+  node: PLAIN_NODE_SAMPLE_BUG,
 };
 
 /**
@@ -1681,11 +1788,14 @@ export interface DryRunInput {
   /** What a previous sign-in saved. Only presence and the project id are used. */
   saved: { projectId?: string; hasKey: boolean };
   snippet: SnippetPlan;
+  /** This run would end with a CLI config that cannot read reports (needsEditorKey). */
+  editorKeyMissing?: boolean;
 }
 
 /**
- * What a real run would do, line by line. Reads the env file to tell "add"
- * from "update", and writes nothing.
+ * What a real run with the same flags would do, line by line. Reads the env
+ * file to tell "add" from "update", and writes nothing. `options.yes` is the
+ * effective answer: true in a terminal that cannot ask, as in runInit.
  * @internal Exported for tests only.
  */
 export function planInitDryRun(input: DryRunInput): string[] {
@@ -1716,37 +1826,45 @@ export function planInitDryRun(input: DryRunInput): string[] {
   const command = installCommand(input.pm, packages);
   lines.push(options.skipInstall ? `Install: skipped (--skip-install); you run \`${command}\`` : `Install: ${command}`);
 
-  const envFile = ENV_FILES.find((f) => existsSync(join(input.cwd, f))) ?? ENV_FILES[0];
-  const names = envVarsToWrite('<key>', '<id>', framework, input.endpoint)
-    .split('\n')
-    .map((l) => l.split('=')[0])
-    .filter(Boolean);
-  let existingEnv = '';
-  try {
-    existingEnv = readFileSync(join(input.cwd, envFile), 'utf-8');
-  } catch {
-    existingEnv = '';
-  }
+  const asked = options.yes ? ', without asking' : ', after asking';
+  const env = planEnvWrite(input.cwd, framework);
+  const names = envVarNames(envVarsToWrite('<key>', '<id>', framework, input.endpoint)).join(', ');
+  const replaces = envVarNames(env.current.join('\n')).join(', ');
   lines.push(
-    existingEnv.includes('MUSHI_PROJECT_ID')
-      ? `Env: update the MUSHI_* lines in ${envFile} (${names.join(', ')})${options.yes ? '' : ', after asking'}`
-      : `Env: add ${names.join(', ')} to ${envFile}`,
+    replaces
+      ? `Env: update the MUSHI_* lines in ${env.file} (replace ${replaces}; write ${names})${asked}`
+      : `Env: add ${names} to ${env.file}`,
   );
 
   lines.push("CLI config: save the keys to your private CLI config, outside the repo.");
 
-  if (input.snippet.kind === 'inject') {
+  if (input.editorKeyMissing) {
+    lines.push(
+      options.yes
+        ? "Editor key: not made; print the command that makes one for your editor's MCP server."
+        : "Editor key: offer one more browser sign-in to make one for your editor's MCP server.",
+    );
+  }
+
+  if (input.snippet.kind === 'present') {
+    lines.push(`Snippet: ${input.snippet.file} already uses Mushi Mushi; no change.`);
+  } else if (input.snippet.kind === 'inject') {
     lines.push(
       input.snippet.unchanged
         ? `Snippet: ${input.snippet.file} already has the init block; no change.`
         : `Snippet: ${input.snippet.alreadyInjected ? 'refresh' : 'add'} the init block in ${input.snippet.file}` +
-            (options.yes ? '' : ', after asking'),
+            asked,
     );
   } else {
     lines.push(`Snippet: not edited automatically; you paste it in (${input.snippet.target}).`);
   }
 
-  if (options.sendTestReport !== false) lines.push('Test report: send one test report to check the pipeline.');
+  if (!options.yes) lines.push('Cursor: offer to write .cursor/mcp.json and wait for your app to check in.');
+  if (options.sendTestReport !== false) {
+    lines.push(
+      `Test report: ${options.yes ? 'send' : 'offer to send'} one from this terminal (it checks your key and the server, not your app).`,
+    );
+  }
   lines.push('Sample bug: print the one call that sends a bug from your own app.');
   return lines;
 }
@@ -1765,6 +1883,9 @@ async function runInitDryRun(cwd: string, options: InitOptions): Promise<void> {
   const endpoint = resolveCloudEndpoint(
     firstEndpoint(options.endpoint, process.env.MUSHI_API_ENDPOINT, config.endpoint),
   );
+  const unasked = !isInteractive();
+  const needsYes = unasked && !canRunUnasked(options);
+  if (unasked) options = { ...options, yes: true };
   const lines = planInitDryRun({
     cwd,
     framework,
@@ -1775,9 +1896,24 @@ async function runInitDryRun(cwd: string, options: InitOptions): Promise<void> {
     options,
     saved: { projectId: config.projectId, hasKey: Boolean(config.apiKey) },
     snippet: await planSnippetInjection(cwd, framework),
+    editorKeyMissing: dryRunNeedsEditorKey(config, options, endpoint),
   });
   p.note(lines.map((l) => `• ${l}`).join('\n'), 'A real run would:');
-  p.outro('Dry run: nothing was changed. Run again without --dry-run to set up.');
+  p.outro(
+    needsYes
+      ? "Dry run: nothing was changed. This terminal can't answer questions, so set up with --yes; the list above is what it does."
+      : 'Dry run: nothing was changed. Run the same command without --dry-run to set up.',
+  );
+}
+
+/** needsEditorKey for a run that has not happened: the keys it would end with, from the flags and the saved config. */
+function dryRunNeedsEditorKey(config: CliConfig, options: InitOptions, endpoint: string): boolean {
+  if (options.projectId && options.apiKey) {
+    const credentials = { projectId: sanitizeSecret(options.projectId), sdkKey: sanitizeSecret(options.apiKey) };
+    return needsEditorKey(planCliConfigUpdate(config, credentials, endpoint), credentials);
+  }
+  // A browser sign-in makes both keys; a saved key lacks it only when it is the app's own.
+  return Boolean(config.projectId && config.apiKey && config.apiKey === savedSdkKeyFor(config, config.projectId));
 }
 
 function warnIfWorkspaceRoot(cwd: string): void {

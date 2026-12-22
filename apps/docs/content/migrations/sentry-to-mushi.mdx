@@ -39,10 +39,13 @@ import { Callout } from 'nextra/components'
 | Unhandled exception capture | ✅ best-in-class | ✅ (basic) |
 | Performance / tracing / release health | ✅ | ❌ (keep Sentry) |
 | User-triggered bug reports (widget) | ✅ (User Feedback) | ✅ feedback-first (shake on the mobile SDKs) |
-| Plain-English AI diagnosis per report | Seer (paid add-on, $40 per active contributor/mo) | ✅ included, BYOK on self-host |
-| Paste-ready fix prompt via MCP | Sentry MCP: issue lookup, status updates, and Seer root cause + suggested fix (Seer add-on) | ✅ full fix-dispatch loop |
+| AI diagnosis | Seer, on paid plans: billed by use, $5 of credit included per billing cycle | ✅ on every plan; your own AI key when you self-host |
+| Fix help in your editor | Sentry MCP: issue lookup, status updates, and Seer root cause + suggested fix (paid plans) | ✅ diagnosis and fix prompt over MCP |
 | Self-host | complex (Sentry self-hosted) | ✅ Supabase / Docker / Helm |
 | Open source | FSL | MIT SDKs / AGPLv3 server |
+
+Sentry's plans and Seer billing are from [sentry.io/pricing](https://sentry.io/pricing/)
+and [its pricing docs](https://docs.sentry.io/pricing/), checked 2026-12-20.
 
 ## Option 1: Enrich (run both, link events)
 

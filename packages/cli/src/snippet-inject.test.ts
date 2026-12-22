@@ -73,6 +73,14 @@ describe('findSdkImport', () => {
     expect(await findSdkImport(dir)).toBeNull()
   })
 
+  it('finds an import in a top-level file, but not in a config file that loads the lint rules', async () => {
+    dir = await mkdtemp(join(tmpdir(), 'mushi-inject-'))
+    await writeFile(join(dir, 'eslint.config.js'), `import mushi from 'mushi-mushi/eslint'`)
+    expect(await findSdkImport(dir)).toBeNull()
+    await writeFile(join(dir, 'App.tsx'), `import { MushiProvider } from '@mushi-mushi/react-native'`)
+    expect((await findSdkImport(dir))?.file).toContain('App.tsx')
+  })
+
   it('skips node_modules', async () => {
     dir = await mkdtemp(join(tmpdir(), 'mushi-inject-'))
     await mkdir(join(dir, 'src', 'node_modules'), { recursive: true })
