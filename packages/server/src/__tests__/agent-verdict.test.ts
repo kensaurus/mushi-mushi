@@ -109,6 +109,22 @@ describe('not_actionable', () => {
     expect(findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { dedupe_key: string }).dedupe_key)).toContain('sentry_verdict:not_actionable:4501')
   })
 
+  it('still comments when Sentry has already resolved the issue and lets nobody archive it', async () => {
+    const { db, queries } = world({ links: [LINK] })
+    const s = sentry()
+    const fetchImpl = async (url: string, init?: RequestInit) => {
+      const res = await s.fetchImpl(url, init)
+      if (init?.method !== 'PUT') return res
+      return new Response(JSON.stringify({ detail: 'Cannot manually change the status of one or more resolved issues.', code: 'issue_resolved_status_locked' }), { status: 400 })
+    }
+    const r = await v.applyVerdictToSentry(db, TARGET, { category: 'not_actionable', reason: 'x' }, { credentials: creds, fetchImpl, reportUrl })
+    expect(r).toMatchObject({ done: [{ issueId: '4501', actions: ['commented'] }], failed: [] })
+    const comment = s.calls.find((c) => c.method === 'POST')!
+    expect((comment.body as { text: string }).text).not.toContain('Archived until it escalates')
+    expect(Object.keys(findQueries(queries, 'report_external_issues', 'update')[0].payload as object)).toEqual(['resolved_at'])
+    expect(findQueries(queries, 'sentry_verdict_notes', 'delete')).toHaveLength(0)
+  })
+
   it('only comments when the project turned archiving off', async () => {
     const { db } = world({ links: [LINK], settings: { sentry_archive_not_actionable: false } })
     const s = sentry()

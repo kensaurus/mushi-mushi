@@ -50,7 +50,7 @@ import {
   type FetchLike,
   type SentryRestEvent,
 } from './sentry-api.ts';
-import { loadSentryCredentials, resolveLinkedSentryIssues, type SentryCredentials } from './sentry-resolve-back.ts';
+import { isLockedAsResolved, loadSentryCredentials, resolveLinkedSentryIssues, type SentryCredentials } from './sentry-resolve-back.ts';
 import { isMissingColumn, loadAllowedSentrySlugs, resolveSentryTenant, sentryLinkOwnership } from './sentry-tenant.ts';
 import { scrubPii } from './pii-scrubber.ts';
 import { consolePageUrl } from './console-page-url.ts';
@@ -405,18 +405,27 @@ export async function applyVerdictToSentry(
 
       const actions: string[] = [];
       try {
+        let archived = false;
         if (doNote && archiveThis) {
-          await archiveSentryIssue(creds.token, creds.orgSlug, link.external_id, deps.fetchImpl);
-          actions.push('archived');
-          const { error: stampErr } = await db.from('report_external_issues').update({ archived_at: (deps.now?.() ?? new Date()).toISOString() }).eq('id', link.id);
-          if (stampErr) log.error('Sentry issue archived but archived_at stamp failed', { linkId: link.id, err: stampErr.message });
+          archived = await archiveSentryIssue(creds.token, creds.orgSlug, link.external_id, deps.fetchImpl).then(
+            () => true,
+            (err: unknown) => {
+              // Sentry has already resolved it: nothing to archive, and the comment still goes out.
+              if (isLockedAsResolved(err)) return false;
+              throw err;
+            },
+          );
+          if (archived) actions.push('archived');
+          const at = (deps.now?.() ?? new Date()).toISOString();
+          const { error: stampErr } = await db.from('report_external_issues').update(archived ? { archived_at: at } : { resolved_at: at }).eq('id', link.id);
+          if (stampErr) log.error('Sentry issue closed but the link stamp failed', { linkId: link.id, err: stampErr.message });
         }
         if (doNote && settings.comments) {
           await commentOnSentryIssue(
             creds.token,
             creds.orgSlug,
             link.external_id,
-            verdictCommentText(verdict.category, reason, reportUrl, archiveThis),
+            verdictCommentText(verdict.category, reason, reportUrl, archived),
             deps.fetchImpl,
           );
           actions.push('commented');

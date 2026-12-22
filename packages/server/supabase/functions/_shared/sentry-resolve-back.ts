@@ -234,7 +234,7 @@ export interface SentryResolveBackResult {
   failed: Array<{ issueId: string; error: string }>;
   /** Issues Sentry answered 404 for (deleted or merged away): stamped, not retried. */
   gone?: string[];
-  /** Issues Sentry resolves itself and refuses to resolve by hand (metric alerts): stamped, not retried. */
+  /** Issues Sentry resolves itself, or already has, and refuses to change by hand (metric alerts): stamped, not retried. */
   selfResolving?: string[];
   skipped?: 'no_links' | 'no_credentials';
 }
@@ -264,6 +264,16 @@ function isGoneInSentry(err: unknown): boolean {
  */
 export function isNotManuallyResolvable(err: unknown): boolean {
   return err instanceof SentryApiError && err.status === 400 && /cannot manually resolve/i.test(err.message);
+}
+
+/**
+ * Sentry already has the issue as resolved and lets nobody change it by hand:
+ * PUT answers 400 with code "issue_resolved_status_locked". The issue is off
+ * Sentry's open list, which is all a close wants, so it is not a failure
+ * (2026-12-22: one close raised two errors).
+ */
+export function isLockedAsResolved(err: unknown): boolean {
+  return err instanceof SentryApiError && err.status === 400 && /issue_resolved_status_locked|cannot manually change the status of one or more resolved issues/i.test(err.message);
 }
 
 async function recordFixEvent(
@@ -390,10 +400,10 @@ export async function resolveLinkedSentryIssues(
         (result.gone ??= []).push(link.external_id);
         continue;
       }
-      if (isNotManuallyResolvable(err)) {
-        // Sentry closes these itself (metric alerts); stamp the link so nothing retries it.
+      if (isNotManuallyResolvable(err) || isLockedAsResolved(err)) {
+        // Sentry closes these itself (metric alerts), or has already; stamp the link so nothing retries it.
         await db.from('report_external_issues').update({ resolved_at: new Date().toISOString(), archived_at: null }).eq('id', link.id);
-        log.info('Sentry issue resolves itself (metric alert); link closed', { projectId, reportId, issueId: link.external_id });
+        log.info('Sentry resolves this issue itself; link closed', { projectId, reportId, issueId: link.external_id });
         (result.selfResolving ??= []).push(link.external_id);
         continue;
       }
@@ -485,6 +495,8 @@ export interface SentryArchiveResult {
   failed: Array<{ issueId: string; error: string }>;
   /** Issues Sentry answered 404 for: stamped archived, not retried. */
   gone?: string[];
+  /** Issues Sentry had already resolved: stamped resolved, not retried. */
+  alreadyResolved?: string[];
   skipped?: 'not_archivable' | 'no_links' | 'no_credentials';
 }
 
@@ -539,6 +551,13 @@ export async function archiveLinkedSentryIssues(
         await db.from('report_external_issues').update({ archived_at: new Date().toISOString() }).eq('id', link.id);
         log.warn('Sentry issue no longer exists; link closed', { projectId: input.projectId, reportId: input.reportId, issueId: link.external_id });
         (result.gone ??= []).push(link.external_id);
+        continue;
+      }
+      if (isLockedAsResolved(err)) {
+        // Resolved, not archived: the report page says what Sentry says.
+        await db.from('report_external_issues').update({ resolved_at: new Date().toISOString() }).eq('id', link.id);
+        log.info('Sentry had already resolved this issue; link closed', { projectId: input.projectId, reportId: input.reportId, issueId: link.external_id });
+        (result.alreadyResolved ??= []).push(link.external_id);
         continue;
       }
       if (isNotManuallyResolvable(err)) {
