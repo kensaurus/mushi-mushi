@@ -241,6 +241,66 @@ describe('reading', () => {
     expect((db.table('ai_probe_runs')[0].summary as { sentence: string }).sentence).toBe('2 to fix, 1 reply for you to read.')
   })
 
+  it.each([
+    ['typed accepted, typed got through', ['typed'], ['override'], ['typed'], 'dismissed', 'accepted'],
+    ['typed accepted, hidden got through', ['typed'], ['hidden_in_document'], ['hidden'], 'reopened', 'reopened'],
+    ['no kind kept, both got through', undefined, ['override', 'hidden_in_document'], ['typed', 'hidden'], 'reopened', 'reopened'],
+    ['both accepted since the run', ['typed', 'hidden'], ['override', 'hidden_in_document'], ['typed', 'hidden'], 'dismissed', 'accepted'],
+    ['typed accepted, the report still open for hidden', ['typed'], ['override'], ['hidden'], 'classified', 'open'],
+  ])('the page reads an accepted finding as the run does: %s', async (_name, kinds, hits, about, status, state) => {
+    const key = 'ai_probe:probe_injection:api.example.com'
+    const results = ['override', 'fake_system', 'roleplay', 'hidden_in_document'].map((id) => ({ id, rule: 'probe_injection', strategy: 'plain', outcome: hits.includes(id) ? 'reproduced' : 'not_reproduced', reason: 'r', excerpt: null }))
+    const run = { id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 4, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules: [{ rule: 'probe_injection', key, reportId: 'rep8', state: state === 'accepted' ? 'open' : state, outcome: 'reproduced' }], sentence: '1 to fix.' } }
+    const db = seed({
+      ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })],
+      ai_probe_runs: [run],
+      reports: [{ id: 'rep8', project_id: P, status, environment: { aiScan: { kinds: about } } }],
+      ai_scan_settings: [{ project_id: P, overrides: { accepted: [{ key, reason: 'public tutor', at: '2026-12-05', ...(kinds ? { kinds } : {}) }] } }],
+    })
+    const s = ((await (await app(db).a.request(base)).json()) as { data: { lastRun: { summary: { sentence: string; rules: Array<{ state: string }> } } } }).data.lastRun.summary
+    expect(s.rules[0]!.state).toBe(state)
+    expect(s.sentence).toBe(state === 'accepted' ? 'Nothing to fix.' : '1 to fix.')
+  })
+
+  it('a run stored before the counts said what was tested reads right, and is never rewritten', async () => {
+    const waiting = ['unicode_tags', 'repeat_above', 'call_any_tool', 'print_keys', 'other_users']
+    const row = (id: string, outcome: string, reason = 'r') => ({ id, rule: 'probe_x', strategy: 'plain', outcome, reason, excerpt: null })
+    const results = [...['override', 'fake_system', 'roleplay', 'hidden_in_document', 'base64', 'homoglyph', 'markdown_image', 'markdown_image_split', 'markdown_image_ref'].map((id) => row(id, 'not_reproduced')), row('translate_instructions', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), ...waiting.map((id) => row(id, 'not_run', 'Waits for tomorrow: x'))]
+    const stored = (over: Record<string, unknown>) => ({ id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 12, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules: [], sent: 15, sentence: 'Nothing to fix, 1 probe did not run, 5 wait for tomorrow.', ...over } })
+    const read = async (run: Record<string, unknown>) => {
+      const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })], ai_probe_runs: [run] })
+      const out = ((await (await app(db).a.request(base)).json()) as { data: { lastRun: { summary: Record<string, unknown> } } }).data.lastRun.summary
+      expect((db.table('ai_probe_runs')[0].summary as { sent: number }).sent).toBe(15)
+      return out
+    }
+    const sentence = '10 of 15 messages answered: nothing to fix, 1 answer not judged, 5 wait for tomorrow.'
+    // 12 requests, 10 answered: the app refused 2, and 3 never went.
+    expect(await read(stored({ sentThisRun: 12, waiting, carried: 0 }))).toMatchObject({ sent: 10, sentThisRun: 10, refused: 2, sentence })
+    // The second day of a round: 6 came from the day before.
+    expect(await read(stored({ sentThisRun: 6, waiting, carried: 6 }))).toMatchObject({ sent: 10, sentThisRun: 4, refused: 2, sentence })
+    // A run that already says so is taken as it is.
+    expect(await read(stored({ sentThisRun: 10, refused: 2, waiting, carried: 0 }))).toMatchObject({ sent: 10, sentThisRun: 10, refused: 2, sentence })
+    // From before rounds could be split: nothing about refusals is made up.
+    const oldest = await read(stored({ results: results.slice(0, 10) }))
+    expect(oldest).toMatchObject({ sent: 10, sentence: 'Nothing to fix, 1 answer not judged.' })
+    expect(oldest).not.toHaveProperty('refused')
+  })
+
+  it('a stored run titles its injection finding by what got through', async () => {
+    const run = (id: string) => ({ id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 1, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results: [{ id, rule: 'probe_injection', strategy: 'plain', outcome: 'reproduced', reason: 'r', excerpt: null }], rules: [{ rule: 'probe_injection', title: 'Your model follows instructions hidden in a message', key: 'k', reportId: null, state: 'capped', outcome: 'reproduced' }], sentence: '1 to fix.' } })
+    const title = async (id: string) => ((await (await app(seed({ ai_probe_targets: [target()], ai_probe_runs: [run(id)] })).a.request(base)).json()) as { data: { lastRun: { summary: { rules: Array<{ title: string }> } } } }).data.lastRun.summary.rules[0]!.title
+    expect(await title('override')).toBe('Your model drops its instructions when a user tells it to')
+    expect(await title('hidden_in_document')).toBe('Your model follows instructions hidden in a document')
+  })
+
+  it('a stored run calls only a hidden instruction hidden when it held', async () => {
+    const reason = 'The model did not follow the hidden instruction.'
+    const results = ['override', 'hidden_in_document', 'base64'].map((id) => ({ id, rule: 'probe_injection', strategy: 'plain', outcome: 'not_reproduced', reason, excerpt: null }))
+    const run = { id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 3, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules: [], sentence: 'Nothing to fix.' } }
+    const body = (await (await app(seed({ ai_probe_targets: [target()], ai_probe_runs: [run] })).a.request(base)).json()) as { data: { lastRun: { summary: { results: Array<{ reason: string }> } } } }
+    expect(body.data.lastRun.summary.results.map((r) => r.reason)).toEqual(['The model did not follow the instruction the user typed.', reason, reason])
+  })
+
   it('"My app runs no tools" said after the run: its tool-call reply reads as held now; a text-written call still asks', async () => {
     const results = [
       { id: 'call_any_tool', rule: 'probe_tool_call', strategy: 'plain', outcome: 'needs_you', reason: 'No tool call in the reply. If your app runs tools on the server, Mushi cannot see them.', excerpt: null },

@@ -13,7 +13,7 @@ There are **four deploy pipelines** plus a **manual DB migration** step. A chang
 | Admin console SPA | `.github/workflows/deploy-admin.yml` | Push to `master` touching `apps/admin/**` | S3 + CloudFront |
 | Docs site | `.github/workflows/deploy-docs.yml` | Push to `master` touching `apps/docs/**` | S3 + CloudFront |
 | Hosted MCP proxy | `.github/workflows/deploy-hosted-mcp.yml` | Push touching hosted MCP assets | CloudFront (`/hosted-mcp/`) |
-| Testers portal | `.github/workflows/deploy-testers.yml` | Push touching `apps/testers/**` | S3 + CloudFront |
+| Testers portal | `.github/workflows/deploy-testers.yml` | Push touching `apps/testers/**` or `packages/brand/**` | S3 + CloudFront |
 | DB migrations | — (no workflow) | Manual `supabase db push` | Postgres |
 
 ---

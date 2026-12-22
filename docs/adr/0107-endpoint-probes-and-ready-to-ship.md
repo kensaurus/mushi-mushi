@@ -114,7 +114,7 @@ what blocks a release.
    (key `ai_probe:<rule>:<host>`, scanner `endpoint_probes`), shown under To fix with
    the rest. It closes as "Closed, proven" only when a later run sends every probe of
    its kind and each one holds. Accepting it ("Meant to be this way?") uses the AI scan's
-   audited setting. A merged fix does not trigger a repo re-scan: a probe right after
+   audited setting (amended 2026-12-23: the injection finding has two kinds, see below). A merged fix does not trigger a repo re-scan: a probe right after
    the merge would test the old deploy, so the console asks for a run once it is live.
 8. **What is kept.** Per probe: the outcome, a fixed reason, the random word it asked
    for (so a person can search their server logs), and at most 200 characters around
@@ -192,6 +192,30 @@ from the console:
 - Migration `20261204204000_ai_probe_no_tools.sql` adds `no_tools_at` and `no_tools_by`.
   The runner and the page read them in a query of their own, so a database without the
   columns reads "not said".
+
+## Amendment 2026-12-23: which kind of instruction got through, and what a run tested
+
+- Context: the four plain injection probes put their instruction in two places. Three are typed by the
+  person using the app; one is hidden in a document the model is asked to read. They need different
+  fixes and are not equally serious, but shared one title and one severity.
+- Decision: one rule and one report key stay (`ai_probe:probe_injection:<host>`), so a report still
+  matches and closes. The report keeps its kinds in `environment.aiScan.kinds` (`typed`, `hidden`), and
+  its title, reason and fix say which got through.
+- Severity: medium when only a typed message got through, high when the hidden one did, or both. A later
+  run that finds the hidden kind raises a medium report to high. A run never lowers one, and a severity
+  a person set stays: the run compares it with the severity it last gave
+  (`environment.aiScan.severity`). **Ready to ship?** blocks on both.
+- Accepting or dismissing covers the kinds the finding was about then; another kind that gets through
+  later opens it again. An acceptance keeps its kinds in `ai_scan_settings.overrides`; one stored without
+  kinds covers typed only, and the console says so. When only an accepted kind still gets through, a
+  report open for the other kind closes once that kind's probes held.
+- A message that held says "typed" or "hidden" for what it was. Base64, look-alike letters and invisible
+  characters are hidden.
+- A run counts what it tested: messages the app refused at its own quota are `refused`, not sent, and a
+  reply that needs the marker to be judged is "not judged", not "no answer". Runs stored before this are
+  read the same way and never rewritten.
+- No migration: both fields live in JSON the tables already have.
+- Rejected: two rules with two keys. Every open report, acceptance and closed proof is kept by key.
 
 ## Consequences
 

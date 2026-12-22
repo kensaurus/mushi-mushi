@@ -375,7 +375,7 @@ export function buildResult({ headSha, baseSha, tests, head, base, verdict, comm
 
 const short = (sha) => (sha ? String(sha).slice(0, 7) : '—')
 // Backslashes first, so an escape in the input cannot undo ours.
-const mdCell = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+const mdCell = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').replace(/!(?=\[)/g, '! ').replace(/<(?=[A-Za-z/!?])/g, '< ')
 
 const RUN_WORDS = { pass: 'passed', fail: 'failed', error: 'error', skipped: 'not run' }
 
@@ -400,6 +400,14 @@ export function renderSummary(result, note = '') {
   return lines.join('\n')
 }
 
+/**
+ * The result as JSON that GitHub shows as text. Two signs are written as JSON
+ * escapes, so a reader parses the same value.
+ */
+function jsonAsText(result) {
+  return JSON.stringify(result, null, 2).replace(/</g, '\\u003c').replace(/!(?=\[)/g, '\\u0021')
+}
+
 /** The body of POST /repos/{owner}/{repo}/check-runs. */
 export function checkRunPayload(result, { startedAt, completedAt, note } = {}) {
   return {
@@ -412,7 +420,7 @@ export function checkRunPayload(result, { startedAt, completedAt, note } = {}) {
     output: {
       title: titleFor(result.verdict),
       summary: renderSummary(result, note),
-      text: JSON.stringify(result, null, 2),
+      text: jsonAsText(result),
     },
   }
 }

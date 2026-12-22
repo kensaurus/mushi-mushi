@@ -167,7 +167,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
             )}
             {t.dailyLimit ? (
               <p className="mt-1 text-fg-secondary" data-testid="ai-probes-daily">
-                At most {t.dailyLimit} messages a day{typeof data.sentToday === 'number' ? `: ${Math.min(data.sentToday, t.dailyLimit)} sent today` : ''}. The rest waits for the next day.
+                At most {t.dailyLimit} messages a day{typeof data.sentToday === 'number' ? `: ${Math.min(data.sentToday, t.dailyLimit)} used today` : ''}. The rest waits for the next day.
               </p>
             ) : null}
             {t.authMode === 'qa_mailbox' && data.qaMailbox?.address && <QaMailbox projectId={projectId} address={data.qaMailbox.address} />}
@@ -196,7 +196,7 @@ export function AiProbesSection({ projectId, data, reload, onRunStarted }: { pro
             </Btn>
             {spent && waiting ? (
               <span className="text-xs text-fg-secondary" data-testid="ai-probes-spent">
-                Today{"'"}s {t.dailyLimit} messages are sent. The rest goes by itself after {waiting.day} 00:00 UTC.
+                Today{"'"}s {t.dailyLimit} messages are used. The rest goes by itself after {waiting.day} 00:00 UTC.
               </span>
             ) : (
               budgetLine(data.budget) && <span className="text-xs text-fg-secondary" data-testid="ai-probes-budget">{budgetLine(data.budget)}</span>

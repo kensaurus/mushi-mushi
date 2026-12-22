@@ -7,6 +7,7 @@
 import { useSearchParams, useRouter } from 'next/navigation'
 import { useEffect, useState, useCallback, Suspense } from 'react'
 import Link from 'next/link'
+import { MARKETPLACE_PLATFORMS, platformLabel } from '@mushi-mushi/brand/platforms'
 import { TestersPageShell } from '../components/TestersPageShell'
 
 interface PublicApp {
@@ -55,8 +56,6 @@ async function fetchApps(params: {
     return []
   }
 }
-
-const PLATFORMS = ['web', 'ios', 'android', 'desktop']
 
 function filterChipClass(active: boolean): string {
   return active
@@ -116,13 +115,13 @@ function AppsPageInner() {
             >
               All
             </button>
-            {PLATFORMS.map(p => (
+            {MARKETPLACE_PLATFORMS.map(p => (
               <button
                 key={p}
                 onClick={() => setFilter('platform', p)}
-                className={`${filterChipClass(platform === p)} capitalize`}
+                className={filterChipClass(platform === p)}
               >
-                {p}
+                {platformLabel(p)}
               </button>
             ))}
           </div>
@@ -198,7 +197,7 @@ function AppsPageInner() {
                   )}
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     {app.platforms.map(p => (
-                      <span key={p} className="testers-chip">{p}</span>
+                      <span key={p} className="testers-chip">{platformLabel(p)}</span>
                     ))}
                     {app.maxBountyPoints > 0 && (
                       <span className="testers-badge">

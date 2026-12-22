@@ -4,6 +4,7 @@
  */
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { platformLabel } from '@mushi-mushi/brand/platforms'
 import { TestersPageShell } from './components/TestersPageShell'
 
 export const metadata: Metadata = {
@@ -130,7 +131,7 @@ export default async function MarketplacePage() {
                   )}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {app.platforms.map(p => (
-                      <span key={p} className="testers-chip">{p}</span>
+                      <span key={p} className="testers-chip">{platformLabel(p)}</span>
                     ))}
                   </div>
                 </div>

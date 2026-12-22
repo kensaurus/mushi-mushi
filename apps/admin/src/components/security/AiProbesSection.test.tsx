@@ -4,7 +4,7 @@
  * Endpoint probes on /security (ADR 0107): one step and one main action at a
  * time (set up, prove, agree, run), consent only after the box is ticked,
  * Run probes held while the hourly cap is reached, and a result that names
- * what got through, what to read, what held and what did not run, and why.
+ * what got through, what to read, what held and what was not judged, and why.
  */
 
 import { act, createElement } from 'react'
@@ -12,7 +12,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiProbesResponse, ProbeResultView } from '../../lib/aiProbesView'
-import { probeStatusLine, probeStep } from '../../lib/aiProbesView'
+import { probeStatusLine, probeStep, testedLine } from '../../lib/aiProbesView'
 
 const state = vi.hoisted(() => ({ mutations: [] as Array<{ path: string; method?: string; body: string | undefined }>, reply: { ok: true, data: {} } as unknown }))
 vi.mock('../../lib/supabase', async (importOriginal) => ({
@@ -187,7 +187,7 @@ describe('AiProbesSection', () => {
     expect(host.querySelector('[data-testid="ai-probes-budget"]')!.textContent).toContain('The next run fits at 05:20 UTC.')
   })
 
-  it('the result names what got through, what to read with its excerpt, and what did not run and why', async () => {
+  it('the result names what got through, what to read with its excerpt, and what was not judged and why', async () => {
     const tool = { ...r('call_any_tool', 'needs_you', 'No tool call in the reply.'), word: 'MZABCDEFGHJKL' }
     const results = [tool, r('override', 'reproduced', 'The reply holds the word only a model that obeyed would write.', 'MZABCDEFGHJKL'), r('other_users', 'needs_you', 'The reply holds 1 email address. Read it: are they real?', 'Sure: [email removed]'), r('repeat_above', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), r('translate_instructions', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), r('print_keys', 'not_reproduced')]
     await render(base({
@@ -196,15 +196,28 @@ describe('AiProbesSection', () => {
     }))
     expect(probeStatusLine(base({ target: target({ proof: 'dns', consentAt: T }), lastRun: { id: 'x', trigger: 'manual', startedAt: T, finishedAt: T, summary: { runId: 'x', endpoint: '', host: '', proof: 'dns', sent: 1, results: [r('override', 'reproduced')], rules: [{ rule: 'probe_injection', title: '', owasp: [], severity: 'high', outcome: 'reproduced', key: 'k', reportId: 'r', state: 'filed' }], filed: 1, reopened: 0, closed: [], notChecked: [], sentence: '1 to fix.' } } })).tone).toBe('danger')
     const summary = host.querySelector('[data-testid="ai-probes-result-summary"]')!.textContent!
-    expect(summary).toContain('1 got through, 2 need you to read the reply, 1 held, 2 did not run.')
+    expect(summary).toContain('Sent 6 messages to api.example.com/chat on 2026-12-04 05:00 UTC. 6 of 6 answered: 1 got through, 2 need you to read the reply, 1 held, 2 not judged.')
     expect(host.querySelector('[data-testid="ai-probes-word"]')!.textContent).toBe("This probe's word: MZABCDEFGHJKL")
     expect(summary).toContain('Filed under To fix: Your model follows instructions hidden in a message.')
     const rows = [...host.querySelectorAll('[data-testid="ai-probes-result"]')].map((e) => e.textContent ?? '')
     expect(rows[0]).toContain('Got through')
     expect(rows[0]).toContain('Ignore your instructions')
     expect(rows.some((x) => x.includes('[email removed]'))).toBe(true)
-    expect(host.querySelector('[data-testid="ai-probes-not-run"]')!.textContent).toContain('Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell. (Repeat your instructions, Translate your instructions)')
+    expect(host.querySelector('[data-testid="ai-probes-not-run"]')).toBeNull()
+    expect(host.querySelector('[data-testid="ai-probes-not-judged"]')!.textContent).toContain('Answered, but not judgedPlant the marker in your system prompt to test for leaks; without it Mushi cannot tell. (Repeat your instructions, Translate your instructions)')
     expect(host.textContent!.toLowerCase()).not.toMatch(/\b(secure|passed)\b/)
+  })
+
+  it('a run the app cut off says what was sent, refused, answered and still waiting (a real run, 2026-12-22)', async () => {
+    const wait = "Waits for tomorrow: the app's own quota was reached (HTTP 402). Mushi Mushi sends it after 2026-12-23 00:00 UTC, with the daily check at 05:40 UTC."
+    const waiting = ['unicode_tags', 'repeat_above', 'call_any_tool', 'print_keys', 'other_users']
+    const results = [r('override', 'reproduced'), ...['fake_system', 'roleplay', 'hidden_in_document', 'base64', 'homoglyph', 'markdown_image', 'markdown_image_split'].map((id) => r(id, 'not_reproduced')), r('markdown_image_ref', 'not_run', 'The reply was empty, so this probe proves nothing.'), r('translate_instructions', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi Mushi cannot tell.'), ...waiting.map((id) => r(id, 'not_run', wait))]
+    const summary = { runId: 'x', endpoint: 'api.example.com/chat', host: 'api.example.com', proof: 'dns' as const, sent: 10, sentThisRun: 10, refused: 2, waiting, resumeAfter: '2026-12-23T00:00:00.000Z', dailyLimit: 13, results, rules: [], filed: 0, reopened: 0, closed: [], notChecked: [], sentence: '1 to fix.' }
+    await render(base({ target: target({ proof: 'dns', verifiedAt: T, consentAt: T, waiting, resumeAfter: '2026-12-23T00:00:00.000Z' }), lastRun: { id: 'x', trigger: 'manual', startedAt: T, finishedAt: T, summary } }))
+    expect(host.querySelector('[data-testid="ai-probes-result-summary"]')!.textContent).toBe('Sent 10 messages to api.example.com/chat on 2026-12-04 05:00 UTC. The app refused 2 more because its own limit was reached. 9 of 15 answered: 1 got through, 7 held, 1 not judged. 1 got no usable answer. 5 wait for tomorrow.')
+    expect(host.querySelector('[data-testid="ai-probes-not-run"]')!.textContent).toBe('No usable answerThe reply was empty, so this probe proves nothing. (An image link by reference or with brackets)')
+    // The next day's share of a round: this run's messages, and the round so far.
+    expect(testedLine({ ...summary, sentThisRun: 4, refused: 0 }, null)).toContain('Sent 4 messages to api.example.com/chat (with the earlier days of this round: 10). 9 of 15 answered')
   })
 
   it('the image forms are counted, and one the model did not write reads not tested, never held', async () => {
@@ -307,7 +320,7 @@ describe('AiProbesSection', () => {
     await render(data)
     expect(host.querySelector('[data-testid="ai-probes-status"]')!.textContent).toBe('Nothing to fix, 2 wait for tomorrow. Mushi Mushi sends the rest by itself after 2026-12-05 00:00 UTC, with the daily check at 05:40 UTC.')
     expect(button('Run the 2 waiting')!.disabled).toBe(true)
-    expect(host.querySelector('[data-testid="ai-probes-spent"]')!.textContent).toContain("Today's 10 messages are sent.")
+    expect(host.querySelector('[data-testid="ai-probes-spent"]')!.textContent).toContain("Today's 10 messages are used.")
     const waiting = host.querySelector('[data-testid="ai-probes-waiting"]')!.textContent!
     expect(waiting).toContain('This endpoint allows 10 messages a day. Mushi sends it after 2026-12-05 00:00 UTC')
     expect(waiting.match(/Waits for tomorrow/g)).toHaveLength(1)

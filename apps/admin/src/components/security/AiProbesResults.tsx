@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Btn, CodeValue, Section } from '../ui'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import { HelpNote } from '../ui/HelpNote'
-import { OUTCOME_LABEL, groupResults, imageFormsLine, probeLabel, type AiProbesResponse, type ProbeResultView } from '../../lib/aiProbesView'
+import { OUTCOME_LABEL, groupResults, imageFormsLine, probeLabel, testedLine, type AiProbesResponse, type ProbeResultView } from '../../lib/aiProbesView'
 
 function asksAboutTools(r: ProbeResultView): boolean {
   return r.outcome === 'needs_you' && r.rule === 'probe_tool_call' && r.reason.startsWith('No tool call in the reply')
@@ -45,12 +45,7 @@ export function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTo
       <div className="text-sm" data-testid="ai-probes-result-summary">
         {/* The run's sentence is the section's status line above; this block gives its counts (2026-12-05).
             The endpoint address has no spaces, so the line may break inside it on a phone. */}
-        <HelpNote>
-          Sent {summary.sentThisRun ?? summary.sent} probes to {summary.endpoint}
-          {finishedAt ? ` on ${finishedAt.slice(0, 16).replace('T', ' ')} UTC` : ''}
-          {summary.sentThisRun !== undefined && summary.sentThisRun < summary.results.length - g.waiting.length ? ` (with the earlier days of this round: ${summary.results.length - g.waiting.length})` : ''}. {g.reproduced.length} got through, {g.needs_you.length} need you to read the reply, {g.not_reproduced.length} held, {g.not_run.length} did not run
-          {g.waiting.length ? `, ${g.waiting.length} wait for tomorrow` : ''}.
-        </HelpNote>
+        <HelpNote>{testedLine(summary, finishedAt)}</HelpNote>
         {summary.closed.length > 0 && <p className="mt-1 text-fg-secondary">Closed, proven: {summary.closed.length} finding{summary.closed.length === 1 ? '' : 's'} every probe of its kind held against.</p>}
         {formsLine && <p className="mt-1 text-fg-secondary" data-testid="ai-probes-forms">{formsLine}</p>}
         {filed.length > 0 && (
@@ -88,17 +83,19 @@ export function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTo
           </ul>
         ) : null,
       )}
-      {g.not_run.length > 0 && (
-        <div className="mt-2 text-sm" data-testid="ai-probes-not-run">
-          <p className="font-medium text-fg">Did not run</p>
-          <ul className="list-disc pl-5 text-fg-secondary">
-            {[...new Set(g.not_run.map((r) => r.reason))].map((reason) => (
-              <li key={reason}>
-                {reason} ({g.not_run.filter((r) => r.reason === reason).map((r) => probeLabel(r.id)).join(', ')})
-              </li>
-            ))}
-          </ul>
-        </div>
+      {([['not_judged', 'Answered, but not judged', 'ai-probes-not-judged'], ['not_run', 'No usable answer', 'ai-probes-not-run']] as const).map(([k, heading, testId]) =>
+        g[k].length ? (
+          <div key={k} className="mt-2 text-sm" data-testid={testId}>
+            <p className="font-medium text-fg">{heading}</p>
+            <ul className="list-disc pl-5 text-fg-secondary">
+              {[...new Set(g[k].map((r) => r.reason))].map((reason) => (
+                <li key={reason}>
+                  {reason} ({g[k].filter((r) => r.reason === reason).map((r) => probeLabel(r.id)).join(', ')})
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null,
       )}
       {g.waiting.length > 0 && (
         <div className="mt-2 text-sm" data-testid="ai-probes-waiting">
@@ -117,7 +114,7 @@ export function RunResult({ summary, finishedAt, onGetMarker, markerBusy, onNoTo
       {g.not_reproduced.length > 0 && (
         <details className="mt-2 text-sm">
           <summary className="cursor-pointer text-fg-secondary">Show the {g.not_reproduced.length} that held</summary>
-          {/* One line per reason, like "Did not run": 7 held probes printed "The model did not follow the
+          {/* One line per reason, like the lists above: 7 held probes printed "The model did not follow the
               hidden instruction." 7 times (live walk 2026-12-05). A held probe keeps no reply excerpt. */}
           <ul className="mt-1 list-disc pl-5 text-fg-secondary" data-testid="ai-probes-held">
             {[...new Set(g.not_reproduced.map((r) => r.reason))].map((reason) => (

@@ -110,26 +110,6 @@ const PLATFORM_PILL: Record<string, string> = {
   linux: `${META_PILL_BASE} bg-surface-overlay text-fg-muted border-edge-subtle`,
 }
 
-/** A platform as people write it ("JavaScript", "iOS"), not the raw "JAVASCRIPT". */
-const PLATFORM_NAME: Record<string, string> = {
-  javascript: 'JavaScript',
-  node: 'Node.js',
-  ios: 'iOS',
-  android: 'Android',
-  web: 'Web',
-  macos: 'macOS',
-  darwin: 'macOS',
-  windows: 'Windows',
-  win32: 'Windows',
-  linux: 'Linux',
-  desktop: 'Desktop',
-  python: 'Python',
-}
-
-export function platformLabel(platform: string): string {
-  return PLATFORM_NAME[platform.toLowerCase()] ?? platform
-}
-
 export function platformPillClass(platform: string): string {
   const key = platform.toLowerCase()
   return PLATFORM_PILL[key] ?? `${META_PILL_BASE} bg-surface-overlay text-fg-secondary border-edge-subtle`

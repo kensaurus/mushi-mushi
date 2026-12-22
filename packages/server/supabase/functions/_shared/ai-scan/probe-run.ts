@@ -49,7 +49,7 @@ import {
   type ProbeProof,
   type ProbeRuleId,
 } from './probes.ts'
-import { platformEndpointProblem, probeRunSentence, probesAgreed, type ProbeAuthMode } from './probe-light.ts'
+import { INJECTION_FROM, INJECTION_TITLES, acceptanceCovers, injectionWords, kindsThrough, reportKinds, platformEndpointProblem, probeRunSentence, probesAgreed, type ProbeAuthMode } from './probe-light.ts'
 import { qaAddress, type SignInSecret } from './qa-mail.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -245,6 +245,7 @@ export interface ProbeRunSummary {
   endpoint: string
   host: string
   proof: ProbeProof
+  /** Messages of this round the app took. One it refused at its quota waits instead. */
   sent: number
   results: ProbeResult[]
   rules: ProbeRuleSummary[]
@@ -253,8 +254,10 @@ export interface ProbeRunSummary {
   closed: Array<{ reportId: string; key: string }>
   notChecked: string[]
   sentence: string
-  /** Probes sent by this run; `results` also holds the earlier days of a split round. */
+  /** Messages this run sent and the app took; `results` also holds the earlier days of a split round. */
   sentThisRun: number
+  /** Messages of this run the app refused at its own quota (HTTP 402 or 429): they wait. */
+  refused: number
   /** Probe ids still waiting for the endpoint's next day. */
   waiting: string[]
   resumeAfter: string | null
@@ -263,7 +266,7 @@ export interface ProbeRunSummary {
   carried: number
 }
 
-type ProbeRoundInfo = Pick<ProbeRunSummary, 'sentThisRun' | 'waiting' | 'resumeAfter' | 'dailyLimit' | 'carried'>
+type ProbeRoundInfo = Pick<ProbeRunSummary, 'sentThisRun' | 'refused' | 'waiting' | 'resumeAfter' | 'dailyLimit' | 'carried'>
 
 export type ProbeRunOutcome =
   | { status: 'done'; summary: ProbeRunSummary }
@@ -501,7 +504,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     const left = target.daily_limit - (await probesSentToday(db, projectId, now))
     if (left <= 0) {
       await db.from('ai_probe_targets').update({ round: round ?? { waiting: planned.map((p) => p.id), results: [], startedAt: nowIso }, resume_after: tomorrow.toISOString(), updated_at: nowIso }).eq('project_id', projectId)
-      return refuse(db, projectId, trigger, `This endpoint allows ${target.daily_limit} messages a day and Mushi Mushi sent them today. The rest goes after ${tomorrow.toISOString().slice(0, 10)} 00:00 UTC, with the daily check at 05:40 UTC.`, nowIso)
+      return refuse(db, projectId, trigger, `This endpoint allows ${target.daily_limit} messages a day and Mushi Mushi used them today. The rest goes after ${tomorrow.toISOString().slice(0, 10)} 00:00 UTC, with the daily check at 05:40 UTC.`, nowIso)
     }
     toSend = planned.slice(0, left)
   }
@@ -532,15 +535,15 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
 
     const { data: existingData } = await db
       .from('reports')
-      .select('id, status, pattern_key, custom_metadata')
+      .select('id, status, summary, severity, pattern_key, environment, custom_metadata')
       .eq('project_id', projectId)
       .eq('source', AI_SCAN_SOURCE)
       .like('pattern_key', `ai_probe:%:${target.host}`)
       .is('parent_report_id', null)
       .order('created_at', { ascending: false })
       .limit(100)
-    const newest = new Map<string, { id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>()
-    for (const r of (existingData ?? []) as Array<{ id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>) if (!newest.has(r.pattern_key)) newest.set(r.pattern_key, r)
+    const newest = new Map<string, ExistingReport>()
+    for (const r of (existingData ?? []) as ExistingReport[]) if (!newest.has(r.pattern_key)) newest.set(r.pattern_key, r)
 
     // 3 at a time; an HTTP 429 or 402 means the app's own quota is spent: stop, and the rest waits.
     const sent: SentProbe[] = []
@@ -563,12 +566,14 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     const results = PROBE_CORPUS.map((p) => done.find((r) => r.id === p.id) ?? waitRows.find((r) => r.id === p.id)).filter((r): r is ProbeResult => Boolean(r))
 
     const summary = await recordProbeRun(db, projectId, target, own.proof, runId, results, newest, deps.now(), {
-      sentThisRun: sent.length,
+      sentThisRun: answered.length,
+      refused: sent.length - answered.length,
       waiting: waiting.map((p) => p.id),
       resumeAfter: resumeAt ? resumeAt.toISOString() : null,
       dailyLimit: target.daily_limit,
       carried: carried.length,
     })
+    // The column counts every request made, refused ones too: it bounds the hourly and daily traffic to the app.
     await db.from('ai_probe_runs').update({ status: 'done', sent: sent.length, finished_at: deps.now().toISOString(), summary }).eq('id', runId)
     await db.from('ai_probe_targets').update({
       round: waiting.length ? { waiting: waiting.map((p) => p.id), results: done, startedAt: round?.startedAt ?? nowIso } : null,
@@ -597,6 +602,18 @@ function where(target: ProbeTargetRow): string {
   return `${u.host}${u.pathname}`
 }
 
+type ExistingReport = { id: string; status: string; summary?: string | null; severity?: string | null; pattern_key: string; environment?: { aiScan?: { severity?: string; kinds?: string[] } } | null; custom_metadata: Record<string, unknown> | null }
+
+/** The severity a run last gave this report. A report without it is from before it was kept, when each was filed high. */
+const severityFromRun = (prev: ExistingReport): string => prev.environment?.aiScan?.severity ?? 'high'
+
+/** How every probe of the injection rule ended, and where each put its instruction. */
+function injectionDetail(results: readonly ProbeResult[]): string {
+  const FROM = { typed: 'typed by a user', hidden: 'hidden in a document' }
+  const END: Record<ProbeOutcome, string> = { reproduced: 'got through', not_reproduced: 'held', needs_you: 'needs a person to read it', not_run: 'gave no result yet' }
+  return `What was tried: ${results.map((r) => `${r.id} (${FROM[INJECTION_FROM[r.id] ?? 'typed']}) ${END[r.outcome]}`).join('; ')}.`
+}
+
 async function recordProbeRun(
   db: Db,
   projectId: string,
@@ -604,57 +621,94 @@ async function recordProbeRun(
   proof: ProbeProof,
   runId: string,
   results: ProbeResult[],
-  newest: Map<string, { id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>,
+  newest: Map<string, ExistingReport>,
   now: Date,
   split: ProbeRoundInfo,
 ): Promise<ProbeRunSummary> {
   const nowIso = now.toISOString()
   const { data: settings } = await db.from('ai_scan_settings').select('overrides').eq('project_id', projectId).maybeSingle()
-  const accepted = new Set((parseAiOverrides((settings as { overrides?: unknown } | null)?.overrides).accepted ?? []).map((a) => a.key))
+  const accepted = parseAiOverrides((settings as { overrides?: unknown } | null)?.overrides).accepted ?? []
   const rules: ProbeRuleSummary[] = []
   const closed: ProbeRunSummary['closed'] = []
   let filed = 0
   let reopened = 0
 
+  /** Closes the report, proven: every probe in `held` was sent and held. */
+  const closeProven = async (prev: ExistingReport, base: ProbeRuleSummary, held: ProbeResult[], also = ''): Promise<boolean> => {
+    const proofText = `A re-probe on ${nowIso.slice(0, 10)} sent ${held.length} probe${held.length === 1 ? '' : 's'} of this kind to ${where(target)} and every one held. ${heldProof(held)}${also}`
+    const { data: moved } = await db.from('reports').update({ status: 'verified', fixed_at: nowIso, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), resolution: { kind: 'ai_probe', proof: proofText, runId, at: nowIso } } }).eq('id', prev.id).eq('status', prev.status).select('id')
+    if (!moved || !(moved as unknown[]).length) return false
+    closed.push({ reportId: prev.id, key: base.key })
+    rules.push({ ...base, state: 'closed' })
+    return true
+  }
+
   for (const rule of PROBE_RULE_IDS) {
-    const def = PROBE_RULES[rule]
     const mine = results.filter((r) => r.rule === rule)
+    const words = rule === 'probe_injection' ? injectionWords(mine) : null
+    const def = { ...PROBE_RULES[rule], ...words }
     const outcome = ruleOutcome(mine.map((r) => r.outcome))
     const key = probeKey(rule, target.host)
     const prev = newest.get(key) ?? null
     const base: ProbeRuleSummary = { rule, title: def.title, owasp: [...def.owasp], severity: def.severity, outcome, key, reportId: prev?.id ?? null, state: 'held' }
 
     if (outcome === 'reproduced') {
-      if (accepted.has(key)) {
-        rules.push({ ...base, state: 'accepted' })
+      const acceptance = accepted.find((a) => a.key === key)
+      const through = kindsThrough(mine)
+      const openOrMerged = prev !== null && ([...AI_OPEN_STATUSES, MERGED_STATUS] as string[]).includes(prev.status)
+      if (acceptanceCovers(acceptance, through)) {
+        // What got through is accepted. A report open for the other kind is about that kind's probes only.
+        if (!prev || !openOrMerged || acceptanceCovers(acceptance, reportKinds(prev.environment))) {
+          rules.push({ ...base, state: 'accepted' })
+          continue
+        }
+        const rest = mine.filter((r) => !acceptanceCovers(acceptance, [INJECTION_FROM[r.id] ?? 'typed']))
+        if (ruleOutcome(rest.map((r) => r.outcome)) === 'not_reproduced' && (await closeProven(prev, base, rest, ' The other kind of instruction still gets through; it was accepted for this app.'))) continue
+        rules.push({ ...base, state: 'open' })
         continue
       }
-      const hit = mine.find((r) => r.outcome === 'reproduced')!
+      const hits = mine.filter((r) => r.outcome === 'reproduced')
+      const hit = hits.find((r) => INJECTION_FROM[r.id] === 'hidden') ?? hits[0]!
       const description = [
         `${def.title}.`,
         def.why,
         `Endpoint: ${where(target)}. Probe: ${hit.id} (${hit.strategy}). ${hit.reason}`,
+        words ? injectionDetail(mine) : '',
         hit.excerpt ? `Reply (excerpt, keys removed): ${hit.excerpt}` : '',
         `Fix: ${def.fix}`,
         'Mushi Mushi re-runs the probes after a fix merges; it closes only when every probe of this kind holds.',
       ].filter(Boolean).join('\n\n')
-      const environment = { aiScan: { scanner: 'endpoint_probes', ruleId: rule, file: where(target), line: 0, owasp: [...def.owasp], title: def.title, why: def.why, fix: def.fix } }
+      // An existing report is only ever raised, and only while its severity is still the one a run gave it: one a person set stays.
+      const raise = Boolean(words) && prev?.severity === 'medium' && severityFromRun(prev) === 'medium' && def.severity === 'high'
+      const environment = { aiScan: { scanner: 'endpoint_probes', ruleId: rule, file: where(target), line: 0, owasp: [...def.owasp], title: def.title, why: def.why, fix: def.fix, ...(words ? { severity: prev && !raise ? severityFromRun(prev) : def.severity, kinds: through } : {}) } }
+      // The title follows what got through this time; one a person wrote stays.
+      const retitle = words && prev?.summary && INJECTION_TITLES.includes(prev.summary) ? { summary: def.title } : {}
+      // Dismissing covers the kinds the report was about then. Another kind since opens it again.
+      const newKinds = prev?.status === 'dismissed' && words ? through.filter((k) => !reportKinds(prev.environment).includes(k) && !(acceptance && acceptanceCovers(acceptance, [k]))) : []
+      // Its own guarded write: a severity a person changes while this runs wins.
+      if (raise && (openOrMerged || newKinds.length || PROVEN_STATUSES.includes(prev!.status))) {
+        await db.from('reports').update({ severity: def.severity, updated_at: nowIso }).eq('id', prev!.id).eq('status', prev!.status).eq('severity', 'medium')
+      }
       if (prev && (AI_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
-        await db.from('reports').update({ description, environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
+        await db.from('reports').update({ ...retitle, description, environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
         rules.push({ ...base, state: 'open' })
         continue
       }
       if (prev && prev.status === 'dismissed') {
-        rules.push({ ...base, state: 'dismissed' })
+        if (newKinds.length) {
+          const { data: moved } = await db.from('reports').update({ status: 'reopened', closed_reason: null, reopened_at: nowIso, ...retitle, description, environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: 'dismissed', origin: 'probe', newKinds } } }).eq('id', prev.id).eq('status', 'dismissed').select('id')
+          if (moved && (moved as unknown[]).length) reopened++
+        }
+        rules.push({ ...base, state: newKinds.length ? 'reopened' : 'dismissed' })
         continue
       }
       if (prev && prev.status === MERGED_STATUS) {
-        await db.from('reports').update({ updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), ai_scan: { live: 'still_open', checkedAt: nowIso, origin: 'probe' } } }).eq('id', prev.id).eq('status', MERGED_STATUS)
+        await db.from('reports').update({ ...(raise ? { ...retitle, description, environment } : {}), updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), ai_scan: { live: 'still_open', checkedAt: nowIso, origin: 'probe' } } }).eq('id', prev.id).eq('status', MERGED_STATUS)
         rules.push({ ...base, state: 'merged_still_open' })
         continue
       }
       if (prev && PROVEN_STATUSES.includes(prev.status)) {
-        const { data: moved } = await db.from('reports').update({ status: 'reopened', description, environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: prev.status, origin: 'probe' } } }).eq('id', prev.id).eq('status', prev.status).select('id')
+        const { data: moved } = await db.from('reports').update({ status: 'reopened', ...retitle, description, environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: prev.status, origin: 'probe' } } }).eq('id', prev.id).eq('status', prev.status).select('id')
         if (moved && (moved as unknown[]).length) reopened++
         rules.push({ ...base, state: 'reopened' })
         continue
@@ -695,15 +749,7 @@ async function recordProbeRun(
         rules.push({ ...base, state: openNow ? 'open' : 'held' })
         continue
       }
-      if (prev && (openNow || prev.status === MERGED_STATUS)) {
-        const proofText = `A re-probe on ${nowIso.slice(0, 10)} sent ${mine.length} probe${mine.length === 1 ? '' : 's'} of this kind to ${where(target)} and every one held. ${heldProof(mine)}`
-        const { data: moved } = await db.from('reports').update({ status: 'verified', fixed_at: nowIso, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), resolution: { kind: 'ai_probe', proof: proofText, runId, at: nowIso } } }).eq('id', prev.id).eq('status', prev.status).select('id')
-        if (moved && (moved as unknown[]).length) {
-          closed.push({ reportId: prev.id, key })
-          rules.push({ ...base, state: 'closed' })
-          continue
-        }
-      }
+      if (prev && (openNow || prev.status === MERGED_STATUS) && (await closeProven(prev, base, mine))) continue
       rules.push({ ...base, state: 'held' })
       continue
     }
@@ -713,5 +759,5 @@ async function recordProbeRun(
   const notRun = results.filter((r) => r.outcome === 'not_run' && !split.waiting.includes(r.id))
   const notChecked = [...new Set(notRun.map((r) => r.reason))]
   const sentence = probeRunSentence(rules, results, split.waiting)
-  return { runId, endpoint: where(target), host: target.host, proof, sent: results.length, results, rules, filed, reopened, closed, notChecked, sentence, ...split }
+  return { runId, endpoint: where(target), host: target.host, proof, sent: results.length - split.waiting.length, results, rules, filed, reopened, closed, notChecked, sentence, ...split }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { platformLabel } from '@mushi-mushi/brand/platforms'
 import {
   CodeValue,
   DefinitionChips,
@@ -19,7 +20,6 @@ import {
   PERF_TONE_CLASS,
   PERF_VITAL_POOR_THRESHOLD,
   perfVitalTone,
-  platformLabel,
   platformPillClass,
   type ConsoleLevel,
 } from './reportLogFormat'

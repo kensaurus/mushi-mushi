@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { Badge, Btn, Callout, Card, SegmentedControl } from '../ui'
 import { IconCheck } from '../icons'
 import { apiFetchMutate } from '../../lib/supabase'
+import { SideBySide } from './SideBySide'
 import { VitalText } from '../signal/VitalText'
 import { foldSteps, problemLines, UX_PLAN_STEP_META, UX_STATUS_META, type UxIterationRow, type UxSurfaceRow, type UxViewport } from '../../lib/uxRuns'
 
@@ -136,16 +137,11 @@ export function UxSurfaceDetail({ projectId, runId, surface, iterations, working
       <div className={vp === 'mobile' && plan ? 'flex flex-col gap-4 xl:flex-row xl:items-start' : 'flex flex-col gap-4'}>
         <div className={vp === 'mobile' && plan ? 'min-w-0 xl:w-96 xl:shrink-0' : 'min-w-0'}>
       {before && after && view === 'side' ? (
-        <div className={`grid grid-cols-2 gap-2 ${vp === 'mobile' ? 'max-w-xl' : ''}`}>
-          <figure className="m-0 min-w-0">
-            <figcaption className="mb-1 text-2xs text-fg-muted">Before · problem score {surface.penalty_before ?? '—'}</figcaption>
-            <img src={before} alt="Before" className="block h-auto w-full rounded-md border border-edge-subtle bg-surface" />
-          </figure>
-          <figure className="m-0 min-w-0">
-            <figcaption className="mb-1 text-2xs text-fg-muted">{afterLabel} · problem score {afterScore ?? '—'}</figcaption>
-            <img src={after} alt={afterLabel} className="block h-auto w-full rounded-md border border-edge-subtle bg-surface" />
-          </figure>
-        </div>
+        <SideBySide
+          className={vp === 'mobile' ? 'max-w-xl' : ''}
+          before={{ caption: `Before · problem score ${surface.penalty_before ?? '—'}`, alt: 'Before', url: before }}
+          after={{ caption: `${afterLabel} · problem score ${afterScore ?? '—'}`, alt: afterLabel, url: after }}
+        />
       ) : before ? (
         <div className="flex flex-col gap-2">
           <div className={`relative overflow-hidden rounded-md border border-edge-subtle bg-surface ${vp === 'mobile' ? 'max-w-sm' : ''}`}>

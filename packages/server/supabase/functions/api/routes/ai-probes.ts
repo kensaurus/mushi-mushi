@@ -54,6 +54,9 @@ import {
   MAX_PROBE_HEADER_VALUE,
   PROBE_RUN_SIZE,
   PROBES_PER_HOUR,
+  acceptanceCovers,
+  kindsThrough,
+  reportKinds,
   mintProbeToken,
   newMarker,
   normalizeProbeEndpoint,
@@ -64,6 +67,8 @@ import {
   utcDayStart,
   templateProblem,
   withCurrentRuleStates,
+  withInjectionWords,
+  withTestedCounts,
   PROBE_TO_FIX_STATES,
   type ProbeAuthMode,
 } from '../../_shared/ai-scan/probe-light.ts'
@@ -224,7 +229,7 @@ async function audit(deps: AiProbeRouteDeps, db: Db, c: Context, projectId: stri
   })
 }
 
-/** Probes sent today, for an endpoint with a daily limit. */
+/** Requests made today (refused ones too), for an endpoint with a daily limit. */
 async function sentToday(db: Db, projectId: string, now: Date): Promise<number> {
   const { data } = await db.from('ai_probe_runs').select('sent').eq('project_id', projectId).gte('started_at', utcDayStart(now).toISOString())
   return ((data ?? []) as Array<{ sent: number }>).reduce((n, r) => n + (r.sent ?? 0), 0)
@@ -264,23 +269,31 @@ function withOwasp2026(summary: unknown): unknown {
 }
 
 /** ADR 0107: the last run as it reads now: a finding accepted or closed since the run is no longer "to fix". */
-async function currentSummary(db: Db, projectId: string, summary: unknown, noTools = false): Promise<unknown> {
-  summary = withOwasp2026(summary)
-  const s = summary as { rules?: Array<{ key: string; reportId: string | null; state: string }>; results?: Array<{ id: string; outcome: string }>; sentence?: string; waiting?: string[] } | null
+async function currentSummary(db: Db, projectId: string, stored: unknown, noTools = false): Promise<unknown> {
+  const summary = withOwasp2026(stored)
+  const s = summary as { rules?: Array<{ key: string; reportId: string | null; state: string }>; results?: Array<{ id: string; outcome: string; reason?: string }>; sentence?: string; waiting?: string[] } | null
   if (!s || !Array.isArray(s.rules) || !Array.isArray(s.results) || typeof s.sentence !== 'string') return summary
+  // What the run really tested, also for runs stored before the counts said so.
+  const run = withInjectionWords(withTestedCounts(s as Parameters<typeof withCurrentRuleStates>[0]))
   const filed = s.rules.filter((r) => (PROBE_TO_FIX_STATES as readonly string[]).includes(r.state))
   // "My app runs no tools" said after the run: its tool-call reply reads as held now, with no report to read.
-  if (!filed.length) return noTools ? withCurrentRuleStates(s as Parameters<typeof withCurrentRuleStates>[0], new Map(), new Set(), true) : summary
+  if (!filed.length) return noTools ? withCurrentRuleStates(run, new Map(), new Set(), true) : run
   const ids = filed.map((r) => r.reportId).filter((id): id is string => typeof id === 'string')
   const [reps, set] = await Promise.all([
-    ids.length ? db.from('reports').select('id, status').eq('project_id', projectId).in('id', ids) : Promise.resolve({ data: [], error: null }),
+    ids.length ? db.from('reports').select('id, status, environment').eq('project_id', projectId).in('id', ids) : Promise.resolve({ data: [], error: null }),
     db.from('ai_scan_settings').select('overrides').eq('project_id', projectId).maybeSingle(),
   ])
   // Unreadable now: show the run as it was, never a guess.
-  if (reps.error || set.error) return summary
-  const statuses = new Map(((reps.data ?? []) as Array<{ id: string; status: string }>).map((r) => [r.id, r.status]))
-  const accepted = new Set((parseAiOverrides((set.data as { overrides?: unknown } | null)?.overrides).accepted ?? []).map((a) => a.key))
-  return withCurrentRuleStates(s as Parameters<typeof withCurrentRuleStates>[0], statuses, accepted, noTools)
+  if (reps.error || set.error) return run
+  const rows = (reps.data ?? []) as Array<{ id: string; status: string; environment?: unknown }>
+  const statuses = new Map(rows.map((r) => [r.id, r.status]))
+  // As the run reads it: an acceptance counts only when it covers what got through and what the report is about.
+  const aboutKey = (key: string) => {
+    const report = rows.find((r) => r.id === filed.find((f) => f.key === key)?.reportId)
+    return [...kindsThrough(s.results!), ...(report ? reportKinds(report.environment) : [])]
+  }
+  const accepted = new Set((parseAiOverrides((set.data as { overrides?: unknown } | null)?.overrides).accepted ?? []).filter((a) => acceptanceCovers(a, aboutKey(a.key))).map((a) => a.key))
+  return withCurrentRuleStates(run, statuses, accepted, noTools)
 }
 
 async function getProbes(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
@@ -518,7 +531,7 @@ async function startRun(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   const dailyLimit = (target.daily_limit as number | null | undefined) ?? null
   if (dailyLimit && (await sentToday(db, a.projectId, deps.now())) >= dailyLimit) {
     const next = new Date(utcDayStart(deps.now()).getTime() + 86_400_000).toISOString().slice(0, 10)
-    return jsonError(c, 'DAILY_LIMIT', `This endpoint allows ${dailyLimit} messages a day and Mushi Mushi sent them today. The rest goes by itself after ${next} 00:00 UTC, with the daily check at 05:40 UTC.`, 429)
+    return jsonError(c, 'DAILY_LIMIT', `This endpoint allows ${dailyLimit} messages a day and Mushi Mushi used them today. The rest goes by itself after ${next} 00:00 UTC, with the daily check at 05:40 UTC.`, 429)
   }
   const b = await budget(db, a.projectId, deps.now(), plannedSize(target))
   if (b.nextAt) {

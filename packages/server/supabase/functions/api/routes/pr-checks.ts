@@ -7,6 +7,8 @@
  *                                           override), and what the check needs: may the GitHub App post checks
  *                                           on each repo, is "Mushi check" required there, a serve command, a
  *                                           worker that serves branches
+ *   GET  /v1/admin/projects/:id/pr-checks/:checkId/screens  a check's pages, before and after, with short-lived
+ *                                           links, and why a page was not compared
  *   POST /v1/admin/pr-checks/:id/recheck    check that head again now (members who can write)
  *   POST /v1/admin/projects/:id/pr-checks/run  { repo, number }: check an open PR now (one that was open before
  *                                           Mushi check was on has no check until its next commit)
@@ -26,6 +28,7 @@ import { denyViewerWrite } from '../viewer-gate.ts'
 import { loadQualityPolicy } from '../../_shared/quality-gate-db.ts'
 import { branchWorkerOnline, checkPullNow, overridePrCheck, recheckPrCheck } from '../../_shared/pr-check-db.ts'
 import { mushiCheckView, PR_CHECK_COLUMNS, type PrCheckRow } from '../../_shared/pr-check-read.ts'
+import { screensOfCheck } from '../../_shared/pr-check-screens.ts'
 import { PR_CHECK_NAME, policiesCoverage, screensCoverage } from '../../_shared/pr-check.ts'
 import { liveDetailsUrl, liveGithub } from '../../_shared/pr-check-github.ts'
 import { requiredChecks } from '../../_shared/github-pr-checks.ts'
@@ -144,6 +147,24 @@ export function registerPrCheckRoutes(app: Hono<{ Variables: Variables }>): void
         policiesCoverage: policiesCoverage(rows as never),
       },
     })
+  })
+
+  app.get('/v1/admin/projects/:id/pr-checks/:checkId/screens', jwtAuth, async (c: Ctx) => {
+    const projectId = c.req.param('id') ?? ''
+    const checkId = c.req.param('checkId') ?? ''
+    if (!UUID_RE.test(projectId) || !UUID_RE.test(checkId)) return jsonError(c, 'VALIDATION_ERROR', 'Not a check id.', 400)
+    const db = getServiceClient()
+    const access = await userCanAccessProject(db, c.get('userId') as string, projectId)
+    if (!access.allowed) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
+    const { data, error } = await db.from('pr_checks').select('head_sha, screens_run_id, checks').eq('project_id', projectId).eq('id', checkId).maybeSingle()
+    if (error) return dbError(c, error)
+    if (!data) return jsonError(c, 'NOT_FOUND', 'Check not found.', 404)
+    const row = data as Pick<PrCheckRow, 'head_sha' | 'screens_run_id' | 'checks'>
+    const pages = await screensOfCheck(db, projectId, row)
+    if (!pages) return jsonError(c, 'DB_ERROR', 'Could not read the pictures of this check.', 500)
+    // The links are for the person who asked and stop working soon.
+    c.header('Cache-Control', 'private, no-store')
+    return c.json({ ok: true, data: { headSha: row.head_sha, pages } })
   })
 
   app.post('/v1/admin/projects/:id/pr-checks/run', jwtAuth, async (c: Ctx) => {

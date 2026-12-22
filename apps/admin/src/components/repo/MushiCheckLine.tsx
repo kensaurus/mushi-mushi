@@ -3,7 +3,7 @@
  * PURPOSE: One open pull request's "Mushi check" (ADR 0116) on Fixes → Pull
  *          requests: the word (OK, Needs you, Not checked, Running),
  *          the one sentence that says why, every problem by file and line
- *          behind "Show the problems", and the next step: Check again, Check
+ *          behind "Show the problems", and the next step: See the screens, Check again, Check
  *          this pull request now (open before the check was on), or Override
  *          with a reason (owners and admins; the server refuses others in
  *          words). The row is the target of GitHub's "Details" link.
@@ -11,6 +11,7 @@
 
 import { useState } from 'react'
 import { Badge, Btn, Input } from '../ui'
+import { SeeTheScreens } from './CheckScreens'
 import {
   isMushiCheckNote,
   mushiCheckState,
@@ -30,26 +31,46 @@ interface Props {
   onChanged: () => void
 }
 
-/** Plain names for the server's long hold reasons (the full sentence stays in the tooltip). */
-const REASON_WORDS: ReadonlyArray<[RegExp, string]> = [
-  [/changes a fact in the copy/i, 'Copy fact changed'],
-  [/screen|page score|score drop/i, 'Screen got worse'],
-  [/destructive|deletes|drops? (a |the )?table/i, 'Destructive change'],
-  [/design rule|token|arbitrary/i, 'Design rule'],
-  [/easy to understand|reading level|plain/i, 'Harder to read'],
-  [/policy|security/i, 'Policy'],
-]
+type CheckItem = MushiCheckView['checks'][number]
+
+/** Plain names for what a failed item found; an item with no name here shows its own first words. */
+const FAIL_WORDS: Partial<Record<CheckItem['id'], string>> = {
+  screens: 'Screen got worse',
+  design_rules: 'Design rule',
+  comprehension: 'Harder to read',
+  destructive: 'Destructive change',
+  ci_config: 'CI files changed',
+  policies: 'Policy',
+  guards: 'Bug guard weakened',
+  api_contract: 'API contract',
+}
+
+/**
+ * The name of the item a reason comes from, by its result. Never by the words in the reason: a check
+ * that could not compare the screens talks about screens too, and read "Screen got worse".
+ */
+function itemWords(item: CheckItem, running: boolean): string | null {
+  if (item.status === 'fail') {
+    if (item.id === 'facts') return item.detail.includes('a fact in the copy') ? 'Copy fact changed' : null
+    return FAIL_WORDS[item.id] ?? null
+  }
+  if (item.status !== 'not_checked') return null
+  // A finished look that settled nothing is the person's to make. A setup gap or a look still running says so itself.
+  if (item.id === 'screens' && !running && !item.advisory) return 'Screens: look yourself'
+  return item.label.split(' (')[0] || null
+}
 
 /**
  * One short reason for a row ("Copy fact changed · photoAskCopy.ts:132"), never the quoted excerpt
- * (owner, 2026-12-15: "text walls"). @internal Exported for tests.
+ * (owner, 2026-12-15: "text walls"). `line` is mushiCheckState's sentence: the detail of one item, or
+ * the console's own words. @internal Exported for tests.
  */
-export function shortReason(line: string): string {
+export function shortReason(line: string, check: Pick<MushiCheckView, 'status' | 'checks'>): string {
   const text = line.replace(/^Held:\s*/, '')
-  const loc = text.match(/\(([^()\s]+:\d+)\)/)?.[1]
-  const named = REASON_WORDS.find(([re]) => re.test(text))?.[1]
-  const head = named ?? text.split(/[:(.]/)[0]!.trim()
+  const item = check.checks.find((c) => c.detail === text)
+  const head = (item && itemWords(item, check.status !== 'done')) ?? text.split(/[:(.]/)[0]!.trim()
   const short = head.length > 42 ? `${head.slice(0, 41).trimEnd()}…` : head
+  const loc = item?.status === 'not_checked' ? undefined : text.match(/\(([^()\s]+:\d+)\)/)?.[1]
   return loc ? `${short} · ${loc.split('/').pop()}` : short
 }
 
@@ -102,7 +123,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
         <Badge tone={s.tone}>Mushi check: {s.word}</Badge>
         {/* One short reason; the whole sentence is the tooltip and the problems sit behind the toggle. */}
         <span className="min-w-0 truncate text-fg-secondary" title={s.line} data-testid="mushi-check-line">
-          {s.word === 'OK' && s.tone === 'ok' ? null : shortReason(s.line)}
+          {s.word === 'OK' && s.tone === 'ok' ? null : shortReason(s.line, check)}
         </span>
         {shown > 0 && (
           <Btn kind="open" glyph="down" size="sm" variant="link" aria-expanded={showHits} onClick={() => setShowHits((v) => !v)}>
@@ -113,6 +134,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
         )}
         {more ? (
           <>
+            {check.hasScreens && <SeeTheScreens projectId={projectId} number={number} checkId={check.id} />}
             <Btn kind="run" size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
               Check again
             </Btn>

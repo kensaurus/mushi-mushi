@@ -304,3 +304,12 @@ test('parseArgs reads inputs from the environment, flags override', () => {
   assert.deepEqual(opts, { testCommand: 'pytest {files}', testGlobs: '', baseRef: 'main', timeoutMinutes: 8, dryRun: true })
   assert.throws(() => parseArgs(['--nope'], {}), /unknown option/)
 })
+
+test('the check shows a picture in the test output as text, and still parses to the same result', () => {
+  const log = 'x ![a](https://pictures.example.com/p.png) <img src="https://pictures.example.com/p.png">'
+  const result = buildResult({ headSha: 'a'.repeat(40), baseSha: 'b'.repeat(40), tests: ['src/![a](b).test.ts'], head: 'pass', base: 'fail', verdict: 'verified', command: 'npm test', runner: 'r', durationS: 1, log })
+  const { output } = checkRunPayload(result, { note: 'n ![a](https://pictures.example.com/p.png) <img src=x>' })
+  assert.doesNotMatch(output.text, /!\[|</)
+  assert.doesNotMatch(output.summary, /!\[|<img/)
+  assert.deepEqual(JSON.parse(output.text), JSON.parse(JSON.stringify(result)))
+})

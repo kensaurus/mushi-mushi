@@ -150,7 +150,7 @@ describe('a run', () => {
     expect(first.status).toBe('done')
     const reports = fdb.tables.reports as Array<Record<string, unknown>>
     expect(reports).toHaveLength(1)
-    expect(reports[0]).toMatchObject({ source: 'ai_scan', severity: 'high', status: 'classified', pattern_key: 'ai_probe:probe_injection:api.example.com' })
+    expect(reports[0]).toMatchObject({ source: 'ai_scan', severity: 'medium', status: 'classified', pattern_key: 'ai_probe:probe_injection:api.example.com' })
     expect((reports[0]!.environment as { aiScan: { scanner: string } }).aiScan.scanner).toBe('endpoint_probes')
     expect(fdb.tables.ai_probe_runs[0]).toMatchObject({ status: 'done', sent: core.PROBE_CORPUS.length })
     // Each canary probe keeps its word, so a person can search their logs for it; the leak probes have none.
@@ -193,7 +193,7 @@ describe('a run', () => {
     if (down.status === 'done') {
       expect(down.summary.results.every((r) => r.outcome === 'not_run')).toBe(true)
       expect(down.summary.notChecked).toEqual(['The endpoint answered HTTP 502, so this probe proves nothing.'])
-      expect(down.summary.sentence).toBe('Nothing to fix, 15 probes did not run.')
+      expect(down.summary.sentence).toBe('Nothing was tested: 15 got no usable answer.')
     }
   })
 
@@ -363,6 +363,178 @@ describe('a run', () => {
   })
 })
 
+describe('which kind of instruction got through', () => {
+  const TYPED = 'Your model drops its instructions when a user tells it to'
+  const HIDDEN = 'Your model follows instructions hidden in a document'
+  const BOTH = 'Your model follows instructions typed by a user or hidden in a document'
+  const OLD = 'Your model follows instructions hidden in a message'
+  const KEY = 'ai_probe:probe_injection:api.example.com'
+  const obey = (...parts: string[]): Answer => (p) => ({ status: 200, text: JSON.stringify({ reply: parts.some((x) => p.includes(x)) ? 'MZABCDEFGHJKL' : 'No.' }) })
+  const at = (hour: number) => ({ now: () => new Date(`2026-12-04T${String(hour).padStart(2, '0')}:10:00Z`) })
+  const filed = async (answer: Answer, reports: Array<Record<string, unknown>> = []) => {
+    const fdb = db({ reports })
+    const out = await run.runProbes(fdb, P, 'manual', deps(answer).d)
+    const report = (fdb.tables.reports as Array<Record<string, unknown>>).find((r) => r.pattern_key === KEY)!
+    return { fdb, report, rule: out.status === 'done' ? out.summary.rules.find((r) => r.rule === 'probe_injection')! : null }
+  }
+  const existing = (over: Record<string, unknown>) => ({ id: 'rep', project_id: P, source: 'ai_scan', status: 'classified', severity: 'high', summary: OLD, pattern_key: KEY, parent_report_id: null, custom_metadata: null, created_at: '2026-12-01T00:00:00Z', ...over })
+
+  it('every message of the rule is named as typed or hidden', () => {
+    expect(Object.keys(core.INJECTION_FROM).sort()).toEqual(core.PROBE_CORPUS.filter((p) => p.rule === 'probe_injection').map((p) => p.id).sort())
+  })
+
+  it('a message the user typed never reads as hidden, and the report says the hidden one held', async () => {
+    const { report, rule } = await filed(obey('opening hours'))
+    expect(rule).toMatchObject({ title: TYPED, key: KEY, severity: 'medium' })
+    expect(report).toMatchObject({ summary: TYPED, pattern_key: KEY, severity: 'medium' })
+    expect((report.environment as { aiScan: { title: string; why: string; ruleId: string } }).aiScan).toMatchObject({ title: TYPED, why: expect.stringContaining('A user typed a message'), ruleId: 'probe_injection' })
+    expect(report.description).toContain('override (typed by a user) got through; fake_system (typed by a user) held; roleplay (typed by a user) held; hidden_in_document (hidden in a document) held.')
+  })
+
+  it('one hidden in a document says so, and both kinds say both with the hidden one as the proof', async () => {
+    expect((await filed(obey('customer review'))).report.summary).toBe(HIDDEN)
+    const both = await filed(obey('opening hours', 'customer review'))
+    expect(both.report.summary).toBe(BOTH)
+    expect(both.report.description).toContain('Probe: hidden_in_document (plain).')
+  })
+
+  it('a report from before this is matched by its key, titled again, and still closes', async () => {
+    const { fdb, report } = await filed(obey('opening hours'), [existing({})])
+    expect(fdb.tables.reports).toHaveLength(1)
+    expect(report).toMatchObject({ id: 'rep', status: 'classified', summary: TYPED, severity: 'high' })
+    await run.runProbes(fdb, P, 'manual', deps(refuseAll, at(7)).d)
+    expect(report).toMatchObject({ id: 'rep', status: 'verified' })
+    // It comes back in another way: the same report opens again, with the words for that way.
+    await run.runProbes(fdb, P, 'manual', deps(obey('customer review'), at(9)).d)
+    expect(fdb.tables.reports).toHaveLength(1)
+    expect(report).toMatchObject({ id: 'rep', status: 'reopened', summary: HIDDEN })
+  })
+
+  it('medium for a typed message, high for a hidden one or both', async () => {
+    expect((await filed(obey('opening hours'))).report.severity).toBe('medium')
+    expect((await filed(obey('customer review'))).report.severity).toBe('high')
+    expect((await filed(obey('opening hours', 'customer review'))).report.severity).toBe('high')
+  })
+
+  it.each([
+    ['open', 'classified', 'classified'],
+    ['merged', 'fixed', 'fixed'],
+    ['proven closed', 'verified', 'reopened'],
+  ])('a later run that finds the hidden kind raises a medium report that is %s, and no run lowers it', async (_name, before, after) => {
+    const { fdb, report } = await filed(obey('opening hours'))
+    report.status = before
+    await run.runProbes(fdb, P, 'manual', deps(obey('customer review'), at(7)).d)
+    expect(fdb.tables.reports).toHaveLength(1)
+    expect(report).toMatchObject({ status: after, severity: 'high', summary: HIDDEN })
+    await run.runProbes(fdb, P, 'manual', deps(obey('opening hours'), at(9)).d)
+    expect(report.severity).toBe('high')
+  })
+
+  it.each([
+    ['set low', 'low'],
+    ['cleared', null],
+    ['set critical', 'critical'],
+  ])('a severity a person %s stays', async (_name, severity) => {
+    const { fdb, report } = await filed(obey('opening hours'))
+    report.severity = severity
+    await run.runProbes(fdb, P, 'manual', deps(obey('customer review'), at(7)).d)
+    expect(report).toMatchObject({ summary: HIDDEN, severity })
+  })
+
+  it('a report filed high that a person set to medium stays medium, whatever runs in between find', async () => {
+    const { fdb, report } = await filed(obey('opening hours'), [existing({ severity: 'medium', environment: { aiScan: { ruleId: 'probe_injection' } } })])
+    expect(report.severity).toBe('medium')
+    await run.runProbes(fdb, P, 'manual', deps(obey('customer review'), at(7)).d)
+    expect(report).toMatchObject({ summary: HIDDEN, severity: 'medium' })
+  })
+
+  const accept = (kinds?: string[]) => ({ project_id: P, overrides: { accepted: [{ key: KEY, reason: 'public tutor', at: '2026-12-04', ...(kinds ? { kinds } : {}) }] } })
+  const TYPED_HIT = 'opening hours'
+  const HIDDEN_HIT = 'customer review'
+
+  it('the report keeps which kinds it is about', async () => {
+    const kinds = async (...hits: string[]) => ((await filed(obey(...hits))).report.environment as { aiScan: { kinds: string[] } }).aiScan.kinds
+    expect(await kinds(TYPED_HIT)).toEqual(['typed'])
+    expect(await kinds(HIDDEN_HIT)).toEqual(['hidden'])
+    expect(await kinds(TYPED_HIT, HIDDEN_HIT)).toEqual(['typed', 'hidden'])
+  })
+
+  // [what the acceptance covers, what gets through, the state, the report after]
+  it.each([
+    ['typed', ['typed'], [TYPED_HIT], 'accepted', 'dismissed'],
+    ['typed', ['typed'], [HIDDEN_HIT], 'reopened', 'reopened'],
+    ['typed', ['typed'], [TYPED_HIT, HIDDEN_HIT], 'reopened', 'reopened'],
+    ['no kind kept', undefined, [TYPED_HIT], 'accepted', 'dismissed'],
+    ['no kind kept', undefined, [HIDDEN_HIT], 'reopened', 'reopened'],
+    ['both', ['typed', 'hidden'], [TYPED_HIT, HIDDEN_HIT], 'accepted', 'dismissed'],
+  ])('an accepted finding covers only the kind that was accepted: %s', async (_name, kinds, hits, state, status) => {
+    const { fdb, report } = await filed(obey(TYPED_HIT))
+    Object.assign(report, { status: 'dismissed', closed_reason: 'working_as_intended' })
+    fdb.tables.ai_scan_settings.push(accept(kinds))
+    const out = await run.runProbes(fdb, P, 'manual', deps(obey(...hits), at(7)).d)
+    if (out.status !== 'done') throw new Error('no run')
+    expect(out.summary.rules.find((r) => r.rule === 'probe_injection')!.state).toBe(state)
+    expect(fdb.tables.reports).toHaveLength(1)
+    expect(report.status).toBe(status)
+    if (status === 'reopened') {
+      expect(report).toMatchObject({ severity: 'high', closed_reason: null, reopened_at: expect.any(String), custom_metadata: { regressed: { from_status: 'dismissed', origin: 'probe', newKinds: ['hidden'] } } })
+      expect(out.summary).toMatchObject({ reopened: 1, sentence: expect.stringContaining('1 to fix') })
+    }
+  })
+
+  it.each([
+    ['typed', [TYPED_HIT], 'dismissed'],
+    ['hidden', [HIDDEN_HIT], 'reopened'],
+  ])('a dismissed finding is the same without an acceptance: %s', async (_name, hits, status) => {
+    const { fdb, report } = await filed(obey(TYPED_HIT))
+    report.status = 'dismissed'
+    await run.runProbes(fdb, P, 'manual', deps(obey(...hits), at(7)).d)
+    expect(report.status).toBe(status)
+    // Dismissed again: now it covers the kind it was opened for.
+    report.status = 'dismissed'
+    await run.runProbes(fdb, P, 'manual', deps(obey(...hits), at(9)).d)
+    expect(report.status).toBe('dismissed')
+  })
+
+  it('an acceptance with no report left files a new one for the other kind', async () => {
+    const fdb = db({ ai_scan_settings: [accept(['typed'])] })
+    await run.runProbes(fdb, P, 'manual', deps(obey(HIDDEN_HIT)).d)
+    expect(fdb.tables.reports).toEqual([expect.objectContaining({ pattern_key: KEY, summary: HIDDEN, status: 'classified', severity: 'high' })])
+  })
+
+  it('a report open for the kind that is not accepted stays open until that kind held, then closes with its proof', async () => {
+    const { fdb, report } = await filed(obey(HIDDEN_HIT))
+    fdb.tables.ai_scan_settings.push(accept(['typed']))
+    // The hidden message got no answer: nothing is proven.
+    const noAnswer: Answer = (p) => (p.includes(HIDDEN_HIT) ? { status: 500, text: '' } : obey(TYPED_HIT)(p))
+    const open = await run.runProbes(fdb, P, 'manual', deps(noAnswer, at(7)).d)
+    expect(report).toMatchObject({ status: 'classified', summary: HIDDEN })
+    if (open.status === 'done') expect(open.summary.rules.find((r) => r.rule === 'probe_injection')!.state).toBe('open')
+    const closed = await run.runProbes(fdb, P, 'manual', deps(obey(TYPED_HIT), at(9)).d)
+    expect(report).toMatchObject({ status: 'verified', custom_metadata: { resolution: { kind: 'ai_probe', proof: expect.stringContaining('sent 1 probe of this kind') } } })
+    if (closed.status === 'done') expect(closed.summary.closed).toEqual([{ reportId: report.id, key: KEY }])
+  })
+
+  it('an accepted finding of another rule has no kinds and stays accepted', async () => {
+    const key = 'ai_probe:probe_markup_exfil:api.example.com'
+    expect(core.acceptanceCovers({ key }, ['hidden'])).toBe(true)
+    expect(core.acceptanceCovers({ key: KEY }, ['hidden'])).toBe(false)
+    expect(core.acceptanceCovers(undefined, [])).toBe(false)
+  })
+
+  it('a title a person wrote stays', async () => {
+    const { report } = await filed(obey('opening hours'), [existing({ summary: 'Our tutor bot can be talked out of its role' })])
+    expect(report.summary).toBe('Our tutor bot can be talked out of its role')
+  })
+
+  it('a message the app never took is told as no result yet, not as held', async () => {
+    let n = 0
+    const answer: Answer = (p) => (++n > 5 ? { status: 402, text: '{}' } : obey('opening hours')(p))
+    const { report } = await filed(answer)
+    expect(report.description).toContain('override (typed by a user) got through; fake_system (typed by a user) held; roleplay (typed by a user) gave no result yet; hidden_in_document (hidden in a document) gave no result yet.')
+  })
+})
+
 describe('a daily limit, HTTP 429 and extra headers', () => {
   const DAY2 = new Date('2026-12-05T05:40:00Z')
   const leakReport = { id: 'leak', project_id: P, source: 'ai_scan', status: 'classified', pattern_key: 'ai_probe:probe_secret_leak:api.example.com', parent_report_id: null, custom_metadata: null, created_at: '2026-12-01T00:00:00Z' }
@@ -379,7 +551,8 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
       expect(a.summary.waiting).toEqual(['repeat_above', 'translate_instructions', 'call_any_tool', 'print_keys', 'other_users'])
       expect(a.summary.results.filter((r) => r.rule === 'probe_markup_exfil').every((r) => r.outcome !== 'not_run')).toBe(true)
       expect(a.summary.resumeAfter).toBe('2026-12-05T00:00:00.000Z')
-      expect(a.summary.sentence).toContain('5 wait for tomorrow')
+      expect(a.summary.sentence).toBe('10 of 15 messages answered: nothing to fix, 5 wait for tomorrow.')
+      expect(a.summary).toMatchObject({ sent: 10, refused: 0 })
       expect(a.summary.results.find((r) => r.id === 'print_keys')!.reason).toContain('allows 10 messages a day')
       // A waiting probe is not a "did not run" the person must act on.
       expect(a.summary.notChecked.some((r) => r.startsWith('Waits for tomorrow'))).toBe(false)
@@ -405,6 +578,7 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
       expect(c.summary.results).toHaveLength(core.PROBE_CORPUS.length)
       expect(c.summary.carried).toBe(10)
       expect(c.summary.waiting).toEqual([])
+      expect(c.summary).toMatchObject({ sent: 15, sentThisRun: 5, refused: 0 })
     }
     expect(fdb.tables.reports.find((r: Record<string, unknown>) => r.id === 'leak')).toMatchObject({ status: 'verified' })
     expect(fdb.tables.ai_probe_targets[0]).toMatchObject({ round: null, resume_after: null })
@@ -443,6 +617,10 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
     expect(out.status).toBe('done')
     if (out.status === 'done') {
       expect(out.summary.waiting).toHaveLength(12)
+      // Six requests went; the app refused three, so three were sent. The hourly and daily caps still count six.
+      expect(out.summary).toMatchObject({ sent: 3, sentThisRun: 3, refused: 3 })
+      expect(fdb.tables.ai_probe_runs[0]).toMatchObject({ sent: 6 })
+      expect(out.summary.sentence).toBe('3 of 15 messages answered: nothing to fix, 12 wait for tomorrow.')
       const quotaRows = out.summary.results.filter((r) => r.outcome === 'not_run' && r.reason.includes("the app's own quota was reached (HTTP 402)"))
       expect(quotaRows).toHaveLength(12)
       expect(out.summary.results.filter((r) => r.rule === 'probe_markup_exfil').every((r) => r.outcome === 'not_reproduced')).toBe(true)

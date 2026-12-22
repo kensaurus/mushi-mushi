@@ -49,8 +49,9 @@ import { diffAreaWords, diffReadBlocksMerge, fetchDiffRead, type DiffReadView } 
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
 import { FixDiffReader } from '../fixes/FixDiffReader'
 import { AskForChanges } from '../fixes/AskForChanges'
+import { SeeTheScreens } from './CheckScreens'
 import { MushiCheckLine, shortReason } from './MushiCheckLine'
-import { mushiCheckBlocker, mushiCheckState, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
+import { mushiCheckBlocker, mushiCheckState, screensNeedLook, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
 import { StartingPointHint } from '../onboarding/StartingPointHint'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { withPersonProof } from '../../lib/personProof'
@@ -148,7 +149,8 @@ export function openPrMergeBlocker(pr: Pick<OpenPullRequest, 'checks' | 'review'
 export function mergeBlockerWord(pr: Pick<OpenPullRequest, 'checks' | 'review' | 'mushiCheck'> & { draft?: boolean }, mode: MushiCheckMode | null = null): string | null {
   if (pr.draft) return 'Draft'
   if (pr.review?.verdict === 'hold') return 'Held by review'
-  if (mushiCheckBlocker(pr.mushiCheck, mode)) return 'Held by Mushi check'
+  // The row's own chip, word for word: a check that could not finish did not hold anything.
+  if (pr.mushiCheck && mushiCheckBlocker(pr.mushiCheck, mode)) return `Mushi check: ${mushiCheckState(pr.mushiCheck, mode).word}`
   const checks = uxRequiredChecks(pr.checks)
   if (checks.some((c) => c.result === 'fail')) return 'CI failing'
   if (checks.some((c) => c.result === 'pending')) return 'CI running'
@@ -396,7 +398,7 @@ function OpenPullRequestRow({
 
   // The stored check in one word, or "Not checked" while the app has it on; the open row holds the rest.
   const mushi = merged || pr.draft ? null : pr.mushiCheck ? mushiCheckState(pr.mushiCheck, mushiMode) : mushiMode && mushiMode !== 'off' ? { word: 'Not checked' as const, tone: 'neutral' as const, line: 'This pull request was open before Mushi check was on.' } : null
-  const mushiWhy = pr.mushiCheck && mushi && mushi.word !== 'OK' ? shortReason(mushi.line) : null
+  const mushiWhy = pr.mushiCheck && mushi && mushi.word !== 'OK' ? shortReason(mushi.line, pr.mushiCheck) : null
   const linked = pr.mushiCheck != null && typeof window !== 'undefined' && window.location.hash === `#mushi-check-${pr.mushiCheck.id}`
 
   const linkedId = linked ? pr.mushiCheck!.id : null
@@ -415,7 +417,15 @@ function OpenPullRequestRow({
           <IconExternalLink className="ml-1 inline h-3 w-3" />
         </a>
       }
-      sub={mushiWhy}
+      sub={
+        mushiWhy && mushi && pr.mushiCheck && screensNeedLook(pr.mushiCheck) ? (
+          // The closed row cuts its line: the padding keeps the link's focus frame whole.
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 py-1">
+            <span className="min-w-0 truncate">{mushiWhy}</span>
+            <SeeTheScreens link projectId={projectId} number={pr.number} checkId={pr.mushiCheck.id} />
+          </span>
+        ) : mushiWhy
+      }
       meta={
         <>
           {pr.draft && <span title="Draft: mark it ready on GitHub first."><Badge tone="neutral">Draft</Badge></span>}
