@@ -7,9 +7,10 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as Screens from '../../lib/screens'
 
 const lib = vi.hoisted(() => ({ uploadScreens: vi.fn(), reviewSentFolder: vi.fn(), stopServerReview: vi.fn() }))
-vi.mock('../../lib/screens', async (original) => ({ ...(await original<typeof import('../../lib/screens')>()), ...lib }))
+vi.mock('../../lib/screens', async (original) => ({ ...(await original<typeof Screens>()), ...lib }))
 vi.mock('../../lib/supabase', () => ({ apiFetch: vi.fn(), apiFetchMutate: vi.fn() }))
 
 import { ScreensAdd } from './ScreensAdd'
