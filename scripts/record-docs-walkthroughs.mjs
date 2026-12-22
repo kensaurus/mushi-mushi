@@ -37,7 +37,8 @@
  *
  * A journey may set `view` (screen size), `outWidth`, `locale` and `touch` (a
  * fingertip instead of a pointer): the landing's phone clips do.
- * WALKTHROUGH_WIDGET=next films the shop with that npm version of the widget.
+ * WALKTHROUGH_WIDGET=next films the shop with that npm version of the widget;
+ * WALKTHROUGH_WIDGET_FILE=packages/web/dist/mushi.loader.global.js with a build of yours.
  *
  * Frames come from the Chrome DevTools screencast at device scale 2, not
  * Playwright's video recorder, so text stays sharp after encoding.
@@ -79,6 +80,7 @@ const GUEST_PROFILE = process.env.WALKTHROUGH_GUEST_PROFILE || null
 /** The npm version or tag of the widget on the demo shop; the shop's own tag is the current major. */
 const WIDGET = process.env.WALKTHROUGH_WIDGET || '1'
 if (!/^[a-z0-9.-]+$/.test(WIDGET)) throw new Error('WALKTHROUGH_WIDGET must be an npm version or tag')
+const WIDGET_FILE = process.env.WALKTHROUGH_WIDGET_FILE || null
 const viewOf = (journey) => journey.view ?? VIEW
 const outWidthOf = (journey) => journey.outWidth ?? OUT_WIDTH
 const DEMO_HTML = readFileSync(join(HERE, 'demo-app.html'), 'utf8').replace('@mushi-mushi/web@1/', `@mushi-mushi/web@${WIDGET}/`)
@@ -137,6 +139,9 @@ async function guard(ctx, journey, transcript) {
     const url = req.url()
     if (url.startsWith('https://plant-shop.example/')) {
       return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: DEMO_HTML })
+    }
+    if (WIDGET_FILE && url.endsWith('/dist/mushi.loader.global.js')) {
+      return route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: readFileSync(WIDGET_FILE, 'utf8') })
     }
     if (url.startsWith('https://terminal.example/')) {
       const body = TERMINAL_HTML.replace('__TRANSCRIPT__', () => JSON.stringify(transcript ?? {}).replace(/</g, '\\u003c'))

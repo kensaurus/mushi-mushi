@@ -50,8 +50,6 @@ You don't have to wait for them. Reporting takes one tap, and Mushi Mushi also l
 
 ## See it work, on a real bug
 
-A real bug from Mushi Mushi's own app, from the report to the merged fix.
-
 ## What it takes
 
 - **No monitoring stack.** No Sentry, no logging service, no AI key of your own. Mushi Mushi's AI writes the diagnosis.
@@ -24363,7 +24361,7 @@ AI で作ったアプリに、バグ報告ボタンを。</>}
 
 ## 実際のバグで、流れを見る
 
-Mushi Mushi 自身のアプリで起きた実際のバグです。報告から、マージされた修正まで。動画の中の文字は英語です。
+動画の中の文字は英語です。
 
 ## 必要なもの
 
@@ -24394,7 +24392,9 @@ Mushi Mushi は、AI で作ったアプリのためのオープンソースの�
 
 ボタンと報告画面は、使う人のブラウザの言語に合わせて表示されます。日本語のブラウザなら、設定なしで日本語になります。対応している言語は、日本語、英語、スペイン語、タイ語、中国語（簡体字）です。それ以外の言語では英語で表示されます。
 
-## 詳しい始め方：Lovable・Bolt の場合
+## 詳しい始め方
+
+Lovable・Bolt の場合（約 5 分）
 
 ターミナルは使いません。5 分ほどで終わります。管理画面は英語なので、ボタン名は英語のまま書いています。
 
@@ -24410,7 +24410,7 @@ Mushi Mushi は、AI で作ったアプリのためのオープンソースの�
 
 画面つきの手順は [Lovable・Bolt 向けクイックスタート（英語）](/quickstart/lovable-bolt)にあります。
 
-## 詳しい始め方：Cursor・Claude Code の場合
+Cursor・Claude Code の場合
 
 アプリのフォルダで、次のコマンドを実行します。
 
