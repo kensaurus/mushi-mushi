@@ -122,6 +122,7 @@ const PLATFORM_NAME: Record<string, string> = {
   windows: 'Windows',
   win32: 'Windows',
   linux: 'Linux',
+  desktop: 'Desktop',
   python: 'Python',
 }
 

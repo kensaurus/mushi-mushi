@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-22-join-to-test-opens-the-app",
+      "date": "2026-12-22",
+      "title": "\"Join to test\" brings testers to the app they picked",
+      "summary": "On the bounty marketplace, \"Join to test\" led to sign-in and then to the tester home, so testers had to find the app again. Now the Apps page opens at that app and marks it \"You picked this\". This also works for new testers who fill in the join form or read the guide first. If the app is no longer open for testing, the page says so."
+    },
+    {
       "id": "2026-12-22-report-text-as-words",
       "date": "2026-12-22",
       "title": "Pull requests and chat messages show report text as words",
