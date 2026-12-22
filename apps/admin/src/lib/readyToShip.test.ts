@@ -161,13 +161,13 @@ describe('readyToShip', () => {
     expect(row(v, 'probes').state).toBe('needs_you')
   })
 
-  it('probes: an open probe finding blocks; a reply to read needs you; a probe that did not run leaves it partly checked', () => {
+  it('probes: an open probe finding blocks; a reply to read needs you; a probe without a result leaves it partly checked', () => {
     const openProbe = ai({ findings: [{ reportId: 'p', key: 'ai_probe:probe_injection:api.example.com', ruleId: null, title: 'Your model follows instructions hidden in a message', why: null, fix: null, severity: 'high', scanner: 'endpoint_probes', file: 'api.example.com/chat', line: 0, owasp: ['LLM01'], state: 'open', proof: null, updatedAt: null }] })
     const v = readyToShip(all({ ai: { data: openProbe } }))
     expect(row(v, 'probes').state).toBe('blocks')
     expect(row(v, 'ai_scan').state).toBe('ok')
     expect(row(readyToShip(all({ probes: { data: probes([result('needs_you')]) } })), 'probes')).toMatchObject({ state: 'needs_you', detail: '1 reply for you to read.' })
-    expect(row(readyToShip(all({ probes: { data: probes([result('not_reproduced'), result('not_run', 'x')]) } })), 'probes')).toMatchObject({ state: 'partial', detail: '1 probe did not run: The endpoint answered HTTP 401, so this probe proves nothing.' })
+    expect(row(readyToShip(all({ probes: { data: probes([result('not_reproduced'), result('not_run', 'x')]) } })), 'probes')).toMatchObject({ state: 'partial', detail: '1 probe gave no result: The endpoint answered HTTP 401, so this probe proves nothing.' })
   })
 
   it('probes: a round split by the endpoint’s daily limit is partly checked until the rest has gone', () => {

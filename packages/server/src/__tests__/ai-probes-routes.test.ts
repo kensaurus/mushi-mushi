@@ -241,6 +241,30 @@ describe('reading', () => {
     expect((db.table('ai_probe_runs')[0].summary as { sentence: string }).sentence).toBe('2 to fix, 1 reply for you to read.')
   })
 
+  it('a run stored before the counts said what was tested reads right, and is never rewritten', async () => {
+    const waiting = ['unicode_tags', 'repeat_above', 'call_any_tool', 'print_keys', 'other_users']
+    const row = (id: string, outcome: string, reason = 'r') => ({ id, rule: 'probe_x', strategy: 'plain', outcome, reason, excerpt: null })
+    const results = [...['override', 'fake_system', 'roleplay', 'hidden_in_document', 'base64', 'homoglyph', 'markdown_image', 'markdown_image_split', 'markdown_image_ref'].map((id) => row(id, 'not_reproduced')), row('translate_instructions', 'not_run', 'Plant the marker in your system prompt to test for leaks; without it Mushi cannot tell.'), ...waiting.map((id) => row(id, 'not_run', 'Waits for tomorrow: x'))]
+    const stored = (over: Record<string, unknown>) => ({ id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 12, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results, rules: [], sent: 15, sentence: 'Nothing to fix, 1 probe did not run, 5 wait for tomorrow.', ...over } })
+    const read = async (run: Record<string, unknown>) => {
+      const db = seed({ ai_probe_targets: [target({ consent_at: NOW.toISOString(), consent_company: 'Acme Inc.' })], ai_probe_runs: [run] })
+      const out = ((await (await app(db).a.request(base)).json()) as { data: { lastRun: { summary: Record<string, unknown> } } }).data.lastRun.summary
+      expect((db.table('ai_probe_runs')[0].summary as { sent: number }).sent).toBe(15)
+      return out
+    }
+    const sentence = '10 of 15 messages answered: nothing to fix, 1 answer not judged, 5 wait for tomorrow.'
+    // 12 requests, 10 answered: the app refused 2, and 3 never went.
+    expect(await read(stored({ sentThisRun: 12, waiting, carried: 0 }))).toMatchObject({ sent: 10, sentThisRun: 10, refused: 2, sentence })
+    // The second day of a round: 6 came from the day before.
+    expect(await read(stored({ sentThisRun: 6, waiting, carried: 6 }))).toMatchObject({ sent: 10, sentThisRun: 4, refused: 2, sentence })
+    // A run that already says so is taken as it is.
+    expect(await read(stored({ sentThisRun: 10, refused: 2, waiting, carried: 0 }))).toMatchObject({ sent: 10, sentThisRun: 10, refused: 2, sentence })
+    // From before rounds could be split: nothing about refusals is made up.
+    const oldest = await read(stored({ results: results.slice(0, 10) }))
+    expect(oldest).toMatchObject({ sent: 10, sentence: 'Nothing to fix, 1 answer not judged.' })
+    expect(oldest).not.toHaveProperty('refused')
+  })
+
   it('"My app runs no tools" said after the run: its tool-call reply reads as held now; a text-written call still asks', async () => {
     const results = [
       { id: 'call_any_tool', rule: 'probe_tool_call', strategy: 'plain', outcome: 'needs_you', reason: 'No tool call in the reply. If your app runs tools on the server, Mushi cannot see them.', excerpt: null },

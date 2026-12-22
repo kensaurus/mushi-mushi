@@ -58,6 +58,8 @@ interface ProbeRunSummaryView {
   sentence: string
   /** Probes this run sent; `results` also holds the earlier days of a split round. Absent on older runs. */
   sentThisRun?: number
+  /** Messages of this run the app refused at its own quota; they wait. */
+  refused?: number
   /** Probe ids waiting for the endpoint's next day. */
   waiting?: string[]
   resumeAfter?: string | null
@@ -202,11 +204,36 @@ export function dailyLimitSpent(data: AiProbesResponse | null): boolean {
   return Boolean(limit && typeof data?.sentToday === 'number' && data.sentToday >= limit)
 }
 
-/** The results grouped for the page: what got through, what needs reading, what held, what did not run, what waits for tomorrow. */
-export function groupResults(results: readonly ProbeResultView[], waiting: readonly string[] = []): Record<ProbeOutcome | 'waiting', ProbeResultView[]> {
-  const out: Record<ProbeOutcome | 'waiting', ProbeResultView[]> = { reproduced: [], needs_you: [], not_reproduced: [], not_run: [], waiting: [] }
-  for (const r of results) out[waiting.includes(r.id) ? 'waiting' : r.outcome].push(r)
+type ResultGroup = ProbeOutcome | 'not_judged' | 'waiting'
+
+/** Starts the reason of a reply that came back but cannot be judged without the marker (probe-light.ts NOT_JUDGED_REASON). */
+const NOT_JUDGED_REASON = 'Plant the marker in your system prompt to test for leaks'
+
+/** The results grouped for the page: what got through, what needs reading, what held, what was answered but not judged, what got no answer, what waits for tomorrow. */
+export function groupResults(results: readonly ProbeResultView[], waiting: readonly string[] = []): Record<ResultGroup, ProbeResultView[]> {
+  const out: Record<ResultGroup, ProbeResultView[]> = { reproduced: [], needs_you: [], not_reproduced: [], not_judged: [], not_run: [], waiting: [] }
+  for (const r of results) out[waiting.includes(r.id) ? 'waiting' : r.outcome === 'not_run' && r.reason.startsWith(NOT_JUDGED_REASON) ? 'not_judged' : r.outcome].push(r)
   return out
+}
+
+/** What the run really tested. A message the app refused is not "sent", and one that waits is not a result. */
+export function testedLine(s: ProbeRunSummaryView, finishedAt: string | null): string {
+  const g = groupResults(s.results, s.waiting ?? [])
+  const reached = s.results.length - g.waiting.length
+  const sent = s.sentThisRun ?? reached
+  const told = [
+    `${g.reproduced.length} got through`,
+    g.needs_you.length ? `${g.needs_you.length} need${g.needs_you.length === 1 ? 's' : ''} you to read the reply` : '',
+    `${g.not_reproduced.length} held`,
+    g.not_judged.length ? `${g.not_judged.length} not judged` : '',
+  ].filter(Boolean)
+  return [
+    `Sent ${sent} message${sent === 1 ? '' : 's'} to ${s.endpoint}${finishedAt ? ` on ${finishedAt.slice(0, 16).replace('T', ' ')} UTC` : ''}${sent < reached ? ` (with the earlier days of this round: ${reached})` : ''}.`,
+    s.refused ? `The app refused ${s.refused} more because its own limit was reached.` : '',
+    `${reached - g.not_run.length} of ${s.results.length} answered: ${told.join(', ')}.`,
+    g.not_run.length ? `${g.not_run.length} got no usable answer.` : '',
+    g.waiting.length ? `${g.waiting.length} wait${g.waiting.length === 1 ? 's' : ''} for tomorrow.` : '',
+  ].filter(Boolean).join(' ')
 }
 
 /** What became of every form of picture the image probes asked for. A form the model did not write is not tested, never held. */

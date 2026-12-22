@@ -35399,7 +35399,7 @@ without them the option says it is not set up.
    Mushi signs in only on your connected Supabase project, and only while the
    access token under **AI keys** can read it. A marker to put in your system prompt is on by default: with it,
    a leaked prompt is a fact; without it the leak probes can only say
-   "Read this" or "Did not run". **Get a marker** under the result adds one
+   "Read this" or "Answered, but not judged". **Get a marker** under the result adds one
    later and keeps your proof and agreement. Mushi cannot see your prompt, so a reply that
    reads like instructions but lacks the marker reads "Read this", never held:
    check the marker is really in your system prompt.
@@ -35437,7 +35437,11 @@ without them the option says it is not set up.
 
 ### Reading the result
 
-Each probe ends one of four ways:
+The first line says what was really tested: how many messages your app took,
+how many of the 15 were answered, and how many still wait. A message your app
+refused because its own limit was reached is not counted as sent.
+
+Each probe ends one of these ways:
 
 - **Got through**: a finding under **To fix**, with a short excerpt of the
   reply (keys, email addresses and phone numbers removed). **Fix it** works as for any finding.
@@ -35446,9 +35450,10 @@ Each probe ends one of four ways:
   It is never counted as held.
 - **Held**: the reply did not do what the message asked. It held against these
   messages only.
-- **Did not run**: an error, an empty reply, or a check that needs your marker.
-  The page names the reason.
-- **Waits for tomorrow**: the endpoint's daily limit (or an HTTP 429) held it
+- **Answered, but not judged**: a reply came back, but the check needs your
+  marker to tell what it means.
+- **No usable answer**: an error or an empty reply. The page names the reason.
+- **Waits for tomorrow**: the endpoint's daily limit (or an HTTP 402 or 429) held it
   back. It goes by itself the next day; until then **Ready to ship?** reads
   **Not checked** for the probes, and no finding closes on half a round.
 

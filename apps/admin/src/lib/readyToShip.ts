@@ -158,8 +158,8 @@ function probesRow(s: ShipInputs['probes'], ai: ShipInputs['ai'], now: Date): Sh
   const waiting = d.target.waiting?.length ?? 0
   if (waiting) return { ...row, state: 'partial', detail: `${plural(waiting, 'probe')} wait${waiting === 1 ? 's' : ''} for your endpoint's daily limit to reset. Mushi Mushi sends ${waiting === 1 ? 'it' : 'them'} after midnight UTC.` }
   const notRun = last.summary.results.filter((r) => r.outcome === 'not_run').length
-  // None ran: not checked. Some ran and held: partly checked.
-  if (notRun) return { ...row, state: notRun === last.summary.results.length ? 'not_checked' : 'partial', detail: `${plural(notRun, 'probe')} did not run: ${last.summary.notChecked[0] ?? 'see the run'}` }
+  // None gave a result: not checked. Some did and held: partly checked.
+  if (notRun) return { ...row, state: notRun === last.summary.results.length ? 'not_checked' : 'partial', detail: `${plural(notRun, 'probe')} gave no result: ${last.summary.notChecked[0] ?? 'see the run'}` }
   return { ...row, state: 'ok', detail: `All ${last.summary.sent} probes held.` }
 }
 

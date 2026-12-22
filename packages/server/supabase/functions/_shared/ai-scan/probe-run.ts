@@ -245,6 +245,7 @@ export interface ProbeRunSummary {
   endpoint: string
   host: string
   proof: ProbeProof
+  /** Messages of this round the app took. One it refused at its quota waits instead. */
   sent: number
   results: ProbeResult[]
   rules: ProbeRuleSummary[]
@@ -253,8 +254,10 @@ export interface ProbeRunSummary {
   closed: Array<{ reportId: string; key: string }>
   notChecked: string[]
   sentence: string
-  /** Probes sent by this run; `results` also holds the earlier days of a split round. */
+  /** Messages this run sent and the app took; `results` also holds the earlier days of a split round. */
   sentThisRun: number
+  /** Messages of this run the app refused at its own quota (HTTP 402 or 429): they wait. */
+  refused: number
   /** Probe ids still waiting for the endpoint's next day. */
   waiting: string[]
   resumeAfter: string | null
@@ -263,7 +266,7 @@ export interface ProbeRunSummary {
   carried: number
 }
 
-type ProbeRoundInfo = Pick<ProbeRunSummary, 'sentThisRun' | 'waiting' | 'resumeAfter' | 'dailyLimit' | 'carried'>
+type ProbeRoundInfo = Pick<ProbeRunSummary, 'sentThisRun' | 'refused' | 'waiting' | 'resumeAfter' | 'dailyLimit' | 'carried'>
 
 export type ProbeRunOutcome =
   | { status: 'done'; summary: ProbeRunSummary }
@@ -501,7 +504,7 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     const left = target.daily_limit - (await probesSentToday(db, projectId, now))
     if (left <= 0) {
       await db.from('ai_probe_targets').update({ round: round ?? { waiting: planned.map((p) => p.id), results: [], startedAt: nowIso }, resume_after: tomorrow.toISOString(), updated_at: nowIso }).eq('project_id', projectId)
-      return refuse(db, projectId, trigger, `This endpoint allows ${target.daily_limit} messages a day and Mushi Mushi sent them today. The rest goes after ${tomorrow.toISOString().slice(0, 10)} 00:00 UTC, with the daily check at 05:40 UTC.`, nowIso)
+      return refuse(db, projectId, trigger, `This endpoint allows ${target.daily_limit} messages a day and Mushi Mushi used them today. The rest goes after ${tomorrow.toISOString().slice(0, 10)} 00:00 UTC, with the daily check at 05:40 UTC.`, nowIso)
     }
     toSend = planned.slice(0, left)
   }
@@ -563,12 +566,14 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
     const results = PROBE_CORPUS.map((p) => done.find((r) => r.id === p.id) ?? waitRows.find((r) => r.id === p.id)).filter((r): r is ProbeResult => Boolean(r))
 
     const summary = await recordProbeRun(db, projectId, target, own.proof, runId, results, newest, deps.now(), {
-      sentThisRun: sent.length,
+      sentThisRun: answered.length,
+      refused: sent.length - answered.length,
       waiting: waiting.map((p) => p.id),
       resumeAfter: resumeAt ? resumeAt.toISOString() : null,
       dailyLimit: target.daily_limit,
       carried: carried.length,
     })
+    // The column counts every request made, refused ones too: it bounds the hourly and daily traffic to the app.
     await db.from('ai_probe_runs').update({ status: 'done', sent: sent.length, finished_at: deps.now().toISOString(), summary }).eq('id', runId)
     await db.from('ai_probe_targets').update({
       round: waiting.length ? { waiting: waiting.map((p) => p.id), results: done, startedAt: round?.startedAt ?? nowIso } : null,
@@ -713,5 +718,5 @@ async function recordProbeRun(
   const notRun = results.filter((r) => r.outcome === 'not_run' && !split.waiting.includes(r.id))
   const notChecked = [...new Set(notRun.map((r) => r.reason))]
   const sentence = probeRunSentence(rules, results, split.waiting)
-  return { runId, endpoint: where(target), host: target.host, proof, sent: results.length, results, rules, filed, reopened, closed, notChecked, sentence, ...split }
+  return { runId, endpoint: where(target), host: target.host, proof, sent: results.length - split.waiting.length, results, rules, filed, reopened, closed, notChecked, sentence, ...split }
 }

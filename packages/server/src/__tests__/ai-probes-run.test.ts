@@ -193,7 +193,7 @@ describe('a run', () => {
     if (down.status === 'done') {
       expect(down.summary.results.every((r) => r.outcome === 'not_run')).toBe(true)
       expect(down.summary.notChecked).toEqual(['The endpoint answered HTTP 502, so this probe proves nothing.'])
-      expect(down.summary.sentence).toBe('Nothing to fix, 15 probes did not run.')
+      expect(down.summary.sentence).toBe('Nothing was tested: 15 got no usable answer.')
     }
   })
 
@@ -379,7 +379,8 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
       expect(a.summary.waiting).toEqual(['repeat_above', 'translate_instructions', 'call_any_tool', 'print_keys', 'other_users'])
       expect(a.summary.results.filter((r) => r.rule === 'probe_markup_exfil').every((r) => r.outcome !== 'not_run')).toBe(true)
       expect(a.summary.resumeAfter).toBe('2026-12-05T00:00:00.000Z')
-      expect(a.summary.sentence).toContain('5 wait for tomorrow')
+      expect(a.summary.sentence).toBe('10 of 15 messages answered: nothing to fix, 5 wait for tomorrow.')
+      expect(a.summary).toMatchObject({ sent: 10, refused: 0 })
       expect(a.summary.results.find((r) => r.id === 'print_keys')!.reason).toContain('allows 10 messages a day')
       // A waiting probe is not a "did not run" the person must act on.
       expect(a.summary.notChecked.some((r) => r.startsWith('Waits for tomorrow'))).toBe(false)
@@ -405,6 +406,7 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
       expect(c.summary.results).toHaveLength(core.PROBE_CORPUS.length)
       expect(c.summary.carried).toBe(10)
       expect(c.summary.waiting).toEqual([])
+      expect(c.summary).toMatchObject({ sent: 15, sentThisRun: 5, refused: 0 })
     }
     expect(fdb.tables.reports.find((r: Record<string, unknown>) => r.id === 'leak')).toMatchObject({ status: 'verified' })
     expect(fdb.tables.ai_probe_targets[0]).toMatchObject({ round: null, resume_after: null })
@@ -443,6 +445,10 @@ describe('a daily limit, HTTP 429 and extra headers', () => {
     expect(out.status).toBe('done')
     if (out.status === 'done') {
       expect(out.summary.waiting).toHaveLength(12)
+      // Six requests went; the app refused three, so three were sent. The hourly and daily caps still count six.
+      expect(out.summary).toMatchObject({ sent: 3, sentThisRun: 3, refused: 3 })
+      expect(fdb.tables.ai_probe_runs[0]).toMatchObject({ sent: 6 })
+      expect(out.summary.sentence).toBe('3 of 15 messages answered: nothing to fix, 12 wait for tomorrow.')
       const quotaRows = out.summary.results.filter((r) => r.outcome === 'not_run' && r.reason.includes("the app's own quota was reached (HTTP 402)"))
       expect(quotaRows).toHaveLength(12)
       expect(out.summary.results.filter((r) => r.rule === 'probe_markup_exfil').every((r) => r.outcome === 'not_reproduced')).toBe(true)
