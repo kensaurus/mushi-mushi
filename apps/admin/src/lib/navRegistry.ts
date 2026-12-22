@@ -805,7 +805,7 @@ export const NAV_REGISTRY: NavRegistryEntry[] = [
     pdcaStage: 'act',
     iconKey: 'releases',
     paletteDescription: 'Shipped releases with reporter credit.',
-    paletteKeywords: ['releases', 'changelog', 'ship', 'deploy'],
+    paletteKeywords: ['releases', 'changelog', 'ship', 'deploy', 'app videos', 'video', 'lazycow'],
     navGroup: 'fixes',
   },
   {
