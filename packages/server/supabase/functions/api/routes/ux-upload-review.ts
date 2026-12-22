@@ -388,11 +388,17 @@ async function reviewScreens(db: Db, run: RunRow, held: UploadReviewProgress, ow
   if (error) throw new Error(error.message)
   const labels = ((names ?? []) as Array<{ label: string }>).map((r) => r.label)
   /** Only a screen that still waits: a score saved meanwhile stays. */
+  const waits = (key: string, fields: Record<string, unknown>) => db.from('ux_surfaces').update(fields).eq('run_id', run.id).eq('surface_key', key).is('score', null).eq('status', 'pending')
   const mark = async (key: string, fields: Record<string, unknown>) => {
-    const { error: mErr } = await db.from('ux_surfaces').update(fields).eq('run_id', run.id).eq('surface_key', key).is('score', null).eq('status', 'pending')
+    const { error: mErr } = await waits(key, fields)
     if (mErr) throw new Error(mErr.message)
   }
-  const seen: { stop: string | null; budget: boolean } = { stop: null, budget: false }
+  /** After a call: only while the screen still shows this try. A late answer to try 1 would undo "Review 2 of 2 started." and allow a third. */
+  const markTry = async (key: string, attempt: number, fields: Record<string, unknown>) => {
+    const { error: mErr } = await waits(key, fields).eq('note', reviewStartedNote(attempt))
+    if (mErr) throw new Error(mErr.message)
+  }
+  const seen: { stop: string | null; budget: boolean; moved: boolean } = { stop: null, budget: false, moved: false }
   const settled = await Promise.allSettled(
     screens.map(async (s) => {
       const tried = reviewTriesUsed(s.note)
@@ -406,20 +412,25 @@ async function reviewScreens(db: Db, run: RunRow, held: UploadReviewProgress, ow
         shots: uploadShotNames(s.thumbs),
         app: held.app,
         other_pages: labels.filter((l) => l !== s.label),
+        // The score is saved only while this step still holds the check.
+        review_token: held.token,
         // An unchanged picture keeps its review of the last 30 days (ADR 0072).
         ...(shot ? { shot_hash: shot } : {}),
       })
       if (r.ok) return
       const why = (r.message ?? 'the review did not answer.').slice(0, 240)
       const what = reviewFailure(r.code)
-      if (what === 'run') seen.stop = why
+      if (what === 'moved') seen.moved = true
+      else if (what === 'run') seen.stop = why
       else if (what === 'budget') {
         seen.budget = true
-        await mark(s.surface_key, { note: s.note })
-      } else if (what === 'screen' || attempt >= UPLOAD_REVIEW_TRIES) await mark(s.surface_key, { status: 'blocked', note: notReviewedNote(why) })
-      else await mark(s.surface_key, { note: reviewRetryNote(attempt, why) })
+        await markTry(s.surface_key, attempt, { note: s.note })
+      } else if (what === 'screen' || attempt >= UPLOAD_REVIEW_TRIES) await markTry(s.surface_key, attempt, { status: 'blocked', note: notReviewedNote(why) })
+      else await markTry(s.surface_key, attempt, { note: reviewRetryNote(attempt, why) })
     }),
   )
+  // Stopped, or another driver has it: nothing here is this step's to write any more.
+  if (seen.moved) return false
   if (seen.stop) {
     await fail(db, run, held, `The review stopped: ${seen.stop}`)
     return false

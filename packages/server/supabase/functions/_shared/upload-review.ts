@@ -27,10 +27,13 @@ export const UPLOAD_REVIEW_TRIES = 2
 export const UPLOAD_GROUP_TRIES = 2
 export const UPLOAD_CLOSE_TRIES = 3
 /**
- * How long one step holds the check. Longer than the slowest step: a model
- * call (120 s), then the same call on the second provider.
+ * How long one step holds the check. One key can take 3 calls of 120 s and
+ * the pauses between them, and the edge ends a worker after 400 s: a lease
+ * that ran out there means a dead worker. A second key or provider, or a
+ * server with no such limit, can take longer. Then the check may be taken
+ * over, and the late score is refused by its token (REVIEW_MOVED).
  */
-export const UPLOAD_REVIEW_LEASE_MS = 5 * 60_000
+export const UPLOAD_REVIEW_LEASE_MS = 7 * 60_000
 /**
  * A folder still being sent after this long has lost its page. The tick then
  * looks whether every picture arrived (a start that failed, a page closed
@@ -140,13 +143,14 @@ export function notReviewedNote(why: string): string {
 }
 
 /** What a failed call to the scorecard's routes means for the check. */
-export type ReviewFailure = 'budget' | 'run' | 'screen' | 'retry'
+export type ReviewFailure = 'budget' | 'run' | 'screen' | 'moved' | 'retry'
 
-/** Pure: the run's budget is spent, the person may no longer review, this screen cannot be read, or try again later. */
+/** Pure: the run's budget is spent, the person may no longer review, this screen cannot be read, the check was stopped or taken over, or try again later. */
 export function reviewFailure(code: string | null | undefined): ReviewFailure {
   if (code === 'RUN_BUDGET_SPENT') return 'budget'
   if (code === 'FORBIDDEN' || code === 'UNAUTHORIZED' || code === 'NOT_FOUND') return 'run'
   if (code === 'VALIDATION_ERROR') return 'screen'
+  if (code === 'REVIEW_MOVED') return 'moved'
   return 'retry'
 }
 

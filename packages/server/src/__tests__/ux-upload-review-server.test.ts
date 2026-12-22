@@ -306,6 +306,92 @@ describe('stopping it', () => {
   })
 })
 
+/** Report 7e8b054a, review point: one slow model call can outlive the lease, so its answer comes to a check that moved on. */
+describe('an answer that comes after the check moved on', () => {
+  const reviewing = (over: Record<string, unknown> = {}) => ({ ...newUploadReview({ app: 'Shop', viewport: '390x844', token: 't' }), phase: 'reviewing', ...over })
+  const takenBy = (token: string) => void (run().current_progress = { ...progress(), token, leaseUntil: iso(UPLOAD_REVIEW_LEASE_MS) })
+  const score = async (n: number, extra: Record<string, unknown> = {}) => {
+    const { ownAsActor } = await import('../../supabase/functions/api/routes/ux-actor-calls.ts')
+    return ownAsActor('u1')(`/v1/admin/projects/${P}/ux-scorecard/${RUN}/score`, { facts: facts(n), shots: [`s${n}/settled.png`], shot_hash: n.toString(16).padStart(16, '0'), ...extra })
+  }
+
+  it('saves no score on a check that was stopped meanwhile', async () => {
+    seed(1)
+    state.onCall = async () => void (await call('POST', `${BASE}/stop`))
+    await call('POST', `${BASE}/start`)
+    await settle()
+    expect(run().status).toBe('stopped')
+    expect(state.calls).toEqual([1])
+    expect(rows()[0]!.score).toBeNull()
+    expect(run().counts).toMatchObject({ scored: 0 })
+  })
+
+  it('saves no score, and touches no note, on a check another driver took over', async () => {
+    seed(1)
+    state.onCall = () => {
+      takenBy('second')
+      rows()[0]!.note = 'Review 2 of 2 started.'
+    }
+    await call('POST', `${BASE}/start`)
+    await settle()
+    expect(rows()[0]).toMatchObject({ score: null, status: 'pending', note: 'Review 2 of 2 started.' })
+    expect(run().status).toBe('running')
+    expect(progress().token).toBe('second')
+  })
+
+  it('a late failure of the first try never undoes the second: no third try', async () => {
+    seed(1)
+    state.fails = { 1: ['overloaded'] }
+    state.onCall = () => {
+      takenBy('second')
+      rows()[0]!.note = 'Review 2 of 2 started.'
+    }
+    await call('POST', `${BASE}/start`)
+    await settle()
+    expect(rows()[0]).toMatchObject({ status: 'pending', note: 'Review 2 of 2 started.' })
+  })
+
+  it('refuses each way a score is saved: scored, reused, and a picture of another screen', async () => {
+    const other = { score: 5, status: 'baseline', scorecard: { overall: 5, scores: {}, issues: [], claims: [] } }
+    // Scored by the model, then the same picture again from the 30-day cache.
+    seed(1, { progress: reviewing(), usd: 1 })
+    expect(await score(1, { review_token: 'old' })).toMatchObject({ ok: false, code: 'REVIEW_MOVED' })
+    expect(rows()[0]!.score).toBeNull()
+    expect(await score(1, { review_token: 't' })).toMatchObject({ ok: true, data: { cached: false } })
+    Object.assign(rows()[0]!, { updated_at: iso() })
+    const before = { ...rows()[0]! }
+    expect(await score(1, { review_token: 'old' })).toMatchObject({ ok: false, code: 'REVIEW_MOVED' })
+    expect(state.calls).toEqual([1, 1])
+    expect(rows()[0]).toEqual(before)
+    // Its picture and words are another screen's of this check: "not reached" is not saved either.
+    const same = { ...facts(2), text: facts(1).text }
+    seed(2, { progress: reviewing(), rows: [row(1, { ...other, path: '/', facts: { ...facts(1), key: '/', path: '/' } }), row(2, { facts: same, thumbs: { scorecard: ['s2/settled.png'], shot: '0000000000000001' } })] })
+    const missed = { facts: same, shot_hash: '0000000000000001' }
+    expect(await score(2, { ...missed, review_token: 'old' })).toMatchObject({ ok: false, code: 'REVIEW_MOVED' })
+    expect(rows()[1]).toMatchObject({ status: 'pending', note: null })
+    expect(await score(2, { ...missed, review_token: 't' })).toMatchObject({ ok: true, data: { score: null } })
+    expect(rows()[1]).toMatchObject({ status: 'blocked' })
+  })
+
+  it('saves nothing when the check cannot be read just before the save', async () => {
+    seed(1, { progress: reviewing(), usd: 1 })
+    const from = db.from.bind(db)
+    const broken = { select: () => broken, eq: () => broken, maybeSingle: async () => ({ data: null, error: { message: 'down' } }) }
+    state.onCall = () => void Object.assign(db, { from: (t: string) => (t === 'ux_runs' ? broken : from(t)) })
+    expect(await score(1, { review_token: 't' })).toMatchObject({ ok: false, code: 'DB_ERROR' })
+    expect(rows()[0]!.score).toBeNull()
+  })
+
+  it('never asks "Score the rest" on a finished check for a token', async () => {
+    seed(1, { run: { status: 'done' }, progress: reviewing({ phase: 'ended' }), usd: 1 })
+    expect(await score(1, { review_token: 't' })).toMatchObject({ ok: false, code: 'REVIEW_MOVED' })
+    expect(await score(1, { review_token: 7 })).toMatchObject({ ok: false, code: 'VALIDATION_ERROR' })
+    expect(rows()[0]!.score).toBeNull()
+    expect(await score(1)).toMatchObject({ ok: true })
+    expect(rows()[0]!.score).toBe(6)
+  })
+})
+
 describe('screens that fail', () => {
   it('tries a screen twice, says why it was left out, and counts only saved scores', async () => {
     seed(3)

@@ -90,6 +90,6 @@ describe('a folder the server reviews', () => {
     expect(reviewTriesUsed(reviewStartedNote(1))).toBe(1)
     expect(reviewTriesUsed(reviewRetryNote(1, 'overloaded'))).toBe(1)
     expect(reviewTriesUsed(reviewStartedNote(2))).toBe(2)
-    expect(['RUN_BUDGET_SPENT', 'FORBIDDEN', 'VALIDATION_ERROR', 'LLM_UNAVAILABLE', undefined].map(reviewFailure)).toEqual(['budget', 'run', 'screen', 'retry', 'retry'])
+    expect(['RUN_BUDGET_SPENT', 'FORBIDDEN', 'VALIDATION_ERROR', 'REVIEW_MOVED', 'LLM_UNAVAILABLE', undefined].map(reviewFailure)).toEqual(['budget', 'run', 'screen', 'moved', 'retry', 'retry'])
   })
 })
