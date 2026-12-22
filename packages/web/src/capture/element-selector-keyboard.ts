@@ -36,6 +36,23 @@ function swallow(e: Event) {
   e.stopPropagation();
 }
 
+/**
+ * The pick gives the focus back to the form's button while the key is still
+ * down. Its repeats and its release would press that button and open the
+ * picker again, so they are dropped until the key is up.
+ */
+function dropHeldKey(key: string) {
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== key) return;
+    if (e.type === 'keyup' || e.repeat) swallow(e);
+    if (e.type === 'keydown' && e.repeat) return;
+    window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('keyup', onKey, true);
+  };
+  window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', onKey, true);
+}
+
 export function startKeyboardPicker(host: KeyboardPickerHost): KeyboardPickerSession {
   let liveRegion: HTMLDivElement | null = document.createElement('div');
   liveRegion.setAttribute('role', 'status');
@@ -125,8 +142,12 @@ export function startKeyboardPicker(host: KeyboardPickerHost): KeyboardPickerSes
     if (e.key === 'Enter' || e.key === ' ') {
       swallow(e);
       const hovered = host.hovered();
-      if (hovered?.isConnected) host.finish(host.captureElement(hovered));
-      else if (liveRegion) liveRegion.textContent = host.hint();
+      if (hovered?.isConnected) {
+        // A held key from before the first highlight must not pick.
+        if (e.repeat) return;
+        dropHeldKey(e.key);
+        host.finish(host.captureElement(hovered));
+      } else if (liveRegion) liveRegion.textContent = host.hint();
     }
   }
 

@@ -70,7 +70,7 @@ const RELEASE = rawPull(1217, {
 })
 const SUPERSEDER = rawPull(1220, { merged_at: '2026-11-23T10:00:00Z', title: 'fix(repo): smaller copy (#1220)', body: 'Supersedes #1214.' })
 
-function github(opts: { releaseCommits?: string[] } = {}) {
+function github(opts: { releaseCommits?: string[]; patches?: Record<number, string> } = {}) {
   const calls: string[] = []
   const fetchImpl = async (url: string) => {
     const u = new URL(url)
@@ -81,8 +81,10 @@ function github(opts: { releaseCommits?: string[] } = {}) {
     if (u.pathname === `${base}/pulls`) return json([RELEASE, SUPERSEDER, rawPull(1199, { merged_at: '2026-11-25T00:00:00Z', title: 'docs: readme (#1199)' })])
     if (u.pathname === `${base}/pulls/1214`) return json(rawPull(1214))
     if (u.pathname === `${base}/pulls/1215`) return json(rawPull(1215))
+    if (u.pathname === `${base}/pulls/1217`) return json(RELEASE)
     if (u.pathname === `${base}/pulls/1217/commits`) return json((opts.releaseCommits ?? ['a'.repeat(40), FIX_SHA]).map((sha) => ({ sha })))
-    if (/\/pulls\/\d+\/files$/.test(u.pathname)) return json([])
+    const files = /\/pulls\/(\d+)\/files$/.exec(u.pathname)
+    if (files) return json(opts.patches?.[Number(files[1])] ? [{ filename: 'src/a.ts', status: 'modified', patch: opts.patches[Number(files[1])] }] : [])
     return json({}, 404)
   }
   return { gh: new ShipGithub(fetchImpl as never, 'ghs_token', 40), calls, fetchImpl: fetchImpl as never }
@@ -299,6 +301,82 @@ describe('reconcileReleaseShips', () => {
     expect(out.shipped.map((s) => [s.fixAttemptId, s.promoted])).toEqual([['fa-1214', true]])
     const stamps = findQueries(queries, 'fix_attempts', 'update').filter((u) => Object.keys(u.payload as object).join() === 'updated_at')
     expect(stamps).toHaveLength(1)
+  })
+})
+
+// Report 17d139cb: a combined fix's lead moved on to its own pull request, and the members were folded
+// into another one. Only leads were ever checked, so the members stayed in Fixing after it merged.
+describe('members of a combined fix folded into a pull request of their own', () => {
+  const MEMBER = { ...ATTEMPT, id: 'fa-child', report_id: 'rep-child', combined_into: 'fa-1214' }
+  const LINES = '@@ -1,0 +1,4 @@\n+const first = readTheFirstThing()\n+const second = readTheSecondThing()\n+const third = joinBoth(first, second)\n+export const answer = third.value'
+  /** The batch carries the fix's lines, not its commit. */
+  const batch = (same = true) => github({ releaseCommits: ['a'.repeat(40)], patches: { 1214: LINES, 1217: same ? LINES : '@@ -1,0 +1,1 @@\n+const other = somethingElseEntirely()' } })
+  const fold = (number: number) => ({ folded_into: { pr_number: number, pr_url: `https://github.com/${REPO}/pull/${number}`, from_pr_number: 1214, at: '2026-11-21T00:00:00Z' } })
+
+  function combined(opts: { fold?: number; status?: string; leadShipped?: number } = {}) {
+    const child = { id: 'rep-child', status: opts.status ?? 'fixing', reporter_token_hash: null, custom_metadata: fold(opts.fold ?? 1217) }
+    return createFakeDb((q: FakeQuery) => {
+      if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, project_id')) {
+        const leads = q.filters.some((f) => f.method === 'is' && f.args[0] === 'combined_into')
+        return { data: leads ? [ATTEMPT] : [MEMBER] }
+      }
+      if (q.table === 'fix_attempts' && q.op === 'select' && q.columns?.startsWith('id, report_id')) return { data: [] }
+      if (q.table === 'fix_attempts' && q.op === 'select') {
+        // The lead's report already shipped through a newer fix; the member's has not.
+        return { data: null, count: q.filters.some((f) => f.args.includes('rep-child')) ? 0 : (opts.leadShipped ?? 1) } as never
+      }
+      if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: 'x' } }
+      if (q.table === 'reports' && q.op === 'select') {
+        const isList = q.filters.some((f) => f.method === 'in')
+        const isChild = isList || q.filters.some((f) => f.args.includes('rep-child'))
+        const row = isChild ? child : { id: 'rep-1', status: 'fixed', reporter_token_hash: null, custom_metadata: {} }
+        return { data: isList ? [row] : row }
+      }
+      if (q.table === 'reports' && q.op === 'update') return { data: { id: 'rep-child' } }
+      return { data: null }
+    })
+  }
+  const touched = (queries: FakeQuery[], id: string) => findQueries(queries, 'fix_attempts', 'update').filter((u) => u.filters.some((f) => f.args.includes(id))).map((u) => u.payload as Record<string, unknown>)
+
+  it('the sweep ships the member with its batch, and first detaches it from the lead', async () => {
+    const { db, queries } = combined()
+    const { fetchImpl } = batch()
+    await reconcileReleaseShips(db as never, { now: NOW, token: async () => 'ghs_token', fetch: fetchImpl })
+    const writes = touched(queries, 'fa-child')
+    expect(writes[0]).toEqual({ combined_into: null })
+    expect(writes.some((w) => w.shipped_at || w.merged_via_pr_number === 1217)).toBe(true)
+  })
+
+  it('asks a person when the batch merged without the member\'s lines, and leaves it on the lead', async () => {
+    const { db, queries } = combined()
+    const { fetchImpl } = batch(false)
+    await reconcileReleaseShips(db as never, { now: NOW, token: async () => 'ghs_token', fetch: fetchImpl })
+    expect(touched(queries, 'fa-child')).toEqual([])
+    const asked = findQueries(queries, 'reports', 'update').map((q) => q.payload as { custom_metadata?: { folded_into?: { merged_at?: string } } })
+    expect(asked.some((p) => typeof p.custom_metadata?.folded_into?.merged_at === 'string')).toBe(true)
+  })
+
+  it('leaves a member alone when its report is no longer in Fixing', async () => {
+    const { db, queries } = combined({ status: 'classified' })
+    const { fetchImpl } = batch()
+    await reconcileReleaseShips(db as never, { now: NOW, token: async () => 'ghs_token', fetch: fetchImpl })
+    expect(touched(queries, 'fa-child')).toEqual([])
+  })
+
+  it('the merged-PR scan checks members too, and only those folded into that pull request', async () => {
+    for (const [n, ships] of [[1217, true], [1300, false]] as const) {
+      const { db, queries } = combined({ fold: n })
+      const { gh } = batch()
+      await shipScanMergedPr(db as never, gh, { repo: REPO, release: toPullFacts(RELEASE)!, projectIds: ['proj-1'], now: NOW, defaultBranch: 'master' })
+      expect(touched(queries, 'fa-child').some((w) => w.merged_via_pr_number === 1217), String(n)).toBe(ships)
+    }
+  })
+
+  it('a dry run writes nothing', async () => {
+    const { db, queries } = combined()
+    const { fetchImpl } = batch()
+    await reconcileReleaseShips(db as never, { now: NOW, token: async () => 'ghs_token', fetch: fetchImpl, dryRun: true, days: 60, revisitMs: 0 })
+    expect(queries.filter((q) => q.op !== 'select')).toEqual([])
   })
 })
 

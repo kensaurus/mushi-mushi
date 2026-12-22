@@ -86,9 +86,11 @@ export function parseLimit(
   meta: Pick<SpendLimitMeta, 'unit'>,
   raw: string,
 ): { ok: true; value: number | null } | { ok: false; message: string } {
-  const text = raw.trim().replace(/^\$/, '')
-  if (text === '') return { ok: true, value: null }
-  const n = Number(text)
+  const typed = raw.trim()
+  if (typed === '') return { ok: true, value: null }
+  const text = typed.replace(/^\$/, '').trim()
+  // A lone "$" is a half-typed amount, never "no limit"; Number('') is 0, so it is checked by hand.
+  const n = text === '' ? Number.NaN : Number(text)
   if (!Number.isFinite(n)) return { ok: false, message: 'Enter a number, or leave it empty.' }
   if (meta.unit === 'count') {
     if (!Number.isInteger(n) || n < 1 || n > 1000) {

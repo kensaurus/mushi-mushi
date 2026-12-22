@@ -294,12 +294,15 @@ function RunNowCard({ projectId, data, onQueued }: { projectId: string; data: Fr
   const [queued, setQueued] = useState<string | null>(null)
   const [reservedUsd, setReservedUsd] = useState<number | null>(null)
   // The defaults arrive with the first read; a field the person already typed in keeps their words.
+  // On its own: picking a persona or a mode must not bring back an address the person cleared.
   useEffect(() => {
     if (defaults?.url) setUrl((u) => u || defaults.url!)
+  }, [defaults?.url])
+  useEffect(() => {
     // A goal already on screen, or one the person typed, stays. This only fills a blank field once defaults arrive.
     if (goalTouched || !defaults?.goal) return
     setGoal((g) => g || freshEyesGoalForMode(mode, persona?.goal ?? defaults.goal))
-  }, [defaults?.url, defaults?.goal, goalTouched, mode, persona?.goal])
+  }, [defaults?.goal, goalTouched, mode, persona?.goal])
 
   const status = runnerMessage(data.runner)
   const urlOk = isStartUrl(url)

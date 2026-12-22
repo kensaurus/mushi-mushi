@@ -41,7 +41,7 @@ import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-j
 
 <DiagnosisScrollStage lang="ja" />
 
-<details open>
+<details>
 <summary>このページに出てくる言葉</summary>
 
 - **診断**：Mushi Mushi が 1 件のバグについて書く説明です。深刻度、ありそうな原因、直し方の提案が入っています（英語）。
@@ -67,7 +67,7 @@ import { LANDING_HERO_JA, WALKTHROUGH_BUG_TO_FIX_JA } from '@/lib/landing-copy-j
 
 <Walkthrough id="bug-to-fix" compact title={null} lang="ja" text={WALKTHROUGH_BUG_TO_FIX_JA} />
 
-Mushi Mushi 自身のアプリで起きた実際のバグです。報告から、マージされた修正まで。動画の中の文字は英語です。
+動画の中の文字は英語です。
 
 <LandingPromise lang="ja" />
 
@@ -112,7 +112,10 @@ Mushi Mushi は、AI で作ったアプリのためのオープンソースの�
 
 <LandingFaq lang="ja" />
 
-## 詳しい始め方：Lovable・Bolt の場合
+## 詳しい始め方
+
+<details>
+<summary>Lovable・Bolt の場合（約 5 分）</summary>
 
 ターミナルは使いません。5 分ほどで終わります。管理画面は英語なので、ボタン名は英語のまま書いています。
 
@@ -128,7 +131,10 @@ Mushi Mushi は、AI で作ったアプリのためのオープンソースの�
 
 画面つきの手順は [Lovable・Bolt 向けクイックスタート（英語）](/quickstart/lovable-bolt)にあります。
 
-## 詳しい始め方：Cursor・Claude Code の場合
+</details>
+
+<details>
+<summary>Cursor・Claude Code の場合</summary>
 
 アプリのフォルダで、次のコマンドを実行します。
 
@@ -137,6 +143,8 @@ npx mushi-mushi
 ```
 
 ブラウザでサインインすると、SDK のインストールと設定の書き込みまで自動で進みます。詳しくは[クイックスタート（英語）](/quickstart)をご覧ください。
+
+</details>
 
 ## 運営者情報
 

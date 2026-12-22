@@ -145,6 +145,11 @@ const COPY: Readonly<Record<string, CauseCopy>> = {
     prefer: 'unexpire',
     hint: () => 'Mushi Mushi set these aside on its own, or someone expired them. No reporter was told. Put them back to list them as stuck again.',
   },
+  idea_undecided: {
+    title: 'Ideas waiting for your yes or no',
+    prefer: 'open',
+    hint: () => 'Open each one: start a fix to say yes, or close it with a reason.',
+  },
   no_fix_old: { title: 'Diagnosed over 3 days ago, no fix ever started', prefer: 'worker' },
 }
 

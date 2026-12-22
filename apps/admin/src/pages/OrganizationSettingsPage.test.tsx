@@ -16,6 +16,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
 const mockInvites = vi.hoisted(() => ({ list: [] as unknown[] }))
+const plan = vi.hoisted(() => ({ statsTeams: undefined as boolean | undefined, entitlementTeams: true }))
 
 vi.mock('../lib/track', () => ({
   trackSelf: () => {},
@@ -58,6 +59,7 @@ vi.mock('../lib/usePageData', () => ({
           atSeatCap: false,
           planId: 'pro',
           planDisplayName: 'Studio',
+          teamsEnabled: plan.statsTeams,
           currentUserRole: 'owner',
           canManage: true,
           organizationName: 'Acme',
@@ -112,9 +114,9 @@ vi.mock('../lib/usePageData', () => ({
       return {
         ...idle,
         data: {
-          planId: 'pro',
-          planName: 'Studio',
-          featureFlags: { teams: true },
+          planId: plan.entitlementTeams ? 'pro' : 'free_cloud',
+          planName: plan.entitlementTeams ? 'Studio' : 'Free',
+          featureFlags: { teams: plan.entitlementTeams },
           gatedRoutes: [],
           isSuperAdmin: false,
           hasProject: true,
@@ -183,6 +185,28 @@ function rosterTable(): HTMLTableElement {
   if (!table) throw new Error('roster table not rendered')
   return table
 }
+
+describe('the plan label and the gate (report 9db915d0)', () => {
+  afterEach(() => {
+    plan.statsTeams = undefined
+    plan.entitlementTeams = true
+  })
+  const locked = () => /preview the roster on/i.test(host.textContent ?? '')
+
+  it("follow this team's plan when the open app belongs to a Free team", () => {
+    plan.statsTeams = true
+    plan.entitlementTeams = false
+    render()
+    expect(host.textContent).toContain('Plan: Studio')
+    expect(locked()).toBe(false)
+  })
+
+  it("lock a team whose own plan has no teams, even with a Studio team's app open", () => {
+    plan.statsTeams = false
+    render()
+    expect(locked()).toBe(true)
+  })
+})
 
 describe('team roster at phone width', () => {
   // 2026-11-18 (fresh eyes, 390px): the wrapped email broke mid-word

@@ -19,6 +19,7 @@ import { KENSAURUS_FAMILY, KensaurusPortfolioTable } from '@mushi-mushi/marketin
 import { Footer } from 'nextra-theme-docs'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { ADMIN_CONSOLE_URL } from '../lib/migrationProgress'
 import { toSitePathname } from '../lib/site-pathname'
 
 /** docs/adr/0015 — kensaurus@gmail.com is the product inbox. */
@@ -37,6 +38,8 @@ function shouldShowPortfolio(pathname: string | null): boolean {
 }
 
 const FOOTER_LINKS: ReadonlyArray<{ label: string; href: string; external?: true }> = [
+  // The navbar hides "Sign in" below 640px to fit the row, so a phone finds it here.
+  { label: 'Sign in', href: `${ADMIN_CONSOLE_URL}/login`, external: true },
   { label: 'Privacy', href: '/legal/privacy' },
   { label: 'Terms', href: '/legal/terms' },
   { label: '特定商取引法に基づく表記', href: '/legal/tokushoho' },

@@ -267,3 +267,52 @@ Sources: CheckEval, arXiv 2403.18771 (2025); Microsoft, "Measuring Quality
 with LLM Judges" (2026-06-26); "Can GPT-4o Evaluate Usability Like Human
 Experts?", arXiv 2506.16345 (June 2025); UICrit, arXiv 2407.08850 (2024);
 grading-scale study, arXiv 2601.03444 (January 2026).
+
+## 2026-12-22 amendment: does a public page look plain?
+
+The owner pointed at three public pages of one app (pricing, a template, a
+category list) and called them flat and plain. The scorecard had given each of
+them 8 of 10 on 2026-12-16. It was right by its own rubric: the pages are
+clear, true and quick. None of the eight dimensions asks whether a visitor has
+anything to look at, and the taste filter drops the finding when a model
+offers it.
+
+What changed:
+
+1. **One more question, `look`, on public pages only.** It asks for signs a
+   person can point at: no picture or real screen, the same box repeated, one
+   text size, nothing standing out, long text, large empty areas. The answer is
+   yes or no, the signs with where each one is, and the one change that would
+   help most. "Plain" with fewer than two located signs counts as no answer. A
+   page with a real picture and a plain part reads "not plain".
+2. **Public is a fact, not a guess.** The page was opened with no account (the
+   run's `has_account` is false, or it is a website check, or the CLI opened it
+   without a profile) and its address is not a sign-in page. A run that does
+   not say is not asked. Some of these pages are still tools, forms, legal
+   text, help articles or how-to guides, which may be plain; the model says so
+   and there is no answer.
+3. **It has its own version** (`UX_LOOK_VERSION`), in a public page's cache key
+   only. The rubric version did not move, so signed-in pages keep their
+   prompt, their cached scores and their trend. Each public page is scored
+   once more the next time it is checked.
+4. **It is stored in `ux_surfaces.scorecard.look`** and shown as one line under
+   the page's score. The signs and the change open under it. No migration.
+
+What it doesn't do:
+
+- It never enters a score. The eight dimensions, the anchors, the overall and
+  the taste filter for issues are as they were.
+- It files no report and joins no root cause.
+- It sees the first screen only, because that is the picture a check takes. A
+  plain section further down is not noticed.
+- It is not asked on a signed-in page, a phone app's screen or a fix's branch
+  capture.
+
+Not proven: the question is asked in the same model call as the scores. Code
+keeps it out of the overall, but only paid runs can show whether being asked it
+moves the model's eight numbers on public pages. Until then, read a small move
+on a public page across 2026-12-22 as review noise.
+
+Rejected: a ninth dimension (it would change every overall and trend), a second
+model call for the look (twice the price of a page), and a full-page picture
+for public pages in this change (it changes what the eight scores see).

@@ -745,6 +745,16 @@ describe('waiting reports by cause', () => {
     expect(stages.find((s) => s.id === 'triaged')!.stuck).toBe(5)
   })
 
+  it('an idea is listed for a yes or no, never as a fix that is late, and has no Expire', () => {
+    const history = new Map<string, ReportHistory>([['tried', { prs: 3, newest: newest() }]])
+    const stages = run({ reports: [{ ...rep('new'), user_category: 'feature' }, { ...rep('tried'), user_intent: 'Feature request' }], history, attempts: [], reviews: [] })
+    const ideas = group(stages, 'idea_undecided')!.group
+    expect(ideas.items.map((i) => i.id).sort()).toEqual(['new', 'tried'])
+    expect(ideas.actions).toEqual(['dismiss'])
+    expect(group(stages, 'no_fix_old')).toBeNull()
+    expect(group(stages, 'parked_after_tries')).toBeNull()
+  })
+
   it('an agent answer older than the verdict window joins the same group as a recent one', () => {
     const history = new Map<string, ReportHistory>([['old', { prs: 0, newest: newest({ status: 'failed', pr_url: null, pr_state: null, failure_category: 'already_fixed' }) }]])
     const stages = run({ reports: [rep('old', 'classified')], history, attempts: [], reviews: [] })

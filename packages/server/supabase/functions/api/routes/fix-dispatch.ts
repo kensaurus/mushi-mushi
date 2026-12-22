@@ -780,20 +780,35 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
     // Cloud agents (cursor_cloud / github_cloud_agent): the job row above is
     // what stops the poller from re-opening it, but the vendor run keeps
     // going unless we say otherwise. Best-effort vendor cancel + close the
-    // attempt (no team notification — the operator asked for this).
+    // attempt (no team notification — the operator asked for this). Awaited, so
+    // the page that reloads next reads the attempt as cancelled, and is told
+    // when the agent could not be stopped.
+    let message = 'Stopped. The fix worker checks before it opens a pull request.';
     const cloudAgent = (
       (job as { dispatch_metadata?: Record<string, unknown> | null }).dispatch_metadata?.cloud_agent ?? null
     ) as { kind?: string; externalAgentId?: string; externalRunId?: string | null } | null;
     if (cloudAgent?.kind && updated.fix_attempt_id) {
-      void cancelCloudAgentAttempt(db, {
+      const stopped = await cancelCloudAgentAttempt(db, {
         attemptId: updated.fix_attempt_id as string,
         projectId: job.project_id,
         kind: cloudAgent.kind,
         externalAgentId: cloudAgent.externalAgentId ?? null,
         externalRunId: cloudAgent.externalRunId ?? null,
-      }).catch((err) =>
-        log.warn('cloud agent cancel failed (non-fatal)', { dispatchId, err: String(err) }),
-      );
+      }).catch((err) => {
+        log.warn('cloud agent cancel failed (non-fatal)', { dispatchId, err: String(err) });
+        return { vendorCancelled: false };
+      });
+      message = stopped.vendorCancelled
+        ? 'Stopped. The bug stays open.'
+        : 'Stopped in Mushi Mushi, but the cloud agent did not confirm. Close any pull request it still opens.';
+    } else if (updated.fix_attempt_id) {
+      // Mushi Mushi's own fix worker: its attempt kept reading as running, so the bug stayed "Drafting".
+      const { error: attErr } = await db
+        .from('fix_attempts')
+        .update({ status: 'cancelled', error: 'Cancelled by operator.', completed_at: new Date().toISOString() })
+        .eq('id', updated.fix_attempt_id as string)
+        .in('status', ['queued', 'pending', 'dispatched', 'running']);
+      if (attErr) log.warn('cancelled fix attempt not closed', { dispatchId, err: attErr.message });
     }
 
     // Best-effort audit log. Failures here don't abort the cancel — the user
@@ -812,7 +827,7 @@ export function registerFixDispatchRoutes(app: Hono<{ Variables: Variables }>): 
       { email: userEmail ?? undefined },
     );
 
-    return c.json({ ok: true, data: { id: updated.id, status: updated.status } });
+    return c.json({ ok: true, data: { id: updated.id, status: updated.status, message } });
   });
 
   // ------------------------------------------------------------

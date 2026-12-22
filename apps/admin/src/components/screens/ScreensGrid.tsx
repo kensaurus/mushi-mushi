@@ -61,11 +61,13 @@ export function ScreensGrid<T extends OverviewScreen>({
   // Scoring the last screen of a filtered group removes the chip. Drop the filter or the grid stays empty.
   if (filter && !chips.some((g) => g.id === filter)) setFilter(null)
   const groups = chips.filter((g) => filter == null || g.id === filter)
-  const shown = filter == null ? null : groups.flatMap((g) => g.items.map((s) => s.key)).join('\0')
-  useEffect(() => {
-    if (shown == null || !focusKey) return
-    if (!shown.split('\0').includes(focusKey)) onFocus(null)
-  }, [shown, focusKey, onFocus])
+  // Picking a filter that hides the open screen closes it. A new score that moves the open screen to
+  // another group does not: the person is still reading it.
+  const pickFilter = (id: ScreenGroupId) => {
+    const next = filter === id ? null : id
+    setFilter(next)
+    if (next && focusKey && !chips.find((g) => g.id === next)?.items.some((s) => s.key === focusKey)) onFocus(null)
+  }
   // A heading link writes the hash. Loading with it, or changing it, opens that group and scrolls to
   // its heading. Closing the group afterwards stays closed until the hash changes again.
   useEffect(() => {
@@ -99,7 +101,7 @@ export function ScreensGrid<T extends OverviewScreen>({
               type="button"
               aria-pressed={filter === g.id}
               data-testid={`screens-group-${g.id}`}
-              onClick={() => setFilter((f) => (f === g.id ? null : g.id))}
+              onClick={() => pickFilter(g.id)}
               className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-edge-subtle bg-surface-raised px-2.5 text-sm text-fg hover:bg-surface-overlay max-sm:min-h-10"
             >
               <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${DOT_TONE[g.tone]}`} />

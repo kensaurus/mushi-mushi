@@ -126,6 +126,21 @@ describe('fix-worker wiring for "no cause found"', () => {
     expect(String(row?.error)).toContain('Request: none.')
     expect(String(row?.error)).toContain('Add to cart returns 500.')
   })
+
+  // mushi-report c87a84a3
+  it('a dispatch cancelled while it ran stops before anything is pushed', async () => {
+    vi.stubGlobal('Deno', { env: { get: () => undefined }, serve: () => {} })
+    const { stoppedByPerson } = await import('../../supabase/functions/fix-worker/index.ts')
+    const db = makeFakeDb({
+      fix_attempts: [{ id: 'a1', status: 'running' }, { id: 'a2', status: 'running' }],
+      fix_dispatch_jobs: [{ id: 'd1', status: 'cancelled' }, { id: 'd2', status: 'running' }],
+    })
+    expect(await stoppedByPerson(db as never, 'd2', 'a2')).toBe(false)
+    expect(await stoppedByPerson(db as never, 'd1', 'a1')).toBe(true)
+    expect(db.table('fix_attempts').map((a) => a.status)).toEqual(['cancelled', 'running'])
+    expect(src.indexOf('await stoppedByPerson(')).toBeGreaterThan(0)
+    expect(src.indexOf('await stoppedByPerson(')).toBeLessThan(src.indexOf('await commitFixToBranch({'))
+  })
 })
 
 // Plan Q7: the LLM path's PR body is the shared template, with no banner or marketing footer.

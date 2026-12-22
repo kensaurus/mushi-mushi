@@ -1683,7 +1683,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/spend-ledger.ts"
     },
@@ -1694,7 +1694,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/spend-ledger.ts"
     },
@@ -1705,7 +1705,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/spend-ledger.ts"
     },
@@ -3050,7 +3050,7 @@
       "status": "contract-debt",
       "operationId": null,
       "servedBy": [
-        "api-more"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/pull-requests.ts"
     },
@@ -4310,7 +4310,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/tester-marketplace.ts"
     },
@@ -4321,7 +4321,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/tester-marketplace.ts"
     },
@@ -4332,7 +4332,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/tester-marketplace.ts"
     },
@@ -4354,7 +4354,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/production-check.ts"
     },
@@ -4365,7 +4365,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/production-check.ts"
     },
@@ -4420,7 +4420,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/tester-marketplace.ts"
     },
@@ -4431,7 +4431,7 @@
       "status": "no-api-key",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/tester-marketplace.ts"
     },
@@ -5234,7 +5234,7 @@
       "status": "webhook-receiver",
       "operationId": null,
       "servedBy": [
-        "api-ext"
+        "api-repo"
       ],
       "source": "packages/server/supabase/functions/api/routes/tester-marketplace.ts"
     },

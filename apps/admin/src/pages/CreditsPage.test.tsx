@@ -404,6 +404,21 @@ describe('site audit on /credits', () => {
   })
 })
 
+describe('Firecrawl requests on /credits', () => {
+  // mushi-report a642bf72: a save repeated all three reads for every app.
+  it('a save reads only that app again', async () => {
+    await render()
+    state.calls.length = 0
+    const widen = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Watch up to 100 pages'))!
+    await act(async () => widen.click())
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const reads = state.calls.filter((c) => c.method === 'GET' && /\/(?:site-watch|site-audit|search-ranks)$/.test(c.path)).map((c) => c.path)
+    expect(reads).toEqual(['site-watch', 'site-audit', 'search-ranks'].map((r) => `/v1/admin/projects/p2/${r}`))
+  })
+})
+
 describe('skill runs on /credits', () => {
   it('lists runs with their round, and starts one on the chosen app, skill and part of the app', async () => {
     await render()
