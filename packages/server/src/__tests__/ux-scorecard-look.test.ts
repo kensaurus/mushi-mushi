@@ -59,7 +59,7 @@ describe('a signed-in page is scored exactly as before', () => {
 
   it('its cache key is the frozen one, so its cached score is still found', async () => {
     expect(scoreCacheInput(signedIn, frozen.shotHash)).toBe(frozen.cacheInput)
-    expect(await scoreCacheKey(signedIn, frozen.shotHash)).toBe(frozen.cacheKey)
+    expect(await scoreCacheKey(signedIn, frozen.shotHash)).toBe(frozen.cacheSha256)
   })
 
   it('a look answer nobody asked for is not kept', () => {
