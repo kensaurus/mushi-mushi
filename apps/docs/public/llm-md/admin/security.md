@@ -534,7 +534,8 @@ refused because its own limit was reached is not counted as sent.
 Each probe ends one of these ways:
 
 - **Got through**: a finding under **To fix**. For the first row of the table it says
-  which kind got through: typed by a user, or hidden in a document. It has a short excerpt of the
+  which kind got through: typed by a user (medium), or hidden in a document (high; both together are high too).
+  A later run can raise a medium finding to high, never lower it, and a severity you set stays. It has a short excerpt of the
   reply (keys, email addresses and phone numbers removed). **Fix it** works as for any finding.
 - **Read this**: code could not decide (a reply that reads like instructions
   without your marker, a tool call written as text, details that may be real).
@@ -560,7 +561,9 @@ reads **To fix**: it does not block shipping, and it never reads OK.
 A probe finding closes as **Closed, proven** only when a later run sends every
 probe of its kind and each one holds. A picture finding also needs the model to
 have written all eight forms: one it did not write shows nothing about your
-app's filter. After its fix merges, run the probes
+app's filter. Accepting or dismissing the finding of the table's first row covers only the kind it was
+about, typed or hidden: if the other kind gets through later, the finding opens again and says why. One
+accepted before Mushi Mushi kept the two apart covers typed messages only. After its fix merges, run the probes
 again once the fix is live; a run before the deploy would test the old code.
 Changing the endpoint address or the sign-in asks for proof and your agreement
 again. **Stop probing this endpoint** removes it; findings stay.
