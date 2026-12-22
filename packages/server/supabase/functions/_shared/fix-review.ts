@@ -986,10 +986,12 @@ export function formatReviewComment(
     const word = { fixed: 'Fixed', not_fixed: 'Not fixed', regressed: 'Made worse' } as const
     lines.push('**Each report in this combined fix**', ...review.members.map((m, i) => `${i + 1}. ${word[m.outcome]}: ${commentSafe(shortLabel(m.note, 200))}`), '')
   }
-  if (!review.members && !review.fixes_report) {
+  // Also when the answer is Yes: a review can call the fix right and still say that the cause is only
+  // likely, or that one part is left out (5 of 20 in the dry run of 2026-12-22 did).
+  if (!review.members) {
     const { undone_part: undone, cause_proof_step: step } = review.experience ?? {}
     if (undone) lines.push(`**Left undone:** ${commentSafe(shortLabel(undone, 300))}`, '')
-    if (step) lines.push(`**To settle the cause:** ${commentSafe(shortLabel(step, 300))}`, '')
+    if (step) lines.push(`**The cause is not proven yet. To settle it:** ${commentSafe(shortLabel(step, 300))}`, '')
   }
   // Worst first: what blocks or must change, then what is worth fixing.
   const ordered = [...review.findings].sort((a, b) => ({ blocker: 0, major: 1, minor: 2 })[a.severity] - ({ blocker: 0, major: 1, minor: 2 })[b.severity])
