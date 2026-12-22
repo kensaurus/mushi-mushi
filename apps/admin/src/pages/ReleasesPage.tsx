@@ -11,6 +11,8 @@
  *               drawer ends with "Ship it": its Security proof and its release
  *               kit, with store uploads as approval requests (Plan 025 P4-P6,
  *               ADR 0074).
+ *          App videos (/releases?view=videos) is the page's second view: the
+ *          finished videos of the app, no release needed (AppVideos.tsx).
  *          Lead's walk 2026-12-10: the page led with "Your app is at 0.1.787"
  *          (a bug report five days old) and three seven-month-old test notes,
  *          while batch PRs had shipped all week.
@@ -56,6 +58,9 @@ import { ReleaseBatchTab } from '../components/releases/ReleaseBatchTab'
 import { ReleaseTimeline, type TimelineRelease } from '../components/releases/ReleaseTimeline'
 import { DeployTimeline, useDeployTimeline } from '../components/releases/DeployTimeline'
 import { SecurityProofPanel } from '../components/releases/SecurityProofPanel'
+import { AppVideos } from '../components/releases/AppVideos'
+import { AddVideoButton, useConnectLazycow } from '../components/releases/AppVideoActions'
+import type { AppVideo } from '../lib/appVideos'
 import { ReleaseKitBuilder } from '../components/releases/ReleaseKitBuilder'
 import {
   SignalChip,
@@ -69,6 +74,7 @@ import { IconReleases } from '../components/icons'
 import { Drawer } from '../components/Drawer'
 import { TableSkeleton } from '../components/skeletons/TableSkeleton'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { TabbedSubNav } from '../components/TabbedSubNav'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
 import { FulfilledTicketsPicker } from '../components/support/FulfilledTicketsPicker'
 import { LINK_ACCENT, runStatusChipTone } from '../lib/chipTone'
@@ -613,7 +619,88 @@ export function releasesListTab(tab: ReleasesTabId): boolean {
   return tab === 'drafts' || tab === 'published'
 }
 
+/** The page's two views. App videos has its own address and reads none of the release data. */
+export function releasesVideosView(params: URLSearchParams): boolean {
+  return params.get('view') === 'videos'
+}
+
+function ReleasesViews() {
+  return (
+    <TabbedSubNav
+      flush
+      ariaLabel="Releases views"
+      tabs={[
+        { to: '/releases', label: 'Releases', match: (l) => !releasesVideosView(new URLSearchParams(l.search)) },
+        { to: '/releases?view=videos', label: 'App videos', match: (l) => releasesVideosView(new URLSearchParams(l.search)) },
+      ]}
+    />
+  )
+}
+
 export function ReleasesPage() {
+  const [params] = useSearchParams()
+  const projectId = useActiveProjectId()
+  // Keyed by project: a connect code or an upload never carries over to another app.
+  return releasesVideosView(params) ? <AppVideosView key={projectId ?? ''} projectId={projectId} /> : <ReleaseNotesView />
+}
+
+function AppVideosView({ projectId }: { projectId: string | null }) {
+  const copy = usePageCopy('/releases')
+  const { canEditProject, projectRole } = useEntitlements()
+  const projectName = useSetupStatus(projectId).activeProject?.project_name ?? null
+  const read = usePageData<{ videos: AppVideo[] }>(projectId ? `/v1/admin/projects/${projectId}/videos` : null)
+  const lazycow = useConnectLazycow(projectId ?? '', projectName ?? 'App')
+  const [, setParams] = useSearchParams()
+  // Making a key is for owners and admins; an unknown role is left to the API.
+  const canConnect = projectRole === 'owner' || projectRole === 'admin' || (projectRole === null && canEditProject)
+  const showAdded = (id: string) => {
+    setParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('video', id)
+      return next
+    }, { replace: true })
+    read.reload()
+  }
+  usePublishPageContext({
+    route: '/releases',
+    title: projectName ? `App videos · ${projectName}` : 'App videos',
+    summary: 'Finished videos of the app, newest first',
+  })
+  return (
+    <div className={PAGE_CONTENT_STACK} data-testid="mushi-page-app-videos">
+      <PageHeaderBar
+        title={copy?.title ?? 'Releases'}
+        projectScope={projectName ?? undefined}
+        helpTitle="About App videos"
+        helpWhatIsIt="Finished videos of your app. They need no release. Lazycow, a free app that runs on your computer, makes them from your store page."
+        helpUseCases={[
+          'Watch and download every video of the app in one place',
+          'Compare a new take with an earlier one',
+        ]}
+        helpHowToUse="Connect Lazycow once and its videos arrive here, or add a video file. When a video was made more than once, choose a take beside it: it plays from the same second."
+      >
+        {projectId && canEditProject ? (
+          <>
+            {/* The empty view has its own Connect button. */}
+            {canConnect && read.data?.videos.length ? (
+              <Btn kind="save" glyph="link" size="sm" variant="ghost" onClick={lazycow.connect} loading={lazycow.busy}>Connect Lazycow</Btn>
+            ) : null}
+            <AddVideoButton projectId={projectId} appName={projectName ?? ''} onAdded={showAdded} />
+          </>
+        ) : null}
+      </PageHeaderBar>
+      <ReleasesViews />
+      {projectId ? (
+        <AppVideos projectId={projectId} canEdit={canEditProject} read={read} connect={canConnect ? { start: lazycow.connect, busy: lazycow.busy } : null} />
+      ) : (
+        <NoAppState purpose="see its videos" />
+      )}
+      {lazycow.dialog}
+    </div>
+  )
+}
+
+function ReleaseNotesView() {
   const copy = usePageCopy('/releases')
   const { canEditProject } = useEntitlements()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -741,7 +828,12 @@ export function ReleasesPage() {
   }
 
   if (statsError) {
-    return <PageLoadError error={statsError} resource="release stats" onRetry={reloadStats} />
+    return (
+      <div className={PAGE_CONTENT_STACK}>
+        <ReleasesViews />
+        <PageLoadError error={statsError} resource="release stats" onRetry={reloadStats} />
+      </div>
+    )
   }
 
   // The release notes and the AI draft: beside what is live on a desktop (PageColumns below); the Batch
@@ -900,6 +992,7 @@ export function ReleasesPage() {
           </Btn>
         )}
       </PageHeaderBar>
+      <ReleasesViews />
 
       {/* Desktop (2026-12-10, the lead on the owner's delegation): what is live and its deploys in the
           main column; the release notes and the AI draft beside them. The Batch and App stores views are

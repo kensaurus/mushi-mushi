@@ -156,7 +156,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-Mushi-Api-Key",
-        "description": "Per-project API key. Scopes: report:write (the public SDK key; safe in a browser bundle; ingest routes only), mcp:read (read reports, /v1/sync/*), mcp:write (implies mcp:read; reply, dispatch fixes). voice:write, runner:write and ops:write keys reach only their own routes. Org-scoped account keys are refused on ingest (403)."
+        "description": "Per-project API key. Scopes: report:write (the public SDK key; safe in a browser bundle; ingest routes only), mcp:read (read reports, /v1/sync/*), mcp:write (implies mcp:read; reply, dispatch fixes). voice:write, runner:write, ops:write and videos:write keys reach only their own routes. Org-scoped account keys are refused on ingest (403)."
       },
       "bearerAuth": {
         "type": "http",
@@ -2300,6 +2300,313 @@
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenKey"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/v1/admin/projects/{id}/videos": {
+      "get": {
+        "summary": "The app’s finished videos",
+        "description": "data: { videos[{ id, title, app, format, ref, take, source, width, height, durationMs, bytes, status, createdAt, url }] }, newest first. url is signed for 1 hour.",
+        "operationId": "listProjectVideos",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:read"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ ok, data }"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenKey"
+          }
+        }
+      },
+      "post": {
+        "summary": "Reserve a video and get its upload URL",
+        "description": "data: { video, upload: { url, method, headers } }: PUT the file there, then finalize. upload is null (200) when this app already has the file, by sha256. 60 videos an app (400 TOO_MANY). Not for viewers.",
+        "operationId": "createProjectVideo",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:write"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "title",
+                  "app",
+                  "format",
+                  "file",
+                  "source",
+                  "ref"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "app": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "tall",
+                      "wide",
+                      "square",
+                      "store"
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "lazycow",
+                      "upload"
+                    ]
+                  },
+                  "ref": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "Groups the takes of one video"
+                  },
+                  "take": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "file": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "mime",
+                      "bytes",
+                      "sha256",
+                      "width",
+                      "height",
+                      "durationMs"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "mime": {
+                        "type": "string",
+                        "enum": [
+                          "video/mp4"
+                        ]
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "maximum": 104857600
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "width": {
+                        "type": "integer"
+                      },
+                      "height": {
+                        "type": "integer"
+                      },
+                      "durationMs": {
+                        "type": "integer",
+                        "maximum": 120000
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Already here: { ok, data: { video, upload: null } }"
+          },
+          "201": {
+            "description": "{ ok, data: { video, upload } }"
+          },
+          "400": {
+            "description": "VALIDATION_ERROR or TOO_MANY"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenKey"
+          }
+        }
+      }
+    },
+    "/v1/admin/projects/{id}/videos/{vid}/finalize": {
+      "post": {
+        "summary": "Finish an upload: size and sha256 are checked",
+        "description": "No body. data: { video }. A file that is missing or is not the one reserved is 409 ASSET_REFUSED.",
+        "operationId": "finalizeProjectVideo",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:write"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "vid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ ok, data }"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "ASSET_REFUSED"
+          }
+        }
+      }
+    },
+    "/v1/admin/projects/{id}/videos/{vid}": {
+      "delete": {
+        "summary": "Delete a video and its file",
+        "operationId": "deleteProjectVideo",
+        "tags": [
+          "releases"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "mcp:write"
+            ]
+          },
+          {
+            "mushiApiKey": [
+              "videos:write"
+            ]
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "vid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ ok, data: { removed } }"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"

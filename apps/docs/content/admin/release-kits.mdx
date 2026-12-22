@@ -5,12 +5,18 @@ description: "A release kit gathers a release's screenshots, flow clips, changel
 
 # Release kits
 
-**Where:** Releases → open a release → **Ship it** → Release kit
+**Where:** Releases → open a release → **Ship it** → Video for this release
+
+> Only want an intro video for an app that is already in a store? You need no release and no
+> kit: paste the App Store or Google Play link in [Lazycow](https://github.com/kensaurus/lazycow-studio),
+> 0.46.0 or later, under Make → App videos. Send it to Mushi and it plays under
+> [Releases → App videos](#videos-in-the-console).
 
 A release kit holds what a product video and fresh store media need for one release:
 
 - **Before and after screenshots** of the screens that changed, copied from your UX runs
-  so they are kept with the release.
+  so they are kept with the release. With no before and after yet, **Bring in screenshots**
+  copies the screens your scorecard last captured.
 - **Clips** of your top flows (web apps, recorded with `mushi-ux clips`), or **device
   recordings** you upload (native apps).
 - **Changelog lines** from the release notes, and your **brand** (name, accent colour,
@@ -37,19 +43,43 @@ for the video tool, not something a store accepts as is.
 
 ## Make the product video
 
-**Export for a product video** (or the MCP tool `export_release_kit`) returns a `kitUrl`
+**Make a video from this** (or the MCP tool `export_release_kit`) returns a `kitUrl`
 valid for 24 hours, in lazycow's release-kit format (every file with its own signed link),
 and the lazycow preset to use (`appstore-iphone`, `play-promo`, `social-9x16` or
 `social-1x1`). App Store previews show only full-screen captures of the app, so the
 "after" screens and recordings matter there; "before" screens feed the social and Play
-cuts. Hand both to lazycow:
+cuts. With Lazycow running on your computer, press **Open in Lazycow** (Lazycow 0.46.0
+or later; in an older one, paste the kit URL). Or ask your coding agent, with the Lazycow MCP server:
 
 ```text
 make_product_video({ kitUrl, preset })
 ```
 
-lazycow renders on your machine and sends the file back to the kit. The contract is in
+Lazycow renders on your machine and gives you an MP4. Upload it to the kit to keep it with the
+release or to ask for a store upload. The contract is in
 [`docs/integrations/lazycow-release-kit.md`](https://github.com/kensaurus/mushi-mushi/blob/master/docs/integrations/lazycow-release-kit.md).
+
+---
+
+## Videos in the console
+
+**Where:** Releases → **App videos**
+
+Every finished video of the app, with no release needed. Pick a video to play it, download
+it or delete it. When a video was made more than once, choose an earlier take: it plays from
+the same second, so you can compare old and new.
+
+**Connect Lazycow** (owners and admins) makes a key for this app and shows one code, once. In
+Lazycow, open the app's video, press **Send to Mushi** and paste the code. From then on the
+videos you send arrive here. The key is called **Lazycow videos** in your app's key list, with
+the scope `videos:write`. In the console API it reaches this app's videos and nothing else. To
+disconnect, revoke it there.
+
+**Add a video file** sends an MP4 from your computer. It needs no connection.
+
+- MP4 only, at most 100 MB and 2 minutes each, and 60 videos per app.
+- The files are private. Each link works for one hour, and the console renews it.
+- Viewers can play and download. Only members who can edit the app can send or delete.
 
 ---
 

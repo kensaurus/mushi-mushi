@@ -115,6 +115,15 @@ describe('handleReleaseBuilder', () => {
     expect(res2.status).toBe(500)
   })
 
+  it('a manual draft whose model answered with nothing gets the plain list, never an empty changelog', async () => {
+    const { db, queries } = builderDb()
+    const writeBody = vi.fn(async () => ({ body: '  \n', aiModel: 'gpt-test-model' }))
+    const res = await handleReleaseBuilder(post({ project_id: PROJECT, version: '1.35.0' }), { db: () => db, authorize: () => null, writeBody })
+    expect(res.status).toBe(200)
+    expect(findQueries(queries, 'releases', 'insert')[0].payload).toMatchObject({ body_md: deterministicReleaseBody([HOSTILE]) })
+    expect(findQueries(queries, 'releases', 'update')).toHaveLength(0)
+  })
+
   it('a manual draft whose LLM call failed keeps the plain list and carries no AI mark', async () => {
     const { db, queries } = builderDb()
     const plain = deterministicReleaseBody([HOSTILE])

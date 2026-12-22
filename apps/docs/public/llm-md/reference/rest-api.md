@@ -13,14 +13,14 @@ description: Every REST route an API key can call, generated from the server cod
 
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
-- **The contract** (OpenAPI 2.1.0): 68 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
+- **The contract** (OpenAPI 2.1.0): 72 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
 - **The reference**: every other route an API key or nobody can call (421 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
-| `contract` | 59 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
+| `contract` | 63 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
 | `contract-debt` | 358 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
@@ -57,6 +57,10 @@ Routes that only the console's signed-in session can call are not listed here. S
 | POST | `/v1/admin/projects/{id}/security-check/verify` | Re-test one security finding | mcp:write, console session |
 | GET | `/v1/admin/projects/{id}/sentry/policy` | What Mushi Mushi does with this app’s Sentry issues | mcp:read, console session |
 | PUT | `/v1/admin/projects/{id}/sentry/policy` | Change the Sentry policy | mcp:write, console session |
+| GET | `/v1/admin/projects/{id}/videos` | The app’s finished videos | mcp:read, videos:write, console session |
+| POST | `/v1/admin/projects/{id}/videos` | Reserve a video and get its upload URL | mcp:write, videos:write, console session |
+| DELETE | `/v1/admin/projects/{id}/videos/{vid}` | Delete a video and its file | mcp:write, videos:write, console session |
+| POST | `/v1/admin/projects/{id}/videos/{vid}/finalize` | Finish an upload: size and sha256 are checked | mcp:write, videos:write, console session |
 | GET | `/v1/admin/releases/deploys` | What is live, and what each deploy carried | mcp:read, console session |
 | GET | `/v1/admin/reports` | List recent reports | mcp:read, console session |
 | GET | `/v1/admin/reports/{id}` | Get a single report | mcp:read, console session |

@@ -23,6 +23,8 @@ import { actionErrorText } from '../../lib/actionErrorText'
 import {
   bytesText,
   handoffSnippet,
+  LAZYCOW_GET_URL,
+  lazycowOpenUrl,
   LAZYCOW_PRESET,
   isVideo,
   KIND_LABEL,
@@ -43,6 +45,7 @@ import { PageLoadError } from '../PageLoadError'
 import { StoreUploadCards } from './StoreUploadCards'
 import { HelpNote } from '../ui/HelpNote'
 import { AssetChecks } from './AssetChecks'
+import { LINK_ACCENT } from '../../lib/chipTone'
 
 interface Props {
   projectId: string
@@ -73,7 +76,9 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
   // The preset a re-read asks checks for; a ref so reload stays stable.
   const presetRef = useRef<KitPreset | null>(null)
 
+  // The signed kit is a picture of the kit at that moment. Any change to the kit takes its links away.
   const reload = useCallback(async (p?: KitPreset | null) => {
+    setExported(null)
     const want = p === undefined ? presetRef.current : p
     const res = await apiFetch<ReleaseKitData>(`${base}${want ? `?preset=${want}` : ''}`, { cache: 'no-store' })
     if (res.ok && res.data && Array.isArray(res.data.assets) && res.data.kit) {
@@ -115,7 +120,8 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
     try {
       const res = await apiFetchMutate<{ source: string; copied: number; skipped: number }>(`${base}/refresh`, { method: 'POST', body: '{}' })
       if (!res.ok || !res.data) setNotice({ tone: 'danger', text: actionErrorText(res.error, 'The screenshots could not be copied.') })
-      else if (res.data.copied === 0) setNotice({ tone: 'info', text: 'No before/after screenshots for this release yet. Run a UX pass or the scorecard, then copy again.' })
+      else if (res.data.copied === 0 && res.data.skipped > 0) setNotice({ tone: 'danger', text: `${res.data.skipped} screenshot${res.data.skipped === 1 ? '' : 's'} could not be copied. Try again, or run the scorecard on the Screens page for new ones.` })
+      else if (res.data.copied === 0) setNotice({ tone: 'info', text: 'Mushi has no screenshots of this app yet. Run the scorecard on the Screens page, then press this again. Or upload a screen recording.' })
       else setNotice({ tone: 'ok', text: `Copied ${res.data.copied} screenshot${res.data.copied === 1 ? '' : 's'} from ${res.data.source === 'ux_baseline' ? 'the pinned baselines' : 'the latest UX runs'}${res.data.skipped ? ` (${res.data.skipped} could not be read)` : ''}.` })
     } finally {
       setBusy(null)
@@ -193,7 +199,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
     <section aria-labelledby={`kit-${releaseId}`} data-testid="release-kit">
       <Card className="space-y-3 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={`kit-${releaseId}`} className="text-xs font-semibold text-fg-secondary">Release kit</h3>
+        <h3 id={`kit-${releaseId}`} className="text-xs font-semibold text-fg-secondary">Video for this release</h3>
         <span className="inline-flex items-center gap-1.5 rounded-sm border border-edge-subtle bg-surface px-1.5 py-0.5 text-2xs text-fg-secondary" data-testid="kit-brand">
           {d.kit.brand.accent && <span aria-hidden className="h-2.5 w-2.5 rounded-full border border-edge-subtle" style={{ backgroundColor: d.kit.brand.accent }} />}
           {d.kit.brand.name}
@@ -225,7 +231,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Btn kind="bring" glyph="copy" size="sm" variant="ghost" loading={busy === 'refresh'} disabled={!canEdit || busy !== null} title={canEdit ? 'Copy the before/after screenshots of this release into the kit' : 'Viewers cannot change the kit.'} onClick={() => void refresh()}>Copy baselines</Btn>
+        <Btn kind="bring" glyph="copy" size="sm" variant="ghost" loading={busy === 'refresh'} disabled={!canEdit || busy !== null} title={canEdit ? 'Copy the before/after screenshots of this release into the kit' : 'Viewers cannot change the kit.'} onClick={() => void refresh()}>Bring in screenshots</Btn>
         <Btn kind="bring" glyph="tray" size="sm" variant="ghost" loading={busy === 'upload'} disabled={!canEdit || busy !== null} title={canEdit ? `A screen recording from a device, up to ${d.settings.clipMaxMb} MB` : 'Viewers cannot change the kit.'} onClick={() => fileInput.current?.click()}>Upload recording</Btn>
         <input
           ref={fileInput}
@@ -239,7 +245,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
             if (f) void uploadRecording(f)
           }}
         />
-        <Btn kind="bring" glyph="download" size="sm" loading={busy === 'export'} disabled={!canEdit || busy !== null} title={canEdit ? 'Sign the kit for a video tool (24 hours)' : 'Viewers cannot export the kit.'} onClick={() => void exportKit()}>Export for a product video</Btn>
+        <Btn kind="bring" glyph="download" size="sm" loading={busy === 'export'} disabled={!canEdit || busy !== null} title={canEdit ? 'Sign the kit for a video tool (24 hours)' : 'Viewers cannot export the kit.'} onClick={() => void exportKit()}>Make a video from this</Btn>
       </div>
 
       {notice && (
@@ -250,12 +256,16 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
 
       {exported && (
         <div className="space-y-1 border-t border-rule-subtle pt-2 text-xs" data-testid="kit-export">
+          <p className="flex flex-wrap items-center gap-2">
+            <a href={lazycowOpenUrl(exported.kitUrl, exported.preset ?? LAZYCOW_PRESET[active])} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-sm border border-edge px-2 py-1 font-medium text-fg hover:bg-surface-overlay" data-testid="open-in-lazycow">Open in Lazycow</a>
+            <span className="text-fg-muted">Lazycow makes the video on this computer, so it has to be running. <a href={LAZYCOW_GET_URL} target="_blank" rel="noopener noreferrer" className={LINK_ACCENT}>Get it (free)</a></span>
+          </p>
           <div className="flex flex-wrap items-center gap-1 text-fg-muted">
             <span>Kit URL, valid until</span>
             <RelativeTime value={exported.expiresAt} />
             <CopyButton value={exported.kitUrl} label="Copy the kit URL" />
           </div>
-          <p className="text-fg-faint">Give it to your video tool. With lazycow:</p>
+          <p className="text-fg-faint">Or ask your coding agent, with the Lazycow MCP server:</p>
           <CodeValue value={handoffSnippet(exported.kitUrl, exported.preset ?? LAZYCOW_PRESET[active])} multiline />
         </div>
       )}
@@ -263,7 +273,7 @@ export function ReleaseKitBuilder({ projectId, releaseId, canEdit }: Props) {
       <div>
         <h4 className="mb-1 text-xs font-semibold text-fg-secondary">Before and after</h4>
         {pairs.length === 0 ? (
-          <p className="text-xs text-fg-faint">No screenshots yet. "Copy baselines" brings in the screens that changed in this release.</p>
+          <p className="text-xs text-fg-faint">No screenshots yet. "Bring in screenshots" copies the screens Mushi Mushi has already seen.</p>
         ) : (
           <ul role="list" className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-testid="kit-pairs">
             {pairs.map((p) => (

@@ -53,6 +53,8 @@ export interface CaptureSourceRow {
   run_kind: string
   /** The loop run's PR merged: its kept version is what users have. */
   run_pr_merged: boolean
+  /** What the run captured: 'web', 'ios' or 'android'. */
+  platform?: string | null
   surface_key: string
   kind: string
   path: string
@@ -78,6 +80,8 @@ export interface BaselineCandidate {
   score: number | null
   penalty: number | null
   captureHash: string | null
+  /** Set when the run said it: 'web', 'ios' or 'android'. */
+  platform?: string
   runId: string
   costUsd: number | null
 }
@@ -105,6 +109,8 @@ function num(v: unknown): number | null {
 export function captureFor(row: CaptureSourceRow, viewport: TimelineViewport, projectId: string): string | null {
   const thumbs = row.thumbs ?? {}
   if (row.run_kind === 'scorecard') {
+    // The link opened another screen (often Home): the picture is not this screen's.
+    if (row.status === 'blocked') return null
     const names = Array.isArray(thumbs.scorecard) ? (thumbs.scorecard as unknown[]).map(asPath).filter((n): n is string => !!n) : []
     const width = row.facts_viewport_width ?? 1440
     if ((width >= 768 ? 'desktop' : 'mobile') !== viewport) return null
@@ -144,6 +150,7 @@ export function pickBaselineCaptures(rows: readonly CaptureSourceRow[], projectI
         score: row.score,
         penalty: row.run_kind === 'scorecard' ? null : (row.status === 'accepted' && row.run_pr_merged ? row.penalty_after : row.penalty_before) ?? null,
         captureHash: row.capture_hash,
+        ...(row.platform ? { platform: row.platform } : {}),
         runId: row.run_id,
         costUsd: num(row.cost_usd),
       })

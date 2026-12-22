@@ -189,8 +189,10 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
       })
       .join('\n')
     const drafted = await deps.writeBody({ version, reportSummaries, reports, db, projectId: project_id })
-    bodyMd = names.restore(drafted.body)
-    aiModel = drafted.aiModel
+    // A model can answer with nothing (every token spent on thinking). The person then gets the plain list, with no AI mark.
+    const empty = !drafted.body.trim()
+    bodyMd = empty ? deterministicReleaseBody(reports) : names.restore(drafted.body)
+    aiModel = empty ? null : drafted.aiModel
   }
 
   // Create the release row
@@ -268,15 +270,19 @@ async function llmReleaseBody(input: {
   }
   const record = async <R extends { text: string }>(model: string, keySource: 'byok' | 'env', call: () => Promise<R>) => {
     const ctx = { ...usageCtx, keySource, model, startedAt: Date.now() }
+    let text = ''
     try {
       const result = await call()
       void recordLlmUsage(db, ctx, { result: result as never })
-      usedModel = model
-      return result.text.trim()
+      text = result.text.trim()
     } catch (err) {
       void recordLlmUsage(db, ctx, { error: err })
       throw err
     }
+    // A reply that spent every token on thinking is empty: not a changelog, so the plain list is used.
+    if (!text) throw new Error(`${model} returned an empty changelog`)
+    usedModel = model
+    return text
   }
   try {
     // Loaded here: llm-failover reads its settings from Deno env at load, and
@@ -312,7 +318,7 @@ Keep it warm, human, and specific. Avoid developer jargon. Max 400 words.`,
         return record(key.model ?? RELEASE_NOTES_FALLBACK, key.source, () => generateText({
           model: openai(key.model ?? RELEASE_NOTES_FALLBACK),
           prompt: `Write a markdown changelog for version ${version} with these fixed reports:\n${reportSummaries || '(none)'}`,
-          maxTokens: 600,
+          maxTokens: 600 + THINKING_HEADROOM_TOKENS,
         }))
       },
       { feature: 'release-builder', tier: 'fast' },

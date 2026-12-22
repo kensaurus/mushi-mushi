@@ -12,7 +12,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { UX_CAPTURES_BUCKET } from './ux-runs.ts'
-import { baselineCapturePath, pickBaselineCaptures, type CaptureSourceRow } from './ux-timeline.ts'
+import { baselineCapturePath, pickBaselineCaptures, type BaselineCandidate, type CaptureSourceRow } from './ux-timeline.ts'
 
 const plog = log.child('ux-baseline-pin')
 /** Runs a pin looks through for each screen's newest capture. */
@@ -33,19 +33,24 @@ export interface PinInput {
   only?: ReadonlySet<string>
 }
 
-/** Copy each screen's current capture under <project>/baselines/ and upsert its row. */
-export async function pinBaselines(db: SupabaseClient, input: PinInput): Promise<PinOutcome> {
-  const { projectId, version, releaseId } = input
+/** Each screen's current capture, from the newest finished runs. Also the release kit's last source (release-kit-db.ts). */
+export async function currentCaptures(
+  db: Pick<SupabaseClient, 'from'>,
+  projectId: string,
+  only?: ReadonlySet<string>,
+): Promise<{ ok: true; picks: BaselineCandidate[] } | { ok: false; code: 'NO_CAPTURES' | 'DB_ERROR'; message: string }> {
   const { data: runRows, error: runErr } = await db
     .from('ux_runs')
-    .select('id, kind, pr_state')
+    .select('id, kind, pr_state, platform')
     .eq('project_id', projectId)
     .in('kind', ['loop', 'scorecard'])
     .in('status', ['done', 'stopped'])
+    // A pull request's branch capture (ADR 0112) shows screens nobody has yet: never pinned, never in a release kit.
+    .or('current_progress->>kind.is.null,current_progress->>kind.neq.branch_capture')
     .order('started_at', { ascending: false })
     .limit(PIN_RUNS_READ)
   if (runErr) return { ok: false, code: 'DB_ERROR', message: runErr.message }
-  const runs = (runRows ?? []) as Array<{ id: string; kind: string; pr_state: string | null }>
+  const runs = (runRows ?? []) as Array<{ id: string; kind: string; pr_state: string | null; platform?: string | null }>
   if (!runs.length) return { ok: false, code: 'NO_CAPTURES', message: 'No finished UX run or scorecard run to pin yet. Run `mushi-ux scorecard --sync` first.' }
   const { data: surfRows, error: sErr } = await db
     .from('ux_surfaces')
@@ -64,6 +69,7 @@ export async function pinBaselines(db: SupabaseClient, input: PinInput): Promise
         run_id: String(s.run_id),
         run_kind: run.kind,
         run_pr_merged: run.pr_state === 'merged',
+        platform: run.platform ?? null,
         surface_key: String(s.surface_key),
         kind: String(s.kind),
         path: String(s.path),
@@ -79,10 +85,19 @@ export async function pinBaselines(db: SupabaseClient, input: PinInput): Promise
       }
     })
     .sort((x, y) => (order.get(x.run_id) ?? 0) - (order.get(y.run_id) ?? 0))
-  const picks = pickBaselineCaptures(rows, projectId, input.only)
+  const picks = pickBaselineCaptures(rows, projectId, only)
   if (!picks.length) {
     return { ok: false, code: 'NO_CAPTURES', message: 'The latest runs kept no screenshots (they may be past the capture retention). Run the scorecard again, then pin.' }
   }
+  return { ok: true, picks }
+}
+
+/** Copy each screen's current capture under <project>/baselines/ and upsert its row. */
+export async function pinBaselines(db: SupabaseClient, input: PinInput): Promise<PinOutcome> {
+  const { projectId, version, releaseId } = input
+  const current = await currentCaptures(db, projectId, input.only)
+  if (!current.ok) return current
+  const { picks } = current
 
   const { data: existing } = await db.from('ux_baselines').select('surface_key, viewport, capture_path').eq('project_id', projectId).eq('version', version)
   const prior = new Map(((existing ?? []) as Array<{ surface_key: string; viewport: string; capture_path: string }>).map((b) => [`${b.surface_key}|${b.viewport}`, b.capture_path]))

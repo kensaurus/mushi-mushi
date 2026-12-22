@@ -2814,6 +2814,50 @@
     },
     {
       "method": "GET",
+      "path": "/v1/admin/projects/{id}/videos",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "listProjectVideos",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/project-videos.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/admin/projects/{id}/videos",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "createProjectVideo",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/project-videos.ts"
+    },
+    {
+      "method": "DELETE",
+      "path": "/v1/admin/projects/{id}/videos/{vid}",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "deleteProjectVideo",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/project-videos.ts"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/admin/projects/{id}/videos/{vid}/finalize",
+      "auth": "adminOrApiKey",
+      "status": "contract",
+      "operationId": "finalizeProjectVideo",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/project-videos.ts"
+    },
+    {
+      "method": "GET",
       "path": "/v1/admin/projects/{id}/vulnerabilities",
       "auth": "adminOrApiKey",
       "status": "contract-debt",
