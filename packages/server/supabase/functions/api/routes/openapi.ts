@@ -1543,12 +1543,12 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         get: {
           summary: 'List recent reports',
           description:
-            'Reports from every project the caller can reach, newest first unless you sort. Filters combine. A value a filter does not know is a 400 that names the allowed ones. Rows carry more fields than are listed here.',
+            'Reports from every project the caller can reach, newest first unless you sort. Filters combine. A filter with a fixed list of values answers 400 for any other value; status, category, severity and the other free-text ones just match nothing. An unknown sort falls back to created_at. Rows carry more fields than are listed here.',
           operationId: 'listReports',
           tags: ['reports'],
           security: MCP_READ,
           parameters: [
-            { name: 'project_id', in: 'query', description: 'Only this project. For a console session; with an account key, send X-Mushi-Project-Id instead.', schema: UUID },
+            { name: 'project_id', in: 'query', description: 'Only this project. The X-Mushi-Project-Id header works too.', schema: UUID },
             { name: 'status', in: 'query', description: 'A report status, or a group: open, active, unresolved, new, classified or fixed.', schema: STR },
             { name: 'category', in: 'query', schema: STR },
             { name: 'severity', in: 'query', schema: STR },
@@ -1571,7 +1571,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             { name: 'origin', in: 'query', description: 'local: from a developer’s own machine.', schema: oneOfText('local', 'deployed') },
             { name: 'kind', in: 'query', description: 'signals: performance and usage signals, kept apart from bugs.', schema: { ...oneOfText('bugs', 'signals'), default: 'bugs' } },
             { name: 'risk_kind', in: 'query', schema: oneOfText('security', 'data_loss') },
-            { name: 'reporter', in: 'query', schema: STR },
+            { name: 'reporter', in: 'query', description: 'A reporter’s token hash.', schema: STR },
             { name: 'user_category', in: 'query', description: 'The reporter’s own word for it.', schema: STR },
             { name: 'known_by', in: 'query', description: 'How the filer knew of it.', schema: oneOfText('lived', 'observed', 'inferred') },
             { name: 'evidence_level', in: 'query', schema: oneOfText('suspected', 'verified', 'reproduced') },
@@ -1671,6 +1671,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             ),
             ...READS,
             '402': fail('feature_not_in_plan: the project’s plan does not include this. error.upgrade_to names the plan that does.'),
+            '403': fail('PROJECT_MISMATCH (the key belongs to another project), FORBIDDEN (not your project) or INSUFFICIENT_SCOPE.'),
             '404': fail('NO_PROJECT.'),
           },
         },
@@ -1707,6 +1708,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               },
             ),
             ...READS,
+            '403': fail('PROJECT_MISMATCH (the key belongs to another project), FORBIDDEN (not your project) or INSUFFICIENT_SCOPE.'),
           },
         },
       },
@@ -1733,7 +1735,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         },
         put: {
           summary: 'Choose who writes this app’s fixes',
-          description: 'Owners and admins only (403 FORBIDDEN otherwise). The change is recorded in the audit log. Fixes already running are not affected.',
+          description: 'Owners and admins only (403 FORBIDDEN otherwise). The change is recorded in the audit log.',
           operationId: 'setFixAgent',
           tags: ['fixes'],
           security: MCP_WRITE,
@@ -2250,7 +2252,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           operationId: 'voiceIntake',
           tags: ['voice'],
           security: VOICE_WRITE,
-          parameters: [P('IdempotencyKey')],
+          parameters: [P('IdempotencyKey'), P('ProjectHeader')],
           requestBody: body(
             obj(
               {},
@@ -2302,6 +2304,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           operationId: 'voiceIntakeUploadUrl',
           tags: ['voice'],
           security: VOICE_WRITE,
+          parameters: [P('ProjectHeader')],
           requestBody: body(obj({ mime: { type: 'string', minLength: 1, maxLength: 64 } }, {}, { additionalProperties: false }), { mime: 'audio/webm' }),
           responses: {
             '200': ok('Where to upload', obj({ bucket: STR, path: STR, signedUrl: STR, token: STR, mime: STR, expires_in: about(INT, 'Seconds.') }), {
@@ -2325,7 +2328,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           operationId: 'voiceIntakeSessions',
           tags: ['voice'],
           security: VOICE_READ,
-          parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } }],
+          parameters: [P('ProjectHeader'), { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 } }],
           responses: {
             '200': ok('Recent sessions', obj({ sessions: list(S('VoiceSession')) }), { sessions: [VOICE_SESSION_EXAMPLE] }),
             ...READS,
@@ -2339,7 +2342,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           operationId: 'voiceIntakeSession',
           tags: ['voice'],
           security: VOICE_READ,
-          parameters: [P('SessionId')],
+          parameters: [P('SessionId'), P('ProjectHeader')],
           responses: {
             '200': okSession('The session', S('VoiceSession'), VOICE_SESSION_EXAMPLE),
             '400': fail('VALIDATION_ERROR: the id is not a UUID.'),
@@ -2355,7 +2358,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           operationId: 'voiceIntakeConfirm',
           tags: ['voice'],
           security: VOICE_WRITE,
-          parameters: [P('SessionId')],
+          parameters: [P('SessionId'), P('ProjectHeader')],
           requestBody: body(CONFIRM_BODY, { token: 'YOUR_CONFIRM_TOKEN' }),
           responses: {
             '200': okSession('Started', obj({ id: UUID, status: STR, message: STR }, { report_id: orNull(UUID), dispatch_id: orNull(UUID) }), {
@@ -2378,7 +2381,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           operationId: 'voiceIntakeCancel',
           tags: ['voice'],
           security: VOICE_WRITE,
-          parameters: [P('SessionId')],
+          parameters: [P('SessionId'), P('ProjectHeader')],
           requestBody: body(CONFIRM_BODY, { token: 'YOUR_CONFIRM_TOKEN' }),
           responses: {
             '200': okSession('Cancelled', obj({ id: UUID, status: { type: 'string', const: 'cancelled' }, message: STR }), { id: OTHER, status: 'cancelled', message: 'Cancelled. Nothing was started.' }),
@@ -2657,7 +2660,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/admin/telegram/setup': {
         post: {
           summary: 'Register the telegram-webhook function with the project bot (setWebhook + secret token)',
-          description: 'Save the bot token in the project’s settings first. Safe to run again.',
+          description: 'Save the bot token in the project’s settings first.',
           operationId: 'telegramSetup',
           tags: ['telegram'],
           security: [{ bearerAuth: [] }],

@@ -11,8 +11,9 @@
  *          and the served JSON is inspected.
  */
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
+import { proxyToFunction } from '../../supabase/functions/_shared/edge-proxy.ts'
 import { buildSpec, registerOpenApiRoute, REPORT_REQUEST_EXAMPLE } from '../../supabase/functions/api/routes/openapi.ts'
 import { reportSubmissionSchema } from '../../supabase/functions/_shared/schemas.ts'
 import { ApiReportBodySchema } from '../../supabase/functions/_shared/validate.ts'
@@ -86,6 +87,30 @@ describe('OpenAPI spec: the server address', () => {
 
   it.each(['localhost:54321', '127.0.0.1:54321', '[::1]:54321'])('stays http on loopback (%s)', async (host) => {
     expect(await serverUrl(`http://${host}/openapi.json`)).toBe(`http://${host}/functions/v1/api`)
+  })
+
+  // Self-hosted, `api` forwards the document to api-repo through the internal gateway, which
+  // drops the caller's Host: the spec must still name the address people use.
+  it('names the public address, not the internal gateway, through the forward', async () => {
+    const env: Record<string, string> = { SUPABASE_URL: 'http://caddy:8000', SUPABASE_PUBLIC_URL: 'http://localhost' }
+    vi.stubGlobal('Deno', { env: { get: (name: string) => env[name] } })
+    try {
+      const app = new Hono().basePath('/functions/v1/api-repo')
+      registerOpenApiRoute(app as never)
+      const forward = (headers: Record<string, string>) =>
+        proxyToFunction(new Request('http://localhost/functions/v1/api/openapi.json', { headers }), 'api-repo', '/openapi.json', {
+          supabaseUrl: env.SUPABASE_URL as string,
+          fetchImpl: (async (url: string, init: RequestInit) => app.request(new Request(url, init))) as unknown as typeof fetch,
+        })
+      for (const headers of [{}, { 'x-forwarded-proto': 'http' }]) {
+        const res = await forward(headers)
+        expect(((await res.json()) as Json).servers[0].url).toBe('http://localhost/functions/v1/api')
+      }
+      env.SUPABASE_PUBLIC_URL = 'https://bugs.example.com'
+      expect(((await (await forward({})).json()) as Json).servers[0].url).toBe('https://bugs.example.com/functions/v1/api')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('does not take a host that only starts like loopback for loopback', async () => {

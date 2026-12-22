@@ -5460,7 +5460,7 @@
     "/v1/admin/reports": {
       "get": {
         "summary": "List recent reports",
-        "description": "Reports from every project the caller can reach, newest first unless you sort. Filters combine. A value a filter does not know is a 400 that names the allowed ones. Rows carry more fields than are listed here.",
+        "description": "Reports from every project the caller can reach, newest first unless you sort. Filters combine. A filter with a fixed list of values answers 400 for any other value; status, category, severity and the other free-text ones just match nothing. An unknown sort falls back to created_at. Rows carry more fields than are listed here.",
         "operationId": "listReports",
         "tags": [
           "reports"
@@ -5479,7 +5479,7 @@
           {
             "name": "project_id",
             "in": "query",
-            "description": "Only this project. For a console session; with an account key, send X-Mushi-Project-Id instead.",
+            "description": "Only this project. The X-Mushi-Project-Id header works too.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -5652,6 +5652,7 @@
           {
             "name": "reporter",
             "in": "query",
+            "description": "A reporter’s token hash.",
             "schema": {
               "type": "string"
             }
@@ -6269,7 +6270,14 @@
             }
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "PROJECT_MISMATCH (the key belongs to another project), FORBIDDEN (not your project) or INSUFFICIENT_SCOPE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
             "description": "NO_PROJECT.",
@@ -6526,7 +6534,14 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "PROJECT_MISMATCH (the key belongs to another project), FORBIDDEN (not your project) or INSUFFICIENT_SCOPE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/ServerError"
@@ -6642,7 +6657,7 @@
       },
       "put": {
         "summary": "Choose who writes this app’s fixes",
-        "description": "Owners and admins only (403 FORBIDDEN otherwise). The change is recorded in the audit log. Fixes already running are not affected.",
+        "description": "Owners and admins only (403 FORBIDDEN otherwise). The change is recorded in the audit log.",
         "operationId": "setFixAgent",
         "tags": [
           "fixes"
@@ -9297,6 +9312,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectHeader"
           }
         ],
         "requestBody": {
@@ -9560,6 +9578,11 @@
             "bearerAuth": []
           }
         ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectHeader"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -9708,6 +9731,9 @@
         ],
         "parameters": [
           {
+            "$ref": "#/components/parameters/ProjectHeader"
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -9819,6 +9845,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/SessionId"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectHeader"
           }
         ],
         "responses": {
@@ -9915,6 +9944,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/SessionId"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectHeader"
           }
         ],
         "requestBody": {
@@ -10093,6 +10125,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/SessionId"
+          },
+          {
+            "$ref": "#/components/parameters/ProjectHeader"
           }
         ],
         "requestBody": {
@@ -11633,7 +11668,7 @@
     "/v1/admin/telegram/setup": {
       "post": {
         "summary": "Register the telegram-webhook function with the project bot (setWebhook + secret token)",
-        "description": "Save the bot token in the project’s settings first. Safe to run again.",
+        "description": "Save the bot token in the project’s settings first.",
         "operationId": "telegramSetup",
         "tags": [
           "telegram"
