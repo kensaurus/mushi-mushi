@@ -1860,16 +1860,21 @@ export class MushiWidget {
     this.teardownViewportHandlers();
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     if (!vv) return;
+    let last = 0;
     const update = () => {
-      const keyboardInset = window.innerHeight - vv.height - vv.offsetTop;
-      if (keyboardInset > 50) {
-        panel.style.setProperty('--mushi-keyboard-inset', `${Math.round(keyboardInset)}px`);
-        panel.classList.add('keyboard-open');
-      } else {
-        panel.style.setProperty('--mushi-keyboard-inset', '0px');
-        panel.classList.remove('keyboard-open');
-      }
+      // Pinch zoom shrinks the visual viewport too, and that is no keyboard: measure it unzoomed.
+      const height = vv.height * vv.scale;
+      const gap = Math.round(window.innerHeight - height - (vv.scale > 1 ? 0 : vv.offsetTop));
+      const inset = gap > 50 ? gap : 0;
+      panel.style.setProperty('--mushi-keyboard-inset', `${inset}px`);
+      // Attributes, not classes: every render rewrites the class list.
+      panel.toggleAttribute('data-tight', height < 700 || window.innerWidth < 361);
+      panel.toggleAttribute('data-lift', inset > 0 || height < 500);
+      // The keyboard took the room under the field being typed in.
+      if (inset > last) this.shadow.activeElement?.scrollIntoView?.({ block: 'nearest' });
+      last = inset;
     };
+    update();
     vv.addEventListener('resize', update, { passive: true });
     vv.addEventListener('scroll', update, { passive: true });
     const onFocus = () => requestAnimationFrame(update);
