@@ -165,7 +165,7 @@ export function BugStateBar(props: Props) {
           <AgentQuestion {...agentQuestionParts(bugState)!} fullLine={line} />
         </span>
       ) : (
-        <p className="min-w-0 flex-1 text-sm text-fg-secondary text-pretty max-sm:order-last max-sm:basis-full" data-testid="bug-state-line">
+        <p className="min-w-0 flex-1 sm:min-w-64 text-sm text-fg-secondary text-pretty max-sm:order-last max-sm:basis-full" data-testid="bug-state-line">
           {!live && !noCode && repeatedAnswerText(bugState) ? <RepeatedAnswer text={repeatedAnswerText(bugState)!} fullLine={line} /> : line}
         </p>
       )}
