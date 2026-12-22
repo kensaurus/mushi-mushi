@@ -154,7 +154,7 @@ import { useAgentCredits } from '../lib/agentCredits'
 import { isAgentOutOfUsageError } from '../lib/agentOutOfUsage'
 import { useDispatchPreflight, type PreflightState } from '../lib/useDispatchPreflight'
 import { useScrollToHash } from '../lib/useScrollToHash'
-import { canMergeFix, pickPrimaryFixAttempt } from '../lib/mergeFix'
+import { canMergeFix, notInMergeReason, pickPrimaryFixAttempt } from '../lib/mergeFix'
 import { MergeFixPreflight } from '../components/fixes/MergeFixPreflight'
 import { TesterSubmissionCard } from '../components/report-detail/TesterSubmissionCard'
 import { SdkUpgradeCTA } from '../components/SdkUpgradeCTA'
@@ -811,6 +811,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
           decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null }}
           onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
           prClause={prClause}
+          notInMerge={notInMergeReason(latestFix, report.status)}
           stop={stopTarget ? { target: stopTarget, onDone: onReload } : null}
         />
       ) : (

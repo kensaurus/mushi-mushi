@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # 0151. A merge closes a report only when its change is in the final diff
 
-Status: Accepted 2026-12-23 (the lead of the December report run)
+Status: Accepted 2026-12-23 by the lead agent, under Kenji's general go-ahead of 2026-12-22. Kenji has
+not reviewed it and can reverse it.
 Date: 2026-12-23
 Amends: ADR [0119](0119-shipped-is-what-the-customer-got-merged-is-the-attempts-own-pr.md)
 (a batch that carries a fix's head commit shipped it as is: now its lines must be there too).

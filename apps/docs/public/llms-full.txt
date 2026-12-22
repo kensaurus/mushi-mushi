@@ -28985,7 +28985,8 @@ report stays open when:
 - less than 60% of the fix's lines are in the final diff, or its files are not.
 
 The bug's page then says why, for example **#71 merged, but a later commit in
-it took this fix back out. The report stays open.** The next pull request
+it took this fix back out. The report stays open.** If the bug is
+fixed another way, press **It is fixed: close** beside that line and say how. The next pull request
 with its `Mushi report: <id>` line becomes the fix. If the fix did ship in
 another form, close the report yourself.
 

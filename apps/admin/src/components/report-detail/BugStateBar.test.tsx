@@ -387,6 +387,28 @@ describe('BugStateBar', () => {
     expect(JSON.parse(String((call![1] as RequestInit).body))).toMatchObject({ status: 'dismissed' })
   })
 
+  it('a merge without this fix says why, and offers to close it as fixed with the evidence', async () => {
+    const why = '#71 merged, but its text says this fix is not in it. The report stays open.'
+    const onDone = vi.fn()
+    render(FAILED, { notInMerge: why, decide: { reportId: 'r1', projectId: 'p1', onDone } })
+    expect(q('bug-state-not-in-merge')?.textContent).toContain(why)
+    expect(q('bug-state-close-as-fixed')?.textContent).toBe('It is fixed: close')
+    act(() => (q('bug-state-close-as-fixed') as HTMLButtonElement).click())
+    expect(document.body.querySelector('[data-testid="fixed-how"]')).not.toBeNull()
+    const confirm = Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent === 'Close as fixed')!
+    await act(async () => confirm.click())
+    const call = vi.mocked(apiFetch).mock.calls.find((c) => c[0] === '/v1/admin/reports/r1' && String((c[1] as RequestInit).body).includes('"fixed"'))
+    expect(call).toBeDefined()
+    expect(onDone).toHaveBeenCalled()
+  })
+
+  it('says nothing about a merge when there was none, or while a new fix is being written', () => {
+    render(FAILED, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(q('bug-state-not-in-merge')).toBeNull()
+    render(FAILED, { notInMerge: '#71 merged, but it was taken back out.', dispatchBusy: true, decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
+    expect(q('bug-state-not-in-merge')).toBeNull()
+  })
+
   it('no Close without proof when the server does not offer it', () => {
     render(FAILED, { decide: { reportId: 'r1', projectId: 'p1', onDone: vi.fn() } })
     expect(q('bug-state-close-without-proof')).toBeNull()

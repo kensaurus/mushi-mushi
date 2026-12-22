@@ -84,6 +84,8 @@ interface Props {
   stop?: { target: StopTarget; onDone: () => void } | null
   /** What happened to the bug's fix PR ("fix PR #1442 closed, not merged", fixPrClause); null without one. */
   prClause?: string | null
+  /** A pull request merged and did not close this bug: why (notInMergeReason). The bar then offers to close it as fixed. */
+  notInMerge?: string | null
 }
 
 const EVIDENCE_ID = 'report-why-fold'
@@ -180,6 +182,12 @@ export function BugStateBar(props: Props) {
       {!live && bugState.answer ? <AgentAnswer text={bugState.answer} /> : null}
       {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
       {!live && !verdict && bugState.close_offered && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} onDone={props.decide.onDone} /> : null}
+      {!live && !verdict && props.notInMerge && props.decide ? (
+        <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary max-sm:order-last" data-testid="bug-state-not-in-merge">
+          <span className="min-w-0 wrap-anywhere">{props.notInMerge}</span>
+          <CloseAsFixedButton reportId={props.decide.reportId} kind="fixed" onDone={props.decide.onDone} />
+        </div>
+      ) : null}
       {verdict ? (
         // "Your decision" carries the decision itself, the same three buttons as the Queue row (R19),
         // with the agent's reason quoted when the line above does not already quote it.

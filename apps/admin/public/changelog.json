@@ -4,7 +4,7 @@
       "id": "2026-12-23-a-merge-closes-only-what-it-carries",
       "date": "2026-12-23",
       "title": "A merge closes a report only when its fix is in it",
-      "summary": "A pull request can take one fix back out before it merges. Its report was still set to Fixed. Now Mushi Mushi reads the pull request again at the merge: if the fix was undone, is listed under \"Taken out\", or is not in the final code, the report stays open and the bug's page says why.",
+      "summary": "A pull request can take one fix back out before it merges. Its report was still set to Fixed. Now Mushi Mushi reads the pull request again at the merge: if the fix was undone, is listed under \"Taken out\", or is not in the final code, the report stays open and the bug's page says why. If it is fixed another way, close it right there and say how.",
       "upgrade": {
         "change": "A merge no longer closes a report on its name or its commit alone. The fix must be in the final code: at least 60% of its lines. A fix you rewrote in the same pull request can stay open.",
         "default": "safer",

@@ -40,6 +40,7 @@ import { dispatchSetupSentence, type DispatchSetupSteps } from '../../lib/dispat
 import { DispatchSetupLine } from './DispatchSetupLine'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { fixAgentInSentence } from '../../lib/fixAgentName'
+import { notInMergeReason } from '../../lib/mergeFix'
 
 type StoryState = StageStamp
 
@@ -313,8 +314,7 @@ export function buildStoryNodes(
     fixStatus === 'in_progress' ||
     status === 'fixing'
   // An outside pull request merged without this fix (server: _shared/outside-fix-proof.ts): the reason is the news.
-  const notInMerge =
-    fixStatus === 'cancelled' && liveStatus === 'idle' && !inFlight && !['fixed', 'verified', 'resolved', 'dismissed'].includes(status) && /^#\d+ merged, but /.test(fix?.error ?? '') ? fix?.error : null
+  const notInMerge = liveStatus === 'idle' && !inFlight ? notInMergeReason(fix, status) : null
   const dispatched = !notInMerge && (Boolean(fix) || liveStatus !== 'idle' || status === 'fixed')
   let doState: StoryState = 'idle'
   if (fix?.pr_url || (fix?.files_changed?.length ?? 0) > 0 || liveStatus === 'completed') {
