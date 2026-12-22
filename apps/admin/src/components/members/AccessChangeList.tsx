@@ -35,6 +35,7 @@ export interface AccessPlan {
 
 /** What a key does, in words, from its scopes. */
 function keyUse(k: PlanKey): string {
+  if (k.scopes.length > 0 && k.scopes.every((s) => s === 'videos:write')) return 'sends app videos from Lazycow'
   const writes = k.scopes.some((s) => s === 'mcp:write' || s === 'fixes:dispatch' || s === 'ops:write')
   const base = writes ? 'reads and changes reports from an editor, CLI or CI' : 'reads reports from an editor, CLI or CI'
   return k.also_sends_reports ? `${base}; also sends bug reports, which stop` : base

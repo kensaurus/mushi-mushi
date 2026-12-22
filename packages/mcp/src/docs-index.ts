@@ -561,7 +561,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/release-kits",
     markdown: "admin/release-kits.md",
     keywords: ["admin", "release-kits", "release", "kits"],
-    headings: ["Record clips (opt-in)", "Make the product video", "Put media on the stores (approval first)"],
+    headings: ["Record clips (opt-in)", "Make the product video", "Videos in the console", "Put media on the stores (approval first)"],
     excerpt: "A release kit gathers a release's screenshots, flow clips, changelog and brand colours for a product video, and store media you approve.",
   },
   {
