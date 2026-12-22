@@ -15,6 +15,8 @@
  * points to the fix, whose merge dialog shows the findings and the override.
  * Every merge runs the server's gates on the PR head (ADR 0088); a refusal
  * lists them, and an owner or admin can merge anyway with a reason.
+ * A fix that needs a person's read of its diff (ADR 0132) opens the diff right here: the
+ * refusal told people to open it and gave them nothing to press (owner, 2026-12-21).
  *
  * The list is grouped by what the person can do (console journeys 2026-10-27):
  * Mergeable now, Needs a fix, Hold, then Waiting (CI or a review still running,
@@ -29,11 +31,12 @@
  * "Details" link (#mushi-check-<id>) opens its row.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Btn, Callout, Card, ListRow, ListRows, SelectField } from '../ui'
 import { InfoHint } from '../ui/fields'
 import { StatusMark, type RunStatus } from '../signal/StatusMark'
+import { StatusWord } from '../ui/StatusWord'
 import { IconExternalLink } from '../icons'
 import { formatRelative } from '../ui/metrics'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -42,7 +45,9 @@ import { uxRequiredChecks, type UxPullRequest } from '../../lib/uxRuns'
 import { fixDeepLinkPath } from '../../lib/fixDeepLink'
 import { reviewTone, type FixReviewState } from '../../lib/fixReview'
 import { mergeRefusalFrom, type MergeRefusal } from '../../lib/mergeGates'
+import { diffAreaWords, diffReadBlocksMerge, fetchDiffRead, type DiffReadView } from '../../lib/diffRead'
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
+import { FixDiffReader } from '../fixes/FixDiffReader'
 import { AskForChanges } from '../fixes/AskForChanges'
 import { MushiCheckLine, shortReason } from './MushiCheckLine'
 import { mushiCheckBlocker, mushiCheckState, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
@@ -324,6 +329,21 @@ function OpenPullRequestRow({
   const [overrideReason, setOverrideReason] = useState('')
   const inFlight = useRef(false)
   const proof = useVerifyItsYou()
+  const fixId = pr.review?.fixId ?? null
+  const [diffRead, setDiffRead] = useState<DiffReadView | null>(null)
+  const [diffOpen, setDiffOpen] = useState(false)
+  const loadDiffRead = useCallback(() => {
+    if (!fixId) return
+    void fetchDiffRead(fixId).then((d) => {
+      setDiffRead(d)
+      // Read now: a refusal that was only about the read no longer holds.
+      if (d && !diffReadBlocksMerge(d)) setRefusal((r) => (r?.gates.every((g) => g.code === 'DIFF_NOT_READ') ? null : r))
+    })
+  }, [fixId])
+  useEffect(() => {
+    if (confirming) loadDiffRead()
+  }, [confirming, loadDiffRead])
+  const unread = diffReadBlocksMerge(diffRead) || refusal?.gates.some((g) => g.code === 'DIFF_NOT_READ') === true
   const checks = uxRequiredChecks(pr.checks)
   const blocker = openPrMergeBlocker(pr, mushiMode)
   const blockerWord = mergeBlockerWord(pr, mushiMode)
@@ -450,8 +470,7 @@ function OpenPullRequestRow({
       {confirming && !merged && blocker == null && (
         <Callout tone="warn">
           <div className="flex flex-col gap-2">
-            <HelpNote>
-              Merge #{pr.number} into {pr.baseRef}?{' '}
+            <HelpNote lead={<>Merge #{pr.number} into {pr.baseRef}?</>} className="text-sm text-fg">
               {reviewPending ? 'Its AI review is still running; Mushi Mushi merges once it finishes, or an owner or admin can merge anyway. ' : ''}Your repository’s CI runs on {pr.baseRef} after the merge; for a mobile app this can start a store release.
             </HelpNote>
             <div className="flex flex-wrap items-end gap-2">
@@ -460,13 +479,33 @@ function OpenPullRequestRow({
                 <option value="merge">Merge commit</option>
                 <option value="rebase">Rebase</option>
               </SelectField>
-              <Btn kind="send" glyph="merge" size="sm" variant="success" loading={merging} disabled={merging || (override && !overrideReason.trim())} onClick={() => void merge()}>
+              <Btn kind="send" glyph="merge" size="sm" variant="success" loading={merging} disabled={merging || (unread && fixId != null) || (override && !overrideReason.trim())} onClick={() => void merge()}>
                 {merging ? 'Merging…' : override ? 'Merge anyway' : 'Confirm merge'}
               </Btn>
               <Btn kind="quiet" size="sm" variant="ghost" disabled={merging} onClick={() => setConfirming(false)}>
                 Cancel
               </Btn>
             </div>
+            {unread && (
+              <div data-testid="open-pr-diff-read">
+                <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                  <StatusWord state="needs_you" />
+                  {fixId ? (
+                    <Btn kind="open" type="button" size="sm" variant="ghost" aria-expanded={diffOpen} onClick={() => setDiffOpen((v) => !v)}>
+                      Open the diff to review
+                    </Btn>
+                  ) : (
+                    <a href={`${pr.url}/files`} target="_blank" rel="noreferrer" className="text-link hover:underline">
+                      Review the diff on GitHub
+                    </a>
+                  )}
+                  <span className="text-fg-secondary">
+                    It touches {diffAreaWords(diffRead?.areas ?? [])}. Confirm merge turns on once a person has read it.
+                  </span>
+                </div>
+                {fixId && diffOpen && <FixDiffReader fixId={fixId} prUrl={pr.url} onRead={loadDiffRead} />}
+              </div>
+            )}
             {refusal && (
               <MergeGateRefusal
                 refusal={refusal}

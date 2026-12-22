@@ -49,14 +49,16 @@ on the [Sentry plugin page](/plugins/sentry), and there is a
 [migration guide](/migrations/sentry-to-mushi) for the enrich-or-standalone
 decision.
 
-Three things to know before you compare bills. Seer is an add-on to the
-Team or Business plan, priced per active contributor and billed
-as its own monthly charge, separate from pay-as-you-go; the price and what
-counts as an active contributor are in the Sentry table above, from
-[Sentry's pricing docs](https://docs.sentry.io/pricing/). Seer is not
-available in Sentry self-hosted, so the AI layer is cloud-only on their
-side. And Mushi Mushi's diagnosis runs on every plan, including self-hosted with
-your own LLM key.
+Three things to know before you compare bills:
+
+- **For one developer the price is about the same.** Sentry Team and Mushi Mushi
+  Builder cost nearly the same a month. Don't choose on that.
+- **The AI is paid for differently.** Seer comes with Sentry's paid plans and is
+  billed by use: some credit is included, then you pay for each action
+  ([Sentry's pricing docs](https://docs.sentry.io/pricing/)). Mushi Mushi
+  includes a set number of diagnoses a month on every plan, Free included.
+- **Self-hosted Sentry has no Seer.** Self-hosted Mushi Mushi writes the
+  diagnosis with your own AI key.
 
 ## Pick Sentry if
 

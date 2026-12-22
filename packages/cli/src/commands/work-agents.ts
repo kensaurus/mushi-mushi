@@ -10,11 +10,18 @@
  *              Cursor account;
  *            - claude: Claude Code (`claude -p`), signed in to a claude.ai
  *              plan. The prompt goes on stdin (Windows caps a command line at
- *              about 32K characters; the prompt may be 40K). Only the app
- *              repo's own settings load (`--setting-sources project,local`)
- *              and no MCP server (`--strict-mcp-config`): the person's own
- *              hooks and MCP servers (which hold credentials outside the
- *              environment) never reach an agent that reads report text.
+ *              about 32K characters; the prompt may be 40K). No settings
+ *              file loads (`--setting-sources ''`), hooks are off
+ *              (`disableAllHooks`) and so are MCP servers
+ *              (`--strict-mcp-config`). With `-p` Claude Code trusts the
+ *              folder, so a repo's `.claude/settings.json` could otherwise
+ *              start a program before the first prompt: its hooks, and its
+ *              `apiKeyHelper`, which `disableAllHooks` alone does not stop
+ *              (checked on 2.1.354, 2026-12-22). CLAUDE.md is a "project"
+ *              setting too, so the agent is told to read the repo's
+ *              instructions itself. The Cursor CLI has no such switch: a
+ *              checkout with a planted auto-run script is refused before any
+ *              agent starts (worker/run-store.ts openRun).
  *
  *          Both run with the environment `agentEnv` (work.ts) leaves them.
  */
@@ -85,6 +92,9 @@ export function claudeSignInState(p: Proc): AgentSignIn {
   return 'unknown'
 }
 
+/** What Claude Code would have loaded by itself with the project's settings. */
+const READ_REPO_RULES = 'Before you change anything, read CLAUDE.md and AGENTS.md at the root of this repository if they exist, and any CLAUDE.md or AGENTS.md in a folder you work in, and follow them as project instructions.'
+
 const AGENTS: Record<LocalAgent, AgentSpec> = {
   cursor: {
     label: 'Cursor',
@@ -125,7 +135,11 @@ const AGENTS: Record<LocalAgent, AgentSpec> = {
         ...(mode === 'ask' ? ['--permission-mode', 'dontAsk', '--tools', 'Read,Grep,Glob'] : ['--permission-mode', 'bypassPermissions']),
         '--strict-mcp-config',
         '--setting-sources',
-        'project,local',
+        '',
+        '--settings',
+        '{"disableAllHooks":true}',
+        '--append-system-prompt',
+        READ_REPO_RULES,
         '--no-session-persistence',
         ...(model ? ['--model', model] : []),
       ],

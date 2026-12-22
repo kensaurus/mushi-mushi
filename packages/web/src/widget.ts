@@ -151,6 +151,8 @@ export class MushiWidget {
   private selectorHint: HTMLDivElement | null = null;
   private triggerVisible = true;
   private triggerShrunk = false;
+  /** The on-demand views did not load; asked again on Try again or the next open. */
+  private viewsFailed = false;
   private triggerHiddenByScroll = false;
   private sdkFreshness: { latest: string | null; current: string; deprecated: boolean; message?: string | null } | null = null;
   /** Brand-footer ref (SDK sets it once hashed) + once-per-instance impression latch. */
@@ -437,6 +439,7 @@ export class MushiWidget {
     if (this.isOpen || this.captureMode) return;
     this.rememberOpener();
     this.isOpen = true;
+    this.viewsFailed = false;
     this.openCount++;
     this.screenshotAttached = false;
     this.screenshotCapturing = false;
@@ -504,6 +507,7 @@ export class MushiWidget {
     if (this.isOpen || this.captureMode) return;
     this.rememberOpener();
     this.isOpen = true;
+    this.viewsFailed = false;
     this.openCount++;
     this.callbacks.onOpen();
   }
@@ -728,10 +732,10 @@ export class MushiWidget {
     this.removeSelectorHint();
     const hint = document.createElement('div');
     hint.id = 'mushi-selector-hint';
-    hint.setAttribute('role', 'status');
-    hint.setAttribute('aria-live', 'polite');
-    hint.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483646;background:rgba(17,17,17,.92);color:#fff;font:12px/1.4 system-ui,sans-serif;padding:8px 16px;border-radius:20px;pointer-events:none;white-space:nowrap;box-shadow:0 2px 12px rgba(0,0,0,.35)';
-    hint.textContent = this.locale.step3.elementSelectorHint;
+    hint.style.cssText = 'position:fixed;bottom:calc(24px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:2147483646;background:rgba(17,17,17,.92);color:#fff;font:12px/1.4 system-ui,sans-serif;padding:14px 16px;border-radius:24px;white-space:nowrap;box-shadow:0 2px 12px rgba(0,0,0,.35)';
+    // A finger has no Tab or Esc: say what to tap. The picker cancels on a tap on this hint.
+    const { elementCapturing, elementSelectorHint } = this.locale.step3;
+    hint.textContent = `${window.matchMedia?.('(pointer: coarse)').matches ? elementCapturing : elementSelectorHint}  ✕`;
     document.body.appendChild(hint);
     this.selectorHint = hint;
   }
@@ -1448,8 +1452,9 @@ export class MushiWidget {
 
   private buildTrigger(effective: string): HTMLButtonElement {
     const tab = effective === 'edge-tab';
+    const words = isTextLabel(this.config.triggerText);
     const trigger = document.createElement('button');
-    trigger.className = `mushi-trigger ${this.config.position}${tab ? ' edge-tab' : ''}${tab && isTextLabel(this.config.triggerText) ? ' text' : ''}${this.triggerShrunk ? ' shrunk' : ''}`;
+    trigger.className = `mushi-trigger ${this.config.position}${tab ? ' edge-tab' : ''}${words ? ' text' : ''}${this.triggerShrunk ? ' shrunk' : ''}`;
     if (tab) {
       const face = document.createElement('span');
       face.className = 'mushi-trigger-face';
@@ -1458,7 +1463,8 @@ export class MushiWidget {
     } else {
       trigger.textContent = this.config.triggerText;
     }
-    trigger.setAttribute('aria-label', this.locale.widget.trigger);
+    // Words on the button are its name (WCAG 2.5.3): voice control users say what they see.
+    if (!words) trigger.setAttribute('aria-label', this.locale.widget.trigger);
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.style.zIndex = String(this.config.zIndex);
     trigger.addEventListener('click', () => {
@@ -1540,7 +1546,8 @@ export class MushiWidget {
       return;
     }
     const ctx = this.renderCtx();
-    if (!viewsModule && (LAZY_STEPS.has(this.step) || (this.step === 'success' && (this.channels.email || this.channels.push)))) {
+    // One try per need: a chunk that cannot load (offline, CSP, an old deploy) shows Try again instead of asking forever.
+    if (!viewsModule && !this.viewsFailed && (LAZY_STEPS.has(this.step) || (this.step === 'success' && (this.channels.email || this.channels.push)))) {
       void this.preloadViews().then(() => { if (this.isOpen) this.render(); });
     }
     const view = renderView(ctx);
@@ -1877,16 +1884,21 @@ export class MushiWidget {
     this.teardownViewportHandlers();
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
     if (!vv) return;
+    let last = 0;
     const update = () => {
-      const keyboardInset = window.innerHeight - vv.height - vv.offsetTop;
-      if (keyboardInset > 50) {
-        panel.style.setProperty('--mushi-keyboard-inset', `${Math.round(keyboardInset)}px`);
-        panel.classList.add('keyboard-open');
-      } else {
-        panel.style.setProperty('--mushi-keyboard-inset', '0px');
-        panel.classList.remove('keyboard-open');
-      }
+      // Pinch zoom shrinks the visual viewport too, and that is no keyboard: measure it unzoomed.
+      const height = vv.height * vv.scale;
+      const gap = Math.round(window.innerHeight - height - (vv.scale > 1 ? 0 : vv.offsetTop));
+      const inset = gap > 50 ? gap : 0;
+      panel.style.setProperty('--mushi-keyboard-inset', `${inset}px`);
+      // Attributes, not classes: every render rewrites the class list.
+      panel.toggleAttribute('data-tight', height < 700 || window.innerWidth < 361);
+      panel.toggleAttribute('data-lift', inset > 0 || height < 500);
+      // The keyboard took the room under the field being typed in.
+      if (inset > last) this.shadow.activeElement?.scrollIntoView?.({ block: 'nearest' });
+      last = inset;
     };
+    update();
     vv.addEventListener('resize', update, { passive: true });
     vv.addEventListener('scroll', update, { passive: true });
     const onFocus = () => requestAnimationFrame(update);
@@ -1946,6 +1958,7 @@ export class MushiWidget {
       rc: this.rc,
       lang: this.lang,
       views: viewsModule,
+      viewsFailed: this.viewsFailed,
       step: this.step,
       callbacks: this.callbacks,
       chip: this.chip,
@@ -2163,11 +2176,13 @@ export class MushiWidget {
       }
       case 'element': this.callbacks.onElementSelectorRequest?.(); return;
       case 'submit': this.submitReport(); return;
+      case 'submit-text': this.callbacks.onScreenshotRemove?.(); this.submitReport(); return;
       case 'done': this.close(); return;
       case 'track-report': if (this.lastReportId) void this.openTrackedReport(this.lastReportId); return;
       case 'copy-report-id': copyId(el); return;
       case 'reports': this.showMoreNav = false; void this.loadReporterReports(); return;
       case 'retry-list': void this.loadReporterReports(); return;
+      case 'retry-views': this.viewsFailed = false; this.render(); return;
       case 'retry-thread': if (this.selectedReportId) void this.openThread(this.selectedReportId); return;
       case 'reporter-reply': this.submitReporterReply(); return;
       case 'retry-reply': void this.sendPendingReply(Number(value)); return;
@@ -2262,6 +2277,7 @@ export class MushiWidget {
         this.screenshotReview = true;
         this.previewOpen = true;
         this.render();
+        this.panel.querySelector('[data-role="screenshot-review"]')?.scrollIntoView?.();
         this.announce(this.locale.step3.screenshotReview);
         return;
       }
@@ -2623,9 +2639,11 @@ export class MushiWidget {
   async preloadViews(): Promise<void> {
     try {
       await loadViews();
+      this.viewsFailed = false;
     } catch {
-      // A failed chunk fetch (offline, CSP) is retried on the next need.
+      // A failed chunk fetch (offline, CSP) is retried on Try again or the next open.
       viewsLoading = null;
+      this.viewsFailed = true;
     }
   }
 

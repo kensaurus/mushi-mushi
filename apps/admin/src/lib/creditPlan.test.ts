@@ -104,6 +104,12 @@ describe('creditCountdowns', () => {
 
   it('skips keys with no expiry date and an expired key is not idle', () => {
     expect(creditCountdowns({ cursorKeys: [key({ creditsExpireAt: null })], firecrawl: null, now: NOW })).toEqual([])
+    // A date typed for a past month: the server sends the real end, and the card counts to that (2026-12-20).
+    const end = new Date(NOW.getTime() + 2 * 86_400_000).toISOString()
+    const [rolled] = creditCountdowns({ cursorKeys: [key({ creditsExpireAt: '2026-09-01T00:00:00Z', creditsEndAt: end })], firecrawl: null, now: NOW })
+    expect(rolled).toMatchObject({ verb: 'expires', daysLeft: 2, tone: 'ok' })
+    expect(rolled!.leftLine).not.toMatch(/ended/)
+    expect(cursorCreditsEndedNote([{ creditsExpireAt: '2026-09-01T00:00:00Z', creditsEndAt: end, state: 'active' }], NOW)).toBeNull()
     const expired = creditCountdowns({ cursorKeys: [key({ enabled: false, creditsExpireAt: '2026-10-01T00:00:00Z' })], firecrawl: null, now: NOW })[0]
     expect(expired).toMatchObject({ daysLeft: 0, idle: false, tone: 'neutral', leftLine: 'These credits have ended. The key itself may still work.' })
   })

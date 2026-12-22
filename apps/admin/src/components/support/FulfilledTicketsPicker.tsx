@@ -23,6 +23,8 @@ interface FulfilledTicketsPickerProps {
   selectedIds: string[]
   onChange: (ids: string[]) => void
   disabled?: boolean
+  /** Draw nothing while loading and when there is no ticket to credit: it is optional. */
+  hideWhenEmpty?: boolean
 }
 
 export function FulfilledTicketsPicker({
@@ -30,6 +32,7 @@ export function FulfilledTicketsPicker({
   selectedIds,
   onChange,
   disabled,
+  hideWhenEmpty = false,
 }: FulfilledTicketsPickerProps) {
   const [expanded, setExpanded] = useState(selectedIds.length > 0)
   const query = usePageData<{ tickets: LinkableTicket[] }>(
@@ -48,6 +51,8 @@ export function FulfilledTicketsPicker({
       onChange([...selectedIds, id])
     }
   }
+
+  if (hideWhenEmpty && tickets.length === 0) return null
 
   if (query.loading) {
     return (

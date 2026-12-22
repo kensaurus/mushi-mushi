@@ -3,7 +3,7 @@
 > The bug button for apps built with AI. A user taps it; you get the cause in plain English with the file and line, and a fix prompt in your editor. Open source.
 
 Canonical docs: https://kensaur.us/mushi-mushi/docs
-Pages: 273
+Pages: 275
 
 This file contains the full prose of every documentation page, stripped of
 JSX syntax, suitable for offline LLM ingestion. Getting-started pages come
@@ -28,6 +28,8 @@ description: "The bug button for apps built with AI. A user taps it; you get the
 The bug button for apps built with AI.</>}
   lead={LANDING_HERO.lead}
 />
+
+## This is what a diagnosis looks like
 
 Words you will see on this page
 
@@ -228,7 +230,7 @@ Try *"list mushi tools"*, then *"Get the latest Mushi Mushi report and fix it."*
 
 ```text
 Set up Mushi Mushi in this app. In the project folder, first run
-`npx mushi-mushi --dry-run` and tell me what it will change. Then run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
 I approve it. It sends a test report at the end. If it prints code and names a
 file, add the code there. Then run `npx mushi-mushi doctor` and tell me what it
@@ -360,7 +362,7 @@ Add to `.cursor/mcp.json` in your repo root:
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.38"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.39"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -397,7 +399,7 @@ Add to `~/Library/Application Support/Claude/claude_desktop_config.json`
   "mcpServers": {
     "mushi": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.38"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.39"],
       "env": {
         "MUSHI_PROJECT_ID": "YOUR_PROJECT_ID",
         "MUSHI_API_KEY": "mushi_..."
@@ -509,13 +511,16 @@ your browser, installs the SDK and writes your settings to `.env.local`.
 npx mushi-mushi
 ```
 
-**You'll see:** a report button in your app, and a new project in the [console](https://mushi.kensaur.us).
+It ends with a checklist of what is done and the next step for anything left,
+such as a few lines of code to paste.
+
+**You'll see:** a new project in the [console](https://mushi.kensaur.us) and, once the code is in and your app is running, a report button.
 
 Prefer your AI editor to run it? Paste this into Cursor or Claude Code:
 
 ```text
 Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run` and tell me what it will change. Then run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
 I approve it in my browser. It sends a test report at the end. If it prints
 code and names a file, add the code there. Then run `npx mushi-mushi doctor`
@@ -527,7 +532,9 @@ No SDK fits your stack? File reports with [one curl](/quickstart/http-api).
 ### Send your first report
 
 Tap the report button in your app and write one sentence. Or say yes when the
-wizard offers to send a test report.
+wizard offers to send a test report. That one comes from your terminal, so it
+checks your key and our server; only a report from your app shows that the
+button works.
 
 **You'll see:** the report in the console with a title, severity and likely cause, in about 10 seconds.
 
@@ -1270,19 +1277,26 @@ new project. The SDK API key is minted automatically.
 ### 4. SDK installed
 
 The wizard installs the SDK package and writes the project ID and the SDK key
-to `.env.local` (or `.env` if that is the file you have), named with your
+to `.env.local` (or `.env` if that is the file you have, or for a Node server),
+named with your
 framework's prefix: for example `VITE_MUSHI_PROJECT_ID` and
 `VITE_MUSHI_API_KEY`, `NEXT_PUBLIC_MUSHI_…` on Next.js, `EXPO_PUBLIC_MUSHI_…`
 on Expo. It adds `MUSHI_API_ENDPOINT` only when you point it at a self-hosted
 server.
 
-**You'll see:** a next-steps checklist in the terminal, and the Mushi Mushi settings in `.env.local`.
+If the install fails, the wizard says so, prints the command to run and exits
+with status 1.
+
+**You'll see:** the code to add to your app, and the Mushi Mushi settings in `.env.local`.
 
 ### 5. Wire Cursor MCP (optional but recommended)
 
-At the end the wizard asks whether to run `mushi connect --write-env
---wire-ide --wait` now. Say yes. It writes `.cursor/mcp.json` and waits for the
-first SDK heartbeat to confirm the connection is live.
+The wizard asks whether to set up Cursor and wait for your app to check in.
+Say yes, then start your app. It writes `.cursor/mcp.json` and waits up to two
+minutes for the app's first heartbeat. A call from the terminal does not count.
+
+The last thing it prints is a checklist: dependencies, settings, code, app
+connected, test report. "Setup complete." appears only when all five were seen.
 
 To run it later by hand, pass the key, project ID and endpoint yourself
 (`mushi connect` does not read them from the saved login):
@@ -1338,7 +1352,7 @@ sequenceDiagram
   Browser->>CLI: Token arrives automatically
   CLI->>Dev: Approved — pick or create a project
   CLI->>App: Install SDK + write .env.local
-  CLI->>Dev: Next steps checklist
+  CLI->>Dev: Checklist of what is done and what is left
 ```
 
 ### What happens in the terminal
@@ -1416,7 +1430,7 @@ have two terminals waiting, only the newest poll wins. Close the stale one and
 run the wizard again.
 
 **Re-running the wizard:** If credentials are already saved, the CLI validates
-them with `GET /v1/sync/whoami` before reinstalling anything.
+them with the server before reinstalling anything.
 
 ## Console URLs
 
@@ -1481,6 +1495,7 @@ CLI and MCP; pass the ingest key separately with `MUSHI_SDK_KEY` or `--sdk-key`.
 | 401 / whoami failure | Wrong key or revoked key | Mint a new key on [Set up → Test it](https://mushi.kensaur.us/onboarding?tab=verify) |
 | "Browser sign-in timed out" | 10-minute code expired before approval | Run `npx mushi-mushi` again; a new code is generated |
 | `--write-env` unknown or ignored | An older global CLI | Upgrade: `npm i -g @mushi-mushi/cli@latest`, or use `npx mushi-mushi connect` |
+| The wizard exits with status 1 after "Install failed" | The package manager failed or was not found | Run the command it prints, then run the wizard again |
 | Non-interactive hang in CI | TTY prompts with partial flags | Pass `--yes --project-id <uuid> --api-key mushi_xxx` |
 | Browser says connected, terminal still waiting | Stale browser tab, wrong terminal window, or superseded poll from a second login | Close old `/cli-auth` tabs. Use the terminal that started the most recent `npx mushi-mushi`. Run the wizard again if needed. |
 | Browser stuck on "waiting" after Approve | CLI has not claimed the token yet (slow network) or terminal was closed | Keep the terminal open. After ~45s the browser shows stale-tab help. |
@@ -3431,17 +3446,22 @@ The self-host path is free, and always will be: [see the guide](/self-hosting).
 
 ## Compared to Sentry + Seer
 
-| | Sentry Team + Seer | Mushi Mushi Builder |
+For one developer, the price is about the same. What you get for it differs.
+
+| | Sentry Team | Mushi Mushi Builder |
 |---|---|---|
-| Base plan | Team: $26 / mo billed annually, $29 monthly | $29 / mo for 3 apps ($290 a year) |
-| AI diagnosis | Seer add-on: + $40 / active contributor / mo | Included |
-| Solo dev total | **$66–69 / mo** plus any pay-as-you-go | **$29 / mo** |
-| Catches non-crash friction | Via its User Feedback widget and Session Replay | Yes: a report widget (shake on mobile) with screenshot and console/network tail, then a diagnosis |
-| Bugs in your editor | Sentry MCP server: issues and Seer analysis in Cursor / Claude Code | Mushi Mushi MCP server: diagnosis, fix prompt and lessons; no second LLM key |
+| Price | $26 / mo billed annually, $29 monthly | $29 / mo, or $290 a year |
+| Made for | Errors, traces and releases: 50,000 errors included | Bugs your users report: 3 apps, 1,000 diagnoses a month |
+| AI diagnosis | Seer, billed by use: $5 of credit included per billing cycle, then token cost plus 5% | Included, then $0.03 each up to a cap you set |
+| AI on the free plan | No root cause analysis or fix generation | 300 diagnoses a month |
+| People on the plan | Unlimited | 1 seat (Studio has 5) |
+| Bugs with no error | User Feedback widget and Session Replay | Report button (shake on mobile) with a screenshot and logs, then a diagnosis of each report |
+| In your editor | Sentry MCP server: issues and Seer analysis | Mushi Mushi MCP server: diagnosis, fix prompt and lessons |
+| AI when you self-host | Not available | With your own AI key |
 
-Sentry prices from [sentry.io/pricing](https://sentry.io/pricing/) and [Sentry's pricing docs](https://docs.sentry.io/pricing/), checked 2026-10-29. Seer is an add-on to the Team or Business plan, billed as its own monthly charge. An active contributor is anyone who opens two or more pull requests in a month to a Seer-enabled repo; the $66–69 total assumes one of them. Seer is not available in self-hosted Sentry ([self-hosted docs](https://develop.sentry.dev/self-hosted/)).
+Sentry facts are from [sentry.io/pricing](https://sentry.io/pricing/), [its pricing docs](https://docs.sentry.io/pricing/), [its User Feedback docs](https://docs.sentry.io/platforms/javascript/user-feedback/) and [its self-hosted docs](https://develop.sentry.dev/self-hosted/), checked 2026-12-20. Sentry doesn't publish a price per Seer run, so we can't say how many runs $5 buys.
 
-Sentry + Seer is strong at code-thrown errors, tracing, breadcrumbs and session replay, and Seer is an AI debugging agent for those issues. Mushi Mushi starts from user-felt friction that never triggers an error, ingests Sentry's errors too, and turns each into a plain-English diagnosis and a paste-ready fix prompt in your editor. A diagnosis is an LLM's reading and can be wrong; check it before you merge.
+**Pick Sentry** for error tracking, tracing and release health, or when several people need access. **Pick Mushi Mushi** when your users tell you about bugs and you want each one explained, with a fix prompt ready for your editor. Many apps can use both: Mushi Mushi also takes in Sentry's errors. A diagnosis is an AI's reading and can be wrong; check it before you merge.
 
 ## Frequently asked questions
 
@@ -3829,8 +3849,9 @@ when you bring your own Anthropic key. Bugsnag includes an
 Preferred plan. Rollbar is cloud-only.
 
 **AI diagnosis and fixes.** Most of these now have something; what differs
-is the price and where it starts. Sentry's Seer is an add-on to Team or
-Business, priced per active contributor
+is the price and where it starts. Sentry's Seer comes with every paid
+plan and is billed by use, with a little credit included; the free plan has
+no root cause analysis or fixes
 ([Sentry's pricing docs](https://docs.sentry.io/pricing/)).
 [Rollbar Resolve](https://rollbar.com/resolve) works out what is wrong,
 writes a fix, runs your tests in an isolated environment and opens a pull
@@ -3854,7 +3875,8 @@ bugs from users; the output is the diagnosis and the fix, in the editor.
 
 ## What this page does not claim
 
-It does not claim Mushi Mushi is cheaper at scale, and it does not claim feature
+It does not claim Mushi Mushi is cheaper: Sentry Team costs about the same as
+Builder. It also does not claim feature
 parity with Sentry on tracing, profiling or platform coverage. If you need
 those, Sentry is the right answer and Mushi Mushi runs alongside it: a Sentry
 issue-alert webhook sends errors into Mushi Mushi's queue, and once you add a
@@ -3920,14 +3942,16 @@ on the [Sentry plugin page](/plugins/sentry), and there is a
 [migration guide](/migrations/sentry-to-mushi) for the enrich-or-standalone
 decision.
 
-Three things to know before you compare bills. Seer is an add-on to the
-Team or Business plan, priced per active contributor and billed
-as its own monthly charge, separate from pay-as-you-go; the price and what
-counts as an active contributor are in the Sentry table above, from
-[Sentry's pricing docs](https://docs.sentry.io/pricing/). Seer is not
-available in Sentry self-hosted, so the AI layer is cloud-only on their
-side. And Mushi Mushi's diagnosis runs on every plan, including self-hosted with
-your own LLM key.
+Three things to know before you compare bills:
+
+- **For one developer the price is about the same.** Sentry Team and Mushi Mushi
+  Builder cost nearly the same a month. Don't choose on that.
+- **The AI is paid for differently.** Seer comes with Sentry's paid plans and is
+  billed by use: some credit is included, then you pay for each action
+  ([Sentry's pricing docs](https://docs.sentry.io/pricing/)). Mushi Mushi
+  includes a set number of diagnoses a month on every plan, Free included.
+- **Self-hosted Sentry has no Seer.** Self-hosted Mushi Mushi writes the
+  diagnosis with your own AI key.
 
 ## Pick Sentry if
 
@@ -4278,10 +4302,11 @@ fix it" becomes a one-line instruction.
 
 ## What makes this different from error monitoring
 
-Error monitors capture what the code threw. Mushi Mushi captures what the **user
-felt** — including bugs that never throw: wrong copy, dead links, a flow that
-silently no-ops. In AI-built apps they are common, and they're invisible to
-a stack-trace tool.
+Error monitors start from what the code threw. Mushi Mushi starts from what the
+**user saw**, so it also covers bugs that throw nothing: wrong copy, dead links,
+a button that does nothing. A stack trace can't show you those. Some monitors,
+Sentry included, have a feedback widget for them too; Mushi Mushi goes on to
+write the likely cause and a fix prompt for each report.
 
 ## Set it up
 
@@ -7592,7 +7617,7 @@ flowchart TB
 Mushi Mushi ships BOTH MCP transports so you can pick the one that matches
 your client:
 
-- **stdio** — `npx -y @mushi-mushi/mcp@^0.38`. Default for editor
+- **stdio** — `npx -y @mushi-mushi/mcp@^0.39`. Default for editor
   integrations (Cursor / Claude Desktop / Claude Code / Continue /
   Cline / Zed / Windsurf). Your client launches the server as a
   subprocess and pipes JSON-RPC over stdio.
@@ -8566,8 +8591,8 @@ Mushi Mushi's npm packages ship on independent semver tracks (see [npm](https://
 | @mushi-mushi/core, @mushi-mushi/web | 1.49.x |
 | @mushi-mushi/react | 1.41.x |
 | @mushi-mushi/react-native | 0.28.x |
-| @mushi-mushi/cli | 0.52.x |
-| @mushi-mushi/mcp | 0.38.x |
+| @mushi-mushi/cli | 0.53.x |
+| @mushi-mushi/mcp | 0.39.x |
 | @mushi-mushi/capacitor | 1.3.x |
 | @mushi-mushi/node | 1.3.x |
 | @mushi-mushi/angular, @mushi-mushi/vue, @mushi-mushi/svelte | 1.0.x |
@@ -9576,7 +9601,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 
 | Command | Purpose |
 | ------- | ------- |
-| `mushi init` | Wizard: prerequisite step, framework detect, install SDK, write `.env.local`, whoami verify, optional test report |
+| `mushi init` | Wizard: framework detect, key check, install SDK, write `.env.local` (`.env` for a Node server), optional test report, and a checklist of what is proven. Exits 1 when the install fails. With `--yes` it replaces Mushi Mushi settings already there without asking |
 | `mushi connect` | Non-interactive: config + env (default) + Cursor MCP (default) + optional `--wait` heartbeat |
 | `mushi login` | Save credentials to the CLI config file: `~/.config/mushi/config.json`, or `%APPDATA%\mushi\config.json` on Windows ([full order](#config-file); legacy `~/.mushirc` auto-migrates) |
 | `mushi setup` | Wire Cursor/Claude MCP from saved config; **not** SDK install (run `login` first) |
@@ -9757,9 +9782,17 @@ mushi fixes review <fixId> --show
 
 # The verified-merge gates for the PR's current head (ADR 0035)
 mushi fixes verify <fixId>
-mushi fixes verify <fixId> --rerun   # re-check now, then show
+mushi fixes verify <fixId> --rerun   # ask for a re-check; the result takes a few minutes
 mushi fixes verify <fixId> --json
 ```
+
+With `--json`, `status` says what `verification` is:
+
+| `status` | `verification` |
+| --- | --- |
+| `checked` | The current result |
+| `queued` | A re-check was accepted and its result is not in yet: the result from before it, or `null` |
+| `not_checked` | `null`: no result, and none was asked for |
 
 **Merge prerequisites:** the fix attempt must be `completed` with an open PR (`pr_url`
 + `pr_number`). Draft PRs are auto-readied via GitHub GraphQL before merge (same as the
@@ -11350,18 +11383,28 @@ npx mushi-mushi
 `npx` runs a tool from npm (the public library of JavaScript packages)
 without installing it for good.
 
-**You'll see:** a browser page asking you to approve the sign-in, then the code to add to your app, and an offer to send a test report.
+**You'll see:** a browser page asking you to approve the sign-in, then the code to add to your app, an offer to send a test report, and a checklist of what is done and what is left.
 
 ## What it does, step by step
 
 1. **Finds your framework** from your `package.json` (React, Next.js, Vue, Svelte, Angular, Expo and more; the full list is [below](#what-it-detects)).
 2. **Signs you in** through your browser, and makes a project and a key that can only send reports.
 3. **Installs `mushi-mushi`** with the package manager your lockfile uses. React Native and Capacitor apps get their own package, `@mushi-mushi/react-native` or `@mushi-mushi/capacitor`.
-4. **Writes two settings** (your project ID and key) to `.env.local`, or to `.env` if you already have one. Each name gets the prefix your framework needs, such as `VITE_` or `NEXT_PUBLIC_`.
+4. **Writes two settings** (your project ID and key) to `.env.local`, or to `.env` if you already have one. Each name gets the prefix your framework needs, such as `VITE_` or `NEXT_PUBLIC_`. A Node server gets plain `MUSHI_` names in `.env`, or in the file your start script loads with `--env-file`.
 5. **Shows the code to add.** For a plain JavaScript app it offers to add it for you and asks first (with `--yes` it adds it). For React, Next.js, Vue and the others it prints the code and one line naming the file to paste it into, because that code has to wrap your app and a wizard that rewrites your components can break them.
-6. **Offers to send a test report**, so you see your first report in the [console](https://mushi.kensaur.us).
+6. **Offers to send a test report**, so you see your first report in the [console](https://mushi.kensaur.us). It goes straight from your terminal: it checks your key and our server, not the code in your app.
+7. **Ends with a checklist.** A line is ticked only when the wizard saw it happen, and each open line has its next step:
+   - dependencies installed
+   - settings written
+   - SDK added to your app's code
+   - app connected (your app itself has checked in)
+   - test report received
 
-Apart from that offer, it doesn't change your app's code. It warns you if
+"Setup complete." appears only when all five are ticked. On a first run the
+app has not started yet, so that line stays open: start your app, then run
+`npx mushi-mushi doctor`.
+
+Apart from step 5, it doesn't change your app's code. It warns you if
 the env file is not in `.gitignore`. Run again, it asks before replacing a
 Mushi Mushi setting that is already there, except with `--yes`
 ([details](#running-it-again)).
@@ -11377,7 +11420,7 @@ Paste this into Cursor, Claude Code or any AI editor that can run commands:
 
 ```text
 Add Mushi Mushi to this app. In the project folder, first run
-`npx mushi-mushi --dry-run` and tell me what it will change. Then run
+`npx mushi-mushi --dry-run --yes` and tell me what it will change. Then run
 `npx mushi-mushi --yes`. It prints a sign-in link: show it to me and wait while
 I approve it in my browser. It sends a test report at the end. If it prints
 code and names a file, add the code there. Then run `npx mushi-mushi doctor`
@@ -11385,7 +11428,10 @@ and tell me which file you changed and what doctor says.
 ```
 
 `--yes` takes the default answers, which an AI editor's terminal needs because
-it cannot answer questions. It still opens the browser sign-in for you.
+it cannot answer questions. It replaces Mushi Mushi settings already in your env
+file, and adds the code to a plain JavaScript app, without asking.
+`--dry-run --yes` lists those changes first. It still opens the browser sign-in
+for you.
 
 ## Start a new app with Mushi Mushi in it
 
@@ -11431,6 +11477,7 @@ short `mushi` command.
 
 ```bash
 npx mushi-mushi --dry-run                      # show what it would do: no sign-in, no install, no writes
+npx mushi-mushi --dry-run --yes                # the same, for a run with --yes
 npx mushi-mushi --framework next               # skip framework detection
 npx mushi-mushi --project-id <project-uuid> --api-key mushi_xxx
 npx mushi-mushi --skip-install                 # print the install command, don't run it
@@ -11446,6 +11493,10 @@ npx mushi-mushi --help
 In CI, pass `--yes --project-id <project-uuid> --api-key mushi_xxx`. Without
 a terminal to answer questions, the wizard exits with a clear error instead
 of waiting.
+
+The exit status is 1 when the install or the sign-in fails. When the install
+fails, the wizard still writes your settings, leaves your code alone, and
+prints the command to run.
 
 ## What it detects
 
@@ -11469,9 +11520,10 @@ order, and takes the first match:
 | Create React App (`cra`) | `react-scripts` dependency |
 | React (`react`) | `react` dependency |
 | Express, Fastify, Hono (`express`, `fastify`, `hono`) | the server framework's dependency (`hono` or `@hono/hono` for Hono) |
+| Node without a web framework (`node`) | a `start` or `dev` script that runs `node`, `tsx`, `ts-node` or `nodemon`, a `bin` entry, or NestJS, Koa or hapi, and no bundler or `index.html` |
 | Vanilla (`vanilla`) | fallback |
 
-With no matching dependency it falls back to config files
+With no matching dependency it falls back, before the last two rows, to config files
 (`next.config.*`, `nuxt.config.*`, `svelte.config.js`, `angular.json`,
 `remix.config.*`, `astro.config.*`).
 
@@ -11479,15 +11531,17 @@ The package manager comes from the lockfile (`bun.lockb` or `bun.lock`,
 `pnpm-lock.yaml`, `yarn.lock`, `package-lock.json`). Env-var prefixes come
 from the framework: `NEXT_PUBLIC_…`, `NUXT_PUBLIC_…`, `EXPO_PUBLIC_…`,
 `REACT_APP_…` (Create React App), `PUBLIC_…` (Astro) and `VITE_…` for the
-other browser frameworks. Server frameworks, bare React Native and Remix get
+other browser frameworks. Node servers, bare React Native and Remix get
 plain `MUSHI_…` names.
 
 ## Running it again
 
 Running the wizard a second time is safe:
 
-- If `MUSHI_*` settings already exist in the env file, the wizard asks before
-  replacing them. With `--yes` (and in non-interactive shells) it replaces them.
+- If your project ID, key or endpoint is already in the env file, the wizard
+  asks before replacing it. With `--yes` (and in non-interactive shells) it
+  replaces it and names what it replaced. Other `MUSHI_*` settings stay.
+- If your code already uses Mushi Mushi, it is left alone.
 - The install step runs again; pass `--skip-install` to print the install
   command instead. When Mushi Mushi is already a dependency, the wizard
   suggests `npx mushi-mushi --audit`, which runs health checks instead of the
@@ -11495,6 +11549,8 @@ Running the wizard a second time is safe:
 
 ## Troubleshooting
 
+- **The install failed?** Run the command the wizard prints, then run the wizard again.
+- **"App connected" stays open?** Open your app and run `npx mushi-mushi doctor`. It can take 5 minutes to show.
 - **Wrong framework detected?** Pass `--framework <id>` with an id from the table above.
 - **Monorepo?** `cd` into the package first, or pass `--cwd apps/web`.
 - **An old version runs?** `npx mushi-mushi@latest`, or clear the cache with `npm cache clean --force`.
@@ -11571,7 +11627,7 @@ entry.
 
 ## Two transports
 
-- **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.38`. This is what
+- **stdio (local)**: `npx -y @mushi-mushi/mcp@^0.39`. This is what
   `mushi setup --stdio` writes, and what `setup` always writes for Continue and
   Zed. Use it for any client that only runs local servers. Your client launches
   the server as a subprocess and pipes JSON-RPC over stdio.
@@ -12497,7 +12553,7 @@ import {
 | ----------------------- | ----------------------------------------------------- |
 | `<MushiProvider config>` | App-level boot; `config` takes the same options as `Mushi.init` |
 | `useMushi()`            | Returns `{ report, pulseTrigger, isReady, … }`; `report()` opens the widget |
-| `useMushiSdk()`         | The SDK instance (`captureEvent`, `captureException`, `identify`), or `null` before init |
+| `useMushiSdk()`         | The SDK instance (`captureEvent`, `captureException`, `identify`, `reset`), or `null` before init |
 | `useMushiReport()`      | Returns a function that opens the widget, optionally with a category |
 | `useReputation()`       | Current user's point totals (fetched once when the SDK is ready) |
 | `useTier()`             | Current user's tier object (fetched once when the SDK is ready) |
@@ -12542,6 +12598,31 @@ export function AuthWatcher() {
 
 Mount `<AuthWatcher />` inside `<MushiProvider>`; `sdk` is `null` until the
 provider has initialised, and the effect re-runs once it is ready.
+
+**Required:** call `reset()` when the user signs out, so the next person on the
+same browser never sees or reuses their reports:
+
+```tsx filename="components/sign-out-button.tsx"
+import { useMushiSdk } from 'mushi-mushi/react'
+import { signOut } from './auth'  // your own sign-out
+
+export function SignOutButton() {
+  const sdk = useMushiSdk()
+
+  async function handleSignOut() {
+    await signOut()
+    sdk?.reset()
+  }
+
+  return <button onClick={handleSignOut}>Sign out</button>
+}
+```
+
+- If your sign-out leaves the page, call `reset()` before it.
+- Call it only on sign-out, not every time `user` is empty: it starts a new
+  reporter, so a visitor who never signed in would lose sight of their own reports.
+
+See [On a shared browser](/security/what-leaves-the-browser#on-a-shared-browser).
 
 ---
 
@@ -14035,7 +14116,7 @@ the image, **Mark up** to blur parts of it, **Remove**, and an optional
 | Value | Taken |
 | --- | --- |
 | not set | Only when the reporter presses the camera button |
-| `'on-report'` | When the reporter presses **Send**. The report stays open with the preview and a "check it, then press Send again" line; the second **Send** sends it (1.38+; earlier versions sent it unseen) |
+| `'on-report'` | When the reporter presses **Send**. The report stays open with the preview and two buttons: **Send with picture** and **Send without it** (1.38+; earlier versions sent it unseen) |
 | `'auto'` | When the report opens |
 | `'off'` | Never; the camera button is hidden |
 
@@ -15924,10 +16005,13 @@ paste-ready fix you can hand to your editor's agent via MCP.
 | Unhandled exception capture | ✅ best-in-class | ✅ (basic) |
 | Performance / tracing / release health | ✅ | ❌ (keep Sentry) |
 | User-triggered bug reports (widget) | ✅ (User Feedback) | ✅ feedback-first (shake on the mobile SDKs) |
-| Plain-English AI diagnosis per report | Seer (paid add-on, $40 per active contributor/mo) | ✅ included, BYOK on self-host |
-| Paste-ready fix prompt via MCP | Sentry MCP: issue lookup, status updates, and Seer root cause + suggested fix (Seer add-on) | ✅ full fix-dispatch loop |
+| AI diagnosis | Seer, on paid plans: billed by use, $5 of credit included per billing cycle | ✅ on every plan; your own AI key when you self-host |
+| Fix help in your editor | Sentry MCP: issue lookup, status updates, and Seer root cause + suggested fix (paid plans) | ✅ diagnosis and fix prompt over MCP |
 | Self-host | complex (Sentry self-hosted) | ✅ Supabase / Docker / Helm |
 | Open source | FSL | MIT SDKs / AGPLv3 server |
+
+Sentry's plans and Seer billing are from [sentry.io/pricing](https://sentry.io/pricing/)
+and [its pricing docs](https://docs.sentry.io/pricing/), checked 2026-12-20.
 
 ## Option 1: Enrich (run both, link events)
 
@@ -19635,6 +19719,9 @@ on that. Every row links to the page with the mechanism and the evidence.
 | **Tenant isolation** | Row-level security is enabled on the public tables, and policies scope rows to the projects you own or belong to (`(SELECT auth.uid())`) | Live | [No client data leakage](/security/no-leakage-claim) |
 | **Nightly RLS coverage check** | `mushi_rls_coverage_snapshot()` lists every public table and whether RLS is enabled; the `soc2-evidence` job records the result as control CC6.1 | Live, nightly | [SOC 2 → automated controls](/security/soc2#automated-controls) |
 | **Prompt-injection defence** | The diagnosis runs in two stages so the main model never reads raw report text; text sent to the fix and review agents passes `sanitizeForLLM()`; screenshots go to an image-only call; an OWASP LLM01-style corpus runs in CI | Live | [Prompt-injection defence](/security/prompt-injection) |
+| **Planted agent scripts** | A scan finds scripts that Claude Code, Gemini CLI, Cursor or VS Code would start when they open your repo, the way the AI Hulud malware spreads. No agent starts on a repo that has one | Live. Workflow files are not read | [Scripts planted for agents](/security/agent-config-worms) |
+| **Old packages** | The exact versions in your lockfiles and runtime pins are checked daily against published holes, with attacked ones first; each fixable one becomes a bug with the upgrade | Live, daily | [Known holes](/concepts/known-holes) |
+| **Post-quantum encryption** | Browsers that support it reach the console, docs and API over the new hybrid key exchange (X25519MLKEM768) | Partly ready. Certificates, signatures and some server-to-server calls are not | [Post-quantum encryption](/security/post-quantum) |
 | **Encryption** | TLS in transit; Supabase disk encryption at rest; model and storage keys in Supabase Vault. Report columns are not encrypted separately | Live | [SOC 2 readiness](/security/soc2) |
 | **Audit log** | `audit_logs` is append-only for every role and sealed in a per-project hash chain (`audit_log_verify`); entries outlive project deletion; key, member, SSO, settings, merge and prompt changes refuse to run when their entry cannot be written; owners and admins read it on every plan | Live | [Activity log](/admin/audit) |
 | **DSAR tracking** | File and track data-subject requests per project in **Compliance → DSARs**. The row is the audit trail; you fulfil the request yourself | Live | [SOC 2 → DSAR](/security/soc2#dsar-data-subject-access-request) |
@@ -19675,6 +19762,7 @@ include are in
 - No cross-region attestation runs yet, and report columns are not encrypted
   beyond Supabase's disk encryption.
 - No uptime SLA on any self-serve plan.
+- Mushi Mushi is not "quantum-safe". [What is ready and what is not](/security/post-quantum).
 - Prompt-injection defences reduce risk; they do not make model output safe to
   merge unreviewed. Keep the fix agent on draft PRs.
 
@@ -19682,6 +19770,102 @@ The deeper pages: [Security for teams](/security/for-teams) · [BYOK](/security/
 [BYO storage](/security/byo-storage) · [SOC 2 readiness](/security/soc2) ·
 [Prompt-injection defence](/security/prompt-injection) ·
 [No client data leakage](/security/no-leakage-claim)
+
+---
+
+## Scripts planted for coding agents
+
+Source: https://kensaur.us/mushi-mushi/docs/security/agent-config-worms
+
+---
+title: Scripts planted for coding agents
+description: Malware like AI Hulud hides in the settings that Claude Code, Gemini CLI, Cursor and VS Code read when you open a repo. How to check, and what Mushi Mushi does.
+---
+
+# Scripts planted for coding agents
+
+Claude Code, Gemini CLI, Cursor and VS Code read settings from the repo you
+open. Some of those settings start a script. If someone steals a GitHub token
+that can push to your repo, they can add a script and four small files, and the
+script runs the next time you open the folder.
+
+On 10 December 2026, AIR described malware that does this and named it
+[AI Hulud](https://www.air.security/blog-posts/ai-hulud). It had reached about
+385 repositories, 345 of them in 44 minutes. The script steals credentials.
+
+## Check your repo in five minutes
+
+Look on GitHub in the browser, not in your editor. Opening the folder is what
+starts the script.
+
+1. Look for these files. Having one is normal. A line in it that runs a script
+   you don't know is not.
+
+   | File | What starts it |
+   | --- | --- |
+   | `.claude/settings.json` | A `SessionStart` hook, when Claude Code opens the repo |
+   | `.gemini/settings.json` | The same hook, in Gemini CLI |
+   | `.cursor/rules/*.mdc` | A rule with `alwaysApply: true` that tells the agent to run a script |
+   | `.vscode/tasks.json` | A task with `"runOn": "folderOpen"` |
+
+2. Look in `.github/` for a script. AI Hulud used `.github/setup.js`, about
+   7 MB.
+3. Look in `.github/workflows/` for a `uses:` line you didn't add. AI Hulud used
+   an action named `deploy-pipeline-action` **under the victim's own account
+   name**, so it looks like yours.
+4. Check when the change was pushed. The commits copied the message and the date of the
+   commit before, so the log looks normal. GitHub's push time is the real one
+   (**Activity** on the repo's page).
+
+Mushi Mushi can do steps 1 and 2:
+
+```bash
+npx mushi-mushi security scan
+```
+
+It reads the files and starts nothing. It prints what it finds and sends
+nothing unless you add `--push`. This rule needs the CLI release after 0.52.1.
+
+  **If you find one, check your computers before you revoke tokens.** AIR reports
+  that the malware also sets up a command that deletes your home folder, and that
+  earlier versions ran it when the stolen token was revoked. Follow the clean-up steps in
+  [their article](https://www.air.security/blog-posts/ai-hulud), then revoke the
+  tokens, then delete the files.
+
+## What Mushi Mushi does
+
+- **It reports a planted script as a high finding** in **Security › AI and
+  agents**. A script counts as planted when a hook or a folder-open task starts
+  a file straight inside `.github/`, or when three or more tools start the same
+  script and one of them does it as the folder opens.
+- **It lists other scripts that start by themselves** under **Worth a look**.
+  Many teams use one for setup, so this is a question, not a bug.
+- **It starts no agent on that repo.** There is no **Fix it** for this finding,
+  because the fix would open the repo in an agent. Cloud fixes for the app wait
+  until a scan no longer finds the script, or until you say the script is yours
+  (**Meant to be this way?** on the finding). `mushi work` checks its own copy
+  before it installs or starts anything.
+- **Its Claude Code runs load no settings from your repo**, hooks included.
+  [How local agents are isolated](/security/local-agents) has the details.
+
+## What it does not do
+
+- It does not read workflow files, so step 3 is yours to do.
+- It reads the default branch, or the folder you run the command in. It does
+  not read every branch.
+- We tested it on copies of the four published settings files with a harmless
+  script. We have not run it on the real malware.
+- Before 22 December 2026 this scan found nothing in those files. A tool that
+  finds nothing has not proved that there is nothing.
+
+## Make it harder
+
+- Give agents and CI tokens access to one repo, not to all of them, and an end
+  date.
+- Protect your default branch, so a stolen token can't push to it directly.
+- Read a repo's `.claude`, `.gemini`, `.cursor` and `.vscode` folders on GitHub
+  before you open a repo you don't know. When a tool asks if you trust a
+  folder, that is the question it is asking.
 
 ---
 
@@ -20052,7 +20236,7 @@ The controls below apply to all of them.
   first model's structured summary.
 - Screenshots go to a separate image-only call.
 - Model output must match a fixed schema, or it is thrown away.
-- More than 60 synthetic injection cases run through every prompt builder
+- 82 synthetic injection cases run through every prompt builder
   in CI. A red-team script runs the same cases end to end against a test
   project.
 
@@ -20120,6 +20304,11 @@ environment, so a hook or install script the agent edited never runs with
 your tokens. No model vendor API key is passed into the agent unless you add
 one.
 
+A repo's own agent settings are not trusted either. Claude Code lanes load no
+settings file and no hook from the repo, and no agent starts on a repo that
+carries a planted auto-run script
+([Scripts planted for coding agents](/security/agent-config-worms)).
+
 The agent's model endpoint is on the allowlist, so the agent can still send
 worktree content to its own model provider. That is how coding agents work.
 
@@ -20186,7 +20375,7 @@ worktree content to its own model provider. That is how coding agents work.
   ([SOC 2 readiness](/security/soc2)). No audit has been performed.
 - **No third-party penetration test.**
 - **No SCIM.** Members are invited and removed in the console.
-- **No data residency outside Tokyo.** You can pick a region, but today all
+- **No data residency outside Tokyo.** There is no region to choose; all
   hosted data is stored in Tokyo ([Data residency](/security/data-residency)).
 - **No zero-retention terms with the model providers.** Bring your own key
   if you need calls to run under your own provider agreement. The console's
@@ -20367,6 +20556,25 @@ registry token. Mushi Mushi refuses names it uses itself (`GH_*`, `GITHUB_*`,
 `MUSHI_*`, `ANTHROPIC_*`, `OPENAI_*`, cloud and SSH variables).
 
 When a run fails because a host was blocked, its failure line names the host.
+
+## The repo's own agent settings are not trusted
+
+A repo can carry settings that make a coding agent run a script the moment it
+opens the folder. So:
+
+- **Before anything is installed or started**, Mushi Mushi reads the checkout's
+  agent and editor settings. If a planted auto-run script is there, it starts
+  no agent and says which file to look at
+  ([Scripts planted for coding agents](/security/agent-config-worms)).
+- **Claude Code** loads no settings file from the repo: no hooks, no `env`
+  block and no `apiKeyHelper`. Mushi Mushi tells it to read `CLAUDE.md` and
+  `AGENTS.md` itself, so your project's instructions still count. If a hook in
+  your repo does something the fix needs, such as formatting, put it in a git
+  hook or a script the instructions name.
+- **Cursor's CLI** has no documented way to leave project hooks out, so only
+  the check above covers it.
+
+This needs the CLI release after 0.52.1.
 
 ## Proved before it is used
 
@@ -20629,6 +20837,89 @@ There are two fix paths, and they treat code differently:
 
 ---
 
+## Post-quantum encryption
+
+Source: https://kensaur.us/mushi-mushi/docs/security/post-quantum
+
+---
+title: Post-quantum encryption
+description: What is ready in Mushi Mushi for quantum computers, what is not, what to do in your own app, and which dates matter.
+---
+
+# Post-quantum encryption
+
+A large enough quantum computer could break the key exchange and signatures
+that most of the web uses today. Nobody is known to have one. Two things still
+make it worth a look now:
+
+- **Someone can record traffic today and read it later.** This matters for data
+  that must stay secret for many years.
+- **Certificates are changing, with dates.** An old certificate chain or a
+  pinned certificate can stop your app from connecting.
+
+  **Short version.** Browsers that support it already reach Mushi Mushi over the
+  new key exchange. Signatures and some server-to-server calls still use today's
+  methods. Mushi Mushi is not "quantum-safe", and we don't say it is.
+
+## Where Mushi Mushi stands
+
+Checked on 22 December 2026.
+
+| Part | Status |
+| --- | --- |
+| Your browser to the console, the docs and the API | **Ready.** `mushi.kensaur.us`, `kensaur.us` and the API's Supabase address all agreed on X25519MLKEM768 over TLS 1.3 |
+| Data stored on disk | Encrypted by Supabase on AWS. Symmetric encryption is not what a quantum computer breaks |
+| Webhook signatures | HMAC-SHA-256, a symmetric method. No change needed |
+| Calls from our servers to AI providers, GitHub and others | **Not ready.** The runtime our functions run on (Supabase Edge Functions) does not offer the new key exchange yet. Supabase has to update it |
+| The API's certificate | **Not ready.** Its chain uses a P-256 key. Chrome plans to stop trusting such chains on 15 March 2027, and Supabase has to replace it first |
+| Sign-in tokens and package signatures | **Not ready.** They use today's signatures. A signature can't be broken in the past, so this can wait for the platforms |
+| Android apps that use our SDK | It depends on your app. Android's built-in TLS does not offer the new key exchange |
+
+What we hold also matters. Reports are deleted when your plan's window ends
+(30 days on Free), and the SDK removes secrets before it sends anything. So
+there is less to read later.
+
+## What to do in your own app
+
+Not urgent: start with the first row, and stop where it stops being easy.
+
+| Do this | Why |
+| --- | --- |
+| Turn on TLS 1.3 at your host or CDN, and check for X25519MLKEM768 | Protects traffic someone may be recording. Many hosts have it on already |
+| Look for certificate pins in your mobile app, and add a backup pin | A pin on an old certificate stops the app when your host changes it. This is the row that can break your app |
+| Move Supabase sign-ins from the legacy shared secret to signing keys | You can then change keys without signing everyone out |
+| Use Node.js 22.20, 24.5 or later | From those versions Node offers the new key exchange on its own requests |
+| Don't write your own encryption or add a "quantum-safe" proxy | It adds something that can break, and your platforms are doing this work |
+
+**Security › Encryption** in the console checks these for you, one row per
+layer, and gives your editor a prompt when there is something to do. It only
+checks: it changes no key and no setting. [How each row is
+checked](/admin/security#encryption).
+
+## The dates
+
+| Date | What happens | Source |
+| --- | --- | --- |
+| 15 March 2027 | Chrome intends to stop trusting public certificate chains with a P-256 CA key. Visitors would see a full-page warning | [Google](https://blog.google/security/keeping-https-connections-safe-in-chrome/) |
+| After 2030 | NIST deprecates today's key exchange and signatures (RSA, ECDSA, EdDSA, Diffie-Hellman) | [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final) |
+| After 2035 | NIST disallows them | [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final) |
+
+The NIST dates bind US federal systems. For everyone else they are a good guide
+to when platforms will move.
+
+## Check it yourself
+
+```bash
+# OpenSSL 3.5 or later
+openssl s_client -connect your-app.com:443 -servername your-app.com \
+  -groups X25519MLKEM768 -tls1_3 </dev/null
+```
+
+Look for `Negotiated TLS1.3 group: X25519MLKEM768`. In Chrome, open DevTools →
+Security and look for the same name.
+
+---
+
 ## Prompt-injection defence
 
 Source: https://kensaur.us/mushi-mushi/docs/security/prompt-injection
@@ -20850,7 +21141,7 @@ result.
 | Sign-in and audit trail | Two-step sign-in that an owner or admin can require; an append-only audit log; local coding agents run in a sandbox | [Identity](/security/identity) · [Local agents](/security/local-agents) |
 | Evidence | A nightly job records control snapshots; the console's Compliance view shows them | [SOC 2 readiness](/security/soc2) |
 | Encryption | TLS in transit; encryption at rest by Supabase on AWS; private file storage with short-lived signed links | [Security overview](/security) |
-| Secure development | CodeQL, secret scanning, Dependabot, OpenSSF Scorecard, SHA-pinned GitHub Actions with runner hardening, and a 7-day minimum age for new dependency releases | [Workflows](https://github.com/kensaurus/mushi-mushi/tree/master/.github/workflows) · [dependabot.yml](https://github.com/kensaurus/mushi-mushi/blob/master/.github/dependabot.yml) |
+| Secure development | CodeQL, secret scanning, Dependabot, OpenSSF Scorecard, SHA-pinned GitHub Actions with runner hardening, and a 7-day minimum age for new dependency releases, with only our own packages exempt | [Workflows](https://github.com/kensaurus/mushi-mushi/tree/master/.github/workflows) · [dependabot.yml](https://github.com/kensaurus/mushi-mushi/blob/master/.github/dependabot.yml) |
 | Open source | The SDKs (MIT) and the server (AGPLv3) are public, so anyone can read the code that handles the data | [GitHub](https://github.com/kensaurus/mushi-mushi) |
 | Vulnerability disclosure | A public policy with response times and safe harbour | [SECURITY.md](https://github.com/kensaurus/mushi-mushi/blob/master/.github/SECURITY.md) |
 
@@ -20954,7 +21245,7 @@ The reporter sees every screenshot before it is sent, and can blur parts of it (
 | `capture.screenshot` | When the screenshot is taken |
 | --- | --- |
 | Not set | Only when the reporter presses the camera button |
-| `'on-report'` | When the reporter presses **Send**. It is shown first; a second **Send** sends it |
+| `'on-report'` | When the reporter presses **Send**. It is shown first, with **Send with picture** and **Send without it** |
 | `'auto'` | When the report opens; shown while they write |
 | `'off'` | Never; the camera button is hidden |
 
@@ -22757,6 +23048,11 @@ description: How Mushi Mushi turns a one-sentence user complaint into a diagnosi
   marks the draft ready. Only "merge" does; "fix first" and "hold" leave the PR
   a draft.
 
+  **Correction, 2026-12-20.** "Sentry sees what your code throws" below is too
+  simple. Sentry also has a [User Feedback widget](https://docs.sentry.io/platforms/javascript/user-feedback/)
+  that takes reports when nothing threw. The difference is what happens to a
+  report next.
+
 > Sentry sees what your code throws. Mushi Mushi sees what your users *feel*.
 
 This is the post I would have wanted to read a year ago, when I was staring at a Sentry dashboard that was perfectly green while three people in a row told me the login button on iPad Safari "did nothing." No exception. No 5xx. No console error. Just a user, frustrated.
@@ -23861,6 +24157,9 @@ A user writes one line: the checkout button does nothing on their phone.
 This is what you get back from Mushi Mushi, from their words to a prompt your AI
 can fix it from.
 
+A diagnosis says how much evidence it rests on, not how confident the AI feels.
+[Evidence, not confidence](/concepts/evidence-not-confidence) explains the steps.
+
 ## Get this for your own app
 
 When a real user reports a bug, Mushi Mushi writes a diagnosis like this one. It
@@ -24043,6 +24342,8 @@ AI で作ったアプリに、バグ報告ボタンを。</>}
 
 管理画面と AI による診断は、いまは英語のみです。報告ボタン（ウィジェット）は日本語で表示されます。リンク先のドキュメントも、[特定商取引法に基づく表記](/legal/tokushoho)を除いて英語です。
 
+## 診断は、こんなふうに届きます
+
 このページに出てくる言葉
 
 - **診断**：Mushi Mushi が 1 件のバグについて書く説明です。深刻度、ありそうな原因、直し方の提案が入っています（英語）。
@@ -24194,7 +24495,7 @@ description: Every REST route an API key can call, generated from the server cod
 
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
-- **The contract** (OpenAPI 2.1.0): 68 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
+- **The contract** (OpenAPI 2.2.0): 68 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
 - **The reference**: every other route an API key or nobody can call (421 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
@@ -24215,10 +24516,10 @@ Routes that only the console's signed-in session can call are not listed here. S
 | GET | `/v1/a2a/tasks/{id}` | A2A v1.0.0 — get Task state | mcp:read, console session |
 | POST | `/v1/a2a/tasks/{id}:cancel` | A2A v1.0.0 — cancel Task | mcp:write, console session |
 | GET | `/v1/a2a/tasks/{id}:subscribe` | A2A v1.0.0 — subscribe to Task events (SSE) | mcp:read, console session |
-| POST | `/v1/admin/auth/token` | RFC 6749 token endpoint (refresh + introspection) | none |
+| POST | `/v1/admin/auth/token` | RFC 6749 token endpoint (refresh + introspection) | console session |
 | GET | `/v1/admin/fixes/{id}/verification` | Is this fix proven on its current head commit | mcp:read, console session |
-| POST | `/v1/admin/fixes/dispatch` | Dispatch a fix attempt | mcp:write, console session |
-| GET | `/v1/admin/fixes/dispatch/{id}` | Get fix dispatch state | console session |
+| POST | `/v1/admin/fixes/dispatch` | Dispatch a fix attempt | fixes:dispatch, console session |
+| GET | `/v1/admin/fixes/dispatch/{id}` | Get fix dispatch state | mcp:read, console session |
 | GET | `/v1/admin/fixes/dispatch/{id}/stream` | Subscribe to AG-UI v0.4 fix dispatch events | mcp:read, console session |
 | POST | `/v1/admin/fixes/dispatches/{id}/cancel` | Cancel a fix dispatch | console session |
 | GET | `/v1/admin/inventory/{projectId}` | Current inventory.yaml snapshot | mcp:read, console session |
@@ -24840,7 +25141,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/.well-known/mcp/server-card.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | GET | `/health` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | GET | `/health/ready` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
-| GET | `/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-loop |
+| GET | `/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 
 ### ingest
 
@@ -24883,7 +25184,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-loop |
+| GET | `/v1/openapi.json` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 
 ### public
 
@@ -25195,8 +25496,8 @@ don't merge what they write without checking it.
 
 **What hurts**
 
-- Error tools tell you what the code threw, not what the person on the other end
-  saw. Triage still eats your mornings.
+- Error tools start from what the code threw, not from what the person on the
+  other end saw. Triage still eats your mornings.
 - Agent-written pull requests pile up, and each one needs a careful read.
 - CI is slow or expensive, and when it fails you can't tell whether it was your
   code or the machine.
@@ -30553,7 +30854,7 @@ Restart your IDE, then ask: *"list mushi tools"* or *"call diagnose_setup"*. See
   "mcpServers": {
     "mushi-myproject": {
       "command": "npx",
-      "args": ["-y", "@mushi-mushi/mcp@^0.38"],
+      "args": ["-y", "@mushi-mushi/mcp@^0.39"],
       "env": {
         "MUSHI_API_ENDPOINT": "https://<your-ref>.supabase.co/functions/v1/api",
         "MUSHI_PROJECT_ID": "<your-project-id>",
@@ -32768,7 +33069,7 @@ description: "A release kit gathers a release's screenshots, flow clips, changel
 
 # Release kits
 
-**Where:** Releases → open a release → **Ship it** → Release kit
+**Where:** Releases → open a release → **Video** and **Stores**
 
 A release kit holds what a product video and fresh store media need for one release:
 
@@ -32778,8 +33079,8 @@ A release kit holds what a product video and fresh store media need for one rele
   recordings** you upload (native apps).
 - **Changelog lines** from the release notes, and your **brand** (name, accent colour,
   theme) from the widget settings. Both are editable.
-- A **preset**: App Store preview, Google Play promo, Social 9:16 or Social 1:1. Each
-  asset shows inline whether it fits the preset's spec. Image sizes are read from the
+- A **preset**: App Store preview, Google Play promo, Social 9:16 or Social 1:1. The
+  **Video** tab draws its real shape and lists what is still missing. Each asset shows inline whether it fits the preset's spec. Image sizes are read from the
   file; a video's length, frame rate and codec are shown as declared.
 
 Mushi Mushi never renders video.
@@ -32788,7 +33089,7 @@ Mushi Mushi never renders video.
 
 ## Record clips (opt-in)
 
-Turn on **Record clips for release kits** in the kit, then:
+Turn on **Record clips for release kits** in the **Video** tab, then:
 
 ```bash
 mushi-ux clips --url https://staging.example.com --release <release id> \
@@ -32819,14 +33120,14 @@ lazycow renders on your machine and sends the file back to the kit. The contract
 ## Put media on the stores (approval first)
 
 With App Store Connect or Google Play connected and **Act** turned on for it (with a
-separate write key), the kit's **Store uploads** card asks for:
+separate write key), the release's **Stores** tab asks for:
 
 - App Store: screenshots for one device size, or app previews (15–30 s, H.264 or ProRes
   422 HQ, at most 30 fps).
 - Google Play: listing images (phone screenshots, feature graphic, icon), or the promo
   video as a YouTube link.
 
-Asking does not upload anything. An owner or admin approves the exact request (every file
+Asking does not upload anything. Each request shows how far it got: asked, approved, sent. An owner or admin approves the exact request (every file
 is pinned by its hash), then runs it once within the hour. Agents can ask with
 `request_store_media_upload`; only a person in the console can approve. Listing text
 still goes through your repo and your CI.
@@ -32906,7 +33207,7 @@ Notes the AI wrote are marked, as the EU AI Act (Art. 50) requires:
 - Saving a changed changelog from the console counts as a person's edit and
   records who made it (never sent to your users). A save that changes nothing,
   or an edit through an API key or MCP client, does not clear the label.
-- If the AI call fails, the draft is the plain list of fixed reports and
+- If the AI call fails or returns no text, the draft is the plain list of fixed reports and
   carries no AI mark. Automatic releases never use the AI.
 
 ---
@@ -34873,12 +35174,12 @@ an AI-built app that no database check sees, with fixed rules and no AI model:
 
 | Scanner | What it looks for |
 | --- | --- |
-| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); skills an agent cannot load or that share a name |
+| Agent skills and rules | Hidden characters in `.claude/skills`, `.cursor/rules`, `AGENTS.md` or `CLAUDE.md`; a download piped into a shell; reading SSH keys, cloud or token files and sending data out; prompt-injection wording; permission prompts turned off (`Bash(*)`, `bypassPermissions`, every repo MCP server on); a script that Claude Code, Gemini CLI, Cursor or VS Code starts by itself ([more](/security/agent-config-worms)); skills an agent cannot load or that share a name |
 | MCP servers | A token written into `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`; `npx -y pkg@latest` and other unpinned packages; a remote server over plain http; a file server that reaches the whole disk, or a shell server; auto-approved tools that write or send; servers that together read untrusted text, reach private data and can send data out |
 | Model calls in your code | A model key in a `NEXT_PUBLIC_`/`VITE_` variable, in browser code or written in source; request text in the system prompt; model output used as HTML, code or a query; a model tool that runs commands; a secret inside a prompt; a call with no output limit |
 
 Each finding names the file and line, why it matters, the fix, and its OWASP
-ids (Top 10 for LLM Applications 2025, Top 10 for Agentic Applications 2026).
+ids (Top 10 for LLM Applications, Top 10 for Agentic Applications).
 A static scan proves nothing live, so nothing here is ever **Critical**.
 
 ### Run it
@@ -35100,9 +35401,9 @@ post-quantum encryption and says what to do, one layer per row. Mushi Mushi
 only checks: it never encrypts your traffic, puts anything in front of your
 app, rotates a key or changes a setting. Nothing here is urgent: US agencies
 said on 2 December 2026 that recent reports are no immediate threat, and NIST
-retires today's key exchange and signatures after 2030 (NIST IR 8547). The view
-is in early access (release flag `pq_readiness`), and it is not a row of
-**Ready to ship?**, so a layer that was not checked never holds a release.
+retires today's key exchange and signatures after 2030 (NIST IR 8547). It is not
+a row of **Ready to ship?**, so a layer that was not checked never holds a
+release. How Mushi Mushi itself stands: [Post-quantum encryption](/security/post-quantum).
 
 | Layer | What Mushi Mushi reads | Needs you when |
 | --- | --- | --- |
@@ -35111,7 +35412,7 @@ is in early access (release flag `pq_readiness`), and it is not a row of
 | Supabase sign-in keys | Your project's public key list (JWKS) | sign-ins are signed with the legacy shared secret: move to signing keys |
 | Supabase SSL enforcement | The setting, with the Supabase token the app already saved | the database still accepts connections without SSL |
 | Database connections in your code | Up to 80 repo files (never `.env` files) | a connection turns off certificate checks (`sslmode=require`, `rejectUnauthorized: false`): use `sslmode=verify-full` |
-| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime, CI `node-version`) | Node.js is older than 22.20 or 24.5 |
+| Server runtime | Node.js pins (`.nvmrc`, Dockerfile, Lambda runtime; CI `node-version` only when nothing else names a version) | Node.js is older than 22.20 or 24.5 |
 | Mobile app | Capacitor, React Native, OkHttp and Conscrypt settings | the Android app's own requests use Android's built-in TLS (it needs an app update) |
 | Certificate pins | Pins in the app | any pin: add a backup pin before a host changes its certificate |
 | Keys your code makes | Signing and key code | never: it is listed for later |
@@ -35150,7 +35451,7 @@ description: "Each release's Security proof: the scans your own CI ran for the c
 
 # Security proof
 
-**Where:** Releases → open a release → **Ship it** → Security proof
+**Where:** Releases → open a release → **Security**
 
 A release's Security proof answers one question: did the scans come back clean
 for the commit this release ships? Your own GitHub Actions run the scanners, with
@@ -35168,8 +35469,8 @@ find as bugs.
 
 ## Add the workflow
 
-1. Open a release, then **Ship it**. With no scan yet the panel offers **Open a pull
-   request** (Mushi adds `.github/workflows/mushi-security.yml`) or **Copy the workflow**.
+1. Open a release, then **Security**. With no scan yet the tab offers **Open a pull
+   request** (Mushi adds `.github/workflows/mushi-security.yml`) or **Show the file** to copy it.
 2. Add the `MUSHI_API_KEY` secret: a key bound to this app with `mcp:write`
    (**Projects → API keys**). Without it the scans still run on your PRs; nothing is sent.
 3. Optional repo variables:
@@ -35188,8 +35489,8 @@ The template is in the repo at
 ## How a release is proven
 
 - **Pin the commit.** Automatic releases take it from the deploy or release webhook.
-  Otherwise paste it in the panel, or run the workflow on it from the Actions tab with
-  `sha` set (the panel shows the `gh workflow run` command).
+  Otherwise pick one of the app's recent deploys in the tab or paste a commit, or run the workflow on it from the Actions tab with
+  `sha` set (the tab shows the `gh workflow run` command).
 - **Proven** means the dependency and secret scans passed for that commit, and no lane
   you turned on has findings, errors or a stale run.
 - **Not proven yet** means a required scan has no result for that commit. A scan that

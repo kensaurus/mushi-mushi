@@ -22,6 +22,7 @@ import { creditCountdowns, cursorCreditsEndedNote, type CreditCountdown, type Fi
 import type { SpendDownKeyStatus } from '../settings/spendDown'
 import { canChangeSpendDown } from './CursorLevers'
 import type { FirecrawlBalance } from './FirecrawlLevers'
+import { BrandName } from '../ui/titleIcons'
 import { agentCreditsTitle, creditsBackLine, type AgentCreditsState } from '../../lib/agentCredits'
 import { countdownDisplayTone, countdownStatusTone, expiringSpendStatus, worstFirstStatus } from '../../lib/creditsView'
 
@@ -199,7 +200,7 @@ function CountdownCard({ card }: { card: CreditCountdown }) {
       <Card className="h-full p-3" data-testid="credit-countdown-expired">
         <div className="flex min-w-0 items-start justify-between gap-3">
           <p className="min-w-0 text-sm font-medium text-fg-secondary [overflow-wrap:anywhere]" title={card.name}>
-            {card.name}
+            <BrandName brand={card.provider}>{card.name}</BrandName>
           </p>
           {/* "Credits ended", never "Expired": the key itself may still work (Integrations says Working). */}
           <p className="shrink-0 text-sm font-semibold text-fg-secondary">Credits ended</p>
@@ -214,7 +215,7 @@ function CountdownCard({ card }: { card: CreditCountdown }) {
       <div className="flex min-w-0 items-start justify-between gap-3">
         {/* Wraps instead of cutting the key hint ("kenji.sakuramoto (crsr_8821bf7...24…"). */}
         <p className="min-w-0 text-sm font-medium text-fg [overflow-wrap:anywhere]" title={card.name}>
-          {card.name}
+          <BrandName brand={card.provider}>{card.name}</BrandName>
         </p>
         {/* Under two days it counts hours, as the worker flag above it does. */}
         <p className="shrink-0 text-right leading-none">

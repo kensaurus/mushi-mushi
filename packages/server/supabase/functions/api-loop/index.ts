@@ -27,7 +27,7 @@
  *
  *          Since 2026-12-02 (native config checks, ADR 0086): local workers
  *          (`mushi work --daemon`, ADR 0048) from `api-ext`; contributor
- *          rewards, release notes and the OpenAPI document from `api`.
+ *          rewards and release notes from `api`.
  *          Later that day the safety stop view and controls (ADR 0092) from `api`.
  *
  *          Same contract as `api-ext`: `api` forwards these paths
@@ -78,7 +78,6 @@ import { registerBugTrailRoutes } from '../api/routes/bug-trail.ts'
 import { registerRewardsRoutes } from '../api/routes/rewards.ts'
 import { registerReleasesRoutes } from '../api/routes/releases.ts'
 import { registerReleaseDeploysRoutes } from '../api/routes/release-deploys.ts'
-import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerPromptGovernanceRoutes } from '../api/routes/prompt-lab-governance.ts'
 import { registerSlackLinkRoutes } from '../api/routes/slack-link.ts'
 import { registerIdentityRoutes } from '../api/routes/identity.ts'
@@ -144,7 +143,6 @@ registerRewardsRoutes(app)
 // The deploy timeline (2026-12-10): before releases.ts, so "deploys" is never read as a release id.
 registerReleaseDeploysRoutes(app)
 registerReleasesRoutes(app)
-registerOpenApiRoute(app)
 // Prompt Lab golden-set checks, approvals, proposals and drift (ADR 0089, 2026-12-02).
 registerPromptGovernanceRoutes(app)
 // ADR 0093: link a Slack user to your Mushi account.
@@ -186,6 +184,9 @@ for (const path of [
   // Export and erase for a data request, moved to api-repo on 2026-12-17 the same way.
   '/v1/admin/compliance/dsars/:id/export',
   '/v1/admin/compliance/dsars/:id/erase',
+  // The OpenAPI document, moved to api-repo on 2026-12-22 the same way.
+  '/openapi.json',
+  '/v1/openapi.json',
 ]) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-loop(?=\/)/, ''), {

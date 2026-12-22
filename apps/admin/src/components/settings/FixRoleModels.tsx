@@ -20,6 +20,7 @@ import { consoleDate } from '../../lib/format'
 import { useToast } from '../../lib/toast'
 import { InfoHint } from '../ui'
 import { cursorModelName } from './reviewFollowups'
+import { BrandName, modelBrand } from '../ui/titleIcons'
 import { SettingsRow, SettingValue } from './SettingsRow'
 
 type Role = 'plan' | 'write' | 'review'
@@ -103,7 +104,7 @@ function LastModel({ last, role }: { last: LastPick; role: Role }) {
   return (
     <span className="inline-flex items-center justify-end gap-1 text-sm text-fg-secondary sm:w-64" data-testid={`fix-role-last-${role}`}>
       {/* The model's name; how it was set up (its context, its effort) is in the (i). */}
-      {skipped ? 'Skipped last time' : `Last used ${cursorModelName(last.model.split('?')[0]!)}`}
+      {skipped ? 'Skipped last time' : <BrandName brand={modelBrand(last.model)} size={14}>{`Last used ${cursorModelName(last.model.split('?')[0]!)}`}</BrandName>}
       <InfoHint content={pickWords(role, last)} />
     </span>
   )
@@ -197,7 +198,7 @@ export function FixRoleModels({ projectId }: { projectId: string }) {
                     {!r.setting && r.last ? <LastModel last={r.last} role={id} /> : null}
                     {disabled ? (
                       // Who may not change it reads the choice (ADR 0147: no dead buttons).
-                      <span className="w-48 text-right max-sm:w-auto"><SettingValue>{r.setting ? cursorModelName(r.setting) : 'Auto'}</SettingValue></span>
+                      <span className="w-48 text-right max-sm:w-auto"><SettingValue><BrandName brand={modelBrand(r.setting)} size={14}>{r.setting ? cursorModelName(r.setting) : 'Auto'}</BrandName></SettingValue></span>
                     ) : (
                       <select
                         aria-label={`${label} model`}

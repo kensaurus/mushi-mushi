@@ -96,7 +96,7 @@ the image, **Mark up** to blur parts of it, **Remove**, and an optional
 | Value | Taken |
 | --- | --- |
 | not set | Only when the reporter presses the camera button |
-| `'on-report'` | When the reporter presses **Send**. The report stays open with the preview and a "check it, then press Send again" line; the second **Send** sends it (1.38+; earlier versions sent it unseen) |
+| `'on-report'` | When the reporter presses **Send**. The report stays open with the preview and two buttons: **Send with picture** and **Send without it** (1.38+; earlier versions sent it unseen) |
 | `'auto'` | When the report opens |
 | `'off'` | Never; the camera button is hidden |
 

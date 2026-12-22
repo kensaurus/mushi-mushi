@@ -7,14 +7,10 @@
  */
 import type { MushiSelectedElement } from '@mushi-mushi/core';
 import { holdsPrivate } from './private';
-import { publicText, type ElementSelectorCopy } from './element-selector';
+import { publicText } from './element-selector';
 
 const PICKABLE =
   'a[href],button:not([disabled]),input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"]),[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="radio"],[role="switch"],[contenteditable="true"],h1,h2,h3,h4,h5,h6';
-
-const OPEN_HINT = 'Tab/arrows, Enter, Esc.';
-const EMPTY_HINT = 'Nothing selected.';
-const POSITION = '{n}/{m}';
 
 export interface KeyboardPickerHost {
   isActive(): boolean;
@@ -26,7 +22,8 @@ export interface KeyboardPickerHost {
   finish(result: MushiSelectedElement | null): void;
   privateSelector: () => string;
   scrubText: (text: string) => string;
-  copy: () => ElementSelectorCopy;
+  /** The hint shown on screen, in the reporter's language: also what a screen reader hears. */
+  hint: () => string;
 }
 
 export interface KeyboardPickerSession {
@@ -51,12 +48,7 @@ export function startKeyboardPicker(host: KeyboardPickerHost): KeyboardPickerSes
   let cachedCandidates: Element[] | null = null;
   let domObserver: MutationObserver | null = null;
 
-  const pickerCopy = () => {
-    const c = host.copy();
-    return { openHint: c.openHint || OPEN_HINT, emptyHint: c.emptyHint || EMPTY_HINT, position: c.position || POSITION };
-  };
-
-  liveRegion.textContent = pickerCopy().openHint;
+  liveRegion.textContent = host.hint();
 
   function isElementVisible(el: Element): boolean {
     if (host.isOwnUi(el) || el.closest('[hidden],[aria-hidden="true"]')) return false;
@@ -85,8 +77,7 @@ export function startKeyboardPicker(host: KeyboardPickerHost): KeyboardPickerSes
     const rawAria = !holdsPrivate(target, host.privateSelector()) ? target.getAttribute('aria-label')?.trim() : undefined;
     const label = (rawAria ? host.scrubText(rawAria) : publicText(target, 200, host.privateSelector(), host.scrubText))?.slice(0, 80);
     const name = label ? `${role}: ${label}` : target.id ? `${role} #${target.id}` : role;
-    const position = pickerCopy().position.replace('{n}', String(index + 1)).replace('{m}', String(total));
-    liveRegion.textContent = `${name} (${position})`;
+    liveRegion.textContent = `${name} (${index + 1}/${total})`;
   }
 
   if (typeof MutationObserver !== 'undefined') {
@@ -135,7 +126,7 @@ export function startKeyboardPicker(host: KeyboardPickerHost): KeyboardPickerSes
       swallow(e);
       const hovered = host.hovered();
       if (hovered?.isConnected) host.finish(host.captureElement(hovered));
-      else if (liveRegion) liveRegion.textContent = pickerCopy().emptyHint;
+      else if (liveRegion) liveRegion.textContent = host.hint();
     }
   }
 

@@ -230,6 +230,7 @@ describe('verification and re-check', () => {
   it('POST asks the worker to re-check, 6 an hour per fix', async () => {
     const res = await call(app(), 'POST', `/v1/admin/fixes/${FIX}/verify`)
     expect(res.status).toBe(202)
+    expect((res.json as { status?: string }).status).toBe('queued')
     expect(calls.invoke).toHaveBeenCalledWith(FIX)
     expect(calls.rate).toHaveBeenCalledWith(db, `fix:${FIX}:verify_rerun`, 6, 3600)
     calls.rate.mockResolvedValue({ allowed: false, retryAfterSec: 100 })

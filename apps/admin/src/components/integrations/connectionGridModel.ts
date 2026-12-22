@@ -59,7 +59,7 @@ const NEVER_CHECKED_LABEL = 'Connected · not checked yet'
 export interface GridTile {
   id: GridToolId
   label: string
-  /** BrandIcon brand; Langfuse has no vendored mark and shows the neutral plug. */
+  /** BrandIcon brand. */
   brand: string
   /** The card below this tile summarises. */
   anchor: string

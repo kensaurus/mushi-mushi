@@ -9,7 +9,7 @@
 
 import { isLauncherOnly, isMushiSdkPackage } from './detect.js';
 import { CLOUD_API_ENDPOINT, CLOUD_MCP_OAUTH_URL } from './endpoint.js';
-import { fetchIngestSetup } from './heartbeat-wait.js';
+import { checkInSource, fetchIngestSetup } from './heartbeat-wait.js';
 import { apiKeyHeaders, sanitizeCliCredentials, sanitizeEndpoint } from './sanitize-config.js';
 
 /** The one fix for every missing-credential check: the wizard's browser sign-in. */
@@ -413,7 +413,7 @@ async function checkIngestSetup(
     }
 
     const steps = data.steps ?? [];
-    const checks = steps
+    const checks: DoctorCheck[] = steps
       .filter((s) => s.required)
       .map((s) => ({
         name: `[ingest] ${s.label}`,
@@ -423,10 +423,12 @@ async function checkIngestSetup(
 
     const diag = data.diagnostic;
     if (diag?.last_sdk_seen_at) {
+      const fromTerminal = checkInSource(data) === 'terminal';
       checks.push({
         name: '[ingest] Last SDK heartbeat',
         ok: true,
-        detail: `${diag.last_sdk_seen_at}${diag.last_sdk_endpoint_host ? ` @ ${diag.last_sdk_endpoint_host}` : ''}`,
+        warn: fromTerminal,
+        detail: `${fromTerminal ? "Came from a terminal, so it doesn't prove your app's SDK works. Open your app, then check again in 5 minutes. " : ''}${diag.last_sdk_seen_at}${diag.last_sdk_endpoint_host ? ` @ ${diag.last_sdk_endpoint_host}` : ''}`,
       });
     }
 
@@ -575,8 +577,7 @@ async function checkHostAppWiring(cwd: string): Promise<DoctorCheck[]> {
     let envContent = '';
     for (const f of envCandidates) {
       try {
-        envContent = await readFile(join(root, f), 'utf8');
-        break;
+        envContent += `${await readFile(join(root, f), 'utf8')}\n`;
       } catch {
         /* try next */
       }
@@ -1081,8 +1082,7 @@ export async function checkOnboardingStatus(
     let envContent = '';
     for (const f of ['.env.local', '.env']) {
       try {
-        envContent = await readFile(join(root, f), 'utf8');
-        break;
+        envContent += `${await readFile(join(root, f), 'utf8')}\n`;
       } catch {
         /* try next */
       }
@@ -1136,6 +1136,14 @@ export async function checkOnboardingStatus(
         return {
           nextAction: incomplete.hint ?? `Complete setup step: ${incomplete.label}`,
           ctaPath: tab,
+          done: false,
+        };
+      }
+      if (checkInSource(data) === 'terminal') {
+        return {
+          nextAction:
+            "Start your app and open it. The last check-in came from a terminal, so it doesn't prove your app's SDK works yet.",
+          ctaPath: '/onboarding?tab=sdk',
           done: false,
         };
       }

@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/releaseShipView.test.ts
- * PURPOSE: The pure parts of a release's "Ship it" section: before/after
+ * PURPOSE: The pure parts of a release's Security, Video and Stores tabs: before/after
  *          pairing, dedupe wording, the store-upload body the server's
  *          storeSchema takes, changelog limits and the hand-off snippet.
  */

@@ -214,11 +214,10 @@ describe('hero and page chrome', () => {
   })
 
   it('gives the install box its own full-width row with the steps side by side from 1024px', () => {
-    const hero = read('components', 'landing', 'CinematicEditorialHero.tsx')
-    expect(hero).toMatch(/<div className="landing-cinematic-hero__install">\s*<p className="landing-install-lead">/)
+    expect(read('components', 'landing', 'LandingInstall.tsx')).toMatch(/<div className="landing-install-row not-prose">\s*<p className="landing-install-lead">/)
     const css = read('app', 'globals.css')
     expect(css).toMatch(
-      /\.landing-cinematic-hero__install \.landing-install-box__steps \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/,
+      /\.landing-install-row \.landing-install-box__steps \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/,
     )
   })
 

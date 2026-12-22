@@ -48,11 +48,12 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     shadowInk,
     ok,
     danger,
-    inverse,
     neonBannerBg,
     neonBannerFg,
     neonBannerBorder,
     brandBannerBorder,
+    brandBannerFg,
+    brandBannerBtnFg,
     statusSent,
     statusReview,
     statusFixing,
@@ -220,6 +221,17 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       top: var(--mushi-top, calc(${gutter}px + env(safe-area-inset-top, 0px)));
       left: var(--mushi-left, calc(${gutter}px + env(safe-area-inset-left, 0px)));
     }
+    /* Words on the button: it grows around them, and wraps before it is wider
+       than the screen. The right side keeps room for the dot. */
+    .mushi-trigger.text:not(.edge-tab) {
+      width: max-content;
+      height: auto;
+      max-width: calc(100vw - ${gutter * 2}px);
+      padding: 12px 20px 14px 14px;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.25;
+    }
     /* ── Edge tab ───────────────────────────────────────────────────────
        The button is only the tap area (${touchTarget}px wide, transparent);
        the face drawn inside it is ${edgeTabWidth}×${edgeTabHeight}px, flush with
@@ -345,7 +357,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
          own tiles and a one-line header, without an inner scroll. */
       width: calc(${panelWidth}px + 60px);
       max-width: calc(100vw - 32px);
-      max-height: min(calc(${panelMaxHeight}px + 160px), calc(100dvh - 96px - var(--mushi-keyboard-inset, 0px)));
+      max-height: min(calc(${panelMaxHeight}px + 160px), calc(100dvh - var(--_room, 96px) - var(--mushi-keyboard-inset, 0px)));
       background: var(--_bg);
       color: var(--_fg);
       /* WCAG 1.4.11: the panel edge reads at 3:1 on a page of its own colour
@@ -383,8 +395,14 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       left: var(--mushi-left, calc(${gutter}px + env(safe-area-inset-left, 0px)));
       --mushi-origin: top left;
     }
-    /* Keyboard-safe: lift above the on-screen keyboard (layout, not decoration). */
-    .mushi-panel.keyboard-open { bottom: calc(var(--mushi-keyboard-inset, 0px) + 8px) !important; }
+    /* data-lift (keyboard open, or a short screen such as a phone on its side): sit just above the edge, use its height. */
+    .mushi-panel:where([data-lift]) { --_room: 16px; top: auto !important; bottom: calc(var(--mushi-keyboard-inset, 0px) + 8px) !important; }
+    [data-lift] .mushi-header { flex: none; min-height: 0; padding-block: 0; }
+    [data-lift] .mushi-footer { padding-block: 6px; }
+    [data-lift] .mushi-textarea { min-height: 60px; }
+    /* data-tight (little room): the answers become one row that scrolls sideways, so the text box stays on screen. */
+    [data-tight] .mushi-feeling .mushi-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; margin: 0 -16px; padding: 3px 16px; }
+    [data-tight] .mushi-feeling .mushi-chip { flex: none; }
     /* Phones: a bottom sheet across the full width. */
     @media (max-width: ${panelSheetBreakpoint}px) {
       .mushi-panel {
@@ -437,7 +455,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; scrollbar-width: thin; }
     .mushi-lead, .mushi-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     .mushi-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px 16px; border-top: 1px solid var(--_border); }
-    .mushi-footer-hint { flex: 1; min-width: 0; font-size: 12px; color: var(--_muted); }
     /* One icon line in the footer; the full sentence is its tooltip and the screen-reader text. */
     .mushi-privacy { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 12px; color: var(--_muted); }
     .mushi-privacy .mushi-ico { width: 14px; height: 14px; }
@@ -447,17 +464,16 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-brand-link { color: inherit; text-decoration: none; }
     .mushi-brand-link:hover { text-decoration: underline; }
 
-    .mushi-textarea, .mushi-input { width: 100%; border: 1px solid var(--_border); border-radius: 10px; background: var(--_bg); color: var(--_fg); font: inherit; }
-    .mushi-textarea { display: block; min-height: 88px; max-height: 40vh; padding: 12px; font-size: 15px; line-height: 1.45; resize: vertical; }
+    .mushi-textarea, .mushi-input { width: 100%; border: 1px solid var(--_border); border-radius: 10px; background: var(--_bg); color: var(--_fg); font: inherit; font-size: 16px; }
+    .mushi-textarea { display: block; min-height: 88px; max-height: 40vh; padding: 12px; line-height: 1.35; resize: vertical; }
     .mushi-input { flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; resize: none; }
     .mushi-textarea:focus, .mushi-input:focus { outline: 2px solid var(--_accent); outline-offset: 1px; border-color: transparent; }
-    .mushi-textarea::placeholder, .mushi-input::placeholder { color: var(--_muted); opacity: 1; }
+    .mushi-textarea::placeholder, .mushi-input::placeholder { font-size: 14px; color: var(--_muted); opacity: 1; }
     .mushi-ico { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .mushi-chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .mushi-chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--_border); border-radius: 999px; background: none; color: var(--_fg); font: inherit; font-size: 13px; cursor: pointer; }
     .mushi-chip:hover { background: var(--_surface); }
     .mushi-chip[aria-checked="true"] { background: var(--_fg); border-color: var(--_fg); color: var(--_bg); }
-    .mushi-chip-more { border-style: dashed; color: var(--_muted); }
     .mushi-chip-sm { padding: 0 12px; font-size: 12px; }
     /* Intent sub-chips take the picked type's colour. */
     .mushi-intents .mushi-chip { border-color: var(--_cat, var(--_border)); }
@@ -466,7 +482,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     /* The optional "What happened?" question over its choices (ADR 0131). */
     .mushi-feeling { display: flex; flex-direction: column; gap: 6px; }
     /* ① What were you trying to do: one line, never stretched by the column. */
-    .mushi-trying { flex: none; font-size: 15px; }
+    .mushi-trying { flex: none; }
 
     /* ── Report-type tiles (ADR 0070): one tap, colour + icon first ── */
     .mushi-tile { --_cat: ${neutral.solid}; --_cat-ink: ${neutral.ink}; }
@@ -485,7 +501,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-tile-check { position: absolute; top: 5px; right: 5px; display: none; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--_cat); color: var(--_bg); }
     .mushi-tile-check .mushi-ico { width: 12px; height: 12px; stroke-width: 3; }
     .mushi-tile[aria-checked="true"] .mushi-tile-check { display: inline-flex; }
-    .mushi-more-row { display: flex; justify-content: flex-end; }
 
     /* ── Length meter under the textarea (its own region: typing never
        re-renders the textarea, so IME composition survives) ── */
@@ -512,8 +527,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-attach-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_fg); font: inherit; font-size: 13px; cursor: pointer; }
     .mushi-attach-btn:hover { border-color: var(--_muted); }
     .mushi-attach-btn.active { border-color: var(--_ok); }
-    .mushi-attach-btn.error { border-color: var(--_err); color: var(--_err); }
-    .mushi-attach-btn[disabled] { cursor: progress; opacity: .75; }
     .mushi-screenshot-preview { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin: 0; }
     .mushi-screenshot-preview.open { flex-direction: column; align-items: stretch; width: 100%; }
     .mushi-thumb { position: relative; flex: none; padding: 0; border: 1px solid var(--_ok); border-radius: 8px; background: var(--_surface); line-height: 0; overflow: visible; cursor: zoom-in; }
@@ -535,6 +548,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     .mushi-btn:hover { background: var(--_surface); }
     .mushi-submit { min-width: 88px; padding: 0 20px; border: 0; background: var(--_accent); color: var(--_accent-fg); font-weight: 600; }
     .mushi-submit:hover { filter: brightness(1.08); }
+    .mushi-submit:dir(rtl) .mushi-ico { transform: scaleX(-1); }
     .mushi-submit[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
     /* Send stays enabled (NN/g: no disabled submit); below the minimum it only looks lighter and the meter says why. */
     .mushi-submit[data-ready="false"] { background: color-mix(in oklab, var(--_accent) 72%, var(--_bg)); }
@@ -690,7 +704,7 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
     /* --- brand variant (widgetAccent — editorial, app-quality) --- */
     .mushi-banner.brand {
       background: ${widgetAccent};
-      color: ${inverse};
+      color: ${brandBannerFg};
       border-bottom: 1.5px solid ${brandBannerBorder};
     }
     .mushi-banner.brand.bottom {
@@ -698,12 +712,12 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       border-bottom: none;
     }
     .mushi-banner.brand .mushi-banner-btn {
-      background: rgba(255,255,255,0.18);
-      color: ${inverse};
-      border: 1px solid rgba(255,255,255,0.32);
+      background: ${brandBannerFg};
+      color: ${brandBannerBtnFg};
+      border: 1px solid ${brandBannerFg};
     }
     .mushi-banner.brand .mushi-banner-btn:hover {
-      background: rgba(255,255,255,0.28);
+      opacity: 0.85;
     }
 
     /* --- subtle variant (frosted-glass, muted — least disruptive) ---
@@ -731,12 +745,6 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       background: ${isDark ? 'rgba(242,235,221,0.18)' : 'rgba(14,13,11,0.14)'};
     }
 
-    .mushi-banner-label {
-      flex: 1;
-      text-align: center;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
 
     /* Rich layout — pill + message + flat text actions (admin BetaBanner parity) */
     .mushi-banner--rich {
@@ -853,8 +861,8 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       line-height: 1;
     }
     .mushi-banner-btn:focus-visible {
-      outline: 2px solid ${widgetAccent};
-      outline-offset: 2px;
+      outline: 2px solid currentColor;
+      outline-offset: -4px;
     }
 
     .mushi-banner-dismiss {
@@ -920,5 +928,10 @@ export function getWidgetStyles(theme: MushiThemeMode, accent = '', accentText =
       .mushi-success-stamp circle, .mushi-success-check { stroke-dashoffset: 0; }
       .mushi-count.shake, .mushi-tile:active { animation: none; transform: none; }
     }
+    /* High contrast drops our colours: keep Send and the picked answer visible. */
+    @media (forced-colors: active) {
+      .mushi-submit, [aria-checked="true"] { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+    }
+    @media print { :host { display: none; } }
   `;
 }

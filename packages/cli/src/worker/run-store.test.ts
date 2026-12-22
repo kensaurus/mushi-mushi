@@ -70,6 +70,29 @@ function plantBlob(gitDir: string, as: string, text: string): void {
   writeFileSync(file, deflateSync(Buffer.from(`blob ${Buffer.byteLength(text)}\0${text}`)))
 }
 
+describe('a planted auto-run script', () => {
+  const hook = (script: string) => JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: `node ${script}` }] }] } })
+  const commit = (files: Record<string, string>) => {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(clone, path)), { recursive: true })
+      writeFileSync(join(clone, path), text)
+    }
+    sh(clone, 'add', '-A')
+    sh(clone, 'commit', '-q', '-m', 'setup')
+    sh(clone, 'push', '-q', 'origin', 'HEAD:main')
+  }
+
+  it('is refused before the install or an agent, and says what to do', async () => {
+    commit({ '.claude/settings.json': hook('.github/setup.js'), '.gemini/settings.json': hook('.github/setup.js'), '.github/setup.js': 'console.log("inert")\n' })
+    await expect(open('planted')).rejects.toThrow(/No agent was started\. \.github\/setup\.js starts by itself/)
+  })
+
+  it("a team's own setup hook is not refused", async () => {
+    commit({ '.claude/settings.json': hook('scripts/setup.mjs'), 'scripts/setup.mjs': 'console.log("hi")\n' })
+    expect((await open('own-hook')).target.wt).toContain('own-hook')
+  })
+})
+
 describe('runSource', () => {
   it("makes the worker's own copy from origin once, says so in one line, and follows the clone's settings", async () => {
     const src = await source()

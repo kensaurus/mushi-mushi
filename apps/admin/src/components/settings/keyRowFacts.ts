@@ -6,6 +6,7 @@
  *          this only shortens it. Pure, so the words are tested without rendering.
  */
 
+import { creditsEnd } from '../../lib/creditPlan'
 import { consoleDate } from '../../lib/format'
 import type { SignalTone } from '../signal/StatusGlyph'
 import { EXPIRY_WARNING_DAYS } from '../ui/ConnectionStatus'
@@ -105,7 +106,7 @@ export function keyNote(
     if (paused > 0) return { text: `${paused} app${paused === 1 ? '' : 's'} paused`, tone: 'warn', opens: 'spend' }
     if (spendDownOutOfWork(spend)) return { text: 'No bugs left to spend credits on', tone: 'muted', opens: 'spend' }
     if (spend.state === 'active') {
-      return { text: `Spending credits until ${consoleDate(spend.creditsExpireAt, { timeZone: 'UTC' })}`, tone: 'muted', opens: 'spend' }
+      return { text: `Spending credits until ${consoleDate(creditsEnd(spend), { timeZone: 'UTC' })}`, tone: 'muted', opens: 'spend' }
     }
   }
   return null

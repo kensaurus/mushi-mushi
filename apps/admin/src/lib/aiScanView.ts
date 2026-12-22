@@ -73,6 +73,11 @@ export interface AiScanResponse {
   settings?: { rulesOff: Array<{ ruleId: string; reason: string | null }>; accepted: Array<{ key: string; reason: string | null; at: string | null }>; pinnedTools: number; updatedAt: string | null }
 }
 
+/** A finding no agent may fix: opening the repo is what starts the script, so its steps are for a person. */
+export function fixedByHand(f: { ruleId: string | null }): boolean {
+  return f.ruleId === 'agent_autorun_planted'
+}
+
 export const AI_SEVERITY_LABEL: Record<AiSeverity, { label: string; tone: BadgeTone }> = {
   high: { label: 'High', tone: 'danger' },
   medium: { label: 'Medium', tone: 'warn' },
