@@ -23,6 +23,12 @@ function shotOf(side: CheckScreenSide, when: 'Before' | 'After', path: string): 
   }
 }
 
+/** Why a page was not compared, for a person who sees both pictures and may never have heard how the check compares. */
+function whyLine(why: string): string {
+  if (why === 'side_by_side_disagrees') return 'Mushi Mushi could not tell which one is better. Compare them yourself.'
+  return `This page ${notComparedWords(why)}.`
+}
+
 /** Worse or not compared: a person looks at these first. */
 const needsLook = (p: CheckScreen) => p.worse || p.notCompared !== null
 
@@ -33,7 +39,7 @@ function Page({ p }: { p: CheckScreen }) {
         <h4 className="min-w-0 text-sm font-medium text-fg wrap-anywhere">{p.path === '/' ? 'Start page' : p.path}</h4>
         {p.worse ? <Badge tone="danger">Got worse</Badge> : p.notCompared ? <Badge tone="warn">Look yourself</Badge> : <Badge tone="neutral">Compared</Badge>}
       </div>
-      {p.notCompared && <p className="text-xs text-fg-secondary">This page {notComparedWords(p.notCompared)}.</p>}
+      {p.notCompared && <p className="text-xs text-fg-secondary">{whyLine(p.notCompared)}</p>}
       <SideBySide before={shotOf(p.before, 'Before', p.path)} after={shotOf(p.after, 'After', p.path)} stack openFull />
     </li>
   )

@@ -110,7 +110,8 @@ describe('the pages', () => {
     expect(mocks.apiFetch).toHaveBeenCalledWith(`/v1/admin/projects/${P}/pr-checks/c1/screens`)
     const groups = [...dialog.querySelectorAll('section')].map((s) => [s.getAttribute('aria-label'), [...s.querySelectorAll('h4')].map((h) => h.textContent)])
     expect(groups).toEqual([['Look at these first', ['/privacy', '/auth']], ['The other pages', ['Start page']]])
-    expect(dialog.textContent).toContain('This page is not conclusive (side by side, the old screen did not win).')
+    expect(dialog.textContent).toContain('Mushi Mushi could not tell which one is better. Compare them yourself.')
+    expect(dialog.textContent).not.toContain('conclusive')
     expect([...dialog.querySelectorAll('img')].slice(0, 2).map((i) => i.alt)).toEqual(['/privacy before the change', '/privacy with the change'])
   })
 
