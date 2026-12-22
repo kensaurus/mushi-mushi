@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-22-comment-ask-keeps-the-paying-key",
+      "date": "2026-12-22",
+      "title": "A GitHub comment continues a pull request only on the account that paid for the fix",
+      "summary": "A comment whose first line is /mushi change asks Mushi Mushi to continue that pull request. The account that paid for the original fix pays again. If that was the app's Integrations key and the key was replaced, the comment is refused and a waiting ask starts no agent.",
+      "upgrade": {
+        "change": "A /mushi change comment starts work only on the Cursor account that paid for the original fix. When that was the app's Integrations key, Mushi Mushi stores a fingerprint of that key and checks it again before the agent starts, including a retry. A replaced key starts nothing. The pull request stays open.",
+        "default": "safer",
+        "turnOff": "There is no switch. Put the original Integrations key back, or use Ask for changes in the console and choose who pays."
+      }
+    },
+    {
       "id": "2026-12-22-scripts-planted-for-agents",
       "date": "2026-12-22",
       "title": "The AI scan finds scripts planted for coding agents",
