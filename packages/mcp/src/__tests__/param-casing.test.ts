@@ -8,6 +8,7 @@
  *          Free-text filters whose values are a closed set are enums.
  */
 
+import { unwrapUntrustedJson } from '../wrap-untrusted.js'
 import { describe, it, expect, afterEach } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -121,7 +122,7 @@ describe('tool input schemas', () => {
     )
     const c = await connect(stub)
     const read = async (category: string) =>
-      JSON.parse(((await c.callTool({ name: 'list_skills', arguments: { category } })).content as Array<{ text: string }>)[0]!.text)
+      unwrapUntrustedJson(((await c.callTool({ name: 'list_skills', arguments: { category } })).content as Array<{ text: string }>)[0]!.text)
     expect(await read('core')).toMatchObject({ count: 1 })
     expect(await read('nope')).toEqual({ skills: [], count: 0, categories: ['core', 'plan'] })
     expect(calls.length).toBeGreaterThan(0)
