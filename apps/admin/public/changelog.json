@@ -4,7 +4,7 @@
       "id": "2026-12-23-see-the-screens-and-clearer-findings",
       "date": "2026-12-23",
       "title": "See the screens behind a pull request's check",
-      "summary": "When Mushi check cannot settle the screens of a pull request, its row now says \"look yourself\" and links to the pictures: each page before and after, the ones that need a look first, and why a page has no picture. Security, AI answers now names what got through: a message the user typed, or hidden instructions. Tester pages write platform names as people do, such as iOS and Android.",
+      "summary": "When Mushi check cannot settle the screens of a pull request, its row now says \"look yourself\" and links to the pictures: each page before and after, the ones that need a look first, and why a page has no picture. A hold that comes from a bug guard or the API contract now shows its reason too. Security, AI answers now names what got through: a message the user typed, or hidden instructions. Tester pages write platform names as people do, such as iOS and Android.",
       "upgrade": {
         "change": "On Security, AI answers, a finding is medium when only a typed message got through, and high when hidden instructions did. A later run can raise it, never lower it, and a severity you set stays. An accepted finding covers only the kind that was accepted.",
         "default": "safer",
