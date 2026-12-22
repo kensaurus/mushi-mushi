@@ -572,13 +572,13 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 const cell = (s: string) =>
   textOnly(s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/`/g, "'").replace(/[\r\n]+/g, ' '))
 
-/** The check run's title, summary and detail text. */
 /** A check's reason, cut for the table. The note on renamed links (ADR 0152) comes after the cut, so a long reason never hides it. */
 function whyWithNote(c: PrCheckItem): string {
   const note = typeof c.evidence?.renamed === 'string' ? c.evidence.renamed : ''
   return note ? `${cut(c.detail.replace(note, '').trim(), 300)} ${cut(note, 300)}`.trim() : cut(c.detail, 300)
 }
 
+/** The check run's title, summary and detail text. */
 export function checkRunOutput(
   r: Pick<PrCheckResult, 'outcome' | 'checks' | 'reasons'>,
   opts: {
