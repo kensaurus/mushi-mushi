@@ -26,7 +26,7 @@ learn to pass protects nothing.
 2. A link whose words are gone is **renamed** when every address those words led to is still on the
    page under words that address did not have before. One new name accounts for one old one.
 3. A renamed link does not hold. The check's detail names it: *Renamed link on /guide, same
-   address: "New year" is now "Year-end money".* It shows on a pass too: on the pull request's row
+   address: "New year" is now "Year-end money".* It shows on a pass too: in the pull request's open row
    and in the fix's checks in the console, and in the check's table on GitHub.
 4. A link whose address left the page still holds. So does one of two links to an address when it is
    removed and nothing has new words.
