@@ -59,7 +59,7 @@ export const th: MushiLocale = {
     elementSelected: 'เลือกองค์ประกอบแล้ว',
     elementCapturing: 'คลิกองค์ประกอบบนหน้า…',
     elementFailed: 'ไม่สามารถเลือกได้ — โปรดอธิบายแทน',
-    elementSelectorHint: 'คลิกองค์ประกอบใดก็ได้ · Esc เพื่อยกเลิก',
+    elementSelectorHint: 'คลิกหรือ Tab+Enter · Esc ยกเลิก',
   },
   panel: {
     title: 'ส่งความคิดเห็น',

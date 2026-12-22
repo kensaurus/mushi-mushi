@@ -78,6 +78,10 @@ export interface WidgetThemeVars {
   neonBannerFg: string;
   neonBannerBorder: string;
   brandBannerBorder: string;
+  /** Words (and the button fill) on the brand banner: whichever of black or white reads better on the accent. */
+  brandBannerFg: string;
+  /** Words on that button: the other one. */
+  brandBannerBtnFg: string;
   statusSent: { fg: string; bg: string; border: string };
   statusReview: { fg: string; bg: string; border: string };
   statusFixing: { fg: string; bg: string; border: string };
@@ -109,6 +113,8 @@ export function getWidgetThemeVars(
   const pal = mushiPalette(mode);
   const accentResolved = resolveWidgetAccent(mode, accent, accentText);
   const status = MUSHI_REPORTER_STATUS[mode];
+  const accentRgb = hexToRgbTriplet(accentResolved.accent);
+  const brandBannerFg = contrastingInk(accentRgb.split(',').map(Number) as [number, number, number]).ink;
 
   return {
     isDark,
@@ -124,7 +130,7 @@ export function getWidgetThemeVars(
     widgetAccentWash: accentResolved.accentWash,
     widgetAccentInk: accentResolved.accentInk,
     widgetAccentShadow: isDark ? MUSHI_ACCENT_SHADOW.dark : MUSHI_ACCENT_SHADOW.light,
-    accentRgb: hexToRgbTriplet(accentResolved.accent),
+    accentRgb,
     shadowInk: isDark ? '0,0,0' : '14,13,11',
     ok: pal.ok,
     danger: pal.danger,
@@ -134,6 +140,8 @@ export function getWidgetThemeVars(
     neonBannerFg: MUSHI_BANNER_NEON.fg,
     neonBannerBorder: MUSHI_BANNER_NEON.border,
     brandBannerBorder: isDark ? MUSHI_BANNER_BRAND_BORDER.dark : MUSHI_BANNER_BRAND_BORDER.light,
+    brandBannerFg,
+    brandBannerBtnFg: brandBannerFg === 'white' ? 'black' : 'white',
     statusSent: status.sent,
     statusReview: status.review,
     statusFixing: status.fixing,
