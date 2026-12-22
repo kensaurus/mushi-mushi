@@ -673,9 +673,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   let detachAutoBreadcrumbs: (() => void) | null = null;
   detachAutoBreadcrumbs = installAutoBreadcrumbs(breadcrumbs, clickText);
 
-  // Reentrance guard: prevents a user tapping the camera icon while
-  // autoCaptureScreenshot is already mid-capture from starting a second one.
-  let screenshotCaptureInFlight = false;
+  /** The capture that is running, if any: only one runs at a time. */
+  let screenshotRun: Promise<string | null> | null = null;
   /** Set when the host screenshotProvider was refused permission this attempt. */
   let screenshotProviderDenied = false;
 
@@ -844,14 +843,25 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   }
 
   async function takePageScreenshot(): Promise<string | null> {
-    if (screenshotCaptureInFlight) return null;
+    // Closed and reopened on a slow page: the first capture still runs. Wait for it, then take this one.
+    const session = panelSession;
+    while (screenshotRun) await screenshotRun.catch(() => null);
+    if (session !== panelSession) return null;
+    const run = (screenshotRun = capturePage());
+    try {
+      return await run;
+    } finally {
+      screenshotRun = null;
+    }
+  }
+
+  async function capturePage(): Promise<string | null> {
     screenshotProviderDenied = false;
     const provider = activeConfig.capture?.screenshotProvider;
     // Native / custom provider path — called before hiding panel so the host
     // has full control over timing (e.g. a Capacitor plugin that captures
     // the current WebView frame must run before the panel overlays it).
     if (provider) {
-      screenshotCaptureInFlight = true;
       try {
         const result = await provider();
         // Only short-circuit when the provider actually produced an image. If
@@ -873,22 +883,15 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         screenshotProviderDenied = err instanceof Error
           && (err.name === 'NotAllowedError' || err.name === 'SecurityError' || /permission|denied/i.test(err.message));
         // Fall through to built-in DOM capturer below.
-      } finally {
-        screenshotCaptureInFlight = false;
       }
     }
     if (!screenshotCap) return null;
-    screenshotCaptureInFlight = true;
     // The page copy leaves the widget out (screenshot-dom.ts), so the form stays on screen: hiding it
     // made a tap on "report" look dead for seconds on a large page. Two frames let it paint first.
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
-    try {
-      return await screenshotCap.take();
-    } finally {
-      screenshotCaptureInFlight = false;
-    }
+    return screenshotCap.take();
   }
 
   /** Whether this report should get a screenshot the reporter did not ask for. */
@@ -1025,7 +1028,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         return;
       }
       // A second click while a capture runs is not a failure — ignore it.
-      if (screenshotCaptureInFlight) return;
+      if (screenshotRun) return;
       log.debug('Taking screenshot');
       widget.setScreenshotCapturing(true);
       const session = panelSession;

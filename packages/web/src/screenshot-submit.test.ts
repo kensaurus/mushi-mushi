@@ -218,6 +218,28 @@ describe('screenshot submission', { timeout: 30_000 }, () => {
       expect((typedInto as HTMLTextAreaElement).value).toBe('Checkout button does nothing on submit');
     });
 
+    it('auto: closed and reopened while the first picture is being made, the form still gets its own', async () => {
+      const finish: Array<() => void> = [];
+      vi.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function (this: HTMLImageElement, v: string) {
+        if (v.startsWith('data:image/svg+xml')) finish.push(() => this.onload?.(new Event('load')));
+      });
+      const camera = () => shadow().querySelector('[data-action="screenshot"]') as HTMLButtonElement | null;
+      const sdk = Mushi.init({ ...CONFIG, capture: { screenshot: 'auto' } });
+      sdk.report();
+      await vi.waitFor(() => expect(finish).toHaveLength(1), WAIT);
+      sdk.close();
+      sdk.report();
+      await vi.waitFor(() => expect(camera()!.disabled).toBe(true), WAIT);
+
+      finish[0]!();
+      await vi.waitFor(() => expect(finish).toHaveLength(2), WAIT);
+      // The first picture belongs to the form that was closed.
+      expect(shadow().querySelector('.mushi-screenshot-preview img')).toBeNull();
+      finish[1]!();
+      await vi.waitFor(() => expect(shadow().querySelector('.mushi-screenshot-preview img')).not.toBeNull(), WAIT);
+      expect(captures).toBe(2);
+    });
+
     it('auto: a host provider that has no picture ends the spinner', async () => {
       let answer: ((shot: string | null) => void) | undefined;
       const screenshotProvider = () => new Promise<string | null>((resolve) => { answer = resolve; });
