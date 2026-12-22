@@ -1,6 +1,10 @@
 /**
  * FILE: apps/admin/src/components/charts/ChartFrame.tsx
  * PURPOSE: Y-axis, horizontal grid, and sparse X-axis labels for admin charts.
+ *
+ * One box holds the tick labels, the gridlines and the marks: 0 % is the top
+ * tick, 100 % the bottom one. A chart draws a value at its share of that box,
+ * so nothing here may pad it (report eac8064d: a zero sat above the 0 line).
  */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -14,7 +18,7 @@ import {
 export interface ChartFrameProps {
   children: ReactNode
   height: number
-  /** Top → bottom tick labels (aligned to grid lines). */
+  /** Top → bottom tick labels, evenly spread over the plot. A single one is the baseline. */
   yTickLabels: string[]
   /** One label per data point (ISO or bucket name). Sparse rendering on X-axis. */
   xLabels?: string[]
@@ -59,6 +63,8 @@ export function ChartFrame({
     )
   })
   const ticks = yTickLabels.length > 0 ? yTickLabels : ['0']
+  const tickTop = (i: number) => `${ticks.length === 1 ? 100 : (i / (ticks.length - 1)) * 100}%`
+  const widestTick = ticks.reduce((a, b) => (b.length > a.length ? b : a))
   const xSparse = xLabels?.length ? sparseXLabels(xLabels, maxXTicks) : []
   const xLast = xLabels ? xLabels.length - 1 : 0
 
@@ -69,15 +75,23 @@ export function ChartFrame({
           {yAxisCaption}
         </span>
       )}
-      <div className="flex gap-2">
+      {/* py-1: half of the top and bottom tick label stands outside the plot. */}
+      <div className="flex gap-2 py-1">
         <div className="flex shrink-0 flex-col border-r border-edge-subtle/80 pr-1.5" style={{ minWidth: '3rem' }}>
           <div
-            className="flex flex-1 flex-col justify-between py-0.5 text-3xs font-mono tabular-nums text-fg-muted select-none"
+            className="relative text-3xs font-mono tabular-nums text-fg-muted select-none"
             style={{ height: `${height}px` }}
             aria-hidden="true"
           >
+            {/* The ticks are absolute, so the widest one gives the column its width. */}
+            <span className="invisible block h-0 whitespace-nowrap">{widestTick}</span>
             {ticks.map((label, i) => (
-              <span key={`${label}-${i}`} className="leading-none text-right">
+              <span
+                key={`${label}-${i}`}
+                data-y-tick={label}
+                className="absolute right-0 -translate-y-1/2 whitespace-nowrap leading-none"
+                style={{ top: tickTop(i) }}
+              >
                 {label}
               </span>
             ))}
@@ -86,21 +100,23 @@ export function ChartFrame({
 
         <div className="min-w-0 flex-1">
           <div
-            className="relative overflow-visible border-b border-edge-subtle/80 bg-surface-overlay/30 rounded-sm"
+            className="relative overflow-visible bg-surface-overlay/30 rounded-sm"
             style={{ height: `${height}px` }}
           >
             <div
-              className="pointer-events-none absolute inset-0 flex flex-col justify-between px-0.5"
+              className="pointer-events-none absolute inset-0"
               aria-hidden="true"
             >
               {ticks.map((label, i) => (
                 <div
                   key={`grid-${label}-${i}`}
-                  className="border-t border-edge-subtle/70 w-full first:border-t-0"
+                  data-y-gridline=""
+                  className="absolute inset-x-0 h-px -translate-y-1/2 bg-edge-subtle/80"
+                  style={{ top: tickTop(i) }}
                 />
               ))}
             </div>
-            <div className="relative z-1 h-full w-full overflow-visible px-0.5 pt-1 pb-px">{children}</div>
+            <div className="relative z-1 h-full w-full overflow-visible">{children}</div>
           </div>
 
           {xLabels && xLabels.length > 0 && (

@@ -155,7 +155,7 @@ export type AskRunner = 'cursor_cloud' | 'worker' | 'builtin'
 
 /** GET .../fixes/:fixId/ask-options (fix-ask.ts): what "Ask for changes" offers on this fix. */
 export interface AskOptions {
-  /** False: asking closes the pull request and starts again. */
+  /** False: this app's agents cannot add to an open pull request yet. */
   continues: boolean
   runner?: AskRunner
   builtin?: boolean

@@ -167,6 +167,7 @@ import { humanizeApiError } from '../lib/humanizeApiError'
 import { reportHasCodeLocation } from '../lib/reportCodeLocation'
 import { offersFix, reportPageFixOffer } from '../lib/fixOffer'
 import { useConfirmedDispatch } from '../components/report-detail/useConfirmedDispatch'
+import { stopTargetOf } from '../components/report-detail/StopFixButton'
 import { DispatchSetupLine } from '../components/report-detail/DispatchSetupLine'
 import { isReporterKeyHash, reportHasReporter } from '../components/report-detail/reporterPresence'
 import { HelpNote } from '../components/ui/HelpNote'
@@ -361,22 +362,30 @@ export function ReportDetailPage() {
   return <ReportDetailView report={report} onTriage={handleTriage} saving={saving} savedAt={savedAt} onReload={reload} />
 }
 
-/** Opens the one report a short id names in the person's apps, or says plainly that none does. */
-function ShortIdRedirect({ shortId }: { shortId: string }) {
+/**
+ * Opens the one report a short id names in the person's apps, or says plainly that none does. Only
+ * the server's own NOT_FOUND means that; any other failure is a failed read, with Retry.
+ * @internal Exported for tests.
+ */
+export function ShortIdRedirect({ shortId }: { shortId: string }) {
   const navigate = useNavigate()
-  const [missing, setMissing] = useState(false)
+  const [failure, setFailure] = useState<{ code: string | null; message: string } | null>(null)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let live = true
+    setFailure(null)
     void apiFetch<{ id: string; project_id: string }>(`/v1/admin/report-id/${encodeURIComponent(shortId)}`).then((res) => {
       if (!live) return
       if (res.ok && res.data?.id) navigate(reportDetailPath(res.data.id, res.data.project_id), { replace: true })
-      else setMissing(true)
+      else setFailure({ code: res.error?.code ?? null, message: res.error?.message ?? 'The report could not be read.' })
     })
     return () => {
       live = false
     }
-  }, [shortId, navigate])
-  return missing ? <ReportNotFound id={shortId} /> : <DetailSkeleton label="Opening report" />
+  }, [shortId, navigate, attempt])
+  if (!failure) return <DetailSkeleton label="Opening report" />
+  if (failure.code === 'NOT_FOUND') return <ReportNotFound id={shortId} />
+  return <PageLoadError error={failure.message} code={failure.code} resource="this report" onRetry={() => setAttempt((n) => n + 1)} />
 }
 
 /**
@@ -610,6 +619,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   const nowMs = useNow(1000, isInFlight)
 
   const preflight = useDispatchPreflight(report.project_id)
+  const stopTarget = stopTargetOf(report, dispatchState)
   // Links such as "copy the fix prompt" (#fix-prompt) land on their card.
   useScrollToHash(true)
   const isDispatchBusy = dispatchState.status === 'queueing' || dispatchState.status === 'queued' || dispatchState.status === 'running'
@@ -798,6 +808,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
           decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null }}
           onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
           prClause={prClause}
+          stop={stopTarget ? { target: stopTarget, onDone: onReload } : null}
         />
       ) : (
         <PagePosture
@@ -834,6 +845,12 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       {/* What the bug is, right under its status: the page's own heading is "Bug report", and with an
           open fix PR the PR's blocks below pushed this title off the first screen (repo-hygiene, 2026-12-06). */}
       <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} onChanged={onReload} />
+      {report.ai_addressed_text && (
+        <Callout tone="warn" label="Text written for an AI" data-testid="report-ai-text">
+          Found in the {report.ai_addressed_text.places.join(', ')}
+          {report.ai_addressed_text.hidden ? ' (partly hidden)' : ''}. Read it before you give this bug to a coding agent.
+        </Callout>
+      )}
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" data-testid="report-restricted">
           Erasure waits on a legal hold: no AI, fixes or notifications for this report. You can still read and export it.

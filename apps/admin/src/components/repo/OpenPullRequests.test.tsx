@@ -325,7 +325,9 @@ describe('Ask for changes beside Merge', () => {
     expect(ask?.textContent).toBe('Ask for changes')
     expect(button('Merge')?.parentElement).toBe(ask!.parentElement)
     await act(async () => ask!.click())
-    // MB-007: the dialog says first what sending does to the pull request.
+    // This page's data stands in for the ask options: no word that it continues, so nothing closes and nothing is sent.
+    expect(document.body.textContent).toContain('Mushi Mushi cannot add changes to pull request #21 yet. It stays open.')
+    await act(async () => (document.querySelector('[data-testid="fix-ask-start-over"]') as HTMLButtonElement).click())
     expect(document.body.textContent).toContain('This closes pull request #21 and starts again from the base branch.')
     expect(document.querySelector('[data-testid="fix-ask-for-changes-text"]')).not.toBeNull()
   })

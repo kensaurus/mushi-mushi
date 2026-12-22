@@ -3,8 +3,7 @@
  * PURPOSE: The UX scorecard (ADR 0067), served by `api-ext` (deploy size
  *          limit; `api` forwards these paths).
  *
- *   PUT  /v1/admin/projects/:pid/ux-scorecard/:runId            — CLI: upsert a run and its pages (ux_runs kind scorecard);
- *        terminal writes report whether their reserved AI budget was released
+ *   PUT  /v1/admin/projects/:pid/ux-scorecard/:runId            — CLI: upsert a run and its pages (ux_runs kind scorecard)
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/uploads    — CLI: signed upload URLs for page screenshots
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/score      — CLI: score one page through the `ux-scorecard` route
  *   POST /v1/admin/projects/:pid/ux-scorecard/:runId/group      — CLI: group the run's issues into root causes (one model call)
@@ -98,6 +97,7 @@ import {
   storedOverall,
   UxScorecardFacts,
   UxScorecardSnapshot,
+  withPublicPage,
 } from '../../_shared/ux-scorecard-io.ts'
 import {
   compareCandidates,
@@ -114,9 +114,9 @@ import {
   type CheckComparison,
 } from '../../_shared/ux-scorecard-stats.ts'
 import { isBudgetLeftSurface, UX_CAPTURES_MAX_RUN_PAGES, UX_NOT_CHECKED_NOTE } from '../../_shared/ux-captures.ts'
-import { readUploadReviewProgress, uploadReviewStatus } from '../../_shared/upload-review.ts'
 import { readSiteCheckProgress, SITE_CHECK_NOT_FOUND_NOTE, SITE_CHECK_NOT_LOADED_NOTE, siteCheckPageTags, siteCheckScopeLabel, siteCheckStatus, siteCheckVersionLabel } from '../../_shared/ux-site-check.ts'
 import { siteCheckDidNotRunReason } from '../../_shared/check-outcome.ts'
+import { countUploadReview, readUploadReview, uploadReviewLine } from '../../_shared/upload-review.ts'
 import { chargeRunBudget, refundRunBudget, releaseRunBudget, SCORECARD_BUDGET_SPENT_MESSAGE, UX_GROUP_CALL_RESERVE_USD, UX_SCORE_CALL_RESERVE_USD } from '../../_shared/llm-reservations.ts'
 import { UX_RUN_PROVENANCE_COLUMNS } from '../../_shared/ux-provenance.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
@@ -149,7 +149,7 @@ type Db = ReturnType<typeof getServiceClient>
 type Ctx = Context<{ Variables: Variables }>
 
 async function runRow(db: Db, projectId: string, localRunId: string) {
-  return db.from('ux_runs').select('id, kind, status, start_url, platform, findings, counts, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
+  return db.from('ux_runs').select('id, kind, status, start_url, platform, has_account, findings, counts, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
 }
 
 /** Access for a write: a member who is not a viewer, on a well-formed run id. */
@@ -168,7 +168,7 @@ async function writeAccess(c: Ctx, db: Db): Promise<{ projectId: string; localRu
 }
 
 /** The scorecard run a write names, or a response saying why there is none. */
-type ScorecardRunRow = { id: string; start_url: string | null; platform?: string | null; findings: unknown; counts: Record<string, unknown> | null; current_progress?: unknown }
+type ScorecardRunRow = { id: string; start_url: string | null; platform?: string | null; has_account?: boolean | null; findings: unknown; counts: Record<string, unknown> | null; current_progress?: unknown }
 
 /** A fix's branch capture (ADR 0112): its scores feed the quality gate only; it files no report and is no Screens check. */
 function isBranchCapture(run: ScorecardRunRow): boolean {
@@ -416,13 +416,11 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       }
     }
     // A run that ended gives back the scoring budget it reserved and did not use (ADR 0073).
-    let budgetReleased = true
     if (parsed.data.status !== 'running') {
       const freed = await releaseRunBudget(db, runRowId)
-      budgetReleased = freed !== null
-      if (!budgetReleased) slog.warn('scorecard reservation not released', { projectId: a.projectId, run: a.localRunId })
+      if (freed === null) slog.warn('scorecard reservation not released', { projectId: a.projectId, run: a.localRunId })
     }
-    return c.json({ ok: true, data: { id: runRowId, budgetReleased } })
+    return c.json({ ok: true, data: { id: runRowId } })
   })
 
   // ── CLI: screenshot upload URLs ───────────────────────────────────────────
@@ -451,18 +449,32 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a
-    const body = (await c.req.json().catch(() => null)) as { facts?: unknown; shots?: unknown; app?: unknown; about?: unknown; other_pages?: unknown; shot_hash?: unknown; rescore?: unknown; confirm?: unknown; anyway?: unknown } | null
+    const body = (await c.req.json().catch(() => null)) as { facts?: unknown; shots?: unknown; app?: unknown; about?: unknown; other_pages?: unknown; shot_hash?: unknown; rescore?: unknown; confirm?: unknown; anyway?: unknown; review_token?: unknown } | null
     const parsedFacts = UxScorecardFacts.safeParse(body?.facts)
     if (!parsedFacts.success) return jsonError(c, 'VALIDATION_ERROR', parsedFacts.error.issues.slice(0, 3).map((i) => `facts.${i.path.join('.')}: ${i.message}`).join('; '))
-    const facts = parsedFacts.data as UxPageFacts
     const run = await scorecardRun(c, db, a.projectId, a.localRunId)
     if (run instanceof Response) return run
+    // A public page is asked one more question, whether it looks plain; a signed-in page's prompt and cache key never change.
+    const facts = withPublicPage(parsedFacts.data as UxPageFacts, { platform: run.platform, hasAccount: run.has_account, siteCheck: !!readSiteCheckProgress(run.current_progress), branchCapture: isBranchCapture(run) })
     const shotNames = (Array.isArray(body?.shots) ? body!.shots : []).filter((n): n is string => typeof n === 'string').slice(0, 2)
     const pageKey = scorecardPageKey(facts.key)
     // ADR 0112: a second look at a branch-capture page that fell past the hold line. Never the cache
     // (that would repeat the first verdict), and it fills score_confirm, keeping the first score.
     const confirm = body?.confirm === true && isBranchCapture(run)
     if (body?.confirm === true && !confirm) return jsonError(c, 'VALIDATION_ERROR', 'confirm is only for a fix branch capture.')
+    // The server's folder review names the step that asks (ux-upload-review.ts): its score is saved only while that
+    // step holds the check. Without a token (the CLI, "Score the rest" on a finished check) nothing is compared.
+    const reviewToken = body?.review_token
+    if (reviewToken !== undefined && (typeof reviewToken !== 'string' || !reviewToken)) return jsonError(c, 'VALIDATION_ERROR', 'review_token must be a string.')
+    /** Read just before a save: the refusal to answer with, or null when the save may go on. */
+    const reviewMoved = async (): Promise<Response | null> => {
+      if (reviewToken === undefined) return null
+      const { data, error } = await db.from('ux_runs').select('status, current_progress').eq('id', run.id).maybeSingle()
+      if (error) return dbError(c, error)
+      const now = data as { status: string; current_progress: unknown } | null
+      if (now?.status === 'running' && readUploadReview(now.current_progress)?.token === reviewToken) return null
+      return jsonError(c, 'REVIEW_MOVED', 'The check was stopped or taken over, so this score was not saved.', 409)
+    }
     const pageRow = (fields: Record<string, unknown>) => ({
       run_id: run.id,
       project_id: a.projectId,
@@ -482,6 +494,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     if (!confirm && comparesPictures(run)) {
       const missed = await screenMissed(db, a.projectId, run, { key: pageKey, label: (facts.label || pageKey).slice(0, 300), shotHash: normalizeShot(body?.shot_hash), deepLink: deepLinkOf(facts, pageKey), text: facts.text, controls: facts.controls }, body?.anyway === true)
       if (missed) {
+        const moved = await reviewMoved()
+        if (moved) return moved
         const { error } = await db.from('ux_surfaces').upsert(pageRow({ score: null, scorecard: null, capture_hash: null, judge_cached: false, cost_usd: 0, status: 'blocked', note: missNote(missed) }), { onConflict: 'run_id,surface_key' })
         if (error) return dbError(c, error)
         await settleMissedScreens(db, run.id)
@@ -504,6 +518,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       if (hitErr) slog.warn('score cache unreadable; scoring with the model', { projectId: a.projectId, err: hitErr.message })
       const reused = hit ? reuseScore((hit as { scorecard: unknown }).scorecard, facts) : null
       if (reused) {
+        const moved = await reviewMoved()
+        if (moved) return moved
         const { error } = await db
           .from('ux_surfaces')
           .upsert(pageRow({ score: reused.overall, scorecard: reused, capture_hash: captureHash, judge_cached: true, cost_usd: 0 }), { onConflict: 'run_id,surface_key' })
@@ -531,7 +547,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       }
       for (const s of signed ?? []) if (s.signedUrl) images.push(toPublicSupabaseUrl(s.signedUrl))
     }
-    const system = pageSystemPrompt()
+    const system = pageSystemPrompt(facts)
     const user = pageUserPrompt(facts, {
       app: typeof body?.app === 'string' ? body.app.slice(0, 120) : 'this app',
       about: typeof body?.about === 'string' ? body.about.slice(0, 300) : undefined,
@@ -589,6 +605,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       await refreshRunCost(db, run.id)
       return c.json({ ok: true, data: { score: parsed.value, model: usedModel, cached: false, cost_usd: priced.costUsd, confirm: true } })
     }
+    const moved = await reviewMoved()
+    if (moved) return moved
     const { error } = await db
       .from('ux_surfaces')
       .upsert(pageRow({ score: parsed.value.overall, scorecard: parsed.value, capture_hash: captureHash, judge_cached: false, cost_usd: priced.costUsd }), { onConflict: 'run_id,surface_key' })
@@ -856,8 +874,8 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // One head count a run: a single select over 12 runs can pass PostgREST's 1,000-row cap.
     const savedCounts = await Promise.all(list.map((r) => db.from('ux_surfaces').select('id', { count: 'exact', head: true }).eq('run_id', r.id)))
     const saved = new Map(list.map((r, i) => [r.id, savedCounts[i]?.error ? null : (savedCounts[i]?.count ?? null)]))
-    // A folder's review runs in the page that uploaded it: say when that page closed part way (P-UP1, 2026-12-05).
-    const uploading = list.filter((r) => isRunningStatus(r.status) && r.current_progress == null)
+    // A folder's review: how far it got, and whether nobody is left to finish it (P-UP1, 2026-12-05).
+    const uploading = list.filter((r) => isRunningStatus(r.status) && (r.current_progress == null || !!readUploadReview(r.current_progress)))
     const uploadPages = await Promise.all(uploading.map((r) => db.from('ux_surfaces').select('score, updated_at').eq('run_id', r.id).limit(UX_CAPTURES_MAX_RUN_PAGES)))
     const now = new Date()
     const upload = new Map(uploading.map((r, i) => [r.id, uploadPages[i]?.error ? null : uploadReviewState(r, (uploadPages[i]?.data ?? []) as Array<{ score: number | null; updated_at: string | null }>, now)]))
@@ -896,14 +914,14 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     // A website check still running is one line ("Checking now: 6 of 25 · Cancel"), never the overview.
     const runningCheck = list.find((r) => isRunningStatus(r.status) && !!readSiteCheckProgress(r.current_progress))
     const runningProgress = runningCheck ? readSiteCheckProgress(runningCheck.current_progress) : null
-    // A folder of screenshots the server is reviewing reads the same way (ux-upload-review.ts).
-    const reviewing = runningCheck ? null : list.find((r) => isRunningStatus(r.status) && !!readUploadReviewProgress(r.current_progress))
-    const reviewProgress = reviewing ? readUploadReviewProgress(reviewing.current_progress) : null
+    // A dropped folder the server reviews reads the same way, once it has fully arrived (ux-upload-review.ts).
+    const folder = runningCheck ? undefined : list.find((r) => isRunningStatus(r.status) && ['reviewing', 'closing'].includes(readUploadReview(r.current_progress)?.phase ?? ''))
+    const folderCounts = folder ? await countUploadReview(db, folder.id).catch(() => null) : null
     const checking =
       runningCheck && runningProgress
         ? { runId: runningCheck.local_run_id, startedAt: runningCheck.started_at, ...siteCheckStatus(runningProgress) }
-        : reviewing && reviewProgress
-          ? { runId: reviewing.local_run_id, startedAt: reviewing.started_at, ...uploadReviewStatus(reviewProgress) }
+        : folder && folderCounts
+          ? uploadReviewLine(folder, folderCounts)
           : null
     if (!run) return c.json({ ok: true, data: { run: null, runs: [], rows: [], causes: [], reports: [], viewport, checking } })
     // ?lite=1 (Home's one line): the headline check only, from its stored counts. The full read (pages, the

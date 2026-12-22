@@ -8,7 +8,7 @@
  *          Mushi stopped retrying. The full sentence stays as the hover and the accessible name.
  */
 
-import type { BugState } from '../../lib/bugState'
+import { agentQuestion, type BugState } from '../../lib/bugState'
 import { IconChat, IconPause } from '../icons'
 
 /**
@@ -22,10 +22,9 @@ export const REPEATED_NOTE = 'It gave the same answer twice in a row, so Mushi M
  * "wrong repo" answer keeps its own sentence, which says what to do).
  */
 export function agentQuestionParts(state: Pick<BugState, 'line' | 'agent_verdict' | 'agent_reason' | 'agent_repeated'>): { quote: string; paused: boolean } | null {
-  if (!state.agent_verdict || !state.agent_reason) return null
   const core = state.agent_repeated && state.line.endsWith(REPEATED_NOTE) ? state.line.slice(0, -REPEATED_NOTE.length).trim() : state.line
-  if (core !== `The coding agent needs your decision: "${state.agent_reason}"`) return null
-  return { quote: state.agent_reason, paused: Boolean(state.agent_repeated) }
+  const quote = agentQuestion({ ...state, line: core })
+  return quote ? { quote, paused: Boolean(state.agent_repeated) } : null
 }
 
 /**
@@ -39,13 +38,13 @@ export function repeatedAnswerText(state: Pick<BugState, 'line' | 'agent_verdict
 }
 
 /** The "Paused · same answer twice" mark; decorative, the sentence it replaces stays for screen readers. */
-function PausedMark() {
+function PausedMark({ asked = false }: { asked?: boolean }) {
   return (
     <span
       className="inline-flex shrink-0 items-center gap-0.5 rounded-sm border border-edge px-1 py-px align-middle text-3xs font-semibold text-fg-secondary not-italic"
       aria-hidden="true"
       data-testid="agent-question-paused"
-      title="The agent gave the same answer twice in a row, so Mushi Mushi stopped retrying. Answer to run it again."
+      title={`The agent gave the same answer twice in a row, so Mushi Mushi stopped retrying. ${asked ? 'Answer' : 'Add what you know'} to run it again.`}
     >
       <IconPause size={10} />
       Paused · same answer twice
@@ -74,7 +73,7 @@ export function AgentQuestion({ quote, paused, fullLine, className = '' }: { quo
       <q className="min-w-0 line-clamp-2 wrap-break-word text-xs text-fg-secondary italic" aria-hidden="true">
         {quote}
       </q>
-      {paused ? <PausedMark /> : null}
+      {paused ? <PausedMark asked /> : null}
     </span>
   )
 }

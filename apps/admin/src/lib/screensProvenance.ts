@@ -209,3 +209,11 @@ export function afterDeployOf(detail: string | null | undefined): string | null 
   const m = /^After deploy ([^·]{1,60}?)\s*(·|$)/.exec(detail ?? '')
   return m ? `after deploy ${m[1]!.trim()}` : null
 }
+
+/**
+ * Pure: the check was made from a folder of screenshots a person added here. Nothing can take those
+ * screens again, so its next step is new screenshots, not "Check again" (report a4076e99).
+ */
+export function isUploadedCheck(run: Pick<UxScorecardRun, 'capture_source' | 'start_url'> & Partial<Pick<UxScorecardRun, 'siteCheck' | 'appCapture'>>): boolean {
+  return run.capture_source === 'other' && !run.start_url && !run.siteCheck && !run.appCapture
+}

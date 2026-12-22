@@ -25,6 +25,33 @@ export const UX_DIMENSION_LABEL: Readonly<Record<UxDimension, string>> = {
   performance: 'Speed',
 }
 
+/** What makes a public page look plain, in the console's words (the server's UX_LOOK_SIGNS labels). */
+export const UX_LOOK_SIGN_LABEL = {
+  no_picture: 'no picture',
+  same_boxes: 'same box repeated',
+  one_text_style: 'one text size',
+  no_focus: 'nothing stands out',
+  long_text: 'long text',
+  empty_areas: 'large empty areas',
+} as const
+
+/** Whether a public page looks plain (ADR 0067): beside the score, never in it. */
+interface UxScorecardLook {
+  plain: boolean
+  signs: Array<{ sign: keyof typeof UX_LOOK_SIGN_LABEL; where: string }>
+  change: string
+}
+
+/** Signs named on the line; the rest are in the list under it. */
+const LOOK_SIGNS_ON_LINE = 3
+
+/** The look in one short line, or null when the page was not asked about or gave no usable answer. */
+export function lookLine(look: UxScorecardLook | null | undefined): string | null {
+  if (!look) return null
+  if (!look.plain) return 'Does not look plain'
+  return `Looks plain: ${look.signs.slice(0, LOOK_SIGNS_ON_LINE).map((s) => UX_LOOK_SIGN_LABEL[s.sign]).join(', ')}`
+}
+
 interface UxScorecardIssue {
   dimension: UxDimension
   severity: 'high' | 'medium' | 'low'
@@ -65,6 +92,8 @@ export interface UxScorecardRow {
   margin?: number
   /** A phone screen whose words could not be read (the app never idles): reviewed from its picture alone. */
   noText?: boolean
+  /** Public pages only: whether the page looks plain. */
+  look?: UxScorecardLook
 }
 
 export interface UxScorecardCause {
@@ -215,8 +244,8 @@ export interface UxScorecardRun {
   siteCheck?: UxSiteCheckLine | null
   /** A phone capture's plan (R4): the screens it set out to take, of the screens the app is known to have (null before 2026-12-02). */
   appCapture?: { planned: number; known: number | null } | null
-  /** A folder's review, run by the page that uploaded it: `stalled` once that page closed part way (P-UP1; absent on an older server). */
-  upload?: { scored: number; total: number; stalled: boolean } | null
+  /** A folder's review: `by` the server, or the page or terminal that sent it; `sending` while its pictures arrive; `stalled` once nobody is left to finish it (P-UP1). */
+  upload?: { scored: number; total: number; stalled: boolean; by?: 'server' | 'page'; sending?: boolean } | null
 }
 
 /** The version a website check read: from the site itself, or from the app's bug reports. */
@@ -264,24 +293,22 @@ export interface SitePageTag {
   same?: string
 }
 
-/** A website check still running: GET …/ux-scorecard `checking`, GET …/ux-site-check `active`. */
+/** A check the server is running: GET …/ux-scorecard `checking`, GET …/ux-site-check `active`. */
 export interface UxCheckingNow {
+  /** 'upload': the review of a dropped folder. Absent for a website check. */
+  kind?: 'upload'
   runId: string
   status?: string
   startedAt: string
   total: number
   captured: number
   scored: number
-  /** Screens a folder review has finished, including ones recorded as not reviewed. Absent on a website check. */
-  handled?: number
   failed?: Array<{ page: string; why: string; code?: 'not_loaded' }>
   notLoaded?: number
   step: 'probe' | 'capture' | 'score' | 'group' | 'done' | string
   address?: string | null
   known?: number | null
   version?: UxSiteCheckVersion | null
-  /** Why a folder review's last close request was refused, while it retries. */
-  closeError?: string | null
 }
 
 /** A run's platform; a missing or unknown one is a browser run. */
@@ -504,7 +531,8 @@ export function runStateWord(run: Pick<UxScorecardRun, 'status' | 'siteCheck'>):
 }
 
 /** Stop a running website check: POST, answers the check's status with `status: 'stopped'`. */
-export function cancelSiteCheckPath(projectId: string, runId: string): string {
+export function cancelSiteCheckPath(projectId: string, runId: string, kind?: 'upload'): string {
+  if (kind === 'upload') return `/v1/admin/projects/${projectId}/ux-upload-review/${encodeURIComponent(runId)}/stop`
   return `/v1/admin/projects/${projectId}/ux-site-check/${encodeURIComponent(runId)}/cancel`
 }
 
@@ -512,20 +540,12 @@ export function cancelSiteCheckPath(projectId: string, runId: string): string {
  * "Checking now: 6 of 25": pictures taken while it takes them, then pages
  * reviewed; "Checking now" before the pages are known.
  */
-export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | 'scored' | 'step' | 'handled' | 'closeError'>): string {
-  if (c.closeError) return `The check could not be closed: ${c.closeError}`
+export function runningCheckLine(c: Pick<UxCheckingNow, 'total' | 'captured' | 'scored' | 'step'>): string {
   // The last minute groups the problems and closes the check (R12: "25 of 25" sat there saying nothing).
   if (c.step === 'group' || c.step === 'done') return 'Writing the summary…'
   if (!c.total) return 'Checking now'
   // 'probe' (the not-found page, before any picture) counts as taking pictures: 0 of N, never N of N.
-  if (c.step === 'capture' || c.step === 'probe') return `Checking now: ${Math.min(c.captured ?? 0, c.total)} of ${c.total}`
-  // A folder review counts screens it has finished. When some have no score, the line says both numbers.
-  if (c.step === 'score' && typeof c.handled === 'number') {
-    const done = Math.min(c.handled, c.total)
-    const scored = Math.min(c.scored ?? 0, done)
-    return scored === done ? `Checking now: ${done} of ${c.total}` : `Checking now: ${done} of ${c.total}, ${scored} scored`
-  }
-  const done = c.step === 'score' ? c.scored : c.total
+  const done = c.step === 'capture' || c.step === 'probe' ? c.captured : c.step === 'score' ? c.scored : c.total
   return `Checking now: ${Math.min(done ?? 0, c.total)} of ${c.total}`
 }
 

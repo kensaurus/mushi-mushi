@@ -29,6 +29,9 @@ const state = vi.hoisted(() => ({
   members: new Set<string>(),
   role: null as string | null,
   modelCalls: 0,
+  /** What the model answers for `look`, and the system text it was last given. */
+  look: undefined as unknown,
+  system: '',
   authMethod: 'apiKey' as string,
 }))
 
@@ -43,12 +46,20 @@ vi.mock('../../supabase/functions/_shared/report-classification.ts', () => ({ qu
 vi.mock('../../supabase/functions/_shared/tenant-observability.ts', () => ({ claimTenantRateLimit: async () => ({ allowed: true }) }))
 vi.mock('../../supabase/functions/_shared/llm-cost.ts', () => ({ priceLlmCall: async () => ({ costUsd: 0.0125 }) }))
 vi.mock('../../supabase/functions/_shared/llm-failover.ts', () => ({
-  withAnthropicOrOpenAi: async () => {
+  withAnthropicOrOpenAi: async (_db: unknown, _p: string, claude: (key: unknown) => Promise<unknown>) => {
     state.modelCalls++
+    await claude({ key: 'k', source: 'env', model: 'm' })
     const scores = Object.fromEntries(UX_DIMENSIONS.map((d) => [d, 8]))
-    return { result: { text: JSON.stringify({ page: 'Settings', scores, issues: [], claims: [] }), usage: { inputTokens: 1000, outputTokens: 200 } }, model: 'claude-sonnet-5', usedProvider: 'anthropic' }
+    return { result: { text: JSON.stringify({ page: 'Settings', scores, issues: [], claims: [], ...(state.look ? { look: state.look } : {}) }), usage: { inputTokens: 1000, outputTokens: 200 } }, model: 'claude-sonnet-5', usedProvider: 'anthropic' }
   },
 }))
+vi.mock('../../supabase/functions/_shared/claude-messages.ts', () => ({
+  claudeGenerateText: async (o: { system: string }) => {
+    state.system = o.system
+    return { text: '' }
+  },
+}))
+vi.mock('../../supabase/functions/_shared/llm-usage.ts', () => ({ withLlmUsage: async (_db: unknown, _u: unknown, run: () => Promise<unknown>) => run(), extractLlmUsage: () => ({ inputTokens: null, outputTokens: null }) }))
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   dbError: (c: { json: (b: unknown, s: number) => unknown }, err: { message?: string } | null) =>
     c.json({ ok: false, error: { code: 'DB_ERROR', message: err?.message ?? 'db' } }, 500),
@@ -139,6 +150,8 @@ beforeEach(() => {
   state.members = new Set([P])
   state.role = null
   state.modelCalls = 0
+  state.look = undefined
+  state.system = ''
   state.authMethod = 'apiKey'
 })
 
@@ -197,6 +210,63 @@ describe('POST …/ux-scorecard/:runId/score (P8 verdict cache)', () => {
     db.table('ux_surfaces')[0].project_id = OTHER
     await app.call('POST', scorePath, { pid: P, runId: RUN }, { facts, shots: [], shot_hash: SHOT })
     expect(state.modelCalls).toBe(1)
+  })
+})
+
+// ADR 0067 amendment 2026-12-22: the look question, through the real handlers.
+describe('a public page is asked whether it looks plain', () => {
+  const look = { page: 'public', plain: 'yes', signs: [{ sign: 'no_picture', where: 'beside the title' }, { sign: 'empty_areas', where: 'the right half' }], change: 'Show the app beside the title.' }
+  const pricing = { ...facts, key: '/pricing', path: '/pricing', label: 'Pricing' }
+  const score = (run: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+    Object.assign(db.table('ux_runs').find((r) => r.id === 'run-new')!, run)
+    state.look = look
+    return app.call('POST', scorePath, { pid: P, runId: RUN }, { facts: pricing, shots: [], shot_hash: SHOT, ...extra })
+  }
+  const stored = () => db.table('ux_surfaces').find((r) => r.run_id === 'run-new')!.scorecard as { look?: { plain: boolean }; overall: number }
+
+  it('asks on a web run with no account, and stores the answer beside the same score', async () => {
+    expect((await score({ platform: 'web', has_account: false })).status).toBe(200)
+    expect(state.system).toContain('`look`')
+    expect(stored().look).toMatchObject({ plain: true })
+    expect(stored().overall).toBe(8)
+    expect(db.table('reports')).toHaveLength(0)
+  })
+
+  it('does not ask a signed-in run, or one that does not say, and ignores an answer nobody asked for', async () => {
+    for (const has_account of [true, null]) {
+      db.table('ux_surfaces').length = 0
+      await score({ platform: 'web', has_account })
+      expect(state.system).not.toContain('`look`')
+      expect(stored().look).toBeUndefined()
+    }
+  })
+
+  it('keeps the answer when the run is closed with the score it was given, and shows it on the page row', async () => {
+    const res = await score({ platform: 'web', has_account: false })
+    const put = await app.call('PUT', '/v1/admin/projects/:pid/ux-scorecard/:runId', { pid: P, runId: RUN }, { status: 'done', start_url: 'https://app.example', viewport: '1440x900', scored_by: 'server', started_at: '2026-11-27T09:15:00Z', pages: [{ facts: pricing, score: (res.body.data as { score: unknown }).score, shots: [] }], causes: [] })
+    expect(put.status).toBe(200)
+    const read = await app.call('GET', '/v1/admin/projects/:pid/ux-scorecard', { pid: P }, undefined, { run: RUN })
+    const rows = (read.body.data as { rows: Array<{ key: string; overall: number; look?: unknown }> }).rows
+    expect(rows.find((r) => r.key === '/pricing')).toMatchObject({ overall: 8, look: { plain: true, change: look.change } })
+  })
+
+  it('the closing sync, whose facts do not say public, leaves the answer to be reused by the next run for free', async () => {
+    const first = await score({ platform: 'web', has_account: false })
+    await app.call('PUT', '/v1/admin/projects/:pid/ux-scorecard/:runId', { pid: P, runId: RUN }, { status: 'done', start_url: 'https://app.example', viewport: '1440x900', scored_by: 'server', started_at: '2026-11-27T09:15:00Z', pages: [{ facts: pricing, score: (first.body.data as { score: unknown }).score, shots: [] }], causes: [] })
+    const NEXT = '20261128-091500-cd4e'
+    db.table('ux_runs').push({ ...db.table('ux_runs').find((r) => r.id === 'run-new')!, id: 'run-next', local_run_id: NEXT, status: 'running', has_account: false })
+    const again = await app.call('POST', scorePath, { pid: P, runId: NEXT }, { facts: pricing, shots: [], shot_hash: SHOT })
+    expect(again.body.data).toMatchObject({ cached: true, score: { look: { plain: true } } })
+    expect(state.modelCalls).toBe(1)
+  })
+
+  it('an earlier score without the answer is scored once more; the next check reuses the answer', async () => {
+    db.table('ux_surfaces').push({ run_id: 'run-old', project_id: P, surface_key: 'pricing', path: '/pricing', label: 'Pricing', score: 9, scorecard: { key: '/pricing', page: 'x', scores: Object.fromEntries(UX_DIMENSIONS.map((d) => [d, 9])), why: {}, capped: {}, overall: 9, issues: [], claims: [], promptVersion: UX_SCORECARD_PROMPT_VERSION }, capture_hash: await scoreCacheKey(pricing, SHOT), updated_at: new Date().toISOString() })
+    await score({ platform: 'web', has_account: false })
+    expect(state.modelCalls).toBe(1)
+    const again = await score({ platform: 'web', has_account: false })
+    expect(state.modelCalls).toBe(1)
+    expect(again.body.data).toMatchObject({ cached: true, score: { look: { plain: true } } })
   })
 })
 

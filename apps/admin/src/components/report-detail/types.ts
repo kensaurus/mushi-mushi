@@ -370,6 +370,8 @@ export interface ReportDetail {
   recommended_skills?: Array<{ slug: string; title: string; rationale: string }> | null
   /** Paste-ready fix prompt composed server-side by composeFixPacket(). */
   fix_packet?: string | null
+  /** Text written for an AI in what the reporter sent (server: _shared/ai-addressed-text.ts). Null: none found. */
+  ai_addressed_text?: { places: string[]; hidden: boolean } | null
   /** Linked Mushi Bounties submission when report came from tester marketplace. */
   tester_submission_id?: string | null
   tester_submission?: {
@@ -423,7 +425,9 @@ export interface ReportDetail {
   /** Whether the project's automatic known-fix search is on; null = unknown. */
   known_issues_search_enabled?: boolean | null
   /** A fix a local worker is running on it now; closing stops it (ADR 0104). */
-  active_run?: { lane: string | null; started_at: string } | null
+  active_run?: { id?: string; lane: string | null; started_at: string } | null
+  /** The dispatch job of a fix that is queued or running on it now. */
+  active_dispatch?: { id: string } | null
   // ── Project metadata needed by CodeFramePanel (available when page fetches project) ──
   project?: { repo_url?: string | null } | null
 }

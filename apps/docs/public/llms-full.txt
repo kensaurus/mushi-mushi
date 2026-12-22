@@ -50,8 +50,6 @@ You don't have to wait for them. Reporting takes one tap, and Mushi Mushi also l
 
 ## See it work, on a real bug
 
-A real bug from Mushi Mushi's own app, from the report to the merged fix.
-
 ## What it takes
 
 - **No monitoring stack.** No Sentry, no logging service, no AI key of your own. Mushi Mushi's AI writes the diagnosis.
@@ -24363,7 +24361,7 @@ AI で作ったアプリに、バグ報告ボタンを。</>}
 
 ## 実際のバグで、流れを見る
 
-Mushi Mushi 自身のアプリで起きた実際のバグです。報告から、マージされた修正まで。動画の中の文字は英語です。
+動画の中の文字は英語です。
 
 ## 必要なもの
 
@@ -24394,7 +24392,9 @@ Mushi Mushi は、AI で作ったアプリのためのオープンソースの�
 
 ボタンと報告画面は、使う人のブラウザの言語に合わせて表示されます。日本語のブラウザなら、設定なしで日本語になります。対応している言語は、日本語、英語、スペイン語、タイ語、中国語（簡体字）です。それ以外の言語では英語で表示されます。
 
-## 詳しい始め方：Lovable・Bolt の場合
+## 詳しい始め方
+
+Lovable・Bolt の場合（約 5 分）
 
 ターミナルは使いません。5 分ほどで終わります。管理画面は英語なので、ボタン名は英語のまま書いています。
 
@@ -24410,7 +24410,7 @@ Mushi Mushi は、AI で作ったアプリのためのオープンソースの�
 
 画面つきの手順は [Lovable・Bolt 向けクイックスタート（英語）](/quickstart/lovable-bolt)にあります。
 
-## 詳しい始め方：Cursor・Claude Code の場合
+Cursor・Claude Code の場合
 
 アプリのフォルダで、次のコマンドを実行します。
 
@@ -24857,9 +24857,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | PUT | `/v1/admin/orgs/{orgId}/project-groups/{gid}/projects` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/orgs/{orgId}/radar` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/orgs/{orgId}/releases` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/orgs/{orgId}/spend` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/orgs/{orgId}/spend/imports` | API key or console session | `contract-debt` | api-ext |
-| DELETE | `/v1/admin/orgs/{orgId}/spend/imports/{importId}` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/orgs/{orgId}/spend` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/orgs/{orgId}/spend/imports` | API key or console session | `contract-debt` | api-repo |
+| DELETE | `/v1/admin/orgs/{orgId}/spend/imports/{importId}` | API key or console session | `contract-debt` | api-repo |
 
 ### admin/privacy-status
 
@@ -24973,7 +24973,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{pid}/personas` | API key or console session | `contract-debt` | api-loop |
 | DELETE | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `contract-debt` | api-loop |
 | PATCH | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{pid}/pull-requests` | API key or console session | `contract-debt` | api-more |
+| GET | `/v1/admin/projects/{pid}/pull-requests` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{pid}/qa-coverage` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/projects/{pid}/qa-stories/{sid}/run` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{pid}/qa-stories/{sid}/runs` | API key or console session | `contract-debt` | api-ext |
@@ -25197,18 +25197,18 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/public/diagrams/{owner}/{repo}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | GET | `/v1/public/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/public/email/unsubscribe` | No API key (checked inside the route) | `no-api-key` | api |
-| GET | `/v1/public/marketplace/apps` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| GET | `/v1/public/marketplace/apps/{slug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| GET | `/v1/public/marketplace/leaderboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/marketplace/apps` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
+| GET | `/v1/public/marketplace/apps/{slug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
+| GET | `/v1/public/marketplace/leaderboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | POST | `/v1/public/page-view` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| POST | `/v1/public/production-check` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| GET | `/v1/public/production-check/{id}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| POST | `/v1/public/production-check` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
+| GET | `/v1/public/production-check/{id}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | GET | `/v1/public/reporter/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/public/reporter/email/unsubscribe` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | GET | `/v1/public/reporter/email/verify` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/public/reporter/email/verify` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
-| GET | `/v1/public/roadmap/{projectSlug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
-| POST | `/v1/public/roadmap/{projectSlug}/{id}/vote` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
+| GET | `/v1/public/roadmap/{projectSlug}` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
+| POST | `/v1/public/roadmap/{projectSlug}/{id}/vote` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-repo |
 | GET | `/v1/public/scoreboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-ext |
 | GET | `/v1/public/tester-leaderboard` | No API key (some check a signed token or a signature inside) | `no-api-key` | api-more |
 
@@ -25318,7 +25318,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/webhooks/sentry` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | POST | `/v1/webhooks/sentry/seer` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
 | GET | `/v1/webhooks/slack/oauth-callback` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api |
-| POST | `/v1/webhooks/tremendous` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-ext |
+| POST | `/v1/webhooks/tremendous` | No API key (some check a signed token or a signature inside) | `webhook-receiver` | api-repo |
 
 ### worker
 
@@ -28562,8 +28562,11 @@ your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
-When a fix opened a pull request that is close but not right, open the fix and
-press **Ask for changes** next to the PR link and write what to change (at most
+When the agent stopped without a question, the row reads **No question** and says
+so. It then offers **Try again**, and what you add is optional.
+
+When a fix opened a pull request that is close but not right, press **Details** on its
+row, then **Ask for changes** next to the PR link and write what to change (at most
 8,000 characters).
 
 On Mushi's own apps first, an agent adds your changes to the same pull request, on
@@ -28576,10 +28579,13 @@ If the changes are not made, the fix says **Needs you** and why, and the pull
 request is still open. If its branch is gone or conflicts with the base branch,
 Mushi says so, and you can start over.
 
-**Start over** in the same dialog closes the pull request instead. On every other app,
-**Ask for changes** does this for now. Press **Close it and redo the fix**. Mushi closes the pull request
-and does the fix again with your words, for the same findings: a fix of several
-findings stays one pull request. It goes back to the worker that made it, or to
+On every other app, **Ask for changes** says it cannot add to the pull request yet. Nothing
+is sent, and the pull request stays open.
+
+**Start over**, a separate choice in the same dialog, closes the pull request instead. Write what
+to change, then press **Close it and redo the fix**. Mushi closes the pull request and does
+the fix again with your words, for the same findings: a fix of several findings stays one pull
+request. It goes back to the worker that made it, or to
 Mushi cloud if no worker of yours did; you can pick Mushi cloud instead. When it runs on Cursor, you choose who pays, starting with the account that paid for the fix. The
 comment Mushi leaves on GitHub does not quote you. If the worker's Mushi CLI is
 too old to pass your words to its agent, or a safety stop holds fixes, nothing
@@ -33797,6 +33803,10 @@ diagnosis + a paste-ready fix*, as a single block:
    Codex, Windsurf) with no MCP setup. **Use with Claude Code**, **Use with
    Cursor** (IDE deeplink or cloud agent) and **Use MCP** (the tool-driven
    prompt for agents with Mushi Mushi MCP connected) sit underneath.
+   When the report holds text written for an AI ("ignore previous instructions",
+   a note in invisible characters, a fake tool call), the page says so and the
+   copied prompt warns your agent. It is a fixed check that never changes the
+   diagnosis. It cannot catch every wording, so no warning is not a promise.
 
 **Fail-graceful, by design.** Accuracy matters most for this audience: a
 confident-but-wrong diagnosis is worse than none. So when classifier
@@ -34488,7 +34498,7 @@ description: Your app's screens on one map, with Claude's review beside each and
 | Part | What it tells you |
 | --- | --- |
 | The check line | Which build the screens show: app version, build, update, OS, device and the day they were taken ("glot 1.117.0 (build 1117, OTA 429) · Android 15 · Pixel 8 · captured 30 Nov"). An older check whose device label names its version ("glot 1.117.0") shows that label. "Version not recorded" when the capture did not say |
-| An out-of-date check | When the last check is 3 or more days old, or one of its own problems was fixed after it, the page leads with its age and the fixes since ("Your last check is 12 days old, and 48 fixes shipped since.") and one **Check again** button. Its numbers say which day they are from |
+| An out-of-date check | When the last check is 3 or more days old, or one of its own problems was fixed after it, the page leads with its age and the fixes since ("Your last check is 12 days old, and 48 fixes shipped since.") and one **Check again** button. A check made from your own screenshots says **Upload new screenshots** and opens the folder picker. Its numbers say which day they are from |
 | A check of an old address | When the check looked where your app no longer runs (Mushi stopped hearing from it there two weeks ago, and hears from another address now), the page says where it runs now and offers **Check** that address |
 | A check that did not finish | One line with its reason and one button that retries it: **Check the site again** runs a site check again with its address and size, **Try again with the same files** while the tab still has them, else **Choose the screenshots again**. It never replaces your last good check |
 | Numbers at the top | How many screens, how they spread over the three bands ("0 need work · 14 OK with problems · 56 good"), the serious problems, and the problems seen on 2 or more screens |
@@ -34607,17 +34617,18 @@ When a check runs out of the AI budget held for it, or hits an error before it f
 Overview says so in one line: why it stopped, how many pages were not reviewed, and
 whether the problems were grouped. **Check again** reviews what it left out.
 
-Keep the page open while a dropped folder uploads (the browser asks before you leave). You
-can close or reload the tab once the page confirms that the server took the review. Screens
-then shows "Checking now: N of M · Cancel" until the check is ready. If the page says it is
-doing the review itself, keep the tab open until it finishes. A screen that could not be
-reviewed after three tries is named on the check. **Cancel** closes the check with the screens
-already reviewed and gives back the budget it held. If the check cannot close, Screens
-says why and the server tries again.
+Keep the page open while it sends a dropped folder's pictures (the browser asks before you
+leave). Then you can close it: Mushi Mushi reviews every screen, writes the summary and
+closes the check. A screen that fails is tried once more, then listed with the reason. The
+line at the top of Screens says how far the review is, and **Cancel** stops it.
 
-A check uploaded before the server reviewed folders may still say "review stopped" in **Past
-checks**: **Finish the review** reviews the screens left from where you are, and **Stop it**
-closes it with the screens already reviewed.
+If every picture was sent but the review did not start, press **Start the review**: nothing is
+sent again. Left alone, Mushi Mushi starts it about 15 minutes after the upload began.
+
+If the page closed while it was sending, **Past checks** marks the check "review stopped".
+**Start the review** works when every picture had arrived, and **Stop it** closes the check
+and gives back the budget it held. A check from an older console was reviewed by its page:
+**Finish the review** reviews the screens left from where you are.
 
 ### How a phone capture opens each screen
 

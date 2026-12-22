@@ -4,14 +4,12 @@
  *          wrote (or loose PNGs), see what will go in (duplicates kept
  *          once), then one button uploads them and has Claude review each.
  *          Uses the console session (ADR 0073 allows it): no key to mint.
- *          The page must stay open while the pictures upload; the server then
- *          reviews them and the page only shows how far it got.
  */
 
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Btn } from '../ui'
 import { HelpNote } from '../ui/HelpNote'
-import { forgetAttempt, prepareScreens, rememberAttempt, resumeUploadReview, SCREENS_MAX_PER_CHECK, uploadProgressCount, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
+import { forgetAttempt, prepareScreens, rememberAttempt, reviewSentFolder, SCREENS_MAX_PER_CHECK, stopServerReview, uploadScreens, type PreparedScreens, type UploadProgress } from '../../lib/screens'
 
 /** The most one review may cost: each screen reserves at most this, plus one grouping call. */
 const PER_SCREEN_USD = 0.05
@@ -48,6 +46,8 @@ export function ScreensAdd({
   last,
   primary = true,
   pickNonce,
+  openPicker = false,
+  onPickerOpened,
   onReadyChange,
 }: {
   projectId: string
@@ -62,14 +62,19 @@ export function ScreensAdd({
   primary?: boolean
   /** A new value brings the folder button into view and focuses it ("Choose the screenshots again"). */
   pickNonce?: number
+  /** "Upload new screenshots" was pressed: open the folder picker at once, then call `onPickerOpened` so it opens once. */
+  openPicker?: boolean
+  onPickerOpened?: () => void
   /** Screens are ready to review: the page makes Review the one dark button. */
   onReadyChange?: (ready: boolean) => void
 }) {
   const [prepared, setPrepared] = useState<PreparedScreens | null>(initial ?? null)
-  const [retryRunId, setRetryRunId] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [progress, setProgress] = useState<UploadProgress | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /** The check whose pictures are all saved but whose review did not start. */
+  const [unstarted, setUnstarted] = useState<{ runId: string; total: number } | null>(null)
+  const [stopping, setStopping] = useState(false)
   const [device, setDevice] = useState(last?.device ?? '')
   const [platform, setPlatform] = useState<(typeof PLATFORMS)[number]['id']>(PLATFORMS.find((o) => o.id === last?.platform)?.id ?? 'android')
   // The version: what the capture says (build.json), else the last check's, for the person to confirm.
@@ -90,6 +95,22 @@ export function ScreensAdd({
     pick?.scrollIntoView?.({ block: 'center' })
     pick?.focus()
   }, [pickNonce])
+  const pickerOpened = useRef(false)
+  useEffect(() => {
+    if (!openPicker) {
+      pickerOpened.current = false
+      return
+    }
+    if (pickerOpened.current) return
+    pickerOpened.current = true
+    const pick = dropZone.current?.querySelector<HTMLButtonElement>('[data-pick-folder]')
+    pick?.scrollIntoView?.({ block: 'center' })
+    // Closed without a folder: leave the person on the button that opens it again.
+    folderInput.current?.addEventListener('cancel', () => pick?.focus(), { once: true })
+    // The press that opened this drawer still counts as the person's own click, which a file picker needs.
+    folderInput.current?.click()
+    onPickerOpened?.()
+  }, [openPicker, onPickerOpened])
 
   const take = async (files: File[]) => {
     setError(null)
@@ -142,51 +163,73 @@ export function ScreensAdd({
       buildNumber: buildNumber.trim() || undefined,
       otaId: otaId.trim() || undefined,
     }
+    await follow(screens.length, () =>
+      uploadScreens(
+        projectId,
+        screens,
+        { platform, device: device.trim() || undefined, app: appName, maxCostUsd: Math.min(20, Math.max(0.05, screens.length * PER_SCREEN_USD + GROUP_USD)), build },
+        setProgress,
+      ),
+    )
+  }
+
+  const follow = async (total: number, send: () => ReturnType<typeof uploadScreens>) => {
+    setError(null)
     try {
-      const r = retryRunId
-        ? await resumeUploadReview(projectId, retryRunId, appName, screens.length, setProgress)
-        : await uploadScreens(
-            projectId,
-            screens,
-            { platform, device: device.trim() || undefined, app: appName, maxCostUsd: Math.min(20, Math.max(0.05, screens.length * PER_SCREEN_USD + GROUP_USD)), build },
-            setProgress,
-          )
-      if (r.contact === 'lost') {
+      const r = await send()
+      if (r.notStarted) {
+        setUnstarted({ runId: r.runId, total })
+        setError(r.errors[0] ?? null)
         setProgress(null)
-        setError(r.errors[0] ?? 'This page lost contact with the review. It may still be running. Open the saved check to see it.')
-        if (r.handoff === 'unconfirmed') {
-          setRetryRunId(r.runId)
-          return
-        }
-        forgetAttempt()
-        onDone(r.runId)
+        onFailed?.()
         return
       }
-      setRetryRunId(null)
-      if (r.errors.length) setError(`${r.reviewed} of ${screens.length} reviewed. ${r.errors.slice(0, 2).join(' · ')}`)
-      // A partial review this page ran keeps the files for "Try again"; the server's review owns its run.
-      if (!(r.by === 'page' && r.errors.length)) forgetAttempt()
+      setUnstarted(null)
+      if (r.errors.length) setError(`${r.reviewed == null ? '' : `${r.reviewed} of ${total} reviewed. `}${r.errors.slice(0, 2).join(' · ')}`)
+      else forgetAttempt()
       onDone(r.runId)
     } catch (e) {
+      setUnstarted(null)
       setError(e instanceof Error ? e.message : String(e))
       setProgress(null)
       onFailed?.()
     }
   }
 
+  const startAgain = async (sent: { runId: string; total: number }) => {
+    setProgress({ step: 'reviewing', done: 0, total: sent.total })
+    await follow(sent.total, () => reviewSentFolder(projectId, sent.runId, sent.total, setProgress))
+  }
+
+  const startOver = async () => {
+    if (unstarted) {
+      // Left alone, the server would review the folder this person is discarding.
+      setStopping(true)
+      const r = await stopServerReview(projectId, unstarted.runId)
+      setStopping(false)
+      if (!r.ok) return setError(r.message)
+      onFailed?.()
+    }
+    setUnstarted(null)
+    setPrepared(null)
+    setProgress(null)
+    setError(null)
+    forgetAttempt()
+  }
+
   const count = Math.min(prepared?.screens.length ?? 0, SCREENS_MAX_PER_CHECK)
   const busy = progress != null && progress.step !== 'done'
-  // Leaving while the pictures go up loses them; once the server reviews them, the page may close.
-  const holdPage = busy && !progress?.server
+  // The files are only in this page until they are sent: ask before the tab closes then. The review itself runs on the server.
+  const sending = progress != null && (progress.step === 'sending' || progress.step === 'uploading')
   useEffect(() => {
-    if (!holdPage) return
+    if (!sending) return
     const hold = (e: BeforeUnloadEvent) => {
       e.preventDefault()
       e.returnValue = ''
     }
     window.addEventListener('beforeunload', hold)
     return () => window.removeEventListener('beforeunload', hold)
-  }, [holdPage])
+  }, [sending])
   const pct = progress ? Math.round((stepBase(progress.step) + (progress.total ? progress.done / progress.total : 0) * stepSpan(progress.step)) * 100) : 0
 
   return (
@@ -261,23 +304,30 @@ export function ScreensAdd({
               <div className="h-2 overflow-hidden rounded-full bg-surface-overlay">
                 <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
               </div>
-              <p className="text-xs text-fg-secondary">{progress.closeError ? `The check could not be closed: ${progress.closeError}` : `${STEP_LABEL[progress.step]}${uploadProgressCount(progress)}`}</p>
-              {busy ? (
-                <HelpNote>
-                  {progress.server
-                    ? 'You can leave this page: the review carries on, and Screens shows it when it is done.'
-                    : progress.step === 'sending' || progress.step === 'uploading'
-                      ? 'Keep this page open until the screens are uploaded.'
-                      : 'The review runs in this page: keep it open until it finishes. If it closes, finish the review from Past checks.'}
-                </HelpNote>
+              <p className="text-xs text-fg-secondary">{STEP_LABEL[progress.step]}{progress.step === 'uploading' || progress.step === 'reviewing' ? ` · ${progress.done} of ${progress.total}` : ''}</p>
+              {sending ? (
+                <HelpNote>Keep this page open until every picture is sent.</HelpNote>
+              ) : busy ? (
+                <HelpNote>You can close this page: Mushi Mushi reviews the rest. The result is in Past checks.</HelpNote>
               ) : null}
             </div>
           ) : null}
+          {unstarted && !busy ? (
+            <p className="text-xs text-fg-secondary" role="status" data-testid="screens-add-saved">
+              Every picture is saved. Start it here, or Mushi Mushi starts it in about 15 minutes.
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2">
-            <Btn kind="run" variant={primary ? 'primary' : 'ghost'} onClick={() => void start()} loading={busy} disabled={busy || count === 0}>
-              {retryRunId ? 'Try server handoff again' : `Review ${count} ${count === 1 ? 'screen' : 'screens'} with Claude`}
-            </Btn>
-            <Btn kind="quiet" variant="ghost" onClick={() => { setPrepared(null); setProgress(null); setRetryRunId(null); setError(null); forgetAttempt() }} disabled={busy}>Start over</Btn>
+            {unstarted ? (
+              <Btn kind="run" variant={primary ? 'primary' : 'ghost'} onClick={() => void startAgain(unstarted)} loading={busy} disabled={busy || stopping} data-testid="screens-add-start-again">
+                Start the review
+              </Btn>
+            ) : (
+              <Btn kind="run" variant={primary ? 'primary' : 'ghost'} onClick={() => void start()} loading={busy} disabled={busy || count === 0}>
+                Review {count} {count === 1 ? 'screen' : 'screens'} with Claude
+              </Btn>
+            )}
+            <Btn kind="quiet" variant="ghost" onClick={() => void startOver()} disabled={busy || stopping}>Start over</Btn>
             <span className="text-2xs text-fg-muted">Costs at most ${(count * PER_SCREEN_USD + GROUP_USD).toFixed(2)} from your AI budget.</span>
           </div>
         </div>

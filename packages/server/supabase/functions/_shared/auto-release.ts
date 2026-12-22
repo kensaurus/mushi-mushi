@@ -35,6 +35,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
 import { publishRelease, type PublishReleaseResult } from './release-publish.ts'
 import type { ReleaseDelivery } from './release-reporters.ts'
+import { declaredProductionTargets } from './report-deploy-live.ts'
 
 const arLog = log.child('auto-release')
 
@@ -376,6 +377,26 @@ export interface GithubShipRouting {
 }
 
 /**
+ * Each app's one declared production target (mushi.recipe.json `deploy.targets`). GitHub names an
+ * environment, not a target, and the deploy checks read only declared target ids. With none declared,
+ * or several, the event does not say which one it was, so the environment's name stays. A failed read
+ * loses only this naming, never the deploy.
+ */
+async function soleProductionTargets(db: SupabaseClient, projectIds: readonly string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const { data, error } = await db.from('app_recipe_snapshots').select('project_id, manifest').in('project_id', projectIds).eq('is_current', true)
+  if (error) {
+    arLog.warn('deploy targets not read; the environment name is stored', { err: error.message })
+    return out
+  }
+  for (const row of (data ?? []) as Array<{ project_id: string; manifest: unknown }>) {
+    const ids = [...declaredProductionTargets(row.manifest)]
+    if (ids.length === 1) out.set(row.project_id, ids[0]!)
+  }
+  return out
+}
+
+/**
  * Route a `release` / `deployment_status` delivery from the Mushi GitHub App
  * to the projects bound to that repo under THAT installation (the same
  * routing as push, without requiring indexing). A failed lookup is a 500 so
@@ -414,9 +435,10 @@ export async function routeGithubShipEvent(
     // report's deploy_live can place the commit (BL-179). Before scheduling,
     // so a failed write is redelivered without a second release.
     const environment = (payload.deployment_status?.environment ?? payload.deployment?.environment ?? '').trim()
+    const targets = await soleProductionTargets(db, projectIds)
     const { error: obsErr } = await db.from('deploy_observations').insert(projectIds.map((pid) => ({
       project_id: pid,
-      target_id: (environment || 'production').slice(0, 80),
+      target_id: (targets.get(pid) ?? (environment || 'production')).slice(0, 80),
       environment: environment ? environment.slice(0, 60) : null,
       observed_version: trigger.version,
       observed_commit: trigger.commit ?? null,

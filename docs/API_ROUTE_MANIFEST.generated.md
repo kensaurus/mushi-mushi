@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-22 · **1136** routes, 30 middleware, 503 forwarders.
+> Generated: 2026-12-22 · **1138** routes, 30 middleware, 505 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 611 |
+| `jwtAuth` | 613 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 28 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 364 |
 | `apiKey` | 62 |
-| `jwt` | 646 |
+| `jwt` | 648 |
 | `public` | 56 |
 | `service` | 8 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 948 |
+| `checked` | 950 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1065 |
+| `internal` | 1067 |
 | `public` | 71 |
 
 ## Routes by path
@@ -460,9 +460,9 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | PUT | `/v1/admin/orgs/:orgId/project-groups/:gid/projects` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-more | `packages/server/supabase/functions/api/routes/project-groups.ts` |
 | GET | `/v1/admin/orgs/:orgId/radar` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-more | `packages/server/supabase/functions/api/routes/radar.ts` |
 | GET | `/v1/admin/orgs/:orgId/releases` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/recipe-changes.ts` |
-| GET | `/v1/admin/orgs/:orgId/spend` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/spend-ledger.ts` |
-| POST | `/v1/admin/orgs/:orgId/spend/imports` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/spend-ledger.ts` |
-| DELETE | `/v1/admin/orgs/:orgId/spend/imports/:importId` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/spend-ledger.ts` |
+| GET | `/v1/admin/orgs/:orgId/spend` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/spend-ledger.ts` |
+| POST | `/v1/admin/orgs/:orgId/spend/imports` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/spend-ledger.ts` |
+| DELETE | `/v1/admin/orgs/:orgId/spend/imports/:importId` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/spend-ledger.ts` |
 | GET | `/v1/admin/pdca` | `requireAuth` | jwt | checked | checkProjectAccessIfNamed | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
 | POST | `/v1/admin/pdca` | `requireAuth` | jwt | checked | assertTargetProjectAccess, checkProjectAccessIfNamed | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
 | DELETE | `/v1/admin/pdca/:id` | `requireAuth` | jwt | checked | accessibleProjectIds, allowed, assertCallerProjectScope, assertRunAccess, checkProjectAccessIfNamed | internal | api | `packages/server/supabase/functions/api/routes/pdca.ts` |
@@ -731,8 +731,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | DELETE | `/v1/admin/projects/:pid/personas/:id` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/personas.ts` |
 | PATCH | `/v1/admin/projects/:pid/personas/:id` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/personas.ts` |
 | GET | `/v1/admin/projects/:pid/platform-rollup` | `jwtAuth` | jwt | checked | ownedProjectIds, resolveProject | internal | api-ext | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
-| GET | `/v1/admin/projects/:pid/pull-requests` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pull-requests.ts` |
-| POST | `/v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge` | `jwtAuth` | jwt | checked | callerCanAccessProject, gatedMergePullRequest | internal | api-more | `packages/server/supabase/functions/api/routes/pull-requests.ts` |
+| GET | `/v1/admin/projects/:pid/pull-requests` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/pull-requests.ts` |
+| POST | `/v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge` | `jwtAuth` | jwt | checked | callerCanAccessProject, gatedMergePullRequest | internal | api-repo | `packages/server/supabase/functions/api/routes/pull-requests.ts` |
 | GET | `/v1/admin/projects/:pid/qa-coverage` | `jwtOrApiKey` | adminOrApiKey | checked | ownedProjectIds, resolveProject | internal | api-ext | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
 | GET | `/v1/admin/projects/:pid/qa-coverage-summary` | `jwtAuth` | jwt | checked | ownedProjectIds, resolveProject | internal | api-ext | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
 | GET | `/v1/admin/projects/:pid/qa-coverage/stats` | `jwtAuth` | jwt | checked | ownedProjectIds, resolveProject | internal | api-ext | `packages/server/supabase/functions/api/routes/qa-coverage.ts` |
@@ -789,14 +789,16 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, mergeGrouping, withAnthropicOrOpenAi, writeAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/ux-scorecard-budget.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/pictures` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, writeAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
-| POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/review` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-upload-review.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, withAnthropicOrOpenAi, writeAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | POST | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, writeAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-scorecard.ts` |
 | GET | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, cancel, claimTenantRateLimit, startSiteCheck, versionTxt | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check/:runId/advance` | `jwtAuth` | jwt | checked | advance, allowed, callerCanAccessProject, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
-| POST | `/v1/admin/projects/:pid/ux-site-check/:runId/cancel` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, cancel, cancelUploadReview, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
+| POST | `/v1/admin/projects/:pid/ux-site-check/:runId/cancel` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, cancel, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
 | POST | `/v1/admin/projects/:pid/ux-site-check/after-deploy` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-site-check.ts` |
+| GET | `/v1/admin/projects/:pid/ux-upload-review/:runId` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, loadRun | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-upload-review.ts` |
+| POST | `/v1/admin/projects/:pid/ux-upload-review/:runId/start` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, loadRun, start | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-upload-review.ts` |
+| POST | `/v1/admin/projects/:pid/ux-upload-review/:runId/stop` | `jwtAuth` | jwt | checked | allowed, callerCanAccessProject, loadRun, stop | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-upload-review.ts` |
 | GET | `/v1/admin/projects/:projectId/support-tickets/linkable` | `jwtAuth` | jwt | checked | ownedProjectIds | internal | api | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | GET | `/v1/admin/projects/stats` | `jwtAuth` | jwt | checked | countReportsPerProject, enumerateAccessibleProjectIds, projectIds | internal | api | `packages/server/supabase/functions/api/routes/projects-crud.ts` |
 | GET | `/v1/admin/prompt-lab` | `jwtAuth` | jwt | checked | callerProjectIds, promptLabVisibilityFilter | internal | api | `packages/server/supabase/functions/api/routes/prompt-lab.ts` |
@@ -978,14 +980,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | DELETE | `/v1/admin/telegram/bindings/:chatId` | `jwtAuth` | jwt | checked | requireOrgRole, resolveOwnedProject | public | api-more | `packages/server/supabase/functions/api/routes/telegram-admin.ts` |
 | POST | `/v1/admin/telegram/setup` | `jwtAuth` | jwt | checked | requireOrgRole, resolveOwnedProject | public | api-more | `packages/server/supabase/functions/api/routes/telegram-admin.ts` |
 | GET | `/v1/admin/telegram/status` | `jwtAuth` | jwt | checked | resolveOwnedProject | public | api-more | `packages/server/supabase/functions/api/routes/telegram-admin.ts` |
-| POST | `/v1/admin/tester-redemptions/:id/approve` | `jwtAuth` | jwt | operator | Mushi Mushi operator only (requireSuperAdmin / isOperator / isOperatorUser) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/admin/tester-redemptions/:id/deny` | `jwtAuth` | jwt | operator | Mushi Mushi operator only (requireSuperAdmin / isOperator / isOperatorUser) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| GET | `/v1/admin/tester-redemptions/withheld` | `jwtAuth` | jwt | operator | Mushi Mushi operator only (requireSuperAdmin / isOperator / isOperatorUser) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| GET | `/v1/admin/tester-submissions` | `jwtAuth` | jwt | checked | accessibleProjectIds | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/admin/tester-submissions/:id/accept` | `jwtAuth` | jwt | checked | handleReview, requireSubmissionProjectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/admin/tester-submissions/:id/duplicate` | `jwtAuth` | jwt | checked | handleReview, requireSubmissionProjectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/admin/tester-submissions/:id/informative` | `jwtAuth` | jwt | checked | handleReview, requireSubmissionProjectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/admin/tester-submissions/:id/spam` | `jwtAuth` | jwt | checked | handleReview, requireSubmissionProjectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/admin/tester-redemptions/:id/approve` | `jwtAuth` | jwt | operator | Mushi Mushi operator only (requireSuperAdmin / isOperator / isOperatorUser) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/admin/tester-redemptions/:id/deny` | `jwtAuth` | jwt | operator | Mushi Mushi operator only (requireSuperAdmin / isOperator / isOperatorUser) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/admin/tester-redemptions/withheld` | `jwtAuth` | jwt | operator | Mushi Mushi operator only (requireSuperAdmin / isOperator / isOperatorUser) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/admin/tester-submissions` | `jwtAuth` | jwt | checked | accessibleProjectIds | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/admin/tester-submissions/:id/accept` | `jwtAuth` | jwt | checked | handleReview, requireSubmissionProjectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/admin/tester-submissions/:id/duplicate` | `jwtAuth` | jwt | checked | handleReview, requireSubmissionProjectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/admin/tester-submissions/:id/informative` | `jwtAuth` | jwt | checked | handleReview, requireSubmissionProjectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/admin/tester-submissions/:id/spam` | `jwtAuth` | jwt | checked | handleReview, requireSubmissionProjectAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | GET | `/v1/admin/two-way-health` | `adminOrApiKey` | adminOrApiKey | checked | callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/verifications` | `jwtAuth` | jwt | checked | callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/who-fixes` | `jwtAuth` | jwt | checked | allowed, enumerateAccessibleProjectIds, memberTeams, scopedIds, userCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/who-fixes.ts` |
@@ -1057,7 +1059,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/mcp-oauth/register` | `public` | public | none | OAuth dynamic client registration for MCP clients (RFC 7591); per-IP rate limited | internal | api | `packages/server/supabase/functions/api/routes/mcp-oauth.ts` |
 | GET | `/v1/mcp-oauth/request` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api | `packages/server/supabase/functions/api/routes/mcp-oauth.ts` |
 | POST | `/v1/mcp-oauth/token` | `public` | public | token | OAuth token endpoint; a one-time authorization code with PKCE, or a refresh token, names the grant; rate limited | internal | api | `packages/server/supabase/functions/api/routes/mcp-oauth.ts` |
-| GET | `/v1/me/tester-status` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/me/tester-status` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | GET | `/v1/notifications` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/notifications/:id/read` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | GET | `/v1/openapi.json` | `public` | public | none | The public OpenAPI contract (versioned alias); the same document for every caller, no tenant data | internal | api-repo | `packages/server/supabase/functions/api/routes/openapi.ts` |
@@ -1082,18 +1084,18 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/public/diagrams/:owner/:repo` | `public` | public | none | A codebase diagram its owner published; per-IP rate limited | internal | api-repo | `packages/server/supabase/functions/api/routes/repo-diagram.ts` |
 | GET | `/v1/public/email/unsubscribe` | `public` | public | token | Email unsubscribe link; the HMAC-signed token names the account | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | POST | `/v1/public/email/unsubscribe` | `unknown` | public | token | RFC 8058 one-click unsubscribe; the HMAC-signed token names the account | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
-| GET | `/v1/public/marketplace/apps` | `public` | public | none | Apps whose owners published them to the testers' marketplace (visibility = public); the same document for every caller, no tenant data | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| GET | `/v1/public/marketplace/apps/:slug` | `public` | public | none | One published marketplace app (visibility = public); the same document for every caller, no tenant data | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| GET | `/v1/public/marketplace/leaderboard` | `public` | public | none | Public marketplace leaderboard view; the same document for every caller, no tenant data | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/public/marketplace/apps` | `public` | public | none | Apps whose owners published them to the testers' marketplace (visibility = public); the same document for every caller, no tenant data | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/public/marketplace/apps/:slug` | `public` | public | none | One published marketplace app (visibility = public); the same document for every caller, no tenant data | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/public/marketplace/leaderboard` | `public` | public | none | Public marketplace leaderboard view; the same document for every caller, no tenant data | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/public/page-view` | `public` | service | service | the platform calls it; no tenant caller | internal | api, api-ext | `packages/server/supabase/functions/api/index.ts` |
-| POST | `/v1/public/production-check` | `public` | public | none | The free production check of a public URL; limited per visitor hash; reads no tenant data | internal | api-ext | `packages/server/supabase/functions/api/routes/production-check.ts` |
-| GET | `/v1/public/production-check/:id` | `public` | public | token | One production check by its random UUID; named fields only (no email, IP hash or source) | internal | api-ext | `packages/server/supabase/functions/api/routes/production-check.ts` |
+| POST | `/v1/public/production-check` | `public` | public | none | The free production check of a public URL; limited per visitor hash; reads no tenant data | internal | api-repo | `packages/server/supabase/functions/api/routes/production-check.ts` |
+| GET | `/v1/public/production-check/:id` | `public` | public | token | One production check by its random UUID; named fields only (no email, IP hash or source) | internal | api-repo | `packages/server/supabase/functions/api/routes/production-check.ts` |
 | GET | `/v1/public/reporter/email/unsubscribe` | `public` | public | none | Redirects a browser to the console's unsubscribe page with the token; reads nothing | internal | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
 | POST | `/v1/public/reporter/email/unsubscribe` | `public` | public | token | Stops a reporter's emails; the one-time token names the row | internal | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
 | GET | `/v1/public/reporter/email/verify` | `public` | public | none | Redirects a browser to the console's verify page with the token; reads nothing | internal | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
 | POST | `/v1/public/reporter/email/verify` | `public` | public | token | Confirms a reporter's email; the one-time token names the row | internal | api | `packages/server/supabase/functions/api/routes/reporter-prefs.ts` |
-| GET | `/v1/public/roadmap/:projectSlug` | `public` | public | none | The roadmap of a marketplace app its owner published (visibility public): feature ideas and vote counts, no reporter identities; any other slug is a 404 | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/public/roadmap/:projectSlug/:id/vote` | `public` | public | none | An anonymous vote on a published app's roadmap, one per visitor hash; the request must belong to that app's project | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/public/roadmap/:projectSlug` | `public` | public | none | The roadmap of a marketplace app its owner published (visibility public): feature ideas and vote counts, no reporter identities; any other slug is a 404 | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/public/roadmap/:projectSlug/:id/vote` | `public` | public | none | An anonymous vote on a published app's roadmap, one per visitor hash; the request must belong to that app's project | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | GET | `/v1/public/scoreboard` | `public` | public | none | Public scoreboard of aggregate counts (public_scoreboard rpc); the same document for every caller, no tenant data | internal | api-ext | `packages/server/supabase/functions/api/routes/public-scoreboard.ts` |
 | GET | `/v1/public/tester-leaderboard` | `public` | public | none | Public tester leaderboard (the tester_leaderboard_30d_public view: handles and points); the same document for every caller, no tenant data | internal | api-more | `packages/server/supabase/functions/api/routes/community.ts` |
 | DELETE | `/v1/push/subscriptions` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | public | api-ext | `packages/server/supabase/functions/api/routes/push.ts` |
@@ -1161,26 +1163,26 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/sync/stats` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/sync.ts` |
 | GET | `/v1/sync/two-way-health` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/sync.ts` |
 | GET | `/v1/sync/whoami` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/sync.ts` |
-| GET | `/v1/tester/apps` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/tester/apps/:idOrSlug/join` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| GET | `/v1/tester/apps/:slug` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/tester/apps/:slug/leave` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/tester/apps` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/tester/apps/:idOrSlug/join` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/tester/apps/:slug` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/tester/apps/:slug/leave` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | GET | `/v1/tester/cross-app-reports` | `jwtAuth` | jwt | checked | the caller's own database session (RLS, auth.uid()) | internal | api-more | `packages/server/supabase/functions/api/routes/community.ts` |
-| POST | `/v1/tester/delete` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/tester/enroll` | `jwtAuth` | jwt | account | Enrolls the caller as a tester (their own tester row) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/tester/export` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| PUT | `/v1/tester/kyc` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/tester/delete` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/tester/enroll` | `jwtAuth` | jwt | account | Enrolls the caller as a tester (their own tester row) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/tester/export` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| PUT | `/v1/tester/kyc` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/tester/link-reporter` | `jwtAuth` | jwt | checked | the caller's own database session (RLS, auth.uid()) | internal | api-more | `packages/server/supabase/functions/api/routes/community.ts` |
 | POST | `/v1/tester/magic-link` | `public` | public | none | Sends a tester sign-in link to the address given; limited per IP, per address and overall | internal | api-more | `packages/server/supabase/functions/api/routes/community.ts` |
-| GET | `/v1/tester/me` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| PUT | `/v1/tester/me` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/tester/me` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| PUT | `/v1/tester/me` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | GET | `/v1/tester/reputation` | `jwtAuth` | jwt | checked | the caller's own database session (RLS, auth.uid()) | internal | api-more | `packages/server/supabase/functions/api/routes/community.ts` |
-| GET | `/v1/tester/submissions` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/tester/submissions` | `jwtAuth` | jwt | checked | checkTesterVelocity, ingestReport | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| GET | `/v1/tester/wallet` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| GET | `/v1/tester/wallet/catalog` | `jwtAuth` | jwt | none | The fixed redemption catalog (REDEMPTION_CATALOG); the same for every signed-in tester | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| GET | `/v1/tester/wallet/history` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
-| POST | `/v1/tester/wallet/redeem` | `jwtAuth` | jwt | checked | the caller's organization_members row | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/tester/submissions` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/tester/submissions` | `jwtAuth` | jwt | checked | checkTesterVelocity, ingestReport | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/tester/wallet` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/tester/wallet/catalog` | `jwtAuth` | jwt | none | The fixed redemption catalog (REDEMPTION_CATALOG); the same for every signed-in tester | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| GET | `/v1/tester/wallet/history` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/tester/wallet/redeem` | `jwtAuth` | jwt | checked | the caller's organization_members row | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/ux/captures` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-captures.ts` |
 | POST | `/v1/ux/captures/:runId/coverage` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-capture-coverage.ts` |
 | POST | `/v1/ux/captures/build-ready` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, queueWorkerCapture | internal | api-loop | `packages/server/supabase/functions/api/routes/ux-capture-build.ts` |
@@ -1193,7 +1195,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/webhooks/slack/commands` | `public` | public | signature | Slack calls it; the Slack v0 HMAC over the raw body is verified (slack-verify.ts) before anything is read or written | public | api | `packages/server/supabase/functions/api/routes/slack-events-core.ts` |
 | POST | `/v1/webhooks/slack/events` | `public` | public | signature | Slack calls it; the Slack v0 HMAC over the raw body is verified (slack-verify.ts) before anything is read or written | public | api | `packages/server/supabase/functions/api/routes/slack-events-core.ts` |
 | GET | `/v1/webhooks/slack/oauth-callback` | `public` | public | token | Slack's OAuth redirect; the HMAC-signed state names the project, so a forged state binds nothing | internal | api | `packages/server/supabase/functions/api/routes/settings-research.ts` |
-| POST | `/v1/webhooks/tremendous` | `public` | public | signature | Tremendous calls it; the Tremendous-Signature HMAC is verified; no secret configured means refused before anything is read or written | internal | api-ext | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
+| POST | `/v1/webhooks/tremendous` | `public` | public | signature | Tremendous calls it; the Tremendous-Signature HMAC is verified; no secret configured means refused before anything is read or written | internal | api-repo | `packages/server/supabase/functions/api/routes/tester-marketplace.ts` |
 | POST | `/v1/worker/claim` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, ask, askCapForLane, autoRequeue, callerCanAccessProject, claim, claimAskId, claimAuditMode, claimConflictMode, claimRateLimit, claimTenantRateLimit, codeWorkRefusal, expireLeases, ownClaim, safety, safetyCheck | internal | api-more | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/worker/claims/:id/apk` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, ask, askCapForLane, claim, claimAuditMode, claimConflictMode, claimRateLimit, codeWorkRefusal, expireLeases, ownClaim, safety | internal | api-more | `packages/server/supabase/functions/api/routes/work.ts` |
 | POST | `/v1/worker/claims/:id/done` | `adminOrApiKey` | adminOrApiKey | checked | access, allowed, ask, askCapForLane, autoRequeue, claim, claimAskId, claimAuditMode, claimConflictMode, claimRateLimit, codeWorkRefusal, expireLeases, ownClaim, safety | internal | api-more | `packages/server/supabase/functions/api/routes/work.ts` |
@@ -1394,9 +1396,9 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/orgs/:orgId/project-groups/:gid/projects` | api | api-more |
 | ALL | `/v1/admin/orgs/:orgId/radar` | api | api-more |
 | ALL | `/v1/admin/orgs/:orgId/releases` | api | api-ext |
-| ALL | `/v1/admin/orgs/:orgId/spend` | api | api-ext |
-| ALL | `/v1/admin/orgs/:orgId/spend/imports` | api | api-ext |
-| ALL | `/v1/admin/orgs/:orgId/spend/imports/:importId` | api | api-ext |
+| ALL | `/v1/admin/orgs/:orgId/spend` | api, api-ext | api-repo |
+| ALL | `/v1/admin/orgs/:orgId/spend/imports` | api, api-ext | api-repo |
+| ALL | `/v1/admin/orgs/:orgId/spend/imports/:importId` | api, api-ext | api-repo |
 | ALL | `/v1/admin/pipeline` | api | api-ext |
 | ALL | `/v1/admin/pipeline/actions` | api | api-ext |
 | ALL | `/v1/admin/pipeline/fix/:id` | api | api-ext |
@@ -1543,8 +1545,8 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:pid/personas` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/personas/:id` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/platform-rollup` | api | api-ext |
-| ALL | `/v1/admin/projects/:pid/pull-requests` | api | api-more |
-| ALL | `/v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge` | api | api-more |
+| ALL | `/v1/admin/projects/:pid/pull-requests` | api, api-more | api-repo |
+| ALL | `/v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge` | api, api-more | api-repo |
 | ALL | `/v1/admin/projects/:pid/qa-coverage` | api | api-ext |
 | ALL | `/v1/admin/projects/:pid/qa-coverage-summary` | api | api-ext |
 | ALL | `/v1/admin/projects/:pid/qa-coverage/stats` | api | api-ext |
@@ -1588,13 +1590,15 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/group` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/more-budget` | api | api-more |
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/pictures` | api | api-loop |
-| ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/review` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/score` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-scorecard/:runId/uploads` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-site-check` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-site-check/:runId/advance` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-site-check/:runId/cancel` | api | api-loop |
 | ALL | `/v1/admin/projects/:pid/ux-site-check/after-deploy` | api | api-loop |
+| ALL | `/v1/admin/projects/:pid/ux-upload-review/:runId` | api | api-loop |
+| ALL | `/v1/admin/projects/:pid/ux-upload-review/:runId/start` | api | api-loop |
+| ALL | `/v1/admin/projects/:pid/ux-upload-review/:runId/stop` | api | api-loop |
 | ALL | `/v1/admin/prompt-lab/drift` | api | api-loop |
 | ALL | `/v1/admin/prompt-lab/governance` | api | api-loop |
 | ALL | `/v1/admin/prompt-lab/prompts/:id/approve` | api | api-loop |
@@ -1677,9 +1681,9 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/telegram/bindings/:chatId` | api | api-more |
 | ALL | `/v1/admin/telegram/setup` | api | api-more |
 | ALL | `/v1/admin/telegram/status` | api | api-more |
-| ALL | `/v1/admin/tester-redemptions/*` | api | api-ext |
-| ALL | `/v1/admin/tester-submissions` | api | api-ext |
-| ALL | `/v1/admin/tester-submissions/*` | api | api-ext |
+| ALL | `/v1/admin/tester-redemptions/*` | api, api-ext | api-repo |
+| ALL | `/v1/admin/tester-submissions` | api, api-ext | api-repo |
+| ALL | `/v1/admin/tester-submissions/*` | api, api-ext | api-repo |
 | ALL | `/v1/admin/who-fixes` | api | api-loop |
 | ALL | `/v1/admin/work/*` | api | api-more |
 | ALL | `/v1/content-quality` | api | api-more |
@@ -1693,7 +1697,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/internal/ops/sweep` | api | api-loop |
 | ALL | `/v1/marketplace/plugins` | api | api-repo |
 | ALL | `/v1/marketplace/submissions` | api | api-repo |
-| ALL | `/v1/me/tester-status` | api | api-ext |
+| ALL | `/v1/me/tester-status` | api, api-ext | api-repo |
 | ALL | `/v1/openapi.json` | api, api-loop | api-repo |
 | ALL | `/v1/ops/events` | api | api-more |
 | ALL | `/v1/ops/slack/commands` | api | api-more |
@@ -1702,10 +1706,10 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/org/:id/byok/keys/:keyId` | api | api-more |
 | ALL | `/v1/org/:id/security` | api | api-loop |
 | ALL | `/v1/public/diagrams/:owner/:repo` | api, api-more | api-repo |
-| ALL | `/v1/public/marketplace/*` | api | api-ext |
-| ALL | `/v1/public/production-check` | api | api-ext |
-| ALL | `/v1/public/production-check/:id` | api | api-ext |
-| ALL | `/v1/public/roadmap/*` | api | api-ext |
+| ALL | `/v1/public/marketplace/*` | api, api-ext | api-repo |
+| ALL | `/v1/public/production-check` | api, api-ext | api-repo |
+| ALL | `/v1/public/production-check/:id` | api, api-ext | api-repo |
+| ALL | `/v1/public/roadmap/*` | api, api-ext | api-repo |
 | ALL | `/v1/public/scoreboard` | api | api-ext |
 | ALL | `/v1/public/tester-leaderboard` | api | api-more |
 | ALL | `/v1/push/subscriptions` | api | api-ext |
@@ -1728,24 +1732,24 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/super-admin/users` | api | api-ext |
 | ALL | `/v1/super-admin/users/:id` | api | api-ext |
 | ALL | `/v1/sync/lessons` | api | api-loop |
-| ALL | `/v1/tester/apps` | api | api-ext |
-| ALL | `/v1/tester/apps/*` | api | api-ext |
+| ALL | `/v1/tester/apps` | api, api-ext | api-repo |
+| ALL | `/v1/tester/apps/*` | api, api-ext | api-repo |
 | ALL | `/v1/tester/cross-app-reports` | api | api-more |
-| ALL | `/v1/tester/delete` | api | api-ext |
-| ALL | `/v1/tester/enroll` | api | api-ext |
-| ALL | `/v1/tester/export` | api | api-ext |
-| ALL | `/v1/tester/kyc` | api | api-ext |
+| ALL | `/v1/tester/delete` | api, api-ext | api-repo |
+| ALL | `/v1/tester/enroll` | api, api-ext | api-repo |
+| ALL | `/v1/tester/export` | api, api-ext | api-repo |
+| ALL | `/v1/tester/kyc` | api, api-ext | api-repo |
 | ALL | `/v1/tester/link-reporter` | api | api-more |
 | ALL | `/v1/tester/magic-link` | api | api-more |
-| ALL | `/v1/tester/me` | api | api-ext |
+| ALL | `/v1/tester/me` | api, api-ext | api-repo |
 | ALL | `/v1/tester/reputation` | api | api-more |
-| ALL | `/v1/tester/submissions` | api | api-ext |
-| ALL | `/v1/tester/wallet` | api | api-ext |
-| ALL | `/v1/tester/wallet/*` | api | api-ext |
+| ALL | `/v1/tester/submissions` | api, api-ext | api-repo |
+| ALL | `/v1/tester/wallet` | api, api-ext | api-repo |
+| ALL | `/v1/tester/wallet/*` | api, api-ext | api-repo |
 | ALL | `/v1/ux/captures` | api | api-loop |
 | ALL | `/v1/ux/captures/:runId/coverage` | api | api-loop |
 | ALL | `/v1/ux/captures/build-ready` | api | api-loop |
 | ALL | `/v1/webhooks/fine-tuning/openai` | api | api-repo |
 | ALL | `/v1/webhooks/github/app-authorize` | api | api-ext |
-| ALL | `/v1/webhooks/tremendous` | api | api-ext |
+| ALL | `/v1/webhooks/tremendous` | api, api-ext | api-repo |
 | ALL | `/v1/worker/*` | api | api-more |

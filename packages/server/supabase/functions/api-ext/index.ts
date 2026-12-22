@@ -24,7 +24,7 @@
  *          the public free Production Check and
  *          scoreboard (docs /check and /proof, GTM plan November 2026), and the
  *          cookieless landing page-view count with the daily GTM scorecard
- *          (landing-visits.ts), the org's bill imports (spend-ledger.ts),
+ *          (landing-visits.ts),
  *          the org's accounts and domains register (accounts-register.ts, 2026-11-18),
  *          the Ops hub (ops.ts: app events, the Ops feed, the team's Slack
  *          bot commands and buttons, added 2026-11-17), the operator's
@@ -80,7 +80,6 @@ import { registerEventsAdminRoutes } from '../api/routes/events-admin.ts'
 import { registerPortfolioFunnelRoutes } from '../api/routes/portfolio-funnel.ts'
 import { registerPushRoutes } from '../api/routes/push.ts'
 import { registerPublishedAppsRoutes } from '../api/routes/published-apps.ts'
-import { registerTesterMarketplaceRoutes } from '../api/routes/tester-marketplace.ts'
 import { registerProjectHomeRoutes } from '../api/routes/project-home.ts'
 import { registerSetupGapsRoutes } from '../api/routes/setup-gaps.ts'
 import { registerHealthCheckRoutes } from '../api/routes/health-checks.ts'
@@ -89,11 +88,9 @@ import { registerByokReviewFollowupRoutes } from '../api/routes/byok-review-foll
 import { registerByokSpendDownRoutes } from '../api/routes/byok-spend-down.ts'
 import { registerGithubConnectRoutes } from '../api/routes/github-connect.ts'
 import { registerReleaseBatchRoutes } from '../api/routes/release-batch.ts'
-import { registerProductionCheckRoutes } from '../api/routes/production-check.ts'
 import { registerPublicScoreboardRoutes } from '../api/routes/public-scoreboard.ts'
 import { registerLandingVisitRoutes } from '../api/routes/landing-visits.ts'
 import { registerBillingChangePlanRoutes } from '../api/routes/billing-change-plan.ts'
-import { registerSpendLedgerRoutes } from '../api/routes/spend-ledger.ts'
 import { registerKensaurusOpsRoutes } from '../api/routes/kensaurus-ops.ts'
 import { registerMcpConnectionRoutes } from '../api/routes/mcp-connections.ts'
 
@@ -131,7 +128,6 @@ registerSdkHealthRoutes(app)
 registerPipelineRoutes(app)
 registerReportSentryRoutes(app)
 registerPublishedAppsRoutes(app)
-registerTesterMarketplaceRoutes(app)
 registerProjectHomeRoutes(app)
 registerSetupGapsRoutes(app)
 registerHealthCheckRoutes(app)
@@ -140,12 +136,10 @@ registerByokReviewFollowupRoutes(app)
 registerByokSpendDownRoutes(app)
 registerGithubConnectRoutes(app)
 registerReleaseBatchRoutes(app)
-registerProductionCheckRoutes(app)
 registerPublicScoreboardRoutes(app)
 registerLandingVisitRoutes(app)
 // Plan change for paying teams (forwarded from api; api size budget).
 registerBillingChangePlanRoutes(app)
-registerSpendLedgerRoutes(app)
 // The org's accounts and domains (accounts-register.ts), moved 2026-11-18 for the api size budget.
 // The Ops hub moved to api-more on 2026-12-05 (ADR 0120 took api-ext past its upload budget).
 // Providers & AI routes, Payments & revenue (operator only): proxy to the kensaurus-ops API on kenji.
@@ -190,6 +184,41 @@ for (const path of ['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs',
 // The operator digest moved to api-repo on 2026-12-16 (this function at its upload budget when the attention
 // budget's gate joined dispatch.ts). The previous `api` still sends its paths here for one release.
 for (const path of ['/v1/admin/orgs/:orgId/digest', '/v1/admin/orgs/:orgId/digest/settings', '/v1/admin/orgs/:orgId/digest/send']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// The tester marketplace, the free Production Check and the org's bill imports moved to api-repo on 2026-12-22 for this
+// function's upload budget. The previous `api` still sends them here while a deploy runs and after a
+// rollback of api alone. Remove after the next release.
+for (const path of [
+  '/v1/public/marketplace/*',
+  '/v1/public/roadmap/*',
+  '/v1/me/tester-status',
+  '/v1/tester/enroll',
+  '/v1/tester/me',
+  '/v1/tester/kyc',
+  '/v1/tester/export',
+  '/v1/tester/delete',
+  '/v1/tester/wallet',
+  '/v1/tester/wallet/*',
+  '/v1/tester/apps',
+  '/v1/tester/apps/*',
+  '/v1/tester/submissions',
+  '/v1/admin/tester-submissions',
+  '/v1/admin/tester-submissions/*',
+  '/v1/admin/tester-redemptions/*',
+  '/v1/webhooks/tremendous',
+  '/v1/public/production-check',
+  '/v1/public/production-check/:id',
+  '/v1/admin/orgs/:orgId/spend',
+  '/v1/admin/orgs/:orgId/spend/imports',
+  '/v1/admin/orgs/:orgId/spend/imports/:importId',
+]) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-ext(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',

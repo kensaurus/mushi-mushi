@@ -213,3 +213,21 @@ describe('a row for a reader who may not start a fix (lead, 2026-12-18)', () => 
     expect(host.querySelector('a[href="https://github.com/o/r/pull/3"]')).not.toBeNull()
   })
 })
+
+// Report 078fccc7: the button on a finished fix's row was a bare arrow, so nobody found Ask for changes behind it.
+describe('the details button', () => {
+  it('says what it opens, and its accessible name is the word on it', () => {
+    const onToggle = vi.fn()
+    const button = () => host.querySelector('[data-testid="fix-row-details"]') as HTMLButtonElement
+    render(fix({ pr_url: 'https://github.com/o/r/pull/7', pr_number: 7, pr_state: 'open' }), onToggle)
+    expect(button().textContent).toBe('Details')
+    expect(button().hasAttribute('aria-label')).toBe(false)
+    expect(button().getAttribute('aria-expanded')).toBe('false')
+    act(() => button().click())
+    // Once: the click does not reach the row, which would close it again.
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    render(fix({ pr_url: 'https://github.com/o/r/pull/7', pr_number: 7, pr_state: 'open' }), onToggle, true)
+    expect(button().textContent).toBe('Hide details')
+    expect(button().getAttribute('aria-expanded')).toBe('true')
+  })
+})

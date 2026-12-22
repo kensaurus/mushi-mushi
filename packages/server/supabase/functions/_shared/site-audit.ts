@@ -40,6 +40,8 @@ export interface AuditPage {
   html: string | null
   markdown: string | null
   links: string[]
+  /** The `links` that are the page's language switch (language-switch-links.ts). Absent: not known. */
+  languageSwitches?: string[]
 }
 
 export interface PageFinding {
@@ -182,7 +184,8 @@ export function pageFindings(page: AuditPage, siblings: ReadonlySet<string>): Pa
 
 /**
  * Links on a `/th/…` page that point at the same site's page without the
- * locale when the localized page exists in the crawl (`siblings`).
+ * locale when the localized page exists in the crawl (`siblings`). The page's
+ * own language switch leaves the locale on purpose, so it is not one.
  */
 export function droppedLocaleLinks(page: AuditPage, locale: string, siblings: ReadonlySet<string>): string[] {
   let origin: string
@@ -196,6 +199,7 @@ export function droppedLocaleLinks(page: AuditPage, locale: string, siblings: Re
   } catch {
     return []
   }
+  const switches = new Set(page.languageSwitches)
   const out = new Set<string>()
   for (const link of page.links) {
     let u: URL
@@ -204,7 +208,7 @@ export function droppedLocaleLinks(page: AuditPage, locale: string, siblings: Re
     } catch {
       continue
     }
-    if (u.origin !== origin || pathLocale(u.href)) continue
+    if (u.origin !== origin || pathLocale(u.href) || switches.has(u.href)) continue
     const rest = u.pathname.startsWith(localePrefix) ? u.pathname.slice(localePrefix.length) : null
     if (rest == null || rest === '' || rest === '/') continue
     const localized = `${origin}${localePrefix}/${locale}${rest}`.replace(/\/$/, '')

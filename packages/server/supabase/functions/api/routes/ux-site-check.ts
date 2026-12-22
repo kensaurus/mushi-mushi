@@ -38,15 +38,12 @@
  *   POST /v1/admin/projects/:pid/ux-site-check/:runId/cancel
  *        Stops a running check: status 'stopped', its unused budget given
  *        back. The screens it took stay; it never becomes "the last check".
- *        Answers the same shape as advance. A folder of screenshots under
- *        review (ux-upload-review.ts) is closed with the screens reviewed.
+ *        Answers the same shape as advance.
  *   POST /v1/internal/ux-site-check/tick        (service role only)
  *        pg_cron every minute (migration 20261201120000): every running check
  *        no loop holds gets a loop again; a check running past 3 hours is
- *        stopped with its reason. The same for folder reviews (`reviews`).
- *
- * The GET's `active` is a running website check, else a folder review in the
- * same shape, so Screens' "Checking now: N of M · Cancel" line covers both.
+ *        stopped with its reason. The same tick drives the reviews of dropped
+ *        folders (ux-upload-review.ts).
  *
  * A step: capture the next pages (a Firecrawl screenshot each after a wait
  * for the page to load, retried once with a longer wait; copied into the
@@ -64,8 +61,7 @@
  * Signed-out pages only.
  */
 
-import { runForRequestMethod } from '../../_shared/request-write-scope.ts'
-import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
+import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth, requireServiceRoleAuth } from '../../_shared/auth.ts'
@@ -135,8 +131,9 @@ import { canDo, providerCannotMessage } from '../../_shared/web-fetch-provider.t
 import { readScreenshot } from '../../_shared/screenshot-read.ts'
 import { canonicalRoute } from '../../_shared/app-sessions.ts'
 import { siteCheckDidNotRunError, siteCheckDidNotRunReason } from '../../_shared/check-outcome.ts'
-import { readUploadReviewProgress, uploadReviewStatus } from '../../_shared/upload-review.ts'
-import { cancelUploadReview, registerUxUploadReviewRoutes, tickUploadReviews } from './ux-upload-review.ts'
+import { countUploadReview, readUploadReview, uploadReviewLine } from '../../_shared/upload-review.ts'
+import { edgeWaitUntil, own, ownAsActor, type OwnCall } from './ux-actor-calls.ts'
+import { tickUploadReviews } from './ux-upload-review.ts'
 
 const slog = log.child('ux-site-check')
 const CHECKS_PER_HOUR = 6
@@ -156,9 +153,6 @@ const RECHECK_COLUMNS = 'status, started_at, mode, platform, capture_source, sta
 
 type Db = ReturnType<typeof getServiceClient>
 type Ctx = Context<{ Variables: Variables }>
-
-/** One call to a scorecard route (score, group, close), from the console or the server's loop. */
-export type OwnCall = (path: string, body: unknown, method?: 'POST' | 'PUT') => Promise<{ ok: boolean; data?: unknown; message?: string; code?: string }>
 
 /** What the routes reach out to; tests replace them. */
 export interface SiteCheckDeps {
@@ -197,9 +191,6 @@ interface RunRow {
 
 export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, given: Partial<SiteCheckDeps> = {}): void {
   const deps: SiteCheckDeps = { ...defaultDeps, ...given }
-  // A folder of screenshots is reviewed by the same server loop, tick and Cancel (ux-upload-review.ts).
-  const reviewDeps = { ownAs: deps.ownAs, background: deps.background, shotHash: storedShotHash }
-  registerUxUploadReviewRoutes(app, reviewDeps)
   app.get('/v1/admin/projects/:pid/ux-site-check', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
@@ -209,13 +200,13 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     const [sources, firecrawl, active] = await Promise.all([
       loadSiteAddresses(db, projectId),
       resolveFirecrawl(db, projectId).catch(() => null),
-      db.from('ux_runs').select('local_run_id, status, started_at, current_progress').eq('project_id', projectId).eq('kind', 'scorecard').eq('status', 'running').order('started_at', { ascending: false }).limit(5),
+      db.from('ux_runs').select('id, local_run_id, status, started_at, current_progress').eq('project_id', projectId).eq('kind', 'scorecard').eq('status', 'running').order('started_at', { ascending: false }).limit(5),
     ])
-    const activeRows = (active.data ?? []) as Array<{ local_run_id: string; status: string; started_at: string; current_progress: unknown }>
-    const running = activeRows.find((r) => readSiteCheckProgress(r.current_progress))
+    const running = ((active.data ?? []) as Array<{ local_run_id: string; status: string; started_at: string; current_progress: unknown }>).find((r) => readSiteCheckProgress(r.current_progress))
     const runningProgress = running ? readSiteCheckProgress(running.current_progress) : null
-    const reviewing = running ? null : activeRows.find((r) => readUploadReviewProgress(r.current_progress))
-    const reviewProgress = reviewing ? readUploadReviewProgress(reviewing.current_progress) : null
+    // A dropped folder's review runs on the server too: the same line follows it (ux-upload-review.ts).
+    const folder = running ? undefined : ((active.data ?? []) as Array<{ id: string; local_run_id: string; status: string; started_at: string; current_progress: unknown }>).find((r) => ['reviewing', 'closing'].includes(readUploadReview(r.current_progress)?.phase ?? ''))
+    const folderCounts = folder ? await countUploadReview(db, folder.id).catch(() => null) : null
     const suggested = sources.stored ? null : suggestSiteUrl(sources)
     return c.json({
       ok: true,
@@ -231,12 +222,7 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
         maxPages: SITE_CHECK_MAX_PAGES,
         perPageUsd: UX_SCORE_CALL_RESERVE_USD,
         groupUsd: UX_GROUP_CALL_RESERVE_USD,
-        active:
-          running && runningProgress
-            ? { runId: running.local_run_id, status: running.status, startedAt: running.started_at, kind: 'site_check', ...siteCheckStatus(runningProgress) }
-            : reviewing && reviewProgress
-              ? { runId: reviewing.local_run_id, status: reviewing.status, startedAt: reviewing.started_at, kind: 'upload_review', ...uploadReviewStatus(reviewProgress) }
-              : null,
+        active: running && runningProgress ? { runId: running.local_run_id, status: running.status, startedAt: running.started_at, ...siteCheckStatus(runningProgress) } : folder && folderCounts ? uploadReviewLine(folder, folderCounts) : null,
         afterDeploy: await afterDeployState(db, projectId),
       },
     })
@@ -277,7 +263,7 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
   })
 
   app.post('/v1/admin/projects/:pid/ux-site-check/:runId/advance', jwtAuth, async (c) => advance(app, c, deps))
-  app.post('/v1/admin/projects/:pid/ux-site-check/:runId/cancel', jwtAuth, async (c) => (await cancelUploadReview(c, getServiceClient(), reviewDeps)) ?? cancel(c))
+  app.post('/v1/admin/projects/:pid/ux-site-check/:runId/cancel', jwtAuth, async (c) => cancel(c))
 
   // pg_cron, every minute: every running check no loop holds gets one again.
   app.post('/v1/internal/ux-site-check/tick', async (c) => {
@@ -311,17 +297,17 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     }
     // No background runtime (a self-hosted server): the tick drives the checks itself before it answers.
     if (inline.length) await Promise.all(inline.map((id) => driveSiteCheck(db, id, deps).catch((err) => slog.error('site check loop failed', { run: id, err: String(err).slice(0, 300) }))))
+    // Dropped folders the server reviews (ux-upload-review.ts). A failure there never stops the website checks.
+    const folders = await tickUploadReviews(db, { ownAs: deps.ownAs, background: deps.background }, now).catch((err) => {
+      slog.error('upload reviews not driven', { err: String(err instanceof Error ? err.message : err).slice(0, 300) })
+      return { picked: 0, stopped: 0 }
+    })
     // Apps that asked to be checked again after each deploy (screens-recheck.ts).
     const rechecked = await recheckAfterDeploys(db, deps, now).catch((err) => {
       slog.warn('re-check after deploys failed', { err: String(err instanceof Error ? err.message : err).slice(0, 300) })
       return 0
     })
-    // Folders of screenshots whose review no loop holds (ux-upload-review.ts).
-    const reviews = await tickUploadReviews(db, reviewDeps, now).catch((err) => {
-      slog.warn('upload reviews tick failed', { err: String(err instanceof Error ? err.message : err).slice(0, 300) })
-      return 0
-    })
-    return c.json({ ok: true, data: { picked, stopped, rechecked, reviews } }, 202)
+    return c.json({ ok: true, data: { picked, stopped, rechecked, folders } }, 202)
   })
 }
 
@@ -514,12 +500,6 @@ async function recheckAfterDeploys(db: Db, deps: SiteCheckDeps, now: Date): Prom
 }
 
 // ── Driving the job ─────────────────────────────────────────────────────────
-
-/** EdgeRuntime.waitUntil when the function runs on Supabase's edge runtime, else null. */
-function edgeWaitUntil(): ((p: Promise<unknown>) => void) | null {
-  const rt = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
-  return rt ? (p) => rt.waitUntil(p) : null
-}
 
 /** Start the server's own loop on a check, in the background. Without a background runtime nothing starts (the console's advance calls step it). */
 function startLoop(db: Db, runRowId: string, deps: SiteCheckDeps): boolean {
@@ -1083,13 +1063,6 @@ async function surfacesFor(db: Db, runRowId: string): Promise<SurfaceRow[]> {
 
 // ── Calling the scorecard's own routes ──────────────────────────────────────
 
-function own(res: Response): Promise<{ ok: boolean; data?: unknown; message?: string; code?: string }> {
-  return res
-    .json()
-    .catch(() => null)
-    .then((json: { ok?: boolean; data?: unknown; error?: { message?: string; code?: string } } | null) => ({ ok: res.ok && json?.ok !== false, data: json?.data, message: json?.error?.message, code: json?.error?.code }))
-}
-
 /**
  * The scorecard routes in this function, with the caller's session (a console
  * advance with no background runtime), so a step scores through exactly the
@@ -1104,35 +1077,4 @@ function ownAsCaller(app: Hono<{ Variables: Variables }>, c: Ctx): OwnCall {
     if (v) headers[h] = v
   }
   return async (path, body, method = 'POST') => own(await app.request(`${prefix}${path}`, { method, headers, body: JSON.stringify(body) }))
-}
-
-const ACTOR_HEADER = 'x-mushi-site-check-actor'
-let actorApp: Promise<Hono<{ Variables: Variables }>> | null = null
-
-/**
- * The scorecard routes on a private app that is never served (no Deno.serve,
- * no basePath): its only way in is this function. The server's loop has no
- * browser session, so it scores as the member who started the check: the
- * routes' own access check still runs for that member (a member who left, or
- * became a viewer, stops the check), and every budget and cache rule is the
- * same as an upload's.
- */
-function ownAsActor(actorUserId: string): OwnCall {
-  actorApp ??= (async () => {
-    const [{ Hono }, { registerUxScorecardRoutes }] = await Promise.all([import('npm:hono@4'), import('./ux-scorecard.ts')])
-    const a = new Hono<{ Variables: Variables }>()
-    const asActor: MiddlewareHandler = async (c, next) => {
-      const actor = c.req.header(ACTOR_HEADER)
-      if (!actor) return c.json({ ok: false, error: { code: 'UNAUTHORIZED', message: 'No member to act as.' } }, 401)
-      c.set('userId', actor)
-      c.set('authMethod', 'jwt')
-      await runForRequestMethod(c.req.method, () => next())
-    }
-    registerUxScorecardRoutes(a, { auth: asActor })
-    return a
-  })()
-  return async (path, body, method = 'POST') => {
-    const a = await actorApp!
-    return own(await a.request(path, { method, headers: { 'Content-Type': 'application/json', [ACTOR_HEADER]: actorUserId }, body: JSON.stringify(body) }))
-  }
 }

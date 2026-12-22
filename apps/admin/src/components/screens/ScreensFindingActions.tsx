@@ -30,15 +30,21 @@ import { NOT_A_PROBLEM_REASONS, screensDate, type NotAProblemReason, type UxScor
  * Pure: the line a marked finding shows. A bug whose fix shipped says so, with
  * the PR (owner 2026-12-04: shipped fixes stayed "Made a bug" in red): after
  * the check, "check again to confirm"; before it, the fix did not clear it.
- * `checkedAt`: when the check shown started.
+ * `checkedAt`: when the check shown started. `short`: a list row, where the title needs the width.
  */
-export function markLine(mark: NonNullable<UxScorecardCause['mark']>, checkedAt?: string | null): string {
+export function markLine(mark: NonNullable<UxScorecardCause['mark']>, checkedAt?: string | null, short = false): string {
   const on = screensDate(mark.at)
   if (mark.verdict === 'confirmed') return `Confirmed${on ? ` on ${on}` : ''}`
   if (mark.verdict === 'bug' && mark.fixed) {
     const pr = mark.fixed.pr ? `Fixed in PR #${mark.fixed.pr}` : 'Marked fixed'
     const when = mark.fixed.at ? screensDate(mark.fixed.at) : ''
     const after = !mark.fixed.at || !checkedAt || Date.parse(mark.fixed.at) > Date.parse(checkedAt)
+    if (short) {
+      // Shipped is what is known here (ADR 0139). The row links the pull request beside this line;
+      // without an address the number is said here.
+      const what = !mark.fixed.pr ? pr : mark.fixed.url ? 'Fix shipped' : `PR #${mark.fixed.pr} shipped`
+      return `${what}${after ? ', not checked again' : ', but still seen'}`
+    }
     return after ? `${pr}${when ? ` on ${when}` : ''}. Check again to confirm` : `${pr} on ${when}, but still seen on this check`
   }
   if (mark.verdict === 'bug') return `Made a bug${on ? ` on ${on}` : ''}`
@@ -156,9 +162,9 @@ export function ScreensFindingActions({
   return (
     <div className={compact ? 'contents' : 'flex flex-col gap-2'} data-testid="finding-actions">
       {mark ? (
-        <p className={`flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary ${compact ? 'max-sm:basis-full sm:shrink-0' : ''}`} data-testid="finding-mark">
-          <span className="font-medium text-fg" data-testid={mark.fixed ? 'finding-fixed' : undefined}>
-            {markLine(mark, checkedAt)}
+        <p className={`flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary ${compact ? 'min-w-0 max-sm:flex-1 sm:shrink-0' : ''}`} data-testid="finding-mark">
+          <span className="font-medium text-fg" title={compact ? markLine(mark, checkedAt) : undefined} data-testid={mark.fixed ? 'finding-fixed' : undefined}>
+            {markLine(mark, checkedAt, compact)}
           </span>
           {mark.note ? <span>“{mark.note}”</span> : null}
           {mark.fixed?.url && mark.fixed.pr ? (
@@ -178,7 +184,8 @@ export function ScreensFindingActions({
           ) : null}
         </p>
       ) : (
-        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'max-sm:basis-full sm:shrink-0' : ''}`}>
+        // On a phone the verdicts fill one line; the menu then shares the next with the row's toggle.
+        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'max-sm:contents sm:shrink-0' : ''}`}>
           {compact ? (
             // In a list row the three verdicts are one quiet segmented control (ADR 0081,
             // 2026-12-02): three outlined buttons per row read louder than the problem itself.

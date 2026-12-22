@@ -143,3 +143,13 @@ export function bugStateForPage(state: BugState, causeMissing: boolean): BugStat
 export function connectKeyHref(provider: BugAction['provider']): string {
   return provider === 'github' ? '/integrations' : '/settings?tab=byok'
 }
+
+/**
+ * The agent's question to a person, or null when it asked for nothing. The server says "needs your
+ * decision" only for a real request (server agent-request.ts); its other lines hold findings.
+ */
+export function agentQuestion(state: Pick<BugState, 'line' | 'agent_verdict' | 'agent_reason' | 'agent_repeated'>): string | null {
+  if (!state.agent_verdict || !state.agent_reason) return null
+  const asked = `The coding agent needs your decision: "${state.agent_reason}"`
+  return state.line === asked || (state.agent_repeated === true && state.line.startsWith(`${asked} `)) ? state.agent_reason : null
+}

@@ -34,8 +34,6 @@ You don't have to wait for them. Reporting takes one tap, and Mushi Mushi also l
 
 ## See it work, on a real bug
 
-A real bug from Mushi Mushi's own app, from the report to the merged fix.
-
 ## What it takes
 
 - **No monitoring stack.** No Sentry, no logging service, no AI key of your own. Mushi Mushi's AI writes the diagnosis.

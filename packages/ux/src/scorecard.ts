@@ -30,7 +30,7 @@ import { AUDIT_DEFAULT_ALLOW, auditHome } from './audit.js'
 import { gotoPatiently, openSession, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { askApi, askClaudeCode, askCursor } from './checker.js'
 import { discover } from './discover.js'
-import type { AllowRule } from './guard.js'
+import { isGuardNoise, type AllowRule } from './guard.js'
 import { dHash } from './image.js'
 import { isFrameworkNoise, runProbes } from './probes.js'
 import { routesFromSource, trimTrailingSlashes } from './routes.js'
@@ -164,6 +164,16 @@ export interface PageCapture {
   settled: Buffer
 }
 
+/** The page's own console errors and uncaught errors, filled as they happen. A request the harness refused is not one. */
+export function collectPageErrors(page: Pick<Page, 'on'>): string[] {
+  const errors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && !isGuardNoise(msg.text()) && !isFrameworkNoise(msg.text())) errors.push(msg.text().slice(0, 300))
+  })
+  page.on('pageerror', (err) => errors.push(String(err.message).slice(0, 300)))
+  return errors
+}
+
 /** Load one page and capture what a person sees early and once it settles. Works on any Playwright page. */
 export async function capturePage(
   page: Page,
@@ -178,13 +188,11 @@ export async function capturePage(
     steps?: readonly ReplayStep[]
     /** The screen's identity when it is not the path (a state: `<path>?panel=<slug>`). */
     key?: string
+    /** The browser has no account: a page that does not turn into a sign-in is a public page (its look is asked about). */
+    signedOut?: boolean
   },
 ): Promise<PageCapture> {
-  const consoleErrors: string[] = []
-  page.on('console', (msg) => {
-    if (msg.type() === 'error' && !isFrameworkNoise(msg.text())) consoleErrors.push(msg.text().slice(0, 300))
-  })
-  page.on('pageerror', (err) => consoleErrors.push(String(err.message).slice(0, 300)))
+  const consoleErrors = collectPageErrors(page)
   await page.setViewportSize(input.viewport)
   let t0 = Date.now()
   await gotoPatiently(page, surfaceUrl(input.baseUrl, input.path))
@@ -203,6 +211,7 @@ export async function capturePage(
   const serious = probes?.axe.filter((v) => v.impact === 'serious') ?? []
   const critical = probes?.axe.filter((v) => v.impact === 'critical') ?? []
   const key = scorecardPageKey(input.key ?? input.path)
+  const publicPage = input.signedOut === true && !SIGN_IN_PATH_RE.test(new URL(page.url()).pathname) && (await page.locator('input[type="password"]:visible').count()) === 0
   return {
     early,
     settled,
@@ -233,6 +242,7 @@ export async function capturePage(
       cls: probes?.cls ?? 0,
       viewport: { width: input.viewport.width, height: input.viewport.height },
       ...(f.look && f.look.textNodes > 0 ? { look: f.look } : {}),
+      ...(publicPage ? { publicPage } : {}),
     },
   }
 }
@@ -291,7 +301,7 @@ export function localScorer(via: Exclude<ScoreVia, 'server'>, model: string, cli
     name: `${via}:${model}`,
     async score(facts, folder, ctx) {
       const images = ['early.png', 'settled.png'].filter((n) => existsSync(join(folder, n)))
-      const prompt = `${pageSystemPrompt()}\n\n${pageUserPrompt(facts, { ...ctx, images })}`
+      const prompt = `${pageSystemPrompt(facts)}\n\n${pageUserPrompt(facts, { ...ctx, images })}`
       const a = await ask(prompt, folder, images)
       if (!a.text) return { error: a.error ?? 'No answer.' }
       const parsed = parsePageAnswer(a.text, facts)
@@ -506,7 +516,7 @@ async function captureAll(opts: ScorecardOptions, dir: string, progress: (m: str
       const ctx = await session.freshContext()
       const page = await ctx.newPage()
       try {
-        const cap = await capturePage(page, { baseUrl: opts.url, path, viewport, ignore: session.ignore })
+        const cap = await capturePage(page, { baseUrl: opts.url, path, viewport, ignore: session.ignore, signedOut: !opts.profileDir })
         out.push({ folder: writeCapture(dir, cap), facts: cap.facts })
         progress(`captured ${path} (${cap.facts.settleMs == null ? 'settle time not measured' : cap.facts.settleMs >= MAX_SETTLE_MS ? `still changing after ${MAX_SETTLE_MS / 1000} s` : `${(cap.facts.settleMs / 1000).toFixed(1)} s`})`)
       } catch (err) {

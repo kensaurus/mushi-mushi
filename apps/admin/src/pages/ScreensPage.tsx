@@ -65,7 +65,7 @@ import { usePageData } from '../lib/usePageData'
 import { apiFetchMutate } from '../lib/supabase'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { downloadScreensZip, keepShotUrls, lastAttemptFor } from '../lib/screens'
-import { afterDeployOf, checkAgain, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
+import { afterDeployOf, checkAgain, isUploadedCheck, launchOnly, runProvenance, stoppedEarly } from '../lib/screensProvenance'
 import { screensBandsLine,
   accuracyLabel,
   causeCounted,
@@ -140,6 +140,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // "Try again" really retries (live walk 2026-12-01: it only switched tabs).
   const [siteRetry, setSiteRetry] = useState<SiteRetry | null>(null)
   const [pickNonce, setPickNonce] = useState(0)
+  // "Upload new screenshots" opens the folder picker itself, once per press (report a4076e99).
+  const [openPicker, setOpenPicker] = useState(false)
   const [captureRetry, setCaptureRetry] = useState<(CaptureRetry & { forRun: string }) | null>(null)
   const [filesReady, setFilesReady] = useState(false)
   // Closing "Set up checks" on a first visit stays closed until they open it again.
@@ -280,6 +282,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       siteRetry={siteRetry}
       prefill={params.get('site')}
       pickNonce={pickNonce}
+      openPicker={openPicker}
+      onPickerOpened={() => setOpenPicker(false)}
       captureRetry={captureRetry}
       initial={params.get('retry') === '1' ? retryFiles : null}
       last={newest ? { appVersion: data?.runs.find((r) => r.app_version)?.app_version ?? null, platform: newest.platform ?? null, device: newest.device ?? null } : null}
@@ -398,8 +402,7 @@ function ProjectScreens({ projectId }: { projectId: string }) {
       projectId={projectId}
       checking={data!.checking ?? null}
       onFinished={(id, done) => {
-        // The check open on the page finished: show its result in place.
-        if (done && id !== run.local_run_id) setReadyRun(id)
+        if (done) setReadyRun(id)
         else q.reload()
       }}
     />
@@ -514,7 +517,11 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             launch={launch}
             quiet={noticeQuiet}
             scoreProps={scoreProps}
-            onCheckAgain={() => set({ view: 'add' })}
+            uploaded={isUploadedCheck(run)}
+            onCheckAgain={() => {
+              if (isUploadedCheck(run)) setOpenPicker(true)
+              set({ view: 'add' })
+            }}
             onCheckMoved={checkThere}
           />
           {/* Desktop (2026-12-10): what to fix and the map in the main column; which check this is,
@@ -628,7 +635,7 @@ function PastChecks({
   current: string
   appName: string
   onOpen: (id: string) => void
-  /** A folder review that lost its page was finished (open it) or stopped (reload). */
+  /** A folder review that lost its page was finished (open it), or started on the server or stopped (reload). */
   onStalledChanged: (id: string, finished: boolean) => void
 }) {
   const [ticked, setTicked] = useState<string[]>([])
@@ -683,7 +690,7 @@ function PastChecks({
               ) : r.upload?.stalled ? (
                 <Badge tone="warn">review stopped</Badge>
               ) : r.status !== 'done' ? (
-                <Badge tone="neutral">{runInProgress(r) ? 'checking now' : runStateWord(r)}</Badge>
+                <Badge tone="neutral">{r.upload?.sending ? 'receiving pictures' : runInProgress(r) ? 'checking now' : runStateWord(r)}</Badge>
               ) : null}
               {shown ? (
                 <Badge tone="brand">Showing</Badge>
