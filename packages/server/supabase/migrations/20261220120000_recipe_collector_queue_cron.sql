@@ -15,6 +15,13 @@ begin
     return;
   end if;
 
+  -- Production may refuse 20261217150100 because it is dated before migrations
+  -- already applied. Do not point the crons at queue functions that are missing.
+  if to_regprocedure('mushi.enqueue_daily_recipe_collection(date)') is null
+     or to_regprocedure('mushi.recipe_collector_has_work()') is null then
+    return;
+  end if;
+
   if exists (select 1 from cron.job where jobname = 'mushi-recipe-collector-daily') then
     perform cron.alter_job(
       (select jobid from cron.job where jobname = 'mushi-recipe-collector-daily'),

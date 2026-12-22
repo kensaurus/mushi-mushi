@@ -1,6 +1,14 @@
 {
   "$comment": "Applied migrations whose code was edited after their first commit (scripts/check-migration-edits.mjs, MB-119). Each pins the code hash it has now and says why hosted is fine. A fix to an applied migration is a new migration, not an entry here.",
   "edits": {
+    "deploy/helm/migrations/20261220120000_recipe_collector_queue_cron.sql": {
+      "reason": "Not applied anywhere when edited (written on this pull request, edited 2026-12-22): the cron rewire now returns when the queue functions are missing, so a skipped earlier migration cannot replace the working HTTP cron. Hosted and self-host first run this version.",
+      "hash": "4eeadc08935f936b"
+    },
+    "packages/server/supabase/migrations/20261220120000_recipe_collector_queue_cron.sql": {
+      "reason": "Not applied anywhere when edited (written on this pull request, edited 2026-12-22): the cron rewire now returns when the queue functions are missing, so a skipped earlier migration cannot replace the working HTTP cron. Hosted and self-host first run this version.",
+      "hash": "4eeadc08935f936b"
+    },
     "deploy/helm/migrations/20261217150100_recipe_collector_queue.sql": {
       "reason": "Not applied anywhere when edited (written on this pull request, edited 2026-12-20 after master brought ADR 0093): recipe_collection_jobs now calls require_second_step, guarded because this file is dated before 20261218350000. Hosted and self-host first run this version.",
       "hash": "e23378f1a4c51fd7"

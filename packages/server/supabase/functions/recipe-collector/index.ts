@@ -126,6 +126,9 @@ async function runFinalize(db: Db, runDate: string, projectIds: string[], opts: 
   const repriced = await repriceTransientInvocations(db)
   let reconcile: Array<{ instanceId: string; status: string; reason?: string }> = []
   try {
+    if (Date.now() - t0 > ORG_START_BUDGET_MS) {
+      clog.info('llm cost reconciliation skipped; finalize budget reached', { runDate })
+    } else {
     reconcile = await reconcileLlmCosts(db, {
       alert: (projectId, { provider, day, result }) =>
         emitOpsEvent(db, {
@@ -146,6 +149,7 @@ async function runFinalize(db: Db, runDate: string, projectIds: string[], opts: 
           },
         }),
     })
+    }
   } catch (err) {
     clog.error('llm cost reconciliation failed', { err: String(err) })
   }
@@ -269,9 +273,21 @@ export async function handler(req: Request): Promise<Response> {
         .eq('run_date', job.run_date)
         .eq('kind', 'project')
       const projectIds = ((dayJobs ?? []) as Array<{ project_id: string | null }>).map((r) => r.project_id).filter((id): id is string => Boolean(id))
-      finalizeSummary = await runFinalize(db, job.run_date, projectIds)
-      await completeJob(db, job, { ok: true, result: finalizeSummary }, new Date())
-      clog.info('recipe collection finalize complete', { runDate: job.run_date, orgs: finalizeSummary.orgs, failedAlerts: finalizeSummary.failedAlerts })
+      try {
+        finalizeSummary = await runFinalize(db, job.run_date, projectIds)
+        await completeJob(db, job, { ok: true, result: finalizeSummary }, new Date())
+        clog.info('recipe collection finalize complete', { runDate: job.run_date, orgs: finalizeSummary.orgs, failedAlerts: finalizeSummary.failedAlerts })
+      } catch (err) {
+        const message = String((err as Error)?.message ?? err).slice(0, 500)
+        const outcome = await completeJob(db, job, { ok: false, error: message }, new Date())
+        clog.error('recipe collection finalize failed', { runDate: job.run_date, err: message, status: outcome.status })
+        if (outcome.status === 'failed') {
+          for (const projectId of projectIds) {
+            await emitRecipeJobFailed((pid, input) => emitOpsEvent(db, { projectId: pid, input }), projectId, job.run_date, message).catch(() => {})
+          }
+        }
+        finalizeSummary = null
+      }
       break
     }
 

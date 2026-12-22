@@ -31,9 +31,13 @@ vi.mock('../../supabase/functions/_shared/recipe-phase2.ts', () => ({
   collectProjectPhase2: async () => ({ gates: [] }),
   collectOrgPortfolio: async () => ({ findings: 0, resolved: 0, unknown: 0 }),
 }))
+const finalize = vi.hoisted(() => ({ fail: false }))
 vi.mock('../../supabase/functions/_shared/llm-cost-reconcile.ts', () => ({
   GAP_ALERT_PCT: 10,
-  repriceTransientInvocations: async () => ({ checked: 0, priced: 0 }),
+  repriceTransientInvocations: async () => {
+    if (finalize.fail) throw new Error('reconcile exploded')
+    return { checked: 0, priced: 0 }
+  },
   reconcileLlmCosts: async () => [],
 }))
 vi.mock('../../supabase/functions/_shared/ops-events.ts', () => ({
@@ -93,5 +97,49 @@ describe('recipe-collector handler before the queue migration', () => {
     expect(body.data.total).toBe(4)
     expect(body.data.collected).toBe(4)
     expect(collected).toEqual(ids)
+  })
+
+  // mushi-report: 186662b9-0612-452e-a30f-4d2dce7e256a
+  it('records a failed finalize job instead of marking it done when finalize throws', async () => {
+    finalize.fail = true
+    const job = {
+      id: '3000000a-0000-4000-8000-000000000001',
+      run_date: '2026-12-22',
+      kind: 'finalize',
+      project_id: null,
+      status: 'running',
+      attempts: 2,
+      max_attempts: 2,
+      run_after: '2026-12-22T03:35:00Z',
+      claimed_at: '2026-12-22T03:35:00Z',
+      lease_until: '2026-12-22T03:40:00Z',
+      started_at: '2026-12-22T03:35:00Z',
+      finished_at: null,
+      last_error: null,
+      result: null,
+      created_at: '2026-12-22T03:35:00Z',
+    }
+    holder.db = makeFakeDb(
+      {
+        recipe_collection_jobs: [
+          job,
+          { id: '3000000a-0000-4000-8000-000000000002', run_date: '2026-12-22', kind: 'project', project_id: ids[0], status: 'done' },
+        ],
+        projects: [{ id: ids[0], organization_id: '0000000a-0000-4000-8000-000000000000' }],
+      } as never,
+      {
+        autoId: true,
+        rpc: (fn) => (fn === 'claim_next_recipe_collection_job' ? [job] : null),
+      },
+    )
+    const res = await handler(new Request('https://x.test/recipe-collector', {
+      method: 'POST',
+      body: JSON.stringify({ trigger: 'cron', mode: 'tick' }),
+    }))
+    expect(res.status).toBe(200)
+    const row = (holder.db as { table: (name: string) => Array<Record<string, unknown>> }).table('recipe_collection_jobs').find((r) => r.id === job.id)
+    expect(row?.status).toBe('failed')
+    expect(String(row?.last_error)).toContain('reconcile exploded')
+    finalize.fail = false
   })
 })

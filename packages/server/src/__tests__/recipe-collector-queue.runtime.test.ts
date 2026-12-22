@@ -15,6 +15,8 @@ const HELM = read('../../../../deploy/helm/migrations/20261217150100_recipe_coll
 const WAIT_400S = read('../../supabase/migrations/20261219110000_slow_daily_crons_wait_400s.sql')
 const CRON_RESTORE = read('../../supabase/migrations/20261220120000_recipe_collector_queue_cron.sql')
 const CRON_RESTORE_HELM = read('../../../../deploy/helm/migrations/20261220120000_recipe_collector_queue_cron.sql')
+const CATCHUP = read('../../supabase/migrations/20261222120000_recipe_collector_queue_catchup.sql')
+const CATCHUP_HELM = read('../../../../deploy/helm/migrations/20261222120000_recipe_collector_queue_catchup.sql')
 
 const P1 = '1000000a-0000-4000-8000-000000000001'
 const P2 = '1000000b-0000-4000-8000-000000000002'
@@ -192,11 +194,72 @@ describe('migration 20261217150000 on real Postgres (PGlite)', () => {
       expect(afterWait.command).toContain("cron_http_post('recipe-collector'")
 
       expect(CRON_RESTORE_HELM).toBe(CRON_RESTORE)
+      expect(CATCHUP_HELM).toBe(CATCHUP)
       await cronDb.exec(CRON_RESTORE)
+      await cronDb.exec(CATCHUP)
       const restored = (await cronDb.query<{ jobname: string; command: string }>(
         `select jobname, command from cron.job order by jobname`,
       )).rows
       expect(restored).toEqual([
+        { jobname: 'mushi-recipe-collector-daily', command: 'select mushi.enqueue_daily_recipe_collection();' },
+        {
+          jobname: 'mushi-recipe-collector-tick',
+          command: "select mushi.cron_http_post('recipe-collector', jsonb_build_object('trigger', 'cron', 'mode', 'tick'), 150000) where mushi.recipe_collector_has_work();",
+        },
+      ])
+    } finally {
+      await cronDb.close()
+    }
+  })
+
+  // mushi-report: 186662b9-0612-452e-a30f-4d2dce7e256a
+  it('leaves the HTTP daily cron alone when the queue functions are missing, then the catch-up migration installs them', async () => {
+    const cronDb = new PGlite()
+    try {
+      await cronDb.exec(`
+        create role anon;
+        create role authenticated;
+        create role service_role;
+        create schema mushi;
+        create schema cron;
+        create table public.projects (id uuid primary key);
+        create table public.project_repos (project_id uuid not null, is_primary boolean not null default false);
+        create table public.connector_bindings (project_id uuid not null);
+        create table public.connector_instances (project_id uuid);
+        create table public.connector_snapshots (project_id uuid, is_current boolean not null default true, observed_at timestamptz not null);
+        create table public.app_recipe_snapshots (project_id uuid, is_current boolean not null default true, captured_at timestamptz not null);
+        create table cron.job (jobid serial primary key, jobname text unique not null, schedule text not null, command text not null);
+        insert into cron.job (jobname, schedule, command)
+        values ('mushi-recipe-collector-daily', '35 3 * * *', $$select mushi.cron_http_post('recipe-collector', jsonb_build_object('trigger', 'cron'), 400000);$$);
+        create or replace function cron.schedule(p_name text, p_schedule text, p_command text) returns integer language plpgsql as $$
+        declare v_id integer;
+        begin
+          insert into cron.job (jobname, schedule, command) values (p_name, p_schedule, p_command)
+          on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command
+          returning jobid into v_id;
+          return v_id;
+        end;
+        $$;
+        create or replace function cron.alter_job(job_id integer, schedule text default null, command text default null) returns void language plpgsql as $$
+        begin
+          update cron.job
+             set schedule = coalesce(alter_job.schedule, cron.job.schedule),
+                 command = coalesce(alter_job.command, cron.job.command)
+           where jobid = job_id;
+        end;
+        $$;
+      `)
+      await cronDb.exec(CRON_RESTORE)
+      const skipped = (await cronDb.query<{ command: string }>(
+        `select command from cron.job where jobname = 'mushi-recipe-collector-daily'`,
+      )).rows[0]!
+      expect(skipped.command).toContain("cron_http_post('recipe-collector'")
+
+      await cronDb.exec(CATCHUP)
+      const jobs = (await cronDb.query<{ jobname: string; command: string }>(
+        `select jobname, command from cron.job order by jobname`,
+      )).rows
+      expect(jobs).toEqual([
         { jobname: 'mushi-recipe-collector-daily', command: 'select mushi.enqueue_daily_recipe_collection();' },
         {
           jobname: 'mushi-recipe-collector-tick',
