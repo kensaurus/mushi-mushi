@@ -223,6 +223,13 @@ const WHY_COUNT: Record<NonNullable<ScreensEvidence['notChecked']>[number]['why'
   side_by_side_disagrees: ['is not conclusive (side by side, the old screen did not win)', 'are not conclusive (side by side, the old screen did not win)'],
 }
 
+/** Why one page was not compared, after "this page ". A reason this console does not know says only that. */
+export function notComparedWords(why: string): string {
+  if (why === 'no_base') return 'was not captured before the change'
+  if (why === 'no_head') return 'was not captured with the change'
+  return WHY_COUNT[why as keyof typeof WHY_COUNT]?.[0] ?? 'could not be compared'
+}
+
 /**
  * The screens check's coverage and the judge's noise in one line (ADR 0112):
  * "4 of 6 pages compared · 2 need a sign-in · noise ±0.5, held at a drop of 2".

@@ -3,7 +3,7 @@
  * PURPOSE: One open pull request's "Mushi check" (ADR 0116) on Fixes → Pull
  *          requests: the word (OK, Needs you, Not checked, Running),
  *          the one sentence that says why, every problem by file and line
- *          behind "Show the problems", and the next step: Check again, Check
+ *          behind "Show the problems", and the next step: See the screens, Check again, Check
  *          this pull request now (open before the check was on), or Override
  *          with a reason (owners and admins; the server refuses others in
  *          words). The row is the target of GitHub's "Details" link.
@@ -11,6 +11,7 @@
 
 import { useState } from 'react'
 import { Badge, Btn, Input } from '../ui'
+import { SeeTheScreens } from './CheckScreens'
 import {
   isMushiCheckNote,
   mushiCheckState,
@@ -131,6 +132,7 @@ export function MushiCheckLine({ projectId, repo, number, check, mode, onChanged
         )}
         {more ? (
           <>
+            {check.hasScreens && <SeeTheScreens projectId={projectId} number={number} checkId={check.id} />}
             <Btn kind="run" size="sm" variant="ghost" loading={busy && !overriding} disabled={busy} onClick={() => void act(() => (check.stale ? runMushiCheck(projectId, repo, number) : recheckMushiCheck(check.id)))} data-testid="mushi-check-again">
               Check again
             </Btn>

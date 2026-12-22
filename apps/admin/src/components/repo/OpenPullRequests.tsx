@@ -49,8 +49,9 @@ import { diffAreaWords, diffReadBlocksMerge, fetchDiffRead, type DiffReadView } 
 import { MergeGateRefusal } from '../fixes/MergeGateRefusal'
 import { FixDiffReader } from '../fixes/FixDiffReader'
 import { AskForChanges } from '../fixes/AskForChanges'
+import { SeeTheScreens } from './CheckScreens'
 import { MushiCheckLine, shortReason } from './MushiCheckLine'
-import { mushiCheckBlocker, mushiCheckState, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
+import { mushiCheckBlocker, mushiCheckState, screensNeedLook, type MushiCheckMode, type MushiCheckView } from '../../lib/mushiCheck'
 import { StartingPointHint } from '../onboarding/StartingPointHint'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { withPersonProof } from '../../lib/personProof'
@@ -415,7 +416,14 @@ function OpenPullRequestRow({
           <IconExternalLink className="ml-1 inline h-3 w-3" />
         </a>
       }
-      sub={mushiWhy}
+      sub={
+        mushiWhy && mushi && pr.mushiCheck && screensNeedLook(pr.mushiCheck) ? (
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+            <span className="min-w-0 truncate">{mushiWhy}</span>
+            <SeeTheScreens link projectId={projectId} number={pr.number} checkId={pr.mushiCheck.id} />
+          </span>
+        ) : mushiWhy
+      }
       meta={
         <>
           {pr.draft && <span title="Draft: mark it ready on GitHub first."><Badge tone="neutral">Draft</Badge></span>}

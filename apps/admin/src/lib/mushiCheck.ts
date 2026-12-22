@@ -48,6 +48,20 @@ export interface MushiCheckView {
   postError: string | null
   override: { reason: string; at: string } | null
   checkedAt: string
+  /** A picture of at least one side is stored. Absent from older servers. */
+  hasScreens?: boolean
+}
+
+/** One side of a page: its picture (a link that stops working after 15 minutes), or why there is none. */
+export type CheckScreenSide = { url: string } | { missing: 'not_captured' | 'not_stored' }
+
+export interface CheckScreen {
+  path: string
+  before: CheckScreenSide
+  after: CheckScreenSide
+  worse: boolean
+  /** The reason code (qualityGate.ts notComparedWords); null when it was compared. */
+  notCompared: string | null
 }
 
 interface MushiCheckRecent extends MushiCheckView {
@@ -115,6 +129,11 @@ export function screensCoverageLine(c: MushiCheckList['screensCoverage']): { tex
   if (c.unconfigured > 0) parts.push(`${c.unconfigured} not compared because no serve command is set`)
   if (c.notCompared > 0) parts.push(`${c.notCompared} not compared for other reasons`)
   return { text: `${parts.join('; ')}.`, unconfigured: c.unconfigured > 0 }
+}
+
+/** A finished check that could not settle the screens: looking is the person's next step, and there are pictures to look at. */
+export function screensNeedLook(v: Pick<MushiCheckView, 'status' | 'stale' | 'override' | 'checks' | 'hasScreens'>): boolean {
+  return v.hasScreens === true && v.status === 'done' && !v.stale && !v.override && v.checks.some((c) => c.id === 'screens' && c.status === 'not_checked' && !c.advisory)
 }
 
 /** A fail that never holds (pr_check_rules_advisory): the console shows it as a Note. */
@@ -228,6 +247,11 @@ export function mushiCheckPolicyText(input: { mode: MushiCheckMode; scoreDrop: n
 
 export function loadMushiChecks(projectId: string, opts: { setup?: boolean } = {}) {
   return apiFetch<MushiCheckList>(`/v1/admin/projects/${encodeURIComponent(projectId)}/pr-checks${opts.setup ? '?setup=1' : ''}`)
+}
+
+/** A check's pages, before and after. */
+export function checkScreens(projectId: string, checkId: string) {
+  return apiFetch<{ headSha: string; pages: CheckScreen[] }>(`/v1/admin/projects/${encodeURIComponent(projectId)}/pr-checks/${encodeURIComponent(checkId)}/screens`)
 }
 
 export function recheckMushiCheck(checkId: string) {

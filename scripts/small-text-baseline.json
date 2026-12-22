@@ -504,7 +504,7 @@
   "apps/admin/src/components/ux-runs/UxRunPullRequest.tsx": 2,
   "apps/admin/src/components/ux-runs/UxScorecardView.tsx": 6,
   "apps/admin/src/components/ux-runs/UxStartRunCard.tsx": 1,
-  "apps/admin/src/components/ux-runs/UxSurfaceDetail.tsx": 10,
+  "apps/admin/src/components/ux-runs/UxSurfaceDetail.tsx": 8,
   "apps/admin/src/components/VerifySetupPanel.tsx": 4,
   "apps/admin/src/components/VersionBadge.tsx": 10,
   "apps/admin/src/components/voice/VoiceSessionsList.tsx": 3,
