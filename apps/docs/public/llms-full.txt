@@ -19779,7 +19779,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/agent-config-worms
 
 ---
 title: Scripts planted for coding agents
-description: Malware like AI Hulud hides in the settings that Claude Code, Gemini CLI, Cursor and VS Code read when you open a repo. How to check your repo, and what Mushi Mushi does.
+description: Malware like AI Hulud hides in the settings that Claude Code, Gemini CLI, Cursor and VS Code read when you open a repo. How to check, and what Mushi Mushi does.
 ---
 
 # Scripts planted for coding agents
