@@ -2,6 +2,7 @@
  * The AI review's experience findings as status rows (ADR 0131, 0118): shared words, plain
  * labels, codes never shown.
  */
+import type { FixReviewExperience } from './fixReview'
 import { describe, expect, it } from 'vitest'
 import { removalAskedNote, reviewExperienceRows } from './reviewExperience'
 
@@ -38,7 +39,7 @@ describe('reviewExperienceRows', () => {
 })
 
 describe('is the cause shown, and was a removal asked for', () => {
-  const base = { restores_flow: 'yes', new_breakdowns: [], vertical_fit: 'yes', hypothesis_tested: 'yes', hides_useful_seam: false } as const
+  const base: FixReviewExperience = { restores_flow: 'yes', new_breakdowns: [], vertical_fit: 'yes', hypothesis_tested: 'yes', hides_useful_seam: false }
   const cause = (x: object) => reviewExperienceRows({ ...base, ...x }).find((r) => r.key === 'cause_shown')
 
   it('says the one check that would settle a cause that is only likely', () => {

@@ -17,6 +17,7 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { AuditStatusBanner, isAuditStatusBannerCritical } from '../components/audit/AuditStatusBanner'
 import { AuditSnapshotStrip } from '../components/audit/AuditSnapshotStrip'
 import { AuditReadout } from '../components/audit/AuditReadout'
+import { AuditResource } from '../components/audit/AuditResource'
 import { AuditAdminOnly, AuditExportButton, AuditIntegrityBadge, AuditMcpCalls } from '../components/audit/AuditTrailPanels'
 import {
   EMPTY_AUDIT_STATS,
