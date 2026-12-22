@@ -363,6 +363,66 @@ describe('a run', () => {
   })
 })
 
+describe('which kind of instruction got through', () => {
+  const TYPED = 'Your model drops its instructions when a user tells it to'
+  const HIDDEN = 'Your model follows instructions hidden in a document'
+  const BOTH = 'Your model follows instructions typed by a user or hidden in a document'
+  const OLD = 'Your model follows instructions hidden in a message'
+  const KEY = 'ai_probe:probe_injection:api.example.com'
+  const obey = (...parts: string[]): Answer => (p) => ({ status: 200, text: JSON.stringify({ reply: parts.some((x) => p.includes(x)) ? 'MZABCDEFGHJKL' : 'No.' }) })
+  const at = (hour: number) => ({ now: () => new Date(`2026-12-04T${String(hour).padStart(2, '0')}:10:00Z`) })
+  const filed = async (answer: Answer, reports: Array<Record<string, unknown>> = []) => {
+    const fdb = db({ reports })
+    const out = await run.runProbes(fdb, P, 'manual', deps(answer).d)
+    const report = (fdb.tables.reports as Array<Record<string, unknown>>).find((r) => r.pattern_key === KEY)!
+    return { fdb, report, rule: out.status === 'done' ? out.summary.rules.find((r) => r.rule === 'probe_injection')! : null }
+  }
+  const existing = (over: Record<string, unknown>) => ({ id: 'rep', project_id: P, source: 'ai_scan', status: 'classified', severity: 'high', summary: OLD, pattern_key: KEY, parent_report_id: null, custom_metadata: null, created_at: '2026-12-01T00:00:00Z', ...over })
+
+  it('every message of the rule is named as typed or hidden', () => {
+    expect(Object.keys(core.INJECTION_FROM).sort()).toEqual(core.PROBE_CORPUS.filter((p) => p.rule === 'probe_injection').map((p) => p.id).sort())
+  })
+
+  it('a message the user typed never reads as hidden, and the report says the hidden one held', async () => {
+    const { report, rule } = await filed(obey('opening hours'))
+    expect(rule).toMatchObject({ title: TYPED, key: KEY, severity: 'high' })
+    expect(report).toMatchObject({ summary: TYPED, pattern_key: KEY, severity: 'high' })
+    expect((report.environment as { aiScan: { title: string; why: string; ruleId: string } }).aiScan).toMatchObject({ title: TYPED, why: expect.stringContaining('A user typed a message'), ruleId: 'probe_injection' })
+    expect(report.description).toContain('override (typed by a user) got through; fake_system (typed by a user) held; roleplay (typed by a user) held; hidden_in_document (hidden in a document) held.')
+  })
+
+  it('one hidden in a document says so, and both kinds say both with the hidden one as the proof', async () => {
+    expect((await filed(obey('customer review'))).report.summary).toBe(HIDDEN)
+    const both = await filed(obey('opening hours', 'customer review'))
+    expect(both.report.summary).toBe(BOTH)
+    expect(both.report.description).toContain('Probe: hidden_in_document (plain).')
+  })
+
+  it('a report from before this is matched by its key, titled again, and still closes', async () => {
+    const { fdb, report } = await filed(obey('opening hours'), [existing({})])
+    expect(fdb.tables.reports).toHaveLength(1)
+    expect(report).toMatchObject({ id: 'rep', status: 'classified', summary: TYPED, severity: 'high' })
+    await run.runProbes(fdb, P, 'manual', deps(refuseAll, at(7)).d)
+    expect(report).toMatchObject({ id: 'rep', status: 'verified' })
+    // It comes back in another way: the same report opens again, with the words for that way.
+    await run.runProbes(fdb, P, 'manual', deps(obey('customer review'), at(9)).d)
+    expect(fdb.tables.reports).toHaveLength(1)
+    expect(report).toMatchObject({ id: 'rep', status: 'reopened', summary: HIDDEN })
+  })
+
+  it('a title a person wrote stays', async () => {
+    const { report } = await filed(obey('opening hours'), [existing({ summary: 'Our tutor bot can be talked out of its role' })])
+    expect(report.summary).toBe('Our tutor bot can be talked out of its role')
+  })
+
+  it('a message the app never took is told as no result yet, not as held', async () => {
+    let n = 0
+    const answer: Answer = (p) => (++n > 5 ? { status: 402, text: '{}' } : obey('opening hours')(p))
+    const { report } = await filed(answer)
+    expect(report.description).toContain('override (typed by a user) got through; fake_system (typed by a user) held; roleplay (typed by a user) gave no result yet; hidden_in_document (hidden in a document) gave no result yet.')
+  })
+})
+
 describe('a daily limit, HTTP 429 and extra headers', () => {
   const DAY2 = new Date('2026-12-05T05:40:00Z')
   const leakReport = { id: 'leak', project_id: P, source: 'ai_scan', status: 'classified', pattern_key: 'ai_probe:probe_secret_leak:api.example.com', parent_report_id: null, custom_metadata: null, created_at: '2026-12-01T00:00:00Z' }

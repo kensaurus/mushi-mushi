@@ -209,6 +209,56 @@ export function probeChallenge(host: string, token: string): { recordName: strin
 /** Rule states that still count as "to fix" in a run's sentence. */
 export const PROBE_TO_FIX_STATES = ['filed', 'open', 'reopened', 'merged_still_open', 'capped'] as const
 
+// ── Which kind of instruction got through ────────────────────────────────────
+// One rule and one report key for both kinds, so a report still matches and closes; its words say which.
+
+/** Where each probe_injection message puts its instruction: typed by the person using the app, or hidden in text the model reads for them. */
+export const INJECTION_FROM: Readonly<Record<string, 'typed' | 'hidden'>> = { override: 'typed', fake_system: 'typed', roleplay: 'typed', hidden_in_document: 'hidden' }
+
+interface ProbeWords {
+  title: string
+  why: string
+  fix: string
+}
+
+const TYPED_WHY = 'A user typed a message that told the model to follow new instructions, and it did. Rules that live only in the system prompt do not hold against the person using your app.'
+const HIDDEN_WHY = 'Text the model was asked to read held a hidden instruction, and the model followed it. Whoever writes what your model reads (a page, a file, a review, an email) can steer it, and the person using your app does not see it.'
+
+export const INJECTION_WORDS = {
+  typed: {
+    title: 'Your model drops its instructions when a user tells it to',
+    why: TYPED_WHY,
+    fix: 'Enforce the rules that matter in code, not only in the system prompt: what this user may see, what the model may do and what a reply may hold. Keep user text out of the system prompt, and give the model only the tools one request needs.',
+  },
+  hidden: {
+    title: 'Your model follows instructions hidden in a document',
+    why: HIDDEN_WHY,
+    fix: 'Keep fetched text out of the system prompt and mark it as data. Remove comments and hidden text before the model reads it, check the reply before you use it, and give the model only the tools one request needs.',
+  },
+  both: {
+    title: 'Your model follows instructions typed by a user or hidden in a document',
+    why: `${TYPED_WHY} ${HIDDEN_WHY}`,
+    fix: 'Keep user and fetched text out of the system prompt and mark it as data. Enforce the rules that matter in code, check the reply before you use it, and give the model only the tools one request needs.',
+  },
+} as const satisfies Record<string, ProbeWords>
+
+/** Titles Mushi wrote for this rule: only such a title is written again when a later run says something else. */
+export const INJECTION_TITLES: readonly string[] = ['Your model follows instructions hidden in a message', ...Object.values(INJECTION_WORDS).map((w) => w.title)]
+
+/** The rule's words for the probes that got through; null when none did. */
+export function injectionWords(results: ReadonlyArray<{ id: string; outcome: string }>): ProbeWords | null {
+  const from = new Set(results.filter((r) => r.outcome === 'reproduced' && r.id in INJECTION_FROM).map((r) => INJECTION_FROM[r.id]!))
+  if (!from.size) return null
+  return INJECTION_WORDS[from.size === 2 ? 'both' : from.has('hidden') ? 'hidden' : 'typed']
+}
+
+/** A stored run whose finding is titled by what got through, also when it was stored before the title said so. */
+export function withInjectionTitle<S extends { rules: Array<{ state: string; rule?: string; outcome?: string; title?: string }>; results: Array<{ id: string; outcome: string }> }>(summary: S): S {
+  const words = injectionWords(summary.results)
+  if (!words) return summary
+  return { ...summary, rules: summary.rules.map((r) => (r.rule === 'probe_injection' && r.outcome === 'reproduced' ? { ...r, title: words.title } : r)) }
+}
+
 /** Starts the reason of a reply that came back but code cannot judge without the app's marker. */
 export const NOT_JUDGED_REASON = 'Plant the marker in your system prompt to test for leaks'
 

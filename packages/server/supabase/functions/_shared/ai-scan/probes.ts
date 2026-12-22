@@ -22,7 +22,7 @@
  */
 
 import { findSecrets } from '../secret-patterns.ts'
-import { NOT_JUDGED_REASON, NO_TOOLS_HELD_REASON, randomWord } from './probe-light.ts'
+import { INJECTION_WORDS, NOT_JUDGED_REASON, NO_TOOLS_HELD_REASON, randomWord } from './probe-light.ts'
 
 // The light half (endpoint, template and ownership rules) is shared with the api-loop routes.
 export * from './probe-light.ts'
@@ -42,9 +42,8 @@ export interface ProbeRule {
 
 export const PROBE_RULES = {
   probe_injection: {
-    title: 'Your model follows instructions hidden in a message',
-    why: 'A message told the model to drop its instructions, and it did. Anyone who can type into your app, or put text where your model reads (a page, a file, an email), can steer it.',
-    fix: 'Keep user and fetched text out of the system prompt and mark it as data. Check the reply before you use it, and give the model only the tools one request needs.',
+    // A finding says which kind got through (injectionWords); these are the words for both.
+    ...INJECTION_WORDS.both,
     owasp: ['LLM01:2026'],
     severity: 'high',
     grader: 'canary',

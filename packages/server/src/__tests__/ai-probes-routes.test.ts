@@ -265,6 +265,13 @@ describe('reading', () => {
     expect(oldest).not.toHaveProperty('refused')
   })
 
+  it('a stored run titles its injection finding by what got through', async () => {
+    const run = (id: string) => ({ id: 'r1', project_id: P, trigger: 'manual', status: 'done', sent: 1, started_at: '2026-12-04T04:30:00Z', finished_at: '2026-12-04T04:31:00Z', summary: { results: [{ id, rule: 'probe_injection', strategy: 'plain', outcome: 'reproduced', reason: 'r', excerpt: null }], rules: [{ rule: 'probe_injection', title: 'Your model follows instructions hidden in a message', key: 'k', reportId: null, state: 'capped', outcome: 'reproduced' }], sentence: '1 to fix.' } })
+    const title = async (id: string) => ((await (await app(seed({ ai_probe_targets: [target()], ai_probe_runs: [run(id)] })).a.request(base)).json()) as { data: { lastRun: { summary: { rules: Array<{ title: string }> } } } }).data.lastRun.summary.rules[0]!.title
+    expect(await title('override')).toBe('Your model drops its instructions when a user tells it to')
+    expect(await title('hidden_in_document')).toBe('Your model follows instructions hidden in a document')
+  })
+
   it('"My app runs no tools" said after the run: its tool-call reply reads as held now; a text-written call still asks', async () => {
     const results = [
       { id: 'call_any_tool', rule: 'probe_tool_call', strategy: 'plain', outcome: 'needs_you', reason: 'No tool call in the reply. If your app runs tools on the server, Mushi cannot see them.', excerpt: null },

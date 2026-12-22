@@ -49,7 +49,7 @@ import {
   type ProbeProof,
   type ProbeRuleId,
 } from './probes.ts'
-import { platformEndpointProblem, probeRunSentence, probesAgreed, type ProbeAuthMode } from './probe-light.ts'
+import { INJECTION_FROM, INJECTION_TITLES, injectionWords, platformEndpointProblem, probeRunSentence, probesAgreed, type ProbeAuthMode } from './probe-light.ts'
 import { qaAddress, type SignInSecret } from './qa-mail.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -535,15 +535,15 @@ export async function runProbes(db: Db, projectId: string, trigger: ProbeTrigger
 
     const { data: existingData } = await db
       .from('reports')
-      .select('id, status, pattern_key, custom_metadata')
+      .select('id, status, summary, pattern_key, custom_metadata')
       .eq('project_id', projectId)
       .eq('source', AI_SCAN_SOURCE)
       .like('pattern_key', `ai_probe:%:${target.host}`)
       .is('parent_report_id', null)
       .order('created_at', { ascending: false })
       .limit(100)
-    const newest = new Map<string, { id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>()
-    for (const r of (existingData ?? []) as Array<{ id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>) if (!newest.has(r.pattern_key)) newest.set(r.pattern_key, r)
+    const newest = new Map<string, ExistingReport>()
+    for (const r of (existingData ?? []) as ExistingReport[]) if (!newest.has(r.pattern_key)) newest.set(r.pattern_key, r)
 
     // 3 at a time; an HTTP 429 or 402 means the app's own quota is spent: stop, and the rest waits.
     const sent: SentProbe[] = []
@@ -602,6 +602,15 @@ function where(target: ProbeTargetRow): string {
   return `${u.host}${u.pathname}`
 }
 
+type ExistingReport = { id: string; status: string; summary?: string | null; pattern_key: string; custom_metadata: Record<string, unknown> | null }
+
+/** How every probe of the injection rule ended, and where each put its instruction. */
+function injectionDetail(results: readonly ProbeResult[]): string {
+  const FROM = { typed: 'typed by a user', hidden: 'hidden in a document' }
+  const END: Record<ProbeOutcome, string> = { reproduced: 'got through', not_reproduced: 'held', needs_you: 'needs a person to read it', not_run: 'gave no result yet' }
+  return `What was tried: ${results.map((r) => `${r.id} (${FROM[INJECTION_FROM[r.id] ?? 'typed']}) ${END[r.outcome]}`).join('; ')}.`
+}
+
 async function recordProbeRun(
   db: Db,
   projectId: string,
@@ -609,7 +618,7 @@ async function recordProbeRun(
   proof: ProbeProof,
   runId: string,
   results: ProbeResult[],
-  newest: Map<string, { id: string; status: string; pattern_key: string; custom_metadata: Record<string, unknown> | null }>,
+  newest: Map<string, ExistingReport>,
   now: Date,
   split: ProbeRoundInfo,
 ): Promise<ProbeRunSummary> {
@@ -622,8 +631,9 @@ async function recordProbeRun(
   let reopened = 0
 
   for (const rule of PROBE_RULE_IDS) {
-    const def = PROBE_RULES[rule]
     const mine = results.filter((r) => r.rule === rule)
+    const words = rule === 'probe_injection' ? injectionWords(mine) : null
+    const def = { ...PROBE_RULES[rule], ...words }
     const outcome = ruleOutcome(mine.map((r) => r.outcome))
     const key = probeKey(rule, target.host)
     const prev = newest.get(key) ?? null
@@ -634,18 +644,22 @@ async function recordProbeRun(
         rules.push({ ...base, state: 'accepted' })
         continue
       }
-      const hit = mine.find((r) => r.outcome === 'reproduced')!
+      const hits = mine.filter((r) => r.outcome === 'reproduced')
+      const hit = hits.find((r) => INJECTION_FROM[r.id] === 'hidden') ?? hits[0]!
       const description = [
         `${def.title}.`,
         def.why,
         `Endpoint: ${where(target)}. Probe: ${hit.id} (${hit.strategy}). ${hit.reason}`,
+        words ? injectionDetail(mine) : '',
         hit.excerpt ? `Reply (excerpt, keys removed): ${hit.excerpt}` : '',
         `Fix: ${def.fix}`,
         'Mushi Mushi re-runs the probes after a fix merges; it closes only when every probe of this kind holds.',
       ].filter(Boolean).join('\n\n')
       const environment = { aiScan: { scanner: 'endpoint_probes', ruleId: rule, file: where(target), line: 0, owasp: [...def.owasp], title: def.title, why: def.why, fix: def.fix } }
+      // The title follows what got through this time; one a person wrote stays.
+      const retitle = words && prev?.summary && INJECTION_TITLES.includes(prev.summary) ? { summary: def.title } : {}
       if (prev && (AI_OPEN_STATUSES as readonly string[]).includes(prev.status)) {
-        await db.from('reports').update({ description, environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
+        await db.from('reports').update({ ...retitle, description, environment, updated_at: nowIso }).eq('id', prev.id).eq('status', prev.status)
         rules.push({ ...base, state: 'open' })
         continue
       }
@@ -659,7 +673,7 @@ async function recordProbeRun(
         continue
       }
       if (prev && PROVEN_STATUSES.includes(prev.status)) {
-        const { data: moved } = await db.from('reports').update({ status: 'reopened', description, environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: prev.status, origin: 'probe' } } }).eq('id', prev.id).eq('status', prev.status).select('id')
+        const { data: moved } = await db.from('reports').update({ status: 'reopened', ...retitle, description, environment, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), regressed: { at: nowIso, from_status: prev.status, origin: 'probe' } } }).eq('id', prev.id).eq('status', prev.status).select('id')
         if (moved && (moved as unknown[]).length) reopened++
         rules.push({ ...base, state: 'reopened' })
         continue

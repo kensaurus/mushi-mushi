@@ -64,6 +64,7 @@ import {
   utcDayStart,
   templateProblem,
   withCurrentRuleStates,
+  withInjectionTitle,
   withTestedCounts,
   PROBE_TO_FIX_STATES,
   type ProbeAuthMode,
@@ -270,7 +271,7 @@ async function currentSummary(db: Db, projectId: string, stored: unknown, noTool
   const s = summary as { rules?: Array<{ key: string; reportId: string | null; state: string }>; results?: Array<{ id: string; outcome: string; reason?: string }>; sentence?: string; waiting?: string[] } | null
   if (!s || !Array.isArray(s.rules) || !Array.isArray(s.results) || typeof s.sentence !== 'string') return summary
   // What the run really tested, also for runs stored before the counts said so.
-  const run = withTestedCounts(s as Parameters<typeof withCurrentRuleStates>[0])
+  const run = withInjectionTitle(withTestedCounts(s as Parameters<typeof withCurrentRuleStates>[0]))
   const filed = s.rules.filter((r) => (PROBE_TO_FIX_STATES as readonly string[]).includes(r.state))
   // "My app runs no tools" said after the run: its tool-call reply reads as held now, with no report to read.
   if (!filed.length) return noTools ? withCurrentRuleStates(run, new Map(), new Set(), true) : run
