@@ -40,7 +40,9 @@ Make the first line of your final message \`Mushi verdict: <verdict>\`, where <v
 - \`already_fixed\`: the bug no longer happens. Name the commit that fixed it and the file and line that handle it now; without a commit, Mushi leaves the report open for a person to confirm.
 - \`wrong_repo\`: the code to change is in another repository.
 - \`not_actionable\`: nothing in the evidence ties it to code.
-- \`needs_human\`: it waits on a person (a decision, an account, a device, money).`
+- \`needs_human\`: it waits on a person (a decision, an account, a device, money).
+
+With \`needs_human\` or \`not_actionable\`, make the second line \`Needs from you: <one sentence>\`: the one decision, fact, file or access you need, as a question or an instruction ("Send the server log for this request."). Never the symptom or what you found; that goes below it. When a person cannot help, write \`Needs from you: nothing\`.`
 
 /**
  * The prompt without its "## Your task" section (any case), up to the next

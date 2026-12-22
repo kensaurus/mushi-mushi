@@ -1418,7 +1418,7 @@ export async function applyCloudAgentOutcome(
   // The verdict reaches the report and its Sentry issue (ADR 0076): resolve on
   // already_fixed (or wait for an open PR), archive / comment / route otherwise.
   if (noPr?.category) {
-    await applyNoPrVerdict(db, target, { category: noPr.category, reason: noPr.reason }, { now: () => new Date(now) })
+    await applyNoPrVerdict(db, target, { category: noPr.category, reason: noPr.reason, ...('request' in noPr ? { request: noPr.request } : {}) }, { now: () => new Date(now) })
   }
 
   dispatchPluginEventDetached(db, target.projectId, 'fix.failed', {

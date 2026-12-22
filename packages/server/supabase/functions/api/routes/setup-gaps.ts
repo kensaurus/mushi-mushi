@@ -57,7 +57,7 @@ import {
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { readDispatchers, type DispatcherProject } from './pipeline.ts'
 import { enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts'
-import { readFixerOnRequest } from '../../_shared/fix-availability.ts'
+import { readFixerOnRequest } from '../../_shared/fix-availability-db.ts'
 
 const slog = log.child('setup-gaps')
 

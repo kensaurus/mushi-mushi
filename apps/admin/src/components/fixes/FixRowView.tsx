@@ -110,8 +110,8 @@ function rowLabels(actionLabels: ActionLabels | undefined) {
   return {
     openPr: actionLabels?.openPr ?? 'PR',
     retry: actionLabels?.retry ?? 'Retry',
-    expand: actionLabels?.expand ?? 'Expand fix details',
-    collapse: actionLabels?.collapse ?? 'Collapse fix details',
+    expand: actionLabels?.expand ?? 'Details',
+    collapse: actionLabels?.collapse ?? 'Hide details',
   }
 }
 
@@ -299,7 +299,7 @@ function FixRowReport({
   )
 }
 
-/** One action per row (ADR 0069), then the open/close chevron. */
+/** One action per row (ADR 0069), then the button that opens the details, where Ask for changes is. */
 function FixRowActions({
   fix,
   model,
@@ -357,10 +357,12 @@ function FixRowActions({
       <button
         type="button"
         onClick={onToggle}
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-edge-subtle bg-surface-raised text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:size-10"
+        className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-sm border border-edge-subtle bg-surface-raised px-2 text-xs font-medium text-fg-secondary hover:bg-surface-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 max-sm:h-10"
         aria-expanded={isExpanded}
-        aria-label={isExpanded ? labels.collapse : labels.expand}
+        data-testid="fix-row-details"
       >
+        {/* The word is the button's name too: what a person reads is what a screen reader says. */}
+        {isExpanded ? labels.collapse : labels.expand}
         {isExpanded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
       </button>
     </div>

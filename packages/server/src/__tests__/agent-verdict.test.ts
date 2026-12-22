@@ -448,6 +448,20 @@ describe('a machine-closeable verdict closes the bug, ring 0 first (verdict_auto
     expect(close.detail).toContain('nothing in the code to change')
   })
 
+  // 2026-12-22: the contract lets a not_actionable answer ask for something; closing dropped the question.
+  it('not_actionable that asks a person for something stays open; one that asks for nothing closes', async () => {
+    for (const [verdict, n] of [
+      [{ reason: 'Needs from you: Send the server log. Notes: No stack in the event.' }, 0],
+      [{ reason: 'No stack in the event.', request: 'Send the server log for this request.' }, 0],
+      [{ reason: 'Needs from you: nothing Notes: No stack in the event.' }, 1],
+      [{ reason: 'No stack in the event.', request: null }, 1],
+    ] as const) {
+      const { db, queries } = closeWorld({ ring: 0 })
+      await applyNoPrVerdict(db, TARGET, { category: 'not_actionable', ...verdict }, { credentials: async () => null })
+      expect(closes(queries), JSON.stringify(verdict)).toHaveLength(n)
+    }
+  })
+
   // 2026-12-16: it closed five verified bugs whose fixes had gone to the app's other repository.
   it('wrong_repo never closes: it says nothing about the finding (wrong-repo-route.test.ts)', async () => {
     const { db, queries } = closeWorld({ ring: 0 })

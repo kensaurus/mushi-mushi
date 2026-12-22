@@ -1,10 +1,11 @@
 /**
  * FILE: screens.stalled.test.ts
- * PURPOSE: A folder's review runs in the page that uploaded it. When that
- *          page closed part way (P-UP1, live 2026-12-05: 3 of 10 reviewed,
- *          "checking now" for good), Past checks offers Finish the review
- *          (the waiting screens, then the summary, then the check closes) and
- *          Stop it (closes with what was reviewed and gives the budget back).
+ * PURPOSE: A check with no server to review it (sent from a terminal, or by a
+ *          console from before the server reviewed folders) that lost its page
+ *          part way (P-UP1, live 2026-12-05: 3 of 10 reviewed, "checking now"
+ *          for good): Past checks offers Finish the review (the waiting
+ *          screens, then the summary, then the check closes) and Stop it
+ *          (closes with what was reviewed and gives the budget back).
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -64,6 +65,7 @@ describe('a folder review that lost its page', () => {
 
   it('says how far it got, and asks to keep the page open while it finishes', () => {
     expect(stalledReviewLine({ scored: 3, total: 10 })).toBe('Its review stopped at 3 of 10 screens: the page that started it was closed.')
+    expect(stalledReviewLine({ scored: 0, total: 10, by: 'server' })).toBe('Its review never started: the page closed, or the server could not be reached.')
     expect(finishingLine({ step: 'reviewing', done: 2, total: 7 })).toBe('Reviewing 2 of 7 · keep this page open.')
     expect(finishingLine({ step: 'grouping', done: 7, total: 7 })).toBe('Writing the summary… keep this page open.')
   })

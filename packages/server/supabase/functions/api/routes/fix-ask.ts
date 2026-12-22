@@ -6,9 +6,10 @@
  *
  *   GET  /v1/admin/projects/:id/fixes/:fixId/ask-options
  *   → { continues, runner, builtin, lanes: [{ id, name, ready }], laneId, startWith, repoId }
- *     What the dialog offers. `continues` false: asking closes the pull
- *     request, as before. `startWith`: the Cursor account that paid for the
- *     fix ('integrations' = the app's own Cursor connection).
+ *     What the dialog offers. `continues` false: an ask would be refused, so
+ *     the dialog says so and offers only Start over (POST .../fixes/redo).
+ *     `startWith`: the Cursor account that paid for the fix ('integrations' =
+ *     the app's own Cursor connection).
  *
  *   POST /v1/admin/projects/:id/fixes/ask
  *     { fixId, answer, runner: 'cursor_cloud' | 'worker' | 'builtin', laneId?, cursorKeyId? }

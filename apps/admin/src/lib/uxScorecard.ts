@@ -244,8 +244,8 @@ export interface UxScorecardRun {
   siteCheck?: UxSiteCheckLine | null
   /** A phone capture's plan (R4): the screens it set out to take, of the screens the app is known to have (null before 2026-12-02). */
   appCapture?: { planned: number; known: number | null } | null
-  /** A folder's review, run by the page that uploaded it: `stalled` once that page closed part way (P-UP1; absent on an older server). */
-  upload?: { scored: number; total: number; stalled: boolean } | null
+  /** A folder's review: `by` the server, or the page or terminal that sent it; `sending` while its pictures arrive; `stalled` once nobody is left to finish it (P-UP1). */
+  upload?: { scored: number; total: number; stalled: boolean; by?: 'server' | 'page'; sending?: boolean } | null
 }
 
 /** The version a website check read: from the site itself, or from the app's bug reports. */
@@ -293,8 +293,10 @@ export interface SitePageTag {
   same?: string
 }
 
-/** A website check still running: GET …/ux-scorecard `checking`, GET …/ux-site-check `active`. */
+/** A check the server is running: GET …/ux-scorecard `checking`, GET …/ux-site-check `active`. */
 export interface UxCheckingNow {
+  /** 'upload': the review of a dropped folder. Absent for a website check. */
+  kind?: 'upload'
   runId: string
   status?: string
   startedAt: string
@@ -529,7 +531,8 @@ export function runStateWord(run: Pick<UxScorecardRun, 'status' | 'siteCheck'>):
 }
 
 /** Stop a running website check: POST, answers the check's status with `status: 'stopped'`. */
-export function cancelSiteCheckPath(projectId: string, runId: string): string {
+export function cancelSiteCheckPath(projectId: string, runId: string, kind?: 'upload'): string {
+  if (kind === 'upload') return `/v1/admin/projects/${projectId}/ux-upload-review/${encodeURIComponent(runId)}/stop`
   return `/v1/admin/projects/${projectId}/ux-site-check/${encodeURIComponent(runId)}/cancel`
 }
 

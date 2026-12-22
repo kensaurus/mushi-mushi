@@ -1,59 +1,90 @@
 /**
- * Home, Connections and the header read Cursor keys through one scoped lookup.
- * The same active, exhausted and out-of-scope rows decide all three.
+ * Home, Connections and the header read Cursor keys through one lookup:
+ * the key a fix would start on (fix-availability-db.ts). The same tested,
+ * exhausted and out-of-scope rows decide all three.
  */
 
-import { describe, expect, it } from 'vitest'
-import { makeFakeDb } from './__stubs__/fake-supabase.ts'
-import { buildConnections } from '../../supabase/functions/_shared/connections-health.ts'
-import { cursorKeyAppsFor, readFixerOnRequest } from '../../supabase/functions/_shared/fix-availability.ts'
+import { Hono } from 'hono'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+
+const state = vi.hoisted(() => ({ db: null as unknown }))
+vi.mock('../../supabase/functions/_shared/logger.ts', () => {
+  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  return { log: noop }
+})
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => state.db }))
+vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
+  jwtAuth: async (c: { set: (k: string, v: string) => void }, next: () => Promise<void>) => {
+    c.set('userId', 'owner-1')
+    await next()
+  },
+}))
+vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    enumerateAccessibleProjectIds: async () => [APP],
+    callerCanAccessProjects: async () => new Map([[APP, { allowed: true, role: 'owner' }]]),
+  }
+})
+
+import { readFixerOnRequest } from '../../supabase/functions/_shared/fix-availability-db.ts'
+import { registerConnectionsRoutes } from '../../supabase/functions/api/routes/connections.ts'
 
 const APP = 'aaaaaaaa-0000-4000-8000-000000000000'
 const OTHER = 'bbbbbbbb-0000-4000-8000-000000000000'
 const ORG = 'cccccccc-0000-4000-8000-000000000000'
-const OWNER = 'dddddddd-0000-4000-8000-000000000000'
+const OWNER = 'owner-1'
 const STRANGER = 'eeeeeeee-0000-4000-8000-000000000000'
-const NOW = new Date('2026-12-15T16:00:00Z')
-const LATER = '2999-01-01T00:00:00Z'
+const REPO = 'https://github.com/acme/app'
+const LATER = '2999-01-01T00:00:00+00:00'
+
+const key = (over: Record<string, unknown> = {}) => ({
+  id: 'k1', provider_slug: 'cursor', project_id: APP, organization_id: null, owner_user_id: null,
+  vault_secret_id: 'v1', label: 'Cursor', priority: 1, status: 'active', test_status: 'ok',
+  cooldown_until: null, exhausted_until: null, repo_reach: null, base_url: null, ...over,
+})
+
+function world(keys: Array<Record<string, unknown>>, opts: { failKeys?: boolean } = {}): FakeDb {
+  const db = makeFakeDb({
+    projects: [{ id: APP, name: 'Alpha', organization_id: ORG, owner_id: OWNER }],
+    organization_members: [{ organization_id: ORG, user_id: OWNER, role: 'owner' }],
+    project_settings: [{ project_id: APP, autofix_enabled: true, autofix_agent: 'cursor_cloud', autofix_mode: 'confident', github_repo_url: REPO, cursor_api_key_ref: null, cursor_turn_key_ids: null }],
+    project_repos: [{ project_id: APP, repo_url: REPO, is_primary: true, github_app_installation_id: 1 }],
+    byok_keys: keys,
+    work_lanes: [],
+    work_hosts: [],
+    project_api_keys: [],
+    audit_logs: [],
+    ux_runs: [],
+    integration_health_history: [{ project_id: APP, kind: 'github', status: 'ok', checked_at: new Date().toISOString() }],
+  }, {
+    rpc: (fn) => (fn === 'vault_get_secret' ? 'cursor-key' : null),
+    failRead: (table) => (opts.failKeys && table === 'byok_keys' ? { code: 'XX000', message: 'keys down' } : null),
+  })
+  state.db = db
+  return db
+}
 
 /** The same sentence ConnectionsView.attentionLine shows on Connections and on Home. */
 function attention(n: number): string | null {
   return n <= 0 ? null : `${n} app${n === 1 ? ' needs' : 's need'} attention`
 }
 
-function world(keys: Array<Record<string, unknown>>, opts: { failKeys?: boolean; agent?: string } = {}) {
-  const db = makeFakeDb({
-    projects: [{ id: APP, organization_id: ORG, owner_id: OWNER }],
-    project_settings: [{ project_id: APP, autofix_enabled: true, autofix_agent: opts.agent ?? 'cursor_cloud', github_repo_url: 'https://github.com/acme/app' }],
-    project_repos: [{ project_id: APP, repo_url: 'https://github.com/acme/app' }],
-    byok_keys: keys,
-  }, {
-    failRead: (table) => (opts.failKeys && table === 'byok_keys' ? { code: 'XX000', message: 'keys down' } : null),
-  })
-  return db
+async function view(db: FakeDb) {
+  state.db = db
+  const home = await readFixerOnRequest(db as never, APP)
+  const app = new Hono()
+  registerConnectionsRoutes(app as never)
+  const res = await app.request('/v1/admin/connections')
+  const body = (await res.json()) as { data: { needsAttention: number; apps: Array<{ fixAgent: { state: string; reason: string }; github: { state: string } }> } }
+  return { home, connections: body.data, header: attention(body.data.needsAttention) }
 }
 
-async function view(db: ReturnType<typeof makeFakeDb>) {
-  const app = { id: APP, organization_id: ORG, owner_id: OWNER, autofix_agent: 'cursor_cloud' as const }
-  const [home, cursor] = await Promise.all([
-    readFixerOnRequest(db as never, APP),
-    cursorKeyAppsFor(db as never, [app], NOW.getTime()),
-  ])
-  const connections = buildConnections({
-    now: NOW,
-    projects: [{ id: APP, name: 'Alpha', canManage: true }],
-    settings: [{ project_id: APP, autofix_enabled: true, autofix_agent: 'cursor_cloud' }],
-    repos: [{ project_id: APP, repo_url: 'https://github.com/acme/app', is_primary: true, github_app_installation_id: 1 }],
-    health: [{ project_id: APP, kind: 'github', last_status: 'ok', last_at: '2026-12-15T15:00:00Z', ok_count: 1, total_count: 1 }],
-    workersOnline: new Set(),
-    cursorKeyApps: cursor.served,
-    cursorKeysUnknown: cursor.unknown,
-    screensKeys: [],
-    screensPrs: new Set(),
-    lastCaptures: new Map(),
-  })
-  return { home, cursor, connections, header: attention(connections.needsAttention) }
-}
+beforeEach(() => {
+  state.db = null
+})
 
 describe('Home, Connections and the header share the Cursor key lookup', () => {
   it('the header sentence follows the Connections count', () => {
@@ -61,48 +92,37 @@ describe('Home, Connections and the header share the Cursor key lookup', () => {
     expect(attention(1)).toBe('1 app needs attention')
   })
 
-  it('an active key for the app, its team or its owner serves it; an exhausted key and an out-of-scope key do not', async () => {
-    const active = await view(world([{ project_id: APP, organization_id: null, owner_user_id: null, status: 'active', provider_slug: 'cursor', exhausted_until: null }]))
+  it('a tested key for the app, its team or its owner serves it; an exhausted key and an out-of-scope key do not', async () => {
+    const active = await view(world([key()]))
     expect(active.home).toBe(true)
     expect(active.connections.apps[0]!.fixAgent.state).toBe('ok')
     expect(active.connections.apps[0]!.github.state).toBe('ok')
     expect(active.header).toBeNull()
 
-    const team = await view(world([{ project_id: null, organization_id: ORG, owner_user_id: null, status: 'active', provider_slug: 'cursor', exhausted_until: null }]))
+    const team = await view(world([key({ project_id: null, organization_id: ORG })]))
     expect(team.home).toBe(true)
     expect(team.header).toBeNull()
 
-    const owner = await view(world([{ project_id: null, organization_id: null, owner_user_id: OWNER, status: 'active', provider_slug: 'cursor', exhausted_until: null }]))
+    const owner = await view(world([key({ project_id: null, owner_user_id: OWNER })]))
     expect(owner.home).toBe(true)
     expect(owner.connections.needsAttention).toBe(0)
 
-    const exhausted = await view(world([{ project_id: APP, organization_id: null, owner_user_id: null, status: 'active', provider_slug: 'cursor', exhausted_until: LATER }]))
+    const exhausted = await view(world([key({ exhausted_until: LATER })]))
     expect(exhausted.home).toBe(false)
     expect(exhausted.connections.apps[0]!.fixAgent.state).toBe('problem')
     expect(exhausted.header).toBe('1 app needs attention')
 
-    const elsewhere = await view(world([{ project_id: OTHER, organization_id: null, owner_user_id: STRANGER, status: 'active', provider_slug: 'cursor', exhausted_until: null }]))
+    const elsewhere = await view(world([key({ project_id: OTHER, owner_user_id: STRANGER })]))
     expect(elsewhere.home).toBe(false)
-    expect(elsewhere.cursor.served.has(APP)).toBe(false)
     expect(elsewhere.connections.apps[0]!.fixAgent.state).toBe('problem')
     expect(elsewhere.header).toBe('1 app needs attention')
   })
 
-  it('a failed key read keeps GitHub and says Cursor could not be checked, and a non-Cursor app is not looked up', async () => {
-    const failed = await view(world(
-      [{ project_id: APP, organization_id: null, owner_user_id: null, status: 'active', provider_slug: 'cursor', exhausted_until: null }],
-      { failKeys: true },
-    ))
+  it('a failed key read keeps GitHub and says Cursor could not be checked', async () => {
+    const failed = await view(world([key()], { failKeys: true }))
     expect(failed.home).toBeUndefined()
-    expect(failed.cursor.unknown).toBe(true)
-    expect(failed.connections.apps[0]!.fixAgent).toMatchObject({ state: 'unknown', reason: 'Cursor availability could not be checked.' })
+    expect(failed.connections.apps[0]!.fixAgent).toMatchObject({ state: 'unknown' })
     expect(failed.connections.apps[0]!.github.state).toBe('ok')
     expect(failed.header).toBeNull()
-
-    const db = world([], { failKeys: true, agent: 'claude_code' })
-    const skipped = await cursorKeyAppsFor(db as never, [{ id: APP, organization_id: ORG, owner_id: OWNER, autofix_agent: 'claude_code' }], NOW.getTime())
-    expect(skipped).toEqual({ served: new Set(), unknown: false })
-    const none = await cursorKeyAppsFor(db as never, [], NOW.getTime())
-    expect(none).toEqual({ served: new Set(), unknown: false })
   })
 })

@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  *
  * "Ask for changes" (2026-12-05): on a fix whose pull request is open, the
- * person writes what to change, and one request closes the PR and starts the
- * fix again with that text. A refusal keeps the dialog and the text.
+ * person writes what to change and an agent adds it to that pull request.
+ * Only Start over, a choice of its own, closes it and starts the fix again
+ * with that text. A refusal keeps the dialog and the text.
  */
 
 import { act, createElement } from 'react'
@@ -95,6 +96,11 @@ async function choose(value: string) {
     el.dispatchEvent(new Event('change', { bubbles: true }))
   })
 }
+/** Ask for changes, then its separate Start over. */
+async function openStartOver() {
+  await click(q('fix-ask-for-changes'))
+  await click(q('fix-ask-start-over'))
+}
 const confirmBtn = () => [...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary')) as HTMLButtonElement
 
 describe('AskForChanges', () => {
@@ -112,34 +118,42 @@ describe('AskForChanges', () => {
     expect(q('fix-ask-for-changes')).toBeNull()
   })
 
-  it('Start over sends a review longer than 4,000 characters whole', async () => {
-    state.mutate = {
-      ok: true,
-      data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'r1', reportIds: ['r1'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } },
+  // Report 078fccc7: where asking cannot continue the pull request, it closed it instead.
+  it('says it cannot continue before anything is written, and that path sends nothing', async () => {
+    // An app whose asks do not continue yet, and a server from before it could say so.
+    for (const options of [{ continues: false }, {}]) {
+      state.options = options
+      const done = await render(OPEN)
+      await click(q('fix-ask-for-changes'))
+      expect(document.body.textContent).toContain('Mushi Mushi cannot add changes to pull request #1435 yet. It stays open.')
+      expect(q('fix-ask-for-changes-text')).toBeNull()
+      expect(confirmBtn()).toBeUndefined()
+      const buttons = [...document.querySelectorAll('[role="dialog"] button')].map((b) => b.textContent?.trim())
+      expect(buttons.filter((b) => b && b !== '×')).toEqual(expect.arrayContaining(['Start over', 'Close']))
+      await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Close')!)
+      expect(q('fix-ask-unavailable')).toBeNull()
+      expect(done).not.toHaveBeenCalled()
     }
-    await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    await click(q('fix-ask-start-over'))
-    const text = `${'Keep the existing branch. '.repeat(180)}PIN_PLAYWRIGHT_ON_THIS_BRANCH`
-    expect(text.length).toBeGreaterThan(4000)
-    expect(text.length).toBeLessThan(8000)
-    await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, text)
-    expect(confirmBtn().disabled).toBe(false)
-    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).hasAttribute('maxlength')).toBe(false)
-    await click(confirmBtn())
-    expect(state.calls[0]!.path).toBe('/v1/admin/projects/p1/fixes/redo')
-    expect((state.calls[0]!.body as { answer: string }).answer).toBe(text)
+    expect(state.calls).toEqual([])
   })
 
-  it('takes the text, closes the PR and redoes the fix in one request, then refreshes', async () => {
+  it('Start over is a choice of its own: opening it sends nothing, and Back leaves it', async () => {
+    await render(OPEN)
+    await openStartOver()
+    expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
+    expect(confirmBtn().textContent).toBe('Close it and redo the fix')
+    await click(q('confirm-dialog-back'))
+    expect(q('fix-ask-unavailable')).not.toBeNull()
+    expect(state.calls).toEqual([])
+  })
+
+  it('Start over takes the text, closes the PR and redoes the fix in one request, then refreshes', async () => {
     state.mutate = {
       ok: true,
       data: { via: 'worker', lane: { id: 'l1', name: 'solo-boss' }, groups: [{ leadReportId: 'r1', reportIds: ['r1', 'r2', 'r3'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } },
     }
     const done = await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    await click(q('fix-ask-start-over'))
-    // MB-007: people expect the agent to continue, so the dialog says first what sending does to the PR.
+    await openStartOver()
     expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
     expect(document.body.textContent).toContain('does not quote you')
     expect(confirmBtn().disabled).toBe(true)
@@ -153,11 +167,39 @@ describe('AskForChanges', () => {
     expect(q('fix-ask-for-changes-text')).toBeNull()
   })
 
+  it('Start over sends a review longer than 4,000 characters whole', async () => {
+    state.mutate = {
+      ok: true,
+      data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'r1', reportIds: ['r1'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } },
+    }
+    await render(OPEN)
+    await openStartOver()
+    const text = `${'Keep the existing branch. '.repeat(180)}PIN_PLAYWRIGHT_ON_THIS_BRANCH`
+    expect(text.length).toBeGreaterThan(4000)
+    expect(text.length).toBeLessThan(8000)
+    await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, text)
+    expect(confirmBtn().disabled).toBe(false)
+    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).hasAttribute('maxlength')).toBe(false)
+    await click(confirmBtn())
+    expect(state.calls[0]!.path).toBe('/v1/admin/projects/p1/fixes/redo')
+    expect((state.calls[0]!.body as { answer: string }).answer).toBe(text)
+  })
+
+  it('Start over refuses a review longer than 8,000 characters instead of cutting it', async () => {
+    await render(OPEN)
+    await openStartOver()
+    await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, 'x'.repeat(8000))
+    expect(confirmBtn().disabled).toBe(false)
+    await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, 'x'.repeat(8003))
+    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toHaveLength(8003)
+    expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).hasAttribute('maxlength')).toBe(false)
+    expect(confirmBtn().disabled).toBe(true)
+  })
+
   it("can send it to the app's cloud agent instead", async () => {
     state.mutate = { ok: true, data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'r1', reportIds: ['r1'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } } }
     await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    await click(q('fix-ask-start-over'))
+    await openStartOver()
     await click(q('fix-ask-via-cloud'))
     await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, 'Keep it smaller.')
     await click(confirmBtn())
@@ -167,8 +209,7 @@ describe('AskForChanges', () => {
   it('keeps the dialog and the text when the server refuses (the PR stays open)', async () => {
     state.mutate = { ok: false, error: { code: 'WORKER_TOO_OLD', message: 'The machine behind lane solo-boss runs a Mushi CLI that cannot pass your changes to its agent.' } }
     const done = await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    await click(q('fix-ask-start-over'))
+    await openStartOver()
     await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, 'Keep Playwright.')
     await click(confirmBtn())
     expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toBe('Keep Playwright.')
@@ -227,32 +268,28 @@ describe('AskForChanges cloud choice', () => {
   it('reads the fix agent only once the dialog is open', async () => {
     await render(OPEN)
     expect(state.reads.every((p) => p === null)).toBe(true)
-    await click(q('fix-ask-for-changes'))
-    await click(q('fix-ask-start-over'))
+    await openStartOver()
     expect(state.reads).toContain('/v1/admin/projects/p1/fix-agent')
   })
 
   it('names Cursor Cloud when the app fixes with the Cursor Cloud agent', async () => {
     state.agent = 'cursor_cloud'
     await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    await click(q('fix-ask-start-over'))
+    await openStartOver()
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Cursor Cloud')
     expect(document.body.textContent).toContain('The worker that made it (Cursor Cloud if none did)')
   })
 
   it("names Mushi Mushi's own fix worker by its one name (walk r9 NEW 10: not \"Mushi cloud\")", async () => {
     await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    await click(q('fix-ask-start-over'))
+    await openStartOver()
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Mushi Mushi (Claude)')
   })
 
   it('uses a neutral name when the agent is not known', async () => {
     state.agent = null
     await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    await click(q('fix-ask-start-over'))
+    await openStartOver()
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Cloud agent')
     expect(document.body.textContent).toContain("The worker that made it (the app's cloud agent if none did)")
   })
@@ -374,32 +411,6 @@ describe('AskForChanges that continues the pull request', () => {
     expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).hasAttribute('maxlength')).toBe(false)
     expect(q('words-count')!.textContent).toContain('Too long by 3')
     expect(confirmBtn().disabled).toBe(true)
-  })
-
-  it('Ask for changes never closes the pull request: an app that does not continue it sends nothing and offers Start over only as its own step', async () => {
-    state.options = { continues: false }
-    state.mutate = { ok: true, data: { groups: [], skipped: [], splitReason: null, notStarted: [], replaced: null, via: 'cloud', lane: null } }
-    await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    expect(document.body.textContent).toContain('Mushi Mushi cannot add changes to pull request #1435 yet, so nothing is sent and the pull request stays open.')
-    expect(q('fix-ask-for-changes-text')).toBeNull()
-    expect(confirmBtn()).toBeUndefined()
-    expect(state.calls).toEqual([])
-    await click(q('fix-ask-start-over'))
-    expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
-    expect(state.calls).toEqual([])
-  })
-
-  it('an incomplete answer is an error with Try again and Start over, never a dead end and never a close', async () => {
-    state.options = { lanes: [] }
-    await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    expect(q('fix-ask-options-error')!.textContent).toContain('still open')
-    expect(confirmBtn().textContent).toBe('Try again')
-    expect(confirmBtn().disabled).toBe(false)
-    expect(state.calls).toEqual([])
-    await click(q('fix-ask-start-over'))
-    expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
   })
 
   it('never falls back to closing when it could not check, or is still checking', async () => {

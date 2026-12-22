@@ -15,6 +15,7 @@ import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
 import { shotHashOf } from './missed-screen.ts'
+import { readUploadReview, UPLOAD_SEND_STALL_MS } from './upload-review.ts'
 import { findDuplicates, summarizeRun } from './ux-scorecard-stats.ts'
 
 export const UX_SCORECARD_RUN_ID_RE = /^[0-9]{8}-[0-9]{6}-[a-z0-9]{4}$/
@@ -389,21 +390,29 @@ export function uploadShotNames(thumbs: unknown): string[] {
 }
 
 /**
- * Pure: how far the review of a folder of screenshots got. The console page
- * that uploaded the folder reviews it (lib/screens.ts uploadScreens); when
- * that page closes, the check stays running with nobody reviewing it. Null
- * for anything else: a finished check, or one the server or a worker drives
- * (it has its own progress).
+ * Pure: how far the review of a folder of screenshots got. `by` says who
+ * reviews it: the server (ux-upload-review.ts), which goes on when the page
+ * closes, or the page or terminal that sent it (a check opened before
+ * 2026-12-22, or `mushi-ux upload`). `stalled`: nobody is left to finish it:
+ * no screen was reviewed for a while, or its folder never fully arrived.
+ * Null for anything else: a finished check, a website check, a phone capture.
  */
 export function uploadReviewState(
   run: { status: string; started_at: string; current_progress?: unknown },
   pages: ReadonlyArray<{ score: number | null; updated_at: string | null }>,
   now: Date,
-): { scored: number; total: number; stalled: boolean } | null {
-  if (!isRunningStatus(run.status) || run.current_progress != null) return null
+): { scored: number; total: number; stalled: boolean; by: 'server' | 'page'; sending: boolean } | null {
+  if (!isRunningStatus(run.status)) return null
   const scored = pages.filter((p) => p.score != null).length
-  const last = Math.max(Date.parse(run.started_at) || 0, ...pages.map((p) => (p.score != null && p.updated_at ? Date.parse(p.updated_at) || 0 : 0)))
-  return { scored, total: pages.length, stalled: now.getTime() - last > UPLOAD_REVIEW_STALL_MS }
+  const started = Date.parse(run.started_at) || 0
+  if (run.current_progress != null) {
+    const p = readUploadReview(run.current_progress)
+    if (!p) return null
+    const sending = p.phase === 'uploading'
+    return { scored, total: pages.length, stalled: sending && now.getTime() - started > UPLOAD_SEND_STALL_MS, by: 'server', sending }
+  }
+  const last = Math.max(started, ...pages.map((p) => (p.score != null && p.updated_at ? Date.parse(p.updated_at) || 0 : 0)))
+  return { scored, total: pages.length, stalled: now.getTime() - last > UPLOAD_REVIEW_STALL_MS, by: 'page', sending: false }
 }
 
 /** Pure: the ux_surfaces row of one page. */

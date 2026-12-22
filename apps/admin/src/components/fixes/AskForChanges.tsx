@@ -8,9 +8,10 @@
  *
  *          Start over is its own step, reached from this dialog: it closes
  *          the pull request and does the fix again (POST .../fixes/redo),
- *          and says so before anything happens. An app that does not
- *          continue pull requests yet (release flag ask_continues_pr) only
- *          has that one.
+ *          and says so before anything happens. Nothing else here closes it.
+ *          An app that does not continue pull requests yet (release flag
+ *          ask_continues_pr) says that before anything is written, and has
+ *          no box to send from (report 078fccc7).
  *
  *          A refusal leaves the pull request open and the text in the box.
  */
@@ -99,24 +100,17 @@ function AskDialog(props: DialogProps) {
   const { fix, projectId, onClose } = props
   const [startOver, setStartOver] = useState(false)
   const options = usePageData<AskOptions>(askOptionsPath(projectId, fix.id), { scope: 'project' })
-  // Ask for changes never closes the pull request. Start over is only reached by its own step, which says so.
   if (startOver) return <StartOverDialog {...props} options={options.data ?? null} onBack={() => setStartOver(false)} />
-  if (options.data?.continues === true) return <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
-  if (options.data?.continues === false) return <NotContinuingDialog {...props} onStartOver={() => setStartOver(true)} />
-  const failed = !!options.error || !!options.data
+  // Only a server that says it continues gets the box. Any other answer (an older server's too) would be refused after it was written.
+  if (options.data) {
+    return options.data.continues === true
+      ? <ContinueDialog {...props} options={options.data} onStartOver={() => setStartOver(true)} />
+      : <CannotContinueDialog {...props} onStartOver={() => setStartOver(true)} />
+  }
   return (
-    <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmKind="bring" confirmDisabled={!failed} onCancel={onClose} onConfirm={() => options.reload()}>
-      {failed ? (
-        <div className="mt-3 space-y-2">
-          <p className="text-xs text-danger" role="alert" data-testid="fix-ask-options-error">Mushi Mushi could not check this pull request. It is still open.</p>
-          <p className="text-xs text-fg-muted">
-            Wrong approach?{' '}
-            <button type="button" onClick={() => setStartOver(true)} className="underline hover:text-fg" data-testid="fix-ask-start-over">
-              Start over
-            </button>{' '}
-            closes this pull request and does the fix again.
-          </p>
-        </div>
+    <ConfirmDialog title="Ask for changes" confirmLabel="Try again" confirmKind="bring" confirmDisabled={!options.error} onCancel={onClose} onConfirm={() => options.reload()}>
+      {options.error ? (
+        <p className="mt-3 text-xs text-danger" role="alert" data-testid="fix-ask-options-error">Mushi Mushi could not check this pull request. It is still open.</p>
       ) : (
         <p className="mt-3 text-xs text-fg-muted" role="status">Checking this pull request…</p>
       )}
@@ -124,24 +118,35 @@ function AskDialog(props: DialogProps) {
   )
 }
 
-/** The app cannot add changes to the pull request yet. Nothing is sent; Start over is a separate, explicit step. */
-function NotContinuingDialog({ fix, onClose, onStartOver }: DialogProps & { onStartOver: () => void }) {
-  const pr = fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request'
+const prName = (fix: Props['fix']) => (fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request')
+
+/** The other way out, always named with what it does. */
+function StartOverLine({ fix, disabled, onStartOver }: { fix: Props['fix']; disabled?: boolean; onStartOver: () => void }) {
+  return (
+    <p className="text-xs text-fg-muted">
+      Wrong approach?{' '}
+      <button type="button" disabled={disabled} onClick={onStartOver} className="underline hover:text-fg" data-testid="fix-ask-start-over">
+        Start over
+      </button>{' '}
+      closes {prName(fix)} and does the fix again.
+    </p>
+  )
+}
+
+/** This app's agents cannot add to an open pull request yet: said first, with nothing to fill in and nothing to send. */
+function CannotContinueDialog({ fix, onClose, onStartOver }: DialogProps & { onStartOver: () => void }) {
   return (
     <ConfirmDialog
       title="Ask for changes"
-      body={`Mushi Mushi cannot add changes to ${pr} yet, so nothing is sent and the pull request stays open.`}
-      onCancel={onClose}
-      onConfirm={onStartOver}
+      body={`Mushi Mushi cannot add changes to ${prName(fix)} yet. It stays open.`}
+      cancelLabel="Close"
       hideConfirm
+      onCancel={onClose}
+      onConfirm={onClose}
     >
-      <p className="mt-3 text-xs text-fg-muted">
-        Wrong approach?{' '}
-        <button type="button" onClick={onStartOver} className="underline hover:text-fg" data-testid="fix-ask-start-over">
-          Start over
-        </button>{' '}
-        closes {pr} and does the fix again.
-      </p>
+      <div className="mt-3" data-testid="fix-ask-unavailable">
+        <StartOverLine fix={fix} onStartOver={onStartOver} />
+      </div>
     </ConfirmDialog>
   )
 }
@@ -155,7 +160,7 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<{ message: string; startOver: boolean } | null>(null)
   const pays = useWhoPays({ open: true, projectId, agent: who === 'cursor_cloud' ? 'cursor_cloud' : 'other', targetRepoId: options.repoId, startWith: options.startWith })
-  const pr = fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request'
+  const pr = prName(fix)
   const trimmed = text.trim()
 
   const submit = async () => {
@@ -216,21 +221,14 @@ function ContinueDialog({ fix, projectId, text, setText, onClose, onSent, option
             {refused.startOver ? ' Start over, below, closes it and does the fix again.' : ''}
           </p>
         ) : null}
-        <p className="text-xs text-fg-muted">
-          Wrong approach?{' '}
-          <button type="button" disabled={busy} onClick={onStartOver} className="underline hover:text-fg" data-testid="fix-ask-start-over">
-            Start over
-          </button>{' '}
-          closes {pr} and does the fix again.
-        </p>
+        <StartOverLine fix={fix} disabled={busy} onStartOver={onStartOver} />
       </div>
     </ConfirmDialog>
   )
 }
 
-/** Closes the pull request and does the fix again. `onBack`: the person picked this over continuing, and can go back. */
-function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBack, options }: DialogProps & { onBack?: () => void; options: AskOptions | null }) {
-  const chosen = !!onBack
+/** Closes the pull request and does the fix again. Only reached by choosing it; `onBack` returns to Ask for changes. */
+function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBack, options }: DialogProps & { onBack: () => void; options: AskOptions | null }) {
   const toast = useToast()
   const [via, setVia] = useState<FixTogetherVia>('auto')
   const [busy, setBusy] = useState(false)
@@ -239,7 +237,7 @@ function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBac
   // from ask-options). There it spends on Cursor too, so the person chooses who pays (lead, 2026-12-07).
   const cloud = via === 'cloud' || (options?.continues === true && !options.laneId)
   const pays = useWhoPays({ open: true, projectId, agent: cloud ? 'project' : 'other', targetRepoId: options?.repoId, startWith: options?.startWith })
-  const pr = fix.pr_number ? `pull request #${fix.pr_number}` : 'the pull request'
+  const pr = prName(fix)
   const trimmed = text.trim()
 
   const submit = async () => {
@@ -260,14 +258,14 @@ function StartOverDialog({ fix, projectId, text, setText, onClose, onSent, onBac
 
   return (
     <ConfirmDialog
-      title={chosen ? 'Start over' : 'Ask for changes'}
-      body={`This closes ${pr} and starts again from the base branch. Write what to change: the new fix covers the same findings, with your words. The comment Mushi Mushi leaves on GitHub does not quote you.`}
+      title="Start over"
+      body={`This closes ${pr} and starts again from the base branch.`}
+      details="Mushi Mushi's comment on GitHub does not quote you."
       confirmLabel="Close it and redo the fix"
       confirmKind="fix"
-      tone={chosen ? 'danger' : 'default'}
+      tone="danger"
       loading={busy}
       confirmDisabled={!trimmed || trimmed.length > AGENT_WORDS_MAX || !pays.ready}
-      backLabel={onBack ? 'Back' : undefined}
       onBack={onBack}
       onCancel={onClose}
       onConfirm={() => submit()}

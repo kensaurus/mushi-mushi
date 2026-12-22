@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { buildConnections, shareSourceOrder, type ConnectionsInput } from '../../supabase/functions/_shared/connections-health.ts'
+import { buildConnections, cursorKeyApps, shareSourceOrder, type ConnectionsInput } from '../../supabase/functions/_shared/connections-health.ts'
 
 const A = 'aaaaaaaa-0000-4000-8000-000000000000'
 const B = 'bbbbbbbb-0000-4000-8000-000000000000'
@@ -70,35 +70,42 @@ describe('Connections', () => {
   })
 
   it('fix agent: auto-fix on with no working agent is a problem; an online worker or a working probe is fine', () => {
-    const one = { projects: [{ id: A, name: 'Alpha', canManage: true }], settings: [{ project_id: A, autofix_enabled: true }] }
-    expect(buildConnections(input(one)).apps[0]!.fixAgent.state).toBe('problem')
+    const one = { projects: [{ id: A, name: 'Alpha', canManage: true }], settings: [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }] }
+    expect(buildConnections(input(one)).apps[0]!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent is set up.' })
     expect(buildConnections(input({ ...one, workersOnline: new Set([A]) })).apps[0]!.fixAgent.state).toBe('ok')
     const probe = { project_id: A, kind: 'cursor_cloud', last_status: 'ok', last_at: '2026-12-01T10:00:00Z', ok_count: 1, total_count: 1 }
     expect(buildConnections(input({ ...one, health: [probe] })).apps[0]!.fixAgent).toMatchObject({ state: 'ok', reason: 'Cursor can fix bugs.' })
   })
 
-  it('a Cursor key that could not be read is not a problem, and the other lines stay', () => {
-    const r = buildConnections(input({
-      projects: [{ id: A, name: 'Alpha', canManage: true }],
-      settings: [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }],
-      cursorKeysUnknown: true,
-      health: [{ project_id: A, kind: 'github', last_status: 'ok', last_at: '2026-12-01T11:00:00Z', ok_count: 1, total_count: 1 }],
-    }))
-    expect(r.apps[0]!.fixAgent).toMatchObject({ state: 'unknown', reason: 'Cursor availability could not be checked.' })
-    expect(r.apps[0]!.github.state).toBe('ok')
-    expect(r.apps[0]!.needsAttention).toBe(false)
-    expect(r.needsAttention).toBe(0)
+  // Report 5a140227: the header said "1 app needs attention" for an app whose fixes Cursor wrote that day.
+  it('fix agent: Cursor with a key a fix can start on is fine, and the app no longer counts', () => {
+    const one = { projects: [{ id: A, name: 'Alpha', canManage: true }], settings: [{ project_id: A, autofix_enabled: true, autofix_mode: 'confident', autofix_agent: 'cursor_cloud' }] }
+    expect(cursorKeyApps(input(one))).toEqual([{ projectId: A, repoUrl: 'https://github.com/acme/alpha' }])
+    const starts = (v: boolean | undefined) => buildConnections(input({ ...one, cursorKeyStarts: new Map([[A, v]]) }))
+    expect(starts(true).apps[0]!.fixAgent).toEqual({ state: 'ok', reason: 'Cursor can fix bugs.', fix: null })
+    expect(starts(true).needsAttention).toBe(0)
+    expect(starts(false).apps[0]!.fixAgent.state).toBe('problem')
+    // A key that could not be read is neither: it never counts, and says so.
+    expect(starts(undefined).apps[0]!.fixAgent).toMatchObject({ state: 'unknown', fix: null, readFailed: true })
+    expect(starts(undefined).needsAttention).toBe(0)
   })
 
-  it('fix agent: an app set to Cursor with an active Cursor key that serves it has a fix agent, as Home says (report: lazycow-studio)', () => {
-    const cursorApp = { projects: [{ id: A, name: 'Alpha', canManage: true }], settings: [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud', autofix_mode: 'auto_fix' }] }
-    const withKey = buildConnections(input({ ...cursorApp, cursorKeyApps: new Set([A]) }))
-    expect(withKey.apps[0]!.fixAgent).toMatchObject({ state: 'ok' })
-    expect(withKey.apps[0]!.needsAttention).toBe(false)
-    expect(withKey.needsAttention).toBe(0)
-    const noKey = buildConnections(input({ ...cursorApp }))
-    expect(noKey.apps[0]!.fixAgent.state).toBe('problem')
-    expect(noKey.needsAttention).toBe(1)
+  it('fix agent: a failed check of Cursor itself outweighs the saved key; an answered app reads no key', () => {
+    const one = { projects: [{ id: A, name: 'Alpha', canManage: true }], settings: [{ project_id: A, autofix_enabled: true, autofix_agent: 'cursor_cloud' }] }
+    const down = { project_id: A, kind: 'cursor_cloud', last_status: 'down', last_at: '2026-12-01T10:00:00Z', ok_count: 0, total_count: 1 }
+    expect(cursorKeyApps(input({ ...one, health: [down] }))).toEqual([])
+    expect(buildConnections(input({ ...one, health: [down] })).apps[0]!.fixAgent).toMatchObject({ state: 'problem', reason: 'Auto-fix is on, but no fix agent works.' })
+    expect(cursorKeyApps(input({ ...one, workersOnline: new Set([A]) }))).toEqual([])
+    expect(cursorKeyApps(input({ ...one, repos: [] }))).toEqual([])
+    expect(cursorKeyApps(input({ ...one, settings: [{ project_id: A, autofix_enabled: false, autofix_agent: 'cursor_cloud' }] }))).toEqual([])
+  })
+
+  it("fix agent: Mushi Mushi's fixer and GitHub's agent need no key, as Home says; without a repo nothing runs", () => {
+    const of = (autofix_agent: string | null, over: Partial<ConnectionsInput> = {}) =>
+      buildConnections(input({ projects: [{ id: A, name: 'Alpha', canManage: true }], settings: [{ project_id: A, autofix_enabled: true, autofix_agent }], ...over })).apps[0]!.fixAgent
+    expect(of(null)).toMatchObject({ state: 'ok', reason: "Mushi Mushi's fixer can fix bugs." })
+    expect(of('github_cloud_agent')).toMatchObject({ state: 'ok', reason: "GitHub's coding agent can fix bugs." })
+    expect(of('claude_code', { repos: [] }).state).toBe('problem')
   })
 
   it('Sentry: refused credentials are a problem with a reconnect button', () => {

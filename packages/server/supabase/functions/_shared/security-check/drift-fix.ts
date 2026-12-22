@@ -226,6 +226,7 @@ export function driftFixOutput(d: DriftDraft, targets: { primary: string; mirror
       ...counts.files.map((f) => ({ path: f.path, edits: f.edits, reason: 'The migration count this file states, plus the new migration' })),
     ],
     needsHumanReview: false,
+    request: null,
   }
 }
 

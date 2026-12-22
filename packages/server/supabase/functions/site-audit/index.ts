@@ -39,11 +39,13 @@ import {
   linkFindings,
   linkTargets,
   pageFindings,
+  pathLocale,
   reportDrafts,
   SITE_AUDIT_RULES,
   type AuditPage,
   type PageFinding,
 } from '../_shared/site-audit.ts'
+import { languageSwitchLinks } from '../_shared/language-switch-links.ts'
 
 const log = rootLog.child('site-audit')
 
@@ -113,6 +115,7 @@ function toPage(raw: Record<string, unknown>): AuditPage | null {
   if (!tagged) return null
   // The batch sent each URL with the mushi_monitor marker; rules and reports use the bare one.
   const url = untagMonitorUrl(tagged)
+  const locale = pathLocale(url)
   const str = (v: unknown) => (typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : null)
   return {
     url: url.replace(/\/$/, ''),
@@ -122,7 +125,7 @@ function toPage(raw: Record<string, unknown>): AuditPage | null {
     language: str(m.language),
     ogImage: str(m.ogImage) ?? str(m['og:image']),
     // Keep only what the rules read, so a 200-page batch of 500 KB pages fits
-    // in the edge runtime: the <img> tags, and the lines of the body with kana.
+    // in the edge runtime: the <img> tags, the language switch's URLs, and the lines of the body with kana.
     html: typeof raw.html === 'string' ? (raw.html.match(/<img\b[^>]*>/gi) ?? []).join('') : null,
     markdown:
       typeof raw.markdown === 'string'
@@ -133,6 +136,7 @@ function toPage(raw: Record<string, unknown>): AuditPage | null {
         : null,
     // A "#top" or same-page href resolves against the marked page URL; untag it like the page.
     links: Array.isArray(raw.links) ? (raw.links as unknown[]).filter((l): l is string => typeof l === 'string').map(untagMonitorUrl) : [],
+    languageSwitches: locale && typeof raw.html === 'string' ? languageSwitchLinks(raw.html, url, locale) : [],
   }
 }
 

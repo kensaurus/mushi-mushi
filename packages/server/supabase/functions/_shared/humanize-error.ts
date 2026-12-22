@@ -73,6 +73,15 @@ export function humanizeFixError(
     };
   }
   if (category === 'needs_human' || m.startsWith('agent says this needs a person')) {
+    // Its own words: it asked for nothing (agent-request.ts), so there is no decision to look for.
+    if (/\bneeds from you: nothing\b/.test(m)) {
+      return {
+        title: 'The agent stopped and asked you for nothing.',
+        hint: 'Read its notes on the attempt. Add what you know to the report, then dispatch again, or close the bug.',
+        severity: 'hard',
+        raw,
+      };
+    }
     return {
       title: 'The agent needs a decision from you.',
       hint: 'It stopped at a product, design or account question it should not answer alone. Read its notes on the attempt, decide, add the answer to the report, then dispatch again.',

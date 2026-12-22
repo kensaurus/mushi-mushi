@@ -31,27 +31,34 @@ describe('queueRowsShown', () => {
 
 // Lead review 2026-12-06: under the "Needs you" heading, each row said "Needs you" again.
 describe('queueRowLabel', () => {
-  const needs = (agent_verdict?: string) => ({ state: 'needs_you' as const, label: 'Needs you', agent_verdict })
+  const needs = (agent_verdict?: string) => ({ state: 'needs_you' as const, label: 'Needs you', line: '', agent_verdict })
+  const asked = (agent_verdict: string) => ({ ...needs(agent_verdict), line: 'The coding agent needs your decision: "Which plan gets it?"', agent_reason: 'Which plan gets it?' })
   it('names the decision a Needs-you row asks for', () => {
-    expect(queueRowLabel(needs('needs_human'))).toBe('Question')
-    expect(queueRowLabel(needs('not_actionable'))).toBe('Question')
+    expect(queueRowLabel(asked('needs_human'))).toBe('Question')
+    expect(queueRowLabel(asked('not_actionable'))).toBe('Question')
     expect(queueRowLabel(needs('already_fixed'))).toBe('Maybe fixed')
     expect(queueRowLabel(needs('not_a_bug'))).toBe('No code bug')
   })
+  // Report 818d37be: a row said "Question" above findings that asked for nothing.
+  it('an agent that asked for nothing leaves no question', () => {
+    const notes = { line: 'The coding agent asked you for nothing. Read its notes, then try again or close the bug.', agent_reason: 'The list stays empty.' }
+    expect(queueRowLabel({ ...needs('needs_human'), ...notes })).toBe('No question')
+    expect(queueRowLabel({ ...needs('not_actionable'), ...notes })).toBe('No question')
+  })
   it('keeps the server label for other rows', () => {
     expect(queueRowLabel(needs())).toBe('Needs you')
-    expect(queueRowLabel({ state: 'drafting', label: 'Writing the fix' })).toBe('Writing the fix')
+    expect(queueRowLabel({ state: 'drafting', label: 'Writing the fix', line: '' })).toBe('Writing the fix')
   })
 })
 
 describe('a bug the agent says is already fixed (F10/F17, owner walk 2026-12-09)', () => {
-  const needs = (agent_verdict: string, close_offered?: boolean) => ({ state: 'needs_you' as const, label: 'Needs you', agent_verdict, ...(close_offered ? { close_offered } : {}) })
+  const needs = (agent_verdict: string, close_offered?: boolean) => ({ state: 'needs_you' as const, label: 'Needs you', line: '', agent_verdict, ...(close_offered ? { close_offered } : {}) })
 
   it('reads Maybe fixed, from the verdict or from notes that say the default branch has it', () => {
     expect(queueRowLabel(needs('already_fixed'))).toBe('Maybe fixed')
     expect(queueRowLabel(needs('needs_human', true))).toBe('Maybe fixed')
     expect(queueRowLabel(needs('not_actionable', true))).toBe('Maybe fixed')
-    expect(queueRowLabel(needs('needs_human'))).toBe('Question')
+    expect(queueRowLabel(needs('needs_human'))).toBe('No question')
   })
 
   it('leads its row with the close', () => {
@@ -63,7 +70,7 @@ describe('a bug the agent says is already fixed (F10/F17, owner walk 2026-12-09)
 })
 
 describe('a verdict row whose Sentry issue went quiet (F8, owner walk 2026-12-09)', () => {
-  const quiet = (state: 'archived' | 'resolved') => ({ state: 'needs_you' as const, label: 'Needs you', agent_verdict: 'not_actionable', sentry_quiet: { state, since: '2026-12-04T10:25:57Z' } })
+  const quiet = (state: 'archived' | 'resolved') => ({ state: 'needs_you' as const, label: 'Needs you', line: '', agent_verdict: 'not_actionable', sentry_quiet: { state, since: '2026-12-04T10:25:57Z' } })
 
   it('says where it was settled', () => {
     expect(queueRowLabel(quiet('archived'))).toBe('Archived in Sentry')

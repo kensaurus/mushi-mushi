@@ -1,19 +1,22 @@
 /**
  * FILE: apps/admin/src/components/screens/ScreensStalledReview.tsx
- * PURPOSE: A folder's review runs in the console page that uploaded it. When
- *          that page closed part way, the check used to read "checking now"
- *          for good, with no way out and its budget held (P-UP1, live
- *          2026-12-05: stopped at 3 of 10). This line says what happened and
- *          offers the two ways out: finish the review here, or stop it with
- *          the screens already reviewed.
+ * PURPOSE: A folder's check that nobody is left to finish (P-UP1, live
+ *          2026-12-05: it read "checking now" for good, its budget held).
+ *          The server reviews a folder once it has arrived, so for its
+ *          uploads this is one that was never started: its page closed while
+ *          the pictures were being sent, or the start did not get through.
+ *          Start the review if they all arrived, or stop it. A check sent by a terminal, or before 2026-12-22, is reviewed
+ *          by its sender: it can be finished here, or stopped with the
+ *          screens already reviewed.
  */
 
 import { useState } from 'react'
 import { Btn } from '../ui'
-import { finishUploadReview, stopUploadReview, type UploadProgress } from '../../lib/screens'
+import { finishUploadReview, startUploadReview, stopServerReview, stopUploadReview, type UploadProgress } from '../../lib/screens'
 
 /** @internal Exported for tests only. Pure: the line for a review that lost its page. */
-export function stalledReviewLine(u: { scored: number; total: number }): string {
+export function stalledReviewLine(u: { scored: number; total: number; by?: 'server' | 'page' }): string {
+  if (u.by === 'server') return 'Its review never started: the page closed, or the server could not be reached.'
   return `Its review stopped at ${u.scored} of ${u.total} ${u.total === 1 ? 'screen' : 'screens'}: the page that started it was closed.`
 }
 
@@ -35,7 +38,7 @@ export function ScreensStalledReview({
   runId: string
   startedAt: string
   appName: string
-  upload: { scored: number; total: number }
+  upload: { scored: number; total: number; by?: 'server' | 'page' }
   onChanged: (runId: string, finished: boolean) => void
 }) {
   const [progress, setProgress] = useState<UploadProgress | null>(null)
@@ -46,6 +49,13 @@ export function ScreensStalledReview({
     setBusy('finish')
     setError(null)
     try {
+      if (upload.by === 'server') {
+        const started = await startUploadReview(projectId, runId)
+        if (!started.ok) setError(started.message)
+        // Not finished yet: the page reloads and its running line follows the review.
+        else onChanged(runId, false)
+        return
+      }
       const r = await finishUploadReview(projectId, runId, appName, setProgress)
       const closing = r.errors.find((e) => e.startsWith('closing'))
       if (closing) setError(`The review finished, but the check did not close (${closing.replace(/^closing: /, '')}). Try again.`)
@@ -61,7 +71,7 @@ export function ScreensStalledReview({
   const stop = async () => {
     setBusy('stop')
     setError(null)
-    const r = await stopUploadReview(projectId, runId, startedAt)
+    const r = upload.by === 'server' ? await stopServerReview(projectId, runId) : await stopUploadReview(projectId, runId, startedAt)
     setBusy(null)
     if (!r.ok) return setError(r.message)
     onChanged(runId, false)
@@ -74,7 +84,7 @@ export function ScreensStalledReview({
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Btn kind="run" size="sm" variant="primary" onClick={() => void finish()} disabled={!!busy} data-testid="screens-stalled-finish">
-          {busy === 'finish' ? 'Finishing…' : `Finish the review (${upload.total - upload.scored} left)`}
+          {upload.by === 'server' ? (busy === 'finish' ? 'Starting…' : 'Start the review') : busy === 'finish' ? 'Finishing…' : `Finish the review (${upload.total - upload.scored} left)`}
         </Btn>
         <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" onClick={() => void stop()} disabled={!!busy} data-testid="screens-stalled-stop">
           {busy === 'stop' ? 'Stopping…' : upload.scored ? `Stop it with ${upload.scored} reviewed` : 'Stop it'}

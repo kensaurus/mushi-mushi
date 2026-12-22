@@ -370,6 +370,8 @@ export interface ReportDetail {
   recommended_skills?: Array<{ slug: string; title: string; rationale: string }> | null
   /** Paste-ready fix prompt composed server-side by composeFixPacket(). */
   fix_packet?: string | null
+  /** Text written for an AI in what the reporter sent (server: _shared/ai-addressed-text.ts). Null: none found. */
+  ai_addressed_text?: { places: string[]; hidden: boolean } | null
   /** Linked Mushi Bounties submission when report came from tester marketplace. */
   tester_submission_id?: string | null
   tester_submission?: {

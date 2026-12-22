@@ -12,7 +12,8 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const fn = (rel: string) => readFileSync(resolve(__dirname, '../../supabase/functions', rel), 'utf8')
-const api = fn('api/index.ts')
+// Whole-line comments out: an apostrophe in one (`// Screens' folder`) pairs with the next path's quote.
+const api = fn('api/index.ts').replace(/^[ \t]*\/\/.*$/gm, '')
 const ext = fn('api-ext/index.ts')
 const loop = fn('api-loop/index.ts')
 const more = fn('api-more/index.ts')
@@ -58,6 +59,8 @@ const LOOP: Array<{ file: string; register: string; count: number }> = [
   // ADR 0120: the Ops alert rules sweep (escalation, digest, quiet flush).
   { file: 'ops-sweep', register: 'registerOpsSweepRoutes', count: 1 },
   { file: 'ux-captures', register: 'registerUxCaptureRoutes', count: 1 },
+  // Report 7e8b054a: a dropped folder reviewed by the server (read, start, stop).
+  { file: 'ux-upload-review', register: 'registerUxUploadReviewRoutes', count: 3 },
   { file: 'personas', register: 'registerPersonaRoutes', count: 3 },
   { file: 'security-proof', register: 'registerSecurityProofRoutes', count: 5 },
   // 2026-11-30: api and api-ext over their upload budgets again, so rarely

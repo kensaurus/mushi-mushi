@@ -49,9 +49,11 @@ beforeAll(async () => {
 beforeEach(() => {
   db = makeFakeDb({
     projects: [{ id: APP, name: 'Alpha', organization_id: ORG, owner_id: OWNER }],
+    organization_members: [{ organization_id: ORG, user_id: OWNER, role: 'owner' }],
     project_settings: [{
       project_id: APP, github_repo_url: 'https://github.com/acme/app', github_installation_token_ref: null,
-      sentry_org_slug: null, sentry_auth_token_ref: null, autofix_enabled: true, autofix_agent: 'cursor_cloud', autofix_mode: 'auto_fix',
+      sentry_org_slug: null, sentry_auth_token_ref: null, autofix_enabled: true, autofix_agent: 'cursor_cloud', autofix_mode: 'confident',
+      cursor_api_key_ref: null, cursor_turn_key_ids: null,
     }],
     project_repos: [{ project_id: APP, repo_url: 'https://github.com/acme/app', is_primary: true, github_app_installation_id: 1 }],
     work_lanes: [],
@@ -59,9 +61,9 @@ beforeEach(() => {
     project_api_keys: [],
     audit_logs: [],
     ux_runs: [],
-    byok_keys: [{ project_id: APP, organization_id: null, owner_user_id: null, status: 'active', provider_slug: 'cursor', exhausted_until: null }],
+    byok_keys: [{ id: 'k1', project_id: APP, organization_id: null, owner_user_id: null, status: 'active', provider_slug: 'cursor', test_status: 'ok', priority: 1, vault_secret_id: 'v1', exhausted_until: null, cooldown_until: null, repo_reach: null }],
     integration_health_history: [{ project_id: APP, kind: 'github', status: 'ok', checked_at: new Date().toISOString() }],
-  })
+  }, { rpc: (fn) => (fn === 'vault_get_secret' ? 'cursor-key' : null) })
   state.db = db
 })
 
@@ -86,9 +88,11 @@ describe('GET /v1/admin/connections', () => {
   it('without a Cursor key the same route counts the app, and the header from that response names it', async () => {
     db = makeFakeDb({
       projects: [{ id: APP, name: 'Alpha', organization_id: ORG, owner_id: OWNER }],
+      organization_members: [{ organization_id: ORG, user_id: OWNER, role: 'owner' }],
       project_settings: [{
         project_id: APP, github_repo_url: 'https://github.com/acme/app', github_installation_token_ref: null,
-        sentry_org_slug: null, sentry_auth_token_ref: null, autofix_enabled: true, autofix_agent: 'cursor_cloud', autofix_mode: 'auto_fix',
+        sentry_org_slug: null, sentry_auth_token_ref: null, autofix_enabled: true, autofix_agent: 'cursor_cloud', autofix_mode: 'confident',
+        cursor_api_key_ref: null, cursor_turn_key_ids: null,
       }],
       project_repos: [{ project_id: APP, repo_url: 'https://github.com/acme/app', is_primary: true, github_app_installation_id: 1 }],
       work_lanes: [],
@@ -98,7 +102,7 @@ describe('GET /v1/admin/connections', () => {
       ux_runs: [],
       byok_keys: [],
       integration_health_history: [{ project_id: APP, kind: 'github', status: 'ok', checked_at: new Date().toISOString() }],
-    })
+    }, { rpc: (fn) => (fn === 'vault_get_secret' ? 'cursor-key' : null) })
     state.db = db
     const res = await app.request('/v1/admin/connections')
     const body = (await res.json()) as { data: { needsAttention: number; apps: Array<{ fixAgent: { state: string } }> } }

@@ -10,6 +10,8 @@ import { usePageData } from '../../lib/usePageData'
 import { apiFetchRaw } from '../../lib/supabase'
 import { consoleDate } from '../../lib/format'
 import { useToast } from '../../lib/toast'
+import { auditActionLabel, auditResourceView } from '../../lib/auditView'
+import { AuditResource } from './AuditResource'
 import { Badge, Btn, Card, EmptyState } from '../ui'
 import { DataTable, type ColumnDef } from '../DataTable'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
@@ -225,7 +227,13 @@ interface OwnAuditRow {
   action: string
   resource_type: string | null
   resource_id: string | null
+  metadata?: Record<string, unknown> | null
   created_at: string
+}
+
+/** The same words the owner's log uses; the stored code stays in the hover text. */
+function ownResource(r: OwnAuditRow) {
+  return r.resource_type ? auditResourceView({ ...r, resource_type: r.resource_type }) : null
 }
 
 interface OwnAuditResponse {
@@ -256,14 +264,21 @@ function AuditOwnActions() {
       {
         id: 'action',
         header: 'Action',
-        accessorFn: (r) => r.action,
-        cell: ({ row }) => <span className="text-xs">{row.original.action}</span>,
+        accessorFn: (r) => auditActionLabel(r.action, r.metadata),
+        cell: ({ row }) => (
+          <span className="text-xs" title={row.original.action}>
+            {auditActionLabel(row.original.action, row.original.metadata)}
+          </span>
+        ),
       },
       {
         id: 'resource',
         header: 'Resource',
-        accessorFn: (r) => r.resource_type ?? '',
-        cell: ({ row }) => <span className="truncate text-xs text-fg-muted">{row.original.resource_type ?? '—'}</span>,
+        accessorFn: (r) => ownResource(r)?.label ?? '',
+        cell: ({ row }) => {
+          const { resource_type } = row.original
+          return resource_type ? <AuditResource entry={{ ...row.original, resource_type }} /> : <span className="text-xs text-fg-muted">—</span>
+        },
       },
       {
         id: 'project',
