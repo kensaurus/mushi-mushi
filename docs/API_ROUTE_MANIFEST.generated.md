@@ -101,7 +101,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/ask-mushi/threads` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | DELETE | `/v1/admin/ask-mushi/threads/:id` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
 | GET | `/v1/admin/ask-mushi/threads/:id` | `jwtAuth` | jwt | account | rows the caller owns (user_id / owner = the caller) | internal | api-ext | `packages/server/supabase/functions/api/routes/ask-mushi.ts` |
-| GET | `/v1/admin/audit` | `jwtAuth` | jwt | checked | auditAdminProjectIds | internal | api | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
+| GET | `/v1/admin/audit` | `jwtAuth` | jwt | checked | auditAdminProjectIds, auditReportNames | internal | api | `packages/server/supabase/functions/api/routes/sso-audit.ts` |
 | GET | `/v1/admin/audit/export` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
 | GET | `/v1/admin/audit/integrity` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/audit-trail.ts` |
 | GET | `/v1/admin/audit/mcp-calls` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api | `packages/server/supabase/functions/api/routes/audit-trail.ts` |

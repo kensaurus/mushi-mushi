@@ -22,6 +22,7 @@ import {
   postgrestList,
 } from '../../_shared/audit-signals.ts';
 import { resolveUserDisplays } from '../../_shared/user-display.ts';
+import { auditReportNames, type AuditSubjectRow } from '../../_shared/audit-report-titles.ts';
 import { oidcRecordFields } from '../../_shared/sso-oidc-record.ts';
 import { requireOrgRole } from '../../_shared/org-role.ts';
 import { domainChallenge, normalizeSsoDomain, routableDomains, verifiedDomainsForOrg } from '../../_shared/sso-domains.ts';
@@ -821,12 +822,16 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
     if (error) return dbError(c, error);
     // Name the actor. Console and MCP actions log a user id with no email, so
     // the activity feed showed raw UUIDs labelled "Agent" (2026-10-04 audit).
-    const rows = (data ?? []) as Array<{ actor_id: string | null; actor_email: string | null }>;
-    const people = await resolveUserDisplays(
-      db as unknown as Parameters<typeof resolveUserDisplays>[0],
-      rows.filter((r) => !r.actor_email).map((r) => r.actor_id),
-    );
-    const logs = rows.map((r) => {
+    const rows = (data ?? []) as Array<{ actor_id: string | null; actor_email: string | null } & AuditSubjectRow>;
+    const [people, reports] = await Promise.all([
+      resolveUserDisplays(
+        db as unknown as Parameters<typeof resolveUserDisplays>[0],
+        rows.filter((r) => !r.actor_email).map((r) => r.actor_id),
+      ),
+      // Name the report too: titles only from projects whose reports the caller may open.
+      auditReportNames(db, rows, readable),
+    ]);
+    const logs = rows.map((r, i) => {
       const person = r.actor_id ? people.get(r.actor_id) : undefined;
       // actor_email stays the stored value (the ?actor= filter matches it);
       // the looked-up email rides alongside for display only.
@@ -834,6 +839,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
         ...r,
         actor_name: person?.name ?? null,
         actor_display_email: r.actor_email ?? person?.email ?? null,
+        ...reports[i],
       };
     });
     return c.json({ ok: true, data: { logs, count: count ?? 0, scope } });

@@ -109,6 +109,18 @@ describe('auditResourceView', () => {
     expect(byPr.href).toBe(`/reports/${REPORT}`)
   })
 
+  it("shows the report's title, with the ids in the hover text", () => {
+    const report = auditResourceView({ resource_type: 'report', resource_id: REPORT, report_id: REPORT, report_title: 'Checkout button does nothing' })
+    expect(report).toEqual({ label: 'Report · Checkout button does nothing', title: `Checkout button does nothing\nreport ${REPORT}`, href: `/reports/${REPORT}` })
+    // The fix row names no report itself: the server traced it.
+    const fix = auditResourceView({ resource_type: 'fix_attempt', resource_id: FIX, metadata: { pr_number: 1284 }, report_id: REPORT, report_title: 'Checkout button does nothing' })
+    expect(fix.label).toBe('Fix · PR #1284 · Checkout button does nothing')
+    expect(fix.title).toBe(`Checkout button does nothing\nfix_attempt ${FIX}\nreport ${REPORT}`)
+    expect(fix.href).toBe(`/reports/${REPORT}`)
+    // No title came (restricted, deleted): the id stays.
+    expect(auditResourceView({ resource_type: 'report', resource_id: REPORT, report_id: REPORT, report_title: null }).label).toBe('Report · 0dd17364')
+  })
+
   it('keeps a readable id and links a report row to that report', () => {
     expect(auditResourceView({ resource_type: 'github_repo', resource_id: 'kensaurus/mushi-mushi' })).toEqual({
       label: 'Repository · kensaurus/mushi-mushi',
