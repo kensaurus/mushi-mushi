@@ -17,6 +17,14 @@ describe('isFrameworkNoise', () => {
     expect(isFrameworkNoise('Each child in a list should have a unique "key" prop.\n\nCheck the render method of `WordList`.')).toBe(false)
     expect(isFrameworkNoise("TypeError: Cannot read properties of undefined (reading 'map')")).toBe(false)
   })
+
+  it("drops the dev server's live reload, and keeps the app's own socket errors", () => {
+    expect(isFrameworkNoise("WebSocket connection to 'ws://127.0.0.1:3000/_next/hmr?id=abc' failed: ")).toBe(true)
+    expect(isFrameworkNoise("WebSocket connection to 'ws://localhost:3000/_next/webpack-hmr' failed: ")).toBe(true)
+    expect(isFrameworkNoise("WebSocket connection to 'ws://localhost:5173/?token=Zk3' failed: ")).toBe(true)
+    expect(isFrameworkNoise('[vite] failed to connect to websocket.')).toBe(true)
+    expect(isFrameworkNoise("WebSocket connection to 'wss://live.example.com/socket?token=1' failed: ")).toBe(false)
+  })
 })
 
 describe('probePenalty', () => {

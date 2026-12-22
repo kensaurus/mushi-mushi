@@ -174,6 +174,14 @@ export function collectPageErrors(page: Pick<Page, 'on'>): string[] {
   return errors
 }
 
+/** How many different errors a capture keeps. A side at the limit may have dropped one, so the server counts instead. */
+const MAX_ERROR_TEXTS = 20
+
+/** Pure: the different errors, each once. Query strings go: they carry tokens and change on every load. */
+export function errorTexts(errors: readonly string[]): string[] {
+  return [...new Set(errors.map((e) => e.replace(/((?:https?|wss?):\/\/[^\s'"?#)]*)[?#][^\s'")]*/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean))].slice(0, MAX_ERROR_TEXTS)
+}
+
 /** Load one page and capture what a person sees early and once it settles. Works on any Playwright page. */
 export async function capturePage(
   page: Page,
@@ -239,6 +247,7 @@ export async function capturePage(
         : null,
       overflowX: probes?.overflowX ?? f.overflowX,
       consoleErrors: consoleErrors.length,
+      errorTexts: errorTexts(consoleErrors),
       cls: probes?.cls ?? 0,
       viewport: { width: input.viewport.width, height: input.viewport.height },
       ...(f.look && f.look.textNodes > 0 ? { look: f.look } : {}),

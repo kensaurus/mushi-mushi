@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
-import { pageHealth, screenPairFor, sidePageKey, splitSidePageKey } from '../../supabase/functions/_shared/screen-pair-db.ts'
+import { pageHealth, screenPairFor, sidePageKey, splitSidePageKey, unfinishedPages } from '../../supabase/functions/_shared/screen-pair-db.ts'
 
 const P = 'p1'
 const FIX = 'fix-1'
@@ -38,6 +38,36 @@ describe('pageHealth', () => {
     const wall = { title: 'Sign in to Acme', headings: ['Sign in'], text: 'Welcome back, sign in with your email', controls: ['Email', 'Password', 'Sign in'] }
     expect(pageHealth({ ...wall, path: '/settings' })).toEqual({ broken: false, signInNeeded: true })
     expect(pageHealth({ ...wall, path: '/login' })).toEqual({ broken: false, signInNeeded: false })
+  })
+})
+
+describe('unfinishedPages', () => {
+  const menu = (settleMs: number) => ({ ...facts('App', 'Skip to main content Home Learn Words Me', ['Home', 'Learn']), settleMs })
+  it('names the pages that never settled and show only the shared menu', () => {
+    const pages = [
+      { path: '/account', facts: menu(22_036) },
+      { path: '/literacy', facts: { ...menu(21_558), text: 'Skip to main content  Home Learn Words Me ' } },
+      { path: '/tones', facts: { ...menu(15_109), text: 'Train your ears' } },
+      { path: '/gone', facts: null },
+    ]
+    expect([...unfinishedPages(pages)]).toEqual(['/account', '/literacy'])
+  })
+  it('leaves settled pages with the same words alone', () => {
+    expect(unfinishedPages([{ path: '/a', facts: menu(900) }, { path: '/b', facts: menu(1200) }]).size).toBe(0)
+    expect(unfinishedPages([{ path: '/a', facts: menu(20_000) }, { path: '/b', facts: menu(1200) }]).size).toBe(0)
+  })
+  it('reaches the pair', async () => {
+    const db = makeFakeDb({
+      ux_runs: [run('r1', {}, { pages: [{ path: '/account' }, { path: '/literacy' }] })],
+      ux_surfaces: [
+        surface('r1', 'base', '/account', 8, 'a', { facts: menu(22_036) }),
+        surface('r1', 'head', '/account', 8, 'a', { facts: { ...menu(900), text: 'Your account' } }),
+        surface('r1', 'base', '/literacy', 5, 'b', { facts: menu(21_558) }),
+        surface('r1', 'head', '/literacy', 8, 'c', { facts: { ...menu(900), text: 'Read Thai' } }),
+      ],
+    })
+    const pair = await screenPairFor(db as never, P, FIX, HEAD)
+    expect(pair?.map((p) => [p.path, p.base?.unfinished ?? false, p.head?.unfinished ?? false])).toEqual([['/account', true, false], ['/literacy', true, false]])
   })
 })
 

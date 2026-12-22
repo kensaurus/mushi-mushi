@@ -100,6 +100,7 @@ const Facts = z.object({
   axe: z.object({ critical: z.number().int().min(0), serious: z.number().int().min(0), rules: boundedArray(z.string().max(80), 30), targets: boundedArray(z.object({ rule: z.string().max(80), nodes: boundedArray(z.string().max(300), 5) }), 30).optional() }).nullable(),
   overflowX: z.boolean(),
   consoleErrors: z.number().int().min(0).max(10_000),
+  errorTexts: boundedArray(z.string().max(200), 20).optional(),
   cls: z.number().min(0).max(100),
   viewport: z.object({ width: z.number().int().min(200).max(4000), height: z.number().int().min(200).max(4000) }),
   // How the words look (console review 2026-12-18): shares of the visible text elements, measured in the page.

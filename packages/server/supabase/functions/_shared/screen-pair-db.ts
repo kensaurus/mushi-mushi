@@ -27,6 +27,8 @@ interface HealthFacts {
   controls?: readonly string[]
   overflowX?: boolean
   consoleErrors?: number
+  errorTexts?: readonly string[]
+  settleMs?: number | null
   axe?: { critical?: number; serious?: number; rules?: readonly string[] } | null
 }
 
@@ -37,10 +39,28 @@ export function pageSignals(facts: HealthFacts | null | undefined): PageSignals 
   return {
     overflowX: facts.overflowX,
     consoleErrors: facts.consoleErrors,
+    ...(facts.errorTexts ? { errorTexts: facts.errorTexts } : {}),
     axeSerious: axe ? (axe.critical ?? 0) + (axe.serious ?? 0) : 0,
     axeRules: axe?.rules ? [...axe.rules] : [],
     controls: [...(facts.controls ?? [])],
   }
+}
+
+/** mushi-ux gives up waiting for a page to stop changing after this long (scorecard.ts MAX_SETTLE_MS). */
+const NEVER_SETTLED_MS = 15_000
+
+/**
+ * Pure: the pages of one side whose picture was taken before their own content
+ * loaded: they never settled, and their words are exactly those of another page
+ * of the same app, so only the shared menu was there.
+ */
+export function unfinishedPages(pages: ReadonlyArray<{ path: string; facts: HealthFacts | null }>): Set<string> {
+  const byText = new Map<string, string[]>()
+  for (const p of pages) {
+    const text = (p.facts?.text ?? '').replace(/\s+/g, ' ').trim()
+    if (text && typeof p.facts?.settleMs === 'number' && p.facts.settleMs >= NEVER_SETTLED_MS) byText.set(text, [...(byText.get(text) ?? []), p.path])
+  }
+  return new Set([...byText.values()].filter((paths) => paths.length > 1).flat())
 }
 
 /** How far back a page's own judge spread is read (repeat judgments of one picture). */
@@ -147,13 +167,15 @@ export async function screenPairOfRun(db: SupabaseClient, projectId: string, run
   }
   const seen = [...bySide.keys()].map((k) => k.slice(5))
   const paths = [...new Set([...planned, ...seen])].slice(0, 60)
+  const sideRows = (side: PairSideName) => paths.map((path) => ({ path, facts: bySide.get(`${side} ${path}`)?.facts ?? null }))
+  const unfinished = { base: unfinishedPages(sideRows('base')), head: unfinishedPages(sideRows('head')) }
   const sideOf = (side: PairSideName, path: string): PairSide | null => {
     const s = bySide.get(`${side} ${path}`)
     // A page this side did not capture is not compared (Not checked), never read as "stopped loading".
     if (!s) return null
     const health = pageHealth(s.facts ? { ...s.facts, path } : null)
     const judgments = [s.score, s.score_confirm].filter((v): v is number => typeof v === 'number').map(Number)
-    return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded, signals: pageSignals(s.facts) }
+    return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded, ...(unfinished[side].has(path) ? { unfinished: true } : {}), signals: pageSignals(s.facts) }
   }
   const spreads = await pageSpreads(db, projectId, paths, run.started_at)
   return paths.map((path) => {

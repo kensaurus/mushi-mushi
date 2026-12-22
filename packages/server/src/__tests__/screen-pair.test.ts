@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SCREEN_DROP, fmtScore, notCheckedSummary, pairVerdict, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
+import { DEFAULT_SCREEN_DROP, fmtScore, notCheckedSummary, pairVerdict, signalRegressions, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
 
 const side = (judgments: number[], over: Partial<PairSide> = {}): PairSide => ({ judgments, shotHash: null, broken: false, signInNeeded: false, ...over })
 const page = (path: string, base: PairSide | null, head: PairSide | null): PairPage => ({ path, base, head })
@@ -124,6 +124,39 @@ describe('pairVerdict', () => {
     expect(r.worst?.path).toBe('/a')
     expect(r.detail).toContain('1 more page got worse.')
     expect(r.detail).toContain('1 not checked: 1 needs a sign-in.')
+  })
+})
+
+describe('console errors by their words (2026-12-22, yen-yen and glot.it)', () => {
+  const sig = (consoleErrors: number, errorTexts?: string[]) => ({ overflowX: false, consoleErrors, axeSerious: 0, axeRules: [] as string[], controls: ['Save'], ...(errorTexts ? { errorTexts } : {}) })
+  const FAIL = 'Failed to load resource: http://127.0.0.1:41001/api/me'
+
+  it('does not count the same error printed once more, on another port', () => {
+    expect(signalRegressions(sig(3, [FAIL]), sig(4, [FAIL.replace('41001', '41002')]))).toEqual([])
+  })
+  it('reports a new error with its words, even when the count went down', () => {
+    expect(signalRegressions(sig(5, [FAIL]), sig(1, ["TypeError: Cannot read properties of undefined (reading 'map')"]))).toEqual([
+      `1 more console error ("TypeError: Cannot read properties of undefined (reading 'map')")`,
+    ])
+  })
+  it('falls back to the count when a side kept no words, or filled its list', () => {
+    expect(signalRegressions(sig(3), sig(4, [FAIL]))).toEqual(['1 more console error'])
+    const full = Array.from({ length: 20 }, (_, i) => `error ${String.fromCharCode(103 + i)}`)
+    expect(signalRegressions(sig(20, full), sig(20, [FAIL]))).toEqual([])
+  })
+})
+
+describe('a main version that had not finished loading', () => {
+  const base = side([5], { shotHash: 'a', unfinished: true })
+  it('is not checked: never worse, never a pass', () => {
+    const r = pairVerdict([page('/literacy', base, side([8], { shotHash: 'b' }))])
+    expect(r.verdict).toBe('needs_you')
+    expect(r.detail).toContain('1 had not finished loading on the main version')
+  })
+  it('still holds a page that no longer loads, and a head that shows less than a loaded main version', () => {
+    expect(pairVerdict([page('/a', base, side([8], { shotHash: 'b', broken: true }))]).verdict).toBe('hold')
+    const s = (controls: string[]) => ({ overflowX: false, consoleErrors: 0, axeSerious: 0, axeRules: [], controls })
+    expect(pairVerdict([page('/a', side([8], { shotHash: 'a', signals: s(['Save']) }), side([8], { shotHash: 'b', unfinished: true, signals: s([]) }))]).verdict).toBe('hold')
   })
 })
 
