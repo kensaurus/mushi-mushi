@@ -1,5 +1,15 @@
 # @mushi-mushi/web
 
+## 1.49.2
+
+### Patch Changes
+
+- bb982a4: The report form now fits small and unusual screens. On a phone on its side, a narrow phone, a zoomed page or with the keyboard open, the text box stays visible: the "What happened?" answers become one row you can swipe, and the form uses the full height. Pinch zoom is no longer mistaken for a keyboard, iPhones no longer zoom in when you tap a field, Send stays visible in Windows high contrast, its arrow points the right way in right-to-left pages, and the button is left out of printed pages. A button with words on it (`triggerText`) now grows around them instead of letting them spill out of a small square, and screen readers read those same words.
+- bb982a4: "Point at it" works without a mouse. With a keyboard or a switch, Tab and the arrow keys move between elements, Enter picks one and Esc cancels, and a screen reader hears each name. On a phone, tapping the hint cancels; before, the only way out was the Esc key. The form gets its focus back afterwards.
+- bb982a4: When part of the widget cannot load (offline, or a page that blocks it), it now says so and offers Retry, instead of trying again without end. `Mushi.destroy()` takes away every page listener it added, never mounts the button late, and no longer makes the next start think the page crashed. The brand banner is easier to read: black words on the red bar instead of white.
+- Updated dependencies [bb982a4]
+  - @mushi-mushi/core@1.49.2
+
 ## 1.49.1
 
 ### Patch Changes

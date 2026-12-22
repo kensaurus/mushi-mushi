@@ -1,5 +1,13 @@
 # @mushi-mushi/mcp
 
+## 0.39.1
+
+### Patch Changes
+
+- 393a38f: `search_mushi_docs` knows the page about an app's finished videos (Releases, App videos).
+- Updated dependencies [bb982a4]
+  - @mushi-mushi/core@1.49.2
+
 ## 0.39.0
 
 ### Minor Changes
