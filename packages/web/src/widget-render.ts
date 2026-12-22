@@ -171,8 +171,6 @@ export interface ViewRegions {
 }
 
 const esc = escapeHtml;
-/** For a custom locale object written before `widget.hideLauncher` existed. */
-const HIDE_LAUNCHER_FALLBACK = 'Hide the bug button for this visit';
 
 function btn(action: string, label: string, cls = '', extra = ''): string {
   return `<button type="button" class="${cls}" data-action="${action}"${extra}>${label}</button>`;
@@ -480,23 +478,29 @@ function reportView(ctx: WidgetRenderCtx): ViewRegions {
   const reason = ctx.screenshotError && ctx.screenshotErrorReason
     ? `<p class="mushi-note mushi-error-inline" role="status" data-role="screenshot-reason">${esc(s3.screenshotErrors[ctx.screenshotErrorReason])}${ctx.callbacks.onScreenshotShareTabRequest ? ` ${btn('screenshot-share-tab', esc(s3.screenshotShareTab), 'mushi-link-btn')}` : ''}</p>`
     : '';
-  const review = ctx.screenshotReview && ctx.screenshotAttached && ctx.screenshotPreview
+  const reviewing = ctx.screenshotReview && ctx.screenshotAttached && !!ctx.screenshotPreview;
+  const review = reviewing
     ? `<p class="mushi-note mushi-screenshot-review" role="status" data-role="screenshot-review">${esc(s3.screenshotReview)}</p>`
     : '';
   const notSent = ctx.submitNotSent
     ? `<p class="mushi-note mushi-error-inline" data-role="not-sent">${esc(ctx.submitNotSent === 'throttled' ? s3.notSentThrottled : ctx.submitNotSent === 'not_saved' ? s3.notSentNotSaved : s3.notSentBlocked)}</p>`
     : '';
   const who = ctx.identifiedUser?.name ?? ctx.identifiedUser?.email;
-  const privacyShort = p.privacyShort ?? 'Goes privately to the app’s team';
+  const privacyShort = p.privacyShort ?? p.privacy;
   // Footer: one 🔒 line (the full sentence is its tooltip and screen-reader
   // text) beside Send. Send is never disabled for length: the meter says why.
   const privacy = `<span class="mushi-privacy" title="${esc(p.privacy)}">${icon('lock')}<span class="mushi-privacy-text" aria-hidden="true">${esc(privacyShort)}${who ? ` · ${esc(who)}` : ''}</span><span class="mushi-sr">${esc(p.privacy)}${who ? ` ${esc(who)}` : ''}</span></span>`;
+  // At the review, Send says what it will do and the other choice takes the 🔒 line's place.
+  const without = reviewing && ctx.allowScreenshotRemove && s3.sendWithoutScreenshot
+    ? btn('submit-text', esc(s3.sendWithoutScreenshot), 'mushi-btn')
+    : '';
+  const send = (reviewing && s3.sendWithScreenshot) || p.send;
   return {
     header: renderHeader(ctx, ctx.config.expandedTitle || p.title),
     lead: `${trying}${renderFeeling(ctx)}${intentRow}<textarea class="mushi-textarea" data-role="description" rows="3" maxlength="${DESCRIPTION_MAX_LENGTH}" placeholder="${esc(promptFor(ctx))}" aria-label="${esc(promptFor(ctx))}" aria-describedby="mushi-hint"></textarea>`,
     meter: renderMeter(ctx),
-    body: `${review}<div class="mushi-attachments">${shot}${element}</div>${reason}${hostTypes}${ideaLink}${notSent}${ctx.launcherDismissible ? `<p class="mushi-note">${btn('hide-launcher', esc(t.widget.hideLauncher ?? HIDE_LAUNCHER_FALLBACK), 'mushi-link-btn')}</p>` : ''}`,
-    footer: `${privacy}<button type="button" class="mushi-submit" data-action="submit" data-ready="${ctx.canSend}" aria-disabled="${ctx.submitting}"${ctx.submitting ? ' aria-busy="true"' : ''}>${esc(ctx.submitting ? t.widget.submitting : p.send)}${ctx.submitting ? '' : icon('send')}</button>`,
+    body: `${review}<div class="mushi-attachments">${shot}${element}</div>${reason}${hostTypes}${ideaLink}${notSent}${ctx.launcherDismissible ? `<p class="mushi-note">${btn('hide-launcher', esc(t.widget.hideLauncher ?? en.widget.hideLauncher!), 'mushi-link-btn')}</p>` : ''}`,
+    footer: `${without || privacy}<button type="button" class="mushi-submit" data-action="submit" data-ready="${ctx.canSend}" aria-disabled="${ctx.submitting}"${ctx.submitting ? ' aria-busy="true"' : ''}>${esc(ctx.submitting ? t.widget.submitting : send)}${ctx.submitting ? '' : icon('send')}</button>`,
   };
 }
 

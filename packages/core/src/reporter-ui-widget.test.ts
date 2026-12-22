@@ -80,6 +80,10 @@ describe('next-visit toast', () => {
     expect(reporterToastMessage(one('comment'))).toBe('The developer replied to your report');
     expect(reporterToastMessage(one('released'))).toBe('A fix for your bug is ready');
     expect(reporterToastMessage({ unread_total: 3, latest: [{ kind: 'comment' }] })).toBe('3 updates on your reports');
+    // A status change with no wording of its own used to read "1 updates on your reports".
+    expect(reporterToastMessage(one('classified'))).toBe('1 update on your report');
+    expect(reporterToastMessage(one('classified'), 'es')).toBe('1 novedad en tu reporte');
+    expect(reporterToastMessage(one('classified'), 'ja')).toBe('あなたの報告に 1 件の更新があります');
     expect(reporterToastMessage(one('comment'), 'ja')).toBe('開発者があなたの報告に返信しました');
   });
 });

@@ -91,7 +91,7 @@ describe('SecurityProofPanel', () => {
     expect(container.querySelector('[data-testid="lane-ai_review"]')!.textContent).toContain('Off')
     expect(container.querySelector('[data-testid="lane-detail"]')).toBeNull()
 
-    const details = [...container.querySelector('[data-testid="lane-dependencies"]')!.querySelectorAll('button')].find((b) => b.textContent === 'Details')!
+    const details = container.querySelector<HTMLButtonElement>('[data-testid="lane-dependencies"] button')!
     expect(details.getAttribute('aria-expanded')).toBe('false')
     await act(async () => {
       details.click()
@@ -125,6 +125,44 @@ describe('SecurityProofPanel', () => {
     expect(api.apiFetchMutate).toHaveBeenCalledWith(`/v1/admin/projects/${PID}/releases/${RID}/commit`, { method: 'PUT', body: JSON.stringify({ commit_sha: '4d193533' }) })
     // Re-read after pinning.
     expect(api.apiFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('offers the recent deploys that worked, and pins one with a click', async () => {
+    api.apiFetch.mockResolvedValue({
+      ok: true,
+      data: proof({ state: 'not_pinned', commitSha: null, headline: 'Not pinned to a commit.', findings: [], release: { id: RID, version: '1.2.0', commitSha: null } }),
+    })
+    api.apiFetchMutate.mockResolvedValue({ ok: true, data: {} })
+    const deploy = (commit: string, ok: boolean) => ({ commit, ok, at: NOW, version: null, workflow: null, runUrl: null, prNumber: null, prUrl: null, fixes: [], moreFixes: 0 })
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(SecurityProofPanel, { projectId: PID, releaseId: RID, canEdit: true, deploys: [deploy('f'.repeat(40), false), deploy('a'.repeat(40), true)] })))
+      await flush()
+    })
+    const choices = container.querySelectorAll('[data-testid="pin-choices"] > li')
+    expect(choices).toHaveLength(1)
+    await act(async () => {
+      choices[0].querySelector('button')!.click()
+      await flush()
+    })
+    expect(api.apiFetchMutate).toHaveBeenCalledWith(`/v1/admin/projects/${PID}/releases/${RID}/commit`, { method: 'PUT', body: JSON.stringify({ commit_sha: 'a'.repeat(40) }) })
+  })
+
+  it('a release with no scan at all is two steps, and no scan opens empty details', async () => {
+    const off = (lane: string, required: boolean) => ({ lane, label: lane, required, state: required ? 'unknown' : 'off', tone: 'neutral', detail: '', run: null, counts: counts(), runs: [] })
+    api.apiFetch.mockResolvedValue({
+      ok: true,
+      data: proof({ state: 'not_pinned', commitSha: null, findings: [], lanes: [off('dependencies', true), off('secrets', true), off('ai_review', false), off('dast', false)] }),
+    })
+    const onState = vi.fn()
+    await act(async () => {
+      root.render(createElement(MemoryRouter, null, createElement(SecurityProofPanel, { projectId: PID, releaseId: RID, canEdit: true, onState })))
+      await flush()
+    })
+    expect(container.textContent).toContain('Add the scans to your repo')
+    expect(container.textContent).toContain('Pick the commit this release ships')
+    expect(container.querySelector('[aria-label="Scans"] button')).toBeNull()
+    // Optional and never set up: grey, not a warning.
+    expect(onState).toHaveBeenLastCalledWith({ status: 'idle', word: 'not set up' })
   })
 
   it('reads an unapplied migration as a calm notice', async () => {

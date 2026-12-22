@@ -61,6 +61,8 @@ export interface SegmentedControlOption<T extends string> {
   id: T
   label: string
   count?: number | string
+  /** A state mark after the label (`tabs` only): a tab that says how far its part is. */
+  mark?: ReactNode
   /** Hover text, when the word cannot carry the rule (`tabs` only). */
   hint?: string
   /** A logo or icon before the label. Tabs take theirs from titleIcons by label. */
@@ -139,6 +141,7 @@ export function SegmentedControl<T extends string>({
               {opt.icon ?? icons?.[i]}
               {opt.label}
               {opt.count !== undefined && <span className="tabular-nums text-fg-muted">{opt.count}</span>}
+              {opt.mark}
             </button>
           )
         })}

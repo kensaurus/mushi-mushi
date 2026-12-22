@@ -7,7 +7,7 @@
  * Store media uploads (screenshots, app previews, listing images, the promo
  * video; ADR 0074) are asked for and run from the release's kit, the only
  * place their uploader runs: here they can be approved or rejected, and
- * "Run it from the release" opens that release's Ship it section.
+ * "Run it from the release" opens that release's Stores tab.
  *
  * Data: GET  /v1/admin/orgs/:orgId/connector-actions
  *       POST /v1/admin/orgs/:orgId/connector-actions               (ask)
@@ -43,7 +43,7 @@ interface ActionRow {
 const STORE_MEDIA_ACTIONS = new Set(['upload_screenshots', 'upload_app_preview', 'upload_listing_images', 'set_promo_video'])
 
 /**
- * Where a store media action runs: its release's Ship it section (older rows without a release id: the Releases page).
+ * Where a store media action runs: its release's Stores tab (older rows without a release id: the Releases page).
  * @internal Exported for tests.
  */
 export function storeMediaRunPath(payload: Record<string, unknown>): string {
@@ -140,7 +140,7 @@ export function ActionsCard({ orgId, connectors }: { orgId: string; connectors: 
                 <p className="text-xs text-fg-faint">Asked by {a.requested_by} · {consoleDate(a.requested_at, { time: true })}{a.expires_at ? ` · approval ends ${consoleDate(a.expires_at, { time: true })}` : ''} · hash {a.payload_sha256.slice(0, 12)}</p>
                 {a.reason && <p className="text-xs text-fg-muted">{a.reason}</p>}
                 {STORE_MEDIA_ACTIONS.has(a.action) && (a.status === 'pending_approval' || a.status === 'approved') && (
-                  <p className="text-xs text-fg-muted">A store upload runs from its release (Releases → the release → Ship it → Store uploads): that is the only place Mushi Mushi checks each file again and sends it.</p>
+                  <p className="text-xs text-fg-muted">A store upload runs from its release (Releases → the release → Stores): that is the only place Mushi Mushi checks each file again and sends it.</p>
                 )}
                 <pre className="overflow-x-auto rounded-sm bg-surface-raised p-2 font-mono text-2xs text-fg-secondary">{JSON.stringify(a.payload, null, 2)}</pre>
                 {a.error && <p className="text-xs text-danger">{a.error}</p>}
