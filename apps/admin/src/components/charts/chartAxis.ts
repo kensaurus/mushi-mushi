@@ -209,6 +209,11 @@ export function resolveChartMax(
   return peak * (1 + headroomRatio)
 }
 
+/** The axis of a series with one level (all zero) has one tick: "0" at the top and at the bottom reads as two values. */
+export function distinctYTicks(ticks: number[]): number[] {
+  return ticks.length > 1 && ticks[0] === ticks[ticks.length - 1] ? ticks.slice(-1) : ticks
+}
+
 /**
  * Plot domain top for count charts: the top tick, in both modes, so bars and
  * lines share the labels' domain. scaleToData decides the headroom the
