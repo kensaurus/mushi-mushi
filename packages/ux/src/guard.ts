@@ -266,7 +266,12 @@ export async function installGuard(context: BrowserContext, allow: readonly Allo
   return log
 }
 
-/** Console text Chromium prints for a request the guard aborted. */
+/**
+ * Console text Chromium prints for a request the harness stopped: one the guard aborted, or one to a
+ * host the worker's sandbox proxy refused (403 on CONNECT). The page is not at fault, and the count
+ * changes from load to load with the browser's cache: two yen-yen pull requests were held on
+ * 2026-12-22 for "1 more console error" made only of these.
+ */
 export function isGuardNoise(text: string): boolean {
-  return /ERR_BLOCKED_BY_CLIENT/.test(text)
+  return /ERR_BLOCKED_BY_CLIENT|ERR_TUNNEL_CONNECTION_FAILED/.test(text)
 }
