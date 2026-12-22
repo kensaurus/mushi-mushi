@@ -37,6 +37,8 @@ import {
   type ReleaseKitManifest,
 } from './release-kit.ts'
 
+import { currentCaptures } from './ux-baseline-pin.ts'
+
 const UX_CAPTURES_BUCKET = 'ux-captures'
 
 // deno-lint-ignore no-explicit-any
@@ -140,10 +142,15 @@ export interface BaselinePair {
   /** The screen's own name from ux_baselines.label (Settings, Pricing), when known. */
   label?: string | null
   viewport: string | null
+  /** What the screen was captured on; null when only the framework is known (a Flutter app on some phone). Unset = web. */
+  platform?: 'web' | 'ios' | 'android' | null
   before: BaselineCapture | null
   after: BaselineCapture | null
   source: 'ux_baseline' | 'ux_surface'
 }
+
+/** The captures could not be read. Not the same as "there are none": the kit keeps the pictures it has. */
+export class KitCapturesUnread extends Error {}
 
 /** Where before/after screenshots come from. P1's ux_baselines first, ux_surfaces while it is not applied. */
 export interface BaselineSource {
@@ -198,7 +205,7 @@ export const uxSurfacesSource: BaselineSource = {
       .lte('updated_at', until)
       .order('updated_at', { ascending: false })
       .limit(80)
-    if (error) return []
+    if (error) throw new KitCapturesUnread(error.message)
     const rows = (data ?? []) as Array<{ path: string; status: string; thumb_before: string | null; thumb_after: string; score: number | null; updated_at: string }>
     // One pair per screen: the newest accepted change first, else the newest.
     const sorted = [...rows].sort((a, b) => Number(b.status === 'accepted') - Number(a.status === 'accepted'))
@@ -220,6 +227,25 @@ export const uxSurfacesSource: BaselineSource = {
   },
 }
 
+/**
+ * Last: each screen as the newest scorecard or UX run saw it. A scorecard keeps its captures in `ux_surfaces.thumbs`, not
+ * in thumb_after, so a project with only scorecards had an empty kit. There is no "before" to show.
+ */
+export const currentScreensSource: BaselineSource = {
+  async pairs(db, release) {
+    const got = await currentCaptures(db as never, release.project_id)
+    if (!got.ok) {
+      if (got.code === 'DB_ERROR') throw new KitCapturesUnread(got.message)
+      return []
+    }
+    return got.picks.slice(0, MAX_KIT_SCREENSHOT_PAIRS).map((p) => ({
+      surfacePath: p.path, label: p.label || null, viewport: p.viewport, source: 'ux_surface' as const, before: null,
+      ...(!p.platform || p.platform === 'web' ? {} : { platform: p.platform === 'ios' || p.platform === 'android' ? p.platform : null }),
+      after: { bucket: UX_CAPTURES_BUCKET, path: p.sourcePath, score: p.score, capturedAt: '' },
+    }))
+  },
+}
+
 async function previousRelease(db: Db, release: KitRelease): Promise<{ id: string; version: string; published_at: string | null } | null> {
   const { data } = await db
     .from('releases')
@@ -236,9 +262,10 @@ async function previousRelease(db: Db, release: KitRelease): Promise<{ id: strin
 
 /**
  * Replace the kit's screenshots with copies of the release's before/after
- * baselines. Returns where they came from and how many were copied.
+ * baselines. Returns where they came from and how many were copied. Throws KitCapturesUnread, with the kit as it was,
+ * when the captures cannot be read.
  */
-export async function refreshScreenshots(db: Db, kit: KitRow, release: KitRelease, sources: readonly BaselineSource[] = [uxBaselinesSource, uxSurfacesSource]): Promise<{ source: 'ux_baseline' | 'ux_surface' | 'none'; copied: number; skipped: number }> {
+export async function refreshScreenshots(db: Db, kit: KitRow, release: KitRelease, sources: readonly BaselineSource[] = [uxBaselinesSource, uxSurfacesSource, currentScreensSource]): Promise<{ source: 'ux_baseline' | 'ux_surface' | 'none'; copied: number; skipped: number }> {
   const prev = await previousRelease(db, release)
   let pairs: BaselinePair[] = []
   for (const s of sources) {
@@ -268,13 +295,15 @@ export async function refreshScreenshots(db: Db, kit: KitRow, release: KitReleas
       if (error || !blob) { skipped++; continue }
       const bytes = new Uint8Array(await (blob as Blob).arrayBuffer())
       const size = imageSize(bytes)
-      const path = kitAssetPath(kit.project_id, kit.id, kind, `${p.surfacePath.replace(/\//g, '-') || 'home'}-${p.viewport ?? 'screen'}.png`, n)
-      const up = await db.storage.from(RELEASE_KITS_BUCKET).upload(path, bytes, { contentType: 'image/png', upsert: true })
+      const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8
+      const mime: KitMime = jpeg ? 'image/jpeg' : 'image/png'
+      const path = kitAssetPath(kit.project_id, kit.id, kind, `${p.surfacePath.replace(/\//g, '-') || 'home'}-${p.viewport ?? 'screen'}.${jpeg ? 'jpg' : 'png'}`, n)
+      const up = await db.storage.from(RELEASE_KITS_BUCKET).upload(path, bytes, { contentType: mime, upsert: true })
       if (up.error) { skipped++; continue }
       const { error: insErr } = await db.from('release_kit_assets').insert({
-        kit_id: kit.id, project_id: kit.project_id, kind, source: p.source, storage_path: path, mime: 'image/png',
+        kit_id: kit.id, project_id: kit.project_id, kind, source: p.source, storage_path: path, mime,
         bytes: bytes.length, sha256: await sha256Bytes(bytes), width: size?.width ?? null, height: size?.height ?? null,
-        metadata_from: size ? 'measured' : 'declared', platform: 'web', surface_path: p.surfacePath.slice(0, 500),
+        metadata_from: size ? 'measured' : 'declared', platform: p.platform === undefined ? 'web' : p.platform, surface_path: p.surfacePath.slice(0, 500),
         viewport: p.viewport, label: p.label ? p.label.slice(0, 200) : kind === 'screenshot_before' ? `${p.surfacePath} before` : `${p.surfacePath} after`, status: 'ready',
       })
       if (insErr) skipped++

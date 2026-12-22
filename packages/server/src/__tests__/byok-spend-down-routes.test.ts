@@ -223,6 +223,9 @@ describe('GET spend-down', () => {
     expect(res.status).toBe(200)
     const s = (res.body.data?.keys as Array<Record<string, unknown>>).find((k) => k.id === SHARED)!
     expect(s.state).toBe('active')
+    // The page shows the real end; the form keeps what was typed.
+    expect(s.creditsEndAt).toBe(reset)
+    expect(s.creditsExpireAt).toBe(shared.credits_expire_at)
     expect(keyReads.some((cols) => cols.includes('credits_expire_at') && cols.includes('usage_reading'))).toBe(true)
   })
 

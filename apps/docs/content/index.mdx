@@ -8,8 +8,8 @@ import { LANDING_HERO, LANDING_WHAT_THIS_IS } from '@/lib/landing-copy'
 {/* The bug button for apps built with AI (ADR 0075, owner 2026-11-30,
     superseding ADR 0058's "one place to improve AI-built apps"): the product
     is the diagnosis. ADR 0056's front door stays: one primary
-    action (the free check's address box in the hero), one secondary action (the
-    install box, Lovable or Bolt first), how it works with the sample diagnosis,
+    action (the free check's address box in the hero), a diagnosis, one secondary
+    action (the install box, Lovable or Bolt first), how it works with the sample diagnosis,
     proof, FAQ. Everything else lives on docs pages linked from "More".
     Native scroll + component-scoped Motion reveals (docs/MOTION.md).
     House rule: no block longer than about three short lines. */}
@@ -28,6 +28,16 @@ import { LANDING_HERO, LANDING_WHAT_THIS_IS } from '@/lib/landing-copy'
   title={<>The bug button for apps <em>built with AI.</em></>}
   lead={LANDING_HERO.lead}
 />
+
+{/* The product is the diagnosis, so one comes right after the hero (ADR 0150,
+    owner 2026-12-20). The hero keeps one action; the install box follows the card. The
+    card says itself that the report is a sample and the answer is the model's. */}
+
+## This is what a diagnosis looks like
+
+<RealDiagnosisCard />
+
+<LandingInstall />
 
 <DiagnosisScrollStage />
 

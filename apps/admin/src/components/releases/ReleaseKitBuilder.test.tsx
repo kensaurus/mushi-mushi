@@ -120,13 +120,16 @@ describe('ReleaseKitBuilder', () => {
     api.apiFetch.mockResolvedValue({ ok: true, data: kit() })
     api.apiFetchMutate.mockResolvedValue({ ok: true, data: { kitUrl: 'https://storage.test/signed/manifest.json', expiresAt: '2026-11-28T10:00:00Z', preset: 'appstore-iphone', manifest: { schema: 'lazycow.release-kit', version: 1 } } })
     await render()
-    const exportBtn = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Export for a product video'))!
+    const exportBtn = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Make a video from this'))!
     await act(async () => {
       exportBtn.click()
       await flush()
     })
     expect(api.apiFetchMutate).toHaveBeenCalledWith(`/v1/admin/projects/${PID}/releases/${RID}/kit/export`, { method: 'POST', body: '{}' })
     expect(container.querySelector('[data-testid="kit-export"]')!.textContent).toContain('make_product_video({ kitUrl: "https://storage.test/signed/manifest.json", preset: "appstore-iphone" })')
+    // One press opens Lazycow with the kit filled in; the signed link stays in the fragment.
+    const open = container.querySelector<HTMLAnchorElement>('[data-testid="open-in-lazycow"]')!
+    expect(open.getAttribute('href')).toBe('http://127.0.0.1:4317/#/product?kit=https%3A%2F%2Fstorage.test%2Fsigned%2Fmanifest.json&preset=appstore-iphone')
   })
 
   it('reads an unapplied migration as a calm notice', async () => {

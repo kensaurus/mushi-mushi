@@ -1244,8 +1244,8 @@ html.dark .docs-screenshot__img--light {
 
 /* ---------------------------------------------------------------------------
  * Landing hero (CinematicEditorialHero). Since 2026-12-09 a grid: the copy and
- * the clip side by side from 1024px, the install box on its own full-width row
- * under both. The three.js ink canvas and its blob poster are gone.
+ * the clip side by side from 1024px. The install box left it on 2026-12-20
+ * (ADR 0150; .landing-install-row, below the diagnosis). The three.js ink canvas and its blob poster are gone.
  * Scoped to landing components; docs pages stay untouched.
  * ------------------------------------------------------------------------- */
 .landing-cinematic-hero {
@@ -1256,9 +1256,7 @@ html.dark .docs-screenshot__img--light {
   clear: both;
   padding-block: 2.5rem 3rem;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    'copy'
-    'install';
+  grid-template-areas: 'copy';
   align-items: center;
   column-gap: 2.5rem;
 }
@@ -1277,21 +1275,19 @@ html.dark .docs-screenshot__img--light {
   max-width: 34rem;
 }
 
-.landing-cinematic-hero__install {
-  grid-area: install;
+.landing-install-row {
   min-width: 0;
+  margin-block: 0 2.5rem;
 }
 
-.landing-cinematic-hero__install .landing-install-lead {
+.landing-install-row .landing-install-lead {
   margin-top: 0.75rem;
 }
 
 @media (min-width: 1024px) {
   .landing-cinematic-hero {
     grid-template-columns: minmax(0, var(--landing-copy-width, 40rem)) minmax(0, 1fr);
-    grid-template-areas:
-      'copy visual'
-      'install install';
+    grid-template-areas: 'copy visual';
   }
 
   .landing-cinematic-hero__content {
@@ -1299,15 +1295,15 @@ html.dark .docs-screenshot__img--light {
   }
 
   /* The install box takes the whole row: its three steps side by side. */
-  .landing-cinematic-hero__install .landing-install-box {
+  .landing-install-row .landing-install-box {
     max-width: none;
   }
 
-  .landing-cinematic-hero__install .landing-install-box__steps {
+  .landing-install-row .landing-install-box__steps {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .landing-cinematic-hero__install .landing-install-box__step + .landing-install-box__step {
+  .landing-install-row .landing-install-box__step + .landing-install-box__step {
     border-top: 0;
     border-left: 1px dashed var(--mushi-rule);
   }
@@ -1857,6 +1853,8 @@ html:has(.landing-cinematic-hero) {
 
 .landing-install-box__body {
   display: grid;
+  /* Side by side, the shorter steps stretched their rows to the tallest one's height. */
+  align-content: start;
   gap: 0.45rem;
   min-width: 0;
   flex: 1;
@@ -1915,7 +1913,8 @@ html:has(.landing-cinematic-hero) {
 }
 
 .landing-check-box__heading {
-  margin: 0 0 0.5rem;
+  /* Over `main h2/h3`, whose top margin left a wide gap under the lead. */
+  margin: 0 0 0.5rem !important;
   font-size: 1.05rem;
   font-weight: 700;
   color: var(--mushi-ink);
@@ -2128,8 +2127,8 @@ html:has(.landing-cinematic-hero) {
 }
 
 /* A phone: the hero's bottom padding, the next section's top margin and the
-   global `main h2` top margin stacked into a long empty stretch between the
-   install box and "How it works". Keep one of the three. */
+   global `main h2` top margin stacked into a long empty stretch under the
+   hero. Keep one of the three. */
 @media (max-width: 767px) {
   .landing-cinematic-hero {
     padding-block: 1.5rem 1rem;

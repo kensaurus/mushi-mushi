@@ -201,7 +201,10 @@ export const BUDGETS = [
   // 2026-12-09 (ADR 0137): packed 360 → 370 kB, unpacked 1,280 → 1,310 kB (measured 360.5 / 1,278.1 kB):
   // the worker explores an app as a persona (worker/web-capture.ts explore take, capture-protocol's
   // explore request, the daemon's screens_explore take). Runtime code; no new dependencies.
-  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 370_000, unpacked: 1_310_000 },
+  // 2026-12-20: packed 370 → 380 kB, unpacked 1,310 → 1,340 kB (measured 373.4 / 1,322.7 kB): the setup
+  // wizard ends with a checklist of what it saw happen, starts npm/pnpm/yarn/bun on Windows without a
+  // shell, and sets up plain Node projects. Runtime code; no new dependencies.
+  { name: '@mushi-mushi/cli', dir: 'packages/cli', packed: 380_000, unpacked: 1_340_000 },
   // 2026-11-13 (ADR 0060): `mushi-mushi` is the one package users install and
   // the `npx mushi-mushi` launcher. Its own tarball is the bin plus thin
   // re-exports and the four small framework adapters bundled in; measured

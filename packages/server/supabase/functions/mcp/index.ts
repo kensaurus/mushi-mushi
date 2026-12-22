@@ -119,11 +119,13 @@ import { HOSTED_RESOURCE_URIS, hostedResourceTarget } from './hosted-resources.t
 import { legacyAliasArgs } from './legacy-alias-args.ts'
 import { normalizeArgAliases } from './arg-aliases.ts'
 import { FIND_TOOLS_DEFAULT_LIMIT, FIND_TOOLS_MAX_LIMIT, searchTools } from './tool-search.ts'
+import { matchMushiIntent } from './intent-router.ts'
 import {
   JOURNEY_FINDING_KINDS,
   JOURNEY_SCAN_NEXT,
   designExcerptQueryOf,
   fixContextOf,
+  reportBesideFixContext,
   inventoryActionNodeIdOf,
   journeyDaysOf,
   journeyRecordingBodyOf,
@@ -625,7 +627,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         },
       })
       return {
-        report: projectReportDetail(report, false),
+        report: reportBesideFixContext(report),
         ...fixContextOf(report),
         // The detail endpoint already attaches the inventory anchor when
         // available — surface it at the top so callers can branch on the
@@ -1776,7 +1778,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         status: report ? text(report.status) : 'unknown',
         partial_errors,
         notes,
-        report: report ? projectReportDetail(report, false) : { error: String((reportRes as PromiseRejectedResult).reason) },
+        report: report ? reportBesideFixContext(report) : { error: String((reportRes as PromiseRejectedResult).reason) },
         reporter_thread: timelineRes.status === 'fulfilled' ? timelineRes.value : null,
         // The report is its own nearest neighbour — drop it.
         similar_bugs:
@@ -1919,7 +1921,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
   use_mushi: {
     scope: 'mcp:read',
     handler: async (args, ctx) => {
-      const intent = String(args.intent ?? '').toLowerCase()
+      const intent = String(args.intent ?? '')
 
       // Intent → curated tool subset (mirrors USE_MUSHI_INTENTS in catalog.ts).
       // Every name MUST be a tool this hosted server actually exposes —
@@ -1931,6 +1933,11 @@ const BASE_TOOLS: Record<string, HostedTool> = {
           label: 'Fix a bug',
           tools: ['get_recent_reports', 'get_report_detail', 'triage_issue', 'dispatch_fix', 'start_skill_pipeline', 'checkin_pipeline_step', 'get_pipeline_run'],
           hint: 'Call get_recent_reports to find the top unresolved bug, then triage_issue before dispatching.',
+        },
+        verify: {
+          label: 'Check that a fix worked',
+          tools: ['get_fix_timeline', 'get_fix_verification', 'verify_fix', 'get_report_detail'],
+          hint: 'Call get_fix_timeline to see whether the fix merged, deployed and was confirmed. A requested check is not a result yet.',
         },
         status: {
           label: 'Check project status',
@@ -1964,8 +1971,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         },
       }
 
-      const matched = Object.entries(INTENTS).find(([key]) => intent.includes(key))
-      const [, cluster] = matched ?? ['status', INTENTS['status']!]
+      const cluster = INTENTS[matchMushiIntent(intent, (k) => k in INTENTS)]!
 
       // Recommend only what this connection lists (scope + ?features=) —
       // mirrors routeUseMushiIntent in packages/mcp/src/catalog.ts. The
@@ -2009,7 +2015,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         `Tip: \`use_mushi\` is read-only and never calls other tools itself. This connection lists ${listed.length} tools; find_tools searches the rest.`,
       ].join('\n')
 
-      return { content: [{ type: 'text', text: orientation }] }
+      return orientation
     },
   },
 
@@ -2667,9 +2673,12 @@ async function invokeToolAsResult(
     // LLM-generated text are wrapped in data delimiters so adversarial
     // instructions inside them cannot override the agent's behaviour.
     // A deprecated alias inherits its successor's treatment.
-    const text = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
+    const rendered = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
       ? JSON.stringify(data, null, 2)
       : wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins() })
+    // use_mushi answers in prose, which goes out as it is, not as a JSON string.
+    // Only for the tools that are not wrapped above.
+    const text = typeof data === 'string' && UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name) ? data : rendered
     // On a chat connection a result past ~150k characters overflows the
     // assistant's context: fail with how to narrow it instead (ADR 0097).
     // Editor connections keep their larger results (codebase digests).

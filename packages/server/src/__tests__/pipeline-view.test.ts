@@ -156,6 +156,22 @@ describe('buildPipeline', () => {
     expect(group(stages, 'review_no_key')).toBeNull()
   })
 
+  it('a PR that fixes several reports is one PR with its own review, not one reviewed and the rest "never reviewed"', () => {
+    const siblings = ['f1', 'f2', 'f3'].map((id, i) => attempt({ id, report_id: `r${i + 1}` }))
+    const held = run({ attempts: siblings, reviews: [review({ fix_attempt_id: 'f2', verdict: 'hold' })] })
+    expect(group(held, 'review_slow')).toBeNull()
+    expect(group(held, 'hold')?.group).toMatchObject({ count: 1, label: '1 PR: the review says do not merge; you decide' })
+    // Actions go to the attempt that holds the review.
+    expect(group(held, 'hold')?.group.items.map((i) => i.id)).toEqual(['f2'])
+    // Its place in the merge queue is the PR's too, whichever attempt was queued.
+    const queued = run({ attempts: siblings, reviews: [review({ fix_attempt_id: 'f2' })], queue: [queue({ fix_attempt_id: 'f3' })] })
+    expect(group(queued, 'not_queued')).toBeNull()
+    expect(group(queued, 'next_train')?.group.count).toBe(1)
+    // Two different PRs stay two.
+    const other = attempt({ id: 'f9', report_id: 'r9', pr_number: 13, pr_url: 'https://github.com/Kensaurus/Glot.it/pull/13' })
+    expect(group(run({ attempts: [siblings[0], other], reviews: [] }), 'review_slow')?.group.count).toBe(2)
+  })
+
   it('skipped is not green', () => {
     const stages = run({ attempts: [attempt({ check_run_conclusion: 'skipped' })], ciJobs: new Map() })
     expect(group(stages, 'ci_never_ran')?.stage.id).toBe('ci')
@@ -400,7 +416,7 @@ describe('buildPipeline', () => {
 
   it('stage totals: count and stuck add up over groups', () => {
     const stages = run({
-      attempts: [attempt(), attempt({ id: 'f2', commit_sha: 'h2', pr_number: 13 })],
+      attempts: [attempt(), attempt({ id: 'f2', commit_sha: 'h2', pr_number: 13, pr_url: 'https://github.com/Kensaurus/Glot.it/pull/13' })],
       reviews: [review(), review({ fix_attempt_id: 'f2', verdict: 'hold' })],
       queue: [queue()],
     })

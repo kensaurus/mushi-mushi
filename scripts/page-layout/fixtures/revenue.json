@@ -1,0 +1,253 @@
+{
+  "route": "/revenue",
+  "scenario": "operator",
+  "responses": {
+    "GET /v1/admin/entitlements": {
+      "ok": true,
+      "data": {
+        "planId": "pro",
+        "planName": "Example 375",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "organizationId": "00000000-0000-4000-8000-000000000002",
+        "featureFlags": {
+          "sso": false,
+          "byok": true,
+          "soc2": false,
+          "teams": true,
+          "plugins": true,
+          "audit_log": true,
+          "sla_hours": 8,
+          "k18": true,
+          "self_hosted": false,
+          "inventory_v2": true,
+          "k19": true,
+          "usage_alerts": true,
+          "k20": true,
+          "k21": true,
+          "rewards_program": true,
+          "rewards_monetary": false,
+          "plugin_marketplace": true,
+          "marketplace_publish": true,
+          "intelligence_reports": true,
+          "k22": false
+        },
+        "gatedRoutes": [
+          {
+            "prefix": "/page-81",
+            "flag": "sso",
+            "allowed": false
+          },
+          {
+            "prefix": "/page-82",
+            "flag": "byok",
+            "allowed": true
+          },
+          {
+            "prefix": "/page-83",
+            "flag": "plugins",
+            "allowed": true
+          },
+          {
+            "prefix": "/page-84",
+            "flag": "intelligence_reports",
+            "allowed": true
+          },
+          {
+            "prefix": "/page-85",
+            "flag": "teams",
+            "allowed": true
+          },
+          {
+            "prefix": "/page-86",
+            "flag": "inventory_v2",
+            "except": [
+              "/page-87"
+            ],
+            "allowed": true
+          }
+        ],
+        "isSuperAdmin": false,
+        "projectRole": "owner",
+        "operator": true,
+        "hasProject": true,
+        "userEmail": "user1@example.test"
+      }
+    },
+    "GET /v1/admin/kensaurus/revenue": {
+      "ok": true,
+      "data": {
+        "revenue": {
+          "generated_at": "2026-12-07T06:00:00Z",
+          "month": "2026-12",
+          "totals": [
+            {
+              "app": "app-1",
+              "rail": "stripe",
+              "currency": "JPY",
+              "month": {
+                "count": 3,
+                "paid": 48000,
+                "refunded": 12000,
+                "kept": 36000
+              },
+              "all": {
+                "count": 14,
+                "paid": 168000,
+                "refunded": 12000,
+                "kept": 156000
+              }
+            },
+            {
+              "app": "app-2",
+              "rail": "play_store",
+              "currency": "JPY",
+              "month": {
+                "count": 4,
+                "paid": 10120,
+                "refunded": 0,
+                "kept": 10120
+              },
+              "all": {
+                "count": 9,
+                "paid": 21400,
+                "refunded": 0,
+                "kept": 21400
+              }
+            },
+            {
+              "app": "app-3",
+              "rail": "app_store",
+              "currency": "USD",
+              "month": {
+                "count": 2,
+                "paid": 1500,
+                "refunded": 0,
+                "kept": 1500
+              },
+              "all": {
+                "count": 2,
+                "paid": 1500,
+                "refunded": 0,
+                "kept": 1500
+              }
+            }
+          ],
+          "payments": [
+            {
+              "at": "2026-12-06T02:00:00Z",
+              "app": "app-1",
+              "product": "Example 6",
+              "rail": "stripe",
+              "amount": 6000,
+              "refunded": 0,
+              "currency": "JPY",
+              "status": "paid",
+              "test": false,
+              "link": "https://example.test/page-1",
+              "ref": "00006"
+            },
+            {
+              "at": "2026-12-05T02:00:00Z",
+              "app": "app-3",
+              "product": "Example 5",
+              "rail": "play_store",
+              "amount": 5000,
+              "refunded": 5000,
+              "currency": "JPY",
+              "status": "refunded",
+              "test": false,
+              "link": null,
+              "ref": "00005"
+            },
+            {
+              "at": "2026-12-04T02:00:00Z",
+              "app": "app-2",
+              "product": "Example 4",
+              "rail": "app_store",
+              "amount": 4000,
+              "refunded": 0,
+              "currency": "JPY",
+              "status": "paid",
+              "test": false,
+              "link": null,
+              "ref": "00004"
+            },
+            {
+              "at": "2026-12-03T02:00:00Z",
+              "app": "app-1",
+              "product": "Example 3",
+              "rail": "stripe",
+              "amount": 3000,
+              "refunded": 0,
+              "currency": "JPY",
+              "status": "paid",
+              "test": false,
+              "link": "https://example.test/page-1",
+              "ref": "00003"
+            },
+            {
+              "at": "2026-12-02T02:00:00Z",
+              "app": "app-3",
+              "product": "Example 2",
+              "rail": "play_store",
+              "amount": 2000,
+              "refunded": 0,
+              "currency": "JPY",
+              "status": "paid",
+              "test": true,
+              "link": null,
+              "ref": "00002"
+            },
+            {
+              "at": "2026-12-01T02:00:00Z",
+              "app": "app-2",
+              "product": "Example 1",
+              "rail": "app_store",
+              "amount": 1000,
+              "refunded": 0,
+              "currency": "JPY",
+              "status": "paid",
+              "test": false,
+              "link": null,
+              "ref": "00001"
+            }
+          ],
+          "payments_total": 6,
+          "tests_left_out": 1,
+          "subscriptions": [
+            {
+              "app": "app-2",
+              "rail": "app_store",
+              "active": 6,
+              "trial": 2,
+              "cancelling": 1,
+              "past_due": 0,
+              "ended": 3
+            }
+          ],
+          "exceptions": [],
+          "webhooks": [
+            {
+              "rail": "stripe",
+              "last_at": "2026-12-06T02:00:00Z",
+              "last_type": null
+            },
+            {
+              "rail": "app_store",
+              "last_at": null,
+              "last_type": null
+            },
+            {
+              "rail": "play_store",
+              "last_at": "2026-12-04T02:00:00Z",
+              "last_type": null
+            }
+          ],
+          "gaps": []
+        },
+        "fetched_at": "2026-12-07T05:59:00Z",
+        "cached": false
+      }
+    }
+  }
+}

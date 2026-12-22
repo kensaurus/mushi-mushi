@@ -49,7 +49,7 @@ export function renderComparison(comparison, dates, src) {
     '',
     `Pick another tool when it fits better: ${comparison.pickInstead.map((p) => `[${p.name}](${DOCS}${p.path}?src=${src}) if ${p.when}`).join('; ')}.`,
     '',
-    `<sub>Facts checked ${dates.main} (Marker.io, BugHerd and Userback: ${dates.agency}) on each vendor's own pages. Every source is on the [comparison pages](${DOCS}/compare?src=${src}).</sub>`,
+    `<sub>Facts checked ${dates.main} (Sentry: ${dates.sentry}; Marker.io, BugHerd and Userback: ${dates.agency}) on each vendor's own pages. Every source is on the [comparison pages](${DOCS}/compare?src=${src}).</sub>`,
     END,
   ].join('\n')
 }
@@ -81,7 +81,7 @@ async function main() {
   for (const page of PAGES) {
     const full = path.join(ROOT, page.file)
     const before = readFileSync(full, 'utf8').replace(/\r\n/g, '\n')
-    const table = renderComparison(facts.README_COMPARISON, { main: facts.FACTS_REVIEWED_AT, agency: facts.AGENCY_FACTS_REVIEWED_AT }, page.src)
+    const table = renderComparison(facts.README_COMPARISON, { main: facts.FACTS_REVIEWED_AT, sentry: facts.SENTRY_FACTS_REVIEWED_AT, agency: facts.AGENCY_FACTS_REVIEWED_AT }, page.src)
     const after = withTable(before, table, page.file)
     if (check && after !== before) problems.push(`${page.file}: the comparison table differs from _facts.ts. Run: pnpm gen:readme-comparison`)
     if (!check) writeFileSync(full, after, 'utf8')

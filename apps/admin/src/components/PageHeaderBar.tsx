@@ -40,6 +40,7 @@ import { useLocationChrome } from '../lib/locationChrome'
 import { usePageHelpRegister } from '../lib/pageHelpContext'
 import type { PageFlowLink } from '../lib/pageLinks'
 import { Tooltip } from './ui'
+import { hasPageIcon, PageIcon } from './ui/titleIcons'
 import { PDCA_STAGES, PDCA_OVERVIEW_CHIP, chipForPath, type PdcaStageId } from '../lib/pdca'
 import { stageChipCopy } from '../lib/navRegistry'
 import { PageHelpPopover } from './ui/help-popover'
@@ -77,7 +78,7 @@ function HeaderPdcaChip({ chip, title }: { chip: string; title?: unknown }) {
 
 export interface PageHeaderBarProps {
   title: string
-  /** Leading glyph before the title — pass the page's nav icon for scan consistency. */
+  /** Leading glyph before the title. Default: the page's own sidebar icon; `null` for none. */
   icon?: ReactNode
   /** Secondary descriptor shown mid-title (e.g. project name). */
   projectScope?: string | null
@@ -139,6 +140,7 @@ export function PageHeaderBar({
   helpDefaultOpen,
 }: PageHeaderBarProps) {
   const { pathname } = useLocation()
+  const glyph = icon !== undefined ? icon : hasPageIcon(pathname) ? <PageIcon pathname={pathname} /> : null
   const registerPageHelp = usePageHelpRegister()
   const locationChrome = useLocationChrome()
   // A hub's view tabs (Home, Team, Mushi health) sit under the title, not above it (ADR 0066).
@@ -203,12 +205,12 @@ export function PageHeaderBar({
             <span className="shrink-0">{contextChip}</span>
           ) : null}
           <div className="flex min-w-0 items-center gap-2.5">
-            {icon && (
+            {glyph && (
               <span
                 className="shrink-0 text-fg-muted [&>svg]:h-5 [&>svg]:w-5"
                 aria-hidden="true"
               >
-                {icon}
+                {glyph}
               </span>
             )}
 

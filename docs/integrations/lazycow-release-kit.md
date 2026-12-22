@@ -29,6 +29,13 @@ Change it in lazycow first, then copy both files here again.
 
 ## 2. lazycow renders
 
+In the console, **Make a video from this** signs the kit, then **Open in
+Lazycow** opens `http://127.0.0.1:4317/#/product?kit=<kitUrl>&preset=<preset>`
+in the person's own browser (Lazycow 0.46.0 or later; an older one opens the
+page with an empty box, so paste the kit URL). Lazycow fills in the link; it renders nothing
+until the person presses its button. Mushi never calls Lazycow. An agent uses
+the MCP tool:
+
 ```text
 make_product_video({ kitUrl, preset, name? })  →  job id;  job_status → the file when done
 ```
@@ -72,7 +79,10 @@ store checks, the release's Security proof (`{ state, headline }`; a video may
 say "Security proof" only when `state === "proven"`, ADR 0074), and
 `handoff: { tool: "make_product_video", args: { kitUrl, preset }, returnTo }`.
 
-## 3. lazycow hands the file back
+## 3. The finished file comes back
+
+**Lazycow does not send it back by itself.** The person uploads the MP4 on the
+kit, or an agent makes these calls:
 
 1. `POST {MUSHI_API_ENDPOINT}{mushi.handoff.returnTo}` (that is
    `/v1/admin/projects/:projectId/releases/:releaseId/kit/uploads`) with an
@@ -92,3 +102,49 @@ with that URL.
 - At most 12 videos per kit. A clip or device recording is at most the app's
   `release_kit_clip_max_mb` (default 25 MB); the rendered product video at most 100 MB.
 - Social posting stays in lazycow, approval first. Mushi never posts.
+
+## Videos in the console
+
+A finished video does not need a release. Lazycow sends it to the app, and it
+plays under **Releases → App videos** (`/releases?view=videos`). Auth is the
+same as the kit uploads: a console JWT or an API key in the `X-Mushi-Api-Key`
+header. The key holds `videos:write` (all four routes), or `mcp:read` for the
+list and `mcp:write` for the rest. Call from Lazycow's own process, never from
+its web page: a request with an `Origin`, `Referer` or `Sec-Fetch-Site` header
+is refused (403). Answers are `{ ok: true, data }`, or
+`{ ok: false, error: { code, message } }`.
+
+**The connect code.** **Connect Lazycow** in that view makes a key named
+"Lazycow videos" with the scope `videos:write` for this one app, and shows one
+code, once: the text `mushi1.` followed by base64url (no padding) of the UTF-8
+JSON
+
+```json
+{ "api": "https://…/functions/v1/api", "project": "<uuid>", "name": "<project name>", "key": "<the key>", "view": "<console address of this app's App videos>" }
+```
+
+The person pastes it into Lazycow, which then calls
+`${api}/v1/admin/projects/${project}/videos`. A revoked key answers 401
+`INVALID_API_KEY`: ask for a new code. Built in
+`apps/admin/src/lib/lazycowConnect.ts`.
+
+**A file with no connection.** **Add a video file** in the same view makes the
+same calls with `source: "upload"`.
+
+1. `POST /v1/admin/projects/:id/videos` with
+   `{ title, app, format: "tall" | "wide" | "square" | "store", file: { name, mime: "video/mp4", bytes, sha256, width, height, durationMs }, source: "lazycow" | "upload", ref, take? }`
+   → `{ video, upload: { url, method: "PUT", headers } }` (201). `ref` groups
+   the takes of one video (`cheezu/social-9x16`). When the app already has this
+   file (same `sha256`), `upload` is `null` (200) and there is nothing more to do.
+2. `PUT` the file to `upload.url` with `upload.headers`.
+3. `POST /v1/admin/projects/:id/videos/:vid/finalize` (no body) → `{ video }`.
+   Mushi checks the stored file's size and hash; a mismatch is 409
+   `ASSET_REFUSED`, the file is removed, and step 1 gives a new URL.
+
+`GET /v1/admin/projects/:id/videos` → `{ videos }`, newest first, each with a
+`url` signed for one hour. `DELETE /v1/admin/projects/:id/videos/:vid` removes
+the file and its row.
+
+Limits: 100 MB and 2 minutes a video, title 120 characters, app 80, `ref` 120,
+and 60 videos an app (400 `TOO_MANY` says to delete one). An upload that is not
+finished within a day is cleared when the next one starts.

@@ -96,10 +96,10 @@ Sentry is weak for *our* buyer:
 
 - Sentry's free tier caps at **5,000 errors/month**; bill-shock above it is the
   #1 complaint.
-- Sentry's AI root-cause (Seer) is a paid add-on to the Team, Business or
-  Enterprise plan at **$40 per active contributor per month**, on top of the
-  plan (Team is $26/mo), and it is not available in self-hosted Sentry
-  (sentry.io/pricing, checked 2026-09-21).
+- Sentry's AI root-cause (Seer) is on every paid plan (Team is $26/mo billed
+  annually), **billed by use with $5 of credit per billing cycle**. It is not on
+  the free plan and not in self-hosted Sentry (sentry.io/pricing, checked
+  2026-12-20).
 - Sentry's whole shape is team-and-ops. It assumes you can read the trace.
 
 **Mushi's wedge:** plain-English diagnosis + a ready-to-apply fix, editor-native,

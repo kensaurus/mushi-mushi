@@ -31,7 +31,8 @@ import { MushiCliError } from '../errors.js'
 import { failureTail, git, hostGitRun, runProc } from '../commands/work.js'
 import { hostGitEnvNoCreds } from '../commands/work-push.js'
 import { emptyDir, sanitizedGitConfig, stripUserinfo, type BoxTarget, type RunFn } from './sandbox.js'
-import { copyPlainFile } from './worktree-files.js'
+import { AI_RULES, scanAiFiles } from '../ai-scan/core.js'
+import { copyPlainFile, isPlainDirInside, readTextInside } from './worktree-files.js'
 
 /** A first copy of a big repo over a slow line. */
 const CLONE_TIMEOUT_MS = 45 * 60_000
@@ -211,6 +212,22 @@ interface RunOptions {
   run?: RunFn
 }
 
+/** The files that can start a program when a tool opens the checkout (ai-scan/core.ts autorunLaunches). */
+const AUTORUN_FILES = ['.claude/settings.json', '.claude/settings.local.json', '.gemini/settings.json', '.cursor/hooks.json', '.vscode/tasks.json']
+
+/**
+ * Stop before the install or any agent when the checkout carries a planted
+ * auto-run script (the AI Hulud pattern): starting an agent there would start
+ * it. Every lane opens its checkout here. Host code only reads.
+ */
+function refusePlantedAutorun(wt: string): void {
+  const rules = join(wt, '.cursor', 'rules')
+  const paths = [...AUTORUN_FILES, ...(isPlainDirInside(wt, rules) ? readdirSync(rules).filter((n) => n.endsWith('.mdc')).slice(0, 200).map((n) => `.cursor/rules/${n}`) : [])]
+  const files = paths.map((path) => ({ path, text: readTextInside(wt, join(wt, path)) })).filter((f): f is { path: string; text: string } => f.text !== null)
+  const planted = scanAiFiles(files).findings.find((f) => f.ruleId === 'agent_autorun_planted')
+  if (planted) throw new MushiCliError('E_INVALID_INPUT', `No agent was started. ${planted.message}`, AI_RULES.agent_autorun_planted.fix)
+}
+
 /** Check `sha` out at `wt` with a git folder of its own, from nothing: what an earlier run left there is deleted first. */
 export async function openRun(o: RunOptions): Promise<BoxTarget> {
   if (!SHA_RE.test(o.sha)) throw new MushiCliError('E_INTERNAL', `not a commit id: ${o.sha.slice(0, 80)}`)
@@ -245,6 +262,7 @@ export async function openRun(o: RunOptions): Promise<BoxTarget> {
   })
   const gitFile = `gitdir: ${slashes(store)}\n`
   writeFileSync(join(o.wt, '.git'), gitFile, { flag: 'wx' })
+  refusePlantedAutorun(o.wt)
   return { wt: o.wt, repoDir: o.repoDir, git: { store, objects: join(o.source, 'objects'), control: controlOf(o.wt) }, gitFile }
 }
 

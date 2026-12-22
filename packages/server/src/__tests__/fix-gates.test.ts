@@ -82,6 +82,27 @@ describe('runFixGates', () => {
     expect(db.tables.reports[0].processing_error).toBe('autofix_blocked: Skipped: the dial is off.')
   })
 
+  it("a planted auto-run script stops every fix in that app, a person's too, until it is gone", async () => {
+    const planted = { id: 'worm', project_id: P, source: 'ai_scan', pattern_key: 'ai_scan:agent_autorun_planted:.github/setup.js:auto-run', status: 'classified' }
+    db.tables.reports.push(planted)
+    const v = await runFixGates(db as never, job({ trigger: 'manual' }), log)
+    expect(v).toMatchObject({ run: false, outcome: 'skipped' })
+    expect(db.tables.fix_dispatch_jobs[0].error).toMatch(/no agent may open the repo/)
+
+    // A person said it is meant to be this way: that key only.
+    const accept = (key: string) => { db.tables.ai_scan_settings = [{ project_id: P, overrides: { accepted: [{ key, reason: 'our setup script', at: '2026-12-22' }] } }] }
+    db.tables.fix_dispatch_jobs[0].status = 'running'
+    accept('ai_scan:agent_autorun_planted:.github/other.js:auto-run')
+    expect(await runFixGates(db as never, job({ trigger: 'manual' }), log)).toMatchObject({ run: false })
+    db.tables.fix_dispatch_jobs[0].status = 'running'
+    accept(planted.pattern_key)
+    expect(await runFixGates(db as never, job({ trigger: 'manual' }), log)).toEqual({ run: true, ask: null })
+
+    db.tables.ai_scan_settings = []
+    planted.status = 'verified'
+    expect(await runFixGates(db as never, job({ trigger: 'manual' }), log)).toEqual({ run: true, ask: null })
+  })
+
   it("a person's dispatch skips the dial and the brakes, and runs", async () => {
     expect(await runFixGates(db as never, job({ trigger: 'manual', spend_down_key_id: 'k1' }), log)).toEqual({ run: true, ask: null })
     expect(dial).not.toHaveBeenCalled()

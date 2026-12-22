@@ -8,6 +8,8 @@
  *   - "Mushi check": the GitHub check's own name (server pr-check.ts PR_CHECK_NAME), which a
  *     repository's required checks match;
  *   - "Mushi report <id>": the line a pull request carries so the server links it to its report;
+ *   - "Send to Mushi": the button in Lazycow Studio that the connect code is pasted after
+ *     (components/releases/AppVideoActions.tsx);
  *   - code (identifiers such as `Mushi.init`, packages, paths), and the files listed in SKIP.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -28,7 +30,7 @@ const SKIP: Readonly<Record<string, string>> = {
 }
 
 /** A lone "Mushi": not "Mushi Mushi", not code, not one of the kept names above. */
-const LONE = /(?<!Mushi )(?<!Ask )\bMushi\b(?! Mushi)(?! check\b)(?! report\b)(?![-_./@A-Za-z0-9])/
+const LONE = /(?<!Mushi )(?<!Ask )(?<!press Send to )\bMushi\b(?! Mushi)(?! check\b)(?! report\b)(?![-_./@A-Za-z0-9])/
 
 /** Code with comments removed: block comments, JSX comments, and `//` comments. */
 function code(src: string): string {
@@ -69,7 +71,7 @@ describe('the product is "Mushi Mushi" in console text', () => {
   })
 
   it('would catch the strings this replaced, and keeps the names that stay', () => {
-    for (const old of ["'Update the Mushi SDK'", '"Guesses Mushi made on its own."', '>Mushi could not read your apps.<', "'Mushi\\'s fixer'"]) expect(LONE.test(old), old).toBe(true)
-    for (const kept of ["'Mushi Mushi could not'", "'Ask Mushi'", "'Turn on Mushi check'", '"Mushi report: 42"', "'Mushi.init'"]) expect(LONE.test(kept), kept).toBe(false)
+    for (const old of ["'Update the Mushi SDK'", '"Guesses Mushi made on its own."', '>Mushi could not read your apps.<', '>Send to Mushi<', "'Mushi\\'s fixer'"]) expect(LONE.test(old), old).toBe(true)
+    for (const kept of ["'Mushi Mushi could not'", "'Ask Mushi'", '>press Send to Mushi and paste<', "'Turn on Mushi check'", '"Mushi report: 42"', "'Mushi.init'"]) expect(LONE.test(kept), kept).toBe(false)
   })
 })

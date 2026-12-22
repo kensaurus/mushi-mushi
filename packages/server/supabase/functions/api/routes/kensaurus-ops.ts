@@ -16,6 +16,12 @@
  *        `actor` is always `console:<user id>` from the JWT; a client actor
  *        is dropped. A write clears the held snapshot.
  *
+ *   GET  /v1/admin/kensaurus/revenue[?fresh=1]
+ *        → { ok, data: { revenue, fetched_at, cached } }
+ *        Payments & revenue page: every payment of every app, from Stripe and
+ *        the app stores (kensaurus-ops ?view=revenue). Same gate and token,
+ *        held for 60 s on its own.
+ *
  * Errors use the console envelope `{ ok:false, error:{ code, message, issues? } }`
  * with upstream's status, so the page can tell 409 last_default_route and
  * 422 unpriced_model apart. Upstream's `error` becomes `code`, its `message`
@@ -37,6 +43,8 @@ import { requireOperator } from '../../_shared/operator-gate.ts'
 const TOKEN_HEADER = 'x-kensaurus-ops-token'
 const CACHE_TTL_MS = 60_000
 const TIMEOUT_MS = 10_000
+/** Revenue pages through Stripe upstream, so it gets longer. */
+const REVENUE_TIMEOUT_MS = 25_000
 /** Upstream refuses a body over 16 KB (MAX_OPS_BODY_BYTES)… */
 const MAX_BODY_BYTES = 16 * 1024
 /** …except a `batch`, up to 64 KB (MAX_BATCH_BODY_BYTES, yen-yen kensaurus-ops 2026-11-21). */
@@ -106,6 +114,7 @@ export function registerKensaurusOpsRoutes(
 ): void {
   // One held snapshot per isolate (per registered app, so tests start clean).
   let held: { at: number; body: { meta: unknown; snapshot: unknown } } | null = null
+  let heldRevenue: { at: number; revenue: unknown } | null = null
 
   const config = () => {
     const url = deps.env('KENSAURUS_OPS_URL')?.trim()
@@ -115,10 +124,12 @@ export function registerKensaurusOpsRoutes(
 
   const call = async (
     cfg: { url: string; token: string },
-    init: { method: 'GET' | 'POST'; body?: string },
+    init: { method: 'GET' | 'POST'; body?: string; view?: 'revenue' },
   ): Promise<Response | 'unreachable'> => {
     try {
-      return await deps.fetchImpl(cfg.url, {
+      const url = new URL(cfg.url)
+      if (init.view) url.searchParams.set('view', init.view)
+      return await deps.fetchImpl(url.toString(), {
         method: init.method,
         headers: {
           [TOKEN_HEADER]: cfg.token,
@@ -126,7 +137,7 @@ export function registerKensaurusOpsRoutes(
           ...(init.body ? { 'content-type': 'application/json' } : {}),
         },
         ...(init.body ? { body: init.body } : {}),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(init.view ? REVENUE_TIMEOUT_MS : TIMEOUT_MS),
       })
     } catch (err) {
       // The error's name only: a message could quote the request.
@@ -159,6 +170,32 @@ export function registerKensaurusOpsRoutes(
     }
     held = { at: now, body: { meta: b.meta ?? null, snapshot: b.snapshot } }
     return c.json({ ok: true, data: { ...held.body, fetched_at: new Date(now).toISOString(), cached: false } })
+  })
+
+  app.get('/v1/admin/kensaurus/revenue', deps.jwtAuth, async (c) => {
+    const cfg = config()
+    if (!cfg) return fail(c as Ctx, 404, 'NOT_FOUND', 'No such route.')
+    const denied = deps.requireOperator(c as Ctx)
+    if (denied) return denied
+
+    const now = deps.now()
+    if (c.req.query('fresh') !== '1' && heldRevenue && now - heldRevenue.at < CACHE_TTL_MS) {
+      return c.json({ ok: true, data: { revenue: heldRevenue.revenue, fetched_at: new Date(heldRevenue.at).toISOString(), cached: true } })
+    }
+    const res = await call(cfg, { method: 'GET', view: 'revenue' })
+    if (res === 'unreachable') return fail(c as Ctx, 502, 'upstream_unreachable', 'The payments API did not answer in time.')
+    const body = await readJson(res)
+    if (!res.ok) {
+      log.warn('kensaurus-ops revenue read failed', { scope: 'kensaurus-ops', status: res.status })
+      return mapUpstreamError(c as Ctx, res.status, body)
+    }
+    // An older upstream ignores ?view and answers its AI snapshot: say so, never an empty page.
+    const revenue = (body as { revenue?: unknown } | null)?.revenue
+    if (!revenue || typeof revenue !== 'object') {
+      return fail(c as Ctx, 502, 'upstream_invalid', 'The payments API is not deployed yet.')
+    }
+    heldRevenue = { at: now, revenue }
+    return c.json({ ok: true, data: { revenue, fetched_at: new Date(now).toISOString(), cached: false } })
   })
 
   app.post('/v1/admin/kensaurus/ops', deps.jwtAuth, async (c) => {

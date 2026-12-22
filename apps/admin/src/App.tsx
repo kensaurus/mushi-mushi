@@ -76,6 +76,7 @@ const RecipePage = lazy(() => import('./pages/RecipePage').then(m => ({ default:
 const CiPage = lazy(() => import('./pages/CiPage').then(m => ({ default: m.CiPage })))
 const OpsPage = lazy(() => import('./pages/OpsPage').then(m => ({ default: m.OpsPage })))
 const ProvidersPage = lazy(() => import('./pages/ProvidersPage').then(m => ({ default: m.ProvidersPage })))
+const RevenuePage = lazy(() => import('./pages/RevenuePage').then(m => ({ default: m.RevenuePage })))
 const CreditsPage = lazy(() => import('./pages/CreditsPage').then(m => ({ default: m.CreditsPage })))
 const DesignPage = lazy(() => import('./pages/DesignPage').then(m => ({ default: m.DesignPage })))
 const TeamPage = lazy(() => import('./pages/TeamPage').then(m => ({ default: m.TeamPage })))
@@ -258,7 +259,7 @@ function TesterRoute({ children }: { children: ReactNode }) {
   // Wave 9 self-host gate: marketplace is cloud-only.
   if (envStatus.mode === 'self-hosted') {
     return (
-      <div className="flex h-full min-h-0 items-center justify-center overflow-y-auto p-8">
+      <div className="flex h-full min-h-0 items-center-safe justify-center overflow-y-auto p-8">
         <div className="max-w-md text-center space-y-4">
           <p className="text-2xl">🪲</p>
           <h1 className="text-lg font-semibold">Mushi Mushi Bounties requires Mushi Mushi Cloud</h1>
@@ -468,6 +469,7 @@ export function App() {
                   <Route path="/recipe" element={<RecipePage />} />
                   <Route path="/ci" element={<CiPage />} />
                   <Route path="/providers" element={<OperatorRoute><ProvidersPage /></OperatorRoute>} />
+                  <Route path="/revenue" element={<OperatorRoute><RevenuePage /></OperatorRoute>} />
                   <Route path="/ops" element={<OpsPage />} />
                   <Route path="/credits" element={<CreditsPage />} />
                   <Route path="/design" element={<DesignPage />} />

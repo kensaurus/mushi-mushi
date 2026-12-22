@@ -27,6 +27,14 @@ describe('docs sample diagnosis fix prompt', () => {
     // The page's copy is meant to be the whole prompt, code included.
     expect(fixPrompt).toContain('src/components/CheckoutForm.tsx')
     expect(fixPrompt).toContain('if (!address.postcode) return')
+    // A visitor can send either copy to their own editor: it must change nothing there.
+    for (const prompt of [fixPrompt, urlFixPrompt]) {
+      expect(prompt).toMatch(/^# SAMPLE, do not fix/)
+      expect(prompt).toContain('not a report from your app')
+      expect(prompt).toContain('Do not change any code, and do not open a pull request.')
+      expect(prompt).not.toContain('You are fixing a bug')
+      expect(prompt).not.toContain('then open a pull request')
+    }
     await expect(`${JSON.stringify({ fixPrompt, urlFixPrompt }, null, 2)}\n`).toMatchFileSnapshot(
       join(DOCS_DATA, 'sample-fix-prompt.json'),
     )

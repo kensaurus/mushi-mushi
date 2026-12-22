@@ -18,6 +18,7 @@
  *          work comes from (reports, a watched live site, QA stories).
  */
 
+import { creditsEnd } from '../../lib/creditPlan';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../../lib/supabase';
@@ -164,7 +165,7 @@ export function SpendDownSection({ canManageShared, status, keyId }: Props) {
                   chips={[
                     'Spending down',
                     `${k.dispatchedToday}/${k.dailyLimit} today`,
-                    k.creditsExpireAt ? `until ${consoleDate(k.creditsExpireAt, { timeZone: 'UTC' })}` : null,
+                    k.creditsExpireAt ? `until ${consoleDate(creditsEnd(k), { timeZone: 'UTC' })}` : null,
                     ...k.projects.map((p) => p.name),
                     (k.otherApps ?? 0) > 0 ? `+${k.otherApps} other app${k.otherApps === 1 ? '' : 's'}` : null,
                   ]}

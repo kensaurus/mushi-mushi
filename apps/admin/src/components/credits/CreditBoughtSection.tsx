@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom'
 import { InfoHint } from '../ui'
 import { BarCell } from '../signal/BarCell'
 import { StackedShareBar, type ShareSegment } from '../charts/StackedShareBar'
+import { BrandName, BrandRow, CURSOR_POOL_BRANDS } from '../ui/titleIcons'
 import { POOL_NAME, ROLE_NAME, measuredWords, points, resetWords, type AccountBought, type CreditBoughtData, type PoolSpend } from '../../lib/creditBought'
 
 const MEASURE_HINT =
@@ -80,7 +81,7 @@ function Account({ a }: { a: AccountBought }) {
   if (!a.period || !a.pools) {
     return (
       <li className="py-2 text-sm text-fg-secondary" data-testid="credit-bought-account" data-read="no">
-        <span className="font-medium text-fg">{name}</span>: its meter was not read yet
+        <span className="font-medium text-fg"><BrandName brand="cursor">{name}</BrandName></span>: its meter was not read yet
       </li>
     )
   }
@@ -88,7 +89,7 @@ function Account({ a }: { a: AccountBought }) {
   return (
     <li className="space-y-2 py-3" data-testid="credit-bought-account" data-read="yes">
       <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-sm font-semibold text-fg">{name}</span>
+        <span className="text-sm font-semibold text-fg"><BrandName brand="cursor">{name}</BrandName></span>
         <span className="text-xs text-fg-secondary">until {resetWords(a.period.to)}</span>
         {measured ? (
           <span className="flex items-center gap-1 text-2xs text-fg-muted" data-testid="credit-bought-measured">
@@ -104,7 +105,10 @@ function Account({ a }: { a: AccountBought }) {
           return (
             <div key={k} className="min-w-0 space-y-1" data-testid="credit-bought-pool" data-pool={k}>
               <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <span className="font-medium text-fg">{POOL_NAME[k]}</span>
+                <span className="inline-flex items-baseline gap-1.5 font-medium text-fg">
+                  <BrandRow brands={CURSOR_POOL_BRANDS[k]} size={14} />
+                  {POOL_NAME[k]}
+                </span>
                 <span className="tabular-nums text-fg-secondary">{p.meter === null ? 'meter not read' : `${Math.round(p.meter)}% of the plan used`}</span>
                 {p.perShipped !== null && !p.notMeasured ? <span className="text-xs tabular-nums text-fg-secondary">{`· at most ${points(p.perShipped)} of the plan per shipped fix`}</span> : null}
               </p>

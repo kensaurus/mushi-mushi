@@ -22,6 +22,7 @@ import { ContainedBlock } from '../report-detail/ReportSurface';
 import { InsideCardContext, useInsideCard } from '../../lib/insideCard';
 import { flattenLayoutClasses } from '../../lib/flatLayout';
 import { InfoHint } from './fields';
+import { panelIcon } from './titleIcons';
 import { RelativeTime, formatRelative } from './metrics';
 import { noteUserInput, useIdleState } from '../../lib/userIdle';
 import { consoleDate } from '../../lib/format';
@@ -393,7 +394,13 @@ export function PanelSectionLabel({
   children: ReactNode
   className?: string
 }) {
-  return <p className={`panel-section-label mb-2 ${className}`}>{children}</p>
+  const icon = typeof children === 'string' ? panelIcon(children) : null
+  return (
+    <p className={`panel-section-label mb-2 ${icon ? 'flex items-center gap-1.5 ' : ''}${className}`}>
+      {icon}
+      {children}
+    </p>
+  )
 }
 
 /* ── Section (labeled card for detail views) ────────────────────────────── */
@@ -430,6 +437,7 @@ interface SectionProps {
   children: ReactNode
   className?: string
   action?: ReactNode
+  /** Default: the title's icon in titleIcons; `null` for none. */
   icon?: ReactNode
   /** Optional freshness pill rendered top-right. Pages opt in by passing
    *  `lastFetchedAt`/`isValidating` from `usePageData` plus the realtime
@@ -444,7 +452,7 @@ export function Section({ title, children, className = '', action, icon, freshne
     <Card id={id} className={`scroll-mt-6 ${className}`}>
       <PanelHeader
         title={title}
-        icon={icon}
+        icon={icon === undefined ? panelIcon(title) : icon}
         uppercase={false}
         level="section"
         action={
