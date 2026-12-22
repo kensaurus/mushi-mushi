@@ -43,7 +43,9 @@ export const es: MushiLocale = {
     notSentBlocked: 'No se envió. El reporte se filtró antes de enviarse. Tu texto sigue aquí; añade algo más de detalle e inténtalo de nuevo.',
     notSentThrottled: 'No se envió. Demasiados reportes en poco tiempo. Tu texto sigue aquí; espera un minuto e inténtalo de nuevo.',
     notSentNotSaved: 'No se envió. Este navegador no puede guardarlo de forma segura para enviarlo más tarde. Tu texto sigue aquí; inténtalo de nuevo en un minuto.',
-    screenshotReview: 'Revisa la captura de abajo y pulsa Enviar otra vez.',
+    screenshotReview: '¿Envías también esta captura?',
+    sendWithScreenshot: 'Enviar con captura',
+    sendWithoutScreenshot: 'Enviar sin ella',
     screenshotErrors: {
       permission: 'Se bloqueó la captura. Permítela y reintenta.',
       unsupported: 'Este navegador no puede capturar la página. Descríbelo.',

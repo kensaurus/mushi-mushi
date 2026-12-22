@@ -193,6 +193,8 @@ const TABS: Record<string, Icon> = {
   'ai calls': IconIntelligence, 'scheduled jobs': IconClock, 'recent traces': IconNetwork, severity: IconAlertTriangle, map: IconGraph,
   'in flight': IconPlay, attempts: IconCatalog, grades: IconJudge, branches: IconGit, activity: IconHealth, jobs: IconQueue,
   failing: IconAlertTriangle, 'new draft': IconPencil,
+  // A release's panel
+  notes: IconNote, video: IconPlay, stores: IconMobile,
 }
 
 /** One icon per label, in order; null when any label has none, so a strip is whole or plain. */
