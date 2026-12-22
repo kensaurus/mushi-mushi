@@ -1,29 +1,6 @@
 /**
  * FILE: apps/admin/src/components/charts/ChartFrame.tsx
- * PURPOSE: Lay out chart axes, gridlines, captions, and the shared plot box.
- *
- * OVERVIEW:
- * - Aligns Y tick labels and horizontal gridlines to one percentage scale
- * - Renders sparse X labels for line and categorical charts
- * - Wraps chart visuals with optional accessible tabular summaries
- *
- * DEPENDENCIES:
- * - React layout effects and shared chart-axis helpers
- * - Admin proof and accessible-summary components
- *
- * USAGE:
- * - Chart primitives pass plot children, height, and top-to-bottom Y labels
- * - Optional X labels can align to endpoints or categorical bucket centers
- *
- * TECHNICAL DETAILS:
- * - The plot box is the axis box: 0% is the top tick and 100% is the baseline
- * - An empty label list draws the fallback 0 on the baseline
- * - One explicit label stays at the top unless yTickTops gives it a scale position
- * - When no tick sits on the bottom edge, a separate baseline closes the plot
- * - An invisible in-flow widest tick sizes the Y-axis gutter
- *
- * NOTES:
- * - Visible ticks remain absolute so their centers align exactly to gridlines.
+ * PURPOSE: Y-axis, horizontal grid, and sparse X-axis labels for admin charts.
  */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -34,22 +11,11 @@ import {
   type ChartAccessibleColumn,
 } from './ChartAccessibleSummary'
 
-/** A tick this close to the bottom edge already draws the plot boundary. */
-function tickSitsOnBaseline(top: number): boolean {
-  return Number.isFinite(top) && Math.abs(top - 100) < 0.05
-}
-
 export interface ChartFrameProps {
   children: ReactNode
   height: number
   /** Top → bottom tick labels (aligned to grid lines). */
   yTickLabels: string[]
-  /**
-   * Scale position of each y tick: 0 is the top edge, 100 is the baseline.
-   * One number per yTickLabels entry. Omit it and an explicit lone tick stays
-   * at the top. An empty label list still draws 0 on the baseline.
-   */
-  yTickTops?: number[]
   /** One label per data point (ISO or bucket name). Sparse rendering on X-axis. */
   xLabels?: string[]
   /** When set, X ticks align to categorical bar/ bucket centers (not span endpoints). */
@@ -69,7 +35,6 @@ export function ChartFrame({
   children,
   height,
   yTickLabels,
-  yTickTops,
   xLabels,
   xBucketCount,
   maxXTicks,
@@ -93,26 +58,9 @@ export function ChartFrame({
       el.querySelector('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])') != null,
     )
   })
-  const explicitTicks = yTickLabels.length > 0
-  const ticks = explicitTicks ? yTickLabels : ['0']
-  const widestTick = ticks.reduce(
-    (widest, label) => (label.length > widest.length ? label : widest),
-    ticks[0]!,
-  )
+  const ticks = yTickLabels.length > 0 ? yTickLabels : ['0']
   const xSparse = xLabels?.length ? sparseXLabels(xLabels, maxXTicks) : []
   const xLast = xLabels ? xLabels.length - 1 : 0
-  // The empty-list fallback is the baseline the frame used to draw as its
-  // bottom border. An explicit lone tick stays at the top, where a single
-  // flex item sat, unless the caller passes that tick's scale position.
-  const tickTop = (index: number) => {
-    if (!explicitTicks) return 100
-    const given = yTickTops?.[index]
-    if (typeof given === 'number' && Number.isFinite(given)) return given
-    if (ticks.length === 1) return 0
-    return (index / (ticks.length - 1)) * 100
-  }
-  const tickTops = ticks.map((_, index) => tickTop(index))
-  const tickDrawsBaseline = tickTops.some((top) => tickSitsOnBaseline(top))
 
   const chartVisual = (
     <>
@@ -124,19 +72,12 @@ export function ChartFrame({
       <div className="flex gap-2">
         <div className="flex shrink-0 flex-col border-r border-edge-subtle/80 pr-1.5" style={{ minWidth: '3rem' }}>
           <div
-            className="relative text-3xs font-mono tabular-nums text-fg-muted select-none"
+            className="flex flex-1 flex-col justify-between py-0.5 text-3xs font-mono tabular-nums text-fg-muted select-none"
             style={{ height: `${height}px` }}
             aria-hidden="true"
           >
-            <span className="invisible block h-0 whitespace-nowrap">
-              {widestTick}
-            </span>
             {ticks.map((label, i) => (
-              <span
-                key={`${label}-${i}`}
-                className="absolute right-0 leading-none text-right -translate-y-1/2"
-                style={{ top: `${tickTop(i)}%` }}
-              >
+              <span key={`${label}-${i}`} className="leading-none text-right">
                 {label}
               </span>
             ))}
@@ -145,30 +86,21 @@ export function ChartFrame({
 
         <div className="min-w-0 flex-1">
           <div
-            className="relative overflow-visible bg-surface-overlay/30 rounded-sm"
+            className="relative overflow-visible border-b border-edge-subtle/80 bg-surface-overlay/30 rounded-sm"
             style={{ height: `${height}px` }}
           >
-            <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-              {tickTops.map((top, i) => (
+            <div
+              className="pointer-events-none absolute inset-0 flex flex-col justify-between px-0.5"
+              aria-hidden="true"
+            >
+              {ticks.map((label, i) => (
                 <div
-                  key={`grid-${ticks[i]}-${i}`}
-                  className={`absolute inset-x-0 h-px -translate-y-1/2 ${
-                    tickSitsOnBaseline(top) ? 'bg-edge-subtle/80' : 'bg-edge-subtle/70'
-                  }`}
-                  style={{ top: `${top}%` }}
+                  key={`grid-${label}-${i}`}
+                  className="border-t border-edge-subtle/70 w-full first:border-t-0"
                 />
               ))}
-              {tickDrawsBaseline ? null : (
-                <div
-                  data-plot-baseline=""
-                  className="absolute inset-x-0 h-px -translate-y-1/2 bg-edge-subtle/80"
-                  style={{ top: '100%' }}
-                />
-              )}
             </div>
-            {/* Same rectangle as the grid. Vertical padding here lifted every
-                mark off its tick (a zero sat above the baseline). */}
-            <div className="relative z-1 h-full w-full overflow-visible">{children}</div>
+            <div className="relative z-1 h-full w-full overflow-visible px-0.5 pt-1 pb-px">{children}</div>
           </div>
 
           {xLabels && xLabels.length > 0 && (

@@ -19,9 +19,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { LineSparkline } from '../charts'
 
-/** Visible y tick labels. The axis also renders an invisible copy of the widest tick to size the column. */
+/** The y tick labels: whole-number text in the axis' `leading-none` spans. */
 function yTickLabels(html: string): string[] {
-  return [...html.matchAll(/<span[^>]*class="[^"]*text-right[^"]*"[^>]*>(-?[\d.]+)<\/span>/g)].map((m) => m[1]!)
+  return [...html.matchAll(/<span[^>]*class="[^"]*leading-none[^"]*"[^>]*>(-?[\d.]+)<\/span>/g)].map((m) => m[1]!)
 }
 
 describe('count chart tick labels', () => {
@@ -35,8 +35,8 @@ describe('count chart tick labels', () => {
   it('plots a negative series against the snapped integer floor', () => {
     const html = renderToStaticMarkup(<LineSparkline values={[8, 0, -4]} showAxes valueFormat="count" ariaLabel="Reports" />)
     expect(yTickLabels(html)).toEqual(['10', '5', '0', '-5'])
-    // Domain is the snapped floor -5 through the top tick 10, with no inner pad.
-    // The 0 point is one third of the way up; an unsnapped floor of -4 would be 71.43.
-    expect(html.match(/<polyline[^>]*points="([^"]*)"/)?.[1]).toContain('50.00,66.67')
+    // Domain is the snapped floor -5 through the top tick 10 (pad 2).
+    // The 0 point sits one third of the way up; an unsnapped floor of -4 would be 70.57.
+    expect(html.match(/<polyline[^>]*points="([^"]*)"/)?.[1]).toContain('50.00,66.00')
   })
 })
