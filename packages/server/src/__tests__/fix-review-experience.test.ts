@@ -170,9 +170,14 @@ describe('show-only: the findings never change the verdict or the gate', () => {
     expect(half).toContain('**Left undone:** The map still disappears.')
     expect(half).not.toContain('Not proven')
     const right = formatReviewComment(normalizeReview({ ...BASE, fixes_report: true, cause_shown: 'no', cause_proof_step: 'Open /plans signed out.', undone_part: 'The map still disappears.' } as unknown as AgentPrReviewRaw, CTX), meta)
-    expect(right).toContain('| Yes |')
+    expect(right).toContain('| Partly |')
     expect(right).toContain('**Left undone:** The map still disappears.')
     expect(right).toContain('To settle it:** Open /plans signed out.')
+    const cell = (x: object) => formatReviewComment(normalizeReview({ ...BASE, ...x } as unknown as AgentPrReviewRaw, CTX), meta).split('\n').find((l) => /^\| (Yes|Partly|Not proven|No) \|/.test(l))!.split(' | ')[0]
+    expect(cell({ fixes_report: true, cause_shown: 'no', undone_part: null })).toBe('| Not proven')
+    expect(cell({ fixes_report: true, cause_shown: 'unknown', undone_part: null })).toBe('| Yes')
+    expect(cell({ fixes_report: true, cause_shown: 'yes', undone_part: null })).toBe('| Yes')
+    expect(cell({ fixes_report: true })).toBe('| Yes')
     // An answer that does not say whether something is left out (an older review) keeps the plain refusal.
     expect(say({ cause_shown: 'no' })).toContain('The diff does not fix the reported bug.')
     expect(say({ cause_shown: 'yes', undone_part: null })).toContain('The diff does not fix the reported bug.')

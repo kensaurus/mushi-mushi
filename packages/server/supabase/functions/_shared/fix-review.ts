@@ -241,16 +241,20 @@ export function normalizeReviewExperience(raw: unknown, removals?: { answered: n
 }
 
 /**
- * The three answers to "does it fix the report?" (ADR 0131, amended 2026-12-22). `not_proven`: the
- * diff does what the report asks, and the only doubt is whether it found the right cause. A sample of
- * 20 refusals (2026-12-22) had 9 of these, all told "does not fix", which reads as a fault in the diff.
- * The verdict is the same for `no` and `not_proven`.
+ * The answers to "does it fix the report?" (ADR 0131, amended 2026-12-22). `partly`: it leaves out
+ * something the report asks for. `not_proven`: it does what the report asks, and the only doubt is
+ * whether it found the right cause. In a sample of 20 refusals 9 were that, all told "does not fix",
+ * which reads as a fault in the diff. The words follow what the review names, not only its yes or
+ * no: on the same 20 it said yes six times while calling the cause only likely, and yes three times
+ * while naming a part left out. The verdict never reads this.
  */
-export type FixAnswer = 'yes' | 'not_proven' | 'no'
+export type FixAnswer = 'yes' | 'partly' | 'not_proven' | 'no'
 export function fixAnswer(fixes: boolean, experience: ReviewExperience | null): FixAnswer {
-  if (fixes) return 'yes'
-  const doubt = experience?.cause_shown === 'no' || experience?.cause_shown === 'unknown'
-  return doubt && experience?.undone_part === null ? 'not_proven' : 'no'
+  if (experience?.undone_part) return fixes ? 'partly' : 'no'
+  const cause = experience?.cause_shown
+  // "Unknown" beside a yes stays a yes: the review saw a fix and could not judge the evidence.
+  if (experience?.undone_part === null && (cause === 'no' || (cause === 'unknown' && !fixes))) return 'not_proven'
+  return fixes ? 'yes' : 'no'
 }
 
 /** What a combined fix's review says about one of its reports. */
@@ -979,15 +983,13 @@ export function formatReviewComment(
     '',
     '| Fixes the report | Risk | Scope creep |',
     '| :-- | :-- | :-- |',
-    `| ${review.members ? `${review.members.filter((m) => m.outcome === 'fixed').length} of ${review.members.length} reports` : { yes: 'Yes', not_proven: 'Not proven', no: 'No' }[fixAnswer(review.fixes_report, review.experience)]} | ${RISK_LABEL[review.risk]} | ${review.scope_creep ? 'Yes' : 'No'} |`,
+    `| ${review.members ? `${review.members.filter((m) => m.outcome === 'fixed').length} of ${review.members.length} reports` : { yes: 'Yes', partly: 'Partly', not_proven: 'Not proven', no: 'No' }[fixAnswer(review.fixes_report, review.experience)]} | ${RISK_LABEL[review.risk]} | ${review.scope_creep ? 'Yes' : 'No'} |`,
     '',
   ]
   if (review.members) {
     const word = { fixed: 'Fixed', not_fixed: 'Not fixed', regressed: 'Made worse' } as const
     lines.push('**Each report in this combined fix**', ...review.members.map((m, i) => `${i + 1}. ${word[m.outcome]}: ${commentSafe(shortLabel(m.note, 200))}`), '')
   }
-  // Also when the answer is Yes: a review can call the fix right and still say that the cause is only
-  // likely, or that one part is left out (5 of 20 in the dry run of 2026-12-22 did).
   if (!review.members) {
     const { undone_part: undone, cause_proof_step: step } = review.experience ?? {}
     if (undone) lines.push(`**Left undone:** ${commentSafe(shortLabel(undone, 300))}`, '')
