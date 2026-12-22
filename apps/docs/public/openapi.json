@@ -6499,7 +6499,7 @@
                     "runs": [
                       {
                         "id": "00000000-0000-4000-8000-000000000005",
-                        "gate": "dead_handler",
+                        "gate": "api_contract",
                         "status": "fail",
                         "findings_count": 1,
                         "started_at": "2026-01-15T09:30:00.000Z",
@@ -6512,11 +6512,11 @@
                       {
                         "id": "00000000-0000-4000-8000-000000000006",
                         "gate_run_id": "00000000-0000-4000-8000-000000000005",
-                        "severity": "warn",
-                        "rule_id": "dead-handler",
-                        "message": "This button does nothing.",
-                        "file_path": "src/settings.tsx",
-                        "line": 42,
+                        "severity": "error",
+                        "rule_id": "api-contract-mismatch",
+                        "message": "inventory.yaml declares ApiDep \"GET /api/orders\" but no matching backend route was discovered.",
+                        "file_path": null,
+                        "line": null,
                         "col": null,
                         "node_id": null,
                         "suggested_fix": null,
@@ -6905,8 +6905,8 @@
                         "title": "Table “orders” can be read by anyone",
                         "severity": "high",
                         "state": "open",
-                        "ruleId": "example_rule",
-                        "remediation": "Turn on row-level security and add a policy.",
+                        "ruleId": "policy_public_read_user_data",
+                        "remediation": "Limit the policy to the row’s owner.",
                         "fixPrUrl": null,
                         "target": {
                           "kind": "table",
@@ -7282,11 +7282,11 @@
                     "findings": [
                       {
                         "reportId": "00000000-0000-4000-8000-000000000002",
-                        "ruleId": "example-rule",
-                        "title": "Model output runs as code",
-                        "why": "A reply from the model could run any command.",
-                        "fix": "Check the reply against a list of allowed commands.",
-                        "severity": "high",
+                        "ruleId": "llm_output_to_sink",
+                        "title": "Model output used as HTML, code or a query",
+                        "why": "Model output can be steered by anyone who gets text into the prompt.",
+                        "fix": "Render model output as text, never eval it, and pass it to queries only as bound parameters.",
+                        "severity": "medium",
                         "file": "src/agent.ts",
                         "line": 42,
                         "state": "open"

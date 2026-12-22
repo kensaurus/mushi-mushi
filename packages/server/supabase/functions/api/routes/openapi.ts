@@ -178,6 +178,9 @@ const LATER = '2026-01-15T09:42:00.000Z'
 const SHA = '0123456789abcdef0123456789abcdef01234567'
 const TRACE = '0123456789abcdef0123456789abcdef'
 const HOST_ID = '0123456789abcdef'.repeat(4)
+/** Real rule ids for the examples: one from the security check, one from the AI and agents scan. */
+const EXAMPLE_POLICY_RULE = 'policy_public_read_user_data'
+const EXAMPLE_AI_RULE = 'llm_output_to_sink'
 
 const ENVIRONMENT_EXAMPLE = REPORT_REQUEST_EXAMPLE.environment
 const REPORT_ROW_EXAMPLE = {
@@ -1703,8 +1706,8 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 ),
               }),
               {
-                runs: [{ id: RUN, gate: 'dead_handler', status: 'fail', findings_count: 1, started_at: AT, completed_at: AT, commit_sha: SHA, pr_number: null }],
-                findings: [{ id: OTHER, gate_run_id: RUN, severity: 'warn', rule_id: 'dead-handler', message: 'This button does nothing.', file_path: 'src/settings.tsx', line: 42, col: null, node_id: null, suggested_fix: null, allowlisted: false, created_at: AT, evidence: null }],
+                runs: [{ id: RUN, gate: 'api_contract', status: 'fail', findings_count: 1, started_at: AT, completed_at: AT, commit_sha: SHA, pr_number: null }],
+                findings: [{ id: OTHER, gate_run_id: RUN, severity: 'error', rule_id: 'api-contract-mismatch', message: 'inventory.yaml declares ApiDep "GET /api/orders" but no matching backend route was discovered.', file_path: null, line: null, col: null, node_id: null, suggested_fix: null, allowlisted: false, created_at: AT, evidence: null }],
               },
             ),
             ...READS,
@@ -1779,7 +1782,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 sharedDatabase: null,
                 running: false,
                 lastRun: { id: RUN, status: 'done', trigger: 'manual', started_at: AT, finished_at: LATER, summary: null },
-                findings: [{ reportId: REPORT, title: 'Table “orders” can be read by anyone', severity: 'high', state: 'open', ruleId: 'example_rule', remediation: 'Turn on row-level security and add a policy.', fixPrUrl: null, target: { kind: 'table', name: 'orders' }, evidence: null }],
+                findings: [{ reportId: REPORT, title: 'Table “orders” can be read by anyone', severity: 'high', state: 'open', ruleId: EXAMPLE_POLICY_RULE, remediation: 'Limit the policy to the row’s owner.', fixPrUrl: null, target: { kind: 'table', name: 'orders' }, evidence: null }],
                 settings: { liveTests: true, publicKeySet: true, testLoginsSet: false },
                 encryptionAvailable: true,
               },
@@ -1859,7 +1862,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                 running: false,
                 lastRun: { id: RUN, origin: 'cloud', trigger: 'manual', commitSha: SHA, startedAt: AT, finishedAt: LATER, summary: null },
                 lastProblem: null,
-                findings: [{ reportId: REPORT, ruleId: 'example-rule', title: 'Model output runs as code', why: 'A reply from the model could run any command.', fix: 'Check the reply against a list of allowed commands.', severity: 'high', file: 'src/agent.ts', line: 42, state: 'open' }],
+                findings: [{ reportId: REPORT, ruleId: EXAMPLE_AI_RULE, title: 'Model output used as HTML, code or a query', why: 'Model output can be steered by anyone who gets text into the prompt.', fix: 'Render model output as text, never eval it, and pass it to queries only as bound parameters.', severity: 'medium', file: 'src/agent.ts', line: 42, state: 'open' }],
                 settings: { rulesOff: [], accepted: [] },
               },
             ),
