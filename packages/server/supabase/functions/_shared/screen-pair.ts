@@ -115,6 +115,8 @@ export interface PairResult {
   line: string
   /** The panel's sentence: the drop against the noise, and what was not checked and why. */
   detail: string
+  /** The links that only got new words, as `detail` says it (ADR 0152): shown on a pass too. Absent when none did. */
+  renamed?: string
 }
 
 /** The middle judgment (the mean of the two middle ones for an even count): one wild judgment cannot move it far. */
@@ -175,7 +177,7 @@ function renamedNote(pages: ReadonlyArray<{ path: string; from: string; to: stri
   const quote = (t: string) => `"${t.slice(0, 40)}"`
   const paths = [...new Set(pages.map((p) => p.path))]
   const where = paths.length === 1 ? `on ${paths[0]}` : `on ${paths.length} pages`
-  const named = pages.slice(0, MAX_NAMED_RENAMED).map((p) => `${quote(p.from)} is now ${p.to.map(quote).join(' and ')}`)
+  const named = pages.slice(0, MAX_NAMED_RENAMED).map((p) => `${quote(p.from)} is now ${p.to.slice(0, 2).map(quote).join(' and ')}`)
   const rest = pages.length - named.length
   return `Renamed ${pages.length === 1 ? 'link' : 'links'} ${where}, same address: ${named.join(', ')}${rest > 0 ? `, and ${rest} more` : ''}.`
 }
@@ -309,6 +311,7 @@ export function pairVerdict(
   const total = pages.length
   // A note, never a hold: last, so a cut-off detail keeps what holds.
   const renamedText = renamedNote(renamed)
+  const renamedPart = renamedText ? { renamed: renamedText } : {}
   const notCheckedText = notChecked.length ? `${notChecked.length} not checked: ${notCheckedSummary(notChecked)}.` : ''
 
   if (stopped.length > 0 || flagged.length > 0 || drops.length > 0) {
@@ -349,6 +352,7 @@ export function pairVerdict(
       needsPairwise,
       line,
       detail: [lead, alsoWorse, notCheckedText, renamedText].filter(Boolean).join(' '),
+      ...renamedPart,
     }
   }
 
@@ -374,6 +378,7 @@ export function pairVerdict(
       detail: total === 0
         ? 'No page of this fix was captured, so a person looks before it ships.'
         : `${compared} of ${total} compared, none worse. ${notCheckedText} A page Mushi Mushi could not compare is never a pass.${renamedText ? ` ${renamedText}` : ''}`,
+      ...renamedPart,
     }
   }
 
@@ -392,5 +397,6 @@ export function pairVerdict(
         : `${changed} changed ${changed === 1 ? 'page' : 'pages'} kept their score within the hold line of ${threshold} (noise ±${JUDGE_NOISE}).`,
       renamedText,
     ].filter(Boolean).join(' '),
+    ...renamedPart,
   }
 }

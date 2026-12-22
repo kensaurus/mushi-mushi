@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto'
 
-export interface LinkTarget {
+interface LinkTarget {
   /** The link's words, as `controls` lists them. */
   label: string
   /** Fingerprint of its address. */

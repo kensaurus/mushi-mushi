@@ -8,6 +8,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
+import { checkRunOutput } from '../../supabase/functions/_shared/pr-check.ts'
+import { DEFAULT_QUALITY_POLICY, screensCheck } from '../../supabase/functions/_shared/quality-gate.ts'
 import { pageSignals } from '../../supabase/functions/_shared/screen-pair-db.ts'
 import { UxScorecardFacts } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
 import { DEFAULT_SCREEN_DROP, fmtScore, notCheckedSummary, pairVerdict, signalRegressions, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
@@ -236,6 +238,26 @@ describe('a link with new words on the same address', () => {
     expect(pageSignals({ ...facts, links: undefined })).not.toHaveProperty('links')
     const stored = UxScorecardFacts.parse({ key: '/', path: '/', label: 'Home', title: 'Home', headings: [], text: 't', settleMs: 1, axe: null, cls: 0, viewport: { width: 1440, height: 900 }, ...facts })
     expect(stored.links).toEqual(facts.links)
+  })
+
+  it('facts another driver saved straight from the page are accepted, and the addresses in them are not kept', () => {
+    const raw = { key: '/', path: '/', label: 'Home', title: 'Home', headings: [], text: 't', controls: ['Join'], linkAddresses: [['Join', '/invite/secret-token-123']], overflowX: false, consoleErrors: 0, settleMs: 1, axe: null, cls: 0, viewport: { width: 1440, height: 900 } }
+    expect(JSON.stringify(UxScorecardFacts.parse(raw))).not.toContain('secret-token-123')
+  })
+
+  it('the note reaches the check, on a pass and next to a long reason, past the cut of the table on GitHub', () => {
+    const base = side([8, 8], { shotHash: 'a', signals: sig(['Old'], [link('Old', 'o')]) })
+    const head = side([8, 8], { shotHash: 'b', signals: sig(['New'], [link('New', 'o')]) })
+    const note = 'Renamed link on /x, same address: "Old" is now "New".'
+    const policy = { ...DEFAULT_QUALITY_POLICY, mode: 'block' as const }
+    const pass = screensCheck([page('/x', base, head)], true, policy, {})
+    expect(pass).toMatchObject({ status: 'pass', evidence: { renamed: note } })
+    expect(screensCheck([page('/x', base, base)], true, policy, {}).evidence).not.toHaveProperty('renamed')
+    const long = { id: 'screens' as const, status: 'not_checked' as const, label: 'Screens', detail: `${'Side by side it is not clear. '.repeat(12)}${note}`, evidence: { renamed: note } }
+    for (const item of [{ ...pass, id: 'screens' as const, status: 'pass' as const }, long]) {
+      const out = checkRunOutput({ outcome: 'pass', reasons: [], checks: [item] } as never, { mode: 'block', detailsUrl: 'https://example.test' } as never)
+      expect(out.summary.split('is now "New"').length - 1).toBe(1)
+    }
   })
 })
 

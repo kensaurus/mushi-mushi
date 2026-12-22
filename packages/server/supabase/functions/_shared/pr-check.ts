@@ -573,6 +573,12 @@ const cell = (s: string) =>
   textOnly(s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/`/g, "'").replace(/[\r\n]+/g, ' '))
 
 /** The check run's title, summary and detail text. */
+/** A check's reason, cut for the table. The note on renamed links (ADR 0152) comes after the cut, so a long reason never hides it. */
+function whyWithNote(c: PrCheckItem): string {
+  const note = typeof c.evidence?.renamed === 'string' ? c.evidence.renamed : ''
+  return note ? `${cut(c.detail.replace(note, '').trim(), 300)} ${cut(note, 300)}`.trim() : cut(c.detail, 300)
+}
+
 export function checkRunOutput(
   r: Pick<PrCheckResult, 'outcome' | 'checks' | 'reasons'>,
   opts: {
@@ -603,7 +609,7 @@ export function checkRunOutput(
       : `Report only: this app's Mushi check does not block merges.`, '')
   }
   lines.push('| Check | Result | Why |', '| --- | --- | --- |')
-  for (const c of r.checks) lines.push(`| ${cell(c.label)} | ${c.status === 'fail' && c.advisory ? 'Note' : STATUS_WORD[c.status]} | ${cell(cut(c.detail, 300))} |`)
+  for (const c of r.checks) lines.push(`| ${cell(c.label)} | ${c.status === 'fail' && c.advisory ? 'Note' : STATUS_WORD[c.status]} | ${cell(whyWithNote(c))} |`)
   lines.push('', `See it, check again or override with a reason in Mushi Mushi: ${opts.detailsUrl}`)
   const hits = r.checks.flatMap((c) => c.hits ?? [])
   const facts = r.checks.flatMap((c) => c.facts ?? [])

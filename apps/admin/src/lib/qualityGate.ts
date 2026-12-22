@@ -28,6 +28,8 @@ interface ScreensEvidence {
   }>
   scoreDrop?: number
   noise?: number
+  /** The links that only got new words, in one sentence (ADR 0152). A note, never a hold. */
+  renamed?: string
 }
 
 interface QualityCheck {
@@ -249,6 +251,12 @@ export function screensCoverageLine(evidence: QualityCheck['evidence']): string 
   }
   if (typeof e.noise === 'number' && typeof e.scoreDrop === 'number') parts.push(`noise ±${e.noise}, held at a drop of ${e.scoreDrop}`)
   return parts.join(' · ')
+}
+
+/** The renamed links a passing screens check names; null when there are none. A check that did not pass says it in its detail. */
+export function screensRenamedNote(c: Pick<QualityCheck, 'id' | 'status' | 'evidence'>): string | null {
+  const note = c.id === 'screens' && c.status === 'pass' ? (c.evidence as ScreensEvidence | undefined)?.renamed : null
+  return note || null
 }
 
 /** "Score this fix's screens": queue a capture of its base and head for the app's worker (ADR 0112). */

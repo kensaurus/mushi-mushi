@@ -82,7 +82,7 @@ export const FACTS_SCRIPT = `(() => {
   const crumb = document.querySelector('nav[aria-label*="readcrumb" i], [class*="breadcrumb" i]')
   const headings = [...main.querySelectorAll('h1, h2, h3')].filter(visible).map((h) => clean(h.innerText)).filter(Boolean)
   const controls = []
-  const links = []
+  const linkAddresses = []
   for (const el of main.querySelectorAll('button, a[href], [role="button"], [role="tab"], select')) {
     if (!visible(el)) continue
     const t = clean(el.getAttribute('aria-label') || el.innerText || el.getAttribute('title') || '')
@@ -90,7 +90,7 @@ export const FACTS_SCRIPT = `(() => {
     if (t && t.length <= 80) {
       const href = (el.getAttribute('href') || '').trim()
       const url = href && href !== '#' && typeof el.href === 'string' && /^https?:/.test(el.href) ? el.href : ''
-      links.push([t, url.startsWith(location.origin + '/') ? url.slice(location.origin.length) : url])
+      linkAddresses.push([t, url.startsWith(location.origin + '/') ? url.slice(location.origin.length) : url])
     }
     if (controls.length >= 100) break
   }
@@ -120,7 +120,7 @@ export const FACTS_SCRIPT = `(() => {
     headings: headings.slice(0, 40),
     text: (outside.length ? 'Outside the page content: ' + outside.join(' | ') + '\\n' : '') + text,
     controls,
-    links,
+    linkAddresses,
     overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     busy,
     sig: text.length + ':' + text.slice(0, 400),
@@ -134,8 +134,8 @@ interface RawFacts {
   headings: string[]
   text: string
   controls: string[]
-  /** Words and address ('' for a button) of each control; linkTargets keeps fingerprints of them. */
-  links?: Array<[string, string]>
+  /** Words and address ('' for a button) of each control. Never stored: capturePage keeps `links`, their fingerprints. */
+  linkAddresses?: Array<[string, string]>
   overflowX: boolean
   busy: boolean
   sig: string
@@ -242,7 +242,7 @@ export async function capturePage(
       headings: f.headings,
       text: f.text.slice(0, 8000),
       controls: f.controls,
-      ...(f.links ? { links: linkTargets(f.links) } : {}),
+      ...(f.linkAddresses ? { links: linkTargets(f.linkAddresses) } : {}),
       ...(earlyFacts && earlyFacts.text !== f.text ? { earlyText: earlyFacts.text.slice(0, 3000) } : {}),
       settleMs,
       // targets: the elements each rule flagged (up to 5 selectors a rule). With ids alone, a rule

@@ -8,7 +8,7 @@ import { linkTargets } from './link-targets.js'
 import { FACTS_SCRIPT } from './scorecard.js'
 
 /** As much of a page as FACTS_SCRIPT reads for its controls. */
-function readInPage(els: Array<{ text: string; href?: string; url?: string }>): { controls: string[]; links: Array<[string, string]> } {
+function readInPage(els: Array<{ text: string; href?: string; url?: string }>): { controls: string[]; linkAddresses: Array<[string, string]> } {
   const nodes = els.map((e) => ({
     innerText: e.text,
     href: e.url,
@@ -31,7 +31,7 @@ function readInPage(els: Array<{ text: string; href?: string; url?: string }>): 
     },
   })
   try {
-    return (0, eval)(FACTS_SCRIPT) as { controls: string[]; links: Array<[string, string]> }
+    return (0, eval)(FACTS_SCRIPT) as { controls: string[]; linkAddresses: Array<[string, string]> }
   } finally {
     Object.assign(g, saved)
   }
@@ -39,7 +39,7 @@ function readInPage(els: Array<{ text: string; href?: string; url?: string }>): 
 
 describe('the links a page shows', () => {
   it('come with their address: the same one on two ports, and none for a button or a placeholder', () => {
-    const { controls, links } = readInPage([
+    const { controls, linkAddresses, ...rest } = readInPage([
       { text: 'Guide', href: '/guide?tab=a#top', url: 'http://127.0.0.1:4100/guide?tab=a#top' },
       { text: 'Docs', href: 'https://docs.example.com/x', url: 'https://docs.example.com/x' },
       { text: 'Save' },
@@ -47,7 +47,9 @@ describe('the links a page shows', () => {
       { text: 'Write to us', href: 'mailto:a@example.com', url: 'mailto:a@example.com' },
     ])
     expect(controls).toEqual(['Guide', 'Docs', 'Save', 'Menu', 'Write to us'])
-    expect(links).toEqual([
+    // `links` is the stored name and holds fingerprints only: what the page returns never uses it.
+    expect(rest).not.toHaveProperty('links')
+    expect(linkAddresses).toEqual([
       ['Guide', '/guide?tab=a#top'],
       ['Docs', 'https://docs.example.com/x'],
       ['Save', ''],

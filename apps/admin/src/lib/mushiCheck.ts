@@ -32,6 +32,8 @@ interface MushiCheckItem {
   hits?: Array<{ rule: string; file: string; line: number; message: string }>
   /** Changed content facts, before and after (ADR 0116). */
   facts?: Array<{ file: string; line: number; before: string; after: string }>
+  /** `renamed`: the links that only got new words, in one sentence (ADR 0152). A note, never a hold. */
+  evidence?: { renamed?: string }
 }
 
 /** The check of one PR head, as GET /pull-requests and GET /pr-checks send it. */

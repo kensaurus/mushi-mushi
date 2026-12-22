@@ -19,10 +19,12 @@ learn to pass protects nothing.
 
 1. A capture keeps the address behind each link's words, as a fingerprint (the first 16 characters
    of its SHA-256). Never the address: it can carry a token.
+   What the page returns while it is read has another field name, and the server drops it.
 2. A link whose words are gone is **renamed** when every address those words led to is still on the
    page under words that address did not have before. One new name accounts for one old one.
 3. A renamed link does not hold. The check's detail names it: *Renamed link on /guide, same
-   address: "New year" is now "Year-end money".*
+   address: "New year" is now "Year-end money".* It shows on a pass too: on the pull request's row
+   and in the fix's checks in the console, and in the check's table on GitHub.
 4. A link whose address left the page still holds. So does one of two links to an address when it is
    removed and nothing has new words.
 5. A button has no address, so its new words hold as before. The same goes for a placeholder link
