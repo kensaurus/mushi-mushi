@@ -23,6 +23,8 @@ export function ScreensSetupDrawer({
   siteRetry,
   prefill,
   pickNonce,
+  openPicker,
+  onPickerOpened,
   captureRetry,
   initial,
   last,
@@ -44,6 +46,9 @@ export function ScreensSetupDrawer({
   siteRetry: SiteRetry | null
   prefill: string | null
   pickNonce: number
+  /** Open the folder picker as the drawer opens ("Upload new screenshots"). */
+  openPicker: boolean
+  onPickerOpened: () => void
   captureRetry: (CaptureRetry & { forRun: string }) | null
   initial: PreparedScreens | null
   last: LastBuild | null
@@ -78,6 +83,8 @@ export function ScreensSetupDrawer({
             onFailed={onUploadFailed}
             primary={!lead}
             pickNonce={pickNonce}
+            openPicker={openPicker}
+            onPickerOpened={onPickerOpened}
             onReadyChange={onReadyChange}
           />
           <CaptureHelp />

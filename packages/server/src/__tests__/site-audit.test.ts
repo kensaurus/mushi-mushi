@@ -73,6 +73,14 @@ describe('pageFindings', () => {
     expect(droppedLocaleLinks(th, 'th', siblings)).toEqual(['/events/pizza-night-trial-2026-10-24'])
   })
 
+  // mushi-report 8aa02534: the toggle on /en/why leads to /why on purpose.
+  it('leaves the language switch alone and still reports an ordinary link', () => {
+    const en = page({ url: 'https://saw.dev/en/why', language: 'en', links: ['https://saw.dev/why', '/pricing'], languageSwitches: ['https://saw.dev/why'] })
+    const siblings = new Set(['https://saw.dev/en/why', 'https://saw.dev/en/pricing'])
+    expect(droppedLocaleLinks(en, 'en', siblings)).toEqual(['/pricing'])
+    expect(droppedLocaleLinks({ ...en, languageSwitches: undefined }, 'en', siblings)).toEqual(['/why', '/pricing'])
+  })
+
   it('reports missing metadata and images without alt, and skips sitemaps, error pages and unreadable renders', () => {
     const bare = page({ title: '', description: null, html: '<img src="/hero.png"><img src="/d.png" aria-hidden="true"><img src="/c.png" alt="">' })
     expect(pageFindings(bare, new Set())).toEqual([

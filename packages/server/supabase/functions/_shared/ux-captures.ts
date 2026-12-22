@@ -17,6 +17,8 @@ import { z } from 'npm:zod@3'
 import { boundedArray } from './bounded-array.ts'
 import { scorecardPageKey, UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
+import { thumbsWithShot } from './missed-screen.ts'
+import { newUploadReview } from './upload-review.ts'
 import { parseViewport, scorecardShotPath, scorecardSurfaceKey, scorecardSurfaceRow, UxScorecardFacts, UX_SCORECARD_RUN_ID_RE } from './ux-scorecard-io.ts'
 
 export const UX_CAPTURE_PLATFORMS = ['web', 'ios', 'android', 'flutter', 'react_native', 'capacitor', 'other'] as const
@@ -79,9 +81,11 @@ export const UxCapturesBody = z
     maxCostUsd: z.number().min(0.05).max(20).optional(),
     /** A check sent in parts: every screen it will hold, on its first part (its budget is held for all of them). */
     totalPages: z.number().int().min(1).max(UX_CAPTURES_MAX_RUN_PAGES).optional(),
+    /** The console's own upload: once it is sent, the server reviews it (ux-upload-review.ts). A run opened without it is never taken over. */
+    review: z.literal('server').optional(),
     /** Which build the screens show: app version, build, OTA, commit, address, time, OS, model (ux-provenance.ts). */
     ...UxProvenanceFields,
-    pages: boundedArray(z.object({ facts: UxScorecardFacts, shots: boundedArray(Shot, 2, { min: 1 }) }), UX_CAPTURES_MAX_PAGES, { min: 1 }),
+    pages: boundedArray(z.object({ facts: UxScorecardFacts, shots: boundedArray(Shot, 2, { min: 1 }), shotHash: z.string().regex(/^[0-9a-f]{16}$/).optional() }), UX_CAPTURES_MAX_PAGES, { min: 1 }),
   })
   .strict()
 export type UxCapturesBody = z.infer<typeof UxCapturesBody>
@@ -141,6 +145,7 @@ export function capturesRunRow(b: UxCapturesBody, ctx: { projectId: string; loca
     capture_source: b.source ?? (b.platform === 'web' ? 'playwright' : 'other'),
     detail: capturesDetail(b, ctx.viewport),
     ...provenanceColumns(b),
+    ...(b.review === 'server' ? { current_progress: newUploadReview({ app: b.app ?? 'this app', viewport: ctx.viewport, token: crypto.randomUUID() }) } : {}),
     counts: { pages: b.totalPages ?? b.pages.length, scored: 0, failed: 0, mean: null, causes: 0, prompt: UX_SCORECARD_PROMPT_VERSION },
     started_at: at,
     finished_at: null,
@@ -177,7 +182,9 @@ export function capturesPlan(
       uploads.push({ page: key, name, path })
     }
     // Shot names go on the row now; the score route reads the screenshots by them once uploaded.
-    surfaces.push(scorecardSurfaceRow({ facts: { ...p.facts, key }, shots: names }, ctx))
+    const row = scorecardSurfaceRow({ facts: { ...p.facts, key }, shots: names }, ctx)
+    // The picture's hash, when the sender has it: the server's review sends it on, so an unchanged screen keeps its score.
+    surfaces.push(p.shotHash ? { ...row, thumbs: thumbsWithShot(names, p.shotHash) } : row)
   }
   return { ok: true, surfaces, uploads }
 }

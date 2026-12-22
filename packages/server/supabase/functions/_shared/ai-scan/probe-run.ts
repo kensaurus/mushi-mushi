@@ -676,7 +676,7 @@ async function recordProbeRun(
     if (outcome === 'not_reproduced') {
       // Every probe of this kind held: close the open (or merged) report, proven.
       if (prev && ((AI_OPEN_STATUSES as readonly string[]).includes(prev.status) || prev.status === MERGED_STATUS)) {
-        const proofText = `A re-probe on ${nowIso.slice(0, 10)} sent ${mine.length} probe${mine.length === 1 ? '' : 's'} of this kind to ${where(target)} and every one held.`
+        const proofText = `A re-probe on ${nowIso.slice(0, 10)} sent ${mine.length} probe${mine.length === 1 ? '' : 's'} of this kind to ${where(target)} and every one held. That covers the forms these probes try, not every form there is.`
         const { data: moved } = await db.from('reports').update({ status: 'verified', fixed_at: nowIso, updated_at: nowIso, custom_metadata: { ...(prev.custom_metadata ?? {}), resolution: { kind: 'ai_probe', proof: proofText, runId, at: nowIso } } }).eq('id', prev.id).eq('status', prev.status).select('id')
         if (moved && (moved as unknown[]).length) {
           closed.push({ reportId: prev.id, key })

@@ -12,7 +12,12 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown, payers: null as unknown, gate: 'can' as 'can' | 'viewer' | 'loading' }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, check: null as unknown, patch: {} as unknown, mutate: { ok: true } as unknown, payers: null as unknown, errors: [] as string[], gate: 'can' as 'can' | 'viewer' | 'loading' }))
+vi.mock('../../lib/toast', async (importOriginal) => {
+  const real = await importOriginal<{ useToast: () => Record<string, unknown> }>()
+  const toast = { success: () => {}, error: (title: string, text?: string) => state.errors.push(`${title}: ${text ?? ''}`), info: () => {}, warning: () => {}, warn: () => {} }
+  return { ...real, useToast: () => toast }
+})
 vi.mock('../../lib/fixGate', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), useFixGate: () => state.gate }))
 
 vi.mock('../../lib/supabase', async (importOriginal) => ({
@@ -75,7 +80,7 @@ describe('AgentVerdictChoices', () => {
   // Owner 2026-12-06 (button hierarchy): one recommended action on the row, by the row's state; the
   // rest in ⋯ with the destructive one last.
   it('offers ONE recommended action, the rest in ⋯ with "Not a code bug" last; closing only after asking', async () => {
-    const done = await render('needs_human')
+    const done = await render('needs_human', vi.fn(), false, 'Which plan gets it?')
     const buttons = [...q('fixes-queue-decide')!.querySelectorAll(':scope > button, :scope > span > button')].map((b) => b.textContent)
     expect(buttons).toEqual(['Answer and try again', '⋯'])
     expect(q('fixes-queue-decide-worker')).toBeNull()
@@ -211,11 +216,13 @@ describe('AgentVerdictChoices', () => {
 
   it('a refused retry keeps the dialog and the answer, and moves nothing', async () => {
     state.mutate = { ok: false, error: { message: 'A fix for this report is already running.' } }
+    state.errors = []
     const done = await render('not_actionable')
     await click(q('fixes-queue-answer'))
     await type(q('fixes-queue-answer-text') as HTMLTextAreaElement, 'Look in src/billing.')
     await click(confirmBtn())
     expect((q('fixes-queue-answer-text') as HTMLTextAreaElement).value).toBe('Look in src/billing.')
+    expect(state.errors).toEqual(['Not started: A fix for this report is already running.'])
     expect(done).not.toHaveBeenCalled()
   })
 
@@ -232,7 +239,7 @@ describe('AgentVerdictChoices', () => {
 describe('AgentVerdictChoices: notes that say it is already fixed', () => {
   it('leads with "It is fixed: close" and keeps "Answer and try again" in the menu', async () => {
     await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'needs_human', onDone: vi.fn(), saysFixed: true })))
+      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'needs_human', onDone: vi.fn(), saysFixed: true, question: 'Which plan gets it?' })))
     })
     expect(q('fixes-queue-decide')!.querySelector('button')!.textContent).toBe('It is fixed: close')
     await openMore()
@@ -243,7 +250,7 @@ describe('AgentVerdictChoices: notes that say it is already fixed', () => {
 describe('AgentVerdictChoices: Sentry archived it and has not seen it since (F8)', () => {
   it('leads with "Not a code bug"; answering stays in the menu', async () => {
     await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'not_actionable', onDone: vi.fn(), quietClose: 'dismissed' })))
+      root.render(createElement(MemoryRouter, null, createElement(AgentVerdictChoices, { reportId: 'r1', projectId: 'p1', verdict: 'not_actionable', onDone: vi.fn(), quietClose: 'dismissed', question: 'Which plan gets it?' })))
     })
     expect(q('fixes-queue-decide')!.querySelector('button')!.textContent).toBe('Not a code bug')
     await openMore()
@@ -263,5 +270,41 @@ describe('AgentVerdictChoices for a viewer (lead, 2026-12-18)', () => {
     await render('needs_human')
     expect(q('fixes-queue-decide')).toBeNull()
     expect(q('fixes-queue-decide-viewer')).toBeNull()
+  })
+})
+
+// Report 818d37be: the row asked for an answer to findings that asked for nothing.
+describe('AgentVerdictChoices: the agent asked for nothing', () => {
+  it.each(['needs_human', 'not_actionable'])('%s: leads with Try again, never an answer or a close', async (verdict) => {
+    await render(verdict)
+    const lead = q('fixes-queue-decide')!.querySelector('button')!
+    expect(lead.textContent).toBe('Try again')
+    await openMore()
+    expect([...document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent)).not.toContain('Answer and try again')
+  })
+
+  it('the dialog says there is no question and starts with an empty box', async () => {
+    const done = await render('needs_human')
+    await click(q('fixes-queue-answer'))
+    expect(document.body.textContent).toContain('The agent left no question')
+    expect(document.body.textContent).not.toContain('stopped to ask you something')
+    expect(q('fixes-queue-answer-question')).toBeNull()
+    const go = [...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary') && !q('fixes-queue-decide')!.contains(b)) as HTMLButtonElement
+    expect(go.disabled).toBe(false)
+    await click(go)
+    expect(state.calls.find((c) => c.path === '/v1/admin/fixes/dispatch')?.body).toEqual({ reportId: 'r1', projectId: 'p1' })
+    expect(done).toHaveBeenCalledTimes(1)
+  })
+
+  it('what the person adds goes as instructions, not as an answer to a question nobody asked', async () => {
+    await render('needs_human')
+    await click(q('fixes-queue-answer'))
+    await act(async () => {
+      const box = q('fixes-queue-answer-text') as HTMLTextAreaElement
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'It happens on a phone.')
+      box.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click([...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary') && !q('fixes-queue-decide')!.contains(b))!)
+    expect(state.calls.find((c) => c.path === '/v1/admin/fixes/dispatch')?.body).toEqual({ reportId: 'r1', projectId: 'p1', instructions: 'It happens on a phone.' })
   })
 })

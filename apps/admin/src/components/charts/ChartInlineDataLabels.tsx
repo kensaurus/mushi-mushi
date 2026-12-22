@@ -20,8 +20,12 @@ const KIND_ACCENT: Record<'peak' | 'today' | 'low', string> = {
   low: 'text-fg-muted',
 }
 
-const LABEL_CLASS =
-  'pointer-events-none absolute z-10 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-sm bg-surface/95 px-1 py-px text-2xs font-mono font-semibold tabular-nums leading-none shadow-sm'
+const LABEL_LOOK =
+  'pointer-events-none absolute z-10 whitespace-nowrap rounded-sm bg-surface/95 px-1 py-px text-2xs font-mono font-semibold tabular-nums leading-none shadow-sm'
+const LABEL_CLASS = `left-1/2 -translate-x-1/2 ${LABEL_LOOK}`
+
+/** On axes a label stands beside its mark, at the mark's own height: to its left near the right edge. */
+const standsLeft = (x: number) => x > 80
 
 interface LineLabelProps {
   mode: 'line'
@@ -31,6 +35,8 @@ interface LineLabelProps {
   xAt: (i: number) => number
   yAt: (v: number) => number
   activeIdx: number | null
+  /** The chart has a y-axis, so a label must read at its value's height. */
+  onAxes?: boolean
 }
 
 export type ChartInlineDataLabelsProps = LineLabelProps
@@ -38,6 +44,7 @@ export type ChartInlineDataLabelsProps = LineLabelProps
 function buildInlineLabelPoints(
   values: number[],
   activeIdx: number | null,
+  onAxes: boolean,
 ): Array<{ idx: number; value: number; kind: 'peak' | 'today' | 'low' }> {
   const summary = summarizeSeriesValues(values)
   if (!summary) return []
@@ -67,7 +74,8 @@ function buildInlineLabelPoints(
     const x = values.length <= 1 ? 0 : (c.idx / (values.length - 1)) * 100
     const overlaps = kept.some((k) => {
       const kx = values.length <= 1 ? 0 : (k.idx / (values.length - 1)) * 100
-      return Math.abs(x - kx) < 14
+      // Beside their marks, a label that goes right and one that goes left meet in the middle.
+      return Math.abs(x - kx) < (onAxes && standsLeft(x) !== standsLeft(kx) ? 35 : 14)
     })
     if (!overlaps) kept.push(c)
   }
@@ -76,8 +84,8 @@ function buildInlineLabelPoints(
 }
 
 export function ChartInlineDataLabels(props: ChartInlineDataLabelsProps) {
-  const { values, timestamps, valueFormat = 'count', activeIdx } = props
-  const points = buildInlineLabelPoints(values, activeIdx)
+  const { values, timestamps, valueFormat = 'count', activeIdx, onAxes = false } = props
+  const points = buildInlineLabelPoints(values, activeIdx, onAxes)
   if (points.length === 0) return null
 
   return (
@@ -90,6 +98,23 @@ export function ChartInlineDataLabels(props: ChartInlineDataLabelsProps) {
 
         if (props.mode === 'line') {
           const left = props.xAt(idx)
+          if (onAxes) {
+            return (
+              <span
+                key={`${kind}-${idx}`}
+                data-value-label={value}
+                className={`${LABEL_LOOK} -translate-y-1/2 ${KIND_ACCENT[kind]}`}
+                style={{
+                  top: `${props.yAt(value)}%`,
+                  ...(standsLeft(left) ? { right: `calc(${100 - left}% + 6px)` } : { left: `calc(${left}% + 6px)` }),
+                }}
+                title={title}
+                aria-hidden="true"
+              >
+                {formatInlineLabelValue(value, valueFormat)}
+              </span>
+            )
+          }
           const top = clampPlotTopPercent(props.yAt(value) - 10)
           return (
             <span

@@ -11,6 +11,7 @@ import { apiFetchRaw } from '../../lib/supabase'
 import { consoleDate } from '../../lib/format'
 import { useToast } from '../../lib/toast'
 import { auditActionLabel, auditResourceView } from '../../lib/auditView'
+import { AuditResource } from './AuditResource'
 import { Badge, Btn, Card, EmptyState } from '../ui'
 import { DataTable, type ColumnDef } from '../DataTable'
 import { TableSkeleton } from '../skeletons/TableSkeleton'
@@ -275,12 +276,8 @@ function AuditOwnActions() {
         header: 'Resource',
         accessorFn: (r) => ownResource(r)?.label ?? '',
         cell: ({ row }) => {
-          const view = ownResource(row.original)
-          return (
-            <span className="truncate text-xs text-fg-muted" title={view?.title}>
-              {view?.label ?? '—'}
-            </span>
-          )
+          const { resource_type } = row.original
+          return resource_type ? <AuditResource entry={{ ...row.original, resource_type }} /> : <span className="text-xs text-fg-muted">—</span>
         },
       },
       {

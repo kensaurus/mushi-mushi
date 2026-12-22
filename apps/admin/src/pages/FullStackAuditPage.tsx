@@ -19,7 +19,7 @@ import { useLocation } from 'react-router-dom'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
-import { Btn, Callout, PageColumns, Section, ErrorAlert } from '../components/ui'
+import { Btn, Callout, InfoHint, PageColumns, Section, ErrorAlert } from '../components/ui'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { PageLoadError } from '../components/PageLoadError'
 import { apiFetch, invalidateApiCache } from '../lib/supabase'
@@ -40,7 +40,6 @@ import { PageStatus, type PageStatusTone } from '../components/ui/page-status'
 import { latestOpenFindings, latestRunPerGate, type GateFindingsPayload } from '../lib/gateFindings'
 import { pluralizeWithCount, consoleDate } from '../lib/format'
 import { StatusGlyph, TONE_INK, type SignalTone } from '../components/signal/StatusGlyph'
-import { HelpNote } from '../components/ui/HelpNote'
 
 // ─── Local type definitions (mirrors fullstack-audit.ts response shapes) ─────
 
@@ -352,9 +351,10 @@ export function FullStackAuditPage() {
           </>
         }
       >
-        <Section title="Open findings by check">
-          {/* text walls round 3: the section's explanation moved behind the (i). */}
-          <HelpNote className="mb-2">The newest run of every check, with the file, line and rule behind each count.</HelpNote>
+        <Section
+          title="Open findings by check"
+          action={<InfoHint content="The newest run of every check, with the file, line and rule behind each count." />}
+        >
           <GateFindingsSection
             projectId={projectId}
             neverRunText="No check has run for this project yet."

@@ -327,11 +327,16 @@ jobs:
       # Console IA guards C1/C1b/C3b/C5 (r13, "one job per view"): each page with a fixture, in
       # Chromium on the console `pnpm build` just made, with synthetic API answers: its default view
       # fits 2.5 viewports at 1440 and 4 at 390, shows no long code, and loads with at most 12
-      # non-repeating API calls. Offline.
+      # non-repeating API calls. Offline. The same browser then measures the charts: a mark, its
+      # number and the y-axis must agree (report eac8064d); jsdom has no layout, so `pnpm test`
+      # cannot see it.
       - name: Check console page layout and request budget
+        env:
+          MUSHI_ADMIN_BROWSER_TESTS: '1'
         run: |
           pnpm exec playwright install chromium
           pnpm check:page-layout
+          pnpm --filter @mushi-mushi/admin exec vitest run src/components/charts/chartAxisAlignment.browser.test.tsx
 
       # ADR 0089: a change to a default prompt, its schema, a golden set, or a
       # stage's default/fallback model needs a regenerated eval record

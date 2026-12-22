@@ -23,6 +23,9 @@
  *          ask a person (an approved version, a test path, a scope), the row
  *          shows its question and takes the answer. The retry carries it to
  *          the agent (POST /v1/admin/fixes/dispatch { answer }, person-answer.ts).
+ *
+ *          "Try again" (report 818d37be): when it asked for nothing, nothing is there to answer.
+ *          The dialog says it left no question, and what the person adds is optional (dispatch { instructions }).
  */
 
 import { useState } from 'react'
@@ -49,10 +52,10 @@ type Close = 'fixed' | 'dismissed'
 /** Verdicts where the agent waits on a fact or a choice from a person, so an answer can move it on. */
 const ANSWERABLE: ReadonlySet<string> = new Set(['needs_human', 'not_actionable'])
 
-type RowAction = 'answer' | 'fixed' | 'dismissed'
-const ACTION_LABEL: Record<RowAction, string> = { answer: 'Answer and try again', fixed: 'It is fixed: close', dismissed: 'Not a code bug' }
-/** Intent of the recommended action (tonal): answer = caution, fixed = positive, not a bug = neutral. */
-const RECOMMENDED_VARIANT: Record<RowAction, 'caution' | 'success' | 'tonal'> = { answer: 'caution', fixed: 'success', dismissed: 'tonal' }
+type RowAction = 'answer' | 'retry' | 'fixed' | 'dismissed'
+const ACTION_LABEL: Record<RowAction, string> = { answer: 'Answer and try again', retry: 'Try again', fixed: 'It is fixed: close', dismissed: 'Not a code bug' }
+/** Intent of the recommended action (tonal): answer = caution, try again = neutral, fixed = positive, not a bug = neutral. */
+const RECOMMENDED_VARIANT: Record<RowAction, 'caution' | 'success' | 'tonal'> = { answer: 'caution', retry: 'tonal', fixed: 'success', dismissed: 'tonal' }
 
 const ASK: Record<Close, { title: string; body: string; label: string }> = {
   fixed: {
@@ -104,7 +107,7 @@ export function AgentVerdictChoices({
   lead?: boolean
   /** Offer "Check this commit" on an "already fixed" verdict (the report page). */
   checkCommit?: boolean
-  /** The agent's question in its own words, shown above the answer box. */
+  /** The agent's question in its own words (lib/bugState agentQuestion); null when it asked for nothing. */
   question?: string | null
   /** The report's source: a security finding also offers "Accept the risk" (F14). */
   source?: string | null
@@ -126,14 +129,17 @@ export function AgentVerdictChoices({
   const moreCloses: ReportCloseKind[] = ['not_reproducible', ...(source && ACCEPTED_RISK_SOURCES.has(source) ? (['accepted_risk'] as const) : [])]
   const who = useWhoPays({ open: answering, projectId, agent: 'project' })
   const answerable = ANSWERABLE.has(verdict) && projectId !== null
+  // Without a question there is nothing to answer: the same dialog takes an optional note.
+  const again: RowAction = question ? 'answer' : 'retry'
   // The row's one recommended action, from its state: the agent asked a question, so answer it;
+  // it stopped without one, so try again (never "Not a code bug", which closes a real bug);
   // it says the bug is already fixed, so close it as fixed; otherwise it is not a code bug.
-  const recommended: RowAction = quietClose ?? (verdict === 'already_fixed' || saysFixed ? 'fixed' : answerable ? 'answer' : 'dismissed')
+  const recommended: RowAction = quietClose ?? (verdict === 'already_fixed' || saysFixed ? 'fixed' : answerable ? again : 'dismissed')
   const worker = useSendToWorker(projectId ?? '', projectId ? [reportId] : [], projectId ? undefined : [])
   // Every choice here changes the bug: a viewer of its app is told who can (lib/fixGate).
   const fixGate = useFixGate(projectId)
   const runAction = (action: RowAction) => {
-    if (action === 'answer') return setAnswering(true)
+    if (action === 'answer' || action === 'retry') return setAnswering(true)
     if (action === 'fixed' && check?.state !== 'on_default') setFixedHow('')
     setAsking(action)
   }
@@ -149,20 +155,21 @@ export function AgentVerdictChoices({
     onDone()
   }
 
-  // One request: the retry and the answer it carries. The server refuses it whole (too long, already running).
+  // One request: the retry and the answer (or the optional note) it carries. The server refuses it whole (too long, already running).
   const retryWithAnswer = async () => {
     const text = answer.trim()
-    if (!text || !projectId) return
+    if ((question && !text) || !projectId) return
     setBusy(true)
-    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, answer: text, ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) }) })
+    const res = await apiFetchMutate('/v1/admin/fixes/dispatch', { method: 'POST', body: JSON.stringify({ reportId, projectId, ...(question ? { answer: text } : text ? { instructions: text } : {}), ...(who.cursorKeyId ? { cursorKeyId: who.cursorKeyId } : {}) }) })
     setBusy(false)
     if (!res.ok) {
-      toast.error('Not started', res.error?.message ?? 'The fix could not start. Your answer is still in the box.')
+      toast.error('Not started', res.error?.message ?? (text ? 'The fix could not start. Your text is still in the box.' : 'The fix could not start.'))
       return
     }
     setAnswering(false)
     setAnswer('')
-    toast.success('Trying again with your answer', 'The agent reads it with its question. A pull request opens on Fixes.')
+    if (question) toast.success('Trying again with your answer', 'The agent reads it with its question. A pull request opens on Fixes.')
+    else toast.success('Trying again', 'If the agent finds a fix, a pull request opens on Fixes.')
     onDone()
   }
 
@@ -195,12 +202,12 @@ export function AgentVerdictChoices({
     <div className="flex flex-wrap items-center gap-1.5" data-testid="fixes-queue-decide" data-action-row="">
       {/* One recommended action per row, styled by its intent; the rest in ⋯, destructive last in
           red (owner 2026-12-06; Primer DataTable: "Do not pull out more than 1 action"). */}
-      <Btn kind={recommended === 'answer' ? 'fix' : 'send'}
+      <Btn kind={recommended === again ? 'fix' : 'send'}
         size="sm"
         variant={lead ? 'primary' : RECOMMENDED_VARIANT[recommended]}
         disabled={busy}
         onClick={() => runAction(recommended)}
-        data-testid={recommended === 'answer' ? 'fixes-queue-answer' : `fixes-queue-decide-${recommended}`}
+        data-testid={recommended === again ? 'fixes-queue-answer' : `fixes-queue-decide-${recommended}`}
       >
         {ACTION_LABEL[recommended]}
       </Btn>
@@ -208,7 +215,7 @@ export function AgentVerdictChoices({
         label={`Report ${reportId.slice(0, 8)}`}
         testId="fixes-queue-more"
         actions={[
-          ...(recommended !== 'answer' && answerable ? [{ key: 'answer', label: ACTION_LABEL.answer, onSelect: () => runAction('answer'), disabled: busy, testId: 'fixes-queue-answer' }] : []),
+          ...(recommended !== again && answerable ? [{ key: 'answer', label: ACTION_LABEL[again], onSelect: () => runAction(again), disabled: busy, testId: 'fixes-queue-answer' }] : []),
           ...(recommended !== 'fixed' ? [{ key: 'fixed', label: ACTION_LABEL.fixed, onSelect: () => runAction('fixed'), disabled: busy, testId: 'fixes-queue-decide-fixed' }] : []),
           ...(checkCommit && verdict === 'already_fixed'
             ? [{ key: 'check', label: 'Check this commit', onSelect: () => void runCheck(), busy: checking, disabled: busy, testId: 'fixes-queue-check-commit' }]
@@ -241,11 +248,11 @@ export function AgentVerdictChoices({
       ) : null}
       {answering && (
         <ConfirmDialog confirmKind="fix"
-          title="Answer and try again"
-          body="The agent stopped to ask you something. Answer it, and Mushi Mushi tries the fix again with your answer."
-          confirmLabel="Try again with my answer"
+          title={ACTION_LABEL[again]}
+          body={question ? 'The agent stopped to ask you something. Answer it, and Mushi Mushi tries the fix again with your answer.' : 'The agent left no question. Add what you know if it helps, and Mushi Mushi tries the fix again.'}
+          confirmLabel={question ? 'Try again with my answer' : 'Try again'}
           loading={busy}
-          confirmDisabled={!answer.trim() || answer.trim().length > AGENT_WORDS_MAX || !who.ready}
+          confirmDisabled={(!!question && !answer.trim()) || answer.trim().length > AGENT_WORDS_MAX || !who.ready}
           onCancel={() => setAnswering(false)}
           onConfirm={() => retryWithAnswer()}
         >
@@ -256,19 +263,19 @@ export function AgentVerdictChoices({
               </blockquote>
             ) : null}
             <label className="block text-xs font-medium text-fg-secondary" htmlFor={`answer-${reportId}`}>
-              Your answer
+              {question ? 'Your answer' : 'What you know (optional)'}
             </label>
             <textarea
               id={`answer-${reportId}`}
               value={answer}
               rows={4}
               onChange={(e) => setAnswer(e.currentTarget.value)}
-              placeholder="For example: pin version 0.0.86, and put the test in tests/config.test.ts."
+              placeholder={question ? 'For example: pin version 0.0.86, and put the test in tests/config.test.ts.' : 'For example: it happens only after signing in on a phone.'}
               className="w-full rounded-sm border border-edge-subtle bg-surface-raised px-2 py-1.5 text-sm text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               data-testid="fixes-queue-answer-text"
               data-autofocus
             />
-            <WordsCount text={answer}>The agent reads it as your decision for this fix. It never widens what the agent may touch.</WordsCount>
+            <WordsCount text={answer}>{`${question ? 'The agent reads it as your decision for this fix.' : 'The agent reads it with the report.'} It never widens what the agent may touch.`}</WordsCount>
             <WhoPaysField who={who} />
           </div>
         </ConfirmDialog>

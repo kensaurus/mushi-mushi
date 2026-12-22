@@ -162,7 +162,7 @@ export function ScreensFindingActions({
   return (
     <div className={compact ? 'contents' : 'flex flex-col gap-2'} data-testid="finding-actions">
       {mark ? (
-        <p className={`flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary ${compact ? 'max-sm:basis-full sm:shrink-0' : ''}`} data-testid="finding-mark">
+        <p className={`flex flex-wrap items-center gap-x-2 text-xs text-fg-secondary ${compact ? 'min-w-0 max-sm:flex-1 sm:shrink-0' : ''}`} data-testid="finding-mark">
           <span className="font-medium text-fg" title={compact ? markLine(mark, checkedAt) : undefined} data-testid={mark.fixed ? 'finding-fixed' : undefined}>
             {markLine(mark, checkedAt, compact)}
           </span>
@@ -184,7 +184,8 @@ export function ScreensFindingActions({
           ) : null}
         </p>
       ) : (
-        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'max-sm:basis-full sm:shrink-0' : ''}`}>
+        // On a phone the verdicts fill one line; the menu then shares the next with the row's toggle.
+        <div className={`flex flex-wrap items-center gap-1.5 ${compact ? 'max-sm:contents sm:shrink-0' : ''}`}>
           {compact ? (
             // In a list row the three verdicts are one quiet segmented control (ADR 0081,
             // 2026-12-02): three outlined buttons per row read louder than the problem itself.

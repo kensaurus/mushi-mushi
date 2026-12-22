@@ -8,7 +8,8 @@ export const FIXES_TABLE_COL = {
   /** No width: the report takes every pixel the others leave. */
   report: '',
   started: 'w-[7rem]',
-  action: 'w-[9rem]',
+  /** Fits `Retry fix` or `PR #1435` beside `Hide details`. */
+  action: 'w-[12rem]',
 } as const
 
 export { TABLE_CELL }
