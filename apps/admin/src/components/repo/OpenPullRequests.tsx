@@ -418,7 +418,8 @@ function OpenPullRequestRow({
       }
       sub={
         mushiWhy && mushi && pr.mushiCheck && screensNeedLook(pr.mushiCheck) ? (
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+          // The closed row cuts its line: the padding keeps the link's focus frame whole.
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 py-1">
             <span className="min-w-0 truncate">{mushiWhy}</span>
             <SeeTheScreens link projectId={projectId} number={pr.number} checkId={pr.mushiCheck.id} />
           </span>
