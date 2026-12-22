@@ -183,6 +183,19 @@ describe('chat messages show no link preview', () => {
   })
 })
 
+describe('Telegram messages show no link preview', () => {
+  it('a new message and an edited one, not the other methods', async () => {
+    const { telegramApi } = await import('../../supabase/functions/_shared/telegram.ts')
+    const sent = captureFetch()
+    await telegramApi('t', 'sendMessage', { chat_id: 1, text: TEXT })
+    await telegramApi('t', 'editMessageText', { chat_id: 1, message_id: 2, text: TEXT })
+    await telegramApi('t', 'getMe')
+    expect(sent[0]!.body.link_preview_options).toEqual({ is_disabled: true })
+    expect(sent[1]!.body.link_preview_options).toEqual({ is_disabled: true })
+    expect(sent[2]!.body).toEqual({})
+  })
+})
+
 /** Places whose text is built inside a request handler: the call is checked in the source. */
 describe('text built inside a handler', () => {
   const read = (rel: string) => readFileSync(resolve(__dirname, '../../supabase/functions', rel), 'utf8')
