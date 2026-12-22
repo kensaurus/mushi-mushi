@@ -86,8 +86,12 @@ export interface MushiLocale {
     notSentThrottled: string;
     /** Offline or failing, and the browser could not keep the report encrypted to send later; the text is kept. */
     notSentNotSaved: string;
-    /** Shown after Send captured a screenshot the reporter hasn't seen yet: check it, then Send again. */
+    /** Shown after Send captured a screenshot the reporter hasn't seen yet: may it go too? */
     screenshotReview: string;
+    /** Send's own words at that moment. The same "Send" twice read as sent after the first press. */
+    sendWithScreenshot?: string;
+    /** The second choice beside it: sends the report and drops the screenshot. */
+    sendWithoutScreenshot?: string;
     /** Why the last capture failed, shown under the attachment row. */
     screenshotErrors: {
       permission: string;

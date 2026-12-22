@@ -38,6 +38,7 @@ import {
 import { log } from '../../_shared/logger.ts'
 import { reporterKey } from '../../_shared/reporter-token.ts'
 import { publishRelease } from '../../_shared/release-publish.ts'
+import { deterministicReleaseBody } from '../../_shared/release-body.ts'
 import { findOpenAutoDraft } from '../../_shared/auto-release.ts'
 import { loadReleaseCreditSummaries } from '../../_shared/release-credit-summary.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -568,7 +569,28 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
     ])
 
     if (releaseRes.error) return jsonNotFound(c, 'Release not found')
-    return c.json({ ok: true, data: { ...releaseRes.data, credits: creditsRes.data ?? [] } })
+    const release = releaseRes.data as { project_id: string; status: string; body_md: string | null; fixed_report_ids: string[] | null }
+    // The fixes by name, and a plain list to start from when the draft has no text. Additive: a failed
+    // read leaves the names out and the release still opens. Restricted reports stay unnamed.
+    const { data: fixed, error: fixedErr } = (release.fixed_report_ids ?? []).length > 0
+      ? await db.from('reports')
+        .select('id, title, summary, description, severity')
+        .eq('project_id', release.project_id)
+        .in('id', release.fixed_report_ids!)
+        .is('restricted_at', null)
+      : { data: [], error: null }
+    if (fixedErr) log.warn('release detail: fixed reports unread', { err: fixedErr.message })
+    const fixedRows = (fixed ?? []) as Array<{ id: string; title: string | null; summary: string | null; description: string | null; severity: string | null }>
+    const needsText = release.status === 'draft' && !release.body_md?.trim() && fixedRows.length > 0
+    return c.json({
+      ok: true,
+      data: {
+        ...releaseRes.data,
+        credits: creditsRes.data ?? [],
+        fixed_reports: fixedRows.map((r) => ({ id: r.id, title: (r.title?.trim() || r.summary?.trim() || r.description?.trim() || 'A reported bug').slice(0, 160), severity: r.severity })),
+        ...(needsText ? { plain_body: deterministicReleaseBody(fixedRows) } : {}),
+      },
+    })
   })
 
   // ─── Edit release ─────────────────────────────────────────────────────────

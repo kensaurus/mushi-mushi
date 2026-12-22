@@ -347,7 +347,6 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
     .mushi-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; scrollbar-width: thin; }
     .mushi-lead, .mushi-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
     .mushi-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px 16px; border-top: 1px solid var(--_border); }
-    .mushi-footer-hint { flex: 1; min-width: 0; font-size: 12px; color: var(--_muted); }
     /* One icon line in the footer; the full sentence is its tooltip and the screen-reader text. */
     .mushi-privacy { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; font-size: 12px; color: var(--_muted); }
     .mushi-privacy .mushi-ico { width: 14px; height: 14px; }
@@ -367,7 +366,6 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
     .mushi-chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--_border); border-radius: 999px; background: none; color: var(--_fg); font: inherit; font-size: 13px; cursor: pointer; }
     .mushi-chip:hover { background: var(--_surface); }
     .mushi-chip[aria-checked="true"] { background: var(--_fg); border-color: var(--_fg); color: var(--_bg); }
-    .mushi-chip-more { border-style: dashed; color: var(--_muted); }
     .mushi-chip-sm { padding: 0 12px; font-size: 12px; }
     /* Intent sub-chips take the picked type's colour. */
     .mushi-intents .mushi-chip { border-color: var(--_cat, var(--_border)); }
@@ -400,7 +398,6 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
     .mushi-tile-check { position: absolute; top: 5px; right: 5px; display: none; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--_cat); color: var(--_bg); }
     .mushi-tile-check .mushi-ico { width: 12px; height: 12px; stroke-width: 3; }
     .mushi-tile[aria-checked="true"] .mushi-tile-check { display: inline-flex; }
-    .mushi-more-row { display: flex; justify-content: flex-end; }
 
     /* ── Length meter under the textarea (its own region: typing never
        re-renders the textarea, so IME composition survives) ── */
@@ -427,8 +424,6 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
     .mushi-attach-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--_border); border-radius: 10px; background: var(--_surface); color: var(--_fg); font: inherit; font-size: 13px; cursor: pointer; }
     .mushi-attach-btn:hover { border-color: var(--_muted); }
     .mushi-attach-btn.active { border-color: var(--_ok); }
-    .mushi-attach-btn.error { border-color: var(--_err); color: var(--_err); }
-    .mushi-attach-btn[disabled] { cursor: progress; opacity: .75; }
     .mushi-screenshot-preview { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; margin: 0; }
     .mushi-screenshot-preview.open { flex-direction: column; align-items: stretch; width: 100%; }
     .mushi-thumb { position: relative; flex: none; padding: 0; border: 1px solid var(--_ok); border-radius: 8px; background: var(--_surface); line-height: 0; overflow: visible; cursor: zoom-in; }
@@ -646,12 +641,6 @@ exports[`getWidgetStyles > matches stable CSS snapshot markers 1`] = `
       background: rgba(14,13,11,0.14);
     }
 
-    .mushi-banner-label {
-      flex: 1;
-      text-align: center;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
 
     /* Rich layout — pill + message + flat text actions (admin BetaBanner parity) */
     .mushi-banner--rich {

@@ -216,9 +216,6 @@
   "components/qa-coverage/CreateStoryModal.tsx": {
     "noVariant": 1
   },
-  "components/releases/ReleaseKitBuilder.tsx": {
-    "noVariant": 1
-  },
   "components/releases/SecurityProofPanel.tsx": {
     "noVariant": 2
   },
