@@ -18,7 +18,9 @@ import {
   Platform,
   Dimensions,
   useColorScheme,
+  useWindowDimensions,
 } from 'react-native'
+import { getLocale } from '@mushi-mushi/web/i18n'
 import { mushiPalette, MUSHI_COPY, MUSHI_GEOMETRY } from '@mushi-mushi/core'
 
 /** Shared footprint with web widget; RN keeps a circle for native FAB ergonomics. */
@@ -32,6 +34,12 @@ function getScreenBounds() {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
+}
+
+/** After a rotation, fold or split screen: keep the distance to the edge the button was nearest to. */
+export function fabXAfterResize(x: number, oldWidth: number, newWidth: number): number {
+  const nearRight = x + FAB_SIZE / 2 > oldWidth / 2
+  return clamp(nearRight ? newWidth - (oldWidth - x) : x, 0, newWidth - FAB_SIZE)
 }
 
 interface MushiFloatingButtonConfig {
@@ -108,6 +116,19 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
   const currentX = useRef(baseX)
   const currentY = useRef(0)
   const isDragging = useRef(false)
+  // The pan responder is made once, so it reads the current handler from here.
+  const onPressRef = useRef(onPress)
+  onPressRef.current = onPress
+
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions()
+  const lastWidth = useRef(windowWidth)
+  useEffect(() => {
+    currentX.current = fabXAfterResize(currentX.current, lastWidth.current, windowWidth)
+    currentY.current = clamp(currentY.current, Math.min(0, -(windowHeight - FAB_SIZE - baseBottom - 60)), 0)
+    lastWidth.current = windowWidth
+    posX.setValue(currentX.current)
+    posY.setValue(currentY.current)
+  }, [windowWidth, windowHeight, baseBottom, posX, posY])
 
   // Default to the shared Mushi hanko-red accent (cross-platform coherence)
   // instead of platform blue, so the RN FAB matches the web widget. Hosts can
@@ -119,12 +140,23 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
     if (!persist) return
     void loadStoredPos().then((pos) => {
       if (!pos) return
-      currentX.current = pos.x
-      currentY.current = pos.y
-      posX.setValue(pos.x)
-      posY.setValue(pos.y)
+      // Saved in another orientation, it may be off this screen.
+      const { width, height } = getScreenBounds()
+      currentX.current = clamp(pos.x, 0, width - FAB_SIZE)
+      currentY.current = clamp(pos.y, Math.min(0, -(height - FAB_SIZE - baseBottom - 60)), 0)
+      posX.setValue(currentX.current)
+      posY.setValue(currentY.current)
     })
-  }, [persist, posX, posY])
+  }, [persist, posX, posY, baseBottom])
+
+  const pressIn = useCallback(() => {
+    Animated.spring(scale, {
+      toValue: 0.85,
+      useNativeDriver: false,
+      damping: 15,
+      stiffness: 300,
+    }).start()
+  }, [scale])
 
   const snapAndPersist = useCallback(
     (x: number, y: number) => {
@@ -163,6 +195,7 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
             Math.abs(g.dx) > 6 || Math.abs(g.dy) > 6,
           onPanResponderGrant: () => {
             isDragging.current = false
+            pressIn()
             posX.stopAnimation()
             posY.stopAnimation()
           },
@@ -187,8 +220,11 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
             posY.setValue(newY)
           },
           onPanResponderRelease: (_, g) => {
+            scale.setValue(1)
             if (isDragging.current) {
               snapAndPersist(currentX.current + g.dx, currentY.current + g.dy)
+            } else {
+              onPressRef.current()
             }
             isDragging.current = false
           },
@@ -196,29 +232,26 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
       : PanResponder.create({}),
   ).current
 
-  const handlePressIn = useCallback(() => {
-    if (isDragging.current) return
-    Animated.spring(scale, {
-      toValue: 0.85,
-      useNativeDriver: true,
-      damping: 15,
-      stiffness: 300,
-    }).start()
-  }, [scale])
-
   const handlePressOut = useCallback(() => {
     Animated.spring(scale, {
       toValue: 1,
-      useNativeDriver: true,
+      useNativeDriver: false,
       damping: 10,
       stiffness: 250,
     }).start()
-    if (!isDragging.current) onPress()
+    onPress()
   }, [scale, onPress])
 
   return (
     <Animated.View
-      {...(draggable ? panResponder.panHandlers : {})}
+      {...(draggable
+        ? panResponder.panHandlers
+        : { onStartShouldSetResponder: () => true, onResponderGrant: pressIn, onResponderRelease: handlePressOut })}
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={getLocale().widget.trigger}
+      accessibilityActions={[{ name: 'activate' }]}
+      onAccessibilityAction={onPress}
       style={[
         s.fab,
         {
@@ -229,9 +262,6 @@ export const MushiFloatingButton: FC<MushiFloatingButtonProps> = ({
           transform: [{ scale }],
         },
       ]}
-      onStartShouldSetResponder={() => !draggable}
-      onResponderGrant={handlePressIn}
-      onResponderRelease={handlePressOut}
     >
       <Animated.Text style={s.emoji}>{MUSHI_COPY.triggerText}</Animated.Text>
     </Animated.View>
