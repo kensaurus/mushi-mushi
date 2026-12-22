@@ -173,4 +173,11 @@ describe('a bug whose fix shipped', () => {
     const pr = [...host.querySelectorAll('a')].find((a) => a.textContent === 'PR #1346')
     expect(pr?.getAttribute('href')).toBe('https://github.com/a/b/pull/1346')
   })
+
+  it('says it short in a list row, with the number only when no link carries it', () => {
+    const linked = { ...bug, fixed: { pr: 1346, url: 'https://github.com/a/b/pull/1346', at: '2026-12-03T05:00:00Z' } }
+    expect(markLine(linked, checkedAt, true)).toBe('Fix shipped, not checked again')
+    expect(markLine({ ...linked, fixed: { ...linked.fixed, url: null, at: '2026-11-20T05:00:00Z' } }, checkedAt, true)).toBe('PR #1346 shipped, but still seen')
+    expect(markLine({ ...linked, fixed: { pr: null, url: null, at: '2026-12-03T05:00:00Z' } }, checkedAt, true)).toBe('Marked fixed, not checked again')
+  })
 })
