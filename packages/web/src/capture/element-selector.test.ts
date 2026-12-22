@@ -166,7 +166,7 @@ describe('createElementSelector', () => {
 
     // Enter with nothing highlighted announces guidance instead of silently doing nothing.
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    expect(live.textContent).toMatch(/Nothing selected/);
+    expect(live.textContent).toMatch(/Tab\+Enter/);
     expect(selector.isActive()).toBe(true);
 
     // First Tab collects candidates; subsequent key presses reuse the cache without recomputing styles.
@@ -194,26 +194,32 @@ describe('createElementSelector', () => {
   });
 
   // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
-  it('announces open, empty, and position strings from the locale copy', async () => {
+  it('speaks the on-screen hint on open and on an empty Enter, then the position', async () => {
     document.body.innerHTML = '<main><button id="a">First</button><button id="b">Second</button></main>';
-    const selector = createElementSelector(() => '', (t) => t, () => ({
-      openHint: 'Selector activo.',
-      emptyHint: 'Nada seleccionado.',
-      position: '{n} de {m}',
-    }));
+    const selector = createElementSelector(() => '', (t) => t, () => 'Clic o Tab+Enter');
     const promise = selector.activate();
     await waitForKeyboardPicker();
     const live = document.querySelector('[data-mushi-picker-live="true"]')!;
-    expect(live.textContent).toBe('Selector activo.');
+    expect(live.textContent).toBe('Clic o Tab+Enter');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-    expect(live.textContent).toBe('Nada seleccionado.');
+    expect(live.textContent).toBe('Clic o Tab+Enter');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
-    expect(live.textContent).toContain('1 de 2');
-    expect(live.textContent).not.toContain('1 of 2');
+    expect(live.textContent).toContain('(1/2)');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
+  });
+
+  it('a tap on the hint cancels, so a phone without an Esc key can get out', async () => {
+    document.body.innerHTML = '<main><button id="a">First</button></main><div id="mushi-selector-hint">Tap ✕</div>';
+    const hint = document.getElementById('mushi-selector-hint')!;
+    const button = document.getElementById('a')!;
+    document.elementsFromPoint = vi.fn(() => [hint, button]);
+    const promise = createElementSelector().activate();
+    const layer = document.body.lastElementChild!;
+    layer.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(await promise).toBeNull();
   });
 

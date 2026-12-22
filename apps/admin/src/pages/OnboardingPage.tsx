@@ -54,13 +54,7 @@ import {
   type CreatedProjectInfo,
 } from '../components/ProjectCreatedSuccessPanel'
 import { CliSetupGuide } from '../components/CliSetupGuide'
-import {
-  isCliSetupMode,
-  nextOnboardingTabParams,
-  resolveDefaultOnboardingTab,
-  shouldFocusCreateForm,
-  shouldShowOnboardingCreateForm,
-} from '../lib/onboardingCliSetup'
+import { isCliSetupMode, shouldFocusCreateForm, shouldShowOnboardingCreateForm } from '../lib/onboardingCliSetup'
 import { clearStoredInstanceConfig, RESOLVED_API_URL } from '../lib/env'
 import { useAuth } from '../lib/auth'
 import { useEntitlements } from '../lib/useEntitlements'
@@ -175,7 +169,7 @@ export function OnboardingPage() {
 
   const tabParam = resolveTabParam(searchParams.get('tab'))
   const setupCliMode = isCliSetupMode(searchParams)
-  const activeTab: OnboardingTabId = isOnboardingTab(tabParam) ? tabParam : resolveDefaultOnboardingTab(setupCliMode)
+  const activeTab: OnboardingTabId = isOnboardingTab(tabParam) ? tabParam : 'overview'
 
   const statsData = activation.stats
   const statsLoading = activation.loading
@@ -207,10 +201,12 @@ export function OnboardingPage() {
 
   const setActiveTab = useCallback(
     (id: OnboardingTabId) => {
-      const next = nextOnboardingTabParams(searchParams, id, setupCliMode)
+      const next = new URLSearchParams(searchParams)
+      if (id === 'overview') next.delete('tab')
+      else next.set('tab', id)
       setSearchParams(next, { replace: true, preventScrollReset: true })
     },
-    [searchParams, setSearchParams, setupCliMode],
+    [searchParams, setSearchParams],
   )
 
   const [projectName, setProjectName] = useState('')
@@ -243,6 +239,11 @@ export function OnboardingPage() {
       alive = false
     }
   }, [signupCheckId])
+
+  useEffect(() => {
+    if (!setupCliMode) return
+    if (tabParam !== 'steps') setActiveTab('steps')
+  }, [setupCliMode, tabParam, setActiveTab])
 
   useEffect(() => {
     if (!shouldFocusCreateForm(searchParams)) return

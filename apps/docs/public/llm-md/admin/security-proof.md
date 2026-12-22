@@ -9,7 +9,7 @@ description: "Each release's Security proof: the scans your own CI ran for the c
 
 # Security proof
 
-**Where:** Releases → open a release → **Ship it** → Security proof
+**Where:** Releases → open a release → **Security**
 
 A release's Security proof answers one question: did the scans come back clean
 for the commit this release ships? Your own GitHub Actions run the scanners, with
@@ -27,8 +27,8 @@ find as bugs.
 
 ## Add the workflow
 
-1. Open a release, then **Ship it**. With no scan yet the panel offers **Open a pull
-   request** (Mushi adds `.github/workflows/mushi-security.yml`) or **Copy the workflow**.
+1. Open a release, then **Security**. With no scan yet the tab offers **Open a pull
+   request** (Mushi adds `.github/workflows/mushi-security.yml`) or **Show the file** to copy it.
 2. Add the `MUSHI_API_KEY` secret: a key bound to this app with `mcp:write`
    (**Projects → API keys**). Without it the scans still run on your PRs; nothing is sent.
 3. Optional repo variables:
@@ -47,8 +47,8 @@ The template is in the repo at
 ## How a release is proven
 
 - **Pin the commit.** Automatic releases take it from the deploy or release webhook.
-  Otherwise paste it in the panel, or run the workflow on it from the Actions tab with
-  `sha` set (the panel shows the `gh workflow run` command).
+  Otherwise pick one of the app's recent deploys in the tab or paste a commit, or run the workflow on it from the Actions tab with
+  `sha` set (the tab shows the `gh workflow run` command).
 - **Proven** means the dependency and secret scans passed for that commit, and no lane
   you turned on has findings, errors or a stale run.
 - **Not proven yet** means a required scan has no result for that commit. A scan that

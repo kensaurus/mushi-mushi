@@ -9,13 +9,6 @@ export interface ElementSelector {
   isActive(): boolean;
 }
 
-export interface ElementSelectorCopy {
-  openHint?: string;
-  emptyHint?: string;
-  /** `{n}` is the 1-based index, `{m}` the candidate count. */
-  position?: string;
-}
-
 /**
  * An element's text, for anything that leaves the page: none from inside a
  * private area, or from around one; the rest scrubbed.
@@ -35,7 +28,7 @@ export function publicText(el: Element, max: number, selector: string, scrub: (t
 export function createElementSelector(
   privateSelector: () => string = () => '',
   scrubText: (text: string) => string = (text) => text,
-  copy: () => ElementSelectorCopy = () => ({}),
+  hint: () => string = () => 'Click or Tab+Enter · Esc',
 ): ElementSelector {
   let active = false;
   let overlay: HTMLDivElement | null = null;
@@ -214,6 +207,11 @@ export function createElementSelector(
   function handleClick(e: MouseEvent) {
     e.preventDefault();
     e.stopPropagation();
+    // The hint is the way out on a phone, which has no Esc key.
+    if (document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.id === 'mushi-selector-hint')) {
+      finish(null);
+      return;
+    }
     const target = resolveTargetAt(e.clientX, e.clientY);
     // Click landed on the Mushi widget host — ignore, keep picking.
     if (!target) return;
@@ -247,10 +245,13 @@ export function createElementSelector(
         finish,
         privateSelector,
         scrubText,
-        copy,
+        hint,
       });
       const queued = pendingKeys.splice(0);
       for (const ev of queued) keyboard.handleKeyDown(ev);
+    }).catch(() => {
+      // The file did not load: pointer and Esc still work, and the next key tries again.
+      keyboardLoad = null;
     });
     return keyboardLoad;
   }

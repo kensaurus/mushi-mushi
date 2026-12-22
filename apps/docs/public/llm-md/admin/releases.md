@@ -71,7 +71,7 @@ Notes the AI wrote are marked, as the EU AI Act (Art. 50) requires:
 - Saving a changed changelog from the console counts as a person's edit and
   records who made it (never sent to your users). A save that changes nothing,
   or an edit through an API key or MCP client, does not clear the label.
-- If the AI call fails, the draft is the plain list of fixed reports and
+- If the AI call fails or returns no text, the draft is the plain list of fixed reports and
   carries no AI mark. Automatic releases never use the AI.
 
 ---

@@ -18,6 +18,8 @@
  *          next build. Don't fork the list in two.
  */
 
+import { matchMushiIntent } from './intent-router.js';
+
 /** Raw-scope vocabulary — must match the CHECK constraint in migration 20260421003000. */
 export type McpScope = 'mcp:read' | 'mcp:write';
 
@@ -1944,6 +1946,11 @@ export const USE_MUSHI_INTENTS: Record<string, UseMushiIntent> = {
     ],
     hint: 'Call get_recent_reports to find the top unresolved bug, then triage_issue before dispatching.',
   },
+  verify: {
+    label: 'Check that a fix worked',
+    tools: ['get_fix_timeline', 'get_fix_verification', 'verify_fix', 'get_report_detail'],
+    hint: 'Call get_fix_timeline to see whether the fix merged, deployed and was confirmed. A requested check is not a result yet.',
+  },
   status: {
     label: 'Check project status',
     tools: [
@@ -2031,9 +2038,8 @@ export function routeUseMushiIntent(
   intent: string,
   isAvailable: (tool: string) => boolean,
 ): UseMushiRoute {
-  const text = intent.toLowerCase();
-  const matched = Object.entries(USE_MUSHI_INTENTS).find(([key]) => text.includes(key));
-  const [key, cluster] = matched ?? ['status', USE_MUSHI_INTENTS.status!];
+  const key = matchMushiIntent(intent, (k) => k in USE_MUSHI_INTENTS);
+  const cluster = USE_MUSHI_INTENTS[key]!;
   const tools = cluster.tools.filter(isAvailable);
   const hidden = cluster.tools.filter((t) => !isAvailable(t));
   const firstTool = tools[0] ?? null;

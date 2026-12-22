@@ -2,4 +2,4 @@
 "@mushi-mushi/web": patch
 ---
 
-Add keyboard navigation (`Tab`, arrow keys, `Enter`, `Escape`) with a polite live region to the element picker, and restore focus to the Point-at-it button when the widget panel reopens. Keyboard navigation loads on demand so the core bundle stays inside the 97.5 KB gzip cap.
+"Point at it" works without a mouse. With a keyboard or a switch, Tab and the arrow keys move between elements, Enter picks one and Esc cancels, and a screen reader hears each name. On a phone, tapping the hint cancels; before, the only way out was the Esc key. The form gets its focus back afterwards.

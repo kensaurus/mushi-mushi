@@ -26,28 +26,3 @@ export function shouldShowOnboardingCreateForm(
   if (hasCreatedProject) return false
   return setupCliMode || !hasAnyProject
 }
-
-/**
- * Default landing tab when `tab` is missing or unrecognized: CLI deep links
- * land on Steps, normal visits land on Overview. An explicit valid tab always
- * wins so users in CLI mode can freely navigate to any other tab.
- */
-export function resolveDefaultOnboardingTab(setupCliMode: boolean): 'steps' | 'overview' {
-  return setupCliMode ? 'steps' : 'overview'
-}
-
-/**
- * Build the next URLSearchParams when switching tabs. In CLI setup mode,
- * selecting Overview keeps an explicit `tab=overview` param so it does not
- * fall back to the CLI landing tab (`steps`).
- */
-export function nextOnboardingTabParams(
-  current: URLSearchParams,
-  nextTab: string,
-  setupCliMode: boolean,
-): URLSearchParams {
-  const next = new URLSearchParams(current)
-  if (nextTab === 'overview' && !setupCliMode) next.delete('tab')
-  else next.set('tab', nextTab)
-  return next
-}

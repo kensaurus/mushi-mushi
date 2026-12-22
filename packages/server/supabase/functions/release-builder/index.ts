@@ -22,6 +22,7 @@
 
 import { openAiProvider } from '../_shared/openai-compat.ts'
 import { generateText } from 'npm:ai@4'
+import { deterministicReleaseBody } from '../_shared/release-body.ts'
 import { z } from 'npm:zod@3'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from '../_shared/db.ts'
@@ -96,35 +97,6 @@ export interface DraftBody {
   aiModel: string | null
 }
 
-/**
- * One line of reporter-supplied text made safe to publish unread: control
- * characters and line breaks flattened, links removed (GFM autolinks bare
- * URLs and `www.` hosts), and every inline markdown / HTML metacharacter
- * backslash-escaped, so no link, image, emphasis, code span, table cell,
- * entity, email autolink or tag survives. The text always follows
- * "- Fixed: ", so line-start syntax (#, 1., -, +, >) cannot apply.
- */
-export function sanitizeReleaseLine(text: string, max = 160): string {
-  return text
-    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[link removed]')
-    .replace(/\bwww\.\S+/gi, '[link removed]')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, max)
-    .replace(/[\\`*_{}[\]()<>|~&@]/g, (ch) => `\\${ch}`)
-}
-
-/** The body of an automatic release: fixed reports listed verbatim, escaped. */
-export function deterministicReleaseBody(reports: Array<Pick<ReleaseReportRow, 'summary' | 'description'>>): string {
-  if (reports.length === 0) return 'No changes tracked for this release.'
-  const lines = reports.map((r) => {
-    const text = sanitizeReleaseLine(r.summary?.trim() || r.description?.trim() || 'A reported bug')
-    return `- Fixed: ${text || 'a reported bug'}`
-  })
-  return `## Bug fixes\n\n${lines.join('\n')}`
-}
-
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
@@ -189,8 +161,11 @@ export async function handleReleaseBuilder(req: Request, deps: ReleaseBuilderDep
       })
       .join('\n')
     const drafted = await deps.writeBody({ version, reportSummaries, reports, db, projectId: project_id })
-    bodyMd = names.restore(drafted.body)
-    aiModel = drafted.aiModel
+    // A model that spent its whole budget thinking answers with no text, and the call still
+    // succeeds. An empty changelog is never a draft: the plain list ships, unmarked.
+    const written = names.restore(drafted.body).trim()
+    bodyMd = written || deterministicReleaseBody(reports)
+    aiModel = written ? drafted.aiModel : null
   }
 
   // Create the release row
@@ -312,7 +287,8 @@ Keep it warm, human, and specific. Avoid developer jargon. Max 400 words.`,
         return record(key.model ?? RELEASE_NOTES_FALLBACK, key.source, () => generateText({
           model: openai(key.model ?? RELEASE_NOTES_FALLBACK),
           prompt: `Write a markdown changelog for version ${version} with these fixed reports:\n${reportSummaries || '(none)'}`,
-          maxTokens: 600,
+          // Reasoning counts toward the limit here too: 39 fixes on gpt-6-luna used all 600 and wrote nothing (2026-12-22).
+          maxTokens: 600 + THINKING_HEADROOM_TOKENS,
         }))
       },
       { feature: 'release-builder', tier: 'fast' },

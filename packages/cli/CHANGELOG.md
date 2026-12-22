@@ -1,5 +1,15 @@
 # @mushi-mushi/cli
 
+## 0.53.0
+
+### Minor Changes
+
+- 42af6bb: `mushi security scan` finds a script that a repo's settings make Claude Code, Gemini CLI, Cursor or VS Code start by themselves, the way the AI Hulud malware spreads. A planted one is a high finding; other scripts that start by themselves are listed for you to read. The scan now also reads `.gemini/settings.json`, `.cursor/hooks.json`, `.github/hooks/*.json` and `.vscode/tasks.json`.
+
+  `mushi work` and local workers check their checkout for a planted script before they install or start anything, and start no agent when they find one. Claude Code runs load no settings, hooks or `apiKeyHelper` from the repo; they still read `CLAUDE.md` and `AGENTS.md`. If a Claude Code hook in your repo did something a fix needs, move it to a git hook or a script your `CLAUDE.md` names.
+
+- 731e67c: The setup wizard ends with a checklist of what it saw happen (dependencies, settings, code, app connected, test report) and says "Setup complete." only when all five are proven. A failed install now exits with status 1 and prints the command to run. On Windows the install works: npm, pnpm, yarn and bun start without a shell. Plain Node projects are detected (`--framework node`) and get `MUSHI_` names in `.env`, as Express, Fastify and Hono now do. `--dry-run` lists the same changes the run makes with the same flags, and a replaced setting or an edited file is named as done without asking. An app that already uses Mushi Mushi is not edited again, and other `MUSHI_*` settings in your env file are kept. The wizard's own calls no longer count as your app checking in. `mushi fixes verify --json` adds `status` (`checked`, `queued`, `not_checked`), so a queued re-check is not read as a result.
+
 ## 0.52.1
 
 ### Patch Changes

@@ -15,11 +15,8 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ withSentry: (h: unknown) => h }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => ({ requireServiceRoleAuth: () => null }))
 
-import {
-  deterministicReleaseBody,
-  handleReleaseBuilder,
-  sanitizeReleaseLine,
-} from '../../supabase/functions/release-builder/index.ts'
+import { handleReleaseBuilder } from '../../supabase/functions/release-builder/index.ts'
+import { deterministicReleaseBody, releaseItemTitle, sanitizeReleaseLine } from '../../supabase/functions/_shared/release-body.ts'
 
 const PROJECT = '11111111-2222-4333-8444-555555555555'
 const HOSTILE = {
@@ -50,6 +47,16 @@ function post(body: Record<string, unknown>) {
 }
 
 describe('sanitizeReleaseLine / deterministicReleaseBody', () => {
+  it('names a fixed bug in the panel without cutting a word', () => {
+    const long = `The feedback form is hidden ${'deep in the settings menu '.repeat(8)}with no entry point`
+    const title = releaseItemTitle({ summary: long, description: null })
+    expect(title.length).toBeLessThanOrEqual(160)
+    expect(title).toMatch(/\u2026$/)
+    expect(`${long} `).toContain(`${title.slice(0, -1)} `)
+    expect(releaseItemTitle({ title: ' Login (iOS) fails ', summary: 'x', description: null })).toBe('Login (iOS) fails')
+    expect(releaseItemTitle({ summary: null, description: null })).toBe('A reported bug')
+  })
+
   it('removes links and escapes every inline markdown / HTML metacharacter', () => {
     const line = sanitizeReleaseLine(HOSTILE.summary)
     expect(line).not.toMatch(/https?:|www\./)
@@ -58,6 +65,17 @@ describe('sanitizeReleaseLine / deterministicReleaseBody', () => {
     expect(line).toContain('\\<img src=x onerror=alert\\(1\\)\\>')
     expect(sanitizeReleaseLine('a\nb\r\n# heading')).toBe('a b # heading')
     expect(sanitizeReleaseLine('x'.repeat(500))).toHaveLength(160)
+  })
+
+  it('cuts a long line at a word, and keeps only the headline of a "headline — explanation" summary', () => {
+    const line = sanitizeReleaseLine(`${'word '.repeat(31)}acrosstheline and more`)
+    expect(line.endsWith('word…')).toBe(true)
+    expect(line.length).toBeLessThanOrEqual(160)
+    expect(deterministicReleaseBody([{ summary: 'Dates show as numbers on Thai pages. — They appear as YYYY-MM-DD', description: null }])).toBe(
+      '## Bug fixes\n\n- Fixed: Dates show as numbers on Thai pages.',
+    )
+    // A dash early in the text is part of the sentence, not a headline.
+    expect(deterministicReleaseBody([{ summary: 'iOS — login fails', description: null }])).toContain('iOS — login fails')
   })
 
   it('lists each fixed report on its own "- Fixed:" line', () => {
@@ -124,6 +142,19 @@ describe('handleReleaseBuilder', () => {
     expect(findQueries(queries, 'releases', 'insert')[0].payload).toMatchObject({ body_md: plain })
     expect(findQueries(queries, 'releases', 'update')).toHaveLength(0)
     expect(((await res.json()) as { data: { release: Record<string, unknown> } }).data.release.ai_generated).toBeUndefined()
+  })
+
+  it.each(['', '  \n '])('a model that answers with no text (%j) never saves an empty changelog', async (body) => {
+    const { db, queries } = builderDb()
+    const res = await handleReleaseBuilder(post({ project_id: PROJECT, version: '1.4.0' }), {
+      db: () => db,
+      authorize: () => null,
+      writeBody: vi.fn(async () => ({ body, aiModel: 'thinking-model' })),
+    })
+    expect(res.status).toBe(200)
+    expect(findQueries(queries, 'releases', 'insert')[0].payload).toMatchObject({ body_md: deterministicReleaseBody([HOSTILE]) })
+    // No model wrote it, so it carries no AI mark.
+    expect(findQueries(queries, 'releases', 'update')).toHaveLength(0)
   })
 
   it('a failed report read is a 500, never an empty release', async () => {

@@ -21,6 +21,7 @@ import { LINK_ACCENT } from '../../lib/chipTone'
 import {
   assetsForAction,
   defaultStoreForm,
+  deviceLabel,
   deviceTypesFor,
   KIND_LABEL,
   STORE_ACTION_LABEL,
@@ -32,11 +33,14 @@ import {
   type StoreFormState,
   type StoreTarget,
 } from '../../lib/releaseShipView'
-import { Badge, Btn, Callout, Checkbox, DisclosurePanel, Input, SelectField } from '../ui'
+import { Btn, Callout, Checkbox, DisclosurePanel, Input, SelectField } from '../ui'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { AssetChecks } from './AssetChecks'
 import { consoleDate } from '../../lib/format'
 import { HelpNote } from '../ui/HelpNote'
+import { BrandIcon } from '../ui/BrandIcon'
+import { IconCamera, IconPlay } from '../icons'
+import { StatusMark, StatusPill, type RunStatus } from '../signal/StatusMark'
 
 interface Props {
   projectId: string
@@ -44,11 +48,13 @@ interface Props {
   data: ReleaseKitData
   canEdit: boolean
   onChanged: () => void
+  /** Opens the Video tab, where screens and recordings are added. */
+  onVideo?: () => void
 }
 
 type Notice = { tone: 'ok' | 'danger'; text: string } | null
 
-export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChanged }: Props) {
+export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChanged, onVideo }: Props) {
   const [notice, setNotice] = useState<Notice>(null)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<{ row: StoreAction; kind: 'execute' | 'reject' } | null>(null)
@@ -73,8 +79,53 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
   }
 
   return (
-    <div className="space-y-2" data-testid="store-uploads">
-      <h4 className="text-xs font-semibold text-fg-secondary">To the stores</h4>
+    <div className="space-y-4" data-testid="store-uploads">
+      {data.storeTargets.some((t) => !t.actEnabled) && (
+        <Callout tone="warn">
+          Turn on Act and add a write key first. <Link to="/portfolio" className={LINK_ACCENT}>Open Portfolio</Link>
+        </Callout>
+      )}
+      {notice && (
+        <Callout tone={notice.tone}>
+          <span role="status">{notice.text}</span>
+        </Callout>
+      )}
+
+      {data.storeActions.length > 0 && (
+        <ul role="list" aria-label="Store upload requests" className="flex flex-col divide-y divide-rule-subtle border-y border-rule-subtle" data-testid="store-actions">
+          {data.storeActions.map((a) => {
+            const st = STORE_ACTION_STATUS[a.status] ?? STORE_ACTION_STATUS.pending_approval
+            return (
+              <li key={a.id} className="flex flex-col gap-1.5 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-sm font-medium text-fg">
+                    {STORE_ACTION_LABEL[a.action] ?? a.action}
+                    <StatusPill status={ACTION_MARK[a.status] ?? 'waiting'} label={st.label} strike={false} />
+                  </span>
+                  <div className="flex gap-2">
+                    {a.status === 'pending_approval' && <Btn kind="save" size="sm" variant="ghost" disabled={busy || !orgPath} title="Approve exactly this payload for one hour" onClick={() => void decide(a, 'approve')}>Approve</Btn>}
+                    {a.status === 'approved' && <Btn kind="send" variant="ghost" size="sm" disabled={busy || !orgPath} title="Send it to the store once" onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
+                    {(a.status === 'pending_approval' || a.status === 'approved') && <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy || !orgPath} title="Close this request" onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
+                  </div>
+                </div>
+                <ActionRail status={a.status} />
+                <p className="text-xs text-fg-secondary">
+                  Asked {consoleDate(a.requested_at, { time: true })}
+                  {a.expires_at ? ` · approval ends ${consoleDate(a.expires_at, { time: true })}` : ''} · hash {a.payload_sha256.slice(0, 12)}
+                </p>
+                {a.reason && <p className="text-xs text-fg-muted">{a.reason}</p>}
+                {a.payload && (
+                  <DisclosurePanel title="The exact payload">
+                    <pre className="overflow-x-auto p-2 font-mono text-xs text-fg-secondary">{JSON.stringify(a.payload, null, 2)}</pre>
+                  </DisclosurePanel>
+                )}
+                {a.error && <p className="text-xs text-danger">{a.error}</p>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
       {data.storeTargets.length === 0 ? (
         // text walls round 3: the setup step is one visible line again (regression from #1498); the rest stays in the (i).
         <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="store-uploads-not-bound">
@@ -85,51 +136,12 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
           <HelpNote>Then upload screenshots and previews from here, each approved by a person first.</HelpNote>
         </div>
       ) : (
-        <ul role="list" className="grid grid-cols-1 gap-2">
+        <ul role="list" className="divide-y divide-rule-subtle border-y border-rule-subtle">
           {data.storeTargets.map((t) => (
-            <li key={t.connectorId}>
-              <StoreTargetCard projectId={projectId} releaseId={releaseId} target={t} data={data} canEdit={canEdit} onAsked={(text) => { setNotice({ tone: 'ok', text }); onChanged() }} />
+            <li key={t.connectorId} className="py-3">
+              <StoreTargetCard projectId={projectId} releaseId={releaseId} target={t} data={data} canEdit={canEdit} onAsked={(text) => { setNotice({ tone: 'ok', text }); onChanged() }} onVideo={onVideo} />
             </li>
           ))}
-        </ul>
-      )}
-
-      {notice && (
-        <Callout tone={notice.tone}>
-          <span role="status">{notice.text}</span>
-        </Callout>
-      )}
-
-      {data.storeActions.length > 0 && (
-        <ul role="list" aria-label="Store upload requests" className="flex flex-col divide-y divide-edge-subtle rounded-sm border border-edge-subtle bg-surface" data-testid="store-actions">
-          {data.storeActions.map((a) => {
-            const st = STORE_ACTION_STATUS[a.status] ?? STORE_ACTION_STATUS.pending_approval
-            return (
-              <li key={a.id} className="flex flex-col gap-1 p-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-fg">
-                    {STORE_ACTION_LABEL[a.action] ?? a.action} <Badge tone={st.tone}>{st.label}</Badge>
-                  </span>
-                  <div className="flex gap-2">
-                    {a.status === 'pending_approval' && <Btn kind="save" size="sm" variant="ghost" disabled={busy || !orgPath} title="Approve exactly this payload for one hour" onClick={() => void decide(a, 'approve')}>Approve</Btn>}
-                    {a.status === 'approved' && <Btn kind="send" variant="ghost" size="sm" disabled={busy || !orgPath} title="Send it to the store once" onClick={() => setConfirm({ row: a, kind: 'execute' })}>Run now</Btn>}
-                    {(a.status === 'pending_approval' || a.status === 'approved') && <Btn kind="destructive" glyph="stop" size="sm" variant="ghost" disabled={busy || !orgPath} title="Close this request" onClick={() => setConfirm({ row: a, kind: 'reject' })}>Reject</Btn>}
-                  </div>
-                </div>
-                <p className="text-3xs text-fg-faint">
-                  Asked {consoleDate(a.requested_at, { time: true })}
-                  {a.expires_at ? ` · approval ends ${consoleDate(a.expires_at, { time: true })}` : ''} · hash {a.payload_sha256.slice(0, 12)}
-                </p>
-                {a.reason && <p className="text-xs text-fg-muted">{a.reason}</p>}
-                {a.payload && (
-                  <DisclosurePanel title="The exact payload">
-                    <pre className="overflow-x-auto p-2 font-mono text-2xs text-fg-secondary">{JSON.stringify(a.payload, null, 2)}</pre>
-                  </DisclosurePanel>
-                )}
-                {a.error && <p className="text-xs text-danger">{a.error}</p>}
-              </li>
-            )
-          })}
         </ul>
       )}
 
@@ -154,13 +166,39 @@ export function StoreUploadCards({ projectId, releaseId, data, canEdit, onChange
   )
 }
 
-function StoreTargetCard({ projectId, releaseId, target, data, canEdit, onAsked }: { projectId: string; releaseId: string; target: StoreTarget; data: ReleaseKitData; canEdit: boolean; onAsked: (text: string) => void }) {
+const ACTION_MARK: Record<StoreAction['status'], RunStatus> = {
+  pending_approval: 'waiting', approved: 'waiting', executing: 'running', executed: 'passed', failed: 'failed', rejected: 'cancelled', expired: 'cancelled',
+}
+
+/** How far one request got: asked, approved, sent. */
+function ActionRail({ status }: { status: StoreAction['status'] }) {
+  const sent: RunStatus = status === 'executed' ? 'passed' : status === 'executing' ? 'running' : status === 'failed' ? 'failed' : 'idle'
+  const approved: RunStatus = status === 'pending_approval' ? 'waiting' : status === 'rejected' || status === 'expired' ? 'cancelled' : 'passed'
+  const steps: Array<[string, RunStatus]> = [['Asked', 'passed'], ['Approved', approved], ['Sent', sent]]
+  return (
+    <ol role="list" aria-label="Progress" className="flex items-center gap-1.5 text-xs text-fg-secondary">
+      {steps.map(([label, s], i) => (
+        <li key={label} className="flex items-center gap-1.5">
+          {i > 0 && <span aria-hidden className={`h-0.5 w-6 ${s === 'idle' ? 'bg-rule-subtle' : 'bg-st-passed'}`} />}
+          <StatusMark status={s} size={11} />
+          {label}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+const STORE_BRAND: Record<StoreTarget['kind'], string> = { app_store_connect: 'apple', play_console: 'googleplay' }
+
+function StoreTargetCard({ projectId, releaseId, target, data, canEdit, onAsked, onVideo }: { projectId: string; releaseId: string; target: StoreTarget; data: ReleaseKitData; canEdit: boolean; onAsked: (text: string) => void; onVideo?: () => void }) {
   const [form, setForm] = useState<StoreFormState>(() => defaultStoreForm(target))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const choices = assetsForAction(data.assets, form.action)
   const devices = deviceTypesFor(form.action)
   const needsAssets = form.action !== 'set_promo_video'
+  // Language and device say nothing until there is a file to send with them.
+  const nothingToSend = needsAssets && choices.length === 0
   const canAsk = canEdit && !busy && form.locale.trim().length >= 2 && (needsAssets ? form.assetIds.length > 0 : form.youtubeUrl.trim().length > 0)
 
   const ask = async () => {
@@ -181,25 +219,23 @@ function StoreTargetCard({ projectId, releaseId, target, data, canEdit, onAsked 
   }
 
   return (
-    <div className="space-y-2 rounded-sm border border-edge-subtle bg-surface p-2" data-testid={`store-target-${target.kind}`}>
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="font-medium text-fg">{STORE_KIND_LABEL[target.kind]}</span>
-        <span className="text-fg-faint">{target.name} · {target.externalId}</span>
+    <div className="space-y-3" data-testid={`store-target-${target.kind}`}>
+      <div className="flex items-center gap-3">
+        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-overlay text-fg"><BrandIcon brand={STORE_BRAND[target.kind]} size={20} decorative /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-fg">{STORE_KIND_LABEL[target.kind]}</span>
+          <span className="block truncate text-xs text-fg-secondary" title={target.name}>{target.externalId}</span>
+        </span>
+        <StatusPill status={target.actEnabled ? 'passed' : 'idle'} label={target.actEnabled ? 'Can upload' : 'Read only'} />
       </div>
-      {!target.actEnabled && (
-        <Callout tone="warn">
-          Turn on Act for this connector and add a write key before an approved upload can run.{' '}
-          <Link to="/portfolio" className={LINK_ACCENT}>Open Portfolio</Link>
-        </Callout>
-      )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className={`grid grid-cols-1 gap-2 ${nothingToSend ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
         <SelectField label="What" value={form.action} disabled={!canEdit} onChange={(e) => setForm({ ...form, action: e.target.value, deviceType: deviceTypesFor(e.target.value)[0] ?? '', assetIds: [] })}>
           {target.actions.map((a) => <option key={a} value={a}>{STORE_ACTION_LABEL[a] ?? a}</option>)}
         </SelectField>
-        <Input label="Language" value={form.locale} disabled={!canEdit} onChange={(e) => setForm({ ...form, locale: e.target.value })} spellCheck={false} autoComplete="off" />
-        {devices.length > 0 && (
+        {!nothingToSend && <Input label="Language" value={form.locale} disabled={!canEdit} onChange={(e) => setForm({ ...form, locale: e.target.value })} spellCheck={false} autoComplete="off" />}
+        {!nothingToSend && devices.length > 0 && (
           <SelectField label={form.action === 'upload_listing_images' ? 'Image type' : 'Device'} value={form.deviceType} disabled={!canEdit} onChange={(e) => setForm({ ...form, deviceType: e.target.value })}>
-            {devices.map((d) => <option key={d} value={d}>{d}</option>)}
+            {devices.map((d) => <option key={d} value={d}>{deviceLabel(d)}</option>)}
           </SelectField>
         )}
       </div>
@@ -207,19 +243,19 @@ function StoreTargetCard({ projectId, releaseId, target, data, canEdit, onAsked 
       {form.action === 'set_promo_video' ? (
         <Input label="YouTube URL of the published video" value={form.youtubeUrl} disabled={!canEdit} placeholder="https://www.youtube.com/watch?v=…" onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })} />
       ) : choices.length === 0 ? (
-        <p className="text-xs text-fg-faint">
-          {form.action === 'upload_app_preview'
-            ? 'No store-ready video in the kit: an app preview is an .mp4 or .mov (render one with your video tool and add it as the product video).'
-            : 'No PNG or JPEG screenshots in the kit yet.'}
-        </p>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary">
+          {form.action === 'upload_app_preview' ? <IconPlay size={16} /> : <IconCamera size={16} />}
+          <span>{form.action === 'upload_app_preview' ? 'No .mp4 or .mov video yet.' : 'No screenshots yet.'}</span>
+          {onVideo && <Btn kind="open" size="sm" variant="ghost" onClick={onVideo}>Add them in Video</Btn>}
+        </div>
       ) : (
         <fieldset className="space-y-1">
-          <legend className="text-2xs text-fg-muted">Files to upload</legend>
+          <legend className="text-xs text-fg-muted">Files to upload</legend>
           <ul role="list" className="grid grid-cols-1 gap-1 sm:grid-cols-2">
             {choices.map((a) => {
               const checked = form.assetIds.includes(a.id)
               return (
-                <li key={a.id} className="flex items-start gap-2 rounded-sm border border-edge-subtle p-1.5">
+                <li key={a.id} className="flex items-start gap-2">
                   {a.url && a.mime.startsWith('image/') && <img src={a.url} alt="" className="h-12 w-8 shrink-0 rounded-sm object-cover" />}
                   <div className="min-w-0 space-y-0.5">
                     <Checkbox
@@ -245,9 +281,11 @@ function StoreTargetCard({ projectId, releaseId, target, data, canEdit, onAsked 
           <span role="status">{problem}</span>
         </Callout>
       )}
-      <Btn kind="send" size="sm" loading={busy} disabled={!canAsk} title={canEdit ? 'Ask for approval; nothing uploads before a person approves it' : 'Viewers cannot ask for store uploads.'} onClick={() => void ask()}>
-        Ask for approval
-      </Btn>
+      {!nothingToSend && (
+        <Btn kind="send" size="sm" loading={busy} disabled={!canAsk} title={canEdit ? 'Ask for approval; nothing uploads before a person approves it' : 'Viewers cannot ask for store uploads.'} onClick={() => void ask()}>
+          Ask for approval
+        </Btn>
+      )}
     </div>
   )
 }

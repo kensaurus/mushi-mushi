@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   faviconSourceFromProject,
+  faviconSourceFromRow,
   formatHeartbeatOrigin,
   heartbeatTone,
   sdkOriginFromSetupProject,
@@ -44,6 +45,21 @@ describe('faviconSourceFromProject', () => {
       },
     )
     expect(source.sdk_origin).toBe('https://soloboss.cloud')
+  })
+})
+
+describe('faviconSourceFromRow', () => {
+  const row = { id: 'p1', name: 'Solo Boss', slug: 'solo', api_keys: [{ is_active: true, last_seen_origin: 'https://console.example.com' }] }
+  it("reads the icon from the app's own saved address before the origin a key reported from", () => {
+    expect(faviconSourceFromRow({ ...row, site_url: 'https://app.example.com/' }).sdk_origin).toBe('https://app.example.com')
+  })
+  it('keeps the reported origin when the address is missing, broken or a path on a shared host', () => {
+    for (const site_url of [null, undefined, 'not a url', 'https://host.example.com/my-app']) {
+      expect(faviconSourceFromRow({ ...row, site_url }).sdk_origin).toBe('https://console.example.com')
+    }
+  })
+  it('passes the store icon on', () => {
+    expect(faviconSourceFromRow({ ...row, icon_url: 'https://is1-ssl.mzstatic.com/a.png' }).icon_url).toBe('https://is1-ssl.mzstatic.com/a.png')
   })
 })
 

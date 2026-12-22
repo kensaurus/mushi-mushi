@@ -149,6 +149,16 @@ describe('snippet injection under --yes (finding 2)', () => {
     expect(await planSnippetInjection(dir, FRAMEWORKS.react)).toEqual({ kind: 'manual', target: 'src/main.jsx' })
   })
 
+  it('an app that already starts the SDK is left alone, even with --yes', async () => {
+    mkdirSync(join(dir, 'src'))
+    writeFileSync(join(dir, 'src/main.ts'), 'app()\n')
+    writeFileSync(join(dir, 'src/mushi.ts'), "import { Mushi } from 'mushi-mushi'\n")
+    const plan = await planSnippetInjection(dir, vanilla)
+    expect(plan).toEqual({ kind: 'present', file: 'src/mushi.ts' })
+    expect(await applySnippetPlan(plan, { yes: true, confirm: never })).toEqual(plan)
+    expect(readFileSync(join(dir, 'src/main.ts'), 'utf8')).toBe('app()\n')
+  })
+
   it('no entry file found: manual, with the target from the snippet', async () => {
     expect(await planSnippetInjection(dir, vanilla)).toEqual({ kind: 'manual', target: snippetTarget(vanilla) })
     expect(snippetTarget(FRAMEWORKS.next)).toMatch(/^app\/providers\.tsx/)
@@ -238,9 +248,17 @@ describe('--dry-run (finding 4)', () => {
       }),
     ).join('\n')
     expect(text).toContain('reuse your saved sign-in (project abcdef12…)')
+    expect(text).toContain('after asking')
     expect(text).toContain('update the MUSHI_* lines in .env.local')
     expect(text).toContain('skipped (--skip-install)')
     expect(text).not.toContain('Test report')
+  })
+})
+
+describe('--framework node', () => {
+  it('is accepted and listed in the help', () => {
+    expect(parseArgs(['--framework', 'node']).framework).toBe('node')
+    expect(FLAGS_HELP).toMatch(/force a framework \(.*\bnode\b/)
   })
 })
 

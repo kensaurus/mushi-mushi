@@ -8,6 +8,7 @@ regenerating it.** Plans stay the source of truth for their own detail
 parked work is visible in one place.
 
 - **Last regenerated:** 2026-11-19 (seventh run; delta against 2026-11-01 below). The rows named in the 2026-12-14 delta below were re-verified that day; that pass was not a full rescan of code markers, skips and plans.
+- **Delta 2026-12-22 (security exceptions re-checked):** 1 closed (BL-243: both npm advisory endpoints answer, so the audit steps have no outage tolerance any more).
 - **Delta 2026-12-18 (Billing screens fixed):** 16 closed (BL-276..BL-291), all in the one billing screens PR, each with its test in the row.
 - **Delta 2026-12-18 (Billing screen review):** 16 new (BL-276..BL-291: the console's billing screens, faults found on 2026-12-18 and left for one PR after the console redesign merged; BL-291 is a projected bill lower than the real one). Fixed the same day, so no row: the Stripe return that froze or blanked the page, retired plans in the API's plan list (#1571), and the docs' Studio overage price. Header counts recounted from the table, BL-272..BL-275 included.
 - **Delta 2026-12-18 (second step everywhere):** 2 new (BL-274: recovery codes; BL-275: read grants no client uses).
@@ -277,7 +278,6 @@ parked work is visible in one place.
 | BL-240 | tech-debt | The `inventory_v2` gate bypass hard-codes the owner's personal email (`INVENTORY_V2_DOGFOOD_EMAILS`) in shipped AGPL code; move it to env or runtime config (for example `MUSHI_OPERATOR_USER_IDS`) | relevant | high | `packages/server/supabase/functions/_shared/entitlements.ts:224-231,294` | — |
 | BL-241 | tech-debt | Nothing tracks Supabase self-host kit releases or tests the kit's `update.sh` with Mushi's layer; bump `SUPABASE_KIT_REF` behind the smoke job | relevant | low | `deploy/selfhost/install.sh:19` (`self-hosted/v0.8.4`) | — |
 | BL-242 | unfinished-feature | The published `createOnnxClassifier` (`@mushi-mushi/wasm-classifier` 0.2.7) runs no ONNX inference: every verdict comes from the heuristic. Implement it, or mark or drop the export | relevant | med | `packages/wasm-classifier/src/onnx.ts:39-52` | — |
-| BL-243 | decision-needed | `AUDIT_OUTAGE_TOLERATED_UNTIL: '2026-12-31'` (pnpm audit outage tolerance) expires in six weeks; the comment says pnpm 10.33 audits fine again, so it can probably go now | relevant | low | `.github/workflows/ci.yml:270-295` | — |
 | BL-244 | test-gap | The e2e-dogfood job runs only with `ENABLE_E2E_CI=true` and the `*_API_KEY_CI` secrets; confirm whether it ever runs | verify-done | low | `.github/workflows/ci.yml:605-618` | — |
 | BL-245 | tech-debt | Transport dedup between `packages/node/src/client.ts` and `packages/core/src/api-client.ts` was "deferred, tracked as follow-up PR"; no PR exists (BL-016 is the umbrella) | relevant | low | `docs/plan-uplift-sdk-cli-mcp.md:65` | — |
 | BL-246 | test-gap | #1168's deploy order: migrations `20261119090000`, `090100`, `090200` applied to hosted with ledger rows and `api-ext` deployed from a clean head; confirm with `pnpm check:migration-ledger` | verify-done | med | #1168 body ("Deploy order") | — |

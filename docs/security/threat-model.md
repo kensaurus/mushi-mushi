@@ -359,6 +359,7 @@ Framework columns use short names. Full titles are in the official lists:
 | T17 | The reviewer model is steered by text in the agent's own diff | LLM01 | ASI07 Insecure inter-agent communication | MCP06 | L3, L7 | Diff fenced for the reviewer; second model family; deterministic gates do not depend on the verdict | `fn/_shared/fix-review.ts`, `fn/fix-verifier/index.ts` |
 | T18 | People trust an agent's PR more than they should | LLM09 Misinformation | ASI09 | n/a | L7 | `ai-generated` label, PR body line and commit trailer; draft PRs; review before merge | `fn/_shared/ai-disclosure.ts`, `packages/cli/src/commands/work.ts` |
 | T19 | Prompt text leaks | LLM07 System Prompt Leakage | n/a | n/a | L1 | The default prompts are public in this repository by design. No secret is ever placed in a prompt; the fence scrubs secrets from untrusted text | `fn/_shared/sanitize.ts` |
+| T20 | A planted repo setting starts a script when a coding agent or editor opens the folder (AI Hulud, 2026-12) | LLM03 Supply Chain | ASI04 Agentic supply chain; ASI05 | MCP04 Software supply chain attacks | L3, L7 | Fixed scan rule; no cloud or local agent starts on that repo; Claude lanes load no repo settings or hooks. Not covered: workflow files, Cursor hooks the rule does not know | `fn/_shared/ai-scan/core.ts`, `fn/fix-worker/fix-gates.ts`, `packages/cli/src/worker/run-store.ts`, `packages/cli/src/commands/work-agents.ts` |
 
 ## 7. Residual risks and what is not covered
 

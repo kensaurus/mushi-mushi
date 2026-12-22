@@ -26,8 +26,7 @@ import {
   projectReportDetail,
   recipeFromExcerpt,
   reportEvidenceOf,
-  triageRecommendedActions,
-} from '../report-shapes.js'
+  triageRecommendedActions, reportBesideFixContext } from '../report-shapes.js'
 
 const API_ENDPOINT = 'https://api.test.mushimushi.dev'
 const PROJECT_ID = '11111111-1111-4111-8111-111111111111'
@@ -424,5 +423,22 @@ describe('fixContextOf and the sample bug', () => {
     expect(sample.fixPrompt).not.toContain('ProfileForm')
     const real = fixContextOf({ fix_packet: 'Edit src/a.ts', custom_metadata: { source: 'widget' } })
     expect(real.fixPrompt).toBe('Edit src/a.ts')
+  })
+})
+
+describe('the fix prompt goes out once', () => {
+  const PROMPT = 'You are fixing a bug. Everything you need is below.'
+  it('beside the fix context, the report no longer repeats the prompt', () => {
+    const report = { id: 'r1', title: 'Pay does nothing', fix_packet: PROMPT }
+    const sent = JSON.stringify({ report: reportBesideFixContext(report), ...fixContextOf(report) })
+    expect(sent.split(PROMPT)).toHaveLength(2)
+    expect(reportBesideFixContext(report)).toMatchObject({ id: 'r1', title: 'Pay does nothing' })
+  })
+
+  it("the sample bug's real-looking prompt does not travel with the note not to act on it", () => {
+    const sample = { id: 's1', custom_metadata: { source: 'mushi_sample' }, fix_packet: PROMPT }
+    const sent = JSON.stringify({ report: reportBesideFixContext(sample), ...fixContextOf(sample) })
+    expect(sent).not.toContain(PROMPT)
+    expect(sent).toContain('Do not change any code for it')
   })
 })

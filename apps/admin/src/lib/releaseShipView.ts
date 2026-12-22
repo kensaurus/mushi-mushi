@@ -1,6 +1,6 @@
 /**
  * FILE: apps/admin/src/lib/releaseShipView.ts
- * PURPOSE: View model for a release's "Ship it" section (Plan 025 P4-P6,
+ * PURPOSE: View model for a release's Security, Video and Stores tabs (Plan 025 P4-P6,
  *          ADR 0074): the Security proof, the release kit and the store
  *          upload approvals. Types mirror the server (the admin never imports
  *          server code):
@@ -91,16 +91,6 @@ export const LANE_STATE_LABEL: Record<LaneState, string> = {
   off: 'Off',
   unknown: 'No result',
   stale: 'Out of date',
-}
-
-export const TONE_BADGE: Record<LaneTone, BadgeTone> = { ok: 'ok', warn: 'warn', danger: 'danger', neutral: 'neutral' }
-
-/** The node dot of a lane, on existing semantic tokens (solid fill, no text on it). */
-export const TONE_DOT: Record<LaneTone, string> = {
-  ok: 'bg-ok border-ok',
-  warn: 'bg-warn border-warn',
-  danger: 'bg-danger border-danger',
-  neutral: 'bg-surface-overlay border-edge-subtle',
 }
 
 /** The connector between two lanes: green only when both ends are clean. */
@@ -313,10 +303,14 @@ export function bytesText(n: number | null | undefined): string | null {
   return `${(n / 1048576).toFixed(1)} MB`
 }
 
-export function presetSpecText(p: PresetSpec): string {
+/** A preset's rules as short facts: size, length, frame rate, file. */
+export function presetFacts(p: PresetSpec): string[] {
   const o = p.output
-  return `${o.width}×${o.height} · ${o.minSeconds}–${o.maxSeconds} s · ≤ ${o.maxFps} fps · ${o.codec.toUpperCase()} ${o.container}`
+  return [`${o.width}×${o.height}`, `${o.minSeconds} to ${o.maxSeconds} s`, `Up to ${o.maxFps} fps`, `${o.codec.toUpperCase()} ${o.container}`]
 }
+
+/** Each preset's shape (width over height), for its picture before the server's spec is read. */
+export const PRESET_RATIO: Record<KitPreset, number> = { app_store_preview: 886 / 1920, play_promo: 16 / 9, social_vertical: 9 / 16, social_square: 1 }
 
 export function handoffSnippet(kitUrl: string, preset: string): string {
   return `make_product_video({ kitUrl: ${JSON.stringify(kitUrl)}, preset: ${JSON.stringify(preset)} })`
@@ -375,6 +369,18 @@ export interface StoreFormState {
 export function defaultStoreForm(t: StoreTarget): StoreFormState {
   const action = t.actions[0] ?? ''
   return { action, locale: 'en-US', deviceType: deviceTypesFor(action)[0] ?? '', assetIds: [], youtubeUrl: '', replace: false }
+}
+
+/** A store's device or image key in words; the key itself when the list has not caught up. */
+const DEVICE_WORD: Record<string, string> = {
+  IPHONE_67: 'iPhone 6.7″', IPHONE_65: 'iPhone 6.5″', IPHONE_61: 'iPhone 6.1″', IPHONE_58: 'iPhone 5.8″', IPHONE_55: 'iPhone 5.5″', IPHONE_47: 'iPhone 4.7″',
+  IPAD_PRO_3GEN_129: 'iPad Pro 12.9″ (3rd gen on)', IPAD_PRO_129: 'iPad Pro 12.9″ (older)', IPAD_PRO_3GEN_11: 'iPad Pro 11″', IPAD_105: 'iPad 10.5″', IPAD_97: 'iPad 9.7″',
+  DESKTOP: 'Mac', APPLE_TV: 'Apple TV', APPLE_VISION_PRO: 'Apple Vision Pro',
+  phoneScreenshots: 'Phone', sevenInchScreenshots: '7″ tablet', tenInchScreenshots: '10″ tablet', tvScreenshots: 'TV', wearScreenshots: 'Watch', icon: 'App icon', featureGraphic: 'Feature graphic', tvBanner: 'TV banner',
+}
+
+export function deviceLabel(key: string): string {
+  return DEVICE_WORD[key.replace(/^APP_/, '')] ?? key
 }
 
 export function deviceTypesFor(action: string): readonly string[] {

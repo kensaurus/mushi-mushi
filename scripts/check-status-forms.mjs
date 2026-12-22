@@ -33,7 +33,7 @@ const OVERLAY_TAGS = ['Drawer', 'Modal', 'ConfirmDialog', 'AnchoredPopoverPanel'
  */
 export const KNOWN = new Map([
   // r14: page by page, with the audit table.
-  ['/releases', { count: 18, wave: 'r14', reason: 'auto-release, store upload and release-kit setup move to Settings or drawers' }],
+  ['/releases', { count: 6, wave: 'r14', reason: 'auto-release and store-review setup move to Settings; a release\'s own forms are in its drawer' }],
   ['/inventory', { count: 17, wave: 'r14', reason: 'crawler settings move to Settings' }],
   ['/credits', { count: 14, wave: 'r14', reason: 'Cursor and Firecrawl levers move to Settings › AI keys; skill-run launcher becomes a drawer' }],
   ['/design', { count: 14, wave: 'r14', reason: 'drift rules config and threshold move to Settings' }],
