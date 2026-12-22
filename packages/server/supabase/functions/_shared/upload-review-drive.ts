@@ -86,6 +86,11 @@ function versionAfter(previous: string): string {
   return new Date(Math.max(Date.now(), Date.parse(previous) + 1)).toISOString()
 }
 
+/** `…Z` and `…+00:00` name the same timestamptz. */
+function sameRunVersion(a: string, b: string): boolean {
+  return a === b || Date.parse(a) === Date.parse(b)
+}
+
 /** The server's own loop: step after step while one more fits in the edge time limit; out of time, the tick goes on. */
 export async function driveUploadReview(db: Db, runRowId: string, deps: UploadReviewDeps, startedMs = Date.now()): Promise<void> {
   let owned: string | null = null
@@ -110,8 +115,8 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
     await failRun(db, run, progress, 'The person who uploaded these screens is no longer a member. Upload them again.')
     return { outcome: 'idle', status: 'failed', progress, updatedAt: null }
   }
-  if (uploadReviewLeased(progress, now) && run.updated_at !== ownedUpdatedAt) return { outcome: 'held', status: 'running', progress, updatedAt: null }
-  const claimAt = versionAfter(run.updated_at)
+  if (uploadReviewLeased(progress, now) && (!ownedUpdatedAt || !sameRunVersion(run.updated_at, ownedUpdatedAt))) return { outcome: 'held', status: 'running', progress, updatedAt: null }
+  let claimAt = versionAfter(run.updated_at)
   const { data: took, error: leaseErr } = await db.from('ux_runs').update({ current_progress: { ...progress, leaseUntil: new Date(now.getTime() + SITE_CHECK_LEASE_MS).toISOString() }, updated_at: claimAt }).eq('id', run.id).eq('updated_at', run.updated_at).eq('status', 'running').select('id')
   if (leaseErr) throw new Error(leaseErr.message)
   if (!took || !(took as unknown[]).length) return { outcome: 'held', status: 'running', progress, updatedAt: null }
@@ -145,6 +150,14 @@ export async function stepUploadReview(db: Db, run: RunRow, deps: UploadReviewDe
       // A tick retries it after the lease if this worker exits before the result and the
       // budget release are both confirmed.
       next.leaseUntil = closeLease()
+      // /group writes findings and bumps updated_at. Keep this step's lease, and take the new version.
+      const adopted = await adoptUploadReviewClaim(db, run.id)
+      if (!adopted) {
+        const { data: now } = await db.from('ux_runs').select('status, current_progress').eq('id', run.id).maybeSingle()
+        const latest = readUploadReviewProgress((now as { current_progress?: unknown } | null)?.current_progress) ?? progress
+        return { outcome: 'held', status: (now as { status?: string } | null)?.status ?? 'stopped', progress: latest, updatedAt: null }
+      }
+      claimAt = adopted
       const checkpointAt = await save()
       if (!checkpointAt) {
         const { data: now } = await db.from('ux_runs').select('status').eq('id', run.id).maybeSingle()
@@ -199,12 +212,27 @@ export async function checkpointUploadReviewFinalization(
   return data && (data as unknown[]).length ? { updatedAt: at, progress: next } : null
 }
 
-/** True when this caller still holds the close claim: same version, still running, close request still saved. */
-export async function holdsUploadReviewCloseClaim(db: Db, runId: string, expectedUpdatedAt: string): Promise<boolean> {
+/**
+ * After /group, the scorecard has moved updated_at. Take that version only while
+ * this step still holds the lease and nobody has saved a close request.
+ */
+async function adoptUploadReviewClaim(db: Db, runId: string): Promise<string | null> {
   const { data, error } = await db.from('ux_runs').select('status, updated_at, current_progress').eq('id', runId).maybeSingle()
   if (error) throw new Error(error.message)
   const row = data as { status?: string; updated_at?: string; current_progress?: unknown } | null
-  if (!row || row.status !== 'running' || row.updated_at !== expectedUpdatedAt) return false
+  if (!row || row.status !== 'running' || !row.updated_at) return null
+  const held = readUploadReviewProgress(row.current_progress)
+  if (!held || held.finalizing || !uploadReviewLeased(held, new Date())) return null
+  return row.updated_at
+}
+
+/** True when this caller still holds the close claim: same version, still running, close request still saved. */
+export async function holdsUploadReviewCloseClaim(db: Db, runId: string, expectedUpdatedAt: string): Promise<boolean> {
+  // Filter updated_at in the query. PostgREST returns timestamptz as +00:00; the claim was written as Z.
+  const { data, error } = await db.from('ux_runs').select('status, current_progress').eq('id', runId).eq('updated_at', expectedUpdatedAt).eq('status', 'running').maybeSingle()
+  if (error) throw new Error(error.message)
+  const row = data as { status?: string; current_progress?: unknown } | null
+  if (!row) return false
   return !!readUploadReviewProgress(row.current_progress)?.finalizing
 }
 

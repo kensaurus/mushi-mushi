@@ -98,6 +98,8 @@ function setup(opts: {
   pages?: Array<Record<string, unknown>>
   score?: (key: string, n: number) => { ok: boolean; code?: string; message?: string }
   onGroup?: () => Promise<void>
+  /** Call the scorecard's own /group route, which writes findings and bumps updated_at. */
+  realGroup?: boolean
   onPut?: (body: Record<string, unknown>) => Promise<void>
   beforeWrite?: (table: string, op: string, payload: Record<string, unknown> | Record<string, unknown>[] | null) => void
   rpcError?: (fn: string) => { code: string; message: string } | null
@@ -131,6 +133,11 @@ function setup(opts: {
     }
     if (path.endsWith('/group')) {
       if (opts.onGroup) await opts.onGroup()
+      if (opts.realGroup) return callGroupRoute()
+      // The real /group handler writes findings and bumps updated_at.
+      const row = db.tables.ux_runs![0]!
+      row.updated_at = new Date().toISOString()
+      row.findings = [{ title: 'cause' }]
       return { ok: true, data: { causes: [{ title: 'cause' }] } }
     }
     if (method === 'PUT') {
@@ -156,6 +163,27 @@ function setup(opts: {
   const cancel = async (userId = 'u1') => (await routes.cancelUploadReview(ctx({}, userId) as never, db as never, deps as never)) as unknown as Res | null
   const progress = () => readUploadReviewProgress(db.tables.ux_runs![0]!.current_progress)!
   return { db, calls, deps, review, cancel, progress }
+}
+
+/** The scorecard's own grouping route, including its write of findings and updated_at. */
+async function callGroupRoute(): Promise<{ ok: boolean; data?: unknown; message?: string; code?: string }> {
+  ;(globalThis as { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno = { env: { get: () => undefined } }
+  const scorecard = await import('../../supabase/functions/api/routes/ux-scorecard.ts')
+  const handlers = new Map<string, (c: unknown) => Promise<unknown>>()
+  scorecard.registerUxScorecardRoutes({
+    get: () => {},
+    post: (p: string, ...h: Array<(c: unknown) => Promise<unknown>>) => handlers.set(`POST ${p}`, h[h.length - 1]!),
+    put: () => {},
+    patch: () => {},
+    delete: () => {},
+  } as never, { auth: async (_c: unknown, next: () => Promise<void>) => next() })
+  const ctx = {
+    req: { json: async () => ({}), param: (k: string) => ({ pid: P, runId: RUN })[k], header: () => undefined },
+    get: (k: string) => (k === 'userId' ? 'u1' : undefined),
+    json: (x: unknown, status = 200) => ({ body: x, status }),
+  }
+  const res = (await handlers.get('POST /v1/admin/projects/:pid/ux-scorecard/:runId/group')!(ctx)) as Res
+  return { ok: res.body.ok, data: res.body.data, message: res.body.error?.message, code: res.body.error?.code }
 }
 
 /** The Screens page's read of a check: GET the scorecard, which is what a reload shows. */
@@ -243,6 +271,17 @@ describe('starting the review', () => {
     expect(db.tables.ux_runs![0]).toMatchObject({ status: 'done' })
     expect(progress()).toMatchObject({ grouped: true, leaseUntil: null, failed: [] })
     expect(progress().done).toHaveLength(9)
+  })
+
+  // mushi-report: 7e8b054a-6842-4f4e-8d18-a85f225cedbe
+  it('grouping through the scorecard route still saves the close request', async () => {
+    const t = setup({ pages: [page(1)], realGroup: true })
+    await t.review()
+    await drive.driveUploadReview(t.db as never, 'run1', t.deps as never)
+    expect(t.calls.some((c) => c.path === '/group')).toBe(true)
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'done' })
+    expect(t.progress()).toMatchObject({ grouped: true, leaseUntil: null })
+    expect(t.calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
   })
 
   it('refuses a viewer, another member, a check that runs by itself, and a check with no screens', async () => {
@@ -533,6 +572,16 @@ describe('Cancel and the tick', () => {
     expect(lost.outcome).toBe('held')
     expect(stolen.calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
     expect(stolen.db.tables.ux_runs![0]).toMatchObject({ status: 'running' })
+  })
+
+  // mushi-report: 7e8b054a-6842-4f4e-8d18-a85f225cedbe
+  it('a close claim matches the same instant written as Z or as +00:00', async () => {
+    const progress: UploadReviewProgress = { ...newUploadReviewProgress('Shop', []), grouped: true, finalizing: { status: 'done', causes: [], error: null }, leaseUntil: new Date(Date.now() + 60_000).toISOString() }
+    const t = setup({ runs: [run({ current_progress: progress, updated_at: '2026-12-13T10:00:00+00:00' })] })
+    expect(await drive.holdsUploadReviewCloseClaim(t.db as never, 'run1', '2026-12-13T10:00:00.000Z')).toBe(true)
+    const held = await drive.finishUploadReviewFinalization(t.db as never, t.db.tables.ux_runs![0] as never, t.deps.ownAs('u1'), progress, '2026-12-13T10:00:00.000Z')
+    expect(held.outcome).toBe('stepped')
+    expect(t.calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
   })
 
   it('the 3-hour timeout does not fail a review that saved a close request after the tick read it', async () => {

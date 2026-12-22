@@ -92,6 +92,19 @@ function likePattern(pattern: string): RegExp {
   return new RegExp(`^${body}$`, 's')
 }
 
+const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+
+/** PostgREST compares timestamptz by instant, so `…Z` and `…+00:00` are the same row version. */
+function sameFilterValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a === 'string' && typeof b === 'string' && ISO_TS.test(a) && ISO_TS.test(b)) {
+    const left = Date.parse(a)
+    const right = Date.parse(b)
+    return Number.isFinite(left) && left === right
+  }
+  return false
+}
+
 function readPath(row: Row, key: string): unknown {
   // `col->>key`, and deeper paths such as `col->a->>b`.
   if (!/^\w+(?:->>?\w+)+$/.test(key)) return row[key]
@@ -158,7 +171,7 @@ class FakeQuery implements PromiseLike<{ data: unknown; error: { code?: string; 
     return this
   }
   eq(key: string, value: unknown): this {
-    this.filters.push((r) => readPath(r, key) === value)
+    this.filters.push((r) => sameFilterValue(readPath(r, key), value))
     return this
   }
   neq(key: string, value: unknown): this {
