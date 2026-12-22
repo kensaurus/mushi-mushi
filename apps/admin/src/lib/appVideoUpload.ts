@@ -21,6 +21,7 @@ export interface VideoFacts {
 /** The sizes the App Store takes for a preview (iPhone, iPad), upright or on the side. */
 const STORE_SIZES = new Set(['886x1920', '1200x1600', '1920x886', '1600x1200'])
 
+/** @internal Exported for the tests. */
 export function formatOf(width: number, height: number): VideoFormat {
   if (STORE_SIZES.has(`${width}x${height}`)) return 'store'
   const ratio = width / height

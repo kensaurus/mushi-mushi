@@ -12,9 +12,9 @@ import { apiFetchMutate } from './supabase'
 
 /** The key's name in the app's key list, where it is revoked. */
 export const LAZYCOW_KEY_LABEL = 'Lazycow videos'
-export const LAZYCOW_KEY_SCOPES = ['videos:write'] as const
+const LAZYCOW_KEY_SCOPES = ['videos:write'] as const
 
-export interface LazycowConnection {
+interface LazycowConnection {
   /** The API's public base: …/functions/v1/api. Lazycow calls `${api}/v1/admin/projects/${project}/videos`. */
   api: string
   project: string
@@ -24,7 +24,10 @@ export interface LazycowConnection {
   view: string
 }
 
-/** `mushi1.` and the connection as base64url JSON, without padding. */
+/**
+ * `mushi1.` and the connection as base64url JSON, without padding.
+ * @internal Exported for the tests.
+ */
 export function lazycowConnectCode({ api, project, name, key, view }: LazycowConnection): string {
   const bytes = new TextEncoder().encode(JSON.stringify({ api, project, name, key, view }))
   const base64 = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))
