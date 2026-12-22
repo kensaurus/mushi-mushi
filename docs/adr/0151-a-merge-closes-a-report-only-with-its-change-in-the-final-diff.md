@@ -39,7 +39,9 @@ A false "Fixed" is worse than an open report: nobody looks at it again.
 3. **Unclear means open, with the reason.** The attempt keeps the reason, the bug page says it, and
    the attempt lets go of the pull request, so the next one can be the fix.
 4. **Unread means later.** When GitHub does not answer, no merge is recorded and the CI sync asks
-   again. With no access to the repository, the timeline says so once.
+   again. A commit list that was only partly read counts as unread. With no access to the
+   repository, or when GitHub refuses the pull request (it moved, or access was removed), the
+   timeline says so once. A timeout or a used-up quota passes by itself and stays silent.
 5. The check sits inside `finalizeFixMerge`, so the webhook, the CI sync, the fixing sweep and the
    console cannot go around it.
 

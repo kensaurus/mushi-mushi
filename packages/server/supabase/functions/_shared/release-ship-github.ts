@@ -43,12 +43,19 @@ export interface PullFacts {
   fromFork?: boolean
 }
 
+interface PullCommit {
+  sha: string
+  message: string
+  merge: boolean
+}
+
 export class ShipGithub {
   /** GitHub calls made so far this run. */
   calls = 0
   /** Lowest x-ratelimit-remaining seen. */
   remaining = Number.POSITIVE_INFINITY
   private memo = new Map<string, Promise<unknown>>()
+  private refused = new Set<string>()
 
   constructor(private fetchImpl: FetchLike, private token: string, readonly budget = 60) {}
 
@@ -57,7 +64,7 @@ export class ShipGithub {
     return this.calls >= this.budget || this.remaining < SHIP_GITHUB_FLOOR
   }
 
-  private async call(path: string): Promise<{ status: number; body: any }> {
+  private async call(path: string): Promise<{ status: number; body: any; refused?: boolean }> {
     if (this.exhausted) return { status: 0, body: null }
     this.calls++
     const ctrl = new AbortController()
@@ -81,7 +88,9 @@ export class ShipGithub {
       } catch {
         body = null
       }
-      return { status: res.status, body }
+      // A used-up quota is a 403 too, and passes by itself.
+      const limited = left === 0 && res.headers.has('x-ratelimit-remaining') || res.headers.has('retry-after') || /rate limit/i.test(String(body?.message ?? ''))
+      return { status: res.status, body, refused: !limited && [401, 403, 404].includes(res.status) }
     } catch {
       return { status: 0, body: null }
     } finally {
@@ -107,8 +116,14 @@ export class ShipGithub {
   pull(repo: string, n: number): Promise<PullFacts | null> {
     return this.once(`pull:${repo}#${n}`, async () => {
       const r = await this.call(`/repos/${repo}/pulls/${n}`)
+      if (r.refused) this.refused.add(`${repo}#${n}`)
       return r.status === 200 ? toPullFacts(r.body) : null
     })
+  }
+
+  /** GitHub refused `pull()` for good: the repo moved, or this token may no longer read it. */
+  pullRefused(repo: string, n: number): boolean {
+    return this.refused.has(`${repo}#${n}`)
   }
 
   /** PRs merged into `base` since `sinceIso`, newest update first; null when GitHub could not be read. */
@@ -139,22 +154,30 @@ export class ShipGithub {
     })
   }
 
-  /** Every commit SHA on a PR; null when not read. */
+  /**
+   * The commit SHAs read of a PR; null when none was. The list may be cut short: release detection
+   * (fix-release-ship.ts) looks for one SHA in it, so a missing page only means "not found yet".
+   */
   async commitShas(repo: string, n: number, maxPages = 3): Promise<string[] | null> {
-    return (await this.commits(repo, n, maxPages))?.map((c) => c.sha) ?? null
+    return (await this.commitList(repo, n, maxPages))?.commits.map((c) => c.sha) ?? null
   }
 
-  /** A PR's commits, oldest first, with their messages; `merge` = it joins two branches. Null when not read. */
-  commits(repo: string, n: number, maxPages = 3): Promise<Array<{ sha: string; message: string; merge: boolean }> | null> {
+  /** A PR's commits, oldest first, with their messages; `merge` = it joins two branches. Null when any page was not read. */
+  async commits(repo: string, n: number, maxPages = 3): Promise<PullCommit[] | null> {
+    const list = await this.commitList(repo, n, maxPages)
+    return list?.whole ? list.commits : null
+  }
+
+  private commitList(repo: string, n: number, maxPages: number): Promise<{ commits: PullCommit[]; whole: boolean } | null> {
     return this.once(`commits:${repo}#${n}`, async () => {
-      const out: Array<{ sha: string; message: string; merge: boolean }> = []
+      const out: PullCommit[] = []
       for (let page = 1; page <= maxPages; page++) {
         const r = await this.call(`/repos/${repo}/pulls/${n}/commits?per_page=100&page=${page}`)
-        if (r.status !== 200 || !Array.isArray(r.body)) return page === 1 ? null : out
+        if (r.status !== 200 || !Array.isArray(r.body)) return page === 1 ? null : { commits: out, whole: false }
         for (const c of r.body) if (typeof c?.sha === 'string') out.push({ sha: c.sha, message: typeof c.commit?.message === 'string' ? c.commit.message : '', merge: Array.isArray(c.parents) && c.parents.length > 1 })
         if (r.body.length < 100) break
       }
-      return out
+      return { commits: out, whole: true }
     })
   }
 

@@ -56,7 +56,7 @@ const OTHER = ['const label = locale === "ja" ? "予約" : "Book"', 'return <a h
 const patch = (lines: string[]) => ['@@ -1,1 +1,9 @@', ...lines.map((l) => `+${l}`)].join('\n')
 
 interface Commit { sha: string; message: string; files?: Record<string, string[]>; merge?: boolean }
-interface World { body: string; commits: Commit[]; final: Record<string, string[]>; down?: boolean }
+interface World { body: string; commits: Commit[]; final: Record<string, string[]>; down?: boolean; /** The pull request itself is refused. */ refused?: { status: number; message?: string; headers?: Record<string, string> }; /** This page of the commit list fails. */ badCommitPage?: number }
 /** GitHub sends no patch for a picture. */
 const PICTURE: string[] = []
 
@@ -67,8 +67,11 @@ function github(w: World) {
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
     if (w.down) return json({ message: 'Server Error' }, 502)
     const path = new URL(String(url)).pathname.replace(`/repos/${REPO}`, '')
+    if (path === '/pulls/71' && w.refused) return new Response(JSON.stringify({ message: w.refused.message ?? 'Not Found' }), { status: w.refused.status, headers: w.refused.headers })
     if (path === '/pulls/71') return json({ number: 71, state: 'closed', merged_at: '2026-12-22T15:46:43Z', title: 'fix: batch', body: w.body, html_url: PR, head: { ref: 'fix/reports', sha: sha('9') }, base: { ref: 'main' } })
-    if (path === '/pulls/71/commits') return json(w.commits.map((c) => ({ sha: c.sha, commit: { message: c.message }, parents: c.merge ? [{ sha: sha('0') }, { sha: sha('8') }] : [{ sha: sha('0') }] })))
+    const page = Number(new URL(String(url)).searchParams.get('page') ?? 1)
+    if (path === '/pulls/71/commits' && page === w.badCommitPage) return json({ message: 'Server Error' }, 502)
+    if (path === '/pulls/71/commits') return json(w.commits.slice((page - 1) * 100, page * 100).map((c) => ({ sha: c.sha, commit: { message: c.message }, parents: c.merge ? [{ sha: sha('0') }, { sha: sha('8') }] : [{ sha: sha('0') }] })))
     if (path === '/pulls/71/files') return json(files(w.final))
     const one = w.commits.find((c) => path === `/commits/${c.sha}`)
     if (one) return json({ sha: one.sha, files: files(one.files ?? {}) })
@@ -304,5 +307,48 @@ describe('GitHub cannot be read at the merge', () => {
     await merge(db, R1)
     expect(eventsOf(db, R1)).toHaveLength(1)
     expect(eventsOf(db, R1)[0]).toMatchObject({ kind: 'pr_state_changed', status: 'pending', label: 'Merge not checked' })
+  })
+
+  // The undo sits on the page that failed: a list cut short must not read as "nothing was taken back".
+  it('a commit list that is only partly read counts as not read', async () => {
+    const db = await adopted()
+    const plain = Array.from({ length: 100 }, (_, i): Commit => ({ sha: i.toString(16).padStart(40, 'c'), message: `chore: step ${i}` }))
+    const world: World = { body: FIRST_BODY, commits: [...plain, TAKE_OUT], final: { 'src/guide.tsx': OTHER } }
+    github({ ...world, badCommitPage: 2 })
+    expect(await merge(db, R1)).toEqual({ justMerged: false, reportStatus: 'classified' })
+    expect(attemptOf(db, R1).pr_url).toBe(PR)
+    expect(eventsOf(db, R1)).toEqual([])
+    github(world)
+    await merge(db, R1)
+    expect(statusOf(db, R1)).toBe('classified')
+    expect(eventsOf(db, R1)[0]).toMatchObject({ status: 'fail', label: 'Merged without this fix' })
+  })
+
+  it.each([
+    [404, 'Not Found'],
+    [403, 'Resource not accessible by integration'],
+    [401, 'Bad credentials'],
+  ])('a pull request GitHub refuses with %i is said on the timeline, once', async (status, message) => {
+    const db = await adopted()
+    github({ body: FIRST_BODY, commits: [], final: {}, refused: { status, message } })
+    await merge(db, R1)
+    await merge(db, R1)
+    expect(statusOf(db, R1)).toBe('classified')
+    expect(attemptOf(db, R1).pr_url).toBe(PR)
+    expect(eventsOf(db, R1)).toHaveLength(1)
+    expect(eventsOf(db, R1)[0]).toMatchObject({ kind: 'pr_state_changed', status: 'pending', label: 'Merge not checked' })
+  })
+
+  it.each([
+    ['a used-up quota', { status: 403, message: 'API rate limit exceeded', headers: { 'x-ratelimit-remaining': '0' } }],
+    ['too many calls at once', { status: 403, message: 'You have exceeded a secondary rate limit', headers: { 'retry-after': '60' } }],
+    ['too many requests', { status: 429, message: 'Too Many Requests' }],
+    ['a server error', { status: 503, message: 'Unavailable' }],
+  ])('%s passes by itself, so it stays silent', async (_name, refused) => {
+    const db = await adopted()
+    github({ body: FIRST_BODY, commits: [], final: {}, refused })
+    await merge(db, R1)
+    expect(attemptOf(db, R1).pr_url).toBe(PR)
+    expect(eventsOf(db, R1)).toEqual([])
   })
 })

@@ -35,8 +35,8 @@ const MAX_NAMED_COMMITS = 25
 /** GitHub lists at most this many commits of a pull request. */
 const COMMIT_LIST_MAX = 250
 
-/** `in`: close the report. `out`: leave it open and say why. `unread`: ask again later. */
-export type OutsideProof = { verdict: 'in' } | { verdict: 'out'; why: string } | { verdict: 'unread' }
+/** `in`: close the report. `out`: leave it open and say why. `unread`: ask again later (`refused`: GitHub will not show it to this token). */
+export type OutsideProof = { verdict: 'in' } | { verdict: 'out'; why: string } | { verdict: 'unread'; refused?: boolean }
 
 interface PrCommit {
   sha: string
@@ -113,7 +113,7 @@ function linesLeft(changes: ChangedLines[], unread: ReadonlySet<string>): { line
 /** Asks GitHub about the pull request as it merged. Never throws. */
 export async function readOutsideProof(gh: ShipGithub, repo: string, n: number, reportId: string): Promise<OutsideProof> {
   const pull = await gh.pull(repo, n)
-  if (!pull) return { verdict: 'unread' }
+  if (!pull) return { verdict: 'unread', refused: gh.pullRefused(repo, n) }
   if (saysTakenOut(pull.body, reportId)) return { verdict: 'out', why: 'its text says this fix is not in it' }
   if (!listsMushiReport(pull.body, reportId)) return { verdict: 'out', why: 'its text no longer names this report' }
 
@@ -209,8 +209,9 @@ export async function holdUnprovenOutsideMerge(
     log.warn('outside pull request not read at its merge: asked again later', { fixAttemptId: attempt.id, prUrl: meta.prUrl })
     // The webhook may have written "merged" already, and ci-sync only reads rows that are not.
     if (!attempt.merged_at) await db.from('fix_attempts').update({ pr_state: null }).eq('id', attempt.id).is('merged_at', null)
-    // Without access the next check may never come: say so on the timeline, once.
-    if (noAccess) {
+    // Without access the next check may never come: say so on the timeline, once. A timeout or a
+    // spent quota passes, so it stays silent.
+    if (noAccess || proof.refused) {
       await note(db, attempt, meta.prUrl, n, 'pending', 'Merge not checked', `#${n} merged, but Mushi Mushi has no access to read it on GitHub. Connect GitHub again, or close the report yourself.`)
     }
     return { justMerged: false, reportStatus: status }
