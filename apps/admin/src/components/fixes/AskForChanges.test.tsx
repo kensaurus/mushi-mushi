@@ -2,8 +2,9 @@
  * @vitest-environment jsdom
  *
  * "Ask for changes" (2026-12-05): on a fix whose pull request is open, the
- * person writes what to change, and one request closes the PR and starts the
- * fix again with that text. A refusal keeps the dialog and the text.
+ * person writes what to change and an agent adds it to that pull request.
+ * Only Start over, a choice of its own, closes it and starts the fix again
+ * with that text. A refusal keeps the dialog and the text.
  */
 
 import { act, createElement } from 'react'
@@ -95,6 +96,11 @@ async function choose(value: string) {
     el.dispatchEvent(new Event('change', { bubbles: true }))
   })
 }
+/** Ask for changes, then its separate Start over. */
+async function openStartOver() {
+  await click(q('fix-ask-for-changes'))
+  await click(q('fix-ask-start-over'))
+}
 const confirmBtn = () => [...document.querySelectorAll('button')].find((b) => b.hasAttribute('data-primary')) as HTMLButtonElement
 
 describe('AskForChanges', () => {
@@ -112,14 +118,42 @@ describe('AskForChanges', () => {
     expect(q('fix-ask-for-changes')).toBeNull()
   })
 
-  it('takes the text, closes the PR and redoes the fix in one request, then refreshes', async () => {
+  // Report 078fccc7: where asking cannot continue the pull request, it closed it instead.
+  it('says it cannot continue before anything is written, and that path sends nothing', async () => {
+    // An app whose asks do not continue yet, and a server from before it could say so.
+    for (const options of [{ continues: false }, {}]) {
+      state.options = options
+      const done = await render(OPEN)
+      await click(q('fix-ask-for-changes'))
+      expect(document.body.textContent).toContain('Mushi Mushi cannot add changes to pull request #1435 yet. It stays open.')
+      expect(q('fix-ask-for-changes-text')).toBeNull()
+      expect(confirmBtn()).toBeUndefined()
+      const buttons = [...document.querySelectorAll('[role="dialog"] button')].map((b) => b.textContent?.trim())
+      expect(buttons.filter((b) => b && b !== '×')).toEqual(expect.arrayContaining(['Start over', 'Close']))
+      await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Close')!)
+      expect(q('fix-ask-unavailable')).toBeNull()
+      expect(done).not.toHaveBeenCalled()
+    }
+    expect(state.calls).toEqual([])
+  })
+
+  it('Start over is a choice of its own: opening it sends nothing, and Back leaves it', async () => {
+    await render(OPEN)
+    await openStartOver()
+    expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
+    expect(confirmBtn().textContent).toBe('Close it and redo the fix')
+    await click(q('confirm-dialog-back'))
+    expect(q('fix-ask-unavailable')).not.toBeNull()
+    expect(state.calls).toEqual([])
+  })
+
+  it('Start over takes the text, closes the PR and redoes the fix in one request, then refreshes', async () => {
     state.mutate = {
       ok: true,
       data: { via: 'worker', lane: { id: 'l1', name: 'solo-boss' }, groups: [{ leadReportId: 'r1', reportIds: ['r1', 'r2', 'r3'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } },
     }
     const done = await render(OPEN)
-    await click(q('fix-ask-for-changes'))
-    // MB-007: people expect the agent to continue, so the dialog says first what sending does to the PR.
+    await openStartOver()
     expect(document.body.textContent).toContain('This closes pull request #1435 and starts again from the base branch.')
     expect(document.body.textContent).toContain('does not quote you')
     expect(confirmBtn().disabled).toBe(true)
@@ -136,7 +170,7 @@ describe('AskForChanges', () => {
   it("can send it to the app's cloud agent instead", async () => {
     state.mutate = { ok: true, data: { via: 'cloud', lane: null, groups: [{ leadReportId: 'r1', reportIds: ['r1'] }], skipped: [], splitReason: null, notStarted: [], replaced: { number: 1435, url: OPEN.pr_url } } }
     await render(OPEN)
-    await click(q('fix-ask-for-changes'))
+    await openStartOver()
     await click(q('fix-ask-via-cloud'))
     await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, 'Keep it smaller.')
     await click(confirmBtn())
@@ -146,7 +180,7 @@ describe('AskForChanges', () => {
   it('keeps the dialog and the text when the server refuses (the PR stays open)', async () => {
     state.mutate = { ok: false, error: { code: 'WORKER_TOO_OLD', message: 'The machine behind lane solo-boss runs a Mushi CLI that cannot pass your changes to its agent.' } }
     const done = await render(OPEN)
-    await click(q('fix-ask-for-changes'))
+    await openStartOver()
     await type(q('fix-ask-for-changes-text') as HTMLTextAreaElement, 'Keep Playwright.')
     await click(confirmBtn())
     expect((q('fix-ask-for-changes-text') as HTMLTextAreaElement).value).toBe('Keep Playwright.')
@@ -205,28 +239,28 @@ describe('AskForChanges cloud choice', () => {
   it('reads the fix agent only once the dialog is open', async () => {
     await render(OPEN)
     expect(state.reads.every((p) => p === null)).toBe(true)
-    await click(q('fix-ask-for-changes'))
+    await openStartOver()
     expect(state.reads).toContain('/v1/admin/projects/p1/fix-agent')
   })
 
   it('names Cursor Cloud when the app fixes with the Cursor Cloud agent', async () => {
     state.agent = 'cursor_cloud'
     await render(OPEN)
-    await click(q('fix-ask-for-changes'))
+    await openStartOver()
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Cursor Cloud')
     expect(document.body.textContent).toContain('The worker that made it (Cursor Cloud if none did)')
   })
 
   it("names Mushi Mushi's own fix worker by its one name (walk r9 NEW 10: not \"Mushi cloud\")", async () => {
     await render(OPEN)
-    await click(q('fix-ask-for-changes'))
+    await openStartOver()
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Mushi Mushi (Claude)')
   })
 
   it('uses a neutral name when the agent is not known', async () => {
     state.agent = null
     await render(OPEN)
-    await click(q('fix-ask-for-changes'))
+    await openStartOver()
     expect(q('fix-ask-cloud-label')!.textContent).toBe('Cloud agent')
     expect(document.body.textContent).toContain("The worker that made it (the app's cloud agent if none did)")
   })
