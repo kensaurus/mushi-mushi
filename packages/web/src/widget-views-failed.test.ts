@@ -4,11 +4,12 @@
  * it): one try per need, then Try again. It used to ask and render forever.
  */
 import { describe, expect, it, vi } from 'vitest';
+import type * as WidgetViews from './widget-views';
 
 let blocked = true;
 let tries = 0;
 vi.mock('./widget-views', async (original) => {
-  const real = await original<typeof import('./widget-views')>();
+  const real = await original<typeof WidgetViews>();
   return {
     ...real,
     initViews: (kit: Parameters<typeof real.initViews>[0]) => {
