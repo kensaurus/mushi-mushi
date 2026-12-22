@@ -407,8 +407,6 @@ export interface WidgetCallbacks {
   onFeatureBoardRequest?(): Promise<Array<Record<string, unknown>>>;
   onFeatureBoardVote?(requestId: string): Promise<{ voted: boolean; action: string }>;
   onLeaderboardOpen?(): void;
-  /** Request a magic-link sign-in for the in-widget Mushi community. */
-  onMushiSignIn?(email: string): Promise<{ ok: boolean; error?: string }>;
   /** Fetch the global public leaderboard for the in-widget Mushi community. */
   onGlobalLeaderboardOpen?(): void;
   /** Fetch cross-app reports for the signed-in tester. */

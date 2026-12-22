@@ -69,7 +69,7 @@ const REGIONS = ['notice', 'header', 'lead', 'meter', 'body', 'footer', 'brand']
 type Region = (typeof REGIONS)[number];
 
 /** Form fields whose value, focus and caret survive a region patch. */
-const FIELDS = ['trying', 'description', 'reporter-reply', 'magic-link-email', 'optin-email'] as const;
+const FIELDS = ['trying', 'description', 'reporter-reply', 'optin-email'] as const;
 const BUILTIN: readonly string[] = ['bug', 'slow', 'visual', 'confusing', 'other'];
 const FOCUSABLE = 'button:not([disabled]),textarea:not([disabled]),input:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
 
@@ -254,10 +254,6 @@ export class MushiWidget {
   private globalLeaderboard: MushiLeaderboardEntry[] | null = null;
   private globalLeaderboardLoading = false;
   private testerReputation: MushiTesterReputation | null = null;
-  private magicLinkSent = false;
-  private magicLinkEmail = '';
-  private magicLinkError = '';
-  private magicLinkSending = false;
 
   // ─── Assistant ───────────────────────────────────────────────────
   private assistantTurns: AssistantTurn[] = [];
@@ -802,6 +798,7 @@ export class MushiWidget {
     this.reporterReports = [];
     this.reporterComments = [];
     this.clearAssistantTranscript();
+    if (this.step === 'account' || this.step === 'cross-app-reports') this.step = 'report';
     if (this.isOpen) this.render();
   }
 
@@ -2017,10 +2014,6 @@ export class MushiWidget {
       testerReputation: this.testerReputation,
       testerInfo: this.testerInfo,
       testerJwt: this.testerJwt,
-      magicLinkError: this.magicLinkError,
-      magicLinkSending: this.magicLinkSending,
-      magicLinkEmail: this.magicLinkEmail,
-      magicLinkSent: this.magicLinkSent,
       globalLeaderboardLoading: this.globalLeaderboardLoading,
       globalLeaderboard: this.globalLeaderboard,
       leaderboardLoading: this.leaderboardLoading,
@@ -2217,15 +2210,11 @@ export class MushiWidget {
         this.render();
         this.callbacks.onGlobalLeaderboardOpen?.();
         return;
-      case 'send-magic-link': void this.handleMagicLinkSend(); return;
-      case 'resend-magic-link': this.magicLinkSent = false; this.magicLinkError = ''; this.render(); return;
       case 'sign-out-tester':
         this.testerJwt = null;
         this.testerInfo = null;
         this.testerReputation = null;
         this.crossAppReports = null;
-        this.magicLinkSent = false;
-        this.magicLinkEmail = '';
         this.step = 'report';
         this.callbacks.onTesterSignOut?.();
         this.render();
@@ -2719,31 +2708,6 @@ export class MushiWidget {
   private announce(text: string): void {
     this.live.textContent = '';
     setTimeout(() => { this.live.textContent = text; }, 30);
-  }
-
-  /* ── Community: magic-link sign-in ───────────────────────────────── */
-
-  private async handleMagicLinkSend(): Promise<void> {
-    if (this.magicLinkSending) return;
-    const email = (this.drafts['magic-link-email'] ?? this.magicLinkEmail).trim();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      this.magicLinkError = 'Please enter a valid email address.';
-      this.render();
-      return;
-    }
-    this.magicLinkEmail = email;
-    this.magicLinkError = '';
-    this.magicLinkSending = true;
-    this.render();
-    try {
-      await this.callbacks.onMushiSignIn?.(email);
-      this.magicLinkSent = true;
-    } catch (err) {
-      this.magicLinkError = err instanceof Error ? err.message : 'Could not send sign-in link. Try again.';
-    } finally {
-      this.magicLinkSending = false;
-      this.render();
-    }
   }
 
   /** Open the widget on "Your reports" (`sdk.openReporter()`, the banner's link, a toast). */

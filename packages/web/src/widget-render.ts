@@ -145,10 +145,6 @@ export interface WidgetRenderCtx {
   testerReputation: MushiTesterReputation | null;
   testerInfo: { id: string; public_handle: string | null; display_name: string | null } | null;
   testerJwt: string | null;
-  magicLinkError: string;
-  magicLinkSending: boolean;
-  magicLinkEmail: string;
-  magicLinkSent: boolean;
   globalLeaderboardLoading: boolean;
   globalLeaderboard: MushiLeaderboardEntry[] | null;
   leaderboardLoading: boolean;
@@ -229,8 +225,9 @@ function menuItems(ctx: WidgetRenderCtx): string[] {
   if (ctx.callbacks.assistantEnabled) items.push(btn('assistant', esc(ctx.callbacks.assistantLabel || ctx.locale.assistant.defaultLabel), 'mushi-menu-item', ' role="menuitem"'));
   if (ctx.callbacks.onFeatureBoardRequest) items.push(btn('roadmap', esc(mn.communityIdeas), 'mushi-menu-item', ' role="menuitem"'));
   if (ctx.rewardsState) items.push(btn('open-leaderboard', esc(mn.leaderboard), 'mushi-menu-item', ' role="menuitem"'));
-  if (ctx.rewardsState || ctx.testerInfo) {
-    items.push(btn('open-account', esc(ctx.testerInfo ? (ctx.testerInfo.public_handle ?? ctx.testerInfo.display_name ?? mn.myAccount) : mn.joinCommunity), 'mushi-menu-item', ' role="menuitem"'));
+  // Only for a person who is already signed in: there is no way to sign in from here.
+  if (ctx.testerInfo) {
+    items.push(btn('open-account', esc(ctx.testerInfo.public_handle ?? ctx.testerInfo.display_name ?? mn.myAccount), 'mushi-menu-item', ' role="menuitem"'));
   }
   return items;
 }

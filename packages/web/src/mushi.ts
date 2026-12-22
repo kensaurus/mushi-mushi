@@ -1259,12 +1259,6 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       });
     },
 
-    async onMushiSignIn(email: string): Promise<{ ok: boolean; error?: string }> {
-      const res = await apiClient.sendMagicLink(email);
-      if (!res.ok) throw new Error((res.error as { message?: string })?.message ?? 'Could not send sign-in link');
-      return { ok: true };
-    },
-
     async onGlobalLeaderboardOpen() {
       widget.setGlobalLeaderboard(null, true);
       try {
