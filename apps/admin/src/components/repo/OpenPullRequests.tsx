@@ -149,7 +149,8 @@ export function openPrMergeBlocker(pr: Pick<OpenPullRequest, 'checks' | 'review'
 export function mergeBlockerWord(pr: Pick<OpenPullRequest, 'checks' | 'review' | 'mushiCheck'> & { draft?: boolean }, mode: MushiCheckMode | null = null): string | null {
   if (pr.draft) return 'Draft'
   if (pr.review?.verdict === 'hold') return 'Held by review'
-  if (mushiCheckBlocker(pr.mushiCheck, mode)) return 'Held by Mushi check'
+  // The row's own chip, word for word: a check that could not finish did not hold anything.
+  if (pr.mushiCheck && mushiCheckBlocker(pr.mushiCheck, mode)) return `Mushi check: ${mushiCheckState(pr.mushiCheck, mode).word}`
   const checks = uxRequiredChecks(pr.checks)
   if (checks.some((c) => c.result === 'fail')) return 'CI failing'
   if (checks.some((c) => c.result === 'pending')) return 'CI running'

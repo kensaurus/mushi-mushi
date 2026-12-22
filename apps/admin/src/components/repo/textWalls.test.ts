@@ -64,6 +64,11 @@ describe('shortReason', () => {
     expect(said('not_checked', [item(id, 'not_checked', label, 'It changes permissions on a policy, and GitHub sent no diff for 1 screen file (a/b.sql:1).')])).toBe(words)
   })
 
+  it('names a hold from the last items of a check, a bug guard or the API contract', () => {
+    expect(said('hold', [item('guards', 'fail', 'Bug guards: 1 weakened', 'A test that guards a fixed bug is skipped (src/pay.test.ts:12) A person decides.')])).toBe('Bug guard weakened · pay.test.ts:12')
+    expect(said('hold', [item('api_contract', 'fail', 'API contract: 1 breaking change', 'GET /orders: a field is gone.')])).toBe('API contract')
+  })
+
   it('a note says it never holds, whatever rule it is of', () => {
     expect(said('pass', [item('destructive', 'fail', 'Destructive actions: 1 problem', 'x', { advisory: true })])).toBe('1 note, never a hold')
   })
@@ -76,5 +81,13 @@ describe('mergeBlockerWord', () => {
     expect(mergeBlockerWord({ checks: checks('failure') })).toBe('CI failing')
     expect(mergeBlockerWord({ checks: checks(null) })).toBe('CI running')
     expect(mergeBlockerWord({ checks: checks('success') })).toBeNull()
+  })
+
+  it('says the words of the row\'s own chip, so a check that did not hold is never read out as a hold', () => {
+    const word = (o: Partial<MushiCheckView>) => mergeBlockerWord({ checks: checks('success'), mushiCheck: { id: 'c', headSha: 'a', stale: false, status: 'done', outcome: 'hold', reasons: ['x'], checks: [], postError: null, override: null, checkedAt: 'x', ...o } }, 'block')
+    expect(word({})).toBe('Mushi check: Needs you')
+    expect(word({ outcome: 'not_checked' })).toBe('Mushi check: Not checked')
+    expect(word({ status: 'running' })).toBe('Mushi check: Running')
+    expect(word({ outcome: 'pass', reasons: [] })).toBeNull()
   })
 })
