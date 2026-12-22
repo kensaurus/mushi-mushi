@@ -10,6 +10,16 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../lib/usePageData', () => ({
+  usePageData: () => ({ data: { continues: true, runner: 'cursor_cloud', builtin: false, lanes: [], laneId: null, startWith: null, repoId: null }, loading: false, error: null, reload: () => {} }),
+}))
+vi.mock('../../lib/supabase', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  apiFetch: async () => ({ ok: true, data: { cursor: true, accounts: [], auto: true, note: null } }),
+  apiFetchMutate: async () => ({ ok: true }),
+}))
+
 import { FixRowCard, FixRowView } from './FixRowView'
 import { fixRunStatus } from './fixRunStatus'
 import type { FixAttempt } from './types'
@@ -211,5 +221,24 @@ describe('a row for a reader who may not start a fix (lead, 2026-12-18)', () => 
     render(failed, vi.fn(), false, null)
     expect(retry()).toBeUndefined()
     expect(host.querySelector('a[href="https://github.com/o/r/pull/3"]')).not.toBeNull()
+  })
+})
+
+describe('the row action of a finished fix with an open pull request', () => {
+  it('shows a labelled Ask for changes button on the row, and clicking it opens the dialog without opening the row', async () => {
+    const onToggle = vi.fn()
+    render(fix({ status: 'completed', project_id: 'p1', pr_url: 'https://github.com/o/r/pull/1435', pr_number: 1435, pr_state: 'open', merged_at: null }), onToggle)
+    const ask = host.querySelector('[data-testid="fix-ask-for-changes"]') as HTMLButtonElement | null
+    expect(ask?.textContent).toBe('Ask for changes')
+    await act(async () => {
+      ask!.click()
+    })
+    expect(document.querySelector('[data-testid="fix-ask-for-changes-text"]')).not.toBeNull()
+    expect(onToggle).not.toHaveBeenCalled()
+  })
+
+  it('shows no Ask for changes button once the pull request is merged', () => {
+    render(fix({ status: 'merged', project_id: 'p1', pr_url: 'https://github.com/o/r/pull/1435', pr_number: 1435, pr_state: 'merged', merged_at: '2026-12-05T10:00:00Z' }))
+    expect(host.querySelector('[data-testid="fix-ask-for-changes"]')).toBeNull()
   })
 })

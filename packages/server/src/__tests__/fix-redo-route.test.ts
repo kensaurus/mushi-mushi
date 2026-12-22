@@ -283,6 +283,15 @@ describe('a long text on a worker lane', () => {
     expect((await s.post({ fixId: F(1), answer: long })).status).toBe(200)
     expect((await setup({}).post({ fixId: F(1), answer: 'x'.repeat(1500) })).status).toBe(200)
   })
+  it('keeps a review longer than 4,000 characters whole, and refuses one past 8,000', async () => {
+    const review = `${'Keep the existing branch. '.repeat(180)}PIN_PLAYWRIGHT_ON_THIS_BRANCH`
+    expect(review.length).toBeGreaterThan(4000)
+    expect(review.length).toBeLessThan(8000)
+    const s = setup({ work_hosts: [host(['fix_together', 'person_answer', 'continue_pr'])] })
+    expect((await s.post({ fixId: F(1), answer: review })).status).toBe(200)
+    expect(s.db.table('work_queue')[0]).toMatchObject({ person_answer: { text: review } })
+    expect((await setup({ work_hosts: [host(['fix_together', 'person_answer', 'continue_pr'])] }).post({ fixId: F(1), answer: 'x'.repeat(8001) })).body.error?.code).toBe('INVALID_ANSWER')
+  })
 })
 
 it('starting over while a worker makes the changes frees its claim, so the new fix is queued', async () => {
