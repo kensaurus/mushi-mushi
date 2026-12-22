@@ -186,7 +186,7 @@ describe('chat messages show no link preview', () => {
     await postTriageNotice(`${'x'.repeat(1_880)} ${ADDRESS} ${'https://a.example/b '.repeat(20)}`)
     const long = String(sent[3]!.body.content)
     expect(long.length).toBeLessThanOrEqual(2_000)
-    expect(long.replace(/<https?:\/\/[^\s<>]+>/g, '')).not.toContain('http')
+    expect(long.split(/<https?:\/\/[^\s<>]+>/).join('')).not.toContain('http')
   })
 })
 
