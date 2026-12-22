@@ -36,6 +36,12 @@ const LOGIN = html(
 })</script>`,
 )
 
+/** One page before and after: a link with new words, a link that left, and one of two links to one address that left. */
+const LINKS: Record<string, string> = {
+  '/before': '<a href="/print?token=abc123">New year</a> <a href="/deal">Old deal</a> <a href="/book">Book</a> <a href="/book">Reserve</a>',
+  '/after': '<a href="/print?token=abc123">Year-end money</a> <a href="/book">Book</a>',
+}
+
 let server: Server
 let base: string
 const writes: string[] = []
@@ -66,6 +72,10 @@ beforeAll(async () => {
       return
     }
     res.writeHead(200, { 'content-type': 'text/html' })
+    if (LINKS[url.pathname]) {
+      res.end(html('Guide', `<h1>Guide</h1><p>Plan a weekend at the camp.</p><button>Save</button> ${LINKS[url.pathname]}`))
+      return
+    }
     if (url.pathname === '/login' || !signedIn) {
       res.end(url.pathname === '/login' ? LOGIN : html('Welcome', '<h1>Welcome</h1><a href="/login">Log in</a>'))
       return
@@ -92,6 +102,7 @@ const request = (password: string): CaptureRequest => ({
     { key: '/reports', path: '/reports', label: 'Reports' },
   ],
   account: { email: EMAIL, password },
+  linkKey: null,
   // A plain pages capture: the explore fields at what parseCaptureRequest gives a request without them.
   mode: 'pages',
   budget: { ...EXPLORE_DEFAULTS },
@@ -145,5 +156,35 @@ describe('mushi-ux capture, signed in', () => {
     } finally {
       rmSync(out, { recursive: true, force: true })
     }
+  }, SIGNED_IN_TEST_MS)
+})
+
+// ADR 0152: the script that reads a page's links decides holds, so a real browser reads them here.
+describe('mushi-ux capture, the links of a page', () => {
+  const capture = async (linkKey: string | null) => {
+    const out = mkdtempSync(join(tmpdir(), 'mushi-capture-'))
+    try {
+      const pages = Object.keys(LINKS).map((path) => ({ key: path, path, label: path }))
+      expect(await runCaptureRequest({ ...request(PASSWORD), account: null, linkKey, pages }, out, () => {})).toMatchObject({ taken: 2, failed: [] })
+      const raw = readdirSync(join(out, 'pages')).map((f) => readFileSync(join(out, 'pages', f, 'facts.json'), 'utf8'))
+      expect(raw.join('\n')).not.toContain('abc123')
+      const facts = raw.map((r) => JSON.parse(r) as { key: string; links?: Array<{ label: string; to: string }> })
+      return (key: string) => facts.find((f) => f.key === key)!.links
+    } finally {
+      rmSync(out, { recursive: true, force: true })
+    }
+  }
+
+  it('keep one fingerprint per address under any words, and none without a key', async () => {
+    const links = await capture('k'.repeat(64))
+    const to = (key: string) => Object.fromEntries(links(key)!.map((l) => [l.label, l.to]))
+    const [before, after] = [to('/before'), to('/after')]
+    expect(Object.keys(before)).toEqual(['New year', 'Old deal', 'Book', 'Reserve'])
+    expect(Object.keys(after)).toEqual(['Year-end money', 'Book'])
+    expect(after['Year-end money']).toBe(before['New year'])
+    expect(before.Reserve).toBe(before.Book)
+    expect(after.Book).toBe(before.Book)
+    expect(Object.values(after)).not.toContain(before['Old deal'])
+    expect((await capture(null))('/before')).toBeUndefined()
   }, SIGNED_IN_TEST_MS)
 })
