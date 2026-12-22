@@ -8,6 +8,8 @@
  *          before any score call, a failed call is retried and then recorded,
  *          a screen with no picture is never counted as scored, only the
  *          uploader's own folder can be started, and Cancel really stops it.
+ *          The group route's write of updated_at does not drop the close
+ *          claim, and a PostgREST +00:00 timestamp is the same claim as Z.
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -131,6 +133,10 @@ function setup(opts: {
     }
     if (path.endsWith('/group')) {
       if (opts.onGroup) await opts.onGroup()
+      // The group route stores the causes and moves updated_at, the same write the real handler makes.
+      const localRunId = /\/ux-scorecard\/([^/]+)\/group$/.exec(path)?.[1]
+      const row = db.tables.ux_runs!.find((r) => r.local_run_id === localRunId) ?? db.tables.ux_runs![0]!
+      Object.assign(row, { findings: [{ title: 'cause' }], updated_at: new Date(Date.now() + 1).toISOString() })
       return { ok: true, data: { causes: [{ title: 'cause' }] } }
     }
     if (method === 'PUT') {
@@ -520,6 +526,15 @@ describe('Cancel and the tick', () => {
   })
 
   // mushi-report: 7e8b054a-6842-4f4e-8d18-a85f225cedbe
+  it('a close claim still holds when the database returns the same instant as +00:00', async () => {
+    const progress: UploadReviewProgress = { ...newUploadReviewProgress('Shop', []), grouped: true, finalizing: { status: 'done', causes: [], error: null }, leaseUntil: new Date(Date.now() + 60_000).toISOString() }
+    const t = setup({ runs: [run({ current_progress: progress, updated_at: '2026-12-13T10:00:00.000+00:00' })] })
+    const held = await drive.finishUploadReviewFinalization(t.db as never, t.db.tables.ux_runs![0] as never, t.deps.ownAs('u1'), progress, '2026-12-13T10:00:00.000Z')
+    expect(held.outcome).toBe('stepped')
+    expect(t.calls.filter((c) => c.method === 'PUT')).toHaveLength(1)
+    expect(t.db.tables.ux_runs![0]).toMatchObject({ status: 'done' })
+  })
+
   it('a closer that lost its claim does not send the terminal PUT', async () => {
     const progress: UploadReviewProgress = { ...newUploadReviewProgress('Shop', []), grouped: true, finalizing: { status: 'done', causes: [], error: null }, leaseUntil: new Date(Date.now() + 60_000).toISOString() }
     const t = setup({ runs: [run({ current_progress: progress, updated_at: '2026-12-13T10:00:00.000Z' })] })
