@@ -2221,6 +2221,35 @@ html:has(.landing-cinematic-hero) {
   color: var(--mushi-dark-ink);
 }
 
+/* Phone: two facts a row (the first one spans), not five stacked rows. */
+@media (max-width: 639px) {
+  .landing-trust__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .landing-trust__list > li {
+    border-top: 1px solid var(--mushi-rule);
+  }
+
+  .landing-trust__list > li:first-child {
+    grid-column: 1 / -1;
+    border-top: none;
+  }
+
+  .landing-trust__list > li:nth-child(even) {
+    border-left: none;
+  }
+
+  .landing-trust__chip {
+    padding: 0.65rem 0.85rem 0.7rem;
+  }
+
+  .landing-trust__text {
+    overflow-wrap: anywhere;
+  }
+}
+
 .landing-use-cases {
   display: grid;
   gap: 0.85rem;
@@ -3517,6 +3546,23 @@ main .sample-dx__trail h3:first-child {
   color: var(--mushi-ink-muted);
 }
 
+/* Phone: the seven promises by name; what each one means is one link away
+   (/concepts/experience-promise, right under the picture). */
+@media (max-width: 639px) {
+  .landing-promise__station {
+    padding-bottom: 1.25rem;
+  }
+
+  .landing-promise__pins {
+    gap: 0.5rem;
+    margin-top: 0.65rem;
+  }
+
+  .landing-promise__pin-line {
+    display: none;
+  }
+}
+
 /* Repair → In flow. Phone: a closing line under the rail. */
 .landing-promise__return {
   margin: 0 0 0 calc(2.75rem + 1rem);
@@ -4064,6 +4110,17 @@ main .sample-dx__trail h3:first-child {
   font-size: 0.82rem;
   line-height: 1.4;
   color: var(--mushi-ink-muted);
+}
+
+/* Phone: the two optional sources share a row under "Your users". */
+@media (max-width: 639px) {
+  .landing-plug__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .landing-plug__list > :first-child {
+    grid-column: 1 / -1;
+  }
 }
 
 /* The chain out: a short rail between steps; the last one is "done". */
