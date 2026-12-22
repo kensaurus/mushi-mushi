@@ -584,7 +584,7 @@ const apiKeyRows = createTtlCache<ApiKeyRow>(API_KEY_CACHE_MS, 2_000)
  * and SDK ingest keep API_KEY_CACHE_MS.
  */
 export const WRITE_KEY_MAX_AGE_MS = 2_000
-const WRITE_SCOPES: ReadonlySet<string> = new Set(['mcp:write', 'fixes:merge', 'fixes:dispatch', 'worker:run', 'ops:write', 'runner:write', 'voice:write'])
+const WRITE_SCOPES: ReadonlySet<string> = new Set(['mcp:write', 'fixes:merge', 'fixes:dispatch', 'worker:run', 'ops:write', 'runner:write', 'voice:write', 'videos:write'])
 
 /** Whether a route's accepted scopes include a write scope (the key row must then be fresh). */
 export function needsFreshKeyRow(accepted: readonly string[]): boolean {
@@ -783,7 +783,11 @@ export async function apiKeyAuth(c: Context, next: Next) {
   // must not make the project read "SDK installed".
   // An ops key (POST /v1/ops/events) is a server's key, not the SDK either,
   // and neither is CI posting scanner results (POST /v1/security/results, ADR 0074).
-  if (!c.req.path.endsWith('/ingest-setup') && !c.req.path.endsWith('/ingest/runner') && !c.req.path.endsWith('/ops/events') && !c.req.path.endsWith('/security/results')) {
+  // The CLI says who it is: a test report sent from a terminal proves the key,
+  // not the app, and it must not take the app's next check-in slot. A terminal
+  // sends no page address; a page that claims to be the CLI is still recorded.
+  const fromCli = Boolean(c.req.header('X-Mushi-Cli-Version')) && !c.req.header('Origin') && !c.req.header('Referer')
+  if (!c.req.path.endsWith('/ingest-setup') && !c.req.path.endsWith('/ingest/runner') && !c.req.path.endsWith('/ops/events') && !c.req.path.endsWith('/security/results') && !fromCli) {
     const sdkPackage = c.req.header(MUSHI_SDK_PACKAGE_HEADER) ?? null
     const sdkVersion = c.req.header(MUSHI_SDK_VERSION_HEADER) ?? null
     const origin = c.req.header('Origin') ?? c.req.header('Referer') ?? null
@@ -1044,10 +1048,12 @@ export async function jwtAuth(c: Context, next: Next) {
  * settings or keys; mcp:write does not imply it either. `ops:write` is an
  * app server's key for its operational events (POST /v1/ops/events, the Ops
  * hub): that route only, refused from a browser, implied by nothing.
+ * `videos:write` is the key Lazycow Studio holds on a person's computer (ADR
+ * 0074): the app video routes only (project-videos.ts), implied by nothing.
  */
 // fixes:merge / fixes:dispatch (ADR 0088): ask Mushi to merge a fix PR / start
 // a fix agent. Not implied by mcp:write; a person approves each one.
-export type McpScope = 'mcp:read' | 'mcp:write' | 'voice:write' | 'runner:write' | 'worker:run' | 'ops:write' | 'fixes:merge' | 'fixes:dispatch'
+export type McpScope = 'mcp:read' | 'mcp:write' | 'voice:write' | 'runner:write' | 'worker:run' | 'ops:write' | 'videos:write' | 'fixes:merge' | 'fixes:dispatch'
 
 interface AdminOrApiKeyOptions {
   /**

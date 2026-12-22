@@ -12,7 +12,6 @@ import {
   wrongAppReason,
   inLocalCooldown,
   installCommand,
-  windowsInstaller,
   signInDetail,
   freeBranchName,
   isMissingModuleFailure,
@@ -49,6 +48,7 @@ import {
   corruptCloneFetch,
   git,
 } from './work.js'
+import { windowsInstaller } from '../package-manager-spawn.js'
 import { ensureMirror } from './work-push.js'
 import { emptyDir, openSandbox, type RunFn, type Sandbox } from '../worker/sandbox.js'
 import { cursorStateFor } from '../worker/daemon.js'
@@ -354,6 +354,13 @@ describe('windowsInstaller', () => {
     const global = String.raw`C:\Users\me\AppData\Roaming\npm\node_modules\pnpm\bin\pnpm.cjs`
     const path = [String.raw`C:\Windows\system32`, String.raw`"C:\Users\me\AppData\Roaming\npm"`, '']
     expect(windowsInstaller(pnpm, 'win32', node, (p) => p === global, path)).toEqual([node, [global, 'install', '--frozen-lockfile', '--prefer-offline']])
+  })
+
+  it('finds pnpm 12, which ships only pnpm.mjs, and a bun installed with npm', () => {
+    const mjs = String.raw`C:\Users\me\fnm\node_modules\pnpm\bin\pnpm.mjs`
+    expect(windowsInstaller(pnpm, 'win32', node, (p) => p === mjs)).toEqual([node, [mjs, ...pnpm[1]]])
+    const bun = String.raw`C:\Users\me\fnm\node_modules\bun\bin\bun.exe`
+    expect(windowsInstaller(['bun', ['add', 'x']], 'win32', node, (p) => p === bun)).toEqual([bun, ['add', 'x']])
   })
 
   it('starts a standalone pnpm.exe on PATH directly', () => {

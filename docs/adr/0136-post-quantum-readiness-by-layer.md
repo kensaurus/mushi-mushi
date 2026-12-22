@@ -107,3 +107,13 @@ setting on, change a connection string, move to signing keys, ship an app update
 - The probe reads one address per host; a middlebox can answer for the server, and a root the
   server does not send is not read. The repo scan can miss a connection built from parts.
 - When the flag moves to everyone, the outbound probes run for every app with a declared site.
+
+## Amendment 2026-12-22: open to every app; a tested version is not a running one
+
+- **The flag moved to everyone** after 13 days on our own apps. The new outbound traffic is one daily
+  run per app: two TLS handshakes for each site address the app itself declares (at most 3) and for
+  its Supabase host, and up to 80 repo files through the GitHub access it already gave. The flag and
+  its off branch are deleted by 2027-01-08 (ADR 0122).
+- **A workflow's `node-version` counts only when nothing else in the repo names a version.** Our own
+  repo read "Needs you" because CI also smoke-tests Node 20.19.0, the lowest version our packages
+  support; `.nvmrc` and the Dockerfile say 22.

@@ -123,17 +123,22 @@ The self-host path is free, and always will be: [see the guide](/self-hosting).
 
 ## Compared to Sentry + Seer
 
-| | Sentry Team + Seer | Mushi Mushi Builder |
+For one developer, the price is about the same. What you get for it differs.
+
+| | Sentry Team | Mushi Mushi Builder |
 |---|---|---|
-| Base plan | Team: $26 / mo billed annually, $29 monthly | $29 / mo for 3 apps ($290 a year) |
-| AI diagnosis | Seer add-on: + $40 / active contributor / mo | Included |
-| Solo dev total | **$66–69 / mo** plus any pay-as-you-go | **$29 / mo** |
-| Catches non-crash friction | Via its User Feedback widget and Session Replay | Yes: a report widget (shake on mobile) with screenshot and console/network tail, then a diagnosis |
-| Bugs in your editor | Sentry MCP server: issues and Seer analysis in Cursor / Claude Code | Mushi Mushi MCP server: diagnosis, fix prompt and lessons; no second LLM key |
+| Price | $26 / mo billed annually, $29 monthly | $29 / mo, or $290 a year |
+| Made for | Errors, traces and releases: 50,000 errors included | Bugs your users report: 3 apps, 1,000 diagnoses a month |
+| AI diagnosis | Seer, billed by use: $5 of credit included per billing cycle, then token cost plus 5% | Included, then $0.03 each up to a cap you set |
+| AI on the free plan | No root cause analysis or fix generation | 300 diagnoses a month |
+| People on the plan | Unlimited | 1 seat (Studio has 5) |
+| Bugs with no error | User Feedback widget and Session Replay | Report button (shake on mobile) with a screenshot and logs, then a diagnosis of each report |
+| In your editor | Sentry MCP server: issues and Seer analysis | Mushi Mushi MCP server: diagnosis, fix prompt and lessons |
+| AI when you self-host | Not available | With your own AI key |
 
-Sentry prices from [sentry.io/pricing](https://sentry.io/pricing/) and [Sentry's pricing docs](https://docs.sentry.io/pricing/), checked 2026-10-29. Seer is an add-on to the Team or Business plan, billed as its own monthly charge. An active contributor is anyone who opens two or more pull requests in a month to a Seer-enabled repo; the $66–69 total assumes one of them. Seer is not available in self-hosted Sentry ([self-hosted docs](https://develop.sentry.dev/self-hosted/)).
+Sentry facts are from [sentry.io/pricing](https://sentry.io/pricing/), [its pricing docs](https://docs.sentry.io/pricing/), [its User Feedback docs](https://docs.sentry.io/platforms/javascript/user-feedback/) and [its self-hosted docs](https://develop.sentry.dev/self-hosted/), checked 2026-12-20. Sentry doesn't publish a price per Seer run, so we can't say how many runs $5 buys.
 
-Sentry + Seer is strong at code-thrown errors, tracing, breadcrumbs and session replay, and Seer is an AI debugging agent for those issues. Mushi Mushi starts from user-felt friction that never triggers an error, ingests Sentry's errors too, and turns each into a plain-English diagnosis and a paste-ready fix prompt in your editor. A diagnosis is an LLM's reading and can be wrong; check it before you merge.
+**Pick Sentry** for error tracking, tracing and release health, or when several people need access. **Pick Mushi Mushi** when your users tell you about bugs and you want each one explained, with a fix prompt ready for your editor. Many apps can use both: Mushi Mushi also takes in Sentry's errors. A diagnosis is an AI's reading and can be wrong; check it before you merge.
 
 </details>
 

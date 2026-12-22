@@ -21,7 +21,7 @@ import {
   storeUploadPayload,
   type KitAssetRow,
 } from '../../supabase/functions/_shared/release-kit.ts'
-import { refuseUpload } from '../../supabase/functions/_shared/release-kit-db.ts'
+import { currentScreensSource, KitCapturesUnread, refreshScreenshots, refuseUpload, type KitRelease, type KitRow } from '../../supabase/functions/_shared/release-kit-db.ts'
 import {
   checkApplePreview,
   checkPlayImage,
@@ -336,5 +336,91 @@ describe('baselines from ux_baselines (loop-timeline, migration 20261127130000_u
     const db = makeFakeDb({}, { failRead: (t) => (t === 'ux_baselines' ? { code: '42P01', message: 'relation "ux_baselines" does not exist' } : null) })
     const release = { id: 'r', project_id: P, version: '1', title: 'x', body_md: '', status: 'draft', published_at: null, created_at: '', commit_sha: null }
     expect(await uxBaselinesSource.pairs(db as never, release, null)).toBeNull()
+  })
+})
+
+describe('currentScreensSource', () => {
+  // A chainable stand-in: every filter returns itself, awaiting it gives the table's rows.
+  const db = (tables: Record<string, unknown[]>) => ({
+    from: (t: string) => {
+      const q: Record<string, unknown> = { then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: tables[t] ?? [], error: null }).then(ok) }
+      for (const m of ['select', 'eq', 'in', 'or', 'order', 'limit']) q[m] = () => q
+      return q
+    },
+  })
+  const release = { id: 'r', project_id: P, version: '1.35.0', title: '', body_md: '', status: 'draft', published_at: null, created_at: '', commit_sha: null } as KitRelease
+
+  it('offers a scorecard\'s screens, which keep their captures in thumbs and never in thumb_after', async () => {
+    const run = '3000000a-0000-4000-8000-000000000000'
+    const row = { run_id: run, surface_key: 'home', kind: 'route', path: '/', label: 'Home', status: 'scored', score: 82, penalty_before: null, penalty_after: null, capture_hash: null, cost_usd: null,
+      thumbs: { scorecard: ['home/loading.jpg', 'home/settled.jpg'] }, facts: { viewport: { width: 390 } } }
+    const pairs = await currentScreensSource.pairs(db({ ux_runs: [{ id: run, kind: 'scorecard', pr_state: null }], ux_surfaces: [row] }), release, null)
+    expect(pairs).toEqual([{ surfacePath: '/', label: 'Home', viewport: 'mobile', source: 'ux_surface', before: null, after: { bucket: 'ux-captures', path: `${P}/${run}/scorecard/home/settled.jpg`, score: 82, capturedAt: '' } }])
+  })
+
+  it('is empty, not an error, when nothing was ever captured', async () => {
+    expect(await currentScreensSource.pairs(db({}), release, null)).toEqual([])
+  })
+})
+
+describe('refreshScreenshots, over a database that filters', () => {
+  const OTHER = '1000000b-0000-4000-8000-000000000000'
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0])
+  const release = { id: 'r', project_id: P, version: '1.35.0', title: '', body_md: '', status: 'draft', published_at: null, created_at: '', commit_sha: null } as KitRelease
+  const kit = { id: KIT, project_id: P } as KitRow
+  const run = (id: string, over: Record<string, unknown> = {}) => ({ id, project_id: P, kind: 'scorecard', status: 'done', pr_state: null, platform: 'web', current_progress: null, started_at: '2026-12-20T00:00:00Z', ...over })
+  const screen = (run_id: string, path: string, over: Record<string, unknown> = {}) => ({
+    run_id, project_id: P, surface_key: path, kind: 'page', path, label: path, status: 'baseline', score: 80, thumb_after: null,
+    thumbs: { scorecard: [`${path.slice(1) || 'home'}/settled.jpg`] }, facts: { viewport: { width: 390 } }, ...over,
+  })
+  const setup = async (tables: Record<string, Record<string, unknown>[]>, opts: { failRead?: (t: string) => string | null; download?: boolean } = {}) => {
+    const { makeFakeDb } = await import('./__stubs__/fake-supabase.ts')
+    const db = makeFakeDb({ releases: [], ux_baselines: [], release_kits: [{ id: KIT }], release_kit_assets: [], ...tables } as never, { autoId: true, failRead: opts.failRead } as never)
+    const read: string[] = []
+    const removed: string[] = []
+    Object.assign(db, { storage: { from: () => ({
+      download: (path: string) => { read.push(path); return Promise.resolve(opts.download === false ? { data: null, error: { message: 'gone' } } : { data: new Blob([JPEG]), error: null }) },
+      upload: () => Promise.resolve({ error: null }),
+      remove: (paths: string[]) => { removed.push(...paths); return Promise.resolve({ error: null }) },
+    }) } })
+    const assets = async () => ((await (db as never as { from(t: string): { select(c: string): Promise<{ data: Record<string, unknown>[] }> } }).from('release_kit_assets').select('*')).data)
+    return { db: db as never, read, removed, assets }
+  }
+
+  it('takes this project\'s scored screens, as the JPEGs and the platform they are', async () => {
+    const t = await setup({ ux_runs: [run('run-a', { platform: 'ios' }), run('run-b', { project_id: OTHER })], ux_surfaces: [screen('run-a', '/home'), screen('run-b', '/secret', { project_id: OTHER })] })
+    expect(await refreshScreenshots(t.db, kit, release)).toEqual({ source: 'ux_surface', copied: 1, skipped: 0 })
+    expect(t.read).toEqual([`${P}/run-a/scorecard/home/settled.jpg`])
+    expect(await t.assets()).toMatchObject([{ mime: 'image/jpeg', platform: 'ios', surface_path: '/home', kind: 'screenshot_after' }])
+  })
+
+  it('leaves the platform open when only the framework is known', async () => {
+    const t = await setup({ ux_runs: [run('run-a', { platform: 'capacitor' })], ux_surfaces: [screen('run-a', '/home')] })
+    await refreshScreenshots(t.db, kit, release)
+    expect((await t.assets())[0]!.platform).toBeNull()
+  })
+
+  it('never takes a pull request\'s branch capture, or a screen whose link opened another one', async () => {
+    const t = await setup({
+      ux_runs: [run('run-pr', { current_progress: { kind: 'branch_capture' }, started_at: '2026-12-21T00:00:00Z' }), run('run-a', { current_progress: { kind: 'pages' } })],
+      ux_surfaces: [screen('run-pr', '/unreleased'), screen('run-a', '/home'), screen('run-a', '/settings', { status: 'blocked', score: null })],
+    })
+    await refreshScreenshots(t.db, kit, release)
+    expect((await t.assets()).map((a) => a.surface_path)).toEqual(['/home'])
+  })
+
+  it('leaves the kit as it was when the captures cannot be read', async () => {
+    const had = { id: 'old', kit_id: KIT, source: 'ux_surface', storage_path: 'old.png' }
+    for (const table of ['ux_runs', 'ux_surfaces']) {
+      const t = await setup({ ux_runs: [run('run-a')], ux_surfaces: [], release_kit_assets: [{ ...had }] }, { failRead: (x) => (x === table ? 'timeout' : null) })
+      await expect(refreshScreenshots(t.db, kit, release)).rejects.toBeInstanceOf(KitCapturesUnread)
+      expect(t.removed).toEqual([])
+      expect(await t.assets()).toHaveLength(1)
+    }
+  })
+
+  it('says how many it could not copy', async () => {
+    const t = await setup({ ux_runs: [run('run-a')], ux_surfaces: [screen('run-a', '/home')] }, { download: false })
+    expect(await refreshScreenshots(t.db, kit, release)).toEqual({ source: 'ux_surface', copied: 0, skipped: 1 })
   })
 })

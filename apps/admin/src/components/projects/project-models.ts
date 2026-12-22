@@ -62,8 +62,8 @@ export function scopeBadgeTone(scope: string): string {
   // Asks to merge or start a fix (ADR 0088); a person approves each one.
   if (scope === 'fixes:merge' || scope === 'fixes:dispatch') return CHIP_TONE.warn
   if (scope === 'mcp:read') return CHIP_TONE.info
-  // Narrow write-only keys (a phone, a CI machine) share one tone.
-  if (scope === 'voice:write' || scope === 'runner:write' || scope === 'worker:run' || scope === 'ops:write') return CHIP_TONE.warn
+  // Narrow write-only keys (a phone, a CI machine, Lazycow) share one tone.
+  if (scope === 'voice:write' || scope === 'runner:write' || scope === 'worker:run' || scope === 'ops:write' || scope === 'videos:write') return CHIP_TONE.warn
   return CHIP_TONE.neutral
 }
 
@@ -131,6 +131,10 @@ export interface Project {
   id: string
   name: string
   slug: string
+  /** The app's own store icon; null when it has none. */
+  icon_url?: string | null
+  /** The app's live address; null when none is saved. */
+  site_url?: string | null
   created_at: string
   organization_id: string | null
   organization_role: OrgRole

@@ -17,6 +17,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { SegmentedControl } from '../ui'
+import { BrandIcon } from '../ui/BrandIcon'
+import { BrandName } from '../ui/titleIcons'
 import { SettingsRow, SettingValue } from './SettingsRow'
 import { fixAgentKind } from '../../lib/fixAgentName'
 
@@ -76,7 +78,7 @@ export function FixAgentChoice({ projectId, asRow = false, cursorRows }: { proje
       <SegmentedControl<FixAgent>
         ariaLabel="Who writes this app's fixes"
         value={value}
-        options={OPTIONS.map((o) => ({ id: o.id, label: o.label }))}
+        options={OPTIONS.map((o) => ({ id: o.id, label: o.label, icon: <BrandIcon brand={o.id} size={14} decorative /> }))}
         onChange={(next) => void choose(next)}
         disabled={saving}
         wrap
@@ -84,7 +86,9 @@ export function FixAgentChoice({ projectId, asRow = false, cursorRows }: { proje
       />
     ) : (
       // Who may not change it reads the choice (ADR 0147: no dead buttons).
-      <SettingValue data-testid="fix-agent-value">{OPTIONS.find((o) => o.id === value)?.label ?? 'Not set'}</SettingValue>
+      <SettingValue data-testid="fix-agent-value">
+        <BrandName brand={value}>{OPTIONS.find((o) => o.id === value)?.label ?? 'Not set'}</BrandName>
+      </SettingValue>
     )
   const noKey =
     value === 'cursor_cloud' && state.cursor_key !== true ? (

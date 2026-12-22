@@ -27,6 +27,7 @@ export type FrameworkId =
   | 'express'
   | 'fastify'
   | 'hono'
+  | 'node'
   | 'vanilla'
 
 export interface Framework {
@@ -45,6 +46,8 @@ export interface PackageJson {
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
+  scripts?: Record<string, string>
+  bin?: string | Record<string, string>
 }
 
 export type PackageManager = 'npm' | 'pnpm' | 'yarn' | 'bun'
@@ -67,6 +70,7 @@ export const FRAMEWORK_IDS: ReadonlyArray<FrameworkId> = [
   'express',
   'fastify',
   'hono',
+  'node',
   'vanilla',
 ]
 
@@ -411,6 +415,23 @@ app.onError(
   ),
 )`,
   },
+  node: {
+    id: 'node',
+    label: 'Node.js (no web framework)',
+    packageName: 'mushi-mushi',
+    importPath: 'mushi-mushi/node',
+    needsWebPackage: false,
+    // Plain JavaScript: a plain Node project may have no TypeScript build.
+    snippet: () => `// src/instrument.mjs — load with: node --env-file=.env --import ./src/instrument.mjs <your start file>
+import { MushiNodeClient, attachUnhandledHook } from 'mushi-mushi/node'
+
+export const mushi = new MushiNodeClient({
+  projectId: process.env.MUSHI_PROJECT_ID,
+  apiKey: process.env.MUSHI_API_KEY,
+  environment: process.env.NODE_ENV ?? 'production',
+})
+attachUnhandledHook({ client: mushi })`,
+  },
   vanilla: {
     id: 'vanilla',
     label: 'Vanilla JS / unknown',
@@ -507,7 +528,35 @@ export function detectFramework(cwd: string, pkg: PackageJson | null): Framework
     return FRAMEWORKS.astro
   }
 
+  // Last: anything that could be a browser app has had its chance above.
+  if (isPlainNodeProject(cwd, pkg, deps)) return FRAMEWORKS.node
+
   return FRAMEWORKS.vanilla
+}
+
+/** A bundler or a page means the code runs in a browser, whatever the scripts say. */
+const BROWSER_BUILD_DEPS = ['vite', 'webpack', 'webpack-dev-server', 'parcel', '@rspack/core', '@rsbuild/core']
+const HTML_PAGES = ['index.html', 'src/index.html', 'public/index.html']
+/** Server frameworks with no snippet of their own. */
+const NODE_SERVER_DEPS = ['koa', '@nestjs/core', '@hapi/hapi', '@mushi-mushi/node']
+const RUN_SCRIPTS = ['start', 'dev', 'serve', 'server']
+/** `node`, `tsx`, `ts-node` or `nodemon` as the command of a script, env vars in front allowed. */
+const NODE_COMMAND = /(?:^|&&|;)\s*(?:cross-env\s+)?(?:\w+=\S*\s+)*(?:node|tsx|ts-node|nodemon)\s/
+
+/**
+ * A project that runs in Node and nowhere else: it starts with a Node command,
+ * is a command-line tool (`bin`), or uses a server framework. Without one of
+ * those signs it stays "vanilla", as before.
+ */
+function isPlainNodeProject(cwd: string, pkg: PackageJson | null, deps: Set<string>): boolean {
+  if (!pkg) return false
+  if (BROWSER_BUILD_DEPS.some((d) => deps.has(d))) return false
+  if (HTML_PAGES.some((f) => existsSync(join(cwd, f)))) return false
+  return (
+    Boolean(pkg.bin) ||
+    NODE_SERVER_DEPS.some((d) => deps.has(d)) ||
+    RUN_SCRIPTS.some((name) => NODE_COMMAND.test(pkg.scripts?.[name] ?? ''))
+  )
 }
 
 export function detectPackageManager(cwd: string): PackageManager {
@@ -529,7 +578,29 @@ export function installCommand(pm: PackageManager, packages: string[]): string {
   return `${pm} ${verb} ${packages.join(' ')}`
 }
 
-const SERVER_FRAMEWORK_IDS: ReadonlySet<FrameworkId> = new Set(['express', 'fastify', 'hono'])
+const SERVER_FRAMEWORK_IDS: ReadonlySet<FrameworkId> = new Set(['express', 'fastify', 'hono', 'node'])
+
+export function isServerFramework(id: FrameworkId): boolean {
+  return SERVER_FRAMEWORK_IDS.has(id)
+}
+
+const ENV_FILES = ['.env.local', '.env'] as const
+
+/**
+ * The env file the app reads. Browser frameworks load `.env.local`. Node loads
+ * nothing by itself: the file is the one a script names (`node --env-file=.env`),
+ * and otherwise `.env`, which dotenv reads. An existing file wins over a new one.
+ */
+export function envFileFor(cwd: string, framework: Framework, pkg: PackageJson | null = readPackageJson(cwd)): string {
+  if (isServerFramework(framework.id)) {
+    for (const script of Object.values(pkg?.scripts ?? {})) {
+      const named = /--env-file(?:-if-exists)?[= ](?:\.\/)?(\.env(?:\.local)?)(?=\s|$)/.exec(script)?.[1]
+      if (named) return named
+    }
+    return ['.env', '.env.local'].find((f) => existsSync(join(cwd, f))) ?? '.env'
+  }
+  return ENV_FILES.find((f) => existsSync(join(cwd, f))) ?? ENV_FILES[0]
+}
 
 export function envVarsToWrite(
   apiKey: string,

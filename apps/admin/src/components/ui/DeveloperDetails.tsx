@@ -13,6 +13,7 @@
 import type { ReactNode } from 'react'
 import { Btn } from './forms'
 import { Card } from './layout'
+import { panelIcon } from './titleIcons'
 import { usePersistentState } from '../../lib/usePersistentState'
 
 /** A closed group of settings most people never open: its name, what it holds, and Show. */
@@ -40,7 +41,10 @@ export function SettingsFold({
     <Card id={id} className="scroll-mt-6">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold text-fg">{title}</h2>
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
+            {panelIcon(title)}
+            {title}
+          </h2>
           {holds.length > 0 ? <div className="max-w-sm text-xs text-fg-faint">{holds.join(', ')}</div> : null}
         </div>
         <Btn kind="open" glyph="down" size="sm" variant="ghost" aria-expanded={open} aria-controls={bodyId} aria-label={`${open ? 'Hide' : 'Show'} ${title}`} onClick={onToggle} data-testid={toggleTestId}>

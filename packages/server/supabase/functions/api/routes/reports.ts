@@ -32,7 +32,7 @@ import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
 import { buildReportFixPacket } from './report-agent-context.ts';
 import { inventoryAnchorOf } from './report-agent-context-helpers.ts';
-import { signStoredObject } from '../../_shared/report-objects.ts';
+import { linkStoredObject, signStoredObject } from '../../_shared/report-objects.ts';
 import { runInBackground } from '../../_shared/background.ts';
 import { loadReportDeployLive, type MergedFixRow } from '../../_shared/report-deploy-live.ts';
 import { loadReportFixTruths } from '../../_shared/fix-report-truth-load.ts';
@@ -1655,15 +1655,21 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No stored replay for this report' } }, 404);
     }
 
-    const url = await signStoredObject(db, report.project_id as string, replayPath, 600);
-    if (!url) {
-      log.error('Replay signed URL failed', { reportId });
+    const link = await linkStoredObject(db, report.project_id as string, replayPath, 600);
+    if (link.url === null && link.why !== 'failed') {
+      // Not a storage failure: the path is not this app's (refused, as the
+      // delete does), or the file is gone while its report was kept.
+      log.warn('Replay not available', { reportId, why: link.why });
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No stored replay for this report' } }, 404);
+    }
+    if (link.url === null) {
+      log.error('Replay signed URL failed', { reportId, error: link.error });
       return c.json(
         { ok: false, error: { code: 'STORAGE_ERROR', message: 'Could not sign replay URL' } },
         502,
       );
     }
-    return c.json({ ok: true, data: { url, expires_in: 600 } });
+    return c.json({ ok: true, data: { url: link.url, expires_in: 600 } });
   });
 
   // Admin/MCP twin of POST /v1/sync/reports/:id/reply. Behind adminOrApiKey so

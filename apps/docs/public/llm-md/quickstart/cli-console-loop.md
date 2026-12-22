@@ -41,19 +41,26 @@ new project. The SDK API key is minted automatically.
 ### 4. SDK installed
 
 The wizard installs the SDK package and writes the project ID and the SDK key
-to `.env.local` (or `.env` if that is the file you have), named with your
+to `.env.local` (or `.env` if that is the file you have, or for a Node server),
+named with your
 framework's prefix: for example `VITE_MUSHI_PROJECT_ID` and
 `VITE_MUSHI_API_KEY`, `NEXT_PUBLIC_MUSHI_…` on Next.js, `EXPO_PUBLIC_MUSHI_…`
 on Expo. It adds `MUSHI_API_ENDPOINT` only when you point it at a self-hosted
 server.
 
-**You'll see:** a next-steps checklist in the terminal, and the Mushi Mushi settings in `.env.local`.
+If the install fails, the wizard says so, prints the command to run and exits
+with status 1.
+
+**You'll see:** the code to add to your app, and the Mushi Mushi settings in `.env.local`.
 
 ### 5. Wire Cursor MCP (optional but recommended)
 
-At the end the wizard asks whether to run `mushi connect --write-env
---wire-ide --wait` now. Say yes. It writes `.cursor/mcp.json` and waits for the
-first SDK heartbeat to confirm the connection is live.
+The wizard asks whether to set up Cursor and wait for your app to check in.
+Say yes, then start your app. It writes `.cursor/mcp.json` and waits up to two
+minutes for the app's first heartbeat. A call from the terminal does not count.
+
+The last thing it prints is a checklist: dependencies, settings, code, app
+connected, test report. "Setup complete." appears only when all five were seen.
 
 To run it later by hand, pass the key, project ID and endpoint yourself
 (`mushi connect` does not read them from the saved login):
@@ -109,7 +116,7 @@ sequenceDiagram
   Browser->>CLI: Token arrives automatically
   CLI->>Dev: Approved — pick or create a project
   CLI->>App: Install SDK + write .env.local
-  CLI->>Dev: Next steps checklist
+  CLI->>Dev: Checklist of what is done and what is left
 ```
 
 ### What happens in the terminal
@@ -187,7 +194,7 @@ have two terminals waiting, only the newest poll wins. Close the stale one and
 run the wizard again.
 
 **Re-running the wizard:** If credentials are already saved, the CLI validates
-them with `GET /v1/sync/whoami` before reinstalling anything.
+them with the server before reinstalling anything.
 
 ## Console URLs
 
@@ -252,6 +259,7 @@ CLI and MCP; pass the ingest key separately with `MUSHI_SDK_KEY` or `--sdk-key`.
 | 401 / whoami failure | Wrong key or revoked key | Mint a new key on [Set up → Test it](https://mushi.kensaur.us/onboarding?tab=verify) |
 | "Browser sign-in timed out" | 10-minute code expired before approval | Run `npx mushi-mushi` again; a new code is generated |
 | `--write-env` unknown or ignored | An older global CLI | Upgrade: `npm i -g @mushi-mushi/cli@latest`, or use `npx mushi-mushi connect` |
+| The wizard exits with status 1 after "Install failed" | The package manager failed or was not found | Run the command it prints, then run the wizard again |
 | Non-interactive hang in CI | TTY prompts with partial flags | Pass `--yes --project-id <uuid> --api-key mushi_xxx` |
 | Browser says connected, terminal still waiting | Stale browser tab, wrong terminal window, or superseded poll from a second login | Close old `/cli-auth` tabs. Use the terminal that started the most recent `npx mushi-mushi`. Run the wizard again if needed. |
 | Browser stuck on "waiting" after Approve | CLI has not claimed the token yet (slow network) or terminal was closed | Keep the terminal open. After ~45s the browser shows stale-tab help. |

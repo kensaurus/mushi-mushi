@@ -64,6 +64,7 @@ describe('ops events key template', () => {
     expect(ops).toMatchObject({ label: 'Ops events', scopes: ['ops:write'] })
     expect(isScopePresetId('ops')).toBe(true)
     expect(scopeBadgeTone('ops:write')).toBe(scopeBadgeTone('runner:write'))
+    expect(scopeBadgeTone('videos:write')).toBe(scopeBadgeTone('runner:write'))
   })
 })
 

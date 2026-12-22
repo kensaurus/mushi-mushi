@@ -378,7 +378,7 @@ describe('the Operator section (ADR 0148)', () => {
     expect(toggle().getAttribute('aria-expanded')).toBe('true')
     const rows = [...nav().querySelectorAll('#nav-section-operator a[href]')].map((a) => a.getAttribute('href'))
     // All users needs a super-admin.
-    expect(rows).toEqual(['/health', '/queue', '/ci', '/providers', '/judge', '/prompt-lab', '/skills', '/query'])
+    expect(rows).toEqual(['/health', '/queue', '/ci', '/providers', '/revenue', '/judge', '/prompt-lab', '/skills', '/query'])
   })
 
   it('opens on one of its pages and marks it, with no top-level row marked', () => {

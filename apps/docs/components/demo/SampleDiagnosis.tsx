@@ -11,12 +11,16 @@
  *     generated from the sample by the console's builder and a test fails if
  *     it drifts (apps/admin/.../fixPrompt.sample.test.ts).
  *   - The screen picture is a drawing, and says so.
+ *   - It shows the evidence step, never the model's own confidence (ADR 0133). The step is the one
+ *     the console's builder works out for this report (lib/sample-diagnosis.test.ts).
+ *   - The fix prompt says it is a sample and tells the editor to change nothing.
  */
 import report from '@/data/sample-report.json'
 import prompts from '@/data/sample-fix-prompt.json'
 import { SampleFixActions } from './SampleFixActions'
 
 const d = report.stage2_analysis
+const evidence = report.evidence
 
 const STEP_WORDS: Record<string, string> = {
   navigation: 'Went to',
@@ -108,7 +112,7 @@ export function SampleDiagnosis() {
               </li>
             </ul>
             <h3>Console</h3>
-            <p className="sample-dx__muted">Nothing logged. No error was thrown, so error monitoring stays quiet.</p>
+            <p className="sample-dx__muted">Nothing logged. No error was thrown, so there was no crash to alert on. The user had to say so.</p>
           </div>
         </div>
       </section>
@@ -126,14 +130,30 @@ export function SampleDiagnosis() {
             category <strong>{d.category}</strong>
           </li>
           <li>
-            confidence <strong>{Math.round(d.confidence * 100)}%</strong>
+            evidence <strong>{evidence.label}</strong> · {evidence.signs}
           </li>
         </ul>
         <dl className="sample-dx__fields">
           <dt>In plain English</dt>
           <dd>{d.summary}</dd>
-          <dt>Why it broke</dt>
+          <dt>What was observed</dt>
+          <dd>
+            <ul className="sample-dx__lines">
+              {evidence.observed.map((o) => (
+                <li key={o}>{o}</li>
+              ))}
+            </ul>
+          </dd>
+          <dt>Likely cause (not reproduced yet)</dt>
           <dd>{d.rootCause}</dd>
+          <dt>How to check it</dt>
+          <dd>
+            {evidence.check.steps}
+            <ul className="sample-dx__lines">
+              <li>{evidence.check.confirms}</li>
+              <li>{evidence.check.disproves}</li>
+            </ul>
+          </dd>
           <dt>Where</dt>
           <dd>
             <code>{report.affected.file}</code>

@@ -31,7 +31,10 @@
  *   read. An older server without the route falls back to the comment list.
  *
  * NOTES:
- * - KeyboardAvoidingView wraps the sheet so the text input stays visible
+ * - KeyboardAvoidingView wraps the sheet so the text input stays visible. The
+ *   sheet is in its normal flow, sized in percent of the room it leaves: an
+ *   absolute sheet ignores the keyboard padding, and a height read once at
+ *   start is wrong after a rotation, a fold or a split screen.
  * - Chips come from core's REPORTER_CATEGORIES (bug, slow, visual, confusing,
  *   idea); "Idea" files a feature request
  * - accessibilityViewIsModal is iOS-only; RN's Modal is its own window on
@@ -55,12 +58,12 @@ import {
   Animated,
   PanResponder,
   StyleSheet,
-  Dimensions,
   Platform,
   KeyboardAvoidingView,
   ScrollView,
   AccessibilityInfo,
   useColorScheme,
+  useWindowDimensions,
   type ViewStyle,
   type TextStyle,
 } from 'react-native'
@@ -93,8 +96,6 @@ import { useMushiContext } from '../provider'
 import { resolveRNTheme, type MushiRNTheme } from '../theme'
 import { loadReporterThread, settleWithin, THREAD_LOAD_TIMEOUT_MS } from '../reporter-thread'
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window')
-const SHEET_HEIGHT = SCREEN_HEIGHT * 0.55
 const DISMISS_THRESHOLD = 80
 
 const CATEGORY_EMOJI: Record<ReporterCategory, string> = {
@@ -179,7 +180,8 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   const scheme = useColorScheme()
   const dark = scheme === 'dark'
 
-  const translateY = useRef(new Animated.Value(SHEET_HEIGHT)).current
+  const { height: windowHeight } = useWindowDimensions()
+  const translateY = useRef(new Animated.Value(windowHeight)).current
   const backdropOpacity = useRef(new Animated.Value(0)).current
 
   const [category, setCategory] = useState<ReporterCategory | null>(null)
@@ -430,7 +432,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
     (cb?: () => void) => {
       Animated.parallel([
         Animated.timing(translateY, {
-          toValue: SHEET_HEIGHT,
+          toValue: windowHeight,
           duration: reduceMotion ? 0 : 220,
           useNativeDriver: true,
         }),
@@ -444,7 +446,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
         cb?.()
       })
     },
-    [translateY, backdropOpacity, resetForm, reduceMotion],
+    [translateY, backdropOpacity, resetForm, reduceMotion, windowHeight],
   )
 
   useEffect(() => {
@@ -786,9 +788,17 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
   }
 
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={handleClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      // iOS defaults to portrait only; the app's own Info.plist still decides.
+      supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']}
+      onRequestClose={handleClose}
+    >
       <KeyboardAvoidingView
-        style={s.flex}
+        style={s.frame}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
@@ -1166,6 +1176,7 @@ export const MushiBottomSheet: FC<MushiBottomSheetProps> = ({
 // StyleSheet TS types; the literal is equivalent and works on all RN >=0.72.
 const s = StyleSheet.create({
   flex: { flex: 1 },
+  frame: { flex: 1, justifyContent: 'flex-end' },
   backdrop: {
     position: 'absolute',
     top: 0,
@@ -1174,11 +1185,11 @@ const s = StyleSheet.create({
     bottom: 0,
   },
   sheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    minHeight: SHEET_HEIGHT,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    minHeight: '55%',
+    maxHeight: '92%',
     borderTopLeftRadius: MUSHI_RADIUS.sheet,
     borderTopRightRadius: MUSHI_RADIUS.sheet,
     paddingBottom: Platform.OS === 'ios' ? 34 : MUSHI_SPACING.roomy,

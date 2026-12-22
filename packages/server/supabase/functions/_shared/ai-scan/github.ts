@@ -16,7 +16,7 @@
 
 import type { getServiceClient } from '../db.ts'
 import type { RecipeRepo, RecipeRepoResolution } from '../recipe-github.ts'
-import { aiPathKind, scanAiFiles, type AiScanner } from './core.ts'
+import { aiPathKind, autorunFindings, autorunLaunches, AUTORUN_RULES, scanAiFiles, type AiScanner, type AutorunLaunch } from './core.ts'
 import { recordAiScan, type AiRunInput, type AiRunSummary, type AiScanTrigger, type RecordDeps } from './record.ts'
 import { AI_OPEN_STATUSES, AI_SCAN_SOURCE } from './settings.ts'
 
@@ -92,7 +92,7 @@ function skillHead(path: string, text: string): string {
 /**
  * scanAiFiles over files read batch by batch: each batch is scanned and its text dropped. The skill
  * rules compare skills with each other, so they run once at the end on every skill path with only
- * SKILL.md's frontmatter kept. Same findings, counts and order as one scanAiFiles over all files.
+ * SKILL.md's frontmatter kept, and so do the auto-run rules, on what each file starts. Same findings, counts and order as one scanAiFiles over all files.
  * @internal Exported for tests.
  */
 export async function scanInBatches(
@@ -103,6 +103,7 @@ export async function scanInBatches(
   const scanned: Record<AiScanner, number> = { agent_rules: 0, mcp_config: 0, llm_calls: 0 }
   let modelCallFiles = 0
   const skillStubs: Array<{ path: string; text: string }> = []
+  const launches: AutorunLaunch[] = []
   const readPaths: string[] = []
   const unreadablePaths = new Set<string>()
   for (const batch of batches) {
@@ -113,14 +114,15 @@ export async function scanInBatches(
       if (typeof t !== 'string') { unreadablePaths.add(p); continue }
       files.push({ path: p, text: t })
       readPaths.push(p)
+      launches.push(...autorunLaunches(p, t))
       if (SKILL_PATH.test(p)) skillStubs.push({ path: p, text: skillHead(p, t) })
     }
     const part = scanAiFiles(files)
-    findings.push(...part.findings.filter((f) => !SKILL_RULES.has(f.ruleId)))
+    findings.push(...part.findings.filter((f) => !SKILL_RULES.has(f.ruleId) && !AUTORUN_RULES.has(f.ruleId)))
     for (const k of Object.keys(scanned) as AiScanner[]) scanned[k] += part.scanned[k]
     modelCallFiles += part.modelCallFiles
   }
-  findings.push(...scanAiFiles(skillStubs).findings.filter((f) => SKILL_RULES.has(f.ruleId)))
+  findings.push(...scanAiFiles(skillStubs).findings.filter((f) => SKILL_RULES.has(f.ruleId)), ...autorunFindings(launches))
   findings.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || a.file.localeCompare(b.file) || a.line - b.line)
   return { result: { findings, scanned, modelCallFiles }, readPaths, unreadablePaths }
 }
