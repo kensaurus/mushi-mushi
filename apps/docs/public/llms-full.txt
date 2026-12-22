@@ -28980,8 +28980,9 @@ report stays open when:
 
 - the description names it under a heading such as **Taken out**, **Left out**
   or **Not in this pull request**, or no longer names it;
+- its commits name other reports and none names this one;
 - a later commit in the same pull request took the fix back out;
-- less than 60% of the fix's lines are in the final diff.
+- less than 60% of the fix's lines are in the final diff, or its files are not.
 
 The bug's page then says why, for example **#71 merged, but a later commit in
 it took this fix back out. The report stays open.** The next pull request

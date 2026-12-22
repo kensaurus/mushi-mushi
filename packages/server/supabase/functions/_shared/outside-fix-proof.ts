@@ -10,8 +10,8 @@
  *   - its text still names the report, and no part of it says the fix is not in it;
  *   - no later commit took the change back out;
  *   - the lines of the commits that name the report are in the final diff (60% or more).
- * When no commit names the report and nothing was taken back, the pull request as a whole is the
- * fix, as before. Anything unclear leaves the report open and says why. GitHub that cannot be read
+ * When no commit names any report and nothing was taken back, the pull request as a whole is the
+ * fix, as before. Lines that cannot be compared (a picture) count while their files are in it. Anything unclear leaves the report open and says why. GitHub that cannot be read
  * decides nothing: the row stays unread and ci-sync asks again.
  *
  * finalizeFixMerge calls this itself, so no way to a merge (webhook, ci-sync, console, sweep) skips it.
@@ -20,7 +20,7 @@
 import type { getServiceClient } from './db.ts'
 import { installationIdForAttempt, parseGithubRepoUrl, resolveProjectGithubToken } from './github.ts'
 import { log as rootLog } from './logger.ts'
-import { contentOverlap, LISTED_CONTENT_RATIO, listsMushiReport, namesReportId, saysTakenOut, type AddedLines, type ChangedLines } from './release-ship.ts'
+import { contentOverlap, LISTED_CONTENT_RATIO, listsMushiReport, mushiReportIds, namesReportId, saysTakenOut, type AddedLines, type ChangedLines } from './release-ship.ts'
 import { ShipGithub } from './release-ship-github.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -123,6 +123,11 @@ export async function readOutsideProof(gh: ShipGithub, repo: string, n: number, 
   if (mine.undoneLast) return { verdict: 'out', why: 'a later commit in it took this fix back out' }
   if (!mine.named) {
     if (mine.anyUndo) return { verdict: 'out', why: 'it takes a change back out, and no commit says for which report' }
+    // Commits that name their reports, none this one: its commit may have gone in a rebase.
+    const others = mushiReportIds(pull.body).filter((id) => id !== reportId.toLowerCase())
+    if (commits.some((c) => !c.merge && others.some((id) => namesReportId(c.message, id)))) {
+      return { verdict: 'out', why: 'its commits name other reports and none names this one' }
+    }
     if (commits.length >= COMMIT_LIST_MAX) return { verdict: 'out', why: 'it has too many commits to check, and none of those read names this report' }
     return { verdict: 'in' }
   }
@@ -137,7 +142,12 @@ export async function readOutsideProof(gh: ShipGithub, repo: string, n: number, 
   }
   const left = linesLeft(changes, new Set([...final.unread, ...changes.flatMap((c) => c.unread)]))
   const ov = contentOverlap(left.lines, final[left.side])
-  if (ov.total === 0) return mine.anyUndo ? { verdict: 'out', why: 'it takes a change back out, and the lines of this fix cannot be compared' } : { verdict: 'in' }
+  if (ov.total === 0) {
+    if (mine.anyUndo) return { verdict: 'out', why: 'it takes a change back out, and the lines of this fix cannot be compared' }
+    const merged = new Set(final.files)
+    const files = changes.flatMap((c) => c.files)
+    return files.length > 0 && files.every((f) => merged.has(f)) ? { verdict: 'in' } : { verdict: 'out', why: 'the files of this fix are not in what was merged' }
+  }
   if (ov.ratio >= LISTED_CONTENT_RATIO) return { verdict: 'in' }
   return { verdict: 'out', why: `only ${ov.matched} of ${ov.total} lines of this fix are in what was merged` }
 }
@@ -151,6 +161,22 @@ interface OutsideAttempt {
 }
 
 const SETTLED = new Set(['fixed', 'verified', 'resolved', 'dismissed'])
+
+/** One line on the fix's timeline; the same one is never written twice. */
+async function note(db: Db, attempt: OutsideAttempt, prUrl: string, n: number, status: 'fail' | 'pending', label: string, detail: string): Promise<void> {
+  const { error } = await db.from('fix_events').insert({
+    fix_attempt_id: attempt.id,
+    project_id: attempt.project_id,
+    kind: 'pr_state_changed',
+    status,
+    label,
+    detail,
+    at: new Date().toISOString(),
+    dedupe_key: `outside_merge_${status}:${attempt.id}`,
+    payload: { pr_url: prUrl, pr_number: n },
+  })
+  if (error && error.code !== '23505') log.warn('fix_events insert failed for an outside merge', { fixAttemptId: attempt.id, err: error.message })
+}
 
 /**
  * The gate finalizeFixMerge passes for an outside pull request. Null = go on and record the merge.
@@ -169,8 +195,10 @@ export async function holdUnprovenOutsideMerge(
   const ref = parseGithubRepoUrl(meta.prUrl.split('/pull/')[0])
   const n = meta.prNumber ?? Number(/\/pull\/(\d+)/.exec(meta.prUrl)?.[1])
   let proof: OutsideProof = { verdict: 'unread' }
+  let noAccess = false
   try {
     const token = await resolveProjectGithubToken(db, attempt.project_id, await installationIdForAttempt(db, attempt))
+    noAccess = !token
     if (token && ref && n) proof = await readOutsideProof(new ShipGithub((u, i) => fetch(u, i), token, PROOF_BUDGET), `${ref.owner}/${ref.repo}`, n, attempt.report_id)
   } catch (err) {
     log.warn('outside pull request could not be checked', { fixAttemptId: attempt.id, err: String(err).slice(0, 200) })
@@ -181,12 +209,16 @@ export async function holdUnprovenOutsideMerge(
     log.warn('outside pull request not read at its merge: asked again later', { fixAttemptId: attempt.id, prUrl: meta.prUrl })
     // The webhook may have written "merged" already, and ci-sync only reads rows that are not.
     if (!attempt.merged_at) await db.from('fix_attempts').update({ pr_state: null }).eq('id', attempt.id).is('merged_at', null)
+    // Without access the next check may never come: say so on the timeline, once.
+    if (noAccess) {
+      await note(db, attempt, meta.prUrl, n, 'pending', 'Merge not checked', `#${n} merged, but Mushi Mushi has no access to read it on GitHub. Connect GitHub again, or close the report yourself.`)
+    }
     return { justMerged: false, reportStatus: status }
   }
 
   // The pull request is not this report's fix. The row keeps the reason and lets go of the pull
   // request, so no sweep reads its merge as this fix, and a later pull request can be the fix.
-  const detail = `#${n} merged, but ${proof.why}. The report stays open.`
+  const detail = `#${n} merged, but ${proof.why}.${SETTLED.has(status ?? '') ? '' : ' The report stays open.'}`
   const now = new Date().toISOString()
   const { data: dropped, error } = await db
     .from('fix_attempts')
@@ -201,18 +233,7 @@ export async function holdUnprovenOutsideMerge(
   }
   if (!dropped) return { justMerged: false, reportStatus: status }
   log.info('outside pull request merged without this fix', { fixAttemptId: attempt.id, prUrl: meta.prUrl, why: proof.why })
-  const { error: eventErr } = await db.from('fix_events').insert({
-    fix_attempt_id: attempt.id,
-    project_id: attempt.project_id,
-    kind: 'pr_state_changed',
-    status: 'fail',
-    label: NOT_IN_PR_LABEL,
-    detail,
-    at: now,
-    dedupe_key: `fix_not_in_pr:${attempt.id}`,
-    payload: { fix_not_in_pr: true, pr_url: meta.prUrl, pr_number: n },
-  })
-  if (eventErr && eventErr.code !== '23505') log.warn('fix_events insert failed for a withdrawn fix', { fixAttemptId: attempt.id, err: eventErr.message })
+  await note(db, attempt, meta.prUrl, n, 'fail', NOT_IN_PR_LABEL, detail)
   // A report in Fixing moves back with the fixing sweep, which knows whether another fix is live.
   return { justMerged: false, reportStatus: status }
 }

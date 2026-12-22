@@ -314,7 +314,7 @@ export function buildStoryNodes(
     status === 'fixing'
   // An outside pull request merged without this fix (server: _shared/outside-fix-proof.ts): the reason is the news.
   const notInMerge =
-    fixStatus === 'cancelled' && liveStatus === 'idle' && !inFlight && status !== 'fixed' && /^#\d+ merged, but /.test(fix?.error ?? '') ? fix?.error : null
+    fixStatus === 'cancelled' && liveStatus === 'idle' && !inFlight && !['fixed', 'verified', 'resolved', 'dismissed'].includes(status) && /^#\d+ merged, but /.test(fix?.error ?? '') ? fix?.error : null
   const dispatched = !notInMerge && (Boolean(fix) || liveStatus !== 'idle' || status === 'fixed')
   let doState: StoryState = 'idle'
   if (fix?.pr_url || (fix?.files_changed?.length ?? 0) > 0 || liveStatus === 'completed') {

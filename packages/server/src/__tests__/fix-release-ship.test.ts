@@ -584,6 +584,14 @@ describe('shipScanMergedPr', () => {
       expect(await check(db, batch({ body: `Batch.\n\nMushi report: ${RID}` }))).toMatchObject({ promoted: true, match: { release: { number: 1354 } } })
     })
 
+    it('lines that could not be read say nothing: nobody is asked, the sweep reads them again', async () => {
+      const { db, queries } = fakeDb(fold(1354))
+      const unread = gh(batch())
+      unread.addedLines = async () => null
+      expect((await shipCheckClosedFix(db as never, unread, closedFix as never, { now: new Date('2026-12-04T07:05:00Z') })).match).toBeNull()
+      expect(findQueries(queries, 'reports', 'update')).toEqual([])
+    })
+
     it('a reworked fix waits for a person, even in its recorded fold', async () => {
       batchLines = ['something else entirely', 'and more', 'export const FOLDED = true']
       const { db, queries } = fakeDb(fold(1354))

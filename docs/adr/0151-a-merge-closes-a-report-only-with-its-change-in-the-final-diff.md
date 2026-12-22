@@ -15,9 +15,9 @@ text moved the report under "Taken out". The link was never read again. The merg
 Fixed while the bug was still live.
 
 A look back over 30 days (452 fixes in 98 merged pull requests) found the same thing once more on
-that route, and 10 reports on a second route (4 were already corrected): a batch merged several fix
-branches, a later commit undid some of them, and the fix's commit was still in the batch's commit
-list. That counted as proof.
+that route, and 11 reports on a second route (4 were already corrected): a batch merged several fix
+branches, then undid a fix or said in its text that it was not in it, and the fix branch's commit
+was still in the batch's commit list. That counted as proof.
 
 A false "Fixed" is worse than an open report: nobody looks at it again.
 
@@ -29,13 +29,16 @@ A false "Fixed" is worse than an open report: nobody looks at it again.
      colon opens such a part: "Taken out", "Left out", "Not in this pull request", "Still open";
    - no later commit took the change back out;
    - at least 60% of the lines its commits left are in the final diff.
-   When no commit names the report and nothing was taken back, the pull request as a whole is the
-   fix, as before. A merge commit is nobody's change.
+   Lines that cannot be compared, such as a picture, count while their files are in the final diff.
+   When no commit names any listed report and nothing was taken back, the pull request as a whole is
+   the fix, as before. When the commits name other listed reports and not this one, it stays open.
+   A merge commit is nobody's change.
 2. **A commit in the list is no proof.** A batch that carries a fix's head commit ships it only with
    60% of the fix's lines, in the batch's diff or in the files at its merge commit.
 3. **Unclear means open, with the reason.** The attempt keeps the reason, the bug page says it, and
    the attempt lets go of the pull request, so the next one can be the fix.
-4. **Unread means later.** When GitHub does not answer, nothing is recorded and the CI sync asks again.
+4. **Unread means later.** When GitHub does not answer, no merge is recorded and the CI sync asks
+   again. With no access to the repository, the timeline says so once.
 5. The check sits inside `finalizeFixMerge`, so the webhook, the CI sync, the fixing sweep and the
    console cannot go around it.
 
@@ -50,8 +53,9 @@ A false "Fixed" is worse than an open report: nobody looks at it again.
 
 - Some honest fixes wait for a person: the ones reworked in the same pull request until less than
   60% of the first lines are left. Over the same 30 days, 22 of the 78 fixes that shipped on their
-  commit alone miss the bar or are left out by the text. 15 of those 22 were not fixed by that merge. The bug page has the way out: **Shipped in PR #** links the pull request, or a person
-  closes the report.
+  commit alone miss the bar or are left out by the text. 16 of those 22 were not fixed by that merge.
+  A person has the way out: for a fix folded into a batch, **Shipped in PR #** on the bug page; for
+  any report, closing it.
 - A pull request that takes something back without saying for which report leaves every report open
   that no commit names. One commit per fix with its `Mushi report:` line (ADR 0123) avoids that.
 - One merge costs a few GitHub reads per report, at most 60.

@@ -57,10 +57,12 @@ const patch = (lines: string[]) => ['@@ -1,1 +1,9 @@', ...lines.map((l) => `+${l
 
 interface Commit { sha: string; message: string; files?: Record<string, string[]>; merge?: boolean }
 interface World { body: string; commits: Commit[]; final: Record<string, string[]>; down?: boolean }
+/** GitHub sends no patch for a picture. */
+const PICTURE: string[] = []
 
 /** GitHub as it answers once the pull request is merged. */
 function github(w: World) {
-  const files = (f: Record<string, string[]>) => Object.entries(f).map(([filename, lines]) => ({ filename, changes: lines.length, patch: patch(lines) }))
+  const files = (f: Record<string, string[]>) => Object.entries(f).map(([filename, lines]) => (lines.length > 0 ? { filename, changes: lines.length, patch: patch(lines) } : { filename, changes: 0 }))
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
     if (w.down) return json({ message: 'Server Error' }, 502)
@@ -90,7 +92,7 @@ async function adopted(): Promise<FakeDb> {
       project_settings: [{ project_id: P, release_ring: 0 }],
       release_flags: [],
     },
-    { autoId: true },
+    { autoId: true, uniques: { fix_events: ['dedupe_key'] } },
   )
   const res = await adoptOutsideFixPr(
     db as never,
@@ -230,6 +232,37 @@ describe('what the pull request text and its commits must show', () => {
     expect(res.why).toContain('no commit says')
   })
 
+  // Nothing to compare is not proof: a picture, or a file too large for a patch.
+  it('its commit changes only a picture: Fixed while the picture is in the final diff, open when it is gone', async () => {
+    const picture: Commit = { sha: sha('a'), message: 'fix(pay): the right card picture\n\nMushi: aaaa1111', files: { 'public/card.webp': PICTURE } }
+    const tidy: Commit = { sha: sha('9'), message: 'chore: tidy up' }
+    expect((await close({ body: FIRST_BODY, commits: [picture, FIX_2], final: { 'public/card.webp': PICTURE, 'src/guide.tsx': OTHER } })).status).toBe('fixed')
+    const gone = await close({ body: FIRST_BODY, commits: [picture, FIX_2, tidy], final: { 'src/guide.tsx': OTHER } })
+    expect(gone.status).toBe('classified')
+    expect(gone.why).toContain('files of this fix')
+  })
+
+  it('an empty commit that names it proves nothing', async () => {
+    const empty: Commit = { sha: sha('a'), message: 'fix(pay): note\n\nMushi: aaaa1111' }
+    expect((await close({ body: FIRST_BODY, commits: [empty, FIX_2], final: { 'src/guide.tsx': OTHER } })).status).toBe('classified')
+  })
+
+  // A rebase can drop the commit with no revert to show for it.
+  it('the commits name the other listed report and not this one: open', async () => {
+    const res = await close({ body: FIRST_BODY, commits: [FIX_2], final: { 'src/guide.tsx': OTHER } })
+    expect(res.status).toBe('classified')
+    expect(res.why).toContain('name other reports')
+  })
+
+  it('a report someone closed meanwhile is not called open', async () => {
+    const db = await adopted()
+    db.tables.reports!.find((r) => r.id === R1)!.status = 'dismissed'
+    github({ body: `Mushi report: ${R2}`, commits: [FIX_1, FIX_2], final: both })
+    await merge(db, R1)
+    expect(statusOf(db, R1)).toBe('dismissed')
+    expect(String(attemptOf(db, R1).error)).not.toContain('stays open')
+  })
+
   it('the text no longer names it', async () => {
     const res = await close({ body: `Mushi report: ${R2}`, commits: [FIX_1, FIX_2], final: both })
     expect(res.status).toBe('classified')
@@ -267,5 +300,9 @@ describe('GitHub cannot be read at the merge', () => {
     await merge(db, R1)
     expect(statusOf(db, R1)).toBe('classified')
     expect(attemptOf(db, R1).pr_url).toBe(PR)
+    // It could stay like this for good, so the timeline says why, once.
+    await merge(db, R1)
+    expect(eventsOf(db, R1)).toHaveLength(1)
+    expect(eventsOf(db, R1)[0]).toMatchObject({ kind: 'pr_state_changed', status: 'pending', label: 'Merge not checked' })
   })
 })

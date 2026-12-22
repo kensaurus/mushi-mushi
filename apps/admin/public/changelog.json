@@ -8,7 +8,7 @@
       "upgrade": {
         "change": "A merge no longer closes a report on its name or its commit alone. The fix must be in the final code: at least 60% of its lines. A fix you rewrote in the same pull request can stay open.",
         "default": "safer",
-        "turnOff": "There is no switch. If the fix did ship, close the report yourself, or link the pull request with \"Shipped in PR #\" on the bug's page."
+        "turnOff": "There is no switch. If the fix did ship, close the report yourself. For a fix you folded into a batch, you can also link the batch with \"Shipped in PR #\" on the bug's page."
       }
     },
     {

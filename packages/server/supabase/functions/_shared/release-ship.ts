@@ -157,17 +157,18 @@ export function foldedIntoFromComments(comments: ReadonlyArray<{ body?: unknown;
 
 /**
  * What a commit or a PR changed, per file: '+' for its added lines, '-' for its removed ones, and
- * the files GitHub sent no patch for (binary, or too large), which cannot be compared.
+ * the files GitHub sent no patch for (binary, or too large), which cannot be compared. `files` = all.
  */
 export interface ChangedLines {
   added: AddedLines
   removed: AddedLines
   unread: string[]
+  files: string[]
 }
 
 /** The changed lines of GitHub `files` rows, normalized as addedLinesFromPatch does. */
 export function changedLinesByFile(files: ReadonlyArray<{ filename: string; patch?: string | null; changes?: number }>): ChangedLines {
-  const out: ChangedLines = { added: addedLinesByFile(files), removed: {}, unread: [] }
+  const out: ChangedLines = { added: addedLinesByFile(files), removed: {}, unread: [], files: files.map((f) => f.filename) }
   for (const f of files) {
     if (!f.patch) {
       if (f.changes !== 0) out.unread.push(f.filename)

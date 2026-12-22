@@ -207,7 +207,9 @@ describe('ReportPdcaStory fix step after a pull request merged without the fix',
   it('steps aside once a new fix starts, or the report is closed', () => {
     const starting = { status: 'queued', prUrl: null, error: null } as unknown as DispatchState
     expect(buildStoryNodes(report({ status: 'classified', fix_attempts: [withdrawn] }), starting).do.headline).not.toBe(why)
-    expect(buildStoryNodes(report({ status: 'fixed', fix_attempts: [withdrawn] }), idle).do.headline).not.toBe(why)
+    for (const status of ['fixed', 'verified', 'resolved', 'dismissed']) {
+      expect(buildStoryNodes(report({ status, fix_attempts: [withdrawn] }), idle).do.headline, status).not.toBe(why)
+    }
   })
 
   it('an attempt someone stopped keeps its own words', () => {

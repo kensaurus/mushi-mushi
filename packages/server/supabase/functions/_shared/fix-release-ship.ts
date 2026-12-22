@@ -425,7 +425,10 @@ async function checkClosedFix(
       const base = batch?.merged && batch.mergedAt && !batch.fromFork ? await gh.defaultBranch(repo) : null
       const created = Date.parse(pull.createdAt ?? '')
       if (batch?.mergedAt && base && batch.baseRef === base && !(Number.isFinite(created) && Date.parse(batch.mergedAt) < created)) {
-        await noteFoldMergedWithoutProof(db, attempt, { number: batch.number, mergedAt: batch.mergedAt })
+        // Lines that were not read say nothing: the next visit reads them again before a person is asked.
+        if ((await gh.addedLines(repo, n)) && (await gh.addedLines(repo, batch.number))) {
+          await noteFoldMergedWithoutProof(db, attempt, { number: batch.number, mergedAt: batch.mergedAt })
+        }
       }
     }
     if (!match || opts.dryRun) return { match, promoted: false }
@@ -611,7 +614,8 @@ export async function shipScanMergedPr(
         if (ov.total > 0 && ov.ratio >= CONTENT_ONLY_RATIO) match = { release: toMerged(release), evidence: 'confirmed', overlap: ov.ratio }
       }
       if (match && (await promoteShippedFix(db, a, match, repo)).promoted) promoted++
-      else if (!match) await noteFoldMergedWithoutProof(db, a, { number: release.number, mergedAt: release.mergedAt })
+      // Lines that were not read say nothing: the sweep reads them again before a person is asked.
+      else if (!match && fixLines && facts.addedLines) await noteFoldMergedWithoutProof(db, a, { number: release.number, mergedAt: release.mergedAt })
     }
     return promoted + (await members())
   } catch (err) {
