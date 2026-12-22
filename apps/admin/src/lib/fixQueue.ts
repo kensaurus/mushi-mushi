@@ -14,7 +14,7 @@
  *                 fixed however they were fixed (lib/numberNames.ts).
  */
 
-import type { BugState } from './bugState'
+import { agentQuestion, type BugState } from './bugState'
 import type { ProposedFixSource } from './proposedFix'
 import { mushiFixedLine } from './numberNames'
 
@@ -98,15 +98,15 @@ export function agentSaysFixed(state: Pick<BugState, 'agent_verdict' | 'close_of
 
 /**
  * A Needs-you row says what kind of decision it is, not "Needs you" again under the "Needs you"
- * heading (lead review 2026-12-06): the agent asked a question, thinks it is already fixed, or
+ * heading (lead review 2026-12-06): the agent asked a question, stopped without one, thinks it is already fixed, or
  * found no code bug. Other rows keep the server's state label.
  */
-export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'agent_verdict' | 'close_offered' | 'sentry_quiet'>): string {
+export function queueRowLabel(state: Pick<BugState, 'state' | 'label' | 'line' | 'agent_verdict' | 'agent_reason' | 'agent_repeated' | 'close_offered' | 'sentry_quiet'>): string {
   if (state.state !== 'needs_you' || !state.agent_verdict) return state.label
   // Sentry settled it and has not seen it since (F8): a close to confirm.
   if (state.sentry_quiet) return state.sentry_quiet.state === 'resolved' ? 'Resolved in Sentry' : 'Archived in Sentry'
   // The agent's notes say the default branch already has it (bug-state close_offered): a close to confirm, not a question (F10).
   if (agentSaysFixed(state)) return 'Maybe fixed'
-  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return 'Question'
+  if (state.agent_verdict === 'needs_human' || state.agent_verdict === 'not_actionable') return agentQuestion(state) ? 'Question' : 'No question'
   return 'No code bug'
 }

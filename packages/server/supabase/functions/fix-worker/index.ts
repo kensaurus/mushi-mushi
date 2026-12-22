@@ -256,7 +256,7 @@ Rules:
 
 When you are not sure:
 - You found the cause but are not confident in the change: set needsHumanReview=true and say why in the rationale. The change opens as a draft pull request labelled needs-review for a person to judge.
-- You cannot find the cause in the code shown: return files: [] with needsHumanReview=true, and name in the rationale the file and symbol you would need. No pull request is opened; the report waits for a person.
+- You cannot find the cause in the code shown: return files: [] with needsHumanReview=true, name in the rationale the file and symbol you would need, and put what a person must decide or give in request (null when a person cannot help). No pull request is opened; the report waits for a person.
 - Never add a guard, a try/catch or a log line just to have a change. A change that hides the symptom is worse than no change.
 
 Never emit placeholder text ("placeholder", "TODO", "lorem ipsum", "FIXME", "...") as the summary, rationale, an edit, a file or a reason. The schema rejects it.`;
@@ -2830,7 +2830,7 @@ async function recordNoChangeVerdict(
   const reason = fix.rationale.replace(/\s+/g, ' ').trim().slice(0, 400);
   // UW-IDX: a model that found nothing to change in a partly indexed repository says how much it saw.
   const gap = await codeMapGapFor(db, dispatch.project_id);
-  const error = noPrErrorText({ category: 'needs_human', reason: gap ? `${reason} ${gap}` : reason });
+  const error = noPrErrorText({ category: 'needs_human', reason: gap ? `${reason} ${gap}` : reason, request: fix.request === '' ? undefined : fix.request });
   await completeAttempt(db, fixAttemptId, {
     ...fields,
     status: 'failed',

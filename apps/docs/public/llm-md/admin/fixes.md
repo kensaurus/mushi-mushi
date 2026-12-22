@@ -32,6 +32,9 @@ your answer to the agent with its question, as your decision for this fix. It
 never widens what the agent may touch. Only a console session can answer: a key
 can ask for a fix, but cannot answer for a person.
 
+When the agent stopped without a question, the row reads **No question** and says
+so. It then offers **Try again**, and what you add is optional.
+
 When a fix opened a pull request that is close but not right, open the fix and
 press **Ask for changes** next to the PR link and write what to change (at most
 8,000 characters).
