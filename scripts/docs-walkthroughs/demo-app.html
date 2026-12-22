@@ -111,5 +111,10 @@
   data-endpoint="https://api.plant-shop.example"
   data-theme="light"
 ></script>
+<script>
+  // ?button=… puts words on the button, as data-trigger-text does in a real app: phones then show it in full.
+  const words = new URLSearchParams(location.search).get('button')
+  if (words) document.querySelector('script[data-key]').dataset.triggerText = words
+</script>
 </body>
 </html>

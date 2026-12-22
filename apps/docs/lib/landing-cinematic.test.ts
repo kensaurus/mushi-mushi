@@ -34,6 +34,7 @@ import {
   LANDING_FAQ_GROUPS,
 } from './landing-copy'
 import { MUSHI_TAGLINE_V2 } from '@mushi-mushi/brand'
+import { landingCopy } from './landing-copy-ja'
 import { ADMIN_DEMO_BASE } from '../data/admin-screenshots'
 import { urlFromSearch } from './production-check'
 import { FEATURES, NEED_LABELS } from '../components/FeatureTour'

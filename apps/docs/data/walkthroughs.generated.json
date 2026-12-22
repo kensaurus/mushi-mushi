@@ -333,22 +333,22 @@
     "id": "button-tap-en",
     "title": "A user reports a bug from a phone",
     "summary": "A made-up shop. The total breaks, the user taps the button, says what happened in one line and sends it.",
-    "video": "/walkthroughs/button-tap-en.mp4?v=9fd9648f1b",
-    "poster": "/walkthroughs/button-tap-en.jpg?v=38754e924e",
+    "video": "/walkthroughs/button-tap-en.mp4?v=c7c5950af5",
+    "poster": "/walkthroughs/button-tap-en.jpg?v=66cacebccc",
     "width": 720,
     "height": 1403,
-    "duration": 14.95,
+    "duration": 15.06,
     "chapters": []
   },
   "button-tap-ja": {
     "id": "button-tap-ja",
     "title": "スマホからバグを報告するところ",
     "summary": "架空のお店です。合計がおかしくなり、ユーザーがボタンを押して、ひとことを書いて送ります。",
-    "video": "/walkthroughs/button-tap-ja.mp4?v=c9e6932c1c",
-    "poster": "/walkthroughs/button-tap-ja.jpg?v=5336f49744",
+    "video": "/walkthroughs/button-tap-ja.mp4?v=fadc785d73",
+    "poster": "/walkthroughs/button-tap-ja.jpg?v=9614a6faf1",
     "width": 720,
     "height": 1403,
-    "duration": 14.78,
+    "duration": 14.88,
     "chapters": []
   }
 }

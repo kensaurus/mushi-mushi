@@ -1319,8 +1319,8 @@ html.dark .docs-screenshot__img--light {
 }
 
 /* The hero's right half on a desktop (LandingHeroVisual, owner 2026-11-14):
-   a phone playing the button clip (.landing-button-clip), with Field Kenji at
-   its lower-right corner peering in through his magnifier. A paper spot sits
+   a phone playing the button clip (.landing-button-clip), with Field Kenji
+   beside it, peering in through his magnifier. A paper spot sits
    behind the watercolour so he reads on the dark theme, as in <Mascot>.
    The guide slot holds one figure or a pair ([data-guides="2"]): side by
    side, overlapping a little, on one wide spot. Nothing shows below 1024px.
@@ -1340,8 +1340,9 @@ html.dark .docs-screenshot__img--light {
     position: relative;
     z-index: 1;
     align-self: center;
-    /* Room for Kenji, who stands at the phone's lower-right corner. */
-    padding-bottom: 1rem;
+    /* Kenji stands beside the phone: over it he would hide the clip's Send
+       button and the caption. */
+    padding: 0 34% 1rem 0;
     pointer-events: none;
   }
 
@@ -1516,6 +1517,7 @@ html.dark .docs-screenshot__img--light {
   font-size: 0.8rem;
   line-height: 1.4;
   text-align: center;
+  text-wrap: balance;
   color: var(--mushi-ink-muted);
 }
 
@@ -1532,6 +1534,9 @@ html.dark .docs-screenshot__img--light {
     margin-bottom: 0;
   }
 
+}
+
+@media (min-width: 1280px) {
   .landing-button-clip[data-place='hero'] .landing-button-clip__phone {
     width: 14.5rem;
   }
