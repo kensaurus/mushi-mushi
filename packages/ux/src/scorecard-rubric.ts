@@ -76,7 +76,7 @@ export const UX_RUBRIC: Readonly<Record<UxDimension, { label: string; asks: stri
  * signed-in page again and cut its trend, and nothing changed for them. A
  * public page's cache key carries it (ux-score-cache.ts).
  */
-export const UX_LOOK_VERSION = 'ux-look-2026-12-22.1'
+export const UX_LOOK_VERSION = 'ux-look-2026-12-22.2'
 
 /** What makes a public page look plain, as things a person can point at. `label` is what the console says. */
 export const UX_LOOK_SIGNS = {
@@ -271,7 +271,7 @@ export interface UxPagePromptContext {
 export function lookQuestion(): string {
   return [
     'One more question, for this page only: `look`. It is asked beside the rubric. It changes no score, and what you see for it is not an issue: score the page and list its issues first, as if it were not asked.',
-    '- `page`: "public" when the page presents, explains, compares or prices something for a visitor (a landing page, pricing, an article, a guide, a template). "other" for a screen people work in, a form, a sign-in, an error or legal text; then leave the rest empty.',
+    '- `page`: "public" when the page presents, compares or prices something for a visitor (a landing page, pricing, a comparison, a template, a list to look things up in). "other" for a help article or a how-to guide, a screen people work in, a form, a sign-in, an error or legal text; then leave the rest empty.',
     '- The screenshot is usually the first screen only. Judge what is in the picture. Never name a sign from the page text, and never guess what is further down.',
     '- `signs`: the ones you can point at, each with where it is on the screenshot (for example "the three cards under the title"). "Dated" or "boring" is taste, not a sign:',
     ...Object.entries(UX_LOOK_SIGNS).map(([id, s]) => `  - ${id}: ${s.asks}`),

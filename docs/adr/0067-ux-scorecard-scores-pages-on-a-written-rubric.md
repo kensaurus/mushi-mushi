@@ -288,8 +288,9 @@ What changed:
 2. **Public is a fact, not a guess.** The page was opened with no account (the
    run's `has_account` is false, or it is a website check, or the CLI opened it
    without a profile) and its address is not a sign-in page. A run that does
-   not say is not asked. Some of these pages are still tools, forms or legal
-   text; the model says so and there is no answer.
+   not say is not asked. Some of these pages are still tools, forms, legal
+   text, help articles or how-to guides, which may be plain; the model says so
+   and there is no answer.
 3. **It has its own version** (`UX_LOOK_VERSION`), in a public page's cache key
    only. The rubric version did not move, so signed-in pages keep their
    prompt, their cached scores and their trend. Each public page is scored

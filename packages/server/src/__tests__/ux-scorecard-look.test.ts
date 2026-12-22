@@ -106,6 +106,16 @@ describe('reading the answer', () => {
     expect(parsed({ ...PLAIN, plain: 'no' }).look).toEqual({ plain: false, signs: [], change: '', version: UX_LOOK_VERSION })
   })
 
+  it('a help article gets no answer: the question calls it "other", and its signs are dropped with the score kept', () => {
+    const pageLine = lookQuestion().split('\n').find((l) => l.startsWith('- `page`'))!
+    const [asked, leftOut] = pageLine.split('"other" for')
+    expect(leftOut).toContain('a help article or a how-to guide')
+    expect(asked).not.toMatch(/article|guide|explains/)
+    const article = parsed({ ...PLAIN, page: 'other' }, { ...pub, key: '/help/connect', path: '/help/connect', label: 'Connect an account' })
+    expect(article.look).toBeUndefined()
+    expect(article.overall).toBe(8)
+  })
+
   it('a missing or unclear answer, or a page that is a tool or a form, is no answer and never fails the page', () => {
     for (const look of [undefined, null, 'yes', [], {}, { ...PLAIN, plain: 'maybe' }, { ...PLAIN, page: 'other' }, { ...PLAIN, page: undefined }]) {
       const v = parsed(look)
