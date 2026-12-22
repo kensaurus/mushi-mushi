@@ -178,6 +178,8 @@ export async function capturePage(
     steps?: readonly ReplayStep[]
     /** The screen's identity when it is not the path (a state: `<path>?panel=<slug>`). */
     key?: string
+    /** The browser has no account: a page that does not turn into a sign-in is a public page (its look is asked about). */
+    signedOut?: boolean
   },
 ): Promise<PageCapture> {
   const consoleErrors: string[] = []
@@ -203,6 +205,7 @@ export async function capturePage(
   const serious = probes?.axe.filter((v) => v.impact === 'serious') ?? []
   const critical = probes?.axe.filter((v) => v.impact === 'critical') ?? []
   const key = scorecardPageKey(input.key ?? input.path)
+  const publicPage = input.signedOut === true && !SIGN_IN_PATH_RE.test(new URL(page.url()).pathname) && (await page.locator('input[type="password"]:visible').count()) === 0
   return {
     early,
     settled,
@@ -233,6 +236,7 @@ export async function capturePage(
       cls: probes?.cls ?? 0,
       viewport: { width: input.viewport.width, height: input.viewport.height },
       ...(f.look && f.look.textNodes > 0 ? { look: f.look } : {}),
+      ...(publicPage ? { publicPage } : {}),
     },
   }
 }
@@ -291,7 +295,7 @@ export function localScorer(via: Exclude<ScoreVia, 'server'>, model: string, cli
     name: `${via}:${model}`,
     async score(facts, folder, ctx) {
       const images = ['early.png', 'settled.png'].filter((n) => existsSync(join(folder, n)))
-      const prompt = `${pageSystemPrompt()}\n\n${pageUserPrompt(facts, { ...ctx, images })}`
+      const prompt = `${pageSystemPrompt(facts)}\n\n${pageUserPrompt(facts, { ...ctx, images })}`
       const a = await ask(prompt, folder, images)
       if (!a.text) return { error: a.error ?? 'No answer.' }
       const parsed = parsePageAnswer(a.text, facts)
@@ -506,7 +510,7 @@ async function captureAll(opts: ScorecardOptions, dir: string, progress: (m: str
       const ctx = await session.freshContext()
       const page = await ctx.newPage()
       try {
-        const cap = await capturePage(page, { baseUrl: opts.url, path, viewport, ignore: session.ignore })
+        const cap = await capturePage(page, { baseUrl: opts.url, path, viewport, ignore: session.ignore, signedOut: !opts.profileDir })
         out.push({ folder: writeCapture(dir, cap), facts: cap.facts })
         progress(`captured ${path} (${cap.facts.settleMs == null ? 'settle time not measured' : cap.facts.settleMs >= MAX_SETTLE_MS ? `still changing after ${MAX_SETTLE_MS / 1000} s` : `${(cap.facts.settleMs / 1000).toFixed(1)} s`})`)
       } catch (err) {

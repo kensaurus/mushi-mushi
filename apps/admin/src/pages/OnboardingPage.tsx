@@ -54,7 +54,13 @@ import {
   type CreatedProjectInfo,
 } from '../components/ProjectCreatedSuccessPanel'
 import { CliSetupGuide } from '../components/CliSetupGuide'
-import { isCliSetupMode, shouldFocusCreateForm, shouldShowOnboardingCreateForm } from '../lib/onboardingCliSetup'
+import {
+  isCliSetupMode,
+  nextOnboardingTabParams,
+  resolveDefaultOnboardingTab,
+  shouldFocusCreateForm,
+  shouldShowOnboardingCreateForm,
+} from '../lib/onboardingCliSetup'
 import { clearStoredInstanceConfig, RESOLVED_API_URL } from '../lib/env'
 import { useAuth } from '../lib/auth'
 import { useEntitlements } from '../lib/useEntitlements'
@@ -169,7 +175,7 @@ export function OnboardingPage() {
 
   const tabParam = resolveTabParam(searchParams.get('tab'))
   const setupCliMode = isCliSetupMode(searchParams)
-  const activeTab: OnboardingTabId = isOnboardingTab(tabParam) ? tabParam : 'overview'
+  const activeTab: OnboardingTabId = isOnboardingTab(tabParam) ? tabParam : resolveDefaultOnboardingTab(setupCliMode)
 
   const statsData = activation.stats
   const statsLoading = activation.loading
@@ -201,12 +207,10 @@ export function OnboardingPage() {
 
   const setActiveTab = useCallback(
     (id: OnboardingTabId) => {
-      const next = new URLSearchParams(searchParams)
-      if (id === 'overview') next.delete('tab')
-      else next.set('tab', id)
+      const next = nextOnboardingTabParams(searchParams, id, setupCliMode)
       setSearchParams(next, { replace: true, preventScrollReset: true })
     },
-    [searchParams, setSearchParams],
+    [searchParams, setSearchParams, setupCliMode],
   )
 
   const [projectName, setProjectName] = useState('')
@@ -239,11 +243,6 @@ export function OnboardingPage() {
       alive = false
     }
   }, [signupCheckId])
-
-  useEffect(() => {
-    if (!setupCliMode) return
-    if (tabParam !== 'steps') setActiveTab('steps')
-  }, [setupCliMode, tabParam, setActiveTab])
 
   useEffect(() => {
     if (!shouldFocusCreateForm(searchParams)) return
@@ -322,7 +321,10 @@ export function OnboardingPage() {
   useEffect(() => {
     if (firstRunEligible && viewParam !== 'all') setFirstRunHeld(true)
   }, [firstRunEligible, viewParam])
-  const firstRun = viewParam !== 'all' && (firstRunEligible || firstRunHeld)
+  // A link to one tab ("Add the report button" → ?tab=sdk) shows that tab, not the wizard. It needs
+  // an app: without one there is only the first step, naming it.
+  const tabAsked = isOnboardingTab(tabParam) && setup.hasAnyProject
+  const firstRun = viewParam !== 'all' && !tabAsked && (firstRunEligible || firstRunHeld)
   const setView = useCallback(
     (view: 'all' | null) => {
       const next = new URLSearchParams(searchParams)
@@ -959,9 +961,12 @@ export function OnboardingPage() {
             >
               Follow the test bug →
             </Btn>
-            <Link to="/judge" className="text-xs text-fg-muted underline hover:no-underline">
-              See judge scores
-            </Link>
+            {/* /judge is staff only (OperatorRoute). */}
+            {ent.isOperator ? (
+              <Link to="/judge" className="text-xs text-fg-muted underline hover:no-underline">
+                See judge scores
+              </Link>
+            ) : null}
             <Link to="/lessons" className="text-xs text-fg-muted underline hover:no-underline">
               See lesson library
             </Link>
@@ -1037,7 +1042,9 @@ export function OnboardingPage() {
         <OnboardingSetupReadout stats={stats} />
       ) : null}
 
-      <p className="text-center flex items-center justify-center gap-3">
+      {/* With no app, Home sends the person straight back here, so neither way out is offered. */}
+      {setup.hasAnyProject ? (
+      <p className="text-center flex items-center justify-center gap-3" data-testid="onboarding-footer">
       <Btn
         variant="ghost"
         size="sm"
@@ -1063,7 +1070,8 @@ export function OnboardingPage() {
           </Btn>
         </>
       )}
-    </p>
+      </p>
+      ) : null}
     </div>
   )
 }

@@ -24,11 +24,14 @@ export function publicText(el: Element, max: number, selector: string, scrub: (t
  *   page (the screenshot redaction list). An element inside one, or holding
  *   one, is reported without its text.
  * @param scrubText Runs over the element text that is kept (the PII scrubber).
+ * @param hint The on-screen hint, also spoken to a screen reader.
+ * @param label The picker's name for a screen reader, in the reporter's language.
  */
 export function createElementSelector(
   privateSelector: () => string = () => '',
   scrubText: (text: string) => string = (text) => text,
   hint: () => string = () => 'Click or Tab+Enter · Esc',
+  label: () => string = () => 'Point at it',
 ): ElementSelector {
   let active = false;
   let overlay: HTMLDivElement | null = null;
@@ -140,7 +143,7 @@ export function createElementSelector(
     const el = document.createElement('div');
     el.tabIndex = -1;
     el.setAttribute('role', 'application');
-    el.setAttribute('aria-label', 'Element picker');
+    el.setAttribute('aria-label', label());
     el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;cursor:crosshair;background:transparent;outline:none';
     document.body.appendChild(el);
     return el;
@@ -250,8 +253,11 @@ export function createElementSelector(
       const queued = pendingKeys.splice(0);
       for (const ev of queued) keyboard.handleKeyDown(ev);
     }).catch(() => {
-      // The file did not load: pointer and Esc still work, and the next key tries again.
+      if (!active || session !== mySession) return;
       keyboardLoad = null;
+      // The file did not load. The pointer still works, but a keyboard user would press
+      // keys that do nothing, so give them the form back.
+      if (pendingKeys.length) finish(null);
     });
     return keyboardLoad;
   }

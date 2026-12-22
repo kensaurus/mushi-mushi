@@ -99,7 +99,7 @@ function forwardTo(fn: 'api-ext' | 'api-loop' | 'api-more' | 'api-repo', paths: 
     const forward = (c: { req: { raw: Request; path: string } }) =>
       proxyToFunction(c.req.raw, fn, c.req.path.replace(/^\/api(?=\/)/, ''), {
         supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
-        // Signs the visitor's IP for per-IP limits in api-ext (production-check.ts).
+        // Signs the visitor's IP for per-IP limits (production-check.ts, landing-visits.ts).
         clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
       });
     if (methods) app.on(methods, path, forward);
@@ -897,8 +897,8 @@ forwardToApiMore(['/v1/admin/costs', '/v1/admin/costs/*']);
 forwardToApiRepo(['/v1/admin/projects/:id/privacy-status', '/v1/admin/privacy-status', '/v1/admin/projects/:id/evolution-history'], ['GET']);
 // tester-marketplace.ts (tester portal, public marketplace and roadmap,
 // submission and redemption review, Tremendous webhook); deploy size limit,
-// 2026-10-26. Exact /v1/tester/* paths: community.ts serves others there.
-forwardToApiExt([
+// 2026-10-26; api-repo since 2026-12-22 (api-ext's upload budget). Exact /v1/tester/* paths: community.ts serves others there.
+forwardToApiRepo([
   '/v1/public/marketplace/*',
   '/v1/public/roadmap/*',
   '/v1/me/tester-status',
@@ -1023,9 +1023,8 @@ registerFindingExplainRoutes(app);
 registerGateFindingDismissRoutes(app);
 // portfolio-funnel.ts: served by api-ext, beside events-admin.ts (api upload budget, release 15).
 forwardToApiExt(['/v1/admin/orgs/:orgId/funnel']);
-// spend-ledger.ts (the org's bill imports): served by api-ext for the same
-// reason; a few calls a day.
-forwardToApiExt(['/v1/admin/orgs/:orgId/spend', '/v1/admin/orgs/:orgId/spend/imports', '/v1/admin/orgs/:orgId/spend/imports/:importId']);
+// spend-ledger.ts (the org's bill imports): api-repo since 2026-12-22 (api-ext's upload budget); a few calls a day.
+forwardToApiRepo(['/v1/admin/orgs/:orgId/spend', '/v1/admin/orgs/:orgId/spend/imports', '/v1/admin/orgs/:orgId/spend/imports/:importId']);
 // break-even.ts (ADR 0098, each app's paying-customer target): served by api-loop (api size budget, 2026-12-02).
 forwardToApiLoop([
   '/v1/admin/orgs/:orgId/break-even',
@@ -1064,9 +1063,10 @@ forwardToApiRepo([
   '/v1/admin/projects/:pid/ux-runs/:runId/surfaces/:key/report',
   '/v1/admin/projects/:pid/ux-runs/:runId/uploads',
 ]);
-// Free Production Check and the public scoreboard (production-check.ts,
-// public-scoreboard.ts): the docs /check and /proof pages.
-forwardToApiExt(['/v1/public/production-check', '/v1/public/production-check/:id', '/v1/public/scoreboard']);
+// Free Production Check (production-check.ts: api-repo since 2026-12-22, api-ext's upload budget) and the
+// public scoreboard (public-scoreboard.ts): the docs /check and /proof pages.
+forwardToApiRepo(['/v1/public/production-check', '/v1/public/production-check/:id']);
+forwardToApiExt(['/v1/public/scoreboard']);
 // Fresh-eyes runs (fresh-eyes.ts, ADR 0053).
 forwardToApiLoop([
   '/v1/admin/fresh-eyes/test-account',
@@ -1132,8 +1132,8 @@ forwardToApiLoop([
   '/v1/admin/projects/:pid/personas/:id',
   '/v1/admin/projects/:pid/test-accounts',
 ]);
-// pull-requests.ts (open PRs, merge one): api-more since 2026-12-06 (api upload budget, release 8).
-forwardToApiMore(['/v1/admin/projects/:pid/pull-requests', '/v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge']);
+// pull-requests.ts (open PRs, merge one): api-repo since 2026-12-22 (api-more's upload budget).
+forwardToApiRepo(['/v1/admin/projects/:pid/pull-requests', '/v1/admin/projects/:pid/pull-requests/:owner/:repo/:number/merge']);
 // project-groups.ts (an organization's app groups): api-more since 2026-12-06 (api upload budget, release 7.2).
 forwardToApiMore(['/v1/admin/orgs/:orgId/project-groups', '/v1/admin/orgs/:orgId/project-groups/:gid', '/v1/admin/orgs/:orgId/project-groups/:gid/projects']);
 registerBootstrapRoutes(app);

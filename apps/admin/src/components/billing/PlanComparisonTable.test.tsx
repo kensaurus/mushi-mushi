@@ -11,6 +11,7 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { isPlanToFill, PlanComparisonTable, planFit, planPriceLabel } from './PlanComparisonTable'
@@ -40,7 +41,7 @@ afterEach(() => {
 
 function render(props: Partial<Parameters<typeof PlanComparisonTable>[0]> = {}) {
   act(() => {
-    root.render(createElement(PlanComparisonTable, { plans: PLANS, currentPlanId: 'free_cloud', ...props }))
+    root.render(createElement(MemoryRouter, null, createElement(PlanComparisonTable, { plans: PLANS, currentPlanId: 'free_cloud', ...props })))
   })
   return container.textContent ?? ''
 }
@@ -98,7 +99,43 @@ describe('PlanComparisonTable', () => {
     render({ onSelectPlan })
     const builder = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Start Builder')!
     act(() => builder.click())
-    expect(onSelectPlan).toHaveBeenCalledWith('indie')
+    expect(onSelectPlan).toHaveBeenCalledWith('indie', 'monthly')
+  })
+
+  const press = (label: string) => {
+    const b = [...container.querySelectorAll<HTMLElement>('button, a, [role="radio"], [role="tab"]')].find((x) => x.textContent === label)
+    if (!b) throw new Error(`no "${label}"`)
+    act(() => b.click())
+  }
+  const YEARLY = PLANS.map((p) => (p.id === 'indie' ? { ...p, annual_price_usd: 290 } : p))
+
+  // mushi-report 1a363a2d: the terms said "or yearly" and nothing on the tab could start a yearly plan.
+  it('starts a yearly plan from the table, at the price it shows; no switch without a yearly price', () => {
+    const onSelectPlan = vi.fn()
+    render({ onSelectPlan, plans: YEARLY })
+    press('Yearly')
+    expect(container.textContent).toContain('$290 a year')
+    press('Start Builder')
+    // Studio has no yearly price here: it keeps its monthly price and is bought monthly.
+    press('Start Studio')
+    expect(onSelectPlan.mock.calls).toEqual([['indie', 'annual'], ['pro', 'monthly']])
+    expect(render({ onSelectPlan, plans: PLANS })).not.toContain('Yearly')
+  })
+
+  it('a team with no app is told why there is no button, with the way to add one', () => {
+    expect(render({ needsApp: true })).toContain('this team has none yet')
+    expect(container.querySelector('[data-testid="plans-need-app"] a')?.getAttribute('href')).toBe('/onboarding')
+  })
+
+  // mushi-report 0b352c45: the server refuses a change to Free, so the button could only fail.
+  it('a paying team cancels to get to Free; no plan offers "Switch to Free"', () => {
+    const onCancelPlan = vi.fn()
+    const text = render({ currentPlanId: 'indie', onSelectPlan: vi.fn(), onCancelPlan })
+    expect(text).not.toContain('Switch to Free')
+    expect(text).toContain('Your plan runs to the end of the paid period.')
+    press('Cancel plan')
+    expect(onCancelPlan).toHaveBeenCalledTimes(1)
+    expect(render({ currentPlanId: 'free_cloud', onSelectPlan: vi.fn(), onCancelPlan })).not.toContain('Cancel plan')
   })
 
   // Consistency pass 2026-12-06: each plan column needs 8rem, so at 390 px the table ran 222 px

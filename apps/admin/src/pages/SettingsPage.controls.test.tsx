@@ -19,6 +19,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { comprehensionProblems } from '../lib/comprehension'
+import { SETTINGS_TAB_LABELS } from '../lib/settingsTabExplainer'
 
 const PROJECT = '44444444-4444-4444-8444-444444444444'
 
@@ -93,7 +94,7 @@ const BUDGET = {
 }
 
 // `byok`: the plan includes own AI keys (only the AI keys test turns it on; the budgets stay on Free).
-const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, byok: false, keys: [] as unknown[] }))
+const state = vi.hoisted(() => ({ fx: null as unknown as Fixture, byok: false, keys: [] as unknown[], project: null as string | null }))
 const pageData = (data: unknown) => ({ data, loading: false, error: null, errorCode: null, errorMessage: null, isValidating: false, lastFetchedAt: null, reload: vi.fn() })
 
 function dataFor(path: string): unknown {
@@ -136,7 +137,7 @@ vi.mock('../lib/useEntitlements', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useEntitlements: () => ({ canEditProject: true, has: (flag: string) => state.byok && flag === 'byok', isOperator: false, isSuperAdmin: false, loading: false, planName: state.byok ? 'Studio' : 'Free' }),
 }))
-vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => PROJECT }))
+vi.mock('../components/ProjectSwitcher', () => ({ useActiveProjectId: () => state.project }))
 vi.mock('../lib/realtime', () => ({ useRealtimeReload: () => ({ channelState: 'idle' }) }))
 vi.mock('../lib/pageContext', () => ({ usePublishPageContext: () => {} }))
 vi.mock('../lib/copy', () => ({ usePageCopy: () => null }))
@@ -189,6 +190,7 @@ describe('Settings control budget (ADR 0069)', () => {
     try { localStorage.clear() } catch { /* no storage */ }
     state.byok = false
     state.keys = []
+    state.project = PROJECT
   })
 
   afterEach(() => {
@@ -229,6 +231,38 @@ describe('Settings control budget (ADR 0069)', () => {
       container.querySelector<HTMLButtonElement>('[data-testid="settings-advanced-toggle"]')!.click()
     })
     for (const id of ADVANCED) expect(container.querySelector(`#${id}`), id).not.toBeNull()
+  })
+
+  // mushi-report cb83f73a: an unsaved edit stayed on screen after switching apps, and Save wrote it to the other app.
+  it('drops an unsaved edit when the app is switched, so it cannot be saved onto the other app', async () => {
+    await mountSettings(ESTABLISHED)
+    const budget = () => container.querySelector<HTMLInputElement>('#spend-limit-monthly_llm_budget_usd')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(budget(), '75')
+      budget().dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(budget().value).toBe('75')
+    state.project = '55555555-5555-4555-8555-555555555555'
+    await mountSettings(ESTABLISHED)
+    expect(budget().value).toBe('')
+  })
+
+  // mushi-report e412e270: with no app, Settings was one "No apps yet" and passkeys, two-step sign-in
+  // and the display settings could not be reached.
+  it('with no app, the account and display settings still open', async () => {
+    state.project = null
+    await mountSettings(FRESH)
+    const tabs = [...container.querySelectorAll('[data-testid="settings-tab-strip"] [role="tab"]')].map((t) => t.textContent)
+    expect(tabs).toEqual([SETTINGS_TAB_LABELS.general, SETTINGS_TAB_LABELS.security, SETTINGS_TAB_LABELS.display])
+    expect(container.querySelector('[data-testid="no-app-state"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="settings-account-wide"]')).not.toBeNull()
+    for (const [entry, found] of [['/settings?tab=security', /Your authenticator app/], ['/settings?tab=display', /Display/]] as const) {
+      await act(async () => root.unmount())
+      root = createRoot(container)
+      await mountSettings(FRESH, entry)
+      expect(container.querySelector('[role="tabpanel"]')?.textContent, entry).toMatch(found)
+      expect(container.querySelector('[data-testid="no-app-state"]'), entry).toBeNull()
+    }
   })
 
   it('opens Advanced when a link points into it', async () => {

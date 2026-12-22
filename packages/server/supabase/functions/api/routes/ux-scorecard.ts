@@ -97,6 +97,7 @@ import {
   storedOverall,
   UxScorecardFacts,
   UxScorecardSnapshot,
+  withPublicPage,
 } from '../../_shared/ux-scorecard-io.ts'
 import {
   compareCandidates,
@@ -147,7 +148,7 @@ type Db = ReturnType<typeof getServiceClient>
 type Ctx = Context<{ Variables: Variables }>
 
 async function runRow(db: Db, projectId: string, localRunId: string) {
-  return db.from('ux_runs').select('id, kind, status, start_url, platform, findings, counts, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
+  return db.from('ux_runs').select('id, kind, status, start_url, platform, has_account, findings, counts, current_progress').eq('project_id', projectId).eq('local_run_id', localRunId).maybeSingle()
 }
 
 /** Access for a write: a member who is not a viewer, on a well-formed run id. */
@@ -166,7 +167,7 @@ async function writeAccess(c: Ctx, db: Db): Promise<{ projectId: string; localRu
 }
 
 /** The scorecard run a write names, or a response saying why there is none. */
-type ScorecardRunRow = { id: string; start_url: string | null; platform?: string | null; findings: unknown; counts: Record<string, unknown> | null; current_progress?: unknown }
+type ScorecardRunRow = { id: string; start_url: string | null; platform?: string | null; has_account?: boolean | null; findings: unknown; counts: Record<string, unknown> | null; current_progress?: unknown }
 
 /** A fix's branch capture (ADR 0112): its scores feed the quality gate only; it files no report and is no Screens check. */
 function isBranchCapture(run: ScorecardRunRow): boolean {
@@ -450,9 +451,10 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     const body = (await c.req.json().catch(() => null)) as { facts?: unknown; shots?: unknown; app?: unknown; about?: unknown; other_pages?: unknown; shot_hash?: unknown; rescore?: unknown; confirm?: unknown; anyway?: unknown } | null
     const parsedFacts = UxScorecardFacts.safeParse(body?.facts)
     if (!parsedFacts.success) return jsonError(c, 'VALIDATION_ERROR', parsedFacts.error.issues.slice(0, 3).map((i) => `facts.${i.path.join('.')}: ${i.message}`).join('; '))
-    const facts = parsedFacts.data as UxPageFacts
     const run = await scorecardRun(c, db, a.projectId, a.localRunId)
     if (run instanceof Response) return run
+    // A public page is asked one more question, whether it looks plain; a signed-in page's prompt and cache key never change.
+    const facts = withPublicPage(parsedFacts.data as UxPageFacts, { platform: run.platform, hasAccount: run.has_account, siteCheck: !!readSiteCheckProgress(run.current_progress), branchCapture: isBranchCapture(run) })
     const shotNames = (Array.isArray(body?.shots) ? body!.shots : []).filter((n): n is string => typeof n === 'string').slice(0, 2)
     const pageKey = scorecardPageKey(facts.key)
     // ADR 0112: a second look at a branch-capture page that fell past the hold line. Never the cache
@@ -527,7 +529,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
       }
       for (const s of signed ?? []) if (s.signedUrl) images.push(toPublicSupabaseUrl(s.signedUrl))
     }
-    const system = pageSystemPrompt()
+    const system = pageSystemPrompt(facts)
     const user = pageUserPrompt(facts, {
       app: typeof body?.app === 'string' ? body.app.slice(0, 120) : 'this app',
       about: typeof body?.about === 'string' ? body.about.slice(0, 300) : undefined,

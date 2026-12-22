@@ -87,7 +87,9 @@ export function activityActionLabel(
     return 'Quest completed'
   }
   const withoutId = raw.replace(/:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '')
-  return ACTION_LABELS[withoutId] ?? ACTION_LABELS[raw] ?? humanizeAction(withoutId)
+  // An app names its own actions, so `constructor` must not read a function off the table's prototype.
+  const known = [withoutId, raw].find((k) => Object.hasOwn(ACTION_LABELS, k))
+  return known ? ACTION_LABELS[known]! : humanizeAction(withoutId)
 }
 
 export function metadataPairs(
@@ -95,9 +97,11 @@ export function metadataPairs(
 ): MetadataPair[] {
   if (!metadata || typeof metadata !== 'object') return []
   const pairs: MetadataPair[] = []
+  const questName = metadata.quest_name
+  const named = typeof questName === 'string' && questName.trim() !== '' && !isBareUuid(questName)
   for (const [key, value] of Object.entries(metadata)) {
-    // A quest id (or any bare UUID) is not something you can scan. The name is.
-    if (isBareUuid(value)) continue
+    // The quest's name says what its id cannot. Any other id is the only thing the row has: it stays.
+    if (key === 'quest_id' && named) continue
     pairs.push({
       key,
       label: humanizeMetadataKey(key),

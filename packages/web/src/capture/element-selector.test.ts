@@ -212,6 +212,51 @@ describe('createElementSelector', () => {
     expect(await promise).toBeNull();
   });
 
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it.each([' ', 'Enter'])('holding %j while picking does not press the button that gets the focus back', async (key) => {
+    document.body.innerHTML = '<main><button id="a">First</button></main>';
+    const press = (type: string, repeat = false) => {
+      const e = new KeyboardEvent(type, { key, repeat, bubbles: true, cancelable: true });
+      document.getElementById('a')!.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const promise = createElementSelector().activate();
+    await waitForKeyboardPicker();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    press('keydown');
+    expect((await promise)?.id).toBe('a');
+
+    expect(press('keydown', true)).toBe(true);
+    expect(press('keyup')).toBe(true);
+    // Released: the next press belongs to the page again.
+    expect(press('keydown')).toBe(false);
+    expect(press('keyup')).toBe(false);
+  });
+
+  it('names the picker in the language of the form', () => {
+    const selector = createElementSelector(() => '', (t) => t, () => 'Clic', () => 'Señalar');
+    void selector.activate();
+    expect(document.querySelector('[role="application"]')!.getAttribute('aria-label')).toBe('Señalar');
+    selector.deactivate();
+  });
+
+  it('gives the form back when the keyboard file does not load and a key was pressed', async () => {
+    vi.resetModules();
+    vi.doMock('./element-selector-keyboard', () => {
+      throw new Error('chunk gone');
+    });
+    try {
+      const fresh = await import('./element-selector');
+      const promise = fresh.createElementSelector().activate();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      expect(await promise).toBeNull();
+      expect(document.querySelector('[role="application"]')).toBeNull();
+    } finally {
+      vi.doUnmock('./element-selector-keyboard');
+      vi.resetModules();
+    }
+  });
+
   it('a tap on the hint cancels, so a phone without an Esc key can get out', async () => {
     document.body.innerHTML = '<main><button id="a">First</button></main><div id="mushi-selector-hint">Tap ✕</div>';
     const hint = document.getElementById('mushi-selector-hint')!;
