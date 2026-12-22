@@ -463,13 +463,17 @@ export function LineSparkline({
           const isLabelPoint = labelIndices.has(i)
           if (!isActive && !isLabelPoint && !showAxes) return null
           return (
-            <circle
+            // A point with a round cap, not a circle: this drawing is stretched to the plot's width.
+            <path
               key={i}
-              cx={xAt(i)}
-              cy={yAt(v)}
-              r={isActive ? 2.2 : isLabelPoint || showAxes ? 1.8 : 0}
-              fill="currentColor"
-              className={isActive || isLabelPoint || showAxes ? 'opacity-90' : 'opacity-0'}
+              data-point={v}
+              d={`M${xAt(i)} ${yAt(v)}h0`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={isActive ? 6 : 4.5}
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              className="opacity-90"
             />
           )
         })}
