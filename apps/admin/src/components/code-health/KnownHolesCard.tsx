@@ -15,7 +15,7 @@
 
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Btn, Callout, Loading, Section, formatRelative, type BadgeTone } from '../ui'
+import { Badge, Btn, Callout, InfoHint, Loading, Section, formatRelative, type BadgeTone } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { usePageData } from '../../lib/usePageData'
 import { apiFetchMutate } from '../../lib/supabase'
@@ -152,17 +152,16 @@ export function KnownHolesCard({ projectId }: { projectId: string }) {
     <Section
       title="Known holes in your dependencies"
       action={
-        data?.available !== false ? (
-          <Btn kind="run" size="sm" variant="ghost" onClick={scan} loading={busy === 'scan'} disabled={busy != null} title="Check the lockfiles and runtime pins against OSV.dev now">
-            Check now
-          </Btn>
-        ) : undefined
+        <>
+          <InfoHint content="Published security advisories that match the exact versions in your lockfiles and pinned runtimes. Each one with a fix in production code becomes a bug report with the upgrade to make." />
+          {data?.available !== false ? (
+            <Btn kind="run" size="sm" variant="ghost" onClick={scan} loading={busy === 'scan'} disabled={busy != null} title="Check the lockfiles and runtime pins against OSV.dev now">
+              Check now
+            </Btn>
+          ) : null}
+        </>
       }
     >
-      <HelpNote className="mb-3">
-        Published security advisories that match the exact versions in your lockfiles and pinned runtimes. Each one with a fix in production
-        code becomes a bug report with the upgrade to make.
-      </HelpNote>
       {notice && (
         <Callout tone={notice.tone} className="mb-2">
           <span role="status">{notice.text}</span>
