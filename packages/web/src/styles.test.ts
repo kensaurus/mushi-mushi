@@ -58,6 +58,24 @@ describe('getWidgetStyles', () => {
     }
   });
 
+  it('keeps the brand banner readable in both themes', () => {
+    const rgb = (color: string): [number, number, number] => {
+      const h = { black: '#000000', white: '#ffffff' }[color] ?? color;
+      return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+    };
+    for (const theme of ['light', 'dark'] as const) {
+      const css = getWidgetStyles(theme);
+      const rule = (sel: string) => css.slice(css.indexOf(`${sel} {`)).split('}')[0]!;
+      const color = (sel: string, prop: string) => rgb(rule(sel).match(new RegExp(`[\\s;]${prop}: ([^;]+);`))![1]!);
+      const bar = color('.mushi-banner.brand', 'background');
+      expect(contrastingInk(bar, color('.mushi-banner.brand', 'color')).ratio).toBeGreaterThanOrEqual(4.5);
+      const btn = '.mushi-banner.brand .mushi-banner-btn';
+      expect(contrastingInk(color(btn, 'background'), color(btn, 'color')).ratio).toBeGreaterThanOrEqual(4.5);
+    }
+    // The focus ring takes the button's text colour and sits inside the button, so it shows on any bar.
+    expect(getWidgetStyles('light')).toMatch(/\.mushi-banner-btn:focus-visible \{[^}]*currentColor;[^}]*outline-offset: -\d/);
+  });
+
   it('measures contrast for the page-accent guard', () => {
     expect(contrastingInk([255, 255, 255], [255, 255, 255]).ratio).toBeCloseTo(1, 5);
     expect(contrastingInk([0, 0, 0], [255, 255, 255]).ratio).toBeCloseTo(21, 0);

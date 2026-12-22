@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process'
 import type { MetadataRoute } from 'next'
 import type { PageMapItem } from 'nextra'
 import { getPageMap } from 'nextra/page-map'
 import { isNoindexFrontMatter } from '../lib/noindex'
-import { lastModifiedFromFrontMatter } from '../lib/sitemap-dates'
+import { lastModifiedFromFrontMatter, lastModifiedFromGit, newestDatePerFile } from '../lib/sitemap-dates'
 import { DOCS_SITE, PRODUCT_ROOT } from '../lib/structured-data'
 
 // Canonical docs origin — matches `metadataBase` + openGraph in app/layout.tsx.
@@ -57,6 +58,20 @@ function collectRoutes(items: PageMapItem[], acc: Map<string, Date | undefined>)
  */
 const NOINDEX_ROUTES: ReadonlySet<string> = new Set(['/r'])
 
+/**
+ * Newest commit per content file. Empty in a shallow clone (every file would
+ * carry the same, wrong date) and where git is missing, as in a Docker build.
+ */
+function gitDates(): ReadonlyMap<string, Date> {
+  const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })
+  try {
+    if (git('rev-parse', '--is-shallow-repository').trim() !== 'false') return new Map()
+    return newestDatePerFile(git('-c', 'core.quotePath=false', 'log', '--format=%x00%cI', '--name-only', '--relative', '--', 'content'))
+  } catch {
+    return new Map()
+  }
+}
+
 export const dynamic = 'force-static'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -68,9 +83,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // The landing's canonical is the product root (see [[...mdxPath]]/page.tsx),
   // so the sitemap must list that URL — not the /docs duplicate — for `/`.
-  // `lastModified` only when the page's front matter dates it (lib/sitemap-dates.ts).
+  // `lastModified` only when front matter or git dates the page (lib/sitemap-dates.ts).
+  const dates = gitDates()
   return [...routes.keys()].sort().map((route) => {
-    const lastModified = routes.get(route)
+    const lastModified = routes.get(route) ?? lastModifiedFromGit(route, dates)
     return {
       url: route === '/' ? PRODUCT_ROOT : `${SITE}${route}`,
       ...(lastModified ? { lastModified } : {}),

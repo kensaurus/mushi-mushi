@@ -1,6 +1,12 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createElementSelector } from './element-selector';
 import { privateSelector } from './private';
+
+async function waitForKeyboardPicker() {
+  await vi.waitFor(() => {
+    expect(document.querySelector('[data-mushi-picker-live="true"]')).not.toBeNull();
+  });
+}
 
 describe('createElementSelector', () => {
   beforeEach(() => {
@@ -90,5 +96,161 @@ describe('createElementSelector', () => {
       const el = await pick(document.getElementById('p')!, () => '[[bad');
       expect(el?.textContent).toBeUndefined();
     });
+  });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('navigates visible elements with Tab and arrow keys, announces the target in a live region, and selects on Enter', async () => {
+    document.body.innerHTML = `
+      <div id="mushi-mushi-widget"><button id="widget-btn">Widget</button></div>
+      <main>
+        <button id="first">Save changes</button>
+        <button id="hidden-btn" hidden>Hidden action</button>
+        <a id="second" href="/pricing">Pricing</a>
+      </main>
+    `;
+    const selector = createElementSelector();
+    const promise = selector.activate();
+    await waitForKeyboardPicker();
+
+    // Tab moves highlight to the first visible page element, skipping the widget host.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    const live = document.querySelector('[aria-live="polite"]');
+    expect(live).not.toBeNull();
+    expect(live!.textContent).toContain('Save changes');
+
+    // ArrowDown moves to the next visible element, skipping the hidden button.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(live!.textContent).toContain('Pricing');
+
+    // Shift+Tab moves back to the first element.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect(live!.textContent).toContain('Save changes');
+
+    // ArrowRight moves forward again, then Enter confirms the highlighted element.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+    const result = await promise;
+    expect(result?.id).toBe('second');
+    expect(result?.tagName).toBe('a');
+    expect(selector.isActive()).toBe(false);
+    expect(document.querySelector('[data-mushi-picker-live="true"]')).toBeNull();
+  });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('omits private element text from the keyboard picker live region', async () => {
+    document.body.innerHTML = '<section data-private><button id="secret-btn">Account balance $4200</button></section>';
+    const selector = createElementSelector(() => '[data-private]');
+    const promise = selector.activate();
+    await waitForKeyboardPicker();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    const live = document.querySelector('[aria-live="polite"]');
+    expect(live?.textContent).toContain('button');
+    expect(live?.textContent).not.toContain('4200');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
+  });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('announces instructions on open, guides on Enter with no selection, and caches candidates across keystrokes', async () => {
+    document.body.innerHTML = '<main><button id="a">First</button><button id="b">Second</button></main>';
+    const styleSpy = vi.spyOn(window, 'getComputedStyle');
+    const selector = createElementSelector();
+    const promise = selector.activate();
+    await waitForKeyboardPicker();
+
+    const live = document.querySelector('[data-mushi-picker-live="true"]')!;
+    expect(live.textContent).toMatch(/Tab/);
+
+    // Enter with nothing highlighted announces guidance instead of silently doing nothing.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(live.textContent).toMatch(/Tab\+Enter/);
+    expect(selector.isActive()).toBe(true);
+
+    // First Tab collects candidates; subsequent key presses reuse the cache without recomputing styles.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    const callsAfterFirst = styleSpy.mock.calls.length;
+    expect(callsAfterFirst).toBeGreaterThan(0);
+
+    // Flush microtasks so MutationObserver processes overlay/liveRegion updates.
+    await Promise.resolve();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(styleSpy.mock.calls.length).toBe(callsAfterFirst);
+
+    // A real DOM change invalidates the cache so newly added elements become reachable.
+    const added = document.createElement('button');
+    added.id = 'c';
+    added.textContent = 'Third';
+    document.querySelector('main')!.appendChild(added);
+    await Promise.resolve();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    expect(live.textContent).toContain('Third');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
+    styleSpy.mockRestore();
+  });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('speaks the on-screen hint on open and on an empty Enter, then the position', async () => {
+    document.body.innerHTML = '<main><button id="a">First</button><button id="b">Second</button></main>';
+    const selector = createElementSelector(() => '', (t) => t, () => 'Clic o Tab+Enter');
+    const promise = selector.activate();
+    await waitForKeyboardPicker();
+    const live = document.querySelector('[data-mushi-picker-live="true"]')!;
+    expect(live.textContent).toBe('Clic o Tab+Enter');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(live.textContent).toBe('Clic o Tab+Enter');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(live.textContent).toContain('(1/2)');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
+  });
+
+  it('a tap on the hint cancels, so a phone without an Esc key can get out', async () => {
+    document.body.innerHTML = '<main><button id="a">First</button></main><div id="mushi-selector-hint">Tap ✕</div>';
+    const hint = document.getElementById('mushi-selector-hint')!;
+    const button = document.getElementById('a')!;
+    document.elementsFromPoint = vi.fn(() => [hint, button]);
+    const promise = createElementSelector().activate();
+    const layer = document.body.lastElementChild!;
+    layer.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
+  });
+
+  // mushi-report: 5ec5f9e8-0f0a-474e-955b-3310e0ef4f51
+  it('walks interactive elements and headings, skipping paragraphs, and leaves shadow roots to the pointer', async () => {
+    document.body.innerHTML = `
+      <main>
+        <h1 id="title">Checkout</h1>
+        <p id="blurb">A long paragraph a keyboard user should not have to tab through.</p>
+        <button id="pay">Pay now</button>
+        <div id="host"></div>
+      </main>
+    `;
+    const host = document.getElementById('host')!;
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<button id="shadow-btn">Inside shadow</button>';
+
+    const selector = createElementSelector();
+    const promise = selector.activate();
+    await waitForKeyboardPicker();
+    const live = document.querySelector('[data-mushi-picker-live="true"]')!;
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(live.textContent).toContain('Checkout');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect(live.textContent).toContain('Pay now');
+    expect(live.textContent).not.toContain('paragraph');
+    expect(live.textContent).not.toContain('Inside shadow');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(await promise).toBeNull();
   });
 });
