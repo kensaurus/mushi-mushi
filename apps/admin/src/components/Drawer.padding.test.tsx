@@ -49,7 +49,7 @@ describe('Drawer body inset', () => {
       'components/providers/ThresholdsDrawer.tsx',
       'components/iterate/PdcaRunDrawer.tsx',
       'pages/LessonsPage.tsx',
-      'pages/ReleasesPage.tsx',
+      'components/releases/ReleaseDrawer.tsx',
       'pages/DriftPage.tsx',
     ]) expect(src(f), f).toMatch(/<Drawer padded\b/)
   })

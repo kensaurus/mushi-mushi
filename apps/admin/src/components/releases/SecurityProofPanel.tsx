@@ -2,13 +2,14 @@
  * FILE: apps/admin/src/components/releases/SecurityProofPanel.tsx
  * PURPOSE: A release's Security proof (Plan 025 P4, ADR 0074): did the scans
  *          that ran in the app's own CI come back green for the commit this
- *          release ships? Four lanes as a pipeline (Dependencies → Secrets →
- *          AI review → Live site), each with its state, findings by severity,
- *          last run and a drill-down to the findings and their reports.
+ *          release ships? Four scans on one rail (Dependencies → Secrets →
+ *          AI review → Live site), each an icon with its state mark; a scan that
+ *          ran opens its findings and their reports.
  *
  *          A lane that never ran reads "No result", never green. A release
- *          without a commit reads "Not pinned" and offers to pin it. With no
- *          scans at all the panel offers the workflow (copy it, or a PR).
+ *          without a commit reads "Not pinned" and offers the app's recent
+ *          deploys to pin with one click. With no scans at all the panel is two
+ *          steps: add the workflow, pin the commit.
  *
  * Data: GET  /v1/admin/projects/:pid/security-proof?release=<rid>
  *       PUT  /v1/admin/projects/:pid/releases/:rid/commit        { commit_sha }
@@ -16,16 +17,16 @@
  *       POST /v1/admin/projects/:pid/security-workflow/pr        { prUrl }
  */
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch, apiFetchMutate } from '../../lib/supabase'
 import { actionErrorText } from '../../lib/actionErrorText'
 import { LINK_ACCENT } from '../../lib/chipTone'
 import {
-  connectorClass,
   dedupeText,
   LANE_STATE_LABEL,
   LANE_TOOL,
+  connectorClass,
   laneFindings,
   locationText,
   PROOF_BADGE,
@@ -34,21 +35,28 @@ import {
   severitySummary,
   scanSeverityTone,
   SHA_RE,
-  TONE_BADGE,
-  TONE_DOT,
   type LaneProof,
   type SecurityLane,
   type SecurityProofData,
 } from '../../lib/releaseShipView'
-import { Badge, Card, Btn, Callout, CodeValue, CopyButton, Input, LogBlock, RelativeTime, Skeleton } from '../ui'
+import { securityTab, type TabState } from '../../lib/releaseDrawerView'
+import { IconCatalog, IconGlobe, IconIntelligence, IconKey } from '../icons'
+import { StatusMark, type RunStatus } from '../signal/StatusMark'
+import { Badge, Btn, Callout, CodeValue, CopyButton, Input, LogBlock, RelativeTime, Skeleton } from '../ui'
+import { Details } from '../ui/Details'
 import { PageLoadError } from '../PageLoadError'
 import { HelpNote } from '../ui/HelpNote'
+import type { DeployRow } from './DeployTimeline'
 
 interface Props {
   projectId: string
   releaseId: string
   /** Viewers read the proof but cannot pin a commit or open a PR. */
   canEdit: boolean
+  /** The app's recent deploys: a commit to pin with one click. */
+  deploys?: readonly DeployRow[]
+  /** The tab's own mark follows this panel's state. */
+  onState?: (state: TabState) => void
 }
 
 type Load =
@@ -57,7 +65,7 @@ type Load =
   | { kind: 'pending' }
   | { kind: 'error'; message: string; code: string | null }
 
-export function SecurityProofPanel({ projectId, releaseId, canEdit }: Props) {
+export function SecurityProofPanel({ projectId, releaseId, canEdit, deploys, onState }: Props) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [open, setOpen] = useState<SecurityLane | null>(null)
   const path = `/v1/admin/projects/${projectId}/security-proof?release=${encodeURIComponent(releaseId)}`
@@ -73,11 +81,14 @@ export function SecurityProofPanel({ projectId, releaseId, canEdit }: Props) {
     void reload()
   }, [reload])
 
+  useEffect(() => {
+    if (load.kind === 'ready') onState?.(securityTab(load.proof))
+  }, [load, onState])
+
   return (
-    <section aria-labelledby={`proof-${releaseId}`} data-testid="security-proof-panel">
-      <Card className="space-y-3 p-3">
+    <section aria-labelledby={`proof-${releaseId}`} data-testid="security-proof-panel" className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id={`proof-${releaseId}`} className="text-xs font-semibold text-fg-secondary">Security proof</h3>
+        <h3 id={`proof-${releaseId}`} className="sr-only">Security proof</h3>
         {load.kind === 'ready' && (
           <Badge tone={PROOF_BADGE[load.proof.state].tone} aria-label={`Security proof: ${PROOF_BADGE[load.proof.state].label}`}>
             {PROOF_BADGE[load.proof.state].label}
@@ -103,67 +114,112 @@ export function SecurityProofPanel({ projectId, releaseId, canEdit }: Props) {
 
       {load.kind === 'ready' && (
         <>
-          <p className="text-xs text-fg-muted">{load.proof.headline}</p>
-          <LanePipeline lanes={load.proof.lanes} open={open} onToggle={(l) => setOpen((cur) => (cur === l ? null : l))} />
+          <LaneRail lanes={load.proof.lanes} neverRan={proofNeverRan(load.proof)} open={open} onToggle={(l) => setOpen((cur) => (cur === l ? null : l))} />
+          {!proofNeverRan(load.proof) && <p className="text-xs text-fg-secondary">{load.proof.headline}</p>}
           {open && (
             <LaneDetail
               lane={load.proof.lanes.find((l) => l.lane === open) ?? null}
               findings={laneFindings(load.proof.findings, open)}
             />
           )}
-          {load.proof.state === 'not_pinned' && <PinCommit projectId={projectId} releaseId={releaseId} canEdit={canEdit} onPinned={() => void reload()} />}
-          {load.proof.commitSha && (
-            <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-              <span>Prove this commit from your terminal:</span>
-              <CodeValue value={proveCommand(load.proof.commitSha)} inline />
+          {proofNeverRan(load.proof) ? (
+            <ol role="list" className="space-y-4">
+              <SetupStep n={1} title="Add the scans to your repo">
+                <WorkflowSetup projectId={projectId} canEdit={canEdit} workflowPath={load.proof.workflowPath} />
+              </SetupStep>
+              <SetupStep n={2} title="Pick the commit this release ships" done={load.proof.state !== 'not_pinned'}>
+                {load.proof.state === 'not_pinned' && <PinCommit projectId={projectId} releaseId={releaseId} canEdit={canEdit} deploys={deploys} onPinned={() => void reload()} />}
+              </SetupStep>
+            </ol>
+          ) : load.proof.state === 'not_pinned' ? (
+            <div className="space-y-2">
+              <h4 className="text-xs font-semibold text-fg-secondary">Pick the commit this release ships</h4>
+              <PinCommit projectId={projectId} releaseId={releaseId} canEdit={canEdit} deploys={deploys} onPinned={() => void reload()} />
             </div>
+          ) : null}
+          {load.proof.commitSha && (
+            <Details summary="Run the scans on this commit" className="text-xs">
+              <CodeValue value={proveCommand(load.proof.commitSha)} inline />
+            </Details>
           )}
-          {proofNeverRan(load.proof) && <WorkflowSetup projectId={projectId} canEdit={canEdit} workflowPath={load.proof.workflowPath} />}
         </>
       )}
-      </Card>
     </section>
   )
 }
 
-function LanePipeline({ lanes, open, onToggle }: { lanes: LaneProof[]; open: SecurityLane | null; onToggle: (l: SecurityLane) => void }) {
+const LANE_ICON: Record<SecurityLane, ComponentType<{ size?: number }>> = { dependencies: IconCatalog, secrets: IconKey, ai_review: IconIntelligence, dast: IconGlobe }
+const LANE_NAME: Record<SecurityLane, string> = { dependencies: 'Dependencies', secrets: 'Secrets', ai_review: 'AI review', dast: 'Live site' }
+
+function laneStatus(l: LaneProof, neverRan: boolean): RunStatus {
+  if (neverRan) return 'idle'
+  if (l.tone === 'ok') return 'passed'
+  if (l.tone === 'danger') return l.state === 'unknown' ? 'waiting' : 'failed'
+  if (l.tone === 'warn') return 'waiting'
+  return 'idle'
+}
+
+/** The four scans on one rail. A scan with nothing behind it is a picture, not a button that opens nothing. */
+function LaneRail({ lanes, neverRan, open, onToggle }: { lanes: LaneProof[]; neverRan: boolean; open: SecurityLane | null; onToggle: (l: SecurityLane) => void }) {
   return (
-    <ol role="list" aria-label="Scan lanes" className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:gap-0">
+    <ol role="list" aria-label="Scans" className="grid grid-cols-4">
       {lanes.map((l, i) => {
-        const findingsText = severitySummary(l.counts)
-        return (
-          <li key={l.lane} className="relative flex min-w-0 sm:pr-3" data-testid={`lane-${l.lane}`}>
-            {i < lanes.length - 1 && (
-              <span aria-hidden className={`absolute right-0 top-4 hidden h-px w-3 sm:block ${connectorClass(l.tone, lanes[i + 1].tone)}`} />
-            )}
-            <div className={`flex w-full min-w-0 flex-col gap-1 border-t-2 pt-2 ${open === l.lane ? 'border-accent' : 'border-rule-subtle'}`}>
-              <div className="flex items-center gap-1.5">
-                <span
-                  aria-hidden
-                  className={`h-2.5 w-2.5 shrink-0 rounded-full border ${TONE_DOT[l.tone]} ${l.state === 'unknown' && l.required ? 'motion-safe:animate-pulse' : ''}`}
-                />
-                <span className="truncate text-xs font-medium text-fg">{l.label}</span>
-                {!l.required && <span className="text-3xs text-fg-faint">optional</span>}
-              </div>
-              <Badge tone={TONE_BADGE[l.tone]}>{LANE_STATE_LABEL[l.state]}</Badge>
-              <span className="text-xs text-fg-muted">{findingsText || (l.state === 'passed' ? 'No findings' : '—')}</span>
-              <span className="text-3xs text-fg-faint">
-                {l.run ? <>Last run <RelativeTime value={l.run.finished_at} /></> : 'Never ran for this release'}
+        const Icon = LANE_ICON[l.lane]
+        const status = laneStatus(l, neverRan)
+        const next = lanes[i + 1]
+        const ran = l.run !== null || l.counts.total > 0
+        const isOpen = open === l.lane
+        const word = severitySummary(l.counts) || LANE_STATE_LABEL[l.state]
+        const face = (
+          <>
+            <span className="relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface-overlay text-fg">
+              <Icon size={18} />
+              <span className="absolute -right-0.5 -bottom-0.5 rounded-full bg-surface p-px">
+                <StatusMark key={status} status={status} size={13} className="ci-pop" />
               </span>
-              <Btn kind="open" glyph="down"
-                size="sm"
-                variant="ghost"
-                aria-expanded={open === l.lane}
+            </span>
+            <span className={`text-xs font-medium ${isOpen ? 'text-accent-foreground' : 'text-fg'}`}>{LANE_NAME[l.lane]}</span>
+            <span className="text-xs text-fg-secondary">{word}</span>
+            {l.run && <span className="text-xs text-fg-muted"><RelativeTime value={l.run.finished_at} /></span>}
+          </>
+        )
+        return (
+          <li key={l.lane} className="ci-rise relative flex min-w-0 justify-center" style={{ animationDelay: `${i * 60}ms` }} data-testid={`lane-${l.lane}`}>
+            {next && (
+              <span aria-hidden className={`ci-grow-x absolute top-5 left-1/2 h-0.5 w-full ${neverRan ? 'bg-edge-subtle' : connectorClass(l.tone, next.tone)}`} />
+            )}
+            {ran ? (
+              <button
+                type="button"
+                aria-expanded={isOpen}
                 aria-controls={`lane-detail-${l.lane}`}
+                aria-label={`${LANE_NAME[l.lane]}: ${word}. ${isOpen ? 'Hide details' : 'Details'}`}
                 onClick={() => onToggle(l.lane)}
+                className="flex min-w-0 flex-col items-center gap-0.5 rounded-sm px-1 text-center hover:underline focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
               >
-                {open === l.lane ? 'Hide details' : 'Details'}
-              </Btn>
-            </div>
+                {face}
+              </button>
+            ) : (
+              <span className="flex min-w-0 flex-col items-center gap-0.5 px-1 text-center" title={l.required ? undefined : 'Optional'}>{face}</span>
+            )}
           </li>
         )
       })}
     </ol>
+  )
+}
+
+function SetupStep({ n, title, done = false, children }: { n: number; title: string; done?: boolean; children?: ReactNode }) {
+  return (
+    <li className="flex gap-3">
+      <span aria-hidden className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-overlay text-xs font-semibold text-fg tabular-nums">
+        {done ? <StatusMark status="passed" size={12} /> : n}
+      </span>
+      <div className="min-w-0 flex-1 space-y-2 pt-0.5">
+        <h4 className="text-sm font-medium text-fg">{title}{done && <span className="sr-only"> (done)</span>}</h4>
+        {children}
+      </div>
+    </li>
   )
 }
 
@@ -214,34 +270,35 @@ function LaneDetail({ lane, findings }: { lane: LaneProof | null; findings: Retu
   )
 }
 
-function PinCommit({ projectId, releaseId, canEdit, onPinned }: { projectId: string; releaseId: string; canEdit: boolean; onPinned: () => void }) {
+/** Recent deploys offered before the field for any other commit. */
+const PIN_CHOICES = 3
+
+function PinCommit({ projectId, releaseId, canEdit, deploys = [], onPinned }: { projectId: string; releaseId: string; canEdit: boolean; deploys?: readonly DeployRow[]; onPinned: () => void }) {
   const [sha, setSha] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const id = useId()
-  const valid = SHA_RE.test(sha.trim())
-  const pin = async () => {
-    if (!valid) {
+  const choices = deploys.filter((d) => d.ok && SHA_RE.test(d.commit)).slice(0, PIN_CHOICES)
+  const pin = async (commit: string) => {
+    if (!SHA_RE.test(commit.trim())) {
       setProblem('A commit is 7 to 40 hex characters, like 4d193533.')
       return
     }
     setBusy(true)
     setProblem(null)
     try {
-      const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/releases/${releaseId}/commit`, { method: 'PUT', body: JSON.stringify({ commit_sha: sha.trim().toLowerCase() }) })
+      const res = await apiFetchMutate(`/v1/admin/projects/${projectId}/releases/${releaseId}/commit`, { method: 'PUT', body: JSON.stringify({ commit_sha: commit.trim().toLowerCase() }) })
       if (res.ok) onPinned()
       else setProblem(actionErrorText(res.error, 'The commit could not be saved.'))
     } finally {
       setBusy(false)
     }
   }
-  return (
+  const field = (
     <form
       className="flex flex-wrap items-end gap-2"
-      aria-describedby={`${id}-hint`}
       onSubmit={(e) => {
         e.preventDefault()
-        void pin()
+        void pin(sha)
       }}
     >
       <div className="min-w-48 flex-1">
@@ -250,8 +307,28 @@ function PinCommit({ projectId, releaseId, canEdit, onPinned }: { projectId: str
       <Btn kind="save" type="submit" size="sm" loading={busy} disabled={!canEdit || busy} title={canEdit ? 'Pin this release to the commit it ships' : 'Viewers cannot change releases.'}>
         Pin commit
       </Btn>
-      <p id={`${id}-hint`} className="w-full text-xs text-fg-muted">Auto-release pins it from the deploy. A release you drafted by hand needs it once.</p>
     </form>
+  )
+  if (choices.length === 0) return field
+  return (
+    <div className="space-y-2">
+      <ul role="list" aria-label="Recent deploys" className="divide-y divide-rule-subtle border-y border-rule-subtle" data-testid="pin-choices">
+        {choices.map((d, i) => (
+          <li key={d.commit} className="flex min-w-0 items-center gap-2 py-1.5 text-xs">
+            <StatusMark status="passed" label="Deployed" />
+            <code className="font-mono text-fg">{d.commit.slice(0, 7)}</code>
+            <span className="min-w-0 flex-1 truncate text-fg-secondary">
+              {d.version ? `v${d.version.replace(/^v/i, '')} · ` : ''}<RelativeTime value={d.at} />
+            </span>
+            <Btn kind="save" size="sm" variant="ghost" disabled={!canEdit || busy} aria-label={`Pin commit ${d.commit.slice(0, 7)}`} title={canEdit ? undefined : 'Viewers cannot change releases.'} onClick={() => void pin(d.commit)}>
+              {i === 0 ? 'Use the latest' : 'Use'}
+            </Btn>
+          </li>
+        ))}
+      </ul>
+      {problem && <p role="alert" className="text-xs text-danger-foreground">{problem}</p>}
+      <Details summary="Another commit" className="text-xs">{field}</Details>
+    </div>
   )
 }
 
@@ -284,20 +361,13 @@ function WorkflowSetup({ projectId, canEdit, workflowPath }: { projectId: string
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-dashed border-edge-subtle p-3" data-testid="security-setup">
-      <p className="text-xs font-medium text-fg">No scans have reached Mushi Mushi yet</p>
-      {/* text walls round 3: the setup step is one visible line again; what the scanners do stays in the (i). */}
-      <div className="flex items-start gap-1 text-xs text-fg-secondary" data-testid="security-setup-step">
-        <span>
-          Add <code className="font-mono">{workflowPath}</code> to your repo.
-        </span>
+    <div className="space-y-2" data-testid="security-setup">
+      <div className="flex flex-wrap items-center gap-2" data-testid="security-setup-step">
+        <Btn kind="send" size="sm" loading={busy === 'pr'} disabled={!canEdit || busy !== null} title={canEdit ? `Mushi Mushi opens a PR that adds ${workflowPath}` : 'Viewers cannot open pull requests.'} onClick={() => void openPr()}>Open a pull request</Btn>
+        <Btn kind="open" size="sm" variant="ghost" loading={busy === 'copy'} disabled={busy !== null} onClick={() => void showWorkflow()}>Show the file</Btn>
         <HelpNote>
-          The scanners run in your own CI, on your runner and with your keys: OSV-Scanner and Gitleaks on every PR, an AI review on your own PRs if you opt in, and a weekly passive scan of your staging site. Mushi Mushi only reads their results.
+          It adds <code className="font-mono">{workflowPath}</code>. The scanners run in your own CI, on your runner and with your keys: OSV-Scanner and Gitleaks on every PR, an AI review on your own PRs if you opt in, and a weekly passive scan of your staging site. Mushi Mushi only reads their results.
         </HelpNote>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Btn kind="open" size="sm" variant="ghost" loading={busy === 'copy'} disabled={busy !== null} onClick={() => void showWorkflow()}>Show the workflow</Btn>
-        <Btn kind="send" size="sm" loading={busy === 'pr'} disabled={!canEdit || busy !== null} title={canEdit ? 'Mushi Mushi opens a PR that adds the workflow' : 'Viewers cannot open pull requests.'} onClick={() => void openPr()}>Open a pull request</Btn>
       </div>
       {notice && (
         <Callout tone={notice.tone}>
@@ -311,7 +381,7 @@ function WorkflowSetup({ projectId, canEdit, workflowPath }: { projectId: string
       )}
       {yaml && (
         <div className="space-y-1">
-          <div className="flex items-center gap-1 text-2xs text-fg-muted">
+          <div className="flex items-center gap-1 text-xs text-fg-muted">
             <span>{workflowPath}</span>
             <CopyButton value={yaml} label="Copy the workflow" />
           </div>

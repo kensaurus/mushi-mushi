@@ -43,7 +43,9 @@ export const en: MushiLocale = {
     notSentBlocked: 'Not sent. This report was filtered out before sending. Your text is still here; add a little more detail and try again.',
     notSentThrottled: 'Not sent. Too many reports in a short time. Your text is still here; wait a minute and try again.',
     notSentNotSaved: "Not sent. This browser can't keep it safely to send later. Your text is still here; try again in a minute.",
-    screenshotReview: 'Check the screenshot below, then press Send again.',
+    screenshotReview: 'Is this picture OK to send?',
+    sendWithScreenshot: 'Send with picture',
+    sendWithoutScreenshot: 'Send without it',
     screenshotErrors: {
       permission: 'Screen capture was blocked. Allow it, then try again.',
       unsupported: 'This browser can\'t capture the page. Describe it instead.',

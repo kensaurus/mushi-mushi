@@ -17,12 +17,13 @@ import { overlayTween } from '../lib/motion-tokens'
 import { useDrawerVariants, useMotionTransition, useOverlayVariants } from '../lib/useMotionTransition'
 import { toBody } from '../lib/bodyPortal'
 
-type DrawerWidth = 'sm' | 'md' | 'lg'
+type DrawerWidth = 'sm' | 'md' | 'lg' | 'xl'
 
 const WIDTH_CLASS: Record<DrawerWidth, string> = {
   sm: 'w-full sm:w-[22rem]',
   md: 'w-full sm:w-[28rem]',
   lg: 'w-full sm:w-[36rem]',
+  xl: 'w-full sm:w-[42rem]',
 }
 
 interface DrawerProps {
