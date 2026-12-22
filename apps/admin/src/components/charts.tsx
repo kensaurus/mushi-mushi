@@ -1,8 +1,35 @@
 /**
  * FILE: apps/admin/src/components/charts.tsx
- * PURPOSE: Shared visual primitives used across Dashboard, Judge, Queue,
- *          Fixes, and Prompt Lab. Extracted so every page speaks the same
- *          visual language — Kpi tiles, sparklines, status pills.
+ * PURPOSE: Shared KPI and chart primitives for admin analytics surfaces.
+ *
+ * OVERVIEW:
+ * - Renders KPI tiles, line sparklines, bar sparklines, and histograms
+ * - Keeps plotted marks, gridlines, labels, and hover targets on one scale
+ * - Supplies accessible summaries for chart data
+ *
+ * DEPENDENCIES:
+ * - React and React Router
+ * - Shared admin UI, chart-frame, interaction, and axis helpers
+ *
+ * USAGE:
+ * - Admin pages import the exported primitives and provide numeric series
+ * - Axis charts pass labels or timestamps; compact tiles can omit axes
+ *
+ * TECHNICAL DETAILS:
+ * - Axis plots use the tick domain without an inner vertical inset
+ * - Axis-less plots retain clipping and inset behavior for compact tiles
+ *
+ * NOTES:
+ * - Keep label geometry conditional on showAxes because full charts and
+ *   short axis-less tiles have different overflow constraints.
+ * - A sparse bar and its value label share one slot. The slot is capped at
+ *   the bar width and shrinks to the column, so the label stays centered
+ *   when the column is narrower than that cap.
+ * - The hover dot uses the selected point's Y. The tooltip keeps the offset.
+ * - An axis idle zero is 1px so it sits on the gridline. A compact chart
+ *   keeps the 4px mark.
+ * - A single y tick is placed at its scale position. Several ticks use the
+ *   frame's even spread.
  */
 
 import { Link } from 'react-router-dom'
@@ -18,10 +45,8 @@ import {
   seriesYPercent,
   useSeriesHover,
 } from './charts/ChartSeriesInteraction'
-import {
-  clampPlotTopPercent,
-  summarizeSeriesValues,
-} from './charts/ChartSeriesSummary'
+import { clampPlotTopPercent, summarizeSeriesValues } from './charts/ChartSeriesSummary'
+import { idleZeroMarkerClass, singleTickTops } from './charts/chartPlotScale'
 import {
   ChartAccessibleSummary,
   sparklineSummaryRows,
@@ -384,7 +409,10 @@ export function LineSparkline({
   const min = countAxis ? (yTickValues[yTickValues.length - 1] ?? dataFloor) : dataFloor
   const plotHeight = showAxes ? Math.max(height, 56) : height
   const xAt = (i: number) => seriesXPercent(i, values.length, showAxes ? 0 : 2)
-  const yAt = (v: number) => seriesYPercent(v, min, chartMax, showAxes ? 2 : 2)
+  // Axis charts use the tick domain with no inner pad: 0 is the baseline
+  // and the top tick is the top edge. Axis-less tiles keep a pad so the
+  // stroke is not clipped in a short row.
+  const yAt = (v: number) => seriesYPercent(v, min, chartMax, showAxes ? 0 : 2)
   const points = values
     .map((v, i) => `${xAt(i).toFixed(2)},${yAt(v).toFixed(2)}`)
     .join(' ')
@@ -433,7 +461,7 @@ export function LineSparkline({
       <svg
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
-        className={`pointer-events-none absolute inset-0 h-full w-full ${accent}`}
+        className={`pointer-events-none absolute inset-0 h-full w-full ${showAxes ? 'overflow-visible' : ''} ${accent}`}
         aria-hidden="true"
       >
         {showAxes && (
@@ -480,6 +508,7 @@ export function LineSparkline({
           xAt={xAt}
           yAt={yAt}
           activeIdx={activeIdx}
+          alignToAxis={showAxes}
         />
       )}
 
@@ -535,6 +564,7 @@ export function LineSparkline({
       <ChartFrame
         height={plotHeight}
         yTickLabels={yTicks}
+        yTickTops={singleTickTops(yTickValues, min, chartMax)}
         xLabels={axisXIso.length > 0 ? axisXIso : undefined}
         maxXTicks={maxXTicks}
         yAxisCaption={yAxisCaption}
@@ -631,6 +661,7 @@ export function BarSparkline({
       style={barGridStyle}
       role="img"
       aria-label={ariaLabel}
+      data-bar-max-width={sparseBars ? barMaxWidthPx : undefined}
       onMouseMove={(e) => {
         if (!brush.isDragging) onMouseMove(e)
       }}
@@ -654,9 +685,11 @@ export function BarSparkline({
         const valueLabel = isIdle
           ? '0'
           : formatChartValue(v, valueFormat)
+        // Axes use a 1px floor so the bar top meets its gridline. A chart
+        // with no axis keeps the 4px floor so a small value stays visible.
         const barPx =
           v > 0 && chartMax > 0
-            ? Math.max(4, Math.round((v / chartMax) * plotHeight))
+            ? Math.max(showAxes ? 1 : 4, Math.round((v / chartMax) * plotHeight))
             : 0
         return (
           <div
@@ -664,44 +697,60 @@ export function BarSparkline({
             title={barTitles?.[i]}
             className={`group relative flex h-full min-w-0 flex-col items-start justify-end ${isHovered ? 'z-10' : ''}`}
           >
-            {label && !isHovered && (
-              <span
-                className={`pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
-                  isPeak ? 'text-brand font-semibold' : 'text-fg-muted'
-                }`}
-                aria-hidden="true"
-              >
-                {label}
-              </span>
-            )}
+            {/* The slot is the rendered bar's width: the cap, or the column when that is narrower. */}
+            <div
+              className={`relative flex h-full max-w-full min-w-0 flex-col justify-end ${sparseBars ? '' : 'w-full'}`}
+              style={sparseBars ? { width: `${barMaxWidthPx}px` } : undefined}
+              data-bar-slot=""
+            >
+              {label && !isHovered && (
+                <span
+                  className={`pointer-events-none absolute z-10 whitespace-nowrap rounded-sm bg-surface-overlay/90 px-1 py-px text-3xs tabular-nums shadow-sm ${
+                    isPeak ? 'text-brand font-semibold' : 'text-fg-muted'
+                  } ${showAxes ? '' : 'bottom-full left-1/2 mb-1 -translate-x-1/2'}`}
+                  style={
+                    showAxes
+                      ? {
+                          // Keep the label's bottom edge 2px above the bar top.
+                          left: '50%',
+                          bottom: `${barPx + 2}px`,
+                          transform: 'translateX(-50%)',
+                        }
+                      : undefined
+                  }
+                  aria-hidden="true"
+                >
+                  {label}
+                </span>
+              )}
+              {isIdle && showIdleBaseline ? (
+                <div
+                  className={`${idleZeroMarkerClass(showAxes)} rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
+                    sparseBars ? 'w-[6px]' : 'w-full max-w-[6px]'
+                  } ${
+                    isToday ? 'ring-1 ring-edge-subtle ring-offset-1 ring-offset-transparent' : ''
+                  } ${isHovered ? 'bg-fg-faint/60' : ''}`}
+                />
+              ) : (
+                <div
+                  className={`w-full min-w-[3px] ${accent} rounded-t-sm motion-safe:transition-[transform,opacity] ${
+                    isPeak || isHovered
+                      ? 'opacity-100 shadow-sm shadow-brand/40'
+                      : 'opacity-80 group-hover:opacity-100'
+                  } ${isToday && v > 0 ? 'ring-1 ring-brand/40 ring-offset-1 ring-offset-transparent' : ''}`}
+                  style={{
+                    height: barPx > 0 ? `${barPx}px` : undefined,
+                    ...(!showAxes ? { minHeight: v > 0 ? '4px' : 0 } : {}),
+                  }}
+                />
+              )}
+            </div>
             <ChartHoverPopover
               dayLabel={dayLabel}
               valueLabel={valueLabel}
               visible={isHovered}
               style={{ left: '50%', bottom: '100%', marginBottom: '4px' }}
             />
-            {isIdle && showIdleBaseline ? (
-              <div
-                className={`h-1 rounded-full bg-fg-faint/30 motion-safe:transition-opacity group-hover:bg-fg-faint/50 ${
-                  sparseBars ? 'w-[6px]' : 'w-full max-w-[6px]'
-                } ${
-                  isToday ? 'ring-1 ring-edge-subtle ring-offset-1 ring-offset-transparent' : ''
-                } ${isHovered ? 'bg-fg-faint/60' : ''}`}
-              />
-            ) : (
-              <div
-                className={`${sparseBars ? '' : 'w-full'} min-w-[3px] ${accent} rounded-t-sm motion-safe:transition-[transform,opacity] ${
-                  isPeak || isHovered
-                    ? 'opacity-100 shadow-sm shadow-brand/40'
-                    : 'opacity-80 group-hover:opacity-100'
-                } ${isToday && v > 0 ? 'ring-1 ring-brand/40 ring-offset-1 ring-offset-transparent' : ''}`}
-                style={{
-                  height: barPx > 0 ? `${barPx}px` : undefined,
-                  minHeight: v > 0 ? '4px' : 0,
-                  ...(sparseBars ? { width: `${barMaxWidthPx}px`, maxWidth: '100%' } : undefined),
-                }}
-              />
-            )}
           </div>
         )
       })}
@@ -733,6 +782,7 @@ export function BarSparkline({
       <ChartFrame
         height={plotHeight}
         yTickLabels={yTicks}
+        yTickTops={singleTickTops(yTickValues, 0, chartMax)}
         xLabels={axisXIso.length > 0 ? axisXIso : undefined}
         xBucketCount={axisXIso.length > 0 ? values.length : undefined}
         yAxisCaption={yAxisCaption}
@@ -835,6 +885,7 @@ export function Histogram({
     <ChartFrame
       height={height}
       yTickLabels={yTicks}
+      yTickTops={singleTickTops(yTickValues, 0, chartMax)}
       xLabels={xLabs}
       yAxisCaption={yAxisCaption ?? 'Count'}
       xAxisCaption={xAxisCaption}
