@@ -127,6 +127,11 @@ the consensus at κ 0.81). Numbers and method: [docs/experience/validation.md](.
 - **Fix-quality criteria in `judge-batch`** (plan §9.6). The judge grades triage, not patches. The
   experience criteria (does the fix restore the flow, does it add a breakdown) went into the fix
   review (0030) instead, shown only, without changing the verdict for four weeks.
+  *Amended 2026-12-22:* the review also says whether the cause is shown by evidence, the one check
+  that would settle it when it is not, and whether the report asked for each behaviour the diff
+  removes. Many held fixes were held for one of these reasons, and the person deciding had to work
+  it out from the summary. Shown only as well: an asked-for removal still holds. These answers need
+  four weeks of their own before anyone decides whether they become a rule.
 - **People filling in who reported a bug.** It is computed from evidence (see Consequences); a
   form field would be skipped or guessed.
 - **Committing the full plan.** It holds report text from private apps and this repository is

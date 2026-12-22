@@ -37,6 +37,9 @@ const EXPERIENCE = {
   vertical_fit: 'no',
   hypothesis_tested: 'no',
   hides_useful_seam: true,
+  cause_shown: 'no',
+  cause_proof_step: 'Open /plans signed out and read the console: the null user should appear there.',
+  removals_asked: [],
 }
 const CTX = { ciFailed: false, diffTruncated: false }
 
@@ -57,7 +60,7 @@ describe('the schema', () => {
 
   it('puts the experience fields after the verdict, so the model decides first', () => {
     const keys = Object.keys(agentPrReviewSchema.shape)
-    for (const k of ['restores_flow', 'new_breakdowns', 'vertical_fit', 'hypothesis_tested', 'hides_useful_seam']) {
+    for (const k of ['restores_flow', 'new_breakdowns', 'vertical_fit', 'hypothesis_tested', 'hides_useful_seam', 'cause_shown', 'cause_proof_step', 'removals_asked']) {
       expect(keys.indexOf(k)).toBeGreaterThan(keys.indexOf('verdict'))
     }
   })
@@ -77,7 +80,38 @@ describe('normalizeReviewExperience', () => {
       vertical_fit: 'unknown',
       hypothesis_tested: 'no',
       hides_useful_seam: false,
+      cause_shown: 'no',
+      cause_proof_step: EXPERIENCE.cause_proof_step,
     })
+  })
+
+  it('names the settling check only while the cause is not shown', () => {
+    const of = (x: object) => normalizeReviewExperience({ ...EXPERIENCE, ...x })!
+    expect(of({ cause_shown: 'yes' })).not.toHaveProperty('cause_proof_step')
+    expect(of({ cause_shown: 'unknown' }).cause_proof_step).toBe(EXPERIENCE.cause_proof_step)
+    expect(of({ cause_shown: undefined })).not.toHaveProperty('cause_shown')
+    expect(of({ cause_shown: undefined })).not.toHaveProperty('cause_proof_step')
+    expect(of({ cause_proof_step: 'x'.repeat(900) }).cause_proof_step!.length).toBeLessThanOrEqual(400)
+    expect(of({ cause_proof_step: 42 })).not.toHaveProperty('cause_proof_step')
+  })
+
+  it('keeps each removal answer beside its own removal, or shows none', () => {
+    const of = (removes_behavior: string[], removals_asked: unknown) =>
+      normalizeReview({ ...BASE, ...EXPERIENCE, removes_behavior, removals_asked } as unknown as AgentPrReviewRaw, CTX)
+    // A blank entry is dropped from the list; its answer goes with it.
+    const kept = of(['The CSV button', '  ', 'The old menu'], ['yes', 'unknown', 'no'])
+    expect(kept.removes_behavior).toEqual(['The CSV button', 'The old menu'])
+    expect(kept.experience!.removals_asked).toEqual(['yes', 'no'])
+    expect(of(['The CSV button', 'The old menu'], ['yes']).experience).not.toHaveProperty('removals_asked')
+    expect(of(['The CSV button'], 'yes').experience).not.toHaveProperty('removals_asked')
+    expect(of(['The CSV button'], ['perhaps']).experience!.removals_asked).toEqual(['unknown'])
+  })
+
+  it('an asked-for removal still holds: the answer is shown, the rule decides', () => {
+    const raw = { ...BASE, removes_behavior: ['The CSV button'] } as unknown as AgentPrReviewRaw
+    const asked = normalizeReview({ ...raw, removals_asked: ['yes'], cause_shown: 'yes' } as unknown as AgentPrReviewRaw, CTX)
+    expect(asked.verdict).toBe(normalizeReview(raw, CTX).verdict)
+    expect(asked.verdict).not.toBe('merge')
   })
 
   it('the stored row is read back through the same normaliser', () => {
@@ -102,7 +136,7 @@ describe('show-only: the findings never change the verdict or the gate', () => {
       it(`case ${i}.${j}: verdict, rules, decision and gate are identical`, () => {
         const without = normalizeReview(raw, ctx)
         const worst = normalizeReview({ ...raw, ...EXPERIENCE } as unknown as AgentPrReviewRaw, ctx)
-        const best = normalizeReview({ ...raw, restores_flow: 'yes', new_breakdowns: [], vertical_fit: 'yes', hypothesis_tested: 'yes', hides_useful_seam: false } as unknown as AgentPrReviewRaw, ctx)
+        const best = normalizeReview({ ...raw, restores_flow: 'yes', new_breakdowns: [], vertical_fit: 'yes', hypothesis_tested: 'yes', hides_useful_seam: false, cause_shown: 'yes', cause_proof_step: null } as unknown as AgentPrReviewRaw, ctx)
         for (const r of [worst, best]) {
           expect(r.verdict).toBe(without.verdict)
           expect(r.rules_applied).toEqual(without.rules_applied)

@@ -11,7 +11,7 @@ import type { FixReviewExperience } from './fixReview'
 import type { StatusWordState } from './statusWords'
 
 interface ReviewExperienceRow {
-  key: 'restores_flow' | 'new_breakdowns' | 'vertical_fit' | 'hypothesis_tested' | 'hides_useful_seam'
+  key: 'restores_flow' | 'new_breakdowns' | 'vertical_fit' | 'hypothesis_tested' | 'hides_useful_seam' | 'cause_shown'
   label: string
   state: StatusWordState
   /** A short reason after the word; null when the word says it all. */
@@ -46,5 +46,22 @@ export function reviewExperienceRows(exp: FixReviewExperience | null | undefined
       state: exp.hides_useful_seam ? 'needs_you' : 'ok',
       reason: exp.hides_useful_seam ? 'It may hide one' : null,
     },
+    ...(exp.cause_shown
+      ? [
+          {
+            key: 'cause_shown' as const,
+            label: 'Shows what caused the bug',
+            state: TRI[exp.cause_shown] ?? 'not_checked',
+            reason: exp.cause_shown !== 'yes' && exp.cause_proof_step ? `To settle it: ${exp.cause_proof_step}` : null,
+          },
+        ]
+      : []),
   ]
+}
+
+/** Whether the report asked for the removal at `index`; null when the review does not say. */
+export function removalAskedNote(exp: FixReviewExperience | null | undefined, index: number, total: number): string | null {
+  const asked = exp?.removals_asked
+  if (!asked || asked.length !== total) return null
+  return asked[index] === 'yes' ? 'the report asked for this' : asked[index] === 'no' ? 'the report did not ask for this' : null
 }
