@@ -56,6 +56,7 @@ import {
 import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/core/diagnostics';
 
 import { MushiWidget } from './widget';
+import { getLocale } from './i18n';
 import { deviceHasReports, markDeviceHasReports, recordToastShown, toastAllowed } from './reporter-inbox';
 import { reporterChannels, subscribeBrowserPush, type MushiReporterUpdates } from '@mushi-mushi/core/reporter-channels';
 import { mergeRuntimeConfig } from './runtime-merge';
@@ -512,7 +513,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     if (activeConfig.capture?.elementSelector !== false) {
       // The element's text follows the screenshot's privacy rules: none from
       // inside a redacted, masked or blocked area, the rest PII-scrubbed.
-      elementSelector ??= createElementSelector(privateSelector, piiScrubber.scrub);
+      elementSelector ??= createElementSelector(privateSelector, piiScrubber.scrub, () =>
+        getLocale(activeConfig.widget?.locale === 'auto' ? undefined : activeConfig.widget?.locale).step3.elementSelectorHint);
     } else {
       elementSelector?.deactivate();
       elementSelector = null;

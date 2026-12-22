@@ -145,6 +145,7 @@ export class MushiWidget {
   private elementSelected = false;
   private elementCapturing = false;
   private elementError = false;
+  private focusBeforeHide: string | null = null;
   private submitting = false;
   /** Hint element injected outside the shadow DOM during element selection. */
   private selectorHint: HTMLDivElement | null = null;
@@ -448,6 +449,7 @@ export class MushiWidget {
     this.elementSelected = false;
     this.elementCapturing = false;
     this.elementError = false;
+    this.focusBeforeHide = null;
     this.submitting = false;
     this.submittedAt = null;
     this.removeSelectorHint();
@@ -691,6 +693,7 @@ export class MushiWidget {
     this.elementCapturing = capturing;
     if (capturing) {
       this.elementError = false;
+      this.focusBeforeHide = '[data-action="element"]';
       this.showSelectorHint();
     } else {
       this.removeSelectorHint();
@@ -700,21 +703,35 @@ export class MushiWidget {
 
   /** Hide the panel (keep the host) during element selection so page clicks reach the page. */
   hidePanel(): void {
+    if (!this.focusBeforeHide) {
+      const active = this.shadow.activeElement as HTMLElement | null;
+      if (active && this.panel.contains(active)) {
+        this.focusBeforeHide = focusKey(active);
+      }
+    }
     this.panel.style.display = 'none';
   }
 
   showPanel(): void {
     this.panel.style.display = '';
+    const key = this.focusBeforeHide;
+    this.focusBeforeHide = null;
+    if (this.isOpen && key) {
+      const target =
+        this.panel.querySelector<HTMLElement>(key) ??
+        Array.from(this.panel.querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => !el.closest('[hidden]'));
+      target?.focus({ preventScroll: true });
+    }
   }
 
   private showSelectorHint(): void {
     this.removeSelectorHint();
     const hint = document.createElement('div');
     hint.id = 'mushi-selector-hint';
-    hint.setAttribute('role', 'status');
-    hint.setAttribute('aria-live', 'polite');
-    hint.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483646;background:rgba(17,17,17,.92);color:#fff;font:12px/1.4 system-ui,sans-serif;padding:8px 16px;border-radius:20px;pointer-events:none;white-space:nowrap;box-shadow:0 2px 12px rgba(0,0,0,.35)';
-    hint.textContent = this.locale.step3.elementSelectorHint;
+    hint.style.cssText = 'position:fixed;bottom:calc(24px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:2147483646;background:rgba(17,17,17,.92);color:#fff;font:12px/1.4 system-ui,sans-serif;padding:14px 16px;border-radius:24px;white-space:nowrap;box-shadow:0 2px 12px rgba(0,0,0,.35)';
+    // A finger has no Tab or Esc: say what to tap. The picker cancels on a tap on this hint.
+    const { elementCapturing, elementSelectorHint } = this.locale.step3;
+    hint.textContent = `${window.matchMedia?.('(pointer: coarse)').matches ? elementCapturing : elementSelectorHint}  ✕`;
     document.body.appendChild(hint);
     this.selectorHint = hint;
   }
