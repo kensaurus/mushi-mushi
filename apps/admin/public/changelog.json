@@ -1,6 +1,23 @@
 {
   "entries": [
     {
+      "id": "2026-12-22-report-text-as-words",
+      "date": "2026-12-22",
+      "title": "Pull requests and chat messages show report text as words",
+      "summary": "Mushi Mushi quotes your users' reports, and its AI's answers, in pull requests, issues and chat messages. A picture written into that text now reads as words, for example \"[Picture not shown: a chart]\". Links, lists, tables and code stay as they are. New Slack and Telegram messages no longer add link previews.",
+      "upgrade": {
+        "change": "New pull requests, comments, issues and messages that Mushi Mushi writes no longer show a picture that came from report text or an AI answer. A pull request description that Cursor or GitHub's agent writes is not changed, and neither is anything posted before.",
+        "default": "safer",
+        "turnOff": "There is no switch. Screenshots stay on the report in the console, as before."
+      }
+    },
+    {
+      "id": "2026-12-22-widget-without-email-sign-in",
+      "date": "2026-12-22",
+      "title": "The widget no longer offers email sign-in",
+      "summary": "\"Join community\" in the widget's menu, and \"Sign in to see your rank\" under the leaderboard, asked for an email address, but no email was ever sent. Both are gone from the widget release after 1.49.1. On older releases the form now says that email sign-in is not available. Your users send reports, read replies and collect points without an account, as before."
+    },
+    {
       "id": "2026-12-22-screen-check-new-errors-only",
       "date": "2026-12-22",
       "title": "The screen check stops two kinds of false hold",

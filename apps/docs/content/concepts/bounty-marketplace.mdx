@@ -40,9 +40,12 @@ Flip visibility to **Public** when you are ready. Your app appears on the
 ### Testers find your app
 
 Testers browse the public marketplace without an account. When they click
-"Join to test", they sign in with a magic link. The only information Mushi Mushi
-stores is their public handle, email hash (never plaintext), and the expertise
-tags they declare. No device recording, no video, no biometrics in v1.
+"Join to test", they sign in to the console with an email link or a password,
+then join with a short form: the country they live in and the tester terms.
+Mushi Mushi stores the email address of their account, their country, and what
+they add to their profile: a public handle, a bio and expertise tags. The
+[privacy policy](/legal/privacy) lists the rest, such as points and the tax
+details for gift cards. No device recording, no video, no biometrics in v1.
 
 ### Testers submit bugs
 
