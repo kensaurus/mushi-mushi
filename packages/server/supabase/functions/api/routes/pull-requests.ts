@@ -31,7 +31,7 @@ import { reviewStatesForPrs } from '../../_shared/fix-review-db.ts'
 import { gatedMergePullRequest } from '../../_shared/gated-merge.ts'
 import type { ReviewState, ReviewVerdict } from '../../_shared/fix-review.ts'
 import { GithubAppScopeError } from '../../_shared/github-job-scope.ts'
-import { latestPrChecks, mushiCheckView, type MushiCheckView } from '../../_shared/pr-check-read.ts'
+import { checksWithPictures, latestPrChecks, mushiCheckView, type MushiCheckView } from '../../_shared/pr-check-read.ts'
 import { claimPersonProof } from '../../_shared/person-proof-db.ts'
 
 const NAME_RE = /^[A-Za-z0-9_.-]{1,100}$/
@@ -153,6 +153,7 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
         db.from('project_settings').select('pr_check_mode').eq('project_id', projectId).maybeSingle()
           .then(({ data }) => ((data as { pr_check_mode?: string } | null)?.pr_check_mode ?? 'off'), () => 'off'),
       ])
+      const withPictures = await checksWithPictures(db, projectId, [...mushiChecks.values()])
       for (const pr of pullRequests) {
         const linked = reviews.get(`${pr.repo}#${pr.number}`)
         if (linked) {
@@ -160,7 +161,7 @@ export function registerPullRequestRoutes(app: Hono<{ Variables: Variables }>): 
           pr.review = { state: review.state, label: review.label, fixId: review.fixAttemptId, verdict: review.verdict, pending }
         }
         const mc = mushiChecks.get(`${pr.repo.toLowerCase()}#${pr.number}`)
-        if (mc) pr.mushiCheck = mushiCheckView(mc, heads.get(`${pr.repo}#${pr.number}`) ?? null)
+        if (mc) pr.mushiCheck = { ...mushiCheckView(mc, heads.get(`${pr.repo}#${pr.number}`) ?? null), hasScreens: withPictures.has(mc.id) }
       }
       pullRequests.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       const hasMore = lists.some((l) => l.pulls.length >= limit)

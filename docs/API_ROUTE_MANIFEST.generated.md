@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-22 · **1142** routes, 30 middleware, 508 forwarders.
+> Generated: 2026-12-22 · **1143** routes, 30 middleware, 509 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 613 |
+| `jwtAuth` | 614 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 28 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 368 |
 | `apiKey` | 62 |
-| `jwt` | 648 |
+| `jwt` | 649 |
 | `public` | 56 |
 | `service` | 8 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 954 |
+| `checked` | 955 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1067 |
+| `internal` | 1068 |
 | `public` | 75 |
 
 ## Routes by path
@@ -610,6 +610,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/pq-readiness` | `jwtAuth` | jwt | checked | access, allowed, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |
 | POST | `/v1/admin/projects/:id/pq-readiness/run` | `jwtAuth` | jwt | checked | access, allowed, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pq-readiness.ts` |
 | GET | `/v1/admin/projects/:id/pr-checks` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
+| GET | `/v1/admin/projects/:id/pr-checks/:checkId/screens` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | POST | `/v1/admin/projects/:id/pr-checks/run` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | GET | `/v1/admin/projects/:id/preflight` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, github, loadIntegrationSignals | internal | api | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/privacy-status` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
@@ -1482,6 +1483,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/projects/:id/pq-readiness` | api | api-more |
 | ALL | `/v1/admin/projects/:id/pq-readiness/run` | api | api-more |
 | ALL | `/v1/admin/projects/:id/pr-checks` | api | api-more |
+| ALL | `/v1/admin/projects/:id/pr-checks/:checkId/screens` | api | api-more |
 | ALL | `/v1/admin/projects/:id/pr-checks/run` | api | api-more |
 | ALL | `/v1/admin/projects/:id/promise-health` | api, api-more | api-repo |
 | ALL | `/v1/admin/projects/:id/promise-owner` | api, api-more | api-repo |

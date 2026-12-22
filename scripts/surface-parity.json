@@ -144,6 +144,7 @@
     "POST /v1/admin/fixes/:id/quality/score-screens": {"allow": "jwt-only", "note": "ADR 0112: a person asks the app's worker to capture a fix's base and head now, with their own test-account grant; the gate queues it on its own otherwise."},
     "GET /v1/admin/projects/:id/pr-checks": {"allow": "jwt-only", "note": "ADR 0116: Mushi check on every pull request, its setting and what it needs per repo, on /fixes (Automation and Pull requests). Reads GitHub for the app from a console session."},
     "POST /v1/admin/projects/:id/guards/:guardId/retire": {"allow": "jwt-only", "note": "Retiring a guard is an owner's console decision (ADR 0129)."},
+    "GET /v1/admin/projects/:id/pr-checks/:checkId/screens": {"allow": "jwt-only", "note": "ADR 0116: the before and after pictures of a pull request's check, for a person to look at on /fixes; short-lived picture links, from a console session."},
     "POST /v1/admin/projects/:id/pr-checks/run": {"allow": "jwt-only", "note": "ADR 0116: a person checks an open pull request now (one open before the check was on); posts a GitHub check run for the app from a console session."},
     "POST /v1/admin/pr-checks/:id/recheck": {"allow": "jwt-only", "note": "ADR 0116: Check again on one pull request head; posts a GitHub check run for the app from a console session."},
     "POST /v1/admin/pr-checks/:id/override": {"allow": "jwt-only", "note": "ADR 0116: an owner or admin lets one held head merge with a reason (audited, shown on GitHub); a person decides, never an agent."},

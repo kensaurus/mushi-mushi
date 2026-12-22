@@ -70,6 +70,25 @@ export interface MushiCheckView {
   postError: string | null
   override: { reason: string; at: string } | null
   checkedAt: string
+  /** Its screens run still holds a picture of at least one side (GET …/pr-checks/:checkId/screens shows them). */
+  hasScreens?: boolean
+}
+
+/** Runs read in one query: a capture has at most 8 pages on 2 sides (branch-capture.ts), so 50 stay under the 1,000 rows a read returns. */
+const RUNS_PER_READ = 50
+
+/** The checks (by id) whose screens run still holds a picture. A read that fails names none: the link is only missing. */
+export async function checksWithPictures(db: SupabaseClient, projectId: string, rows: ReadonlyArray<Pick<PrCheckRow, 'id' | 'screens_run_id'>>): Promise<Set<string>> {
+  const runIds = [...new Set(rows.map((r) => r.screens_run_id).filter((id): id is string => Boolean(id)))]
+  const parts = Array.from({ length: Math.ceil(runIds.length / RUNS_PER_READ) }, (_, i) => runIds.slice(i * RUNS_PER_READ, (i + 1) * RUNS_PER_READ))
+  const stored = new Set<string>()
+  await Promise.all(parts.map(async (ids) => {
+    const { data } = await db.from('ux_surfaces').select('run_id, thumbs').eq('project_id', projectId).in('run_id', ids).limit(1000)
+    for (const s of (data ?? []) as Array<{ run_id: string; thumbs: { scorecard?: unknown } | null }>) {
+      if (Array.isArray(s.thumbs?.scorecard) && s.thumbs.scorecard.length > 0) stored.add(s.run_id)
+    }
+  }))
+  return new Set(rows.filter((r) => r.screens_run_id && stored.has(r.screens_run_id)).map((r) => r.id))
 }
 
 export function mushiCheckView(row: PrCheckRow, currentHead: string | null): MushiCheckView {

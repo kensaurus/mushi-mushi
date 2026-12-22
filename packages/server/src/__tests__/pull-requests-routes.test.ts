@@ -169,6 +169,20 @@ describe('the Pull requests page with only the GitHub App installed', () => {
     expect(state.resolveCalls.filter((c) => c.installationId === 111)).toHaveLength(1)
   })
 
+  it('says on the row whether its check still has pictures to look at', async () => {
+    const repo = [{ repo_url: 'https://github.com/acme/shop', is_primary: true, github_app_installation_id: 1 }]
+    const check = { id: 'c1', project_id: P, repo: 'acme/shop', pr_number: 7, head_sha: 'abc', status: 'done', outcome: 'not_checked', checks: [], reasons: [], screens_run_id: 'r1', created_at: '2026-12-22T00:00:00Z' }
+    const rowWith = async (surfaces: Array<Record<string, unknown>>) => {
+      const app = setup(repo, null, { pr_checks: [check], ux_surfaces: surfaces })
+      state.tokens.set(1, 'ghs_app')
+      stubGithub()
+      return ((await app.call('GET', LIST)).body.data?.pullRequests as Array<{ mushiCheck?: { hasScreens?: boolean } }>)[0]!.mushiCheck?.hasScreens
+    }
+    expect(await rowWith([{ project_id: P, run_id: 'r1', thumbs: { scorecard: ['base/settled.png'] } }])).toBe(true)
+    // Swept pictures, and another run's.
+    expect(await rowWith([{ project_id: P, run_id: 'r1', thumbs: {} }, { project_id: P, run_id: 'r2', thumbs: { scorecard: ['x.png'] } }])).toBe(false)
+  })
+
   it('still answers 409 when no repo resolves a token', async () => {
     const app = setup([{ repo_url: 'https://github.com/kensaurus/cooler-heads', is_primary: true, github_app_installation_id: null }])
     stubGithub()
