@@ -356,8 +356,39 @@ describe('screens that fail', () => {
   })
 })
 
+describe('a folder that arrived in full and was never started', () => {
+  it('is left alone for 15 minutes, then the tick starts it, also after an hour', async () => {
+    seed(2, { run: { started_at: iso(-14 * 60_000) } })
+    expect(await tick()).toEqual({ picked: 0, stopped: 0 })
+    expect(progress().phase).toBe('uploading')
+    for (const minutes of [16, 61]) {
+      seed(2, { run: { started_at: iso(-minutes * 60_000) } })
+      expect(await tick()).toEqual({ picked: 1, stopped: 0 })
+      await settle()
+      expect(run()).toMatchObject({ status: 'done', error: null })
+      expect(rows().every((r) => r.score === 6)).toBe(true)
+    }
+  })
+
+  it('is never called "not fully sent" while the pictures cannot be read', async () => {
+    const down = () => void ((db as unknown as { storage: unknown }).storage = { from: () => ({ createSignedUrls: async () => ({ data: null, error: { message: 'storage is down' } }) }) })
+    seed(2, { run: { started_at: iso(-61 * 60_000) } })
+    down()
+    expect(await tick()).toEqual({ picked: 0, stopped: 0 })
+    expect(run()).toMatchObject({ status: 'running', error: null })
+    expect((await call('POST', `${BASE}/start`)).status).toBe(503)
+    expect(run()).toMatchObject({ status: 'running', error: null })
+    // Not for ever: it holds a budget.
+    seed(2, { run: { started_at: iso(-181 * 60_000) } })
+    down()
+    expect(await tick()).toEqual({ picked: 0, stopped: 1 })
+    expect(run()).toMatchObject({ status: 'failed', error: expect.stringContaining('could not be checked') })
+  })
+})
+
 describe('the tick ends what nobody will finish', () => {
   it('a folder that never fully arrived after an hour, a review after three, and gives the budget back', async () => {
+    missingPictures.add('s2')
     seed(2, { run: { started_at: iso(-59 * 60_000) } })
     expect(await tick()).toEqual({ picked: 0, stopped: 0 })
     seed(2, { run: { started_at: iso(-61 * 60_000) } })

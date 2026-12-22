@@ -18,7 +18,8 @@
  *        budget. A review that is saving its result at that moment finishes.
  *
  * The minute tick is the website check's (ux-site-check.ts calls
- * tickUploadReviews), so no second cron job exists.
+ * tickUploadReviews), so no second cron job exists. It also starts a folder
+ * that arrived in full and was never started, 15 minutes after it was opened.
  *
  * One step reviews up to 3 waiting screens, or writes the summary and closes
  * the check. A step starts by changing `current_progress.token`, compared in
@@ -53,8 +54,10 @@ import {
   UPLOAD_REVIEW_BATCH,
   UPLOAD_REVIEW_KIND,
   UPLOAD_REVIEW_LEASE_MS,
+  UPLOAD_REVIEW_MAX_MS,
   UPLOAD_REVIEW_TRIES,
   uploadReviewLeased,
+  uploadReviewOverdue,
   uploadReviewStaleReason,
   type UploadReviewProgress,
 } from '../../_shared/upload-review.ts'
@@ -247,7 +250,28 @@ export async function driveUploadReview(db: Db, runRowId: string, deps: UploadRe
   }
 }
 
-/** The minute tick's part: end what is stale, and drive every review nobody holds. Its own query, so neither kind of check starves the other. */
+/**
+ * The tick's part for a folder nobody started: null leaves it (it may still be
+ * arriving, or it cannot be read just now), 'started' hands it to the review,
+ * 'ended' closes one that never fully arrived.
+ */
+async function settleUpload(db: Db, run: RunRow, p: UploadReviewProgress, now: Date): Promise<'started' | 'ended' | null> {
+  if (!uploadReviewOverdue(run, now)) return null
+  let missing: string | null
+  try {
+    missing = await missingFromUpload(db, run)
+  } catch (err) {
+    // Not known is not "not sent": look again on the next tick, for as long as a review may take.
+    slog.warn('upload not verified by the tick', { run: run.local_run_id, err: text(err) })
+    if (now.getTime() - Date.parse(run.started_at) <= UPLOAD_REVIEW_MAX_MS) return null
+    return (await fail(db, run, p, 'The stored pictures could not be checked for 3 hours. Upload the folder again.')) ? 'ended' : null
+  }
+  if (!missing) return (await claim(db, run.id, p, { ...p, phase: 'reviewing' }, null)) ? 'started' : null
+  const stale = uploadReviewStaleReason(run, p, now)
+  return stale && (await fail(db, run, p, stale)) ? 'ended' : null
+}
+
+/** The minute tick's part: end what is stale, start a folder that arrived in full, and drive every review nobody holds. Its own query, so neither kind of check starves the other. */
 export async function tickUploadReviews(db: Db, given: Partial<UploadReviewDeps>, now: Date): Promise<{ picked: number; stopped: number }> {
   const deps: UploadReviewDeps = { ...defaultDeps, ...given }
   const { data, error } = await db.from('ux_runs').select(RUN_COLUMNS).eq('kind', 'scorecard').eq('status', 'running').eq('current_progress->>kind', UPLOAD_REVIEW_KIND).order('updated_at', { ascending: true }).limit(TICK_READ)
@@ -258,12 +282,19 @@ export async function tickUploadReviews(db: Db, given: Partial<UploadReviewDeps>
   for (const run of (data ?? []) as RunRow[]) {
     const p = readUploadReview(run.current_progress)
     if (!p || uploadReviewLeased(p, now)) continue
-    const stale = uploadReviewStaleReason(run, p, now)
-    if (stale) {
-      if (await fail(db, run, p, stale)) stopped += 1
-      continue
+    if (p.phase === 'uploading') {
+      const settled = await settleUpload(db, run, p, now)
+      if (settled === 'ended') stopped += 1
+      if (settled !== 'started') continue
+    } else {
+      const stale = uploadReviewStaleReason(run, p, now)
+      if (stale) {
+        if (await fail(db, run, p, stale)) stopped += 1
+        continue
+      }
     }
-    if (p.phase === 'uploading' || picked >= TICK_RUNS) continue
+    // One started here and not driven now is picked up by the next tick.
+    if (picked >= TICK_RUNS) continue
     picked += 1
     if (!startLoop(db, run.id, deps)) inline.push(run.id)
   }

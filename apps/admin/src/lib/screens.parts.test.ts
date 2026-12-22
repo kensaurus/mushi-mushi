@@ -35,7 +35,7 @@ vi.mock('./supabase', () => ({
   }),
 }))
 
-import { uploadParts, uploadScreens, type UploadProgress } from './screens'
+import { reviewSentFolder, uploadParts, uploadScreens, type UploadProgress } from './screens'
 
 const screen = (i: number) => ({ key: `/p${i}`, file: new Blob(['x']) as unknown as File, shotHash: i.toString(16).padStart(16, '0'), facts: { key: `/p${i}`, path: `/p${i}`, label: `Page ${i}`, viewport: { width: 390, height: 844 } } as never })
 const at = (over: Record<string, unknown> = {}): Answer => ({ ok: true, data: { status: 'running', phase: 'reviewing', total: 2, scored: 0, waiting: 2, notReviewed: 0, failures: [], error: null, ...over } })
@@ -131,6 +131,24 @@ describe('when an answer is lost', () => {
     server.start = [refused('NETWORK')]
     expect((await send(2)).value!.reviewed).toBe(2)
     expect(paths().filter((p) => p.endsWith('/start'))).toHaveLength(2)
+  })
+})
+
+describe('when every picture is saved but the review does not start', () => {
+  it('keeps the check, and starts it later without sending a picture again', async () => {
+    server.start = [refused('UPSTREAM_ERROR', 'Try again in a moment.'), refused('UPSTREAM_ERROR', 'Try again in a moment.')]
+    const { value, error } = await send(2)
+    expect(error).toBeNull()
+    expect(value).toEqual({ runId: RUN, reviewed: null, errors: ['Try again in a moment.'], notStarted: true })
+    expect(paths()).not.toContain(`${REVIEW}/stop`)
+
+    calls.length = 0
+    vi.mocked(fetch).mockClear()
+    const again = reviewSentFolder('p1', RUN, 2, (p) => steps.push(p))
+    await vi.runAllTimersAsync()
+    expect(await again).toEqual({ runId: RUN, reviewed: 2, errors: [] })
+    expect(paths()).toEqual([`${REVIEW}/start`, REVIEW])
+    expect(fetch).not.toHaveBeenCalled()
   })
 })
 

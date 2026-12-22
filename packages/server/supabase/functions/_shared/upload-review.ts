@@ -31,9 +31,13 @@ export const UPLOAD_CLOSE_TRIES = 3
  * call (120 s), then the same call on the second provider.
  */
 export const UPLOAD_REVIEW_LEASE_MS = 5 * 60_000
-/** A folder still being sent after this long has lost its page: its pictures are only in that page. */
+/**
+ * A folder still being sent after this long has lost its page. The tick then
+ * looks whether every picture arrived (a start that failed, a page closed
+ * right after the last one): if so it starts the review.
+ */
 export const UPLOAD_SEND_STALL_MS = 15 * 60_000
-/** The tick ends an upload that never finished after this long, and gives its budget back. */
+/** The tick ends an upload that still lacks screens or pictures after this long, and gives its budget back. */
 export const UPLOAD_SEND_MAX_MS = 60 * 60_000
 /** The tick ends a review still running after this long, with its reason. */
 export const UPLOAD_REVIEW_MAX_MS = 3 * 60 * 60_000
@@ -97,7 +101,13 @@ export function uploadReviewLeased(p: Pick<UploadReviewProgress, 'leaseUntil'>, 
   return Number.isFinite(until) && until > now.getTime()
 }
 
-/** Pure: why the tick ends this check, or null while it may go on. */
+/** Pure: a folder sent long enough ago that the tick looks whether all of it arrived. */
+export function uploadReviewOverdue(run: { started_at: string }, now: Date): boolean {
+  const started = Date.parse(run.started_at)
+  return Number.isFinite(started) && now.getTime() - started > UPLOAD_SEND_STALL_MS
+}
+
+/** Pure: why the tick ends this check, or null while it may go on. For an upload: once the tick saw that it is not complete. */
 export function uploadReviewStaleReason(run: { started_at: string }, p: Pick<UploadReviewProgress, 'phase'>, now: Date): string | null {
   const started = Date.parse(run.started_at)
   if (!Number.isFinite(started)) return null

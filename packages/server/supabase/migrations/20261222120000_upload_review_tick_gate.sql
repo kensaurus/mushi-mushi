@@ -7,9 +7,10 @@
 -- so (20261207120200), and the function knew two cases. This adds two:
 --   3. a running folder review that has fully arrived (phase reviewing or
 --      closing): it is picked up again when no loop holds it;
---   4. a folder that never fully arrived, after an hour: the tick ends it and
---      gives its budget back.
--- A folder still being sent wakes nothing. The job, its schedule and its call
+--   4. a folder nobody started 15 minutes after it was opened: the tick starts
+--      it when every picture arrived, and else ends it after an hour and gives
+--      its budget back.
+-- A folder sent in the last 15 minutes wakes nothing. The job, its schedule and its call
 -- stay as they are. Without this migration a review still starts at once, but
 -- one that loses its worker is not picked up again.
 -- Case 3 and 4 read the partial index from 20261201120000 (running scorecard
@@ -34,7 +35,7 @@ as $$
           r.current_progress->>'kind' = 'upload_review'
           and (
             r.current_progress->>'phase' in ('reviewing', 'closing')
-            or r.started_at < now() - interval '1 hour'
+            or r.started_at < now() - interval '15 minutes'
           )
         )
       )

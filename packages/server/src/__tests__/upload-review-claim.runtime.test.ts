@@ -5,7 +5,7 @@
  *   - of two drivers that read the same row, one gets the check;
  *   - the grouping moves updated_at in the middle of a step, and the step still owns the check;
  *   - a stop during a step wins, and the step's late save changes nothing;
- *   - the minute tick (20261222120000) wakes for a review, and for an upload only once it is an hour old.
+ *   - the minute tick (20261222120000) wakes for a review, and for an upload only once it is 15 minutes old.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -171,13 +171,15 @@ describe('who holds a review', () => {
 
 describe('20261222120000: the minute tick wakes for a folder', () => {
   const wakes = async () => (await pg.query<{ w: boolean }>('select mushi.ux_site_check_has_work() as w')).rows[0]!.w
-  it('while a review runs, and for an upload that is an hour old', async () => {
+  it('while a review runs, and for an upload that is 15 minutes old', async () => {
     expect(await wakes()).toBe(true)
     await put(1, reviewing({ phase: 'closing' }))
     expect(await wakes()).toBe(true)
     await put(1, reviewing({ phase: 'uploading' }))
     expect(await wakes()).toBe(false)
-    await pg.exec(`update public.ux_runs set started_at = now() - interval '61 minutes'`)
+    await pg.exec(`update public.ux_runs set started_at = now() - interval '14 minutes'`)
+    expect(await wakes()).toBe(false)
+    await pg.exec(`update public.ux_runs set started_at = now() - interval '16 minutes'`)
     expect(await wakes()).toBe(true)
     await pg.exec(`update public.ux_runs set status = 'done'`)
     expect(await wakes()).toBe(false)

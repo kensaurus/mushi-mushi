@@ -3,9 +3,9 @@
  * PURPOSE: A folder's check that nobody is left to finish (P-UP1, live
  *          2026-12-05: it read "checking now" for good, its budget held).
  *          The server reviews a folder once it has arrived, so for its
- *          uploads this is one whose page closed while the pictures were
- *          still being sent: start the review if they all arrived, or stop
- *          it. A check sent by a terminal, or before 2026-12-22, is reviewed
+ *          uploads this is one that was never started: its page closed while
+ *          the pictures were being sent, or the start did not get through.
+ *          Start the review if they all arrived, or stop it. A check sent by a terminal, or before 2026-12-22, is reviewed
  *          by its sender: it can be finished here, or stopped with the
  *          screens already reviewed.
  */
@@ -16,7 +16,7 @@ import { finishUploadReview, startUploadReview, stopServerReview, stopUploadRevi
 
 /** @internal Exported for tests only. Pure: the line for a review that lost its page. */
 export function stalledReviewLine(u: { scored: number; total: number; by?: 'server' | 'page' }): string {
-  if (u.by === 'server') return 'The page closed while it was sending the pictures.'
+  if (u.by === 'server') return 'Its review never started: the page closed, or the server could not be reached.'
   return `Its review stopped at ${u.scored} of ${u.total} ${u.total === 1 ? 'screen' : 'screens'}: the page that started it was closed.`
 }
 

@@ -707,11 +707,11 @@ const REVIEW_POLL_MISSES = 6
 const REVIEW_POLL_FINAL = new Set(['FORBIDDEN', 'UNAUTHORIZED', 'NOT_FOUND', 'VALIDATION_ERROR'])
 
 /** Start the server's review of a folder that has fully arrived. Asked again for a lost answer: starting twice is safe. */
-export async function startUploadReview(projectId: string, runId: string): Promise<{ ok: boolean; message: string }> {
+export async function startUploadReview(projectId: string, runId: string): Promise<{ ok: boolean; message: string; incomplete?: boolean }> {
   const ask = () => apiFetchMutate<UploadReviewStatus>(`/v1/admin/projects/${projectId}/ux-upload-review/${encodeURIComponent(runId)}/start`, { method: 'POST', body: '{}' })
   let r = await ask()
   if (!r.ok && r.error?.code !== 'UPLOAD_INCOMPLETE' && !REVIEW_POLL_FINAL.has(r.error?.code ?? '')) r = await ask()
-  return r.ok ? { ok: true, message: '' } : { ok: false, message: r.error?.message ?? 'The review did not start. Try again.' }
+  return r.ok ? { ok: true, message: '' } : { ok: false, message: r.error?.message ?? 'The review did not start. Try again.', incomplete: r.error?.code === 'UPLOAD_INCOMPLETE' }
 }
 
 /** Stop the server's review: it closes with the screens already reviewed, and gives back the budget it held. */
@@ -737,19 +737,27 @@ async function followUploadReview(projectId: string, runId: string, onProgress: 
   }
 }
 
+interface UploadOutcome {
+  runId: string
+  /** Null when this page lost sight of a review that goes on, or that has not started. */
+  reviewed: number | null
+  errors: string[]
+  /** Every picture is saved but the review did not start: ask again with `reviewSentFolder`, never by sending again. */
+  notStarted?: true
+}
+
 /**
  * Put screens into a new check and have Claude review them. This page sends
  * the pictures; from there the server reviews each one, writes the summary
  * and closes the check, so the page may close (report 7e8b054a). Returns the
- * check the page then opens, with what the server saved; `reviewed` is null
- * when this page lost sight of a review that goes on.
+ * check the page then opens, with what the server saved.
  */
 export async function uploadScreens(
   projectId: string,
   screens: readonly PreparedScreen[],
   opts: { platform: string; device?: string; app?: string; maxCostUsd?: number; build?: ScreensBuild },
   onProgress: (p: UploadProgress) => void,
-): Promise<{ runId: string; reviewed: number | null; errors: string[] }> {
+): Promise<UploadOutcome> {
   const total = screens.length
   onProgress({ step: 'sending', done: 0, total })
   // One check, sent in parts of 60: the first part opens it for every screen (and holds their budget), the rest add to it.
@@ -788,12 +796,26 @@ export async function uploadScreens(
       if (!put.ok) throw new Error(`Screen ${s.key} was not stored (${put.status}). Try again.`)
       onProgress({ step: 'uploading', done: ++up, total })
     }
-    const started = await startUploadReview(projectId, runId)
-    if (!started.ok) throw new Error(started.message)
   } catch (err) {
     // Not fully sent, and its files are only in this page: end the check now, so it does not hold budget for an hour.
     if (runId) await stopServerReview(projectId, runId).catch(() => null)
     throw err
+  }
+  return reviewSentFolder(projectId, runId, total, onProgress)
+}
+
+/**
+ * Start the review of a folder that was sent, and follow it to its end. A
+ * start that fails never ends the check: the pictures are on the server, so
+ * calling this again is enough. Only when the server says that some are
+ * missing is it ended, because the folder must then be sent again.
+ */
+export async function reviewSentFolder(projectId: string, runId: string, total: number, onProgress: (p: UploadProgress) => void): Promise<UploadOutcome> {
+  const started = await startUploadReview(projectId, runId)
+  if (!started.ok) {
+    if (!started.incomplete) return { runId, reviewed: null, errors: [started.message], notStarted: true }
+    await stopServerReview(projectId, runId).catch(() => null)
+    throw new Error(started.message)
   }
   onProgress({ step: 'reviewing', done: 0, total })
   const end = await followUploadReview(projectId, runId, onProgress).catch((err: unknown) => (err instanceof Error ? err.message : String(err)))

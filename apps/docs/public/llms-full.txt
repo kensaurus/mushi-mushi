@@ -34622,6 +34622,9 @@ leave). Then you can close it: Mushi Mushi reviews every screen, writes the summ
 closes the check. A screen that fails is tried once more, then listed with the reason. The
 line at the top of Screens says how far the review is, and **Cancel** stops it.
 
+If every picture was sent but the review did not start, press **Start the review**: nothing is
+sent again. Left alone, Mushi Mushi starts it about 15 minutes after the upload began.
+
 If the page closed while it was sending, **Past checks** marks the check "review stopped".
 **Start the review** works when every picture had arrived, and **Stop it** closes the check
 and gives back the budget it held. A check from an older console was reviewed by its page:
