@@ -283,6 +283,7 @@
     "GET /v1/admin/fixes/dispatch/:id": {"cli": ["fix"]},
     "GET /v1/admin/fixes/dispatch/:id/stream": {"allow": "editor-equivalent", "note": "The console's live view of one dispatch. The editor follows a fix with get_fix_timeline after dispatch_fix; the terminal with `mushi fix --wait` or `mushi fixes tail`."},
     "GET /v1/admin/fixes/dispatches": {"allow": "jwt-only"},
+    "POST /v1/admin/fixes/dispatches/:id/cancel": {"allow": "jwt-only", "note": "Stop this fix on the bug page: ending a run, and the credits it already used, is a person's decision in a console session, like Stop this run on the Workers tab."},
     "GET /v1/admin/fixes/queue": {"allow": "jwt-only", "note": "The Fixes queue view (ADR 0075 batch 2): each bug's server status in Needs you / Working on it / Done. Editors read the same bug_state per report through the report tools."},
     "GET /v1/admin/fixes/stats": {"allow": "jwt-only"},
     "GET /v1/admin/fixes/summary": {"allow": "jwt-only"},
