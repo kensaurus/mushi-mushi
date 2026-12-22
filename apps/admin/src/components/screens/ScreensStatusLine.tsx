@@ -11,7 +11,7 @@
 
 import type { ReactNode } from 'react'
 import { Btn } from '../ui'
-import { runAddress, screensDate, type UxScorecardRun } from '../../lib/uxScorecard'
+import { screensDate } from '../../lib/uxScorecard'
 import { LAUNCH_ONLY_DOCS, type CheckAgain, type LaunchOnly, type StoppedEarly } from '../../lib/screensProvenance'
 import { ScreensScoreAnyway, ScreensScoreTheRest, budgetLeftLine, looksLikeHomeLine, type ScoreScreensProps } from './ScreensScoreTheRest'
 
@@ -25,14 +25,6 @@ export function statusLead(flags: { stale: boolean; budget: boolean; early: bool
   if (flags.alike) return 'alike'
   if (flags.launch) return 'launch'
   return null
-}
-
-/**
- * Pure: a check made from uploaded screenshots. It has no address and no capture plan, so
- * Set up checks cannot run it again: only new pictures can (report a4076e99).
- */
-export function uploadedCheck(run: Partial<Pick<UxScorecardRun, 'siteCheck' | 'appCapture' | 'start_url' | 'env_url'>>): boolean {
-  return !run.siteCheck && !run.appCapture && runAddress({ siteCheck: null, start_url: run.start_url ?? null, env_url: run.env_url }) === null
 }
 
 /** "mushi.kensaur.us": an address without its scheme or a trailing slash. */
@@ -92,7 +84,6 @@ export function ScreensStatusLine({
   alike,
   launch,
   quiet,
-  uploaded = false,
   scoreProps,
   onCheckAgain,
   onCheckMoved,
@@ -106,15 +97,12 @@ export function ScreensStatusLine({
   launch: LaunchOnly | null
   /** A failed check or a finished check already has the page's filled button. */
   quiet: boolean
-  /** A check made from uploaded screenshots: the action asks for new ones instead of "Check again". */
-  uploaded?: boolean
   scoreProps: ScoreScreensProps
   onCheckAgain: () => void
   onCheckMoved: (to: string) => void
 }) {
   const lead = statusLead({ stale: !!(again || moved), budget: budgetLeft > 0, early: !!early, alike: alike.length > 0, launch: !!launch })
   if (!lead) return null
-  const againLabel = uploaded ? 'Upload new screenshots' : 'Check again'
   const extras = extraNodes({ lead, early, budgetLeft, covered, alike: alike.length, launch })
   if (lead === 'budget') return <ScreensScoreTheRest {...scoreProps} left={budgetLeft} covered={covered} primary={!quiet} notes={extras} />
   if (lead === 'alike') return <ScreensScoreAnyway {...scoreProps} keys={alike} line primary={!quiet} notes={extras} />
@@ -139,7 +127,7 @@ export function ScreensStatusLine({
             {early.line}
           </span>
           <Btn kind="run" glyph="refresh" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={onCheckAgain} data-testid="screens-stopped-early-again">
-            {againLabel}
+            Check again
           </Btn>
         </p>
         {mutedLine([extras])}
@@ -158,7 +146,7 @@ export function ScreensStatusLine({
       <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-fg">
         <span className="font-medium">{moved ? `This check looked at ${plainAddress(moved.from)}. Your app runs at ${plainAddress(moved.to)} now.` : again!.line}</span>
         <Btn kind="run" glyph="refresh" size="sm" variant={quiet ? 'ghost' : 'primary'} onClick={() => (moved ? onCheckMoved(moved.to) : onCheckAgain())} data-testid="screens-check-again">
-          {moved ? `Check ${plainAddress(moved.to)}` : againLabel}
+          {moved ? `Check ${plainAddress(moved.to)}` : 'Check again'}
         </Btn>
       </p>
       {mutedLine([detail ? `${detail} ` : null, extras])}

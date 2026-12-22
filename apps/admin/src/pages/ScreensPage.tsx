@@ -57,7 +57,7 @@ import { ScreensCompareChecks } from '../components/screens/ScreensCompareChecks
 import { ScreensRunningCheck } from '../components/screens/ScreensRunningCheck'
 import { ScreensStalledReview } from '../components/screens/ScreensStalledReview'
 import { ScreensScoreAnyway, ScreensScoreTheRest } from '../components/screens/ScreensScoreTheRest'
-import { ScreensStatusLine, statusLead, uploadedCheck } from '../components/screens/ScreensStatusLine'
+import { ScreensStatusLine, statusLead } from '../components/screens/ScreensStatusLine'
 import { failedNewestRun, failedRetryKind, ScreensFailedCheck, siteRetryViewport } from '../components/screens/ScreensFailedCheck'
 import { ScreensMap, type MapScreen } from '../components/screens/ScreensMap'
 import { ScreensCoverage } from '../components/screens/ScreensCoverage'
@@ -390,8 +390,6 @@ function ProjectScreens({ projectId }: { projectId: string }) {
   // problems 0" above pages marked "2 serious").
   const notGrouped = !!early?.ungrouped && data!.causes.length === 0
   const checkThere = (to: string) => set({ view: 'add', site: to })
-  // An upload cannot be run again from Set up checks: its action opens the folder window there.
-  const uploaded = uploadedCheck(run)
   // One status line, one main action. A launch-only capture has no filled button of its own.
   const noticeLead = statusLead({ stale: !!(again || moved), budget: budgetLeft > 0, early: !!early, alike: alike.length > 0, launch: !!launch })
   // A finished check is offered with "Open"; a stopped or failed one reloads so its line shows.
@@ -515,12 +513,8 @@ function ProjectScreens({ projectId }: { projectId: string }) {
             alike={alike}
             launch={launch}
             quiet={noticeQuiet}
-            uploaded={uploaded}
             scoreProps={scoreProps}
-            onCheckAgain={() => {
-              if (uploaded) setPickNonce((n) => n + 1)
-              set({ view: 'add' })
-            }}
+            onCheckAgain={() => set({ view: 'add' })}
             onCheckMoved={checkThere}
           />
           {/* Desktop (2026-12-10): what to fix and the map in the main column; which check this is,
