@@ -319,7 +319,7 @@ export function die(result: ApiError, exitCode = 1): never {
       '  New keys minted by the wizard already include both scopes. Existing keys\n' +
       '  can be upgraded with:\n\n' +
       '    mushi login --upgrade-scope\n\n' +
-      '  Or visit your console → Projects → API Keys to mint a new key.\n',
+      '  Or visit your console → Manage apps → New key to make one.\n',
     )
   }
   process.exit(exitCode)

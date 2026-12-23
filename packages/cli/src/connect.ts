@@ -136,7 +136,7 @@ export async function runConnect(
     envRefused = true
     messages.push(
       `✗ Did not write SDK env vars: ${sdkEnvKey.reason}. ` +
-        'Pass an ingest-only key with --sdk-key <key> (console → Projects → API keys, scope report:write), ' +
+        'Pass an ingest-only key with --sdk-key <key> (console → Manage apps → New key, scope report:write), ' +
         'or run `npx mushi-mushi`, which mints one.',
     )
   } else if (sdkEnvKey?.ok) {

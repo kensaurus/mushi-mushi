@@ -3078,7 +3078,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             connIssues.push({
               check: 'no_accessible_projects',
               detail: 'API key has no accessible projects',
-              fix: 'Mint an API key on a project (console → Projects → API Keys) or add MUSHI_PROJECT_ID.',
+              fix: 'Mint an API key on a project (console → Manage apps → New key) or add MUSHI_PROJECT_ID.',
             });
           }
         } catch {
@@ -3412,7 +3412,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         ...data,
         _multi_project_hint:
           'Each Mushi project uses a separate API key. To connect another project, ' +
-          'open the Mushi console → MCP → Setup, pick the project from the switcher, ' +
+          'open the Mushi console → Editor agents → Setup, pick the project from the switcher, ' +
           'and click "⚡ Add to Cursor". Each deeplink adds a uniquely-named server entry ' +
           '(mushi-{project-name}-{id-prefix}) so all your projects appear in your IDE simultaneously.',
       });
@@ -3455,7 +3455,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         multi_project_hint:
           projects.length <= 1
             ? 'You are currently connected to one project. To connect additional Mushi projects, ' +
-              'open the Mushi console → switch to each project → MCP → Setup → "⚡ Add to Cursor". ' +
+              'open the Mushi console → switch to each project → Editor agents → Setup → "⚡ Add to Cursor". ' +
               'Each click adds a uniquely-named entry (mushi-{name}-{id}) to your global ~/.cursor/mcp.json ' +
               'so you can triage reports across all your apps from a single Cursor session.'
             : `You have access to ${projects.length} projects, and this one server works for all of them. ` +
