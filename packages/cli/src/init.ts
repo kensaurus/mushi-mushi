@@ -88,7 +88,7 @@ import {
 } from './endpoint.js';
 import { checkFreshness } from './freshness.js';
 import { ENTRY_CANDIDATES, findSdkImport, injectSnippet, MUSHI_MARKER_START } from './snippet-inject.js';
-import { appCheckIn, milestoneLines, wizardMilestones, wizardOutro, type WizardEvidence } from './wizard-milestones.js';
+import { appCheckIn, milestoneLines, visitsNote, wizardMilestones, wizardOutro, type WizardEvidence } from './wizard-milestones.js';
 import { detectWorkspaceHint, type WorkspaceHint } from './monorepo.js';
 import { MUSHI_CLI_VERSION } from './version.js';
 import { printAuthBanner } from './auth-ui.js';
@@ -289,6 +289,8 @@ export async function runInit(options: InitOptions = {}): Promise<void> {
     p.log.error(`The SDK is not installed. Run this in ${cwd}:\n${install.command}`);
     process.exitCode = 1;
   }
+  const visits = visitsNote(framework.id);
+  if (visits && !install.failed) p.log.info(visits);
   p.outro(wizardOutro(milestones, install));
 }
 

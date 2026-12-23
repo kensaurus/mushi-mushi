@@ -76,6 +76,27 @@ export function pagesForDiff(files: readonly string[], knownPaths: readonly stri
   return out
 }
 
+/** Visited addresses this capture would have opened, but which are screens of a phone app in the same repository. */
+export interface LeftOutAddresses {
+  /** The phone app's folder. */
+  app: string
+  paths: string[]
+  /** The change touches files of that app: its screens may have changed, and nobody looked at them. */
+  changed: boolean
+}
+
+/**
+ * Pure: the pages to take, without the phone app's screens, and which of those would have been taken.
+ * `phone`: address to the folder of the app it belongs to (code-routes.ts phoneAppAddresses).
+ */
+export function planPages(files: readonly string[], knownPaths: readonly string[], phone: ReadonlyMap<string, string>, max = BRANCH_CAPTURE_MAX_PAGES): { paths: string[]; leftOut: LeftOutAddresses | null } {
+  const dropped = pagesForDiff(files, knownPaths, max).filter((p) => p !== '/' && phone.has(p) && !files.some((f) => routeOfFile(f) === p))
+  const paths = pagesForDiff(files, knownPaths.filter((p) => !phone.has(p)), max)
+  if (dropped.length === 0) return { paths, leftOut: null }
+  const app = phone.get(dropped[0]!)!
+  return { paths, leftOut: { app, paths: dropped, changed: files.some((f) => (app ? f.startsWith(`${app}/`) : true)) } }
+}
+
 export interface BranchCaptureProgress {
   kind: 'branch_capture'
   /** The subject: a fix (ADR 0112) or a pull request's Mushi check (ADR 0116). Exactly one is set. */
@@ -93,6 +114,8 @@ export interface BranchCaptureProgress {
   serve_command: string
   /** How the capture may sign in: a person pressed Score (ADR 0110 grant), the app's standing grant, or not at all. */
   sign_in: 'pressed' | 'standing' | null
+  /** Why fewer pages were taken than the app has visits for; absent when none was left out. */
+  left_out?: LeftOutAddresses | null
   /** The merge-base the worker served, written back with the upload. */
   base_sha?: string | null
 }
@@ -144,6 +167,7 @@ export function newBranchCaptureProgress(input: {
   viewport?: { width: number; height: number } | null
   serveCommand: string
   signIn: 'pressed' | 'standing' | null
+  leftOut?: LeftOutAddresses | null
 }): BranchCaptureProgress {
   return {
     kind: 'branch_capture',
@@ -157,6 +181,7 @@ export function newBranchCaptureProgress(input: {
     viewport: input.viewport ?? BRANCH_CAPTURE_VIEWPORT,
     serve_command: input.serveCommand,
     sign_in: input.signIn,
+    ...(input.leftOut ? { left_out: input.leftOut } : {}),
   }
 }
 

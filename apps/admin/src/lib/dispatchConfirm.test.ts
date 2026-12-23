@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dispatchBlock, dispatchConfirmBody, dispatchErrorText, featureRequestDispatchBlock } from './dispatchConfirm'
+import { dispatchBlock, dispatchConfirmBody, dispatchErrorText, featureRequestDispatchBlock, shortRepoName } from './dispatchConfirm'
 
 describe('featureRequestDispatchBlock (console mirror of the server gate)', () => {
   const widgetFeature = { user_category: 'other', user_intent: 'Feature request' }
@@ -25,6 +25,16 @@ describe('featureRequestDispatchBlock (console mirror of the server gate)', () =
   })
 })
 
+describe('shortRepoName', () => {
+  it.each([
+    ['https://github.com/example/my.app', 'example/my.app'],
+    ['https://github.com/example/my.app.git', 'example/my.app'],
+    ['git@github.com:example/shop.git', 'example/shop'],
+    ['https://github.com/example/shop/', 'example/shop'],
+    ['https://gitlab.com/example/shop.git', 'gitlab.com/example/shop'],
+  ])('%s', (url, name) => expect(shortRepoName(url)).toBe(name))
+})
+
 describe('dispatchConfirmBody', () => {
   // user-walk 2026-12-07: a Cursor run uses Cursor credit, not the LLM budget, and the model is named.
   it('on Cursor, says whose credit pays and which model runs', () => {
@@ -33,6 +43,12 @@ describe('dispatchConfirmBody', () => {
     expect(body).toContain('It runs Grok 4.7')
     expect(body).not.toContain('LLM budget')
     expect(dispatchConfirmBody({ repoUrl: null, baseBranch: null, cursor: { model: null } })).not.toContain('It runs')
+  })
+  it('names no model as the one that will run while Mushi Mushi still has to pick it', () => {
+    const body = (model: string | null) => dispatchConfirmBody({ repoUrl: null, baseBranch: null, cursor: { model, modelBy: 'mushi' } })
+    expect(body('grok-4.7?context=500k&reasoning_effort=high')).toContain('Mushi Mushi picks the model when the fix starts, by what has worked and what it costs. The last fix ran Grok 4.7 (High, 500K).')
+    expect(body('grok-4.7')).not.toContain('It runs')
+    expect(body(null)).not.toContain('The last fix ran')
   })
   it('names the target repo, the base branch and the draft PR', () => {
     const body = dispatchConfirmBody({

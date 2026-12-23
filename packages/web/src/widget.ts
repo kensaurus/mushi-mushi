@@ -1749,6 +1749,26 @@ export class MushiWidget {
     }
   }
 
+  /**
+   * Gives an element outside the panel the launcher's corner, offsets and language.
+   * With a launcher in that corner, the element goes past it.
+   */
+  placeByLauncher(el: HTMLElement): void {
+    const { anchor, position } = this.config;
+    const top = anchor?.top !== undefined || (anchor?.bottom === undefined && position.startsWith('top'));
+    const left = anchor?.left !== undefined || (anchor?.right === undefined && position.endsWith('left'));
+    el.dataset.corner = `${top ? 'top' : 'bottom'}-${left ? 'left' : 'right'}`;
+    el.lang = this.lang;
+    this.applyInsetVars(el);
+    const t = this.triggerEl;
+    if (!t?.isConnected) return;
+    const r = t.getBoundingClientRect();
+    const H = window.innerHeight;
+    // In the other half of the screen (dragged there): the corner is free.
+    if (!r.height || (r.top + r.height / 2 < H / 2) !== top) return;
+    el.style.setProperty(`--mushi-${top ? 'top' : 'bottom'}`, `${Math.round(top ? r.bottom : H - r.top) + 8}px`);
+  }
+
   // ─── Draggable launcher ─────────────────────────────────────────────────────
 
   /** Per-site (origin) key; the FAB and the tab measure from different anchors. */

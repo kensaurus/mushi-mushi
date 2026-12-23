@@ -633,6 +633,8 @@ export interface MushiCaptureConfig {
    *     distinct users without ever seeing identity
    *
    * Nothing else. No DOM beyond the summary, no query values, no PII.
+   *
+   * Follows Do Not Track, Global Privacy Control and the analytics consent.
    */
   discoverInventory?: boolean | MushiDiscoverInventoryConfig;
   /**
@@ -896,6 +898,14 @@ export interface MushiOfflineConfig {
   encryptAtRest?: boolean;
 }
 
+/** Which text a person answered about rewards, and who asked. A yes does not count without it. */
+export interface MushiRewardsConsentProof {
+  /** Version of the question's text, at most 64 characters, e.g. '2026-12-23'. */
+  textVersion: string;
+  /** 'question': the SDK's own question. 'app': your app asked. */
+  how: 'question' | 'app';
+}
+
 export interface MushiRewardsConfig {
   enabled?: boolean;
   /**
@@ -920,8 +930,10 @@ export interface MushiRewardsConfig {
    */
   showNotifications?: boolean;
   /**
-   * 'auto'     — immediately opt the user in when identify() is called.
-   * 'explicit' — SDK surfaces a one-time consent prompt. Default 'explicit'.
+   * 'explicit' — the SDK asks once; nothing is sent before a yes. Default 'explicit'.
+   * 'auto'     — the SDK does not ask. That is not a yes: nothing is sent until your
+   *              app asks and calls `setRewardsConsent('granted', { textVersion })`.
+   * The React Native SDK never asks: there your app always does.
    */
   consentMode?: 'auto' | 'explicit';
   /**
@@ -1703,6 +1715,18 @@ export interface MushiSDKInstance {
    */
   recordActivity(action: string, metadata?: Record<string, unknown>): void;
 
+  /**
+   * The person's answer about the rewards program, for a switch on your own
+   * settings page. `'granted'` starts it and needs `textVersion`, the version of
+   * the text your app showed: without it the yes does not count. `'denied'` stops
+   * it: nothing more is recorded, what was waiting is dropped, and they are not
+   * asked again. `'ask'` shows the SDK's question again to a signed-in person;
+   * their old answer counts until they give a new one. A yes is forgotten here
+   * when they sign out, a no is kept. `'denied'` does not delete what was
+   * recorded before. Separate from `setConsent()` (analytics).
+   */
+  setRewardsConsent(state: 'granted' | 'denied' | 'ask', opts?: { textVersion?: string }): void;
+
   // ─── Product analytics (Users & Funnels) ──────────────────────────
 
   /**
@@ -1936,12 +1960,31 @@ export interface MushiApiClient {
       userTraits?: { email?: string; name?: string; provider?: string };
       reporterTokenHash?: string;
       optedIn?: boolean;
+      /** The proof of a yes: without it the server does not count it. */
+      consent?: MushiRewardsConsentProof;
       /** P2: host-app JWT; when present the server attempts verifyHostJwt
        *  and updates end_users.jwt_verified_at if valid. Required for
        *  monetary payout eligibility. */
       hostJwt?: string;
     },
-  ): Promise<MushiApiResponse<{ accepted: number; total: number }>>;
+  ): Promise<MushiApiResponse<{ accepted: number; total: number; reason?: string }>>;
+
+  /**
+   * Store a person's answer about rewards. Needs proof of who they are, a
+   * signed identity token or `hostJwt`: without one nothing is sent and the
+   * result is `NO_IDENTITY_PROOF`.
+   */
+  sendRewardsConsent(
+    userId: string,
+    granted: boolean,
+    opts?: { consent?: MushiRewardsConsentProof; hostJwt?: string },
+  ): Promise<MushiApiResponse<{ opted_in: boolean }>>;
+
+  /** What this person answered before, on any device. Needs the same proof. */
+  getRewardsConsent(
+    userId: string,
+    hostJwt?: string,
+  ): Promise<MushiApiResponse<{ answer: 'yes' | 'no' | 'unasked'; text_version: string | null }>>;
 
   /** Fetch the current user's point totals (requires userId). */
   getMyPoints(userId: string): Promise<MushiApiResponse<{
@@ -2158,6 +2201,11 @@ export interface MushiRuntimeSdkConfig {
    * `trackSessions: 'on-demand'`; ignored otherwise.
    */
   journeys?: { recordUntil: string; sampleRate: number };
+  /**
+   * Present, and false, only while "Count visits" is off for the app: the SDK
+   * then sends no visits, product events or found pages. Reports still go.
+   */
+  countVisits?: false;
 }
 
 export interface MushiSdkVersionInfo {

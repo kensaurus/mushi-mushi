@@ -17,6 +17,9 @@ export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
 export type QualityCheckStatus = 'pass' | 'fail' | 'needs_person' | 'not_checked' | 'not_needed'
 export type QualityMode = 'off' | 'warn' | 'block'
 
+/** Why a page with a difference could not be compared: neither worse nor fine (the server's screen-loads.ts). */
+type Uncomparable = 'still_loading' | 'loads_differ' | 'second_failed' | 'time_up' | 'errors_unnamed' | 'not_found'
+
 /** ADR 0112: what the screens check compared on the fix's own base/head capture. */
 interface ScreensEvidence {
   line?: string
@@ -24,7 +27,7 @@ interface ScreensEvidence {
   changed?: number
   notChecked?: Array<{
     path: string
-    why: 'no_base' | 'no_head' | 'unscored' | 'broken' | 'loading' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out'
+    why: 'no_base' | 'no_head' | 'new_page' | 'unscored' | 'broken' | 'loading' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out' | Uncomparable
   }>
   scoreDrop?: number
   noise?: number
@@ -215,6 +218,7 @@ const WHY_COUNT: Record<NonNullable<ScreensEvidence['notChecked']>[number]['why'
   broken: ['did not load without secrets', 'did not load without secrets'],
   no_base: ['has no base capture', 'have no base capture'],
   no_head: ['has no capture of the fix', 'have no capture of the fix'],
+  new_page: ['is new with this change', 'are new with this change'],
   unscored: ['is not scored yet', 'are not scored yet'],
   confirming: ['waits for a second look', 'wait for a second look'],
   noisy: ['is not conclusive (its score varies too much)', 'are not conclusive (their scores vary too much)'],
@@ -223,7 +227,18 @@ const WHY_COUNT: Record<NonNullable<ScreensEvidence['notChecked']>[number]['why'
   side_by_side_failed: ['could not be compared side by side', 'could not be compared side by side'],
   side_by_side_timed_out: ['was not compared side by side in time', 'were not compared side by side in time'],
   side_by_side_disagrees: ['is not conclusive (side by side, the old screen did not win)', 'are not conclusive (side by side, the old screen did not win)'],
+  still_loading: ['was still loading after 15 s', 'were still loading after 15 s'],
+  loads_differ: ['looked different from one load to the next', 'looked different from one load to the next'],
+  second_failed: ['failed on the second load', 'failed on the second load'],
+  time_up: ['had no time left for its second load', 'had no time left for their second load'],
+  errors_unnamed: ['had more console errors, but the capture kept no words for them', 'had more console errors, but the capture kept no words for them'],
+  not_found: ["doesn't exist in the web app", "don't exist in the web app"],
 }
+
+const UNCOMPARABLE: ReadonlySet<string> = new Set<Uncomparable>(['still_loading', 'loads_differ', 'second_failed', 'time_up', 'errors_unnamed', 'not_found'])
+
+/** The page looks different, and Mushi Mushi cannot say that the change did it. */
+export const couldNotCompare = (why: string): boolean => UNCOMPARABLE.has(why)
 
 /** Why one page was not compared, after "this page ". A reason this console does not know says only that. */
 export function notComparedWords(why: string): string {

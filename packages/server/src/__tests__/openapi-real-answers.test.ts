@@ -189,7 +189,7 @@ beforeEach(async () => {
     {
       projects: [{ id: P, name: 'Example app', organization_id: ORG, owner_id: OWNER }],
       project_settings: [{ project_id: P, reporter_email_enabled: true, reporter_push_enabled: true, rewards_enabled: true, assistant_enabled: true }],
-      end_users: [{ id: PERSON, organization_id: ORG, external_user_id: 'user-42', opted_in_to_rewards: true }],
+      end_users: [{ id: PERSON, organization_id: ORG, external_user_id: 'user-42', opted_in_to_rewards: true, rewards_consent_at: '2026-12-23T00:00:00Z', rewards_consent_text: '2026-12-23' }],
       end_user_activity: [{ end_user_id: PERSON, project_id: P, action: 'report.submitted', points_awarded: 10, rejected_reason: null, metadata: { report_id: REPORT }, created_at: T0 }],
       end_user_points: [{ end_user_id: PERSON, total_points: 120, points_30d: 60, points_lifetime: 120, current_tier_id: TIER, reward_tiers: { id: TIER, slug: 'contributor', display_name: 'Contributor', points_threshold: 100, perks: {} } }],
       reward_tiers: [
@@ -306,9 +306,7 @@ describe('one signed-in person of the app', () => {
 
   it('takes activity, and says why when it counts nothing', async () => {
     expect((await answer('sendActivity')).status).toBe(201)
-    expect((await answer('sendActivity', { body: { user_id: 'user-42', opted_in: false, events: [{ action: 'x' }] } })).status).toBe(201)
-    expect((await answer('sendActivity', { headers: signed, body: { user_id: 'user-42', opted_in: false, events: [{ action: 'x' }] } })).json.data.reason).toBe('not_opted_in')
-    expect((await answer('sendActivity', { body: { user_id: 'user-42', opted_in: true, events: [{ action: 'x' }] } })).json.data.reason).toBe('consent_needs_identity')
+    expect((await answer('sendActivity', { body: { user_id: 'user-42', opted_in: false, events: [{ action: 'x' }] } })).json.data).toEqual({ accepted: 0, total: 1, reason: 'consent_needs_identity' })
     expect((await answer('sendActivity', { body: { user_id: 'user-42', events: [{ action: 'report_fixed' }] } })).json.error.code).toBe('SERVER_ONLY_ACTION')
     expect((await answer('sendActivity', { headers: { 'X-Mushi-User-Token': 'user:someone-else' } })).json.error.code).toBe('IDENTITY_SUBJECT_MISMATCH')
     expect((await answer('sendActivity', { body: { user_id: 'user-42', events: [] } })).status).toBe(422)
@@ -317,6 +315,8 @@ describe('one signed-in person of the app', () => {
     expect((await answer('sendActivity', { headers: { 'X-Mushi-Host-Jwt': 'forged' } })).json.error.code).toBe('HOST_JWT_INVALID')
     expect((await answer('sendActivity', { headers: { 'X-Mushi-Host-Jwt': 'host:user-42' } })).status).toBe(201)
     expect((await answer('sendActivity')).json.data.reason).toBe('identity_required')
+    db.tables.host_auth_providers = []
+    expect((await answer('sendActivity', { headers: signed, body: { user_id: 'user-42', opted_in: false, events: [{ action: 'x' }] } })).json.data.reason).toBe('declined')
     db.tables.project_settings[0]!.rewards_enabled = false
     expect((await answer('sendActivity')).json.data.reason).toBe('rewards_disabled')
     limited = true

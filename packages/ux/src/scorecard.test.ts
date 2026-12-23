@@ -3,7 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { captureFolder, capturePage, FACTS_SCRIPT, readCaptures, runScorecard, scorecardRunId, type Scorer } from './scorecard.js'
+import { secondLoad } from './second-load.js'
+import { captureFolder, capturePage, COMPARED_WAIT, FACTS_SCRIPT, readCaptures, runScorecard, scorecardRunId, type Scorer } from './scorecard.js'
 import { mergeGrouping, UX_DIMENSIONS, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 
 const dirs: string[] = []
@@ -155,6 +156,63 @@ describe('a server-scored run keeps its screenshots', () => {
 })
 
 
+// 2026-12-23: a hidden button that stayed aria-busy kept a whole app from ever settling.
+describe('FACTS_SCRIPT busy', () => {
+  const box = (width: number, inside: unknown[] = [], control: unknown = null) => ({ getBoundingClientRect: () => ({ width, height: width }), querySelectorAll: () => inside, closest: () => control })
+  type Read = { busy: boolean; loadingMark: boolean }
+  const busyWith = (ariaBusy: unknown[], text = 'Words', animations: Array<[string, unknown]> = [], pulses: unknown[] = []) => read(ariaBusy, text, animations, pulses).busy
+  const read = (ariaBusy: unknown[], text: string, animations: Array<[string, unknown]>, pulses: unknown[]): Read => {
+    const g = globalThis as Record<string, unknown>
+    const saved = { document: g.document, getComputedStyle: g.getComputedStyle, NodeFilter: g.NodeFilter, innerWidth: g.innerWidth, innerHeight: g.innerHeight }
+    g.innerWidth = 1280
+    g.innerHeight = 800
+    g.NodeFilter = { SHOW_TEXT: 4 }
+    g.getComputedStyle = () => ({ visibility: 'visible', display: 'block' })
+    const main = { innerText: text, querySelectorAll: () => [], contains: () => true }
+    g.document = {
+      title: 't',
+      querySelector: (q: string) => (q.startsWith('main') ? main : q.includes('aria-busy') ? (ariaBusy[0] ?? null) : null),
+      querySelectorAll: (q: string) => (q.includes('aria-busy') ? ariaBusy : q === '.animate-pulse' ? pulses : []),
+      documentElement: { scrollWidth: 100, clientWidth: 100 },
+      createTreeWalker: () => ({ currentNode: null, nextNode: () => false }),
+      getAnimations: () => animations.map(([animationName, target]) => ({ animationName, effect: { target } })),
+    }
+    try {
+      return (0, eval)(FACTS_SCRIPT) as Read
+    } finally {
+      Object.assign(g, saved)
+    }
+  }
+  it('waits for a visible busy element, and for one whose content alone has a size', () => {
+    expect(busyWith([box(40)])).toBe(true)
+    expect(busyWith([box(0, [box(40)])])).toBe(true)
+    expect(busyWith([], 'Loading lists...')).toBe(true)
+  })
+  it('does not wait for a hidden one', () => {
+    expect(busyWith([box(0, [box(0)])])).toBe(false)
+    expect(busyWith([box(0), box(40)])).toBe(true)
+  })
+  it('waits for a visible placeholder that only its animation names, and for no other animation', () => {
+    expect(busyWith([], '', [['skeleton-wave', box(300)]])).toBe(true)
+    expect(busyWith([], '', [['skeleton-wave', box(0)]])).toBe(false)
+    expect(busyWith([], 'Words', [['cloud-drift', box(300)]])).toBe(false)
+    // A shine on a button with words is decoration; one on an empty button-sized box is a placeholder.
+    expect(busyWith([], 'Words', [['shimmer', box(120, [], { innerText: 'Get started' })]])).toBe(false)
+    expect(busyWith([], '', [['shimmer', box(120, [], { innerText: ' ' })]])).toBe(true)
+  })
+  it('a dot is no placeholder, and only a real mark says that the page still loads', () => {
+    // A small "live" dot pulses for ever on a finished page.
+    expect(read([], 'Words', [], [box(8)])).toEqual(expect.objectContaining({ busy: false, loadingMark: false }))
+    expect(read([], 'Words', [['skeleton-wave', box(10)]], [])).toEqual(expect.objectContaining({ busy: false, loadingMark: false }))
+    // A pulse that is small on the screen, or words alone: worth a wait, no proof.
+    expect(read([], 'Words', [], [box(40)])).toEqual(expect.objectContaining({ busy: true, loadingMark: false }))
+    expect(read([], 'Reading lists…', [], [])).toEqual(expect.objectContaining({ busy: true, loadingMark: false }))
+    expect(read([], 'Words', [], [box(300)])).toEqual(expect.objectContaining({ busy: true, loadingMark: true }))
+    expect(read([], '', [['skeleton-wave', box(300)]], [])).toEqual(expect.objectContaining({ busy: true, loadingMark: true }))
+    expect(read([box(40)], 'Words', [], [])).toEqual(expect.objectContaining({ busy: true, loadingMark: true }))
+  })
+})
+
 // Console review 2026-12-18: how the words look, measured on every captured page.
 describe('FACTS_SCRIPT look', () => {
   it('counts each visible text element once: under 14 px, and in a red ink (oklch or rgb)', () => {
@@ -187,6 +245,83 @@ describe('FACTS_SCRIPT look', () => {
     } finally {
       Object.assign(g, saved)
     }
+  })
+})
+
+// 2026-12-23: a page without a backend said "You're offline" for up to 4.3 s before its sign-in form.
+describe('how long a page must hold still before its picture', () => {
+  /** A page whose words change at the given moments; the clock moves only while the capture waits. */
+  const pictured = async (stages: Array<[from: number, text: string]>, wait?: { quietMs: number; maxMs: number }, busy: false | 'words' | 'mark' = false) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      let t = 0
+      vi.setSystemTime(0)
+      const page = {
+        on: () => {},
+        setViewportSize: async () => {},
+        goto: async () => ({}),
+        waitForTimeout: async (ms: number) => void vi.setSystemTime((t += ms)),
+        waitForLoadState: async () => {},
+        screenshot: async () => Buffer.from([1]),
+        evaluate: async () => {
+          const text = stages.filter(([from]) => from <= t).at(-1)![1]
+          return { title: 'Me', breadcrumb: '', headings: [], text, controls: [], overflowX: false, busy: !!busy, loadingMark: busy === 'mark', sig: text }
+        },
+        url: () => 'https://app.test/account',
+        locator: () => ({ count: async () => 0 }),
+      } as unknown as Parameters<typeof capturePage>[0]
+      const { facts } = await capturePage(page, { baseUrl: 'https://app.test', path: '/account', viewport: { width: 1280, height: 800 }, axe: false, ...(wait ? { wait } : {}) })
+      return { text: facts.text, settleMs: facts.settleMs!, stillLoading: facts.stillLoading }
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+  const slow: Array<[number, string]> = [[0, ''], [5000, 'You are offline'], [9300, 'Sign in']]
+
+  it('a compared capture waits past a stage of 4.3 s, any other keeps the short wait', async () => {
+    const compared = await pictured(slow, COMPARED_WAIT)
+    expect(compared.text).toBe('Sign in')
+    // The settle time is the last change, not the end of the calm: the page still counts as settled.
+    expect(compared.settleMs).toBeGreaterThanOrEqual(9300)
+    expect(compared.settleMs).toBeLessThan(10_000)
+    expect((await pictured([[0, ''], [1500, 'You are offline'], [5800, 'Sign in']])).text).toBe('You are offline')
+  })
+
+  it('a page that never holds still is pictured at the limit and counts as not settled', async () => {
+    const ticking = Array.from({ length: 60 }, (_, i): [number, string] => [i * 1000, `Tick ${i}`])
+    const out = await pictured(ticking, COMPARED_WAIT)
+    expect(out.settleMs).toBeGreaterThanOrEqual(COMPARED_WAIT.maxMs)
+    // It changes, but nothing on it says that it loads.
+    expect(out.stillLoading).toBeUndefined()
+  })
+
+  it('a page that stays in its placeholder says so', async () => {
+    expect(await pictured([[0, '']], COMPARED_WAIT, 'mark')).toMatchObject({ stillLoading: true })
+    // Only words that read as loading: a wait without an end, but no proof of a hang.
+    expect((await pictured([[0, 'Reading lists…']], COMPARED_WAIT, 'words')).stillLoading).toBeUndefined()
+    expect((await pictured([[0, 'Sign in']], COMPARED_WAIT)).stillLoading).toBeUndefined()
+  })
+})
+
+describe('capturePage keeps a status that says the page did not open', () => {
+  const status = async (code: number | null) => {
+    const page = {
+      on: () => {},
+      setViewportSize: async () => {},
+      goto: async () => (code === null ? null : { status: () => code }),
+      waitForTimeout: async () => {},
+      screenshot: async () => Buffer.from([1]),
+      evaluate: async () => ({ title: 'x', breadcrumb: '', headings: [], text: 'x', controls: [], overflowX: false, busy: false, sig: 's' }),
+      url: () => 'https://app.test/x',
+      locator: () => ({ count: async () => 0 }),
+    } as unknown as Parameters<typeof capturePage>[0]
+    const { facts } = await capturePage(page, { baseUrl: 'https://app.test', path: '/x', viewport: { width: 1280, height: 800 }, axe: false, wait: { quietMs: 0, maxMs: 1000 } })
+    return [facts.httpStatus, (secondLoad(facts) as { httpStatus?: number }).httpStatus]
+  }
+  it('on both loads, and nothing for a page that opened', async () => {
+    expect(await status(404)).toEqual([404, 404])
+    expect(await status(200)).toEqual([undefined, undefined])
+    expect(await status(null)).toEqual([undefined, undefined])
   })
 })
 

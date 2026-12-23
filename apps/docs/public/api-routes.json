@@ -4867,6 +4867,17 @@
       "source": "packages/server/supabase/functions/api/routes/rewards.ts"
     },
     {
+      "method": "GET",
+      "path": "/v1/sdk/me/consent",
+      "auth": "apiKeyAuth",
+      "status": "contract",
+      "operationId": "getRewardsConsent",
+      "servedBy": [
+        "api-loop"
+      ],
+      "source": "packages/server/supabase/functions/api/routes/rewards.ts"
+    },
+    {
       "method": "POST",
       "path": "/v1/sdk/me/consent",
       "auth": "apiKeyAuth",

@@ -7,7 +7,7 @@
  * Without AsyncStorage every read is null and every write a no-op.
  */
 
-export type ReporterFlag = 'has_reports' | 'toast_shown_at' | 'owner_i' | 'owner_t' | 'salt' | 'marks'
+export type ReporterFlag = 'has_reports' | 'toast_shown_at' | 'owner_i' | 'owner_t' | 'salt' | 'marks' | 'rewards'
 
 /** Null when unset (or without AsyncStorage); undefined when it is there and can't be read. */
 export async function readReporterFlag(projectId: string, flag: ReporterFlag): Promise<string | null | undefined> {

@@ -360,6 +360,21 @@ describe('content facts (ADR 0116)', () => {
     expect(factsIn('Save your changes')).toEqual([])
   })
 
+  it('reads a Thai date, short or in full', () => {
+    expect(factsIn('อัปเดตล่าสุด 22 ต.ค. 2026')).toEqual(['22ต.ค.2026'])
+    expect(factsIn('เริ่ม 1 มกราคม พ.ศ. 2569')).toEqual(['1มกราคมพ.ศ.2569'])
+    expect(factsIn('เปิดตัว พ.ย. 2026')).toEqual(['พ.ย.2026'])
+    // A month with no day and no year says no date.
+    expect(factsIn('พบกันเดือนตุลาคม')).toEqual([])
+    const [c] = factChanges([edit('src/i18n/locales/th.json', ['  "updated": "อัปเดตล่าสุด 22 ต.ค. 2026",'], ['  "updated": "อัปเดตล่าสุด 23 ธ.ค. 2026",'])])
+    expect(c).toMatchObject({ why: 'copy', facts: { removed: ['22ต.ค.2026'], added: ['23ธ.ค.2026'] } })
+  })
+
+  it('a year that alone changes after "8 December" is a changed date', () => {
+    expect(factsIn('Checked on 8 December 2026')).toEqual(['8december2026'])
+    expect(factChanges([edit('locales/en/common.json', ['  "until": "Free until 8 December 2026"'], ['  "until": "Free until 8 December 2027"'])])).toHaveLength(1)
+  })
+
   it('holds a changed price in copy, with the line before and after', () => {
     const [c] = factChanges([edit('locales/en/common.json', ['  "pro": "Pro, $9 a month"'], ['  "pro": "Pro, $12 a month"'])])
     expect(c).toMatchObject({ file: 'locales/en/common.json', line: 1, before: '"pro": "Pro, $9 a month"', after: '"pro": "Pro, $12 a month"', facts: { removed: ['$9'], added: ['$12'] }, why: 'copy' })
@@ -414,6 +429,71 @@ describe('content facts (ADR 0116)', () => {
   it('never reads tests or code comments as facts', () => {
     expect(factChanges([edit('src/__tests__/price.test.ts', ["expect(p).toBe('$9')"], ["expect(p).toBe('$12')"])])).toEqual([])
     expect(factChanges([edit('src/Price.tsx', ['// was $9 until 2026-01-01'], ['// was $12 until 2026-02-01'])])).toEqual([])
+  })
+
+  // Five lines of one pull request were held as facts and none was text a person reads.
+  describe('numbers in styling and calculations', () => {
+    it('a gradient in a style object, removed or replaced, is not a fact', () => {
+      expect(factChanges([edit('src/End.tsx', ['  background: "radial-gradient(ellipse at center, var(--surface) 0%, var(--bg) 70%)",'], ['<div className="column">'])])).toEqual([])
+      expect(factChanges([edit('src/Start.tsx', ['  background: `linear-gradient(135deg, ${accent}33 0%, transparent 60%)`,'], [])])).toEqual([])
+      expect(factChanges([edit('src/Arena.tsx', ['  backgroundImage: "radial-gradient(ellipse at 50% 30%, color-mix(in oklab, var(--ink) 25%, transparent) 0%, transparent 60%)",'], ['  style={ARENA}'])])).toEqual([])
+    })
+
+    it('a number before a comma and a name that is also a unit is a calculation', () => {
+      expect(factChanges([edit('src/Growth.tsx', ['  const last = start * Math.pow(1 + (rate - growth) / 100, years);'], ['  }, [start, rate, growth, years, t]);'])])).toEqual([])
+      expect(factsIn('Math.pow(1 + r / 100, years)')).toEqual([])
+      expect(factsIn('Up to 5,000 users, 1.5 years')).toEqual(['5,000users', '1.5years'])
+    })
+
+    it('a corner radius, a slide offset, keyframes, class values in brackets and an HTML comment are not facts', () => {
+      const gone = (filename: string, line: string) => factChanges([edit(filename, [line], ['<p>Hello</p>'])])
+      expect(gone('src/Dot.tsx', '  borderRadius: "50%",')).toEqual([])
+      expect(gone('src/Card.tsx', '  initial={{ x: "-100%" }}')).toEqual([])
+      expect(gone('src/Error.tsx', '  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }')).toEqual([])
+      expect(gone('src/Pop.tsx', '  "fixed inset-x-0 top-[22%] z-(--z-toast) flex",')).toEqual([])
+      expect(gone('src/index.html', '  <!-- The new logo (2026-12-03) -->')).toEqual([])
+    })
+
+    it('a percentage in a sentence stays a fact, also right before a value in braces', () => {
+      const gone = (line: string) => factChanges([edit('src/Card.tsx', [line], ['<p>Hello</p>'])]).flatMap((c) => c.facts.removed)
+      expect(gone('  <p>Save 50% {plan.name} today</p>')).toEqual(['50%'])
+      expect(gone('  <p>You keep 80% {t("ofIt")}</p>')).toEqual(['80%'])
+      expect(gone('  <p>{count} of 40% {unit}</p>')).toEqual(['40%'])
+      expect(gone('  <p>{name}50% {plan.name}</p>')).toEqual(['50%'])
+      expect(gone('  const line = `Save 50% ${plan.name} today`')).toEqual(['50%'])
+      expect(gone('  const line = `Save 50% {name} today`')).toEqual(['50%'])
+      // A changed discount beside a value is seen.
+      expect(factChanges([edit('src/Card.tsx', ['  <p>Save 50% {plan.name}</p>'], ['  <p>Save 20% {plan.name}</p>'])])).toHaveLength(1)
+      // Real steps, on one line or on their own.
+      expect(gone('  const css = `@keyframes x { 0% { opacity: 0 } 33.3%, 66% { margin-top: 2px } 100% { opacity: 1 } }`')).toEqual([])
+      expect(gone('  0%, 100% {')).toEqual([])
+      expect(gone('  50% { opacity: 1 }')).toEqual([])
+    })
+
+    it('"per person" is a unit, not an amount', () => {
+      expect(factsIn('1人あたり医療費（米ドル）')).toEqual([])
+      expect(factsIn('読み取り1回につき1枚')).toEqual(['1回'])
+      expect(factsIn('パートナー1人まで、最大5人')).toEqual(['1人', '5人'])
+      expect(factsIn('10人あたり')).toEqual(['10人'])
+    })
+
+    it('a new line is never shown beside an unrelated old one', () => {
+      const [c] = factChanges([edit('src/locales/en/shop.json', ['  "norway": "Norway"'], ['  "norway": "Norway",', '  "trash": "Kept for 30 days"'])])
+      expect(c).toMatchObject({ before: '(nothing)', after: '"trash": "Kept for 30 days"' })
+      // The old text of the same key, or one that shares words with it, stays beside it.
+      const [same] = factChanges([edit('src/locales/en/shop.json', ['  "trash": "In the bin"'], ['  "trash": "Kept for 30 days"'])])
+      expect(same).toMatchObject({ before: '"trash": "In the bin"' })
+      const [near] = factChanges([edit('content/en/guide.md', ['Deleted files stay in Trash.'], ['Deleted files stay in Trash for 30 days.'])])
+      expect(near).toMatchObject({ before: 'Deleted files stay in Trash.' })
+    })
+
+    it('text on the same kind of line is still read', () => {
+      const held = (filename: string, a: string, b: string) => expect(factChanges([edit(filename, [a], [b])]), a).toHaveLength(1)
+      held('src/Sale.tsx', '<p style={{ background: "linear-gradient(90deg, red 0%, blue 60%)" }}>20% off</p>', '<p style={{ background: "linear-gradient(90deg, red 0%, blue 60%)" }}>30% off</p>')
+      held('src/Growth.tsx', '  text: `After ${n}: 100 years of growth`,', '  text: `After ${n}: 50 years of growth`,')
+      held('src/Badge.tsx', '  <Badge className="top-[22%]" label="Save 20%" />', '  <Badge className="top-[22%]" label="Save 25%" />')
+      held('src/index.html', '<!-- price --><p>Only $9</p>', '<!-- price --><p>Only $12</p>')
+    })
   })
 
   // Lead ruling 2026-12-05 (signal audit #3): a routine "last updated" bump is information, an import is code.
@@ -722,15 +802,59 @@ describe('the shared comprehension rules (one module for this check and the cons
   })
 })
 
+/** Computing time in ms, the best of three: a busy machine makes the clock slow, not this. */
+function computing(unit: string, characters: number, filenames: readonly string[]): number {
+  const text = unit.repeat(Math.ceil(characters / unit.length))
+  const once = () => {
+    const before = process.cpuUsage()
+    // One file at a time, as the check reads them; a legal text has its own way through.
+    for (const filename of filenames) factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
+    const used = process.cpuUsage(before)
+    return (used.user + used.system) / 1000
+  }
+  return Math.min(once(), once(), once())
+}
+
+/** Four times the length costs four times as much when each character is read once, 16 times when each starts a new search. */
+function expectOnePass(unit: string, characters: number, filenames: readonly string[], atMostMs: number) {
+  const quarter = computing(unit, characters / 4, filenames)
+  const whole = computing(unit, characters, filenames)
+  // Below 50 ms the steps of the clock count for more than the work.
+  expect(whole / Math.max(quarter, 50), `${quarter} ms for a quarter, ${whole} ms for the whole line`).toBeLessThan(8)
+  expect(whole).toBeLessThan(atMostMs)
+}
+
+describe('one very long line of percentages or styles', () => {
+  const shapes = { list: '10%, ', closed: '{ 10%, 20% ', steps: '10% { a: b } ', brackets: 'a-[1', gradients: 'linear-gradient(', functions: 'calc(', settings: 'left: 1 ', styles: 'style="', attributes: 'x1="', braces: '{ ', links: '[a](' }
+  // About 0.05 to 0.25 s. An edge function has 2 s for the whole check, and it reads up to 2,000,000 characters.
+  it.each(Object.entries(shapes))('200,000 characters are read in one pass: %s', (_name, unit) => {
+    expectOnePass(unit, 200_000, ['src/A.tsx', 'docs/privacy.md'], 1_000)
+  })
+})
+
 describe('one very long line (a data table or a minified file)', () => {
   const shapes = { word: 'x', digits: '1', numbers: '1,', attributes: 'a="b" ', settings: 'a=1,' }
+  // About 0.1 s; each shape took 2 to 20 s when every character started a new search.
   it.each(Object.entries(shapes))('is read in one pass: %s', (_name, unit) => {
-    const text = unit.repeat(40_000 / unit.length)
-    const started = performance.now()
-    for (const filename of ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md']) {
-      factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
-    }
-    // About 0.1 s; each shape took 2 to 20 s when every character started a new search.
-    expect(performance.now() - started).toBeLessThan(1_500)
+    expectOnePass(unit, 40_000, ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md'], 1_000)
+  })
+})
+
+describe('class values, links and percentages set as styles, read in one pass', () => {
+  const change = (before: string, after: string) => factChanges([{ filename: 'docs/privacy.md', status: 'modified', patch: `@@ -1 +1 @@\n-${before}\n+${after}`, head: null }])
+  it('a link counts by its words, also after an opening that never closes', () => {
+    expect(change('Read [our terms](/terms) today.', 'Read [our terms](/legal/terms) today.')).toEqual([])
+    expect(change('[x Read [our terms](/terms) today.', '[x Read [our terms](/legal/terms) today.')).toEqual([])
+    expect(change('Read [our terms](/terms) today.', 'Read [your terms](/terms) today.')).toHaveLength(1)
+  })
+  it('a class value with another opening in it is styling, the price after it is not', () => {
+    const screen = (cols: string, price: string) => factChanges([{ filename: 'src/A.tsx', status: 'modified', patch: `@@ -1 +1 @@\n-<p>grid-cols-[a-[10%] $9</p>\n+<p>grid-cols-[a-[${cols}] ${price}</p>`, head: null }])
+    expect(screen('20%', '$9')).toEqual([])
+    expect(screen('20%', '$12')[0]).toMatchObject({ facts: { removed: ['$9'], added: ['$12'] } })
+  })
+  it('a width set as an expression is styling up to the next property, the price after it is not', () => {
+    const screen = (width: string, price: string) => factChanges([{ filename: 'src/A.tsx', status: 'modified', patch: `@@ -1 +1 @@\n-{ width: n === 3 ? 33% : 50%, label: "$9 a month" }\n+{ width: ${width}, label: "${price} a month" }`, head: null }])
+    expect(screen('n === 4 ? 25% : 50%', '$9')).toEqual([])
+    expect(screen('n === 4 ? 25% : 50%', '$12')[0]).toMatchObject({ facts: { removed: ['$9'], added: ['$12'] } })
   })
 })

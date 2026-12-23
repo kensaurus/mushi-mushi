@@ -27,7 +27,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { AUDIT_DEFAULT_ALLOW, auditHome } from './audit.js'
-import { gotoPatiently, openSession, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
+import { gotoPatiently, openSession, PLACEHOLDERS_SOURCE, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { askApi, askClaudeCode, askCursor } from './checker.js'
 import { discover } from './discover.js'
 import { isGuardNoise, type AllowRule } from './guard.js'
@@ -65,6 +65,12 @@ const EARLY_MS = 1000
 const QUIET_MS = 1200
 /** A page that has not settled by now is scored as it is, its settle time this wait (a measured lower bound, never "not measured"). */
 const MAX_SETTLE_MS = 15_000
+/**
+ * A compared capture (a fix's or a pull request's two sides) waits for a longer calm: without a backend a page
+ * showed "You're offline" for 2.7 to 4.3 s before its sign-in form (8 loads, 2026-12-23), and one side's picture
+ * could be the first and the other side's the second. The longer limit leaves room for that calm.
+ */
+export const COMPARED_WAIT = { quietMs: 5000, maxMs: 25_000 } as const
 
 // ── What a page says ────────────────────────────────────────────────────────
 
@@ -113,7 +119,14 @@ export const FACTS_SCRIPT = `(() => {
     if (ok ? Number(ok[2]) >= 0.1 && (Number(ok[3]) <= 40 || Number(ok[3]) >= 345) : rgb ? Number(rgb[1]) > 120 && Number(rgb[1]) > 1.6 * Number(rgb[2]) && Number(rgb[1]) > 1.6 * Number(rgb[3]) : false) red++
   }
   const share = (n) => (textNodes ? Math.round((n / textNodes) * 1000) / 1000 : 0)
-  const busy = !!document.querySelector('[aria-busy="true"]') || [...document.querySelectorAll('[class*="skeleton" i], .animate-pulse')].some(visible) || /\\b(loading|checking|reading|fetching|composing)\\b[^.\\n]{0,40}(…|\\.\\.\\.)/i.test(text)
+  ${PLACEHOLDERS_SOURCE}
+  // A hidden element shows nobody a wait: a sign-in button in the menu of the other screen size stayed
+  // aria-busy without a backend, and 6 of 8 pages of one app never counted as settled (2026-12-23).
+  const pulsing = [...document.querySelectorAll('.animate-pulse')].filter((el) => visible(el) && !isDot(el))
+  const marked = [...document.querySelectorAll('[aria-busy="true"]')].some((el) => visible(el) || [...el.querySelectorAll('*')].some(visible)) || placeholders().length > 0
+  // Words alone ("Reading …") or a small pulse may stay for ever on a finished page: they make the wait longer, and prove no hang.
+  const loadingMark = marked || pulsing.some(bigPulse)
+  const busy = marked || pulsing.length > 0 || /\\b(loading|checking|reading|fetching|composing)\\b[^.\\n]{0,40}(…|\\.\\.\\.)/i.test(text)
   return {
     title: document.title,
     breadcrumb: crumb ? clean(crumb.innerText) : '',
@@ -123,6 +136,7 @@ export const FACTS_SCRIPT = `(() => {
     linkAddresses,
     overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
     busy,
+    loadingMark,
     sig: text.length + ':' + text.slice(0, 400),
     look: { textNodes, smallText: share(small), red: share(red) },
   }
@@ -138,6 +152,7 @@ interface RawFacts {
   linkAddresses?: Array<[string, string]>
   overflowX: boolean
   busy: boolean
+  loadingMark?: boolean
   sig: string
   look?: { textNodes: number; smallText: number; red: number }
 }
@@ -152,7 +167,7 @@ async function readFacts(page: Page): Promise<RawFacts> {
  * page was still changing at the cap: a page that never settled is slow, not
  * unmeasured (null means not measured, and is left out of the score).
  */
-async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): Promise<number> {
+async function waitUntilSettled(page: Page, t0: number, { quietMs, maxMs }: { quietMs: number; maxMs: number }): Promise<number> {
   let last = ''
   let lastChange = Date.now()
   while (Date.now() - t0 < maxMs) {
@@ -162,7 +177,7 @@ async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): 
       last = sig
       lastChange = Date.now()
     }
-    if (f && !f.busy && Date.now() - lastChange >= QUIET_MS) return Math.max(0, lastChange - t0)
+    if (f && !f.busy && Date.now() - lastChange >= quietMs) return Math.max(0, lastChange - t0)
     await page.waitForTimeout(250)
   }
   return Math.max(maxMs, Date.now() - t0)
@@ -210,12 +225,15 @@ export async function capturePage(
     signedOut?: boolean
     /** The key of the links' fingerprints, shared by the two captures that are compared (ADR 0152). Without one no links are kept. */
     linkKey?: string | null
+    /** How long the page must hold still, and the longest wait for that; a compared capture gives COMPARED_WAIT. */
+    wait?: { quietMs: number; maxMs: number }
   },
 ): Promise<PageCapture> {
   const consoleErrors = collectPageErrors(page)
   await page.setViewportSize(input.viewport)
   let t0 = Date.now()
-  await gotoPatiently(page, surfaceUrl(input.baseUrl, input.path))
+  const response = await gotoPatiently(page, surfaceUrl(input.baseUrl, input.path))
+  const status = typeof response?.status === 'function' ? response.status() : 0
   if (input.steps?.length) {
     await settle(page)
     await replay(page, input.steps)
@@ -224,7 +242,8 @@ export async function capturePage(
   await page.waitForTimeout(Math.max(0, EARLY_MS - (Date.now() - t0)))
   const early = await page.screenshot({ animations: 'disabled', caret: 'hide' })
   const earlyFacts = await readFacts(page).catch(() => null)
-  const settleMs = await waitUntilSettled(page, t0)
+  const wait = input.wait ?? { quietMs: QUIET_MS, maxMs: MAX_SETTLE_MS }
+  const settleMs = await waitUntilSettled(page, t0, wait)
   const settled = await page.screenshot({ animations: 'disabled', caret: 'hide' })
   const f = await readFacts(page)
   const probes = input.axe === false ? null : await runProbes(page, consoleErrors, input.ignore ?? []).catch(() => null)
@@ -247,6 +266,7 @@ export async function capturePage(
       ...(f.linkAddresses && input.linkKey ? { links: linkTargets(f.linkAddresses, input.linkKey) } : {}),
       ...(earlyFacts && earlyFacts.text !== f.text ? { earlyText: earlyFacts.text.slice(0, 3000) } : {}),
       settleMs,
+      ...(settleMs >= wait.maxMs && f.loadingMark ? { stillLoading: true } : {}),
       // targets: the elements each rule flagged (up to 5 selectors a rule). With ids alone, a rule
       // that fired on every page for the check's test account could not be traced to its element
       // (label-content-name-mismatch, Screens runs of 2026-12-11).
@@ -259,6 +279,7 @@ export async function capturePage(
           }
         : null,
       overflowX: probes?.overflowX ?? f.overflowX,
+      ...(status >= 400 ? { httpStatus: status } : {}),
       consoleErrors: consoleErrors.length,
       errorTexts: errorTexts(consoleErrors),
       cls: probes?.cls ?? 0,

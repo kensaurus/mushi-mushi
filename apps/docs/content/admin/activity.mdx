@@ -57,7 +57,7 @@ Requires a console JWT and the active project (`x-project-id` via `apiFetch`).
 Backed by the `project_activity_summary` RPC.
 
 If numbers are zero after a real install, confirm the SDK has `trackSessions`
-enabled (default on), that **Count visits** is on in the app's SDK settings (the page says when it is off),
+enabled (default on), that **Count visits** is on for the app under **Projects** (the page says when it is off),
 and that ingest is healthy under [SDK health](/admin/sdk-health).
 With `trackSessions: 'on-demand'` visits are recorded only while a recording
 window is open on the [Journey optimizer](/admin/journeys) page, or in a tab

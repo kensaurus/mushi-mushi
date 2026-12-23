@@ -283,6 +283,7 @@
     "GET /v1/admin/explore/stats": {"allow": "jwt-only"},
     "GET /v1/admin/feedback/stats": {"allow": "jwt-only"},
     "GET /v1/admin/fine-tuning": {"allow": "jwt-only"},
+    "GET /v1/admin/firecrawl/apps": {"allow": "jwt-only", "note": "The Firecrawl table on /credits in one read. It accepts only a signed-in session."},
     "GET /v1/admin/approvals": {"allow": "editor-equivalent", "note": "The console's Waiting for your OK list (ADR 0088). An agent reads the one request it made with get_approval; the terminal waits with `mushi fix --wait` / `mushi fixes merge --wait`."},
     "POST /v1/admin/approvals/:id/approve": {"allow": "jwt-only", "note": "A person approves in a console session (ADR 0088); a key can never approve its own request."},
     "POST /v1/admin/approvals/:id/decline": {"allow": "jwt-only", "note": "A person declines in a console session (ADR 0088)."},

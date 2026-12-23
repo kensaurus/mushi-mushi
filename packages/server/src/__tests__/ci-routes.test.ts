@@ -229,6 +229,15 @@ describe('GET /v1/admin/ci/overview', () => {
     expect(res.status).toBe(403)
   })
 
+  it('says when the jobs were last read: the collector\'s run or the page\'s own sync, whichever is newer', async () => {
+    const at = async (state: Record<string, unknown>) => (await setup({ ci_collector_state: [{ project_id: P1, permissions: {}, last_live_sync_at: null, last_collected_at: null, last_error: null, ...state }] }).app.call('GET', '/v1/admin/ci/overview')).body.data.refreshedAt
+    expect(await at({ last_live_sync_at: '2026-10-20T21:40:00Z', last_collected_at: '2026-10-21T08:50:00Z' })).toBe('2026-10-21T08:50:00Z')
+    expect(await at({ last_live_sync_at: '2026-10-21T08:55:00Z', last_collected_at: '2026-10-21T08:50:00Z' })).toBe('2026-10-21T08:55:00Z')
+    // A run that GitHub refused read nothing new.
+    expect(await at({ last_live_sync_at: '2026-10-20T21:40:00Z', last_collected_at: '2026-10-21T08:50:00Z', last_error: 'no_github_token' })).toBe('2026-10-20T21:40:00Z')
+    expect(await at({})).toBeNull()
+  })
+
   it('runs one live sync a minute and returns queued jobs with refreshedAt', async () => {
     const s = setup()
     s.github['/actions/runs?status=queued'] = { status: 200, body: { workflow_runs: [{ id: 5, status: 'queued', created_at: '2026-10-21T08:40:00Z', updated_at: '2026-10-21T08:40:00Z' }] } }

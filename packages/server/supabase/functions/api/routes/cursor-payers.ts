@@ -12,6 +12,8 @@
  *             The app's Integrations key is one of them, id "integrations".
  *   auto      can "Mushi picks" start it? (the dispatch's own pick)
  *   note      one sentence when there is no account to choose, else null.
+ *   model     the model the fix runs, and `modelBy` who decides it (writerModelAhead). With `mushi`
+ *             it is drawn when the fix starts, so `model` is what the last fix ran.
  *
  * The repo and the model are the ones fix-worker will use, so an account
  * offered here is one the dispatch accepts (cursor-payer-db.ts checks both).
@@ -24,6 +26,7 @@ import { jwtAuth } from '../../_shared/auth.ts'
 import { resolveRequestedAgent } from '../../_shared/fix-agent-choice.ts'
 import { cursorKeyForNewWork } from '../../_shared/cursor-keys.ts'
 import { hasIntegrationsKey, listCursorPayers } from '../../_shared/cursor-payer-db.ts'
+import { writerModelAhead } from '../../_shared/model-router-db.ts'
 import { INTEGRATIONS, INTEGRATIONS_LABEL } from '../../_shared/cursor-payer.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 
@@ -60,6 +63,8 @@ export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, d
     } catch {
       return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Mushi Mushi could not read the Cursor accounts. Try again.' } }, 503)
     }
+    // Only a sentence of the dialog: without it the person can still start the fix, and no model is named.
+    const ahead = await writerModelAhead(db, projectId, model).catch(() => ({ model: null, modelBy: undefined }))
     const accounts = [
       ...(integrations ? [{ id: INTEGRATIONS, label: INTEGRATIONS_LABEL, remaining: null }] : []),
       ...all.filter((a) => !a.problem).map((a) => ({ id: a.id, label: a.label, remaining: a.remaining })),
@@ -71,6 +76,6 @@ export function registerCursorPayerRoutes(app: Hono<{ Variables: Variables }>, d
     // Who "Mushi picks" would bill now (user-walk 2026-12-07): the same pick the worker makes, by its listed name.
     const pickId = pick?.keyId ?? (pick?.source === 'legacy' ? INTEGRATIONS : null)
     const picked = pickId ? accounts.find((a) => a.id === pickId) ?? null : null
-    return c.json({ ok: true, data: { cursor: true, accounts, auto: !!pick, note, pick: picked, model } })
+    return c.json({ ok: true, data: { cursor: true, accounts, auto: !!pick, note, pick: picked, model: ahead.model, modelBy: ahead.modelBy } })
   })
 }

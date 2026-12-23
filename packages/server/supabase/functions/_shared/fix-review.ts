@@ -26,6 +26,7 @@
  */
 
 import { PERSON_DECIDES, scopeIsOnlyObjection, scopeNote } from './scope-decision.ts'
+import { RULE_CI, RULE_REMOVES, RULE_RISK, RULE_SCOPE, RULE_TRUNCATED, VERDICT_LABEL, reviewHeading, verdictReason } from './review-heading.ts'
 import { z } from 'npm:zod@3'
 import { AI_MARKDOWN_MARKER, AI_PART, aiNotice } from './ai-text-mark.ts'
 import { describeCiInfra, readFixCiInfra } from './ci-infra.ts'
@@ -369,11 +370,11 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
   if (decision) apply('hold', 'A product decision needs the owner.')
   if (ctx.sourceOmitted) apply('hold', 'A source file was too large to review in full.')
   if (ctx.fileListIncomplete) apply('hold', 'GitHub listed only part of the changed files.')
-  if (ctx.ciFailed) apply('fix_first', 'CI is failing on the PR.')
-  if (removes.length > 0) apply('fix_first', 'The diff removes existing behaviour.')
+  if (ctx.ciFailed) apply('fix_first', RULE_CI)
+  if (removes.length > 0) apply('fix_first', RULE_REMOVES)
   if (findings.some((f) => f.severity === 'major')) apply('fix_first', 'A finding is major.')
-  if (risk === 'high') apply('fix_first', 'The review rates the risk high.')
-  if (ctx.diffTruncated) apply('fix_first', 'Part of the diff was too large to review.')
+  if (risk === 'high') apply('fix_first', RULE_RISK)
+  if (ctx.diffTruncated) apply('fix_first', RULE_TRUNCATED)
   // Scope creep alone is a person's decision, never a paid follow-up or a close (scope-decision.ts):
   // the model said merge, or said fix first with nothing else to fix, and no rule above objected.
   let scopeDecision: string | null = null
@@ -383,7 +384,7 @@ export function normalizeReview(raw: AgentPrReviewRaw, ctx: ReviewRuleContext): 
       scopeDecision = scopeNote(raw.scope_files, ctx.changedFiles)
       if (verdict === 'merge') rules.push('The diff changes more than the report asked for: a person decides.')
       verdict = 'fix_first'
-    } else apply('fix_first', 'The diff changes more than the report asked for.')
+    } else apply('fix_first', RULE_SCOPE)
   }
 
   return {
@@ -907,11 +908,7 @@ export function ciPromptText(ci: { text: string; infra?: true }): string {
 
 export const REVIEW_COMMENT_MARKER = '<!-- mushi-agent-pr-review -->'
 
-export const VERDICT_LABEL: Record<ReviewVerdict, string> = {
-  merge: 'merge',
-  fix_first: 'fix first',
-  hold: 'hold',
-}
+export { VERDICT_LABEL }
 
 const RISK_LABEL: Record<ReviewRisk, string> = { low: 'Low', med: 'Medium', high: 'High' }
 
@@ -948,20 +945,6 @@ export function modelDisplayName(model: string): string {
   return `Claude ${m[1]!.charAt(0).toUpperCase()}${m[1]!.slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`
 }
 
-function headline(review: NormalizedReview): string {
-  if (scopeIsOnlyObjection(review)) return 'A person decides'
-  const must = review.findings.filter((f) => f.severity !== 'minor').length
-  const n = must || review.findings.length
-  switch (review.verdict) {
-    case 'merge':
-      return review.findings.length ? `Looks good to merge (${review.findings.length} small note${review.findings.length === 1 ? '' : 's'})` : 'Looks good to merge'
-    case 'fix_first':
-      return n ? `Fix first: ${n} thing${n === 1 ? '' : 's'} to change before this merges` : 'Fix first before this merges'
-    case 'hold':
-      return "Hold: don't merge this as it is"
-  }
-}
-
 function findingBlock(f: NormalizedReview['findings'][number], i: number): string[] {
   const where = f.file === '(general)' ? '' : ` · \`${f.file.replace(/`/g, "'")}${f.line ? `:${f.line}` : ''}\``
   const tag = f.severity === 'blocker' ? 'Blocks the merge' : f.severity === 'major' ? 'Must fix' : 'Worth fixing'
@@ -991,7 +974,7 @@ export function formatReviewComment(
   },
 ): string {
   const lines: string[] = [
-    `### Mushi Mushi review: ${headline(review)}`,
+    `### Mushi Mushi review: ${reviewHeading(review)}`,
     '',
     '| Fixes the report | Risk | Scope creep |',
     '| :-- | :-- | :-- |',
@@ -1022,9 +1005,8 @@ export function formatReviewComment(
     // Review r3 P1-3: Mushi Mushi starts no new fix for this bug on its own; a person checks first.
     lines.push(`**May already be fixed:** ${commentSafe(shortLabel(review.already_fixed_evidence ?? 'The code this pull request starts from may already do what the report asks.', 300))} Mushi Mushi starts no new fix on its own; check the bug first.`, '')
   }
-  if (review.rules_applied.length > 0) {
-    lines.push(`_Mushi set the verdict to "${personDecides ? PERSON_DECIDES : VERDICT_LABEL[review.verdict]}": ${review.rules_applied.join(' ')}_`, '')
-  }
+  const why = verdictReason(review)
+  if (why) lines.push(`_${why}_`, '')
   if (meta.reportUrl) lines.push(`[Open the full review and the bug report in the Mushi Mushi console](${meta.reportUrl})`, '')
   const files = meta.diff.truncated
     ? `${meta.diff.shownFiles} of ${meta.diff.totalFiles} files reviewed (the rest was too large)`
@@ -1134,6 +1116,10 @@ export interface PublicFixReview {
   state: ReviewState
   /** One line for chips, timelines and MCP: "AI review: hold", "Not reviewed". */
   label: string
+  /** The line above the pull request comment (review-heading.ts); null without a verdict. */
+  heading: string | null
+  /** Why Mushi Mushi raised the verdict, in a sentence; null when it did not. */
+  verdictReason: string | null
   /** The latest completed verdict, also when it is stale or a re-run is going. */
   verdict: ReviewVerdict | null
   /** The verdict is about an older commit than the PR's head. */
@@ -1223,11 +1209,18 @@ export function toPublicReview(row: FixReviewRow | null, currentHead?: string | 
     : row?.skip_reason ?? null
   const cost = row?.cost_usd == null ? null : Number(row.cost_usd)
   const verdict = row?.verdict ?? null
+  const experience = normalizeReviewExperience(row?.experience)
+  const list = <T>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : [])
+  const headed = row && verdict
+    ? { verdict, findings: list(row.findings), removes_behavior: list(row.removes_behavior), rules_applied: list(row.rules_applied), needs_human_decision: row.needs_human_decision ?? null, experience }
+    : null
   const rerunning = Boolean(verdict && (row?.status === 'queued' || row?.status === 'running'))
   return {
     fixAttemptId: row?.fix_attempt_id ?? null,
     state,
     label: (state === 'fix_first' && scopeIsOnlyObjection(row) ? `AI review: ${PERSON_DECIDES}` : reviewLabel(state, verdict)) + (rerunning ? ' · re-review in progress' : ''),
+    heading: headed ? reviewHeading(headed) : null,
+    verdictReason: headed ? verdictReason(headed) : null,
     verdict,
     stale: state === 'stale',
     rerunning,
@@ -1238,7 +1231,7 @@ export function toPublicReview(row: FixReviewRow | null, currentHead?: string | 
     removesBehavior: Array.isArray(row?.removes_behavior) ? row!.removes_behavior! : [],
     members: Array.isArray(row?.members) ? row!.members!.map((m) => ({ reportId: m.report_id, outcome: m.outcome, note: m.note })) : [],
     needsHumanDecision: row?.needs_human_decision ?? null,
-    experience: normalizeReviewExperience(row?.experience),
+    experience,
     summary: row?.summary ?? null,
     untrustedFields: UNTRUSTED_REVIEW_FIELDS,
     rulesApplied: Array.isArray(row?.rules_applied) ? row!.rules_applied! : [],

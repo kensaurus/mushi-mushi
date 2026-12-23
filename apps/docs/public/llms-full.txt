@@ -892,6 +892,9 @@ export class FeedbackButtonComponent {
 }
 ```
 
+Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+`analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+
 API detail: [`mushi-mushi/angular`](/sdks/angular). Widget behavior: [`mushi-mushi`](/sdks/web).
 
 ---
@@ -2508,6 +2511,9 @@ bug you already know about: see
 A diagnosis that names your files needs your GitHub repository connected on
 the console's **Connect** page.
 
+Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+`analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+
 ## Next steps
 
 - [Concepts → Classification pipeline](/concepts/classification)
@@ -2662,6 +2668,9 @@ If nothing arrives:
   [Capacitor → React Native migration guide](/migrations/capacitor-to-react-native)
   covers porting an existing Capacitor app.
 
+Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+`analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+
 ## If people sign in to your app
 
 Call `sdk?.identify(user.id)` (or `identifyWithToken(token)`) after sign-in,
@@ -2813,6 +2822,9 @@ initMushi({
 Call `initMushi` from `hooks.client.ts` or a top-level `+layout.svelte` `onMount`.
 
 **You'll see:** a small report button in the corner of your app. Tap it, send one sentence, and the report shows in the [console](https://mushi.kensaur.us) within seconds.
+
+Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+`analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
 
 Starting a new Svelte app? `npx mushi-mushi --template svelte my-app` makes one
 with Mushi Mushi already in it ([how](/sdks/launcher#start-a-new-app-with-mushi-mushi-in-it)).
@@ -3185,6 +3197,9 @@ createApp(App)
 
 **You'll see:** a small report button in the corner of your app. Tap it, send one sentence, and the report shows in the [console](https://mushi.kensaur.us) within seconds.
 
+Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+`analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+
 Starting a new Vue app? `npx mushi-mushi --template vue my-app` makes one with
 Mushi Mushi already in it ([how](/sdks/launcher#start-a-new-app-with-mushi-mushi-in-it)).
 
@@ -3271,6 +3286,9 @@ instead, call `mushi.report()`.
 The report button shows automatically after `Mushi.init`. Set
 `widget: { trigger: 'hidden' }` to keep it out of sight and open it only
 from your own buttons.
+
+Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+`analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
 
 ### If people sign in to your app
 
@@ -6970,6 +6988,8 @@ Most teams will never hand-author `inventory.yaml`. Turn on the v2.1 SDK option:
 }}>
 ```
 
+It follows Do Not Track, Global Privacy Control and the analytics consent.
+
 The SDK quietly observes routes, `data-testid`s, and outbound API paths in
 production. Claude reads the stream and drafts an `inventory.yaml` in the
 **Discovery** tab on the User Stories surface. You accept, edit, or skip —
@@ -7916,7 +7936,9 @@ end_users
   display_name         text?
   email                text?
   provider             text?  — 'google' | 'apple' | 'supabase' | …
-  opted_in             boolean
+  opted_in_to_rewards  boolean — counts only with the two fields below
+  rewards_consent_at   timestamptz? — when they answered; empty = never asked
+  rewards_consent_text text?  — version of the text they answered
   jwt_verified_at      timestamptz? — set when P2 host JWT is verified
   reporter_token_hash  text?  — bridges anonymous activity
   last_seen_at         timestamptz
@@ -8926,8 +8948,11 @@ a host app sends them. The SDK attaches `$surface` and, in a browser,
 
 ## Consent and privacy
 
-- The anonymous id is the same opaque per-project reporter token the SDK
-  already uses for reports and sessions. It is never a cookie you set.
+- On the web the anonymous id is a random id of its own, kept in
+  `localStorage`. On React Native it is the reporter token that reports and
+  sessions use. It is never a cookie.
+- Visits are counted as well, by default. The full list of what is sent, and
+  what stops it: [Without a report](/security/what-leaves-the-browser#without-a-report).
 - With `consent: 'required'`, events are held in memory (up to 50) until
   `setConsent('granted')`. Reloading the page before consent loses them; that
   is intended.
@@ -9012,7 +9037,7 @@ Events are retained for **90 days** per project by default
 (`project_settings.events_retention_days`); a cron deletes older rows.
 
 **Count visits** turns ingest off for one app: in the console, open
-**Projects**, then the app's SDK settings. The server then stores no visits,
+**Projects**, then the app. The server then stores no visits,
 page views, product events, sign-ins or pages found while people browse,
 whatever version of the SDK the app runs. Bug reports and rewards stay as they
 are. What was stored before stays. A change takes up to a minute. Console pages that
@@ -13193,7 +13218,6 @@ export default function App() {
         rewards: {
           enabled: true,
           trackActivity: true,    // required on React Native: without it no activity is sent
-          consentMode: 'explicit',
           showInWidget: true,
         },
       }}
@@ -13210,6 +13234,21 @@ On React Native, `trackActivity: true` starts the timer that sends queued
 activity (every `flushIntervalMs`, default 5 minutes, minimum 30 seconds). It
 does not record anything by itself; activity comes from `recordActivity()`
 calls (below).
+
+#### Asking about rewards
+
+The React Native SDK does not ask, and `consentMode` does nothing here. Ask in your app,
+then pass the answer once. Before `identify()` it counts for whoever signs in next.
+`recordActivity()` records nothing before a
+yes. Points for a report a person sends need no yes.
+
+```tsx
+sdk?.setRewardsConsent('granted', { textVersion: 'terms-2026-12' })  // the version of the text you showed
+sdk?.setRewardsConsent('denied')                                     // stop, and drop what is waiting
+```
+
+A yes without `textVersion` does not count. The device keeps the last person's
+answer: a yes until they sign out, a no until somebody else answers.
 
 ### Wiring screen tracking
 
@@ -14274,7 +14313,7 @@ const mushi = Mushi.init({
   rewards: {
     enabled: true,
     trackActivity: true,        // auto-capture first route visits and [data-testid] clicks
-    consentMode: 'explicit',    // 'explicit' | 'auto'
+    consentMode: 'explicit',    // 'explicit': the SDK asks | 'auto': your app asks
     showInWidget: true,         // show tier + points in the bug-report widget
     flushIntervalMs: 300_000,   // how often to POST activity (min 30s)
   },
@@ -14290,8 +14329,29 @@ const mushi = Mushi.init({
 
 With rewards enabled, the SDK also records `session_minute` once a minute
 while the page is open (up to 60 minutes a day), whether or not
-`trackActivity` is on. Nothing is sent until the user has opted in and
-`identify()` has been called.
+`trackActivity` is on. None of this is recorded before the person's yes and
+`identify()`. Points for a report they send need no yes.
+
+#### Asking for consent and taking it back
+
+With `consentMode: 'explicit'` a small question appears after `identify()`, in the
+widget's language and next to the launcher. If it would cover one of your page's
+buttons or links it moves to the other edge, or waits until there is room. It asks
+once and remembers a no as well as a yes. Closing it with Escape is not an answer.
+
+To ask in your own words, set `consentMode: 'auto'`. The SDK then asks nothing and
+records nothing until you pass a yes with the version of the text you showed, up to 64
+characters. Change the version when you change the text.
+
+```typescript
+mushi.setRewardsConsent('denied')   // stop: drops what is waiting, records nothing more
+mushi.setRewardsConsent('granted', { textVersion: 'terms-2026-12' })  // start: a yes needs the version of your text
+mushi.setRewardsConsent('ask')      // show the question again to a signed-in person
+```
+
+`'denied'` does not delete what was recorded before. For that, see the
+[erasure endpoint](/admin/rewards). A yes is forgotten in that browser when the person
+signs out; a no is kept, without their id.
 
 For custom actions:
 
@@ -21284,7 +21344,7 @@ Source: https://kensaur.us/mushi-mushi/docs/security/what-leaves-the-browser
 
 ---
 title: What leaves the browser
-description: What the Mushi Mushi web SDK sends with a bug report, where each part is filtered, and how to keep private pages out of reports.
+description: What the Mushi Mushi SDK sends with a bug report and without one, where each part is filtered, and how to turn each part off.
 ---
 
 # What leaves the browser
@@ -21313,13 +21373,63 @@ The server checks page addresses, clicks, text fields, metadata and the page inv
 
 A **private area** is anything marked `data-mushi-private`, and anything your `redactSelectors`, `maskSelectors` or `blockSelectors` match. The older `data-private`, `data-mushi-mask` and `data-mushi-redact` mean the same and keep working. Your lists only add to this; none can make a marked area public.
 
-**Page inventory** (`discoverInventory`, off unless you turn it on) sends the page's route, its test ids and request paths, and a summary of up to 200 characters from its `<h1>`, `<title>` or `<main>`. No text and no test id from a private area; the title, the summary and the paths go through the pattern scrubber.
+**Page inventory** (`discoverInventory`, off unless you turn it on; sent [without a report](#without-a-report)) sends the page's route, the names (not the values) of its address parameters, its test ids and request paths, and a summary of up to 200 characters from its `<h1>`, `<title>` or `<main>`. No text and no test id from a private area; the title, the summary and the paths go through the pattern scrubber.
+
+## Without a report
+
+Mushi Mushi counts visits, also from people who never file a report. This is on by default. Say so in your privacy page, or turn it off:
+
+```ts
+Mushi.init({ projectId: '…', apiKey: '…', analytics: { enabled: false } })
+```
+
+Or without a release: in the console, open **Projects**, then the app, and switch **Count visits** off. The server then stores no visits, page views, product events or found pages, whatever SDK version the app runs, and newer SDKs stop sending them. On somebody's very first page the SDK may still send its start call before it has read the switch; the server throws it away. Bug reports and rewards stay as they are.
+
+| Call | On by default | What it carries | How often | What stops it |
+| --- | --- | --- | --- | --- |
+| **Visits** (`/v1/sdk/session`) | Yes | A random visit ID, the reporter token, the page path without its query, the site the visitor came from (its origin only), the browser type, page and rage-click counts, load times | At the start, on each new page, once a minute while the page is visible, and at the end | `analytics.enabled: false`, `trackSessions: false`, Do Not Track, Global Privacy Control, missing consent, **Count visits** off |
+| **Product events** (`/v1/sdk/events`) | Only when you call `identify()` or `track()` | A random browser ID, the visit ID, the page path, and what you pass: the event's properties; the user ID and every trait, email and name included | At once for `identify()`, within 5 seconds for `track()` | `analytics.enabled: false`, Do Not Track, Global Privacy Control, missing consent, **Count visits** off. **Not** `trackSessions: false` |
+| **Page inventory** (`/v1/sdk/discovery`) | No | See above, and a one-way hash of the user ID or visit ID | Once a minute per page at most | Leave `capture.discoverInventory` off, Do Not Track, Global Privacy Control, missing consent, **Count visits** off. **Not** `analytics.enabled: false` or `trackSessions: false` |
+| **Rewards activity** (`/v1/sdk/activity`) | No | The user ID, email and name from `identify()`, and what they did: minutes on the page and, with `trackActivity`, pages opened and `[data-testid]` elements clicked | Every 5 minutes, only after the person's yes | No yes, or leave `rewards` off. The `analytics` settings, **Count visits** and the browser's signals do **not** stop it |
+| **Rewards answer** (`/v1/sdk/me/consent`) | No | The user ID, yes or no, and the version of the text they answered | Once per answer, and only with proof of who the person is | Leave `rewards` off |
+
+The SDK also asks for its settings and its latest version when a page loads. Where someone has sent a report before, it checks for replies.
+
+- **Consent.** With `analytics: { consent: 'required' }` no visit, event or page inventory is sent until you call `setConsent('granted')`. `setConsent('denied')` stops them at once.
+- **identify().** The user ID and traits go to the Mushi Mushi server as you wrote them; they do not pass the pattern scrubber. It keeps the ID, the name, a hash of the email, and other plain traits. Pass only what you need.
+- **Signed identity.** If you use `identifyWithToken()`, the token you signed goes along with every call to Mushi Mushi, visits included, until the person signs out. It carries what you put in it: usually the account ID, email and name.
+- **How long it is kept.** Product events: 90 days, or what you set for the app. Visits, found pages and rewards activity: no limit today. Deleting the app deletes its events, visits and found pages. Erasing one person's data deletes their events, visits and rewards activity; found pages stay, with only the one-way hash.
+- **Never sent without a report:** page text, screenshots, typed values, console lines, request bodies or headers, and the values of address parameters. Page inventory is the exception: it carries the page's title and a short summary.
+- **React Native** sends visits and product events the same way, with the screen name in place of the path and the reporter token as the ID. A phone has no Do Not Track signal, so use consent or `analytics: { enabled: false }`.
+- The Capacitor plugin and the iOS, Android and Flutter previews count no visits.
+
+## Which AI companies get a report
+
+Every step below sends the report from the Mushi Mushi server, never from the browser. Emails, phone numbers, card numbers, keys and tokens are replaced first. Names in a sentence, anything visible in a screenshot and anything said in a voice clip are not.
+
+| Step | Company | What it gets |
+| --- | --- | --- |
+| **First read and diagnosis** | OpenAI or Anthropic (below) | The description, page address, console and network lines, the device, and matching parts of your code |
+| **Screenshot reading** | OpenAI or Anthropic | The screenshot |
+| **Finding duplicates and related code** (embeddings) | OpenAI, always | The description with the first read's short summary; for code search, the summary and pieces of your code |
+| **Checking the diagnosis** (the judge, on a sample) | OpenAI or Anthropic | The description, the first console errors, and the diagnosis |
+| **Writing a fix** | OpenAI or Anthropic, or the coding agent you choose: Cursor, or GitHub Copilot | The report, the diagnosis and your code |
+| **Reviewing a pull request** | OpenAI or Anthropic | The code change and the report it is for |
+| **Voice report**, if you turn it on | OpenAI, always | The audio clip |
+
+- **OpenAI or Anthropic.** On Mushi Mushi's keys the call goes to OpenAI today; Anthropic is the fallback. On your own keys it goes to Anthropic first and to OpenAI when that fails, on your account with them. Set **Run AI on** to OpenAI in [Settings](/admin/settings) and nothing goes to Anthropic.
+- **OpenRouter** passes a call on to one of these companies, when the others fail or when you add an OpenRouter key.
+- **Page inventory**, if you turn it on, goes to OpenAI or Anthropic too, also without a report: routes, page titles, summaries, test ids and request paths, to propose a list of what your app does.
+- **Cursor** runs the model saved for the app. That can be a model of another company, such as Grok (xAI) or Gemini (Google), which then gets the same content.
+- **TypeSafe**, through OpenRouter, gets reports only from the apps that Mushi Mushi's operator owns, never from yours.
+
+The [sub-processor page](/legal/subprocessors) lists each company's contract, country and how long it keeps data.
 
 ## On a shared browser
 
 Reports belong to the person who sent them. Call `reset()` when someone signs out, whichever way you sign people in. This is required.
 
-After `reset()` the next person starts as a new reporter. The last one's reports, replies, rewards and consent to them, community sign-in, Ask conversation and recorded steps are gone from that browser. Someone you sign in with a signed token finds their own reports again after they sign back in, on any device. With `identify()` alone, reports sent before a sign-out no longer show in the widget, because nothing proves who is asking; they stay in your console.
+After `reset()` the next person starts as a new reporter. The last one's reports, replies, rewards and yes to them, community sign-in, Ask conversation and recorded steps are gone from that browser. A no to rewards stays, under a one-way mark without their ID, so they are not asked again. Someone you sign in with a signed token finds their own reports again after they sign back in, on any device. With `identify()` alone, reports sent before a sign-out no longer show in the widget, because nothing proves who is asking; they stay in your console.
 
 `identifyWithToken(null)`, for example after a token refresh fails, is not a sign-out: the person's reports close until they sign in again, and nothing else is removed.
 
@@ -24589,14 +24699,14 @@ description: Every REST route an API key can call, generated from the server cod
 
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
-- **The contract** (OpenAPI 2.3.0): 111 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
+- **The contract** (OpenAPI 2.3.0): 112 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
 - **The reference**: every other route an API key or nobody can call (387 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
-| `contract` | 102 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
+| `contract` | 103 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
 | `contract-debt` | 233 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
 | `console-only` | 77 | Only the Mushi Mushi console calls it. It is shaped for one screen and changes with it, so it is no promise to anyone else. |
 | `repo-script` | 3 | Only a script in this repository calls it, for our own upkeep. |
@@ -24699,6 +24809,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | POST | `/v1/sdk/events` | Send product events | report:write |
 | GET | `/v1/sdk/hall-of-fame` | The board of contributors | report:write |
 | DELETE | `/v1/sdk/me` | Delete a person | report:write |
+| GET | `/v1/sdk/me/consent` | What a person answered about rewards | report:write |
 | POST | `/v1/sdk/me/consent` | Save a person’s yes or no to rewards | report:write |
 | GET | `/v1/sdk/me/credits` | Releases that thank a person | report:write |
 | GET | `/v1/sdk/me/export` | A copy of what is stored about a person | report:write |
@@ -25919,7 +26030,7 @@ Requires a console JWT and the active project (`x-project-id` via `apiFetch`).
 Backed by the `project_activity_summary` RPC.
 
 If numbers are zero after a real install, confirm the SDK has `trackSessions`
-enabled (default on), that **Count visits** is on in the app's SDK settings (the page says when it is off),
+enabled (default on), that **Count visits** is on for the app under **Projects** (the page says when it is off),
 and that ingest is healthy under [SDK health](/admin/sdk-health).
 With `trackSessions: 'on-demand'` visits are recorded only while a recording
 window is open on the [Journey optimizer](/admin/journeys) page, or in a tab
@@ -29109,14 +29220,32 @@ fix's own branch (ADR 0112). It serves the commit the fix started from and the
 fix's latest commit, one after the other, in its sandbox with no secrets, using
 the command you set under **Quality gate → Change → Fix screens** (for example
 `npm run dev -- --port {port}`). It takes the same pages from both: your start
-page, the pages the fix changes, then your most visited pages, 8 at most.
+page, the pages the fix changes, then your most visited pages, 8 at most. If the
+repository also holds an Expo phone app, that app's own screens are left out, and
+the check says how many. That needs a Next.js web app and a serve command that
+names its folder (`npm --prefix web run dev`) when it is not at the root; in doubt
+nothing is left out. A fix that changes the phone app is then not passed on
+its web pages alone.
 
 - A page that looks the same on both sides is not compared.
 - A changed page **holds** the fix when its score fell by your hold line
   (2 points by default) on two looks at each side. A single look can move by
   half a point, sometimes 3, with no code change, so one look never holds a
   fix.
-- A page that loaded before the fix and does not load with it holds the fix.
+- A page that loaded before the fix and does not load with it holds the fix. So
+  does an address that now shows your not-found page, and a page that finished
+  loading twice before and never does after. A large block that pulses for ever as
+  decoration looks the same as a placeholder, so a fix that adds one is held too.
+- Every page is opened once before the first picture, then loaded twice on each
+  side. What is measured without a score (a missing button, a new error, sideways
+  scroll, an accessibility problem) counts only when both loads before and both
+  loads after agree.
+- A page that looks different, but was still loading after 15 seconds, changed
+  from one load to the next, or failed its second load, **could not be
+  compared**. That is neither worse nor fine. The check names the page and the
+  reason: run it again, or look at the two pictures.
+- An address your web app does not have, before or after, is named as that. There
+  is nothing to compare.
 - A page Mushi Mushi could not compare (it needs a sign-in, it did not load
   without your secrets, or it has no "before") is **Not checked**, and a
   person looks.
@@ -29542,7 +29671,7 @@ The page has four views, picked at the top: **Mushi Mushi’s AI & jobs** (descr
 |---|---|
 | "1 scheduled job failed on its last run: Triage grading." | **Run now** (or **Open jobs** for several jobs, or one the console can't run) |
 | "9% of AI calls failed in the last 24h, usually a provider outage or an expired key." | **See failed calls** |
-| "1 scheduled job is overdue: Weekly summary." | **Run now** / **Open jobs** |
+| "1 scheduled job is overdue: Weekly summary." It is late, or it is not in the scheduler although a migration schedules it; the job's row says which. | **Run now** / **Open jobs** |
 | "2% of AI calls failed …" or "… switched to the backup model …" | **See failed calls** / **See AI calls** |
 
 When nothing is wrong the line points at **Home** for your app's own health. **Run now**
@@ -34368,8 +34497,8 @@ The Settings tab has four sections: **Host webhooks**, **Identity verification**
 (JWKS URL, audience and issuer for verifying your users' tokens), **Payout ledger** and
 **Disputes**.
 
-Consent and widget display are SDK options, not console settings: `consentMode`
-(`explicit`, the default, or `auto`), `showInWidget` and `showNotifications` in the
+Asking for consent and widget display are SDK options, not console settings: `consentMode`
+(`explicit`, the default: the SDK asks; `auto`: your app asks), `showInWidget` and `showNotifications` in the
 SDK's rewards config.
 
 ### Webhooks
@@ -34450,10 +34579,31 @@ The rewards pipeline stores:
   `verifyUserToken` (see [Monetary payouts](#monetary-payouts-p2)) before you
   point users at a privacy screen.
 
-If you use `consentMode: 'explicit'` (the default), the SDK surfaces a
-one-time prompt before the first `identify()` flush. The user's choice is
-persisted server-side in `end_users.opted_in`, so it follows them across
-devices.
+Points for a report a person sends need no yes. Recording anything else they do in your
+app does.
+
+| Their answer | Reports they send | Anything else they do in your app |
+|---|---|---|
+| Yes | Earn points | Recorded, earns points |
+| Never asked | Earn points | Not recorded |
+| No | No points | Not recorded |
+
+With `consentMode: 'explicit'` (the default), the web SDK asks each person once, after
+`identify()`. Until they say yes it reads no points or tier either. A yes counts only
+with its proof: the time, the version of the text they answered, the SDK, and whether the
+SDK or your app asked. Nobody loses points they already have.
+
+The answer reaches the server when your app proves who the person is, with
+`verifyUserToken` or `identifyWithToken()`. Then it counts on every device, and a no on
+one device stops the others. Without that proof, anybody could answer for somebody else,
+so a known person's answer stays in their browser. After a no, activity stops there, and
+each report they send from it carries the no and earns nothing. A browser keeps a no after they sign out, without
+their id, so they are not asked again; it forgets a yes.
+
+For a switch on your own settings page, call
+[`setRewardsConsent()`](/sdks/web#asking-for-consent-and-taking-it-back). The React
+Native SDK does not ask: ask there yourself and
+[pass the answer](/sdks/react-native#asking-about-rewards).
 
 ---
 

@@ -54,6 +54,7 @@
     "GET /v1/reports/{id}/status getReportStatus",
     "GET /v1/sdk/config getSdkConfig",
     "GET /v1/sdk/hall-of-fame getContributorBoard",
+    "GET /v1/sdk/me/consent getRewardsConsent",
     "GET /v1/sdk/me/credits getMyReleaseCredits",
     "GET /v1/sdk/me/export exportMyData",
     "GET /v1/sdk/me/history getMyPointsHistory",

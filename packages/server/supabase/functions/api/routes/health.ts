@@ -279,8 +279,8 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       topPriority = 'cron_stale';
       topPriorityLabel =
         cronStaleCount === 1
-          ? 'A scheduled job needs a look: it is late or its last call got no answer. Open Cron to see which one.'
-          : `${cronStaleCount} scheduled jobs need a look: late or no answer. Open Cron to see which ones.`;
+          ? 'A scheduled job needs a look: it is late, not in the scheduler, or its last call got no answer. Open Cron to see which one.'
+          : `${cronStaleCount} scheduled jobs need a look: late, not in the scheduler, or no answer. Open Cron to see which ones.`;
       topPriorityTo = scoped('/health?tab=cron');
     } else if (totalCalls === 0) {
       topPriority = 'idle';

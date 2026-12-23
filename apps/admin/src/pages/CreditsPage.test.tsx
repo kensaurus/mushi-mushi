@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   watches: {} as Record<string, unknown>,
   audits: {} as Record<string, unknown>,
   ranks: {} as Record<string, unknown>,
+  unread: {} as Record<string, string[]>,
   workerFlags: [] as unknown[],
   skillRuns: {
     skills: [
@@ -67,13 +68,27 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
     const method = opts.method ?? 'GET'
     const body = opts.body ? JSON.parse(opts.body) : null
     state.calls.push({ path, method, body })
-    if (method === 'GET' && path.endsWith('/site-watch')) {
-      const pid = path.split('/')[4]
-      return { ok: true, data: state.watches[pid] }
-    }
-    if (method === 'GET' && path.endsWith('/search-ranks')) {
-      const pid = path.split('/')[4]
-      return { ok: true, data: state.ranks[pid] ?? { keywords: [], target: null } }
+    if (method === 'GET' && path.startsWith('/v1/admin/firecrawl/apps')) {
+      const only = new URLSearchParams(path.split('?')[1]).get('project_id')
+      const ids = only ? [only] : ['p1', 'p2', 'p3']
+      return {
+        ok: true,
+        data: {
+          apps: ids.map((pid) => {
+            const audit = state.audits[pid] as { audit: unknown; findings: unknown[] } | undefined
+            const ranks = state.ranks[pid] as { keywords: unknown[]; target: string | null } | undefined
+            return {
+              projectId: pid,
+              ...(state.watches[pid] as object),
+              audit: audit?.audit ?? null,
+              auditFindings: audit?.findings.length ?? 0,
+              ranks: ranks?.keywords ?? [],
+              rankTarget: ranks?.target ?? null,
+              failed: state.unread[pid] ?? [],
+            }
+          }),
+        },
+      }
     }
     if (method === 'PUT' && path.endsWith('/site-audit')) {
       const pid = path.split('/')[4]
@@ -99,10 +114,6 @@ vi.mock('../lib/supabase', async (importOriginal) => ({
           last_summary: prev?.last_summary ?? null,
         },
       }
-    }
-    if (method === 'GET' && path.endsWith('/site-audit')) {
-      const pid = path.split('/')[4]
-      return { ok: true, data: state.audits[pid] ?? { audit: null, findings: [] } }
     }
     if (method === 'GET' && path === '/v1/admin/skill-runs') {
       return { ok: true, data: state.skillRuns }
@@ -153,6 +164,7 @@ let root: Root
 let host: HTMLDivElement
 
 beforeEach(() => {
+  state.unread = {}
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-23T02:00:00Z'))
   state.calls = []
@@ -405,17 +417,26 @@ describe('site audit on /credits', () => {
 })
 
 describe('Firecrawl requests on /credits', () => {
-  // mushi-report a642bf72: a save repeated all three reads for every app.
-  it('a save reads only that app again', async () => {
+  // mushi-report a642bf72: three reads for every app, and a save repeated them all.
+  it('opening the page reads all apps in one request, and a save reads only that app again', async () => {
     await render()
+    const firecrawlReads = () =>
+      state.calls.filter((c) => c.method === 'GET' && /\/(?:site-watch|site-audit|search-ranks|firecrawl\/apps.*)$/.test(c.path)).map((c) => c.path)
+    expect(firecrawlReads()).toEqual(['/v1/admin/firecrawl/apps'])
     state.calls.length = 0
     const widen = Array.from(host.querySelectorAll('button')).find((b) => b.textContent?.includes('Watch up to 100 pages'))!
     await act(async () => widen.click())
     await act(async () => {
       await Promise.resolve()
     })
-    const reads = state.calls.filter((c) => c.method === 'GET' && /\/(?:site-watch|site-audit|search-ranks)$/.test(c.path)).map((c) => c.path)
-    expect(reads).toEqual(['site-watch', 'site-audit', 'search-ranks'].map((r) => `/v1/admin/projects/p2/${r}`))
+    expect(firecrawlReads()).toEqual(['/v1/admin/firecrawl/apps?project_id=p2'])
+  })
+
+  it('an app whose audit could not be read says so, and is not listed as not set up', async () => {
+    state.unread = { p3: ['audit'] }
+    await render()
+    expect(host.querySelector('[data-testid="firecrawl-app-p3"]')?.textContent).toContain("Could not read this app's audit. Reload to try again.")
+    expect(host.querySelector('[data-testid="firecrawl-not-set-up"]')?.textContent ?? '').not.toContain('lets-talk')
   })
 })
 

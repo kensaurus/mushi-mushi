@@ -117,8 +117,8 @@ export interface OverviewRows {
   hosts: HostRow[]
   samples: SampleRow[]
   permissions: Record<string, RepoPermissions>
-  /** The newest overview live sync of these projects (ci_collector_state.last_live_sync_at). */
-  lastLiveSyncAt: string | null
+  /** When the jobs were last read from GitHub: the newer of the collector's run (one without an error) and the page's own live sync. */
+  lastReadAt: string | null
   workflows: Array<{ projectId: string; repo: string; path: string; text: string }>
   /**
    * Jobs per UTC hour over the whole window, counted in the database (`ci_jobs_hourly`); null
@@ -233,7 +233,7 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
     db.from('projects').select('id, name, organization_id').in('id', projectIds),
     db.from('project_repos').select('project_id, repo_url').in('project_id', projectIds),
     db.from('ci_runners').select('project_id, repo, runner_name, status, busy, labels, kind, first_seen_at, last_job_at').in('project_id', projectIds),
-    db.from('ci_collector_state').select('project_id, permissions, last_live_sync_at').in('project_id', projectIds),
+    db.from('ci_collector_state').select('project_id, permissions, last_live_sync_at, last_collected_at, last_error').in('project_id', projectIds),
     db.from('connector_snapshots').select('project_id, snapshot').in('project_id', projectIds).eq('kind', 'github').eq('is_current', true).eq('ok', true),
     readOverviewJobs(db, projectIds, fromIso),
     readHourCounts(db, projectIds, fromIso),
@@ -248,10 +248,11 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
     : [{ data: [], error: null }, { data: [], error: null }]
 
   const permissions: Record<string, RepoPermissions> = {}
-  let lastLiveSyncAt: string | null = null
-  for (const s of check<{ permissions: Record<string, RepoPermissions> | null; last_live_sync_at: string | null }>(stateRes, 'ci_collector_state')) {
+  let lastReadAt: string | null = null
+  for (const s of check<{ permissions: Record<string, RepoPermissions> | null; last_live_sync_at: string | null; last_collected_at: string | null; last_error: string | null }>(stateRes, 'ci_collector_state')) {
     Object.assign(permissions, s.permissions ?? {})
-    if (s.last_live_sync_at && (!lastLiveSyncAt || s.last_live_sync_at > lastLiveSyncAt)) lastLiveSyncAt = s.last_live_sync_at
+    // The collector stamps its run even when GitHub refused it: such a run read nothing new.
+    for (const at of [s.last_live_sync_at, s.last_error ? null : s.last_collected_at]) if (at && (!lastReadAt || Date.parse(at) > Date.parse(lastReadAt))) lastReadAt = at
   }
 
   const workflows: OverviewRows['workflows'] = []
@@ -279,7 +280,7 @@ export async function loadCiOverviewRows(db: Db, projectIds: string[], from: Dat
     hosts: check<HostRow>(hostsRes, 'ci_runner_hosts'),
     samples: check<SampleRow>(samplesRes, 'ci_runner_job_samples'),
     permissions,
-    lastLiveSyncAt,
+    lastReadAt,
     workflows,
     hourCounts,
   }

@@ -18,6 +18,9 @@ module.exports = [
     // 2026-12-22: +0.4 kB so the form fits every screen: the keyboard no longer covers the
     // text box, the sheet and button survive a rotation, fold or split screen, and a screen
     // reader can press the button (measured 24.96 kB). Same BL-292 to win it back.
-    limit: '25.1 KB',
+    // 2026-12-24: +1 kB for the person's answer about rewards: nothing is recorded or sent before
+    // their yes, and the answer is kept on the device and brought to the server (rewards.ts,
+    // measured 25.83 kB). Trimming its helpers saved 13 B. Same BL-292.
+    limit: '26.1 KB',
   },
 ]

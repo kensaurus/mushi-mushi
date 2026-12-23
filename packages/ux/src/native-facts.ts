@@ -19,6 +19,8 @@
  */
 
 import type { UxPageFacts } from './scorecard-rubric.js'
+import { errorTexts } from './scorecard.js'
+import type { ComparedFacts, SecondLoad } from './second-load.js'
 
 const MAX_TEXT = 12_000
 const MAX_CONTROLS = 120
@@ -147,6 +149,50 @@ export function screenPath(name: string): string {
 const clampDim = (n: number) => Math.max(200, Math.min(4000, Math.round(n)))
 
 /**
+/**
+ * What only the comparison of two captures reads: the errors' words, the links' fingerprints, the second
+ * load, the commit, a status that is no page, a wait that ended while it loaded. The upload keeps a fixed
+ * list of facts, and until 2026-12-23 these were not on it: errors were compared by their count, and a
+ * renamed link read as gone. A link is its words and a keyed fingerprint, never an address, so anything
+ * else in `to` is left out.
+ */
+function comparedFacts(g: Partial<ComparedFacts>): Partial<ComparedFacts> {
+  return {
+    ...wordsAndLinks(g),
+    ...(typeof g.httpStatus === 'number' && g.httpStatus >= 400 && g.httpStatus < 600 ? { httpStatus: Math.trunc(g.httpStatus) } : {}),
+    ...(g.stillLoading === true ? { stillLoading: true } : {}),
+    ...(g.second && typeof g.second === 'object' ? { second: secondOf(g.second) } : {}),
+    ...(typeof g.commit === 'string' && /^[0-9a-f]{40}$/.test(g.commit) ? { commit: g.commit } : {}),
+  }
+}
+
+/**
+ * @internal Exported for tests only. The facts an upload leaves out on purpose. Every other one must reach the server
+ * (native-facts.test.ts goes through all of them).
+ *   publicPage  the server decides it from the run and ignores what a capture says
+ *   look        it adds a line to the scorer's prompt, and uploads have been scored without it
+ */
+export const NOT_UPLOADED = ['publicPage', 'look'] as const satisfies ReadonlyArray<keyof UxPageFacts>
+
+const MAX_LINKS = 200
+
+/** Error words without the query of an address, and links as fingerprints: the same for both loads. */
+function wordsAndLinks(g: Pick<Partial<UxPageFacts>, 'errorTexts' | 'links'>): Pick<Partial<UxPageFacts>, 'errorTexts' | 'links'> {
+  return {
+    ...(Array.isArray(g.errorTexts) ? { errorTexts: errorTexts(g.errorTexts.map(String)) } : {}),
+    ...(Array.isArray(g.links)
+      ? { links: g.links.filter((l) => /^[0-9a-f]{16}$/.test(String(l?.to))).slice(0, MAX_LINKS).map((l) => ({ label: String(l.label).slice(0, 120), to: l.to })) }
+      : {}),
+  }
+}
+
+function secondOf(second: SecondLoad): SecondLoad {
+  if ('missing' in second) return second
+  const { errorTexts: _errors, links: _links, ...rest } = second
+  return { ...rest, ...wordsAndLinks(second) }
+}
+
+/**
  * Pure: complete scorecard facts for one native screen. `given` is what the
  * driver wrote in facts.json (any subset; a field there wins), `nodes` the
  * hierarchy when one was dumped, `png` the settled screenshot's size, `scale`
@@ -184,5 +230,6 @@ export function nativeFacts(input: { folder: string; given?: Partial<UxPageFacts
     cls: typeof g.cls === 'number' && g.cls >= 0 ? Math.min(100, g.cls) : 0,
     viewport: vp,
     ...(g.noText === 'never_idle' ? { noText: 'never_idle' as const } : {}),
+    ...comparedFacts(g),
   }
 }

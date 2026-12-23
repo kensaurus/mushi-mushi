@@ -7,15 +7,16 @@
 //   2. Auto-track listeners: route changes, [data-testid] clicks,
 //      session dwell — piggybacks on installAutoBreadcrumbs infra.
 //   3. In-widget tier/points badge (shadow-DOM, themable).
-//   4. Consent surface (explicit mode).
+//   4. Consent surface (explicit mode). Nothing is recorded before a yes.
 //
 // Wired by createInstance() only when config.rewards.enabled === true.
 // All state is keyed by projectId so multi-instance setups don't bleed.
 // ============================================================
 
-import type { MushiApiClient, MushiRewardsConfig, MushiTierResult, MushiActivityEvent } from '@mushi-mushi/core';
-import { sha256Hex } from '@mushi-mushi/core';
+import type { MushiApiClient, MushiRewardsConfig, MushiRewardsConsentProof, MushiTierResult, MushiActivityEvent } from '@mushi-mushi/core';
+import { consentTextVersion, sha256Hex } from '@mushi-mushi/core';
 import { subscribeHistory } from './history-patch';
+import { answerOf, forgetYes, keepAnswer, type RewardsAnswer } from './rewards-answer';
 
 const MIN_FLUSH_INTERVAL = 30_000;
 const DEFAULT_FLUSH_INTERVAL = 300_000; // 5 min
@@ -62,33 +63,45 @@ function noteRewardsApiFailure(code?: string): void {
 const seenRoutes = new Set<string>();
 
 // ──────────────────────────────────────────────────────────────
-// Consent helpers
+// The person's answer (kept in rewards-answer.ts)
 // ──────────────────────────────────────────────────────────────
 
-function getConsentKey(projectId: string): string {
-  return `mushi_rewards_consent_${projectId}`;
-}
-
-function isConsentGranted(projectId: string): boolean {
+/** The host's token that proves who the person is, when it has one. */
+async function hostToken(ctx: RewardsContext): Promise<string | undefined> {
   try {
-    return localStorage.getItem(getConsentKey(projectId)) === '1';
+    return (await ctx.config.verifyUserToken?.()) ?? undefined;
   } catch {
-    return false;
+    return undefined; // the server then treats the call as unproven
   }
 }
 
-function setConsentGranted(projectId: string, granted: boolean): void {
-  try {
-    if (granted) {
-      localStorage.setItem(getConsentKey(projectId), '1');
-    } else {
-      localStorage.removeItem(getConsentKey(projectId));
-    }
-    optedIn = granted;
-    // Consent is persisted locally; the next non-empty activity flush carries
-    // `opted_in`. Never POST an empty events[] batch — /v1/sdk/activity
-    // requires events.min(1) and returns 422 INVALID_ACTIVITY_BATCH.
-  } catch { /* private browsing */ }
+/** Sends an answer the server has not got. Without proof of the person it stays here. */
+async function sendAnswer(ctx: RewardsContext, answer: RewardsAnswer): Promise<void> {
+  const hostJwt = await hostToken(ctx);
+  // They signed out, or answered again, while the token loaded.
+  if (currentUserId !== ctx.userId || answerOf(ctx.projectId, ctx.userId)?.yes !== answer.yes) return;
+  const res = await ctx.client.sendRewardsConsent(ctx.userId, answer.yes, { consent: answer.proof, hostJwt });
+  const refused = res.error?.status !== undefined && res.error.status < 500 && res.error.status !== 429;
+  if (!res.ok && !refused && res.error?.code !== 'NO_IDENTITY_PROOF') return; // tried again at the next sign-in or flush
+  if (currentUserId === ctx.userId && answerOf(ctx.projectId, ctx.userId)?.yes === answer.yes) {
+    keepAnswer(ctx.projectId, ctx.userId, { ...answer, unsent: undefined });
+  }
+}
+
+let earlier: { userId: string; answer: Promise<RewardsAnswer | null> } | null = null;
+
+/** What the person answered on another device, read once per person and page. */
+function answeredElsewhere(ctx: RewardsContext): Promise<RewardsAnswer | null> {
+  if (earlier?.userId !== ctx.userId) {
+    const read = async (): Promise<RewardsAnswer | null> => {
+      const res = await ctx.client.getRewardsConsent(ctx.userId, await hostToken(ctx));
+      const said = res.ok ? res.data : undefined;
+      if (said?.answer === 'no') return { yes: false };
+      return said?.answer === 'yes' ? { yes: true, proof: { textVersion: said.text_version ?? '', how: 'app' } } : null;
+    };
+    earlier = { userId: ctx.userId, answer: read().catch(() => null) };
+  }
+  return earlier.answer;
 }
 
 // ──────────────────────────────────────────────────────────────
@@ -128,12 +141,21 @@ export interface RewardsContext {
   traits?: { email?: string; name?: string; provider?: string };
   /** The reporter token at send time (core `personReporterToken`). */
   reporterToken?: () => string | Promise<string>;
+  /** Puts the question by the launcher and names its language (`el.lang`). */
+  place?: (el: HTMLElement) => void;
+  /** Runs when the person takes part (now or already), and when they stop. */
+  onConsent?: (granted: boolean) => void;
 }
+
+/** The running program; null before identify() and after a sign-out. */
+let running: RewardsContext | null = null;
+/** The question was closed without an answer: not asked again on this page. */
+let closedUnanswered = false;
 
 /** Called by createInstance() when a user is identified and rewards are enabled. */
 export function initRewards(ctx: RewardsContext): void {
+  running = ctx;
   apiClient = ctx.client;
-  void ctx.config; // config stored for future use
   currentUserId = ctx.userId;
   currentUserTraits = ctx.traits ?? null;
   reporterTokenOf = ctx.reporterToken ?? null;
@@ -144,13 +166,9 @@ export function initRewards(ctx: RewardsContext): void {
     ctx.config.flushIntervalMs ?? DEFAULT_FLUSH_INTERVAL,
   );
 
-  // Resolve consent
-  if (ctx.config.consentMode === 'auto') {
-    optedIn = true;
-    setConsentGranted(projectId, true);
-  } else {
-    optedIn = isConsentGranted(projectId);
-  }
+  const answer = answerOf(projectId, ctx.userId);
+  optedIn = answer?.yes === true;
+  if (answer?.unsent) void sendAnswer(ctx, answer);
 
   // Install auto-track listeners when trackActivity is on
   if (ctx.config.trackActivity) {
@@ -159,7 +177,11 @@ export function initRewards(ctx: RewardsContext): void {
 
   // Start flush timer
   if (flushTimer) clearInterval(flushTimer);
-  flushTimer = setInterval(() => flush(ctx), flushMs);
+  flushTimer = setInterval(() => {
+    const kept = answerOf(projectId, ctx.userId);
+    if (kept?.unsent) void sendAnswer(ctx, kept);
+    void flush(ctx);
+  }, flushMs);
 
   // Dwell timer — emits session_minute every 60s (capped)
   if (dwellTimer) clearInterval(dwellTimer);
@@ -172,13 +194,71 @@ export function initRewards(ctx: RewardsContext): void {
     }
   }, DWELL_SAMPLE_INTERVAL);
 
-  // Eager tier fetch for the widget badge
-  showTierBadge(ctx.config);
-
-  // Show consent surface if explicit mode and not yet granted
-  if (ctx.config.consentMode !== 'auto' && !optedIn) {
-    showConsentBanner(projectId, ctx.config);
+  // The tier badge and the points wait for a yes as well: both name the person.
+  if (optedIn) {
+    showTierBadge(ctx.config);
+    ctx.onConsent?.(true);
+  } else if (!answer) {
+    void answeredElsewhere(ctx).then((said) => {
+      // Signed out, or answered here, meanwhile.
+      if (running !== ctx || answerOf(projectId, ctx.userId)) return;
+      if (said) takeAnswer(said);
+      else if (ctx.config.consentMode !== 'auto' && !closedUnanswered) showConsentQuestion(false);
+    });
   }
+}
+
+/** The signed-in person's answer counts from now on, whoever brought it. */
+function takeAnswer(answer: RewardsAnswer): void {
+  const ctx = running!;
+  optedIn = answer.yes;
+  keepAnswer(ctx.projectId, ctx.userId, answer);
+  removeQuestion();
+  if (answer.yes) {
+    showTierBadge(ctx.config);
+  } else {
+    pendingEvents = [];
+    badgeHost?.remove();
+    badgeHost = null;
+    tierCache = null;
+    tierCacheUserId = null;
+  }
+  ctx.onConsent?.(answer.yes);
+}
+
+/**
+ * The person's answer from the host's own settings page, or `'ask'` to show the
+ * question again. `'ask'` needs a signed-in person; the old answer counts until a new one.
+ * A yes without the version of the text it answers does not count.
+ */
+export function setRewardsConsent(
+  projectId: string,
+  state: 'granted' | 'denied' | 'ask',
+  proof?: { textVersion?: string; how?: MushiRewardsConsentProof['how'] },
+): void {
+  if (state === 'ask') {
+    if (running) showConsentQuestion(true);
+    return;
+  }
+  const textVersion = consentTextVersion(state === 'granted', proof?.textVersion);
+  if (state === 'granted' && !textVersion) return;
+  const answer: RewardsAnswer = {
+    yes: state === 'granted',
+    ...(textVersion ? { proof: { textVersion, how: proof?.how ?? 'app' } } : {}),
+    unsent: true,
+  };
+  if (!running) {
+    // Nobody is signed in: it is the answer of whoever identify() names next.
+    keepAnswer(projectId, null, answer);
+    return;
+  }
+  takeAnswer(answer);
+  void sendAnswer(running, answer);
+}
+
+/** Does the signed-in person take part right now? */
+export function takesPart(): boolean {
+  return optedIn && currentUserId !== null;
 }
 
 /** Manually enqueue a host-defined activity event. */
@@ -195,15 +275,7 @@ export async function flush(ctx: RewardsContext): Promise<void> {
   if (!optedIn || !currentUserId || pendingEvents.length === 0) return;
 
   // P2: attach host-app JWT if verifyUserToken callback is configured
-  let hostJwt: string | null = null;
-  if (ctx.config.verifyUserToken) {
-    try {
-      hostJwt = await ctx.config.verifyUserToken();
-    } catch {
-      // Non-fatal — activity still submits without JWT;
-      // server will mark jwt_verified_at = null
-    }
-  }
+  const hostJwt = await hostToken(ctx);
 
   if (isRewardsApiBackedOff()) return;
 
@@ -213,24 +285,29 @@ export async function flush(ctx: RewardsContext): Promise<void> {
     // Read at send time: the token changes when the person is confirmed or changes.
     const raw = await reporterTokenOf?.();
     const reporterTokenHash = raw ? await sha256Hex(raw) : undefined;
+    // The person may have said no, or signed out, while a token loaded.
+    if (!optedIn || currentUserId !== userId) return;
     const result = await ctx.client.submitActivity(userId, batch, {
       userTraits: currentUserTraits ?? undefined,
       reporterTokenHash,
       optedIn: true,
-      hostJwt: hostJwt ?? undefined,
+      consent: answerOf(ctx.projectId, userId)?.proof,
+      hostJwt,
     });
+    // They said no on another device.
+    if (result.data?.reason === 'declined' && running?.userId === userId) takeAnswer({ yes: false });
     if (!result.ok) {
       noteRewardsApiFailure(result.error?.code);
       // Transient 5xx / network — re-queue; permanent 4xx drops the batch.
       const permanent = result.error?.code?.startsWith('HTTP_4');
-      if (!permanent && currentUserId === userId) {
+      if (!permanent && optedIn && currentUserId === userId) {
         pendingEvents.unshift(...batch.slice(0, 50));
       }
     }
   } catch {
     // On failure, re-queue for next flush (simplified offline; full
     // IndexedDB queue is left for a follow-up to keep this file focussed)
-    if (currentUserId === userId) pendingEvents.unshift(...batch.slice(0, 50)); // cap re-queue at 50
+    if (optedIn && currentUserId === userId) pendingEvents.unshift(...batch.slice(0, 50)); // cap re-queue at 50
   }
 }
 
@@ -277,10 +354,11 @@ export async function fetchLeaderboard(limit = 10): Promise<Array<{
   }
 }
 
-/** The person signed out: their yes to rewards does not count for the next one. */
+/** The person signed out: their yes does not count for the next one. Their no is kept for them. */
 export function forgetRewards(projectId: string): void {
   teardown();
-  setConsentGranted(projectId, false);
+  closedUnanswered = false;
+  forgetYes(projectId);
 }
 
 export function teardown(): void {
@@ -289,7 +367,9 @@ export function teardown(): void {
   removeActivityListeners();
   badgeHost?.remove();
   badgeHost = null;
-  if (consentHost) { consentHost.remove(); consentHost = null; }
+  removeQuestion();
+  running = null;
+  earlier = null;
   pendingEvents = [];
   currentUserId = null;
   apiClient = null;
@@ -391,7 +471,8 @@ function removeActivityListeners(): void {
 // ──────────────────────────────────────────────────────────────
 
 let badgeHost: HTMLElement | null = null;
-let consentHost: HTMLElement | null = null;
+let removeQuestion: () => void = () => {};
+let questionShown = false;
 
 function showTierBadge(config: MushiRewardsConfig): void {
   const userId = currentUserId;
@@ -399,22 +480,35 @@ function showTierBadge(config: MushiRewardsConfig): void {
   void fetchAndCacheTier(userId).then(async (tier) => {
     if (!tier?.displayName) return;
     const { tierBadge } = await import('./rewards-ui');
-    // Signed out, or somebody else signed in, while it loaded.
-    if (currentUserId !== userId) return;
+    // Signed out, somebody else signed in, or a no, while it loaded.
+    if (currentUserId !== userId || !optedIn) return;
     badgeHost?.remove();
     badgeHost = document.body.appendChild(tierBadge(tier.displayName));
   }).catch(() => { /* not shown */ });
 }
 
-function showConsentBanner(projectId: string, config: MushiRewardsConfig): void {
-  const userId = currentUserId;
-  void import('./rewards-ui').then(({ consentBanner }) => {
-    if (consentHost || currentUserId !== userId) return;
-    consentHost = document.body.appendChild(consentBanner((granted) => {
-      setConsentGranted(projectId, granted);
-      consentHost?.remove();
-      consentHost = null;
-      if (granted) showTierBadge(config);
-    }));
+/** `requested`: the host asked for it, so it shows even where it covers a control. */
+function showConsentQuestion(requested: boolean): void {
+  const ctx = running;
+  void import('./rewards-ui').then(({ consentQuestion }) => {
+    if (!ctx || currentUserId !== ctx.userId || (questionShown && !requested)) return;
+    // Answered while it loaded.
+    if (!requested && answerOf(ctx.projectId, ctx.userId)) return;
+    removeQuestion();
+    const close = consentQuestion({
+      place: ctx.place,
+      requested,
+      onChoice: (granted, textVersion) => {
+        removeQuestion();
+        if (granted === null) closedUnanswered = true;
+        else setRewardsConsent(ctx.projectId, granted ? 'granted' : 'denied', { textVersion, how: 'question' });
+      },
+    });
+    questionShown = true;
+    removeQuestion = () => {
+      questionShown = false;
+      removeQuestion = () => {};
+      close();
+    };
   }).catch(() => { /* asked again on the next visit */ });
 }

@@ -23,6 +23,7 @@ import { usePageData } from '../lib/usePageData'
 import { LINK_ACCENT } from '../lib/chipTone'
 import { detectWebBundler } from '../lib/sdkInstallDefaults'
 import { ciSecretsManualStep } from '../lib/sdkCiSecrets'
+import { repoFullName } from '../lib/githubConnect'
 import { useFixReadiness, type FixReadiness } from '../lib/fixReadiness'
 import { useTurnOnAutofix } from '../lib/useTurnOnAutofix'
 import {
@@ -73,8 +74,7 @@ const NOTE_LABEL: Record<SdkHealthPayload['notes'][number]['check'], string> = {
 
 function repoLabel(repoUrl: string | null): string {
   if (!repoUrl) return 'no repo linked'
-  const match = /github\.com\/([^/]+\/[^/]+?)(?:\.git)?$/.exec(repoUrl)
-  return match ? match[1]! : repoUrl
+  return repoFullName(repoUrl) ?? repoUrl
 }
 
 interface SdkHealthPanelProps {

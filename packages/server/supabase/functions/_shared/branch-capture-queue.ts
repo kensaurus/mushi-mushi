@@ -15,7 +15,8 @@ import { newLocalRunId } from './fresh-eyes-queue.ts'
 import { releaseRunBudget, reserveRunBudget, scorecardReserveUsd } from './llm-reservations.ts'
 import { UX_SCORECARD_PROMPT_VERSION } from './ux-scorecard.ts'
 import { pageVisits } from './screens-capture-plan.ts'
-import { BRANCH_CAPTURE_MAX_PAGES, newBranchCaptureProgress, pagesForDiff, type BranchCaptureProgress } from './branch-capture.ts'
+import { phoneAppAddresses, phoneAppFolders } from './code-routes.ts'
+import { BRANCH_CAPTURE_MAX_PAGES, newBranchCaptureProgress, planPages, type BranchCaptureProgress } from './branch-capture.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 const qlog = log.child('branch-capture')
@@ -74,6 +75,32 @@ export async function queuePrBranchCapture(
   return queueCapture(db, { ...input, subject: { prCheckId: input.prCheckId } })
 }
 
+/** Rows one read returns at most (the API's own limit): a full answer may miss a page. */
+const ROUTE_ROWS = 1000
+
+/**
+ * The visited addresses that are screens of a phone app in the same repository, from the indexed file
+ * paths. Best effort: none when the app has no index, a read fails or may be cut, or it is not sure which
+ * web app is served (phoneAppAddresses).
+ */
+async function phoneAddresses(db: Db, projectId: string, serve: string, known: readonly string[]): Promise<Map<string, string>> {
+  const none = new Map<string, string>()
+  if (known.length === 0) return none
+  const read = async (like: string): Promise<string[] | null> => {
+    const { data, error } = await db.from('project_codebase_files').select('file_path').eq('project_id', projectId).is('tombstoned_at', null).like('file_path', like).limit(ROUTE_ROWS)
+    if (error) qlog.warn('route files unreadable; no address is left out', { projectId, err: error.message })
+    return error ? null : ((data ?? []) as Array<{ file_path: string }>).map((r) => r.file_path)
+  }
+  const layouts = await read('%app/\\_layout.%')
+  const folders = phoneAppFolders(layouts ?? [])
+  if (folders.length === 0) return none
+  const web = await read('%page%')
+  const configs = await read('%config.%')
+  if (!web || web.length >= ROUTE_ROWS || !configs || configs.length >= ROUTE_ROWS) return none
+  const screens = await Promise.all(folders.slice(0, 3).map((f) => read(`${f ? `${f}/` : ''}app/%`)))
+  return phoneAppAddresses(known, [...layouts!, ...web, ...configs, ...screens.flatMap((s) => s ?? [])], serve)
+}
+
 async function queueCapture(
   db: Db,
   input: QueueInput & { subject: { fixAttemptId: string } | { prCheckId: string }; repo: string; branch: string | null },
@@ -108,7 +135,8 @@ async function queueCapture(
     if (p) return { ok: true, runId: p.local_run_id, uxRunId: p.id, created: false }
   }
   const visits = await pageVisits(db, input.projectId, input.now).catch(() => [])
-  const paths = pagesForDiff(input.files, visits.map((v) => v.route), BRANCH_CAPTURE_MAX_PAGES)
+  const known = visits.map((v) => v.route)
+  const { paths, leftOut } = planPages(input.files, known, await phoneAddresses(db, input.projectId, serve, known), BRANCH_CAPTURE_MAX_PAGES)
   const signIn = input.pressedBy ? 'pressed' : standingSignInGrant(s, input.now) ? 'standing' : null
   const v = s.ux_scorecard_viewport
   const progress: BranchCaptureProgress = newBranchCaptureProgress({
@@ -121,6 +149,7 @@ async function queueCapture(
     viewport: v && typeof v.width === 'number' && typeof v.height === 'number' ? { width: v.width, height: v.height } : null,
     serveCommand: serve,
     signIn,
+    leftOut,
   })
   const id = crypto.randomUUID()
   const localRunId = newLocalRunId(input.now, crypto.getRandomValues(new Uint8Array(4)))

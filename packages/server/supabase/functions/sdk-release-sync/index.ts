@@ -7,8 +7,8 @@
  * deployment status, and upserts results into sdk_upgrade_jobs
  * (_shared/sdk-release-sync.ts). A failed GitHub read writes nothing.
  * A job merged more than 7 days ago is no longer polled (./due.ts).
- * A Cloudflare 502/503/504 on the write is retried in persist.ts; the
- * gateway page is not logged or returned.
+ * A Cloudflare 502/503/504 or a dropped connection on the write is retried in
+ * persist.ts; the gateway page is not logged or returned.
  *
  * Before that, jobs in status `awaiting_lockfile` (ADR 0019) get their PR
  * opened once the host's lockfile workflow pushed, or after 30 minutes.
@@ -23,8 +23,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { logDbFailure } from '../_shared/error-codes.ts'
 import { sdkUpgradeGithubToken } from '../_shared/sdk-upgrade-token.ts'
-import { type SdkReleaseJob } from '../_shared/sdk-release-sync.ts'
-import { syncSdkReleaseJobRetryingPersist } from './persist.ts'
+import { syncSdkReleaseJobRetryingPersist, type PersistRun, type StoredSdkReleaseJob } from './persist.ts'
 import { isDueForReleaseSync } from './due.ts'
 import { syncAwaitingLockfileJobs } from '../_shared/sdk-upgrade-lockfile.ts'
 
@@ -46,7 +45,7 @@ app.post('/sdk-release-sync', async (c) => {
 
   const { data: jobs, error } = await db
     .from('sdk_upgrade_jobs')
-    .select('id, project_id, pr_url, pr_state, release_status, merged_at, commit_sha')
+    .select('id, project_id, pr_url, pr_state, release_status, merged_at, commit_sha, check_run_updated_at, finished_at')
     // Jobs that opened a PR before the runner stamped release_status (NULL)
     // are picked up too, so a PR merged on GitHub stops reading as open.
     .or(`release_status.in.(${SYNC_STATUSES.join(',')}),and(release_status.is.null,status.eq.completed)`)
@@ -59,13 +58,14 @@ app.post('/sdk-release-sync', async (c) => {
     return c.json({ ok: false, error: error.message }, transient ? 503 : 500)
   }
 
-  type SyncJob = SdkReleaseJob & { project_id: string }
+  type SyncJob = StoredSdkReleaseJob & { project_id: string }
 
   const results: Array<{ jobId: string; releaseStatus: string; error?: string }> = []
 
   const nowMs = Date.now()
   const due = ((jobs ?? []) as unknown as SyncJob[]).filter((j) => isDueForReleaseSync(j, nowMs))
 
+  const run: PersistRun = { gatewayDown: false }
   for (const rawJob of due) {
     try {
       const token = await sdkUpgradeGithubToken(db, rawJob.project_id, rawJob.pr_url)
@@ -77,7 +77,7 @@ app.post('/sdk-release-sync', async (c) => {
       // A failed GitHub read (403 rate limit, 5xx, timeout) stores nothing:
       // the job keeps its last known CI state until the next tick.
       // A gateway 502 on the write is retried inside syncSdkReleaseJobRetryingPersist.
-      const result = await syncSdkReleaseJobRetryingPersist(db, token, rawJob)
+      const result = await syncSdkReleaseJobRetryingPersist(db, token, rawJob, { run })
       if (!result.ok) {
         // Persist failures are logged next to the retry (status title, cf-ray).
         if (result.code !== 'SYNC_PERSIST_FAILED') {

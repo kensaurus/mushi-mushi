@@ -180,6 +180,8 @@ const REPO: Array<{ file: string; register: string; count: number }> = [
   { file: 'repo-digest', register: 'registerRepoDigestRoutes', count: 1 },
   // From api-ext: SDK upgrade PRs (start, in flight, lockfile helper, read, stream, merge, sync).
   { file: 'sdk-upgrade', register: 'registerSdkUpgradeRoutes', count: 7 },
+  // 2026-12-24: one read for the Firecrawl table on /credits.
+  { file: 'firecrawl-apps', register: 'registerFirecrawlAppsRoutes', count: 1 },
   // 2026-12-10, from api-loop (its upload budget, after the deploy timeline and the r3 batch): UX runs.
   { file: 'ux-runs', register: 'registerUxRunsRoutes', count: 6 },
   // 2026-12-14, from api (303 bytes under its budget before the money-path security fixes): plugins and the marketplace.

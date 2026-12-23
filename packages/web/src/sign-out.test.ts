@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { personMark, reporterSettled, sha256Hex, type MushiConfig } from '@mushi-mushi/core';
 import { Mushi } from './mushi';
+import { answerOf, keepAnswer } from './rewards-answer';
 import { loadAssistantSession, saveAssistantSession } from './widget-helpers';
 
 const PID = '00000000-0000-0000-0000-0000000000d1';
@@ -53,6 +54,7 @@ async function lastReport(sdk: ReturnType<typeof Mushi.init>) {
 
 async function signedInAsA() {
   const sdk = Mushi.init(CONFIG);
+  keepAnswer(PID, null, { yes: true, proof: { textVersion: 't1', how: 'app' } });
   localStorage.setItem(`mushi:tester-jwt:${PID}`, 'community-token');
   sdk.identify('person-a', { email: 'a@example.com', plan: 'pro' });
   sdk.identifyWithToken(tokenFor('person-a'));
@@ -110,25 +112,66 @@ describe('after a sign-out', () => {
 });
 
 describe('a yes to rewards', () => {
-  const CONSENT = `mushi_rewards_consent_${PID}`;
   const asking = { ...CONFIG, rewards: { enabled: true, consentMode: 'explicit' as const } };
+  const asked = () => vi.waitFor(() => expect(document.getElementById('mushi-consent-banner')).not.toBeNull());
 
   it('is not the next person\'s: they are asked', async () => {
-    localStorage.setItem(CONSENT, '1');
     const sdk = Mushi.init(asking);
     sdk.identify('person-a');
-    expect(localStorage.getItem(CONSENT)).toBe('1');
+    sdk.setRewardsConsent('granted', { textVersion: 't1' });
+    expect(answerOf(PID, 'person-a')?.yes).toBe(true);
     sdk.identify('person-b');
-    expect(localStorage.getItem(CONSENT)).toBeNull();
-    await vi.waitFor(() => expect(document.getElementById('mushi-consent-banner')).not.toBeNull());
+    expect(answerOf(PID, 'person-a')).toBeNull();
+    expect(answerOf(PID, 'person-b')).toBeNull();
+    await asked();
+  });
+
+  it('comes before any request about their points', async () => {
+    const sdk = Mushi.init(asking);
+    const about = () => calls.filter((c) => /\/me\/(points|tier)/.test(c.url));
+    sdk.identify('person-a');
+    await asked();
+    expect(about()).toEqual([]);
+    sdk.setRewardsConsent('granted', { textVersion: 't1' });
+    await vi.waitFor(() => expect(about()).not.toEqual([]));
+    expect(document.getElementById('mushi-consent-banner')).toBeNull();
   });
 
   it('goes with a sign-out', () => {
-    localStorage.setItem(CONSENT, '1');
     const sdk = Mushi.init(asking);
     sdk.identify('person-a');
+    sdk.setRewardsConsent('granted', { textVersion: 't1' });
     sdk.reset();
-    expect(localStorage.getItem(CONSENT)).toBeNull();
+    expect(answerOf(PID, 'person-a')).toBeNull();
+  });
+
+  it('a no goes with each report they send, without proof, and with nobody else\'s', async () => {
+    const sdk = Mushi.init(asking);
+    const sent = async () => (await lastReport(sdk)).body.metadata.rewardsAnswer;
+    sdk.identify('person-a');
+    expect(await sent()).toBeUndefined();
+    sdk.setRewardsConsent('denied');
+    expect(await sent()).toBe('no');
+    sdk.identify('person-b');
+    expect(await sent()).toBeUndefined();
+    sdk.identify('person-a');
+    expect(await sent()).toBe('no');
+    sdk.setRewardsConsent('granted', { textVersion: 't1' });
+    expect(await sent()).toBeUndefined();
+  });
+
+  it('reaches the server only with proof of who they are', async () => {
+    const sdk = Mushi.init(asking);
+    const about = () => calls.filter((c) => c.url.includes('/me/consent'));
+    sdk.identify('person-a');
+    sdk.setRewardsConsent('denied');
+    await asked().catch(() => {});
+    expect(about()).toEqual([]);
+    sdk.identifyWithToken(tokenFor('person-a'));
+    sdk.setRewardsConsent('denied');
+    await vi.waitFor(() => expect(about().map((c) => [c.body, c.headers.get('X-Mushi-User-Token')])).toEqual([
+      [{ user_id: 'person-a', opted_in: false }, tokenFor('person-a')],
+    ]));
   });
 });
 

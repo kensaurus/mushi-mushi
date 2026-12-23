@@ -388,7 +388,6 @@ export default function App() {
         rewards: {
           enabled: true,
           trackActivity: true,    // required on React Native: without it no activity is sent
-          consentMode: 'explicit',
           showInWidget: true,
         },
       }}
@@ -405,6 +404,21 @@ On React Native, `trackActivity: true` starts the timer that sends queued
 activity (every `flushIntervalMs`, default 5 minutes, minimum 30 seconds). It
 does not record anything by itself; activity comes from `recordActivity()`
 calls (below).
+
+#### Asking about rewards
+
+The React Native SDK does not ask, and `consentMode` does nothing here. Ask in your app,
+then pass the answer once. Before `identify()` it counts for whoever signs in next.
+`recordActivity()` records nothing before a
+yes. Points for a report a person sends need no yes.
+
+```tsx
+sdk?.setRewardsConsent('granted', { textVersion: 'terms-2026-12' })  // the version of the text you showed
+sdk?.setRewardsConsent('denied')                                     // stop, and drop what is waiting
+```
+
+A yes without `textVersion` does not count. The device keeps the last person's
+answer: a yes until they sign out, a no until somebody else answers.
 
 ### Wiring screen tracking
 

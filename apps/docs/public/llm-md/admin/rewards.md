@@ -238,8 +238,8 @@ The Settings tab has four sections: **Host webhooks**, **Identity verification**
 (JWKS URL, audience and issuer for verifying your users' tokens), **Payout ledger** and
 **Disputes**.
 
-Consent and widget display are SDK options, not console settings: `consentMode`
-(`explicit`, the default, or `auto`), `showInWidget` and `showNotifications` in the
+Asking for consent and widget display are SDK options, not console settings: `consentMode`
+(`explicit`, the default: the SDK asks; `auto`: your app asks), `showInWidget` and `showNotifications` in the
 SDK's rewards config.
 
 ### Webhooks
@@ -320,7 +320,28 @@ The rewards pipeline stores:
   `verifyUserToken` (see [Monetary payouts](#monetary-payouts-p2)) before you
   point users at a privacy screen.
 
-If you use `consentMode: 'explicit'` (the default), the SDK surfaces a
-one-time prompt before the first `identify()` flush. The user's choice is
-persisted server-side in `end_users.opted_in`, so it follows them across
-devices.
+Points for a report a person sends need no yes. Recording anything else they do in your
+app does.
+
+| Their answer | Reports they send | Anything else they do in your app |
+|---|---|---|
+| Yes | Earn points | Recorded, earns points |
+| Never asked | Earn points | Not recorded |
+| No | No points | Not recorded |
+
+With `consentMode: 'explicit'` (the default), the web SDK asks each person once, after
+`identify()`. Until they say yes it reads no points or tier either. A yes counts only
+with its proof: the time, the version of the text they answered, the SDK, and whether the
+SDK or your app asked. Nobody loses points they already have.
+
+The answer reaches the server when your app proves who the person is, with
+`verifyUserToken` or `identifyWithToken()`. Then it counts on every device, and a no on
+one device stops the others. Without that proof, anybody could answer for somebody else,
+so a known person's answer stays in their browser. After a no, activity stops there, and
+each report they send from it carries the no and earns nothing. A browser keeps a no after they sign out, without
+their id, so they are not asked again; it forgets a yes.
+
+For a switch on your own settings page, call
+[`setRewardsConsent()`](/sdks/web#asking-for-consent-and-taking-it-back). The React
+Native SDK does not ask: ask there yourself and
+[pass the answer](/sdks/react-native#asking-about-rewards).

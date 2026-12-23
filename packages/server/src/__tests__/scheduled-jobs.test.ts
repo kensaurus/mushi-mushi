@@ -5,49 +5,22 @@
  *          (_shared/scheduled-jobs.ts). 2026-12-05: the page listed three hand-picked jobs
  *          and said "Jobs OK 3/3" while 79 ran, one reading "running" for four days.
  */
-import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { jobsFromMigrations, render } from '../../../../scripts/gen-scheduled-jobs.mjs'
+import { scheduledJobsCheck } from '../../supabase/functions/_shared/doctor-checks.ts'
+import { MIGRATION_JOBS, PAUSED_BY_MIGRATION } from '../../supabase/functions/_shared/scheduled-jobs.generated.ts'
 import {
   type CatalogJob,
   cronCadenceMinutes,
   jobKey,
   type LatestRun,
+  loadScheduledJobs,
+  OFF_ON_PURPOSE,
+  OFF_UNTIL_DECIDED,
   scheduledJobCounts,
   scheduledJobViews,
 } from '../../supabase/functions/_shared/scheduled-jobs.ts'
-
-const MIGRATIONS = fileURLToPath(new URL('../../supabase/migrations', import.meta.url))
-
-/**
- * The ACTIVE pg_cron catalog the migrations leave behind, replayed in file order:
- * cron.schedule('<name>', '<expr>', …) adds a job; cron.unschedule('<name>'),
- * `cron.unschedule(jobname|jobid) … where jobname = '<name>'` / `in (…)` and
- * `cron.alter_job(jobid, active := false) … where jobname = …` take it out
- * (`active := true` brings it back). A schedule with a computed name is skipped.
- */
-function catalogFromMigrations(dir = MIGRATIONS): Map<string, string> {
-  const all = new Map<string, string>()
-  const off = new Set<string>()
-  const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
-  const names = (eq?: string, list?: string) => (eq ? [eq] : [...(list ?? '').matchAll(/'([^']+)'/g)].map((n) => n[1]))
-  const event =
-    /cron\.schedule\s*\(\s*(?:job_name\s*=>\s*)?'([^']+)'\s*,\s*(?:schedule\s*=>\s*)?'([^']+)'|cron\.unschedule\s*\(\s*'([^']+)'\s*\)|cron\.unschedule\s*\(\s*job(?:name|id)\s*\)[^;]*?\bjobname\s*(?:=\s*'([^']+)'|in\s*\(([^)]*)\))|cron\.alter_job\s*\(\s*jobid\s*,\s*active\s*:=\s*(true|false)\s*\)[^;]*?\bjobname\s*(?:=\s*'([^']+)'|in\s*\(([^)]*)\))/gis
-  for (const f of files) {
-    const sql = readFileSync(join(dir, f), 'utf8').replace(/--[^\n]*/g, '')
-    for (const m of sql.matchAll(event)) {
-      if (m[1]) {
-        all.set(m[1], m[2])
-        off.delete(m[1])
-      } else if (m[3]) all.delete(m[3])
-      else if (m[4] || m[5]) for (const n of names(m[4], m[5])) all.delete(n)
-      else if (m[6]) for (const n of names(m[7], m[8])) (m[6].toLowerCase() === 'false' ? off.add(n) : off.delete(n))
-    }
-  }
-  for (const n of off) all.delete(n)
-  return all
-}
 
 const NOW = new Date('2026-12-05T06:00:00Z')
 const ago = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString()
@@ -68,7 +41,7 @@ const run = (job_name: string, status: string, min: number, extra: Partial<Lates
 })
 
 describe('every scheduled job is listed', () => {
-  const catalog = catalogFromMigrations()
+  const catalog = jobsFromMigrations() as Map<string, string>
 
   it('the migrations schedule the jobs Health must show', () => {
     // The live catalog held 79 on 2026-12-05; the replay is the repo's own view of it.
@@ -178,5 +151,85 @@ describe('one status per job', () => {
     )
     expect(rows.map((r) => r.word)).toEqual(['Needs you', 'Not checked', 'OK'])
     expect(scheduledJobCounts(rows)).toEqual({ total: 3, ok: 1, failed: 1, needsLook: 0 })
+  })
+})
+
+describe('a job the migrations schedule and the scheduler does not have', () => {
+  const ran = (name: string, schedule: string) => job(name, schedule, { last_cron_at: ago(1), last_cron_status: 'succeeded' })
+  const db = (jobs: CatalogJob[]) => ({
+    rpc: async () => ({ data: jobs, error: null }),
+    from: () => ({ select: async () => ({ data: [], error: null }) }),
+  })
+
+  it('the generated list is what the migrations leave behind', () => {
+    expect(readFileSync(new URL('../../supabase/functions/_shared/scheduled-jobs.generated.ts', import.meta.url), 'utf8'), 'run: pnpm gen:scheduled-jobs').toBe(render())
+  })
+
+  it('is "Needs you" on Health and in the doctor, and counts as one that needs a look', async () => {
+    const [gone, ...there] = MIGRATION_JOBS
+    const rows = (await loadScheduledJobs(db(there.map(([n, s]) => ran(n, s))), NOW))!
+    expect(rows).toHaveLength(MIGRATION_JOBS.length)
+    const needs = rows.filter((r) => r.word === 'Needs you')
+    expect(needs.map((r) => r.jobname)).toEqual([gone![0]])
+    expect(needs[0]).toMatchObject({ tone: 'warn', late: true, failed: false, lastRunAt: null, notScheduled: true })
+    expect(needs[0]!.reason).toMatch(/^Not in the scheduler/)
+    expect(scheduledJobCounts(rows)).toMatchObject({ total: MIGRATION_JOBS.length, failed: 0, needsLook: 1 })
+    const check = scheduledJobsCheck(rows)
+    expect(check.status).toBe('warn')
+    expect(check.summary).toContain('Not in the scheduler')
+    expect(check.hint).toContain('does not come back by itself')
+  })
+
+  it('three that delete data are "Off" until the owner decides: listed, and nobody is asked to act', async () => {
+    const off = Object.keys(OFF_UNTIL_DECIDED)
+    expect(off).toHaveLength(3)
+    const without = (gone: string[]) => MIGRATION_JOBS.filter(([n]) => !gone.includes(n)).map(([n, s]) => ran(n, s))
+    const rows = (await loadScheduledJobs(db(without(off)), NOW))!
+    expect(rows.slice(-3).map((r) => [r.word, r.tone, r.jobname]).sort()).toEqual(off.map((n) => ['Off', 'off', n]).sort())
+    for (const r of rows.slice(-3)) expect(r.reason).toMatch(/^Off until the owner decides: it deletes old /)
+    expect(scheduledJobCounts(rows)).toEqual({ total: MIGRATION_JOBS.length - 3, ok: MIGRATION_JOBS.length - 3, failed: 0, needsLook: 0 })
+    const quiet = scheduledJobsCheck(rows)
+    expect(quiet).toMatchObject({ status: 'pass', summary: `${MIGRATION_JOBS.length - 3} of ${MIGRATION_JOBS.length - 3} scheduled jobs OK; none needs you.` })
+    expect(quiet.hint).toBeUndefined()
+
+    const fourth = MIGRATION_JOBS.find(([n]) => !off.includes(n))![0]
+    const more = (await loadScheduledJobs(db(without([...off, fourth])), NOW))!
+    expect(scheduledJobCounts(more).needsLook).toBe(1)
+    const check = scheduledJobsCheck(more)
+    expect(check.summary).toMatch(/^1 scheduled job needs you: /)
+    for (const name of off) expect(JSON.stringify(check)).not.toContain(jobKey(name))
+  })
+
+  it('one of those three has a normal row while it runs', async () => {
+    const rows = (await loadScheduledJobs(db(MIGRATION_JOBS.map(([n, s]) => ran(n, s))), NOW))!
+    expect(rows.filter((r) => r.word === 'Off')).toEqual([])
+  })
+
+  it('says nothing when every job is there, whatever else the scheduler runs', async () => {
+    const rows = (await loadScheduledJobs(db([...MIGRATION_JOBS.map(([n, s]) => ran(n, s)), ran('an-extra-job', '0 1 * * *')]), NOW))!
+    expect(rows.filter((r) => r.notScheduled)).toEqual([])
+    expect(scheduledJobsCheck(rows).status).toBe('pass')
+  })
+
+  it('is no problem while it is off on purpose, and has a normal row once it runs', () => {
+    const expected = [['mushi-example-daily', '0 1 * * *']] as const
+    const off = { 'mushi-example-daily': 'replaced by a webhook' }
+    expect(scheduledJobViews([], [], NOW, expected, off)).toEqual([])
+    expect(scheduledJobViews([ran(...expected[0])], [], NOW, expected, off)).toEqual([expect.objectContaining({ key: 'example', word: 'OK' })])
+  })
+
+  it('a job a migration pauses has a recorded reason, and every reason names a real job', () => {
+    expect(PAUSED_BY_MIGRATION.length).toBeGreaterThan(0)
+    for (const name of PAUSED_BY_MIGRATION) expect(OFF_ON_PURPOSE, name).toHaveProperty([name])
+    const names = new Set([...MIGRATION_JOBS.map(([n]) => n), ...PAUSED_BY_MIGRATION])
+    for (const [name, reason] of Object.entries(OFF_ON_PURPOSE)) {
+      expect(names.has(name), name).toBe(true)
+      expect(reason.length, name).toBeGreaterThan(20)
+    }
+  })
+
+  it('keeps its full name when a running job has the same short one', () => {
+    const rows = scheduledJobViews([ran('mushi-example-hourly', '5 * * * *')], [], NOW, [['mushi-example-daily', '0 1 * * *']])
+    expect(new Set(rows.map((r) => r.key))).toEqual(new Set(['example', 'mushi-example-daily']))
   })
 })

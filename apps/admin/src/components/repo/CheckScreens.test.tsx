@@ -133,6 +133,25 @@ describe('the pages', () => {
     expect(items[1]!.querySelector('[data-testid="check-screen-worse-why"]')).toBeNull()
   })
 
+  it('a page that could not be compared is neither worse nor fine, and says what to do', async () => {
+    const dialog = await open([page('/words', { notCompared: 'loads_differ' })])
+    expect(dialog.textContent).toContain('Could not be compared')
+    expect(dialog.textContent).toContain('This page looked different from one load to the next, so Mushi Mushi cannot say whether the change made it worse. Look at the two pictures, or press Check again.')
+    expect(dialog.textContent).not.toContain('Got worse')
+  })
+
+  it('a page that never held still says so in one sentence', async () => {
+    const dialog = await open([page('/clock', { notCompared: 'still_loading' })])
+    expect(dialog.textContent).toContain('This page was still loading after 15 s, so Mushi Mushi cannot say whether the change made it worse. Look at the two pictures, or press Check again.')
+  })
+
+  it('an address the web app does not have is not called worse, better or the same, and asks for nothing', async () => {
+    const dialog = await open([page('/bills', { notCompared: 'not_found' })])
+    expect(dialog.textContent).toContain('Could not be compared')
+    expect(dialog.textContent).toContain("This page doesn't exist in the web app, so there was nothing to compare.")
+    expect(dialog.textContent).not.toMatch(/Got worse|Compared|press Check again/)
+  })
+
   it('says once that a page was never captured', async () => {
     const dialog = await open([page('/new', { before: { missing: 'not_captured' }, notCompared: 'no_base' }), page('/gone', { after: { missing: 'not_captured' }, notCompared: 'no_head' })])
     expect(dialog.textContent!.match(/not captured before the change/g)).toHaveLength(1)

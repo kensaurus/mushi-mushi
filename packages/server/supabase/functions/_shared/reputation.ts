@@ -16,6 +16,7 @@ import { log } from './logger.ts'
 import { dbDiagnosticMessage, logDbFailure } from './error-codes.ts'
 import { createNotification, buildNotificationMessage } from './notifications.ts'
 import { evaluateTier } from './tier-evaluator.ts'
+import { mayEarn, reportCameWithNo, reporterDeclinedRewards, REWARDS_CONSENT_COLUMNS, rewardsAnswer, type RewardsConsentRow } from './rewards-consent.ts'
 
 const rlog = log.child('reputation')
 
@@ -117,14 +118,22 @@ interface LegacyPointAction {
 }
 
 // ──────────────────────────────────────────────────────────────
-// Legacy path: device-level reporter_reputation (unchanged API)
+// Legacy path: device-level reporter_reputation
+//
+// `reportId`: the report the points are for. Its sender may have said no to
+// rewards; then nothing is written and `declined` is set.
 // ──────────────────────────────────────────────────────────────
 export async function awardPoints(
   db: SupabaseClient,
   projectId: string,
   reporterTokenHash: string,
   action: LegacyPointAction,
-): Promise<{ points: number; totalPoints: number; reputation: number }> {
+  reportId?: string,
+): Promise<{ points: number; totalPoints: number; reputation: number; declined?: true }> {
+  if (reportId && (await reporterDeclinedRewards(db, reportId))) {
+    return { points: 0, totalPoints: 0, reputation: 1.0, declined: true }
+  }
+
   // Try DB rules first; fall back to hardcoded table.
   const dbRules = await loadProjectRules(db, projectId)
   const dbRule = dbRules.get(action.action)
@@ -219,7 +228,7 @@ export interface AwardActivityOptions {
   metadata?: Record<string, unknown>
   /** Reporter token hash for the legacy reporter_reputation row (optional) */
   reporterTokenHash?: string | null
-  /** Report ID used for points_awarded notification (optional) */
+  /** The report the points are for (optional): for the notification, and a no that came with it stops them. */
   reportId?: string | null
   /**
    * Whether this request proved who the end user is (host JWT or a signed
@@ -237,10 +246,34 @@ export interface AwardActivityResult {
   tierChanged: boolean
 }
 
+/** Where an app puts a report's or a comment's own words. */
+const OWN_TEXT_KEYS = /^(title|summary|description|body|text|message|comment|content|note|feedback|steps|url|email|name)$/i
+/** An id, a category or a severity is shorter than this; a sentence can be longer. */
+const MAX_PLAIN_VALUE = 64
+
+/**
+ * Pure: the metadata an activity row keeps. For an action about a report or a
+ * comment that is ids and fixed words only, never what the person wrote: the
+ * report or comment holds that, and it goes when they are deleted.
+ */
+export function activityMetadata(action: string, metadata: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!metadata) return {}
+  if (!/^(report|comment)/i.test(action)) return metadata
+  return Object.fromEntries(
+    Object.entries(metadata).filter(
+      ([key, value]) => !OWN_TEXT_KEYS.test(key) && (typeof value === 'number' || typeof value === 'boolean' || (typeof value === 'string' && value.length <= MAX_PLAIN_VALUE)),
+    ),
+  )
+}
+
 /**
  * Awards points for a single activity action against the end_user_points
  * system. Enforces velocity caps from reward_rules, propagates to
  * tier-evaluator, and fires the points_awarded notification.
+ *
+ * The person's answer about rewards comes first, for every caller: without a
+ * yes only the reports they send earn points, and after a no nothing is
+ * written at all, not even a refused row.
  *
  * Also keeps the legacy reporter_reputation row in sync when a
  * reporterTokenHash is supplied so existing admin views stay correct.
@@ -250,6 +283,21 @@ export async function awardPointsForEndUser(
   opts: AwardActivityOptions,
 ): Promise<AwardActivityResult> {
   const { projectId, organizationId, endUserId, action, metadata, reporterTokenHash, reportId } = opts
+
+  // 0. What did this person answer? A read that fails awards nothing.
+  const { data: person, error: personErr } = await db
+    .from('end_users')
+    .select(`${REWARDS_CONSENT_COLUMNS}, jwt_verified_at`)
+    .eq('id', endUserId)
+    .maybeSingle()
+  if (personErr) rlog.warn('consent_read_failed', { action, error: personErr.message })
+  if (personErr || !mayEarn(rewardsAnswer(person as RewardsConsentRow | null), action)) {
+    return { pointsAwarded: 0, totalPoints: 0, rejectedReason: personErr ? 'consent_unread' : 'not_opted_in', tierChanged: false }
+  }
+
+  if (reportId && (await reportCameWithNo(db, reportId))) {
+    return { pointsAwarded: 0, totalPoints: 0, rejectedReason: 'declined_with_report', tierChanged: false }
+  }
 
   // 1. Load DB rule (fallback: legacy table)
   const dbRules = await loadProjectRules(db, projectId)
@@ -271,21 +319,16 @@ export async function awardPointsForEndUser(
       points_awarded: 0,
       rule_id: dbRule?.id ?? null,
       rejected_reason: stored,
-      metadata: metadata ?? {},
+      metadata: activityMetadata(action, metadata),
     })
     return { pointsAwarded: 0, totalPoints: 0, rejectedReason: reason, tierChanged: false }
   }
 
   // 1b. A rule that needs a verified end user awards nothing without one.
   // Until 2026-12-16 the flag was stored and shown but never checked. Left
-  // out, the end user's recorded verification decides; a failed read counts
-  // as unverified.
+  // out, the end user's recorded verification decides.
   if (dbRule?.requires_jwt_verification) {
-    let verified = opts.identityVerified
-    if (verified === undefined) {
-      const { data, error } = await db.from('end_users').select('jwt_verified_at').eq('id', endUserId).maybeSingle()
-      verified = !error && Boolean((data as { jwt_verified_at?: string | null } | null)?.jwt_verified_at)
-    }
+    const verified = opts.identityVerified ?? Boolean((person as { jwt_verified_at?: string | null } | null)?.jwt_verified_at)
     if (!verified) return reject('identity_unverified', 'identity_unverified')
   }
 
@@ -330,7 +373,7 @@ export async function awardPointsForEndUser(
     action,
     points_awarded: pointsAwarded,
     rule_id: dbRule?.id ?? null,
-    metadata: metadata ?? {},
+    metadata: activityMetadata(action, metadata),
   })
 
   if (insertErr) {

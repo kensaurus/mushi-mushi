@@ -62,21 +62,26 @@ interface Props {
   onPace?: (pace: Pick<FirecrawlPace, 'perDay' | 'unused'> | null) => void
 }
 
-/** One app's row: its watch, its audit and its search ranks. */
-async function readApp(p: { id: string; name: string }): Promise<AppWatch> {
-  const [res, audit, ranks] = await Promise.all([
-    apiFetch<{ watch: WatchRow | null; suggestedUrl: string | null; firecrawlReady: boolean }>(`/v1/admin/projects/${p.id}/site-watch`),
-    apiFetch<{ audit: AuditRow | null; findings: unknown[] }>(`/v1/admin/projects/${p.id}/site-audit`),
-    apiFetch<{ keywords: RankKeyword[]; target: string | null }>(`/v1/admin/projects/${p.id}/search-ranks`),
-  ])
-  const auditPart = {
-    audit: audit.ok ? (audit.data?.audit ?? null) : null,
-    auditFindings: audit.ok ? (audit.data?.findings?.length ?? 0) : 0,
-    ranks: ranks.ok ? (ranks.data?.keywords ?? []) : [],
-    rankTarget: ranks.ok ? (ranks.data?.target ?? null) : null,
-  }
-  if (!res.ok || !res.data) return { projectId: p.id, name: p.name, watch: null, suggestedUrl: null, firecrawlReady: false, error: 'Could not read', ...auditPart }
-  return { projectId: p.id, name: p.name, ...res.data, ...auditPart }
+/** What GET /v1/admin/firecrawl/apps answers for one app. */
+type AppAnswer = Omit<AppWatch, 'name' | 'error'> & { failed: string[] }
+
+/** Each app's watch, audit and search ranks, in one request; `only` reads one app again. */
+async function readApps(projects: ReadonlyArray<{ id: string; name: string }>, only?: string): Promise<AppWatch[]> {
+  const res = await apiFetch<{ apps: AppAnswer[] }>(`/v1/admin/firecrawl/apps${only ? `?project_id=${encodeURIComponent(only)}` : ''}`)
+  const byId = new Map((res.ok ? (res.data?.apps ?? []) : []).map((a) => [a.projectId, a]))
+  return projects.map((p) => {
+    const a = byId.get(p.id)
+    if (!a) return { projectId: p.id, name: p.name, watch: null, suggestedUrl: null, firecrawlReady: false, audit: null, auditFindings: 0, ranks: [], rankTarget: null, error: unread(['watch', 'audit', 'ranks']) }
+    const { failed, ...row } = a
+    return { ...row, name: p.name, ...(failed.length > 0 ? { error: unread(failed) } : {}) }
+  })
+}
+
+const PART_WORDS: Record<string, string> = { watch: 'site watch', audit: 'audit', ranks: 'search ranks' }
+
+/** A part that was not read is said, so it never looks switched off. */
+function unread(parts: readonly string[]): string {
+  return `Could not read this app's ${parts.map((p) => PART_WORDS[p] ?? p).join(', ')}. Reload to try again.`
 }
 
 /** Columns of the app table (header and rows share them, so they line up). */
@@ -100,7 +105,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
       reads.current.set(p.id, n)
       return n
     })
-    void Promise.all(projects.map(readApp)).then((rows) => {
+    void readApps(projects).then((rows) => {
       // A row re-read after a change meanwhile keeps its newer answer.
       if (live) setApps((prev) => rows.map((row, i) => (reads.current.get(row.projectId) === turn[i] ? row : (prev?.find((a) => a.projectId === row.projectId) ?? row))))
     })
@@ -110,12 +115,12 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
     // `ids` stands for the project list (a new array each render).
   }, [ids])
 
-  /** After a change to one app only its row is read again, not every app's three. */
+  /** After a change to one app only its row is read again. */
   const refreshApp = useCallback(async (app: Pick<AppWatch, 'projectId' | 'name'>) => {
     const turn = (reads.current.get(app.projectId) ?? 0) + 1
     reads.current.set(app.projectId, turn)
-    const row = await readApp({ id: app.projectId, name: app.name })
-    if (reads.current.get(app.projectId) !== turn) return
+    const [row] = await readApps([{ id: app.projectId, name: app.name }], app.projectId)
+    if (!row || reads.current.get(app.projectId) !== turn) return
     setApps((prev) => prev?.map((a) => (a.projectId === row.projectId ? row : a)) ?? prev)
   }, [])
 
@@ -150,7 +155,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
   }, [onPace, paceRead, pace.perDay, pace.unused])
 
   /** No watch, no audit, no keywords and no address to suggest: nothing to show but an empty field. */
-  const notSetUp = (a: AppWatch): boolean => !a.watch && !a.audit && a.ranks.length === 0 && !a.suggestedUrl
+  const notSetUp = (a: AppWatch): boolean => !a.error && !a.watch && !a.audit && a.ranks.length === 0 && !a.suggestedUrl
 
   const appBlock = (a: AppWatch, inTable = false) => {
     const w = a.watch
@@ -198,7 +203,7 @@ export function FirecrawlLevers({ balance, projects, now, balanceShownAbove = fa
                     />
                   </div>
                 )}
-                {a.error && <p className="text-xs text-warn">{a.error} this app&apos;s site watch.</p>}
+                {a.error && <p className="text-xs text-warn">{a.error}</p>}
                 <SiteAuditControl
                   projectId={a.projectId}
                   name={a.name}

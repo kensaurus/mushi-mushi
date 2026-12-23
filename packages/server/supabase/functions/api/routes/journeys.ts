@@ -237,7 +237,7 @@ export function registerJourneyRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: body.error.issues[0]?.message ?? 'Send { hours, sample_rate? }.' } }, 400)
     }
     if (body.data.hours > 0 && (await readCounting(db, access.projectId)).visits === 'off') {
-      return c.json({ ok: false, error: { code: 'VISITS_OFF', message: 'Count visits is off for this app, so nothing would be recorded. An owner or admin can turn it on under Projects, SDK settings.' } }, 409)
+      return c.json({ ok: false, error: { code: 'VISITS_OFF', message: 'Count visits is off for this app, so nothing would be recorded. An owner or admin can turn it on under Projects, on the app.' } }, 409)
     }
     const until = body.data.hours === 0 ? null : new Date(Date.now() + body.data.hours * 3_600_000).toISOString()
     const patch: Record<string, unknown> = { journey_recording_until: until }

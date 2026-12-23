@@ -18,8 +18,8 @@
  * head, with a reason) reads success with who and why.
  */
 
-import { designRulesCheck, isUiPath, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
-import { factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
+import { designRulesCheck, isUiPath, noDiffLine, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
+import { carriesFacts, factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
 import { isCiConfigPath } from './pr-check-read.ts'
 import { onlyAdvisoryGaps, type PrCheckItem, type PrCheckItemStatus, type PrCheckOutcome } from './pr-check-types.ts'
 export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
@@ -172,7 +172,7 @@ const GROUP_WORDS: Record<PrRuleGroup, { name: string; pass: string; none: strin
   },
 }
 
-function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boolean, unread: readonly string[]): PrCheckItem {
+function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boolean, unread: readonly string[], allUnread: readonly string[] = unread): PrCheckItem {
   const w = GROUP_WORDS[group]
   const mine = hits.filter((h) => RULE_GROUP[h.rule] === group)
   if (mine.length > 0) {
@@ -187,7 +187,7 @@ function ruleItem(group: PrRuleGroup, hits: readonly PrRuleHit[], touched: boole
   }
   if (!touched) return { id: group, status: 'not_needed', label: `${w.name}: nothing to check`, detail: w.none }
   if (group === 'comprehension' && unread.length > 0) {
-    return { id: group, status: 'not_checked', label: `${w.name}: not all read`, detail: `GitHub sent no diff for ${unread.length} screen ${unread.length === 1 ? 'file' : 'files'} (${unread.slice(0, 3).join(', ')}), so ${unread.length === 1 ? 'it was' : 'they were'} not checked.` }
+    return { id: group, status: 'not_checked', label: `${w.name}: not all read`, detail: noDiffLine(allUnread) }
   }
   return { id: group, status: 'pass', label: `${w.name}: kept`, detail: w.pass }
 }
@@ -253,7 +253,7 @@ export function onlyPinnedActionBumps(files: readonly PrCheckFile[]): boolean {
 }
 
 /** Prices, dates and hours, legal text, plan limits: a confident wrong fact passes every layout check. */
-function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined, deletedCopyNote = false): PrCheckItem {
+function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined, deletedCopyNote: boolean, unreadUi: readonly string[]): PrCheckItem {
   const all = factChanges(files, { headDate }).map((c) => (deletedCopyNote || (!c.deletedFile && !c.deletedBlock) ? c : { ...c, deletedFile: undefined, deletedBlock: undefined }))
   // Copy deleted with its file, or with a panel removed whole from a kept file (a feature removed
   // whole), is expected: noted, never a hold (#1411).
@@ -265,6 +265,12 @@ function factsItem(files: readonly PrCheckFile[], headDate: string | null | unde
   const goneWhat = goneFiles && gonePanels ? 'files and panels' : gonePanels ? (gone.length === 1 ? 'panel' : 'panels') : gone.length === 1 ? 'file' : 'files'
   const goneWhere = goneFiles && gonePanels ? 'files and panels this change deletes whole' : gonePanels ? 'panels this change removes whole' : 'files this change deletes'
   const goneNote = gone.length > 0 ? ` ${gone.length} more went with ${goneWhere} (${gone.slice(0, 2).map((c) => c.file).join(', ')}${gone.length > 2 ? ' and others' : ''}): noted, not held.` : ''
+  // A legal, plan, copy or screen file GitHub sent no diff for was not read: "none changed" would be a
+  // guess. The same line and number as the design rules, when their list holds these files too.
+  const unread = files.filter((f) => f.patch === null && f.status !== 'removed' && !(f.status === 'renamed' && f.changes === 0) && carriesFacts(f.filename)).map((f) => f.filename)
+  if (changes.length === 0 && unread.length > 0) {
+    return { id: 'facts', status: 'not_checked', label: 'Content facts: not all read', detail: noDiffLine(unread.every((f) => unreadUi.includes(f)) ? unreadUi : unread) }
+  }
   if (changes.length === 0 && bumps.length === 0 && gone.length > 0) {
     return {
       id: 'facts',
@@ -403,6 +409,9 @@ function policiesItem(files: readonly PrCheckFile[], p: NonNullable<PrCheckInput
   }
 }
 
+/** Said when nobody gave a reason: a change Mushi Mushi could not read whole never reaches a capture. */
+const SCREENS_NOT_READ = 'The screens were not compared, because Mushi Mushi could not read the whole change.'
+
 export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   const { files, policy } = input
   // A list Mushi could not read in full is treated as a screen change it could not check (ADR 0102).
@@ -443,7 +452,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
   } else if (input.screens.state === 'waiting') {
     screens = { id: 'screens', status: 'not_checked', label: 'Screens: being captured', detail: input.screens.note }
   } else {
-    screens = { id: 'screens', status: 'not_checked', label: 'Screens: not compared', detail: input.screens.why }
+    screens = { id: 'screens', status: 'not_checked', label: 'Screens: not compared', detail: input.screens.why.trim() || SCREENS_NOT_READ }
   }
 
   const design = designRulesCheck(files.map((f) => ({ filename: f.filename, patch: f.patch })), files.some((f) => isUiPath(f.filename)), policy)
@@ -455,13 +464,15 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     evidence: design.evidence,
   }
 
+  // The same files as the design rules name: the two items never show two numbers for one gap.
+  const unreadUi = files.filter((f) => f.patch === null && isUiPath(f.filename)).map((f) => f.filename)
   const checks: PrCheckItem[] = [
     screens,
     designItem,
-    ruleItem('comprehension', rules.hits, screenCode, rules.unread),
+    ruleItem('comprehension', rules.hits, screenCode, rules.unread, unreadUi.length >= rules.unread.length ? unreadUi : rules.unread),
     ruleItem('destructive', rules.hits, anyCode, rules.unread),
     ciConfigItem(files, input.rulesAdvisory === true),
-    factsItem(files, input.headDate, input.deletedCopyNote === true),
+    factsItem(files, input.headDate, input.deletedCopyNote === true, unreadUi),
     foldedItem(input.folded ?? []),
   ]
   if (input.policyScan) checks.push(policiesItem(files, input.policyScan, input.now ?? new Date()))
@@ -494,7 +505,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     : !input.filesComplete || checks.some((c) => c.status === 'not_checked')
       ? 'not_checked'
       : 'pass'
-  return { outcome, checks, reasons: reasons.slice(0, 30), uiTouched }
+  return { outcome, checks, reasons: [...new Set(reasons)].slice(0, 30), uiTouched }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -572,7 +583,7 @@ const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` 
 const cell = (s: string) =>
   textOnly(s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/`/g, "'").replace(/[\r\n]+/g, ' '))
 
-/** A check's reason, cut for the table. The note on renamed links (ADR 0152) comes after the cut, so a long reason never hides it. */
+/** A check's reason, cut for the table. The note on renamed links (ADR 0152) and left-out addresses comes after the cut, so a long reason never hides it. */
 function whyWithNote(c: PrCheckItem): string {
   const note = typeof c.evidence?.renamed === 'string' ? c.evidence.renamed : ''
   return note ? `${cut(c.detail.replace(note, '').trim(), 300)} ${cut(note, 300)}`.trim() : cut(c.detail, 300)

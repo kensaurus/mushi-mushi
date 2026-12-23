@@ -82,6 +82,7 @@ import { getDeviceFingerprintHash } from './capture/fingerprint'
 import { AsyncStorageQueue } from './storage/async-storage-queue'
 import { loadReporterToken, saveReporterToken } from './storage/secure-storage'
 import { createReporterOwner, type ReporterOwner } from './storage/reporter-owner'
+import { createRNRewards, type RNRewards } from './rewards'
 import { MushiBottomSheet } from './components/MushiBottomSheet'
 import { MushiFloatingButton } from './components/MushiFloatingButton'
 import { MushiBanner } from './components/MushiBanner'
@@ -341,8 +342,16 @@ export interface MushiRNInstance {
   getHallOfFame(limit?: number): Promise<MushiHallOfFameEntry[]>
 
   // Rewards program (P1)
-  /** Manually record a host-defined activity event. */
+  /** Manually record a host-defined activity event. Records nothing before the person's yes. */
   recordActivity(action: string, metadata?: Record<string, unknown>): void
+  /**
+   * The signed-in person's answer about the rewards program. This SDK does not
+   * ask: ask in your app, then call this once with their answer. Before
+   * `identify()` it counts for whoever signs in next. A yes needs `textVersion`, the version of the text you showed;
+   * without it the yes does not count. The answer is kept on the device; a yes
+   * is forgotten when they sign out, a no is not.
+   */
+  setRewardsConsent(state: 'granted' | 'denied', opts?: { textVersion?: string }): void
 
   // Product analytics (Users & Funnels) — parity with `Mushi.track()` on web
   /**
@@ -704,7 +713,8 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       // The host's diagnostics, read now (setDiagnosticsProvider): fresher than
       // anything pushed earlier with setMetadata, so they win on a shared key.
       const hostDiagnostics = await collectDiagnostics(diagnosticsProviderRef.current)
-      const mergedAll = { ...contextMeta, ...metadataRef.current, ...(hostDiagnostics ?? {}) }
+      const saidNo = await rewardsRef.current?.saidNo()
+      const mergedAll = { ...contextMeta, ...metadataRef.current, ...(hostDiagnostics ?? {}), ...(saidNo ? { rewardsAnswer: 'no' } : {}) }
       const merged = Object.keys(mergedAll).length > 0 ? mergedAll : undefined
 
       // Snapshot the breadcrumb ring and derive a chronological repro timeline
@@ -825,29 +835,25 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
   const diagnosticsProviderRef = useRef<MushiDiagnosticsProvider | null>(null)
   const screenRef = useRef<{ name: string; route?: string; feature?: string } | null>(null)
 
-  // Rewards: activity queue
-  const activityQueueRef = useRef<Array<{ action: string; metadata?: Record<string, unknown> }>>([])
-  const rewardsFlushRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  // Rewards: the person's answer and the activity queue
+  const rewardsConfigRef = useRef(config.rewards)
+  rewardsConfigRef.current = config.rewards
+  const rewardsRef = useRef<RNRewards | null>(null)
+  rewardsRef.current ??= createRNRewards({
+    projectId: config.projectId,
+    person: () => userRef.current,
+    client: () => apiClientRef.current,
+    hostToken: () => rewardsConfigRef.current?.verifyUserToken?.(),
+  })
 
   useEffect(() => {
     const rewards = config.rewards
-    if (!rewards?.enabled || !rewards.trackActivity) return
-    const flushMs = Math.max(30_000, rewards.flushIntervalMs ?? 300_000)
-    rewardsFlushRef.current = setInterval(async () => {
-      const userId = userRef.current?.id
-      const client = apiClientRef.current
-      if (!userId || !client || activityQueueRef.current.length === 0) return
-      const batch = activityQueueRef.current.splice(0, 100)
-      await client.submitActivity(userId, batch, {
-        userTraits: userRef.current ?? undefined,
-        optedIn: true,
-      }).catch(() => {
-        if (userRef.current?.id === userId) activityQueueRef.current.unshift(...batch.slice(0, 50))
-      })
-    }, flushMs)
-    return () => {
-      if (rewardsFlushRef.current) clearInterval(rewardsFlushRef.current)
-    }
+    if (!rewards?.enabled) return
+    const timer = setInterval(
+      () => void rewardsRef.current?.flush(!!rewards.trackActivity),
+      Math.max(30_000, rewards.flushIntervalMs ?? 300_000),
+    )
+    return () => clearInterval(timer)
   }, [config.rewards?.enabled, config.rewards?.trackActivity, config.rewards?.flushIntervalMs])
 
   // Product analytics batcher and session tracker. Declared after
@@ -1001,7 +1007,7 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
     onForget: () => {
       userTokenRef.current = null
       userRef.current = null
-      activityQueueRef.current = []
+      rewardsRef.current?.forget()
       eventTrackerRef.current?.setIdentity(null, null)
       setToast(null)
       setSheetVisible(false)
@@ -1200,8 +1206,10 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       },
 
       recordActivity(action, metadata) {
-        if (!config.rewards?.enabled) return
-        activityQueueRef.current.push({ action, metadata })
+        if (config.rewards?.enabled) rewardsRef.current?.record(action, metadata)
+      },
+      setRewardsConsent(state, opts) {
+        rewardsRef.current?.answer(state === 'granted', opts?.textVersion)
       },
 
       track(event, properties) {

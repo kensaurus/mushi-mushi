@@ -117,8 +117,11 @@ a host app sends them. The SDK attaches `$surface` and, in a browser,
 
 ## Consent and privacy
 
-- The anonymous id is the same opaque per-project reporter token the SDK
-  already uses for reports and sessions. It is never a cookie you set.
+- On the web the anonymous id is a random id of its own, kept in
+  `localStorage`. On React Native it is the reporter token that reports and
+  sessions use. It is never a cookie.
+- Visits are counted as well, by default. The full list of what is sent, and
+  what stops it: [Without a report](/security/what-leaves-the-browser#without-a-report).
 - With `consent: 'required'`, events are held in memory (up to 50) until
   `setConsent('granted')`. Reloading the page before consent loses them; that
   is intended.
@@ -203,7 +206,7 @@ Events are retained for **90 days** per project by default
 (`project_settings.events_retention_days`); a cron deletes older rows.
 
 **Count visits** turns ingest off for one app: in the console, open
-**Projects**, then the app's SDK settings. The server then stores no visits,
+**Projects**, then the app. The server then stores no visits,
 page views, product events, sign-ins or pages found while people browse,
 whatever version of the SDK the app runs. Bug reports and rewards stay as they
 are. What was stored before stays. A change takes up to a minute. Console pages that

@@ -78,6 +78,9 @@ The report button shows automatically after `Mushi.init`. Set
 `widget: { trigger: 'hidden' }` to keep it out of sight and open it only
 from your own buttons.
 
+Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+`analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+
 ### If people sign in to your app
 
 Call `mushi.identify(user.id)` (or `identifyWithToken(token)`) after sign-in,

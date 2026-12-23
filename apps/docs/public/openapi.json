@@ -6273,7 +6273,29 @@
                   },
                   "opted_in": {
                     "type": "boolean",
-                    "description": "The person’s answer to rewards. Changing the answer of someone already known needs their proof."
+                    "description": "The person’s answer to rewards. Changing the answer of someone already known needs their proof. A no always stops this batch."
+                  },
+                  "consent": {
+                    "type": "object",
+                    "required": [
+                      "text_version",
+                      "how"
+                    ],
+                    "properties": {
+                      "text_version": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "how": {
+                        "type": "string",
+                        "enum": [
+                          "question",
+                          "app"
+                        ]
+                      }
+                    },
+                    "description": "Needed for a yes: the version of the text this person answered, and whether the SDK’s question or your app asked."
                   },
                   "reporter_token_hash": {
                     "type": "string",
@@ -6288,6 +6310,10 @@
               "example": {
                 "user_id": "user-42",
                 "opted_in": true,
+                "consent": {
+                  "text_version": "2026-12-23",
+                  "how": "question"
+                },
                 "events": [
                   {
                     "action": "lesson_complete",
@@ -6336,6 +6362,8 @@
                           "enum": [
                             "rewards_disabled",
                             "not_opted_in",
+                            "declined",
+                            "consent_text_missing",
                             "consent_needs_identity",
                             "identity_required"
                           ]
@@ -6458,6 +6486,153 @@
       }
     },
     "/v1/sdk/me/consent": {
+      "get": {
+        "summary": "What a person answered about rewards",
+        "description": "Needs the person’s own proof in one of the two headers. Someone never asked, or not known, is `unasked`.",
+        "operationId": "getRewardsConsent",
+        "tags": [
+          "person"
+        ],
+        "security": [
+          {
+            "mushiApiKey": [
+              "report:write"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "required": true,
+            "description": "Your own id for the person, as you pass it to identify().",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/UserToken"
+          },
+          {
+            "$ref": "#/components/parameters/HostJwt"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "data"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "answer",
+                        "text_version"
+                      ],
+                      "properties": {
+                        "answer": {
+                          "type": "string",
+                          "enum": [
+                            "yes",
+                            "no",
+                            "unasked"
+                          ]
+                        },
+                        "text_version": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "ok": true,
+                  "data": {
+                    "answer": "yes",
+                    "text_version": "2026-12-23"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "MISSING_USER_ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HOST_JWT_REQUIRED (the project has a host auth provider: send X-Mushi-Host-Jwt) or IDENTITY_PROOF_REQUIRED (it has none: send X-Mushi-User-Token). For the key: MISSING_API_KEY, INVALID_API_KEY or KEY_NOT_MIGRATED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HOST_JWT_INVALID, HOST_JWT_SUBJECT_MISMATCH or IDENTITY_SUBJECT_MISMATCH: the proof is not valid, or belongs to someone else. ORG_KEY_NOT_ALLOWED: an account key can not be used here, only a project key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "NO_ORG: the project belongs to no team.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED: 300 a minute per project, shared by the points, tier, history, consent and contributor board routes. Try again after a minute.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "description": "CONSENT_UNAVAILABLE or AUTH_UNAVAILABLE. Try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "summary": "Save a person’s yes or no to rewards",
         "description": "Needs the person’s own proof in one of the two headers. Safe to repeat.",
@@ -6498,12 +6673,38 @@
                   },
                   "opted_in": {
                     "type": "boolean"
+                  },
+                  "consent": {
+                    "type": "object",
+                    "required": [
+                      "text_version",
+                      "how"
+                    ],
+                    "properties": {
+                      "text_version": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "how": {
+                        "type": "string",
+                        "enum": [
+                          "question",
+                          "app"
+                        ]
+                      }
+                    },
+                    "description": "Needed for a yes: the version of the text this person answered, and whether the SDK’s question or your app asked."
                   }
                 }
               },
               "example": {
                 "user_id": "user-42",
-                "opted_in": true
+                "opted_in": true,
+                "consent": {
+                  "text_version": "2026-12-23",
+                  "how": "question"
+                }
               }
             }
           }
@@ -6577,7 +6778,7 @@
             }
           },
           "422": {
-            "description": "INVALID_BODY or NO_ORG (the project belongs to no team).",
+            "description": "INVALID_BODY, CONSENT_TEXT_REQUIRED (a yes without `consent`) or NO_ORG (the project belongs to no team).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6777,7 +6978,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMITED: 300 a minute per project, shared by the points, tier, history and contributor board routes. Try again after a minute.",
+            "description": "RATE_LIMITED: 300 a minute per project, shared by the points, tier, history, consent and contributor board routes. Try again after a minute.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6917,7 +7118,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMITED: 300 a minute per project, shared by the points, tier, history and contributor board routes. Try again after a minute.",
+            "description": "RATE_LIMITED: 300 a minute per project, shared by the points, tier, history, consent and contributor board routes. Try again after a minute.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7098,7 +7299,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMITED: 300 a minute per project, shared by the points, tier, history and contributor board routes. Try again after a minute.",
+            "description": "RATE_LIMITED: 300 a minute per project, shared by the points, tier, history, consent and contributor board routes. Try again after a minute.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7441,7 +7642,7 @@
             }
           },
           "429": {
-            "description": "RATE_LIMITED: 300 a minute per project, shared by the points, tier, history and contributor board routes. Try again after a minute.",
+            "description": "RATE_LIMITED: 300 a minute per project, shared by the points, tier, history, consent and contributor board routes. Try again after a minute.",
             "content": {
               "application/json": {
                 "schema": {

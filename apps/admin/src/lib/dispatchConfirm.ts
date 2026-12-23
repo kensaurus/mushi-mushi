@@ -1,4 +1,5 @@
 import { cursorModelLabel } from './cursorModelLabel'
+import { repoFullName } from './githubConnect'
 import { humanizeApiError, type HumanizedApiError } from './humanizeApiError'
 import { ALLOW_ASKED_FIXES_CHECK } from './dispatchSetupSteps'
 
@@ -10,8 +11,7 @@ import { ALLOW_ASKED_FIXES_CHECK } from './dispatchSetupSteps'
 
 /** `owner/repo` from a GitHub URL, else the URL without its scheme. */
 export function shortRepoName(repoUrl: string): string {
-  const match = repoUrl.match(/github\.com[/:]([^/]+\/[^/.]+)/i)
-  return match?.[1] ?? repoUrl.replace(/^https?:\/\//, '').replace(/\.git$/, '')
+  return repoFullName(repoUrl) ?? repoUrl.replace(/^https?:\/\//, '').replace(/\.git$/, '')
 }
 
 function lower(value: unknown): string {
@@ -54,15 +54,20 @@ export function dispatchConfirmBody(input: {
   repoUrl: string | null | undefined
   baseBranch: string | null | undefined
   /** The fix runs on Cursor: Cursor credit pays, not the LLM budget (user-walk 2026-12-07). */
-  cursor?: { model: string | null | undefined } | null
+  cursor?: { model: string | null | undefined; modelBy?: 'setting' | 'mushi' | 'app' } | null
 }): string {
   const repo = input.repoUrl ? shortRepoName(input.repoUrl) : 'the connected repo'
   const base = input.baseBranch ? `the ${input.baseBranch} branch` : 'its default branch'
   if (input.cursor) {
     const model = cursorModelLabel(input.cursor.model)
+    // Mushi Mushi draws the model when the fix starts: name no model as the one that will run
+    // (2026-12-23: the dialog said "Extra high", the app's saved model, and the fixes ran on "High").
+    const runs = input.cursor.modelBy === 'mushi'
+      ? ` Mushi Mushi picks the model when the fix starts, by what has worked and what it costs.${model ? ` The last fix ran ${model}.` : ''}`
+      : model ? ` It runs ${model}.` : ''
     return (
       `Cursor reads the code, drafts a change with the credit of the account below, and opens a draft PR on ${repo} against ${base}. ` +
-      `Nothing merges until you review it.${model ? ` It runs ${model}.` : ''}`
+      `Nothing merges until you review it.${runs}`
     )
   }
   return (

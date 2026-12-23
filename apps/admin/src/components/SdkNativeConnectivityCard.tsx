@@ -30,6 +30,7 @@ import { RESOLVED_EXTERNAL_API_URL } from '../lib/env'
 import { docsUrl } from '../lib/docsUrl'
 import { describeActionError } from '../lib/actionError'
 import { sdkCiStatusMeta, type SdkDiagnosticsResult, type SdkDiagnosticStatus } from '../lib/sdkCiSecrets'
+import { repoFullName } from '../lib/githubConnect'
 import { bundlerKindForFramework, mushiEnvVarsForBundler, mushiEnvVarsForProject } from '../lib/projectMushiEnv'
 import { CHIP_TONE, runStatusChipTone } from '../lib/chipTone'
 import { HelpNote } from './ui/HelpNote'
@@ -510,8 +511,7 @@ export function SdkNativeConnectivityCard({ projectId, projectSlug }: SdkNativeC
 
 function repoLabel(repoUrl: string | null | undefined): string {
   if (!repoUrl) return 'no repo linked'
-  const match = /github\.com\/([^/]+\/[^/]+?)(?:\.git)?$/.exec(repoUrl)
-  return match ? match[1]! : repoUrl
+  return repoFullName(repoUrl) ?? repoUrl
 }
 
 function hasGithubTokenFallbackLabel(hasToken: boolean): string {
@@ -533,8 +533,7 @@ function FallbackCommandsFromDiag({
   projectSlug?: string | null
   endpoint: string
 }) {
-  const match = repoUrl ? /github\.com\/([^/]+\/[^/]+?)(?:\.git)?$/.exec(repoUrl) : null
-  const repo = match ? match[1] : (repoUrl ?? 'your-org/your-repo')
+  const repo = repoFullName(repoUrl) ?? repoUrl ?? 'your-org/your-repo'
   const relevant = missingVars.length > 0 ? missingVars : requiredVars
 
   // Build simple commands — user must supply the API key value manually here

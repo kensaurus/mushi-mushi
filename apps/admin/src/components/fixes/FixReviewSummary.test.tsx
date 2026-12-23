@@ -57,6 +57,15 @@ describe('FixReviewSummary', () => {
     expect(host.textContent).not.toContain('Review it again anyway')
   })
 
+  it('shows the line of the pull request comment and why the verdict was raised', () => {
+    const heading = 'Look first: this removes something that was there'
+    const verdictReason = 'Mushi Mushi set the verdict to "fix first": The diff removes existing behaviour.'
+    render({ ...base, state: 'fix_first', verdict: 'fix_first', heading, verdictReason, removesBehavior: ['The old link'] })
+    for (const text of [heading, verdictReason, 'The old link']) expect(host.textContent).toContain(text)
+    render(base)
+    expect(host.textContent).not.toContain('set the verdict')
+  })
+
   it('draws the verdict as a status pill', () => {
     render(base)
     expect(pillStatus()).toBe('passed')

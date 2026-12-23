@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { nativeFacts, nodesToContent, parseMaestroHierarchy, parseUiautomator, pngSize, screenPath } from './native-facts.js'
+import { NOT_UPLOADED, nativeFacts, nodesToContent, parseMaestroHierarchy, parseUiautomator, pngSize, screenPath } from './native-facts.js'
+import type { UxPageFacts } from './scorecard-rubric.js'
 
 const DUMP = `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">
 <node index="0" text="" class="android.widget.FrameLayout" content-desc="" clickable="false" bounds="[0,0][1080,2400]">
@@ -54,6 +55,48 @@ describe('pngSize', () => {
 })
 
 describe('nativeFacts', () => {
+  it('keeps what the comparison of two captures reads: error words, link fingerprints, the second load, the commit', () => {
+    const given = {
+      key: '/__head__/x', path: '/x', label: 'x', text: 'Words on the page', controls: ['Save'], consoleErrors: 1,
+      errorTexts: ['Failed to load the list'],
+      links: [{ label: 'New year', to: 'ab12ab12ab12ab12' }],
+      second: { title: 'x', headings: [], text: 'Words', controls: ['Save'], settleMs: 900, axe: null, overflowX: false, consoleErrors: 0, errorTexts: [] },
+      commit: 'a'.repeat(40),
+    }
+    expect(nativeFacts({ folder: 'x', given: given as never })).toMatchObject({ errorTexts: given.errorTexts, links: given.links, second: given.second, commit: given.commit })
+    expect(nativeFacts({ folder: 'x', given: { ...given, httpStatus: 404, stillLoading: true } as never })).toMatchObject({ httpStatus: 404, stillLoading: true })
+    expect(nativeFacts({ folder: 'x', given: { httpStatus: 200, stillLoading: false } as never })).not.toHaveProperty('httpStatus')
+    expect(nativeFacts({ folder: 'x', given: { commit: 'main' } as never })).not.toHaveProperty('commit')
+    expect(nativeFacts({ folder: 'x' })).not.toHaveProperty('errorTexts')
+  })
+
+  it('keeps every fact a capture writes, but the ones left out by name', () => {
+    // Required: a new fact in UxPageFacts does not compile here until somebody decides about it.
+    const captured: Required<UxPageFacts> = {
+      key: '/list', path: '/list', label: 'List', title: 'My list', breadcrumb: 'Home / List', headings: ['List'], text: 'Words on the page', controls: ['Save'],
+      links: [{ label: 'New year', to: 'ab12ab12ab12ab12' }], earlyText: 'Loading', settleMs: 1200, axe: { critical: 0, serious: 1, rules: ['r'], targets: [{ rule: 'r', nodes: ['#a'] }] },
+      overflowX: true, consoleErrors: 2, errorTexts: ['Failed to load the list'], cls: 0.1, viewport: { width: 1280, height: 800 },
+      look: { textNodes: 9, smallText: 0.1, red: 0 }, noText: 'never_idle', publicPage: true, httpStatus: 404, stillLoading: true,
+    }
+    const kept = Object.fromEntries(Object.entries(captured).filter(([k]) => !(NOT_UPLOADED as readonly string[]).includes(k)))
+    expect(nativeFacts({ folder: 'x', given: captured })).toEqual(kept)
+  })
+
+  it('sends no query of an address in an error, no address as a link, and keeps to the limits', () => {
+    const f = nativeFacts({ folder: 'x', given: {
+      errorTexts: ['GET https://api.example.com/list?token=secret-value failed', 'x'.repeat(900), ...Array.from({ length: 40 }, (_, i) => `error ${i}`)],
+      links: [{ label: 'Open', to: 'https://example.com/?token=secret-value' }, ...Array.from({ length: 300 }, () => ({ label: 'w'.repeat(300), to: 'ab12ab12ab12ab12' }))],
+    } })
+    expect(JSON.stringify(f)).not.toContain('secret-value')
+    expect(f.errorTexts).toHaveLength(20)
+    expect(f.errorTexts![1]).toHaveLength(200)
+    expect(f.links).toHaveLength(200)
+    expect(f.links![0]!.label).toHaveLength(120)
+    const second = { errorTexts: ['GET https://api.example.com/list?token=secret-value failed'], links: [{ label: 'Open', to: 'https://example.com/?token=secret-value' }] }
+    expect(nativeFacts({ folder: 'x', given: { second } as never })).toMatchObject({ second: { errorTexts: ['GET https://api.example.com/list failed'], links: [] } })
+    expect(nativeFacts({ folder: 'x', given: { second: { missing: 'time' } } as never })).toMatchObject({ second: { missing: 'time' } })
+  })
+
   it('builds complete facts from a folder name, a dump and the screenshot size, in points', () => {
     const f = nativeFacts({ folder: 'Get_Started', nodes: parseUiautomator(DUMP), png: { width: 1080, height: 2400 }, scale: 2.625 })
     expect(f).toMatchObject({ key: '/get-started', path: '/get-started', label: 'Welcome to Shop & Go', settleMs: null, axe: null, consoleErrors: 0, viewport: { width: 411, height: 914 } })

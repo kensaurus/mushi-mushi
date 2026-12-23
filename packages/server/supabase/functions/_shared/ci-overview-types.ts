@@ -22,9 +22,9 @@ export type CiJobKind =
 export interface CiOverview {
   generatedAt: string
   /**
-   * When the newest live sync of the scoped projects ran (`refresh=1`, at
-   * most once a minute per project); null when none ever ran. Older data
-   * comes from the 10-minute collector and the workflow_job webhook.
+   * When the jobs of the scoped projects were last read from GitHub: the newer
+   * of the 10-minute collector's run and the page's own sync (`refresh=1`, at
+   * most once a minute per project); null when neither ever ran.
    */
   refreshedAt: string | null
   window: { days: number; from: string }

@@ -30,6 +30,7 @@ import {
   assertTargetProjectAccess,
   callerCanAccessProject,
   dbError,
+  enumerateAccessibleProjectIds,
   memberTeams,
   ownedProjectIds,
   requireTeamAdmin,
@@ -94,6 +95,23 @@ async function requireDataGovernanceRole(
   );
 }
 
+/**
+ * The apps of the chosen team, or only the app the console names when it is one of them: the sidebar
+ * counts have already looked that one up, so the red number costs no read of its own (shell-read-budget).
+ */
+async function antiGamingApps(c: Context, db: ReturnType<typeof getServiceClient>, userId: string): Promise<string[]> {
+  if (c.req.query('project_id') || c.req.header('x-mushi-project-id')) {
+    const named = await resolveOwnedProject(c, db, userId);
+    if ('project' in named) return [named.project.id];
+  }
+  return enumerateAccessibleProjectIds(c, db, userId);
+}
+
+/**
+ * Two project lists here (2026-12-24). enumerateAccessibleProjectIds: what a page lists, counts or adds up
+ * covers the apps of the team the console has chosen. ownedProjectIds: whether the caller may act on one
+ * named app or row, or an answer about the person in every team (their support tickets).
+ */
 export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): void {
   // GET /v1/admin/anti-gaming/stats — AntiGamingStatusBanner posture data.
   app.get('/v1/admin/anti-gaming/stats', jwtAuth, async (c) => {
@@ -121,7 +139,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       topPriorityTo: null as string | null,
     }
 
-    const projectIds = await ownedProjectIds(db, userId)
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId)
     if (projectIds.length === 0) return c.json({ ok: true, data: empty })
 
     // Describe the project the console has active. Falling back to the oldest
@@ -227,7 +245,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/anti-gaming/devices', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await antiGamingApps(c, db, userId);
     const flagged = c.req.query('flagged') === 'true';
     // count_only=1 powers the sidebar badge — the Layout only needs the
     // number of flagged devices, not the full row payload. Skipping the
@@ -276,7 +294,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/anti-gaming/events', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     if (projectIds.length === 0) return c.json({ ok: true, data: { events: [] } });
 
     const eventType = c.req.query('event_type');
@@ -675,7 +693,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     const plan = entitlement?.plan;
     const soc2Entitlement = entitlement?.hasFeature('soc2') ?? false;
 
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
 
     const [{ data: evidenceRows }, { data: dsarRows }, { data: policyRows }, { data: residencyRow }] =
       await Promise.all([
@@ -801,7 +819,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/compliance/retention', jwtAuth, requireEeLicense('retention'), async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     if (projectIds.length === 0) return c.json({ ok: true, data: { policies: [] } });
 
     const [{ data, error }, manageable] = await Promise.all([
@@ -925,7 +943,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/retention-status', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       return c.json({ ok: true, data: { projects: [], next_sweep_at: null, last_run: null } });
     }
@@ -1011,7 +1029,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/compliance/dsars', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     if (projectIds.length === 0) return c.json({ ok: true, data: { requests: [] } });
 
     const { data, error } = await db
@@ -1124,7 +1142,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/compliance/evidence', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     if (projectIds.length === 0) return c.json({ ok: true, data: { evidence: [] } });
 
     const { data, error } = await db
@@ -1188,7 +1206,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/residency', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       // Keep both shapes for backward-compat with any client that read the
       // top-level fields, plus the canonical `data` envelope apiFetch expects.
@@ -1312,7 +1330,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const entitlement = await resolveActiveEntitlement(c);
     const plan = entitlement?.plan;
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
 
     const [{ data: settingsRows }, usageRows] = await Promise.all([
       db
@@ -1413,7 +1431,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/storage', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       // Keep both shapes for backward-compat: top-level `settings` for any old
       // client, and the canonical `data` envelope that apiFetch expects.
@@ -1435,7 +1453,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/storage/usage', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     if (projectIds.length === 0) return c.json({ ok: true, data: { usage: [] } });
 
     const usage = await Promise.all(

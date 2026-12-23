@@ -136,7 +136,7 @@ describe('startLoop on a fixture repo', () => {
 
     // Commits are on the run branch; the main checkout is unchanged.
     const log = execFileSync('git', ['log', '--format=%s', `${state.branch}`], { cwd: repo, encoding: 'utf8' })
-    expect(log.split('\n').filter((l) => l.startsWith('ux('))).toHaveLength(2)
+    expect(log.split('\n').filter((l) => l.startsWith('fix(ux): '))).toHaveLength(2)
     expect(readFileSync(join(repo, 'site', 'style.css'), 'utf8')).toBe(STYLE_LOW_CONTRAST)
     // `git status` is exactly as before the run: only the pre-existing
     // un-ignored env file; none of .mushi/, .worktrees/ or .mushi-ux/.
@@ -189,7 +189,7 @@ describe('startLoop on a fixture repo', () => {
       const wt = state.worktree as string
       expect(readFileSync(join(wt, 'site', 'about.html'), 'utf8')).not.toMatch(/planning pass|Split into parts/)
       const log = execFileSync('git', ['log', '--format=%s', `${state.branch}`], { cwd: stepRepo, encoding: 'utf8' })
-      expect(log).toContain('ux(/about): About: Darken the muted text in site/style.css')
+      expect(log).toContain('fix(ux): darken the muted text in site/style.css')
     } finally {
       try {
         execFileSync('git', ['worktree', 'prune'], { cwd: stepRepo })
@@ -327,7 +327,7 @@ describe('startLoop on a fixture repo', () => {
       expect(readFileSync(join(wt, 'site', 'about.html'), 'utf8')).not.toContain('CRASHED')
       const log = execFileSync('git', ['log', '--format=%s', `${state.branch}`], { cwd: crashRepo, encoding: 'utf8' })
       expect(log).not.toContain('unrecorded')
-      expect(log.split('\n').filter((l) => l.startsWith('ux('))).toHaveLength(2)
+      expect(log.split('\n').filter((l) => l.startsWith('fix(ux): '))).toHaveLength(2)
       expect(readFileSync(join(crashRepo, '.mushi', 'ux', first.runId, 'run.log'), 'utf8')).toMatch(/moved it back[\s\S]*Resumed/)
     } finally {
       try {

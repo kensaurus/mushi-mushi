@@ -10,6 +10,7 @@ import type {
   MushiReportStatus,
   MushiReporterComment,
   MushiReporterReport,
+  MushiRewardsConsentProof,
   MushiRuntimeSdkConfig,
   MushiSdkVersionInfo,
   MushiTesterReputation,
@@ -102,6 +103,11 @@ export interface ApiClientOptions {
    * request base so browser calls stay first-party. See `MushiConfig.tunnel`.
    */
   tunnel?: string;
+  /**
+   * The app's "Count visits" switch as last known on this device. The client
+   * follows `countVisits` of every config it reads after that.
+   */
+  countVisits?: boolean;
 }
 
 // V5.3 (M-cross-cutting): canonical Cloud URL — the older `api.mushimushi.dev`
@@ -135,6 +141,10 @@ export function reportAuthorId(report: unknown): string | null {
   return (report as { metadata?: { user?: { id?: string } } } | undefined)?.metadata?.user?.id ?? null;
 }
 
+function consentBody(proof?: MushiRewardsConsentProof): { text_version: string; how: string } | undefined {
+  return proof && { text_version: proof.textVersion, how: proof.how };
+}
+
 export function createApiClient(options: ApiClientOptions): MushiApiClient {
   const {
     projectId,
@@ -149,6 +159,9 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     sdkVersion,
     circuitBreaker,
   } = options;
+  // "Count visits" off in the console: visits, product events and found pages stay here. The
+  // server refuses them too. Answered as sent, so a tracker drops them instead of keeping them.
+  let countVisits = options.countVisits !== false;
 
   let baseUrl = resolveRequestBaseUrl(apiEndpoint, tunnel);
 
@@ -332,6 +345,14 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     }
   }
 
+  /** A call the server takes only with proof of who the person is. Without any, it is not made. */
+  async function provenRequest<T>(method: string, path: string, hostJwt?: string, body?: unknown): Promise<MushiApiResponse<T>> {
+    if (!hostJwt && !getUserToken?.()) {
+      return { ok: false, error: { code: 'NO_IDENTITY_PROOF', message: 'Nobody proved who this person is.' } };
+    }
+    return request<T>(method, path, body, 1, 'reporter-poll', hostJwt ? { 'X-Mushi-Host-Jwt': hostJwt } : undefined);
+  }
+
   /**
    * Reporter-inbox calls ride request() — its timeout and retries, but outside
    * the circuit breaker (see `tracked`), so a flaky inbox can't degrade report
@@ -385,7 +406,9 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       // stale-while-revalidate=300). trackSessions 'on-demand' needs it: a
       // stale copy kept a stopped Journeys recording window alive for up to
       // ~6 minutes (live test, 2026-11-13).
-      return request<MushiRuntimeSdkConfig>('GET', '/v1/sdk/config', undefined, maxRetries, 'sdk-config', undefined, opts?.fresh ? 'no-store' : undefined);
+      const config = await request<MushiRuntimeSdkConfig>('GET', '/v1/sdk/config', undefined, maxRetries, 'sdk-config', undefined, opts?.fresh ? 'no-store' : undefined);
+      if (config.ok && config.data) countVisits = config.data.countVisits !== false;
+      return config;
     },
 
     async askAssistant(input: { message: string; threadId?: string | null; context?: MushiPageContext | null }) {
@@ -408,6 +431,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     },
 
     async postDiscoveryEvent(event) {
+      if (!countVisits) return { ok: true, data: { accepted: false } };
       // Discovery is best-effort — only one retry on transient failure
       // and a tighter timeout than report submission. We don't queue
       // these offline because a stale observation is more likely to
@@ -497,6 +521,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     },
 
     async postSessionEvent(payload: MushiSessionEventPayload) {
+      if (!countVisits) return { ok: true, data: { accepted: false } };
       return request<{ accepted: boolean }>(
         'POST',
         '/v1/sdk/session',
@@ -507,6 +532,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     },
 
     async postProductEvents(payload: MushiProductEventPayload) {
+      if (!countVisits) return { ok: true, data: { accepted: 0, dropped: 0 } };
       return request<{ accepted: number; dropped: number }>(
         'POST',
         '/v1/sdk/events',
@@ -516,14 +542,31 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       );
     },
 
-    async submitActivity(userId, events, opts?: { userTraits?: { email?: string; name?: string; provider?: string }; reporterTokenHash?: string; optedIn?: boolean; hostJwt?: string }) {
-      return request<{ accepted: number; total: number }>(
+    async sendRewardsConsent(userId, granted, opts) {
+      return provenRequest<{ opted_in: boolean }>('POST', '/v1/sdk/me/consent', opts?.hostJwt, {
+        user_id: userId,
+        opted_in: granted,
+        consent: consentBody(opts?.consent),
+      });
+    },
+
+    async getRewardsConsent(userId, hostJwt) {
+      return provenRequest<{ answer: 'yes' | 'no' | 'unasked'; text_version: string | null }>(
+        'GET',
+        `/v1/sdk/me/consent?userId=${encodeURIComponent(userId)}`,
+        hostJwt,
+      );
+    },
+
+    async submitActivity(userId, events, opts) {
+      return request<{ accepted: number; total: number; reason?: string }>(
         'POST',
         '/v1/sdk/activity',
         {
           user_id: userId,
           user_traits: opts?.userTraits,
           opted_in: opts?.optedIn,
+          consent: consentBody(opts?.consent),
           reporter_token_hash: opts?.reporterTokenHash,
           ...(opts?.hostJwt ? { host_jwt: opts.hostJwt } : {}),
           events,

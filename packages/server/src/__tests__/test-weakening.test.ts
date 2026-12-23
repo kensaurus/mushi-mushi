@@ -18,6 +18,14 @@ describe('which files are tests', () => {
     for (const p of ['src/__tests__/cart.ts', 'src/cart.test.ts', 'web/cart.spec.tsx', 'tests/test_cart.py', 'pkg/cart_test.go', 'spec/cart_spec.rb', 'src/__snapshots__/cart.test.ts.snap']) expect(isTestPath(p)).toBe(true)
     for (const p of ['src/cart.ts', 'src/testing-utils.ts', 'docs/test-plan.md', 'src/contest.ts']) expect(isTestPath(p)).toBe(false)
   })
+
+  it('knows a test by its kind before the ending: .unit, .e2e and .cy', () => {
+    for (const p of ['scripts/test-cart-total.unit.ts', 'scripts/cart.unit.mjs', 'web/checkout.e2e.ts', 'web/checkout.cy.tsx']) expect(isTestPath(p), p).toBe(true)
+    // Source files that only talk about tests or units.
+    for (const p of ['src/test-account.ts', 'src/unit.ts', 'src/literacy/unit-card.tsx', 'app/[unit]/page.tsx', 'scripts/run-unit-tests.mjs', 'src/stripe.integration.ts', 'docs/cart.unit.md']) expect(isTestPath(p), p).toBe(false)
+    const item = testWeakeningItem([src, changed('scripts/test-cart-total.unit.ts', [], ['assert(total(2) === 4)'])], false)
+    expect(item.label).not.toContain('none changed')
+  })
 })
 
 describe('a Mushi fix pull request', () => {

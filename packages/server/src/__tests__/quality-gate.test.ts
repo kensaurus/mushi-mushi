@@ -244,7 +244,7 @@ describe('design rules', () => {
     const r = evaluateQuality(input({ files: [{ filename: 'src/Card.tsx', patch: null }] }))
     const rules = r.checks.find((c) => c.id === 'design_rules')!
     expect(rules.status).toBe('not_checked')
-    expect(r.notChecked.join(' ')).toContain('did not send the diff')
+    expect(r.notChecked.join(' ')).toContain('GitHub sent no diff for 1 screen file (src/Card.tsx)')
   })
 })
 

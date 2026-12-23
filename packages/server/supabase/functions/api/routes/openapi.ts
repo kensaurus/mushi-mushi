@@ -323,11 +323,16 @@ const PERSON_READ: Record<string, Schema> = {
   ...KEY_ONLY,
   '403': fail(`IDENTITY_SUBJECT_MISMATCH: X-Mushi-User-Token was sent and does not belong to this person. ${ORG_KEY}`),
   '422': fail('NO_ORG: the project belongs to no team.'),
-  '429': fail('RATE_LIMITED: 300 a minute per project, shared by the points, tier, history and contributor board routes. Try again after a minute.'),
+  '429': fail('RATE_LIMITED: 300 a minute per project, shared by the points, tier, history, consent and contributor board routes. Try again after a minute.'),
 }
 const PROOF_401 = 'HOST_JWT_REQUIRED (the project has a host auth provider: send X-Mushi-Host-Jwt) or IDENTITY_PROOF_REQUIRED (it has none: send X-Mushi-User-Token). For the key: MISSING_API_KEY, INVALID_API_KEY or KEY_NOT_MIGRATED.'
 const PROOF_403 = `HOST_JWT_INVALID, HOST_JWT_SUBJECT_MISMATCH or IDENTITY_SUBJECT_MISMATCH: the proof is not valid, or belongs to someone else. ${ORG_KEY}`
 const PRIVACY_429 = fail('RATE_LIMITED: 30 a minute per project, shared by the consent, export and deletion routes. Try again after a minute.')
+/** The proof of a yes: which text the person answered, and who asked. */
+const CONSENT_PROOF = about(
+  obj({ text_version: { type: 'string', minLength: 1, maxLength: 64 }, how: oneOfText('question', 'app') }),
+  'Needed for a yes: the version of the text this person answered, and whether the SDK’s question or your app asked.',
+)
 const TIER_EXAMPLE = { slug: 'contributor', display_name: 'Contributor', points_threshold: 100, perks: { badge: 'contributor' } }
 /** What a counting route answers when "Count visits" is off for the app. */
 const NOT_COUNTED = about({ type: 'boolean', const: false }, 'There when nothing was stored because the app does not count visits. Do not send it again.')
@@ -1565,17 +1570,18 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               },
               {
                 user_traits: obj({}, { email: { type: 'string', format: 'email' }, name: { type: 'string', maxLength: 120 }, provider: { type: 'string', maxLength: 32 } }),
-                opted_in: about(BOOL, 'The person’s answer to rewards. Changing the answer of someone already known needs their proof.'),
+                opted_in: about(BOOL, 'The person’s answer to rewards. Changing the answer of someone already known needs their proof. A no always stops this batch.'),
+                consent: CONSENT_PROOF,
                 reporter_token_hash: about(STR, 'The reporter token the SDK keeps on this device. Only a digest of it is stored.'),
                 host_jwt: about(STR, 'The same as the X-Mushi-Host-Jwt header.'),
               },
             ),
-            { user_id: 'user-42', opted_in: true, events: [{ action: 'lesson_complete', metadata: { lesson: 'intro' } }] },
+            { user_id: 'user-42', opted_in: true, consent: { text_version: '2026-12-23', how: 'question' }, events: [{ action: 'lesson_complete', metadata: { lesson: 'intro' } }] },
           ),
           responses: {
             '200': ok(
               'Nothing was counted',
-              obj({ accepted: { type: 'integer', const: 0 }, total: INT, reason: oneOfText('rewards_disabled', 'not_opted_in', 'consent_needs_identity', 'identity_required') }),
+              obj({ accepted: { type: 'integer', const: 0 }, total: INT, reason: oneOfText('rewards_disabled', 'not_opted_in', 'declined', 'consent_text_missing', 'consent_needs_identity', 'identity_required') }),
               { accepted: 0, total: 1, reason: 'not_opted_in' },
             ),
             '201': ok('Read', obj({ accepted: about(INT, 'Events that were read. A rule or a daily limit may still give no points for one.'), total: INT }), { accepted: 1, total: 1 }),
@@ -1590,6 +1596,21 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
         },
       },
       '/v1/sdk/me/consent': {
+        get: {
+          summary: 'What a person answered about rewards',
+          description: 'Needs the person’s own proof in one of the two headers. Someone never asked, or not known, is `unasked`.',
+          operationId: 'getRewardsConsent',
+          tags: ['person'],
+          security: SDK_KEY,
+          parameters: [PERSON_ID, ...PERSON_PROOF],
+          responses: {
+            '200': ok('The answer', obj({ answer: oneOfText('yes', 'no', 'unasked'), text_version: { type: ['string', 'null'] } }), { answer: 'yes', text_version: '2026-12-23' }),
+            ...PERSON_READ,
+            '401': fail(PROOF_401),
+            '403': fail(PROOF_403),
+            '503': fail('CONSENT_UNAVAILABLE or AUTH_UNAVAILABLE. Try again.'),
+          },
+        },
         post: {
           summary: 'Save a person’s yes or no to rewards',
           description: 'Needs the person’s own proof in one of the two headers. Safe to repeat.',
@@ -1597,14 +1618,14 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           tags: ['person'],
           security: SDK_KEY,
           parameters: PERSON_PROOF,
-          requestBody: body(obj({ user_id: { type: 'string', minLength: 1, maxLength: 512 }, opted_in: BOOL }), { user_id: 'user-42', opted_in: true }),
+          requestBody: body(obj({ user_id: { type: 'string', minLength: 1, maxLength: 512 }, opted_in: BOOL }, { consent: CONSENT_PROOF }), { user_id: 'user-42', opted_in: true, consent: { text_version: '2026-12-23', how: 'question' } }),
           responses: {
             '200': ok('Saved', obj({ opted_in: BOOL }), { opted_in: true }),
             '400': fail('INVALID_JSON.'),
             ...KEY_ONLY,
             '401': fail(PROOF_401),
             '403': fail(PROOF_403),
-            '422': fail('INVALID_BODY or NO_ORG (the project belongs to no team).'),
+            '422': fail('INVALID_BODY, CONSENT_TEXT_REQUIRED (a yes without `consent`) or NO_ORG (the project belongs to no team).'),
             '429': PRIVACY_429,
             '500': fail('END_USER_RESOLVE_FAILED or another server-side code.'),
             '503': fail('CONSENT_WRITE_FAILED or AUTH_UNAVAILABLE. Nothing was saved; try again.'),

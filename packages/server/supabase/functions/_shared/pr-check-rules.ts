@@ -733,6 +733,9 @@ const PLAN_PATH = /(^|\/)(plans?|pricing|prices?|entitlements?|tiers?|billing|su
 const COPY_PATH = /(^|\/)(locales?|i18n|translations|messages|lang|content|copy)\/(?:[^/]+\/)*[^/]+\.(json|ya?ml|po|[cm]?[jt]s|md|mdx)$|(^|\/)(copy|strings)[^/]*\.(json|[cm]?[jt]s|xml)$/i
 
 const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?'
+/** Thai months, short (`ต.ค.`) and in full; `\b` knows no Thai letters, so the digits around them bound the match. */
+const THAI_MONTHS =
+  '(?:ม\\.\\s?ค|ก\\.\\s?พ|มี\\.\\s?ค|เม\\.\\s?ย|พ\\.\\s?ค|มิ\\.\\s?ย|ก\\.\\s?ค|ส\\.\\s?ค|ก\\.\\s?ย|ต\\.\\s?ค|พ\\.\\s?ย|ธ\\.\\s?ค)\\.?|มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม'
 /**
  * Facts written in text: money, percentages, dates, times of day, durations and amounts with a unit.
  * A number is read from its first digit only, so a data line of thousands of digits takes one pass.
@@ -741,10 +744,13 @@ const FACT_RES: ReadonlyArray<RegExp> = [
   /(?:[$€£¥₹฿₩]\s?\d[\d,.]*|(?<!\d[,.]?)\d[\d,.]*\s?(?:usd|eur|gbp|jpy|thb|cny|krw|円|元|บาท|dollars?|euros?|yen|baht))(?:\s?\/\s?(?:mo(?:nth)?|yr|year|月|年))?/gi,
   /(?<!\d)\d+(?:[.,]\d+)?\s?%/g,
   /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{4}年\d{1,2}月(?:\d{1,2}日)?/g,
-  new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b`, 'gi'),
+  new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b(?:,?\\s+\\d{4}\\b)?`, 'gi'),
+  // `22 ต.ค. 2026`, `22 ตุลาคม พ.ศ. 2569`, `ต.ค. 2026`: a day before the month or a year after it, never a month alone.
+  new RegExp(`(?<!\\d)\\d{1,2}\\s?(?:${THAI_MONTHS})(?:\\s?(?:พ\\.\\s?ศ\\.\\s?)?\\d{4})?|(?:${THAI_MONTHS})\\s?(?:พ\\.\\s?ศ\\.\\s?)?\\d{4}`, 'g'),
   /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}時(?:\d{1,2}分)?/gi,
   // A digit inside a name ("FSRS-6 word bank", "GPT-4 users") is not an amount (glot.it #1710).
-  /(?<![A-Za-z][-.]|(?<![A-Za-z][-.])\b\d{1,9}[,.])\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|(?<!\d)\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
+  // The number ends in a digit: `Math.pow(rate / 100, years)` is a calculation, not "100 years".
+  /(?<![A-Za-z][-.]|(?<![A-Za-z][-.])\b\d{1,9}[,.])\b\d(?:[\d,.]*\d)?\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|(?<!\d)(?!1\s?[人件回](?:あたり|当たり|当り))\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
 ]
 
 /**
@@ -917,24 +923,111 @@ function vendoredFile(f: PrCheckFile): boolean {
   return first ? VENDORED_HEADER.test(first[1]!) : false
 }
 
+/** A comment in markup, up to its end or the end of the line. */
+const HTML_COMMENT = /<!--.*?(?:-->|$)/g
+
+/**
+ * Keyframe steps (`0%, 100% {`), only where CSS stands: at the start of a line or straight after a brace,
+ * with a property and a colon, or nothing, after the step's own brace. "Save 50% {plan.name}" is a sentence
+ * with a value in it. Each search starts at a brace, so a long list of percentages is read once.
+ */
+const KEYFRAME_STEP = /(^|[{}])\s*\d+(?:\.\d+)?%(?:\s*,\s*\d+(?:\.\d+)?%)*\s*\{(?=\s*(?:$|[\w-]+\s*:))/g
+
+/**
+ * Where `re` (global) is found next at or after a place. The last find is remembered, so a line
+ * of thousands of openings is read once. Ask for places in rising order.
+ */
+function nextFinder(text: string, re: RegExp): (from: number) => number {
+  let at = -1
+  return (from) => {
+    if (at < from) {
+      re.lastIndex = from
+      at = re.exec(text)?.index ?? Infinity
+    }
+    return at
+  }
+}
+
+/** The line without class values in brackets (`top-[22%]`): up to 200 characters, no space in them. */
+function withoutClassValues(line: string): string {
+  const endOf = nextFinder(line, /[\]\s]/g)
+  let out = ''
+  let from = 0
+  for (const m of line.matchAll(/[\w)]-\[/g)) {
+    if (m.index < from) continue
+    const start = m.index + m[0].length
+    const end = endOf(start)
+    if (end - start > 200 || line[end] !== ']') continue
+    out += `${line.slice(from, m.index)} `
+    from = end + 1
+  }
+  return out + line.slice(from)
+}
+
+const STYLE_PROPERTY = /\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*/g
+
+/**
+ * The line without a position, size or transform set as an expression with a percentage in its first 300 characters
+ * (`width: columns === 3 ? '33.333%' : '50%'`), up to the next property (help-her-take-photo #434).
+ */
+function withoutPercentValues(line: string): string {
+  const percentAt = nextFinder(line, /%/g)
+  const endOf = nextFinder(line, /[,;}\n]/g)
+  let out = ''
+  let from = 0
+  for (const m of line.matchAll(STYLE_PROPERTY)) {
+    if (m.index < from) continue
+    const start = m.index + m[0].length
+    const percent = percentAt(start)
+    const end = Math.min(endOf(start), line.length)
+    if (percent - start > 300 || percent >= end) continue
+    out += `${line.slice(from, m.index)} `
+    from = end
+  }
+  return out + line.slice(from)
+}
+
+/** Markdown links and pictures as their words (`[Terms](/terms)` is "Terms"): words up to 500 characters, an address up to 1,000. */
+function linksAsWords(text: string): string {
+  const wordsEnd = nextFinder(text, /\]/g)
+  const addressEnd = nextFinder(text, /\)/g)
+  let out = ''
+  let from = 0
+  for (const m of text.matchAll(/!?\[/g)) {
+    if (m.index < from) continue
+    const start = m.index + m[0].length
+    const mid = wordsEnd(start)
+    if (mid - start > 500 || text[mid + 1] !== '(') continue
+    const end = addressEnd(mid + 2)
+    if (end - (mid + 2) > 1000) continue
+    out += text.slice(from, m.index) + text.slice(start, mid)
+    from = end + 1
+  }
+  return out + text.slice(from)
+}
+
 /** Style objects and CSS colour functions are styling, never facts (`hsla(…, 45%, 48%)`); class strings: withoutClassStrings. */
 function withoutStyling(line: string): string {
-  return line
+  const noClasses = withoutClassValues(line
+    // Gradients, whole: their stops are percentages (`linear-gradient(135deg, var(--a) 0%, transparent 60%)`).
+    .replace(/\b(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi, ' ')
+    .replace(KEYFRAME_STEP, '$1 '))
+  return withoutPercentValues(noClasses
+    .replace(HTML_COMMENT, ' ')
+    // A slide offset (`x: "-100%"`): only a percentage, so never words.
+    .replace(/(?<![\w$])[xy]\s*:\s*(['"`])-?\d+(?:\.\d+)?%\1/g, ' ')
     .replace(/\bstyle\s*=\s*(?:"[^"]*"|'[^']*'|\{\{[^{}]*\}\})/g, ' ')
     // CSS and SVG functions: colours, sizes and transforms (`translate(-50%, calc(-100% - 8px))`).
     .replace(/\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|calc|clamp|min|max|color-mix|translate[XYZ3d]*|scale[XYZ3d]*|rotate[XYZ3d]*|skew[XY]?|matrix3?d?|perspective)\((?:[^()]|\([^()]*\))*\)/gi, ' ')
     // A position, size or transform set as a style property (`left: '80%'`, `transform: '…'`), one per line in a style object (#1411).
-    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' ')
-    // …or as an expression (`width: columns === 3 ? '33.333%' : '50%'`), up to the next property (help-her-take-photo #434).
-    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*[^,;}\n]*%[^,;}\n]*/g, ' ')
+    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|border\w*Radius|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' '))
     // SVG geometry attributes (`<stop offset="0%">`, `x1="50%"`) (#1411).
     .replace(/\b(?:offset|x|y|x1|x2|y1|y2|cx|cy|fx|fy|r|rx|ry|dx|dy|width|height|stopOpacity|stop-opacity|opacity)\s*=\s*(["'])[^"']*\1/g, ' ')
 }
 
 /** Markup is not wording: a link around the same words, bold, or an id on a heading reads the same (twm #506, SBC #1445). */
 function wordsOf(text: string): string {
-  return text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  return linksAsWords(text)
     .replace(/<\/?[A-Za-z][^<>]*>/g, ' ')
     .replace(/(\*\*|__|\*|_|`)/g, '')
     .replace(/\s+/g, ' ')
@@ -956,6 +1049,11 @@ function movableKeys(line: string): string[] {
   for (const m of line.matchAll(/"((?:[^"\\]|\\.){20,})"|'((?:[^'\\]|\\.){20,})'|`([^`]{20,})`/g)) out.push(`s:${squash(m[1] ?? m[2] ?? m[3] ?? '')}`)
   for (const m of line.matchAll(/["']?(?<![\w$-])([\w$-]+)["']?\s*[:=]\s*(-?\d[\d,._]*)/g)) out.push(`k:${m[1]!.toLowerCase()}=${m[2]!.replace(/[,._]+$/, '')}`)
   return out
+}
+
+/** Whether a file is one the content facts are read from: legal, plan and copy files, and screens. */
+export function carriesFacts(path: string): boolean {
+  return !TEST_PATH.test(path) && !VENDORED_PATH.test(path) && (LEGAL_PATH.test(path) || PLAN_PATH.test(path) || COPY_PATH.test(path) || isScreenCode(path))
 }
 
 /**
@@ -1056,7 +1154,11 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
       }
       // In code, comments, class-name strings, style objects and colour functions are not copy (sieve S-r8-3).
       const strip = (lines: string[]) =>
-        codeFile ? withoutBlockComments(lines).map(withoutClassStrings).map(withoutStyling) : lines
+        codeFile
+          ? withoutBlockComments(lines).map(withoutClassStrings).map(withoutStyling)
+          : /\.html?$/i.test(f.filename)
+            ? lines.map((l) => l.replace(HTML_COMMENT, ' '))
+            : lines
       const keptBefore = removed.filter((r) => !code(r.text) && !movedAway(r.text, r.moved, keysAdded)).map((r) => r.text)
       const keptAfter = added.filter((a) => !code(a.text) && !movedAway(a.text, a.moved, keysRemoved))
       const strippedBefore = strip(keptBefore)
@@ -1117,14 +1219,22 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
         // The example shown is the strongest pair: the line that lost the most facts, and the added
         // line that carries a new fact or shares the most words with it, never an unrelated line.
         const lost = (l: string) => read(l).filter((x) => gone.includes(x)).length
-        const shownBefore = [...before].sort((a, b) => lost(b) - lost(a))[0] ?? before[0]
+        const lostMost = [...before].sort((a, b) => lost(b) - lost(a))[0]
         const words = (l: string) => new Set(wordsOf(l).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2))
-        const near = (l: string) => {
-          if (!shownBefore) return 0
-          const a = words(shownBefore)
-          return [...words(l)].filter((w) => a.has(w)).length
+        const shared = (one: string | undefined, other: string) => {
+          if (one === undefined) return 0
+          const a = words(one)
+          return [...words(other)].filter((w) => a.has(w)).length
         }
         const freshLine = after.find((a) => read(a.text).some((x) => fresh.includes(x)))
+        // Nothing was lost: the old line is the one with the new line's key or most of its words, or none at all.
+        const freshKey = freshLine ? keyOf(freshLine.text) : null
+        const shownBefore =
+          gone.length > 0 || !freshLine
+            ? lostMost
+            : (before.find((b) => freshKey !== null && keyOf(b) === freshKey) ??
+              [...before].filter((b) => shared(b, freshLine.text) > 0).sort((a, b) => shared(b, freshLine.text) - shared(a, freshLine.text))[0])
+        const near = (l: string) => shared(shownBefore, l)
         const shownAfter = freshLine ?? [...after].sort((a, b) => near(b.text) - near(a.text))[0]
         out.push({
           file: f.filename,

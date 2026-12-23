@@ -228,12 +228,14 @@ export async function notifyReportStatusTransition(
 
   try {
     if (newStatus === 'fixing' && previousStatus !== 'fixing') {
-      await awardPoints(db, projectId, reporterTokenHash, { action: 'confirmed' }).catch((e) =>
+      const award = await awardPoints(db, projectId, reporterTokenHash, { action: 'confirmed' }, reportId).catch((e) =>
         notifyLog.warn('Reputation award failed', { action: 'confirmed', err: String(e) }),
       );
+      // Somebody who said no to rewards is told about their report, not about points.
+      const points = award?.declined ? 0 : 50;
       await notifyOwnerAndFollowers(db, owner, 'confirmed', {
-        message: buildNotificationMessage('confirmed', { points: 50 }),
-        points: 50,
+        message: buildNotificationMessage('confirmed', { points }),
+        ...(points ? { points } : {}),
         reportId,
       }, true);
       return;
@@ -241,7 +243,7 @@ export async function notifyReportStatusTransition(
 
     if (isReporterFixedStatus(newStatus) && !isReporterFixedStatus(previousStatus ?? '')) {
       // Points at merge, as before: the later `fixed` notice awards nothing.
-      await awardPoints(db, projectId, reporterTokenHash, { action: 'fixed' }).catch((e) =>
+      const award = await awardPoints(db, projectId, reporterTokenHash, { action: 'fixed' }, reportId).catch((e) =>
         notifyLog.warn('Reputation award failed', { action: 'fixed', err: String(e) }),
       );
       const type: NotificationType = fixedNoticeType(
@@ -250,7 +252,7 @@ export async function notifyReportStatusTransition(
       );
       await notifyOwnerAndFollowers(db, owner, type, {
         message: buildNotificationMessage(type, { points: 25 }),
-        points: 25,
+        ...(award?.declined ? {} : { points: 25 }),
         reportId,
       }, true);
       return;
@@ -280,7 +282,7 @@ export async function notifyReportStatusTransition(
       // A person chose not to tell them, with a reason kept on the report (close-notice.ts).
       if (!closeNoticeTells(input.closeNotice)) return;
       if (input.awardDismissPoints !== false) {
-        await awardPoints(db, projectId, reporterTokenHash, { action: 'dismissed' }).catch((e) =>
+        await awardPoints(db, projectId, reporterTokenHash, { action: 'dismissed' }, reportId).catch((e) =>
           notifyLog.warn('Reputation award failed', { action: 'dismissed', err: String(e) }),
         );
       }

@@ -32,6 +32,12 @@ export interface RepoEvidence {
 /** Report columns pickRepo reads (PostgREST select). */
 export const REPO_EVIDENCE_COLUMNS = 'component, title, summary, description, root_cause:stage2_analysis->>rootCause, suggested_fix:stage2_analysis->>suggestedFix'
 
+/** "owner/name" of a GitHub address, as written; the name keeps its dots ("my.app"), only a last ".git" goes. */
+export function repoFullName(url: string | null | undefined): string | null {
+  const m = /github\.com[/:]([^/\s]+)\/([^/\s#?]+?)(?:\.git)?\/?(?:[#?].*)?$/i.exec((url ?? '').trim())
+  return m ? `${m[1]}/${m[2]}` : null
+}
+
 /** "kensaurus/app_backend" → { slug, name }, lower case; null when it is not a GitHub URL. */
 export function repoNames(url: string): { slug: string; name: string } | null {
   const m = /github\.com[/:]([^/\s]+)\/([^/\s#?]+)/i.exec(url ?? '')

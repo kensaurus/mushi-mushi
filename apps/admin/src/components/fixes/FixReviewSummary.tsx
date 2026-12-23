@@ -64,6 +64,8 @@ export function FixReviewSummary({ review, loading, error, rerunning, onRerun, r
         )}
       </div>
 
+      {review.heading && !review.stale && <p className="text-xs font-medium text-fg">{review.heading}</p>}
+      {review.verdictReason && <p className="text-xs text-fg-muted">{review.verdictReason}</p>}
       {review.state === 'not_reviewed' && (
         <p className="text-xs text-fg-muted">
           No independent review of this pull request yet. Read the diff on GitHub before merging.

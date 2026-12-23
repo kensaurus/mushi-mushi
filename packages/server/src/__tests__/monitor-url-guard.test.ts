@@ -69,6 +69,7 @@ const NO_CUSTOMER_PAGE_LOAD: Record<string, string> = {
   'search-rank/index.ts': 'reads search results; the app page is not loaded',
   'api/routes/search-rank.ts': 'resolves the key only',
   'api/routes/site-audit.ts': 'resolves the key only; the worker loads the pages',
+  'api/routes/firecrawl-apps.ts': 'the credits table: looks up whether an app has a key, loads nothing',
   'api/routes/site-watch.ts': 'resolves the key and maps the site (no render); monitor requests are built in _shared/site-watch.ts',
   'site-watch-poll/index.ts': 'resolves the key and maps the site (no render); monitor requests are built in _shared/site-watch.ts',
   'api/routes/production-check.ts': 'resolves the key only; pages load in _shared/production-check.ts',

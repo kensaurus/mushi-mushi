@@ -1,6 +1,41 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-operator-pages-count-the-chosen-workspace",
+      "date": "2026-12-24",
+      "title": "Operator pages count the workspace you chose",
+      "summary": "Numbers and lists on the operator pages count only the apps of the workspace you chose. That covers Spam & abuse, Compliance, Storage, API drift and Anomalies, and the red number in the sidebar."
+    },
+    {
+      "id": "2026-12-24-screens-are-looked-at-twice",
+      "date": "2026-12-24",
+      "title": "The screen check looks twice before it says worse",
+      "summary": "Every page of a fix or a pull request is now loaded twice before and twice after, and a difference counts only when all four loads agree. A page that changed from one load to the next is named as could not be compared. The check also finds an address that now shows your not-found page, and a page that never finishes loading any more. Screens of a phone app in the same repository are no longer opened in the web app.",
+      "upgrade": {
+        "change": "Fewer fixes and pull requests are held for a page that only loaded differently. One is held when a page is gone or stops finishing its loading, also when a large block pulses for ever as decoration. A change to the phone app is not passed on its web pages alone: a person looks. Your captures load pages twice once they run with the next CLI release, and take longer; until then one load of each side is compared.",
+        "default": "applies",
+        "turnOff": "There is no separate switch. On the Fixes page, under Pull requests, the Mushi check can be Off, Report only or Block, and the quality gate can be set to warn only. Both work as you set them."
+      }
+    },
+    {
+      "id": "2026-12-24-mushi-check-reads-text-not-styling",
+      "date": "2026-12-24",
+      "title": "Mushi check tells text from styling",
+      "summary": "A gradient, a keyframe step or a number in a calculation no longer counts as a changed fact, so fewer pull requests wait for nothing. A changed date in Thai, and a year that alone changes after \"8 December\", are now found. Files such as cart.unit.ts count as tests. A pull request too large to read gives one reason with one number. When GitHub sends no changes for a file with legal text, prices or screen copy because it is too large, the check says Not checked, where it said that no fact changed."
+    },
+    {
+      "id": "2026-12-24-review-and-start-a-fix-say-what-is-true",
+      "date": "2026-12-24",
+      "title": "Reviews and \"Start a fix\" say what they know",
+      "summary": "The line above a review counts only what must change and says why the verdict is what it is. \"Start a fix\" no longer names a model it cannot know: when Mushi Mushi picks the model at the start, the dialog says so and names the one the last fix ran on."
+    },
+    {
+      "id": "2026-12-24-credits-in-one-read",
+      "date": "2026-12-24",
+      "title": "The credits page reads all apps at once",
+      "summary": "The Firecrawl table on Credits asks one question for all your apps, where it asked three per app. When a part cannot be read, its app says so instead of looking switched off."
+    },
+    {
       "id": "2026-12-24-streamed-answers-are-counted",
       "date": "2026-12-24",
       "title": "Chat answers come as text, and their tokens are counted",
@@ -27,6 +62,23 @@
         "default": "applies",
         "turnOff": "There is no switch for the CLI and MCP alone. Disconnect Sentry or Linear on the Integrations page to stop changes there."
       }
+    },
+    {
+      "id": "2026-12-23-rewards-ask-first",
+      "date": "2026-12-23",
+      "title": "Rewards record what people do only after a yes",
+      "summary": "A yes to the rewards question is now stored with its time and the version of the text the person answered. A no is kept too, and that person is not asked again. Points for a report a person sends need no yes. After a no nothing earns points. If your app proves who the person is (verifyUserToken or identifyWithToken), a no counts everywhere. Without that proof, a known person's no stays on their device: it stops activity there, and each report they send from it carries the no and earns nothing. Points people already have stay.",
+      "upgrade": {
+        "change": "People who answered before, also with \"No thanks\", are asked once more after you update the SDK, and see no points or tier until they say yes. The question now says what is recorded. Apps on an older SDK send no proof with a yes, so the server stops recording activity from them: screens opened, minutes, and your own actions. consentMode 'auto' no longer counts as a yes. If your app asks by itself, update the SDK and call setRewardsConsent('granted', { textVersion }) with the version of your text. On React Native your app always asks. Nothing changes for bug reports.",
+        "default": "safer",
+        "turnOff": "This cannot be turned off. To record nothing at all, set rewards.enabled to false in the SDK."
+      }
+    },
+    {
+      "id": "2026-12-23-scheduled-jobs-list",
+      "date": "2026-12-23",
+      "title": "Health names every scheduled job that is missing",
+      "summary": "The list of jobs that should run now comes from the database migrations themselves. A job that is missing or switched off shows as \"Needs you\" in Health and in mushi doctor, unless a reason for it is on record. Three clean-up jobs that delete old data show as \"Off\" until the owner of the server decides about them; they count as nothing missing."
     },
     {
       "id": "2026-12-23-chats-always-answer-or-say-why",
@@ -192,7 +244,7 @@
       "upgrade": {
         "change": "Nothing for an app that leaves the switch on. When Mushi Mushi cannot read the setting, it now stores none of these for that moment; product events used to be stored then.",
         "default": "unchanged",
-        "turnOff": "Projects, then the app's SDK settings, Count visits. A change takes up to a minute. What was stored before stays."
+        "turnOff": "Projects, then the app, Count visits. A change takes up to a minute. What was stored before stays."
       }
     },
     {

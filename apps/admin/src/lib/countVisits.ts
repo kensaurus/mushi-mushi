@@ -15,7 +15,7 @@ export interface CountVisitsState {
 
 export const countVisitsPath = (projectId: string) => `/v1/admin/projects/${projectId}/count-visits`
 
-/** The switch itself, under the app's SDK settings. */
+/** The switch itself, a line of its own on the app's page. */
 export const countVisitsAnchor = (projectId: string) => `count-visits-${projectId}`
 export const countVisitsHref = (projectId: string) => `/projects?project=${projectId}&tab=list#${countVisitsAnchor(projectId)}`
 

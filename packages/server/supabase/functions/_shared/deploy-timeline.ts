@@ -33,6 +33,7 @@
 import { failedDeployRunsFromJobs, sameCommit, type CiJobRow } from './fix-live.ts'
 import { isLiveObservation } from './live-observation.ts'
 import { deployVersion, latestSeenVersion, liveDeployFrom, type LiveDeploy, type SeenVersion } from './seen-version.ts'
+import { repoFullName } from './repo-target.ts'
 
 /** How far back the timeline reads. fix-live checks merged fixes for 30 days too. */
 export const DEPLOY_TIMELINE_DAYS = 30
@@ -138,8 +139,8 @@ function reportTitle(r: TimelineReportRow | undefined, fallbackId: string): stri
 
 /** A repo URL as "https://github.com/owner/repo", or null. @internal Exported for unit tests. */
 export function repoWebUrl(repoUrl: string | null | undefined): string | null {
-  const m = /github\.com[/:]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec((repoUrl ?? '').trim())
-  return m ? `https://github.com/${m[1]}/${m[2]}` : null
+  const name = repoFullName(repoUrl)
+  return name ? `https://github.com/${name}` : null
 }
 
 /** The PR a fix landed through: its release batch's, else its own. */

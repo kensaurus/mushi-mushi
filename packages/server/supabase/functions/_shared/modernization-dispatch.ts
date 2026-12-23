@@ -22,6 +22,7 @@
  */
 
 import { compareSemver, parseInstalledRange } from './modernizer-versions.ts'
+import { repoFullName } from './repo-target.ts'
 
 /** Findings one grouped report may carry; the rest wait for the next group. */
 export const MODERNIZATION_GROUP_MAX = 25
@@ -84,10 +85,7 @@ export function targetVersion(suggested: string | null | undefined): string {
 
 /** `https://github.com/owner/repo(.git)` → `owner/repo`; anything else as given, or "this repository". */
 export function repoLabel(repoUrl: string | null | undefined): string {
-  const url = String(repoUrl ?? '').trim()
-  const m = /github\.com[/:]([^/\s]+)\/([^/\s#?]+?)(?:\.git)?\/?$/i.exec(url)
-  if (m) return `${m[1]}/${m[2]}`
-  return url || 'this repository'
+  return repoFullName(repoUrl) ?? (String(repoUrl ?? '').trim() || 'this repository')
 }
 
 /**

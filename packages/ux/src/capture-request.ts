@@ -31,6 +31,15 @@ export interface CaptureRequest {
   /** The key of the links' fingerprints (ADR 0152), one per compared pair. Null: no links are kept. */
   linkKey: string | null
   /**
+   * 2: a compared capture (second-load.ts). Every page is opened once before the first picture (a
+   * development server builds a page when it is first opened), then taken twice. 1 (default): taken once.
+   */
+  loads: 1 | 2
+  /** No new load starts after this many minutes; null: no limit. */
+  minutes: number | null
+  /** The commit the app is served from, kept in each page's facts. */
+  commit: string | null
+  /**
    * 'pages' (default): photograph the named pages. 'explore' (ADR 0137):
    * start from them and explore the app as the persona: every page it can
    * reach, and the tabs, dialogs, menus and sections each one opens.
@@ -171,12 +180,19 @@ export function parseCaptureRequest(raw: unknown): CaptureRequest {
     if (sel && !dontClick.includes(sel)) dontClick.push(sel)
   }
 
+  if (r.loads !== undefined && r.loads !== 1 && r.loads !== 2) throw new Error('loads must be 1 or 2.')
+  const minutes = whole(r.minutes, 1, 60, 0, 'minutes') || null
+  const commit = typeof r.commit === 'string' && /^[0-9a-f]{40}$/.test(r.commit) ? r.commit : null
+
   return {
     url: url.toString(),
     viewport: { width, height },
     pages,
     account,
     linkKey,
+    loads: r.loads === 2 ? 2 : 1,
+    minutes,
+    commit,
     mode: explore ? 'explore' : 'pages',
     budget,
     sourceDir: explore ? sourceDir : null,

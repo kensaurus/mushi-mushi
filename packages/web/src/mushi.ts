@@ -51,6 +51,8 @@ import {
   markPageUnloading,
   flushLastOutboundOnUnload,
   type MushiReportFeeling,
+  dntActive,
+  resolveAnalyticsConsent,
 } from '@mushi-mushi/core';
 // Its own entry: the core bundle has a size limit, and apps without a provider skip it.
 import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/core/diagnostics';
@@ -64,12 +66,15 @@ import { exposeMarketingRecorder } from './marketing-recorder';
 import {
   initRewards,
   forgetRewards,
+  setRewardsConsent,
+  takesPart,
   teardown as teardownRewards,
   enqueue as enqueueActivity,
   getTier as getRewardsTier,
   fetchLeaderboard,
   type RewardsContext,
 } from './rewards';
+import { noWithReport } from './rewards-answer';
 import {
   createConsoleCapture,
   createNetworkCapture,
@@ -219,9 +224,14 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // Latest page-context snapshot published by the host (assistant + reports).
   let currentPageContext: MushiPageContext | null = null;
 
+  // "Count visits" was off at the last visit: count nothing until a fresh config says it is on.
+  const countingWasOff = shouldUseRuntimeConfig(bootstrapConfig)
+    && readCachedRuntimeConfig(bootstrapConfig.projectId)?.countVisits === false;
+
   const apiClient = createApiClient({
     projectId: bootstrapConfig.projectId,
     apiKey: bootstrapConfig.apiKey,
+    ...(countingWasOff ? { countVisits: false } : {}),
     ...(bootstrapConfig.apiEndpoint ? { apiEndpoint: bootstrapConfig.apiEndpoint } : {}),
     ...(typeof bootstrapConfig.timeout === 'number' ? { timeout: bootstrapConfig.timeout } : {}),
     ...(typeof bootstrapConfig.maxRetries === 'number' ? { maxRetries: bootstrapConfig.maxRetries } : {}),
@@ -322,7 +332,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         // The chunk failed to load: on-demand stays off, which is its default.
       });
   }
-  maybeStartSessionTracking(null);
+  if (!countingWasOff) maybeStartSessionTracking(null);
 
   const preFilter = createPreFilter(bootstrapConfig.preFilter);
   const offlineQueue = createOfflineQueue(bootstrapConfig.offline, bootstrapConfig.projectId);
@@ -398,6 +408,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   let screenshotCap: ReturnType<typeof createScreenshotCapture> | null = null;
   let elementSelector: ReturnType<typeof createElementSelector> | null = null;
   let discoveryCap: DiscoveryCapture | null = null;
+  /** The answer given on this page: it holds where the browser keeps no storage. */
+  let consentHere: 'granted' | 'denied' | null = null;
   /** Areas whose text never leaves the page, for every capture path (capture/private.ts). */
   const privateSelector = () => privateAreasOf(activeConfig.privacy);
   const clickText = (el: Element) => publicText(el, 80, privateSelector(), piiScrubber.scrub);
@@ -569,6 +581,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         getUserId: () => userInfo?.id ?? null,
         getSessionId,
         privateSelector,
+        // The browser's signals and the analytics consent, as for visits. Not
+        // `analytics.enabled`: page inventory has its own switch.
+        allowed: () =>
+          (activeConfig.analytics?.respectDoNotTrack === false || !dntActive()) &&
+          (consentHere ?? resolveAnalyticsConsent(projectId, activeConfig.analytics)) === 'granted',
         scrub: piiScrubber.scrub,
         onEvent: (event) => {
           // Best-effort; never throw, never block.
@@ -819,29 +836,35 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       userId,
       traits,
       reporterToken: reporterTokenForProject,
+      place: (el) => widget.placeByLauncher(el),
+      onConsent: (granted) => showRewardsPoints(userId, granted),
     };
     initRewards(rewardsCtx);
-    if (activeConfig.rewards.showInWidget !== false) {
-      void apiClient.getMyPoints(userId).then((res) => {
-        if (!res.ok || userInfo?.id !== userId) return;
-        const d = res.data as {
-          total_points?: number;
-          tier?: { slug?: string; display_name?: string; points_threshold?: number } | null;
-          next_tier?: { display_name?: string; points_threshold?: number } | null;
-          report_submit_pts?: number;
-        };
-        widget.setRewardsState({
-          tier: d.tier
-            ? { slug: d.tier.slug ?? 'free', displayName: d.tier.display_name ?? 'Free', pointsThreshold: d.tier.points_threshold ?? 0 }
-            : null,
-          nextTier: d.next_tier
-            ? { displayName: d.next_tier.display_name ?? '', pointsThreshold: d.next_tier.points_threshold ?? 0 }
-            : null,
-          totalPoints: d.total_points ?? 0,
-          pointsForReport: d.report_submit_pts ?? 50,
-        });
-      }).catch(() => { /* non-fatal */ });
-    }
+  }
+
+  /** The person's points for the widget: read once they take part, gone when they stop. */
+  function showRewardsPoints(userId: string, granted: boolean): void {
+    if (!granted) widget.setRewardsState(null);
+    if (!granted || activeConfig.rewards?.showInWidget === false) return;
+    void apiClient.getMyPoints(userId).then((res) => {
+      if (!res.ok || userInfo?.id !== userId || !takesPart()) return;
+      const d = res.data as {
+        total_points?: number;
+        tier?: { slug?: string; display_name?: string; points_threshold?: number } | null;
+        next_tier?: { display_name?: string; points_threshold?: number } | null;
+        report_submit_pts?: number;
+      };
+      widget.setRewardsState({
+        tier: d.tier
+          ? { slug: d.tier.slug ?? 'free', displayName: d.tier.display_name ?? 'Free', pointsThreshold: d.tier.points_threshold ?? 0 }
+          : null,
+        nextTier: d.next_tier
+          ? { displayName: d.next_tier.display_name ?? '', pointsThreshold: d.next_tier.points_threshold ?? 0 }
+          : null,
+        totalPoints: d.total_points ?? 0,
+        pointsForReport: d.report_submit_pts ?? 50,
+      });
+    }).catch(() => { /* non-fatal */ });
   }
 
   async function takePageScreenshot(): Promise<string | null> {
@@ -1473,7 +1496,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         // On-demand recording follows the fresh config only: the cached copy
         // applied above can still hold a window the owner has since stopped
         // (found in the live test, 2026-11-13). A failed fetch records nothing.
-        if (result.data.enabled !== false) maybeStartSessionTracking(result.data.journeys ?? null);
+        if (result.data.enabled !== false && result.data.countVisits !== false) maybeStartSessionTracking(result.data.journeys ?? null);
       } else if (result.error) {
         log.debug('Runtime SDK config unavailable', result.error);
       }
@@ -1654,6 +1677,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         ...(hostDiagnostics ?? {}),
         ...(userInfo ? { user: userInfo } : {}),
         ...(sentryCtx?.release ? { sentryRelease: sentryCtx.release } : {}),
+        ...noWithReport(projectId, userInfo?.id),
       },
       sessionId: getSessionId(),
       reporterToken: getReporterToken(projectId),
@@ -2107,6 +2131,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
           ...(input.severity ? { severity: input.severity } : {}),
           ...(input.component ? { component: input.component } : {}),
           ...(input.source ? { source: input.source } : { source: 'captureEvent' }),
+          ...noWithReport(projectId, userInfo?.id),
         },
         ...(captureBreadcrumbs.length > 0 ? { breadcrumbs: captureBreadcrumbs } : {}),
         ...(mergedTags && Object.keys(mergedTags).length > 0 ? { tags: mergedTags } : {}),
@@ -2377,13 +2402,19 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       enqueueActivity({ action, metadata });
     },
 
+    setRewardsConsent(state, opts) {
+      setRewardsConsent(projectId, state, { textVersion: opts?.textVersion });
+    },
+
 
     track(event, properties) {
       return trackEvent(event, properties);
     },
 
     setConsent(state) {
+      consentHere = state;
       setEventConsent(state);
+      if (state === 'granted') discoveryCap?.flushNow();
     },
 
     getAnonymousId() {
@@ -2831,6 +2862,7 @@ function createNoopInstance(): MushiSDKInstance {
     getReputation: async () => null,
     getTier: async () => null,
     recordActivity: () => {},
+    setRewardsConsent: () => {},
     track: () => false,
     setConsent: () => {},
     getAnonymousId: () => null,

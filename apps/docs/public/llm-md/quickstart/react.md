@@ -167,6 +167,9 @@ bug you already know about: see
 A diagnosis that names your files needs your GitHub repository connected on
 the console's **Connect** page.
 
+Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+`analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+
 ## Next steps
 
 - [Concepts → Classification pipeline](/concepts/classification)

@@ -56,19 +56,8 @@ export const SITE_CHECK_NOT_LOADED_NOTE = 'Did not finish loading, so it was not
 /** Why a page is shown but not scored: the address showed the site's not-found page (live re-score 2026-12-04, yen-yen). */
 export const SITE_CHECK_NOT_FOUND_NOTE = "This address showed your site's not-found page, so it was not scored."
 
-const NOT_FOUND_TEXT_RE = /^(?:404|410)\b|^(?:page )?not found\b|\b(?:404|410)\b.{0,40}\b(?:not found|does not exist|doesn['’]t exist|no such page)\b|\b(?:page|that page) (?:does not|doesn['’]t) exist\b/i
+export { siteNotFound } from './site-not-found.ts'
 
-/**
- * Pure: the page is the site's not-found page: the server said 404 or 410,
- * or its title or first heading reads as one ("404 · yen-yen", "Page not
- * found"). A single-page app answers every address with 200 and draws its own
- * not-found page, so the words count as much as the status.
- */
-export function siteNotFound(input: { statusCode?: unknown; title?: string | null; headings?: readonly string[] | null }): boolean {
-  const code = Number(input.statusCode)
-  if (code === 404 || code === 410) return true
-  return [input.title ?? '', input.headings?.[0] ?? ''].some((t) => NOT_FOUND_TEXT_RE.test(t.trim()))
-}
 // ── The site's own not-found page, by fingerprint ───────────────────────────
 
 /**

@@ -11,7 +11,7 @@
  * DEPENDENCIES:
  * - _shared/sdk-release-sync.ts — the GitHub read and the one update
  * - _shared/error-codes.ts — gateway HTML / 502 classification
- * - _shared/logger.ts — warn while retrying; error once every attempt fails
+ * - _shared/logger.ts — a missed run warns; the third in a row is an error
  *
  * USAGE:
  * Called only from sdk-release-sync/index.ts. Not imported by `api`
@@ -31,8 +31,35 @@ import { syncSdkReleaseJob, type SdkReleaseJob } from '../_shared/sdk-release-sy
 
 const log = rootLog.child('sdk-release-sync')
 
-/** One try plus two retries. 100ms then 200ms — a tick handles up to 50 jobs. */
-const PERSIST_ATTEMPTS = 3
+/**
+ * One try plus two retries, 1 s and 3 s later. 100 and 200 ms all fell into the
+ * same short fault.
+ */
+const RETRY_AFTER_MS = [1_000, 3_000]
+const PERSIST_ATTEMPTS = RETRY_AFTER_MS.length + 1
+
+/**
+ * The cron runs every 5 minutes and stores every job it reads, so a job whose
+ * last save is this old has now missed its third run in a row. Until then the
+ * next run repairs it, and a missed save is a warning. A run whose GitHub read
+ * failed saves nothing either, so after one of those the error can come sooner,
+ * never later.
+ */
+const LASTING_AFTER_MS = 14 * 60_000
+
+/** A job with the time of its last save, or of its pull request when none was stored yet. */
+export type StoredSdkReleaseJob = SdkReleaseJob & { check_run_updated_at?: string | null; finished_at?: string | null }
+
+/** One per cron run. Once a job used up its retries, the others get one try: 50 jobs must fit the function's time. */
+export interface PersistRun {
+  gatewayDown: boolean
+}
+
+function missedSeveralRuns(job: StoredSdkReleaseJob, nowMs: number): boolean {
+  const last = Date.parse(job.check_run_updated_at ?? job.finished_at ?? '')
+  // An unknown time is reported: silence would hide a lasting outage.
+  return !Number.isFinite(last) || nowMs - last >= LASTING_AFTER_MS
+}
 
 function cloudflareRayId(text: string): string | null {
   const ray = text.match(/cloudflare ray id:\s*(?:<[^>]*>\s*)*([0-9a-f]{8,32}(?:-[A-Za-z0-9]+)?)/i)
@@ -53,7 +80,9 @@ function plainPersistMessage(message: string, transient: boolean): string {
 /** Gateway HTML, a 502/503/504 title, or a dropped socket. A coded SQL error is not this. */
 function isRetryablePersistMessage(message: string): boolean {
   if (isTransientDbConnectionError({ message })) return true
-  return /fetch failed|econnreset|socket hang up|^timed out$/i.test(message)
+  // Deno's own words for a dropped socket, with no "by peer": "error sending request …
+  // connection error: connection reset" (2026-12-22, got one try and no retry).
+  return /fetch failed|econnreset|socket hang up|^timed out$|error sending request|connection (?:reset|refused|closed)/i.test(message)
 }
 
 /** A thrown write. A coded query error is returned by the client, not thrown. */
@@ -82,21 +111,23 @@ async function writeSdkReleaseRow(
 /**
  * Read GitHub once and store the result. A transient failure of the row write
  * (Cloudflare 502/503/504, or a dropped connection whose text we already
- * classify) is tried up to three times. A coded database error is not retried.
+ * classify) is tried up to three times. A coded database error is not retried,
+ * and is an error at once.
  * A throw from the GitHub read is not this failure.
  */
 export async function syncSdkReleaseJobRetryingPersist(
   db: ReturnType<typeof getServiceClient>,
   token: string,
-  job: SdkReleaseJob,
-  opts: { sleep?: (ms: number) => Promise<void> } = {},
+  job: StoredSdkReleaseJob,
+  opts: { sleep?: (ms: number) => Promise<void>; run?: PersistRun; now?: () => number } = {},
 ): Promise<Awaited<ReturnType<typeof syncSdkReleaseJob>>> {
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   return syncSdkReleaseJob(db, token, job, {
     persist: async (update) => {
       const row = update as Record<string, unknown>
       let failed = await writeSdkReleaseRow(db, job.id, row)
-      for (let attempt = 0; attempt < PERSIST_ATTEMPTS - 1; attempt++) {
+      const retries = opts.run?.gatewayDown ? [] : RETRY_AFTER_MS
+      for (const [attempt, waitMs] of retries.entries()) {
         if (failed == null || !isRetryablePersistMessage(failed)) break
         const cfRay = cloudflareRayId(failed)
         log.warn('retrying sdk release persist', {
@@ -107,17 +138,19 @@ export async function syncSdkReleaseJobRetryingPersist(
           detail: dbDiagnosticMessage(failed).slice(0, 300),
           transient: true,
         })
-        await sleep(100 * 2 ** attempt)
+        await sleep(waitMs)
         failed = await writeSdkReleaseRow(db, job.id, row)
       }
       if (failed == null) return null
       const transient = isRetryablePersistMessage(failed)
       const detail = dbDiagnosticMessage(failed).slice(0, 300)
       const cfRay = cloudflareRayId(failed)
-      // A blip that recovers is a warning above. Every attempt failing is an
-      // error so a lasting gateway outage still reaches Sentry.
       if (transient) {
-        log.error('failed to persist sync', {
+        if (opts.run) opts.run.gatewayDown = true
+        // The next run repairs one missed save. Several in a row are an error,
+        // so a lasting outage still reaches Sentry.
+        const lasting = missedSeveralRuns(job, (opts.now ?? Date.now)())
+        log[lasting ? 'error' : 'warn'](lasting ? 'failed to persist sync' : 'sdk release sync not stored in this run', {
           jobId: job.id,
           detail,
           ...(cfRay ? { cfRay } : {}),

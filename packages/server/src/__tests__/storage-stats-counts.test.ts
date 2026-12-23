@@ -36,7 +36,7 @@ vi.mock('../../supabase/functions/_shared/entitlements.ts', async (orig) => ({
 }))
 vi.mock('../../supabase/functions/api/shared.ts', async (orig) => ({
   ...(await orig<Record<string, unknown>>()),
-  ownedProjectIds: async () => state.ids,
+  enumerateAccessibleProjectIds: async () => state.ids,
   resolveOwnedProject: async () => ({ project: { id: state.ids[0], name: 'glot.it' } }),
 }))
 

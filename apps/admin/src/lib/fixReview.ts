@@ -39,6 +39,9 @@ export interface FixReview {
   fixAttemptId?: string | null
   state: FixReviewState
   label: string
+  /** The line above the pull request comment, and why the verdict was raised (server 2026-12-24+). */
+  heading?: string | null
+  verdictReason?: string | null
   /** The latest completed verdict, also while stale or while a re-review runs. */
   verdict: 'merge' | 'fix_first' | 'hold' | null
   stale?: boolean

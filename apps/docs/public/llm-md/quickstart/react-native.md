@@ -144,6 +144,9 @@ If nothing arrives:
   [Capacitor → React Native migration guide](/migrations/capacitor-to-react-native)
   covers porting an existing Capacitor app.
 
+Mushi Mushi counts visits. Say so in your privacy page, or turn it off with
+`analytics: { enabled: false }` ([what is sent](/security/what-leaves-the-browser#without-a-report)).
+
 ## If people sign in to your app
 
 Call `sdk?.identify(user.id)` (or `identifyWithToken(token)`) after sign-in,

@@ -120,8 +120,8 @@ export function saveRepo(projectId: string, grant: string, fullName: string) {
   })
 }
 
-/** "owner/repo" from a stored repo URL, or null. */
+/** "owner/repo" from a stored repo URL, or null. The name keeps its dots ("my.app"), only a last ".git" goes. */
 export function repoFullName(url: string | null | undefined): string | null {
-  const m = url ? /github\.com[/:]([^/]+)\/([^/#?]+?)(?:\.git)?\/?$/i.exec(url.trim()) : null
+  const m = url ? /github\.com[/:]([^/]+)\/([^/#?]+?)(?:\.git)?\/?(?:[#?].*)?$/i.exec(url.trim()) : null
   return m ? `${m[1]}/${m[2]}` : null
 }

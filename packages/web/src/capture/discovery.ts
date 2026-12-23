@@ -62,6 +62,8 @@ export interface DiscoveryCaptureOptions {
   onEvent: (e: DiscoveryEvent) => void;
   /** Areas whose text never leaves the page (capture/private.ts privateSelector). Default: the private floor. */
   privateSelector?: () => string;
+  /** Asked before each emission, so an answer given later counts. Default: allowed. */
+  allowed?: () => boolean;
   /** The PII scrubber, for the page title and the summary. Default: core's scrubPii. */
   scrub?: (text: string) => string;
 }
@@ -285,7 +287,7 @@ export function createDiscoveryCapture(opts: DiscoveryCaptureOptions): Discovery
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
 
   async function emitForCurrent() {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || opts.allowed?.() === false) return;
     const route = deriveRoute(
       window.location.pathname,
       window.location.hash,
