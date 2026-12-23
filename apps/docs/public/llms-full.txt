@@ -21313,7 +21313,7 @@ The SDK also asks for its settings and its latest version when a page loads. Whe
 - **Consent.** With `analytics: { consent: 'required' }` no visit or event is sent until you call `setConsent('granted')`. `setConsent('denied')` stops them at once.
 - **identify().** The user ID and traits go to the Mushi Mushi server as you wrote them; they do not pass the pattern scrubber. It keeps the ID, the name, a hash of the email, and other plain traits. Pass only what you need.
 - **Signed identity.** If you use `identifyWithToken()`, the token you signed goes along with every call to Mushi Mushi, visits included, until the person signs out. It carries what you put in it: usually the account ID, email and name.
-- **How long it is kept.** Product events: 90 days, or what you set for the app. Visits, found pages and rewards activity: no limit today. Deleting the app deletes its events, visits and found pages; rewards activity belongs to your team and goes when the person's data is erased.
+- **How long it is kept.** Product events: 90 days, or what you set for the app. Visits, found pages and rewards activity: no limit today. Deleting the app deletes its events, visits and found pages. Erasing one person's data deletes their events, visits and rewards activity; found pages stay, with only the one-way hash.
 - **Never sent without a report:** page text, screenshots, typed values, console lines, request bodies or headers, and the values of address parameters. Page inventory is the exception: it carries the page's title and a short summary.
 - **React Native** sends visits and product events the same way, with the screen name in place of the path and the reporter token as the ID. A phone has no Do Not Track signal, so use consent or `analytics: { enabled: false }`.
 - The Capacitor plugin and the iOS, Android and Flutter previews count no visits.
@@ -21334,6 +21334,7 @@ Every step below sends the report from the Mushi Mushi server, never from the br
 
 - **OpenAI or Anthropic.** On Mushi Mushi's keys the call goes to OpenAI today; Anthropic is the fallback. On your own keys it goes to Anthropic first and to OpenAI when that fails, on your account with them. Set **Run AI on** to OpenAI in [Settings](/admin/settings) and nothing goes to Anthropic.
 - **OpenRouter** passes a call on to one of these companies, when the others fail or when you add an OpenRouter key.
+- **Page inventory**, if you turn it on, goes to OpenAI or Anthropic too, also without a report: routes, page titles, summaries, test ids and request paths, to propose a list of what your app does.
 - **Cursor** runs the model saved for the app. That can be a model of another company, such as Grok (xAI) or Gemini (Google), which then gets the same content.
 - **TypeSafe**, through OpenRouter, gets reports only from the apps that Mushi Mushi's operator owns, never from yours.
 
