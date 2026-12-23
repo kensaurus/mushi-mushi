@@ -12,6 +12,7 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
+import { MIGRATION_JOBS } from '../../supabase/functions/_shared/scheduled-jobs.generated.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 const P1 = '1000000a-0000-4000-8000-000000000000'
@@ -350,9 +351,14 @@ describe('GET /v1/admin/doctor instance checks (self-host)', () => {
       }),
       { public: false },
     )
+    // Its scheduler has every job the migrations schedule, each run a moment ago.
+    const last_cron_at = new Date().toISOString()
+    const jobs = MIGRATION_JOBS.map(([jobname, schedule]) => ({ jobname, schedule, target: null, last_cron_at, last_cron_status: 'succeeded', last_cron_message: null }))
+    ;(state.db as { rpc: unknown }).rpc = async (fn: string) => ({ data: fn === 'mushi_scheduled_jobs' ? jobs : null, error: null })
     const res = await get('/v1/admin/doctor')
     const checks = byId(res.json.data.checks.map((c: { name: string }) => ({ ...c, id: c.name })))
     expect(checks.get('runtime_url')!.status).toBe('pass')
+    expect(checks.get('scheduled_jobs')!.status).toBe('pass')
     expect(checks.get('llm_key')!.status).toBe('pass')
     expect(checks.get('observability')!.status).toBe('info')
     expect(res.json.data.status).toBe('pass')
