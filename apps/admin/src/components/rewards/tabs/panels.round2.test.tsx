@@ -204,6 +204,15 @@ describe('Activity rules with no rule rows', () => {
   })
 })
 
+describe('Activity rules', () => {
+  it('names the rules that count for all apps of the team', async () => {
+    const rule = { base_points: 5, max_per_day: null, max_per_user_lifetime: null, multiplier_eligible: false, enabled: true, organization_id: 'o1' }
+    mocks.pages['/v1/admin/rewards/rules'] = [{ ...rule, id: 'r1', action: 'comment_posted', project_id: 'p1' }, { ...rule, id: 'r2', action: 'report.triaged', project_id: null }]
+    await render(createElement(ActivityRulesTab, { canEdit: true }))
+    expect([...container.querySelectorAll('tbody tr td:first-child')].map((c) => c.textContent)).toEqual(['comment_posted', 'report.triaged · all apps'])
+  })
+})
+
 describe('Simulator', () => {
   it('starts from the action names the live feed uses and suggests them', async () => {
     mocks.pages['/v1/admin/rewards/activity'] = { events: [], stats_24h: { total: 0, accepted: 0, rejected: 0, points_awarded: 0, rejection_rate_pct: 0, top_actions: [{ action: 'session_minute', count: 32 }] } }

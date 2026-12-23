@@ -41,7 +41,7 @@ import { resolveOrgPlan } from '../../_shared/org-billing.ts'
 import { tallyAwards, type AwardTally, leaderboardSearchTerm, plainIssues, rewardsWriteDenial } from '../../_shared/rewards-admin.ts'
 import { readAllPages } from '../../_shared/paged-read.ts'
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
-import { awardPointsForEndUser, basePointsFor, invalidateRuleCache } from '../../_shared/reputation.ts'
+import { awardPointsForEndUser, basePointsFor, invalidateRuleCache, readRewardRules } from '../../_shared/reputation.ts'
 import { dispatchRewardWebhook } from '../../_shared/reward-webhooks.ts'
 import { markJwtVerified, verifyHostJwt } from '../../_shared/verify-host-jwt.ts'
 import { projectHasSeenEndUser } from '../../_shared/end-user-footprint.ts'
@@ -1499,30 +1499,10 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       ?? c.req.header('X-Mushi-Project-Id')
       ?? null
 
-    const db = getServiceClient()
-
-    if (projectId) {
-      const { data: projRules, error: e1 } = await db
-        .from('reward_rules')
-        .select('*')
-        .eq('organization_id', orgId)
-        .eq('project_id', projectId)
-        .order('action', { ascending: true })
-
-      if (e1) return dbError(c, e1)
-      if ((projRules?.length ?? 0) > 0) return c.json({ ok: true, data: projRules ?? [] })
-    }
-
-    // Fall back to org-level rules (project_id IS NULL)
-    const { data, error } = await db
-      .from('reward_rules')
-      .select('*')
-      .eq('organization_id', orgId)
-      .is('project_id', null)
-      .order('action', { ascending: true })
-
+    // The rows that count for this app; a team-wide one has no project_id.
+    const { data, error } = await readRewardRules(getServiceClient(), orgId, projectId)
     if (error) return dbError(c, error)
-    return c.json({ ok: true, data: data ?? [] })
+    return c.json({ ok: true, data })
   })
 
   app.put('/v1/admin/rewards/rules', jwtAuth, async (c) => {
@@ -1561,10 +1541,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
     if (error) return dbError(c, error)
 
-    // Invalidate rule cache for all affected projects
-    for (const r of rows) {
-      if (r.project_id) invalidateRuleCache(r.project_id)
-    }
+    for (const r of rows) invalidateRuleCache(r.project_id ?? undefined)
 
     return c.json({ ok: true, data: data ?? [] })
   })
@@ -1665,6 +1642,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       const { data, error } = await db.from('reward_rules').insert(rulesToInsert).select('id')
       if (error) return dbError(c, error)
       insertedRules = data?.length ?? 0
+      invalidateRuleCache()
     }
     if (tiersToInsert.length > 0) {
       const { data, error } = await db.from('reward_tiers').insert(tiersToInsert).select('id')
@@ -2575,11 +2553,10 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     if (!parsed.success) return c.json({ ok: false, error: { code: 'INVALID_BODY', message: 'The request body is missing something or has a value that is not allowed.' } }, 422)
 
     const db = getServiceClient()
-    const { data: rules } = await db
-      .from('reward_rules')
-      .select('action, base_points, max_per_day, multiplier_eligible, enabled')
-      .eq('organization_id', orgId)
-      .eq('enabled', true)
+    // The same rules an award in this app reads.
+    const { data: rules, error: rulesErr } = await readRewardRules<{ action: string; base_points: number; max_per_day: number | null; enabled: boolean }>(
+      db, orgId, c.req.header('x-mushi-project-id') ?? null, 'action, base_points, max_per_day, enabled')
+    if (rulesErr) return dbError(c, rulesErr)
 
     const { data: tiers } = await db
       .from('reward_tiers')
@@ -2588,7 +2565,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       .eq('enabled', true)
       .order('points_threshold', { ascending: true })
 
-    const ruleMap = new Map((rules ?? []).map((r) => [r.action, r]))
+    const ruleMap = new Map(rules.map((r) => [r.action, r.enabled ? r : { ...r, base_points: 0 }]))
 
     let totalPoints = 0
     const breakdown: Array<{ action: string; count: number; per_event: number; subtotal: number; capped: boolean; unknown: boolean }> = []

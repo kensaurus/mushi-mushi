@@ -138,7 +138,11 @@ export function ActivityRulesTab({ canEdit }: { canEdit: boolean }) {
                   const cur = { ...rule, ...e }
                   return (
                     <tr key={rule.id}>
-                      <td className="py-2 pr-4 text-fg-secondary">{rule.action}</td>
+                      <td className="py-2 pr-4 text-fg-secondary">
+                        {rule.action}
+                        {/* No app of its own: a change here is a change for every app of the team. */}
+                        {rule.project_id === null && <span className="text-fg-muted"> · all apps</span>}
+                      </td>
                       <td className="py-2 pr-4">
                         <Input
                           type="number"

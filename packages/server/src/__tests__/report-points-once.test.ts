@@ -17,7 +17,11 @@ const { awardPoints, awardReportPointsOnce } = await import('../../supabase/func
 let answer: { data: unknown; error: { message: string; code?: string } | null }
 let calls: Array<[string, unknown]>
 const dbWith = (project: string, rules: Array<Record<string, unknown>> = []) => {
-  const db = makeFakeDb({ reward_rules: rules.map((r) => ({ project_id: project, enabled: true, ...r })), reporter_reputation: [] })
+  const db = makeFakeDb({
+    projects: [{ id: project, organization_id: 'team-1' }],
+    reward_rules: rules.map((r) => ({ organization_id: 'team-1', project_id: project, enabled: true, ...r })),
+    reporter_reputation: [],
+  })
   return Object.assign(db, { rpc: async (name: string, args: unknown) => { calls.push([name, args]); return answer } })
 }
 beforeEach(() => {

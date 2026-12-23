@@ -23,22 +23,79 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
 vi.mock('../../supabase/functions/_shared/entitlements.ts', () => ({ organizationHasPlanFeature: async () => true }))
 vi.stubGlobal('Deno', { env: { get: () => undefined, toObject: () => ({}) } })
 
+const { basePointsFor, invalidateRuleCache } = await import('../../supabase/functions/_shared/reputation.ts')
 const { registerRewardsRoutes } = await import('../../supabase/functions/api/routes/rewards.ts')
 
 const TEAM = 'team-1'
 const APP = '00000000-0000-4000-8000-000000000001'
+const SECOND_APP = '00000000-0000-4000-8000-000000000002'
 const FOREIGN_APP = '00000000-0000-4000-8000-000000000009'
 
 const app = new Hono()
 registerRewardsRoutes(app as never)
-const send = (method: string, path: string, body?: unknown) =>
-  app.request(path, { method, headers: { 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+const send = (method: string, path: string, body?: unknown, project = APP) =>
+  app.request(path, { method, headers: { 'Content-Type': 'application/json', 'X-Mushi-Project-Id': project }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+
+/** One rule row; `project_id` null is team-wide. */
+const row = (action: string, base_points: number, o: Record<string, unknown> = {}) =>
+  ({ id: `${action}-${base_points}`, organization_id: TEAM, project_id: null, action, base_points, max_per_day: null, enabled: true, ...o })
+const withRules = (...rules: Array<Record<string, unknown>>) => db.table('reward_rules').push(...rules)
+const points = (action: string, project = APP) => basePointsFor(db as never, project, action)
 
 beforeEach(() => {
+  invalidateRuleCache()
   db = makeFakeDb({
-    projects: [{ id: APP, organization_id: TEAM }, { id: FOREIGN_APP, organization_id: 'team-2' }],
+    projects: [{ id: APP, organization_id: TEAM }, { id: SECOND_APP, organization_id: TEAM }, { id: FOREIGN_APP, organization_id: 'team-2' }],
     reward_rules: [],
+    reward_tiers: [],
   }, { autoId: true })
+})
+
+describe('which rule counts', () => {
+  it("the app's own, then the team's, then the built-in points", async () => {
+    withRules(row('comment_posted', 3, { project_id: APP }), row('comment_posted', 4), row('report.triaged', 70))
+    expect(await points('comment_posted')).toBe(3)
+    expect(await points('comment_posted', SECOND_APP)).toBe(4)
+    expect(await points('report.triaged')).toBe(70)
+    expect(await points('report.submitted')).toBe(10)
+  })
+
+  it("an app can switch an action off for itself, and a team for all its apps", async () => {
+    withRules(row('comment_posted', 3, { project_id: APP, enabled: false }), row('comment_posted', 4), row('report.triaged', 70, { enabled: false }))
+    expect(await points('comment_posted')).toBe(0)
+    expect(await points('comment_posted', SECOND_APP)).toBe(4)
+    expect(await points('report.triaged')).toBe(0)
+  })
+
+  it("never another team's", async () => {
+    withRules(row('comment_posted', 900, { organization_id: 'team-2' }), row('report.triaged', 900, { organization_id: 'team-2', project_id: APP }))
+    expect(await points('comment_posted')).toBe(8)
+    expect(await points('report.triaged')).toBe(50)
+  })
+
+  it('a saved team-wide rule counts at once, not a minute later', async () => {
+    expect(await points('comment_posted')).toBe(8)
+    expect((await send('PUT', '/v1/admin/rewards/rules', [{ action: 'comment_posted', base_points: 5, project_id: null }])).status).toBe(200)
+    expect(await points('comment_posted')).toBe(5)
+  })
+})
+
+describe('GET /v1/admin/rewards/rules', () => {
+  it('lists the rules that count for the open app, off ones too', async () => {
+    withRules(row('b', 1, { project_id: APP, enabled: false }), row('b', 2), row('a', 3), row('c', 4, { project_id: SECOND_APP }))
+    const { data } = (await (await send('GET', '/v1/admin/rewards/rules')).json()) as { data: Array<Record<string, unknown>> }
+    expect(data.map((r) => [r.action, r.base_points, r.project_id, r.enabled])).toEqual([['a', 3, null, true], ['b', 1, APP, false]])
+  })
+})
+
+describe('POST /v1/admin/rewards/simulate', () => {
+  it('counts with the rules of the open app; one that is off gives 0', async () => {
+    withRules(row('a', 3), row('a', 9, { project_id: SECOND_APP }), row('b', 5, { enabled: false }))
+    const res = await send('POST', '/v1/admin/rewards/simulate', { events: [{ action: 'a', count: 2 }, { action: 'b' }, { action: 'z' }] })
+    const { data } = (await res.json()) as { data: { total_points: number; breakdown: Array<Record<string, unknown>> } }
+    expect(data.total_points).toBe(6)
+    expect(data.breakdown.map((b) => [b.action, b.per_event, b.unknown])).toEqual([['a', 3, false], ['b', 0, false], ['z', 0, true]])
+  })
 })
 
 describe('PUT /v1/admin/rewards/rules', () => {
