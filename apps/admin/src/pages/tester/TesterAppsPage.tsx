@@ -280,7 +280,7 @@ function AppCard({ app, picked, onJoin, onLeave, acting }: {
               <p className="text-2xs text-fg-faint pt-1">
                 Points awarded after developer review. 1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit.
               </p>
-              <p className="text-xs text-fg-muted">Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.</p>
+              <p className="text-xs text-fg-muted">Redeeming isn&apos;t open yet. Your points stay in your wallet.</p>
             </div>
           )}
         </div>

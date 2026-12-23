@@ -231,7 +231,7 @@ export function TesterWalletPage() {
     <div className="space-y-6">
         <TesterPageIntro
           title="Wallet"
-          description="Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet."
+          description="Redeeming isn't open yet. Your points stay in your wallet."
         />
 
         <TesterHelpBanner title="Redemption tips">

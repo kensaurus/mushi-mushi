@@ -15,11 +15,11 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL('https://kensaur.us/mushi-mushi'),
   title: {
-    default: 'Mushi Mushi Bounties — get paid to find bugs',
+    default: 'Mushi Mushi Bounties: find bugs, earn points',
     template: '%s · Mushi Mushi Bounties',
   },
   description:
-    'Browse apps, find bugs, and earn mushi-points for every accepted report.',
+    'Find bugs in real apps and earn mushi-points for every accepted report.',
   robots: { index: true, follow: true },
   // No `alternates.canonical` here — metadata inheritance would stamp the
   // homepage canonical onto every page that doesn't override it. Each page

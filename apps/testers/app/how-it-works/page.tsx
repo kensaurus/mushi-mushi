@@ -73,13 +73,13 @@ const SECTIONS = [
 
 export default function HowItWorksPage() {
   return (
-    <TestersPageShell>
+    <TestersPageShell redeemNote={false}>
       <div className="mx-auto max-w-3xl px-4 py-12">
         <div className="mb-12 text-center">
           <p className="testers-kicker mb-3">Mushi Mushi Bounties</p>
           <h1 className="mb-4 text-4xl font-bold">How it works</h1>
           <p className="testers-muted text-lg">
-            A complete guide to earning mushi-points through the Bounties marketplace. Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
+            A complete guide to earning mushi-points through the Bounties marketplace. Redeeming isn&apos;t open yet. Your points stay in your wallet.
           </p>
         </div>
 

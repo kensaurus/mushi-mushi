@@ -338,7 +338,7 @@ export function TesterHomePage() {
               to="/tester/learn#bounty-math"
               icon="💰"
               title="The bounty math"
-              description="1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit. Redeeming points is not switched on in the hosted service."
+              description="1,000 pts = $10 gift card or $13 Mushi Mushi Pro credit. Redeeming isn't open yet. Your points stay in your wallet."
             />
             <TesterLearnTile
               to="/tester/learn#kyc"
@@ -351,7 +351,7 @@ export function TesterHomePage() {
 
         <TesterPanel className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
           <Badge>Beta program</Badge>
-          <span>Questions or payout issues? Use Settings → Send feedback.</span>
+          <span>Questions about your points? Use Settings → Send feedback.</span>
         </TesterPanel>
     </div>
   )

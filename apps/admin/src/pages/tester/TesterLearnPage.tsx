@@ -35,7 +35,7 @@ const GUIDE: GuideItem[] = [
     id: 'the-loop',
     icon: '🔄',
     title: 'The loop',
-    summary: 'Browse → join → report → get paid in points.',
+    summary: 'Browse → join → report → earn points.',
     defaultOpen: true,
     bullets: [
       'Developers list apps with a bounty schedule (points per severity).',
@@ -65,7 +65,7 @@ const GUIDE: GuideItem[] = [
     title: 'Points & redemption',
     summary: '1,000 pts = $10 gift card or $13 Pro credit.',
     bullets: [
-      'Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.',
+      "Redeeming isn't open yet. Your points stay in your wallet.",
       'Per-app bounties vary — critical bugs can be 2,500+ pts.',
       'Free to join; you earn by contributing, not paying.',
       'Daily caps per app may apply (shown on each app card).',

@@ -5793,7 +5793,7 @@ description: Mushi Mushi Bounties is a crowd-testing marketplace. Publish your a
 
 # Mushi Mushi Bounties [#mushi-bounties]
 
-> **The loop closes faster with paid testers in it.**
+> **The loop closes faster with real testers in it.**
 
 Mushi Mushi Bounties is the crowd-testing marketplace built into the evolution loop.
 Developers publish their app or website to a public listing. Testers — real humans

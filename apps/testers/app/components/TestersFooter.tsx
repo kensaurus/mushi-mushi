@@ -4,7 +4,7 @@
  */
 import Link from 'next/link'
 
-export function TestersFooter() {
+export function TestersFooter({ redeemNote = true }: { redeemNote?: boolean }) {
   return (
     <footer className="border-t border-[var(--mushi-rule)] py-8 text-center text-sm testers-faint">
       <p>
@@ -23,7 +23,7 @@ export function TestersFooter() {
         {' · '}
         Gift cards powered by Tremendous · $599/yr cap before KYC
       </p>
-      <p className="mt-3">Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.</p>
+      {redeemNote && <p className="mt-3">Redeeming isn&apos;t open yet. Your points stay in your wallet.</p>}
       {/* Legal pages live in the docs export (another basePath), so these are
           plain absolute <a>s — next/link would prepend /mushi-mushi/testers. */}
       <p className="mt-3">

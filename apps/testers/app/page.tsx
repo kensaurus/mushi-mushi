@@ -8,9 +8,9 @@ import { platformLabel } from '@mushi-mushi/brand/platforms'
 import { TestersPageShell } from './components/TestersPageShell'
 
 export const metadata: Metadata = {
-  title: 'Mushi Mushi Bounties — crowd-testing marketplace',
+  title: 'Mushi Mushi Bounties: find bugs, earn points',
   description:
-    'Get paid to find bugs — browse apps on the Mushi Mushi Bounties crowd-testing marketplace and earn mushi-points for every accepted report.',
+    'Find bugs in real apps and earn mushi-points for every accepted report.',
   alternates: { canonical: 'https://kensaur.us/mushi-mushi/testers/' },
 }
 
@@ -55,15 +55,15 @@ export default async function MarketplacePage() {
   const adminUrl = process.env.NEXT_PUBLIC_ADMIN_URL ?? '/mushi-mushi/admin'
 
   return (
-    <TestersPageShell>
+    <TestersPageShell redeemNote={false}>
       <section className="mx-auto max-w-5xl px-4 py-16 text-center">
         <p className="testers-kicker mb-3">Mushi Mushi Bounties</p>
         <h1 className="text-4xl font-bold leading-tight md:text-5xl mb-4">
-          Find real bugs.<br />Earn real rewards.
+          Find real bugs.<br />Earn points.
         </h1>
         <p className="testers-muted mx-auto mb-8 max-w-2xl text-xl">
           Developers publish their apps. You find bugs. Every accepted report
-          earns mushi-points. Redeeming points is not switched on in the hosted service. Points you earn stay in your wallet.
+          earns mushi-points.
         </p>
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
           <a href={`${adminUrl}/login?as=tester`} className="testers-cta px-8 py-3 text-base">
@@ -78,7 +78,7 @@ export default async function MarketplacePage() {
           {[
             { icon: '🐛', title: 'Find bugs', body: "Use apps as a real user — then report what's broken. Your report goes straight to the developer's Mushi Mushi inbox." },
             { icon: '💰', title: 'Earn points', body: 'Every accepted bug earns mushi-points. The more critical, the more points. No spam, no filler.' },
-            { icon: '🎁', title: 'What points are worth', body: '1,000 points are worth $13 of Mushi Mushi plan credit or a $10 gift card.' },
+            { icon: '🎁', title: 'What points are worth', body: "1,000 points are worth $13 of Mushi Mushi plan credit or a $10 gift card. Redeeming isn't open yet. Your points stay in your wallet." },
           ].map(({ icon, title, body }) => (
             <div key={title} className="testers-panel p-5">
               <p className="mb-2 text-2xl">{icon}</p>
