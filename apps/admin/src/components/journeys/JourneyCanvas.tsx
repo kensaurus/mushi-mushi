@@ -226,7 +226,7 @@ export function JourneyCanvas({ map, hasScan, findings, selected, onSelect, coun
             <JourneyViewport width={layout.width} height={layout.height} frame={frame} onOverflow={onOverflow} />
             <FlowCanvasBackground />
             {layout.mode === 'sitemap' && (
-              // On a phone the hint wraps beside the "Whole map" button instead of running under it.
+              // mushi-mushi-allowlist: on a phone the hint wraps beside the "Whole map" button (9rem) instead of running under it
               <Panel position="top-left" className="max-sm:max-w-[calc(100%-9rem)]">
                 <span className="block rounded-sm bg-surface-raised/90 px-1.5 py-px text-2xs text-fg-muted">
                   Site hierarchy from the scan.{counted ? ' Real paths appear once visits are recorded.' : ''}
