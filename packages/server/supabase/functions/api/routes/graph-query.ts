@@ -687,7 +687,9 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
           429,
         );
       }
-      log.warn('rate limit RPC failed', { scope: 'raw-query', err: msg });
+      log.error('rate limit RPC failed; refusing the call', { scope: 'raw-query', err: msg });
+      c.header('Retry-After', '30');
+      return c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'Queries are paused for a moment. Try again shortly.' } }, 503);
     }
 
     const projectIds = await callerProjectIds(c, db, userId);

@@ -123,11 +123,23 @@ describe.each([['one answer', '/v1/admin/ask-mushi/messages'], ['a stream', '/v1
     expect(h.sent.join()).toContain('q'.repeat(20_000))
   })
 
-  it('an earlier turn that is longer is cut, and the conversation goes on', async () => {
-    const res = await say([{ role: 'user', content: 'z'.repeat(25_000) }, { role: 'assistant', content: 'y'.repeat(25_000) }, { role: 'user', content: 'and now?' }])
-    expect(res.status).toBe(200)
-    await res.text()
-    expect([/z{100,}/, /y{100,}/].map((r) => h.sent.join().match(r)?.[0].length)).toEqual([20_000, 20_000])
+  it('a long conversation keeps the question whole and the newest turns, 60,000 characters in all', async () => {
+    const turn = (role: string, letter: string, n: number) => ({ role, content: letter.repeat(n) })
+    const read = async (messages: unknown[]) => {
+      h.sent = []
+      const res = await say(messages)
+      expect(res.status).toBe(200)
+      await res.text()
+      return Object.fromEntries([...h.sent.join().matchAll(/([a-z])\1{99,}/g)].map((m) => [m[1], m[0].length]))
+    }
+    const q = turn('user', 'q', 20_000)
+    // Exactly full, then one character more: the oldest pair is left out, not cut.
+    expect(await read([turn('user', 'u', 10_000), turn('assistant', 'v', 10_000), turn('user', 'w', 10_000), turn('assistant', 'x', 10_000), q])).toEqual({ u: 10_000, v: 10_000, w: 10_000, x: 10_000, q: 20_000 })
+    expect(await read([turn('user', 'u', 10_001), turn('assistant', 'v', 10_000), turn('user', 'w', 10_000), turn('assistant', 'x', 10_000), q])).toEqual({ w: 10_000, x: 10_000, q: 20_000 })
+    // A gap is never closed with an older, shorter turn.
+    expect(await read([turn('user', 'u', 200), turn('assistant', 'v', 50_000), turn('user', 'w', 300), turn('assistant', 'x', 300), q])).toEqual({ w: 300, x: 300, q: 20_000 })
+    // What comes after the question counts too.
+    expect(await read([turn('user', 'u', 200), q, turn('assistant', 'z', 90_000)])).toEqual({ q: 20_000 })
   })
 
   it.each([

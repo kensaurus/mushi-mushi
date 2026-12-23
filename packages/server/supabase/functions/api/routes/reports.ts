@@ -91,8 +91,8 @@ import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } f
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
-/** Per person, the same number as the data questions (graph-query.ts). */
-const SIMILARITY_MAX_PER_HOUR = 60;
+/** Per person. An agent going through its reports with triage_issue makes one search each; the busiest hour up to 2026-12-24 had 43. */
+const SIMILARITY_MAX_PER_HOUR = 120;
 
 type ReportsDb = ReturnType<typeof getServiceClient>;
 
@@ -1105,9 +1105,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     }
     if (projectIds.length === 0) return c.json({ ok: true, data: { results: [] } });
 
-    // Every search pays for an embedding: as many an hour per person as data questions, and none
-    // when the counter can't be read. Only the MCP tools call this; the busiest hour up to
-    // 2026-12-24 had 43 calls.
+    // Every search pays for an embedding, so it stops when the counter can't be read. Only the MCP tools call this.
     const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
       p_user_id: userId,
       p_scope: 'reports-similarity',

@@ -37,7 +37,7 @@ import { dbError, enumerateAccessibleProjectIds, ownedProjectIds, requestedOrgan
 import { orFilterTerm } from '../../_shared/postgrest-filter.ts';
 import { reportRestricted } from '../../_shared/restricted-reports.ts';
 import { asRead } from '../../_shared/request-write-scope.ts';
-import { QUESTION_MAX_CHARS, questionTooLong } from '../../_shared/question-limit.ts';
+import { questionTooLong } from '../../_shared/question-limit.ts';
 
 // ============================================================
 // ASK MUSHI — scoped chat sidebar (Cmd/Ctrl+J)
@@ -79,12 +79,25 @@ interface AskMushiMessage {
 
 const lastQuestion = (messages: AskMushiMessage[]) => messages.slice(-20).findLast((m) => m?.role === 'user' && typeof m.content === 'string')?.content ?? '';
 
-/** The turns the model reads. The question was checked before; whatever else came along is cut at the same length. */
-const typedTurns = (messages: AskMushiMessage[]): AskMushiMessage[] =>
-  messages
-    .slice(-20)
-    .filter((m) => typeof m?.content === 'string' && m.content.trim().length > 0)
-    .map((m) => (m.content.length > QUESTION_MAX_CHARS ? { ...m, content: m.content.slice(0, QUESTION_MAX_CHARS) } : m));
+/** All turns of one call together, about 15,000 tokens. */
+const CONVERSATION_MAX_CHARS = 60_000;
+
+/**
+ * The turns the model reads: the question whole (its length was checked before), and of the last 20
+ * the newest that fit beside it. An answer whose own question is left out goes with it.
+ */
+function typedTurns(messages: AskMushiMessage[]): AskMushiMessage[] {
+  const turns = messages.slice(-20).filter((m) => typeof m?.content === 'string' && m.content.trim().length > 0);
+  const question = turns.findLast((m) => m.role === 'user');
+  let room = CONVERSATION_MAX_CHARS - (question?.content.length ?? 0);
+  const kept: AskMushiMessage[] = [];
+  for (const m of turns.reverse()) {
+    if (m !== question) room -= m.content.length;
+    if (m === question || room >= 0) kept.unshift(m);
+  }
+  const first = kept.findIndex((m) => m.role !== 'assistant');
+  return first > 0 ? kept.slice(first) : kept;
+}
 
 // Discriminated union for the structured assistant reply. Used by the
 // clarifying-question loop: when the request is ambiguous the model must

@@ -218,7 +218,7 @@ describe('a question to an AI, no app named: the apps of the chosen team, and th
 
   describe.each([
     ['/v1/admin/query', 'question', 'question', { p_user_id: PERSON, p_max_per_hour: 60 }],
-    ['/v1/admin/reports/similarity', 'query', 'search text', { p_user_id: PERSON, p_scope: 'reports-similarity', p_max_per_window: 60, p_window: '1 hour' }],
+    ['/v1/admin/reports/similarity', 'query', 'search text', { p_user_id: PERSON, p_scope: 'reports-similarity', p_max_per_window: 120, p_window: '1 hour' }],
   ])('%s', (path, field, words, claim) => {
     const claims: unknown[] = []
     let limit: string | null = null
@@ -253,6 +253,27 @@ describe('a question to an AI, no app named: the apps of the chosen team, and th
       const got = await ask('login fails')
       expect([got.status, got.error?.code, got.retry, asked]).toEqual([status, code, retry, []])
     })
+  })
+
+  it.each([
+    ['used up', 'rate_limit_exceeded', 429, 'RATE_LIMITED'],
+    ['cannot be read', 'no such function', 503, 'RATE_LIMIT_UNAVAILABLE'],
+  ])('own SQL does not run when the hourly limit is %s', async (_n, message, status, code) => {
+    const ran = vi.fn()
+    const rpc = db.rpc.bind(db)
+    db.rpc = ((fn: string, args: Record<string, unknown>) => {
+      if (/rate_limit_claim$/.test(fn)) return Promise.resolve({ data: null, error: message ? { message } : null })
+      if (fn !== 'execute_readonly_query') return rpc(fn, args)
+      ran()
+      return Promise.resolve({ data: [], error: null })
+    }) as never
+    const run = () => send('/v1/admin/query/raw', ONE, { method: 'POST', body: { sql: 'SELECT id FROM reports WHERE project_id = $1 LIMIT 1' } })
+    const res = await run()
+    expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([status, code])
+    expect(ran).not.toHaveBeenCalled()
+    message = ''
+    expect((await run()).status).toBe(200)
+    expect(ran).toHaveBeenCalledTimes(1)
   })
 
   it('a question that is not text is refused', async () => {
