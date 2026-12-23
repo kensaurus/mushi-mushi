@@ -16,6 +16,10 @@
  *   POST /v1/cli/projects/:id/keys    (cliTokenAuth) — mint a dual-scope key for an existing project
  *   POST /v1/cli/funnel               (apiKeyAuth)   — emit a CLI funnel event (mcp_setup_done etc.)
  *
+ *   Lazycow Studio starts the same sign-in with { client: 'lazycow' } (ADR 0074, third note). Its token
+ *   lists projects and makes "Lazycow videos" keys (videos:write), for the 10 minutes the request lives,
+ *   and is refused by every other route here.
+ *
  * SECURITY:
  *   - device_code is a random UUID — 128-bit entropy, never shown to the user.
  *   - user_code is 9-char XXXX-XXXX format — low entropy but shown only in
@@ -53,9 +57,10 @@ import { dbError, callerCanAccessProject } from '../shared.ts'
 import { emitFunnelEvent } from '../../_shared/setup-funnel.ts'
 import { insertProjectWithFreeSlug } from '../../_shared/project-slug.ts'
 import { seedSampleReport } from '../../_shared/sample-report.ts'
-import { evaluateTokenDelivery, maskIpHint, originVisible, parseClientId } from '../../_shared/cli-auth-helpers.ts'
+import { evaluateTokenDelivery, LAZYCOW_KEY, maskIpHint, originVisible, parseClientId, parseDeviceClient } from '../../_shared/cli-auth-helpers.ts'
 import { consolePageUrl } from '../../_shared/console-page-url.ts'
 import { withDispatchScope } from '../../_shared/key-action-scopes.ts'
+import { mintProjectApiKey, prepareApiKey } from '../../_shared/api-key-mint.ts'
 import { ipRateLimitActorId } from '../../_shared/rate-limit-actor.ts'
 
 /** Generate a 9-char user-friendly code in the format XXXX-XXXX (RFC 8628 §6.1). */
@@ -180,8 +185,13 @@ const statusLimit = deviceCodeLimit('cli_device_auth_status', 150)
  * Middleware: authenticate a CLI session token issued by the device-auth flow.
  * The CLI sends `Authorization: Bearer <hex>` or `X-Mushi-Cli-Token: <hex>`.
  * We hash it and look up cli_auth_requests by cli_token_hash.
+ *
+ * A Lazycow sign-in's token passes only where `anyClient` is set: the person approved app videos, not a CLI.
  */
-async function cliTokenAuth(c: Context<{ Variables: Variables }>, next: Next): Promise<Response | void> {
+const cliTokenAuth = (c: Context<{ Variables: Variables }>, next: Next) => deviceTokenAuth(c, next, false)
+const cliOrLazycowAuth = (c: Context<{ Variables: Variables }>, next: Next) => deviceTokenAuth(c, next, true)
+
+async function deviceTokenAuth(c: Context<{ Variables: Variables }>, next: Next, anyClient: boolean): Promise<Response | void> {
   const raw =
     c.req.header('X-Mushi-Cli-Token') ??
     (c.req.header('Authorization') ?? '').replace(/^Bearer\s+/i, '')
@@ -198,7 +208,7 @@ async function cliTokenAuth(c: Context<{ Variables: Variables }>, next: Next): P
 
   const { data: row, error } = await db
     .from('cli_auth_requests')
-    .select('user_id, expires_at, status')
+    .select('user_id, expires_at, status, client')
     .eq('cli_token_hash', tokenHash)
     .eq('status', 'approved')
     .single()
@@ -217,7 +227,16 @@ async function cliTokenAuth(c: Context<{ Variables: Variables }>, next: Next): P
     )
   }
 
+  const client = parseDeviceClient((row as { client?: string | null }).client)
+  if (client !== 'cli' && !anyClient) {
+    return c.json(
+      { ok: false, error: { code: 'FORBIDDEN', message: 'This sign-in is for app videos only.' } },
+      403,
+    )
+  }
+
   c.set('userId', row.user_id)
+  c.set('deviceClient', client)
   // As every sign-in: a changing request runs in the write scope (viewers read only, review r5).
   await runForRequestMethod(c.req.method, () => next())
 }
@@ -227,7 +246,8 @@ async function cliTokenAuth(c: Context<{ Variables: Variables }>, next: Next): P
 export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void {
   // ─── Start device-auth ───────────────────────────────────────────────────
   // POST /v1/cli/auth/device/start  (public)
-  // Body: { client_id?: string } — optional per-machine CLI identifier.
+  // Body: { client_id?: string, client?: 'lazycow' } — an optional per-machine identifier, and who asks
+  // (the CLI unless it says so). The answer repeats `client`, so Lazycow can tell an older server.
   // Returns device_code (secret, for CLI polling) + user_code (for the user
   // to read aloud/compare) + the browser verification URL.
   app.post('/v1/cli/auth/device/start', async (c) => {
@@ -249,8 +269,9 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
 
     const userCode = generateUserCode()
 
-    const body = (await c.req.json().catch(() => ({}))) as { client_id?: string }
+    const body = (await c.req.json().catch(() => ({}))) as { client_id?: string; client?: string }
     const clientId = parseClientId(body.client_id)
+    const client = parseDeviceClient(body.client)
 
     // Supersede this machine's earlier pending requests. A Ctrl+C'd or re-run
     // wizard leaves its previous row approvable for the full 10-minute TTL;
@@ -271,6 +292,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       .insert({
         user_code: userCode,
         client_id: clientId,
+        client,
         ip_hint: ip === 'unknown' ? null : ip,
       })
       .select('device_code, expires_at')
@@ -294,7 +316,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       eventName: 'cli_auth_started',
       dedupKey: data.device_code,
       source: 'cli',
-      metadata: { user_code: userCode },
+      metadata: { user_code: userCode, client },
     })
 
     return c.json({
@@ -303,6 +325,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
         device_code: data.device_code,
         user_code: userCode,
         verification_uri: verificationUri,
+        client,
         expires_in: 600, // seconds
         interval: 5,     // poll every 5 s
       },
@@ -392,7 +415,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       source: 'console',
     })
 
-    return c.json({ ok: true, data: { message: 'Approved — your CLI will connect in a moment.' } })
+    return c.json({ ok: true, data: { message: 'Approved. It will connect in a moment.' } })
   })
 
   // ─── Reject device-auth ──────────────────────────────────────────────────
@@ -573,7 +596,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient()
     const { data: row } = await db
       .from('cli_auth_requests')
-      .select('status, cli_token_claimed_at, expires_at, created_at, ip_hint, user_id')
+      .select('status, cli_token_claimed_at, expires_at, created_at, ip_hint, user_id, client')
       .eq('user_code', userCode)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -592,6 +615,8 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       data: {
         status: expired ? 'expired' : row.status,
         claimed: (row as Record<string, unknown>).cli_token_claimed_at != null,
+        // Who asks, so the page can say what an approval gives.
+        client: parseDeviceClient((row as { client?: string | null }).client),
         // RFC 8628 §5.4: when and from where the sign-in started, so a person notices a code someone
         // else sent them. Only the masked address leaves the server (cli-auth-helpers.ts maskIpHint).
         // Once approved, only the person who approved it sees where and when it started; before that,
@@ -608,7 +633,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
 
   // ─── List projects (CLI authenticated) ──────────────────────────────────
   // GET /v1/cli/projects  (cliTokenAuth)
-  app.get('/v1/cli/projects', cliTokenAuth, async (c) => {
+  app.get('/v1/cli/projects', cliOrLazycowAuth, async (c) => {
     const userId = c.get('userId') as string
     const db = getServiceClient()
 
@@ -630,7 +655,7 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, name, slug, created_at')
       .in('organization_id', writableOrgIds)
       .order('created_at', { ascending: false })
-      .limit(50)
+      .limit(c.get('deviceClient') === 'lazycow' ? 200 : 50) // Lazycow shows them all at once, to pair with its apps
 
     return c.json({ ok: true, data: { projects: projects ?? [] } })
   })
@@ -786,7 +811,8 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
   // can't be recovered, so we mint a fresh scoped key). Mirrors the
   // owner/admin gate of POST /v1/admin/projects/:id/keys, but accepts the CLI
   // device-auth token instead of a JWT.
-  app.post('/v1/cli/projects/:id/keys', cliTokenAuth, async (c) => {
+  // A Lazycow sign-in gets the one key it may have, whatever its body says, with the link to that app's videos.
+  app.post('/v1/cli/projects/:id/keys', cliOrLazycowAuth, async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('id')!
     const db = getServiceClient()
@@ -809,6 +835,24 @@ export function registerCliAuthRoutes(app: Hono<{ Variables: Variables }>): void
         { ok: false, error: { code: 'FORBIDDEN', message: 'Owner or admin access required' } },
         403,
       )
+    }
+
+    if (c.get('deviceClient') === 'lazycow') {
+      const prepared = prepareApiKey()
+      // Audit first (ADR 0090): no key without its record.
+      const refused = await requireAudit(c, db, {
+        projectId,
+        actorId: userId,
+        action: 'api_key.created',
+        resourceType: 'project_api_key',
+        resourceId: prepared.id,
+        metadata: { source: 'lazycow_connect', scopes: LAZYCOW_KEY.scopes, key_prefix: prepared.prefix, label: LAZYCOW_KEY.label },
+        actorType: 'cli',
+      })
+      if (refused) return refused
+      const made = await mintProjectApiKey(db, { projectId, label: LAZYCOW_KEY.label, scopes: LAZYCOW_KEY.scopes, prepared, createdBy: userId })
+      if (!made.ok) return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'The key could not be made' } }, 500)
+      return c.json({ ok: true, data: { key: prepared.key, prefix: prepared.prefix, scopes: LAZYCOW_KEY.scopes, view: consolePageUrl(`releases?view=videos&project=${projectId}`) } }, 201)
     }
 
     // Mint a full CLI key matching the project-create flow: report:write +

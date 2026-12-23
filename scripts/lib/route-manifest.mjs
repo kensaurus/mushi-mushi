@@ -70,7 +70,7 @@ const OWNERSHIP_SEEDS = [
  */
 const NOT_OWNERSHIP = new Set([
   'jwtAuth', 'apiKeyAuth', 'adminOrApiKey', 'requireAuth', 'requireAuthOrApiKey', 'jwtOrApiKey', 'docsTokenOrJwtAuth',
-  'cliTokenAuth', 'requireApiKeyScope', 'requireServiceRoleAuth', 'requireFeature', 'requireSuperAdmin', 'verifyUserToken',
+  'cliTokenAuth', 'cliOrLazycowAuth', 'requireApiKeyScope', 'requireServiceRoleAuth', 'requireFeature', 'requireSuperAdmin', 'verifyUserToken',
 ])
 
 function walkTs(dir) {

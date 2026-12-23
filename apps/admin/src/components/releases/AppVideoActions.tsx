@@ -66,7 +66,7 @@ function ConnectDialog({ code, onClose }: { code: string; onClose: () => void })
         </>
       }
     >
-      <p className="text-sm text-fg">In Lazycow, open the app's video, press Send to Mushi and paste this code. It is shown once.</p>
+      <p className="text-sm text-fg">In Lazycow, press Send to Mushi, then Use a code instead. This code is shown once.</p>
       <SecretArea className="mt-3">
         <code
           ref={field}

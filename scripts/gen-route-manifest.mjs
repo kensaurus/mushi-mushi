@@ -40,6 +40,7 @@ const AUTH_PATTERNS = [
   ['jwtOrApiKey', 'jwtOrApiKey'],
   // cli-auth.ts: the CLI's device-login token (POST /v1/cli/auth/token), not a project key.
   ['cliTokenAuth', 'cliToken'],
+  ['cliOrLazycowAuth', 'cliToken'],
   // After requireAuthOrApiKey and requireServiceRoleAuth, which it would also match.
   ['requireAuth', 'requireAuth'],
 ]
