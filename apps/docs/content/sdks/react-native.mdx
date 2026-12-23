@@ -388,7 +388,6 @@ export default function App() {
         rewards: {
           enabled: true,
           trackActivity: true,    // required on React Native: without it no activity is sent
-          consentMode: 'explicit',
           showInWidget: true,
         },
       }}
@@ -405,6 +404,9 @@ On React Native, `trackActivity: true` starts the timer that sends queued
 activity (every `flushIntervalMs`, default 5 minutes, minimum 30 seconds). It
 does not record anything by itself; activity comes from `recordActivity()`
 calls (below).
+
+The React Native SDK does not ask people for consent, and `consentMode` does nothing
+here. Ask in your app, and turn `rewards` on only for people who said yes.
 
 ### Wiring screen tracking
 

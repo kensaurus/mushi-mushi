@@ -319,7 +319,14 @@ The rewards pipeline stores:
   `verifyUserToken` (see [Monetary payouts](#monetary-payouts-p2)) before you
   point users at a privacy screen.
 
-If you use `consentMode: 'explicit'` (the default), the SDK surfaces a
-one-time prompt before the first `identify()` flush. The user's choice is
-persisted server-side in `end_users.opted_in`, so it follows them across
-devices.
+With `consentMode: 'explicit'` (the default), the web SDK asks each person once,
+after `identify()`. Until they say yes it records no activity and reads no points
+or tier. The answer, yes or no, is kept in that browser until they sign out, so on
+another device they are asked again. A yes also reaches `end_users.opted_in` with
+the first activity. A no stays in the browser: to record it on the server too, call
+`POST /v1/sdk/me/consent`.
+
+For a switch on your own settings page, call
+[`setRewardsConsent()`](/sdks/web#asking-for-consent-and-taking-it-back). The React
+Native SDK does not ask: ask there yourself, and turn `rewards` on only for people
+who said yes.

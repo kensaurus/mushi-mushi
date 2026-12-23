@@ -52,11 +52,80 @@ export function tierBadge(name: string): HTMLElement {
   return el;
 }
 
-export function consentBanner(onChoice: (granted: boolean) => void): HTMLElement {
-  const { el, shadow } = host('mushi-consent-banner', { bottom: '80px', zIndex: '2147483646', maxWidth: '280px' }, `
+/** The question in every language of the widget (i18n/). Kept here so it loads with the question. */
+export const CONSENT_COPY: Record<string, { title: string; body: string; yes: string; no: string }> = {
+  en: {
+    title: 'Earn rewards',
+    body: 'Help improve this app and earn points, badges, and perks for your contributions.',
+    yes: 'Enable',
+    no: 'No thanks',
+  },
+  ja: {
+    title: '特典を受け取る',
+    body: 'アプリの改善に協力すると、ポイント、バッジ、特典がもらえます。',
+    yes: '参加する',
+    no: '参加しない',
+  },
+  th: {
+    title: 'รับรางวัล',
+    body: 'ช่วยปรับปรุงแอปนี้ แล้วรับคะแนน เหรียญตรา และสิทธิพิเศษ',
+    yes: 'เข้าร่วม',
+    no: 'ไม่ ขอบคุณ',
+  },
+  es: {
+    title: 'Gana recompensas',
+    body: 'Ayuda a mejorar esta aplicación y gana puntos, insignias y ventajas por tus aportaciones.',
+    yes: 'Activar',
+    no: 'No, gracias',
+  },
+  zh: {
+    title: '获取奖励',
+    body: '帮助改进此应用，即可获得积分、徽章和福利。',
+    yes: '开启',
+    no: '不用了',
+  },
+};
+
+const CONTROLS = 'a[href],button,input,select,textarea,summary,[role="button"],[role="link"],[role="tab"]';
+
+/** Does `el` lie over one of the page's own controls? */
+function coversControl(el: HTMLElement): boolean {
+  if (typeof document.elementsFromPoint !== 'function') return false;
+  const r = el.getBoundingClientRect();
+  const step = 16;
+  for (let y = r.top + 1; y < r.bottom; y += step) {
+    for (let x = r.left + 1; x < r.right; x += step) {
+      const under = document.elementsFromPoint(x, y).find((hit) => hit !== el);
+      if (under?.closest(CONTROLS)) return true;
+    }
+  }
+  return false;
+}
+
+export interface ConsentQuestionOptions {
+  /** The widget's corner, offsets and language. */
+  place?: (el: HTMLElement) => void;
+  /** Shown even when no free place is left. */
+  requested?: boolean;
+  /** null: closed with Escape, no answer. */
+  onChoice: (granted: boolean | null) => void;
+}
+
+/** Shows the question. Returns what takes it away. */
+export function consentQuestion({ place, requested, onChoice }: ConsentQuestionOptions): () => void {
+  const edge = (side: string) => `var(--mushi-${side}, calc(24px + env(safe-area-inset-${side}, 0px)))`;
+  const { el, shadow } = host('mushi-consent-banner', { right: '', zIndex: '2147483646' }, `
     <style>
-      :host { display: block; }
+      :host { display: block; box-sizing: border-box; width: fit-content; max-width: 280px; }
+      :host([data-corner$="right"]) { left: 8px; right: ${edge('right')}; margin-left: auto; }
+      :host([data-corner$="left"]) { right: 8px; left: ${edge('left')}; margin-right: auto; }
+      :host([data-corner^="bottom"]) { bottom: ${edge('bottom')}; }
+      :host([data-corner^="top"]) { top: ${edge('top')}; }
       .banner {
+        box-sizing: border-box;
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
+        overflow: auto;
         background: ${MUSHI_COLORS_LIGHT.paperRaised};
         border: 1px solid ${MUSHI_COLORS_LIGHT.ruleStrong};
         border-radius: 12px;
@@ -64,32 +133,100 @@ export function consentBanner(onChoice: (granted: boolean) => void): HTMLElement
         padding: 14px 16px;
         font-size: 13px;
         line-height: 1.5;
+        overflow-wrap: anywhere;
         color: ${MUSHI_COLORS_LIGHT.inkMuted};
       }
       .title { font-weight: 700; margin-bottom: 6px; color: ${MUSHI_COLORS_LIGHT.ink}; }
-      .actions { display: flex; gap: 8px; margin-top: 10px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
       button {
-        flex: 1;
+        flex: 1 1 auto;
+        min-width: 44px;
+        min-height: 44px;
+        max-width: 100%;
         padding: 6px 10px;
         border-radius: 6px;
         border: none;
         cursor: pointer;
-        font-size: 12px;
+        font-family: inherit;
+        font-size: 13px;
         font-weight: 600;
+        line-height: 1.3;
       }
+      button:focus-visible { outline: 2px solid ${MUSHI_COLORS_LIGHT.ink}; outline-offset: 2px; }
       .accept { background: ${MUSHI_COLORS_LIGHT.accent}; color: ${MUSHI_COLORS_LIGHT.paperRaised}; }
       .decline { background: ${MUSHI_COLORS_LIGHT.paper}; color: ${MUSHI_COLORS_LIGHT.inkMuted}; }
     </style>
-    <div class="banner">
-      <div class="title">🎯 Earn rewards</div>
-      <div>Help improve this app and earn points, badges, and perks for your contributions.</div>
+    <div class="banner" role="region" aria-labelledby="title">
+      <div class="title" id="title"></div>
+      <div id="body"></div>
       <div class="actions">
-        <button class="accept" id="accept">Enable</button>
-        <button class="decline" id="decline">No thanks</button>
+        <button type="button" class="accept" id="accept"></button>
+        <button type="button" class="decline" id="decline"></button>
       </div>
     </div>
   `);
-  shadow.getElementById('accept')?.addEventListener('click', () => onChoice(true));
-  shadow.getElementById('decline')?.addEventListener('click', () => onChoice(false));
-  return el;
+  let lang = '';
+  const putByLauncher = () => {
+    el.dataset.corner = 'bottom-right';
+    place?.(el);
+    lang ||= CONSENT_COPY[el.lang] ? el.lang : 'en';
+    el.lang = lang;
+  };
+  putByLauncher();
+  const copy = CONSENT_COPY[lang]!;
+  shadow.getElementById('title')!.textContent = copy.title;
+  shadow.getElementById('body')!.textContent = copy.body;
+  shadow.getElementById('accept')!.textContent = copy.yes;
+  shadow.getElementById('decline')!.textContent = copy.no;
+
+  // Where the keyboard came from: it goes back there when the question closes.
+  let from: HTMLElement | null = null;
+  const inside = () => shadow.activeElement !== null;
+  shadow.addEventListener('focusin', (e) => {
+    const last = (e as FocusEvent).relatedTarget;
+    if (last instanceof HTMLElement && !shadow.contains(last)) from = last;
+  });
+  const answer = (granted: boolean | null) => {
+    const back = inside() ? from : null;
+    onChoice(granted);
+    if (back?.isConnected) back.focus();
+  };
+  shadow.getElementById('accept')!.addEventListener('click', () => answer(true));
+  shadow.getElementById('decline')!.addEventListener('click', () => answer(false));
+  shadow.addEventListener('keydown', (e) => {
+    if ((e as KeyboardEvent).key !== 'Escape') return;
+    // Only from inside, so a dialog of the page keeps its own Escape.
+    e.stopPropagation();
+    answer(null);
+  });
+
+  /** By the launcher; else at the other edge; else hidden until a place is free. */
+  const settle = () => {
+    putByLauncher();
+    el.style.visibility = '';
+    if (!coversControl(el)) return;
+    const near = el.dataset.corner!;
+    el.dataset.corner = near.startsWith('top') ? near.replace('top', 'bottom') : near.replace('bottom', 'top');
+    if (!coversControl(el)) return;
+    el.dataset.corner = near;
+    if (!requested) el.style.visibility = 'hidden';
+  };
+  document.body.appendChild(el);
+  settle();
+
+  // A click may open another page or a menu. A scroll only matters while it is hidden,
+  // so the question does not jump about while somebody reads.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const later = (e: Event) => {
+    if (e.target === el || inside() || (e.type === 'scroll' && el.style.visibility !== 'hidden')) return;
+    clearTimeout(timer);
+    timer = setTimeout(settle, 300);
+  };
+  const events = ['scroll', 'resize', 'click'];
+  for (const name of events) window.addEventListener(name, later, { capture: true, passive: true });
+  return () => {
+    clearTimeout(timer);
+    for (const name of events) window.removeEventListener(name, later, { capture: true });
+    el.remove();
+  };
 }

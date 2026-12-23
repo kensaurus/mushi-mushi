@@ -123,6 +123,17 @@ describe('a yes to rewards', () => {
     await vi.waitFor(() => expect(document.getElementById('mushi-consent-banner')).not.toBeNull());
   });
 
+  it('comes before any request about their points', async () => {
+    const sdk = Mushi.init(asking);
+    const about = () => calls.filter((c) => /\/me\/(points|tier)/.test(c.url));
+    sdk.identify('person-a');
+    await vi.waitFor(() => expect(document.getElementById('mushi-consent-banner')).not.toBeNull());
+    expect(about()).toEqual([]);
+    sdk.setRewardsConsent('granted');
+    await vi.waitFor(() => expect(about()).not.toEqual([]));
+    expect(document.getElementById('mushi-consent-banner')).toBeNull();
+  });
+
   it('goes with a sign-out', () => {
     localStorage.setItem(CONSENT, '1');
     const sdk = Mushi.init(asking);

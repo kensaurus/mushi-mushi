@@ -920,8 +920,9 @@ export interface MushiRewardsConfig {
    */
   showNotifications?: boolean;
   /**
-   * 'auto'     — immediately opt the user in when identify() is called.
-   * 'explicit' — SDK surfaces a one-time consent prompt. Default 'explicit'.
+   * 'auto'     — opt the user in when identify() is called, unless they said no.
+   * 'explicit' — the SDK asks once; nothing is sent before a yes. Default 'explicit'.
+   * The web SDK asks. The React Native SDK does not: ask there yourself.
    */
   consentMode?: 'auto' | 'explicit';
   /**
@@ -1702,6 +1703,16 @@ export interface MushiSDKInstance {
    * For product analytics (funnels, paths, people) use `track()` instead.
    */
   recordActivity(action: string, metadata?: Record<string, unknown>): void;
+
+  /**
+   * The person's answer about the rewards program, for a switch on your own
+   * settings page. `'granted'` starts it, `'denied'` stops it: nothing more is
+   * recorded, and what was waiting is dropped. `'ask'` shows the SDK's question
+   * again to a signed-in person; their old answer counts until they give a new one.
+   * The answer is kept on this device until they sign out. `'denied'` does not
+   * delete what was recorded before. Separate from `setConsent()` (analytics).
+   */
+  setRewardsConsent(state: 'granted' | 'denied' | 'ask'): void;
 
   // ─── Product analytics (Users & Funnels) ──────────────────────────
 

@@ -64,6 +64,8 @@ import { exposeMarketingRecorder } from './marketing-recorder';
 import {
   initRewards,
   forgetRewards,
+  setRewardsConsent,
+  takesPart,
   teardown as teardownRewards,
   enqueue as enqueueActivity,
   getTier as getRewardsTier,
@@ -819,29 +821,35 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       userId,
       traits,
       reporterToken: reporterTokenForProject,
+      place: (el) => widget.placeByLauncher(el),
+      onConsent: (granted) => showRewardsPoints(userId, granted),
     };
     initRewards(rewardsCtx);
-    if (activeConfig.rewards.showInWidget !== false) {
-      void apiClient.getMyPoints(userId).then((res) => {
-        if (!res.ok || userInfo?.id !== userId) return;
-        const d = res.data as {
-          total_points?: number;
-          tier?: { slug?: string; display_name?: string; points_threshold?: number } | null;
-          next_tier?: { display_name?: string; points_threshold?: number } | null;
-          report_submit_pts?: number;
-        };
-        widget.setRewardsState({
-          tier: d.tier
-            ? { slug: d.tier.slug ?? 'free', displayName: d.tier.display_name ?? 'Free', pointsThreshold: d.tier.points_threshold ?? 0 }
-            : null,
-          nextTier: d.next_tier
-            ? { displayName: d.next_tier.display_name ?? '', pointsThreshold: d.next_tier.points_threshold ?? 0 }
-            : null,
-          totalPoints: d.total_points ?? 0,
-          pointsForReport: d.report_submit_pts ?? 50,
-        });
-      }).catch(() => { /* non-fatal */ });
-    }
+  }
+
+  /** The person's points for the widget: read once they take part, gone when they stop. */
+  function showRewardsPoints(userId: string, granted: boolean): void {
+    if (!granted) widget.setRewardsState(null);
+    if (!granted || activeConfig.rewards?.showInWidget === false) return;
+    void apiClient.getMyPoints(userId).then((res) => {
+      if (!res.ok || userInfo?.id !== userId || !takesPart()) return;
+      const d = res.data as {
+        total_points?: number;
+        tier?: { slug?: string; display_name?: string; points_threshold?: number } | null;
+        next_tier?: { display_name?: string; points_threshold?: number } | null;
+        report_submit_pts?: number;
+      };
+      widget.setRewardsState({
+        tier: d.tier
+          ? { slug: d.tier.slug ?? 'free', displayName: d.tier.display_name ?? 'Free', pointsThreshold: d.tier.points_threshold ?? 0 }
+          : null,
+        nextTier: d.next_tier
+          ? { displayName: d.next_tier.display_name ?? '', pointsThreshold: d.next_tier.points_threshold ?? 0 }
+          : null,
+        totalPoints: d.total_points ?? 0,
+        pointsForReport: d.report_submit_pts ?? 50,
+      });
+    }).catch(() => { /* non-fatal */ });
   }
 
   async function takePageScreenshot(): Promise<string | null> {
@@ -2377,6 +2385,10 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       enqueueActivity({ action, metadata });
     },
 
+    setRewardsConsent(state) {
+      setRewardsConsent(projectId, state);
+    },
+
 
     track(event, properties) {
       return trackEvent(event, properties);
@@ -2831,6 +2843,7 @@ function createNoopInstance(): MushiSDKInstance {
     getReputation: async () => null,
     getTier: async () => null,
     recordActivity: () => {},
+    setRewardsConsent: () => {},
     track: () => false,
     setConsent: () => {},
     getAnonymousId: () => null,
