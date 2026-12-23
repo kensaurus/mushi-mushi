@@ -36,9 +36,8 @@ export function CountVisitsCard({ projectId }: { projectId: string }) {
   return (
     <div id={countVisitsAnchor(projectId)} className="scroll-mt-chrome space-y-2">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-1.5">
-          <h4 className="shrink-0 text-xs font-medium text-fg">Count visits</h4>
-          <HelpNote>
+        <div className="min-w-0">
+          <HelpNote lead={<h4 className="text-xs font-medium text-fg">Count visits</h4>}>
             Visits, page views, product events, sign-ins and pages found while people browse. When off, Mushi Mushi
             stores none of them, whatever the app sends. User activity, Users &amp; funnels and Journeys then get
             nothing new. Bug reports and rewards stay as they are.
