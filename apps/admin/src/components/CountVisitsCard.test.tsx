@@ -63,7 +63,9 @@ describe('CountVisitsCard', () => {
     expect(container.textContent).toContain('Retry')
   })
 
-  it('a reader who may not change it gets a disabled switch', async () => {
-    expect((await render({ data: { visits: false, productEvents: false, canEdit: false } }))?.disabled).toBe(true)
+  it.each([[true, 'On'], [false, 'Off']])('a member who may not change it still reads the state (%s)', async (visits, word) => {
+    expect((await render({ data: { visits, productEvents: visits, canEdit: false } }))?.disabled).toBe(true)
+    expect(container.querySelector('[data-testid="count-visits-state"]')?.textContent).toBe(word)
+    expect(container.textContent).toContain('Only owners and admins')
   })
 })

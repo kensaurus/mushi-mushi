@@ -25,7 +25,7 @@
       "upgrade": {
         "change": "Nothing for an app that leaves the switch on. When Mushi Mushi cannot read the setting, it now stores none of these for that moment; product events used to be stored then.",
         "default": "unchanged",
-        "turnOff": "Projects, then the app's SDK settings, Count visits. A change takes up to a minute. What was stored before stays."
+        "turnOff": "Projects, then the app, Count visits. A change takes up to a minute. What was stored before stays."
       }
     },
     {

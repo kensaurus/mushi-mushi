@@ -9038,7 +9038,7 @@ Events are retained for **90 days** per project by default
 (`project_settings.events_retention_days`); a cron deletes older rows.
 
 **Count visits** turns ingest off for one app: in the console, open
-**Projects**, then the app's SDK settings. The server then stores no visits,
+**Projects**, then the app. The server then stores no visits,
 page views, product events, sign-ins or pages found while people browse,
 whatever version of the SDK the app runs. Bug reports and rewards stay as they
 are. What was stored before stays. A change takes up to a minute. Console pages that
@@ -21300,7 +21300,7 @@ Mushi Mushi counts visits, also from people who never file a report. This is on 
 Mushi.init({ projectId: '…', apiKey: '…', analytics: { enabled: false } })
 ```
 
-Or without a release: in the console, open **Projects**, then the app's SDK settings, and switch **Count visits** off. The server then stores no visits, page views, product events or found pages, whatever SDK version the app runs, and newer SDKs stop sending them. On somebody's very first page the SDK may still send its start call before it has read the switch; the server throws it away. Bug reports and rewards stay as they are.
+Or without a release: in the console, open **Projects**, then the app, and switch **Count visits** off. The server then stores no visits, page views, product events or found pages, whatever SDK version the app runs, and newer SDKs stop sending them. On somebody's very first page the SDK may still send its start call before it has read the switch; the server throws it away. Bug reports and rewards stay as they are.
 
 | Call | On by default | What it carries | How often | What stops it |
 | --- | --- | --- | --- | --- |
@@ -25958,7 +25958,7 @@ Requires a console JWT and the active project (`x-project-id` via `apiFetch`).
 Backed by the `project_activity_summary` RPC.
 
 If numbers are zero after a real install, confirm the SDK has `trackSessions`
-enabled (default on), that **Count visits** is on in the app's SDK settings (the page says when it is off),
+enabled (default on), that **Count visits** is on for the app under **Projects** (the page says when it is off),
 and that ingest is healthy under [SDK health](/admin/sdk-health).
 With `trackSessions: 'on-demand'` visits are recorded only while a recording
 window is open on the [Journey optimizer](/admin/journeys) page, or in a tab
