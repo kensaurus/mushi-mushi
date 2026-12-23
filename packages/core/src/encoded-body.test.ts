@@ -120,6 +120,26 @@ describe('sendJson', () => {
       expect((await send(`${API}/v1/admin/a`, init, f)).status).toBe(400);
     });
 
+    it.each([
+      [401, 'INVALID_API_KEY'],
+      [403, 'INSUFFICIENT_SCOPE'],
+    ])('our own %i is final: no question and no second try', async (status, code) => {
+      const f = vi.fn<typeof fetch>().mockImplementation(async () => json({ ok: false, error: { code } }, status));
+      expect((await send(`${API}/v1/admin/a`, init, f)).status).toBe(status);
+      expect(urls(f)).toEqual(['/v1/admin/a']);
+    });
+
+    it('a page whose connection fails gets that error, not one about the question', async () => {
+      const failed = new TypeError('Failed to fetch');
+      const f = vi.fn<typeof fetch>().mockRejectedValueOnce(failed).mockRejectedValue(new TypeError('health'));
+      vi.stubGlobal('document', {});
+      try {
+        await expect(send(`${API}/v1/admin/a`, init, f)).rejects.toBe(failed);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('a report needs no question', async () => {
       const f = server(() => json({}));
       await send(`${API}/v1/reports`, init, f);
