@@ -470,6 +470,22 @@ describe('fixContextOf and the sample bug', () => {
   })
 })
 
+describe('the warnings about a report\'s own text', () => {
+  const row = { id: 'r1', description: 'x', ai_addressed_text: { places: ['console'], hidden: false }, risky_command_text: { places: ['network'] } }
+
+  it('travel with the report, its evidence and the fix context', () => {
+    const both = { ai_addressed_text: row.ai_addressed_text, risky_command_text: row.risky_command_text }
+    expect(projectReportDetail(row, false)).toMatchObject(both)
+    expect(reportEvidenceOf(row, 'r1')).toMatchObject(both)
+    expect(fixContextOf(row)).toMatchObject({ aiAddressedText: both.ai_addressed_text, riskyCommandText: both.risky_command_text })
+  })
+
+  it('are null, not missing, when nothing was found or an older server says nothing', () => {
+    expect(fixContextOf({ id: 'r1' })).toMatchObject({ aiAddressedText: null, riskyCommandText: null })
+    expect(reportEvidenceOf({ id: 'r1' }, 'r1')).toMatchObject({ ai_addressed_text: null, risky_command_text: null })
+  })
+})
+
 describe('the fix prompt goes out once', () => {
   const PROMPT = 'You are fixing a bug. Everything you need is below.'
   it('beside the fix context, the report no longer repeats the prompt', () => {
