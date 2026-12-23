@@ -282,6 +282,58 @@ describe('sync persist retry (Mushi report 547db71b)', () => {
     expect(reported).not.toContain('<!DOCTYPE')
   })
 
+  describe('a dropped connection (2026-12-22)', () => {
+    const RESET = 'TypeError: error sending request from 10.0.0.1:59860 for https://db.example/rest/v1/sdk_upgrade_jobs: client error (SendRequest): connection error: connection reset'
+    const NOW = Date.parse('2026-12-22T15:00:00Z')
+    const agoMin = (min: number) => new Date(NOW - min * 60_000).toISOString()
+    const reported = () => JSON.stringify(vi.mocked(reportMessage).mock.calls)
+    async function sync(resets: number, job: object, run?: { gatewayDown: boolean }) {
+      vi.mocked(reportMessage).mockClear()
+      gh.checks.mockResolvedValue({ status: 'completed', conclusion: 'success' })
+      const waits: number[] = []
+      const gateway = withUpdateFailures(db, Array.from({ length: resets }, () => ({ message: RESET })))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const result = await syncSdkReleaseJobRetryingPersist(gateway.db as never, 'tok', { ...STORED, ...job } as never, {
+        sleep: async (ms) => void waits.push(ms), now: () => NOW, run,
+      })
+      const warned = warn.mock.calls.map((call) => String(call[0])).join('\n')
+      warn.mockRestore()
+      return { ok: result.ok, waits, tries: gateway.attempts(), warned }
+    }
+
+    it('is tried again over some seconds', async () => {
+      expect(await sync(2, { check_run_updated_at: agoMin(5) })).toMatchObject({ ok: true, tries: 3, waits: [1_000, 3_000] })
+      expect(reportMessage).not.toHaveBeenCalled()
+    })
+
+    it.each([[5], [10]])('a run missed %i minutes after the last save is a warning', async (min) => {
+      const run = await sync(3, { check_run_updated_at: agoMin(min) })
+      expect(run).toMatchObject({ ok: false, tries: 3 })
+      expect(run.warned).toContain('sdk release sync not stored in this run')
+      expect(reportMessage).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['third run missed in a row', { check_run_updated_at: agoMin(15) }],
+      ['never stored, pull request opened long ago', { check_run_updated_at: null, finished_at: agoMin(60) }],
+      ['no time known', { check_run_updated_at: null }],
+    ])('reaches Sentry: %s', async (_, job) => {
+      await sync(3, job)
+      expect(reported()).toContain('failed to persist sync')
+    })
+
+    it('a new job that was never stored gets the same patience', async () => {
+      await sync(3, { check_run_updated_at: null, finished_at: agoMin(4) })
+      expect(reportMessage).not.toHaveBeenCalled()
+    })
+
+    it('after one job used up its tries, the others of that run get one each', async () => {
+      const run = { gatewayDown: false }
+      await sync(3, { check_run_updated_at: agoMin(5) }, run)
+      expect(await sync(3, { check_run_updated_at: agoMin(5) }, run)).toMatchObject({ ok: false, tries: 1, waits: [] })
+    })
+  })
+
   it('retries when the update throws a gateway page', async () => {
     vi.mocked(reportMessage).mockClear()
     gh.checks.mockResolvedValue({ status: 'completed', conclusion: 'success' })
