@@ -61,13 +61,13 @@ export function milestoneLines(milestones: readonly Milestone[]): string[] {
   return milestones.map((m) => `[${m.done ? 'x' : ' '}] ${m.label}${m.detail ? `: ${m.detail}` : ''}`)
 }
 
-/** The wizard's last line. "Setup complete." needs every milestone done. */
 /** Frameworks whose SDK counts visits by itself: not the server ones, and not the Capacitor plugin. */
 export function visitsNote(framework: FrameworkId): string | null {
   if (isServerFramework(framework) || framework === 'capacitor') return null
   return 'Mushi Mushi counts visits. Say so in your privacy page, or turn it off with analytics: { enabled: false } next to your project ID.'
 }
 
+/** The wizard's last line. "Setup complete." needs every milestone done. */
 export function wizardOutro(milestones: readonly Milestone[], install: WizardEvidence['install']): string {
   if (install.failed) {
     return `Setup failed: the install did not finish. Run \`${install.command}\`, then run the wizard again.`

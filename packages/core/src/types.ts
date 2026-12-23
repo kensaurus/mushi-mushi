@@ -633,6 +633,8 @@ export interface MushiCaptureConfig {
    *     distinct users without ever seeing identity
    *
    * Nothing else. No DOM beyond the summary, no query values, no PII.
+   *
+   * Follows Do Not Track, Global Privacy Control and the analytics consent.
    */
   discoverInventory?: boolean | MushiDiscoverInventoryConfig;
   /**

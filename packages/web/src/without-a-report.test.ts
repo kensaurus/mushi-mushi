@@ -74,14 +74,32 @@ describe('without a report', () => {
     ['everything on', {}, ['activity', 'discovery', 'events', 'session']],
     ['trackSessions: false', { trackSessions: false }, ['activity', 'discovery', 'events']],
     ['analytics.enabled: false', { analytics: { enabled: false } }, ['activity', 'discovery']],
-    ["analytics.consent: 'required', no answer yet", { analytics: { consent: 'required' } }, ['activity', 'discovery']],
+    ["analytics.consent: 'required', no answer yet", { analytics: { consent: 'required' } }, ['activity']],
   ])('%s', async (_name, config, calls) => {
     expect(await visit(config)).toEqual(calls);
   });
 
-  it.each([['doNotTrack', '1'], ['globalPrivacyControl', true]] as const)('%s stops visits and events', async (name, value) => {
+  it.each([['doNotTrack', '1'], ['globalPrivacyControl', true]] as const)('%s stops visits, events and page inventory', async (name, value) => {
     browserSays(name, value);
-    expect(await visit()).toEqual(['activity', 'discovery']);
+    expect(await visit()).toEqual(['activity']);
+  });
+
+  it('the signals count for nothing when the app says so', async () => {
+    browserSays('globalPrivacyControl', true);
+    expect(await visit({ analytics: { respectDoNotTrack: false } })).toEqual(['activity', 'discovery', 'events', 'session']);
+  });
+
+  it('page inventory starts and stops with the consent', async () => {
+    await visit({ analytics: { consent: 'required' } });
+    Mushi.getInstance()!.setConsent('granted');
+    await hashed();
+    const pages = () => sent.filter((c) => c.url.endsWith('/discovery')).length;
+    expect(pages()).toBe(1);
+    Mushi.getInstance()!.setConsent('denied');
+    history.pushState({}, '', '/other');
+    await vi.advanceTimersByTimeAsync(95_000);
+    await hashed();
+    expect(pages()).toBe(1);
   });
 
   it("activity waits for a yes: 'auto' alone sends none", async () => {

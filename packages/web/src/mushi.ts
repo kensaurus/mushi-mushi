@@ -51,6 +51,8 @@ import {
   markPageUnloading,
   flushLastOutboundOnUnload,
   type MushiReportFeeling,
+  dntActive,
+  resolveAnalyticsConsent,
 } from '@mushi-mushi/core';
 // Its own entry: the core bundle has a size limit, and apps without a provider skip it.
 import { collectDiagnostics, type MushiDiagnosticsProvider } from '@mushi-mushi/core/diagnostics';
@@ -576,6 +578,11 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         getUserId: () => userInfo?.id ?? null,
         getSessionId,
         privateSelector,
+        // The browser's signals and the analytics consent, as for visits. Not
+        // `analytics.enabled`: page inventory has its own switch.
+        allowed: () =>
+          (activeConfig.analytics?.respectDoNotTrack === false || !dntActive()) &&
+          resolveAnalyticsConsent(projectId, activeConfig.analytics) === 'granted',
         scrub: piiScrubber.scrub,
         onEvent: (event) => {
           // Best-effort; never throw, never block.
@@ -2401,6 +2408,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
 
     setConsent(state) {
       setEventConsent(state);
+      if (state === 'granted') discoveryCap?.flushNow();
     },
 
     getAnonymousId() {

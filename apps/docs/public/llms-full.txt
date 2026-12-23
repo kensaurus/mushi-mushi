@@ -6989,6 +6989,8 @@ Most teams will never hand-author `inventory.yaml`. Turn on the v2.1 SDK option:
 }}>
 ```
 
+It follows Do Not Track, Global Privacy Control and the analytics consent.
+
 The SDK quietly observes routes, `data-testid`s, and outbound API paths in
 production. Claude reads the stream and drafts an `inventory.yaml` in the
 **Discovery** tab on the User Stories surface. You accept, edit, or skip —
@@ -21288,7 +21290,7 @@ The server checks page addresses, clicks, text fields, metadata and the page inv
 
 A **private area** is anything marked `data-mushi-private`, and anything your `redactSelectors`, `maskSelectors` or `blockSelectors` match. The older `data-private`, `data-mushi-mask` and `data-mushi-redact` mean the same and keep working. Your lists only add to this; none can make a marked area public.
 
-**Page inventory** (`discoverInventory`, off unless you turn it on; sent [without a report](#without-a-report)) sends the page's route, its test ids and request paths, and a summary of up to 200 characters from its `<h1>`, `<title>` or `<main>`. No text and no test id from a private area; the title, the summary and the paths go through the pattern scrubber.
+**Page inventory** (`discoverInventory`, off unless you turn it on; sent [without a report](#without-a-report)) sends the page's route, the names (not the values) of its address parameters, its test ids and request paths, and a summary of up to 200 characters from its `<h1>`, `<title>` or `<main>`. No text and no test id from a private area; the title, the summary and the paths go through the pattern scrubber.
 
 ## Without a report
 
@@ -21298,19 +21300,19 @@ Mushi Mushi counts visits, also from people who never file a report. This is on 
 Mushi.init({ projectId: '…', apiKey: '…', analytics: { enabled: false } })
 ```
 
-Or without a release: in the console, open **Projects**, then the app's SDK settings, and switch **Count visits** off. The server then stores no visits, page views, product events or found pages, whatever SDK version the app runs, and newer SDKs stop sending them. Bug reports and rewards stay as they are.
+Or without a release: in the console, open **Projects**, then the app's SDK settings, and switch **Count visits** off. The server then stores no visits, page views, product events or found pages, whatever SDK version the app runs, and newer SDKs stop sending them. On somebody's very first page the SDK may still send its start call before it has read the switch; the server throws it away. Bug reports and rewards stay as they are.
 
 | Call | On by default | What it carries | How often | What stops it |
 | --- | --- | --- | --- | --- |
 | **Visits** (`/v1/sdk/session`) | Yes | A random visit ID, the reporter token, the page path without its query, the site the visitor came from (its origin only), the browser type, page and rage-click counts, load times | At the start, on each new page, once a minute while the page is visible, and at the end | `analytics.enabled: false`, `trackSessions: false`, Do Not Track, Global Privacy Control, missing consent, **Count visits** off |
 | **Product events** (`/v1/sdk/events`) | Only when you call `identify()` or `track()` | A random browser ID, the visit ID, the page path, and what you pass: the event's properties; the user ID and every trait, email and name included | At once for `identify()`, within 5 seconds for `track()` | `analytics.enabled: false`, Do Not Track, Global Privacy Control, missing consent, **Count visits** off. **Not** `trackSessions: false` |
-| **Page inventory** (`/v1/sdk/discovery`) | No | See above, and a one-way hash of the user ID or visit ID | Once a minute per page at most | Leave `capture.discoverInventory` off, or **Count visits** off. The `analytics` settings and the browser's signals do **not** stop it |
+| **Page inventory** (`/v1/sdk/discovery`) | No | See above, and a one-way hash of the user ID or visit ID | Once a minute per page at most | Leave `capture.discoverInventory` off, Do Not Track, Global Privacy Control, missing consent, **Count visits** off. **Not** `analytics.enabled: false` or `trackSessions: false` |
 | **Rewards activity** (`/v1/sdk/activity`) | No | The user ID, email and name from `identify()`, and what they did: minutes on the page and, with `trackActivity`, pages opened and `[data-testid]` elements clicked | Every 5 minutes, only after the person's yes | No yes, or leave `rewards` off. The `analytics` settings, **Count visits** and the browser's signals do **not** stop it |
 | **Rewards answer** (`/v1/sdk/me/consent`) | No | The user ID, yes or no, and the version of the text they answered | Once per answer, and only with proof of who the person is | Leave `rewards` off |
 
 The SDK also asks for its settings and its latest version when a page loads. Where someone has sent a report before, it checks for replies.
 
-- **Consent.** With `analytics: { consent: 'required' }` no visit or event is sent until you call `setConsent('granted')`. `setConsent('denied')` stops them at once.
+- **Consent.** With `analytics: { consent: 'required' }` no visit, event or page inventory is sent until you call `setConsent('granted')`. `setConsent('denied')` stops them at once.
 - **identify().** The user ID and traits go to the Mushi Mushi server as you wrote them; they do not pass the pattern scrubber. It keeps the ID, the name, a hash of the email, and other plain traits. Pass only what you need.
 - **Signed identity.** If you use `identifyWithToken()`, the token you signed goes along with every call to Mushi Mushi, visits included, until the person signs out. It carries what you put in it: usually the account ID, email and name.
 - **How long it is kept.** Product events: 90 days, or what you set for the app. Visits, found pages and rewards activity: no limit today. Deleting the app deletes its events, visits and found pages. Erasing one person's data deletes their events, visits and rewards activity; found pages stay, with only the one-way hash.

@@ -272,7 +272,7 @@ describe('the words', () => {
   // A new text gets a new version; then write the new pair here.
   it('have the version they are stored with', async () => {
     const digest = (await sha256Hex(JSON.stringify(CONSENT_COPY))).slice(0, 12);
-    expect({ [CONSENT_TEXT_VERSION]: digest }).toEqual({ 'mushi-2026-12-23': '5c86b31e291e' });
+    expect({ [CONSENT_TEXT_VERSION]: digest }).toEqual({ 'mushi-2026-12-23b': 'e1df4344b8b7' });
   });
 
   it('exist in every language of the widget', () => {
@@ -353,6 +353,26 @@ describe('the place', () => {
     window.dispatchEvent(new Event('scroll'));
     await vi.waitFor(() => expect(el.style.visibility).toBe(''), { timeout: 2000 });
     expect(el.dataset.corner).toBe('bottom-right');
+  });
+
+  it('leaves a control that a scroll brings under it, and otherwise stays put', async () => {
+    const button = pageWithButtonAt(300, 344);
+    initRewards(ctx());
+    const el = await asked();
+    const wait = () => new Promise((r) => setTimeout(r, 400));
+    button.move(760, 804);
+    window.dispatchEvent(new Event('scroll'));
+    await wait();
+    expect(el.dataset.corner).toBe('top-right');
+    // Free below again: no reason to jump back while they read.
+    button.move(300, 344);
+    window.dispatchEvent(new Event('scroll'));
+    await wait();
+    expect(el.dataset.corner).toBe('top-right');
+    button.move(0, 844);
+    window.dispatchEvent(new Event('scroll'));
+    await wait();
+    expect(el.style.visibility).toBe('hidden');
   });
 
   it('follows the launcher when that moves clear of a late bar', async () => {
