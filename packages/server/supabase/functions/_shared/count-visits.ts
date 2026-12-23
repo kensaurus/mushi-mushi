@@ -27,7 +27,7 @@ export interface CountingSettings {
 
 interface ReadResult {
   data: unknown
-  error: { code?: string | null; message?: string | null } | null
+  error: { code?: string; message?: string } | null
 }
 
 /** The part of the Supabase client this file uses. */
