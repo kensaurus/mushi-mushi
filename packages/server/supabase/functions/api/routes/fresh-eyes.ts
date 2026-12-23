@@ -23,6 +23,7 @@
 import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
@@ -348,7 +349,7 @@ export function registerFreshEyesRoutes(app: Hono<{ Variables: Variables }>): vo
   })
 
   // ── CLI: upsert a run ─────────────────────────────────────────────────────
-  app.put('/v1/admin/projects/:pid/fresh-eyes/:runId', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
+  app.put('/v1/admin/projects/:pid/fresh-eyes/:runId', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), limitBody('ci'), async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('pid')!
     const localRunId = c.req.param('runId')!

@@ -5,7 +5,7 @@
  *
  * - "Send automatically" (default) vs "Review first": in review mode the
  *   pipeline's reporter messages (fix in progress, fixed, shipped in vX,
- *   closed) wait here. Direct replies are never held.
+ *   closed, reopened) wait here. Direct replies are never held.
  * - Each held message can be released as-is, edited then released, or
  *   discarded. The text shown is exactly what the reporter will read.
  * - "What the reporter sees" opens the ReporterViewPanel for that report, so
@@ -45,6 +45,7 @@ const TYPE_LABEL: Record<string, string> = {
   released: 'Shipped',
   dismissed: 'Closed',
   closed: 'Closed',
+  reopened: 'Reopened',
 }
 
 const OVERRIDE_MAX = 1000

@@ -315,6 +315,30 @@ describe('status transitions', () => {
     })
     expect(fake.table('reporter_notifications')[0]).toMatchObject({ notification_type: 'fixed', status: 'held' })
   })
+
+  const reopen = async (mode: 'auto' | 'review', previousStatus: string, byReporter?: boolean) => {
+    const fake = db({ project_settings: [{ project_id: PROJECT, reporter_updates_mode: mode }] })
+    await statusNotify.notifyReportStatusTransition(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, previousStatus, newStatus: 'reopened', byReporter })
+    return fake.table('reporter_notifications').map((r) => [r.notification_type, r.status])
+  }
+
+  it('a held reopening goes out when a person releases it', async () => {
+    const fake = db({ project_settings: [{ project_id: PROJECT, reporter_updates_mode: 'review' }] })
+    await statusNotify.notifyReportStatusTransition(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, previousStatus: 'fixed', newStatus: 'reopened' })
+    const res = await n.releaseHeldNotification(fake as never, { notificationId: fake.table('reporter_notifications')[0]!.id as string, projectId: PROJECT, releasedBy: 'u1' })
+    expect(res).toMatchObject({ ok: true, type: 'reopened', result: { delivered: ['in_app'] } })
+    expect(fake.table('reporter_notifications')[0]).toMatchObject({ status: 'sent', released_by: 'u1' })
+  })
+
+  it('a reopening waits in the Outbox in review mode, unless the reporter asked for it', async () => {
+    expect(await reopen('review', 'fixed')).toEqual([['reopened', 'held']])
+    expect(await reopen('review', 'dismissed', true)).toEqual([['reopened', 'sent']])
+    expect(await reopen('auto', 'dismissed')).toEqual([['reopened', 'sent']])
+  })
+
+  it.each(['classified', 'triaged', 'fixing'])('no notice of a reopening for a report that was not closed (%s)', async (status) => {
+    expect(await reopen('auto', status)).toEqual([])
+  })
 })
 
 // ADR 0131 N4: a merged fix is not in the app yet. The merge says `merged`; `fixed` waits for Live.
@@ -424,6 +448,130 @@ describe('merged, then fixed once it is live', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ notification_type: 'fixed', status: 'held', dedupe_key: 'shipped' })
     expect((rows[0].payload as { message: string }).message).toBe('A fix for your report was merged 7 days ago. Tap to tell us if it works for you.')
+  })
+})
+
+// A bug that comes back is a new round: its reporter hears each real change of it, once.
+describe('after a reopening', () => {
+  const FIRST = '2026-12-01T00:00:00.000Z'
+  const AGAIN = '2026-12-05T00:00:00.000Z'
+  const start = (mode: 'auto' | 'review' = 'auto', seed: Record<string, Row[]> = {}) => {
+    const fake = db({
+      project_settings: [{ project_id: PROJECT, reporter_updates_mode: mode }],
+      reports: [{ id: REPORT, project_id: PROJECT, status: 'classified', reopened_at: null, reporter_token_hash: OWNER }],
+      ...seed,
+    })
+    const move = async (newStatus: string, over: Record<string, unknown> = {}) => {
+      const row = fake.table('reports')[0]
+      const previousStatus = row.status as string
+      row.status = newStatus
+      if (newStatus === 'reopened') row.reopened_at = row.reopened_at ? AGAIN : FIRST
+      await statusNotify.notifyReportStatusTransition(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, previousStatus, newStatus, ...over })
+      return previousStatus
+    }
+    const rows = () => fake.table('reporter_notifications').map((r) => [r.notification_type, r.status])
+    return { fake, move, rows }
+  }
+
+  it.each(['fixed', 'dismissed'])('the second "%s" and the second "reopened" are sent too; the first round keeps no key', async (closed) => {
+    const { fake, move, rows } = start('auto', { reporter_report_follows: [{ report_id: REPORT, project_id: PROJECT, reporter_token_hash: FOLLOWER, source_report_id: 'r2' }] })
+    for (const s of [closed, 'reopened', closed, 'reopened', closed]) await move(s)
+    const own = fake.table('reporter_notifications').filter((r) => r.reporter_token_hash === OWNER)
+    expect(own.map((r) => [r.notification_type, r.dedupe_key])).toEqual([
+      [closed, null],
+      ['reopened', `round:${Date.parse(FIRST)}`],
+      [closed, `round:${Date.parse(FIRST)}`],
+      ['reopened', `round:${Date.parse(AGAIN)}`],
+      [closed, `round:${Date.parse(AGAIN)}`],
+    ])
+    expect(rows()).toHaveLength(5 + 3) // the follower hears each close
+  })
+
+  it('two paths that report the same change still send it once', async () => {
+    const { fake, move, rows } = start()
+    for (const s of ['fixed', 'reopened', 'fixed']) await move(s)
+    await statusNotify.notifyReportStatusTransition(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, previousStatus: 'reopened', newStatus: 'fixed' })
+    expect(rows().map((r) => r[0])).toEqual(['fixed', 'reopened', 'fixed'])
+  })
+
+  it('a second merge says "merged" again, and its live notice "fixed" again, once', async () => {
+    const { fake, move, rows } = start()
+    const live = (reopenedAt?: string) => statusNotify.notifyReporterFixReached(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, reason: 'live', reopenedAt })
+    await move('fixed', { via: 'fix_merge' })
+    await live()
+    await move('reopened')
+    await move('fixed', { via: 'fix_merge' })
+    await live(FIRST)
+    await live(FIRST)
+    expect(rows().map((r) => r[0])).toEqual(['merged', 'fixed', 'reopened', 'merged', 'fixed'])
+  })
+
+  it('the notices of a second round give no points of their own', async () => {
+    const { awardPoints } = await import('../../supabase/functions/_shared/reputation.ts')
+    vi.mocked(awardPoints).mockClear()
+    const { fake, move, rows } = start()
+    fake.table('reports')[0].status = 'fixed'
+    await move('reopened')
+    await statusNotify.notifyReporterFixReached(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, reason: 'live', reopenedAt: FIRST })
+    expect(rows().map((r) => r[0])).toEqual(['reopened', 'fixed'])
+    expect(awardPoints).not.toHaveBeenCalled()
+  })
+
+  // As it was before the rounds: points follow the change of status, and nothing remembers an earlier award.
+  it('the second time a report is fixed gives the points of a fix again, whether or not a notice goes out', async () => {
+    const { awardPoints } = await import('../../supabase/functions/_shared/reputation.ts')
+    vi.mocked(awardPoints).mockClear()
+    const { move } = start()
+    for (const s of ['fixed', 'reopened', 'fixed']) await move(s)
+    expect(vi.mocked(awardPoints).mock.calls.map((c) => c[3])).toEqual([{ action: 'fixed' }, { action: 'fixed' }])
+  })
+
+  it('a "fixed" still in the Outbox or in the daily email is withdrawn, and does not block the next one', async () => {
+    const { fake, move, rows } = start('review')
+    await move('fixed')
+    fake.table('notification_deliveries').push(
+      { id: 'd1', report_id: REPORT, notification_type: 'fixed', channel: 'email', status: 'deferred' },
+      { id: 'd2', report_id: REPORT, notification_type: 'comment_reply', channel: 'email', status: 'deferred' },
+      { id: 'd3', report_id: 'other', notification_type: 'fixed', channel: 'email', status: 'deferred' },
+    )
+    await move('reopened')
+    await move('fixed')
+    expect(rows()).toEqual([['fixed', 'discarded'], ['reopened', 'held'], ['fixed', 'held']])
+    expect(fake.table('notification_deliveries').map((d) => d.status)).toEqual(['skipped', 'deferred', 'deferred'])
+  })
+
+  it('a late "fixed" is not sent once the report is open again', async () => {
+    const { fake, move, rows } = start()
+    const before = await move('fixed')
+    await move('reopened')
+    await statusNotify.notifyReportStatusTransition(fake as never, { projectId: PROJECT, reportId: REPORT, reporterTokenHash: OWNER, previousStatus: before, newStatus: 'fixed' })
+    expect(rows().map((r) => r[0])).toEqual(['fixed', 'reopened'])
+  })
+
+  // Sentry, a scan or the reporter's own "still broken" reopen without coming through the notice.
+  it.each([
+    ['fixed', { status: 'reopened', reopened_at: '2099-01-01T00:00:00Z' }],
+    ['fixed', { status: 'fixed', reopened_at: '2099-01-01T00:00:00Z' }],
+    ['reopened', { status: 'fixed', reopened_at: FIRST }],
+  ] as const)('releasing a held "%s" that is out of date sends nothing (%o)', async (type, now) => {
+    const { fake, move } = start('review')
+    await move('fixed')
+    if (type === 'reopened') await move('reopened')
+    Object.assign(fake.table('reports')[0], now)
+    const held = fake.table('reporter_notifications').find((r) => r.notification_type === type)!
+    held.created_at = '2026-12-10T00:00:00Z'
+    const res = await n.releaseHeldNotification(fake as never, { notificationId: held.id as string, projectId: PROJECT, releasedBy: 'u1' })
+    expect(res).toMatchObject({ ok: false, code: 'NOT_HELD', message: expect.stringContaining('was discarded and not sent') })
+    expect(held.status).toBe('discarded')
+    expect(fake.table('notification_deliveries')).toHaveLength(0)
+  })
+
+  it('releasing a held "fixed" of this round sends it', async () => {
+    const { fake, move } = start('review')
+    for (const s of ['fixed', 'reopened', 'fixed']) await move(s)
+    const held = fake.table('reporter_notifications')[2]
+    held.created_at = '2026-12-10T00:00:00Z'
+    expect(await n.releaseHeldNotification(fake as never, { notificationId: held.id as string, projectId: PROJECT, releasedBy: 'u1' })).toMatchObject({ ok: true, type: 'fixed' })
   })
 })
 

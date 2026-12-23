@@ -21,6 +21,8 @@ import {
   type ChannelSkipReason,
   type TemplatableType,
 } from './reporter-email.ts'
+import { CLOSING_STATUSES } from './report-close-runs.ts'
+import { fromEarlierRound } from './reporter-fix-notice.ts'
 import { reportRestricted } from './restricted-reports.ts'
 
 const notifLog = log.child('notifications')
@@ -960,6 +962,28 @@ export type HeldActionResult =
   | { ok: true; result: NotificationResult; type?: NotificationType; dedupeKey?: string | null }
   | { ok: false; code: 'NOT_FOUND' | 'NOT_HELD' | 'DB_ERROR'; message: string }
 
+/** What says a report was closed: out of date once it is open again. */
+const CLOSED_NOTICES: NotificationType[] = ['merged', 'fixed', 'dismissed']
+
+/** The report is open again: a "fixed" or "closed" still in the Outbox or waiting for the daily email is not sent. */
+export async function withdrawClosedNotices(db: SupabaseClient, reportId: string): Promise<void> {
+  const [held, email] = await Promise.all([
+    db.from('reporter_notifications').update({ status: 'discarded' }).eq('report_id', reportId).eq('status', 'held').in('notification_type', CLOSED_NOTICES),
+    db.from('notification_deliveries').update({ status: 'skipped', error_message: 'reopened' }).eq('report_id', reportId).eq('status', 'deferred').in('notification_type', CLOSED_NOTICES),
+  ])
+  if (held.error ?? email.error) notifLog.error('withdraw_failed', { reportId, error: (held.error ?? email.error)!.message })
+}
+
+/** A held message about a close or a reopening that no longer holds (any way the report was reopened). */
+async function heldOutOfDate(db: SupabaseClient, id: string): Promise<boolean> {
+  const { data: row } = await db.from('reporter_notifications').select('report_id, notification_type, created_at').eq('id', id).eq('status', 'held').maybeSingle()
+  if (!row || ![...CLOSED_NOTICES, 'reopened'].includes(row.notification_type)) return false
+  const { data: report } = await db.from('reports').select('status, reopened_at').eq('id', row.report_id).maybeSingle()
+  if (!report?.status) return false
+  if (row.notification_type === 'reopened') return CLOSING_STATUSES.has(report.status)
+  return !CLOSING_STATUSES.has(report.status) || fromEarlierRound(row.created_at, report.reopened_at)
+}
+
 /**
  * Release a held Outbox message: flip it to `sent` (only if it is still held,
  * so two admins can not release it twice), then deliver email / push and
@@ -969,6 +993,10 @@ export async function releaseHeldNotification(
   db: SupabaseClient,
   input: { notificationId: string; projectId: string; releasedBy: string | null; bodyOverride?: string | null },
 ): Promise<HeldActionResult> {
+  if (await heldOutOfDate(db, input.notificationId)) {
+    const gone = await discardHeldNotification(db, { ...input, discardedBy: input.releasedBy })
+    return gone.ok ? { ok: false, code: 'NOT_HELD', message: 'The report has changed since this message was written, so it was discarded and not sent.' } : gone
+  }
   const patch: Record<string, unknown> = {
     status: 'sent',
     sent_at: new Date().toISOString(),

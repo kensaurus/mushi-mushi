@@ -25,7 +25,7 @@ vi.mock('../../supabase/functions/_shared/entitlements.ts', async (orig) => ({
 type Handler = (c: Ctx, next?: () => Promise<void>) => Promise<unknown> | unknown
 interface Res { body: { ok: boolean; data?: { runs: Array<{ gate: string }>; findings: Array<{ rule_id: string; file_path: string | null }> }; error?: { code: string } }; status: number }
 interface Ctx {
-  req: { param: (k: string) => string | undefined; query: (k: string) => string | undefined; header: (k: string) => string | undefined; path: string; method: string }
+  req: { raw: Request; param: (k: string) => string | undefined; query: (k: string) => string | undefined; header: (k: string) => string | undefined; path: string; method: string }
   get: (k: string) => unknown
   set: (k: string, v: unknown) => void
   json: (body: unknown, status?: number) => Res
@@ -52,7 +52,7 @@ class FakeApp {
     const query = new URLSearchParams(qs ?? '')
     const vars: Record<string, unknown> = { userId: 'user-a', authMethod: 'jwt' }
     const c: Ctx = {
-      req: { param: (k) => params[k], query: (k) => query.get(k) ?? undefined, header: () => undefined, path, method },
+      req: { raw: new Request('https://api.test', { method }), param: (k) => params[k], query: (k) => query.get(k) ?? undefined, header: () => undefined, path, method },
       get: (k) => vars[k],
       set: (k, v) => { vars[k] = v },
       json: (body, status = 200) => ({ body: body as Res['body'], status }),

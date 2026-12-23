@@ -31,7 +31,6 @@ const NOT_REPORT_TEXT: Record<string, string> = {
   'api/routes/repo-diagram.ts': 'the model reads a repo digest; the report overlay is computed after, without a model',
   'api/routes/ux-scorecard.ts': 'the model scores page screenshots; reports are only filed from its output',
   'library-modernizer/index.ts': 'the model reads dependency manifests; it files a report from its output',
-  'inventory-propose/index.ts': 'the model reads the route inventory, not reports',
   '_shared/stt.ts': 'audio goes to transcription; audio cannot be scrubbed, and the transcript is scrubbed before it is stored (voice-intake.ts)',
 }
 

@@ -52,7 +52,7 @@ import { cutText, REPORT_LIMITS } from '../../_shared/report-limits.ts';
 import { checkAntiGaming, isOwnAutomationKey } from '../../_shared/anti-gaming.ts';
 import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import { awardPoints, getReputation } from '../../_shared/reputation.ts';
-import { createNotification, buildNotificationMessage } from '../../_shared/notifications.ts';
+import { createNotification, buildNotificationMessage, withdrawClosedNotices } from '../../_shared/notifications.ts';
 import { awaitsReporterConfirmation } from '../../_shared/reporter-fix-notice.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { logAudit } from '../../_shared/audit.ts';
@@ -1555,6 +1555,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
             ? feedbackOutcome.child_report_id
             : reportId;
           await linkReopened(db, childId, report.end_user_id);
+          await withdrawClosedNotices(db, reportId);
           await createNotification(db, projectId, childId, threadKey, 'reopened', {
             message: buildNotificationMessage('reopened', {}),
             reportId: childId,
@@ -1660,6 +1661,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     // write entirely.
     if (code === 'REOPENED') {
       await linkReopened(db, childId, report.end_user_id);
+      await withdrawClosedNotices(db, reportId);
       await createNotification(db, projectId, childId, report.reporter_token_hash, 'reopened', {
         message: buildNotificationMessage('reopened', {}),
         reportId: childId,

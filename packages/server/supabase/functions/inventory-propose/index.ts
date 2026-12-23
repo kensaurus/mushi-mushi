@@ -70,10 +70,12 @@ import { claudeGenerateText } from '../_shared/claude-messages.ts'
 import { withLlmUsage, type LlmUsageContext } from '../_shared/llm-usage.ts'
 import { resolveClaudeModel } from '../_shared/claude-request.ts'
 import { getPromptForStage } from '../_shared/prompt-ab.ts'
+import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import {
   validateInventoryObject,
   type Inventory,
 } from '../_shared/inventory.ts'
+import { inventoryPrompt, type ObservedRoute } from './prompt.ts'
 import { nextAttemptTimeoutMs, runBudgetMs } from './run-budget.ts'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -118,19 +120,6 @@ declare const Deno: {
 }
 
 const rlog = log.child('inventory-propose')
-
-interface ObservedRoute {
-  route: string
-  latest_title: string | null
-  latest_dom_summary: string | null
-  observation_count: number
-  observed_testids: string[]
-  observed_apis: string[]
-  observed_query_keys: string[]
-  distinct_users: number
-  last_seen_at: string
-  first_seen_at: string
-}
 
 interface ProposeBody {
   project_id?: string
@@ -235,33 +224,6 @@ async function loadProjectMeta(
   }
 }
 
-function buildUserPrompt(observations: ObservedRoute[], current: Inventory | null, app: { id: string; name: string; baseUrl: string }): string {
-  const obsLines = observations.map((o) => {
-    const parts: string[] = []
-    parts.push(`route: ${o.route}`)
-    if (o.latest_title) parts.push(`  title: ${JSON.stringify(o.latest_title)}`)
-    if (o.latest_dom_summary) parts.push(`  summary: ${JSON.stringify(o.latest_dom_summary)}`)
-    if (o.observed_testids.length) parts.push(`  testids: ${JSON.stringify(o.observed_testids.slice(0, 30))}`)
-    if (o.observed_apis.length) parts.push(`  apis: ${JSON.stringify(o.observed_apis.slice(0, 20))}`)
-    if (o.distinct_users > 0) parts.push(`  users_seen: ${o.distinct_users}`)
-    parts.push(`  observations: ${o.observation_count}`)
-    return parts.join('\n')
-  })
-
-  const currentSection = current
-    ? `\nCURRENT INVENTORY (preserve where compatible — don't drop existing user_story ids unless the route is no longer observed):\n${JSON.stringify(current, null, 2).slice(0, 8000)}\n`
-    : ''
-
-  return `App: ${app.name} (${app.id})
-Base URL: ${app.baseUrl}
-
-OBSERVATIONS (last 30 days, from @mushi-mushi/web SDK with discoverInventory: true):
-
-${obsLines.join('\n\n')}
-${currentSection}
-Produce a complete inventory.yaml object as JSON. Wrap the inventory under \`inventory\` and the per-story rationale under \`rationale_by_story\` (keys are story ids).`
-}
-
 /**
  * One round-trip with Claude. Validates the result; throws on schema
  * failure so the caller can retry with the issues attached.
@@ -288,7 +250,7 @@ async function runProposer(args: {
   if (args.previousIssues) {
     messages.push({
       role: 'user',
-      content: `Your previous attempt failed schema validation. Issues:\n${args.previousIssues}\n\nReturn a corrected JSON object with the exact same shape, fixing the listed issues.`,
+      content: `Your previous attempt failed schema validation. Issues:\n${fenceUntrustedText(args.previousIssues)}\n\nReturn a corrected JSON object with the exact same shape, fixing the listed issues.`,
     })
   }
 
@@ -396,7 +358,7 @@ async function proposeAndPersist(
 
   // A stored override from the Sonnet 4.5 era maps onto the current default.
   const modelId = resolveClaudeModel(modelOverride, INVENTORY_PROPOSE_MODEL)
-  const prompt = buildUserPrompt(observations, current, app)
+  const prompt = inventoryPrompt(observations, current, app)
 
   // Resolve the managed system prompt from prompt_versions (stage 'inventory-propose').
   const { promptTemplate: managedSystemPrompt } = await getPromptForStage(db, projectId, 'inventory-propose')

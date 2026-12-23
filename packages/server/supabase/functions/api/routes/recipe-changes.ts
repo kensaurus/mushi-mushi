@@ -24,6 +24,7 @@ import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { streamSSE } from 'npm:hono@4/streaming'
 import { z } from 'npm:zod@3'
 import { boundedArray } from '../../_shared/bounded-array.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { createPrFromFiles, findOpenPrByHeadPrefix } from '../../_shared/github-pr.ts'
@@ -145,7 +146,7 @@ function issues(err: z.ZodError): string {
 }
 
 export function registerRecipeChangeRoutes(app: Hono<{ Variables: Variables }>, deps: RecipeChangeRouteDeps = defaultRecipeChangeDeps): void {
-  app.post('/v1/admin/projects/:id/recipe/changes', deps.adminOrApiKeyWrite, async (c) => {
+  app.post('/v1/admin/projects/:id/recipe/changes', deps.adminOrApiKeyWrite, limitBody('recipeChange'), async (c) => {
     const db = deps.getServiceClient()
     const projectId = c.req.param('id') ?? ''
     if (!UUID_RE.test(projectId)) return jsonError(c, 'NOT_FOUND', 'Project not found', 404)
@@ -251,7 +252,7 @@ export function registerRecipeChangeRoutes(app: Hono<{ Variables: Variables }>, 
     })
   })
 
-  app.post('/v1/admin/orgs/:orgId/portfolio/changes', deps.adminOrApiKeyWrite, async (c) => {
+  app.post('/v1/admin/orgs/:orgId/portfolio/changes', deps.adminOrApiKeyWrite, limitBody('portfolioChange'), async (c) => {
     const db = deps.getServiceClient()
     const access = await portfolioAccess(c, db, c.req.param('orgId') ?? '')
     if (!access.ok) return access.response

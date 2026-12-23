@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { alertChannelGap, brokenConnections, buildConnectionGrid, connectionGridSentence, type ConnectionGridInput } from './connectionGridModel'
+import { alertChannelGap, brokenConnections, buildConnectionGrid, connectionGridSentence, connectionTally, type ConnectionGridInput } from './connectionGridModel'
 import { sentryConnectionFromPageData } from '../../lib/useSentryConnection'
 import type { HealthRow, PlatformResponse } from './types'
 
@@ -55,7 +55,7 @@ describe('buildConnectionGrid', () => {
     ])
   })
 
-  it('a paused issue tracker needs you; a saved one reads its check', () => {
+  it('a paused issue tracker says Paused and needs nobody; a saved one reads its check', () => {
     const tiles = buildConnectionGrid(
       input({
         routing: [
@@ -66,15 +66,17 @@ describe('buildConnectionGrid', () => {
       }),
     )
     const byId = Object.fromEntries(tiles.map((t) => [t.id, t]))
-    expect(byId.jira.view).toMatchObject({ state: 'attention', label: 'Paused' })
+    expect(byId.jira.view.state).toBe('paused')
     expect(byId.github_issues.view.state).toBe('working')
     expect(byId.pagerduty.view.state).toBe('not_connected')
-    expect(brokenConnections(tiles).map((t) => t.id)).toEqual(['jira'])
+    expect(brokenConnections(tiles)).toEqual([])
+    expect(connectionTally(tiles)).toEqual({ working: 3, unchecked: 0, paused: 1 })
+    expect(connectionGridSentence(tiles)).toEqual({ sentence: '3 connected and working, 1 paused.', tone: 'ok' })
   })
 
   it('a paused Linear says so instead of reading its last check', () => {
     const grid = (is_active: boolean) => buildConnectionGrid(input({ linearConnected: true, history: [probe('linear')], routing: [{ integration_type: 'linear', is_active }] })).find((t) => t.id === 'linear')!
-    expect(grid(false).view).toMatchObject({ state: 'attention', label: 'Paused' })
+    expect(grid(false).view.state).toBe('paused')
     expect(grid(true).view.state).toBe('working')
   })
 
@@ -132,6 +134,11 @@ describe('connectionGridSentence', () => {
       }),
     )
     expect(connectionGridSentence(tiles)).toEqual({ sentence: 'GitHub and Slack need you.', tone: 'warn' })
+  })
+
+  it('counts a paused tool as connected, never as nothing connected', () => {
+    const only = input({ platform: { platform: {} }, history: [], routing: [{ integration_type: 'jira', is_active: false }] })
+    expect(connectionGridSentence(buildConnectionGrid(only))).toEqual({ sentence: '1 connected, paused.', tone: 'neutral' })
   })
 
   it('says all is well when every connected tool works', () => {

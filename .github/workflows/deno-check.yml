@@ -127,6 +127,12 @@ jobs:
             done
           fi
 
+      # Three of these files set env variables, so they need --allow-env.
+      # Still no network, file or run permission.
+      - name: Run the _shared Deno unit tests
+        working-directory: packages/server/supabase/functions
+        run: deno test --no-lock --node-modules-dir --allow-env _shared/
+
       - name: Summary
         if: always()
         run: |

@@ -30,7 +30,7 @@ vi.mock('../../supabase/functions/_shared/teams.ts', () => ({ sendTeamsNotificat
 vi.mock('../../supabase/functions/_shared/voice-return.ts', () => ({ notifyVoiceSessionsForReport: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEventDetached: calls.plugin }))
 vi.mock('../../supabase/functions/_shared/web-push.ts', () => ({ sendWebPushToUser: calls.push }))
-vi.mock('../../supabase/functions/_shared/report-transition.ts', () => ({ runStatusTransitionSideEffects: calls.transition }))
+vi.mock('../../supabase/functions/_shared/report-transition.ts', () => ({ runStatusTransitionSideEffects: calls.transition, REPORTER_REPLY_ACTOR: 'reporter-reply' }))
 
 type Signals = typeof import('../../supabase/functions/_shared/reporter-reply-signals.ts')
 let signals: Signals

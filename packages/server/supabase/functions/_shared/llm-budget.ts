@@ -38,7 +38,8 @@
  * `unpricedEstimateUsd` says how much. While the book cannot be reached the
  * figure comes from the prices it already put on this app's own calls this
  * month (`ledgerCeilingUsd`). Calls no figure exists for (no such call yet, a
- * self-hosted install without a price source) are counted in
+ * self-hosted install without a price source, a call without token counts) are
+ * counted in
  * `unestimatedCalls`, named in `unestimatedWhy`, and add no dollars.
  *
  * Pure apart from the injected client and estimator; no Deno globals.
@@ -203,6 +204,8 @@ export async function readLlmBudgetState(
   const unpriced = new Map<string, { usage: LlmCostInput; calls: number; longestPrompt: number; reason: string | null }>()
   // Priced calls per model: the figure to fall back on while the book is unreachable.
   const priced = new Map<string, Array<LlmCostInput & { costUsd: number }>>()
+  // Unpriced calls that stored no tokens: any estimate would be $0 and look covered.
+  const uncounted = new Map<string, { calls: number; reason: string | null }>()
   for (let from = 0; spendUsd < limit; from += PAGE) {
     const { data, error } = await db
       .from('llm_invocations')
@@ -234,6 +237,12 @@ export async function readLlmBudgetState(
       }
       if (cost === null) {
         unpricedCalls++
+        if (callTokens(call).kinds.every((n) => n <= 0)) {
+          const u = uncounted.get(model) ?? { calls: 0, reason: r.unpriced_reason ?? null }
+          u.calls++
+          uncounted.set(model, u)
+          continue
+        }
         unpricedTokens += (r.input_tokens ?? 0) + (r.output_tokens ?? 0)
         const u = unpriced.get(model) ?? { usage: { model, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, at: now }, calls: 0, longestPrompt: 0, reason: null }
         u.usage.inputTokens! += r.input_tokens ?? 0
@@ -269,6 +278,11 @@ export async function readLlmBudgetState(
   let unpricedEstimateUsd = 0
   let unestimatedCalls = 0
   const unestimatedWhy: string[] = []
+  const noFigure = (model: string | null | undefined, g: { calls: number; reason: string | null }) => {
+    unestimatedCalls += g.calls
+    unestimatedWhy.push(`${model || 'no model id'}: ${g.reason ?? 'no reason stored'}`.slice(0, 200))
+  }
+  for (const [model, g] of uncounted) noFigure(model, g)
   if (spendUsd < limit) {
     const groups = [...unpriced.values()]
     const estimates = await Promise.all(groups.map((g) => estimate(g.usage).catch(() => null)))
@@ -278,8 +292,7 @@ export async function readLlmBudgetState(
         ? fromBook
         : ledgerCeilingUsd(g.usage, g.longestPrompt, priced.get(g.usage.model ?? '') ?? [])
       if (usd === null) {
-        unestimatedCalls += g.calls
-        unestimatedWhy.push(`${g.usage.model || 'no model id'}: ${g.reason ?? 'no reason stored'}`.slice(0, 200))
+        noFigure(g.usage.model, g)
       } else {
         unpricedEstimateUsd += usd
       }

@@ -178,18 +178,18 @@ export function LinearIntegrationCard({
 
   const paused = linearConnected && pausedRow
   const connection = paused
-    ? { state: 'attention' as const, detail: LINEAR_PAUSED, raw: undefined }
+    ? { state: 'paused' as const, detail: LINEAR_PAUSED, raw: undefined }
     : connectionFromProbe({ configured: linearConnected, probe: latestProbe })
   const probeFailing = latestProbe?.status === 'down' || latestProbe?.status === 'degraded'
   const connectionAction =
     connection.state === 'not_connected'
-      ? canManage ? { label: 'Connect workspace', onClick: () => void handleOAuthConnect() } : undefined
+      ? canManage ? { label: 'Connect workspace', kind: 'send' as const, glyph: 'link' as const, external: true, onClick: () => void handleOAuthConnect() } : undefined
       : paused
-        ? canManage && onResume ? { label: 'Resume', onClick: onResume } : undefined
+        ? canManage && onResume ? { label: 'Resume', kind: 'save' as const, glyph: 'play' as const, onClick: onResume } : undefined
       : connection.state === 'attention' && probeFailing
-        ? canManage ? { label: 'Reconnect', onClick: () => void handleOAuthConnect() } : undefined
+        ? canManage ? { label: 'Reconnect', kind: 'send' as const, glyph: 'link' as const, external: true, onClick: () => void handleOAuthConnect() } : undefined
         : connection.state !== 'working' && onTest
-          ? { label: connection.state === 'checking' ? 'Test now' : 'Test again', onClick: onTest }
+          ? { label: connection.state === 'checking' ? 'Test now' : 'Test again', kind: 'run' as const, onClick: onTest }
           : undefined
 
   return (
@@ -199,21 +199,22 @@ export function LinearIntegrationCard({
       className="rounded-xl border border-edge-subtle bg-surface-raised p-5 space-y-4 scroll-mt-chrome"
     >
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        {/* Room for the name first: the buttons go below it on a narrow card. */}
+        <div className="flex min-w-0 flex-1 basis-44 items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-accent-muted flex items-center justify-center flex-shrink-0">
             <LinearLogo size={20} />
           </div>
           <div className="min-w-0">
             <h3 className="font-semibold text-sm text-fg truncate">Linear</h3>
             {linearConnected && workspaceName ? (
-              <p className="text-xs text-fg-secondary truncate">Workspace: {workspaceName}</p>
+              <p className="text-xs text-fg-secondary wrap-anywhere">Workspace: {workspaceName}</p>
             ) : null}
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
-          {sparkline.length > 0 && (
+          {!paused && sparkline.length > 0 && (
             <span
               className="hidden sm:flex"
               title={probeStatus ? `Linear health: ${probeStatus}` : undefined}
@@ -235,8 +236,8 @@ export function LinearIntegrationCard({
             </Btn>
           )}
 
-          {/* Not repeated when the status line already offers it. */}
-          {linearConnected && connectionAction?.label !== 'Reconnect' && (
+          {/* Not repeated when the status line already offers it; while paused, Resume is the way on. */}
+          {linearConnected && !paused && connectionAction?.label !== 'Reconnect' && (
           <Btn external kind="send" glyph="link"
             type="button"
             variant="ghost"
@@ -277,7 +278,6 @@ export function LinearIntegrationCard({
             {hearsFromLinear
               ? <li>✓ Marks the report fixed when its issue is completed in Linear</li>
               : <li>Does not hear about issues completed in Linear yet: add a webhook below</li>}
-            <li>✓ Linear tools available in Mushi Mushi MCP server</li>
           </ul>
         </div>
       )}

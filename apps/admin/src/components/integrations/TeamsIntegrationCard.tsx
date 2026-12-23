@@ -221,8 +221,8 @@ export function TeamsIntegrationCard({ projectId, teamsConfigured, latestProbe, 
       : connection.state === 'working'
         ? undefined
         : probe?.status === 'down' || probe?.status === 'degraded'
-          ? { label: 'Replace webhook URL', onClick: () => document.getElementById('teams-webhook-url')?.focus() }
-          : { label: 'Send test', onClick: () => void handleTest() }
+          ? { label: 'Replace webhook URL', kind: 'open' as const, glyph: 'edit' as const, onClick: () => document.getElementById('teams-webhook-url')?.focus() }
+          : { label: 'Send test', kind: 'send' as const, onClick: () => void handleTest() }
 
   return (
     <div

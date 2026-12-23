@@ -50,12 +50,12 @@ describe('withinBodyLimit', () => {
     expect(await withinBodyLimit(declared(URL_, BODY_LIMITS.sdk + 1), 'sdk')).toBeNull()
   })
 
-  it('without a length the bytes are counted, and reading stops at the limit', async () => {
+  it('without a length the bytes are counted, and a body over the limit is read away', async () => {
     const all = await withinBodyLimit(stream(URL_, pieces(BODY_LIMITS.sdk)), 'sdk')
     expect((await all!.arrayBuffer()).byteLength).toBe(BODY_LIMITS.sdk)
     const sent = { bytes: 0 }
     expect(await withinBodyLimit(stream(URL_, pieces(BODY_LIMITS.sdk * 20, sent)), 'sdk')).toBeNull()
-    expect(sent.bytes).toBeLessThan(BODY_LIMITS.sdk * 2)
+    expect(sent.bytes).toBe(BODY_LIMITS.sdk * 20)
   })
 
   it('a body without a length keeps its bytes, method, address and headers', async () => {
@@ -177,6 +177,13 @@ describe('every way in', () => {
     ['POST', '/v1/ux/captures', 'ci'],
     ['POST', '/v1/ux/captures/build-ready', 'sdk'],
     ['POST', '/v1/ux/captures/r1/coverage', 'coverage'],
+    ['PUT', '/v1/admin/projects/p1/ux-scorecard/r1', 'ci'],
+    ['PUT', '/v1/admin/projects/p1/ux-runs/r1', 'ci'],
+    ['PUT', '/v1/admin/projects/p1/fresh-eyes/r1', 'ci'],
+    ['POST', '/v1/worker/claims/c1/recheck', 'ci'],
+    ['POST', '/v1/admin/projects/p1/recipe/changes', 'recipeChange'],
+    ['POST', '/v1/admin/orgs/o1/portfolio/changes', 'portfolioChange'],
+    ['POST', '/v1/admin/inventory/p1/gates/run', 'ci'],
   ]
   const FUNCTIONS: Array<[name: string, way: WayIn]> = [
     ['webhooks-github-indexer', 'github'],
@@ -192,7 +199,7 @@ describe('every way in', () => {
     const served: Array<(req: Request) => Promise<Response>> = []
     ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => (k === 'SUPABASE_URL' ? 'https://db.test' : 'fake') }, serve: (fn: never) => { served.push(fn) } }
     const at = '../../supabase/functions'
-    for (const file of ['public', 'fine-tuning', 'slack-events', 'ops', 'intake-voice', 'report-file', 'rewards', 'sessions', 'reporter-prefs', 'ci-runner-ingest', 'radar', 'recipe-ingest', 'tester-marketplace', 'sdk-assistant', 'ai-scan', 'sync', 'codebase', 'a2a-tasks', 'content-quality', 'discovery', 'mcp-oauth', 'production-check', 'cli-auth', 'ux-captures', 'ux-capture-build', 'ux-capture-coverage']) {
+    for (const file of ['public', 'fine-tuning', 'slack-events', 'ops', 'intake-voice', 'report-file', 'rewards', 'sessions', 'reporter-prefs', 'ci-runner-ingest', 'radar', 'recipe-ingest', 'tester-marketplace', 'sdk-assistant', 'ai-scan', 'sync', 'codebase', 'a2a-tasks', 'content-quality', 'discovery', 'mcp-oauth', 'production-check', 'cli-auth', 'ux-captures', 'ux-capture-build', 'ux-capture-coverage', 'ux-scorecard', 'ux-runs', 'fresh-eyes', 'work', 'recipe-changes', 'inventory']) {
       const mod = (await import(`${at}/api/routes/${file}.ts`)) as Record<string, unknown>
       for (const [name, fn] of Object.entries(mod)) if (/^register\w*Routes?$/.test(name)) (fn as (a: Hono) => void)(app)
     }
@@ -222,11 +229,16 @@ describe('every way in', () => {
       expect(readFileSync(resolve(__dirname, '../../supabase/functions', fn, 'index.ts'), 'utf8'), fn).not.toMatch(/limitBody|withinBodyLimit/)
   })
 
+  it('reads a refused body away at the entrance of each API function', () => {
+    for (const fn of ['api', 'api-ext', 'api-more', 'api-loop', 'api-repo', 'mcp'])
+      expect(readFileSync(resolve(__dirname, '../../supabase/functions', fn, 'index.ts'), 'utf8'), fn).toMatch(/Deno\.serve\(answerAfterBody\(/)
+  })
+
   it.each(ROUTES)('%s %s', async (method, path, way) => {
     const send = (bytes: number) => app.fetch(new Request(`https://api.test${path}`, { method, headers: { 'x-key': 'fake', 'content-length': String(bytes) }, body: '{}' }))
     const res = await send(BODY_LIMITS[way] + 1)
     expect(res.status).toBe(413)
-    expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(/^This request is too large\. At most \d+ [KM]B can be sent here\.$/)
+    expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(/^This request is too large\. At most \d+ [KM]B can be sent here\.( Send the apps in several requests\.)?$/)
     expect((await send(BODY_LIMITS[way])).status).not.toBe(413)
   })
 
@@ -265,12 +277,14 @@ describe('every way in', () => {
     expect(sent.bytes).toBe(0)
   })
 
-  it.each(ROUTES.filter(([, path, way]) => !/webhooks|slack/.test(path) && way !== 'sourcemap'))('%s %s, encoded: the same limit, and reading stops at 4/3 of it', async (method, path, way) => {
+  it.each(ROUTES.filter(([, path, way]) => !/webhooks|slack/.test(path) && way !== 'sourcemap'))('%s %s, encoded: the same limit, and the rest is read away, up to 32 MB', async (method, path, way) => {
     const sent = { bytes: 0 }
     const res = await encoded(path, method, { 'x-key': 'fake' }, sent, BODY_LIMITS[way] * 4)
     expect(res.status).toBe(413)
     expect(await res.json()).toMatchObject({ error: { code: 'PAYLOAD_TOO_LARGE' } })
-    expect(sent.bytes).toBeLessThanOrEqual((BODY_LIMITS[way] * 4) / 3 + 512 * 1024)
+    const most = 32 * 1024 * 1024
+    expect(sent.bytes).toBeGreaterThanOrEqual(Math.min(BODY_LIMITS[way] * 4, most))
+    expect(sent.bytes).toBeLessThanOrEqual((BODY_LIMITS[way] * 4) / 3 + most + 512 * 1024)
   })
 
   it.each(FUNCTIONS)('%s', async (name, way) => {
@@ -278,5 +292,10 @@ describe('every way in', () => {
     const res = await send.get(name)!(req(BODY_LIMITS[way] + 1))
     expect(res.status).toBe(413)
     expect(JSON.stringify(await res.json())).toContain('This request is too large. At most')
+    const sent = { bytes: 0 }
+    const total = BODY_LIMITS[way] + 1024 * 1024
+    const long = new Request(req(0).url, { method: 'POST', headers: { 'content-length': String(total) }, body: pieces(total, sent), duplex: 'half' } as RequestInit)
+    expect((await send.get(name)!(long)).status).toBe(413)
+    expect(sent.bytes).toBe(total)
   })
 })

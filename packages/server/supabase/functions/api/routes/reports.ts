@@ -2286,6 +2286,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     if (updates.status === 'dismissed') updates.closed_via = 'bulk';
     // Fixed by hand records when, as the single-report PATCH does (time-to-fix, release notes).
     if (updates.status === 'fixed') updates.fixed_at = new Date().toISOString();
+    if (updates.status === 'reopened') updates.reopened_at = new Date().toISOString();
     const closeNote = action === 'close_fixed' || updates.status === 'dismissed' ? rawNote : '';
     // What each end user's reporter hears about a dismiss (close-notice.ts), recorded per report.
     const closeNoticeReq = parseCloseNoticeRequest(body);

@@ -35,6 +35,7 @@ import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { resolveClaudeModel } from '../_shared/claude-request.ts'
 import { logAudit } from '../_shared/audit.ts'
 import { textForModel } from '../_shared/report-for-model.ts'
+import { acceptancePrompt } from './prompt.ts'
 import {
   ACCEPTANCE_DAILY_MAX,
   acceptanceStoryRow,
@@ -139,16 +140,12 @@ export async function acceptanceCheckHandler(db: Db, body: AcceptanceBody): Prom
   if ((count ?? 0) >= ACCEPTANCE_DAILY_MAX) return fail('DAILY_LIMIT', `At most ${ACCEPTANCE_DAILY_MAX} acceptance checks a day per app. Try again tomorrow.`, 429)
 
   const modelId = resolveClaudeModel(typeof s.stage2_model === 'string' ? s.stage2_model : null, STAGE2_MODEL)
-  const prompt = `## Page the check opens
-${targetUrl}
-
-## Acceptance criteria (${source.from === 'reporter' ? "the reporter's list" : 'what the reporter expected'})
-${source.criteria.map((c) => `- ${textForModel(c)}`).join('\n')}
-
-## Report extract
-${extractText(report.stage1_classification) || '(none)'}
-
-Write the check.`
+  const prompt = acceptancePrompt({
+    targetUrl,
+    fromReporter: source.from === 'reporter',
+    criteria: source.criteria.map((c) => textForModel(c)),
+    extract: extractText(report.stage1_classification),
+  })
   // A person asked (console): billed like "Generate test". Triage's opt-in path is not a request.
   const usageCtx = {
     functionName: 'test-gen-from-report', stage: 'acceptance-check', projectId, reportId, primaryModel: modelId,

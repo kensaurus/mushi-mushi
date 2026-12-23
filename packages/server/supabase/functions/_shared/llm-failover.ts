@@ -114,12 +114,23 @@ export function isStage1LlmUnavailable(err: unknown): boolean {
 }
 
 /**
+ * The AI SDK tries a 5xx, a 429 and some lost connections 3 times itself (6 s),
+ * then throws a RetryError. The vendor's status and body are only on its
+ * `lastError`; that one is returned here, null for any other error.
+ */
+function sdkGaveUpOn(err: unknown): unknown {
+  const e = err as { name?: unknown; lastError?: unknown } | null;
+  return e?.name === 'AI_RetryError' ? (e.lastError ?? null) : null;
+}
+
+/**
  * Classify an error thrown from an LLM SDK call into a key-failure category.
  * Exported for direct unit testing (see llm-failover.test.ts) — the rest of
  * this module depends on Supabase + BYOK key resolution, but classification
  * and the transient-retry decision are pure and worth testing in isolation.
  */
 export function classifyLlmError(err: unknown): 'payment' | 'quota' | 'auth' | 'transient' | 'other' {
+  err = sdkGaveUpOn(err) ?? err;
   const msg = String(err).toLowerCase();
 
   // A spent account, not a busy one: Anthropic's 400 "Your credit balance is
@@ -181,6 +192,9 @@ export function classifyLlmError(err: unknown): 'payment' | 'quota' | 'auth' | '
     msg.includes('econnrefused') ||
     msg.includes('enotfound') ||
     msg.includes('fetch failed') ||
+    // The same, in the words of Deno and of the Claude SDK.
+    msg.includes('error sending request') ||
+    msg.includes('connection error') ||
     msg.includes('timed out') ||
     msg.includes('timeout') ||
     msg.includes('socket hang up') ||
@@ -289,13 +303,17 @@ export async function callWithTransientRetry<T>(
     try {
       const result = await fn(candidate);
       return { ok: true, result };
-    } catch (err) {
-      const lastError = sanitizeLlmError(err).slice(0, 500);
+    } catch (thrown) {
+      const lastError = sanitizeLlmError(thrown).slice(0, 500);
+      const gaveUpOn = sdkGaveUpOn(thrown);
+      const err = gaveUpOn ?? thrown;
       // The person already waited out one silence (text-stream.ts): no second one on this key.
       if (err instanceof StreamSilentError) return { ok: false, kind: 'transient_exhausted', lastError };
       const kind = classifyLlmError(err);
 
       if (kind === 'transient') {
+        // The SDK already tried this key 3 times: 3 more rounds would make it 9.
+        if (gaveUpOn) return { ok: false, kind: 'transient_exhausted', lastError, status: httpStatusOf(err) };
         if (transientAttempt < LLM_TRANSIENT_MAX_RETRIES) {
           const delay = computeTransientRetryDelay(transientAttempt);
           transientAttempt++;

@@ -116,7 +116,7 @@
   },
   "reopen_report": {
     "scope": "mcp:write",
-    "description": "Reopen a report for regression triage.",
+    "description": "Reopen a report for regression triage. If it was closed, its linked Sentry issue is reopened and its reporter is told.",
     "method": "PATCH",
     "path": "/v1/sync/reports/{reportId}",
     "required": ["reportId"],

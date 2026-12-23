@@ -218,3 +218,16 @@ describe('labels (ADR 0077): dot + word, outlined tag, count pill', () => {
     })
   }
 })
+
+describe('the pause sign (StatusMark)', () => {
+  const mark = /paused: 'text-([\w-]+)'/.exec(read('components/signal/StatusMark.tsx'))
+
+  for (const [themeName, theme] of Object.entries(THEMES)) {
+    it(`${themeName}: ≥ 6:1 on surface, raised and overlay`, () => {
+      expect(mark).not.toBeNull()
+      for (const s of SURFACES) {
+        expect(contrastRatio(token(theme, mark![1]), token(theme, s)), s).toBeGreaterThanOrEqual(6)
+      }
+    })
+  }
+})

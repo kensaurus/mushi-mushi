@@ -12,7 +12,7 @@ import { RunBar, STATUS_CHAR, StatusMark, StatusPill, type RunStatus } from './S
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const ALL: RunStatus[] = ['running', 'passed', 'failed', 'waiting', 'slow', 'idle', 'cancelled']
+const ALL: RunStatus[] = ['running', 'passed', 'failed', 'waiting', 'slow', 'idle', 'paused', 'cancelled']
 let cleanup: Array<() => void> = []
 afterEach(() => {
   cleanup.forEach((f) => f())

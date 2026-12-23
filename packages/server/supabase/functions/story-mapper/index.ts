@@ -28,6 +28,8 @@ import { STORY_MAP_EFFORT, STORY_MAP_FALLBACK, STORY_MAP_MODEL, THINKING_HEADROO
 import { claudeGenerateText } from '../_shared/claude-messages.ts'
 import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { createTrace } from '../_shared/observability.ts'
+import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
+import { refineInventoryPrompt, storyMapPrompt, type CrawledPage } from './prompt.ts'
 import { tagLangfuseTrace } from '../_shared/sentry.ts'
 
 declare const Deno: {
@@ -45,14 +47,6 @@ interface MapRequest {
   provider?: 'firecrawl' | 'browserbase'
   cursor_cloud_refine?: boolean
   triggered_by?: string
-}
-
-interface CrawledPage {
-  url: string
-  title: string | null
-  markdown: string
-  testids: string[]
-  apis: string[]
 }
 
 interface ProposerOutput {
@@ -108,34 +102,6 @@ async function crawlWithFirecrawl(
   }
 
   return pages
-}
-
-function buildProposerPrompt(pages: CrawledPage[], appName: string, baseUrl: string): string {
-  const pageLines = pages.map(p => {
-    const parts = [`route: ${new URL(p.url).pathname || '/'}`]
-    if (p.title) parts.push(`  title: ${JSON.stringify(p.title)}`)
-    if (p.testids.length) parts.push(`  testids: ${JSON.stringify(p.testids)}`)
-    if (p.apis.length) parts.push(`  apis: ${JSON.stringify(p.apis)}`)
-    parts.push(`  content_preview: ${JSON.stringify(p.markdown.slice(0, 500))}`)
-    return parts.join('\n')
-  })
-
-  return `App: ${appName}
-Base URL: ${baseUrl}
-
-CRAWLED PAGES (${pages.length} pages discovered via live crawl):
-
-${pageLines.join('\n\n')}
-
-Produce a complete inventory.yaml as JSON. Requirements:
-- schema_version: "2.0"
-- app: { id (slug), name, base_url }
-- pages: array of page objects, one per route (min 1)
-- user_stories: array of user story objects with id (slug), title, goal, persona, pages[] (refs to page ids)
-- dependencies: { external: [] }
-
-Wrap output in JSON with keys "inventory" and "rationale_by_story" (story id → reasoning).
-Return ONLY the JSON object, optionally fenced with \`\`\`json.`
 }
 
 const STORY_MAPPER_SYSTEM = `You are a senior product engineer mapping a live web application into a structured inventory.yaml.
@@ -221,7 +187,7 @@ Deno.serve(
       // Resolve project name for context
       const { data: project } = await db.from('projects').select('name, slug').eq('id', project_id).single()
       const appName = (project?.name as string | undefined) ?? 'App'
-      const prompt = buildProposerPrompt(pages, appName, base_url)
+      const prompt = storyMapPrompt(pages, appName, base_url)
 
       const trace = createTrace('story-mapper', { run_id, project_id, base_url })
       tagLangfuseTrace(trace.id)
@@ -234,7 +200,7 @@ Deno.serve(
 
       while (attempt < 3 && !proposerOutput) {
         const promptWithRetry = lastIssues
-          ? `${prompt}\n\nPREVIOUS ATTEMPT FAILED VALIDATION:\n${lastIssues}\n\nFix these issues in your response.`
+          ? `${prompt}\n\nPREVIOUS ATTEMPT FAILED VALIDATION:\n${fenceUntrustedText(lastIssues)}\n\nFix these issues in your response.`
           : prompt
 
         try {
@@ -374,7 +340,7 @@ Deno.serve(
             if (safety && !safety.allowed) log.info('Cursor Cloud refinement skipped: coding agents are paused', { run_id, reason: safety.reason })
 
             if (repoUrl && model && safety?.allowed) {
-              const prompt = `Review the drafted inventory.yaml for this project and refine the user_stories based on the actual codebase. Open a draft PR with your suggested improvements.\n\nDraft inventory:\n${JSON.stringify(proposerOutput.inventory, null, 2).slice(0, 4000)}`
+              const prompt = refineInventoryPrompt(proposerOutput.inventory)
 
               const agentRes = await fetch('https://api.cursor.com/v0/agents', {
                 method: 'POST',

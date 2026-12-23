@@ -164,6 +164,11 @@ export function logLlmInvocation(
   rec: LlmInvocationRecord,
 ): Promise<{ error: string | null }> {
   const endMs = Date.now()
+  // The AI SDK says NaN for a count the provider did not send. A failed call
+  // without counts used nothing; one that answered has unknown usage (llm-cost.ts).
+  const unsaid = rec.status === 'success' ? null : 0
+  const counts = { inputTokens: tokenCount(rec.inputTokens), outputTokens: tokenCount(rec.outputTokens) }
+  rec = { ...rec, ...counts }
   // A call whose function opened no trace gets one of its own. The id is on the
   // row (and the wallet charge) before anything is sent, because deleting a
   // person's data finds their traces through this column.
@@ -188,8 +193,8 @@ export function logLlmInvocation(
       })
     : priceLlmCall({
         model: rec.usedModel,
-        inputTokens: rec.inputTokens,
-        outputTokens: rec.outputTokens,
+        inputTokens: counts.inputTokens ?? unsaid,
+        outputTokens: counts.outputTokens,
         cacheReadTokens: rec.cacheReadInputTokens,
         cacheWriteTokens: rec.cacheCreationInputTokens,
         units: rec.billableUnits,
@@ -256,7 +261,7 @@ async function traceInvocation(rec: LlmInvocationRecord, cost: LlmCost, endMs: n
       priceSource: cost.source,
       priceVersion: cost.version,
       priceTier: cost.tier,
-      ...(costUsd === null ? { unpricedReason: cost.unpricedReason, totalInputTokens: t.totalInput, outputTokens: rec.outputTokens } : {}),
+      ...(costUsd === null ? { unpricedReason: cost.unpricedReason, totalInputTokens: t.totalInput || null, outputTokens: rec.outputTokens } : {}),
     },
   })
 }

@@ -45,6 +45,8 @@ const history: HealthRow[] = [
   { id: 'g', kind: 'github', status: 'down', latency_ms: 30, message: 'HTTP 401 Bad credentials', source: 'cron', checked_at: recent },
 ]
 
+const failingPager: HealthRow = { id: 'p', kind: 'pagerduty', status: 'down', latency_ms: 30, message: 'HTTP 403', source: 'cron', checked_at: recent }
+
 const GROUPS: ConnectionGroup[] = [
   { heading: createElement('p', null, 'Your code'), tools: ['github'] },
   { heading: createElement('p', null, 'Alerts'), tools: ['slack', 'discord', 'teams'] },
@@ -180,6 +182,9 @@ describe('ConnectionGrid', () => {
     const alerts = host.querySelectorAll('[data-testid="integrations-group"]')[1]
     const row = alerts.querySelector('ul[aria-label^="Not connected"]')!
     expect(row.getAttribute('aria-label')).toBe('Not connected: Slack, Discord, Teams')
+    // On a phone Connect is 40 px high: the row is too, with 8 px to the next, so no two buttons overlap.
+    expect(row.className).toContain('max-sm:gap-y-2')
+    expect(row.querySelector('li')!.className).toContain('max-sm:h-10')
     expect(row.querySelectorAll('li')).toHaveLength(3)
     for (const li of Array.from(row.querySelectorAll('li'))) expect(li.className).toContain('whitespace-nowrap')
     // GitHub is connected: a tile, not a chip.
@@ -187,7 +192,7 @@ describe('ConnectionGrid', () => {
   })
 
   it('puts an alert card per broken connection when more than one is not working', () => {
-    const { onOpen } = render(history, { routing: [{ integration_type: 'pagerduty', is_active: false }] })
+    const { onOpen } = render([...history, failingPager], { routing: [{ integration_type: 'pagerduty', is_active: true }] })
     const cards = host.querySelectorAll('[data-testid^="integrations-alert-"]')
     expect(cards).toHaveLength(2)
     expect(host.querySelector('[data-testid="integrations-alert-pagerduty"]')?.textContent).toContain('PagerDuty is not working')
@@ -195,6 +200,16 @@ describe('ConnectionGrid', () => {
     expect(Array.from(host.querySelectorAll('[aria-label="Connection status"] button'))).toHaveLength(0)
     act(() => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Fix PagerDuty')!.click())
     expect(onOpen).toHaveBeenCalledWith('pagerduty')
+  })
+
+  it('a paused tool keeps its tile, with the pause sign, and is no problem', () => {
+    render([{ ...history[0], status: 'ok', message: null }, failingPager], { routing: [{ integration_type: 'pagerduty', is_active: false }] })
+    const tile = host.querySelector('[data-testid="integration-tile-pagerduty"]')!
+    expect(tile.querySelector('[data-testid="status-pill"]')?.textContent).toBe('Paused')
+    expect(tile.querySelector('button')?.dataset.status).toBe('paused')
+    expect(tile.className).not.toContain('bg-warn-muted')
+    expect(host.querySelectorAll('[data-testid^="integrations-alert-"]')).toHaveLength(0)
+    expect(host.querySelector('[data-testid="integrations-tally"]')?.textContent).toBe('1 working·1 paused')
   })
 
   // Round-2 review 2026-11-18: eight alert events ON with Slack, Discord and

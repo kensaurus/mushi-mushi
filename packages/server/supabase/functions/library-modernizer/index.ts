@@ -41,6 +41,7 @@ import { MODERNIZER_EFFORT, MODERNIZER_FALLBACK, MODERNIZER_MODEL, THINKING_HEAD
 import { claudeGenerateObject } from '../_shared/claude-messages.ts'
 import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
+import { dependencyAuditPrompt } from './prompt.ts'
 import { platformGithubTokenFor } from '../_shared/github.ts'
 import {
   bindFindingsToRegistry,
@@ -322,7 +323,7 @@ async function processRepo(
       keySource,
     })
     const auditSystem = withPlainWriting(`You are a senior dependency auditor. Each dependency below is behind npm's latest stable release; the installed range and the latest version are facts from the npm registry, do not change them. Use the optional release-notes excerpts to set severity. Mark deprecated/yanked packages as 'deprecated'; otherwise 'major' (breaking) vs 'minor'. Do not judge security: known vulnerabilities are checked separately from advisory data. Return at most 8 findings — only flag genuinely actionable ones.`)
-    const auditPrompt = `Manifest: ${manifestPath} (${manifestKind})\n\nDependencies (installed range → npm latest stable):\n${candidates.map((c) => `- ${c.name}: ${c.installed} → ${c.latest}`).join('\n')}\n\nRelease-notes excerpts (best-effort web scrape, may be empty):\n${releaseNotes.map((n) => `### ${n.name}\n${n.notes}`).join('\n\n') || '(no excerpts available — base your judgement on the version strings only)'}`
+    const auditPrompt = dependencyAuditPrompt({ manifestPath, manifestKind, candidates, releaseNotes })
     // The app's own keys first, then the platform keys through the
     // library-modernizer route (provider and model from kenji).
     const routed = await withAnthropicOrOpenAi(

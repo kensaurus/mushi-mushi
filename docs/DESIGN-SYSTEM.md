@@ -303,7 +303,7 @@ Fields and lists that belong to the row go in its body, under the text.
 
 ### One status language
 
-Use `ConnectionStatus` (`components/ui/ConnectionStatus.tsx`) and its five words.
+Use `ConnectionStatus` (`components/ui/ConnectionStatus.tsx`) and its six words.
 Don't invent "healthy", "active", "validation needed" or other synonyms.
 
 | State | Says | Use when |
@@ -311,6 +311,7 @@ Don't invent "healthy", "active", "validation needed" or other synonyms.
 | `working` | Working · "Verified 2h ago" | It was checked and passed. Never without evidence |
 | `attention` | Needs attention · the reason | It failed, expired, ran out, or should be removed. Always offer the fix |
 | `expiring` | Expires in N days | A known expiry date is close (keys warn 7 days ahead) |
+| `paused` | Paused · what stops | Somebody paused it: slate pause sign, a Resume button, no history bar. Never counted as a problem, always listed |
 | `not_connected` | Not connected | Nothing is set up; the action connects it |
 | `checking` | Not checked yet | Saved, but Mushi has no proof it works. Never shown as working |
 

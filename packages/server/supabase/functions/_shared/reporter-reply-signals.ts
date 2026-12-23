@@ -24,7 +24,7 @@ import { dispatchPluginEventDetached } from './plugins.ts'
 import { reportHeld } from './team-card-gate.ts'
 import { notifyTeamReporterReply } from './team-notify.ts'
 import { sendWebPushToUser } from './web-push.ts'
-import { runStatusTransitionSideEffects } from './report-transition.ts'
+import { REPORTER_REPLY_ACTOR, runStatusTransitionSideEffects } from './report-transition.ts'
 
 const replyLog = log.child('reporter-reply')
 
@@ -161,6 +161,6 @@ async function reopenIfNotReproducible(db: SupabaseClient, projectId: string, re
     reporterTokenHash: (data as { reporter_token_hash: string | null }).reporter_token_hash ?? null,
     previousStatus: 'dismissed',
     newStatus: 'reopened',
-    actor: { kind: 'system', id: 'reporter-reply' },
+    actor: { kind: 'system', id: REPORTER_REPLY_ACTOR },
   })
 }

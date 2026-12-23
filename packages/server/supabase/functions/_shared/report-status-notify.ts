@@ -6,7 +6,7 @@
  * - Gates on project_settings.reporter_notifications_enabled (default true).
  * - Idempotent via createNotification's delivery ledger.
  * - Used by admin PATCH, fix-worker, and finalizeFixMerge so paths never diverge.
- * - Pipeline messages (fix started, fixed, closed) are `reviewable`: a project
+ * - Pipeline messages (fix started, fixed, closed, reopened) are `reviewable`: a project
  *   in review mode holds them in the console Outbox (Plan 018 decision 7).
  *   Reporters following the report (theirs was a duplicate) get a copy.
  * - closed_reason 'spam' or 'false_alarm' closes silently: no message at all.
@@ -18,16 +18,18 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { awardPoints } from './reputation.ts';
 import {
   createNotification,
+  withdrawClosedNotices,
   buildNotificationMessage,
   notifyFollowers,
   type NotificationPayload,
   type NotificationType,
 } from './notifications.ts';
 import { isReporterFixedStatus, toStoredStatus } from './report-status.ts';
+import { CLOSING_STATUSES } from './report-close-runs.ts';
 import { silentClosedReason } from './report-close-reasons.ts';
 import { closeNoticeLine, closeNoticeTells, type CloseNoticeRecord } from './close-notice.ts';
 import { closedReasonText } from './reporter-copy.ts';
-import { FIX_NOTICE_DEDUPE_KEY, fixNoticeMessage, fixRollout, type FixNotice, type FixRollout } from './reporter-fix-notice.ts';
+import { FIX_NOTICE_DEDUPE_KEY, fixNoticeMessage, fixRollout, roundKey, type FixNotice, type FixRollout } from './reporter-fix-notice.ts';
 import { log } from './logger.ts';
 
 const notifyLog = log.child('report-status-notify');
@@ -60,6 +62,8 @@ export interface ReportStatusTransitionNotifyInput {
    * → sent word for word. Absent: the default line for the reason.
    */
   closeNotice?: CloseNoticeRecord | null;
+  /** The reporter's own reply caused the move: its notice answers them and never waits in the Outbox. */
+  byReporter?: boolean;
   /**
    * For `dismissed`: false when Mushi Mushi closed it on its own (the 30-day
    * expiry, an agent's verdict). The reporter is told, but loses no points for
@@ -120,7 +124,10 @@ async function notifyOwnerAndFollowers(
   /** `payload.message` is a person's own words: every copy keeps them (close-notice.ts). */
   verbatim = false,
 ): Promise<void> {
-  await createNotification(db, input.projectId, input.reportId, input.reporterTokenHash, type, payload, { reviewable, verbatim });
+  const round = type === 'confirmed' ? {} : await noticeRound(db, input.reportId);
+  if (round.open) return;
+  const { dedupeKey } = round;
+  await createNotification(db, input.projectId, input.reportId, input.reporterTokenHash, type, payload, { reviewable, verbatim, dedupeKey });
   const followerType: NotificationType = type === 'confirmed' ? 'fix_started' : type;
   const { points: _points, ...followerPayload } = payload;
   await notifyFollowers(
@@ -129,8 +136,16 @@ async function notifyOwnerAndFollowers(
     input.reportId,
     followerType,
     { ...followerPayload, message: verbatim ? payload.message : buildNotificationMessage(followerType, {}) },
-    { reviewable, verbatim },
+    { reviewable, verbatim, dedupeKey },
   );
+}
+
+/** The report's round, as its row says it now. `open`: reopened since the close this notice is about, which is no longer true. */
+async function noticeRound(db: SupabaseClient, reportId: string): Promise<{ dedupeKey?: string | null; open?: boolean }> {
+  const { data, error } = await db.from('reports').select('status, reopened_at').eq('id', reportId).maybeSingle();
+  if (error) notifyLog.warn('notice_round_read_failed', { reportId, err: error.message });
+  const row = data as { status?: string | null; reopened_at?: string | null } | null;
+  return { dedupeKey: roundKey(null, row?.reopened_at), open: Boolean(row?.status) && !CLOSING_STATUSES.has(row!.status!) };
 }
 
 /**
@@ -142,6 +157,14 @@ export function dismissedMessage(closedReason: string | null | undefined, line: 
   if (line) return line;
   const text = closedReasonText(closedReason);
   return closedReason && text !== closedReasonText(null) ? text : buildNotificationMessage('dismissed', {});
+}
+
+/** Whether the report this one was grouped under is fixed. False when it cannot be read. */
+export async function duplicatesFixedReport(db: SupabaseClient, projectId: string, reportId: string): Promise<boolean> {
+  const canonical = await canonicalReportFor(db, reportId);
+  if (!canonical) return false;
+  const { data } = await db.from('reports').select('status').eq('id', canonical).eq('project_id', projectId).maybeSingle();
+  return ['fixed', 'verified'].includes(toStoredStatus((data as { status?: string } | null)?.status) ?? '');
 }
 
 /** The canonical report a duplicate was grouped under, or null. */
@@ -241,11 +264,14 @@ export async function notifyReportStatusTransition(
       return;
     }
 
-    if (newStatus === 'reopened' && previousStatus !== 'reopened') {
+    // Only when it was closed: "we reopened your report" is not true of an open one.
+    if (newStatus === 'reopened' && CLOSING_STATUSES.has(previousStatus ?? '')) {
+      await withdrawClosedNotices(db, reportId);
+      const { dedupeKey } = await noticeRound(db, reportId);
       await createNotification(db, projectId, reportId, reporterTokenHash, 'reopened', {
         message: buildNotificationMessage('reopened', {}),
         reportId,
-      });
+      }, { reviewable: input.byReporter !== true, dedupeKey });
       return;
     }
 
@@ -296,13 +322,14 @@ export async function notifyReporterFixReached(
 ): Promise<void> {
   if (!(await reporterNotificationsEnabled(db, notice.projectId))) return;
   const payload: NotificationPayload = { message: fixNoticeMessage(notice.reason), reportId: notice.reportId, fixReason: notice.reason };
+  const dedupeKey = roundKey(FIX_NOTICE_DEDUPE_KEY, notice.reopenedAt);
   const owner = await createNotification(db, notice.projectId, notice.reportId, notice.reporterTokenHash, 'fixed', payload, {
     reviewable: true,
-    dedupeKey: FIX_NOTICE_DEDUPE_KEY,
+    dedupeKey,
   });
   await notifyFollowers(db, notice.projectId, notice.reportId, 'fixed', payload, {
     reviewable: true,
-    dedupeKey: FIX_NOTICE_DEDUPE_KEY,
+    dedupeKey,
   });
   if (owner.failed.includes('in_app')) throw new Error('fixed notice: in-app write failed');
 }

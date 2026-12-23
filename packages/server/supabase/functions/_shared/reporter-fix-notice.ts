@@ -68,6 +68,20 @@ const UNPROVEN_NOTICE_WINDOW_MS = DAY
 /** The one key both `fixed` notices use, so a reporter gets one. */
 export const FIX_NOTICE_DEDUPE_KEY = 'shipped'
 
+/**
+ * Each reopening starts a new round of `merged`, `fixed`, `dismissed` and `reopened`: they carry the
+ * report's reopened_at, so the ledger sends each once per round. A report never reopened keeps `base`.
+ */
+export function roundKey(base: string | null, reopenedAt: string | null | undefined): string | null {
+  const at = ms(reopenedAt)
+  return Number.isFinite(at) ? `${base ?? 'round'}:${at}` : base
+}
+
+/** A notice from before the last reopening belongs to an earlier round. False when either date is missing or unreadable. */
+export function fromEarlierRound(createdAt: string | null | undefined, reopenedAt: string | null | undefined): boolean {
+  return ms(createdAt) < ms(reopenedAt)
+}
+
 type FixNoticeReason = 'live' | 'unproven'
 
 /** The reporter-facing words of the `fixed` notice, per reason. */
@@ -98,6 +112,8 @@ export interface FixNoticeReport {
   custom_metadata?: unknown
   /** Set once the reporter confirmed it themselves. */
   verified_at?: string | null
+  /** The last reopening: only what was said after it counts for this round. */
+  reopened_at?: string | null
 }
 
 /**
@@ -132,6 +148,7 @@ export interface FixNotice {
   reportId: string
   reporterTokenHash: string
   reason: FixNoticeReason
+  reopenedAt?: string | null
 }
 
 /**
@@ -153,6 +170,7 @@ export interface PriorNoticeRow {
    * a retry of a terminal skip is a no-op in the ledger).
    */
   status?: string | null
+  created_at?: string | null
 }
 
 const TOLD: ReadonlySet<string> = new Set(['sent', 'held', 'discarded', 'deferred'])
@@ -195,6 +213,8 @@ export function planFixNotices(input: {
   attempts: readonly FixNoticeAttempt[]
   reports: readonly FixNoticeReport[]
   prior: readonly PriorNoticeRow[]
+  /** Every shipped attempt of the reopened reports, live or not. */
+  newer?: ReadonlyArray<Pick<FixNoticeAttempt, 'report_id' | 'shipped_at'>>
   now: Date
 }): FixNotice[] {
   const reports = new Map(input.reports.map((r) => [r.id, r]))
@@ -202,6 +222,7 @@ export function planFixNotices(input: {
   const fixed = new Set<string>()
   const owners = new Map(input.reports.map((r) => [r.id, r.reporter_token_hash]))
   for (const row of input.prior) {
+    if (fromEarlierRound(row.created_at, reports.get(row.report_id)?.reopened_at)) continue
     if (row.notification_type === 'merged') merged.add(row.report_id)
     else if (
       row.notification_type === 'fixed' &&
@@ -215,13 +236,15 @@ export function planFixNotices(input: {
     if (!reason) continue
     const report = reports.get(a.report_id)
     if (!report || report.project_id !== a.project_id) continue
+    // Reopened, and a newer fix shipped since: that one is the news, not this one.
+    if (input.newer?.some((n) => n.report_id === a.report_id && ms(n.shipped_at) > ms(report.reopened_at) && ms(n.shipped_at) > ms(a.shipped_at))) continue
     if (report.status !== 'fixed' && report.status !== 'resolved' && !awaitsReporterConfirmation(report)) continue
     if (!report.reporter_token_hash) continue
     if (report.fixed_release_id) continue
     if (!merged.has(report.id) || fixed.has(report.id)) continue
     const prev = byReport.get(report.id)
     if (prev && prev.reason === 'live') continue
-    byReport.set(report.id, { projectId: report.project_id, reportId: report.id, reporterTokenHash: report.reporter_token_hash, reason })
+    byReport.set(report.id, { projectId: report.project_id, reportId: report.id, reporterTokenHash: report.reporter_token_hash, reason, ...(report.reopened_at ? { reopenedAt: report.reopened_at } : {}) })
   }
   return [...byReport.values()]
 }
@@ -233,6 +256,7 @@ export interface FixNoticeDeps {
   /** Attempts shipped between `fromIso` and `toIso`, live or not (the 7-day notice). */
   readShippedAttempts: (fromIso: string, toIso: string) => Promise<FixNoticeAttempt[]>
   readReports: (reportIds: string[]) => Promise<FixNoticeReport[]>
+  readShippedOf: (reportIds: string[]) => Promise<Array<Pick<FixNoticeAttempt, 'report_id' | 'shipped_at'>>>
   /** `merged` / `fixed` rows for these reports from reporter_notifications and notification_deliveries, any status. */
   readPriorNotices: (reportIds: string[]) => Promise<PriorNoticeRow[]>
   /** Send `fixed` to the reporter and the report's followers (deduped on FIX_NOTICE_DEDUPE_KEY). */
@@ -267,7 +291,9 @@ export async function sweepReporterFixNotices(deps: FixNoticeDeps): Promise<FixN
   if (attempts.length === 0) return summary
   const reportIds = [...new Set(attempts.map((a) => a.report_id))]
   const [reports, prior] = await Promise.all([deps.readReports(reportIds), deps.readPriorNotices(reportIds)])
-  for (const notice of planFixNotices({ attempts, reports, prior, now: deps.now })) {
+  const reopened = reports.filter((r) => r.reopened_at).map((r) => r.id)
+  const newer = reopened.length ? await deps.readShippedOf(reopened) : []
+  for (const notice of planFixNotices({ attempts, reports, prior, newer, now: deps.now })) {
     try {
       await deps.send(notice)
       summary.sent++

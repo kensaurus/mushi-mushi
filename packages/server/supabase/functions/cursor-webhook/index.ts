@@ -24,9 +24,10 @@
  * `buildV0WebhookSecret(project)` — derived from MUSHI_INTERNAL_CALLER_SECRET
  * and the project id, never stored — and the comparison is constant-time.
  * A bad signature is a 401 and nothing is read from the body. Everything
- * after a valid signature answers 200 (Cursor retries non-2xx, and nothing
- * below is retry-able); duplicates are dropped on X-Webhook-ID, which is
- * remembered on `fix_attempts.external_agent_ref.webhook_ids`.
+ * after a valid signature answers 200, except when the attempt could not be
+ * read or its outcome could not be saved: that is a 500, so Cursor sends the
+ * delivery again. Duplicates are dropped on X-Webhook-ID, which is remembered
+ * on `fix_attempts.external_agent_ref.webhook_ids` once the delivery is done.
  *
  * Effects (all through `_shared/agent-adapters.ts applyCloudAgentOutcome`,
  * the same path the poller and the GitHub indexer use, so the three never
@@ -104,6 +105,39 @@ function json(body: Record<string, unknown>, status: number): Response {
   })
 }
 
+/** Outcomes that a second delivery can still bring to an end: a write failed, or the open PR could not be read. */
+const TRY_AGAIN_REASONS: ReadonlySet<string> = new Set(['update_failed', 'pr_unread'])
+
+/**
+ * Keep the delivery's id on the attempt, so a redelivery is dropped. Reads the reference again:
+ * applying the outcome may have changed it. A failure only costs the shortcut, because applying
+ * the same outcome twice changes nothing.
+ */
+async function rememberDelivery(db: SupabaseClient, attemptId: string, webhookId: string, status: string): Promise<void> {
+  const { data, error } = await db.from('fix_attempts').select('external_agent_ref').eq('id', attemptId).maybeSingle()
+  if (error || !data) {
+    log.warn('Cursor delivery id not kept', { attemptId, error: error?.message ?? 'attempt not found' })
+    return
+  }
+  const ref = ((data as { external_agent_ref?: unknown }).external_agent_ref ?? {}) as Record<string, unknown>
+  const { error: writeErr } = await db
+    .from('fix_attempts')
+    .update({
+      external_agent_ref: {
+        ...ref,
+        webhook_ids: [...webhookIdsOf(ref), webhookId].slice(-MAX_WEBHOOK_IDS_REMEMBERED),
+        last_webhook_at: new Date().toISOString(),
+        last_webhook_status: status,
+      },
+    })
+    .eq('id', attemptId)
+  if (writeErr) log.warn('Cursor delivery id not kept', { attemptId, error: writeErr.message })
+}
+
+function webhookIdsOf(ref: Record<string, unknown>): string[] {
+  return Array.isArray(ref.webhook_ids) ? (ref.webhook_ids as unknown[]).filter((s): s is string => typeof s === 'string') : []
+}
+
 const ATTEMPT_COLUMNS =
   'id, project_id, report_id, agent, status, pr_url, branch_name, cursor_agent_id, cursor_run_id, external_agent_ref'
 
@@ -135,7 +169,7 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
     return json({ ok: false, error: { code: 'INVALID_SIGNATURE', message: 'X-Webhook-Signature mismatch' } }, 401)
   }
 
-  // ── Verified from here on: always 200 ──────────────────────────────────────
+  // ── Verified from here on: 200, unless a second delivery can help ──────────
   let parsedJson: unknown
   try {
     parsedJson = JSON.parse(rawBody)
@@ -168,7 +202,7 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
     .maybeSingle()
   if (attemptErr) {
     log.error('fix_attempts lookup failed', { projectId, agentId: payload.id, error: attemptErr.message })
-    return json({ ok: true, ignored: 'lookup_failed' }, 200)
+    return json({ ok: false, error: { code: 'LOOKUP_FAILED', message: 'The attempt could not be read. Send it again.' } }, 500)
   }
   if (!attemptRow) {
     log.info('Cursor webhook for unknown agent — ignored', { projectId, agentId: payload.id, eventType })
@@ -178,24 +212,8 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
 
   // Dedupe on X-Webhook-ID: Cursor retries on non-2xx and may redeliver.
   const ref = (attempt.external_agent_ref ?? {}) as Record<string, unknown>
-  const seen = Array.isArray(ref.webhook_ids)
-    ? (ref.webhook_ids as unknown[]).filter((s): s is string => typeof s === 'string')
-    : []
-  if (webhookId && seen.includes(webhookId)) {
+  if (webhookId && webhookIdsOf(ref).includes(webhookId)) {
     return json({ ok: true, duplicate: true, fixAttemptId: attempt.id }, 200)
-  }
-  if (webhookId) {
-    await db
-      .from('fix_attempts')
-      .update({
-        external_agent_ref: {
-          ...ref,
-          webhook_ids: [...seen, webhookId].slice(-MAX_WEBHOOK_IDS_REMEMBERED),
-          last_webhook_at: new Date().toISOString(),
-          last_webhook_status: payload.status,
-        },
-      })
-      .eq('id', attempt.id)
   }
 
   const target = {
@@ -227,6 +245,7 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
       failureCategory: 'cursor_api_error',
     })
   } else {
+    if (webhookId) await rememberDelivery(db, attempt.id, webhookId, payload.status)
     return json({ ok: true, ignored: 'non_terminal_status', status: payload.status, fixAttemptId: attempt.id }, 200)
   }
 
@@ -238,6 +257,10 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
     applied: result.applied,
     reason: result.reason ?? null,
   })
+  if (!result.applied && TRY_AGAIN_REASONS.has(result.reason ?? '')) {
+    return json({ ok: false, error: { code: 'NOT_SAVED', message: 'The outcome could not be saved. Send it again.' }, reason: result.reason }, 500)
+  }
+  if (webhookId) await rememberDelivery(db, attempt.id, webhookId, payload.status)
   return json({ ok: true, applied: result.applied, reason: result.reason ?? null, fixAttemptId: attempt.id }, 200)
 }
 

@@ -279,9 +279,9 @@ export function PlatformIntegrationCard({
   const probeFailing = latestProbe?.status === 'down' || latestProbe?.status === 'degraded'
   const connectionAction = (() => {
     if (isEditing) return undefined
-    const edits = (label: string) => (canManage ? { label, onClick: onStartEdit } : undefined)
+    const edits = (label: string) => (canManage ? { label, kind: 'open' as const, glyph: label === 'Connect' ? ('link' as const) : ('edit' as const), onClick: onStartEdit } : undefined)
     if (connection.state === 'not_connected') return edits('Connect')
-    if (connection.state === 'checking') return { label: 'Test now', onClick: onTest }
+    if (connection.state === 'checking') return { label: 'Test now', kind: 'run' as const, onClick: onTest }
     if (connection.state === 'attention' && probeFailing) {
       const credentialProblem = /key|token|credential|auth|revoked|401|403/i.test(latestProbe?.message ?? '')
       return edits(credentialProblem ? 'Replace key' : 'Edit settings')
@@ -292,9 +292,9 @@ export function PlatformIntegrationCard({
       // Alert rules are where Sentry's webhook action lives.
       const org = typeof config.sentry_org_slug === 'string' ? config.sentry_org_slug : null
       const url = org ? `https://${encodeURIComponent(org)}.sentry.io/alerts/rules/` : 'https://sentry.io/alerts/rules/'
-      return { label: 'Open Sentry', external: true, onClick: () => { window.open(url, '_blank', 'noopener,noreferrer') } }
+      return { label: 'Open Sentry', kind: 'open' as const, external: true, onClick: () => { window.open(url, '_blank', 'noopener,noreferrer') } }
     }
-    if (connection.state === 'attention') return { label: 'Test again', onClick: onTest }
+    if (connection.state === 'attention') return { label: 'Test again', kind: 'run' as const, onClick: onTest }
     return undefined
   })()
   // A fix-agent card (Cursor Cloud, Claude Code) depends on GitHub being connected first.

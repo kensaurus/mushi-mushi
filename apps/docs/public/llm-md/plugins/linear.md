@@ -17,9 +17,17 @@ report is triaged.
 issues and closes them for you when their report is marked fixed. When you
 complete one in Linear, its open report is marked fixed. Reports that Mushi Mushi
 grouped as the same bug can share one issue: completing it in Linear marks each of
-them fixed, and Mushi Mushi completes it when the last of them is fixed. For this a Linear workspace admin adds a webhook for issues: the Linear
-card shows the address and takes the signing secret. The plugin below is for
-running the Linear calls from your own server.
+them fixed, and Mushi Mushi completes it when none of them is open any more and at
+least one was fixed. A dismissal completes it only when somebody decided about the
+bug itself, or when the report was a duplicate of one that is fixed. A duplicate of
+an open or a dismissed report, or a report that was set aside because it is old,
+leaves the issue as it is, and so does an issue whose reports were all dismissed.
+When the last open report leaves it open although another one was fixed, close it
+in Linear yourself.
+
+For completing reports from Linear, a Linear workspace admin adds a webhook for
+issues: the Linear card shows the address and takes the signing secret. The plugin
+below is for running the Linear calls from your own server.
 
 ## Setup (self-run plugin)
 

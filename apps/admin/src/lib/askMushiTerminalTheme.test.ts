@@ -25,6 +25,29 @@ describe('formatAssistantMarkdown', () => {
   it('passes through normal markdown', () => {
     expect(formatAssistantMarkdown('## Hello')).toBe('## Hello')
   })
+
+  it('leaves a code block that is not our reply object alone', () => {
+    const code = '```json\n{"retries": 2}\n```'
+    expect(formatAssistantMarkdown(code)).toBe(code)
+  })
+
+  const ANSWER = 'He said "wait", then:\n\n- **one**\t\u4ed6 \u{1f41b}\n- C:\\u12\\new'
+  it.each([
+    ['plain', JSON.stringify({ kind: 'answer', text: ANSWER, steps: [] }), ANSWER],
+    ['fenced', '```json\n' + JSON.stringify({ kind: 'answer', text: ANSWER }, null, 2) + '\n```', ANSWER],
+    ['with \\u escapes', '{"kind":"answer","text":"\\u4ed6 ok"}', '\u4ed6 ok'],
+    ['with line breaks JSON does not allow', '{"kind": "answer", "text": "One.\n\nTwo."}', 'One.\n\nTwo.'],
+    ['a question with choices', JSON.stringify({ kind: 'clarify', question: 'Which app?', options: ['Shop', 'Blog'] }), 'Which app?\n\n- Shop\n- Blog'],
+    ['normal text', 'Because of X.', 'Because of X.'],
+    ['a normal code block', '```ts\nconst a = 1\n```', '```ts\nconst a = 1\n```'],
+  ])('shows only the text while it arrives in pieces: %s', (_name, raw, whole) => {
+    expect(formatAssistantMarkdown(raw)).toBe(whole)
+    for (let end = 1; end <= raw.length; end++) {
+      const shown = formatAssistantMarkdown(raw.slice(0, end), { partial: true })
+      expect(shown).not.toMatch(/"kind"|"text"|"question"|^\{/)
+    }
+    expect(formatAssistantMarkdown(raw, { partial: true })).toBe(whole)
+  })
 })
 
 describe('formatThreadTitle', () => {

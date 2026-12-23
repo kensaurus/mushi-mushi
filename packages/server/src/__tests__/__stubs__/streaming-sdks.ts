@@ -48,9 +48,13 @@ interface OpenAiModel extends OpenAiOptions {
 export const createOpenAI = (options: OpenAiOptions) => (modelId: string): OpenAiModel => ({ ...options, modelId })
 
 /**
- * `streamText` never throws and never rejects for a refused or broken call: the
- * error goes to `onError` alone, `textStream` just ends, and `usage` never
- * settles. A count the vendor did not send is NaN.
+ * A call that fails before its answer starts (refused, no connection, our own
+ * abort) does not throw: the error goes to `onError` alone and `textStream`
+ * just ends. An answer that breaks off later throws from `textStream`, and
+ * `onError` hears nothing. `usage` settles in neither case. A count the vendor
+ * did not send is NaN. api/__tests__/text-stream.test.ts checks this against
+ * the packages. A 5xx or 429 is tried 3 times by the SDK itself, and then comes
+ * as a RetryError without a status; its waits of 2 s and 4 s are left out here.
  */
 export function streamText(o: {
   model: OpenAiModel
@@ -63,9 +67,11 @@ export function streamText(o: {
 }) {
   let settle!: (usage: { promptTokens: number; completionTokens: number }) => void
   const usage = new Promise<{ promptTokens: number; completionTokens: number }>((resolve) => { settle = resolve })
+  let settleMetadata!: (metadata: Json) => void
+  const experimental_providerMetadata = new Promise<Json>((resolve) => { settleMetadata = resolve })
   async function* textStream(): AsyncGenerator<string> {
     const { model } = o
-    const res = await (model.fetch ?? fetch)(`${model.baseURL ?? 'https://api.openai.com/v1'}/chat/completions`, {
+    const send = () => (model.fetch ?? fetch)(`${model.baseURL ?? 'https://api.openai.com/v1'}/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${model.apiKey}` },
       body: JSON.stringify({
@@ -77,23 +83,57 @@ export function streamText(o: {
       }),
       signal: o.abortSignal,
     })
-    if (!res.ok) {
-      o.onError?.({ error: await httpError(res) })
+    let res: Response
+    try {
+      res = await send()
+      const passing = () => res.status === 429 || res.status >= 500
+      for (let tries = 1; passing() && tries < 3; tries++) res = await send()
+      if (!res.ok) {
+        const last = await httpError(res)
+        throw passing() ? Object.assign(new Error(`Failed after 3 attempts. Last error: ${last.message}`), { name: 'AI_RetryError', lastError: last }) : last
+      }
+    } catch (error) {
+      o.onError?.({ error })
       return
     }
     let counts = { promptTokens: NaN, completionTokens: NaN }
+    let cached: Json = {}
     for await (const chunk of sseData(res)) {
       if (chunk.error) {
         o.onError?.({ error: chunk.error })
         return
       }
-      if (chunk.usage) counts = { promptTokens: chunk.usage.prompt_tokens, completionTokens: chunk.usage.completion_tokens }
+      if (chunk.usage) {
+        counts = { promptTokens: chunk.usage.prompt_tokens, completionTokens: chunk.usage.completion_tokens }
+        cached = cachedPrompt(chunk.usage)
+      }
       const text = chunk.choices[0]?.delta?.content
       if (text) yield text
     }
     settle(counts)
+    settleMetadata({ openai: cached })
   }
-  return { textStream: textStream(), usage }
+  return { textStream: textStream(), usage, experimental_providerMetadata }
+}
+
+/** Where the OpenAI package puts the cached part of the prompt; left out when the vendor did not say. */
+const cachedPrompt = (usage: Json): Json => {
+  const cached = usage.prompt_tokens_details?.cached_tokens
+  return cached == null ? {} : { cachedPromptTokens: cached }
+}
+
+/** The same call in one piece. */
+export async function generateText({ model, prompt }: { model: OpenAiModel; prompt?: string }) {
+  const res = await (model.fetch ?? fetch)(`${model.baseURL ?? 'https://api.openai.com/v1'}/chat/completions`, {
+    method: 'POST',
+    body: JSON.stringify({ model: model.modelId, prompt }),
+  })
+  const { choices, usage } = await res.json() as Json
+  return {
+    text: choices[0].message.content as string,
+    usage: { promptTokens: usage.prompt_tokens, completionTokens: usage.completion_tokens },
+    experimental_providerMetadata: { openai: cachedPrompt(usage) },
+  }
 }
 
 export class NoObjectGeneratedError extends Error {

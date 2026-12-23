@@ -39,7 +39,12 @@ export function openAiProvider(options: OpenAiOptions): OpenAiProvider {
   const host = isOpenAiHost(options.baseURL) ? withMaxCompletionTokens(routed)
     : isOpenRouterBaseUrl(options.baseURL) ? withOpenRouterCostCapture(routed)
     : routed
-  const base = createOpenAI({ ...options, fetch: host })
+  // A stream carries its token counts only when `stream_options.include_usage`
+  // asks for them, and AI SDK 1.x sends that in 'strict' mode alone (the mode
+  // changes nothing else). OpenAI needs it; OpenRouter accepts it and always
+  // sends the counts. Another compatible host may refuse a field it does not know.
+  const compatibility = isOpenAiHost(options.baseURL) || isOpenRouterBaseUrl(options.baseURL) ? 'strict' : 'compatible'
+  const base = createOpenAI({ compatibility, ...options, fetch: host })
   const make = ((modelId: string, settings?: unknown) =>
     jsonObjectMode((base as unknown as (id: string, s?: unknown) => unknown)(openAiCompatibleModelId(modelId, options.baseURL), settings))
   ) as unknown as OpenAiProvider

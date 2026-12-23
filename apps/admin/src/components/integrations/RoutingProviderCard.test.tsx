@@ -69,6 +69,100 @@ describe('RoutingProviderCard', () => {
     expect(byLabel('Test connection')?.disabled).toBe(false)
   })
 
+  it('paused: the pause sign and Resume, without the bar or edge of an old check', async () => {
+    const down = { id: 'x', kind: 'jira', status: 'down', latency_ms: 9, message: 'HTTP 401', source: 'cron', checked_at: new Date().toISOString() }
+    const onTogglePause = vi.fn()
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps({ existing: { ...EXISTING, is_active: false }, latestProbe: down, sparkline: [down, down], onTogglePause }) as never))
+    })
+    expect(container.querySelector('[data-testid="status-pill"]')?.getAttribute('data-status')).toBe('paused')
+    expect(container.querySelector('[aria-label="Recent health history"]')).toBeNull()
+    expect(container.innerHTML).not.toContain('border-l-danger')
+    const resume = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')!
+    act(() => resume.click())
+    expect(onTogglePause).toHaveBeenCalledOnce()
+  })
+
+  it('paused: Resume is there once; a member still sees it, disabled', async () => {
+    const paused = { ...EXISTING, is_active: false }
+    const resumes = () => [...container.querySelectorAll('button')].filter((b) => /^Resume/.test(b.getAttribute('aria-label') ?? b.textContent?.trim() ?? ''))
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps({ existing: paused })))
+    })
+    expect(resumes()).toHaveLength(1)
+    expect(resumes()[0]?.textContent?.trim()).toBe('Resume')
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps({ existing: paused, canManage: false })))
+    })
+    expect(resumes()).toHaveLength(1)
+    expect(resumes()[0]?.disabled).toBe(true)
+  })
+
+  it('gives the text a width of its own, so on a phone the buttons go below it', async () => {
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps()))
+    })
+    const text = container.querySelector('h3')!.closest('.flex-1')!
+    expect(text.className).toContain('basis-44')
+    expect(text.parentElement!.className).toContain('flex-wrap')
+  })
+
+  it('on a phone each icon button shows its word, and Test has a sign of its own', async () => {
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps()))
+    })
+    const words = [...container.querySelectorAll('.sm\\:hidden')]
+    expect(words.map((w) => w.textContent)).toEqual(['Test', 'Pause', 'Disconnect', 'Open', 'Edit'])
+    // The spoken name starts with the word on the button.
+    for (const w of words) expect(w.closest('button, a')?.getAttribute('aria-label')).toMatch(new RegExp(`^${w.textContent}`))
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps({ existing: { ...EXISTING, is_active: false } })))
+    })
+    const sign = (el?: Element | null) => el?.querySelector('svg path')?.getAttribute('d')
+    const resume = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')
+    expect(sign(resume)).toBeTruthy()
+    expect(sign(container.querySelector('button[aria-label="Test connection"]'))).not.toBe(sign(resume))
+  })
+
+  /** Presses the button, then shows the card as the server answers. */
+  async function pressThenShow(press: () => HTMLButtonElement, active: boolean, meanwhile?: () => void) {
+    await act(async () => {
+      press().focus()
+      press().click()
+    })
+    meanwhile?.()
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps({ existing: { ...EXISTING, is_active: active } })))
+    })
+  }
+  const pauseButton = () => container.querySelector<HTMLButtonElement>('button[aria-label="Pause integration"]')!
+  const resumeButton = () => [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')!
+
+  it('after Pause the keyboard focus is on Resume', async () => {
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps()))
+    })
+    await pressThenShow(pauseButton, false)
+    expect(document.activeElement).toBe(resumeButton())
+  })
+
+  it('after Resume the keyboard focus is on Pause', async () => {
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps({ existing: { ...EXISTING, is_active: false } })))
+    })
+    await pressThenShow(resumeButton, true)
+    expect(document.activeElement).toBe(pauseButton())
+  })
+
+  it('leaves the focus alone when the person moved on while it was saving', async () => {
+    await act(async () => {
+      root.render(createElement(RoutingProviderCard, baseProps()))
+    })
+    const edit = () => container.querySelector<HTMLButtonElement>('button[aria-label="Edit integration"]')!
+    await pressThenShow(pauseButton, false, () => edit().focus())
+    expect(document.activeElement).toBe(edit())
+  })
+
   it('keeps write controls for owners and admins', async () => {
     await act(async () => {
       root.render(createElement(RoutingProviderCard, baseProps()))

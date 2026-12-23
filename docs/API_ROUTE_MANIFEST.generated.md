@@ -597,7 +597,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | DELETE | `/v1/admin/projects/:id/identity-secret` | `jwtAuth` | jwt | checked | projectConfigDenied | internal | api | `packages/server/supabase/functions/api/routes/identity-secret.ts` |
 | GET | `/v1/admin/projects/:id/identity-secret` | `jwtAuth` | jwt | checked | projectConfigDenied | internal | api | `packages/server/supabase/functions/api/routes/identity-secret.ts` |
 | POST | `/v1/admin/projects/:id/identity-secret` | `jwtAuth` | jwt | checked | projectConfigDenied | internal | api | `packages/server/supabase/functions/api/routes/identity-secret.ts` |
-| GET | `/v1/admin/projects/:id/ingest-setup` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, ingest, ingestSetup | internal | api | `packages/server/supabase/functions/api/routes/sync.ts` |
+| GET | `/v1/admin/projects/:id/ingest-setup` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, ingest, ingestSetup, node | internal | api | `packages/server/supabase/functions/api/routes/sync.ts` |
 | GET | `/v1/admin/projects/:id/journeys` | `adminOrApiKey` | adminOrApiKey | checked | allowed, buildJourneyMap, callerCanAccessProject, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/journeys.ts` |
 | PUT | `/v1/admin/projects/:id/journeys/recording` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/journeys.ts` |
 | POST | `/v1/admin/projects/:id/journeys/scan` | `adminOrApiKey` | adminOrApiKey | checked | allowed, callerCanAccessProject, projectAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/journeys.ts` |
@@ -1159,7 +1159,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/super-admin/users/:id` | `jwtAuth` | jwt | operator | Mushi Mushi operator only (requireSuperAdmin / isOperator / isOperatorUser) | internal | api-ext | `packages/server/supabase/functions/api/routes/modernization-health-super.ts` |
 | POST | `/v1/support/contact` | `jwtAuth` | jwt | checked | ownedProjectIds, resolveProjectBilling | internal | api | `packages/server/supabase/functions/api/routes/admin-ops.ts` |
 | POST | `/v1/sync/codebase/upload` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api | `packages/server/supabase/functions/api/routes/sync.ts` |
-| GET | `/v1/sync/ingest-setup` | `apiKeyAuth` | apiKey | checked | ingest, ingestSetup | public | api | `packages/server/supabase/functions/api/routes/sync.ts` |
+| GET | `/v1/sync/ingest-setup` | `apiKeyAuth` | apiKey | checked | ingest, ingestSetup, node | public | api | `packages/server/supabase/functions/api/routes/sync.ts` |
 | GET | `/v1/sync/lessons` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api-loop | `packages/server/supabase/functions/api/routes/lessons.ts` |
 | GET | `/v1/sync/lessons/:id` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/sync.ts` |
 | GET | `/v1/sync/reports` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | public | api | `packages/server/supabase/functions/api/routes/sync.ts` |

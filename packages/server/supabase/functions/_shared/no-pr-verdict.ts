@@ -210,6 +210,10 @@ async function closeOnVerdict(
         awardDismissPoints: false,
       }).catch((e: unknown) => log.warn('verdict close: reporter notice failed', { reportId: target.reportId, err: String(e) }));
     }
+    // The bug's Linear issue is done when this was its last open report and another one was fixed.
+    const { resolveExternalIssue } = await import('./integrations.ts');
+    await resolveExternalIssue(target.reportId, target.projectId, db as never, { dismissed: true }).catch((e: unknown) =>
+      log.warn('verdict close: the Linear issue was not completed', { reportId: target.reportId, err: String(e) }));
     const why = verdictReasonText(verdict.reason);
     await fixEvent(db, {
       attemptId: target.attemptId,

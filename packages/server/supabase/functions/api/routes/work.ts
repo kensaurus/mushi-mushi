@@ -56,6 +56,7 @@
  */
 
 import { askIdOf, claimAsk, settleAskClaim, type ReadPull } from '../../_shared/work-asks.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -2203,7 +2204,7 @@ export function registerWorkRoutes(app: Hono<{ Variables: Variables }>, deps: Wo
   app.post('/v1/worker/claims/:id/done', deps.workerAuth, (c) => done(c as Ctx, deps))
   app.post('/v1/worker/claims/:id/findings', deps.workerAuth, (c) => finding(c as Ctx, deps))
   app.get('/v1/worker/claims/:id/recheck', deps.workerAuth, (c) => recheckRead(c as Ctx, deps))
-  app.post('/v1/worker/claims/:id/recheck', deps.workerAuth, (c) => recheckWrite(c as Ctx, deps))
+  app.post('/v1/worker/claims/:id/recheck', deps.workerAuth, limitBody('ci'), (c) => recheckWrite(c as Ctx, deps))
   app.post('/v1/worker/revoke', deps.workerAuth, (c) => revokeSelf(c as Ctx, deps))
   app.post('/v1/worker/infer/:id/result', deps.workerAuth, (c) => inferResult(c as Ctx, deps))
 
