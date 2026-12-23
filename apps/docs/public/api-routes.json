@@ -3610,8 +3610,8 @@
       "method": "GET",
       "path": "/v1/admin/reports/{id}/fix-context",
       "auth": "adminOrApiKey",
-      "status": "repo-script",
-      "operationId": null,
+      "status": "contract",
+      "operationId": "getReportFixContext",
       "servedBy": [
         "api"
       ],
