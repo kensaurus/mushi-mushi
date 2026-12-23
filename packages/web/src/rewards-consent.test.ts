@@ -251,6 +251,14 @@ describe('the place', () => {
     expect(el.dataset.corner).toBe('bottom-right');
   });
 
+  it('follows the launcher when that moves clear of a late bar', async () => {
+    let bottom = '80px';
+    initRewards(ctx({}, { place: (el) => { el.style.setProperty('--mushi-bottom', bottom); } }));
+    const el = await asked();
+    bottom = '128px';
+    await vi.waitFor(() => expect(el.style.getPropertyValue('--mushi-bottom')).toBe('128px'), { timeout: 3000 });
+  });
+
   it('shows anyway when the app asked for it', async () => {
     pageWithButtonAt(0, 844);
     localStorage.setItem(KEY, '0');

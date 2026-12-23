@@ -217,6 +217,8 @@ export function consentQuestion({ place, requested, onChoice }: ConsentQuestionO
   // A click may open another page or a menu. A scroll only matters while it is hidden,
   // so the question does not jump about while somebody reads.
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // The launcher moves clear of bars that mount late, 1.2 s after it is there: follow it.
+  const late = setTimeout(() => { if (!inside()) settle(); }, 1500);
   const later = (e: Event) => {
     if (e.target === el || inside() || (e.type === 'scroll' && el.style.visibility !== 'hidden')) return;
     clearTimeout(timer);
@@ -226,6 +228,7 @@ export function consentQuestion({ place, requested, onChoice }: ConsentQuestionO
   for (const name of events) window.addEventListener(name, later, { capture: true, passive: true });
   return () => {
     clearTimeout(timer);
+    clearTimeout(late);
     for (const name of events) window.removeEventListener(name, later, { capture: true });
     el.remove();
   };
