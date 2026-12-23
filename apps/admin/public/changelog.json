@@ -1,6 +1,24 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-mushi-check-reads-text-not-styling",
+      "date": "2026-12-24",
+      "title": "Mushi check tells text from styling",
+      "summary": "A gradient, a keyframe step or a number in a calculation no longer counts as a changed fact, so fewer pull requests wait for nothing. A changed date in Thai, and a year that alone changes after \"8 December\", are now found. Files such as cart.unit.ts count as tests. A pull request too large to read gives one reason with one number."
+    },
+    {
+      "id": "2026-12-24-review-and-start-a-fix-say-what-is-true",
+      "date": "2026-12-24",
+      "title": "Reviews and \"Start a fix\" say what they know",
+      "summary": "The line above a review counts only what must change and says why the verdict is what it is. \"Start a fix\" no longer names a model it cannot know: when Mushi Mushi picks the model at the start, the dialog says so and names the one the last fix ran on."
+    },
+    {
+      "id": "2026-12-24-credits-in-one-read",
+      "date": "2026-12-24",
+      "title": "The credits page reads all apps at once",
+      "summary": "The Firecrawl table on Credits asks one question for all your apps, where it asked three per app. When a part cannot be read, its app says so instead of looking switched off."
+    },
+    {
       "id": "2026-12-23-rewards-ask-first",
       "date": "2026-12-23",
       "title": "Rewards record what people do only after a yes",

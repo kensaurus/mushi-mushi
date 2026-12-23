@@ -386,3 +386,9 @@ as well as panels. On the same 78 heads, release 12 clears every wrong facts and
 folded-fixes item and keeps every right one; only #1411 changed with the
 panel rule, its facts item went from 3 held to a note. The two agent samples disagree on glot.it #1710's facts
 item (the 12-06 one said right, this one wrong); release 12 follows this one.
+
+2026-12-24: every pull request with a facts hold in the last 30 days was read again with the rule
+(469 heads, 169 pull requests held). Gradients, keyframe steps, corner radii, slide offsets, class values in
+brackets, HTML comments and `/ 100, years` no longer count: 7 pull requests are no longer held, and each
+line that went was styling, a calculation or a comment. Thai dates, and a year alone after a day and month,
+now count. New text under a new key in a message file still holds.
