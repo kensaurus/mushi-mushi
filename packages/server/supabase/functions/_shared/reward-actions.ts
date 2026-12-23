@@ -6,8 +6,8 @@
 // activity (session minutes, screen views, host-defined actions such as
 // `lesson_complete`), never the outcome of a report.
 //
-// Keep this in step with every server call of awardPointsForEndUser and
-// awardPoints (sec1216-reward-award-guards.test.ts reads those call sites).
+// Keep this in step with every server call of awardPointsForEndUser,
+// awardPoints and awardReportPointsOnce (sec1216-reward-award-guards.test.ts reads those call sites).
 // ============================================================
 
 /** Exact action names the server awards (report ingest, triage, status changes, legacy reputation). */

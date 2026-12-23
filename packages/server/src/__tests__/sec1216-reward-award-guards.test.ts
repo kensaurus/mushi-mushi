@@ -117,8 +117,11 @@ describe('server-awarded actions', () => {
       for (const m of src.matchAll(/awardPoints(?:ForEndUser)?\([\s\S]{0,400}?action:\s*(['`])([^'`$]+)/g)) {
         found.add(m[2])
       }
+      // awardReportPointsOnce(db, p, reportId, 'x'): one call, one line.
+      for (const m of src.matchAll(/awardReportPointsOnce\([^\n]*,\s*'([^']+)'\)/g)) found.add(m[1])
     }
     expect(found.size).toBeGreaterThan(5)
+    expect([...found]).toEqual(expect.arrayContaining(['confirmed', 'fixed', 'dismissed', 'submit', 'report.triaged']))
     for (const a of found) expect(actions.isServerAwardedAction(a), a).toBe(true)
   })
 
