@@ -104,6 +104,34 @@ beforeEach(() => {
 
 const ask = () => app.request('/v1/sdk/assistant', { method: 'POST', body: JSON.stringify({ message: 'How do I export?' }), headers: { 'content-type': 'application/json' } })
 
+describe('the size of a question', () => {
+  const LIMIT = 256 * 1024
+  const send = (body: unknown) => app.request('/v1/sdk/assistant', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json' } })
+  /** Characters of three bytes: the largest a text of this length can be on the wire. */
+  const text = (n: number) => 'あ'.repeat(n)
+  const turn = (summary: string) => ({ message: text(2_000), threadId: null, context: { route: '/orders', title: 'Orders', summary, filters: { status: 'open' }, selection: { kind: 'order', id: 'o1', label: 'Order 1' } } })
+
+  it('the longest question and page text the assistant uses are answered', async () => {
+    h.ownKey = true
+    const res = await send(turn(text(6_000)))
+    expect(res.status).toBe(200)
+    expect((await res.json()).data).toMatchObject({ kind: 'answer', text: 'Hi' })
+  })
+
+  it('up to the limit a longer page text is answered too; over it the answer is 413 and no model is asked', async () => {
+    h.ownKey = true
+    const bytes = (body: unknown) => new TextEncoder().encode(JSON.stringify(body)).byteLength
+    const room = LIMIT - bytes(turn(''))
+    expect(bytes(turn('a'.repeat(room)))).toBe(LIMIT)
+    expect((await send(turn('a'.repeat(room)))).status).toBe(200)
+    h.routed = []
+    const res = await send(turn('a'.repeat(room + 1)))
+    expect(res.status).toBe(413)
+    expect(await res.json()).toEqual({ ok: false, error: { code: 'PAYLOAD_TOO_LARGE', message: 'This request is too large. At most 256 KB can be sent here.' } })
+    expect(h.routed).toEqual([])
+  })
+})
+
 describe('SDK assistant and Mushi\'s own AI key', () => {
   it('off by default: no own key answers 503 ASSISTANT_NEEDS_KEY, never on Mushi\'s key', async () => {
     const res = await ask()

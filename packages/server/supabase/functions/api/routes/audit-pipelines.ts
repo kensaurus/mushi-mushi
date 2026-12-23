@@ -156,6 +156,7 @@ export function registerAuditPipelineRoutes(app: Hono<{ Variables: Variables }>,
 
     const rate = await deps.rateLimit(db, `project:${projectId}:audit_pipeline_start`, AUDIT_PIPELINES_PER_HOUR, 3600)
     if (!rate.allowed) {
+      c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
       return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: `At most ${AUDIT_PIPELINES_PER_HOUR} audit pipelines per app an hour.`, retry_after_sec: rate.retryAfterSec } }, 429)
     }
 

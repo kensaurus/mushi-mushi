@@ -30,6 +30,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { workerCaptureRun } from '../../_shared/screens-capture-io.ts'
 import { readWorkerCaptureProgress, SCREENS_EXPLORE_FLAG } from '../../_shared/screens-capture-queue.ts'
 import { releaseFlagOn } from '../../_shared/rollout.ts'
@@ -73,7 +74,7 @@ const basePathOf = (startUrl: string | null | undefined): string | null => {
 }
 
 export function registerUxCaptureCoverageRoutes(app: Hono<{ Variables: Variables }>): void {
-  app.post('/v1/ux/captures/:runId/coverage', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
+  app.post('/v1/ux/captures/:runId/coverage', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), limitBody('coverage'), async (c) => {
     const userId = c.get('userId') as string
     const localRunId = c.req.param('runId')!
     if (!RUN_ID_RE.test(localRunId)) return jsonError(c, 'VALIDATION_ERROR', 'Bad run id.')

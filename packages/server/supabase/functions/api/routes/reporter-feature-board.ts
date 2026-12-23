@@ -7,7 +7,8 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
-import { dbError, jsonError, jsonOk } from '../shared.ts';
+import { hasPublicRoadmap, publicIdeaBody } from '../../_shared/public-ideas.ts';
+import { parseUuidParam, dbError, jsonError, jsonOk } from '../shared.ts';
 import type { ReporterAuth } from './reporter-auth.ts';
 
 export function registerReporterFeatureBoardRoutes(
@@ -23,6 +24,10 @@ export function registerReporterFeatureBoardRoutes(
     if (!auth.ok) return jsonError(c, auth.code, auth.message, auth.status as 400 | 401);
 
     const db = getServiceClient();
+    const roadmap = await hasPublicRoadmap(db, projectId);
+    if (roadmap.error) return dbError(c, roadmap.error);
+    if (!roadmap.published) return jsonOk(c, { tickets: [] });
+
     // Curated PII-free projection: the widget runs in untrusted end-user
     // browsers, so never ship user_email / user_id / admin_response to it.
     const { data: tickets, error } = await db
@@ -45,6 +50,7 @@ export function registerReporterFeatureBoardRoutes(
     return jsonOk(c, {
       tickets: (tickets ?? []).map((t) => ({
         ...t,
+        body: publicIdeaBody(t.body),
         my_vote: voted.has(t.id),
         status_label: t.shipped_at ? 'shipped' : t.status,
       })),
@@ -53,11 +59,17 @@ export function registerReporterFeatureBoardRoutes(
 
   app.post('/v1/reporter/feature-board/:id/vote', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
-    const requestId = c.req.param('id')!;
+    const idParam = parseUuidParam(c);
+    if (!idParam.ok) return idParam.error;
+    const requestId = idParam.value;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok) return jsonError(c, auth.code, auth.message, auth.status as 400 | 401);
 
     const db = getServiceClient();
+    const roadmap = await hasPublicRoadmap(db, projectId);
+    if (roadmap.error) return dbError(c, roadmap.error);
+    if (!roadmap.published) return jsonError(c, 'NOT_FOUND', 'Feature request not found', 404);
+
     const { data: ticket, error: fetchErr } = await db
       .from('support_tickets')
       .select('id, project_id, category')

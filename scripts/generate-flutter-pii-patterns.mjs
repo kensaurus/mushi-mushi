@@ -71,6 +71,20 @@ final List<MapEntry<RegExp, String>> kPiiScrubPatterns =
     <MapEntry<RegExp, String>>[
 ${entries}
 ];
+
+/// [text] with every pattern replaced. A pattern with a group reads a word at
+/// a time: group 1 is what stands before the match; without it, no match.
+String scrubPiiText(String text) {
+  var result = text;
+  for (final entry in kPiiScrubPatterns) {
+    result = result.replaceAllMapped(entry.key, (match) {
+      if (match.groupCount == 0) return entry.value;
+      final before = match.group(1);
+      return before == null ? match.group(0)! : '$before\${entry.value}';
+    });
+  }
+  return result;
+}
 `
 }
 

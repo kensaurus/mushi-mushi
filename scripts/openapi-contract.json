@@ -1,17 +1,22 @@
 {
-  "$comment": "Checked by scripts/check-openapi-coverage.mjs. Every external REST route (an API key or nobody can call it) is in the OpenAPI contract (api/routes/openapi.ts) or listed here with a reason. contract-debt may only shrink: lower maxContractDebt when you promote routes, never raise it. contractOperations is the contract at its current major version: removing or renaming one fails unless info.version gets a new major number; a new one must be added here on purpose.",
+  "$comment": "Checked by scripts/check-openapi-coverage.mjs. Every external REST route (an API key or nobody can call it) is in the OpenAPI contract (api/routes/openapi.ts) or listed here with a reason. contract-debt may only shrink: lower maxContractDebt when you promote routes, never raise it. contractOperations is the contract at its current major version: removing or renaming one fails unless info.version gets a new major number; a new one must be added here on purpose. A route kept out by decision says why in its own \"why\", in a sentence.",
   "reasons": {
     "contract-debt": "Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum.",
+    "console-only": "Only the Mushi Mushi console calls it. It is shaped for one screen and changes with it, so it is no promise to anyone else.",
+    "repo-script": "Only a script in this repository calls it, for our own upkeep.",
+    "no-known-caller": "Nothing in this repository calls it, and none of these 11 routes was called in the 7 days of logs to 2026-12-23. That does not prove it is unused, so it stays, but it is not promised to anyone (BL-293).",
     "no-api-key": "Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler.",
     "webhook-receiver": "Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange.",
     "worker": "Called by a Mushi Mushi worker daemon with its worker:run key."
   },
-  "maxContractDebt": 359,
+  "maxContractDebt": 233,
   "contractMajor": 2,
   "contractOperations": [
     "DELETE /v1/admin/projects/{id}/videos/{vid} deleteProjectVideo",
     "DELETE /v1/admin/telegram/bindings/{chatId} telegramUnbind",
     "DELETE /v1/push/subscriptions pushUnsubscribe",
+    "DELETE /v1/reporter/push-subscriptions removeReporterPushSubscription",
+    "DELETE /v1/sdk/me deleteMyData",
     "GET /v1/a2a/tasks/{id} a2aGetTask",
     "GET /v1/a2a/tasks/{id}:subscribe a2aSubscribeTask",
     "GET /v1/admin/fixes/dispatch/{id} getFixDispatch",
@@ -29,6 +34,7 @@
     "GET /v1/admin/projects/{id}/videos listProjectVideos",
     "GET /v1/admin/projects/{id}/videos/voices getProjectVideoVoices",
     "GET /v1/admin/projects/{id}/videos/voices/picks listProjectVideoVoicePicks",
+    "GET /v1/admin/releases listReleases",
     "GET /v1/admin/releases/deploys listReleaseDeploys",
     "GET /v1/admin/reports listReports",
     "GET /v1/admin/reports/{id} getReport",
@@ -36,10 +42,23 @@
     "GET /v1/health health",
     "GET /v1/intake/voice/sessions voiceIntakeSessions",
     "GET /v1/intake/voice/{id} voiceIntakeSession",
+    "GET /v1/notifications listReporterNotifications",
     "GET /v1/push/vapid-public-key pushVapidPublicKey",
+    "GET /v1/reporter/feature-board getReporterFeatureBoard",
+    "GET /v1/reporter/notification-prefs getReporterNotificationPrefs",
+    "GET /v1/reporter/reports listReporterReports",
+    "GET /v1/reporter/reports/{id} getReporterReport",
+    "GET /v1/reporter/reports/{id}/comments listReporterComments",
+    "GET /v1/reporter/updates getReporterUpdates",
     "GET /v1/reports/by-trace getReportsByTrace",
     "GET /v1/reports/{id}/status getReportStatus",
     "GET /v1/sdk/config getSdkConfig",
+    "GET /v1/sdk/hall-of-fame getContributorBoard",
+    "GET /v1/sdk/me/credits getMyReleaseCredits",
+    "GET /v1/sdk/me/export exportMyData",
+    "GET /v1/sdk/me/history getMyPointsHistory",
+    "GET /v1/sdk/me/points getMyPoints",
+    "GET /v1/sdk/me/tier getMyTier",
     "GET /v1/sync/ingest-setup syncIngestSetup",
     "GET /v1/sync/lessons syncListLessons",
     "GET /v1/sync/lessons/{id} syncGetLesson",
@@ -54,6 +73,7 @@
     "POST /v1/admin/auth/token authToken",
     "POST /v1/admin/fixes/dispatch dispatchFix",
     "POST /v1/admin/fixes/dispatches/{id}/cancel cancelFixDispatch",
+    "POST /v1/admin/pdca/improve-qa-stories improveFailedTests",
     "POST /v1/admin/projects/{id}/ai-probes/run runAiProbes",
     "POST /v1/admin/projects/{id}/ai-scan/scan runAiScan",
     "POST /v1/admin/projects/{id}/ops-key mintOpsKey",
@@ -63,35 +83,54 @@
     "POST /v1/admin/projects/{id}/videos createProjectVideo",
     "POST /v1/admin/projects/{id}/videos/voices/pick pickProjectVideoVoice",
     "POST /v1/admin/projects/{id}/videos/{vid}/finalize finalizeProjectVideo",
+    "POST /v1/admin/projects/{pid}/timeline/baselines pinScreens",
     "POST /v1/admin/telegram/bind-code telegramBindCode",
     "POST /v1/admin/telegram/setup telegramSetup",
     "POST /v1/ingest/metrics ingestMetrics",
+    "POST /v1/ingest/recipe/events sendRecipeEvents",
     "POST /v1/ingest/runner ingestRunner",
     "POST /v1/ingest/spans ingestSpans",
     "POST /v1/intake/voice voiceIntake",
     "POST /v1/intake/voice/upload-url voiceIntakeUploadUrl",
     "POST /v1/intake/voice/{id}/cancel voiceIntakeCancel",
     "POST /v1/intake/voice/{id}/confirm voiceIntakeConfirm",
+    "POST /v1/notifications/{id}/read markReporterNotificationRead",
     "POST /v1/ops/events ingestOpsEvent",
     "POST /v1/ops/slack/commands opsSlackCommand",
     "POST /v1/ops/slack/interactions opsSlackInteraction",
     "POST /v1/push/subscriptions pushSubscribe",
     "POST /v1/push/test pushTest",
+    "POST /v1/reporter/feature-board/{id}/vote toggleReporterFeatureVote",
+    "POST /v1/reporter/notifications/read-all markAllReporterNotificationsRead",
+    "POST /v1/reporter/push-subscriptions addReporterPushSubscription",
+    "POST /v1/reporter/reports/{id}/read markReporterReportRead",
+    "POST /v1/reporter/reports/{id}/reopen reopenReporterReport",
+    "POST /v1/reporter/reports/{id}/reply sendReporterReply",
     "POST /v1/reports createReport",
     "POST /v1/reports/batch createReportBatch",
+    "POST /v1/sdk/activity sendActivity",
+    "POST /v1/sdk/assistant askAssistant",
+    "POST /v1/sdk/discovery sendDiscoveryEvent",
+    "POST /v1/sdk/events sendProductEvents",
+    "POST /v1/sdk/me/consent setRewardsConsent",
+    "POST /v1/sdk/session sendSessionEvent",
+    "POST /v1/security/results sendSecurityResult",
     "POST /v1/sync/reports/{id}/reply syncReplyToReporter",
+    "POST /v1/ux/captures/build-ready sendCaptureBuildReady",
     "POST /v1/webhooks/slack/commands slackCommands",
     "POST /v1/webhooks/slack/events slackEvents",
     "PUT /v1/admin/projects/{id}/fix-agent setFixAgent",
     "PUT /v1/admin/projects/{id}/sentry/policy setSentryPolicy",
-    "PUT /v1/admin/projects/{id}/videos/voices putProjectVideoVoices"
+    "PUT /v1/admin/projects/{id}/videos/voices putProjectVideoVoices",
+    "PUT /v1/reporter/notification-prefs updateReporterNotificationPrefs"
   ],
   "routes": {
     "DELETE /v1/admin/byok/keys/{keyId}": {
       "reason": "contract-debt"
     },
     "DELETE /v1/admin/linear-oauth/disconnect": {
-      "reason": "contract-debt"
+      "reason": "contract-debt",
+      "why": "What it answers is about to change. It joins the contract after that."
     },
     "DELETE /v1/admin/orgs/{orgId}/accounts/{id}": {
       "reason": "contract-debt"
@@ -103,31 +142,25 @@
       "reason": "contract-debt"
     },
     "DELETE /v1/admin/projects/{id}/codebase/chat/threads/{threadId}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "DELETE /v1/admin/projects/{id}/codebase/diagram/publish": {
       "reason": "contract-debt"
     },
     "DELETE /v1/admin/projects/{id}/releases/{rid}/kit/assets/{aid}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "DELETE /v1/admin/projects/{pid}/personas/{id}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "DELETE /v1/admin/releases/{id}": {
       "reason": "contract-debt"
     },
     "DELETE /v1/admin/skills/pipelines/{id}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "DELETE /v1/admin/skills/sources/{id}": {
-      "reason": "contract-debt"
-    },
-    "DELETE /v1/reporter/push-subscriptions": {
-      "reason": "contract-debt"
-    },
-    "DELETE /v1/sdk/me": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /.well-known/agent-card": {
       "reason": "no-api-key"
@@ -151,7 +184,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/approvals": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/approvals/{id}": {
       "reason": "contract-debt"
@@ -166,10 +199,10 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/byok/credits": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/byok/health": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "GET /v1/admin/byok/keys": {
       "reason": "contract-debt"
@@ -196,7 +229,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/ci/jobs/{id}/debug": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/ci/overview": {
       "reason": "contract-debt"
@@ -229,13 +262,13 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/feature-board/stats": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "GET /v1/admin/feature-board/{id}": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "GET /v1/admin/feature-board/{id}/comments": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "GET /v1/admin/findings/{findingId}": {
       "reason": "contract-debt"
@@ -244,7 +277,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/fullstack-audit/stats": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/graph/blast-radius/{nodeId}": {
       "reason": "contract-debt"
@@ -268,10 +301,11 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/integrations/platform": {
-      "reason": "contract-debt"
+      "reason": "contract-debt",
+      "why": "Answers a settings card with database column names, which change with the table."
     },
     "GET /v1/admin/inventory/{projectId}/agents.md": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "GET /v1/admin/inventory/{projectId}/diff": {
       "reason": "contract-debt"
@@ -283,25 +317,25 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/inventory/{projectId}/proposals": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/inventory/{projectId}/proposals/{id}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/inventory/{projectId}/settings": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/inventory/{projectId}/status-history": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/inventory/{projectId}/stories/pending-review": {
       "reason": "contract-debt"
     },
     "GET /v1/admin/inventory/{projectId}/synthetic/{actionNodeId}/history": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/inventory/{projectId}/user-stories": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/lessons": {
       "reason": "contract-debt"
@@ -322,7 +356,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/orgs/{orgId}/break-even/sources": {
-      "reason": "contract-debt"
+      "reason": "repo-script"
     },
     "GET /v1/admin/orgs/{orgId}/connector-actions": {
       "reason": "contract-debt"
@@ -331,13 +365,13 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/orgs/{orgId}/digest": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/orgs/{orgId}/funnel": {
       "reason": "contract-debt"
     },
     "GET /v1/admin/orgs/{orgId}/monetization": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/orgs/{orgId}/portfolio": {
       "reason": "contract-debt"
@@ -367,13 +401,13 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{id}/codebase/analyze/{jobId}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/codebase/chat/threads": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/codebase/chat/threads/{threadId}/messages": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/codebase/diagram": {
       "reason": "contract-debt"
@@ -397,7 +431,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{id}/codebase/settings": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/codebase/summary": {
       "reason": "contract-debt"
@@ -406,16 +440,16 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{id}/codebase/wiki/sources": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/design": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/design/deviance": {
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{id}/design/directions": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/design/excerpt": {
       "reason": "contract-debt"
@@ -442,7 +476,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{id}/privacy-status": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "GET /v1/admin/projects/{id}/radar": {
       "reason": "contract-debt"
@@ -454,13 +488,13 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{id}/recipe/changes/{jobId}/stream": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/recipe/drift": {
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{id}/recipe/elements/{element}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/recipe/history": {
       "reason": "contract-debt"
@@ -481,7 +515,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{id}/security-workflow": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{id}/store": {
       "reason": "contract-debt"
@@ -493,13 +527,13 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{id}/vulnerabilities": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{pid}/fresh-eyes": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{pid}/fresh-eyes/{runId}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{pid}/integrations": {
       "reason": "contract-debt"
@@ -508,7 +542,8 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{pid}/pull-requests": {
-      "reason": "contract-debt"
+      "reason": "contract-debt",
+      "why": "A guide names it, but only our console calls it, and its answer is shaped for that page."
     },
     "GET /v1/admin/projects/{pid}/qa-coverage": {
       "reason": "contract-debt"
@@ -517,10 +552,10 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{pid}/safety": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{pid}/sdk-upgrade/{id}/stream": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{pid}/timeline": {
       "reason": "contract-debt"
@@ -538,12 +573,9 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/projects/{pid}/ux-runs/{runId}/pull-request": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/projects/{pid}/ux-scorecard": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/admin/releases": {
       "reason": "contract-debt"
     },
     "GET /v1/admin/releases/auto-release": {
@@ -562,16 +594,16 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/reporter-updates-mode": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/reports/{id}/blast-radius": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "GET /v1/admin/reports/{id}/fix-context": {
-      "reason": "contract-debt"
+      "reason": "repo-script"
     },
     "GET /v1/admin/reports/{id}/replay-url": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/reports/{id}/timeline": {
       "reason": "contract-debt"
@@ -586,7 +618,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/skills/cloud-readiness": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/skills/pipelines": {
       "reason": "contract-debt"
@@ -598,7 +630,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/skills/stats": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/admin/skills/{slug}": {
       "reason": "contract-debt"
@@ -616,7 +648,7 @@
       "reason": "contract-debt"
     },
     "GET /v1/admin/work/stats": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "GET /v1/agent-card": {
       "reason": "no-api-key"
@@ -632,9 +664,6 @@
     },
     "GET /v1/mcp-oauth/authorize": {
       "reason": "no-api-key"
-    },
-    "GET /v1/notifications": {
-      "reason": "contract-debt"
     },
     "GET /v1/openapi.json": {
       "reason": "no-api-key"
@@ -675,26 +704,8 @@
     "GET /v1/region/resolve": {
       "reason": "no-api-key"
     },
-    "GET /v1/reporter/feature-board": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/reporter/notification-prefs": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/reporter/reports": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/reporter/reports/{id}": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/reporter/reports/{id}/comments": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/reporter/updates": {
-      "reason": "contract-debt"
-    },
     "GET /v1/reputation": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "GET /v1/schemas": {
       "reason": "no-api-key"
@@ -702,29 +713,11 @@
     "GET /v1/schemas/{name}": {
       "reason": "no-api-key"
     },
-    "GET /v1/sdk/hall-of-fame": {
-      "reason": "contract-debt"
-    },
     "GET /v1/sdk/latest-version": {
       "reason": "no-api-key"
     },
-    "GET /v1/sdk/me/credits": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/sdk/me/export": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/sdk/me/history": {
-      "reason": "contract-debt"
-    },
     "GET /v1/sdk/me/payout/status": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/sdk/me/points": {
-      "reason": "contract-debt"
-    },
-    "GET /v1/sdk/me/tier": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "GET /v1/sourcemaps": {
       "reason": "contract-debt"
@@ -742,10 +735,10 @@
       "reason": "worker"
     },
     "PATCH /v1/admin/byok/keys/{keyId}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PATCH /v1/admin/byok/keys/{keyId}/scope": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PATCH /v1/admin/byok/keys/{keyId}/spend-down": {
       "reason": "contract-debt"
@@ -754,7 +747,7 @@
       "reason": "contract-debt"
     },
     "PATCH /v1/admin/inventory/{projectId}/proposals/{id}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PATCH /v1/admin/inventory/{projectId}/settings": {
       "reason": "contract-debt"
@@ -772,22 +765,22 @@
       "reason": "contract-debt"
     },
     "PATCH /v1/admin/projects/{id}/codebase/chat/threads/{threadId}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PATCH /v1/admin/projects/{id}/codebase/settings": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PATCH /v1/admin/projects/{pid}/personas/{id}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PATCH /v1/admin/projects/{pid}/timeline/baselines/{id}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PATCH /v1/admin/projects/{pid}/timeline/settings": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PATCH /v1/admin/projects/{pid}/ux-scorecard": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PATCH /v1/admin/releases/{id}": {
       "reason": "contract-debt"
@@ -802,7 +795,7 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/auth/register": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "POST /v1/admin/bootstrap": {
       "reason": "no-api-key"
@@ -811,7 +804,7 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/byok/keys/{keyId}/scope": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/byok/keys/{keyId}/test": {
       "reason": "contract-debt"
@@ -826,13 +819,13 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/ci/jobs/{id}/cancel": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/ci/jobs/{id}/explain": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/ci/jobs/{id}/rerun": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/ci/placement/preview": {
       "reason": "contract-debt"
@@ -874,7 +867,7 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/inventory/{projectId}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/inventory/{projectId}/gates/run": {
       "reason": "contract-debt"
@@ -883,16 +876,16 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/inventory/{projectId}/proposals/{id}/accept": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/inventory/{projectId}/proposals/{id}/discard": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/inventory/{projectId}/propose": {
       "reason": "contract-debt"
     },
     "POST /v1/admin/inventory/{projectId}/reconcile": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/inventory/{projectId}/stories/{storyNodeId}/generate-test": {
       "reason": "contract-debt"
@@ -910,7 +903,7 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/orgs/{orgId}/break-even/lines": {
-      "reason": "contract-debt"
+      "reason": "repo-script"
     },
     "POST /v1/admin/orgs/{orgId}/connector-actions": {
       "reason": "contract-debt"
@@ -931,13 +924,13 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/projects/{id}/codebase/analyze": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{id}/codebase/chat": {
       "reason": "contract-debt"
     },
     "POST /v1/admin/projects/{id}/codebase/chat/stream": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{id}/codebase/diagram": {
       "reason": "contract-debt"
@@ -949,16 +942,16 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/projects/{id}/codebase/summary": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{id}/codebase/wiki/sources": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{id}/codebase/wiki/sources/{sourceId}/retry": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{id}/design/changes": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{id}/design/deviance/run": {
       "reason": "contract-debt"
@@ -967,7 +960,7 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/projects/{id}/fixes/dry-run": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{id}/journeys/scan": {
       "reason": "contract-debt"
@@ -988,7 +981,7 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/projects/{id}/releases/{rid}/kit/refresh": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{id}/releases/{rid}/kit/store-upload": {
       "reason": "contract-debt"
@@ -1018,7 +1011,7 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/projects/{id}/vulnerabilities/scan": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{pid}/fresh-eyes": {
       "reason": "contract-debt"
@@ -1030,7 +1023,7 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/projects/{pid}/integrations/discord/test": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{pid}/integrations/probe/{kind}": {
       "reason": "contract-debt"
@@ -1039,22 +1032,20 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/projects/{pid}/integrations/teams/test": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{pid}/personas": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{pid}/qa-stories/{sid}/run": {
       "reason": "contract-debt"
     },
     "POST /v1/admin/projects/{pid}/sdk-upgrade": {
-      "reason": "contract-debt"
+      "reason": "contract-debt",
+      "why": "A guide names it, but only our console calls it, and its answer is shaped for that button."
     },
     "POST /v1/admin/projects/{pid}/sdk-upgrade/{id}/sync": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/admin/projects/{pid}/timeline/baselines": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/projects/{pid}/ux-runs/{runId}/surfaces/{key}/report": {
       "reason": "contract-debt"
@@ -1108,13 +1099,13 @@
       "reason": "contract-debt"
     },
     "POST /v1/admin/skills/pipelines/{runId}/start": {
-      "reason": "contract-debt"
+      "reason": "no-known-caller"
     },
     "POST /v1/admin/skills/pipelines/{runId}/steps/{stepIndex}/checkin": {
       "reason": "contract-debt"
     },
     "POST /v1/admin/skills/sources": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "POST /v1/admin/skills/sources/{id}/sync": {
       "reason": "contract-debt"
@@ -1135,7 +1126,8 @@
       "reason": "no-api-key"
     },
     "POST /v1/content-quality": {
-      "reason": "contract-debt"
+      "reason": "contract-debt",
+      "why": "Its errors have a form of their own, unlike every other route. They need the common form first."
     },
     "POST /v1/content-quality/callback": {
       "reason": "no-api-key"
@@ -1152,17 +1144,11 @@
     "POST /v1/ingest/recipe/csv": {
       "reason": "contract-debt"
     },
-    "POST /v1/ingest/recipe/events": {
-      "reason": "contract-debt"
-    },
     "POST /v1/mcp-oauth/register": {
       "reason": "no-api-key"
     },
     "POST /v1/mcp-oauth/token": {
       "reason": "no-api-key"
-    },
-    "POST /v1/notifications/{id}/read": {
-      "reason": "contract-debt"
     },
     "POST /v1/public/email/unsubscribe": {
       "reason": "no-api-key"
@@ -1182,53 +1168,15 @@
     "POST /v1/public/roadmap/{projectSlug}/{id}/vote": {
       "reason": "no-api-key"
     },
-    "POST /v1/reporter/feature-board/{id}/vote": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/reporter/notifications/read-all": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/reporter/push-subscriptions": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/reporter/reports/{id}/read": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/reporter/reports/{id}/reopen": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/reporter/reports/{id}/reply": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/sdk/activity": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/sdk/assistant": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/sdk/discovery": {
-      "reason": "contract-debt"
-    },
     "POST /v1/sdk/erase-subject": {
       "reason": "no-api-key"
-    },
-    "POST /v1/sdk/events": {
-      "reason": "contract-debt"
     },
     "POST /v1/sdk/export-subject": {
       "reason": "no-api-key"
     },
-    "POST /v1/sdk/me/consent": {
-      "reason": "contract-debt"
-    },
     "POST /v1/sdk/me/payout/onboard": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/sdk/session": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/security/results": {
-      "reason": "contract-debt"
+      "reason": "contract-debt",
+      "why": "Needs the Enterprise plan and Stripe. Its answer has not been checked against a real one yet."
     },
     "POST /v1/sourcemaps": {
       "reason": "contract-debt"
@@ -1240,9 +1188,6 @@
       "reason": "no-api-key"
     },
     "POST /v1/ux/captures": {
-      "reason": "contract-debt"
-    },
-    "POST /v1/ux/captures/build-ready": {
       "reason": "contract-debt"
     },
     "POST /v1/ux/captures/{runId}/coverage": {
@@ -1291,28 +1236,29 @@
       "reason": "worker"
     },
     "PUT /v1/admin/billing/alert-email": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PUT /v1/admin/billing/spend-cap": {
       "reason": "contract-debt"
     },
     "PUT /v1/admin/byok/keys/{keyId}/expiry": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PUT /v1/admin/byok/keys/{keyId}/usage-meter": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PUT /v1/admin/integrations/platform/{kind}": {
-      "reason": "contract-debt"
+      "reason": "contract-debt",
+      "why": "Takes a settings card with database column names, which change with the table."
     },
     "PUT /v1/admin/orgs/{orgId}/break-even/apps/{projectId}": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PUT /v1/admin/orgs/{orgId}/break-even/overrides": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PUT /v1/admin/orgs/{orgId}/break-even/team": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PUT /v1/admin/orgs/{orgId}/funnel": {
       "reason": "contract-debt"
@@ -1327,10 +1273,10 @@
       "reason": "contract-debt"
     },
     "PUT /v1/admin/projects/{id}/releases/{rid}/commit": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PUT /v1/admin/projects/{id}/releases/{rid}/kit": {
-      "reason": "contract-debt"
+      "reason": "console-only"
     },
     "PUT /v1/admin/projects/{id}/sdk-config": {
       "reason": "contract-debt"
@@ -1345,9 +1291,6 @@
       "reason": "contract-debt"
     },
     "PUT /v1/admin/projects/{pid}/ux-scorecard/{runId}": {
-      "reason": "contract-debt"
-    },
-    "PUT /v1/reporter/notification-prefs": {
       "reason": "contract-debt"
     }
   }

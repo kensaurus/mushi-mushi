@@ -35,6 +35,7 @@ import { projectOrgRow } from './project-org.ts'
 import { parseGithubRepoUrl, resolveProjectGithubToken } from './github.ts'
 import { fetchWithTimeout } from './http.ts'
 import { findActiveSkillBySlug, skillScope } from './skill-catalog.ts'
+import { packetForStep } from './skill-packet-handout.ts'
 import { auditPoolHint, auditStepOutcome, buildAuditStepPrompt, buildVerifyStepPrompt, classifyAuditAnswer, sameRepo, withAuditCoverage, type AuditArmOutcome } from './skill-audit-steps.ts'
 
 const alog = log.child('skill-audit-steps')
@@ -191,8 +192,11 @@ async function keyForPoll(db: SupabaseClient, projectId: string, keyId: string):
 /** A write step after a read-only one: today's dispatch (plugins.ts, the draft-PR prompt). */
 async function dispatchWriteStepDefault(db: SupabaseClient, run: AuditRunRow, stepIndex: number, skillSlug: string): Promise<void> {
   const now = new Date().toISOString()
-  await db.from('skill_pipeline_step_runs').update({ status: 'running', started_at: now, updated_at: now }).eq('run_id', run.id).eq('step_index', stepIndex).eq('status', 'pending')
-  await dispatchPluginEvent(db, run.project_id, 'skill_pipeline.step.dispatched', { runId: run.id, stepIndex, skillSlug, contextPacket: run.context_packet ?? '', projectId: run.project_id })
+  // The skill can have been paused since the run started.
+  const given = await packetForStep(db, { id: run.id, project_id: run.project_id, packet: run.context_packet }, stepIndex)
+  await db.from('skill_pipeline_step_runs').update(given.ok ? { status: 'running', started_at: now, updated_at: now } : { status: 'failed', notes: given.why, finished_at: now, updated_at: now }).eq('run_id', run.id).eq('step_index', stepIndex).eq('status', 'pending')
+  if (!given.ok) return failRun(db, run.id)
+  await dispatchPluginEvent(db, run.project_id, 'skill_pipeline.step.dispatched', { runId: run.id, stepIndex, skillSlug, contextPacket: given.packet, projectId: run.project_id })
 }
 
 /** A key's stored meter reading and caps (byok_keys.usage_reading, usage_cap_*). */
@@ -252,12 +256,15 @@ export async function startAuditStep(
     .select('id')
   if (claimErr || !claimed || claimed.length === 0) return 'skipped'
   const running = { ...step, status: 'running', started_at: at }
-  const fail = async (why: string) => {
-    await endStep(db, running, 'failed', { notes: `Not started: ${why}` })
+  const fail = async (why: string, notes = `Not started: ${why}`) => {
+    await endStep(db, running, 'failed', { notes })
     await failRun(db, run.id)
     return 'failed' as const
   }
   try {
+    // A verification checks another run's stored answer and carries no skill text.
+    const given = run.verifies_run_id ? null : await packetForStep(db, { id: run.id, project_id: run.project_id, packet: run.context_packet }, step.step_index)
+    if (given && !given.ok) return await fail(given.why, given.why)
     const repo = await deps.repo(db, run.project_id, run.audit_repo_url ? { url: run.audit_repo_url } : {})
     if (!repo) return await fail(run.audit_repo_url ? 'the repo chosen for this audit is no longer linked to the app.' : 'the app has no connected GitHub repo.')
     const repoUrl = repo.url
@@ -298,7 +305,7 @@ export async function startAuditStep(
       ...(sha ? { startingRef: sha } : {}),
       prompt: source
         ? buildVerifyStepPrompt({ skillSlug: step.skill_slug, sourceModel: source.model, sourceAnswer: source.output })
-        : buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: skill?.body_md ?? null, contextPacket: run.context_packet, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1, repoUrl, uncovered }),
+        : buildAuditStepPrompt({ skillSlug: step.skill_slug, skillBody: skill?.body_md ?? null, contextPacket: given?.packet ?? null, stepIndex: step.step_index, stepCount: count ?? step.step_index + 1, repoUrl, uncovered }),
       model: pick.spec,
       name: `Mushi Mushi ${source ? 'verify' : 'audit'} ${step.skill_slug.slice(0, 40)}`,
     })

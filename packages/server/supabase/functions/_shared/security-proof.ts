@@ -74,14 +74,15 @@ export interface ScanFinding {
 // Long unbroken token runs (keys, JWTs, hex secrets). Paths and advisory ids
 // (GHSA-xxxx-xxxx-xxxx, CVE-2026-12345) are broken by '/', '.' or short groups.
 const TOKEN_RUN = /[A-Za-z0-9_+=-]{32,}/g
-const JWT_LIKE = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g
+/** Read once per word: the part before the token is group 1. */
+const JWT_LIKE = /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})([A-Za-z0-9_-]*?)eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g
 const KEY_PREFIXES = /\b(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|github_pat|xox[abpr]|AKIA|ASIA|AIza|glpat|shpat|mushi)[-_][A-Za-z0-9_-]{8,}/g
 
 /** Strip anything that looks like a credential, control characters and extra whitespace. */
 export function redactText(input: string, max = 300): string {
   return input
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')
-    .replace(JWT_LIKE, '[redacted]')
+    .replace(JWT_LIKE, '$1[redacted]')
     .replace(KEY_PREFIXES, '[redacted]')
     .replace(TOKEN_RUN, '[redacted]')
     .replace(/\s+/g, ' ')

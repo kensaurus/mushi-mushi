@@ -180,7 +180,7 @@ export function registerByokReviewFollowupRoutes(app: Hono<{ Variables: Variable
         },
       })
     } catch (err) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: err instanceof Error ? err.message : String(err) } }, 500)
+      return dbError(c, { message: err instanceof Error ? err.message : String(err) })
     }
   })
 

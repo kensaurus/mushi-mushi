@@ -17,6 +17,19 @@ test('auth middleware after a middleware call with arguments is still found', ()
   assert.equal(inferAuth(" adminOrApiKey({ scope: 'mcp:read' }), async (c) => c.json({}))"), 'adminOrApiKey')
 })
 
+test('a size limit is not auth: the route keeps the label it has without one', () => {
+  assert.equal(inferAuth(" limitBody('slack'), async (c) => c.json({}))"), 'public')
+  assert.equal(inferAuth(" limitBody('report'), apiKeyAuth, async (c) => c.json({}))"), 'apiKeyAuth')
+  assert.equal(inferAuth(" limitBody('slack'), other, async (c) => c.json({}))"), 'unknown')
+})
+
+test('the gate text holds the key check and not the size limit', () => {
+  const source = "app.post('/v1/a', adminOrApiKey({ scope: 'mcp:write' }), limitBody('ci'), async (c) => c.json({}))\napp.post('/v1/b', limitBody('slack'), async (c) => c.json({}))\n"
+  const [keyed, open] = gen.routesOf(source, 'x.ts')
+  assert.deepEqual([keyed.auth, keyed.gate.trim()], ['adminOrApiKey', "adminOrApiKey({ scope: 'mcp:write' }),"])
+  assert.deepEqual([open.auth, open.gate.trim()], ['public', ''])
+})
+
 test('auth names inside the handler body do not count, and unknown middleware stays unknown', () => {
   assert.equal(inferAuth(' readAuth, async (c) => { await jwtAuth(c) })'), 'unknown')
   assert.equal(inferAuth(" namedHandler)\napp.get('/next', jwtAuth, async (c) => c.json({}))"), 'unknown')

@@ -973,7 +973,7 @@ export const TOOL_CATALOG: ToolSpec[] = [
     name: 'transition_status',
     title: 'Move report between states',
     description:
-      'Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, verified, reopened, dismissed. When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path.',
+      'Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path.',
     scope: 'mcp:write',
     hints: { readOnly: false, destructive: true, idempotent: true, openWorld: true },
     returnsUntrusted: true,
@@ -1546,7 +1546,7 @@ export const TDD_TOOL_CATALOG: ToolSpec[] = [
     name: 'generate_tdd_from_story',
     title: 'Generate TDD test from user story',
     description:
-      'Generate a full Playwright TypeScript test from a mapped user story id (from accepted inventory) using Claude, and insert a qa_stories row (source=test_gen_from_story). approval_status follows the project automation_mode (auto = enabled immediately; review/approve = pending_review). Optionally opens a draft GitHub PR. Returns { qaStoryId, prUrl, approvalStatus, needsHumanReview }. Write; consumes LLM budget; NOT idempotent. Run map_user_stories first; use test_gen_from_report to build a test from a bug report instead.',
+      'Generate a full Playwright TypeScript test from a mapped user story id (from accepted inventory) using Claude, and insert a qa_stories row (source=test_gen_from_story). approval_status follows the project automation_mode (auto = enabled immediately; review/approve = pending_review). Optionally opens a draft GitHub PR. Returns { qaStoryId, prUrl, prReason, approvalStatus, needsHumanReview }; prReason says why no PR was opened. Write; consumes LLM budget; NOT idempotent. Run map_user_stories first; use test_gen_from_report to build a test from a bug report instead.',
     scope: 'mcp:write',
     hints: { readOnly: false, destructive: false, idempotent: false, openWorld: true },
     returnsUntrusted: true,
@@ -1556,7 +1556,7 @@ export const TDD_TOOL_CATALOG: ToolSpec[] = [
     name: 'improve_qa_story',
     title: 'Auto-improve a failing QA story',
     description:
-      "Analyze recently failed qa_story_runs and use Claude to write improved test scripts that address the failures. New tests are created with source=pdca, parent_story_id chained to the original, and approval gated by the original story's automation_mode. Returns { improvedStoryIds }. Write; consumes LLM budget; NOT idempotent. Use to repair flaky/broken tests; use run_qa_story to re-run as-is, or list_qa_story_runs to inspect failures first.",
+      "Analyze recently failed qa_story_runs and use Claude to write improved test scripts that address the failures. New tests are created with source=pdca, parent_story_id chained to the original, and approval gated by the original story's automation_mode. Returns { improved, message }: how many stories got a new test, at most 5. Write; consumes LLM budget, at most 6 runs a day; NOT idempotent. Use to repair flaky/broken tests; use run_qa_story to re-run as-is, or list_qa_story_runs to inspect failures first.",
     scope: 'mcp:write',
     hints: { readOnly: false, destructive: false, idempotent: false, openWorld: true },
     returnsUntrusted: true,
@@ -1844,10 +1844,10 @@ export const TDD_TOOL_CATALOG: ToolSpec[] = [
     title: 'Get backend health for a project',
     description:
       'Return the current backend health state for a linked Supabase project: ' +
-      'table list (with RLS enabled status), recent API and Postgres error logs, ' +
-      'and DB advisor findings. Uses the read-only Supabase MCP client via the stored PAT. ' +
-      'Returns { tables, logs, advisors, projectRef } when the backend is linked, ' +
-      'or { reason: "no_supabase_pat" | "no_project_ref" } when it is not configured. ' +
+      'table list (with RLS enabled status), recent API error logs, ' +
+      'and DB advisor findings. Needs a console sign-in: with an API key it answers with an error, so use run_fullstack_audit there. ' +
+      'Uses the read-only Supabase MCP client via the stored PAT. ' +
+      'Returns { schema, advisors, logs }; each says { reason: "no_supabase_pat" | "no_project_ref" } when the backend is not linked. ' +
       'This is the read-only fast path — use run_fullstack_audit for the full scorecard ' +
       'including gate results.',
     scope: 'mcp:read',
@@ -1957,7 +1957,6 @@ export const USE_MUSHI_INTENTS: Record<string, UseMushiIntent> = {
       'triage_next_steps',
       'get_account_overview',
       'get_usage',
-      'get_backend_health',
       'activation_status',
     ],
     hint: 'Call triage_next_steps for a prioritised list of what to work on today.',
@@ -1968,7 +1967,6 @@ export const USE_MUSHI_INTENTS: Record<string, UseMushiIntent> = {
       'diagnose_setup',
       'check_sdk_version',
       'activation_status',
-      'get_backend_health',
       'list_byok_keys',
       'add_byok_key',
       'test_byok_key',
@@ -2003,7 +2001,7 @@ export const USE_MUSHI_INTENTS: Record<string, UseMushiIntent> = {
   },
   audit: {
     label: 'Audit / health check',
-    tools: ['run_fullstack_audit', 'get_backend_health', 'get_account_overview', 'get_usage'],
+    tools: ['run_fullstack_audit', 'get_account_overview', 'get_usage'],
     hint: 'Call run_fullstack_audit for a full-stack health scorecard.',
   },
   design: {

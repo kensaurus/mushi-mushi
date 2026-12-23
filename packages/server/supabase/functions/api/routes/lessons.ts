@@ -296,7 +296,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     if (authMethod !== 'jwt' || c.req.query('approved') === 'only') query = query.not('approved_at', 'is', null)
 
     const { data, count, error } = await query
-    if (error) return c.json({ ok: false, error: error.message }, 500)
+    if (error) return dbError(c, error)
 
     // The console's All apps view names each lesson's app (2026-12-04: 58 waiting lessons across 7 apps were
     // reviewed one app at a time). A failed name read leaves the names out; the lessons still list.
@@ -325,7 +325,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
       .eq('id', c.req.param('id')!)
       .single()
 
-    if (error) return c.json({ ok: false, error: error.message }, error.code === 'PGRST116' ? 404 : 500)
+    if (error) return error.code === 'PGRST116' ? jsonNotFound(c, 'Lesson not found') : dbError(c, error)
     return c.json({ ok: true, data })
   })
 
@@ -624,7 +624,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
       .select('id, title, description, severity, category, status, created_at')
       .in('id', sampleIds)
 
-    if (error) return c.json({ ok: false, error: error.message }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data })
   })
 
@@ -651,7 +651,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     if (status) query = query.eq('status', status)
 
     const { data, count, error } = await query
-    if (error) return c.json({ ok: false, error: error.message }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data, meta: { total: count ?? 0, limit, offset } })
   })
 
@@ -673,7 +673,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
         .limit(20),
     ])
 
-    if (clusterRes.error) return c.json({ ok: false, error: clusterRes.error.message }, 404)
+    if (clusterRes.error) return clusterRes.error.code === 'PGRST116' ? jsonNotFound(c, 'Cluster not found') : dbError(c, clusterRes.error)
     return c.json({ ok: true, data: { ...clusterRes.data, members: membersRes.data ?? [] } })
   })
 
@@ -888,7 +888,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
 
     const { data, error } = await query
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
 
     return c.json({

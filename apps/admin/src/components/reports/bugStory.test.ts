@@ -25,4 +25,9 @@ describe('what is going on, said once', () => {
     expect(story('Pay button dead', null)).toBeNull()
     expect(story('Pay button dead', '支払いボタンが反応しません')).toBe('支払いボタンが反応しません。')
   })
+
+  it('starts with a capital when the title was cut off its front, and leaves a name as written', () => {
+    expect(story('Checkout charges twice', 'Checkout charges twice — the second press sends another request')).toBe('The second press sends another request.')
+    expect(story('Pay button dead', 'Pay button dead — useEffect runs again after every keystroke')).toBe('useEffect runs again after every keystroke.')
+  })
 })

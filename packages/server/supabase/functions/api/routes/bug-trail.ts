@@ -30,7 +30,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
-import { callerProjectIds, userCanAccessProject } from '../shared.ts'
+import { dbError, callerProjectIds, userCanAccessProject } from '../shared.ts'
 import { SIGNAL_TTL_DAYS } from '../../_shared/report-signal.ts'
 import { readSignalHistory } from '../../_shared/signal-history.ts'
 
@@ -73,7 +73,7 @@ export function registerBugTrailRoutes(app: Hono<{ Variables: Variables }>): voi
     if ('denied' in scope) return scope.denied
     if (scope.ids.length === 0) return c.json({ ok: true, data: dismissalBreakdownOf(null) })
     const { data, error } = await db.rpc('report_dismissal_breakdown', { p_project_ids: scope.ids })
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     const row = Array.isArray(data) ? data[0] : data
     return c.json({ ok: true, data: dismissalBreakdownOf(row as Record<string, unknown> | null) })
   })

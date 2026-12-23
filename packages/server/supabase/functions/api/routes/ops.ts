@@ -29,6 +29,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { boundedArray } from '../../_shared/bounded-array.ts'
 import { apiKeyAuth, getOrgIdFromContext, jwtAuth, requireApiKeyScope, requireServiceRoleAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -37,7 +38,9 @@ import { mintProjectApiKey, prepareApiKey } from '../../_shared/api-key-mint.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { claimTenantRateLimit, claimTenantRateLimitStrict, logOrgAudit } from '../../_shared/tenant-observability.ts'
+import { readMaybeVault } from '../../_shared/settings-secrets.ts'
 import { verifySlackRequest } from '../../_shared/slack-verify.ts'
+import { VAULT_REF_PREFIX } from '../../_shared/vault-ref.ts'
 import { createWebhookMiddleware, RateLimitError, ReplayAttackError } from '../../_shared/webhook-middleware.ts'
 import {
   findEventPii,
@@ -81,6 +84,7 @@ import type { Variables } from '../types.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
 import { rulesFrom, validTimeZone } from '../../_shared/ops-rules.ts'
 import { clientIpOf } from '../../_shared/edge-proxy.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 
 const olog = log.child('ops-routes')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -231,7 +235,7 @@ function issues(err: z.ZodError): string {
 // ── registration ────────────────────────────────────────────────────────────
 
 export function registerOpsRoutes(app: Hono<{ Variables: Variables }>, deps: OpsRouteDeps = defaultOpsRouteDeps): void {
-  app.post('/v1/ops/events', deps.apiKeyAuth, deps.requireOpsScope, (c) => ingestEvent(c as Ctx, deps))
+  app.post('/v1/ops/events', deps.apiKeyAuth, deps.requireOpsScope, limitBody('sdk'), (c) => ingestEvent(c as Ctx, deps))
   app.get('/v1/admin/ops/events', deps.jwtAuth, (c) => listEvents(c as Ctx, deps))
   app.post('/v1/admin/ops/events/:id/ack', deps.jwtAuth, (c) => ackEvent(c as Ctx, deps))
   app.get('/v1/admin/ops/coverage', deps.jwtAuth, (c) => coverage(c as Ctx, deps))
@@ -240,8 +244,8 @@ export function registerOpsRoutes(app: Hono<{ Variables: Variables }>, deps: Ops
   app.post('/v1/admin/ops/slack-settings/test', deps.jwtAuth, (c) => testSettings(c as Ctx, deps))
   app.post('/v1/admin/ops/slack-settings/test-incident', deps.jwtAuth, (c) => testIncident(c as Ctx, deps))
   app.post('/v1/admin/projects/:id/ops-key', deps.jwtAuth, (c) => mintOpsKey(c as Ctx, deps))
-  app.post('/v1/ops/slack/commands', (c) => slackCommand(c as Ctx, deps))
-  app.post('/v1/ops/slack/interactions', (c) => slackInteraction(c as Ctx, deps))
+  app.post('/v1/ops/slack/commands', limitBody('slack'), (c) => slackCommand(c as Ctx, deps))
+  app.post('/v1/ops/slack/interactions', limitBody('slack'), (c) => slackInteraction(c as Ctx, deps))
   // Sentry outcomes forwarded by `api` (_shared/ops-forward.ts): service role only.
   // The literal path (route manifest and api-ext parity read it); equals OPS_SENTRY_PATH (ops-forward.test.ts).
   app.post('/v1/internal/ops/sentry', (c) => internalSentry(c as Ctx, deps))
@@ -696,7 +700,7 @@ async function testSettings(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const only = c.req.query('category')
   if (only && !(OPS_CATEGORIES as readonly string[]).includes(only)) return jsonError(c, 'VALIDATION_ERROR', 'category is payments, releases or alerts', 400)
   const rate = await deps.claimRateLimit(db as never, `org:${org.orgId}:ops_slack_test`, 20, 3600)
-  if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', 'At most 20 test posts an hour.', 429)
+  if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', 'At most 20 test posts an hour.', 429))
   const read = await readOpsSettings(db as never, org.orgId)
   if (!read.ok || !read.row) return jsonError(c, 'NOT_CONFIGURED', 'Save the bot token and channels first.', 409)
   const row = read.row
@@ -735,7 +739,7 @@ async function testIncident(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   if ('response' in org) return org.response
   if (!canManage(org.role)) return jsonError(c, 'FORBIDDEN', 'Only team owners and admins can run a test incident.', 403)
   const rate = await deps.claimRateLimit(db as never, `org:${org.orgId}:ops_slack_test_incident`, 6, 3600)
-  if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', 'At most 6 test incidents an hour.', 429)
+  if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', 'At most 6 test incidents an hour.', 429))
   const read = await readOpsSettings(db as never, org.orgId)
   if (!read.ok || !read.row?.enabled) return jsonError(c, 'NOT_CONFIGURED', 'Turn the Slack bot on and save an alerts channel first.', 409)
   if (!rulesFrom(read.row as unknown as Record<string, unknown>).active) return jsonError(c, 'MIGRATION_PENDING', 'Alert rules are waiting for database update 20261205600000_ops_alert_rules.', 409)
@@ -830,7 +834,8 @@ async function verifyFromTeam(c: Ctx, deps: OpsRouteDeps, db: Db, rawBody: strin
   if (error) return { ok: false, status: 500, reason: 'settings read failed' }
   const settings = data as OpsSettingsRow | null
   if (!settings) return { ok: false, status: 404, reason: 'workspace not connected' }
-  const secret = await readVaultSecret(db as never, settings.signing_secret_id)
+  const { secret, failed } = await readMaybeVault(db as never, settings.signing_secret_id && `${VAULT_REF_PREFIX}${settings.signing_secret_id}`)
+  if (failed) return { ok: false, status: 500, reason: 'signing secret read failed' }
   if (!secret) return { ok: false, status: 404, reason: 'no signing secret saved' }
   const verdict = await deps.verifySlack({
     signingSecret: secret,
@@ -841,6 +846,11 @@ async function verifyFromTeam(c: Ctx, deps: OpsRouteDeps, db: Db, rawBody: strin
   })
   if (!verdict.ok) return { ok: false, status: 401, reason: verdict.reason }
   return { ok: true, settings }
+}
+
+/** The audit row of a request nobody could verify. Never 'accepted': the real request with this id would be a repeat. */
+function unverifiedAudit(v: Extract<Verified, { ok: false }>): [outcome: string, status: number, note: string] {
+  return v.status === 500 ? ['error', 500, v.reason] : ['rejected_signature', v.status === 401 ? 401 : 200, v.reason]
 }
 
 /** POST a reply to Slack's response_url, only to Slack's own host. */
@@ -879,8 +889,8 @@ async function auditStart(c: Ctx, deps: OpsRouteDeps, rawBody: string, deliveryI
       return { resolve, rejected: c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Rate limited' } }, 429) }
     }
     if (err instanceof ReplayAttackError) {
-      await resolve('rejected_replay', 409, err.message)
-      return { resolve, rejected: c.json({ ok: false, error: { code: 'DUPLICATE', message: 'Duplicate delivery' } }, 409) }
+      await resolve('rejected_replay', 200, err.message)
+      return { resolve, rejected: c.body(null, 200) }
     }
     throw err
   }
@@ -898,7 +908,7 @@ async function slackCommand(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const verified = await verifyFromTeam(c, deps, db, rawBody)
   if (!verified.ok) {
-    await audit.resolve(verified.status === 401 ? 'rejected_signature' : 'accepted', verified.status === 401 ? 401 : 200, verified.reason)
+    await audit.resolve(...unverifiedAudit(verified))
     if (verified.status === 401) return c.json({ ok: false, error: { code: 'BAD_SIGNATURE', message: 'Invalid Slack signature' } }, 401)
     if (verified.status === 500) return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Try again shortly' } }, 500)
     // Unknown workspace: a plain answer, no data (nothing was verified).
@@ -980,8 +990,9 @@ async function slackInteraction(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const db = deps.getServiceClient()
   const verified = await verifyFromTeam(c, deps, db, rawBody)
   if (!verified.ok) {
-    await audit.resolve(verified.status === 401 ? 'rejected_signature' : 'accepted', verified.status === 401 ? 401 : 200, verified.reason)
-    return verified.status === 401 ? c.json({ ok: false, error: { code: 'BAD_SIGNATURE', message: 'Invalid Slack signature' } }, 401) : c.body(null, 200)
+    await audit.resolve(...unverifiedAudit(verified))
+    if (verified.status === 401) return c.json({ ok: false, error: { code: 'BAD_SIGNATURE', message: 'Invalid Slack signature' } }, 401)
+    return c.body(null, verified.status === 500 ? 500 : 200)
   }
   const click = payload.type === 'block_actions' ? opsClick(payload.actions?.[0]) : null
   const userId = (payload.user?.id ?? '').replace(/[^A-Z0-9]/gi, '').slice(0, 30)

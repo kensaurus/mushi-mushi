@@ -1833,7 +1833,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
         .select('id, expires_at')
         .maybeSingle();
       if (error) return dbError(c, error);
-      if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
       return c.json({ ok: true, data });
     },
   );
@@ -1895,7 +1895,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
           .or(keyOwnerFilter(owner))
           .maybeSingle();
         if (currentError) return dbError(c, currentError);
-        if (!current) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+        if (!current) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
         if (current.test_status !== 'ok') {
           return c.json(
             {
@@ -1970,7 +1970,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
         .or(keyOwnerFilter(owner))
         .maybeSingle();
       if (keyError) return dbError(c, keyError);
-      if (!keyRow) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      if (!keyRow) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
       let validatedBaseUrl: string | undefined;
       if (keyRow.provider_slug === 'openai') {
@@ -2142,7 +2142,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
         | ({ provider_slug: string; vault_secret_id: string | null } & SetupGapKeyOwner)
         | null;
 
-      if (!keyRow) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      if (!keyRow) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
       const { error } = await db
         .from('byok_keys')
@@ -2270,7 +2270,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
       .or(keyOwnerFilter(owner))
       .maybeSingle();
     if (currentErr) return dbError(c, currentErr);
-    if (!currentRow) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!currentRow) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     const current = currentRow as unknown as {
       id: string;
       provider_slug: string;
@@ -2282,8 +2282,8 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
     const from = rowScope(current);
     // Only this app's own key, this organization's key, or the caller's own
     // universal key can move from here.
-    if (from === 'project' && current.project_id !== project.id) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
-    if (from === 'organization' && current.organization_id !== orgId) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (from === 'project' && current.project_id !== project.id) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
+    if (from === 'organization' && current.organization_id !== orgId) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     // Its owner moves a universal key; so may the person who added it when the owner is a
     // seed account (owner, 2026-12-01: "Move to this workspace"), never into "All my apps".
     if (from === 'universal' && current.owner_user_id !== userId) {
@@ -2320,7 +2320,7 @@ export function registerByokKeysRoutes(app: Hono<{ Variables: Variables }>): voi
       .select('id, provider_slug, project_id, organization_id')
       .maybeSingle();
     if (error) return dbError(c, error);
-    if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     const to = rowScope(data);
 
     const { error: auditErr } = await db.from('byok_audit_log').insert({

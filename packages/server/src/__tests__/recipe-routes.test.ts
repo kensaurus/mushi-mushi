@@ -50,7 +50,7 @@ beforeAll(async () => {
 // ── fake Hono surface ────────────────────────────────────────────────────────
 
 type Handler = (c: FakeContext, next?: () => Promise<void>) => Promise<unknown> | unknown
-interface JsonResult { body: Record<string, unknown>; status: number }
+interface JsonResult { body: Record<string, unknown>; status: number; headers: Headers }
 interface FakeContext {
   req: { json: () => Promise<unknown>; header: (k: string) => string | undefined; param: (k: string) => string | undefined; query: (k: string) => string | undefined }
   get: (k: string) => unknown
@@ -81,7 +81,7 @@ class FakeApp {
         req: { json: async () => opts.body, header: () => undefined, param: (k) => params[k], query: (k) => query.get(k) ?? undefined },
         get: (k) => vars[k],
         set: (k, v) => { vars[k] = v },
-        json: (body, status = 200) => ({ body, status }),
+        json: (body, status = 200) => ({ body, status, headers: new Headers() }),
       }
       let result: unknown
       const run = async (i: number): Promise<void> => {

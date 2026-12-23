@@ -3,12 +3,10 @@
  */
 
 /**
- * The bug page's status bar on a phone (ADR 0131, live walk 2026-12-08 finding 8): at 390 px the
- * line ("The last fix attempt failed before it opened a pull request. The details are below.")
- * was squeezed into a five-line column between the "Fix failed" mark and Try again. Below `sm`
- * the mark and the main button share the first row and the line takes its own full-width row,
- * with the agent's answer and the decision still after it. jsdom has no layout, so this checks
- * the classes that do it; from `sm` up nothing changes.
+ * The status bar's rows, the panel's order (ADR 0153 §6): the steps, the mark (only when the steps do not
+ * say it) with the line, then the one main button on a row of its own. At 390 px the line was once squeezed
+ * into a five-line column between the mark and Try again (live walk 2026-12-08 finding 8): the button now
+ * never shares its row. jsdom has no layout, so this checks the rows and the classes that make them.
  */
 
 import { act, createElement } from 'react'
@@ -63,22 +61,58 @@ function render(bugState: BugState, extra: Partial<Parameters<typeof BugStateBar
 const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
 const classes = (el: Element | null) => (el?.getAttribute('class') ?? '').split(/\s+/)
 
-describe('BugStateBar below sm (390 px)', () => {
-  it('puts the line on its own full-width row, after the mark and the main button', () => {
-    render(FAILED)
-    expect(classes(byTestId('bug-state-line'))).toEqual(expect.arrayContaining(['max-sm:order-last', 'max-sm:basis-full']))
-    // The mark pushes the button to the row's end, so the two share the first row.
-    expect(classes(byTestId('bug-state-chip'))).toContain('max-sm:mr-auto')
+const follows = (a: Element | null, b: Element | null) => Boolean(a!.compareDocumentPosition(b!) & Node.DOCUMENT_POSITION_FOLLOWING)
+const mark = () => byTestId('bug-state-chip')?.textContent ?? null
+const steps = () => container.querySelector('[role="img"][aria-label^="Status:"]')?.getAttribute('aria-label') ?? null
+
+describe('the rows of the status bar', () => {
+  it('steps, then the mark with the line, then the main button on its own row, a full thumb high on a phone', () => {
+    render(FAILED, { status: 'fixing' })
+    const line = byTestId('bug-state-line')
+    const button = byTestId('bug-state-action')
+    expect(follows(container.querySelector('[role="img"]'), line)).toBe(true)
+    expect(follows(line, button)).toBe(true)
+    expect(byTestId('bug-state-chip')!.parentElement).toBe(line!.parentElement)
+    expect(button!.parentElement).not.toBe(line!.parentElement)
+    expect(classes(button)).toEqual(expect.arrayContaining(['flex-1', 'max-sm:min-h-11']))
   })
 
   it("keeps the agent's answer and the decision below the line", () => {
     render({ ...FAILED, state: 'needs_you', label: 'Needs you', answer: 'A long answer from the agent.' })
-    const answer = container.querySelector('[data-testid="bug-state-answer-toggle"]')!.closest('div')
-    expect(classes(answer)).toContain('max-sm:order-last')
+    expect(follows(byTestId('bug-state-line'), byTestId('bug-state-answer-toggle'))).toBe(true)
     render(
       { ...FAILED, state: 'needs_you', label: 'Needs you', agent_verdict: 'needs_human', agent_reason: 'I need the store login.' },
       { decide: { reportId: 'r1', projectId: null, onDone: vi.fn() } },
     )
-    expect(classes(byTestId('bug-state-decide'))).toContain('max-sm:order-last')
+    expect(follows(byTestId('bug-state-line'), byTestId('bug-state-decide'))).toBe(true)
+  })
+})
+
+describe('the steps and the mark never say two things', () => {
+  const at = (state: BugState['state'], label: string, status: string, over: Partial<BugState> = {}) => render({ state, label, line: 'A line.', action: { kind: 'none', label: '' }, fix_offered: false, ...over }, { status })
+
+  it('a state the steps already say has no mark', () => {
+    at('diagnosed', 'Diagnosed', 'classified')
+    expect([steps(), mark()]).toEqual(['Status: Classified, step 2 of 5', null])
+    at('drafting', 'Drafting', 'classified')
+    expect([steps(), mark()]).toEqual(['Status: Fixing, step 3 of 5', null])
+  })
+
+  it('a merged fix is not Live, whatever the stored status says', () => {
+    at('merged', 'Merged', 'fixed')
+    expect([steps(), mark()]).toEqual(['Status: Fixing, step 3 of 5', 'Merged'])
+    at('live', 'Live', 'fixed')
+    expect([steps(), mark()]).toEqual(['Status: Live, step 4 of 5', 'Live'])
+  })
+
+  it('a failed fix, a sorted report, a reopened bug and a closed one keep their mark', () => {
+    at('fix_failed', 'Fix failed', 'fixing')
+    expect(mark()).toBe('Fix failed')
+    at('diagnosed', 'Sorted', 'classified')
+    expect(mark()).toBe('Sorted')
+    at('diagnosed', 'Reopened', 'reopened', { reopened: { pr_number: 7, shipped_at: null, reopened_at: null, line: 'It came back.' } })
+    expect(mark()).toBe('Reopened')
+    at('closed', 'Closed', 'dismissed')
+    expect([steps(), mark()]).toEqual([null, 'Closed'])
   })
 })

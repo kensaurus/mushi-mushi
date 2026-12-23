@@ -15,7 +15,7 @@ import { keyOwnerFilter } from '../../_shared/byok-scope.ts'
 import { loadCreditBought } from '../../_shared/credit-bought-db.ts'
 import { storedUsage } from '../../_shared/cursor-usage.ts'
 import { appKeyOwner } from './byok-key-guards.ts'
-import { dbError, jsonError, resolveOwnedProject, scopedOwnedProjectIds } from '../shared.ts'
+import { dbErrorAs, dbError, resolveOwnedProject, scopedOwnedProjectIds } from '../shared.ts'
 
 export function registerCreditBoughtRoute(app: Hono<{ Variables: Variables }>): void {
   app.get('/v1/admin/byok/credit-bought', jwtAuth, async (c: Context<{ Variables: Variables }>) => {
@@ -38,7 +38,7 @@ export function registerCreditBoughtRoute(app: Hono<{ Variables: Variables }>): 
       })
       return c.json({ ok: true, data: await loadCreditBought(db, rows, projectIds) })
     } catch (err) {
-      return jsonError(c, 'READ_FAILED', `Mushi Mushi could not add up what the credit bought: ${(err instanceof Error ? err.message : String(err)).slice(0, 160)}`, 500)
+      return dbErrorAs(c, { message: err instanceof Error ? err.message : String(err) }, 'READ_FAILED', 'Mushi Mushi could not add up what the credit bought. Try again in a moment.')
     }
   })
 }

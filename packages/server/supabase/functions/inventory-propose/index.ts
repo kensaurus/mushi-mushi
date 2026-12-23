@@ -89,12 +89,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * This is also more debuggable: if the model produces something that
  * fails to parse as JSON or fails Zod, we keep the raw text for the
  * review UI rather than losing it inside the SDK abstraction.
+ * @internal Exported for tests.
  */
-function extractFencedJson(text: string): unknown {
+export function extractFencedJson(text: string): unknown {
   // Try the first ```json ...``` block first; fall back to the last
   // top-level `{ ... }` we can find.
-  const fence = text.match(/```(?:json)?\s*\n([\s\S]*?)\n```/i)
-  const candidate = fence ? fence[1]! : text.trim()
+  // Group 1 takes all blank lines after the opening at once and gives none back.
+  const fence = text.match(/```(?:json)?(?=(\s*\n))\1([\s\S]*?)\n```/i)
+  const candidate = fence ? fence[2]! : text.trim()
   // Some Claude responses prefix the JSON with explanatory text — try
   // to slice from the first `{` to the matching last `}`.
   const start = candidate.indexOf('{')

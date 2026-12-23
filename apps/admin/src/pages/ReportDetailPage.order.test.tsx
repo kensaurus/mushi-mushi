@@ -75,7 +75,11 @@ vi.mock('../components/report-detail/RepairTrail', async () => stubs(await impor
 vi.mock('../components/report-detail/ReportBranchGraph', async () => stubs(await import('react'), 'ReportBranchGraph'))
 vi.mock('../components/report-detail/ReportClassification', async () => stubs(await import('react'), 'ClassificationFields', 'ScreenshotHero'))
 vi.mock('../components/report-detail/ReportComments', async () => stubs(await import('react'), 'ReportComments'))
-vi.mock('../components/report-detail/ReportDetailHeader', async () => stubs(await import('react'), 'ReportDetailHeader'))
+// The status bar is a part of the title card, so the stub draws it.
+vi.mock('../components/report-detail/ReportDetailHeader', async () => {
+  const { createElement } = await import('react')
+  return { ReportDetailHeader: (p: { state?: unknown }) => createElement('div', { 'data-stub': 'ReportDetailHeader' }, p.state as never) }
+})
 vi.mock('../components/report-detail/ReportDiagnosisGraph', async () => stubs(await import('react'), 'ReportDiagnosisGraph', 'DiagnosisVerdict'))
 vi.mock('../components/report-detail/ReportEvidence', async () => stubs(await import('react'), 'PerformanceMetrics', 'ConsoleLogs', 'NetworkLogs', 'EnvironmentFields'))
 vi.mock('../components/report-detail/ReportFixActions', async () => stubs(await import('react'), 'ReportFixActions'))
@@ -173,8 +177,8 @@ describe('bug page order (North Star T9)', () => {
   it('puts Felt · Broke · Saw before Severity, Category and every fix tool', () => {
     render()
     const strip = el('[data-testid="felt-broke-saw"]')
-    // The title and the bug's one status stay above it.
-    expect(before(el('[data-stub="BugStateBar"]'), strip)).toBe(true)
+    // The title and, in its card, the bug's one status stay above it.
+    expect(before(el('[data-stub="ReportDetailHeader"] [data-stub="BugStateBar"]'), strip)).toBe(true)
     expect(before(el('[data-stub="ReportDetailHeader"]'), strip)).toBe(true)
     // Severity and Category: the labels derived from the breakdown, the triage row and the classification
     // row of Evidence (folded for a classified report, so its always-present anchor; console review P1).

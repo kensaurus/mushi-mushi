@@ -1,5 +1,5 @@
 /**
- * Every column an Edge Function selects exists in the database.
+ * Every column an Edge Function selects, filters or sorts by exists in the database.
  *
  * A PostgREST select that names a missing column fails at runtime with
  * 42703 "column ... does not exist", and most callers read the error as "no
@@ -10,7 +10,8 @@
  * This test scans every .ts under supabase/functions for a
  * `.from('<table>')` chain whose `.select(...)` argument is a string literal,
  * parses the column list and checks each column against a snapshot of the
- * public schema (fixtures/public-columns.json, tables and views).
+ * public schema (fixtures/public-columns.json, tables and views). The same goes
+ * for the first argument of each filter and `.order(...)` in the chain.
  *
  * Refresh the snapshot (read-only query) from the repo root:
  *   SUPABASE_ACCESS_TOKEN=… node scripts/snapshot-public-columns.mjs --project-ref <ref>
@@ -23,7 +24,8 @@
  *
  * What it does not check (never a false positive, by design): tables outside
  * the snapshot (other schemas, storage buckets), non-literal selects,
- * embedded resources `rel(...)` and aggregates `col.count()`.
+ * embedded resources `rel(...)` and aggregates `col.count()`; filters on an
+ * embedded table, in `.or('…')`, or added to a query kept in a variable.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
@@ -95,11 +97,6 @@ const ALLOWLIST: Record<string, string> = {
   // which is also what a group with no fix returns. The right join (fix_attempts
   // by report?) needs its own change.
   'api/routes/sync.ts|report_groups.fix_id': 'no fix link on report_groups; needs a designed join',
-  // project_settings has github_installation_token_ref and github_user_token_ref,
-  // stored and resolved differently from the vault_get_secret call that follows,
-  // so the draft-PR path stays off until it is rewired to the shared resolver.
-  'test-gen-from-story/index.ts|project_settings.github_access_token_ref':
-    'no such column; the token lookup needs rewiring to an existing ref, not a rename',
 }
 
 function knownColumns(): Map<string, Set<string>> {
@@ -309,6 +306,35 @@ function findSelects(source: string): { sites: SelectSite[]; nonLiteral: number 
   return { sites, nonLiteral }
 }
 
+const COLUMN_METHODS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'like', 'ilike', 'is', 'in', 'not', 'contains', 'containedBy', 'overlaps', 'filter', 'textSearch', 'order'])
+
+/** The column each filter and sort in a `.from('<table>')` chain names as a plain string. */
+function findFilters(source: string): Array<{ table: string; column: string; offset: number }> {
+  const src = stripComments(source)
+  const out: Array<{ table: string; column: string; offset: number }> = []
+  const re = /\.from\(\s*(['"])([A-Za-z0-9_]+)\1\s*\)/g
+  for (let m = re.exec(src); m; m = re.exec(src)) {
+    const before = src.slice(Math.max(0, m.index - 200), m.index)
+    if (/storage\s*$/.test(before) || /\.schema\(\s*['"][^'"]*['"]\s*\)\s*$/.test(before)) continue
+    let i = m.index + m[0].length
+    for (;;) {
+      const call = /^\s*\??\.([A-Za-z]+)(?:<[^()]*>)?(?=\()/.exec(src.slice(i, i + 400))
+      if (!call || call[1] === 'from') break
+      const open = i + call[0].length
+      const end = skipBalanced(src, open)
+      const args = src.slice(open + 1, end - 1)
+      const first = /^\s*(['"])([^'"]*)\1\s*(?:,|$)/.exec(args)
+      // A dot names an embedded table's column; so does the referencedTable option of a sort.
+      if (COLUMN_METHODS.has(call[1]) && first && !first[2].includes('.') && !/\b(?:referencedTable|foreignTable)\b/.test(args)) {
+        const column = baseColumn(first[2])
+        if (column) out.push({ table: m[2], column, offset: open + 1 })
+      }
+      i = end
+    }
+  }
+  return out
+}
+
 function lineOf(src: string, offset: number): number {
   let line = 1
   for (let i = 0; i < offset && i < src.length; i++) if (src[i] === '\n') line++
@@ -377,6 +403,21 @@ describe('select parser', () => {
   })
 })
 
+describe('filter and sort parser', () => {
+  it('reads each literal column, and skips embedded tables and other schemas', () => {
+    const src = [
+      "await db.from('t1').select('id').eq('a', 1)",
+      "  // .eq('commented_out', 1)",
+      "  .is('b', null).in(\"c\", ids.map((x) => x.id)).order('d', { ascending: false }).maybeSingle()",
+      "await db.from('t2').update({ x: 1 }).eq('environment->>url', u).not('e', 'is', null)",
+      "await db.from('t3').select('id, rel!inner(x)').is('rel.x', null).order('y', { referencedTable: 'rel' }).eq(name, 1)",
+      "await db.schema('other').from('t4').select('z').eq('f', 1)",
+      "db.from('t5').select('id'); other.eq('g', 1)",
+    ].join('\n')
+    expect(findFilters(src).map((f) => `${f.table}.${f.column}`)).toEqual(['t1.a', 't1.b', 't1.c', 't1.d', 't2.environment', 't2.e'])
+  })
+})
+
 /**
  * Tables a select reads that are not in the snapshot, each with why that is fine (or why it
  * is a known bug left for its own fix). Any other table outside the snapshot fails: until
@@ -400,6 +441,25 @@ const OUTSIDE_SNAPSHOT: Record<string, string> = {
 }
 
 describe('Edge Function selects name columns that exist', () => {
+  it('every literal filter and sort column is in the public schema snapshot', () => {
+    const known = knownColumns()
+    const findings: string[] = []
+    let checked = 0
+    for (const path of functionSources(FUNCTIONS_DIR)) {
+      const src = readFileSync(path, 'utf8')
+      if (!src.includes('.from(')) continue
+      for (const f of findFilters(src)) {
+        const cols = known.get(f.table)
+        if (!cols) continue // the test below fails on an unknown table
+        checked++
+        if (!cols.has(f.column)) findings.push(`${relative(FUNCTIONS_DIR, path).replace(/\\/g, '/')}:${lineOf(src, f.offset)} ${f.table}.${f.column}`)
+      }
+    }
+    // The scan must actually see the code, or a parser break would pass silently.
+    expect(checked).toBeGreaterThan(5000)
+    expect(findings, 'These filters or sorts name a column the database does not have, so the whole query fails.').toEqual([])
+  })
+
   it('every literal select column is in the public schema snapshot', () => {
     const known = knownColumns()
     const findings: string[] = []

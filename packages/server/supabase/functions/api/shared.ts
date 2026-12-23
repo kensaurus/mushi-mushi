@@ -102,6 +102,11 @@ export function dbError(
     return jsonError(c, 'DB_ERROR', gateway ? SAFE_INTERNAL_MESSAGE : SAFE_DB_MESSAGE, gateway ? 503 : 500);
   }
 
+  // An id in the address that is not a UUID: the caller's to correct. One our own code built stays an error.
+  if (seen?.code === '22P02' && refusedIdIsInUrl(c, seen.message)) {
+    logRefusedValue(c, seen);
+    return jsonValidationError(c, 'One of the ids is not a valid UUID.');
+  }
   const diagnostic = dbFailureMessage(seen);
   // The Sentry issue webhook that filed this kept only the exception title.
   // An empty message became "Error" at this frame and the code was lost.
@@ -138,6 +143,38 @@ export function dbError(
     fingerprint: dbErrorFingerprint(seen?.code, c.req.path),
   });
   return jsonError(c, 'DB_ERROR', SAFE_DB_MESSAGE, 500);
+}
+
+/** dbError for a route with a code and a sentence of its own: logged and captured the same, the caller reads `message`. */
+export function dbErrorAs(c: Context, err: Parameters<typeof dbError>[1], code: ApiErrorCode | (string & {}), message: string, status: 500 | 502 = 500): Response {
+  const answer = dbError(c, err ?? { message: `${code}: no row returned` });
+  return answer.status === 503 ? answer : jsonError(c, code, message, status);
+}
+
+/** Postgres names the value it refused: did the caller send it in the path or the query? */
+function refusedIdIsInUrl(c: Context, message: string | undefined): boolean {
+  const value = /\btype uuid: "(.+)"$/s.exec(message ?? '')?.[1];
+  if (!value || !c.req.url) return false;
+  let url = c.req.url;
+  try { url = decodeURIComponent(url.replace(/\+/g, ' ')); } catch { /* as sent */ }
+  return url.includes(value);
+}
+
+function logRefusedValue(c: Context, err: Parameters<typeof dbError>[1]): void {
+  console.warn(JSON.stringify({
+    ts: new Date().toISOString(), level: 'warn', scope: 'mushi:api:db', event: 'db_value_refused',
+    path: c.req.path, method: c.req.method, db_code: err?.code, err_message: dbDiagnosticMessage(err?.message),
+  }));
+}
+
+/** A value the table refuses: check, not-null, wrong type, out of range, too long. */
+const REFUSED_VALUE = new Set(['23514', '23502', '22P02', '22003', '22001']);
+
+/** dbError for a write of the caller's own values: one the table refuses is a 400 they can fix, not our outage. */
+export function dbWriteError(c: Context, err: Parameters<typeof dbError>[1]): Response {
+  if (!REFUSED_VALUE.has(err?.code ?? '')) return dbError(c, err);
+  logRefusedValue(c, err);
+  return jsonValidationError(c, 'One of the values is not allowed here. Check them and try again.');
 }
 
 function dbErrorDetail(value: string | null | undefined): string | null {

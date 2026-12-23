@@ -49,6 +49,7 @@ import {
 import { consoleDate } from '../../lib/format'
 import { LIVE_RUN_POLL_MS } from '../../lib/useFocusRefresh'
 import { asUserRetry } from '../../lib/userRetry'
+import { useMayChangeReport } from '../../lib/reportWrite'
 
 interface Props {
   reportId: string
@@ -74,6 +75,7 @@ const POLL_MS = LIVE_RUN_POLL_MS
 
 export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, hasFixActions, onReportChanged, children, stateInHeader = false }: Props) {
   const toast = useToast()
+  const mayChange = useMayChangeReport()
   const { data, error, reload } = usePageData<ReportTrail>(reportTrailPath(reportId), { deps: [reportId] })
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null)
@@ -154,7 +156,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
               <a href={button.to} className="text-2xs font-semibold text-brand hover:underline" data-testid="report-pipeline-jump">
                 {button.label}
               </a>
-            ) : button ? (
+            ) : button && mayChange ? (
               <Btn kind={button.kind === 'triage' ? 'run' : 'fix'}
                 size="sm"
                 variant="primary"
@@ -166,7 +168,7 @@ export function ReportPipelineStrip({ reportId, onRetryDispatch, dispatchBlock, 
                 {button.label}
               </Btn>
             ) : null}
-            {button && 'enabled' in button && !button.enabled && button.why && (
+            {mayChange && button && 'enabled' in button && !button.enabled && button.why && (
               <span className="text-2xs text-fg-muted" data-testid="report-pipeline-retry-why">
                 {button.why}
               </span>

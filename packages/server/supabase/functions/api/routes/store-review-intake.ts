@@ -21,6 +21,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { queueReportClassification } from '../../_shared/report-classification.ts'
 import { DEFAULT_MAX_RATING, loadStoreSources, runStoreReviewIntake, type StoreIntakeDeps } from '../../_shared/store-review-intake.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 
@@ -151,7 +152,7 @@ export function registerStoreReviewIntakeRoutes(app: Hono<{ Variables: Variables
     if (!row?.store_review_intake_enabled) return jsonError(c, 'INTAKE_OFF', 'Turn on store reviews as reports for this app first.', 400)
     const now = deps.intake.now()
     if (row.store_review_last_pulled_at && now.getTime() - Date.parse(row.store_review_last_pulled_at) < STORE_REVIEW_PULL_COOLDOWN_MS) {
-      return jsonError(c, 'RATE_LIMITED', 'Reviews were pulled a few minutes ago. Try again shortly.', 429)
+      return retryAfter((Date.parse(row.store_review_last_pulled_at) + STORE_REVIEW_PULL_COOLDOWN_MS - now.getTime()) / 1000, jsonError(c, 'RATE_LIMITED', 'Reviews were pulled a few minutes ago. Try again shortly.', 429))
     }
     try {
       const result = await runStoreReviewIntake(db, a.projectId, deps.intake)

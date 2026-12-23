@@ -142,6 +142,7 @@ import { safetyCheck, type SafetyVerdict } from '../../_shared/safety-stops.ts'
 import { driftConfirmBlocks } from '../../_shared/security-check/drift-confirm.ts'
 import { activeAutoPause, automaticFixRefusal } from '../../_shared/report-auto-budget.ts'
 import { storeAutoPause } from '../../_shared/report-auto-budget-db.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 
 const wlog = log.child('work-routes')
 
@@ -817,7 +818,7 @@ async function claim(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   const keyId = c.get('apiKeyId') as string
   const userId = c.get('userId') as string
   const rate = await deps.claimRateLimit(db, `work:${keyId}:claim`, CLAIMS_PER_MINUTE, 60)
-  if (!rate.allowed) return err(c, 'RATE_LIMITED', 'Too many claims; wait a minute.', 429)
+  if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 60, err(c, 'RATE_LIMITED', 'Too many claims; wait a minute.', 429))
   const body = (await c.req.json().catch(() => ({}))) as { laneId?: unknown }
   const own = await ownLane(db, c, typeof body.laneId === 'string' ? body.laneId : '')
   if (own instanceof Refusal) return own.response
@@ -1319,6 +1320,7 @@ async function finding(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   if (error || !laneData) return err(c, 'DB_ERROR', 'Could not read the lane.', 500)
   const lane = laneData as ModeLane
   const res = await deps.fileFinding(db, parsed.value, { lane, ownerUserId: userId, now })
+  if (!res.ok && res.status === 429) c.header('Retry-After', '3600')
   if (!res.ok) return c.json({ ok: false, error: { code: res.code, message: res.message, ...(res.reportId ? { reportId: res.reportId } : {}) } }, res.status)
   if (res.outcome === 'deferred') return c.json({ ok: true, data: { outcome: 'deferred', reportId: null, queuedLaneId: null } }, 202)
   if (res.outcome === 'filed') {
@@ -2150,7 +2152,7 @@ async function mintWorkerKey(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
     if (access.role === 'viewer') return err(c, 'FORBIDDEN', `Viewers cannot run fixes, so a worker key for app ${projectId} cannot be made.`, 403)
   }
   const rate = await deps.claimRateLimit(db, `user:${userId}:worker_key_mint`, WORKER_KEY_MINTS_PER_HOUR, 3600)
-  if (!rate.allowed) return err(c, 'RATE_LIMITED', `At most ${WORKER_KEY_MINTS_PER_HOUR} worker keys an hour.`, 429)
+  if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, err(c, 'RATE_LIMITED', `At most ${WORKER_KEY_MINTS_PER_HOUR} worker keys an hour.`, 429))
   const raw = typeof body.label === 'string' ? body.label.trim() : ''
   const label = `worker:${(raw.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'host').slice(0, 48)}`
   const key = `mushi_${crypto.randomUUID().replace(/-/g, '')}`

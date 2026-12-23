@@ -262,6 +262,18 @@ describe('a Mushi fix PR on the Pull requests page (ADR 0030)', () => {
     expect(pr.review).toEqual({ state: 'hold', label: 'AI review: hold', fixId: 'fa-7', verdict: 'hold', pending: false })
   })
 
+  it('the list shows this app\'s own review, never another app\'s of the same PR', async () => {
+    const other = { ...hold, id: 'rev-other', fix_attempt_id: 'fa-of-another-app' }
+    const list = async (seed: Record<string, unknown[]>) => {
+      const app = setup(repos, null, seed as never)
+      state.tokens.set(111, 'ghs_111')
+      stubGithub()
+      return ((await app.call('GET', LIST)).body.data?.pullRequests as Array<{ review?: { fixId: string } }>)[0]!
+    }
+    expect((await list({ fix_attempts: [], fix_reviews: [other] })).review).toBeUndefined()
+    expect((await list({ fix_attempts: [fixAttempt], fix_reviews: [other, { ...hold, verdict: 'merge' }] })).review).toMatchObject({ fixId: 'fa-7', verdict: 'merge' })
+  })
+
   it('writes the audit row before merging, and merges nothing when it cannot (ADR 0090)', async () => {
     const app = setup(repos, null, { fix_attempts: [], fix_reviews: [] })
     state.tokens.set(111, 'ghs_111')

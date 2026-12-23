@@ -46,6 +46,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 // produces an unresolved import for any non-`api` function that pulls
 // in this module — which is what crashed `inventory-crawler` and
 // `synthetic-monitor` deploys with HTTP 400 on 2026-05-05.
+import { log } from './logger.ts'
 import { accessibleProjectIds } from './project-access.ts'
 
 // ────────────────────────────────────────────────────────────────────────
@@ -373,20 +374,27 @@ export type HostLookup = (host: string) => Promise<string[]>
 
 type DenoDns = { resolveDns?: (host: string, type: 'A' | 'AAAA') => Promise<string[]> }
 
-/** Deno.resolveDns when the runtime has it, else null (Node / vitest, some edge runtimes). */
+/**
+ * Deno.resolveDns when the runtime has it, else null (Node / vitest, some edge
+ * runtimes). No address, and not because the name has no records: the answer is
+ * empty, the request goes out unchecked, and the log says so.
+ */
 export function runtimeLookup(): HostLookup | null {
   const deno = (globalThis as { Deno?: DenoDns }).Deno
   if (!deno || typeof deno.resolveDns !== 'function') return null
   const resolveDns = deno.resolveDns.bind(deno)
   return async (host: string) => {
     const out: string[] = []
+    let failed = ''
     for (const type of ['A', 'AAAA'] as const) {
       try {
         out.push(...(await resolveDns(host, type)))
-      } catch {
-        // No record of this type (or the lookup is not supported) — try the other.
+      } catch (err) {
+        // NotFound: no record of this type. Either way, try the other.
+        if ((err as Error)?.name !== 'NotFound') failed = String(err)
       }
     }
+    if (failed && out.length === 0) log.warn('Host lookup failed: the request goes out without an address check', { host, error: failed.slice(0, 200) })
     return out
   }
 }
@@ -433,16 +441,28 @@ export async function assertResolvesPublic(host: string, resolve: HostLookup | n
 // ────────────────────────────────────────────────────────────────────────
 
 /**
- * MUSHI_ALLOW_PRIVATE_APP_HOSTS=1 lets a self-hosted server check an app in
- * its own network. Only for hosts in `allowHosts`, and read at each call.
+ * MUSHI_ALLOW_PRIVATE_APP_HOSTS=1 lets a self-hosted server call names in its
+ * own network: an app it checks, a plugin's webhook, or Jira. Read at each call.
  */
-function privateAppHostsAllowed(url: SafeUrlOptions): boolean {
-  if (!url.allowHosts?.length) return false
+export function privateNamesAllowed(): boolean {
   try {
     return Deno.env.get('MUSHI_ALLOW_PRIVATE_APP_HOSTS') === '1'
   } catch {
     return false // Not Deno, or no permission to read the environment.
   }
+}
+
+/**
+ * One request to a server whose address the customer typed (Jira): https, no
+ * private address, also not behind the name, and no redirect, so the sign-in
+ * goes only to the host that was checked. One time limit for lookup and request.
+ */
+export async function customerHostFetch(rawUrl: string, init: RequestInit = {}, timeoutMs = 15_000): Promise<Response> {
+  const safe = assertSafeOutboundUrl(rawUrl)
+  if (!safe.ok) throw new Error(`outbound-blocked: ${safe.reason}`)
+  const signal = AbortSignal.timeout(timeoutMs)
+  if (!privateNamesAllowed()) await assertResolvesPublic(safe.url.hostname, runtimeLookup(), signal)
+  return fetch(rawUrl, { ...init, redirect: 'manual', signal })
 }
 
 export interface SafeFetchOptions {
@@ -508,7 +528,7 @@ export async function safeFetch(
     try {
       // `allowHosts` often comes from the customer's own inventory, so a listed
       // host must be a public address too, unless the server's operator says so.
-      if (!options.url.allowPrivateHosts && !privateAppHostsAllowed(options.url)) {
+      if (!options.url.allowPrivateHosts && !(options.url.allowHosts?.length && privateNamesAllowed())) {
         if (isPrivateOrSpecialHost(validated.hostname)) {
           throw new Error(`outbound-blocked: PRIVATE_HOST ${maskUrl(currentUrl)}`)
         }

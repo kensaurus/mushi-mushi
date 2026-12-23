@@ -47,6 +47,7 @@ import { denyViewerWrite } from '../viewer-gate.ts'
 import { parseAiOverrides } from '../../_shared/ai-scan/settings.ts'
 import type { Variables } from '../types.ts'
 import { owaspIds2026 } from '../../_shared/ai-scan/owasp.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 import {
   DEFAULT_BODY_TEMPLATE,
   MAX_PROBE_DAILY_LIMIT,
@@ -162,7 +163,7 @@ async function qaCode(c: Context, deps: AiProbeRouteDeps): Promise<Response> {
   if (!deps.qaMail.domain()) return jsonError(c, 'NOT_SET_UP', 'Mushi Mushi’s QA mailbox is not set up on this server.', 503)
   if (!(await qaAddressOf(db, projectId, deps.qaMail.domain()))) return jsonError(c, 'NOT_FOUND', 'This app has no QA address yet. Choose Send as “A Mushi Mushi QA mailbox” first.', 404)
   const rate = await deps.claimRateLimit(db as never, `project:${projectId}:ai_qa_code`, QA_CODE_READS_PER_HOUR, 3600)
-  if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${QA_CODE_READS_PER_HOUR} codes an hour.`, 429)
+  if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', `At most ${QA_CODE_READS_PER_HOUR} codes an hour.`, 429))
   let out: { address?: string; code?: string | null; link?: string | null; at?: string | null; error?: string }
   try {
     out = (await deps.probes.qaCode(projectId)) as typeof out

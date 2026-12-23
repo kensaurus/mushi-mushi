@@ -1008,17 +1008,17 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
       .select('id, project_id')
       .eq('id', fixId)
       .maybeSingle();
-    if (!attempt) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!attempt) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     const access = await callerCanAccessProject(c, db, userId, attempt.project_id);
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
 
     // "It shipped in PR #N" (F1): a person in the console says so; ci-sync checks #N names the fix.
     const req = (await c.req.json().catch(() => ({}))) as { shippedIn?: unknown };
     const shippedIn = req.shippedIn === undefined ? null : Number(req.shippedIn);
     if (shippedIn !== null) {
       if (!Number.isSafeInteger(shippedIn) || shippedIn <= 0) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'shippedIn must be a PR number' } }, 400);
-      if (c.get('authMethod') !== 'jwt' || access.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      if (c.get('authMethod') !== 'jwt' || access.role === 'viewer') return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
     // A contributor's fork PR: only an owner or admin may vouch that it shipped the fix (R11, lead 2026-12-07).
     const allowFork = access.role === 'owner' || access.role === 'admin';
@@ -1027,7 +1027,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const internalSecret =
       Deno.env.get('MUSHI_INTERNAL_CALLER_SECRET') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!supabaseUrl || !internalSecret) {
-      return c.json({ ok: false, error: { code: 'SERVER_MISCONFIGURED' } }, 500);
+      return c.json({ ok: false, error: { code: 'SERVER_MISCONFIGURED', message: 'This server is not fully set up.' } }, 500);
     }
 
     try {

@@ -21,6 +21,7 @@
 
 import type { Context, Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
+import { limitBody } from '../../_shared/body-limit.ts';
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
@@ -92,7 +93,7 @@ export function registerReporterPrefsRoutes(
     return c.json({ ok: true, data: await reporterPrefsView(getServiceClient(), projectId, auth.tokenHash) });
   });
 
-  app.put('/v1/reporter/notification-prefs', apiKeyAuth, async (c) => {
+  app.put('/v1/reporter/notification-prefs', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok) return authFailure(c, auth);
@@ -102,6 +103,7 @@ export function registerReporterPrefsRoutes(
     if (typeof body.email === 'string' && body.email.trim()) {
       const limited = await claim('reporter_email_verify', projectId, VERIFY_PER_PROJECT_PER_HOUR);
       if (limited !== 'ok') {
+        if (limited === 'limit') c.header('Retry-After', '3600');
         return c.json(
           { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many confirmation emails right now. Try again later.' } },
           limited === 'limit' ? 429 : 503,
@@ -123,7 +125,7 @@ export function registerReporterPrefsRoutes(
     return c.json({ ok: true, data: { ...result.view, verification_sent: result.verification_sent } });
   });
 
-  app.post('/v1/reporter/push-subscriptions', apiKeyAuth, async (c) => {
+  app.post('/v1/reporter/push-subscriptions', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok) return authFailure(c, auth);
@@ -131,6 +133,7 @@ export function registerReporterPrefsRoutes(
     if (!body) return jsonError(c, 'BAD_REQUEST', 'Invalid JSON body', 400);
     const limited = await claim('reporter_push_write', `${projectId}:${auth.tokenHash}`, PUSH_WRITES_PER_HOUR);
     if (limited !== 'ok') {
+      if (limited === 'limit') c.header('Retry-After', '3600');
       return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests' } }, limited === 'limit' ? 429 : 503);
     }
     const result = await saveReporterPushSubscription(
@@ -149,7 +152,7 @@ export function registerReporterPrefsRoutes(
     return c.json({ ok: true, data: { subscribed: true } });
   });
 
-  app.delete('/v1/reporter/push-subscriptions', apiKeyAuth, async (c) => {
+  app.delete('/v1/reporter/push-subscriptions', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string;
     const auth = await resolveReporterTokenHash(c, projectId);
     if (!auth.ok) return authFailure(c, auth);

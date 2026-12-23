@@ -269,6 +269,7 @@ export function registerFreshEyesRoutes(app: Hono<{ Variables: Variables }>): vo
     })
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded')
+      if (limited) c.header('Retry-After', '3600')
       return jsonError(c, limited ? 'RATE_LIMITED' : 'RATE_LIMIT_UNAVAILABLE', limited ? `At most ${FRESH_EYES_QUEUED_PER_HOUR} tests of one app an hour.` : 'The test was not started. Retry in a moment.', limited ? 429 : 503)
     }
 
@@ -467,6 +468,7 @@ export function registerFreshEyesRoutes(app: Hono<{ Variables: Variables }>): vo
     })
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded')
+      if (limited) c.header('Retry-After', '3600')
       return jsonError(c, limited ? 'RATE_LIMITED' : 'RATE_LIMIT_UNAVAILABLE', limited ? `This app already had ${FILED_REPORTS_PER_HOUR} reports filed in the last hour.` : 'The finding was not filed. Retry in a moment.', limited ? 429 : 503)
     }
     const quota = await checkIngestQuota(db, projectId)

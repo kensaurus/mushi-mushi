@@ -38,6 +38,7 @@
  */
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import {
   getLinearActorToken,
@@ -45,7 +46,7 @@ import {
   postAgentActivity,
   type AgentSessionData,
 } from '../_shared/linear-agent.ts'
-import { dereferenceMaybeVault } from '../_shared/integration-probes.ts'
+import { readMaybeVault } from '../_shared/settings-secrets.ts'
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts'
 import { clientIpOf } from '../_shared/edge-proxy.ts'
 import { dispatchFixForReport, type DispatchResult } from '../_shared/dispatch.ts'
@@ -96,6 +97,9 @@ type LinearProjectRow = { project_id: string; linear_webhook_secret_ref: string 
 
 /** Far above the number of Linear installs; reaching it is logged. */
 const MAX_LINEAR_PROJECTS = 5_000
+
+/** Secrets read for a delivery that names no organization. Linear always names one. */
+const MAX_SECRET_READS_WITHOUT_ORGANIZATION = 200
 
 /**
  * The projects a delivery can be for: those of the Linear organization it
@@ -175,7 +179,8 @@ export async function findOrCreateLinearReport(
     .eq('project_id', projectId)
     .eq('system', 'linear')
     .eq('external_id', issue.id)
-    .order('created_at', { ascending: false })
+    // Reports of one group share an issue: always the first, whose fix may be running.
+    .order('created_at')
     .limit(1)
   if (existing && existing.length > 0) {
     const reportId = (existing[0] as { report_id: string }).report_id
@@ -366,34 +371,38 @@ export async function handler(req: Request): Promise<Response> {
   if (req.method !== 'POST') return new Response('Method Not Allowed', { status: 405 })
 
   const t0 = Date.now()
-  const rawBody = await req.text()
+  const sized = await withinBodyLimit(req, 'linear')
+  if (!sized) return bodyTooLarge('linear')
+  const rawBody = await sized.text()
   const sigHeader = req.headers.get('linear-signature')
   // Keep the raw (nullable) delivery id for the audit row and the replay
   // cache. Collapsing a missing header into 'unknown' before those would make
-  // the FIRST header-less delivery poison the 24h replay bucket and 409 every
+  // the FIRST header-less delivery poison the 24h replay bucket and drop every
   // header-less delivery after it. 'unknown' stays a log-only placeholder.
   const deliveryIdRaw = req.headers.get('linear-delivery')
   const deliveryId = deliveryIdRaw ?? 'unknown'
 
-  const { audit, checkReplay, checkRateLimit } = createWebhookMiddleware('linear')
+  const { audit, checkReplay, hasAcceptedDuplicate, checkRateLimit } = createWebhookMiddleware('linear')
   const sourceIp = clientIpOf((n) => req.headers.get(n))
 
   const auditRow = await audit(toWebhookContext(req) as never, rawBody, deliveryIdRaw)
   try {
     checkRateLimit(sourceIp)
     await checkReplay(auditRow.id, deliveryIdRaw)
+    // The signature covers the body, not the delivery id.
+    if (await hasAcceptedDuplicate(auditRow.id, { bodyHash: auditRow.bodyHash })) throw new ReplayAttackError('Body already processed')
   } catch (err) {
     if (err instanceof RateLimitError) {
       await auditRow.resolve('rejected_rate_limit', 429, Date.now() - t0, err.message)
       return new Response('Rate limited', { status: 429 })
     }
     if (err instanceof ReplayAttackError) {
-      // Linear retried a delivery we already ran. Returning 409 (instead of
-      // silently re-dispatching) is what keeps one agent session from starting
-      // two fix jobs.
-      await auditRow.resolve('rejected_replay', 409, Date.now() - t0, err.message)
-      return new Response('Duplicate delivery', { status: 409 })
+      // Linear sent a delivery again that we already ran. Stopping here keeps
+      // one agent session from starting two fix jobs; the 200 ends the retries.
+      await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message)
+      return new Response('OK', { status: 200 })
     }
+    await auditRow.resolve('error', 500, Date.now() - t0, 'Could not check for a repeated delivery')
     throw err
   }
 
@@ -412,16 +421,18 @@ export async function handler(req: Request): Promise<Response> {
 
   log.info('Linear agent webhook received', { action: payload.action, type: payload.type, deliveryId })
 
+  // Nothing is verified until a signature matched, so no answer before that is
+  // 'accepted': it would make the real delivery with this id a repeat.
   // Only a newly created agent session dispatches (see isNewAgentSession).
   if (!isNewAgentSession(payload)) {
-    await auditRow.resolve('accepted', 200, Date.now() - t0, 'Not a created AgentSessionEvent')
+    await auditRow.resolve('rejected_signature', 200, Date.now() - t0, 'Not verified: not a created AgentSessionEvent')
     return new Response('OK', { status: 200 })
   }
 
   const agentSessionId = payload.data?.agentSession?.id
   if (!agentSessionId) {
     log.warn('AgentSessionEvent missing agentSession.id', { deliveryId })
-    await auditRow.resolve('accepted', 200, Date.now() - t0, 'Missing agentSession.id')
+    await auditRow.resolve('rejected_signature', 200, Date.now() - t0, 'Not verified: missing agentSession.id')
     return new Response('OK', { status: 200 })
   }
 
@@ -433,9 +444,10 @@ export async function handler(req: Request): Promise<Response> {
 
   // ── Find project by Linear workspace ─────────────────────────────────────
 
+  const organizationId = typeof payload.organizationId === 'string' && payload.organizationId ? payload.organizationId : null
   let projectRows: LinearProjectRow[]
   try {
-    projectRows = await linearProjectCandidates(db, typeof payload.organizationId === 'string' ? payload.organizationId : null)
+    projectRows = await linearProjectCandidates(db, organizationId)
   } catch (err) {
     log.error('Could not read the Linear-connected projects', { deliveryId, err: String(err) })
     await auditRow.resolve('error', 503, Date.now() - t0, 'Could not read the Linear-connected projects')
@@ -444,16 +456,24 @@ export async function handler(req: Request): Promise<Response> {
 
   if (projectRows.length === 0) {
     log.warn('No Linear-connected projects found for agent webhook', { deliveryId })
-    await auditRow.resolve('accepted', 200, Date.now() - t0, 'No Linear-connected projects')
+    await auditRow.resolve('rejected_signature', 200, Date.now() - t0, 'Not verified: no Linear-connected projects')
     return new Response('OK', { status: 200 })
   }
 
   // Verify signature and find matching project
   let projectId: string | null = null
+  let secretReads = 0
+  let secretUnread = false
 
   for (const row of projectRows) {
     if (row.linear_webhook_secret_ref) {
-      const secret = await dereferenceMaybeVault(db, row.linear_webhook_secret_ref)
+      if (!organizationId && secretReads >= MAX_SECRET_READS_WITHOUT_ORGANIZATION) {
+        log.warn(`Stopped after ${MAX_SECRET_READS_WITHOUT_ORGANIZATION} secrets: the Linear delivery names no organization`, { deliveryId, projects: projectRows.length })
+        break
+      }
+      secretReads++
+      const { secret, failed } = await readMaybeVault(db, row.linear_webhook_secret_ref)
+      secretUnread ||= failed
       if (secret) {
         const valid = await verifyHmac(rawBody, sigHeader, secret)
         if (valid) {
@@ -462,6 +482,13 @@ export async function handler(req: Request): Promise<Response> {
         }
       }
     }
+  }
+
+  // The project this session is for may be one whose secret could not be read,
+  // also when a later one matched: a fix must not start in the wrong app.
+  if (secretUnread) {
+    await auditRow.resolve('error', 503, Date.now() - t0, 'A signing secret could not be read')
+    return new Response('Unavailable', { status: 503 })
   }
 
   // No fallback: if HMAC verification did not match any project, drop the
@@ -539,7 +566,7 @@ export async function handler(req: Request): Promise<Response> {
 
   // Resolve the audit row BEFORE returning. `checkReplay` only counts rows
   // already marked 'accepted', so this write is what makes a Linear retry of
-  // this delivery a 409 instead of a second fix dispatch. It runs ahead
+  // this delivery end there instead of in a second fix dispatch. It runs ahead
   // of the background task above by design.
   await auditRow.resolve('accepted', 200, Date.now() - t0)
 

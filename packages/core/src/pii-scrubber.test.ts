@@ -134,3 +134,24 @@ describe('scrubUrl, paths', () => {
     },
   );
 });
+
+describe('a long text', () => {
+  it('stays quick', () => {
+    const slow = ['a', 'a.', 'a-', 'a@', 'eyJ', 'eyJ-', 'eyJ.', '12:30:45.123-0500 '].filter((piece) => {
+      const text = piece.repeat(Math.ceil(100_000 / piece.length));
+      // The last two end like a token or an address, and are none.
+      return ['!', '.a.-', '@a.b1'].some((end) => {
+        const start = performance.now();
+        scrubPii(`a ${text}${end}`);
+        return performance.now() - start > 500;
+      });
+    });
+    expect(slow).toEqual([]);
+  }, 60_000);
+
+  it('keeps the text around an address or a token', () => {
+    expect(scrubPii('_a@b.co-x@c.de.')).toBe('[REDACTED_EMAIL][REDACTED_EMAIL].');
+    expect(scrubPii('id-eyJa.b.c, a.b.c')).toBe('id-[REDACTED_JWT], a.b.c');
+    expect(scrubPii('a.b.c @ d, 2026-12-18T12:30:45.123-0500')).toBe('a.b.c @ d, 2026-12-18T12:30:45.123-0500');
+  });
+});

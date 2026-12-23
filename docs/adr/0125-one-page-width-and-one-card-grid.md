@@ -5,6 +5,7 @@ runners, but why are some weird like Checks?", with two screenshots: /ci filling
 /checks in a narrower centred column with a card orphaned at half width. The owner delegated
 design and approval to the lead and its agents.
 Date: 2026-12-05
+Amended by [0153](0153-bugs-fill-the-window.md) (2026-12-23) §1: Bugs fills the window with panes. Every other page keeps this.
 
 Supersedes ADR [0078](0078-the-console-reads-at-14px-with-one-header-and-card-per-topic.md)
 decision 4 (standard pages cap at 80 rem; wide and fluid routes keep their own caps). Keeps

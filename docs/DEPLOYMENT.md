@@ -26,8 +26,8 @@ constellation. Ignored (never published): `server`, `admin`, `docs`, `agents`,
 `verify`, `brand`, `testers`, `e2e-dogfood`.
 
 Authentication is **OIDC Trusted Publishers** + Sigstore provenance
-(`NPM_CONFIG_PROVENANCE=true`). `NPM_TOKEN` is only used to bootstrap brand-new
-packages (see §1.3).
+(`NPM_CONFIG_PROVENANCE=true`). A person stages and approves the first version
+of a brand-new package (see §1.3).
 
 ### 1.1 Routine release
 
@@ -137,30 +137,177 @@ before anyone else gets it.
 
 ### 1.3 Adding a brand-new publishable package
 
-Trusted Publisher bindings are per-package and require the package to already
-exist on the registry, so a new package needs a one-time bootstrap.
+`release.yml` can't create a package. npm accepts it only through a package's
+Trusted Publisher rule, and for a rule the ["package must exist"][npm-trust]. So
+a person stages the first version and approves it with 2FA. No token is needed.
 
-1. Add `packages/<name>/` with a real `version`, `files`,
+What npm says about [staged publishing][npm-stage] (read 2026-12-23):
+
+> You can use staged publishing for both new and existing packages. When you
+> stage a package that does not yet exist, npm publishes a placeholder version
+> of the package with the version `0.0.0-stage`. This placeholder version is
+> publicly available, but the staged version and its contents are not publicly
+> available until a maintainer approves the staged package.
+
+> Staged publishing requires npm CLI version 11.15.0 or later and Node version
+> 22.14.0 or higher.
+
+Node 24 brings a new enough npm; Node 22 brings npm 10. You need 2FA on your npm
+account and the right to publish under `@mushi-mushi`.
+
+1. In the pull request, add `packages/<name>/` with a real `version`, `files`,
    `publishConfig.access: "public"`, `LICENSE`, and the fields enforced by
-   `pnpm check:publish-readiness`.
-2. `pnpm install && pnpm -r build`.
-3. Mint a short-lived **granular access token** on npmjs.com (Bypass 2FA: ON,
-   Read+write: all packages, 7-day expiry).
-4. Bootstrap-publish (no provenance, rewrites `workspace:^` → real semver):
+   `pnpm check:publish-readiness`. Add a changeset for the package too.
+2. When the pull request is approved, but before it is merged, build the package
+   from its last commit and stage it:
    ```bash
-   NPM_TOKEN=npm_xxx pnpm bootstrap:new-package
+   pnpm install --frozen-lockfile
+   pnpm turbo run build --filter=@mushi-mushi/<name>
+   npm login
+   pnpm stage:new-packages
    ```
-5. For each printed URL, attach the **GitHub Actions** Trusted Publisher rule
-   (`kensaurus/mushi-mushi`, `release.yml`, `master`) and confirm with your
-   security key.
-6. Revoke the bootstrap token.
+   It stages every package npm doesn't have yet, and fails if it staged none.
+   The name is public from now on.
+3. Look at what you staged. The file list must contain `dist/`:
+   ```bash
+   npm stage list @mushi-mushi/<name>
+   npm stage download <stage-id>
+   tar -tzf <downloaded file>
+   ```
+4. Approve it on npmjs.com → **Staged Packages** → **Approve**, or with
+   `npm stage approve <stage-id>`. npm asks for 2FA. Then this must pass:
+   ```bash
+   node scripts/bootstrap-new-packages.mjs --check
+   ```
+5. Add the rule on the day you merge: npmjs.com → the package → Settings →
+   Trusted publishing → GitHub Actions, `kensaurus`, `mushi-mushi`,
+   `release.yml`. Leave the environment empty and tick **`npm publish`**. A new
+   rule expires unless it publishes within 2 days.
+6. Merge. The changeset makes that push publish a `-next` build of the package,
+   which uses the rule. Check that it did:
+   ```bash
+   npm view @mushi-mushi/<name>@next _npmUser.trustedPublisher.oidcConfigId
+   ```
 
-From the next bump onward, that package publishes through `release.yml` with full
-OIDC provenance.
+From then on the package publishes through `release.yml` with provenance. The
+first version has none, because it didn't come from CI.
+
+### 1.4 Keeping the publish jobs clean
+
+A cache entry is a file some other run wrote. If that run was compromised, the
+entry unpacks into the publish job, next to the identity npm trusts. So every
+job that can publish to npm or an extension marketplace:
+
+- says `cache-mode: none`, which makes GitHub refuse it any cache access;
+- asks for no cache (no cache action, no `cache:` input, no Turborepo remote cache);
+- pins every action to a full commit.
+
+`node scripts/check-publish-jobs.mjs` checks this, and `pnpm test:scripts` runs
+it in CI. If it goes red, fix the workflow, not the check. Going without a cache
+costs no time: setup and install took 15 s in a run that found none, and 20 to
+22 s in two runs that restored one (2026-12-22 and 23).
+
+#### Later: tie the npm rule to one job
+
+Today's npm rule names `release.yml`, so npm accepts any job in that file that
+may ask for an identity token. Naming a GitHub environment in the rule narrows
+that to the publish job. Do the steps in this order; a wrong order stops
+publishing. Nothing below has been done yet.
+
+Four facts to know first ([npm][npm-tp], [GitHub][gh-env], read 2026-12-23):
+
+- npm rules can't be edited, only added and deleted. A package can have ten.
+- npm does not check a rule when you save it. A mistake shows at the next publish.
+- A new rule expires unless it publishes within 2 days.
+- GitHub creates an environment that doesn't exist yet, without any protection.
+
+1. **Create the environment.** GitHub → repo → Settings → Environments → New
+   environment → `npm-publish` → Configure environment. Under Deployment
+   branches choose **Selected branches and tags** → Add deployment branch or tag
+   rule → Branch → `master` → Add rule. Leave **Required reviewers** off: the
+   job runs on every push to `master` and each run would wait for a click.
+2. **Check it.** This must print `master` and nothing else:
+   ```bash
+   gh api repos/kensaurus/mushi-mushi/environments/npm-publish/deployment-branch-policies \
+     --jq '.branch_policies[].name'
+   ```
+3. **Name it in the job.** In a pull request of its own, add
+   `environment: npm-publish` to the `release` job in `release.yml`, and to no
+   other job. Keep all npm rules as they are. Wait until a `-next` build has
+   been published this way.
+4. **Try one package.** Take one that the next `-next` build will publish and
+   that no other package of ours depends on. Never do this between merging the
+   version pull request and the stable release. On
+   npmjs.com → Packages → the package → Settings → Trusted publishing → Add
+   trusted publisher → GitHub Actions, fill in `kensaurus`, `mushi-mushi`,
+   `release.yml`, environment `npm-publish`. Tick **`npm publish`**: new rules
+   allow only `npm stage publish` otherwise. Keep the old rule for now and note the
+   id npm used last:
+   ```bash
+   npm view <package>@next _npmUser.trustedPublisher.oidcConfigId
+   ```
+   Let the `-next` build publish the package within 2 days and run it again. A
+   new id means npm used the new rule: delete the old one (the one without an
+   environment). The same id means npm still used the old rule: compare every
+   field of the new rule with this list, delete the old rule, and let one more
+   `-next` build publish before the 2 days are over.
+5. **Do the others** once that worked, the same way, each just before a
+   `-next` build that publishes it. A package that isn't being published keeps
+   its old rule, or the new one expires.
+
+**Way back**
+
+- After step 3: remove the `environment:` line again.
+- After step 4 or 5, while the old rule is still there: delete the new one.
+- After the old rule is gone, if a publish fails: add a rule for that package with
+  the environment left empty and `npm publish` ticked, then publish within 2 days.
+  Step 3 has shown by then that such a rule accepts the job.
+- Remove the `environment:` line only when no npm rule names `npm-publish` any
+  more. Delete the GitHub environment last.
+
+Not proven, because the docs don't say: that a rule without an environment
+accepts a job that has one (step 3 tests it on `-next`, before any stable
+release), and which rule npm picks when two fit (step 4 shows it).
+
+#### Later: block unknown hosts
+
+Harden-Runner stays on `audit`. It only records which hosts a job calls. This is
+the start of an allow list, from nine runs of the `release` job between
+2026-12-17 and 2026-12-23, on port 443 unless noted:
+
+| Hosts | Used for |
+| --- | --- |
+| `registry.npmjs.org`, `api.npmjs.org` | install, publish, package facts |
+| `fulcio.sigstore.dev`, `rekor.sigstore.dev`, `tuf-repo-cdn.sigstore.dev` | provenance and its check |
+| `github.com`, `api.github.com`, `raw.githubusercontent.com` | checkout, version PR, releases, icon check |
+| `cdn.jsdelivr.net` | loader check after a stable release |
+| the project's Supabase host | called after a stable release |
+| `telemetry.vercel.com` | Turborepo telemetry; can be switched off instead |
+| `results-receiver.actions.githubusercontent.com`, `run-actions-*.actions.githubusercontent.com`, `productionresultssa*.blob.core.windows.net` | GitHub's own logs and tokens |
+| `hosted-compute-watchdog-*.githubapp.com` (one run) | GitHub's runner host |
+| `168.63.129.16`, port 80 (five runs, process `python3.14`) | Azure's platform address; our workflow doesn't call it |
+
+Before switching to `block`:
+
+- Collect the list again from one stable and one `-next` release. These runs
+  still used the cache, and the list covers no job but `release`.
+- The names with `*` change from run to run. StepSecurity's guide shows no
+  pattern support, so ask or test first, in a workflow that doesn't publish.
+- Harden-Runner needs the Actions cache to set up `block`. At the version we pin
+  (v2.19.0, `src/setup.ts`) it falls back to `audit` when it can't reach the
+  cache, and only logs "Switching egress-policy to audit mode". With
+  `cache-mode: none` that is likely. Test `block` in a job that has it, and look
+  for that line.
+- A host that is missing from the list can stop the release halfway.
+
+[npm-tp]: https://docs.npmjs.com/trusted-publishers
+[npm-stage]: https://docs.npmjs.com/staged-publishing
+[npm-trust]: https://docs.npmjs.com/cli/v11/commands/npm-trust
+[gh-env]: https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments
 
 ### Required secrets (npm)
 
-- `NPM_TOKEN` — granular access token, "Bypass 2FA" enabled (bootstrap path only).
+- No npm token. No workflow reads one.
 - Trusted Publisher rule per package on npmjs.com → `kensaurus/mushi-mushi/.github/workflows/release.yml` on `master`.
 
 ---

@@ -95,8 +95,40 @@ Other Mushi Mushi events are ignored.
 
 The report → issue key map lives in memory. After a restart,
 `report.status_changed` and `fix.applied` for reports created before it do
-nothing. Jira → Mushi Mushi sync (closing the Mushi Mushi report from Jira) is not part
-of this package's exports.
+nothing.
+
+## From Jira back to Mushi Mushi
+
+`createJiraWebhookReceiver` closes the bug report when its Jira issue is fixed,
+and keeps new Jira comments as team notes the reporter does not see.
+
+```ts
+import { createJiraWebhookReceiver } from '@mushi-mushi/plugin-jira'
+
+// Mount it before express.json(): the signature covers the raw body.
+app.post('/jira/webhook', createJiraWebhookReceiver({
+  secret: process.env.JIRA_WEBHOOK_SECRET!,
+  apiEndpoint: process.env.MUSHI_API_ENDPOINT!, // https://<your-server>/functions/v1/api
+  apiKey: process.env.MUSHI_API_KEY!,           // needs the mcp:write scope
+  projectId: process.env.MUSHI_PROJECT_ID!,
+  getTokens: () => loadTokensForTenant(),       // refresh an expired token here
+}))
+```
+
+In Jira, open **Settings → System → WebHooks**, add the URL and the same
+secret, and choose **Issue updated** and **Comment created**. Leave **Exclude
+body** off: a delivery without a body is refused and logged.
+
+- Only issues this plugin opened count; the others are ignored.
+- An issue that moves to a done status marks an open report `fixed` when its
+  resolution is Done, Fixed, Resolved, Complete or Completed. Without a
+  resolution, the status itself must have one of these names.
+- Any other end ("Won't do", "Duplicate", "Closed", a name of your own) leaves
+  a team note and the report stays open.
+- A report that is already closed stays as it is. So does one that was
+  reopened after the issue moved.
+- Jira gets its answer before the work is done. If a step after that fails, the
+  error is in your server's log and Jira does not send the event again.
 
 ## Status mapping defaults
 
@@ -119,4 +151,4 @@ MIT
 <!-- mushi-readme-stats-footer -->
 ---
 
-<sub>Monorepo scale (July 2026): 84 edge functions · 796 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>
+<sub>Monorepo scale (July 2026): 84 edge functions · 797 SQL migrations · 13 outbound plugins · 11 inbound adapters · 19 pipeline agents. Canonical counts: <a href="https://github.com/kensaurus/mushi-mushi/blob/master/docs/stats.md">docs/stats.md</a> · <code>pnpm docs-stats</code></sub>

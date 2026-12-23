@@ -53,7 +53,6 @@ GitHub Actions environment. None are committed to this repository.
 | `STRIPE_WEBHOOK_SECRET` | Supabase Vault | Webhook signature verification |
 | `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | Supabase Vault | Default BYOK fallback (hosted) |
 | `MUSHI_EE_LICENSE_KEY` | Supabase Vault | Hosted cloud's own EE license |
-| `NPM_TOKEN` | GH Actions (OIDC Trusted Publisher) | Package publish |
 | `VERCEL_TOKEN` | GH Actions | Console + docs deploy |
 
 > **Rotation policy:** service-role key rotated quarterly; Stripe secret on any

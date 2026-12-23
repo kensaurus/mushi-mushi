@@ -15,7 +15,7 @@
  */
 
 import { z } from 'zod'
-import { parse as parseYaml } from 'yaml'
+import { Lexer, LineCounter, parseDocument, Parser } from 'yaml'
 
 // ---- enums --------------------------------------------------------------
 
@@ -367,27 +367,63 @@ export interface ParseResult {
 }
 
 /**
+ * The limits of the Mushi server (_shared/inventory.ts), so a check here says what the server says.
+ * packages/server/src/__tests__/inventory-yaml-limits.test.ts compares both.
+ */
+const MAX_INVENTORY_YAML_CHARS = 100_000
+/** An inventory goes about ten levels deep. */
+const MAX_YAML_LEVELS = 50
+/** The names in one group; lists have their own limits in the schema. */
+const MAX_YAML_NAMES = 1_000
+
+const count = (n: number): string => n.toLocaleString('en-US')
+
+/**
+ * Why this text is not handed to the YAML parser, or null. It is read token by
+ * token and reading stops at the first limit, so nothing deep is ever built.
+ */
+function yamlOverLimit(raw: string): string | null {
+  if (raw.length > MAX_INVENTORY_YAML_CHARS) return `This inventory is too long: ${count(raw.length)} characters. At most ${count(MAX_INVENTORY_YAML_CHARS)} are read.`
+  const parser = new Parser()
+  for (const lexeme of new Lexer().lex(raw)) {
+    for (const _ of parser.next(lexeme)) { /* only the open groups matter here */ }
+    if (parser.stack.length > MAX_YAML_LEVELS) return `This inventory is nested too deeply. At most ${MAX_YAML_LEVELS} levels are read.`
+    const open = parser.stack.at(-1)
+    const names = open?.type === 'block-map' || (open?.type === 'flow-collection' && open.start.source === '{') ? open.items.length : 0
+    if (names > MAX_YAML_NAMES) return `One group of this inventory holds too many names. At most ${count(MAX_YAML_NAMES)} are read.`
+  }
+  return null
+}
+
+/** The parsed YAML. Throws the first error with its line and column; the parser's own excerpts take minutes on a long line. */
+function readYaml(raw: string): unknown {
+  const lineCounter = new LineCounter()
+  const doc = parseDocument(raw, { prettyErrors: false, lineCounter })
+  const first = doc.errors[0]
+  if (first) {
+    const { line, col } = lineCounter.linePos(first.pos[0])
+    throw new Error(`${first.message} at line ${line}, column ${col}`)
+  }
+  return doc.toJS()
+}
+
+/**
  * Parse + validate a yaml string. Returns {ok: false, issues} when the
  * yaml is structurally invalid OR fails Zod, so callers can render
  * inline errors without throwing. `issues[].path` is dot/bracket-notation
  * (e.g. `pages[2].elements[0].backend[0].method`) so the admin yaml
- * viewer can highlight the right field.
+ * viewer can highlight the right field. A text over the limits above gives
+ * one issue with the code YAML_TOO_LARGE.
  */
 export function parseInventory(raw: string): ParseResult {
+  const issue = (code: string, message: string): ParseResult => ({ ok: false, issues: [{ path: '$', code, message }] })
   let json: unknown
   try {
-    json = parseYaml(raw)
+    const over = yamlOverLimit(raw)
+    if (over) return issue('YAML_TOO_LARGE', over)
+    json = readYaml(raw)
   } catch (err) {
-    return {
-      ok: false,
-      issues: [
-        {
-          path: '$',
-          code: 'YAML_PARSE',
-          message: err instanceof Error ? err.message : 'invalid yaml',
-        },
-      ],
-    }
+    return issue('YAML_PARSE', err instanceof Error ? err.message : 'invalid yaml')
   }
 
   const result = inventorySchema.safeParse(json)

@@ -10,6 +10,7 @@ import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
 
 const P = '1000000d-0000-4000-8000-000000000000'
 const TOKEN = 'rk1_' + 'c'.repeat(64)
+const REPORT = '1f000000-0000-4000-8000-000000000001'
 let db: FakeDb
 const createNotification = vi.fn(async () => ({ sent: ['in_app'], skipped: [], failed: [] }))
 
@@ -56,17 +57,17 @@ const AUTO = { resolution: { kind: 'acceptance', at: '2026-12-08T00:00:00.000Z',
 
 function seed(row: Row) {
   db = makeFakeDb(
-    { reports: [{ id: 'r1', project_id: P, reporter_token_hash: TOKEN, ...row }], report_comments: [] },
+    { reports: [{ id: REPORT, project_id: P, reporter_token_hash: TOKEN, ...row }], report_comments: [] },
     {
       autoId: true,
       // The RPC as migrated: a `verified` row answers ALREADY_APPLIED to "confirms".
-      rpc: (fn) => (fn === 'mushi_apply_reporter_feedback' ? { ok: true, code: 'ALREADY_APPLIED', report_id: 'r1', status: 'verified' } : null),
+      rpc: (fn) => (fn === 'mushi_apply_reporter_feedback' ? { ok: true, code: 'ALREADY_APPLIED', report_id: REPORT, status: 'verified' } : null),
     },
   )
 }
 
 const confirm = () =>
-  app.request('/v1/reporter/reports/r1/reply', {
+  app.request(`/v1/reporter/reports/${REPORT}/reply`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ feedback_signal: 'confirms' }),

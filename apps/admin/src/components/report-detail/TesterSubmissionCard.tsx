@@ -5,6 +5,7 @@
  */
 import { useState } from 'react'
 import { apiFetch } from '../../lib/supabase'
+import { useMayChangeReport } from '../../lib/reportWrite'
 import { useToast } from '../../lib/toast'
 import { plainApiError } from '../../lib/humanizeApiError'
 import { Btn } from '../ui'
@@ -73,13 +74,14 @@ function reviewActionsFor(status: TesterSub['status']): ReviewAction[] {
 
 export function TesterSubmissionCard({ submission, onReviewed }: Props) {
   const toast = useToast()
+  const mayChange = useMayChangeReport()
   const [reviewing, setReviewing] = useState<ReviewAction | null>(null)
   const [note, setNote] = useState(submission.reviewer_note ?? '')
   const [showNoteInput, setShowNoteInput] = useState(false)
   const [confirmSpam, setConfirmSpam] = useState(false)
   const config = testerStatusConfig(submission.status)
   const available = reviewActionsFor(submission.status)
-  const canReview = available.length > 0
+  const canReview = mayChange && available.length > 0
 
   const handleReview = async (action: ReviewAction) => {
     setReviewing(action)

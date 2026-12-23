@@ -19,7 +19,7 @@ import { requireAuth } from '../middleware/auth.ts'
 import { requireProjectAccess } from '../middleware/project.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { callerCanAccessProject } from '../shared.ts'
+import { callerCanAccessProject, dbError } from '../shared.ts'
 import { log } from '../../_shared/logger.ts'
 import type { Variables } from '../types.ts'
 import { userCanAccessProject } from '../shared.ts'
@@ -192,7 +192,7 @@ function featureBoardRoutes() {
 
     if (error) {
       flog.error('Failed to fetch feature requests', { error: error.message })
-      return jsonErr(c, 'DB_ERROR', error.message, 500)
+      return dbError(c, error)
     }
 
     // Lets the console hide "Mark shipped" from callers the ship route
@@ -226,7 +226,7 @@ function featureBoardRoutes() {
       .select('vote_count, shipped_at')
       .eq('project_id', projectId)
 
-    if (error) return jsonErr(c, 'DB_ERROR', error.message, 500)
+    if (error) return dbError(c, error)
 
     const rows = tickets ?? []
     let openCount = 0
@@ -265,7 +265,7 @@ function featureBoardRoutes() {
       .eq('project_id', projectId)
       .maybeSingle()
 
-    if (error) return jsonErr(c, 'DB_ERROR', error.message, 500)
+    if (error) return dbError(c, error)
     if (!ticket) return jsonErr(c, 'NOT_FOUND', 'Feature request not found', 404)
 
     const { data: myVote } = await db()
@@ -291,7 +291,7 @@ function featureBoardRoutes() {
       .eq('project_id', projectId)
       .maybeSingle()
 
-    if (fetchErr) return jsonErr(c, 'DB_ERROR', fetchErr.message, 500)
+    if (fetchErr) return dbError(c, fetchErr)
     if (!ticket) return jsonErr(c, 'NOT_FOUND', 'Feature request not found', 404)
     if (ticket.category !== 'feature') {
       return jsonErr(c, 'INVALID_CATEGORY', 'Only feature tickets can be voted on', 400)
@@ -309,7 +309,7 @@ function featureBoardRoutes() {
         .from('feature_request_votes')
         .delete()
         .eq('id', existing.id)
-      if (delErr) return jsonErr(c, 'DB_ERROR', delErr.message, 500)
+      if (delErr) return dbError(c, delErr)
       return jsonOk(c, { voted: false, action: 'removed' })
     }
 
@@ -324,7 +324,7 @@ function featureBoardRoutes() {
         return jsonOk(c, { voted: true, action: 'already_voted' })
       }
       flog.error('Vote insert failed', { error: insErr.message })
-      return jsonErr(c, 'DB_ERROR', insErr.message, 500)
+      return dbError(c, insErr)
     }
 
     return jsonOk(c, { voted: true, action: 'added' })
@@ -342,7 +342,7 @@ function featureBoardRoutes() {
       .eq('project_id', projectId)
       .order('created_at', { ascending: true })
 
-    if (error) return jsonErr(c, 'DB_ERROR', error.message, 500)
+    if (error) return dbError(c, error)
     return jsonOk(c, { comments: comments ?? [] })
   })
 
@@ -383,7 +383,7 @@ function featureBoardRoutes() {
       .select()
       .single()
 
-    if (insErr) return jsonErr(c, 'DB_ERROR', insErr.message, 500)
+    if (insErr) return dbError(c, insErr)
     return jsonOk(c, { comment }, 201)
   })
 
@@ -430,7 +430,7 @@ function featureBoardRoutes() {
       })
       .eq('id', requestId)
 
-    if (updateErr) return jsonErr(c, 'DB_ERROR', updateErr.message, 500)
+    if (updateErr) return dbError(c, updateErr)
 
     let pushUrl: string | null = callerPushUrl
     if (!pushUrl) {

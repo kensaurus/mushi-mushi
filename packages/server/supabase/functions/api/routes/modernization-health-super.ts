@@ -52,7 +52,7 @@ import { getAvailableTags } from '../../_shared/ontology.ts';
 import { executeNaturalLanguageQuery } from '../../_shared/nl-query.ts';
 import { getPlan, listPlans } from '../../_shared/plans.ts';
 import { ANTHROPIC_SONNET } from '../../_shared/models.ts';
-import { dbError, ownedProjectIds, callerProjectIds, scopedOwnedProjectIds, resolveOwnedProject, callerCanAccessProject } from '../shared.ts';
+import { dbErrorAs, dbError, ownedProjectIds, callerProjectIds, scopedOwnedProjectIds, resolveOwnedProject, callerCanAccessProject } from '../shared.ts';
 import {
   canManageProjectSdkConfig,
   coerceSdkConfigUpdate,
@@ -275,13 +275,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
       .select('id, status, created_at')
       .single();
     if (insertErr || !job) {
-      return c.json(
-        {
-          ok: false,
-          error: { code: 'DISPATCH_FAILED', message: insertErr?.message ?? 'enqueue failed' },
-        },
-        500,
-      );
+      return dbErrorAs(c, insertErr, 'DISPATCH_FAILED', 'Could not start the fix. Try again in a moment.');
     }
 
     const dispatchedIds = groupMinor && groupedFindingIds.length > 0 ? groupedFindingIds : [finding.id];
@@ -381,7 +375,7 @@ export function registerModernizationHealthSuperRoutes(app: Hono<{ Variables: Va
     // health row there. With no project named, only a caller with exactly
     // one project gets a default; accessibleIds has no stable order.
     const accessibleIds = await callerProjectIds(c, db, userId);
-    if (accessibleIds.length === 0) return c.json({ ok: false, error: { code: 'NO_PROJECT' } }, 404);
+    if (accessibleIds.length === 0) return c.json({ ok: false, error: { code: 'NO_PROJECT', message: 'You have no project yet.' } }, 404);
     const requested = (c.req.query('project_id') ?? c.req.header('X-Mushi-Project-Id') ?? '').trim();
     if (requested && !accessibleIds.includes(requested)) {
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to that project.' } }, 403);

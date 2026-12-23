@@ -28,6 +28,7 @@ import {
   type MushiReportClassifiedEvent,
   type MushiReportStatusChangedEvent,
 } from '@mushi-mushi/plugin-sdk'
+import { discordText } from './text.js'
 
 const SEVERITY_COLORS: Record<string, number> = {
   critical: 0xff0000,
@@ -40,6 +41,11 @@ const FIX_PROPOSED_COLOR = 0x5865f2
 const FIX_APPLIED_COLOR = 0x57f287
 const STATUS_CHANGED_COLOR = 0x99aab5
 const DEFAULT_COLOR = 0x7c3aed
+
+// Discord refuses an embed with a longer title, description or field value.
+const TITLE_MAX = 256
+const DESCRIPTION_MAX = 4096
+const FIELD_MAX = 1024
 
 interface DiscordEmbed {
   title: string
@@ -74,7 +80,7 @@ export function createDiscordPlugin(cfg: DiscordPluginConfig) {
       const res = await f(cfg.webhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ embeds: [embed] }),
+        body: JSON.stringify({ embeds: [embed], allowed_mentions: { parse: [] } }),
       })
       if (!res.ok) {
         const text = await res.text().catch(() => '')
@@ -91,11 +97,11 @@ export function createDiscordPlugin(cfg: DiscordPluginConfig) {
         const { report, classification } = data
         const color = SEVERITY_COLORS[classification.severity] ?? DEFAULT_COLOR
         await postEmbed({
-          title: `New ${classification.category} report classified`,
-          description: report.title ?? `Mushi report \`${report.id.slice(0, 8)}...\``,
+          title: `New ${discordText(classification.category, TITLE_MAX - 40)} report classified`,
+          description: report.title != null ? discordText(report.title, DESCRIPTION_MAX) : `Mushi report \`${report.id.slice(0, 8)}...\``,
           color,
           fields: [
-            { name: 'Severity', value: classification.severity, inline: true },
+            { name: 'Severity', value: discordText(classification.severity, FIELD_MAX), inline: true },
             { name: 'Confidence', value: `${Math.round(classification.confidence * 100)}%`, inline: true },
             { name: 'Report ID', value: `\`${report.id.slice(0, 8)}...\``, inline: true },
           ],
@@ -109,14 +115,14 @@ export function createDiscordPlugin(cfg: DiscordPluginConfig) {
         const { report, fix } = data
         const fields: DiscordEmbed['fields'] = [
           { name: 'Report', value: `\`${report.id.slice(0, 8)}...\``, inline: true },
-          { name: 'Fix status', value: fix.status, inline: true },
+          { name: 'Fix status', value: discordText(fix.status, FIELD_MAX), inline: true },
         ]
         if (fix.pullRequestUrl) {
-          fields.push({ name: 'Pull Request', value: fix.pullRequestUrl, inline: false })
+          fields.push({ name: 'Pull Request', value: discordText(fix.pullRequestUrl, FIELD_MAX), inline: false })
         }
         await postEmbed({
           title: 'Fix proposed by Mushi',
-          description: fix.summary ?? `A fix has been proposed for report \`${report.id.slice(0, 8)}...\``,
+          description: fix.summary != null ? discordText(fix.summary, DESCRIPTION_MAX) : `A fix has been proposed for report \`${report.id.slice(0, 8)}...\``,
           color: FIX_PROPOSED_COLOR,
           fields,
           url: reportUrl(report.id),
@@ -129,14 +135,14 @@ export function createDiscordPlugin(cfg: DiscordPluginConfig) {
         const { report, fix } = data
         const fields: DiscordEmbed['fields'] = [
           { name: 'Report', value: `\`${report.id.slice(0, 8)}...\``, inline: true },
-          { name: 'Fix status', value: fix.status, inline: true },
+          { name: 'Fix status', value: discordText(fix.status, FIELD_MAX), inline: true },
         ]
         if (fix.pullRequestUrl) {
-          fields.push({ name: 'Pull Request', value: fix.pullRequestUrl, inline: false })
+          fields.push({ name: 'Pull Request', value: discordText(fix.pullRequestUrl, FIELD_MAX), inline: false })
         }
         await postEmbed({
           title: 'Fix applied — issue resolved',
-          description: fix.summary ?? `Fix merged for report \`${report.id.slice(0, 8)}...\``,
+          description: fix.summary != null ? discordText(fix.summary, DESCRIPTION_MAX) : `Fix merged for report \`${report.id.slice(0, 8)}...\``,
           color: FIX_APPLIED_COLOR,
           fields,
           url: reportUrl(report.id),
@@ -149,7 +155,7 @@ export function createDiscordPlugin(cfg: DiscordPluginConfig) {
         const { report } = data
         await postEmbed({
           title: `Report status changed`,
-          description: `Report \`${report.id.slice(0, 8)}...\` moved from **${data.previousStatus}** to **${data.newStatus}**`,
+          description: `Report \`${report.id.slice(0, 8)}...\` moved from **${discordText(data.previousStatus, 100)}** to **${discordText(data.newStatus, 100)}**`,
           color: STATUS_CHANGED_COLOR,
           fields: [{ name: 'Report ID', value: `\`${report.id.slice(0, 8)}...\``, inline: true }],
           url: reportUrl(report.id),

@@ -58,11 +58,11 @@ function normalizeErrorText(text: string): string {
     .replace(/https?:\/\/\S+/g, GONE)
     // An IPv4 address and port reads "[address]": not for Firecrawl or Research (walk r8 #40, r9).
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[address]')
-    .replace(/[^\s@"'<>()]+@[^\s@"'<>()]+\.[A-Za-z]{2,}/g, GONE)
+    .replace(/[^\s@"'<>()]+(@[^\s@"'<>()]+\.[A-Za-z]{2,})?/g, (word, domain?: string) => (domain ? GONE : word))
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, GONE)
     .replace(/\b[0-9a-f]{12,}\b/gi, GONE)
     .replace(/\b\d{4,}\b/g, GONE)
-    .replace(new RegExp(`[-_:./]*${GONE}`, 'g'), ' ')
+    .replace(new RegExp(`(?<![-_:./])[-_:./]*${GONE}`, 'g'), ' ')
     // A bracket the removals emptied ("for ( ):") goes too; a call's own "subscribe()" stays.
     .replace(/\(\s+\)|\[\s+\]/g, ' ')
     .replace(/[`"'“”‘’]/g, '')
@@ -110,7 +110,10 @@ function knownIssueQueryText(source: KnownIssueSource): { text: string; message:
   if (meta.source === 'sentry_webhook' && source.description) {
     // "<Error>: <message> in <culprit> (captured by Sentry …)": keep the error.
     let line = source.description.split('\n')[0] ?? '';
-    line = line.replace(/\s*\(captured by Sentry[^)]*\)\s*$/, '');
+    const whole = line.trimEnd();
+    // The note is the last pair of brackets, so it starts after any earlier ")".
+    const note = whole.endsWith(')') ? line.indexOf('(captured by Sentry', whole.lastIndexOf(')', whole.length - 2) + 1) : -1;
+    if (note !== -1) line = line.slice(0, note).trimEnd();
     const culprit = typeof meta.culprit === 'string' ? meta.culprit : null;
     if (culprit && line.endsWith(` in ${culprit}`)) line = line.slice(0, -(culprit.length + 4));
     raw = line;

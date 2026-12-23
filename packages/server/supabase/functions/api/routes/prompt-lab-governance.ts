@@ -18,7 +18,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
-import { callerProjectIds } from '../shared.ts';
+import { dbError, callerProjectIds } from '../shared.ts';
 import { projectConfigDenied } from '../helpers.ts';
 import { withAnthropicOrOpenAi } from '../../_shared/llm-failover.ts';
 import { withLlmUsage } from '../../_shared/llm-usage.ts';
@@ -229,7 +229,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
       .insert(runRow(result, v, projectId, userId, baseline && baseline.id !== v.id ? baseline : null))
       .select('id')
       .single();
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+    if (error) return dbError(c, error);
 
     await logAudit(db, projectId, userId, 'prompt.eval_run', 'prompt_version', v.id, {
       stage,
@@ -273,7 +273,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
     const projectIds = await callerProjectIds(c, db, userId);
     const { data: row } = await db.from('prompt_versions').select('id, project_id').eq('id', id).maybeSingle();
     if (!row || !row.project_id || !projectIds.includes(row.project_id)) {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     }
     const denied = await projectConfigDenied(c, db, row.project_id, userId, 'approve prompts');
     if (denied) return denied;
@@ -330,7 +330,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
       .select('id, project_id, stage, candidate_version_id, status')
       .eq('id', id)
       .maybeSingle();
-    if (!p || !projectIds.includes(p.project_id)) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!p || !projectIds.includes(p.project_id)) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     const denied = await projectConfigDenied(c, db, p.project_id, userId, 'dismiss prompt proposals');
     if (denied) return denied;
     if (p.status !== 'open') return c.json({ ok: true });
@@ -339,7 +339,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
       .update({ status: 'dismissed', decided_by: userId, decided_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq('id', id)
       .eq('status', 'open');
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+    if (error) return dbError(c, error);
     await logAudit(db, p.project_id, userId, 'prompt.proposal_dismissed', 'prompt_promotion_proposal', id, {
       stage: p.stage,
       candidate_version_id: p.candidate_version_id,
@@ -356,7 +356,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
     const projectId = requested && projectIds.includes(requested) ? requested : projectIds[0];
     if (!projectId) return c.json({ ok: true, data: { projectId: null, weeks: [], alerts: [] } });
     const { data, error } = await db.rpc('weekly_prompt_scores', { p_project_id: projectId, p_weeks: 6 });
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+    if (error) return dbError(c, error);
     const weeks = (data ?? []) as WeeklyPromptScore[];
     return c.json({ ok: true, data: { projectId, weeks, alerts: promptDriftAlerts(weeks) } });
   });

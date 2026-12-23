@@ -6,7 +6,7 @@ import { jwtAuth } from '../../_shared/auth.ts';
 import { requireFeature } from '../../_shared/entitlements.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { sendTestDelivery } from '../../_shared/plugins.ts';
-import { dbError, isProjectAdmin, requireProjectAdmin, resolveOwnedProject } from '../shared.ts';
+import { dbWriteError, dbErrorAs, dbError, isProjectAdmin, requireProjectAdmin, resolveOwnedProject } from '../shared.ts';
 import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts';
 import { orQuote } from '../../_shared/postgrest-filter.ts';
 
@@ -86,10 +86,7 @@ export function registerPluginsMarketplaceRoutes(app: Hono<{ Variables: Variable
         secret_value: body.webhookSecret,
       });
       if (vaultErr) {
-        return c.json(
-          { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: vaultErr.message } },
-          500,
-        );
+        return dbErrorAs(c, vaultErr, 'VAULT_WRITE_FAILED', 'Could not store the secret. Nothing was saved; try again.');
       }
       webhookSecretRef = `vault://${secretName}`;
     }
@@ -111,7 +108,7 @@ export function registerPluginsMarketplaceRoutes(app: Hono<{ Variables: Variable
     );
 
     if (error)
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+      return dbWriteError(c, error);
     await logAudit(db, project.id, userId, 'settings.updated', 'plugin', undefined, {
       plugin: pluginName,
       webhook: isWebhook,
@@ -308,10 +305,7 @@ export function registerPluginsMarketplaceRoutes(app: Hono<{ Variables: Variable
         secret_value: newSecret,
       });
       if (vaultErr) {
-        return c.json(
-          { ok: false, error: { code: 'VAULT_WRITE_FAILED', message: vaultErr.message } },
-          500,
-        );
+        return dbErrorAs(c, vaultErr, 'VAULT_WRITE_FAILED', 'Could not store the secret. Nothing was saved; try again.');
       }
 
       // If the plugin was previously installed without a secret, point the

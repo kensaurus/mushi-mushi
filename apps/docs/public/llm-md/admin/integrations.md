@@ -109,7 +109,7 @@ sparkline. **Test connection** runs a live probe and reports the result as a toa
 
 | Destination | What it does |
 |-------------|-----------------|
-| **Linear** | Creates a Linear issue for a new `critical` or `high` report; when the Linear issue is completed or cancelled, the report is resolved |
+| **Linear** | Creates a Linear issue for a new `critical` or `high` report; when the report is marked fixed, its Linear issue is completed, and when the issue is completed in Linear, the open report is marked fixed (this second way needs a webhook that a Linear workspace admin adds; the Linear card shows how). Reports grouped as the same bug can share one issue: completing it in Linear marks each of them fixed, and Mushi Mushi completes it when the last of them is fixed. A canceled or duplicate issue leaves a team note, and the report stays open |
 | **Jira** | Creates a Jira issue for a new `critical` or `high` report, with severity mapped to Jira priority |
 | **GitHub Issues** | Opens a GitHub Issue for a new `critical` or `high` report, with severity and category labels; closes it when the report is resolved |
 | **PagerDuty** | Pages on-call (Events API v2) for `critical` reports only; resolves the incident when the report is closed |

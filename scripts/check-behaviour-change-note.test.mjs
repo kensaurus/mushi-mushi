@@ -46,6 +46,10 @@ describe('noteProblems', () => {
     assert.deepEqual(noteProblems(base, [good, { id: 'old' }]), [])
   })
 
+  it('takes a change that also reaches the apps using the feature', () => {
+    assert.deepEqual(noteProblems(base, [{ id: 'new', upgrade: { ...good.upgrade, default: 'applies' } }]), [])
+  })
+
   it('names what an incomplete block lacks', () => {
     const [p] = noteProblems(base, [{ id: 'new', upgrade: { change: 'short', default: 'maybe' } }])
     assert.match(p, /upgrade\.change/)

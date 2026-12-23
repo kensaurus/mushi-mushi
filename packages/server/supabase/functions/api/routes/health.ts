@@ -66,7 +66,7 @@ export function registerHealthRoutes(app: Hono<{ Variables: Variables }>): void 
       .limit(500);
 
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500);
+      return dbError(c, error);
     }
 
     // Dedupe: keep only the newest row per (project_id, kind).

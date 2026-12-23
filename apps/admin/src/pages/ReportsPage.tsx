@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
-import { reportDetailPath, reportPermalink } from '../lib/reportUrl'
+// mushi-mushi-allowlist: a page of panes (pageFrameForPath): Layout adds no padding here, so there is no stack root; each pane pads itself with PANE_PAD
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, Navigate, Outlet, useMatch, useNavigate, useSearchParams } from 'react-router-dom'
+import { reportPermalink } from '../lib/reportUrl'
+import { bugListPath, openBugPath } from '../lib/bugListUrl'
+import { focusQuietly } from '../lib/quietFocus'
+import { PANE_FOCUS, type BugPane } from '../lib/bugPane'
+import { ListDetailSplit } from '../components/split/ListDetailSplit'
+import { OpenBugPane } from '../components/reports/OpenBugPane'
+import { PANE_PAD } from '../lib/pageLayout'
 import { usePageData } from '../lib/usePageData'
 import { useRealtimeReload } from '../lib/realtime'
 import { useFocusRefresh } from '../lib/useFocusRefresh'
@@ -19,7 +25,6 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { combinedFetchScope, useProjectScopeMode } from '../lib/projectScope'
 import { useDispatchPreflight } from '../lib/useDispatchPreflight'
 import {
-  Card,
   EmptyState,
   RecommendedAction,
   Btn,
@@ -72,14 +77,20 @@ import { OTHER_APP_BULK_REASON, otherAppDispatchNote, preflightForReportRow, sel
 import { StartingPointHint } from '../components/onboarding/StartingPointHint'
 
 /**
- * From this body width the bug in hand sits beside the list; under it, a drawer over it. 58rem is a 1280 px
- * laptop with the sidebar open, where titles keep about 440 px. A status column would take them under
- * 380 px, so a list that has one waits for 64rem.
+ * From this body width a bug sits beside the list; under it the list, or the open bug, has the page. The
+ * bug keeps 28rem. A 1280 px laptop with the sidebar open has 65rem, which leaves the list 37rem and its
+ * titles 360 px; 1024 px with the narrow sidebar has 59rem, too little for both. A list with a status
+ * column waits for 70rem.
  */
-const PANEL_FROM_REM = 58
-const PANEL_FROM_REM_WITH_STATUS = 64
+const PANEL_FROM_REM = 61
+const PANEL_FROM_REM_WITH_STATUS = 70
 
+/**
+ * `/reports` is the list; `/reports/:id` is the same list with that bug open beside it (alone on a narrow
+ * screen). One route element for both, so the list keeps its rows, its ticks and its place.
+ */
 export function ReportsPage() {
+  const openId = useMatch('/reports/:id')?.params.id
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const toast = useToast()
@@ -100,7 +111,7 @@ export function ReportsPage() {
   const readOnly = isReadOnlyRole(useActiveOrgRole().role)
   // Bugs: people's reports, thrown errors, promoted guesses. Signals (machine guesses, ADR 0075 §7)
   // is its own page (SignalsPage, r4 P2-11b); an old `/reports?view=signals` link opens it.
-  const oldSignalsLink = searchParams.get('view') === 'signals'
+  const oldSignalsLink = !openId && searchParams.get('view') === 'signals'
 
   // Opens on Open (waiting on a decision); `?status=all` lists every bug.
   // '' means every status below (lib/reportsListFilters resolveStatusParam).
@@ -109,6 +120,11 @@ export function ReportsPage() {
   // In Open, a bug that came back is marked on its row.
   const showStatus = status !== 'open' && !STATUS_CHIPS.some((b) => b.value !== '' && b.value === status)
   const [bodyRef, wide] = useWideBody<HTMLDivElement>(showStatus ? PANEL_FROM_REM_WITH_STATUS : PANEL_FROM_REM)
+  // Where only one fits, an open bug has the screen and the list waits behind it. A link straight to a
+  // bug on a phone never reads the list until the person goes back to it.
+  const bugAlone = Boolean(openId) && wide !== true
+  const [listSeen, setListSeen] = useState(!openId)
+  if (!listSeen && !bugAlone) setListSeen(true)
   const category = searchParams.get('category') ?? ''
   const userCategory = searchParams.get('user_category') ?? ''
   const severity = searchParams.get('severity') ?? ''
@@ -207,10 +223,11 @@ export function ReportsPage() {
   const { data, loading, error, isValidating, lastFetchedAt, reload } = usePageData<{ reports: ReportRow[]; total: number; facets?: ReportListFacets | null; testFallback?: boolean }>(
     // One app: wait for the pin so the first fetch doesn't briefly show
     // every app. All apps is the opposite — fetch with no pin.
-    !oldSignalsLink && (allApps || activeProjectId) ? `/v1/admin/reports?${queryString}` : null,
+    listSeen && !oldSignalsLink && (allApps || activeProjectId) ? `/v1/admin/reports?${queryString}` : null,
     // fetchScope: All apps keeps the last concrete id, so activeProjectId
     // does not change when the switcher toggles. The list must refetch.
-    { deps: [queryString, activeProjectId, fetchScope], scope: fetchScope },
+    // All apps does not depend on the pin: opening another app's bug moves it, and the list is the same.
+    { deps: [queryString, allApps ? 'all' : activeProjectId, fetchScope], scope: fetchScope },
   )
 
   const {
@@ -221,7 +238,7 @@ export function ReportsPage() {
   } = usePageData<ReportsStats>(
     // `?apps=all` is the only signal that asks the server for team-wide
     // totals. Omitting the project pin alone still returns one app.
-    allApps ? '/v1/admin/reports/stats?apps=all' : '/v1/admin/reports/stats',
+    !listSeen ? null : allApps ? '/v1/admin/reports/stats?apps=all' : '/v1/admin/reports/stats',
     { deps: [fetchScope], scope: fetchScope },
   )
   const reportsStats = reportsStatsData ?? EMPTY_REPORTS_STATS
@@ -302,6 +319,8 @@ export function ReportsPage() {
   // Realtime at all (MB-089): every app's report and fix rows reloaded the list within half a
   // second. That view refreshes on focus and every minute instead.
   const realtimeProjectId = allApps ? null : activeProjectId
+  const listRef = useRef<HTMLElement | null>(null)
+  const listScrollRef = useRef<HTMLDivElement | null>(null)
   const reportsStaged = useStagedRealtime({
     tables: ['reports'],
     projectId: realtimeProjectId,
@@ -310,7 +329,9 @@ export function ReportsPage() {
     shouldAutoApply: () =>
       selected.size === 0 &&
       cursor === 0 &&
-      (typeof window === 'undefined' || window.scrollY < 10),
+      // Never under a person reading a bug, or part-way down the list.
+      !openId &&
+      (listScrollRef.current?.scrollTop ?? 0) < 10,
   })
   const { channelState: fixChannelState } = useRealtimeReload(['fix_attempts'], reload, { projectId: realtimeProjectId, enabled: !allApps })
   useFocusRefresh(reload, { enabled: allApps, intervalMs: 60_000 })
@@ -332,14 +353,16 @@ export function ReportsPage() {
     setCursor(0)
   }, [queryString])
 
+  // A tick is only for changing bugs, so a viewer has none.
   const toggleSelect = useCallback((id: string) => {
+    if (readOnly) return
     setSelected((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
     })
-  }, [])
+  }, [readOnly])
 
   // Bulk "send to my local worker": every selected report must be in one app,
   // the app the worker lanes belong to.
@@ -351,13 +374,14 @@ export function ReportsPage() {
   const someSelected = !allSelected && reports.some((r) => selected.has(r.id))
 
   const toggleSelectAll = useCallback(() => {
+    if (readOnly) return
     setSelected((prev) => {
       if (reports.every((r) => prev.has(r.id))) return new Set()
       const next = new Set(prev)
       for (const r of reports) next.add(r.id)
       return next
     })
-  }, [reports])
+  }, [reports, readOnly])
 
   const clearSelection = useCallback(() => setSelected(new Set()), [])
 
@@ -473,10 +497,16 @@ export function ReportsPage() {
     [selected, toast, clearSelection, reload, undoable, allApps, reports, activeProjectId],
   )
 
+  // A bug's address keeps the list's filters, so a refresh or Back shows the same list beside it.
+  const hrefOf = useCallback(
+    (r: Pick<ReportRow, 'id'>) => openBugPath(r.id, searchParams, activeProjectId),
+    [searchParams, activeProjectId],
+  )
   const openCursor = useCallback(() => {
     const r = drawn[cursor]?.row
-    if (r) navigate(reportDetailPath(r.id, activeProjectId))
-  }, [cursor, drawn, navigate, activeProjectId])
+    if (r) navigate(hrefOf(r))
+  }, [cursor, drawn, navigate, hrefOf])
+  const closeBug = useCallback(() => navigate(bugListPath(searchParams)), [navigate, searchParams])
 
   // Publish page context so Ask Mushi, the hotkeys modal, and command
   // palette all see the user's current filters, the number of matches,
@@ -519,7 +549,8 @@ export function ReportsPage() {
 
   // Signals names itself on its own page (SignalsPage, r4 P2-11b).
   const pageWord = 'Bugs'
-  usePublishPageContext({
+  // An open bug speaks for the page (ReportDetailPage publishes its own).
+  usePublishPageContext(openId ? null : {
     route: '/reports',
     title: allApps ? `${pageWord} · All apps` : projectName ? `${pageWord} · ${projectName}` : pageWord,
     summary: loading
@@ -549,7 +580,7 @@ export function ReportsPage() {
         shortcut: 'g n',
         run: () => {
           const next = reports.find((r) => r.status === 'new')
-          if (next) navigate(reportDetailPath(next.id, activeProjectId))
+          if (next) navigate(hrefOf(next))
           else toast.info('No new reports to triage', 'Switch status filter to "new" to find them')
         },
       },
@@ -591,14 +622,16 @@ export function ReportsPage() {
         const next = Math.max(0, Math.min(drawn.length - 1, c + delta))
         // Scroll the focused row into view if it falls off-screen.
         requestAnimationFrame(() => {
-          document
-            .querySelector(`[data-row-index="${next}"]`)
-            ?.scrollIntoView({ block: 'nearest' })
+          const id = drawn[next]?.row.id
+          const link = id && listRef.current ? shownLink(listRef.current, id) : undefined
+          link?.scrollIntoView({ block: 'nearest' })
+          // Someone who is in the list with the keyboard takes the focus along; nobody else loses theirs.
+          if (link && listRef.current?.contains(document.activeElement)) focusQuietly(link, { preventScroll: true })
         })
         return next
       })
     },
-    [drawn.length],
+    [drawn],
   )
 
   // The bug in hand: the one somebody opened (`?preview=`, which reads the whole report), else the row
@@ -612,10 +645,44 @@ export function ReportsPage() {
     },
     [searchParams, setSearchParams],
   )
+  const shownId = openId ?? previewId
   useEffect(() => {
-    const at = previewId ? drawn.findIndex((d) => d.row.id === previewId) : -1
+    const at = shownId ? drawn.findIndex((d) => d.row.id === shownId) : -1
     if (at >= 0) setCursor(at)
-  }, [previewId, drawn])
+  }, [shownId, drawn])
+
+  // ── The open bug beside the list ──
+  const bugRef = useRef<HTMLElement | null>(null)
+  const openAt = openId ? drawn.findIndex((d) => d.row.id === openId) : -1
+  const neighbour = (delta: number) => (openAt < 0 ? undefined : drawn[openAt + delta]?.row)
+  const stepTo = (row: ReportRow | undefined) => (row ? () => navigate(hrefOf(row)) : undefined)
+  const inList = (target: EventTarget | null) => target instanceof Node && Boolean(listRef.current?.contains(target))
+  // Opening puts the keyboard in the bug; closing puts it back on the bug's row.
+  const lastOpen = useRef(openId)
+  const returnTo = useRef<string | null>(null)
+  useEffect(() => {
+    const before = lastOpen.current
+    lastOpen.current = openId
+    if (openId === before) return
+    returnTo.current = openId ? null : (before ?? null)
+    if (openId) bugRef.current?.focus({ preventScroll: true })
+  }, [openId])
+  useEffect(() => {
+    const id = returnTo.current
+    const list = listRef.current
+    if (!id || openId || !list || loading) return
+    returnTo.current = null
+    const link = shownLink(list, id)
+    // Its row is gone (dismissed, or another page of the list): the list itself, never the top of the page.
+    focusQuietly(link ?? list, { preventScroll: true })
+    link?.scrollIntoView({ block: 'nearest' })
+  }, [openId, loading, drawn])
+  // A hidden pane forgets its scroll: put the list back where it was left.
+  const listTop = useRef(0)
+  useLayoutEffect(() => {
+    if (!bugAlone && listScrollRef.current) listScrollRef.current.scrollTop = listTop.current
+  }, [bugAlone])
+
   const walk = (delta: number) => {
     markQueueEngaged()
     // Beside the panel, moving on leaves the opened bug: the panel follows the keyboard.
@@ -623,22 +690,36 @@ export function ReportsPage() {
     moveCursor(delta)
   }
 
+  /** The keyboard is in the open bug (or nowhere): the list's own keys stay out of it. */
+  const readingBug = (e: KeyboardEvent) => Boolean(openId) && !inList(e.target)
+  const arrow = (e: KeyboardEvent, delta: number) => {
+    // Tabs, menus and the pane line have arrows of their own; an open bug scrolls with them.
+    const free = e.target === document.body || inList(e.target)
+    if (!free || bugAlone || (openId && !inList(e.target)) || pressedOnControl(e)) return
+    e.preventDefault()
+    walk(delta)
+  }
+
   useHotkeys(
     [
       {
         key: 'j',
         description: 'Next report',
-        handler: () => walk(1),
+        // Reading a bug, j is the next bug; in the list, the next row.
+        handler: (e) => (readingBug(e) ? stepTo(neighbour(1))?.() : walk(1)),
       },
       {
         key: 'k',
         description: 'Previous report',
-        handler: () => walk(-1),
+        handler: (e) => (readingBug(e) ? stepTo(neighbour(-1))?.() : walk(-1)),
       },
+      { key: 'ArrowDown', description: 'Next report (in the list)', handler: (e) => arrow(e, 1) },
+      { key: 'ArrowUp', description: 'Previous report (in the list)', handler: (e) => arrow(e, -1) },
       {
         key: 'x',
         description: 'Toggle selection',
-        handler: () => {
+        handler: (e) => {
+          if (readingBug(e)) return
           markQueueEngaged()
           const r = drawn[cursor]?.row
           if (r) toggleSelect(r.id)
@@ -649,7 +730,7 @@ export function ReportsPage() {
         description: 'Open report',
         handler: (e) => {
           // On a link or a button, Enter is that control's.
-          if (pressedOnControl(e, { links: true })) return
+          if (readingBug(e) || pressedOnControl(e, { links: true })) return
           markQueueEngaged()
           openCursor()
         },
@@ -659,7 +740,8 @@ export function ReportsPage() {
         description: 'Preview report (keeps list scroll)',
         handler: (e) => {
           // Space presses a button; before, the page took it from every one.
-          if (pressedOnControl(e)) return
+          // Beside an open bug it scrolls that bug, as it does on any page.
+          if (openId || pressedOnControl(e)) return
           e.preventDefault()
           markQueueEngaged()
           const r = drawn[cursor]?.row
@@ -668,10 +750,19 @@ export function ReportsPage() {
       },
       {
         key: 'Escape',
-        description: 'Clear selection / close help',
+        description: 'Close the bug / clear selection / close help',
         allowInInputs: true,
-        handler: () => {
-          setShowHelp(false)
+        handler: (e) => {
+          // The innermost thing closes first: the key list, a dialog, a menu, focus mode. Those close
+          // themselves; the bug and the ticks under them stay.
+          if (showHelp) return setShowHelp(false)
+          if (e.defaultPrevented || somethingIsOpenOver()) return
+          if (openId) {
+            // Esc in a field leaves the field.
+            if (isInField(e.target)) return (e.target as HTMLElement).blur()
+            if (selected.size > 0 && inList(e.target)) return clearSelection()
+            return closeBug()
+          }
           clearSelection()
           queueEngagedRef.current = false
           ;(document.activeElement as HTMLElement | null)?.blur?.()
@@ -681,6 +772,7 @@ export function ReportsPage() {
         key: '/',
         description: 'Focus search',
         handler: (e) => {
+          if (bugAlone) return
           e.preventDefault()
           markQueueEngaged()
           searchInputRef.current?.focus()
@@ -690,7 +782,8 @@ export function ReportsPage() {
       {
         key: 'a',
         description: 'Select all on page',
-        handler: () => {
+        handler: (e) => {
+          if (readingBug(e)) return
           markQueueEngaged()
           toggleSelectAll()
         },
@@ -729,7 +822,8 @@ export function ReportsPage() {
         },
       },
     ],
-    { enabled: !loading, capture: true },
+    // Esc must leave a bug even while the list beside it still loads.
+    { enabled: !loading || Boolean(openId), capture: true },
   )
 
   const requestBulk = useCallback(
@@ -772,9 +866,9 @@ export function ReportsPage() {
 
   const handleOpen = useCallback(
     (r: ReportRow) => {
-      navigate(reportDetailPath(r.id, activeProjectId))
+      navigate(hrefOf(r))
     },
-    [navigate, activeProjectId],
+    [navigate, hrefOf],
   )
 
   const handleCopyLink = useCallback(
@@ -896,6 +990,7 @@ export function ReportsPage() {
     fixGate: fixGateFor(row?.project_id, activeProjectId, entitlements),
     dispatchBusy: Boolean(row && dispatching.has(row.id)),
     onOpen: handleOpen,
+    hrefOf,
     onDismiss: handleDismiss,
     onDispatchFix: handleDispatchFix,
   })
@@ -1010,19 +1105,21 @@ export function ReportsPage() {
           dir={dir}
           selected={selected}
           cursor={cursor}
-          currentId={panelShown ? (inHand?.row.id ?? null) : null}
+          currentId={openId ?? (panelShown ? (inHand?.row.id ?? null) : null)}
           allSelected={allSelected}
           someSelected={someSelected}
           showStatus={showStatus}
           onToggleGroup={toggleGroup}
-          onToggleSelectAll={toggleSelectAll}
-          onToggleSelect={toggleSelect}
+          onToggleSelectAll={readOnly ? undefined : toggleSelectAll}
+          onToggleSelect={readOnly ? undefined : toggleSelect}
           onSetSort={setSort}
           onSetCursor={setCursor}
           onSetPage={setPage}
           onOpen={handleOpen}
-          onSelect={panelShown ? (r) => setPreview(r.id, { replace: true }) : undefined}
-          onPreview={panelShown ? undefined : (r) => setPreview(r.id)}
+          // Beside an open bug a click opens the next one, in the same place.
+          onSelect={openId ? undefined : panelShown ? (r) => setPreview(r.id, { replace: true }) : undefined}
+          onPreview={openId || panelShown ? undefined : (r) => setPreview(r.id)}
+          hrefOf={hrefOf}
           onCopyLink={handleCopyLink}
           onDismiss={readOnly ? undefined : handleDismiss}
           footNote={
@@ -1045,86 +1142,159 @@ export function ReportsPage() {
     )
   )
 
-  return (
-    <div ref={bodyRef} className={PAGE_CONTENT_STACK} data-testid="mushi-page-reports">
-      <PageHeaderBar
-        title={copy?.title ?? 'Bugs'}
-        icon={<IconReports />}
-        projectScope={allApps ? 'All apps' : projectName}
-        description={copy?.description ?? 'User-felt friction reports waiting for review. Sort by severity, start fixes, or dismiss noise.'}
-        helpTitle={copy?.help?.title ?? 'About bugs'}
-        helpWhatIsIt={`${bugsPurpose(data?.facets?.bySourceKind)} ${copy?.help?.whatIsIt ?? "Every bug from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad it is and how many people it reaches. Confirm severity, then send it to a fix or dismiss it."}`}
-        helpUseCases={[
-          ...(copy?.help?.useCases ?? [
-            'Review incoming reports — sort by severity, filter by status',
-            'Bulk-dismiss noise or escalate a batch of regressions in one click',
-            'Drill into a single report for the original payload, screenshots, and timeline',
-          ]),
-          // The severity guide used to be its own panel under the banner.
-          ...TRIAGE_SEVERITY_DEFINITIONS.map((sev) => `${sev.label}: ${sev.plain} ${sev.triageHint}`),
-        ]}
-        helpHowToUse={copy?.help?.howToUse ?? 'Click a bug to see it beside the list, or its full report on a small screen. j/k move, Enter opens, Space previews, x selects, / searches, ? lists every key.'}
+  const pane: BugPane = { onChanged: reloadAll, onSeen: markSeenLocally }
+  const list = (
+    <section ref={listRef} tabIndex={-1} aria-label="Bug list" className={`flex min-h-0 min-w-0 flex-1 flex-col bg-surface-raised ${PANE_FOCUS}`} data-testid="bug-list-pane">
+      {emptyProject ? null : (
+        <div className="shrink-0 border-b border-rule-subtle px-4 [&>:nth-child(2)]:mb-1.5" data-mushi-reports-queue>
+          {/* Only the filters scroll: the selection bar opens a menu over the list, which a scroll box would cut off. */}
+          <div className="-mx-4 max-h-96 overflow-y-auto px-4 py-1.5 [&>*]:my-0">{filterBar}</div>
+          <BulkBar
+            count={selected.size}
+            busy={bulkBusy}
+            disabledReason={
+              allApps && selectionCrossesPinnedApp(reports, selected, activeProjectId) ? OTHER_APP_BULK_REASON : null
+            }
+            onClear={clearSelection}
+            onSetStatus={(v) => requestBulk('set_status', v)}
+            onSetSeverity={(v) => requestBulk('set_severity', v)}
+            onDismiss={() => requestBulk('dismiss')}
+            onCloseFixed={() => {
+              setBulkNote('')
+              setPendingBulk({ action: 'close_fixed' })
+            }}
+            extra={
+              bulkWorkerProjectId ? (
+                <>
+                  {/* ADR 0111: the selected findings in one pull request, the bar's one main action. */}
+                  <FixTogetherButton
+                    projectId={bulkWorkerProjectId}
+                    reportIds={[...selected]}
+                    titleOf={(id) => {
+                      const r = reports.find((x) => x.id === id)
+                      // The same headline the list row shows (ReportRowView), not the raw description.
+                      return reportHeadline(r?.title || r?.summary || r?.description?.slice(0, 120) || '') || id.slice(0, 8)
+                    }}
+                    onStarted={reloadAll}
+                  />
+                  <SendToWorkerButton projectId={bulkWorkerProjectId} reportIds={[...selected]} data-testid="bulk-send-to-worker" />
+                </>
+              ) : null
+            }
+          />
+        </div>
+      )}
+      <div
+        ref={listScrollRef}
+        onScroll={(e) => {
+          if (!bugAlone) listTop.current = e.currentTarget.scrollTop
+        }}
+        className="print-flow relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-width:thin]"
       >
-        <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} />
-        {!allApps && activeProjectId && (
+        {/* What the page has to say before the list: nothing, most days. */}
+        <div className="layout-nested flex flex-col gap-3 px-4 pt-3 empty:hidden [&:not(:has(>*))]:hidden">
+          {fileIssueOpen && !readOnly && !allApps && activeProjectId && (
+            <ReportsFileIssue projectId={activeProjectId} projectName={projectName ?? null} onClose={() => setFileIssueOpen(false)} onFiled={reloadAll} />
+          )}
+          {sentryImportOpen && !readOnly && <ReportsSentryImport onClose={closeSentryImport} onImported={reloadAll} />}
+
+          <PagePosture
+            slots={[
+              {
+                priority: POSTURE_PRIORITY.status,
+                // On an empty project the first-diagnosis card below has the one
+                // "Send test report" button; this banner would repeat it.
+                show: statusBannerShown,
+                children: (
+                  <ReportsStatusBanner
+                    stats={reportsStats}
+                    onRefresh={reloadAll}
+                    refreshing={reportsStatsValidating || isValidating}
+                  />
+                ),
+              },
+            ]}
+          />
+
+          {firstStep && <RecommendedAction {...firstStep} tone="info" />}
+
+          <StagedChangesBanner
+            count={reportsStaged.stagedCount}
+            onApply={reportsStaged.apply}
+            onDiscard={reportsStaged.discard}
+            noun="new report"
+          />
+
+        </div>
+        <div data-testid="reports-list">
+          {listShowsTable || listLoading ? listBody : <div className={`layout-nested ${PANE_PAD}`}>{listBody}</div>}
+        </div>
+      </div>
+      {listSeen && !emptyProject ? <FixFirstQueue scope={fetchScope} hrefOf={hrefOf} narrative={<DogfoodNarrativeBanner inline />} /> : null}
+    </section>
+  )
+
+  return (
+    <div ref={bodyRef} className="flex h-full min-h-0 w-full min-w-0 flex-col" data-testid="mushi-page-reports">
+      <div className="@container shrink-0 border-b border-edge bg-surface-raised" hidden={bugAlone}>
+        <PageHeaderBar
+          title={copy?.title ?? 'Bugs'}
+          icon={<IconReports />}
+          strip={
+            emptyProject ? null : (
+              <ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} notLive={channelState === 'dropped'} />
+            )
+          }
+          projectScope={allApps ? 'All apps' : projectName}
+          description={copy?.description ?? 'User-felt friction reports waiting for review. Sort by severity, start fixes, or dismiss noise.'}
+          // The open bug has its own link and explains itself while it is open.
+          showCopyLink={!openId}
+          helpTitle={openId ? undefined : (copy?.help?.title ?? 'About bugs')}
+          helpWhatIsIt={`${bugsPurpose(data?.facets?.bySourceKind)} ${copy?.help?.whatIsIt ?? "Every bug from your users, Sentry, Mushi Mushi's checks and your backlog, grouped and ranked by how bad it is and how many people it reaches. Confirm severity, then send it to a fix or dismiss it."}`}
+          helpUseCases={[
+            ...(copy?.help?.useCases ?? [
+              'Review incoming reports — sort by severity, filter by status',
+              'Bulk-dismiss noise or escalate a batch of regressions in one click',
+              'Drill into a single report for the original payload, screenshots, and timeline',
+            ]),
+            // The severity guide used to be its own panel under the banner.
+            ...TRIAGE_SEVERITY_DEFINITIONS.map((sev) => `${sev.label}: ${sev.plain} ${sev.triageHint}`),
+          ]}
+          helpHowToUse={copy?.help?.howToUse ?? 'Click a bug to see it beside the list, or its full report on a small screen. j/k move, Enter opens, Space previews, x selects, / searches, ? lists every key.'}
+        >
+          {/* On a narrow strip the dot stays and its words are the hover. Stopped updates are said beside the severities there. */}
+          <FreshnessPill at={lastFetchedAt} isValidating={isValidating} channel={channelState} className={channelState === 'dropped' ? '@max-6xl:sr-only' : '@max-6xl:[&>span:last-child]:sr-only'} />
+          {!readOnly && !allApps && activeProjectId && (
+            <Btn kind="open" glyph="down"
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setFileIssueOpen((v) => !v)}
+              aria-expanded={fileIssueOpen}
+              data-testid="mushi-reports-file-issue-toggle"
+            >
+              Report<span className="@max-6xl:sr-only"> an issue</span>
+            </Btn>
+          )}
+          {!readOnly && (
           <Btn kind="open" glyph="down"
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => setFileIssueOpen((v) => !v)}
-            aria-expanded={fileIssueOpen}
-            data-testid="mushi-reports-file-issue-toggle"
+            onClick={() => (sentryImportOpen ? closeSentryImport() : setSentryImportOpen(true))}
+            aria-expanded={sentryImportOpen}
+            data-testid="mushi-reports-sentry-import-toggle"
           >
-            Report an issue
+            Import<span className="@max-6xl:sr-only"> from Sentry</span>
           </Btn>
-        )}
-        <Btn kind="open" glyph="down"
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => (sentryImportOpen ? closeSentryImport() : setSentryImportOpen(true))}
-          aria-expanded={sentryImportOpen}
-          data-testid="mushi-reports-sentry-import-toggle"
-        >
-          Import from Sentry
-        </Btn>
-        {/* No "903 total · page 1/19" here: the Open chip and the pager carry
-            the count (round-3 sweep 2026-11-19: 903 was on the page 4×). */}
-        {/* One help button: "How this page works" lists the shortcuts and the
-            ? key still opens the cheat sheet; a second "?" button beside it
-            read as two helps (R2 sweep 2026-11-18). */}
-      </PageHeaderBar>
-
-      {fileIssueOpen && !allApps && activeProjectId && (
-        <ReportsFileIssue projectId={activeProjectId} projectName={projectName ?? null} onClose={() => setFileIssueOpen(false)} onFiled={reloadAll} />
-      )}
-      {sentryImportOpen && <ReportsSentryImport onClose={closeSentryImport} onImported={reloadAll} />}
-
-      <PagePosture
-        slots={[
-          {
-            priority: POSTURE_PRIORITY.status,
-            // On an empty project the first-diagnosis card below has the one
-            // "Send test report" button; this banner would repeat it.
-            show: statusBannerShown,
-            children: (
-              <ReportsStatusBanner
-                stats={reportsStats}
-                onRefresh={reloadAll}
-                refreshing={reportsStatsValidating || isValidating}
-              />
-            ),
-          },
-        ]}
-      />
-
-      {wide === false && (
-        <div className="mt-2">
-          <FixFirstQueue scope={fetchScope} narrative={<DogfoodNarrativeBanner inline />} />
-        </div>
-      )}
-
-      {firstStep && <RecommendedAction {...firstStep} tone="info" />}
+          )}
+          {/* No "903 total · page 1/19" here: the Open chip and the pager carry
+              the count (round-3 sweep 2026-11-19: 903 was on the page 4×). */}
+          {/* One help button: "How this page works" lists the shortcuts and the
+              ? key still opens the cheat sheet; a second "?" button beside it
+              read as two helps (R2 sweep 2026-11-18). */}
+        </PageHeaderBar>
+      </div>
 
       {pendingBulk && (
         <ConfirmDialog confirmKind="send"
@@ -1168,80 +1338,33 @@ export function ReportsPage() {
         />
       )}
 
-      <StagedChangesBanner
-        count={reportsStaged.stagedCount}
-        onApply={reportsStaged.apply}
-        onDiscard={reportsStaged.discard}
-        noun="new report"
+      <ListDetailSplit
+        onPaper={openId ? 'detail' : 'list'}
+        id="bugs"
+        listName="bug list"
+        only={bugAlone ? 'detail' : wide === true ? null : 'list'}
+        list={list}
+        detail={
+          openId ? (
+            <OpenBugPane id={openId} title={openAt >= 0 ? reportHeadline(drawn[openAt]!.row.title || drawn[openAt]!.row.summary || drawn[openAt]!.row.description?.slice(0, 120) || '') : undefined} paneRef={bugRef} alone={bugAlone} onClose={closeBug} onPrevious={stepTo(neighbour(-1))} onNext={stepTo(neighbour(1))}>
+              <Outlet context={pane} />
+            </OpenBugPane>
+          ) : panelShown ? (
+            <BugSidePanel
+              loading={listLoading}
+              previewId={previewId || null}
+              inHand={inHand}
+              activeProjectId={activeProjectId}
+              showApp={allApps}
+              onSeen={markSeenLocally}
+              {...bugActions(inHand?.row ?? null)}
+            />
+          ) : null
+        }
       />
 
-      {emptyProject ? (
-        listBody
-      ) : (
-        <>
-          <ReportsQuickFilters status={status} severity={severity} scope={fetchScope} onSetFilter={setFilter} facets={data ? (data.facets ?? null) : undefined} />
-          {filterBar}
-          <BulkBar
-            count={selected.size}
-            busy={bulkBusy}
-            disabledReason={
-              readOnly
-                ? 'Only an owner or member can start a fix or dismiss it.'
-                : allApps && selectionCrossesPinnedApp(reports, selected, activeProjectId)
-                  ? OTHER_APP_BULK_REASON
-                  : null
-            }
-            onClear={clearSelection}
-            onSetStatus={(v) => requestBulk('set_status', v)}
-            onSetSeverity={(v) => requestBulk('set_severity', v)}
-            onDismiss={() => requestBulk('dismiss')}
-            onCloseFixed={() => {
-              setBulkNote('')
-              setPendingBulk({ action: 'close_fixed' })
-            }}
-            extra={
-              bulkWorkerProjectId ? (
-                <>
-                  {/* ADR 0111: the selected findings in one pull request, the bar's one main action. */}
-                  <FixTogetherButton
-                    projectId={bulkWorkerProjectId}
-                    reportIds={[...selected]}
-                    titleOf={(id) => {
-                      const r = reports.find((x) => x.id === id)
-                      // The same headline the list row shows (ReportRowView), not the raw description.
-                      return reportHeadline(r?.title || r?.summary || r?.description?.slice(0, 120) || '') || id.slice(0, 8)
-                    }}
-                    onStarted={reloadAll}
-                  />
-                  <SendToWorkerButton projectId={bulkWorkerProjectId} reportIds={[...selected]} data-testid="bulk-send-to-worker" />
-                </>
-              ) : null
-            }
-          />
-          {/* mushi-mushi-allowlist: the list takes the spare width; the side panel stays between its two sizes (ADR 0147) */}
-          <div className={panelShown ? 'grid grid-cols-[minmax(0,1fr)_clamp(18.75rem,29%,var(--container-aside))] items-start gap-[var(--page-gap,1rem)]' : undefined}>
-            <Card data-testid="reports-list" className="min-w-0 overflow-hidden">
-              {listShowsTable || listLoading ? <div className="panel-bleed -my-3">{listBody}</div> : listBody}
-            </Card>
-            {panelShown && (
-              <BugSidePanel
-                loading={listLoading}
-                previewId={previewId || null}
-                inHand={inHand}
-                activeProjectId={activeProjectId}
-                showApp={allApps}
-                onSeen={markSeenLocally}
-                {...bugActions(inHand?.row ?? null)}
-              >
-                <FixFirstQueue beside scope={fetchScope} narrative={<DogfoodNarrativeBanner inline />} />
-              </BugSidePanel>
-            )}
-          </div>
-        </>
-      )}
-
       <ReportPreviewDrawer
-        previewId={wide === null || panelShown ? null : previewId || null}
+        previewId={openId || wide === null || panelShown ? null : previewId || null}
         row={inHand?.row ?? null}
         activeProjectId={activeProjectId}
         showApp={allApps}
@@ -1253,4 +1376,18 @@ export function ReportsPage() {
       {showHelp && <HelpOverlay onClose={() => setShowHelp(false)} />}
     </div>
   )
+}
+
+/** A bug's title in the list. The table and the phone cards are both mounted: take the one on screen. */
+function shownLink(list: HTMLElement, id: string): HTMLElement | undefined {
+  const links = [...list.querySelectorAll<HTMLElement>(`[data-report-link="${CSS.escape(id)}"]`)]
+  return links.find((l) => l.getClientRects().length > 0) ?? links[0]
+}
+
+const isInField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
+
+/** A dialog, a drawer, a menu, the rest of Fix first or focus mode is on top: Esc closes that, not the bug under it. */
+function somethingIsOpenOver(): boolean {
+  if (document.documentElement.dataset.focusMode === 'true') return true
+  return [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-testid="nav-rail-family"], [data-testid="reports-fix-first-next"]')].some((el) => !el.closest('[hidden]') && el.getAttribute('aria-hidden') !== 'true')
 }

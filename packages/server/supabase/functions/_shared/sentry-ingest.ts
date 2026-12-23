@@ -564,7 +564,7 @@ export async function ingestSentryError(
       }
       if (DONE_STATUSES.has(linked.status)) {
         // The fix didn't hold — reopen instead of filing a duplicate.
-        await db
+        const { error: reopenError } = await db
           .from('reports')
           .update({
             status: 'reopened',
@@ -573,6 +573,7 @@ export async function ingestSentryError(
             regression_count: linked.regressionCount + 1,
           })
           .eq('id', linked.reportId);
+        if (reopenError) throw new Error(`Sentry ingest reopen failed: ${reopenError.message}`);
         // The issue is open in Sentry again: so is the link, so marking the
         // report fixed later resolves it instead of skipping it.
         await reopenSentryLinks(db, projectId, linked.reportId, { inSentry: false }).catch((e: unknown) =>

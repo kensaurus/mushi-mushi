@@ -24,6 +24,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { getServiceClient } from './db.ts'
+import { assertResolvesPublic, assertSafeOutboundUrl, runtimeLookup } from './inventory-guards.ts'
 import { log } from './logger.ts'
 import { isProjectStorageSecretRef } from './vault-ref.ts'
 import { toPublicSupabaseUrl } from './public-url.ts'
@@ -31,6 +32,20 @@ import { missingStorageCredentialMessage } from './storage-credential-message.ts
 import { removeStoredFiles } from './storage-remove.ts'
 
 const storageLog = log.child('storage')
+
+/**
+ * A request to storage the customer set up: public https, the name looked up
+ * first, and no redirect followed. MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT=1
+ * opens storage in a self-hosted server's own network.
+ */
+export async function storageFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  if (Deno.env.get('MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT') !== '1') {
+    const safe = assertSafeOutboundUrl(url)
+    if (!safe.ok) throw new Error(`outbound-blocked: ${safe.reason}`)
+    await assertResolvesPublic(safe.url.hostname, runtimeLookup(), AbortSignal.timeout(10_000))
+  }
+  return fetch(url, { redirect: 'manual', ...init })
+}
 
 export type StorageProvider = 'supabase' | 's3' | 'r2' | 'gcs' | 'minio'
 
@@ -539,7 +554,7 @@ class S3CompatibleAdapter implements StorageAdapter {
       headers['x-amz-server-side-encryption-aws-kms-key-id'] = this.opts.kmsKeyId
     }
     const signed = await sigV4(this.opts, 'PUT', url, headers, input.body)
-    const res = await fetch(url, { method: 'PUT', headers: signed, body: ownedArrayBuffer(input.body) })
+    const res = await storageFetch(url, { method: 'PUT', headers: signed, body: ownedArrayBuffer(input.body) })
     if (!res.ok) {
       const txt = await res.text().catch(() => '')
       throw new Error(`S3 PUT failed: ${res.status} ${txt.slice(0, 200)}`)
@@ -559,7 +574,7 @@ class S3CompatibleAdapter implements StorageAdapter {
     const headers = await sigV4(this.opts, 'DELETE', url, {
       'x-amz-content-sha256': await sha256Hex(new Uint8Array()),
     })
-    const res = await fetch(url, { method: 'DELETE', headers })
+    const res = await storageFetch(url, { method: 'DELETE', headers })
     if (!res.ok && res.status !== 404) {
       throw new Error(`S3 DELETE failed: ${res.status}`)
     }
@@ -645,7 +660,7 @@ class GcsAdapter implements StorageAdapter {
     const unsigned = `${enc(header)}.${enc(claims)}`
     const sig = await rs256Sign(sa.private_key, unsigned)
     const jwt = `${unsigned}.${sig}`
-    const res = await fetch(sa.token_uri, {
+    const res = await storageFetch(sa.token_uri, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${jwt}`,

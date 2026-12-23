@@ -16,10 +16,12 @@ import { HEALTH_PROBE_ANTHROPIC_MODEL, HEALTH_PROBE_OPENAI_MODEL } from './model
 import { isOperatorProject } from './operator-gate.ts'
 import { platformGithubTokenFor } from './github.ts'
 import { resolveRoutingSecrets } from './routing-secrets.ts'
-import { safeFetch } from './inventory-guards.ts'
+import { customerHostFetch, safeFetch } from './inventory-guards.ts'
+import { publicFetch } from './safe-fetch.ts'
 import { isCodebaseIndexFailing } from './sweep-error-classifier.ts'
 import { dereferenceMaybeVault } from './settings-secrets.ts'
 import { resolveLlmKey } from './byok.ts'
+import { recordLlmUsage } from './llm-usage.ts'
 import { cursorKeyForNewWork, describeCursorKey, type CursorKeyPick } from './cursor-keys.ts'
 import { aiProviderForProject } from './ai-provider.ts'
 import { isSlackChannelUnusable } from './slack.ts'
@@ -167,6 +169,16 @@ export function langfuseProbeVerdict(httpStatus: number, host: string): { status
   return { status: 'degraded', detail: `HTTP ${httpStatus}` }
 }
 
+/** Plain words for a request the address check refused, or null for any other error. */
+function blockedAddressText(err: unknown): string | null {
+  const reason = /outbound-blocked: (\w+)/.exec(String(err))?.[1]
+  if (!reason) return null
+  if (reason === 'PRIVATE_HOST') return 'Not called: the name leads to a private address. Use a public https address.'
+  if (reason === 'DNS_FAILED') return 'Not called: looking up the host name took too long.'
+  if (reason.includes('REDIRECT')) return 'The address redirects. Enter the address it redirects to.'
+  return `Not called: the address is not allowed (${reason}). Use a public https address.`
+}
+
 export async function probeIntegration(
   kind: IntegrationKind,
   db: SupabaseClient,
@@ -252,6 +264,17 @@ export async function probeIntegration(
       } else if (!key) {
         detail = 'ANTHROPIC_API_KEY is not set on the server.'
       } else {
+        // The platform checks its own key: the row names no project, so an app
+        // nobody used does not look busy.
+        const usage = {
+          functionName: 'integration-health-probe',
+          stage: 'health-check',
+          projectId: null,
+          model: HEALTH_PROBE_ANTHROPIC_MODEL,
+          keySource: 'env',
+          startedAt: Date.now(),
+          skipHostedBilling: true,
+        } as const
         const res = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: {
@@ -265,7 +288,11 @@ export async function probeIntegration(
             messages: [{ role: 'user', content: 'ping' }],
           }),
           signal: AbortSignal.timeout(5_000),
+        }).catch((err) => {
+          void recordLlmUsage(db, usage, { error: err })
+          throw err
         })
+        void recordLlmUsage(db, usage, res.ok ? { result: await res.json().catch(() => null) } : { error: new Error(`HTTP ${res.status}`) })
         httpStatus = res.status
         status = res.ok
           ? 'ok'
@@ -365,10 +392,9 @@ export async function probeIntegration(
         detail = 'Add Jira base URL, user email, and API token to enable health checks.'
       } else {
         const auth = btoa(`${email}:${apiToken}`)
-        const res = await fetch(`${baseUrl.replace(/\/$/, '')}/rest/api/3/myself`, {
+        const res = await customerHostFetch(`${baseUrl.replace(/\/$/, '')}/rest/api/3/myself`, {
           headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' },
-          signal: AbortSignal.timeout(8_000),
-        })
+        }, 8_000)
         httpStatus = res.status
         status = res.ok
           ? 'ok'
@@ -508,7 +534,7 @@ export async function probeIntegration(
     }
   } catch (err) {
     status = 'down'
-    detail = String(err).slice(0, 200)
+    detail = blockedAddressText(err) ?? String(err).slice(0, 200)
   }
 
   // ── reward_webhook ────────────────────────────────────────────────────────
@@ -529,15 +555,10 @@ export async function probeIntegration(
         sig = `sha256=probe-${secretHash.slice(0, 16)}`
       }
       try {
-        const res = await fetch(url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Mushi-Signature-256': sig,
-            'X-Mushi-Event': 'reward.health_ping',
-          },
-          body,
-          signal: AbortSignal.timeout(8_000),
+        // The same call as a real delivery (reward-webhooks.ts), so "reachable" means a delivery gets there.
+        const res = await publicFetch(url, {
+          timeoutMs: 8_000,
+          jsonPost: { body, headers: { 'X-Mushi-Signature-256': sig, 'X-Mushi-Event': 'reward.health_ping' } },
         })
         httpStatus = res.status
         if (res.status >= 200 && res.status < 300) {
@@ -557,7 +578,7 @@ export async function probeIntegration(
         }
       } catch (err) {
         status = 'down'
-        detail = `Connection failed: ${String(err)}`
+        detail = blockedAddressText(err) ?? `Connection failed: ${String(err)}`
       }
     }
   }

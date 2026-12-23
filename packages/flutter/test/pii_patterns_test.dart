@@ -6,13 +6,7 @@ import 'package:mushi_mushi/src/pii_patterns.g.dart';
 /// with packages/core/src/pii-scrubber.ts. These assertions mirror
 /// packages/core/src/pii-scrubber.test.ts so a future pattern change that
 /// breaks one SDK's behavior gets caught on both sides.
-String scrub(String text) {
-  var result = text;
-  for (final entry in kPiiScrubPatterns) {
-    result = result.replaceAll(entry.key, entry.value);
-  }
-  return result;
-}
+String scrub(String text) => scrubPiiText(text);
 
 void main() {
   test('redacts email addresses', () {
@@ -77,5 +71,10 @@ void main() {
       scrub('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123'),
       '[REDACTED_JWT]',
     );
+  });
+
+  test('keeps the text around an address or a token', () {
+    expect(scrub('_a@b.co-x@c.de.'), '[REDACTED_EMAIL][REDACTED_EMAIL].');
+    expect(scrub('id-eyJa.b.c, a.b.c'), 'id-[REDACTED_JWT], a.b.c');
   });
 }

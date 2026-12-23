@@ -78,9 +78,6 @@
       "nightly-prod-pdca.yml": {
         "role": "ci"
       },
-      "npm-bootstrap.yml": {
-        "role": "ci"
-      },
       "pr-guard.yml": {
         "role": "ci"
       },

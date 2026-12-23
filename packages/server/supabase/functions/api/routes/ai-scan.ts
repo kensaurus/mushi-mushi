@@ -32,6 +32,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -97,7 +98,7 @@ export function registerAiScanRoutes(app: Hono<{ Variables: Variables }>, deps: 
   app.put('/v1/admin/projects/:id/ai-scan/settings', deps.jwtAuth, (c) => putSettings(c, deps))
   app.post('/v1/admin/projects/:id/ai-scan/file', deps.jwtAuth, (c) => fileListed(c, deps))
   app.get('/v1/admin/projects/:id/ai-scan/tokens', deps.adminOrApiKeyRead, (c) => getTokens(c, deps))
-  app.post('/v1/ingest/ai-scan', deps.adminOrApiKeyWrite, (c) => ingest(c, deps))
+  app.post('/v1/ingest/ai-scan', deps.adminOrApiKeyWrite, limitBody('ci'), (c) => ingest(c, deps))
 }
 
 async function access(c: Context, deps: AiScanRouteDeps, db: Db, projectId: string): Promise<{ projectId: string; role: string | null } | Response> {

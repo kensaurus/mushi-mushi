@@ -900,40 +900,100 @@ export interface CiLogExcerpt {
   linesDropped: number
 }
 
+/** GitHub's line under a step whose command failed. */
+const STEP_EXIT_RE = /^##\[error\]Process completed with exit code [1-9]\d*/
+/** This many lines in a row that start alike are shown as the first two and a count. */
+const LOG_REPEAT_MIN = 4
+
+/** The start of a log line (three words), or null when it is too short to compare. */
+function logLineStart(line: string): string | null {
+  const words = line.trim().split(/\s+/)
+  return words.length > 3 ? words.slice(0, 3).join(' ') : null
+}
+
 /**
- * A short excerpt of a GitHub Actions job log for a CI-repair prompt: the
- * lines around the errors (2 before, 3 after), else the last lines; at most
- * CI_LOG_EXCERPT_MAX_LINES lines and CI_LOG_EXCERPT_MAX_CHARS characters,
- * keeping the end. The log is output of agent-written code, so it is
- * screened like a review finding: a line that reads as an instruction to a
- * model or names a secret or the environment is dropped (and counted), and
- * every URL becomes `[url]`. GitHub already masks secrets as `***`.
+ * A short excerpt of a GitHub Actions job log for a CI-repair prompt or an
+ * explanation. When a step's command failed, only failed steps count: their
+ * command, the lines around their errors (2 before, 3 after), and in the room
+ * that is left the rest of their output, newest first, because a check that
+ * lists findings or enforces a limit often prints no line with "error" in it
+ * (knip, 2026-12-23). Passing tests of other steps and the runner's clean-up
+ * are full of the word "fail". Without a failed command: the lines around every
+ * error, else the last lines. At most CI_LOG_EXCERPT_MAX_LINES lines and
+ * CI_LOG_EXCERPT_MAX_CHARS characters, keeping the end. The log is output of
+ * agent-written code, so it is screened like a review finding: a line that
+ * reads as an instruction to a model or names a secret or the environment is
+ * dropped (and counted), and every URL becomes `[url]`. GitHub already masks
+ * secrets as `***`.
  */
 export function extractCiLogExcerpt(raw: string | null | undefined): CiLogExcerpt {
-  const lines = String(raw ?? '')
-    .split(/\r?\n/)
-    .map((l) => l.replace(ANSI_RE, '').replace(LOG_TIMESTAMP_RE, ''))
-    .filter((l) => !/^##\[(?:group|endgroup)\]/.test(l) && l.trim() !== '')
-    .map((l) => l.replace(/^##\[(error|warning)\]/, '$1: '))
-  const keep = new Set<number>()
-  lines.forEach((l, i) => {
-    if (!LOG_ERROR_RE.test(l)) return
-    for (let j = Math.max(0, i - 2); j <= Math.min(lines.length - 1, i + 3); j++) keep.add(j)
-  })
-  let picked = keep.size > 0 ? [...keep].sort((a, b) => a - b).map((i) => lines[i]) : lines.slice(-40)
+  const lines: string[] = []
+  // GitHub's own `##[error]` lines, and each failed step: lines[from] up to its exit line.
+  const marked = new Set<number>()
+  const failed: Array<{ command: string; from: number; to: number }> = []
+  let step = { command: '', from: 0 }
+  let inHeader = false
+  for (const rawLine of String(raw ?? '').split(/\r?\n/)) {
+    const l = rawLine.replace(ANSI_RE, '').replace(LOG_TIMESTAMP_RE, '')
+    if (l.startsWith('##[group]Run ')) {
+      step = { command: l.slice('##[group]Run '.length).trim(), from: lines.length }
+      inHeader = true
+    } else if (l.startsWith('##[endgroup]')) {
+      // The header repeats the command and lists the shell and the environment.
+      if (inHeader) step.from = lines.length
+      inHeader = false
+    } else if (!l.startsWith('##[group]') && l.trim() !== '') {
+      if (l.startsWith('##[error]')) marked.add(lines.length)
+      if (STEP_EXIT_RE.test(l)) failed.push({ ...step, to: lines.length })
+      lines.push(l.replace(/^##\[(error|warning)\]/, '$1: '))
+    }
+  }
   let linesDropped = 0
-  picked = picked.flatMap((l) => {
+  const screened = (l: string): string | null => {
     if (INJECTION_RE.test(l) || SECRET_RE.test(l)) {
       linesDropped++
-      return []
+      return null
     }
     const clean = l.replace(FULL_URL_RE, '[url]')
-    return [clean.length > CI_LOG_LINE_MAX ? `${clean.slice(0, CI_LOG_LINE_MAX)} [cut]` : clean]
+    return clean.length > CI_LOG_LINE_MAX ? `${clean.slice(0, CI_LOG_LINE_MAX)} [cut]` : clean
+  }
+
+  const keep = new Set<number>()
+  lines.forEach((l, i) => {
+    const own = failed.find((s) => i >= s.from && i <= s.to)
+    if (failed.length > 0 && !own ? !marked.has(i) : !LOG_ERROR_RE.test(l)) return
+    for (let j = Math.max(own?.from ?? 0, i - 2); j <= Math.min(own?.to ?? lines.length - 1, i + 3); j++) keep.add(j)
   })
-  picked = picked.slice(-CI_LOG_EXCERPT_MAX_LINES)
-  let text = picked.join('\n')
-  if (text.length > CI_LOG_EXCERPT_MAX_CHARS) text = `[cut] ${text.slice(text.length - CI_LOG_EXCERPT_MAX_CHARS)}`
-  return { text, linesDropped }
+  if (keep.size === 0) for (let i = Math.max(0, lines.length - 40); i < lines.length; i++) keep.add(i)
+  const picked = new Map<number, string>()
+  for (const i of keep) {
+    const l = screened(lines[i])
+    if (l !== null) picked.set(i, l)
+  }
+
+  const head = failed.slice(-2).flatMap((s) => (s.command ? (screened(`step: ${s.command}`) ?? []) : []))
+  const maxLines = CI_LOG_EXCERPT_MAX_LINES - head.length
+  const maxChars = CI_LOG_EXCERPT_MAX_CHARS - head.reduce((n, l) => n + l.length + 1, 0)
+  let used = [...picked.values()].reduce((n, l) => n + l.length + 1, 0)
+  for (const s of [...failed].reverse()) {
+    for (let i = s.to - 1; i >= s.from && picked.size < maxLines; i--) {
+      if (keep.has(i)) continue
+      const start = logLineStart(lines[i])
+      let first = i
+      while (start && first > s.from && !keep.has(first - 1) && logLineStart(lines[first - 1]) === start) first--
+      const alike = i - first + 1
+      const l = alike >= LOG_REPEAT_MIN ? `[${alike - 2} more lines like this]` : screened(lines[i])
+      if (alike >= LOG_REPEAT_MIN) i = first + 2
+      if (l === null) continue
+      used += l.length + 1
+      if (used > maxChars) break
+      picked.set(i, l)
+    }
+  }
+  const body = [...picked.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l).slice(-maxLines)
+  let text = body.join('\n')
+  if (text.length > maxChars) text = `[cut] ${text.slice(text.length - maxChars)}`
+  return { text: [...head, text].join('\n'), linesDropped }
 }
 
 export interface CiRepairCheck {

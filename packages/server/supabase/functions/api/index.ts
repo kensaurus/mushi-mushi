@@ -6,6 +6,8 @@ import type { Variables } from './types.ts';
 
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts';
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts';
+import { wholeNumberPaging } from '../_shared/paging-params.ts';
+import { retryAfterOnLimits } from '../_shared/retry-after.ts';
 import { routeGuard } from '../_shared/route-guard.ts';
 import { ROUTE_KEYS } from './route-keys.generated.ts';
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts';
@@ -546,6 +548,10 @@ app.use(
     maxAge: ADMIN_CORS_MAX_AGE_SECONDS,
   }),
 );
+
+// After every cors() above, so its answers keep their CORS headers.
+app.use('*', retryAfterOnLimits());
+app.use('*', wholeNumberPaging());
 
 registerPreRegionDiscoveryRoutes(app);
 
@@ -1290,8 +1296,8 @@ forwardToApiRepo(['/v1/admin/projects/:id/promise-health', '/v1/admin/projects/:
 forwardToApiRepo(['/v1/admin/projects/:id/security-line']);
 // credit-bought.ts: Spend credits' "What the credit bought"; api's upload budget.
 forwardToApiRepo(['/v1/admin/byok/credit-bought']);
-// signal-heat.ts: the Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5); api's upload budget.
-forwardToApiMore(['/v1/admin/signals/heat']);
+// signal-heat.ts: the Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5); api-ext since 2026-12-24 (api-more's upload budget).
+forwardToApiExt(['/v1/admin/signals/heat']);
 // held-fixes.ts: Shipped past a hold and a person's decision on a held fix (review r3 P0-2, D22); api's upload budget.
 forwardToApiMore(['/v1/admin/projects/:id/held-fixes', '/v1/admin/projects/:id/held-fixes/:attemptId/decide', '/v1/admin/projects/:id/held-fixes/decide-batch', '/v1/admin/projects/:id/held-fixes/sample', '/v1/admin/projects/:id/held-fixes/sample/:runId/accept']);
 // person-proof.ts: a person's passkeys and their new-factor alerts (R4-2); api's upload budget.
@@ -1306,8 +1312,8 @@ forwardToApiMore([
   '/v1/admin/projects/:id/acceptance-checks/settings',
 ]);
 // journeys.ts: the Journey optimizer (ADR 0058); deploy size limit, 2026-11-13. Served by
-// api-loop since 2026-12-01, when api-ext neared its upload budget.
-forwardToApiLoop(['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']);
+// api-ext again since 2026-12-24 (api-loop in between; its upload budget).
+forwardToApiExt(['/v1/admin/projects/:id/journeys', '/v1/admin/projects/:id/journeys/scan', '/v1/admin/projects/:id/journeys/recording']);
 // setup-gaps.ts and release-batch.ts (console ops plan P1, read-only); deploy size limit, 2026-10-27.
 forwardToApiExt(['/v1/admin/setup-gaps', '/v1/admin/release-batch']);
 // health-checks.ts: the Health check registry (plan-simplicity-2026-10 Phase 1, read-only); deploy size limit.

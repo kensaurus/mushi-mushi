@@ -28,6 +28,7 @@
 import { reportHasCodeLocation } from '../../lib/reportCodeLocation'
 import { roundLongDecimals } from '../../lib/format'
 import { summaryPlace } from './summaryPlace'
+import { LOW_CONFIDENCE, type BugCause } from './bugCause'
 import type { ReactNode } from 'react'
 import { InfoHint } from '../ui'
 import { Link } from 'react-router-dom'
@@ -41,8 +42,6 @@ import { VitalText } from '../signal/VitalText'
 import { reportEvidence } from '../../lib/assessment'
 import { EvidenceLadder, type EvidenceLadderValue } from '../evidence/EvidenceLadder'
 
-/** Below this, we hedge instead of asserting a root cause. */
-const LOW_CONFIDENCE = 0.7
 
 export function DiagnosisFixHero({
   report,
@@ -50,6 +49,7 @@ export function DiagnosisFixHero({
   showInternals = false,
   mainActionInHeader = false,
   hideFix = false,
+  above = null,
 }: {
   report: ReportDetail
   cursorWorkspace?: string
@@ -59,6 +59,8 @@ export function DiagnosisFixHero({
   mainActionInHeader?: boolean
   /** A machine guess (ADR 0075 §7): no fix prompt until a person promotes it. */
   hideFix?: boolean
+  /** What the title card already says: this card does not say it again. */
+  above?: BugCause | null
 }) {
   const conf = report.confidence
   const reproHint = (report.stage1_classification as { reproductionHint?: string } | null)
@@ -72,7 +74,7 @@ export function DiagnosisFixHero({
   // Confident enough to lead with an answer?
   const isConfident = Boolean(summary) && (conf == null || conf >= LOW_CONFIDENCE)
   // The page heading is the summary when there is no title: say it once (sweep 2026-11-18).
-  const summaryInHeading = summaryPlace(report) === 'hero'
+  const summaryInHeading = summaryPlace(report) === 'hero' || Boolean(above?.story)
 
   // Only where an agent has somewhere to start (see "Likely in" below).
   const likelyIn = !stage2 && isConfident && Boolean(report.component) && reportHasCodeLocation(report)
@@ -110,7 +112,7 @@ export function DiagnosisFixHero({
         </div>
 
         {stage2 ? (
-          <Stage2DiagnosisBody diagnosis={stage2} summary={summary ?? null} streaming={view.kind === 'streaming'} showInternals={showInternals} evidence={evidence} />
+          <Stage2DiagnosisBody diagnosis={stage2} summary={summary ?? null} streaming={view.kind === 'streaming'} showInternals={showInternals} evidence={evidence} causeAbove={Boolean(above && (stage2.rootCause ? above.cause : above.story))} />
         ) : isConfident ? (
           summaryInHeading ? null : <p className="text-sm leading-relaxed text-fg-secondary"><VitalText text={summary ?? ''} /></p>
         ) : (
@@ -177,6 +179,7 @@ function Stage2DiagnosisBody({
   streaming,
   showInternals,
   evidence,
+  causeAbove,
 }: {
   diagnosis: Stage2Diagnosis
   summary: string | null
@@ -184,6 +187,8 @@ function Stage2DiagnosisBody({
   showInternals: boolean
   /** The report's evidence (ADR 0133), drawn as a ladder; never the model's own confidence. */
   evidence: EvidenceLadderValue
+  /** The title card says why it broke. */
+  causeAbove: boolean
 }) {
   const meta = [diagnosis.component ? `Component: ${diagnosis.component}` : null, modelLine(diagnosis.model, showInternals)].filter(
     (x): x is string => Boolean(x),
@@ -192,7 +197,7 @@ function Stage2DiagnosisBody({
   return (
     <div className="space-y-2 text-sm leading-relaxed text-fg-secondary">
       {streaming && <p className="text-xs text-fg-faint italic">Full diagnosis still running — fields fill in as they arrive.</p>}
-      <DiagnosisField label="Why it broke">{inlineMarkdown(roundLongDecimals(diagnosis.rootCause ?? summary ?? 'No root cause yet.'))}</DiagnosisField>
+      {causeAbove ? null : <DiagnosisField label="Why it broke">{inlineMarkdown(roundLongDecimals(diagnosis.rootCause ?? summary ?? 'No root cause yet.'))}</DiagnosisField>}
       {diagnosis.suggestedFix && (
         <DiagnosisField label="Suggested fix">
           <span className="whitespace-pre-line">{inlineMarkdown(roundLongDecimals(diagnosis.suggestedFix))}</span>

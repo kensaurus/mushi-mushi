@@ -30,7 +30,7 @@ export function PhoneCollapse({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={id}
-        className="mb-2 inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-sm border border-edge-subtle px-2 py-1 text-xs font-medium text-fg-secondary hover:text-fg sm:hidden"
+        className="inline-flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-sm border border-edge-subtle px-2 py-1 text-xs font-medium text-fg-secondary hover:text-fg sm:hidden"
         data-testid={testId ? `${testId}-toggle` : undefined}
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`motion-safe:transition-transform ${open ? 'rotate-90' : ''}`}>
@@ -39,7 +39,7 @@ export function PhoneCollapse({
         {label}
         {hint ? <span className="font-normal text-fg-muted">· {hint}</span> : null}
       </button>
-      <div id={id} className={open ? '' : 'hidden sm:block'}>
+      <div id={id} className={open ? 'max-sm:mt-2' : 'hidden sm:block'}>
         {children}
       </div>
     </div>

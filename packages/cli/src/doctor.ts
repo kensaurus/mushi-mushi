@@ -217,12 +217,7 @@ export async function checkCliAuthPath(
   if (config.apiKey && config.projectId) {
     try {
       const res = await doFetch(`${base}/v1/sync/whoami`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...apiKeyHeaders(config.apiKey, config.projectId),
-        },
-        body: JSON.stringify({}),
+        headers: apiKeyHeaders(config.apiKey, config.projectId),
         signal: AbortSignal.timeout(8000),
       });
       const json = (await res.json().catch(() => null)) as {

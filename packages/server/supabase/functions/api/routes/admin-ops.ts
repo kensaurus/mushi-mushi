@@ -1496,7 +1496,8 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     if (typeof body.endpoint === 'string' && body.endpoint.trim() !== '') {
       const allowPrivate = Deno.env.get('MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT') === '1';
       const safe = assertSafeOutboundUrl(body.endpoint.trim(), { allowHttp: allowPrivate, allowPrivateHosts: allowPrivate });
-      if (!safe.ok) {
+      // Port 9000 is MinIO's own: in the operator's network the port rule does not apply.
+      if (!safe.ok && !(allowPrivate && safe.reason === 'BLOCKED_PORT')) {
         return c.json({
           ok: false,
           error: { code: 'UNSAFE_URL', message: `endpoint must be a public https URL (${safe.reason}).` },
@@ -1548,7 +1549,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     const db = getServiceClient();
     const projectIds = await ownedProjectIds(db, userId);
     if (!projectIds.includes(projectId))
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
 
     invalidateStorageCache(projectId);
 
@@ -1940,10 +1941,10 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.get('/v1/admin/billing/invoices', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const projectId = c.req.query('project_id');
-    if (!projectId) return c.json({ ok: false, error: { code: 'PROJECT_ID_REQUIRED' } }, 400);
+    if (!projectId) return c.json({ ok: false, error: { code: 'PROJECT_ID_REQUIRED', message: 'Say which project: pass project_id.' } }, 400);
     const db = getServiceClient();
     const owned = await ownedProjectIds(db, userId);
-    if (!owned.includes(projectId)) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    if (!owned.includes(projectId)) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
 
     // Short-circuit for complimentary orgs (Mushi staff / sponsored / beta):
     // they intentionally have no Stripe customer, so calling Stripe would
@@ -2060,11 +2061,11 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     const userId = c.get('userId') as string;
     const userEmail = (c.get('userEmail') as string | undefined) ?? '';
     if (!userEmail) {
-      return c.json({ ok: false, error: { code: 'EMAIL_REQUIRED' } }, 400);
+      return c.json({ ok: false, error: { code: 'EMAIL_REQUIRED', message: 'Your account has no email address.' } }, 400);
     }
 
     const body = (await c.req.json().catch(() => null)) as ContactBody | null;
-    if (!body) return c.json({ ok: false, error: { code: 'INVALID_JSON' } }, 400);
+    if (!body) return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body is not valid JSON.' } }, 400);
 
     const subject = (body.subject ?? '').trim();
     const message = (body.body ?? '').trim();
@@ -2092,7 +2093,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     if (body.project_id) {
       const owned = await ownedProjectIds(db, userId);
       if (!owned.includes(body.project_id)) {
-        return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
       }
       const { data: project } = await db
         .from('projects')
@@ -2120,6 +2121,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       .eq('user_id', userId)
       .gte('created_at', oneHourAgo);
     if ((count ?? 0) >= RATE_LIMIT_PER_HOUR) {
+      c.header('Retry-After', '3600');
       return c.json(
         {
           ok: false,
@@ -2411,12 +2413,12 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     const userId = c.get('userId') as string;
     const projectId = c.req.param('projectId')!;
     if (!projectId) {
-      return c.json({ ok: false, error: { code: 'PROJECT_ID_REQUIRED' } }, 400);
+      return c.json({ ok: false, error: { code: 'PROJECT_ID_REQUIRED', message: 'Say which project: pass project_id.' } }, 400);
     }
     const db = getServiceClient();
     const owned = await ownedProjectIds(db, userId);
     if (!owned.includes(projectId)) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
     const limit = Math.min(100, Math.max(1, Number(c.req.query('limit') ?? '50')));
     const { data, error } = await db
@@ -2486,7 +2488,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     const userId = c.get('userId') as string;
     const ticketId = c.req.param('id')!;
     if (!ticketId) {
-      return c.json({ ok: false, error: { code: 'TICKET_ID_REQUIRED' } }, 400);
+      return c.json({ ok: false, error: { code: 'TICKET_ID_REQUIRED', message: 'Say which ticket.' } }, 400);
     }
     const db = getServiceClient();
     const { data, error } = await db
@@ -2498,12 +2500,12 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       .maybeSingle();
     if (error) return dbError(c, error);
     if (!data) {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     }
     if (data.user_id !== userId) {
       // Don't leak existence — return 404 for "not yours" so a brute-force
       // probe can't enumerate ticket ids belonging to other tenants.
-      return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     }
     return c.json({ ok: true, data: { ticket: data } });
   });
@@ -2516,7 +2518,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     const userId = c.get('userId') as string;
     const ticketId = c.req.param('id')!;
     if (!ticketId) {
-      return c.json({ ok: false, error: { code: 'TICKET_ID_REQUIRED' } }, 400);
+      return c.json({ ok: false, error: { code: 'TICKET_ID_REQUIRED', message: 'Say which ticket.' } }, 400);
     }
     const db = getServiceClient();
 
@@ -2527,7 +2529,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       .maybeSingle();
     if (readErr) return dbError(c, readErr);
     if (!ticket || ticket.user_id !== userId) {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     }
 
     if (ticket.status === 'cancelled') {
@@ -2573,7 +2575,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.patch('/v1/super-admin/support/tickets/:id', jwtAuth, requireSuperAdmin, async (c) => {
     const ticketId = c.req.param('id')!;
     if (!ticketId) {
-      return c.json({ ok: false, error: { code: 'TICKET_ID_REQUIRED' } }, 400);
+      return c.json({ ok: false, error: { code: 'TICKET_ID_REQUIRED', message: 'Say which ticket.' } }, 400);
     }
 
     const body = (await c.req.json().catch(() => null)) as {
@@ -2583,7 +2585,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       shipped_note?: string | null;
       operator_notes?: string;
     } | null;
-    if (!body) return c.json({ ok: false, error: { code: 'INVALID_JSON' } }, 400);
+    if (!body) return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body is not valid JSON.' } }, 400);
 
     const db = getServiceClient();
     const patch: Record<string, unknown> = {};
@@ -2614,7 +2616,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
           .eq('id', body.shipped_in_release_id)
           .maybeSingle();
         if (!release) {
-          return c.json({ ok: false, error: { code: 'RELEASE_NOT_FOUND' } }, 404);
+          return c.json({ ok: false, error: { code: 'RELEASE_NOT_FOUND', message: 'Release not found.' } }, 404);
         }
         if (release.status !== 'published') {
           return c.json(
@@ -2637,7 +2639,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
     }
 
     if (Object.keys(patch).length === 0) {
-      return c.json({ ok: false, error: { code: 'NO_CHANGES' } }, 400);
+      return c.json({ ok: false, error: { code: 'NO_CHANGES', message: 'Nothing to change.' } }, 400);
     }
 
     const { data, error } = await db
@@ -2650,7 +2652,7 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
       .maybeSingle();
 
     if (error) return dbError(c, error);
-    if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     return c.json({ ok: true, data: { ticket: data } });
   });
 }

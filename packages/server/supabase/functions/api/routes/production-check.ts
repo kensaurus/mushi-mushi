@@ -39,6 +39,7 @@
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { publicOrigin } from '../../_shared/public-origin.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { runInBackground } from '../../_shared/background.ts'
@@ -354,7 +355,7 @@ function addressLabel(url: string): string {
 }
 
 export function registerProductionCheckRoutes(app: Hono<{ Variables: Variables }>) {
-  app.post('/v1/public/production-check', async (c) => {
+  app.post('/v1/public/production-check', limitBody('sdk'), async (c) => {
     const body = (await c.req.json().catch(() => null)) as { url?: unknown; email?: unknown; src?: unknown } | null
     const checked = checkPublicUrl(body?.url)
     if (!checked.ok) return c.json({ ok: false, error: { code: checked.code, message: checked.message } }, 400)

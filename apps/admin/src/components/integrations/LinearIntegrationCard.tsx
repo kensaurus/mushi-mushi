@@ -3,7 +3,8 @@
  *
  * First-class Linear integration card with:
  * - OAuth "Connect Linear workspace" flow (redirects to /v1/admin/linear-oauth/authorize)
- * - API key fallback (paste linear_api_key_ref + team ID)
+ * - API key fallback, the team for new issues, and the signing secret of the webhook
+ *   a Linear workspace admin adds (our sign-in may not create one)
  * - Health sparkline (linear probe from integration-probes)
  * - "Disconnect" button (clears vault refs via DELETE /v1/admin/linear-oauth/disconnect)
  *
@@ -13,8 +14,9 @@
  */
 
 import { useState } from 'react'
-import { Btn, Input, SecretInput } from '../ui'
+import { Btn, CopyButton, Input, SecretInput } from '../ui'
 import { apiFetch } from '../../lib/supabase'
+import { RESOLVED_EXTERNAL_API_URL } from '../../lib/env'
 import { ConnectionStatus } from '../ui/ConnectionStatus'
 import { connectionFromProbe } from '../../lib/integrationConnection'
 import { useToast } from '../../lib/toast'
@@ -22,7 +24,10 @@ import { HealthSparkline } from './HealthSparkline'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { describeApiFailure } from '../../lib/humanizeApiError'
 import { ADMIN_ONLY_HINT } from '../../lib/orgPermissions'
+import { LINEAR_PAUSED } from './connectionGridModel'
 import type { HealthRow } from './types'
+
+const WEBHOOK_URL = RESOLVED_EXTERNAL_API_URL.replace(/\/api$/, '/webhooks-linear')
 
 // ── Linear wordmark SVG (brand color, see allowlist below) ───────────────────
 function LinearLogo({ size = 20 }: { size?: number }) {
@@ -51,8 +56,13 @@ interface Props {
   linearConnected: boolean
   /** Workspace display name from project_settings.linear_workspace_name. */
   workspaceName?: string | null
-  /** Default Linear team ID (for API-key fallback). */
+  /** The Linear team (its UUID) that new issues go to. Without it none can be opened. */
   teamId?: string | null
+  /** The signing secret of a Linear webhook is stored, so Linear can tell us about its issues. */
+  hearsFromLinear?: boolean
+  /** The team paused Linear: no new issues, no changes to existing ones. */
+  paused?: boolean
+  onResume?: () => void
   latestProbe?: HealthRow
   sparkline?: HealthRow[]
   onReload?: () => void
@@ -68,6 +78,9 @@ export function LinearIntegrationCard({
   linearConnected,
   workspaceName,
   teamId: initialTeamId,
+  hearsFromLinear = false,
+  paused: pausedRow = false,
+  onResume,
   latestProbe,
   sparkline = [],
   onReload,
@@ -77,10 +90,16 @@ export function LinearIntegrationCard({
 }: Props) {
   const toast = useToast()
 
-  // API-key fallback tab
+  // Each can be saved on its own. A null team is untouched and shows the stored one.
   const [apiKey, setApiKey] = useState('')
-  const [teamId, setTeamId] = useState(initialTeamId ?? '')
-  const [savingApiKey, setSavingApiKey] = useState(false)
+  const [webhookSecret, setWebhookSecret] = useState('')
+  const [teamDraft, setTeamDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const changes: Record<string, string> = {}
+  if (apiKey.trim()) changes.linear_api_key_ref = apiKey.trim()
+  if (webhookSecret.trim()) changes.linear_webhook_secret_ref = webhookSecret.trim()
+  if (teamDraft !== null && teamDraft.trim() !== (initialTeamId ?? '')) changes.linear_team_id = teamDraft.trim()
+  const hasChanges = Object.keys(changes).length > 0
 
   // Disconnect
   const [disconnecting, setDisconnecting] = useState(false)
@@ -113,27 +132,26 @@ export function LinearIntegrationCard({
     }
   }
 
-  const handleSaveApiKey = async () => {
-    if (!apiKey.trim() || !projectId) return
-    setSavingApiKey(true)
+  const handleSave = async () => {
+    if (!hasChanges || !projectId) return
+    setSaving(true)
     try {
-      const body: Record<string, string> = { linear_api_key_ref: apiKey.trim() }
-      if (teamId.trim()) body.linear_team_id = teamId.trim()
-
       const res = await apiFetch(`/v1/admin/integrations/platform/linear`, {
         method: 'PUT',
-        body: JSON.stringify(body),
+        body: JSON.stringify(changes),
       })
       if (res.ok) {
-        toast.success('Linear API key saved', 'Reports will now create Linear issues.')
+        toast.success('Linear settings saved')
         setApiKey('')
+        setWebhookSecret('')
+        setTeamDraft(null)
         onReload?.()
       } else {
-        const t = describeApiFailure(res.error, 'Could not save the Linear API key')
+        const t = describeApiFailure(res.error, 'Could not save the Linear settings')
         toast.error(t.title, t.description)
       }
     } finally {
-      setSavingApiKey(false)
+      setSaving(false)
     }
   }
 
@@ -147,7 +165,10 @@ export function LinearIntegrationCard({
         setConfirmDisconnect(false)
         onReload?.()
       } else {
-        const t = describeApiFailure(res.error, 'Could not disconnect Linear')
+        const t = describeApiFailure(
+          res.error,
+          res.error?.code === 'SECRETS_NOT_DELETED' ? 'Some Linear keys are still stored' : 'Could not disconnect Linear',
+        )
         toast.error(t.title, t.description)
       }
     } finally {
@@ -155,11 +176,16 @@ export function LinearIntegrationCard({
     }
   }
 
-  const connection = connectionFromProbe({ configured: linearConnected, probe: latestProbe })
+  const paused = linearConnected && pausedRow
+  const connection = paused
+    ? { state: 'attention' as const, detail: LINEAR_PAUSED, raw: undefined }
+    : connectionFromProbe({ configured: linearConnected, probe: latestProbe })
   const probeFailing = latestProbe?.status === 'down' || latestProbe?.status === 'degraded'
   const connectionAction =
     connection.state === 'not_connected'
       ? canManage ? { label: 'Connect workspace', onClick: () => void handleOAuthConnect() } : undefined
+      : paused
+        ? canManage && onResume ? { label: 'Resume', onClick: onResume } : undefined
       : connection.state === 'attention' && probeFailing
         ? canManage ? { label: 'Reconnect', onClick: () => void handleOAuthConnect() } : undefined
         : connection.state !== 'working' && onTest
@@ -240,66 +266,97 @@ export function LinearIntegrationCard({
         <div className="rounded-lg border border-edge-subtle px-3 py-2 text-xs space-y-1">
           <p className="font-medium text-fg">What Linear does for this project</p>
           <ul className="text-fg-secondary leading-relaxed space-y-0.5 ml-2">
-            <li>✓ Auto-create issues for diagnosed bugs</li>
-            <li>✓ Two-way status sync (issue resolved → report resolved)</li>
-            <li>✓ Mushi Mushi available as a Linear AI Agent</li>
+            {paused
+              ? <li>Opens and completes no issues while it is paused</li>
+              : <>
+                  {initialTeamId
+                    ? <li>✓ Opens an issue for a new critical or high report</li>
+                    : <li>Cannot open issues yet: save the team ID below</li>}
+                  <li>✓ Completes the issue when its report is marked fixed</li>
+                </>}
+            {hearsFromLinear
+              ? <li>✓ Marks the report fixed when its issue is completed in Linear</li>
+              : <li>Does not hear about issues completed in Linear yet: add a webhook below</li>}
             <li>✓ Linear tools available in Mushi Mushi MCP server</li>
           </ul>
         </div>
       )}
 
-      {/* API-key fallback */}
       <details className="group">
         <summary className="cursor-pointer text-xs text-fg-tertiary hover:text-fg-secondary transition-opacity list-none flex items-center gap-1">
           <span className="group-open:rotate-90 transition-transform inline-block">›</span>
-          Use a Linear API key instead (no OAuth required)
+          Team, webhook and API key
         </summary>
-        <div className="mt-3 space-y-2">
-          <p className="text-xs text-fg-muted leading-snug">
-            Generates a personal API key at{' '}
-            <a
-              href="https://linear.app/settings/api"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:no-underline"
-            >
-              linear.app/settings/api
-            </a>
-            . Using OAuth above is recommended for two-way sync and agent features.
-          </p>
-          <div className="flex gap-2 items-end">
-            <div className="flex-1 min-w-0">
-              <label className="block text-xs text-fg-secondary mb-1">API key</label>
+        <div className="mt-3 space-y-3">
+          <label className="block text-xs text-fg-secondary space-y-1">
+            <span className="block">Team ID</span>
+            <Input
+              type="text"
+              placeholder="Team UUID"
+              className="font-mono text-xs"
+              value={teamDraft ?? initialTeamId ?? ''}
+              onChange={(e) => setTeamDraft(e.target.value)}
+            />
+            <span className="block text-fg-muted">New issues go to this Linear team. Without it none can be opened.</span>
+          </label>
+
+          <div className="space-y-1">
+            <label className="block text-xs text-fg-secondary space-y-1">
+              <span className="block">Webhook signing secret</span>
+              <SecretInput
+                placeholder={hearsFromLinear ? 'Saved. Paste a new one to replace it' : 'Paste the secret from Linear'}
+                className="text-xs"
+                value={webhookSecret}
+                onChange={(e) => setWebhookSecret(e.target.value)}
+              />
+            </label>
+            <p className="text-xs text-fg-muted leading-snug">
+              With it, completing an issue in Linear marks its report fixed. A Linear workspace admin adds the
+              webhook under Settings, API, New webhook, for Issues, with this address:
+            </p>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <code className="text-xs font-mono text-fg-secondary truncate bg-surface-hover rounded px-1.5 py-0.5 min-w-0">
+                {WEBHOOK_URL}
+              </code>
+              <CopyButton value={WEBHOOK_URL} label="Copy webhook URL" />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="block text-xs text-fg-secondary space-y-1">
+              <span className="block">API key, instead of the Linear sign-in</span>
               <SecretInput
                 placeholder="lin_api_…"
                 className="text-xs"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
               />
-            </div>
-            <div className="w-32 shrink-0">
-              <label className="block text-xs text-fg-secondary mb-1">Team ID (optional)</label>
-              <Input
-                type="text"
-                placeholder="e.g. ENG"
-                className="font-mono text-xs"
-                value={teamId}
-                onChange={(e) => setTeamId(e.target.value)}
-              />
-            </div>
-            <Btn kind="save"
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={!apiKey.trim() || !canManage}
-              title={canManage ? undefined : ADMIN_ONLY_HINT}
-              loading={savingApiKey}
-              onClick={() => void handleSaveApiKey()}
-              className="shrink-0 self-end"
-            >
-              {savingApiKey ? 'Saving…' : 'Save'}
-            </Btn>
+            </label>
+            <p className="text-xs text-fg-muted leading-snug">
+              Make a personal key at{' '}
+              <a
+                href="https://linear.app/settings/api"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:no-underline"
+              >
+                linear.app/settings/api
+              </a>
+              .
+            </p>
           </div>
+
+          <Btn kind="save"
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={!hasChanges || !canManage}
+            title={canManage ? undefined : ADMIN_ONLY_HINT}
+            loading={saving}
+            onClick={() => void handleSave()}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </Btn>
         </div>
       </details>
 

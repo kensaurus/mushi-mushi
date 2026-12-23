@@ -5,6 +5,7 @@ import { IconChat } from '../icons'
 import type { FeedbackSignal, ReportCommentsThread } from '../../lib/reportComments'
 import { useToast } from '../../lib/toast'
 import { CHIP_TONE } from '../../lib/chipTone'
+import { useMayChangeReport } from '../../lib/reportWrite'
 
 // Loop-closure: short, human-readable hover text for each feedback chip
 // the SDK widget can attach to a reporter reply. Used by the comment
@@ -68,6 +69,7 @@ export function ReportComments({
   canReachReporter?: boolean
 }) {
   const toast = useToast()
+  const mayChange = useMayChangeReport()
   const { comments, loading, currentUserId, postComment, deleteComment } = thread
   const [body, setBody] = useState('')
   const [visibleToReporter, setVisibleToReporter] = useState(false)
@@ -117,7 +119,7 @@ export function ReportComments({
       >
         {loading && <div className="text-xs text-fg-muted">Loading…</div>}
         {!loading && comments.length === 0 && (
-          <div className="text-xs text-fg-muted italic">No comments yet. Add the first triage note below.</div>
+          <div className="text-xs text-fg-muted italic">No comments yet.{mayChange ? ' Add the first triage note below.' : ''}</div>
         )}
         {comments.map((c) => (
           <div key={c.id} className={`flex gap-2 items-start text-xs ${c.author_kind === 'reporter' ? 'rounded-md border border-accent/20 bg-accent/5 p-2' : ''}`}>
@@ -166,6 +168,7 @@ export function ReportComments({
           </div>
         ))}
       </div>
+      {mayChange ? (
       <form onSubmit={onSubmit} className="space-y-1.5">
         {canReachReporter && (
         <div className="flex items-center gap-2 flex-wrap">
@@ -212,6 +215,7 @@ export function ReportComments({
           </Btn>
         </div>
       </form>
+      ) : null}
 
       {deleteTarget != null ? (
         <ConfirmDialog confirmKind="destructive"

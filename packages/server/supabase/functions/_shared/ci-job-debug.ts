@@ -105,8 +105,11 @@ export interface CiJobDebug {
 /** Conclusions GitHub re-runs with rerun-failed-jobs. */
 export const RERUNNABLE_CONCLUSIONS = new Set(['failure', 'cancelled', 'timed_out', 'startup_failure'])
 const FAILED_STEP = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure'])
-/** The tail of a job log the panel reads: enough for the failing step's output. */
-export const CI_DEBUG_LOG_TAIL_BYTES = 64 * 1024
+/**
+ * The tail of a job log the panel reads. A runner's clean-up can print 45 KB after the
+ * failing step (2026-12-23), so 64 KB nearly missed it. The log is streamed whole either way.
+ */
+export const CI_DEBUG_LOG_TAIL_BYTES = 256 * 1024
 /** Annotations shown at most; each is screened and capped like a log line. */
 export const CI_DEBUG_MAX_ANNOTATIONS = 10
 
@@ -272,6 +275,7 @@ export const CI_EXPLAIN_SYSTEM = [
   '- next_step: one short sentence with the single most useful thing to do next.',
   "- kind: 'code' when the change itself broke it, 'flaky' when it looks random (timeouts, network, a test that passes on retry),",
   "  'infra' when the machine, runner, cache or CI config broke it rather than the code.",
+  'A check can fail without an error line, on a limit in its command ("step:") such as a maximum count: compare the listed findings with it.',
   'If the excerpt does not show the cause, say what the failing step was doing and suggest opening the full log.',
 ].join('\n')
 

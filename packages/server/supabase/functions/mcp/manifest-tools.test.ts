@@ -23,6 +23,7 @@ Deno.test('hosted add_byok_key preserves numeric priority and numeric defaults',
     },
     McpError: TestMcpError,
     ERR_INVALID_PARAMS: -32602,
+    ERR_INVALID_REQUEST: -32600,
   });
   const context = {
     authHeaders: { Authorization: 'Bearer redacted' },
@@ -66,6 +67,7 @@ Deno.test('manifest tools advertise the canonical input schema, title and hints'
     requireString: () => {},
     McpError: TestMcpError,
     ERR_INVALID_PARAMS: -32602,
+    ERR_INVALID_REQUEST: -32600,
   });
   let withCanonical = 0;
   for (const [name, def] of Object.entries(tools)) {
@@ -105,6 +107,7 @@ function recordingTools(respond: (path: string) => unknown = () => ({})) {
     },
     McpError: TestMcpError,
     ERR_INVALID_PARAMS: -32602,
+    ERR_INVALID_REQUEST: -32600,
   });
   return { tools, calls };
 }
@@ -357,6 +360,7 @@ Deno.test('a manifest tool scopes to the projectId the caller named (account-lev
     requireString: () => {},
     McpError: TestMcpError,
     ERR_INVALID_PARAMS: -32602,
+    ERR_INVALID_REQUEST: -32600,
   });
   const context = { authHeaders: { Authorization: 'Bearer redacted' } };
   await tools.get_spend_down_status.handler({ projectId: '67a6453c-375d-41d7-833a-b33471159442' }, context);
@@ -380,6 +384,7 @@ Deno.test('QA run tools use the named project and the unwrapped runs list', asyn
     },
     McpError: TestMcpError,
     ERR_INVALID_PARAMS: -32602,
+    ERR_INVALID_REQUEST: -32600,
   });
   const projectId = '67a6453c-375d-41d7-833a-b33471159442';
   const storyId = '11111111-1111-4111-8111-111111111111';

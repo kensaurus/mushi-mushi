@@ -133,6 +133,15 @@ const T3 = '2026-11-13T10:20:00.000+0000'
 const at = (t: string) => t.replace('.000+0000', '.000Z').replace(/T(\d\d):(\d\d)/, (_m, h, mm) => `T${h}:${mm}`)
 const soon = (t: string) => new Date(Date.parse(at(t)) + 30_000).toISOString()
 
+describe('size limit', () => {
+  it('answers 413 to a message over 1 MB and records nothing', async () => {
+    const h = harness()
+    const res = await h.post('a'.repeat(1024 * 1024 + 1))
+    expect([res.status, (res.body.error as { code: string }).code]).toEqual([413, 'PAYLOAD_TOO_LARGE'])
+    expect(h.audits).toHaveLength(0)
+  })
+})
+
 describe('subscription handshake', () => {
   it('confirms a signed SubscriptionConfirmation by GETting its SubscribeURL', async () => {
     const h = harness()

@@ -18,6 +18,8 @@ const known = new Set([...CHECKED_RULES, ...Object.keys(SUSPECTED_RULES)])
 const NOT_A_GATE_FINDING = /security-check|migration-safety|pr-check|quality-gate/
 /** Ids a linter, oasdiff or the store check names itself (LINE_GATES classifies them by gate). */
 const BY_GATE = new Set(['god_file', 'contrast_below_aa', 'listing_drift', 'listing_locale_out_of_sync', 'listing_limit_exceeded', 'screenshot_platform_mismatch', 'screenshot_stale', 'off_token_literal'])
+/** The made-up advisory in the API reference's example request (api/routes/openapi.ts): documentation, no detector writes it. */
+const DOC_EXAMPLE = 'GHSA-xxxx-xxxx-xxxx'
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -37,7 +39,7 @@ describe('every detector has a tier', () => {
     const missing = new Set<string>()
     for (const path of sources(FUNCTIONS)) {
       for (const m of readFileSync(path, 'utf8').matchAll(/\brule(?:Id|_id): '([a-zA-Z][\w-]*)'/g)) {
-        if (!known.has(m[1]!) && !BY_GATE.has(m[1]!)) missing.add(m[1]!)
+        if (!known.has(m[1]!) && !BY_GATE.has(m[1]!) && m[1] !== DOC_EXAMPLE) missing.add(m[1]!)
       }
     }
     expect([...missing]).toEqual([])

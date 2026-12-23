@@ -424,6 +424,7 @@ export function registerRepoDiagramRoutes(app: Hono<{ Variables: Variables }>): 
 
     const claim = await claimDiagramGeneration(db, projectId)
     if (claim === 'limited') {
+      c.header('Retry-After', '3600')
       return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: `Up to ${DIAGRAM_GENERATIONS_PER_HOUR} diagrams per hour per project. Try again later.` } }, 429)
     }
     if (claim === 'unavailable') {

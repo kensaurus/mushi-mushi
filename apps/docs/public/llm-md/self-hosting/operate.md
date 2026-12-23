@@ -38,6 +38,8 @@ Docker Compose: `git pull`, then `docker compose -f deploy/docker-compose.yml --
 
 Read these before you upgrade past the version named. Each says what goes away and what to do first. Versions are the `mushi-mushi` package's (the self-host images are tagged `<version>-selfhost.<date>`).
 
+**After 1.49.1, completing a Linear issue in Linear marks every open report linked to it fixed**, also a report that was linked before you upgraded, once you have [added the Linear webhook](/admin/integrations).
+
 **1.43.0 removes the Experiments API.** No published Mushi Mushi SDK, CLI or MCP called it.
 
 - These routes now answer 404: `GET` and `POST /v1/admin/experiments`, `GET /v1/admin/experiments/stats`, `GET`, `PATCH` and `DELETE /v1/admin/experiments/:id`, `POST /v1/admin/experiments/:id/variants`, `PATCH` and `DELETE /v1/admin/experiments/:id/variants/:vid`, `POST /v1/admin/experiments/:id/analyze`, `/launch` and `/stop`, and `POST /v1/sdk/experiment/assign` and `/v1/sdk/experiment/convert`. If your own code calls them, stay on 1.42.x until it stops.

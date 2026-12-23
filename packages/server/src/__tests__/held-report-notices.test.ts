@@ -44,7 +44,8 @@ describe('triage asks before it tells anyone', () => {
   it('classify-report: plugins and issue trackers too', () => {
     const src = read('classify-report/index.ts')
     expect(src).toMatch(/if \(!held\) try \{\s*dispatchPluginEventDetached\(/)
-    const at = src.indexOf('void createExternalIssue(')
+    const at = src.indexOf('void keepAlive(openIssuesForNewReport(')
+    expect(at, 'the call that files the issue').toBeGreaterThan(0)
     expect(src.slice(src.lastIndexOf('// Fan-out to external issue trackers', at), at)).toMatch(/if \(\s*!held &&/)
   })
 })

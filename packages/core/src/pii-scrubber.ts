@@ -46,6 +46,10 @@ interface RawPiiPattern {
 // truth shared with the Flutter SDK's code-generated copy
 // (packages/flutter/lib/src/pii_patterns.g.dart, built by
 // scripts/generate-flutter-pii-patterns.mjs) so the two scrubbers can't drift.
+//
+// A pattern with a group also matches words without a hit; never use it with a
+// plain replace. scrub() below shows how to read it: without group 1 the match
+// stays. scripts/pii-patterns-readers.test.mjs fails when another file reads the list.
 const RAW_PATTERNS = piiPatternsData.patterns as RawPiiPattern[];
 
 const ORDERED_PATTERNS: PiiPattern[] = RAW_PATTERNS.map((p) => ({
@@ -79,10 +83,13 @@ export function createPiiScrubber(config: PiiScrubberConfig = {}) {
     if (!text) return text;
     let result = text;
     for (const { regex, replacement } of activePatterns) {
-      // No pattern has a capture group, so the arguments are the match, its offset and the whole text.
-      result = result.replace(new RegExp(regex.source, regex.flags), (m: string, at: number, all: string) =>
-        ISO_TAIL.test(m) && ISO_HEAD.test(all.slice(0, at)) && !ISO_JOINED.test(all.slice(at + m.length)) ? m : replacement,
-      );
+      result = result.replace(new RegExp(regex.source, regex.flags), (m: string, ...rest: unknown[]) => {
+        const all = rest[rest.length - 1] as string;
+        const at = rest[rest.length - 2] as number;
+        // A pattern with a group reads a word at a time: group 1 is what stands before the match, and without it nothing matched.
+        if (rest.length > 2) return rest[0] === undefined ? m : `${rest[0] as string}${replacement}`;
+        return ISO_TAIL.test(m) && ISO_HEAD.test(all.slice(Math.max(0, at - 18), at)) && !ISO_JOINED.test(all.slice(at + m.length, at + m.length + 4)) ? m : replacement;
+      });
     }
     return result;
   }

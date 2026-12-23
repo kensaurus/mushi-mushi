@@ -51,6 +51,7 @@
 import type { Hono, Context } from 'npm:hono@4'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import type { Variables } from '../types.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import { reportError, reportMessage } from '../../_shared/sentry.ts'
@@ -914,7 +915,7 @@ async function verifyOrReject(c: Ctx, rawBody: string): Promise<Response | null>
 
 export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }>, deps: SlackVoiceDeps): void {
   // ── Events API ───────────────────────────────────────────────────────────
-  app.post('/v1/webhooks/slack/events', async (c) => {
+  app.post('/v1/webhooks/slack/events', limitBody('slack'), async (c) => {
     const rawBody = await c.req.text()
     const rejected = await verifyOrReject(c, rawBody)
     if (rejected) return rejected
@@ -951,7 +952,7 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
   })
 
   // ── Slash commands ───────────────────────────────────────────────────────
-  app.post('/v1/webhooks/slack/commands', async (c) => {
+  app.post('/v1/webhooks/slack/commands', limitBody('slack'), async (c) => {
     const t0 = Date.now()
     const rawBody = await c.req.text()
     const form = parseSlashCommandForm(rawBody)
@@ -968,8 +969,8 @@ export function registerSlackEventsRoutesWith(app: Hono<{ Variables: Variables }
         return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Rate limited' } }, 429)
       }
       if (err instanceof ReplayAttackError) {
-        await auditRow.resolve('rejected_replay', 409, Date.now() - t0, err.message)
-        return c.json({ ok: false, error: { code: 'DUPLICATE', message: 'Duplicate delivery' } }, 409)
+        await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message)
+        return c.body(null, 200)
       }
       throw err
     }

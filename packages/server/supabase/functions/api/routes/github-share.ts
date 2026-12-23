@@ -37,6 +37,7 @@ import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { mintInstallationToken, parseGithubRepoUrl, type GithubRepoRef } from '../../_shared/github.ts'
 import { dereferenceMaybeVault, storeSettingsSecret } from '../../_shared/settings-secrets.ts'
 import { shareSourceOrder, type ShareSource } from '../../_shared/connections-health.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 import { callerCanAccessProject, callerCanAccessProjects, enumerateAccessibleProjectIds, jsonError } from '../shared.ts'
 
 const slog = log.child('github-share')
@@ -167,7 +168,7 @@ export function registerGithubShareRoutes(app: Hono<{ Variables: Variables }>): 
     const admin = (r: string | null) => r === 'owner' || r === 'admin'
     if (!admin(mine.role) || !admin(theirs.role)) return jsonError(c, 'FORBIDDEN', 'Only an owner or admin of both apps can share GitHub access.', 403)
     const rate = await claimTenantRateLimit(db, `project:${projectId}:github_share`, SHARES_PER_HOUR, 3600)
-    if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${SHARES_PER_HOUR} tries an hour.`, 429)
+    if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', `At most ${SHARES_PER_HOUR} tries an hour.`, 429))
     const target = await targetRepo(db, projectId)
     if (!target) return jsonError(c, 'NO_REPO', "Link this app's GitHub repo first (Integrations, GitHub).", 409)
 

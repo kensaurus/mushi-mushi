@@ -26,10 +26,11 @@ import { requireAuthOrApiKey } from '../middleware/auth.ts'
 import { checkProjectAccessIfNamed } from '../middleware/project.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
-import { assertCallerProjectScope, assertTargetProjectAccess } from '../shared.ts'
+import { dbError, assertCallerProjectScope, assertTargetProjectAccess } from '../shared.ts'
 import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '../../_shared/tenant-observability.ts'
 import { getRelevantCode } from '../../_shared/rag.ts'
 import { composeRunPacket, resolveChain } from '../../_shared/skill-packet.ts'
+import { packetForStep, packetsForHandout, type HandoutStep } from '../../_shared/skill-packet-handout.ts'
 import { isReadOnlySkill } from '../../_shared/skill-read-only.ts'
 import { dispatchPluginEvent } from '../../_shared/plugins.ts'
 import {
@@ -347,7 +348,7 @@ function skillsRoutes() {
     // Paged: one request stops at PostgREST's 1,000-row ceiling, and the
     // catalog holds one copy of each skill per source.
     const { rows: data, error } = await readAllPages<Record<string, unknown>>(pageQuery, CATALOG_SCAN_CAP)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error } }, 500)
+    if (error) return dbError(c, { message: error })
 
     const unique = dedupeSkillsBySlug(
       (data ?? []) as Array<{ slug: string; source_id: string | null; updated_at: string | null; id: string; category: string }>,
@@ -379,7 +380,7 @@ function skillsRoutes() {
       .eq('project_id', projectId)
       .order('created_at', { ascending: true })
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
 
     const sources = data ?? []
     const withCounts = await Promise.all(
@@ -434,7 +435,7 @@ function skillsRoutes() {
           error: { code: 'DUPLICATE', message: `Source "${body.repo_slug}" is already added for this project` },
         }, 409)
       }
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
     return c.json({ ok: true, data }, 201)
   })
@@ -549,10 +550,10 @@ function skillsRoutes() {
       .update({ is_active: false })
       .eq('source_id', sourceId)
     if (retireErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: retireErr.message } }, 500)
+      return dbError(c, retireErr)
     }
     const { error } = await db().from('skill_sources').delete().eq('id', sourceId)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data: { id: sourceId, repo_slug: source.repo_slug } })
   })
 
@@ -580,11 +581,13 @@ function skillsRoutes() {
     if (reportId) q = q.eq('report_id', reportId)
 
     const { data, error, count } = await q
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
-    const rows = (data ?? []) as Array<{ report_id?: string | null }>
+    if (error) return dbError(c, error)
+    const rows = (data ?? []) as Array<{ report_id?: string | null; context_packet?: string | null; skill_pipeline_step_runs?: HandoutStep[] }>
     const titles = await loadReportDisplayTitles(db(), rows.map((r) => r.report_id))
-    const withTitles = rows.map((r) => ({
+    const packets = await packetsForHandout(db(), projectId, rows.map((r) => ({ packet: r.context_packet ?? null, steps: r.skill_pipeline_step_runs ?? [] })))
+    const withTitles = rows.map((r, i) => ({
       ...r,
+      context_packet: packets[i],
       report_title: r.report_id ? titles.get(r.report_id) ?? null : null,
     }))
     return c.json({ ok: true, data: withTitles, total: count, page, limit })
@@ -640,6 +643,7 @@ function skillsRoutes() {
 
     const rate = await claimTenantRateLimit(db(), `project:${projectId}:skill_pipeline_start`, 10, 3600)
     if (!rate.allowed) {
+      c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
       return c.json({
         ok: false,
         error: {
@@ -782,7 +786,7 @@ function skillsRoutes() {
       .select()
       .single()
 
-    if (runErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: runErr.message } }, 500)
+    if (runErr) return dbError(c, runErr)
 
     // Create step rows for each slug in the chain
     const allSlugs = [root_skill_slug, ...chainSlugs]
@@ -835,10 +839,12 @@ function skillsRoutes() {
 
     const reportId = typeof run.report_id === 'string' ? run.report_id : null
     const titles = await loadReportDisplayTitles(db(), [reportId])
+    const [packet] = await packetsForHandout(db(), access.projectId, [{ packet: run.context_packet ?? null, steps: (steps ?? []) as HandoutStep[] }])
     return c.json({
       ok: true,
       data: {
         ...run,
+        context_packet: packet,
         steps: steps ?? [],
         report_title: reportId ? titles.get(reportId) ?? null : null,
       },
@@ -862,7 +868,7 @@ function skillsRoutes() {
       .in('status', OPEN_RUN_STATUSES)
       .select('id, mode')
     if (abortErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: abortErr.message } }, 500)
+      return dbError(c, abortErr)
     }
     const run = (aborted ?? [])[0] as { id: string; mode: string } | undefined
     if (!run) {
@@ -957,7 +963,7 @@ function skillsRoutes() {
       .eq('step_index', stepIndex)
 
     if (stepErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: stepErr.message } }, 500)
+      return dbError(c, stepErr)
     }
 
     // If this step passed, activate the next one (and auto-dispatch in cloud mode)
@@ -1067,6 +1073,10 @@ async function dispatchCloudStep(
   const client = getServiceClient()
   const now = new Date().toISOString()
 
+  // The skill can have been paused since the run started.
+  const given = await packetForStep(client, { id: runId, project_id: projectId, packet: contextPacket }, stepIndex)
+  if (!given.ok) return markCloudStepFailed(client, runId, stepIndex, given.why)
+
   await client
     .from('skill_pipeline_step_runs')
     .update({ status: 'running', started_at: now, updated_at: now })
@@ -1078,7 +1088,7 @@ async function dispatchCloudStep(
       runId,
       stepIndex,
       skillSlug,
-      contextPacket,
+      contextPacket: given.packet,
       projectId,
     })
   } catch (err) {

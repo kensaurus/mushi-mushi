@@ -13,6 +13,8 @@ import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { useEntitlements, type UseEntitlementsResult } from './useEntitlements'
 
 export const FIX_VIEWER_LINE = 'Only an owner or member can start a fix'
+/** On an open bug, once, for every button a viewer does not get (lib/reportWrite). */
+export const BUG_VIEWER_LINE = `${FIX_VIEWER_LINE} or change this bug`
 
 /** 'can': offer it. 'viewer': show FIX_VIEWER_LINE instead. 'loading': show neither yet. */
 export type FixGate = 'can' | 'viewer' | 'loading'

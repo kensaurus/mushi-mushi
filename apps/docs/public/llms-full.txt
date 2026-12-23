@@ -1151,7 +1151,7 @@ or in Desktop: the connection lives in your Claude account.
 
 ## What the chat connection can do
 
-`?features=chat` lists twenty tools that only read. Claude can run them without
+`?features=chat` lists 19 tools that only read. Claude can run them without
 changing anything in Mushi Mushi:
 
 | Tool | What it answers |
@@ -1164,7 +1164,6 @@ changing anything in Mushi Mushi:
 | `get_similar_bugs` | Other reports that look the same |
 | `get_fix_context` | The likely cause and the files involved |
 | `get_timeline` | The app release by release |
-| `get_backend_health` | Errors and slow calls on the backend |
 | `get_journeys` / `get_product_events_summary` | Where people get stuck |
 | `get_radar` | The latest hole checks |
 | `list_security_findings` | What the security check found in a Supabase app, and which findings are proven |
@@ -9625,7 +9624,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | `mushi nudge` | Print a phase-tuned `Mushi.init()` snippet (`alpha` / `beta` / `ga`) |
 | `mushi widget show` | The bug widget's look as the console serves it: colour, corner, theme, trigger text, launcher |
 | `mushi widget set` | Change it without a redeploy, e.g. `--accent '#3b5bdb' --position bottom-left --theme dark --trigger-text 'Report a bug'` (`--accent auto` matches your site; owners and admins). A value your app's code sets wins ([ADR 0068](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0068-host-code-wins-over-console-widget-settings.md)) |
-| `mushi reset <projectId> --confirm` | Archive project and wipe test data (irreversible) |
+| `mushi reset` | Deletes nothing: says where an owner or admin deletes an app in the console |
 | `mushi completion <bash\|zsh\|fish>` | Print a tab-completion script generated from the live command tree |
 
 ### `mushi doctor`
@@ -10410,7 +10409,6 @@ and `radar scan` also reads the built app, so put the step after your build.
 - uses: kensaurus/mushi-mushi/packages/cli@master
   with:
     api-key: ${{ secrets.MUSHI_INGEST_KEY }}
-    upload-sourcemaps: 'false'   # set 'true' (the default) to also upload source maps
     radar-scan: 'true'
     recipe-check: 'true'
     # working-directory: apps/web   # if the app is not at the repo root
@@ -10423,7 +10421,7 @@ and `radar scan` also reads the built app, so put the step after your build.
 | `recipe-check` | `false` | Runs `mushi recipe check --push`. An invalid `mushi.recipe.json` (or none) fails the step. |
 | `fail-on-error` | `true` | `false` turns a failed check or an unreachable Mushi Mushi into a warning. |
 | `working-directory` | `.` | The repo root both checks read. |
-| `upload-sourcemaps` | `true` | The action's original source-map upload. Uses `release`, `sourcemaps-dir`, `dry-run`. |
+| `upload-sourcemaps` | `false` | Records which source maps a release has. Uses `release`, `sourcemaps-dir`, `dry-run`. It was on by default until 2026-12-23. |
 
 Run it on pushes to your default branch. `recipe check --push` records the
 commit SHA and branch from `GITHUB_SHA` and `GITHUB_REF_NAME`, and on a pull
@@ -10521,10 +10519,14 @@ poorly, then sends one test fix a day until they recover
 
 ```bash
 mushi index ./src                    # upload codebase chunks to RAG
-mushi sourcemaps upload --release 1.4.2 --dir ./dist
+mushi sourcemaps upload --release 1.4.2 --dir ./dist   # record which source maps a release has
 mushi deploy check                   # edge-function health + latency
 mushi test                           # synthetic report end-to-end
 ```
+
+`sourcemaps upload` keeps each file's name, hash and size, not its content.
+Mushi Mushi does not turn stack traces into readable code yet. If you connected
+Sentry, upload your source maps to Sentry: it makes the stacks readable there.
 
 ---
 
@@ -11910,7 +11912,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | `request_reporter_info` | `mcp:write` | Ask the end-user who filed a report a question: it appears in their in-app "Your reports" thread, marks the report "Waiting on you", and the waiting state clears when they answer (their reply reaches Slack and the console). Returns \{ comment_id, awaiting_reporter }. Write; messages a real end user and is NOT idempotent — each call posts another question, so confirm the wording with the user first. Fails with NO_REPORTER for reports that came from an integration. Use when you need reproduction details; use reply_to_reporter for a plain reply. | `reportId*`, `question*`, `authorName` | — |
 | `submit_fix_result` **core** | `mcp:write` | Record a fix outcome from an external agent (e.g. your own Cursor/Claude run): branch, PR URL, files changed, lines added/removed. Creates a fix_attempt row then patches it to completed and links it to the report. Returns \{ fixAttemptId }. Write; NOT idempotent — each call creates a new fix_attempt, so call once per PR. Use after you opened a PR outside Mushi; use dispatch_fix to have Mushi open the PR instead, or merge_fix once CI is green. Ended WITHOUT a PR? Set verdict (already_fixed, wrong_repo, not_actionable, needs_human) and put the reason in summary: Mushi records the attempt as that verdict, resolves an already-fixed report, and tells the linked Sentry issue. | `reportId*`, `branch`, `prUrl`, `filesChanged`, `linesChanged`, `summary*`, `verdict`, `idempotencyKey` | open world |
 | `test_gen_from_report` | `mcp:write` | Generate a Playwright regression test from a classified report using your project LLM key, then open a draft GitHub PR with the spec. Requires the inventory_v2 plan plus GitHub and LLM keys configured. Returns \{ prUrl, prNumber, branch, path }. Write; consumes LLM budget; NOT idempotent — each call opens a new PR. Use to lock in a regression as an E2E test; use generate_tdd_from_story to build a test from a mapped user story instead. | `reportId*`, `projectId` | open world |
-| `transition_status` **core** | `mcp:write` | Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, verified, reopened, dismissed. When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns \{ ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path. | `reportId*`, `status*`, `reason`, `closedReason`, `reporterMessage` | destructive, idempotent, open world |
+| `transition_status` **core** | `mcp:write` | Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns \{ ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path. | `reportId*`, `status*`, `reason`, `closedReason`, `reporterMessage` | destructive, idempotent, open world |
 | `trigger_judge` | `mcp:write` | Queue the Sonnet-as-Judge to grade recent fix quality across accessible projects. Returns \{ dispatched: number } — one judge-batch job per project; scores land asynchronously in judge_results (read back with run_nl_query). Write; consumes LLM budget. Idempotent within a short window. Use before shipping to vet fix quality; use get_fix_timeline to inspect a single attempt instead. | `limit`, `projectId` | idempotent, open world |
 
 ## `inventory` toolset
@@ -11979,10 +11981,10 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 | Tool | Scope | What it does | Parameters | Hints |
 |------|-------|--------------|------------|-------|
 | `approve_qa_story` | `mcp:write` | Approve or reject a qa_story currently in pending_review (pass approve=true\|false and an optional note). Approved stories are enabled in the QA schedule immediately; rejected ones are disabled. Returns \{ id, approval_status }. Write; idempotent — re-approving an approved story is a no-op. Use to clear the review queue from list_pending_review_stories. | `projectId*`, `qaStoryId*`, `status*` | idempotent, open world |
-| `generate_tdd_from_story` | `mcp:write` | Generate a full Playwright TypeScript test from a mapped user story id (from accepted inventory) using Claude, and insert a qa_stories row (source=test_gen_from_story). approval_status follows the project automation_mode (auto = enabled immediately; review/approve = pending_review). Optionally opens a draft GitHub PR. Returns \{ qaStoryId, prUrl, approvalStatus, needsHumanReview }. Write; consumes LLM budget; NOT idempotent. Run map_user_stories first; use test_gen_from_report to build a test from a bug report instead. | `projectId*`, `storyNodeId*`, `automationMode`, `baseUrl`, `openPr` | open world |
+| `generate_tdd_from_story` | `mcp:write` | Generate a full Playwright TypeScript test from a mapped user story id (from accepted inventory) using Claude, and insert a qa_stories row (source=test_gen_from_story). approval_status follows the project automation_mode (auto = enabled immediately; review/approve = pending_review). Optionally opens a draft GitHub PR. Returns \{ qaStoryId, prUrl, prReason, approvalStatus, needsHumanReview }; prReason says why no PR was opened. Write; consumes LLM budget; NOT idempotent. Run map_user_stories first; use test_gen_from_report to build a test from a bug report instead. | `projectId*`, `storyNodeId*`, `automationMode`, `baseUrl`, `openPr` | open world |
 | `get_map_run_status` | `mcp:read` | Poll the status and results of a story_map_run started by map_user_stories. Returns \{ status: pending\|running\|completed\|failed, pages_crawled, proposal_id (once done), cursor_pr_url (if Cursor Cloud refined the draft) }. Read-only. Use to know when a crawl has finished and which inventory_proposals row to review next. | `projectId*` | read-only, idempotent, open world |
 | `get_qa_story_run` | `mcp:read` | Fetch the full detail for a single qa_story_run: status, error_message, assertion_failures, latency_ms and provider_session_url (Browserbase replay link when available). QA runs do not keep screenshots. Optional projectId (project_id is accepted too) defaults to the configured project. An account-level key passes the project the story belongs to; a project-bound key refuses a different project. Use this to drill into a specific failing run and understand the exact error before deciding whether to improve the story script or fix the app. | `projectId`, `storyId*`, `runId*` | read-only, idempotent, open world |
-| `improve_qa_story` | `mcp:write` | Analyze recently failed qa_story_runs and use Claude to write improved test scripts that address the failures. New tests are created with source=pdca, parent_story_id chained to the original, and approval gated by the original story's automation_mode. Returns \{ improvedStoryIds }. Write; consumes LLM budget; NOT idempotent. Use to repair flaky/broken tests; use run_qa_story to re-run as-is, or list_qa_story_runs to inspect failures first. | `projectId` | open world |
+| `improve_qa_story` | `mcp:write` | Analyze recently failed qa_story_runs and use Claude to write improved test scripts that address the failures. New tests are created with source=pdca, parent_story_id chained to the original, and approval gated by the original story's automation_mode. Returns \{ improved, message }: how many stories got a new test, at most 5. Write; consumes LLM budget, at most 6 runs a day; NOT idempotent. Use to repair flaky/broken tests; use run_qa_story to re-run as-is, or list_qa_story_runs to inspect failures first. | `projectId` | open world |
 | `list_pending_review_stories` | `mcp:read` | List auto-generated QA/TDD stories in approval_status=pending_review — the queue waiting for human sign-off before they run on schedule. Returns \{ stories: [\{ id, title, source, target_url, created_at }] }. Read-only. Use to find what needs review today; then approve_qa_story to approve or reject each. | `projectId*` | read-only, idempotent, open world |
 | `list_personas` | `mcp:read` | Return the user profiles a first-time user test or a PDCA critic can play for one project (ADR 0073): each persona \{ id, name, goal, locale, device (desktop \| mobile \| tablet), expertise (new \| casual \| power), accessibility (screen_reader, low_vision, keyboard_only, reduced_motion, color_blind, motor, plain_language), patienceSteps (the step cap), costCapUsd (the most one test may spend on Mushi Mushi's AI calls), brief (the words the visitor model reads), runs (its last 12 tests: status, ttfv_seconds, reached, steps) }, plus presets, the test-account setting \{ mode: off \| mushi \| hook } and the AI budget \{ monthlyUsd, spentUsd, heldUsd }. Optional projectId. Read-only. | `projectId` | read-only, idempotent, open world |
 | `list_qa_story_runs` | `mcp:read` | Return the most recent runs for a given QA story, newest first. Each row includes status (passed/failed/error/running), latency_ms, created_at, error_message headline, and assertion_failures (up to 10). Optional projectId (project_id is accepted too) defaults to the configured project. An account-level key passes the project the story belongs to; a project-bound key refuses a different project. Use this to understand whether a story is currently healthy, what the last failure was, and whether a manual run has completed. | `projectId`, `storyId*`, `limit` | read-only, idempotent, open world |
@@ -12031,7 +12033,7 @@ Parameters marked `*` are required. A write tool needs an `mcp:write` key. Hints
 
 | Tool | Scope | What it does | Parameters | Hints |
 |------|-------|--------------|------------|-------|
-| `get_backend_health` | `mcp:read` | Return the current backend health state for a linked Supabase project: table list (with RLS enabled status), recent API and Postgres error logs, and DB advisor findings. Uses the read-only Supabase MCP client via the stored PAT. Returns \{ tables, logs, advisors, projectRef } when the backend is linked, or \{ reason: "no_supabase_pat" \| "no_project_ref" } when it is not configured. This is the read-only fast path — use run_fullstack_audit for the full scorecard including gate results. | `projectId`, `includeLogs` | read-only, idempotent, open world |
+| `get_backend_health` | `mcp:read` | Return the current backend health state for a linked Supabase project: table list (with RLS enabled status), recent API error logs, and DB advisor findings. Needs a console sign-in: with an API key it answers with an error, so use run_fullstack_audit there. Uses the read-only Supabase MCP client via the stored PAT. Returns \{ schema, advisors, logs }; each says \{ reason: "no_supabase_pat" \| "no_project_ref" } when the backend is not linked. This is the read-only fast path — use run_fullstack_audit for the full scorecard including gate results. | `projectId`, `includeLogs` | read-only, idempotent, open world |
 | `get_code_health` | `mcp:read` | Return the code health your CI pushed for one project: files over the size budget (god files) from the latest code_health run, each with severity, file, line, message and suggested fix, the bundle-size and largest-file trends, and a summary \{ error_count, warn_count, max_loc, latest_bundle_kb }. latestRunAt null means CI has never pushed (add MUSHI_INGEST_KEY to CI). Optional projectId and days (trend window, 1–365, default 30); a project-bound key reads its own project, an account-level key must pass projectId (400 PROJECT_REQUIRED otherwise). Returns \{ trends, godFiles, latestRunAt, latestRunStatus, summary }. Read-only. Use explain_finding with a god-file id for its fix; split the file before adding to it. | `projectId`, `days` | read-only, idempotent, open world |
 | `get_surface_history` | `mcp:read` | Return one screen's history across releases (ADR 0072): surface \{ key, label, path }, frames oldest first [\{ id, viewport (desktop \| mobile), version, release_id, run_id, score, penalty, cost_usd, pinned (kept forever), created_at, url (signed for one hour) }], scores across scorecard runs [\{ at, run, score, cached (reused, no model call), cost_usd }] and the changes the UX loop kept on it [\{ at, run, shipped (its PR merged), what, commit_sha }]. Required surfaceKey (a key from get_timeline's surfaces); optional projectId. Read-only, no model call. Use to show a before and after of a screen, or to check whether a fix changed what users see. | `surfaceKey*`, `projectId` | read-only, idempotent, open world |
 | `get_timeline` | `mcp:read` | Return how one app got better, release by release (Plan 025, ADR 0072), without screenshots: rail ('releases' when the app has release rows, else 'runs': each UX or scorecard run is a stop), points oldest first [\{ id, kind (release \| unreleased \| run), at, label, title, status, version, runs (run ids), cost_usd (what the runs' AI calls cost; null = not recorded), judged (verdicts that were a model call), cached (verdicts reused because the page had not changed), score (the newest scorecard mean, 1-10), improved_screens, reports_closed, reports [\{ id, title }], baselines (screens pinned to it) }], surfaces [\{ key, label, path, latest_score, first_score, frames (pinned shots) }], month (the last 30 days: releases, reports_closed (null = the repairs could not be read), top_reports, screens_improved (screens an improve run kept a change on), screens_up and screens_down (every screen whose score rose or fell across a new version; movers lists the top five), runs, cost_usd, judged, cached, movers [\{ key, label, from, to }]) and settings \{ keep_releases }. Optional projectId (defaults to the configured project). Read-only, no model call. Use get_surface_history with a surface key for that screen's screenshots, scores and kept changes; get_ux_run with a run id for one run. | `projectId` | read-only, idempotent, open world |
@@ -12407,6 +12409,12 @@ const app = express()
 app.post('/mushi/webhook', expressMiddleware(handler))
 app.listen(8080)
 ```
+
+The client needs a key with the `mcp:write` scope; the SDK key in your app is
+refused with a 403. `comment` adds a team note, or a reply to the reporter
+with `visibleToReporter: true`. `setStatus(id, 'fixed', reason)` closes the
+report, tells its reporter and keeps the reason as a team note. A status you
+set comes back to your handler as `report.status_changed`.
 
 ## Hono adapter
 
@@ -17104,8 +17112,8 @@ Mushi Mushi opens and resolves the Jira issues itself; you do not need the npm p
 
 [`@mushi-mushi/plugin-jira`](https://www.npmjs.com/package/@mushi-mushi/plugin-jira)
 is a library for doing the same from your own server with Jira OAuth 2.0
-(3LO): `buildAuthorizeUrl`, `exchangeCode`, `refreshTokens` and
-`createJiraPluginHandler`. See its README for the code. The console's
+(3LO): `buildAuthorizeUrl`, `exchangeCode`, `refreshTokens`,
+`createJiraPluginHandler` and `createJiraWebhookReceiver`. See its README for the code. The console's
 Marketplace has no Jira listing, so you can't install it from the console. On
 a Mushi Mushi server you run yourself, add a `plugin_registry` row for it and
 install it like any listed plugin.
@@ -17118,6 +17126,16 @@ install it like any listed plugin.
 
 The report → issue mapping is kept in memory, so after a restart status
 changes and fix comments for older reports are skipped.
+
+The way back is `createJiraWebhookReceiver`, for a Jira webhook on **Issue
+updated** and **Comment created**, with **Exclude body** off. It marks the report
+`fixed` when its Jira issue is done and Jira says it was fixed: the resolution,
+or without one the status name, is Done, Fixed, Resolved, Complete or Completed.
+Any other end ("Won't do", "Duplicate", "Closed", a name of your own) leaves a
+team note, and the report stays open. New Jira comments become team notes.
+
+Jira gets its answer before the work is done. If a step after that fails, the
+error is in your server's log and Jira does not send the event again.
 
 ---
 
@@ -17137,8 +17155,12 @@ report is triaged.
 
 **Most people don't need the plugin.** Connect Linear on the console's
 **Integrations** page (OAuth or a pasted API key) and Mushi Mushi files Linear
-issues and closes them for you. The plugin below is for running the Linear
-calls from your own server.
+issues and closes them for you when their report is marked fixed. When you
+complete one in Linear, its open report is marked fixed. Reports that Mushi Mushi
+grouped as the same bug can share one issue: completing it in Linear marks each of
+them fixed, and Mushi Mushi completes it when the last of them is fixed. For this a Linear workspace admin adds a webhook for issues: the Linear
+card shows the address and takes the signing secret. The plugin below is for
+running the Linear calls from your own server.
 
 ## Setup (self-run plugin)
 
@@ -18694,15 +18716,19 @@ the MCP server reads `MUSHI_API_ENDPOINT`. The CLI needs https except on
   `127.0.0.1:8000`, behind `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
 - The database's scheduled jobs call your own functions through the internal
   gateway with a generated secret, never Mushi Mushi Cloud.
-- The crawler and the synthetic checks call public addresses only. To check an
-  app inside your own network, set `MUSHI_ALLOW_PRIVATE_APP_HOSTS=1` in `.env`
-  and run `docker compose up -d`. Give the app's address as an `https://` host
-  name, not an IP address or a `.local` name. Everyone who can edit an app's
-  inventory or crawler settings then chooses which internal host the server
-  calls. `mushi.sh update` does not change your compose files: if
+- The crawler, the synthetic checks, plugin webhooks and Jira call public
+  addresses only. To reach an app, a plugin webhook or Jira inside your own network, set
+  `MUSHI_ALLOW_PRIVATE_APP_HOSTS=1` in `.env` and run `docker compose up -d`.
+  Give the address as an `https://` host name, not an IP address or a `.local`
+  name. Everyone who can edit an app's inventory, crawler settings, plugins or
+  Jira address then chooses which internal host the server calls. Reward
+  webhooks call public addresses only, also with this setting. `mushi.sh update` does not change your compose files: if
   `docker-compose.mushi.yml` does not name the setting yet, add
   `MUSHI_ALLOW_PRIVATE_APP_HOSTS: ${MUSHI_ALLOW_PRIVATE_APP_HOSTS:-0}` under
   `functions`, `environment`.
+- An app's own file storage has to be at a public `https://` address too. For
+  storage inside your own network, set `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT=1`
+  the same way.
 
 ### What's running
 
@@ -19215,8 +19241,8 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `MUSHI_SELF_PROJECT_ID` | Optional | — | — |
 | `MUSHI_ALLOW_INTERNAL_PUSH` | Optional | — | — |
 | `MUSHI_ALLOW_LOCAL_SANDBOX` | Optional | — | — |
-| `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | — | — |
-| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | Self-host: 1 lets the crawler and the synthetic checks call an app in your own network, by its https host name. Everyone who can edit an app's inventory or crawler settings then chooses which internal host this server calls, so set it only where you trust them all. Default: off. |
+| `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | `off` | Self-host: 1 lets an app keep its files in storage inside your own network, also over http. Everyone who can edit an app's storage settings then chooses which internal host this server calls. Default: off. |
+| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | Self-host: 1 lets the crawler, the synthetic checks, plugin webhooks and Jira call a host in your own network, by its https host name. Everyone who can edit an app's inventory, crawler settings, plugins or Jira address then chooses which internal host this server calls, so set it only where you trust them all. Default: off. |
 | `JIRA_DONE_TRANSITION_ID` | Optional | — | — |
 | `CURSOR_USE_V0_WEBHOOK` | Optional | — | — |
 | `MUSHI_CI_SYNC_BATCH` | Optional | — | — |
@@ -19309,7 +19335,8 @@ The `deploy/.env` file Compose reads. Generate it with `npx mushi-mushi selfhost
 | `MUSHI_INIT_ORG_NAME` | Optional | — | — |
 | `MUSHI_INIT_PROJECT_NAME` | Optional | — | — |
 | `MUSHI_INIT_REPORTER_KEY` | Optional | — | — |
-| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | 1 lets the crawler and the synthetic checks call an app at a private address in your network. |
+| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | 1 lets the crawler, the synthetic checks, plugin webhooks and Jira call a private address in your network. |
+| `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | — | 1 lets an app keep its files in storage inside your network. |
 
 ## Console build (`VITE_*`)
 
@@ -19517,6 +19544,8 @@ Docker Compose: `git pull`, then `docker compose -f deploy/docker-compose.yml --
 ### Upgrade notes
 
 Read these before you upgrade past the version named. Each says what goes away and what to do first. Versions are the `mushi-mushi` package's (the self-host images are tagged `<version>-selfhost.<date>`).
+
+**After 1.49.1, completing a Linear issue in Linear marks every open report linked to it fixed**, also a report that was linked before you upgraded, once you have [added the Linear webhook](/admin/integrations).
 
 **1.43.0 removes the Experiments API.** No published Mushi Mushi SDK, CLI or MCP called it.
 
@@ -24078,9 +24107,9 @@ trigger, so a manual dispatch is the normal path:
 gh workflow run release.yml --ref master
 ```
 
-  **Brand-new packages** need a one-time bootstrap publish (no provenance) so the
-  package exists on the registry before a Trusted Publisher rule can be attached.
-  See the repo runbook for the `pnpm bootstrap:new-package` flow.
+  **Brand-new packages** must exist on npm before a Trusted Publisher rule can be
+  added. A maintainer stages the first version with `pnpm stage:new-packages` and
+  approves it with 2FA. The steps are in section 1.3 of the repo runbook.
 
 ## Edge Functions, admin & docs
 
@@ -24535,15 +24564,18 @@ description: Every REST route an API key can call, generated from the server cod
 
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
-- **The contract** (OpenAPI 2.2.0): 76 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (421 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The contract** (OpenAPI 2.3.0): 111 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
+- **The reference**: every other route an API key or nobody can call (387 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
 | Status | Routes | Meaning |
 | --- | ---: | --- |
-| `contract` | 67 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
-| `contract-debt` | 358 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
+| `contract` | 102 | In the OpenAPI contract (listed below). Stable. The other 9 contract operations need a console session. |
+| `contract-debt` | 233 | Works with an API key, but is not a stable contract yet: it can change between releases. Routes move into the contract over time; the gate fails if this count grows past its recorded maximum. |
+| `console-only` | 77 | Only the Mushi Mushi console calls it. It is shaped for one screen and changes with it, so it is no promise to anyone else. |
+| `repo-script` | 3 | Only a script in this repository calls it, for our own upkeep. |
+| `no-known-caller` | 11 | Nothing in this repository calls it, and none of these 11 routes was called in the 7 days of logs to 2026-12-23. That does not prove it is unused, so it stays, but it is not promised to anyone (BL-293). |
 | `no-api-key` | 44 | Called without a project API key: discovery and health, public pages, sign-in and OAuth steps, signed links, and routes that check their own credential inside the handler. |
 | `webhook-receiver` | 8 | Called by another service (GitHub, Sentry, Slack and others), which proves itself with a signature or an OAuth exchange. |
 | `worker` | 11 | Called by a Mushi Mushi worker daemon with its worker:run key. |
@@ -24565,6 +24597,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | GET | `/v1/admin/inventory/{projectId}` | Current inventory.yaml snapshot | mcp:read, console session |
 | GET | `/v1/admin/inventory/{projectId}/findings` | Latest gate findings (5-gate composite) | mcp:read, console session |
 | GET | `/v1/admin/orgs/{orgId}/break-even` | How many paying customers each app needs | mcp:read, console session |
+| POST | `/v1/admin/pdca/improve-qa-stories` | Rewrite the tests that failed | mcp:write, console session |
 | GET | `/v1/admin/projects/{id}/ai-probes` | Endpoint probes: target, proof and last run | mcp:read, console session |
 | POST | `/v1/admin/projects/{id}/ai-probes/run` | Run the endpoint probes | mcp:write, console session |
 | GET | `/v1/admin/projects/{id}/ai-scan` | AI and agents scan: findings and last run | mcp:read, console session |
@@ -24587,6 +24620,8 @@ Routes that only the console's signed-in session can call are not listed here. S
 | PUT | `/v1/admin/projects/{id}/videos/voices` | Send the voices to compare for one video | mcp:write, videos:write, console session |
 | POST | `/v1/admin/projects/{id}/videos/voices/pick` | Pick a voice for a video | mcp:write, videos:write, console session |
 | GET | `/v1/admin/projects/{id}/videos/voices/picks` | The voice picked for each video | mcp:read, videos:write, console session |
+| POST | `/v1/admin/projects/{pid}/timeline/baselines` | Keep the current screenshots as one version’s look | mcp:write, console session |
+| GET | `/v1/admin/releases` | List releases | mcp:read, console session |
 | GET | `/v1/admin/releases/deploys` | What is live, and what each deploy carried | mcp:read, console session |
 | GET | `/v1/admin/reports` | List recent reports | mcp:read, console session |
 | GET | `/v1/admin/reports/{id}` | Get a single report | mcp:read, console session |
@@ -24596,6 +24631,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | GET | `/v1/admin/telegram/status` | Telegram inbox status: token saved, webhook registered, bound chats | console session |
 | GET | `/v1/health` | Liveness: is the API up (no key needed) | none |
 | POST | `/v1/ingest/metrics` | Code-health and bundle-size metrics from CI (feeds the code_health gate) | report:write |
+| POST | `/v1/ingest/recipe/events` | Tell Mushi Mushi that a build, a deploy or a release happened | report:write |
 | POST | `/v1/ingest/runner` | Runner host heartbeat or job memory sample (`mushi runner heartbeat`, runner job hooks) | runner:write |
 | POST | `/v1/ingest/spans` | Backend OpenTelemetry-style spans, joined to reports by trace id | report:write |
 | POST | `/v1/intake/voice` | Voice intake — transcript or audio → report (+ draft-PR confirmation gate) | voice:write, console session |
@@ -24604,6 +24640,8 @@ Routes that only the console's signed-in session can call are not listed here. S
 | POST | `/v1/intake/voice/{id}/confirm` | Voice intake — confirm the verbatim transcript and dispatch the draft-PR fix | voice:write, console session |
 | GET | `/v1/intake/voice/sessions` | Voice intake — list recent sessions for the project | mcp:read, voice:write, console session |
 | POST | `/v1/intake/voice/upload-url` | Voice intake — mint a signed upload URL into the private voice-intake bucket | voice:write, console session |
+| GET | `/v1/notifications` | The reporter’s updates as a list | report:write |
+| POST | `/v1/notifications/{id}/read` | Mark one update as read | report:write |
 | POST | `/v1/ops/events` | Record one operational event from an app server (payment, release, alert) and post it to the team Slack | ops:write |
 | POST | `/v1/ops/slack/commands` | The team's Slack slash command (status, sales, releases, alerts, bugs, ci, apps, mute, unmute, help) | none |
 | POST | `/v1/ops/slack/interactions` | Ops message buttons: Acknowledge, Mute 24h | none |
@@ -24611,11 +24649,39 @@ Routes that only the console's signed-in session can call are not listed here. S
 | POST | `/v1/push/subscriptions` | Web Push — register this device for the signed-in console user | console session |
 | POST | `/v1/push/test` | Web Push — send a test notification to every device registered for the signed-in user | console session |
 | GET | `/v1/push/vapid-public-key` | Web Push — the applicationServerKey the browser needs before it can subscribe | none |
+| GET | `/v1/reporter/feature-board` | Feature requests people can vote on | report:write |
+| POST | `/v1/reporter/feature-board/{id}/vote` | Vote for a feature request, or take the vote back | report:write |
+| GET | `/v1/reporter/notification-prefs` | How the reporter wants to hear about updates | report:write |
+| PUT | `/v1/reporter/notification-prefs` | Change how the reporter hears about updates | report:write |
+| POST | `/v1/reporter/notifications/read-all` | Mark all of the reporter’s updates as read | report:write |
+| DELETE | `/v1/reporter/push-subscriptions` | Stop push notifications to one browser | report:write |
+| POST | `/v1/reporter/push-subscriptions` | Send updates to this browser as push notifications | report:write |
+| GET | `/v1/reporter/reports` | The reporter’s own reports | report:write |
+| GET | `/v1/reporter/reports/{id}` | One of the reporter’s reports, with what happened to it | report:write |
+| GET | `/v1/reporter/reports/{id}/comments` | Messages on one of the reporter’s reports | report:write |
+| POST | `/v1/reporter/reports/{id}/read` | Mark one report’s updates as read | report:write |
+| POST | `/v1/reporter/reports/{id}/reopen` | Say that a closed report is not fixed | report:write |
+| POST | `/v1/reporter/reports/{id}/reply` | Reply as the reporter, or say whether the fix works | report:write |
+| GET | `/v1/reporter/updates` | How many updates are unread, and the newest three | report:write |
 | POST | `/v1/reports` | File one bug report | report:write |
 | GET | `/v1/reports/{id}/status` | Status of one report this project filed | report:write |
 | POST | `/v1/reports/batch` | File up to 10 reports in one call (offline queues) | report:write |
 | GET | `/v1/reports/by-trace` | Reports that share a W3C or Sentry trace id (Sentry → Mushi Mushi deep links) | report:write |
+| POST | `/v1/sdk/activity` | Send what a person did in the app, for points | report:write |
+| POST | `/v1/sdk/assistant` | Ask the in-app assistant | report:write |
 | GET | `/v1/sdk/config` | Runtime widget config the console set for this project (the SDK merges it over its own defaults) | report:write |
+| POST | `/v1/sdk/discovery` | Tell Mushi Mushi which page was opened | report:write |
+| POST | `/v1/sdk/events` | Send product events | report:write |
+| GET | `/v1/sdk/hall-of-fame` | The board of contributors | report:write |
+| DELETE | `/v1/sdk/me` | Delete a person | report:write |
+| POST | `/v1/sdk/me/consent` | Save a person’s yes or no to rewards | report:write |
+| GET | `/v1/sdk/me/credits` | Releases that thank a person | report:write |
+| GET | `/v1/sdk/me/export` | A copy of what is stored about a person | report:write |
+| GET | `/v1/sdk/me/history` | What earned a person points | report:write |
+| GET | `/v1/sdk/me/points` | A person’s points and tier | report:write |
+| GET | `/v1/sdk/me/tier` | A person’s tier | report:write |
+| POST | `/v1/sdk/session` | Start, continue or end a visit | report:write |
+| POST | `/v1/security/results` | Send the result of a security scan from CI | mcp:write |
 | GET | `/v1/sync/ingest-setup` | Is ingest wired up: key, first report, SDK heartbeat (any project key; what `mushi doctor` and diagnose_setup read) | none |
 | GET | `/v1/sync/lessons` | Lessons: rules learned from repeated bugs, for your editor to read before a fix | mcp:read |
 | GET | `/v1/sync/lessons/{id}` | One lesson | mcp:read |
@@ -24626,6 +24692,7 @@ Routes that only the console's signed-in session can call are not listed here. S
 | GET | `/v1/sync/stats` | Report counts by status and severity | mcp:read |
 | GET | `/v1/sync/two-way-health` | Reporter two-way health: latest SDK heartbeat, unread reporter notifications, admin replies in the last 7 days | mcp:read |
 | GET | `/v1/sync/whoami` | Which project this key belongs to, with report counts and linked repos (any project key) | none |
+| POST | `/v1/ux/captures/build-ready` | Tell Mushi Mushi that the app’s debug build is ready for screenshots | mcp:write, console session |
 | POST | `/v1/webhooks/slack/commands` | Slack slash command /mushi voice \<text\> \| list \| open \<id\> \| resolve \<id\> \| help | none |
 | POST | `/v1/webhooks/slack/events` | Slack Events API receiver (url_verification, message with audio files[], file_shared) | none |
 
@@ -24643,7 +24710,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/approvals` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/approvals` | API key or console session | `console-only` | api |
 | GET | `/v1/admin/approvals/{id}` | API key or console session | `contract-debt` | api |
 
 ### admin/auth
@@ -24651,14 +24718,14 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
 | GET | `/v1/admin/auth/manifest` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
-| POST | `/v1/admin/auth/register` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/auth/register` | API key or console session | `no-known-caller` | api |
 
 ### admin/billing
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
 | GET | `/v1/admin/billing` | API key or console session | `contract-debt` | api |
-| PUT | `/v1/admin/billing/alert-email` | API key or console session | `contract-debt` | api |
+| PUT | `/v1/admin/billing/alert-email` | API key or console session | `console-only` | api |
 | PUT | `/v1/admin/billing/spend-cap` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/billing/stats` | API key or console session | `contract-debt` | api |
 
@@ -24672,18 +24739,18 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/byok/credits` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/byok/health` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/byok/credits` | API key or console session | `console-only` | api-repo |
+| GET | `/v1/admin/byok/health` | API key or console session | `no-known-caller` | api-repo |
 | GET | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/byok/keys` | API key or console session | `contract-debt` | api-repo |
 | DELETE | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api-repo |
-| PATCH | `/v1/admin/byok/keys/{keyId}` | API key or console session | `contract-debt` | api-repo |
-| PUT | `/v1/admin/byok/keys/{keyId}/expiry` | API key or console session | `contract-debt` | api-repo |
-| PATCH | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api-repo |
-| POST | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `contract-debt` | api-repo |
+| PATCH | `/v1/admin/byok/keys/{keyId}` | API key or console session | `console-only` | api-repo |
+| PUT | `/v1/admin/byok/keys/{keyId}/expiry` | API key or console session | `console-only` | api-repo |
+| PATCH | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `console-only` | api-repo |
+| POST | `/v1/admin/byok/keys/{keyId}/scope` | API key or console session | `console-only` | api-repo |
 | PATCH | `/v1/admin/byok/keys/{keyId}/spend-down` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/byok/keys/{keyId}/test` | API key or console session | `contract-debt` | api-repo |
-| PUT | `/v1/admin/byok/keys/{keyId}/usage-meter` | API key or console session | `contract-debt` | api-more |
+| PUT | `/v1/admin/byok/keys/{keyId}/usage-meter` | API key or console session | `console-only` | api-more |
 | GET | `/v1/admin/byok/spend-down` | API key or console session | `contract-debt` | api-ext |
 
 ### admin/ci
@@ -24699,10 +24766,10 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/ci/cost-fixes` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/ci/cost-fixes` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/ci/cost-fixes/{id}` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/ci/jobs/{id}/cancel` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/ci/jobs/{id}/debug` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/ci/jobs/{id}/explain` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/ci/jobs/{id}/rerun` | API key or console session | `contract-debt` | api-ext |
+| POST | `/v1/admin/ci/jobs/{id}/cancel` | API key or console session | `console-only` | api-ext |
+| GET | `/v1/admin/ci/jobs/{id}/debug` | API key or console session | `console-only` | api-ext |
+| POST | `/v1/admin/ci/jobs/{id}/explain` | API key or console session | `console-only` | api-ext |
+| POST | `/v1/admin/ci/jobs/{id}/rerun` | API key or console session | `console-only` | api-ext |
 | GET | `/v1/admin/ci/overview` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/ci/placement` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/ci/placement/preview` | API key or console session | `contract-debt` | api-ext |
@@ -24747,9 +24814,9 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
 | GET | `/v1/admin/feature-board` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/feature-board/{id}` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/feature-board/{id}/comments` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/feature-board/stats` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/feature-board/{id}` | API key or console session | `no-known-caller` | api-ext |
+| GET | `/v1/admin/feature-board/{id}/comments` | API key or console session | `no-known-caller` | api-ext |
+| GET | `/v1/admin/feature-board/stats` | API key or console session | `no-known-caller` | api-ext |
 
 ### admin/findings
 
@@ -24782,7 +24849,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/fullstack-audit/stats` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/fullstack-audit/stats` | API key or console session | `console-only` | api-ext |
 
 ### admin/graph
 
@@ -24817,29 +24884,29 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/admin/inventory/{projectId}` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/inventory/{projectId}/agents.md` | API key or console session | `contract-debt` | api-ext |
+| POST | `/v1/admin/inventory/{projectId}` | API key or console session | `console-only` | api-ext |
+| GET | `/v1/admin/inventory/{projectId}/agents.md` | API key or console session | `no-known-caller` | api-ext |
 | GET | `/v1/admin/inventory/{projectId}/diff` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/inventory/{projectId}/discovery` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/inventory/{projectId}/gates/run` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/inventory/{projectId}/map-from-live` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/inventory/{projectId}/map-runs` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/inventory/{projectId}/proposals` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/inventory/{projectId}/proposals/{id}` | API key or console session | `contract-debt` | api-ext |
-| PATCH | `/v1/admin/inventory/{projectId}/proposals/{id}` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/inventory/{projectId}/proposals/{id}/accept` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/inventory/{projectId}/proposals/{id}/discard` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/inventory/{projectId}/proposals` | API key or console session | `console-only` | api-ext |
+| GET | `/v1/admin/inventory/{projectId}/proposals/{id}` | API key or console session | `console-only` | api-ext |
+| PATCH | `/v1/admin/inventory/{projectId}/proposals/{id}` | API key or console session | `console-only` | api-ext |
+| POST | `/v1/admin/inventory/{projectId}/proposals/{id}/accept` | API key or console session | `console-only` | api-ext |
+| POST | `/v1/admin/inventory/{projectId}/proposals/{id}/discard` | API key or console session | `console-only` | api-ext |
 | POST | `/v1/admin/inventory/{projectId}/propose` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/inventory/{projectId}/reconcile` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/inventory/{projectId}/settings` | API key or console session | `contract-debt` | api-ext |
+| POST | `/v1/admin/inventory/{projectId}/reconcile` | API key or console session | `console-only` | api-ext |
+| GET | `/v1/admin/inventory/{projectId}/settings` | API key or console session | `console-only` | api-ext |
 | PATCH | `/v1/admin/inventory/{projectId}/settings` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/inventory/{projectId}/status-history` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/inventory/{projectId}/status-history` | API key or console session | `console-only` | api-ext |
 | PATCH | `/v1/admin/inventory/{projectId}/stories/{qaStoryId}/approval` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/inventory/{projectId}/stories/{storyNodeId}/generate-test` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/inventory/{projectId}/stories/pending-review` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/inventory/{projectId}/synthetic/{actionNodeId}/history` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/inventory/{projectId}/synthetic/{actionNodeId}/history` | API key or console session | `console-only` | api-ext |
 | POST | `/v1/admin/inventory/{projectId}/test-gen/from-report/{reportId}` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/inventory/{projectId}/user-stories` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/inventory/{projectId}/user-stories` | API key or console session | `console-only` | api-ext |
 
 ### admin/judge
 
@@ -24877,19 +24944,19 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | DELETE | `/v1/admin/orgs/{orgId}/accounts/{id}` | API key or console session | `contract-debt` | api-loop |
 | PATCH | `/v1/admin/orgs/{orgId}/accounts/{id}` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/accounts/export` | API key or console session | `contract-debt` | api-loop |
-| PUT | `/v1/admin/orgs/{orgId}/break-even/apps/{projectId}` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/orgs/{orgId}/break-even/lines` | API key or console session | `contract-debt` | api-loop |
-| PUT | `/v1/admin/orgs/{orgId}/break-even/overrides` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/orgs/{orgId}/break-even/sources` | API key or console session | `contract-debt` | api-loop |
-| PUT | `/v1/admin/orgs/{orgId}/break-even/team` | API key or console session | `contract-debt` | api-loop |
+| PUT | `/v1/admin/orgs/{orgId}/break-even/apps/{projectId}` | API key or console session | `console-only` | api-loop |
+| POST | `/v1/admin/orgs/{orgId}/break-even/lines` | API key or console session | `repo-script` | api-loop |
+| PUT | `/v1/admin/orgs/{orgId}/break-even/overrides` | API key or console session | `console-only` | api-loop |
+| GET | `/v1/admin/orgs/{orgId}/break-even/sources` | API key or console session | `repo-script` | api-loop |
+| PUT | `/v1/admin/orgs/{orgId}/break-even/team` | API key or console session | `console-only` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/connector-actions` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/orgs/{orgId}/connector-actions` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/orgs/{orgId}/connectors` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/orgs/{orgId}/digest` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/orgs/{orgId}/digest` | API key or console session | `console-only` | api-repo |
 | PATCH | `/v1/admin/orgs/{orgId}/domains/{id}` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
 | PUT | `/v1/admin/orgs/{orgId}/funnel` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/orgs/{orgId}/monetization` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/orgs/{orgId}/monetization` | API key or console session | `console-only` | api-loop |
 | GET | `/v1/admin/orgs/{orgId}/portfolio` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/orgs/{orgId}/portfolio/changes` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/orgs/{orgId}/portfolio/findings` | API key or console session | `contract-debt` | api-repo |
@@ -24918,14 +24985,14 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{id}/audit` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/autofix` | API key or console session | `contract-debt` | api |
 | POST | `/v1/admin/projects/{id}/autofix/toggle` | API key or console session | `contract-debt` | api |
-| POST | `/v1/admin/projects/{id}/codebase/analyze` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/projects/{id}/codebase/analyze/{jobId}` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/analyze` | API key or console session | `console-only` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/analyze/{jobId}` | API key or console session | `console-only` | api-repo |
 | POST | `/v1/admin/projects/{id}/codebase/chat` | API key or console session | `contract-debt` | api-repo |
-| POST | `/v1/admin/projects/{id}/codebase/chat/stream` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/projects/{id}/codebase/chat/threads` | API key or console session | `contract-debt` | api-repo |
-| DELETE | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-repo |
-| PATCH | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}/messages` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/chat/stream` | API key or console session | `console-only` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/chat/threads` | API key or console session | `console-only` | api-repo |
+| DELETE | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `console-only` | api-repo |
+| PATCH | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}` | API key or console session | `console-only` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/chat/threads/{threadId}/messages` | API key or console session | `console-only` | api-repo |
 | GET | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/codebase/diagram` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/codebase/diagram/overlay` | API key or console session | `contract-debt` | api-repo |
@@ -24937,51 +25004,51 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{id}/codebase/impact` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/codebase/knowledge/graph` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/codebase/search` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-repo |
-| PATCH | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `console-only` | api-repo |
+| PATCH | `/v1/admin/projects/{id}/codebase/settings` | API key or console session | `console-only` | api-repo |
 | GET | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-repo |
-| POST | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `contract-debt` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/summary` | API key or console session | `console-only` | api-repo |
 | GET | `/v1/admin/projects/{id}/codebase/tour` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-repo |
-| POST | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `contract-debt` | api-repo |
-| POST | `/v1/admin/projects/{id}/codebase/wiki/sources/{sourceId}/retry` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/projects/{id}/design` | API key or console session | `contract-debt` | api-repo |
-| POST | `/v1/admin/projects/{id}/design/changes` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `console-only` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/wiki/sources` | API key or console session | `console-only` | api-repo |
+| POST | `/v1/admin/projects/{id}/codebase/wiki/sources/{sourceId}/retry` | API key or console session | `console-only` | api-repo |
+| GET | `/v1/admin/projects/{id}/design` | API key or console session | `console-only` | api-repo |
+| POST | `/v1/admin/projects/{id}/design/changes` | API key or console session | `console-only` | api-repo |
 | GET | `/v1/admin/projects/{id}/design/deviance` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/design/deviance/run` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/projects/{id}/design/directions` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/design/directions` | API key or console session | `console-only` | api-repo |
 | POST | `/v1/admin/projects/{id}/design/dispatch-findings` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/design/excerpt` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api-repo |
 | PUT | `/v1/admin/projects/{id}/design/settings` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/design/tokens` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/evolution-history` | API key or console session | `contract-debt` | api-repo |
-| POST | `/v1/admin/projects/{id}/fixes/dry-run` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{id}/fixes/dry-run` | API key or console session | `console-only` | api |
 | GET | `/v1/admin/projects/{id}/ingest-setup` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/journeys` | API key or console session | `contract-debt` | api-loop |
-| PUT | `/v1/admin/projects/{id}/journeys/recording` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{id}/journeys/scan` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/projects/{id}/journeys` | API key or console session | `contract-debt` | api-ext |
+| PUT | `/v1/admin/projects/{id}/journeys/recording` | API key or console session | `contract-debt` | api-ext |
+| POST | `/v1/admin/projects/{id}/journeys/scan` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/local-followups` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/preflight` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/projects/{id}/privacy-status` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/privacy-status` | API key or console session | `no-known-caller` | api-repo |
 | GET | `/v1/admin/projects/{id}/radar` | API key or console session | `contract-debt` | api-more |
 | POST | `/v1/admin/projects/{id}/radar/run` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/projects/{id}/recipe` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/recipe/changes` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/recipe/changes/{jobId}` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/projects/{id}/recipe/changes/{jobId}/stream` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/projects/{id}/recipe/changes/{jobId}/stream` | API key or console session | `console-only` | api-ext |
 | GET | `/v1/admin/projects/{id}/recipe/drift` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/projects/{id}/recipe/elements/{element}` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{id}/recipe/elements/{element}` | API key or console session | `console-only` | api-repo |
 | GET | `/v1/admin/projects/{id}/recipe/history` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{id}/recipe/refresh` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{id}/recipe/sources` | API key or console session | `contract-debt` | api-ext |
-| PUT | `/v1/admin/projects/{id}/releases/{rid}/commit` | API key or console session | `contract-debt` | api-loop |
+| PUT | `/v1/admin/projects/{id}/releases/{rid}/commit` | API key or console session | `console-only` | api-loop |
 | GET | `/v1/admin/projects/{id}/releases/{rid}/kit` | API key or console session | `contract-debt` | api-loop |
-| PUT | `/v1/admin/projects/{id}/releases/{rid}/kit` | API key or console session | `contract-debt` | api-loop |
-| DELETE | `/v1/admin/projects/{id}/releases/{rid}/kit/assets/{aid}` | API key or console session | `contract-debt` | api-loop |
+| PUT | `/v1/admin/projects/{id}/releases/{rid}/kit` | API key or console session | `console-only` | api-loop |
+| DELETE | `/v1/admin/projects/{id}/releases/{rid}/kit/assets/{aid}` | API key or console session | `console-only` | api-loop |
 | POST | `/v1/admin/projects/{id}/releases/{rid}/kit/assets/{aid}/finalize` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/releases/{rid}/kit/export` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{id}/releases/{rid}/kit/refresh` | API key or console session | `contract-debt` | api-loop |
+| POST | `/v1/admin/projects/{id}/releases/{rid}/kit/refresh` | API key or console session | `console-only` | api-loop |
 | POST | `/v1/admin/projects/{id}/releases/{rid}/kit/store-upload` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/releases/{rid}/kit/uploads` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{id}/repo-cleanup` | API key or console session | `contract-debt` | api-loop |
@@ -24992,7 +25059,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
 | PUT | `/v1/admin/projects/{id}/sdk-config` | API key or console session | `contract-debt` | api |
 | GET | `/v1/admin/projects/{id}/security-proof` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{id}/security-workflow` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/projects/{id}/security-workflow` | API key or console session | `console-only` | api-loop |
 | POST | `/v1/admin/projects/{id}/sentry/import` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{id}/store` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{id}/store/review` | API key or console session | `contract-debt` | api-loop |
@@ -25000,45 +25067,44 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/projects/{id}/store/reviews/pull` | API key or console session | `contract-debt` | api-loop |
 | PUT | `/v1/admin/projects/{id}/store/reviews/settings` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{id}/verify-workflow` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/projects/{id}/vulnerabilities` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{id}/vulnerabilities/scan` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{pid}/fresh-eyes` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/projects/{id}/vulnerabilities` | API key or console session | `console-only` | api-loop |
+| POST | `/v1/admin/projects/{id}/vulnerabilities/scan` | API key or console session | `console-only` | api-loop |
+| GET | `/v1/admin/projects/{pid}/fresh-eyes` | API key or console session | `console-only` | api-loop |
 | POST | `/v1/admin/projects/{pid}/fresh-eyes` | API key or console session | `contract-debt` | api-loop |
-| GET | `/v1/admin/projects/{pid}/fresh-eyes/{runId}` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/projects/{pid}/fresh-eyes/{runId}` | API key or console session | `console-only` | api-loop |
 | PUT | `/v1/admin/projects/{pid}/fresh-eyes/{runId}` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/fresh-eyes/{runId}/findings` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/fresh-eyes/{runId}/uploads` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{pid}/integrations` | API key or console session | `contract-debt` | api |
-| POST | `/v1/admin/projects/{pid}/integrations/discord/test` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/discord/test` | API key or console session | `console-only` | api |
 | POST | `/v1/admin/projects/{pid}/integrations/probe/{kind}` | API key or console session | `contract-debt` | api |
 | POST | `/v1/admin/projects/{pid}/integrations/slack/test` | API key or console session | `contract-debt` | api |
-| POST | `/v1/admin/projects/{pid}/integrations/teams/test` | API key or console session | `contract-debt` | api |
+| POST | `/v1/admin/projects/{pid}/integrations/teams/test` | API key or console session | `console-only` | api |
 | GET | `/v1/admin/projects/{pid}/personas` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{pid}/personas` | API key or console session | `contract-debt` | api-loop |
-| DELETE | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `contract-debt` | api-loop |
-| PATCH | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `contract-debt` | api-loop |
+| POST | `/v1/admin/projects/{pid}/personas` | API key or console session | `console-only` | api-loop |
+| DELETE | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `console-only` | api-loop |
+| PATCH | `/v1/admin/projects/{pid}/personas/{id}` | API key or console session | `console-only` | api-loop |
 | GET | `/v1/admin/projects/{pid}/pull-requests` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{pid}/qa-coverage` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/projects/{pid}/qa-stories/{sid}/run` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/projects/{pid}/qa-stories/{sid}/runs` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/projects/{pid}/safety` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/projects/{pid}/safety` | API key or console session | `console-only` | api-loop |
 | POST | `/v1/admin/projects/{pid}/sdk-upgrade` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/stream` | API key or console session | `contract-debt` | api-repo |
-| POST | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/sync` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/stream` | API key or console session | `console-only` | api-repo |
+| POST | `/v1/admin/projects/{pid}/sdk-upgrade/{id}/sync` | API key or console session | `console-only` | api-repo |
 | GET | `/v1/admin/projects/{pid}/timeline` | API key or console session | `contract-debt` | api-loop |
-| POST | `/v1/admin/projects/{pid}/timeline/baselines` | API key or console session | `contract-debt` | api-loop |
-| PATCH | `/v1/admin/projects/{pid}/timeline/baselines/{id}` | API key or console session | `contract-debt` | api-loop |
+| PATCH | `/v1/admin/projects/{pid}/timeline/baselines/{id}` | API key or console session | `console-only` | api-loop |
 | GET | `/v1/admin/projects/{pid}/timeline/run-plan` | API key or console session | `contract-debt` | api-loop |
-| PATCH | `/v1/admin/projects/{pid}/timeline/settings` | API key or console session | `contract-debt` | api-loop |
+| PATCH | `/v1/admin/projects/{pid}/timeline/settings` | API key or console session | `console-only` | api-loop |
 | GET | `/v1/admin/projects/{pid}/timeline/surfaces/{key}` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/projects/{pid}/ux-runs` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{pid}/ux-runs/{runId}` | API key or console session | `contract-debt` | api-repo |
 | PUT | `/v1/admin/projects/{pid}/ux-runs/{runId}` | API key or console session | `contract-debt` | api-repo |
-| GET | `/v1/admin/projects/{pid}/ux-runs/{runId}/pull-request` | API key or console session | `contract-debt` | api-repo |
+| GET | `/v1/admin/projects/{pid}/ux-runs/{runId}/pull-request` | API key or console session | `console-only` | api-repo |
 | POST | `/v1/admin/projects/{pid}/ux-runs/{runId}/surfaces/{key}/report` | API key or console session | `contract-debt` | api-repo |
 | POST | `/v1/admin/projects/{pid}/ux-runs/{runId}/uploads` | API key or console session | `contract-debt` | api-repo |
 | GET | `/v1/admin/projects/{pid}/ux-scorecard` | API key or console session | `contract-debt` | api-loop |
-| PATCH | `/v1/admin/projects/{pid}/ux-scorecard` | API key or console session | `contract-debt` | api-loop |
+| PATCH | `/v1/admin/projects/{pid}/ux-scorecard` | API key or console session | `console-only` | api-loop |
 | PUT | `/v1/admin/projects/{pid}/ux-scorecard/{runId}` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/ux-scorecard/{runId}/file` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/admin/projects/{pid}/ux-scorecard/{runId}/group` | API key or console session | `contract-debt` | api-loop |
@@ -25055,7 +25121,6 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/releases` | API key or console session | `contract-debt` | api-loop |
 | DELETE | `/v1/admin/releases/{id}` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/releases/{id}` | API key or console session | `contract-debt` | api-loop |
 | PATCH | `/v1/admin/releases/{id}` | API key or console session | `contract-debt` | api-loop |
@@ -25083,16 +25148,16 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/admin/reporter-updates-mode` | API key or console session | `contract-debt` | api-loop |
+| GET | `/v1/admin/reporter-updates-mode` | API key or console session | `console-only` | api-loop |
 
 ### admin/reports
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
 | PATCH | `/v1/admin/reports/{id}` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/reports/{id}/blast-radius` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/reports/{id}/fix-context` | API key or console session | `contract-debt` | api |
-| GET | `/v1/admin/reports/{id}/replay-url` | API key or console session | `contract-debt` | api |
+| GET | `/v1/admin/reports/{id}/blast-radius` | API key or console session | `no-known-caller` | api |
+| GET | `/v1/admin/reports/{id}/fix-context` | API key or console session | `repo-script` | api |
+| GET | `/v1/admin/reports/{id}/replay-url` | API key or console session | `console-only` | api |
 | POST | `/v1/admin/reports/{id}/reply` | API key or console session | `contract-debt` | api |
 | POST | `/v1/admin/reports/{id}/request-info` | API key or console session | `contract-debt` | api-loop |
 | GET | `/v1/admin/reports/{id}/timeline` | API key or console session | `contract-debt` | api |
@@ -25118,18 +25183,18 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | --- | --- | --- | --- | --- |
 | GET | `/v1/admin/skills` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/skills/{slug}` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/skills/cloud-readiness` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/skills/cloud-readiness` | API key or console session | `console-only` | api-ext |
 | GET | `/v1/admin/skills/pipelines` | API key or console session | `contract-debt` | api-ext |
 | POST | `/v1/admin/skills/pipelines` | API key or console session | `contract-debt` | api-ext |
-| DELETE | `/v1/admin/skills/pipelines/{id}` | API key or console session | `contract-debt` | api-ext |
+| DELETE | `/v1/admin/skills/pipelines/{id}` | API key or console session | `console-only` | api-ext |
 | GET | `/v1/admin/skills/pipelines/{id}` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/skills/pipelines/{runId}/start` | API key or console session | `contract-debt` | api-ext |
+| POST | `/v1/admin/skills/pipelines/{runId}/start` | API key or console session | `no-known-caller` | api-ext |
 | POST | `/v1/admin/skills/pipelines/{runId}/steps/{stepIndex}/checkin` | API key or console session | `contract-debt` | api-ext |
 | GET | `/v1/admin/skills/sources` | API key or console session | `contract-debt` | api-ext |
-| POST | `/v1/admin/skills/sources` | API key or console session | `contract-debt` | api-ext |
-| DELETE | `/v1/admin/skills/sources/{id}` | API key or console session | `contract-debt` | api-ext |
+| POST | `/v1/admin/skills/sources` | API key or console session | `console-only` | api-ext |
+| DELETE | `/v1/admin/skills/sources/{id}` | API key or console session | `console-only` | api-ext |
 | POST | `/v1/admin/skills/sources/{id}/sync` | API key or console session | `contract-debt` | api-ext |
-| GET | `/v1/admin/skills/stats` | API key or console session | `contract-debt` | api-ext |
+| GET | `/v1/admin/skills/stats` | API key or console session | `console-only` | api-ext |
 
 ### admin/stats
 
@@ -25151,7 +25216,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/admin/work/code-audit/collapse` | API key or console session | `contract-debt` | api-more |
 | POST | `/v1/admin/work/key` | API key or console session | `contract-debt` | api-more |
 | GET | `/v1/admin/work/lanes` | API key or console session | `contract-debt` | api-more |
-| GET | `/v1/admin/work/stats` | API key or console session | `contract-debt` | api-ext, api-more |
+| GET | `/v1/admin/work/stats` | API key or console session | `console-only` | api-ext, api-more |
 
 ### agent-card
 
@@ -25199,7 +25264,6 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | POST | `/v1/ingest/radar` | Project API key | `contract-debt` | api-more |
 | POST | `/v1/ingest/recipe` | Project API key | `contract-debt` | api-more |
 | POST | `/v1/ingest/recipe/csv` | API key or console session | `contract-debt` | api-more |
-| POST | `/v1/ingest/recipe/events` | Project API key | `contract-debt` | api-more |
 
 ### invitations
 
@@ -25220,13 +25284,6 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/mcp-oauth/authorize` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/mcp-oauth/register` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | POST | `/v1/mcp-oauth/token` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
-
-### notifications
-
-| Method | Path | Auth | Status | Served by |
-| --- | --- | --- | --- | --- |
-| GET | `/v1/notifications` | Project API key | `contract-debt` | api |
-| POST | `/v1/notifications/{id}/read` | Project API key | `contract-debt` | api |
 
 ### openapi.json
 
@@ -25262,30 +25319,11 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | --- | --- | --- | --- | --- |
 | GET | `/v1/region/resolve` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 
-### reporter
-
-| Method | Path | Auth | Status | Served by |
-| --- | --- | --- | --- | --- |
-| GET | `/v1/reporter/feature-board` | Project API key | `contract-debt` | api |
-| POST | `/v1/reporter/feature-board/{id}/vote` | Project API key | `contract-debt` | api |
-| GET | `/v1/reporter/notification-prefs` | Project API key | `contract-debt` | api |
-| PUT | `/v1/reporter/notification-prefs` | Project API key | `contract-debt` | api |
-| POST | `/v1/reporter/notifications/read-all` | Project API key | `contract-debt` | api |
-| DELETE | `/v1/reporter/push-subscriptions` | Project API key | `contract-debt` | api |
-| POST | `/v1/reporter/push-subscriptions` | Project API key | `contract-debt` | api |
-| GET | `/v1/reporter/reports` | Project API key | `contract-debt` | api |
-| GET | `/v1/reporter/reports/{id}` | Project API key | `contract-debt` | api |
-| GET | `/v1/reporter/reports/{id}/comments` | Project API key | `contract-debt` | api |
-| POST | `/v1/reporter/reports/{id}/read` | Project API key | `contract-debt` | api |
-| POST | `/v1/reporter/reports/{id}/reopen` | Project API key | `contract-debt` | api |
-| POST | `/v1/reporter/reports/{id}/reply` | Project API key | `contract-debt` | api |
-| GET | `/v1/reporter/updates` | Project API key | `contract-debt` | api |
-
 ### reputation
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| GET | `/v1/reputation` | Project API key | `contract-debt` | api |
+| GET | `/v1/reputation` | Project API key | `no-known-caller` | api |
 
 ### schemas
 
@@ -25298,30 +25336,11 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 
 | Method | Path | Auth | Status | Served by |
 | --- | --- | --- | --- | --- |
-| POST | `/v1/sdk/activity` | Project API key | `contract-debt` | api-loop |
-| POST | `/v1/sdk/assistant` | Project API key | `contract-debt` | api-more |
-| POST | `/v1/sdk/discovery` | Project API key | `contract-debt` | api |
 | POST | `/v1/sdk/erase-subject` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
-| POST | `/v1/sdk/events` | Project API key | `contract-debt` | api |
 | POST | `/v1/sdk/export-subject` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
-| GET | `/v1/sdk/hall-of-fame` | Project API key | `contract-debt` | api-loop |
 | GET | `/v1/sdk/latest-version` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
-| DELETE | `/v1/sdk/me` | Project API key | `contract-debt` | api-loop |
-| POST | `/v1/sdk/me/consent` | Project API key | `contract-debt` | api-loop |
-| GET | `/v1/sdk/me/credits` | Project API key | `contract-debt` | api-loop |
-| GET | `/v1/sdk/me/export` | Project API key | `contract-debt` | api-loop |
-| GET | `/v1/sdk/me/history` | Project API key | `contract-debt` | api-loop |
 | POST | `/v1/sdk/me/payout/onboard` | Project API key | `contract-debt` | api-loop |
-| GET | `/v1/sdk/me/payout/status` | Project API key | `contract-debt` | api-loop |
-| GET | `/v1/sdk/me/points` | Project API key | `contract-debt` | api-loop |
-| GET | `/v1/sdk/me/tier` | Project API key | `contract-debt` | api-loop |
-| POST | `/v1/sdk/session` | Project API key | `contract-debt` | api |
-
-### security
-
-| Method | Path | Auth | Status | Served by |
-| --- | --- | --- | --- | --- |
-| POST | `/v1/security/results` | Project API key | `contract-debt` | api-loop |
+| GET | `/v1/sdk/me/payout/status` | Project API key | `no-known-caller` | api-loop |
 
 ### sourcemaps
 
@@ -25349,7 +25368,6 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | --- | --- | --- | --- | --- |
 | POST | `/v1/ux/captures` | API key or console session | `contract-debt` | api-loop |
 | POST | `/v1/ux/captures/{runId}/coverage` | API key or console session | `worker` | api-loop |
-| POST | `/v1/ux/captures/build-ready` | API key or console session | `contract-debt` | api-loop |
 
 ### webhooks
 
@@ -29762,7 +29780,7 @@ sparkline. **Test connection** runs a live probe and reports the result as a toa
 
 | Destination | What it does |
 |-------------|-----------------|
-| **Linear** | Creates a Linear issue for a new `critical` or `high` report; when the Linear issue is completed or cancelled, the report is resolved |
+| **Linear** | Creates a Linear issue for a new `critical` or `high` report; when the report is marked fixed, its Linear issue is completed, and when the issue is completed in Linear, the open report is marked fixed (this second way needs a webhook that a Linear workspace admin adds; the Linear card shows how). Reports grouped as the same bug can share one issue: completing it in Linear marks each of them fixed, and Mushi Mushi completes it when the last of them is fixed. A canceled or duplicate issue leaves a team note, and the report stays open |
 | **Jira** | Creates a Jira issue for a new `critical` or `high` report, with severity mapped to Jira priority |
 | **GitHub Issues** | Opens a GitHub Issue for a new `critical` or `high` report, with severity and category labels; closes it when the report is resolved |
 | **PagerDuty** | Pages on-call (Events API v2) for `critical` reports only; resolves the incident when the report is closed |
@@ -30981,7 +30999,7 @@ a session, so there `enable_toolset` returns the `?features=` URL to use.
 Full catalog: append `?features=all` (or set `MUSHI_FEATURES=all` for stdio).
 Chat connectors such as Lovable use `?features=vibe`, a dozen tools that keep the reply
 and docs tools ([guide](/quickstart/lovable-mcp)). Claude on the web, Desktop and mobile
-uses `?features=chat`: twenty tools that only read, and the connection stays read-only whatever
+uses `?features=chat`: nineteen tools that only read, and the connection stays read-only whatever
 the key allows; `?features=chat,probe` adds the run-now checks ([guide](/quickstart/claude)).
 Before 2026-11-30 the default was
 `triage,fixes,inventory,setup,docs`; that value still works.
@@ -34399,7 +34417,8 @@ The rewards pipeline stores:
   **These three routes need proof of who is asking.** Since 2026-09-22 each
   one requires either your host JWT (`verifyUserToken`, the same signing key
   the rewards pipeline uses) or a signed `X-Mushi-User-Token` for that end
-  user; without one the route answers `IDENTITY_PROOF_REQUIRED`, and a token
+  user; without one the route answers `IDENTITY_PROOF_REQUIRED`, whether or not the
+  person is known, and a token
   for somebody else answers `IDENTITY_SUBJECT_MISMATCH`. Before that, an
   `identify()` id alone was enough — and those ids are usually guessable, so
   one person could export or erase another person's data. Wire
@@ -36116,7 +36135,8 @@ An app reads skills only from its own repos in the Sources tab, from the repos o
 - Another team's skills never reach your catalog, your run packets or the skills suggested on a report
 - A private repo syncs only when this app's own GitHub connection can read it
 - The [AI and agents scan](/admin/security#ai-and-agents) reads a skill before it is stored: its SKILL.md, the scripts in its folder, and any script of the same repo that the SKILL.md names. If the SKILL.md has hidden characters or pipes a download into a shell, or a script unpacks hidden code and runs it, the new version is kept out and the source says which file and line
-- The version from before stays in use. If that version can start scripts and one of them went bad, agents do not get the skill until a sync finds it clean
+- The version from before stays in use. If that version can start scripts and one of them went bad, agents do not get the skill until a sync finds it clean. A run that already started does not give out that step either and says why; finished steps stay readable
+- A run keeps the skill text it started with. If a paused skill comes back with a new text, start a new run to use it
 - A script that GitHub does not return is not taken as clean: nothing changes for that skill, and the next sync tries again. A link in place of a script, or more than 200 scripts or 2 MB in one skill, keeps the new version out
 - Secret-pattern scan before embedding or storing any SKILL.md body
 - Skill content flows *into* LLM prompts only — never executed against raw user strings (air-gap preserved)

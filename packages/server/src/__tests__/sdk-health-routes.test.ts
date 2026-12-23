@@ -299,6 +299,6 @@ describe('POST /sdk-health/tasks', () => {
     const res = await call('POST', TASKS, { kind: 'install' })
     expect(res.status).toBe(500)
     expect(res.json.error.code).toBe('TASK_NOT_FILED')
-    expect(res.json.error.message).toContain('reports_source_check')
+    expect(res.json.error.message).not.toContain('reports_source_check')
   })
 })

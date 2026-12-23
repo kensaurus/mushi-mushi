@@ -59,6 +59,7 @@ services:
       MCP_PUBLIC_BASE_URL: ${MUSHI_PUBLIC_URL}/functions/v1/mcp
       MUSHI_CLUSTER_REGION: ${MUSHI_CLUSTER_REGION:-us}
       MUSHI_ALLOW_PRIVATE_APP_HOSTS: ${MUSHI_ALLOW_PRIVATE_APP_HOSTS:-0}
+      MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT: ${MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT:-0}
       # AI. All optional: without a key, reports are still taken and sorted by
       # rules; the plain-English diagnosis needs one of these.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

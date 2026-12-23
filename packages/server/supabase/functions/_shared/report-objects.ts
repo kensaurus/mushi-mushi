@@ -11,7 +11,7 @@
  * deleted (the adapters treat 404 as success), so a retry is safe.
  */
 import type { getServiceClient } from './db.ts'
-import { getStorageAdapter, getStorageSettings, type StorageAdapter } from './storage.ts'
+import { getStorageAdapter, getStorageSettings, storageFetch, type StorageAdapter } from './storage.ts'
 import { toPublicSupabaseUrl } from './public-url.ts'
 import { parseStoragePath } from './subject-erasure.ts'
 import { asksTableMissing } from './person-changes-db.ts'
@@ -156,7 +156,7 @@ export async function readStoredImage(db: Db, projectId: string, storagePath: st
     } else {
       const url = await signStoredObject(db, projectId, storagePath, 60)
       if (!url) return null
-      const res = await fetch(url, { redirect: 'error' })
+      const res = await storageFetch(url, { redirect: 'error' })
       if (!res.ok || Number(res.headers.get('content-length') ?? 0) > MAX_IMAGE_BYTES) return null
       blob = await res.blob()
     }

@@ -41,7 +41,7 @@ import {
   type MemberFiles,
   type RepoBatch,
 } from '../../_shared/release-batch.ts'
-import { enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts'
+import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts'
 
 const rlog = log.child('release-batch')
 
@@ -284,7 +284,7 @@ export function registerReleaseBatchRoutes(app: Hono<{ Variables: Variables }>, 
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       rlog.warn('release batch read failed', { err: message.slice(0, 200) })
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message } }, 500)
+      return dbError(c, { message })
     }
   })
 }

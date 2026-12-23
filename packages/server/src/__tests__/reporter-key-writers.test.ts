@@ -87,6 +87,8 @@ const REVIEWED = new Map<string, 'keyed' | 'stored' | 'sentinel'>([
   ['_shared/ai-scan/probe-run.ts reporter_token_hash', 'sentinel'], // 'cron:ai-probe' (ADR 0107): an endpoint probe reproduced it, no person reported it
   ['api/routes/reporter-own.ts reporter_token_hash', 'stored'], // reads only: compares the row's key with the caller's
   ['mcp/report-shapes.ts reporter_token_hash', 'stored'], // reads only: the ternary `r.reporter_token_hash : ''` skips 'cron:' reports in investigate_app; writes nothing
+  ['api/routes/openapi.ts reporter_token_hash', 'stored'], // describes the field in the API reference; writes nothing
+  ['api/routes/openapi.ts anon_id', 'stored'], // describes the field in the API reference; writes nothing
 ])
 
 /** Text between the parentheses of the call starting at `open`. */

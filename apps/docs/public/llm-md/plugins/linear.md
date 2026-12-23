@@ -14,8 +14,12 @@ report is triaged.
 
 **Most people don't need the plugin.** Connect Linear on the console's
 **Integrations** page (OAuth or a pasted API key) and Mushi Mushi files Linear
-issues and closes them for you. The plugin below is for running the Linear
-calls from your own server.
+issues and closes them for you when their report is marked fixed. When you
+complete one in Linear, its open report is marked fixed. Reports that Mushi Mushi
+grouped as the same bug can share one issue: completing it in Linear marks each of
+them fixed, and Mushi Mushi completes it when the last of them is fixed. For this a Linear workspace admin adds a webhook for issues: the Linear
+card shows the address and takes the signing secret. The plugin below is for
+running the Linear calls from your own server.
 
 ## Setup (self-run plugin)
 

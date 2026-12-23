@@ -51,6 +51,26 @@ describe('orFilterTerm', () => {
   })
 })
 
+describe('a fix named in a question', () => {
+  const fix = (id: string, report_id: string | null) => ({ id, project_id: 'project-1', report_id, status: 'completed', branch_name: `branch-${id}`, pr_url: null })
+  const ask = async (failRead?: (table: string) => string | null) => {
+    db = makeFakeDb({
+      reports: [{ id: 'open', project_id: 'project-1', restricted_at: null }, { id: 'held', project_id: 'project-1', restricted_at: '2026-12-01' }],
+      fix_attempts: [fix('a1', 'open'), fix('a2', 'held'), fix('a3', null), { ...fix('a4', 'open'), project_id: 'project-2' }],
+    }, { failRead })
+    const found = await mod.resolveMentions(db as never, ['project-1'], '@fix:a1 @fix:a2 @fix:a3 @fix:a4')
+    return found.map((m) => m.id)
+  }
+
+  it('is given to the model, unless its report is restricted or it is in another project', async () => {
+    expect(await ask()).toEqual(['a1', 'a3'])
+  })
+
+  it('is left out when its report cannot be read', async () => {
+    expect(await ask((table) => (table === 'reports' ? 'read failed' : null))).toEqual(['a3'])
+  })
+})
+
 describe('GET /v1/admin/ask-mushi/threads', () => {
   it('a non-numeric limit falls back to the default', async () => {
     db = makeFakeDb({

@@ -266,6 +266,7 @@ function deferred<T>() {
 function streamDeltas(
   opts: ClaudeCallOptions,
   outputSchema: ((ai: AiSdk) => Record<string, unknown>) | undefined,
+  signsOfLife = false,
 ) {
   const final = deferred<FinalMessageLike>()
   async function* deltas(): AsyncGenerator<string> {
@@ -285,6 +286,8 @@ function streamDeltas(
             if (event.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) {
               shown = true
               yield event.delta.text
+            } else if (signsOfLife) {
+              yield ''
             }
           }
           message = (await stream.finalMessage()) as unknown as FinalMessageLike
@@ -312,9 +315,12 @@ function streamDeltas(
   return { deltas: deltas(), final: final.promise }
 }
 
-/** Streaming text (`streamText` replacement). */
+/**
+ * Streaming text (`streamText` replacement). An event without text (the start,
+ * thinking) comes as an empty piece: text-stream.ts tells thinking from silence by it.
+ */
 export function claudeStreamText(opts: ClaudeCallOptions) {
-  const { deltas, final } = streamDeltas(opts, undefined)
+  const { deltas, final } = streamDeltas(opts, undefined, true)
   const meta: Promise<LegacyMeta> = quiet(final.then(legacyResult))
   return {
     textStream: deltas,

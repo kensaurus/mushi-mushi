@@ -182,8 +182,9 @@ export function PageHelpPopover({
   flowPath,
   relatedLinks,
   extra,
+  iconOnly = false,
   ...content
-}: PageHelpContent & { flowPath?: string; relatedLinks?: PageFlowLink[]; extra?: ReactNode }) {
+}: PageHelpContent & { flowPath?: string; relatedLinks?: PageFlowLink[]; extra?: ReactNode; /** One line of tabs and actions: the "?" alone, its words in the name and the hover. */ iconOnly?: boolean }) {
   const { pathname } = useLocation()
   const routeKey = resolveFlowPath(flowPath ?? pathname)
   const [open, setOpen] = useState(false)
@@ -214,6 +215,7 @@ export function PageHelpPopover({
       <button
         type="button"
         aria-label="How this page works"
+        title={iconOnly ? 'How this page works' : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         data-testid="help-popover-trigger"
@@ -226,7 +228,7 @@ export function PageHelpPopover({
         >
           ?
         </span>
-        <span className="whitespace-nowrap">How this page works</span>
+        <span className={iconOnly ? 'sr-only' : 'whitespace-nowrap'}>How this page works</span>
         {/* No unread dot (owner 2026-12-06): above "How this page works" it read as a stray mark. */}
       </button>
       <Drawer open={open} onClose={() => setOpen(false)} title={content.title} ariaLabel="How this page works" dimmed={false}>

@@ -50,7 +50,7 @@ import { defaultSetupGapsDeps, loadSetupGaps, type SetupGapsDeps } from './setup
 import { readSdkHealth } from './sdk-health.ts'
 import { runDoctorChecks } from './doctor.ts'
 import { readPipeline, type DispatcherProject } from './pipeline.ts'
-import { enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts'
+import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts'
 
 const hlog = log.child('health-checks')
 
@@ -198,7 +198,7 @@ export function registerHealthCheckRoutes(app: Hono<{ Variables: Variables }>, d
     if (scope.ids.length === 0) return c.json({ ok: true, data: empty })
 
     const { data: projectRows, error } = await db.from('projects').select('id, name, organization_id, owner_id').in('id', scope.ids)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     const projects = (projectRows ?? []) as DispatcherProject[]
     const platform = c.req.query('audience') === 'platform'
 

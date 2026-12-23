@@ -66,6 +66,12 @@ describe('parseInventory', () => {
     expect(r.ok).toBe(false)
   })
 
+  it('refuses a yaml over the size limits with one plain issue', () => {
+    const { ok, issues } = parseInventory('#'.repeat(100_001))
+    expect(ok).toBe(false)
+    expect(issues).toEqual([{ path: '$', code: 'YAML_TOO_LARGE', message: 'This inventory is too long: 100,001 characters. At most 100,000 are read.' }])
+  })
+
   it('returns issues for non-yaml input', () => {
     const r = parseInventory('@@@@: not yaml :: { ::')
     expect(r.ok).toBe(false)

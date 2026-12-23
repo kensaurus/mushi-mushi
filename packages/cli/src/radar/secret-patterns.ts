@@ -31,6 +31,7 @@ export const SECRET_LABELS = [
 export type SecretLabel = (typeof SECRET_LABELS)[number]
 
 /**
+ * A pattern's group 1, when it has one, is text before the secret, not part of it.
  * In order: the first label that matches is the one `scanForSecrets` reports.
  * @public Read by the server's scanForSecrets.
  */
@@ -44,8 +45,9 @@ export const SECRET_PATTERNS: ReadonlyArray<{ re: RegExp; label: SecretLabel }> 
   { re: /github_pat_[A-Za-z0-9_]{20,}/, label: 'GitHub fine-grained token' },
   // Cursor: user API keys (crsr_), fine-grained keys (grok_<hex>_<hex>, 2026-12) and older user keys (key_<64 hex>).
   { re: /crsr_[A-Za-z0-9]{32,}|\bgrok_[A-Fa-f0-9]{24,}_[A-Fa-f0-9]{32,}|\bkey_[a-f0-9]{64}\b/, label: 'Cursor API key' },
-  { re: /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, label: 'JWT' },
-  { re: /postgres(?:ql)?:\/\/[^:\s]+:[^@\s]+@/, label: 'database connection string' },
+  // Read once per word: the part before the token is group 1.
+  { re: /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})([A-Za-z0-9_-]*?)eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, label: 'JWT' },
+  { re: /postgres(?:ql)?:\/\/[^:\s]{1,1000}:[^@\s]{1,1000}@/, label: 'database connection string' },
   { re: /xox[baprs]-[A-Za-z0-9-]{10,}/, label: 'Slack token' },
   { re: /\bmushi_[A-Za-z0-9]{24,}/, label: 'Mushi API key' },
   { re: /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}/, label: 'Stripe live key' },
@@ -114,13 +116,14 @@ export function findSecrets(text: string, max = 50): SecretMatch[] {
   for (const { re, label } of SECRET_PATTERNS) {
     const g = new RegExp(re.source, 'g')
     for (const m of text.matchAll(g)) {
-      const start = m.index ?? 0
-      const end = start + m[0].length
-      if (start > 0 && WORD.test(text[start - 1]) && WORD.test(m[0][0])) continue
+      const value = m[0].slice(m[1]?.length ?? 0)
+      const end = (m.index ?? 0) + m[0].length
+      const start = end - value.length
+      if (start > 0 && WORD.test(text[start - 1]) && WORD.test(value[0])) continue
       // An earlier, more specific pattern already claimed this text (sk-ant- before sk-).
       if (taken.some(([s, e]) => start < e && end > s)) continue
       taken.push([start, end])
-      out.push({ label, line: lineOf(start), value: m[0] })
+      out.push({ label, line: lineOf(start), value })
       if (out.length >= max) return out
     }
   }

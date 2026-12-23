@@ -226,8 +226,9 @@ export function buildManifestTools(deps: {
   requireString: (v: unknown, name: string) => void;
   McpError: new (code: number, message: string) => Error;
   ERR_INVALID_PARAMS: number;
+  ERR_INVALID_REQUEST: number;
 }): Record<string, ToolDef> {
-  const { apiCall, requireString, McpError, ERR_INVALID_PARAMS } = deps;
+  const { apiCall, requireString, McpError, ERR_INVALID_PARAMS, ERR_INVALID_REQUEST } = deps;
   const out: Record<string, ToolDef> = {};
 
   for (const [name, spec] of Object.entries(manifest as Record<string, ManifestToolDef>)) {
@@ -328,21 +329,25 @@ export function buildManifestTools(deps: {
 
         if (spec.transform === 'backend_health') {
           if (!pid) throw new McpError(ERR_INVALID_PARAMS, 'projectId is required');
-          const [schema, advisors, logs] = await Promise.allSettled([
+          // The three routes take a console session only. Without this check a key got their
+          // refusals back as if they were the backend's health.
+          if (ctx.authHeaders['X-Mushi-Api-Key']) {
+            throw new McpError(
+              ERR_INVALID_REQUEST,
+              'Backend health needs a console sign-in; an API key cannot read the linked database\'s tables, advisors and logs. ' +
+                'Open the project in the Mushi Mushi console. If this connection lists run_fullstack_audit, that works with a key.',
+            );
+          }
+          const [schema, advisors, logs] = await Promise.all([
             apiCall(`/v1/admin/projects/${pid}/backend/schema`, { headers: ctx.authHeaders }),
             apiCall(`/v1/admin/projects/${pid}/db-advisors`, { headers: ctx.authHeaders }),
             args.includeLogs !== false
               ? apiCall(`/v1/admin/projects/${pid}/backend/logs?service=api`, {
                   headers: ctx.authHeaders,
                 })
-              : Promise.resolve(null),
+              : null,
           ]);
-          return {
-            schema: schema.status === 'fulfilled' ? schema.value : { error: String(schema.reason) },
-            advisors:
-              advisors.status === 'fulfilled' ? advisors.value : { error: String(advisors.reason) },
-            logs: logs.status === 'fulfilled' ? logs.value : null,
-          };
+          return { schema, advisors, logs };
         }
 
         if (spec.transform === 'account_overview') {

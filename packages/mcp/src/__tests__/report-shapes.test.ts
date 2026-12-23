@@ -294,6 +294,7 @@ describe('report tools over MCP', () => {
         [`/v1/admin/inventory/${PROJECT_ID}/stories/story-1/generate-test`]: {
           qaStoryId: 'qa-1',
           prUrl: null,
+          prReason: 'This app has no GitHub repo connected.',
           approvalStatus: 'pending_review',
           needsHumanReview: true,
           path: 'e2e/story-1.spec.ts',

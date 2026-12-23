@@ -121,6 +121,20 @@ describe('#100 critic personas', () => {
   })
 })
 
+describe('the page a run reads', () => {
+  it.each(['http://a.test', 'https://localhost/page', 'not an address', 42])('refuses %s: only a public https address', async (target_url) => {
+    const res = await call('POST', '/v1/admin/pdca', { project_id: P, target_url, goal: 'g' })
+    expect([res.status, res.json.error.code]).toEqual([400, 'UNSAFE_URL'])
+    expect(db.tables.pdca_runs).toHaveLength(1)
+  })
+
+  it('takes a public address with spaces around it', async () => {
+    const res = await call('POST', '/v1/admin/pdca', { project_id: P, target_url: ' https://a.test/page ', goal: 'g' })
+    expect(res.status).toBe(201)
+    expect(res.json.data.target_url).toBe('https://a.test/page')
+  })
+})
+
 describe('a user persona for the critic (ADR 0073)', () => {
   const PERSONA = '4000000d-0000-4000-8000-000000000000'
   const OTHER = '5000000d-0000-4000-8000-000000000000'

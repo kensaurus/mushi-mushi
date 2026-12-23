@@ -159,14 +159,14 @@ describe('findFoldingPr', () => {
 describe('closing a folded fix PR', () => {
   beforeEach(() => mocks.dispatchPluginEventDetached.mockClear())
 
-  function scripted(opts: { otherOpen?: number } = {}) {
+  function scripted(opts: { otherOpen?: number; noteFails?: boolean } = {}) {
     return createFakeDb((q) => {
       if (q.table === 'fix_attempts' && q.op === 'update') return { data: { id: ATTEMPT.id } }
       if (q.table === 'fix_attempts' && q.op === 'select') return { data: null, count: opts.otherOpen ?? 0 } as never
       if (q.table === 'reports' && q.op === 'select') {
         return { data: { id: REPORT, status: 'fixing', category: 'functional', severity: 'medium', fix_pr_url: ATTEMPT.pr_url, custom_metadata: { keep: 1 } } }
       }
-      if (q.table === 'reports' && q.op === 'update') return { data: { id: REPORT } }
+      if (q.table === 'reports' && q.op === 'update') return opts.noteFails ? { data: null, error: { message: 'write refused' } } : { data: { id: REPORT } }
       return { data: null }
     })
   }
@@ -186,6 +186,14 @@ describe('closing a folded fix PR', () => {
     const labels = findQueries(queries, 'fix_events', 'insert').map((q) => (q.payload as { label: string }).label)
     expect(labels).toEqual(['PR closed without merge', 'Folded into #1300'])
     expect(mocks.dispatchPluginEventDetached).not.toHaveBeenCalled()
+  })
+
+  it('a note that cannot be saved is reported, and the report does not leave Fixing for it', async () => {
+    const { db, queries } = scripted({ noteFails: true })
+    const fold = { number: 1300, url: `https://github.com/${REPO}/pull/1300` }
+    const res = await finalizeFixClosedUnmerged(db, ATTEMPT, { prNumber: 1290, source: 'webhook', findFold: async () => fold })
+    expect(res).toMatchObject({ reportStatus: 'fixing', foldedInto: fold, unsaved: { message: 'write refused' } })
+    expect(findQueries(queries, 'reports', 'update').filter((q) => 'status' in (q.payload as object))).toEqual([])
   })
 
   it('with no folding PR the report goes back to triage as before', async () => {

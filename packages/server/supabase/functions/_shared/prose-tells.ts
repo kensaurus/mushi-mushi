@@ -74,7 +74,7 @@ const RULES: readonly Rule[] = [
 const RESIDUE_LEAD = lexicon.residueLead.map((p) => new RegExp(p, 'i'))
 const RESIDUE_TAIL = lexicon.residueTail.map((p) => new RegExp(p, 'i'))
 const DASH = new RegExp(lexicon.dash, 'g')
-const BOLD_LABEL = /^\s*(?:[-*+]|\d+[.)])\s+\*\*[^*\n]{1,60}\*\*/gm
+const BOLD_LABEL = /^[^\S\n\r\u2028\u2029]*(?:[-*+]|\d+[.)])\s+\*\*[^*\n]{1,60}\*\*/gm
 const HEADING_EMOJI = /^#{1,6}[^\n]*\p{Extended_Pictographic}/gmu
 
 /**
@@ -152,12 +152,47 @@ export function countProseTells(text: string): ProseTellReport {
   }
 }
 
+const FILE_ENDING = /\.(?:tsx?|jsx?|mjs|py|rb|go|rs|java|kt|swift|sql|json|ya?ml|md|css|html)\b/y
+
+/**
+ * Paths (`src/a.ts`, `@scope/pkg`) and bare file names (`a.ts`), from the left:
+ * a name with a slash runs to the end of its characters, a bare one to its ending.
+ */
+function* pathTokens(text: string): Generator<string> {
+  for (const [run] of text.matchAll(/[\w@./-]+/g)) {
+    let slash = -1
+    let at = 0
+    while (at < run.length) {
+      // A name starts at the edge of a word.
+      if ((at > 0 && /\w/.test(run[at - 1]!)) === /\w/.test(run[at]!)) {
+        at++
+        continue
+      }
+      if (slash < at && slash !== run.length) {
+        slash = run.indexOf('/', at)
+        if (slash === -1) slash = run.length
+      }
+      if (slash > at && slash + 1 < run.length && /[\w-]/.test(run[slash - 1]!)) {
+        yield run.slice(at)
+        break
+      }
+      let end = at
+      while (end < run.length && /[\w-]/.test(run[end]!)) end++
+      FILE_ENDING.lastIndex = end
+      if (end > at && FILE_ENDING.test(run)) {
+        yield run.slice(at, FILE_ENDING.lastIndex)
+        at = FILE_ENDING.lastIndex
+      } else at = Math.max(end, at + 1)
+    }
+  }
+}
+
 /** Numbers, inline code and path-like tokens a rewrite must keep. */
 export function factTokens(text: string): string[] {
   const out = new Set<string>()
   for (const m of text.matchAll(/`([^`\n]+)`/g)) out.add(m[1]!)
   for (const m of text.matchAll(/\b\d[\d.,:%]*\b/g)) out.add(m[0])
-  for (const m of text.matchAll(/\b[\w@.-]*[\w-]+\/[\w./@-]+|\b[\w-]+\.(?:tsx?|jsx?|mjs|py|rb|go|rs|java|kt|swift|sql|json|ya?ml|md|css|html)\b/g)) out.add(m[0])
+  for (const p of pathTokens(text)) out.add(p)
   return [...out]
 }
 

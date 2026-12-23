@@ -115,13 +115,7 @@ class ApiClient {
   // drift. Order matters: high-entropy / high-cost tokens first so generic
   // email/phone regex never wins a tie. IPv4/IPv6 are omitted by default
   // (too noisy: `192.168.1.1` is rarely PII).
-  String _scrubPii(String text) {
-    var result = text;
-    for (final entry in kPiiScrubPatterns) {
-      result = result.replaceAll(entry.key, entry.value);
-    }
-    return result;
-  }
+  String _scrubPii(String text) => scrubPiiText(text);
 
   /// Reporter inbox — list reports filed from this device's reporter token.
   /// Requires HMAC reporter auth (wired via core SDK in web/Capacitor builds).

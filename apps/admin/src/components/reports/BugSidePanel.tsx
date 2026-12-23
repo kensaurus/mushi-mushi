@@ -1,12 +1,12 @@
 /**
  * FILE: apps/admin/src/components/reports/BugSidePanel.tsx
- * PURPOSE: The bug in hand, beside the list on a wide page. It stays in view while the list scrolls, and
+ * PURPOSE: The bug in hand, beside the list on a wide page. It is a pane with its own scroll, and
  *          it never takes the focus: the keyboard stays in the list. Moving along the list costs no
  *          read; the whole report is read only for a bug somebody opened (`previewId`).
  */
 
-import type { ReactNode } from 'react'
-import { Card, Skeleton } from '../ui'
+import { Skeleton } from '../ui'
+import { PANE_PAD } from '../../lib/pageLayout'
 import { BugPanelBody, type BugActionsProps } from './BugPanel'
 import type { DisplayRow } from './reportDisplayRows'
 import type { ReportRow } from './types'
@@ -20,28 +20,25 @@ interface Props extends BugActionsProps {
   activeProjectId: string | null
   showApp: boolean
   onSeen: (reportId: string) => void
-  /** "Fix first", under the bug. */
-  children?: ReactNode
 }
 
-export function BugSidePanel({ loading, previewId, inHand, activeProjectId, showApp, onSeen, children, ...actions }: Props) {
+export function BugSidePanel({ loading, previewId, inHand, activeProjectId, showApp, onSeen, ...actions }: Props) {
   const preview = useReportPreview(previewId, onSeen)
   const bug = inHand?.row ?? (preview.report as ReportRow | null)
   const group = inHand?.groupKey && !inHand.isVariantOf ? { key: inHand.groupKey, count: inHand.variantCount ?? 1, apps: inHand.appCount ?? 1, expanded: Boolean(inHand.expanded) } : null
   return (
-    // mushi-mushi-allowlist: the sticky panel stops 5rem short of the viewport so it never runs under the header; no height token is viewport-relative
-    <aside aria-label="The selected bug" className="sticky top-4 flex max-h-[calc(100dvh-5rem)] min-w-0 flex-col gap-4 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-mushi-reports-queue data-testid="bug-side-panel">
-      <Card className="shrink-0">
+    <aside aria-label="The selected bug" className="layout-nested @container relative h-full min-w-0 overflow-y-auto overscroll-y-contain [scrollbar-width:thin] bg-surface-raised" data-mushi-reports-queue data-testid="bug-side-panel">
+      {/* A new bug starts at the top of the pane. */}
+      <div key={bug?.id ?? 'none'} className={PANE_PAD}>
         {loading || (!bug && preview.loading) ? (
           <PanelSkeleton />
         ) : bug ? (
-          // A new bug starts at its top, with its own closed popovers.
+          // Each bug has its own closed popovers.
           <BugPanelBody key={bug.id} bug={bug} activeProjectId={activeProjectId} showApp={showApp} group={group} preview={previewId ? preview : undefined} {...actions} />
         ) : (
           <p className="text-sm text-fg-secondary" role="alert">This bug could not be loaded. {preview.error}</p>
         )}
-      </Card>
-      {children}
+      </div>
     </aside>
   )
 }

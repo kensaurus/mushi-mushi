@@ -24,6 +24,7 @@
 
 import type { Hono, Context } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { boundedArray } from '../../_shared/bounded-array.ts'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -161,7 +162,7 @@ function failedResponse(c: Context, result: VoiceIngestResult): Response {
 
 export function registerIntakeVoiceRoutes(app: Hono<{ Variables: Variables }>): void {
   // ── POST /v1/intake/voice ──────────────────────────────────────────────
-  app.post('/v1/intake/voice', adminOrApiKey({ scope: 'voice:write' }), async (c) => {
+  app.post('/v1/intake/voice', adminOrApiKey({ scope: 'voice:write' }), limitBody('voice'), async (c) => {
     const reporterBlock = rejectReporterHeaders(c)
     if (reporterBlock) return reporterBlock
 
@@ -251,7 +252,7 @@ export function registerIntakeVoiceRoutes(app: Hono<{ Variables: Variables }>): 
   })
 
   // ── POST /v1/intake/voice/upload-url ───────────────────────────────────
-  app.post('/v1/intake/voice/upload-url', adminOrApiKey({ scope: 'voice:write' }), async (c) => {
+  app.post('/v1/intake/voice/upload-url', adminOrApiKey({ scope: 'voice:write' }), limitBody('sdk'), async (c) => {
     const reporterBlock = rejectReporterHeaders(c)
     if (reporterBlock) return reporterBlock
 
@@ -363,7 +364,7 @@ export function registerIntakeVoiceRoutes(app: Hono<{ Variables: Variables }>): 
   })
 
   // ── POST /v1/intake/voice/:id/confirm ──────────────────────────────────
-  app.post('/v1/intake/voice/:id/confirm', adminOrApiKey({ scope: 'voice:write' }), async (c) => {
+  app.post('/v1/intake/voice/:id/confirm', adminOrApiKey({ scope: 'voice:write' }), limitBody('sdk'), async (c) => {
     const reporterBlock = rejectReporterHeaders(c)
     if (reporterBlock) return reporterBlock
     const id = c.req.param('id') ?? ''
@@ -413,7 +414,7 @@ export function registerIntakeVoiceRoutes(app: Hono<{ Variables: Variables }>): 
   })
 
   // ── POST /v1/intake/voice/:id/cancel ───────────────────────────────────
-  app.post('/v1/intake/voice/:id/cancel', adminOrApiKey({ scope: 'voice:write' }), async (c) => {
+  app.post('/v1/intake/voice/:id/cancel', adminOrApiKey({ scope: 'voice:write' }), limitBody('sdk'), async (c) => {
     const reporterBlock = rejectReporterHeaders(c)
     if (reporterBlock) return reporterBlock
     const id = c.req.param('id') ?? ''

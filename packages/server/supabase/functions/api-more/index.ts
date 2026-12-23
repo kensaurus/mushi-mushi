@@ -34,6 +34,8 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { wholeNumberPaging } from '../_shared/paging-params.ts'
+import { retryAfterOnLimits } from '../_shared/retry-after.ts'
 import { routeGuard } from '../_shared/route-guard.ts'
 import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
@@ -64,7 +66,6 @@ import { registerA2ATaskRoutes } from '../api/routes/a2a-tasks.ts'
 import { registerCursorTurnsRoutes } from '../api/routes/cursor-turns.ts'
 import { registerAcceptanceCheckRoutes } from '../api/routes/acceptance-checks.ts'
 import { registerBreakdownLabelRoutes } from '../api/routes/breakdown-labels.ts'
-import { registerSignalHeatRoutes } from '../api/routes/signal-heat.ts'
 import { registerHeldFixesRoutes } from '../api/routes/held-fixes.ts'
 import { registerPersonProofRoutes } from '../api/routes/person-proof.ts'
 import { registerProjectGroupRoutes } from '../api/routes/project-groups.ts'
@@ -80,6 +81,8 @@ app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
 // Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
 app.use('*', routeGuard('/api-more', ROUTE_KEYS))
+app.use('*', retryAfterOnLimits())
+app.use('*', wholeNumberPaging())
 app.use('/v1/*', stdioMcpUsage())
 
 // The security check for Supabase apps (ADR 0095).
@@ -149,8 +152,6 @@ registerA2ATaskRoutes(app)
 // 2026-12-09: api and api-loop at their upload budgets.
 registerBreakdownLabelRoutes(app)
 registerAcceptanceCheckRoutes(app)
-// The Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5): api's upload budget.
-registerSignalHeatRoutes(app)
 // Shipped past a hold (Fixes) and a person's decision on a held fix (review r3 P0-2, D22), 2026-12-10.
 registerHeldFixesRoutes(app)
 // A person's passkeys as proof of their console decisions, and new-factor alerts (R4-2), 2026-12-10.
@@ -227,6 +228,18 @@ for (const path of [
 ]) {
   app.all(path, (c) =>
     proxyToFunction(c.req.raw, 'api-repo', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
+      supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+      clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
+    }),
+  )
+}
+
+// The Signals tab's strip per screen moved to api-ext on 2026-12-24 for this function's upload budget. The
+// previous `api` still sends it here while a deploy runs and after a rollback of api alone. Remove after
+// the next release.
+for (const path of ['/v1/admin/signals/heat']) {
+  app.all(path, (c) =>
+    proxyToFunction(c.req.raw, 'api-ext', c.req.path.replace(/^\/api-more(?=\/)/, ''), {
       supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
       clientIpSecret: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || undefined,
     }),

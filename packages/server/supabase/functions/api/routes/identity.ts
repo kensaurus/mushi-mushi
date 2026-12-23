@@ -122,18 +122,18 @@ export function registerIdentityRoutes(app: Hono<{ Variables: Variables }>, deps
   // ── Team sign-in rules ──────────────────────────────────────────────────
   app.get('/v1/org/:id/security', jwtAuth, async (c) => {
     const orgId = c.req.param('id') ?? ''
-    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_ORG' } }, 400)
+    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_ORG', message: 'The team id must be a UUID.' } }, 400)
     const userId = c.get('userId') as string
     const db = getServiceClient()
     const role = await orgRole(db, orgId, userId)
-    if (!role) return c.json({ ok: false, error: { code: 'NOT_A_MEMBER' } }, 404)
+    if (!role) return c.json({ ok: false, error: { code: 'NOT_A_MEMBER', message: 'You are not a member of this team.' } }, 404)
     const { data: org, error } = await db
       .from('organizations')
       .select('id, require_mfa, require_mfa_changed_at')
       .eq('id', orgId)
       .maybeSingle()
     if (error) return isMissingRelation(error) ? notSetUp(c) : dbError(c, error)
-    if (!org) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!org) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
     let membersWithoutTwoStep: number | null = null
     if (isOrgAdminRole(role)) {
       const { data: count, error: countErr } = await db.rpc('org_members_without_mfa', { p_organization_id: orgId })
@@ -153,7 +153,7 @@ export function registerIdentityRoutes(app: Hono<{ Variables: Variables }>, deps
 
   app.patch('/v1/org/:id/security', jwtAuth, async (c) => {
     const orgId = c.req.param('id') ?? ''
-    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_ORG' } }, 400)
+    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_ORG', message: 'The team id must be a UUID.' } }, 400)
     const body = (await c.req.json().catch(() => ({}))) as { requireMfa?: unknown }
     if (typeof body.requireMfa !== 'boolean') {
       return c.json({ ok: false, error: { code: 'BAD_INPUT', message: 'requireMfa must be true or false.' } }, 400)
@@ -161,7 +161,7 @@ export function registerIdentityRoutes(app: Hono<{ Variables: Variables }>, deps
     const userId = c.get('userId') as string
     const db = getServiceClient()
     const role = await orgRole(db, orgId, userId)
-    if (!role) return c.json({ ok: false, error: { code: 'NOT_A_MEMBER' } }, 404)
+    if (!role) return c.json({ ok: false, error: { code: 'NOT_A_MEMBER', message: 'You are not a member of this team.' } }, 404)
     const denied = requireOrgRole(c, role, 'change how the team signs in')
     if (denied) return denied
     // Only someone already signed in with two steps may change the rule, so
@@ -186,7 +186,7 @@ export function registerIdentityRoutes(app: Hono<{ Variables: Variables }>, deps
       .select('id, require_mfa, require_mfa_changed_at')
       .maybeSingle()
     if (error) return isMissingRelation(error) ? notSetUp(c) : dbError(c, error)
-    if (!updated) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!updated) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
     forgetMfaRequirement()
     const projectId = await firstProjectId(db, orgId)
     if (projectId) {
@@ -237,7 +237,7 @@ export function registerIdentityRoutes(app: Hono<{ Variables: Variables }>, deps
     if (!result.ok) {
       if (result.code === 'NOT_SET_UP') return notSetUp(c)
       if (result.code === 'DOMAIN_CLAIMED') return c.json({ ok: false, error: { code: result.code, message: result.message } }, 409)
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: result.message } }, 500)
+      return dbError(c, result)
     }
     await logAudit(db, team.projectId, userId, 'settings.updated', 'sso_domain', domain, { action: 'sso_domain_added', domain })
     return c.json({ ok: true, data: publicDomain(result.row) })
@@ -304,7 +304,7 @@ export function registerIdentityRoutes(app: Hono<{ Variables: Variables }>, deps
     const team = await ssoTeam(c, db, 'remove sign-in domains')
     if (!team.ok) return team.response
     const domain = normalizeSsoDomain(c.req.param('domain'))
-    if (!domain) return c.json({ ok: false, error: { code: 'BAD_DOMAIN' } }, 400)
+    if (!domain) return c.json({ ok: false, error: { code: 'BAD_DOMAIN', message: 'This is not a domain. Enter one like example.com.' } }, 400)
     const { data: removed, error } = await db
       .from('sso_domain_verifications')
       .delete()
@@ -312,7 +312,7 @@ export function registerIdentityRoutes(app: Hono<{ Variables: Variables }>, deps
       .eq('domain', domain)
       .select('id')
     if (error) return isMissingRelation(error) ? notSetUp(c) : dbError(c, error)
-    if (!removed || removed.length === 0) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!removed || removed.length === 0) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
     const sync = await deps.syncDomains(db, team.orgId)
     await logAudit(db, team.projectId, c.get('userId') as string, 'settings.deleted', 'sso_domain', domain, {
       action: 'sso_domain_removed',

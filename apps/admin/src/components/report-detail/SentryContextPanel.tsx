@@ -30,6 +30,7 @@ import type {
 import { sentryLastSeenAt } from './sentryLastEvent'
 import { sentryIssueLink } from '../../lib/sentryIssueLink'
 import { consoleDate } from '../../lib/format'
+import { useMayChangeReport } from '../../lib/reportWrite'
 
 interface Props {
   /** Mushi-side breadcrumbs from `reports.breadcrumbs`. May be null/empty. */
@@ -297,7 +298,8 @@ export function SentryContextPanel({
   // Sentry's own last seen when stored on a link; else what Mushi Mushi received.
   const seenInSentryAt = sentryLastSeenAt(links)
   const closeKind = sentryCloseKind(reportStatus)
-  const canClose = Boolean(reportId) && sentryStillOpen(reportStatus, links)
+  const mayChange = useMayChangeReport()
+  const canClose = mayChange && Boolean(reportId) && sentryStillOpen(reportStatus, links)
 
   async function closeInSentry() {
     if (!reportId) return

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
-import { assertSafeOutboundUrl } from './inventory-guards.ts'
+import { assertResolvesPublic, assertSafeOutboundUrl, privateNamesAllowed, runtimeLookup } from './inventory-guards.ts'
 import { cursorKeyForNewWork, onCursorKey } from './cursor-keys.ts'
 import { safetyCheck, type SafetyVerdict } from './safety-stops.ts'
 import { selfPickBlock } from './autofix-brakes.ts'
@@ -946,9 +946,11 @@ export async function postSignedWebhook(req: SignedWebhookRequest): Promise<Sign
   let httpStatus: number | null = null
   let excerpt = ''
 
+  // One time limit for the name lookup and the request.
+  const controller = new AbortController()
+  const tm = setTimeout(() => controller.abort(), req.timeoutMs ?? DISPATCH_TIMEOUT_MS)
   try {
-    const controller = new AbortController()
-    const tm = setTimeout(() => controller.abort(), req.timeoutMs ?? DISPATCH_TIMEOUT_MS)
+    if (!privateNamesAllowed()) await assertResolvesPublic(safeUrl.url.hostname, runtimeLookup(), controller.signal)
     const res = await fetch(req.url, {
       method: 'POST',
       headers,
@@ -958,14 +960,17 @@ export async function postSignedWebhook(req: SignedWebhookRequest): Promise<Sign
       // address must not be followed (it would also carry the signature).
       redirect: 'manual',
     })
-    clearTimeout(tm)
     httpStatus = res.status
     const text = await res.text().catch(() => '')
     excerpt = text.slice(0, RESPONSE_EXCERPT_MAX)
     status = res.ok ? 'ok' : 'error'
   } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') status = 'timeout'
-    excerpt = String(err).slice(0, RESPONSE_EXCERPT_MAX)
+    const privateHost = String(err).includes('outbound-blocked: PRIVATE_HOST')
+    if (privateHost) status = 'blocked'
+    else if (controller.signal.aborted) status = 'timeout'
+    excerpt = privateHost ? 'PRIVATE_HOST' : String(err).slice(0, RESPONSE_EXCERPT_MAX)
+  } finally {
+    clearTimeout(tm)
   }
 
   return { status, httpStatus, durationMs: Date.now() - start, excerpt }
@@ -1146,9 +1151,10 @@ export async function sendTestDelivery(
     return { ok: false, httpStatus: null, durationMs: 0, excerpt: 'missing_secret' }
   }
 
-  // Same header set and signing as a real dispatch — shared helper so a
-  // successful test delivery proves the production path, not a copy of it.
-  const headers = await buildSignedWebhookHeaders({
+  // The real dispatch's sender, so a successful test delivery proves the
+  // production path: same checks, same headers, same signature.
+  const { status, httpStatus, durationMs, excerpt } = await postSignedWebhook({
+    url: row.webhook_url,
     secret,
     event,
     projectId,
@@ -1156,39 +1162,7 @@ export async function sendTestDelivery(
     deliveryId,
     rawBody,
   })
-
-  // Same outbound guard as a real dispatch (postSignedWebhook): the test
-  // delivery used to fetch any stored URL and echo the response body back.
-  const safeUrl = assertSafeOutboundUrl(row.webhook_url, {})
-  if (!safeUrl.ok) {
-    return { ok: false, httpStatus: null, durationMs: 0, excerpt: `blocked: ${safeUrl.reason}` }
-  }
-
-  const start = Date.now()
-  let status: 'ok' | 'error' | 'timeout' = 'error'
-  let httpStatus: number | null = null
-  let excerpt = ''
-
-  try {
-    const controller = new AbortController()
-    const tm = setTimeout(() => controller.abort(), DISPATCH_TIMEOUT_MS)
-    const res = await fetch(row.webhook_url, {
-      method: 'POST',
-      headers,
-      body: rawBody,
-      signal: controller.signal,
-      redirect: 'manual',
-    })
-    clearTimeout(tm)
-    httpStatus = res.status
-    const text = await res.text().catch(() => '')
-    excerpt = text.slice(0, RESPONSE_EXCERPT_MAX)
-    status = res.ok ? 'ok' : 'error'
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') status = 'timeout'
-    excerpt = String(err).slice(0, RESPONSE_EXCERPT_MAX)
-  }
-  const durationMs = Date.now() - start
+  if (status === 'blocked') return { ok: false, httpStatus: null, durationMs: 0, excerpt: `blocked: ${excerpt}` }
 
   try {
     await db.from('plugin_dispatch_log').insert({

@@ -176,7 +176,8 @@ export function registerProjectKeysRoutes(app: Hono<{ Variables: Variables }>): 
       created_by: await plaintextHolder(c, db, userId),
     });
     if (insertErr) {
-      return c.json({ error: 'server_error', error_description: insertErr.message }, 500);
+      dbError(c, insertErr); // logs it; this endpoint answers in the OAuth shape
+      return c.json({ error: 'server_error', error_description: 'The client was not registered. Try again in a moment.' }, 500);
     }
 
     const issuedAt = Math.floor(Date.now() / 1000);

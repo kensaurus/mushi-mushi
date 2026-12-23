@@ -13,19 +13,24 @@
 /** Default length of a one-line title. */
 const PLAIN_TITLE_MAX = 80
 
+/** A link or picture as its words. One read: what is not a whole link stays, and nothing after the last ")" can be one. */
+function linksAsWords(md: string): string {
+  const last = md.lastIndexOf(')') + 1
+  return md.slice(0, last).replace(/!?\[([^\]]*)(?:\](\([^)]*\))?|$)/g, (all, words: string, target?: string) => (target ? words : all)) + md.slice(last)
+}
+
 /** Markdown to one line of plain text: no fences, emphasis, backticks, headings, quotes, links or list markers. */
 function flatten(md: string): string {
-  return md
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/```[\s\S]*$/, ' ')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  // Takes the mark at a line's start, read once per run of blanks.
+  const unmarked = (all: string, start: string, mark?: string) => (mark ? start : all)
+  return linksAsWords(md.replace(/```[\s\S]*?```/g, ' ').replace(/```[\s\S]*$/, ' '))
     .replace(/`/g, '')
     .replace(/\*+/g, '')
     .replace(/(^|\s)__(\S)/g, '$1$2')
     .replace(/(\S)__(?=\s|$|[.,;:!?])/g, '$1')
-    .replace(/(^|\n)\s*#{1,6}\s+/g, '$1')
-    .replace(/(^|\n)\s*>\s?/g, '$1')
-    .replace(/(^|\n)\s*(?:[-+•]|\d{1,2}[.)])\s+/g, '$1')
+    .replace(/(^|\n)\s*(#{1,6}\s+)?/g, unmarked)
+    .replace(/(^|\n)\s*(>\s?)?/g, unmarked)
+    .replace(/(^|\n)\s*((?:[-+•]|\d{1,2}[.)])\s+)?/g, unmarked)
     .replace(/\s+/g, ' ')
     .trim()
 }

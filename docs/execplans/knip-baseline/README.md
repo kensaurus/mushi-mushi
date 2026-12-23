@@ -7,8 +7,13 @@ was deleted; every remaining finding is the A2 register or debt to pay down.
 
 | Mode | Command | Error-level issues | CI threshold |
 |---|---|---:|---|
-| production | `pnpm exec knip --production --reporter json` | **10** | `--max-issues 10` |
-| default | `pnpm exec knip --reporter json` | **10** | `--max-issues 10 --treat-config-hints-as-errors` |
+| production | `pnpm exec knip --production --reporter json` | **8** | `--max-issues 9` |
+| default | `pnpm exec knip --reporter json` | **7** | `--max-issues 9 --treat-config-hints-as-errors` |
+
+> **Ceilings 10 → 9, 2026-12-23:** plugin-jira's `jira-webhook.ts` is exported and used now, so it
+> left both lists. Hand-written `scripts/**/*.d.mts` declarations left the project: knip cannot see
+> that a TypeScript test importing the `.mjs` reads them. Measured 8 production / 7 default with CI=1
+> on the overseas PC, without a build; the ceilings stay at 9 until a run after `pnpm build` says the same.
 
 > **Re-measured 2026-12-14 (repo hygiene): 10 production / 10 default** (ceilings 35 → 10 and
 > 24 → 10; 9 fails in both). Measured with CI=1 on the overseas PC after a green `pnpm build`, on

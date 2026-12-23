@@ -13,6 +13,7 @@ import { memberRemovalDenial, roleChangeDenial } from '../../_shared/org-member-
 import { sendTransactionalEmail } from '../../_shared/email.ts';
 import { existingUserInviteEmail } from '../../_shared/invite-email.ts';
 import { log } from '../../_shared/logger.ts';
+import { retryAfter } from '../../_shared/retry-after.ts';
 import { guestTeamsForUser } from '../guest-teams.ts';
 
 const ORG_ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
@@ -211,11 +212,12 @@ async function claimRateLimit(
       },
     };
   }
+  log.error('rate_limit_claim_failed', { scope, err: error.message });
   // Unknown RPC failure — surface as a generic 500 so we don't silently
   // bypass the rate limit when the table is unavailable.
   return {
     status: 500,
-    body: { ok: false, error: { code: 'RATE_LIMIT_BACKEND', message: error.message } },
+    body: { ok: false, error: { code: 'RATE_LIMIT_BACKEND', message: 'Could not check the rate limit. Try again in a moment.' } },
   };
 }
 
@@ -507,7 +509,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     const actorId = c.get('userId') as string;
     const orgId = c.req.param('id')!;
     if (!UUID_RE.test(orgId)) {
-      return c.json({ ok: false, error: { code: 'BAD_ORG' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_ORG', message: 'The team id must be a UUID.' } }, 400);
     }
     const body = (await c.req.json().catch(() => ({}))) as { name?: unknown };
     const rawName = typeof body.name === 'string' ? body.name.trim() : '';
@@ -520,9 +522,9 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
 
     const db = getServiceClient();
     const role = await loadMembership(db, orgId, actorId);
-    if (!role) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!role) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     if (role !== 'owner' && role !== 'admin') {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     const { data: updated, error } = await db
@@ -550,7 +552,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
   app.get('/v1/org/:id/members', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const orgId = c.req.param('id')!;
-    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_ORG' } }, 400);
+    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_ORG', message: 'The team id must be a UUID.' } }, 400);
     const db = getServiceClient();
     const role = await loadMembership(db, orgId, userId);
     if (!role) {
@@ -659,10 +661,10 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
   app.get('/v1/org/:id/members/stats', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const orgId = c.req.param('id')!;
-    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_ORG' } }, 400);
+    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_ORG', message: 'The team id must be a UUID.' } }, 400);
     const db = getServiceClient();
     const role = await loadMembership(db, orgId, userId);
-    if (!role) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!role) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     const inactiveSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const activeSince7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -746,7 +748,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     const body = await c.req.json().catch(() => ({}));
     const alsoRevoke = tickedKeys(body.revokeKeyIds);
     if (!UUID_RE.test(orgId) || !UUID_RE.test(targetUserId) || !isRole(body.role) || !alsoRevoke) {
-      return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'The request is missing something or has a value that is not allowed.' } }, 400);
     }
     const db = getServiceClient();
     const [actorRole, targetRole] = await Promise.all([
@@ -800,13 +802,13 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     const targetUserId = c.req.param('userId')!;
     const change = c.req.query('change');
     if (!UUID_RE.test(orgId) || !UUID_RE.test(targetUserId) || (change !== 'remove' && change !== 'demote')) {
-      return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'The request is missing something or has a value that is not allowed.' } }, 400);
     }
     const db = getServiceClient();
     const actorRole = await loadMembership(db, orgId, actorId);
     const self = actorId === targetUserId && change === 'remove';
     if (!actorRole || (!self && actorRole !== 'owner' && actorRole !== 'admin')) {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     }
     const { data, error } = await db.rpc('team_access_plan', { p_org: orgId, p_user: targetUserId, p_change: change });
     if (error) {
@@ -826,7 +828,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     const targetUserId = c.req.param('userId')!;
     const alsoRevoke = tickedKeys(((await c.req.json().catch(() => ({}))) as { revokeKeyIds?: unknown }).revokeKeyIds);
     if (!UUID_RE.test(orgId) || !UUID_RE.test(targetUserId) || !alsoRevoke) {
-      return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'The request is missing something or has a value that is not allowed.' } }, 400);
     }
     const db = getServiceClient();
     const [actorRole, targetRole] = await Promise.all([
@@ -892,7 +894,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     }
     const actorRole = await loadMembership(db, orgId, actorId);
     if (actorRole !== 'owner' && actorRole !== 'admin') {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     // Per-inviter rate limit BEFORE the seat-cap check, so a single bad
@@ -900,7 +902,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     // 20/hour comfortably covers a power admin onboarding a new team in
     // one sitting; anything beyond that should batch via a CSV importer.
     const rateMiss = await claimRateLimit(db, actorId, 'invite_send', 20, '1 hour');
-    if (rateMiss) return c.json(rateMiss.body, rateMiss.status as 429 | 500);
+    if (rateMiss) return rateMiss.status === 429 ? retryAfter(3600, c.json(rateMiss.body, rateMiss.status as 429 | 500)) : c.json(rateMiss.body, rateMiss.status as 429 | 500);
 
     // Seat-cap pre-check. Reject before we INSERT/email so the operator
     // sees a clean "you're at the cap" message instead of an opaque
@@ -990,12 +992,12 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     const orgId = c.req.param('id')!;
     const invitationId = c.req.param('invitationId')!;
     if (!UUID_RE.test(orgId) || !UUID_RE.test(invitationId)) {
-      return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'The request is missing something or has a value that is not allowed.' } }, 400);
     }
     const db = getServiceClient();
     const actorRole = await loadMembership(db, orgId, actorId);
     if (actorRole !== 'owner' && actorRole !== 'admin') {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
     // Idempotent guard: pull the row first so a double-click on the
     // Cancel button (or a retry of an already-revoked invite) returns
@@ -1008,7 +1010,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       .eq('id', invitationId)
       .maybeSingle();
     if (!existing) {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     }
     if (existing.accepted_at) {
       // Once accepted, the invite has already minted a membership row.
@@ -1064,12 +1066,12 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     const orgId = c.req.param('id')!;
     const invitationId = c.req.param('invitationId')!;
     if (!UUID_RE.test(orgId) || !UUID_RE.test(invitationId)) {
-      return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'The request is missing something or has a value that is not allowed.' } }, 400);
     }
     const db = getServiceClient();
     const actorRole = await loadMembership(db, orgId, actorId);
     if (actorRole !== 'owner' && actorRole !== 'admin') {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
 
     // Per-invite cooldown: cap at 3 resends per 24h on a single invite
@@ -1077,9 +1079,9 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
     // at 30 resends/hour across all invites per actor for the same
     // reason scaled up to a busy onboarding session. Both must pass.
     const perInvite = await claimRateLimit(db, actorId, `invite_resend:${invitationId}`, 3, '24 hours');
-    if (perInvite) return c.json(perInvite.body, perInvite.status as 429 | 500);
+    if (perInvite) return perInvite.status === 429 ? retryAfter(86400, c.json(perInvite.body, perInvite.status as 429 | 500)) : c.json(perInvite.body, perInvite.status as 429 | 500);
     const perActor = await claimRateLimit(db, actorId, 'invite_resend', 30, '1 hour');
-    if (perActor) return c.json(perActor.body, perActor.status as 429 | 500);
+    if (perActor) return perActor.status === 429 ? retryAfter(3600, c.json(perActor.body, perActor.status as 429 | 500)) : c.json(perActor.body, perActor.status as 429 | 500);
 
     const { data: existing } = await db
       .from('invitations')
@@ -1087,7 +1089,7 @@ export function registerOrganizationRoutes(app: Hono<{ Variables: Variables }>):
       .eq('organization_id', orgId)
       .eq('id', invitationId)
       .maybeSingle();
-    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     if (existing.accepted_at) {
       return c.json({
         ok: false,

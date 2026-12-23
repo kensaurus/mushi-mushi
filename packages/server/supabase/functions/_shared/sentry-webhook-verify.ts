@@ -84,7 +84,7 @@ export type SentryDeliveryVerdict =
   | { ok: true; requestId: string | null; bodyHash: string }
   | {
       ok: false;
-      status: 401 | 403 | 409;
+      status: 200 | 401 | 403;
       code:
         | 'NO_SECRET'
         | 'MISSING_SIGNATURE'
@@ -166,7 +166,7 @@ export async function verifySentryDelivery(
   if (await deps.isReplay({ requestId: headers.requestId, bodyHash })) {
     return {
       ok: false,
-      status: 409,
+      status: 200, // handled before: an error would make Sentry send it again
       code: 'DUPLICATE',
       auditOutcome: 'rejected_replay',
       message: 'Duplicate delivery',

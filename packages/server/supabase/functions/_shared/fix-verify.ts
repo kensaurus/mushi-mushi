@@ -774,7 +774,7 @@ export type VerifyResult = z.infer<typeof verifyResultSchema>
 /** The JSON in output.text, or null for anything that is not a schema-1 result. Tolerates a ```json fence. */
 export function parseVerifyResult(text: string | null | undefined): VerifyResult | null {
   if (typeof text !== 'string' || !text.trim()) return null
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text)
+  const fenced = /```(?:json)?([\s\S]*?)```/.exec(text)
   const raw = (fenced ? fenced[1] : text).trim()
   if (raw.length > 200_000) return null
   let json: unknown

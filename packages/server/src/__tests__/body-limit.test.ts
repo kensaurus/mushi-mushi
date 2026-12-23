@@ -1,0 +1,224 @@
+/**
+ * Each way in listed here has a size limit (body-limit.ts): over it the answer is 413
+ * with a plain sentence, up to it nothing changes. Without a key nothing is read.
+ */
+import { Hono, type Context } from 'hono'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+
+vi.mock('npm:@supabase/supabase-js@2', () => ({ createClient: () => ({}) }))
+vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => ({}) }))
+vi.mock('../../supabase/functions/_shared/ci-ingest-key.ts', () => ({ requireCiIngestKey: () => async (_c: unknown, next: () => Promise<void>) => { await next() } }))
+vi.mock('../../supabase/functions/api/routes/cli-auth.ts', async (original) => ({ ...(await original<object>()), claimIpRateLimit: async () => null }))
+vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn(), ensureSentry: vi.fn(), withSentry: (_name: unknown, fn?: unknown) => fn ?? _name, sentryHonoErrorHandler: () => new Response('error', { status: 500 }) }))
+vi.mock('../../supabase/functions/_shared/auth.ts', async (original) => {
+  const check = async (c: Context, next: () => Promise<void>) => {
+    if (!c.req.header('x-key')) return c.json({ ok: false }, 401)
+    c.set('projectId', 'p1')
+    c.set('apiKeyScopes', ['report:write', 'mcp:write', 'runner:write', 'ops:write'])
+    await next()
+  }
+  const scope = () => async (_c: unknown, next: () => Promise<void>) => { await next() }
+  return { ...(await original<object>()), jwtAuth: check, apiKeyAuth: check, adminOrApiKey: () => check, requireApiKeyScope: scope }
+})
+
+const { BODY_LIMITS, limitBody, withinBodyLimit } = await import('../../supabase/functions/_shared/body-limit.ts')
+type WayIn = keyof typeof BODY_LIMITS
+
+const URL_ = 'https://api.test/in'
+/** A body that arrives in pieces and names no length. */
+function pieces(total: number, sent = { bytes: 0 }): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    pull(ctl) {
+      if (sent.bytes >= total) return ctl.close()
+      const size = Math.min(64 * 1024, total - sent.bytes)
+      sent.bytes += size
+      ctl.enqueue(new Uint8Array(size).fill(97))
+    },
+  })
+}
+const stream = (url: string, body: ReadableStream, headers: Record<string, string> = {}) =>
+  new Request(url, { method: 'POST', headers, body, duplex: 'half' } as RequestInit)
+const declared = (url: string, bytes: number) => new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(bytes) }, body: '{}' })
+
+describe('withinBodyLimit', () => {
+  it('a declared length up to the limit passes, one byte more does not', async () => {
+    const ok = declared(URL_, BODY_LIMITS.sdk)
+    expect(await withinBodyLimit(ok, 'sdk')).toBe(ok)
+    expect(await withinBodyLimit(declared(URL_, BODY_LIMITS.sdk + 1), 'sdk')).toBeNull()
+  })
+
+  it('without a length the bytes are counted, and reading stops at the limit', async () => {
+    const all = await withinBodyLimit(stream(URL_, pieces(BODY_LIMITS.sdk)), 'sdk')
+    expect((await all!.arrayBuffer()).byteLength).toBe(BODY_LIMITS.sdk)
+    const sent = { bytes: 0 }
+    expect(await withinBodyLimit(stream(URL_, pieces(BODY_LIMITS.sdk * 20, sent)), 'sdk')).toBeNull()
+    expect(sent.bytes).toBeLessThan(BODY_LIMITS.sdk * 2)
+  })
+
+  it('a body without a length keeps its bytes, method, address and headers', async () => {
+    const bytes = new Uint8Array([0, 255, 254, 128, 10])
+    const req = await withinBodyLimit(stream(`${URL_}?project=1`, new Blob([bytes]).stream(), { 'x-signature': 'abc' }), 'sdk')
+    expect(new Uint8Array(await req!.arrayBuffer())).toEqual(bytes)
+    expect([req!.method, req!.url, req!.headers.get('x-signature')]).toEqual(['POST', `${URL_}?project=1`, 'abc'])
+  })
+
+  it('a request without a body passes', async () => {
+    const get = new Request(URL_)
+    expect(await withinBodyLimit(get, 'sdk')).toBe(get)
+  })
+})
+
+describe('limitBody', () => {
+  const app = new Hono()
+  app.use('/in', async (c, next) => { c.header('Access-Control-Allow-Origin', '*'); await next() })
+  app.use('/in', limitBody('sdk'))
+  app.post('/in', async (c) => c.json({ length: JSON.stringify(await c.req.json()).length }))
+
+  it('answers 413 in a plain sentence, and a browser may read it', async () => {
+    const res = await app.fetch(declared(URL_, BODY_LIMITS.sdk + 1))
+    expect(res.status).toBe(413)
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe('*')
+    expect(await res.json()).toEqual({ ok: false, error: { code: 'PAYLOAD_TOO_LARGE', message: 'This request is too large. At most 256 KB can be sent here.' } })
+  })
+
+  it('the route still reads the body, with and without a length', async () => {
+    expect(await (await app.fetch(new Request(URL_, { method: 'POST', body: '{"a":1}' }))).json()).toEqual({ length: 7 })
+    expect(await (await app.fetch(stream(URL_, new Blob(['{"a":1}']).stream()))).json()).toEqual({ length: 7 })
+  })
+})
+
+describe('the limits', () => {
+  it('are at least three times the largest request seen (bytes, 16 to 23 December 2026)', () => {
+    const seen: Partial<Record<WayIn, number>> = { report: 1_005_814, github: 804_695, sdk: 7_639, coverage: 46_838, slack: 5_885, cloudwatch: 3_903, sentry: 2_938, ci: 271_996, mcp: 850, stripe: 2 }
+    for (const [way, bytes] of Object.entries(seen)) expect(BODY_LIMITS[way as WayIn], way).toBeGreaterThanOrEqual(bytes * 3)
+  })
+
+  it('leave room for all the SDK sends: a report of 4 MB, ten pictures, a voice clip of 8 MB as text', () => {
+    expect(BODY_LIMITS.report).toBeGreaterThan(4 * 1024 * 1024)
+    // The report schema takes a picture of 2,100,000 characters, a batch ten reports.
+    expect(BODY_LIMITS.reportBatch).toBeGreaterThan(10 * 2_100_000 * 1.2)
+    expect(BODY_LIMITS.voice).toBeGreaterThan(Math.ceil((8 * 1024 * 1024) / 3) * 4)
+  })
+
+  it('leave room for the longest texts the schemas take, at three bytes a character', () => {
+    const text = (chars: number) => '\u3042'.repeat(chars)
+    const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength
+    // ai-scan.ts: 2,000 findings, 500 tools, 20 notes.
+    const finding = bytes({ ruleId: text(60), file: text(300), line: 10_000_000, subject: text(200), message: text(600) }) + 1
+    const tool = bytes({ [text(200)]: 'a'.repeat(128) })
+    expect(BODY_LIMITS.ci).toBeGreaterThan(2000 * finding + 500 * tool + 20 * bytes(text(300)) + 1024)
+    // ux-captures.ts: 60 pages, each with at most 60,000 bytes of facts.
+    expect(BODY_LIMITS.ci).toBeGreaterThan(60 * 60_000 + 1024 * 1024)
+    // ux-capture-coverage.ts: a map of 600 KB, counted in characters.
+    expect(BODY_LIMITS.coverage).toBeGreaterThan(3 * 600 * 1024)
+    // sync.ts and codebase.ts: one source file a call.
+    expect(BODY_LIMITS.report).toBeGreaterThan(3 * bytes({ filePath: text(1000), source: text(600_000) }))
+  })
+})
+
+describe('every way in', () => {
+  const app = new Hono()
+  const send = new Map<string, (req: Request) => Response | Promise<Response>>()
+  const ROUTES: Array<[method: string, path: string, way: WayIn]> = [
+    ['POST', '/v1/webhooks/sentry', 'sentry'],
+    ['POST', '/v1/webhooks/sentry/seer', 'sentry'],
+    ['POST', '/v1/webhooks/github', 'github'],
+    ['POST', '/v1/webhooks/slack/events', 'slack'],
+    ['POST', '/v1/webhooks/slack/commands', 'slack'],
+    ['POST', '/v1/webhooks/fine-tuning/openai', 'fineTuning'],
+    ['POST', '/v1/webhooks/tremendous', 'tremendous'],
+    ['POST', '/v1/ops/slack/commands', 'slack'],
+    ['POST', '/v1/ops/slack/interactions', 'slack'],
+    ['POST', '/v1/ops/events', 'sdk'],
+    ['POST', '/v1/reports', 'report'],
+    ['POST', '/v1/reports/batch', 'reportBatch'],
+    ['POST', '/v1/admin/projects/p1/reports', 'report'],
+    ['POST', '/v1/intake/voice', 'voice'],
+    ['POST', '/v1/sdk/discovery', 'sdk'],
+    ['POST', '/v1/sdk/activity', 'sdk'],
+    ['POST', '/v1/sdk/session', 'sdk'],
+    ['POST', '/v1/sdk/me/consent', 'sdk'],
+    ['POST', '/v1/sdk/me/payout/onboard', 'sdk'],
+    ['POST', '/v1/reporter/reports/r1/reply', 'sdk'],
+    ['POST', '/v1/reporter/reports/r1/reopen', 'sdk'],
+    ['PUT', '/v1/reporter/notification-prefs', 'sdk'],
+    ['POST', '/v1/reporter/push-subscriptions', 'sdk'],
+    ['POST', '/v1/ingest/spans', 'ci'],
+    ['POST', '/v1/ingest/metrics', 'ci'],
+    ['POST', '/v1/ingest/runner', 'ci'],
+    ['POST', '/v1/ingest/radar', 'ci'],
+    ['POST', '/v1/ingest/recipe', 'ci'],
+    ['POST', '/v1/ingest/recipe/events', 'ci'],
+    ['POST', '/v1/ingest/recipe/csv', 'ci'],
+    ['POST', '/v1/sourcemaps', 'sourcemap'],
+    ['POST', '/v1/sdk/assistant', 'sdk'],
+    ['POST', '/v1/ingest/ai-scan', 'ci'],
+    ['PATCH', '/v1/sync/reports/r1', 'report'],
+    ['POST', '/v1/sync/reports/r1/reply', 'report'],
+    ['POST', '/v1/sync/codebase/upload', 'report'],
+    ['POST', '/v1/admin/codebase/upload', 'report'],
+    ['POST', '/v1/a2a/tasks', 'sdk'],
+    ['POST', '/v1/intake/voice/upload-url', 'sdk'],
+    ['POST', '/v1/intake/voice/v1/confirm', 'sdk'],
+    ['POST', '/v1/intake/voice/v1/cancel', 'sdk'],
+    ['POST', '/v1/content-quality', 'sdk'],
+    ['POST', '/v1/content-quality/callback', 'sdk'],
+    ['POST', '/v1/admin/auth/token', 'sdk'],
+    ['POST', '/v1/mcp-oauth/register', 'sdk'],
+    ['POST', '/v1/mcp-oauth/token', 'sdk'],
+    ['POST', '/v1/public/production-check', 'sdk'],
+    ['POST', '/v1/cli/auth/device/start', 'sdk'],
+    ['POST', '/v1/cli/auth/device/token', 'sdk'],
+    ['DELETE', '/v1/reporter/push-subscriptions', 'sdk'],
+    ['POST', '/v1/ux/captures', 'ci'],
+    ['POST', '/v1/ux/captures/build-ready', 'sdk'],
+    ['POST', '/v1/ux/captures/r1/coverage', 'coverage'],
+  ]
+  const FUNCTIONS: Array<[name: string, way: WayIn]> = [
+    ['webhooks-github-indexer', 'github'],
+    ['webhooks-linear', 'linear'],
+    ['webhooks-linear-agent', 'linear'],
+    ['slack-interactions', 'slack'],
+    ['stripe-webhooks', 'stripe'],
+    ['cursor-webhook', 'cursor'],
+    ['mcp', 'mcp'],
+  ]
+
+  beforeAll(async () => {
+    const served: Array<(req: Request) => Promise<Response>> = []
+    ;(globalThis as { Deno?: unknown }).Deno = { env: { get: (k: string) => (k === 'SUPABASE_URL' ? 'https://db.test' : 'fake') }, serve: (fn: never) => { served.push(fn) } }
+    const at = '../../supabase/functions'
+    for (const file of ['public', 'fine-tuning', 'slack-events', 'ops', 'intake-voice', 'report-file', 'rewards', 'sessions', 'reporter-prefs', 'ci-runner-ingest', 'radar', 'recipe-ingest', 'tester-marketplace', 'sdk-assistant', 'ai-scan', 'sync', 'codebase', 'a2a-tasks', 'content-quality', 'discovery', 'mcp-oauth', 'production-check', 'cli-auth', 'ux-captures', 'ux-capture-build', 'ux-capture-coverage']) {
+      const mod = (await import(`${at}/api/routes/${file}.ts`)) as Record<string, unknown>
+      for (const [name, fn] of Object.entries(mod)) if (/^register\w*Routes?$/.test(name)) (fn as (a: Hono) => void)(app)
+    }
+    for (const [name] of FUNCTIONS) {
+      served.length = 0
+      await import(`${at}/${name}/index.ts`)
+      send.set(name, served.at(-1)!)
+    }
+  }, 120_000)
+
+  it.each(ROUTES)('%s %s', async (method, path, way) => {
+    const send = (bytes: number) => app.fetch(new Request(`https://api.test${path}`, { method, headers: { 'x-key': 'fake', 'content-length': String(bytes) }, body: '{}' }))
+    const res = await send(BODY_LIMITS[way] + 1)
+    expect(res.status).toBe(413)
+    expect(((await res.json()) as { error: { message: string } }).error.message).toMatch(/^This request is too large\. At most \d+ [KM]B can be sent here\.$/)
+    expect((await send(BODY_LIMITS[way])).status).not.toBe(413)
+  })
+
+  const NO_KEY = /webhooks|slack|callback|oauth|\/auth\/|\/public\//
+  it.each(ROUTES.filter(([, path]) => !NO_KEY.test(path)))('%s %s reads nothing without a key', async (method, path) => {
+    const sent = { bytes: 0 }
+    const res = await app.fetch(new Request(`https://api.test${path}`, { method, body: pieces(1024 * 1024, sent), duplex: 'half' } as RequestInit))
+    expect(res.status).toBe(401)
+    expect(sent.bytes).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  it.each(FUNCTIONS)('%s', async (name, way) => {
+    const req = (bytes: number) => new Request(`https://edge.test/${name}?project=1000000a-0000-4000-8000-000000000000`, { method: 'POST', headers: { 'content-length': String(bytes), 'content-type': 'application/json' }, body: '{}' })
+    const res = await send.get(name)!(req(BODY_LIMITS[way] + 1))
+    expect(res.status).toBe(413)
+    expect(JSON.stringify(await res.json())).toContain('This request is too large. At most')
+  })
+})

@@ -11,10 +11,9 @@
 #     no npm token is in scope in this workflow. The npm Trusted Publisher
 #     trusts any code this job runs, so a long-lived token here would only add
 #     a second credential to steal.
-#   - A package npm has never seen cannot be created over OIDC. Publish its
-#     first version with the manual "npm Bootstrap" workflow
-#     (npm-bootstrap.yml, behind the `npm-bootstrap` environment), then add
-#     its Trusted Publisher rule. The "Refuse to publish packages npm has
+#   - A package npm has never seen cannot be created over OIDC. A person
+#     stages and approves its first version, then adds its Trusted Publisher
+#     rule (docs/DEPLOYMENT.md §1.3). The "Refuse to publish packages npm has
 #     never seen" step below stops the release before anything is published.
 #   - A package whose Trusted Publisher rule is missing fails its publish
 #     here. @mushi-mushi/wasm-classifier's last version was token-published
@@ -192,6 +191,9 @@ jobs:
     if: ${{ !cancelled() && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.plan.outputs.publishes == 'false')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # No cache in or out: an entry written by another run would unpack next to
+    # the publish identity (scripts/check-publish-jobs.mjs enforces it).
+    cache-mode: none
     permissions:
       contents: write
       pull-requests: write
@@ -224,7 +226,6 @@ jobs:
           # Trusted Publisher handshake. Node 22 ships npm 10 which produces
           # a misleading 404 when the OIDC exchange fails.
           node-version: 24
-          cache: pnpm
           registry-url: https://registry.npmjs.org
 
       - run: pnpm install --frozen-lockfile
@@ -241,17 +242,16 @@ jobs:
       - name: Refuse to publish packages npm has never seen
         # A brand-new package has no Trusted Publisher rule yet, so the OIDC
         # exchange fails and `changeset publish` returns a misleading 404 —
-        # after it may already have published the others. This step used to
-        # publish such packages with a long-lived NPM_TOKEN right here, in
-        # the job holding `id-token: write`; that now happens only in the
-        # manual npm-bootstrap.yml. While changesets are still pending this
-        # push only refreshes the Version Packages PR, so it warns instead.
+        # after it may already have published the others. A person stages and
+        # approves the first version instead (docs/DEPLOYMENT.md §1.3). While
+        # changesets are still pending this only warns, so the Version Packages
+        # PR is still refreshed; the -next build further down can fail then.
         run: |
           if node scripts/bootstrap-new-packages.mjs --check; then
             exit 0
           fi
           if find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md' | grep -q .; then
-            echo "::warning::Bootstrap the package(s) above with npm-bootstrap.yml before merging the Version Packages PR."
+            echo "::warning::Stage and approve the package(s) above and add their npm rule now (docs/DEPLOYMENT.md §1.3). The -next build in this run can fail without it."
             exit 0
           fi
           exit 1
@@ -554,6 +554,7 @@ jobs:
     if: ${{ !cancelled() && needs.release.outputs.published == 'true' && contains(needs.release.outputs.publishedPackages, '"@mushi-mushi/mcp"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    cache-mode: none
     permissions:
       contents: read
       id-token: write
@@ -621,6 +622,7 @@ jobs:
     runs-on: ubuntu-latest
     # Worst case below: 5 x (10 s token + 15 s call) + 4 x 30 s sleep = 245 s.
     timeout-minutes: 5
+    cache-mode: none
     permissions:
       id-token: write
     steps:

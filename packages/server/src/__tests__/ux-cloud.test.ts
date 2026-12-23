@@ -70,6 +70,7 @@ async function call(body: unknown): Promise<Res> {
   const c = {
     req: { json: async () => body, param: (k: string) => ({ pid: P })[k as 'pid'] },
     get: (k: string) => ({ userId: 'u1', userEmail: 'a@b.c' })[k as 'userId'],
+    header: () => {},
     json: (b: unknown, status = 200) => ({ body: b, status }),
   }
   return (await handler(c)) as Res

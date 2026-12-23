@@ -114,6 +114,7 @@ import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { expireQueuedCaptures, failQueuedCapture, readCaptureRunner, settleStaleCapture, workerCaptureRuns } from '../../_shared/screens-capture-io.ts'
 import { queueWorkerCapture } from '../../_shared/screens-capture-plan.ts'
 import { captureBuildFailure, captureRunnerLine, captureRunnerUpdate, readWorkerCaptureProgress, workerCaptureView } from '../../_shared/screens-capture-queue.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 
 const slog = log.child('ux-capture-setup')
@@ -452,7 +453,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
       return jsonError(c, 'PR_OPEN', `Pull request #${last.number} is still open. Merge it, or close it to start again.`, 409)
     }
     const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_setup_pr`, PRS_PER_HOUR, 3600)
-    if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `Mushi Mushi opens at most ${PRS_PER_HOUR} of these pull requests an hour.`, 429)
+    if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', `Mushi Mushi opens at most ${PRS_PER_HOUR} of these pull requests an hour.`, 429))
     try {
       const pr = await openCapturePr(db, projectId, userId, { ...r, token: r.token }, state.branch, parsed.data)
       return c.json({ ok: true, data: { prUrl: pr.url, prNumber: pr.number, branch: pr.branch } }, 201)
@@ -501,7 +502,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
       queued = { runId: q.run.local_run_id, rowId: q.run.id }
     } else {
       const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_run`, RUNS_PER_HOUR, 3600)
-      if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${RUNS_PER_HOUR} captures an hour.`, 429)
+      if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', `At most ${RUNS_PER_HOUR} captures an hour.`, 429))
     }
     const payload = queued ? { platform: parsed.data.platform, mushi_run: queued.runId } : { platform: parsed.data.platform }
     const res = await fetch(`https://api.github.com/repos/${r.owner}/${r.repo}/dispatches`, {
@@ -537,7 +538,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     if (!r) return jsonError(c, 'NO_REPO', "Link the app's GitHub repo first (Code, Repos).", 409)
     if (!r.token || !r.source) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this app first (Integrations, GitHub).', 409)
     const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_capture_setup`, SETUPS_PER_HOUR, 3600)
-    if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `Set it up runs at most ${SETUPS_PER_HOUR} times an hour.`, 429)
+    if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', `Set it up runs at most ${SETUPS_PER_HOUR} times an hour.`, 429))
     const repo = `${r.owner}/${r.repo}`
     const withToken = { ...r, token: r.token }
     // An organization grants the App's permissions on its own settings page, a person on theirs.

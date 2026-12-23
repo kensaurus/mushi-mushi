@@ -121,15 +121,15 @@ Examples:
   })
 
 // ─── sourcemaps ───────────────────────────────────────────────────────────────
-const sourcemaps = program.command('sourcemaps').description('Source map management')
+const sourcemaps = program.command('sourcemaps').description('Record which source maps a release has')
 
 sourcemaps
   .command('upload')
-  .description('Upload source maps to Mushi (idempotent, SHA256-keyed) for stack trace symbolication')
+  .description('Record the source maps of a release: file name, SHA-256 and size. Mushi Mushi does not turn stack traces into readable code')
   .requiredOption('--release <version>', 'Release identifier, e.g. 1.0.0 or a git SHA')
   .option('--dir <path>', 'Directory containing .map files', './dist')
-  .option('--inject', 'Inject a Debug ID (UUID) into each .js and .map before uploading for exact stack-trace resolution')
-  .option('--dry-run', 'List files that would be uploaded without uploading')
+  .option('--inject', 'Write a Debug ID (UUID) into each .js and .map file and record it')
+  .option('--dry-run', 'List the files without sending anything')
   .option('-e, --endpoint <url>', 'API endpoint (overrides MUSHI_API_ENDPOINT)')
   .option('--api-key <key>', 'API key (overrides MUSHI_API_KEY)')
   .option('--silent', 'Suppress progress output')
@@ -137,7 +137,9 @@ sourcemaps
 Examples:
   mushi sourcemaps upload --release 1.0.0
   mushi sourcemaps upload --release $(git rev-parse --short HEAD) --dir ./dist
-  mushi sourcemaps upload --release 1.0.0 --inject   # recommended: adds Debug IDs`)
+
+Each file is sent, but only its name, hash and size are kept, not its content.
+For readable stack traces, upload the maps to Sentry as well.`)
   .action(async (opts: {
     release: string; dir: string; inject?: boolean; dryRun?: boolean
     endpoint?: string; apiKey?: string; silent?: boolean

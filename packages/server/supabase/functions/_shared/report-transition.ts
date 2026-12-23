@@ -24,6 +24,17 @@ import { archiveLinkedSentryIssues, reopenSentryLinks, resolveLinkedSentryIssues
 /** Statuses that close a report; leaving one reopens its Sentry links. */
 const DONE_STATUSES = new Set(['fixed', 'resolved', 'verified', 'dismissed']);
 
+/** Why an API key cannot set `verified`: it means a person saw the fix work (ADR 0139). */
+export const VERIFIED_IS_A_PERSONS =
+  'A person confirms that a fix works: the reporter in the app, or someone on the team in the console. An API key cannot set "verified"; set "fixed" instead.';
+
+/** The same for an AI agent's own console account (isAgentAccount). */
+export const VERIFIED_IS_NOT_AN_AGENTS =
+  "A person confirms that a fix works: the reporter in the app, or someone on the team in the console. This account is an AI agent's; set \"fixed\" instead.";
+
+/** The actor of a close that came from Linear, where the issue has ended already. */
+export const LINEAR_WEBHOOK_ACTOR = 'linear-webhook';
+
 /** True when a report leaves a done status for an open one. */
 export function reopensReport(previousStatus: string, newStatus: string): boolean {
   return DONE_STATUSES.has(previousStatus) && !DONE_STATUSES.has(newStatus);
@@ -109,7 +120,7 @@ export function runStatusTransitionSideEffects(
   // `resolved` arrives here in its stored form `fixed`; both spell "done".
   if (input.newStatus === 'fixed' || input.newStatus === 'resolved') {
     keepAlive(
-      resolveExternalIssue(input.reportId, input.projectId, db).catch((e: unknown) =>
+      resolveExternalIssue(input.reportId, input.projectId, db, { endedInLinear: input.actor.id === LINEAR_WEBHOOK_ACTOR }).catch((e: unknown) =>
         transitionLog.error('resolveExternalIssue failed', {
           reportId: input.reportId,
           err: String(e),
@@ -243,6 +254,14 @@ export async function applyReportStatusTransition(
     }
   }
 
+  // Compare on the stored canonical form (resolved is persisted as fixed) so
+  // canonicalizing a legacy row isn't treated as a real transition —
+  // otherwise it would re-award points and re-fire a `fixed` notification.
+  const previousStatus = report.status;
+  const changed = storedStatus !== toStoredStatus(previousStatus);
+  // When it was fixed, as the admin PATCH records it: time-to-fix and the release notes read it.
+  if (changed && storedStatus === 'fixed') patch.fixed_at = new Date().toISOString();
+
   const { error } = await db
     .from('reports')
     .update(patch)
@@ -251,21 +270,17 @@ export async function applyReportStatusTransition(
     return { ok: false, code: 'DB_ERROR', message: error.message };
   }
 
-  // Compare on the stored canonical form (resolved is persisted as fixed) so
-  // canonicalizing a legacy row isn't treated as a real transition —
-  // otherwise it would re-award points and re-fire a `fixed` notification.
-  const changed = storedStatus !== toStoredStatus(report.status);
   if (changed) {
     runStatusTransitionSideEffects(db, {
       reportId: input.reportId,
       projectId: report.project_id,
       reporterTokenHash: report.reporter_token_hash ?? null,
-      previousStatus: report.status,
+      previousStatus,
       newStatus: storedStatus,
       actor: input.actor,
       closeNotice,
     });
   }
 
-  return { ok: true, previousStatus: report.status, storedStatus, changed };
+  return { ok: true, previousStatus, storedStatus, changed };
 }

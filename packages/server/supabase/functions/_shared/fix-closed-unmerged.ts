@@ -36,30 +36,32 @@ export interface FixAttemptMergeRow {
  *     report's unified timeline reads
  *   - the report leaves 'fixing' for its pre-fix status, unless a human moved
  *     it already or another attempt is still live
+ * `unsaved` is set when a part failed; the rest is done all the same.
  */
 export async function finalizeFixClosedUnmerged(
   db: Db,
   attempt: FixAttemptMergeRow,
   meta: CloseUnmergedMeta,
-): Promise<{ justClosed: boolean; reportStatus: string | null; foldedInto?: { number: number; url: string } }> {
+): Promise<CloseUnmergedResult> {
   // GitHub is asked once whether the PR was folded into a batch, for the lead
   // and every report of a combined fix (ADR 0111): they share the PR.
   let fold: Promise<{ number: number; url: string } | null> | null = null;
   const findFold = meta.findFold ? () => (fold ??= meta.findFold!()) : undefined;
   const result = await closeOneUnmerged(db, attempt, { ...meta, findFold });
+  let unsaved = result.unsaved;
   if (!meta.combinedLead) {
-    await forEachCombinedChild(db, attempt.id, 'close', (child) =>
-      closeOneUnmerged(db, child, { ...meta, findFold, combinedLead: { justClosed: result.justClosed } }),
-    );
+    await forEachCombinedChild(db, attempt.id, 'close', async (child) => {
+      unsaved ??= (await closeOneUnmerged(db, child, { ...meta, findFold, combinedLead: { justClosed: result.justClosed } })).unsaved;
+    });
   }
-  return result;
+  return unsaved ? { ...result, unsaved } : result;
 }
 
 async function closeOneUnmerged(
   db: Db,
   attempt: FixAttemptMergeRow,
   meta: CloseUnmergedMeta,
-): Promise<{ justClosed: boolean; reportStatus: string | null; foldedInto?: { number: number; url: string } }> {
+): Promise<CloseUnmergedResult> {
   const result = await closeUnmergedBookkeeping(db, attempt, meta);
   // Who decided (ADR 0124). A close this path did not make (already closed) may only improve the row.
   await recordFixDecision(db, attempt.id, closeDecision({ source: meta.source, foldedInto: result.foldedInto, decider: meta.decider }), {
@@ -83,6 +85,14 @@ async function closeOneUnmerged(
   return result;
 }
 
+export interface CloseUnmergedResult {
+  justClosed: boolean;
+  reportStatus: string | null;
+  foldedInto?: { number: number; url: string };
+  /** The first read or write that failed and that running this again can make good. */
+  unsaved?: { message: string; code?: string | null };
+}
+
 export interface CloseUnmergedMeta {
   prNumber?: number | null;
   closedAt?: string | null;
@@ -103,7 +113,7 @@ async function closeUnmergedBookkeeping(
   db: Db,
   attempt: FixAttemptMergeRow,
   meta: CloseUnmergedMeta,
-): Promise<{ justClosed: boolean; reportStatus: string | null; foldedInto?: { number: number; url: string } }> {
+): Promise<CloseUnmergedResult> {
   const { data: closedRow, error: closeErr } = await db
     .from('fix_attempts')
     .update({ pr_state: 'closed', updated_at: new Date().toISOString() })
@@ -115,6 +125,7 @@ async function closeUnmergedBookkeeping(
   if (closeErr) {
     log.error('fix_attempts pr_state=closed update failed', { fixAttemptId: attempt.id, err: closeErr.message });
   }
+  let unsaved = closeErr ?? undefined;
   const justClosed = !!closedRow || meta.combinedLead?.justClosed === true;
 
   if (justClosed) {
@@ -135,15 +146,17 @@ async function closeUnmergedBookkeeping(
     }
   }
 
-  const { data: report } = await db
+  const { data: report, error: reportErr } = await db
     .from('reports')
     .select('id, status, source, custom_metadata, fix_pr_url')
     .eq('id', attempt.report_id)
     .eq('project_id', attempt.project_id)
     .maybeSingle();
-  if (!report) return { justClosed, reportStatus: null };
+  if (reportErr) log.error('report read after closed PR failed', { reportId: attempt.report_id, err: reportErr.message });
+  unsaved ??= reportErr ?? undefined;
+  if (!report) return { justClosed, reportStatus: null, unsaved };
 
-  const { count: otherOpenAttempts } = await db
+  const { count: otherOpenAttempts, error: othersErr } = await db
     .from('fix_attempts')
     .select('id', { count: 'exact', head: true })
     .eq('report_id', attempt.report_id)
@@ -151,8 +164,14 @@ async function closeUnmergedBookkeeping(
     .is('merged_at', null)
     .or('status.in.(queued,running),pr_state.in.(open,draft),and(pr_url.not.is.null,pr_state.is.null)');
 
+  if (othersErr) {
+    // Another fix may be running: the report stays where it is.
+    log.error('other fixes of the report could not be read after closed PR', { reportId: attempt.report_id, err: othersErr.message });
+    return { justClosed, reportStatus: report.status, unsaved: unsaved ?? othersErr };
+  }
+
   if (!shouldRevertReportOnPrClose({ reportStatus: report.status, otherOpenAttempts: otherOpenAttempts ?? 0 })) {
-    return { justClosed, reportStatus: report.status };
+    return { justClosed, reportStatus: report.status, unsaved };
   }
 
   // F8 (2026-12-02): a fix PR closed because it was folded into a batch PR is
@@ -172,7 +191,11 @@ async function closeUnmergedBookkeeping(
       .eq('status', 'fixing')
       .select('id')
       .maybeSingle();
-    if (keepErr) log.error('folded-PR note on report failed', { reportId: attempt.report_id, err: keepErr.message });
+    if (keepErr) {
+      // Its fix goes on in the batch: the report does not leave Fixing for a note that was not saved.
+      log.error('folded-PR note on report failed', { reportId: attempt.report_id, err: keepErr.message });
+      return { justClosed, reportStatus: report.status, foldedInto: fold, unsaved: unsaved ?? keepErr };
+    }
     if (kept) {
       const { error: eventErr } = await db.from('fix_events').insert({
         fix_attempt_id: attempt.id,
@@ -188,7 +211,7 @@ async function closeUnmergedBookkeeping(
       if (eventErr && eventErr.code !== '23505') {
         log.error('fix_events insert failed for folded PR', { fixAttemptId: attempt.id, err: eventErr.message });
       }
-      return { justClosed, reportStatus: 'fixing', foldedInto: fold };
+      return { justClosed, reportStatus: 'fixing', foldedInto: fold, unsaved };
     }
   }
 
@@ -211,9 +234,9 @@ async function closeUnmergedBookkeeping(
     .maybeSingle();
   if (revertErr) {
     log.error('report revert after closed PR failed', { reportId: attempt.report_id, err: revertErr.message });
-    return { justClosed, reportStatus: report.status };
+    return { justClosed, reportStatus: report.status, unsaved: unsaved ?? revertErr };
   }
-  if (!reverted) return { justClosed, reportStatus: report.status };
+  if (!reverted) return { justClosed, reportStatus: report.status, unsaved };
 
   dispatchPluginEventDetached(db, attempt.project_id, 'report.status_changed', {
     report: { id: attempt.report_id, status: nextStatus },
@@ -221,5 +244,5 @@ async function closeUnmergedBookkeeping(
     actor: { kind: 'system' },
   }).catch((e) => log.warn('Plugin dispatch failed', { event: 'report.status_changed', err: String(e) }));
 
-  return { justClosed, reportStatus: nextStatus };
+  return { justClosed, reportStatus: nextStatus, unsaved };
 }

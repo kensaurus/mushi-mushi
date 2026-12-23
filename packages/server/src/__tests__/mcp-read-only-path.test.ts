@@ -111,7 +111,7 @@ describe('the read-only MCP address', () => {
     projectId = reach === 'one project' ? PROJECT : null
     const tools = (await rpc(path, 'tools/list')).body.result!.tools!
     projectId = PROJECT
-    expect(tools).toHaveLength(reach === 'one project' ? 20 : 22)
+    expect(tools).toHaveLength(reach === 'one project' ? 19 : 21)
     const listed = new Set(tools.map((t) => t.name))
     for (const tool of tools) {
       const text = JSON.stringify(tool)

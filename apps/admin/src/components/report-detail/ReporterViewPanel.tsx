@@ -20,6 +20,7 @@ import { useToast } from '../../lib/toast'
 import { Badge, Btn, Card, RelativeTime } from '../ui'
 import { PageLoadError } from '../PageLoadError'
 import { humanizeApiError } from '../../lib/humanizeApiError'
+import { useMayChangeReport } from '../../lib/reportWrite'
 
 interface ReporterViewTimelineItem {
   kind: ReporterTimelineKind
@@ -63,6 +64,7 @@ export function ReporterViewPanel({
   version?: number
 }) {
   const toast = useToast()
+  const mayChange = useMayChangeReport()
   const { data, loading, error, reload } = usePageData<ReporterView>(
     `/v1/admin/reports/${reportId}/reporter-view`,
     { deps: [reportId, version] },
@@ -170,6 +172,7 @@ export function ReporterViewPanel({
         ))}
       </ol>
 
+      {mayChange ? (
       <div className="space-y-1.5">
         <label htmlFor={`ask-${reportId}`} className="text-xs font-medium text-fg">
           Ask for more info
@@ -191,6 +194,7 @@ export function ReporterViewPanel({
           </Btn>
         </div>
       </div>
+      ) : null}
     </Card>
   )
 }

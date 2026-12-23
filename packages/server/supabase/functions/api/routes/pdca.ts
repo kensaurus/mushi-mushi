@@ -8,21 +8,30 @@
 //   DELETE /v1/admin/pdca/:id             — abort a queued/running run
 //   POST /v1/admin/pdca/:id/trigger       — manually trigger the runner for a queued run
 //
+// Admin or an mcp:write key (`mushi tdd improve`, MCP improve_qa_story):
+//   POST /v1/admin/pdca/improve-qa-stories — rewrite the tests that failed in the last day
+//
 // Phase 3b — Mushi closed-loop evolution
 
 import { Hono } from 'npm:hono@4'
 import type { Context } from 'npm:hono@4'
+import { adminOrApiKey } from '../../_shared/auth.ts'
+import { claimTenantRateLimitStrict } from '../../_shared/tenant-observability.ts'
 import { requireAuth } from '../middleware/auth.ts'
 import { checkProjectAccessIfNamed } from '../middleware/project.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
+import { assertSafeOutboundUrl } from '../../_shared/inventory-guards.ts'
 import {
   assertCallerProjectScope,
   assertTargetProjectAccess,
   callerProjectIds,
+  dbError,
   resolveOwnedProject,
+  userCanAccessProject,
 } from '../shared.ts'
 import type { Variables } from '../types.ts'
+import { denyViewerWrite } from '../viewer-gate.ts'
 import { PDCA_DEFAULT_MODEL, pdcaModelError } from '../../_shared/pdca-models.ts'
 import { loadKnownModelIds } from '../../_shared/known-models.ts'
 // A project persona id (ADR 0073); checked here with a regex so `api` does not bundle _shared/personas.ts.
@@ -30,6 +39,7 @@ const PERSONA_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 const isPersonaId = (raw: unknown): raw is string => typeof raw === 'string' && PERSONA_ID_RE.test(raw)
 import { unwrapUpstreamError } from '../../_shared/upstream-error.ts'
 import { typicalScoreOfFractions } from '../../_shared/typical-score.ts'
+import { secondsToUtcMidnight } from '../../_shared/retry-after.ts'
 
 const app = new Hono<{ Variables: Variables }>()
 
@@ -87,7 +97,87 @@ async function assertRunAccess(
   return { ok: true, projectId: run.project_id as string }
 }
 
+/** Runs one project may start in a day. Each asks a paid model about up to five tests, also when no rewrite is kept. */
+const IMPROVE_RUNS_PER_DAY = 6
+
+/** Rewrites the project's tests that failed in the last day. The new tests keep the original's approval gate. */
+async function improveQaStories(c: Context<{ Variables: Variables }>) {
+  const body = await c.req.json().catch(() => ({})) as { project_id?: unknown }
+  // The runner improves every project when it gets no project_id, so a
+  // caller must always name one it can reach: the body, the named project,
+  // or a bound key's own project.
+  const projectId =
+    (typeof body.project_id === 'string' && body.project_id) ||
+    projectIdFromRequest(c) ||
+    (c.get('authMethod') === 'apiKey' ? (c.get('projectId') as string | undefined) : undefined) ||
+    null
+  if (!projectId) {
+    return c.json(
+      { ok: false, error: { code: 'PROJECT_REQUIRED', message: 'Choose a project first: send project_id.' } },
+      400,
+    )
+  }
+  const userId = c.get('userId') as string
+  const target = await assertTargetProjectAccess(c, db(), userId, projectId)
+  if (!target.ok) return target.response
+  // The write check inventory.ts makes before it generates a test.
+  const access = await userCanAccessProject(db(), userId, projectId)
+  const denied = !access.allowed || access.role === 'viewer' ? denyViewerWrite(c, 'viewer', 'improve tests') : null
+  if (denied) return denied
+
+  // The day's limit for generated tests, as test-gen-from-story counts it (inventory.ts).
+  const [settings, generated] = await Promise.all([
+    db().from('project_settings').select('tdd_max_gens_per_day').eq('project_id', projectId).maybeSingle(),
+    db()
+      .from('qa_stories')
+      .select('id', { count: 'exact', head: true })
+      .eq('project_id', projectId)
+      .in('source', ['test_gen_from_story', 'pdca'])
+      .gte('created_at', `${new Date().toISOString().slice(0, 10)}T00:00:00Z`),
+  ])
+  const readError = settings.error ?? generated.error
+  if (readError) return dbError(c, readError)
+  const maxPerDay = (settings.data?.tdd_max_gens_per_day as number | null | undefined) ?? 20
+  if ((generated.count ?? 0) >= maxPerDay) {
+    c.header('Retry-After', String(secondsToUtcMidnight()))
+    return c.json(
+      { ok: false, error: { code: 'QUOTA_EXCEEDED', message: `Daily limit for generated tests reached (${generated.count}/${maxPerDay}). Resets at 00:00 UTC, or raise it in Settings.` } },
+      429,
+    )
+  }
+
+  const runs = await claimTenantRateLimitStrict(db(), `project:${projectId}:pdca_improve`, IMPROVE_RUNS_PER_DAY, 86_400)
+  if (!runs.allowed) {
+    c.header('Retry-After', String(runs.retryAfterSec ?? 30))
+    return runs.unavailable
+      ? c.json({ ok: false, error: { code: 'LIMIT_UNAVAILABLE', message: 'Could not check the daily limit, so nothing was started. Try again in a minute.' } }, 503)
+      : c.json({ ok: false, error: { code: 'RATE_LIMITED', message: `This project already ran the improver ${IMPROVE_RUNS_PER_DAY} times in a day. Try again later.` } }, 429)
+  }
+
+  try {
+    const res = await fetch(`${Deno.env.get('SUPABASE_URL')!}/functions/v1/pdca-runner`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!}` },
+      body: JSON.stringify({ mode: 'qa_story_improve', project_id: projectId }),
+    })
+    const json = await res.json().catch(() => null) as { improved?: number; failed?: number; message?: string } | null
+    if (!res.ok || !json) {
+      const error = unwrapUpstreamError(json, { code: 'IMPROVE_FAILED', message: `The improver failed (HTTP ${res.status}).` })
+      return c.json({ ok: false, error }, 502)
+    }
+    const improved = json.improved ?? 0
+    if (improved === 0 && json.failed) {
+      return c.json({ ok: false, error: { code: 'IMPROVE_FAILED', message: `The AI calls failed for ${json.failed} failing test(s), so nothing was improved. Check the AI keys in Settings.` } }, 502)
+    }
+    return c.json({ ok: true, data: { improved, message: json.message ?? null } })
+  } catch (err) {
+    return c.json({ ok: false, error: { code: 'IMPROVE_UNREACHABLE', message: `Couldn't reach the improver: ${String(err)}` } }, 502)
+  }
+}
+
 export function registerPdcaRoutes(parent: Hono<{ Variables: Variables }>) {
+  // The one route here a key may call, so it is registered before the console-only router.
+  parent.post('/v1/admin/pdca/improve-qa-stories', adminOrApiKey({ scope: 'mcp:write' }), improveQaStories)
   parent.route('/v1/admin/pdca', pdcaRoutes())
 }
 
@@ -153,7 +243,7 @@ function pdcaRoutes() {
       .order('created_at', { ascending: false })
 
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
 
     const rows = runs ?? []
@@ -272,7 +362,7 @@ function pdcaRoutes() {
 
     const { data, error, count } = await q
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
     return c.json({ ok: true, data: data ?? [], total: count, page, limit })
   })
@@ -296,6 +386,12 @@ function pdcaRoutes() {
       )
     }
 
+    const targetUrl = String(target_url).trim()
+    const safe = assertSafeOutboundUrl(targetUrl)
+    if (!safe.ok) {
+      return c.json({ ok: false, error: { code: 'UNSAFE_URL', message: `This page can't be read (${safe.reason}). Use its public https:// address.` } }, 400)
+    }
+
     const known = await loadKnownModelIds(db())
     const modelError =
       pdcaModelError('primary_model', primary_model, known) ?? pdcaModelError('judge_model', judge_model, known)
@@ -316,7 +412,7 @@ function pdcaRoutes() {
       .eq('slug', personaSlug)
       .maybeSingle()
     if (personaErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: personaErr.message } }, 500)
+      return dbError(c, personaErr)
     }
     if (!personaRow) {
       return c.json(
@@ -345,7 +441,7 @@ function pdcaRoutes() {
         .eq('project_id', projectId)
         .is('archived_at', null)
         .maybeSingle()
-      if (upErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: upErr.message } }, 500)
+      if (upErr) return dbError(c, upErr)
       if (!up) return c.json({ ok: false, error: { code: 'PERSONA_NOT_FOUND', message: 'That persona is not one of this app’s. Pick another.' } }, 404)
       projectPersonaId = (up as { id: string }).id
     }
@@ -354,7 +450,7 @@ function pdcaRoutes() {
       .from('pdca_runs')
       .insert({
         project_id: projectId,
-        target_url,
+        target_url: targetUrl,
         goal,
         iterations_target: iterations_target ?? 5,
         primary_model: typeof primary_model === 'string' && primary_model.trim() ? primary_model.trim() : PDCA_DEFAULT_MODEL,
@@ -367,7 +463,7 @@ function pdcaRoutes() {
       .single()
 
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
     return c.json({ ok: true, data }, 201)
   })
@@ -404,7 +500,7 @@ function pdcaRoutes() {
       .eq('id', runId)
       .in('status', ['queued', 'running'])
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
     return c.json({ ok: true })
   })
@@ -442,42 +538,6 @@ function pdcaRoutes() {
         { ok: false, error: { code: 'TRIGGER_UNREACHABLE', message: `Couldn't reach the PDCA runner: ${String(err)}` } },
         502,
       )
-    }
-  })
-
-  // Phase 3: Trigger PDCA QA story auto-improve
-  r.post('/improve-qa-stories', async (c) => {
-    const body = await c.req.json().catch(() => ({})) as { project_id?: unknown }
-    // The runner improves every project when it gets no project_id, so a
-    // caller must always name one it can reach: the body, the named project,
-    // or a bound key's own project.
-    const projectId =
-      (typeof body.project_id === 'string' && body.project_id) ||
-      projectIdFromRequest(c) ||
-      (c.get('authMethod') === 'apiKey' ? (c.get('projectId') as string | undefined) : undefined) ||
-      null
-    if (!projectId) {
-      return c.json(
-        { ok: false, error: { code: 'PROJECT_REQUIRED', message: 'Choose a project first: send project_id.' } },
-        400,
-      )
-    }
-    const access = await assertTargetProjectAccess(c, db(), c.get('userId') as string, projectId)
-    if (!access.ok) return access.response
-
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    try {
-      const res = await fetch(`${supabaseUrl}/functions/v1/pdca-runner`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${serviceKey}` },
-        body: JSON.stringify({ mode: 'qa_story_improve', project_id: projectId }),
-      })
-      const json = await res.json()
-      if (!res.ok) return c.json({ ok: false, error: json }, res.status as 200)
-      return c.json({ ok: true, ...json })
-    } catch (err) {
-      return c.json({ ok: false, error: { code: 'ERROR', message: String(err) } }, 500)
     }
   })
 

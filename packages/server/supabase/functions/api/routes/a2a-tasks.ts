@@ -68,9 +68,10 @@ import type { Variables } from '../types.ts'
 import { streamSSE } from 'npm:hono@4/streaming';
 
 import { adminOrApiKey } from '../../_shared/auth.ts';
+import { limitBody } from '../../_shared/body-limit.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { invokeFixWorker } from '../helpers.ts';
-import { callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
+import { dbErrorAs, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts';
 import { fixActorAccess, VIEWER_CANNOT_FIX } from '../fix-actor.ts';
 import { sanitizeSseString, toSseEvent, sseHeartbeat } from '../../_shared/sse.ts';
 import { withIdempotency } from '../../_shared/idempotency.ts';
@@ -172,7 +173,7 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
   //     }
   //   }
   // ----------------------------------------------------------------
-  app.post('/v1/a2a/tasks', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/a2a/tasks', adminOrApiKey({ scope: 'mcp:write' }), limitBody('sdk'), async (c) => {
     return withIdempotency(c, async () => {
       const userId = c.get('userId') as string;
       const projectIdFromKey = c.get('projectId') as string | undefined;
@@ -345,12 +346,7 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
           .select('*')
           .single();
         if (error || !job) {
-          return c.json(
-            {
-              error: { code: 'CREATE_FAILED', message: error?.message ?? 'Could not enqueue task' },
-            },
-            500,
-          );
+          return dbErrorAs(c, error, 'CREATE_FAILED', 'Could not start the task. Try again in a moment.');
         }
 
         // Fire-and-forget: invoke the backing edge function.
@@ -450,10 +446,7 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
         .select('*')
         .single();
       if (error || !job) {
-        return c.json(
-          { error: { code: 'CREATE_FAILED', message: error?.message ?? 'Could not enqueue task' } },
-          500,
-        );
+        return dbErrorAs(c, error, 'CREATE_FAILED', 'Could not start the task. Try again in a moment.');
       }
 
       invokeFixWorker(job.id).catch((err) => {
@@ -473,9 +466,9 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
     const id = c.req.param('id')!;
     const db = getServiceClient();
     const { data: row } = await db.from('fix_dispatch_jobs').select('*').eq('id', id).single();
-    if (!row) return c.json({ error: { code: 'NOT_FOUND' } }, 404);
+    if (!row) return c.json({ error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     const access = await callerCanAccessProject(c, db, userId, row.project_id);
-    if (!access.allowed) return c.json({ error: { code: 'FORBIDDEN' } }, 403);
+    if (!access.allowed) return c.json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     return c.json(rowToA2ATask(row as FixDispatchRow));
   });
 
@@ -497,10 +490,10 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
       .select('id, project_id, status, fix_attempt_id')
       .eq('id', id)
       .single();
-    if (!job) return c.json({ error: { code: 'NOT_FOUND' } }, 404);
+    if (!job) return c.json({ error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     const actor = await fixActorAccess(c, db, userId, job.project_id);
     if (actor === 'viewer') return c.json({ error: { code: 'FORBIDDEN', message: VIEWER_CANNOT_FIX } }, 403);
-    if (actor !== 'ok') return c.json({ error: { code: 'FORBIDDEN' } }, 403);
+    if (actor !== 'ok') return c.json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     if (job.status !== 'queued' && job.status !== 'running') {
       return c.json(
         {
@@ -548,9 +541,9 @@ export function registerA2ATaskRoutes(app: Hono<{ Variables: Variables }>): void
     const id = taskIdBefore(c.req.param('id')!, ':subscribe');
     const db = getServiceClient();
     const { data: row } = await db.from('fix_dispatch_jobs').select('*').eq('id', id).single();
-    if (!row) return c.json({ error: { code: 'NOT_FOUND' } }, 404);
+    if (!row) return c.json({ error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     const access = await callerCanAccessProject(c, db, userId, row.project_id);
-    if (!access.allowed) return c.json({ error: { code: 'FORBIDDEN' } }, 403);
+    if (!access.allowed) return c.json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
 
     const lastEventId = c.req.header('last-event-id') ?? c.req.header('Last-Event-ID') ?? null;
 

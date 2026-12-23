@@ -16,6 +16,7 @@ import { Btn } from '../ui'
 import { ShippedInForm, ShippedInLink } from '../fixes/ShippedInForm'
 import { reportShippedIn } from '../../lib/shippedIn'
 import { apiFetch } from '../../lib/supabase'
+import { useMayChangeReport } from '../../lib/reportWrite'
 import { useToast } from '../../lib/toast'
 import { humanizeApiError } from '../../lib/humanizeApiError'
 import type { ReportFixAttempt } from './types'
@@ -41,6 +42,7 @@ export function ReportShippedIn({
   foldMerged?: number | null
 }) {
   const toast = useToast()
+  const mayChange = useMayChangeReport()
   const [busy, setBusy] = useState(false)
   const { shipped, linkable } = reportShippedIn(attempts)
   if (shipped) {
@@ -50,7 +52,7 @@ export function ReportShippedIn({
       </p>
     )
   }
-  if (!linkable) return null
+  if (!linkable || !mayChange) return null
 
   const notShipped = async () => {
     if (!reportId) return

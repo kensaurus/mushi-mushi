@@ -10,7 +10,8 @@ export interface WhoamiData {
   scopes?: string[]
   /** The project's linked repos, primary first; absent on servers older than 2026-11-12. */
   repo_urls?: string[]
-  stats: { total_reports: number; open_reports: number }
+  /** Left out for an SDK key: it ships inside the app, so anyone could read them. */
+  stats?: { total_reports: number; open_reports: number }
 }
 
 export interface StatsData {

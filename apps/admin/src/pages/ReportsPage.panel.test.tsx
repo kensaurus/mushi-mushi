@@ -197,14 +197,26 @@ describe('the order', () => {
 })
 
 describe('situations', () => {
-  it('a viewer sees who can act, and no Dismiss, in the panel, the menu or the bulk bar', async () => {
+  it('a viewer sees who can act, and nothing to tick, dismiss, file or import, by hand or by key', async () => {
     server.role = 'viewer'
     await open(WIDE)
     expect(panel()!.textContent).toContain('Only an owner or member can start a fix or dismiss it.')
     await act(async () => host.querySelector<HTMLButtonElement>('tbody [data-testid="report-row-more"]')!.click())
     expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).not.toContain('Dismiss')
+    expect(host.querySelector('input[type="checkbox"], [data-testid="mushi-reports-file-issue-toggle"], [data-testid="mushi-reports-sentry-import-toggle"]')).toBeNull()
+    for (const k of ['x', 'a']) await key(k)
+    expect(host.textContent).not.toMatch(/\d+ selected/)
+  })
+
+  // Its lane menu opens over the list: a scroll box round the bar cut it off (2026-12-23).
+  it('keeps the selection bar out of the filters that scroll', async () => {
+    await open(WIDE)
     await act(async () => host.querySelector<HTMLInputElement>('tbody input[type="checkbox"]')!.click())
-    expect(host.querySelector('[data-testid="bulk-other-apps"]')!.textContent).toContain('Only an owner or member can start a fix or dismiss it.')
+    const scrolls = [...host.querySelectorAll('[class*="overflow-y-auto"]')]
+    const bar = [...host.querySelectorAll('span, div')].find((e) => /^1 selected/.test(e.textContent ?? ''))!
+    expect(bar).toBeTruthy()
+    expect(scrolls.some((e) => e.querySelector('[data-testid="reports-filter-row"]'))).toBe(true)
+    expect(scrolls.filter((e) => e.contains(bar))).toEqual([])
   })
 
   // Fresh-eyes sweep 2026-11-18: "3 reports waiting" stood in two cards, one under the other.

@@ -31,7 +31,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.ts'
-import { dbError, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts'
+import { dbErrorAs, dbError, callerCanAccessProject, stillHasAccess, STREAM_ACCESS_RECHECK_MS } from '../shared.ts'
 import { runSdkUpgradeJob } from '../../_shared/sdk-upgrade-runner.ts'
 import { log } from '../../_shared/logger.ts'
 import { findOpenPrByHeadPrefix, ghFetchOptional } from '../../_shared/github-pr.ts'
@@ -230,7 +230,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
           }, 409)
         }
       }
-      return c.json({ ok: false, error: { code: 'INSERT_FAILED', message: insertErr?.message ?? 'Could not enqueue' } }, 500)
+      return dbErrorAs(c, insertErr, 'INSERT_FAILED', 'Could not start the upgrade. Try again in a moment.')
     }
 
     // Run inline in the same isolate (reliable vs edge-to-edge HTTP invoke).
@@ -248,7 +248,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient()
 
     const access = await callerCanAccessProject(c, db, userId, projectId)
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403)
 
     const { data: active } = await db
       .from('sdk_upgrade_jobs')
@@ -309,7 +309,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
     const projectId = c.req.param('pid')!
     const db = getServiceClient()
     const access = await callerCanAccessProject(c, db, userId, projectId)
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403)
 
     const target = await upgradeTargetRepo(db, projectId)
     if (!target) return c.json({ ok: false, error: { code: 'NO_REPO', message: sdkUpgradeNotConnectedMessage(null) } }, 400)
@@ -363,7 +363,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient()
 
     const access = await callerCanAccessProject(c, db, userId, projectId)
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403)
 
     const { data: job } = await db
       .from('sdk_upgrade_jobs')
@@ -371,7 +371,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
       .eq('id', jobId)
       .eq('project_id', projectId)
       .single()
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
 
     return c.json({ ok: true, data: job })
   })
@@ -389,7 +389,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
       const db = getServiceClient()
 
       const access = await callerCanAccessProject(c, db, userId, projectId)
-      if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403)
+      if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403)
 
       const { data: job } = await db
         .from('sdk_upgrade_jobs')
@@ -397,7 +397,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
         .eq('id', jobId)
         .eq('project_id', projectId)
         .single()
-      if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+      if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
 
       // Ensure the runner is scheduled when the UI opens SSE on a queued job.
       if (job.status === 'queued') {
@@ -488,7 +488,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
     const db = getServiceClient()
 
     const access = await callerCanAccessProject(c, db, userId, projectId)
-    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403)
+    if (!access.allowed) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403)
 
     const { data: job } = await db
       .from('sdk_upgrade_jobs')
@@ -496,7 +496,7 @@ export function registerSdkUpgradeRoutes(app: Hono<{ Variables: Variables }>): v
       .eq('id', jobId)
       .eq('project_id', projectId)
       .single()
-    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!job) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
 
     if (!(SDK_UPGRADE_ACTIVE_STATUSES as readonly string[]).includes(job.status)) {
       return c.json({

@@ -123,3 +123,13 @@ describe('report text on a terminal', () => {
     expect(run.stderr).not.toContain('\u001b')
   })
 })
+
+describe('mushi reports verify', () => {
+  it('calls nothing and says who confirms a fix', async () => {
+    const run = await runCli(registerReportsCommands, ['reports', 'verify', RID, '--note', 'works'], () => okReply({}))
+    expect(run.calls).toEqual([])
+    expect(run.exitCode).toBe(1)
+    expect(run.stderr).toContain('a person confirms that a fix works')
+    expect(run.stderr).toContain(`mushi reports resolve ${RID}`)
+  })
+})

@@ -34,6 +34,7 @@ import { buildDiagnosisGraph } from '../lib/reportDiagnosisGraph'
 import { useNow } from '../lib/useNow'
 import { useEntitlements } from '../lib/useEntitlements'
 import { useFixGate } from '../lib/fixGate'
+import { MayChangeReport, useMayChangeReport } from '../lib/reportWrite'
 import { useParams, useNavigate, useSearchParams as useReactSearchParams } from 'react-router-dom'
 import { apiFetch } from '../lib/supabase'
 import { closeResultLine, type CloseAnswer } from '../lib/closeResult'
@@ -42,6 +43,7 @@ import { isValidProjectId, setActiveProjectIdSnapshot } from '../lib/activeProje
 import { reportDetailPath, skillTriagePermalink } from '../lib/reportUrl'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { usePageData } from '../lib/usePageData'
+import { OPEN_BUG_LINE_ID, useBugPane } from '../lib/bugPane'
 import { useToast } from '../lib/toast'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import {
@@ -89,6 +91,8 @@ import {
 import { ReportDetailHeader } from '../components/report-detail/ReportDetailHeader'
 import { BugStateBar } from '../components/report-detail/BugStateBar'
 import { bugStateForPage, reportIsClosed } from '../lib/bugState'
+import { reportHeading } from '../lib/clipText'
+import { bugCause } from '../components/report-detail/bugCause'
 import { useCopyFixPrompt } from '../components/report-detail/useCopyFixPrompt'
 import { PageHeaderBar } from '../components/PageHeaderBar'
 import { PagePosture, POSTURE_PRIORITY } from '../components/PagePosture'
@@ -191,7 +195,18 @@ export function ReportDetailPage() {
   // as "console / API version mismatch". Treat it as the not-found it is.
   const idIsValid = !!id && REPORT_ID_RE.test(id)
   const path = idIsValid ? `/v1/admin/reports/${id}` : null
-  const { data: serverReport, loading, error, reload } = usePageData<ReportDetail>(path)
+  const { data: serverReport, loading, error, reload: readAgain } = usePageData<ReportDetail>(path)
+  // Beside the bug list, what changes here changes a row there.
+  const pane = useBugPane()
+  const paneRef = useRef(pane)
+  paneRef.current = pane
+  const reload = useCallback(() => {
+    readAgain()
+    paneRef.current?.onChanged()
+  }, [readAgain])
+  useEffect(() => {
+    if (serverReport?.id) paneRef.current?.onSeen(serverReport.id)
+  }, [serverReport?.id])
   const [report, setReport] = useState<ReportDetail | null>(null)
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
@@ -320,6 +335,7 @@ export function ReportDetailPage() {
       // A status change moves the server's bug_state (the header): the optimistic patch above cannot,
       // so read the report again, or the header kept its old state until a manual reload (F7).
       if (updates.status) reload()
+      else paneRef.current?.onChanged()
     } else {
       setReport(previous)
       // Plain English, never `message (CODE)`.
@@ -460,6 +476,7 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
   // Support ?skill=<slug> triage link — pre-select the skill
   const preselectedSlug = searchParams.get('skill')
   const [startingSlug, setStartingSlug] = useState<string | null>(null)
+  const mayChange = useMayChangeReport()
   const [mode, setMode] = useState<'handoff' | 'cloud'>('handoff')
   const projectId = report.project_id
 
@@ -504,6 +521,7 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
           Skills matched to this report during classification. Start a skill run to guide a Cursor agent through the fix.
         </HelpNote>
 
+        {mayChange ? (
         <div className="flex gap-2 items-center mb-1">
           <label htmlFor="skill-run-mode" className="text-xs text-fg-muted">
             Run mode
@@ -518,6 +536,7 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
             <option value="cloud">Cloud (auto Cursor Cloud)</option>
           </select>
         </div>
+        ) : null}
 
         <ul className="divide-y divide-rule-subtle">
         {displaySkills.map((skill) => {
@@ -552,6 +571,7 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
                 </p>
               </div>
               {/* A row's action is tinted: the list is one area (ADR 0130 §7), so no row's button is filled. */}
+              {mayChange ? (
               <Btn kind="run"
                 type="button"
                 variant="ghost"
@@ -562,6 +582,7 @@ export function RecommendedSkillsSection({ report }: { report: ReportDetail }) {
               >
                 {startingSlug === skill.slug ? 'Starting…' : 'Run pipeline →'}
               </Btn>
+              ) : null}
             </li>
           )
         })}
@@ -587,6 +608,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   const promoteSignal = usePromoteSignal(onReload)
   // Start or retry a fix: a viewer of this report's app is told who can (lib/fixGate).
   const fixGate = useFixGate(report.project_id)
+  // The same answer for every other button that sends a change; each part of the page reads it (lib/reportWrite).
+  const mayChange = fixGate === 'can'
   const { state: dispatchState, dispatch: dispatchFix } = useDispatchFix(report.id, report.project_id)
   // Every dispatch from this page (the triage bar and the recommendation's
   // retry) goes to the repo chosen in the triage bar's Repo select.
@@ -693,6 +716,12 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
     }
   }, [report, dispatchState, commentCount, requestDispatch, nowMs, dispatchBlockState, hasCodeLocation, onTriage, githubConnected, offerFix])
 
+  // A viewer keeps its links; its buttons send a change.
+  const shownRecommendation = useMemo(
+    () => (mayChange ? recommendation : { ...recommendation, cta: recommendation.cta?.href ? recommendation.cta : undefined, actions: recommendation.actions?.filter((a) => a.to || a.href) }),
+    [recommendation, mayChange],
+  )
+
   // "Why Mushi Mushi thinks this": the fold's summary carries the verdict; the graph mounts when opened.
   const diagnosisGraph = useMemo(() => buildDiagnosisGraph(report), [report])
   const [whyOpen, setWhyOpen] = useState(false)
@@ -719,6 +748,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   const missing = missingCaptures(report)
   // What each Evidence row holds, so a folded row still says it; a row that shows an error starts open.
   const counts = evidenceCounts(report)
+  // The title card says what is going on and why; the cards below do not repeat it.
+  const above = useMemo(() => bugCause(report, reportHeading(report).text), [report])
   const classified = isReportClassified(report)
   const classificationFailed = !classified && Boolean(report.processing_error)
   const sentryProps = {
@@ -765,11 +796,12 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
   )
 
   return (
+    <MayChangeReport value={mayChange}>
     <div className={PAGE_CONTENT_STACK}>
       <PageHeaderBar
         title="Bug report"
         contextChip={null}
-
+        toolbarSlotId={OPEN_BUG_LINE_ID}
         helpTitle="About this report"
         helpWhatIsIt="A single bug report submitted from your app, auto-classified by the LLM pipeline and queued for human triage."
         helpUseCases={[
@@ -792,29 +824,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
 
       <UntrustedTextNotices report={report} />
 
-      {/* The bug's one status, one line and one main button, from the server (ADR 0075 §4).
-          An API older than the console has no bug_state: the CI chip stays as before. */}
-      {bugState ? (
-        <BugStateBar
-          bugState={bugState}
-          onDispatch={requestDispatch}
-          fixGate={fixGate}
-          onCopyPrompt={() => void promptCopy.copy('fix')}
-          copied={promptCopy.copied === 'fix'}
-          hasCodeLocation={hasCodeLocation}
-          dispatchBusy={isDispatchBusy}
-          dispatchBlockedReason={dispatchBlockState.blocked ? dispatchBlockState.reason : null}
-          githubConnected={githubConnected}
-          hasFixActions={Boolean(latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed')}
-          onPromote={() => void promoteSignal.promote(report.id)}
-          promoteBusy={promoteSignal.busyId === report.id}
-          decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null }}
-          onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
-          prClause={prClause}
-          notInMerge={notInMergeReason(latestFix, report.status)}
-          stop={stopTarget ? { target: stopTarget, onDone: onReload } : null}
-        />
-      ) : (
+      {/* An API older than the console has no bug_state: the CI chip stays as before. */}
+      {bugState ? null : (
         <PagePosture
           maxRows={1}
           slots={[
@@ -846,9 +857,39 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         />
       )}
 
-      {/* What the bug is, right under its status: the page's own heading is "Bug report", and with an
-          open fix PR the PR's blocks below pushed this title off the first screen (repo-hygiene, 2026-12-06). */}
-      <ReportDetailHeader report={report} reporterShort={reporterShort} showInternals={showInternals} stateInHeader={Boolean(bugState)} onChanged={onReload} />
+      {/* What the bug is, first: its title, then its one status, one line and one main button from the server
+          (ADR 0075 §4), the facts and the story. The page's own heading is only "Bug report" (repo-hygiene, 2026-12-06). */}
+      <ReportDetailHeader
+        report={report}
+        reporterShort={reporterShort}
+        showInternals={showInternals}
+        stateInHeader={Boolean(bugState)}
+        onChanged={onReload}
+        state={
+          bugState ? (
+              <BugStateBar
+                bugState={bugState}
+                status={report.status}
+                onDispatch={requestDispatch}
+                fixGate={fixGate}
+                onCopyPrompt={() => void promptCopy.copy('fix')}
+                copied={promptCopy.copied === 'fix'}
+                hasCodeLocation={hasCodeLocation}
+                dispatchBusy={isDispatchBusy}
+                dispatchBlockedReason={dispatchBlockState.blocked ? dispatchBlockState.reason : null}
+                githubConnected={githubConnected}
+                hasFixActions={Boolean(latestFix?.pr_url && !latestFix.merged_at && latestFix.pr_state !== 'merged' && latestFix.pr_state !== 'closed')}
+                onPromote={() => void promoteSignal.promote(report.id)}
+                promoteBusy={promoteSignal.busyId === report.id}
+                decide={{ reportId: report.id, projectId: report.project_id ?? null, onDone: onReload, source: report.source ?? null }}
+                onReopen={closed ? (reason) => void onTriage({ status: 'reopened', ...(reason ? { note: reason } : {}) }) : undefined}
+                prClause={prClause}
+                notInMerge={notInMergeReason(latestFix, report.status)}
+                stop={stopTarget ? { target: stopTarget, onDone: onReload } : null}
+              />
+          ) : null
+        }
+      />
       {report.restricted_at && (
         <Callout tone="warn" label="Restricted while an erasure waits" data-testid="report-restricted">
           Erasure waits on a legal hold: no AI, fixes or notifications for this report. You can still read and export it.
@@ -856,10 +897,10 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
       )}
 
       {/* How the experience broke, joined with the evidence (ADR 0131, N7): the first thing under the
-          bug's status and title, above Severity, Category and every fix tool (North Star R1/T9). Hidden
+          bug's status and title card (what is going on, why, then who and where), above Severity, Category and every fix tool (North Star R1/T9). Hidden
           without a breakdown. Category and Severity follow, small, as labels derived from it (R2). */}
       <Card className="flex flex-col gap-2.5">
-      <FeltBrokeSawStrip report={report} onChanged={onReload} guards={guards} />
+      <FeltBrokeSawStrip report={report} onChanged={mayChange ? onReload : undefined} guards={guards} />
       <DerivedLabels report={report} />
       {/* Why Mushi Mushi believes the diagnosis: the argument first (Claim, Grounds, How sure, What
           would prove this wrong: North Star R4/G7), then the map claim by claim with the weak ones
@@ -941,9 +982,9 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
             statusInHeader={Boolean(bugState)}
             // F5: when the review says not to merge, its findings and "Ask for changes" (the same PR continues).
             // One "Ask for changes" (report eac8064d): it starts from the review's findings, and the person edits them.
-            askForChanges={({ prefill }) => <AskForChanges fix={{ id: latestFix.id, project_id: report.project_id, pr_url: latestFix.pr_url ?? undefined, pr_number: latestFix.pr_number ?? undefined, pr_state: latestFix.pr_state ?? 'open', merged_at: latestFix.merged_at ?? null }} onDone={onReload} prefill={prefill} />}
+            askForChanges={!mayChange ? undefined : ({ prefill }) => <AskForChanges fix={{ id: latestFix.id, project_id: report.project_id, pr_url: latestFix.pr_url ?? undefined, pr_number: latestFix.pr_number ?? undefined, pr_state: latestFix.pr_state ?? 'open', merged_at: latestFix.merged_at ?? null }} onDone={onReload} prefill={prefill} />}
           >
-            {mergeTarget && mergeHold ? (
+            {!mayChange ? null : mergeTarget && mergeHold ? (
               <>
                 <MergeHoldNote reason={mergeHold} />
                 {/* D22 (report eac8064d): the review held it; a person who read it can still merge it, with a reason. */}
@@ -979,13 +1020,13 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
 
       {/* The answer to "what do I do": plain-English diagnosis + paste-ready fix prompt, the first fix
           tool under how it broke. The detailed classification + evidence sections stay below. */}
-      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} hideFix={report.lane === 'signal' || closed} />
+      <DiagnosisFixHero report={report} showInternals={showInternals} mainActionInHeader={Boolean(bugState)} hideFix={report.lane === 'signal' || closed || !mayChange} above={above} />
 
       {/* D20: the acceptance check made from the report's criteria, and whether it can prove the fix. */}
       <AcceptanceCheckLine projectId={report.project_id ?? null} reportId={report.id} byPerson={sourceKind === 'user' || sourceKind === 'test' || sourceKind === 'backlog'} />
 
       {/* The last automatic run stopped on an empty account: the remedy here, where the bug is. */}
-      {agentCredits.state?.out && latestFix?.status === 'failed' && isAgentOutOfUsageError(latestFix.error) ? (
+      {mayChange && agentCredits.state?.out && latestFix?.status === 'failed' && isAgentOutOfUsageError(latestFix.error) ? (
         <AgentCreditsOutCard state={agentCredits.state} withFollowups={false} />
       ) : null}
 
@@ -993,7 +1034,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
           second status and more buttons for the same action (live walk 2026-12-01: "Fix failed",
           "A fix is in progress" and three retry buttons on one page). Its details fold here. */}
       {bugState ? (
-        <RecommendationDetails recommendation={recommendation} dispatchAction={requestDispatch} />
+        <RecommendationDetails recommendation={shownRecommendation} dispatchAction={requestDispatch} />
       ) : recommendation.repeatsTriageBar ? null : (
       <div id="report-next-step" className="scroll-mt-20">
       <RecommendedAction
@@ -1001,10 +1042,10 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         description={recommendation.description}
         // With the state bar on top, its button is the page's one main action:
         // this card keeps the details and only quiet recovery links.
-        cta={bugState ? undefined : recommendation.cta}
+        cta={bugState ? undefined : shownRecommendation.cta}
         tone={bugState ? 'neutral' : recommendation.tone}
         meta={recommendation.meta}
-        actions={bugState ? recommendation.actions?.map((a) => (a.tone === 'primary' ? { ...a, tone: 'ghost' as const } : a)) : recommendation.actions}
+        actions={bugState ? shownRecommendation.actions?.map((a) => (a.tone === 'primary' ? { ...a, tone: 'ghost' as const } : a)) : shownRecommendation.actions}
         ctaNote={
           recommendation.setupSteps ? (
             <DispatchSetupLine setup={recommendation.setupSteps} data-testid="recommendation-dispatch-setup" />
@@ -1027,6 +1068,8 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         <ReportPdcaStory report={report} dispatchState={dispatchState} showInternals={showInternals} dispatchBlock={dispatchBlockState} bare />
       </ReportPipelineStrip>
 
+      {/* Every control in this card changes the bug. */}
+      {mayChange ? (
       <Card className="flex flex-col gap-3">
       <ReportTriageBar
         report={report}
@@ -1071,11 +1114,12 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
         ) : null}
       </details>
       </Card>
+      ) : null}
       {confirmed.dialog}
 
       {/* Optional and below the answer (audit 2026-11-11). Open only when GitHub is connected and
           Dispatch waits on the rest of the setup; before GitHub it is one closed line. */}
-      {isDispatchEligible ? (
+      {isDispatchEligible && mayChange ? (
         <DispatchPreflightBanner
           preflight={preflight}
           projectId={report.project_id}
@@ -1173,7 +1217,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
               classified, not "pending". */}
           {classified ? (
             <>
-              <ClassificationFields report={report} showInternals={showInternals} />
+              <ClassificationFields report={report} showInternals={showInternals} summaryAbove={Boolean(above.story)} />
               {/* Why there is no full diagnosis, and the setting that changes it (ADR 0069: moved
                   here from the diagnosis card, which keeps a one-line version). */}
               <Stage2AbsentNote report={report} />
@@ -1346,6 +1390,7 @@ export function ReportDetailView({ report, onTriage, saving, savedAt, onReload }
 
       <ReportRelatedFooter report={report} dispatchState={dispatchState} />
     </div>
+    </MayChangeReport>
   )
 }
 
@@ -1376,6 +1421,7 @@ function DeviceAndBuildPanel({
   preflight: PreflightState
 }) {
   const snapshots = useProjectSnapshots()
+  const mayChange = useMayChangeReport()
   const snapshot = report.project_id ? snapshots.byId.get(report.project_id) : undefined
   const githubReady = preflight.checks.find((c) => c.key === 'github')?.ready ?? false
   const platform = (report.environment?.platform ?? '').toLowerCase()
@@ -1410,7 +1456,7 @@ function DeviceAndBuildPanel({
           observedVersion={report.sdk_version}
           latestVersion={snapshot.sdk_latest_version ?? null}
           status={(snapshot.sdk_status ?? 'unknown') as SdkStatus}
-          projectId={githubReady && report.project_id ? report.project_id : null}
+          projectId={mayChange && githubReady && report.project_id ? report.project_id : null}
           compact
         />
       )}

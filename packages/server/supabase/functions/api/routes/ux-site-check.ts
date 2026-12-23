@@ -132,6 +132,7 @@ import { readScreenshot } from '../../_shared/screenshot-read.ts'
 import { canonicalRoute } from '../../_shared/app-sessions.ts'
 import { siteCheckDidNotRunError, siteCheckDidNotRunReason } from '../../_shared/check-outcome.ts'
 import { countUploadReview, readUploadReview, uploadReviewLine } from '../../_shared/upload-review.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 import { edgeWaitUntil, own, ownAsActor, type OwnCall } from './ux-actor-calls.ts'
 import { tickUploadReviews } from './ux-upload-review.ts'
 
@@ -258,6 +259,7 @@ export function registerUxSiteCheckRoutes(app: Hono<{ Variables: Variables }>, g
     const { url, viewport, save, publicPages } = parsed.data
 
     const r = await startSiteCheck(db, deps, { projectId, userId, role: access.role, url, viewport, save: save === true, publicPages, actorType: 'user' })
+    if (!r.ok && r.status === 429) return retryAfter(3600, jsonError(c, r.code, r.message, 429))
     if (!r.ok) return r.dbError ? dbError(c, r.dbError) : jsonError(c, r.code, r.message, r.status)
     return c.json({ ok: true, data: r.data }, 201)
   })
@@ -338,7 +340,7 @@ async function startSiteCheck(
     if (!canSave(role)) return { ok: false, code: 'FORBIDDEN', message: "Only an owner or admin can set the app's address.", status: 403 }
     if (!/^https:\/\//i.test(url) || !assertSafeOutboundUrl(url, {}).ok) return { ok: false, code: 'VALIDATION_ERROR', message: 'The address must start with https:// and be a public site.', status: 400 }
     const { error: saveErr } = await db.from('project_settings').upsert({ project_id: projectId, crawler_base_url: url }, { onConflict: 'project_id' })
-    if (saveErr) return { ok: false, code: 'DB_ERROR', message: saveErr.message, status: 500, dbError: saveErr }
+    if (saveErr) return { ok: false, code: 'DB_ERROR', message: 'The address was not saved. Try again.', status: 500, dbError: saveErr }
     await logAudit(db, projectId, userId, 'settings.updated', 'project_settings', projectId, { fields: ['crawler_base_url'], source: 'screens_site_check' }, { actorType: 'user' })
   }
   const firecrawl = await resolveFirecrawl(db, projectId).catch(() => null)
@@ -398,7 +400,7 @@ async function startSiteCheck(
   })
   if (error) {
     await releaseRunBudget(db, runRowId)
-    return { ok: false, code: 'DB_ERROR', message: error.message, status: 500, dbError: error }
+    return { ok: false, code: 'DB_ERROR', message: 'The check was not started. Try again.', status: 500, dbError: error }
   }
   await logAudit(db, projectId, userId, 'ux_captures.uploaded', 'ux_run', localRunId, { source: 'site_check', pages: pages.length, viewport, reserved_usd: held.reservedUsd, ...(input.afterDeploy ? { after_deploy: recheckDeployLabel(input.afterDeploy) } : {}) }, { actorType: input.actorType })
   // The server runs the check from here; the open page only watches.

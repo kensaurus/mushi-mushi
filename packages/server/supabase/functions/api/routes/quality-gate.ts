@@ -33,7 +33,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit, type AuditEntry } from '../../_shared/audit-required.ts'
-import { dbError, enumerateAccessibleProjectIds, jsonError, userCanAccessProject } from '../shared.ts'
+import { dbError, dbErrorAs, enumerateAccessibleProjectIds, jsonError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { fetchPullRequestDetails, fetchPullRequestFiles, installationIdForAttempt, resolveProjectGithubToken } from '../../_shared/github.ts'
 import { githubJobScope } from '../../_shared/github-job-scope.ts'
@@ -232,7 +232,7 @@ export function registerQualityGateRoutes(app: Hono<{ Variables: Variables }>): 
       if (!out) return jsonError(c, 'NOT_INSTALLED', 'The quality gate is not set up on this server yet.', 409)
       return c.json({ ok: true, data: { quality: out.quality, policy: out.policy } })
     } catch (err) {
-      return jsonError(c, 'QUALITY_FAILED', `The check could not finish: ${(err instanceof Error ? err.message : String(err)).slice(0, 160)}`, 502)
+      return dbErrorAs(c, { message: err instanceof Error ? err.message : String(err) }, 'QUALITY_FAILED', 'The check could not finish. Try again in a moment.', 502)
     }
   })
 

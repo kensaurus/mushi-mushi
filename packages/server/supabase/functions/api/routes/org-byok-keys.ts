@@ -57,11 +57,11 @@ export function registerOrgByokKeyRoutes(app: Hono<{ Variables: Variables }>): v
   app.get('/v1/org/:id/byok/keys', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
     const orgId = c.req.param('id')!
-    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400)
+    if (!UUID_RE.test(orgId)) return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'The request is missing something or has a value that is not allowed.' } }, 400)
     const db = getServiceClient()
     const ctx = await orgContext(db, orgId, userId)
     // Not a member: the organization does not exist for this person.
-    if (!ctx.role) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!ctx.role) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
     const { data, error } = await db.from('byok_keys').select(KEY_COLUMNS).or(orgKeyFilter(ctx.scope)).order('priority', { ascending: true }).limit(200)
     if (error) return dbError(c, error)
     const keys = ((data ?? []) as Array<OrgKeyRow & Record<string, unknown>>).map((k) => ({
@@ -86,14 +86,14 @@ export function registerOrgByokKeyRoutes(app: Hono<{ Variables: Variables }>): v
     const userId = c.get('userId') as string
     const orgId = c.req.param('id')!
     const keyId = c.req.param('keyId')!
-    if (!UUID_RE.test(orgId) || !UUID_RE.test(keyId)) return c.json({ ok: false, error: { code: 'BAD_REQUEST' } }, 400)
+    if (!UUID_RE.test(orgId) || !UUID_RE.test(keyId)) return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: 'The request is missing something or has a value that is not allowed.' } }, 400)
     const db = getServiceClient()
     const ctx = await orgContext(db, orgId, userId)
-    if (!ctx.role) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!ctx.role) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
     const { data: found, error: readError } = await db.from('byok_keys').select(KEY_COLUMNS).eq('id', keyId).or(orgKeyFilter(ctx.scope)).maybeSingle()
     if (readError) return dbError(c, readError)
     const row = found as OrgKeyRow | null
-    if (!row) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+    if (!row) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
 
     const removal = orgKeyRemoval(row, ctx.scope, { userId, role: ctx.role })
     if (removal === 'no') {

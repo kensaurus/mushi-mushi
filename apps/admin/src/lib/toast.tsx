@@ -230,7 +230,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {toasts.length > 0 ? (
       <div
         // mushi-mushi-allowlist: intentional arbitrary layout (calc/fr/%/canvas)
-        className="pointer-events-none fixed bottom-4 right-4 z-(--z-toast) flex flex-col gap-2 w-[min(22rem,calc(100vw-2rem))]"
+        // On a page of panes the foot of the list is a line you press ("Fix first"): stay above it.
+        className="pointer-events-none fixed bottom-4 [:root:has([data-page-frame=panes])_&]:bottom-14 right-4 z-(--z-toast) flex flex-col gap-2 w-[min(22rem,calc(100vw-2rem))]"
         role="region"
         aria-label="Notifications"
         data-launcher-clear="toast"

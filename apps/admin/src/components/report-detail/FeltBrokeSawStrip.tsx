@@ -101,9 +101,15 @@ function evidenceLinks(r: FeltBrokeSawReport): Array<{ href: string; label: stri
   return links
 }
 
-/** One part (Felt, Broke, Saw): a "label: value" row on a phone, a column from `sm` up. */
+/**
+ * One part (Felt, Broke, Saw): a "label: value" row, or a column once each of the three gets 220 px
+ * (3 × 220 + 2 × 24 px gaps = 44.25rem). The strip's own width decides, so a narrow pane reads like a phone.
+ */
+/** The label as in the bug's facts right above; a column's heading once there are three. */
+const PART_LABEL = 'text-xs text-fg-muted @min-[44.25rem]:text-2xs @min-[44.25rem]:font-semibold @min-[44.25rem]:text-fg-secondary'
+
 // mushi-mushi-allowlist: the label column is the Bugs panel's 5.5rem, so values line up the same way
-const PART_ROW = 'grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:block [&>dd]:col-start-2'
+const PART_ROW = 'grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 @min-[44.25rem]:block [&>dd]:col-start-2 [&>dd:empty]:hidden'
 
 export function FeltBrokeSawStrip({
   report,
@@ -135,12 +141,12 @@ export function FeltBrokeSawStrip({
   const quote = words && writtenByPerson(report) ? clipAtWord(words, QUOTE_MAX) : null
 
   return (
-    <section aria-label="Felt, broke, saw" data-testid="felt-broke-saw">
-      {/* Values at 14 px; a label, and the marks' key under Broke, stay 12 px (ADR 0147 §2). On a phone
-          each part is a "label: value" row, as in the Bugs panel; three columns from `sm` up. */}
-      <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-3 [&>*]:min-w-0">
+    <section aria-label="Felt, broke, saw" data-testid="felt-broke-saw" className="@container">
+      {/* Values at 14 px; a label, and the marks' key under Broke, stay 12 px (ADR 0147 §2). In a narrow
+          strip each part is a "label: value" row, as in the Bugs panel; three columns when there is room. */}
+      <dl className="grid gap-x-6 gap-y-2 text-xs @min-[44.25rem]:grid-cols-3 [&>*]:min-w-0">
         <div className={PART_ROW} data-testid="fbs-felt">
-          <dt className="text-2xs font-semibold text-fg-secondary" data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind, report.known_by)}</dt>
+          <dt className={PART_LABEL} data-testid="fbs-felt-heading">{feltHeading(report.reporter_kind, report.known_by)}</dt>
           <dd>
             <ProvenanceTag report={report} />
           </dd>
@@ -163,7 +169,7 @@ export function FeltBrokeSawStrip({
         </div>
 
         <div className={PART_ROW} data-testid="fbs-broke">
-          <dt className="text-2xs font-semibold text-fg-secondary">Broke</dt>
+          <dt className={PART_LABEL}>Broke</dt>
           <dd
             className="font-semibold text-fg"
             data-testid="fbs-breakdown"
@@ -232,7 +238,7 @@ export function FeltBrokeSawStrip({
 
         <div className={PART_ROW} data-testid="fbs-saw">
           {/* The rung key is the heading's tooltip, not a line under the list (text walls round 3). */}
-          <dt className="flex items-center gap-1 text-2xs font-semibold text-fg-secondary">
+          <dt className={`flex items-center gap-1 self-start ${PART_LABEL}`}>
             Saw
             <span data-testid="fbs-rung-key" className="inline-flex">
               <InfoHint content={RUNG_KEY_LINE} />

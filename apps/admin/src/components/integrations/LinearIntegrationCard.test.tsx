@@ -1,0 +1,84 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The Linear card says only what this connection does. Linear lets just a
+ * workspace admin make a webhook, so without its signing secret Mushi Mushi
+ * never hears that an issue was completed; without a team it opens none. Both
+ * can be saved here on their own, without pasting the API key again.
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
+const mocks = vi.hoisted(() => ({ apiFetch: vi.fn(), toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('../../lib/supabase', () => ({ apiFetch: mocks.apiFetch }))
+vi.mock('../../lib/toast', () => ({ useToast: () => mocks.toast }))
+vi.mock('../../lib/env', async (original) => ({ ...(await original<object>()), RESOLVED_EXTERNAL_API_URL: 'https://api.example.test/functions/v1/api' }))
+
+import { LinearIntegrationCard } from './LinearIntegrationCard'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+let host: HTMLDivElement
+let root: Root
+
+beforeEach(() => {
+  mocks.apiFetch.mockReset().mockResolvedValue({ ok: true })
+  host = document.body.appendChild(document.createElement('div'))
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+})
+
+const render = (props: Partial<Parameters<typeof LinearIntegrationCard>[0]>) =>
+  act(() => root.render(createElement(LinearIntegrationCard, { projectId: 'p-1', linearConnected: true, ...props })))
+const save = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!
+const type = (label: string, value: string) => act(() => {
+  const input = [...host.querySelectorAll('label')].find((l) => l.textContent?.includes(label))!.querySelector('input')!
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+})
+const sent = () => mocks.apiFetch.mock.calls.map(([url, init]) => [url, JSON.parse(init.body)])
+
+it('says what works, and what is missing', () => {
+  render({ teamId: 'team-uuid', hearsFromLinear: true })
+  expect(host.textContent).toContain('✓ Opens an issue for a new critical or high report')
+  expect(host.textContent).toContain('✓ Marks the report fixed when its issue is completed in Linear')
+  render({})
+  expect(host.textContent).toContain('Cannot open issues yet')
+  expect(host.textContent).toContain('Does not hear about issues completed in Linear yet')
+  expect(host.textContent).not.toContain('✓ Marks the report fixed')
+  expect(host.textContent).toContain('https://api.example.test/functions/v1/webhooks-linear')
+})
+
+it.each([
+  ['Team ID', ' team-2 ', { linear_team_id: 'team-2' }],
+  ['Webhook signing secret', 'fake-secret', { linear_webhook_secret_ref: 'fake-secret' }],
+  ['API key', 'fake-key', { linear_api_key_ref: 'fake-key' }],
+])('saves the %s on its own', async (label, value, body) => {
+  render({ teamId: 'team-1' })
+  expect(save().disabled).toBe(true)
+  type(label, value)
+  await act(async () => save().click())
+  expect(sent()).toEqual([['/v1/admin/integrations/platform/linear', body]])
+})
+
+it('a team that arrives after the first render is shown, not cleared by a save', async () => {
+  render({})
+  render({ teamId: 'team-1' })
+  type('API key', 'fake-key')
+  await act(async () => save().click())
+  expect(sent()).toEqual([['/v1/admin/integrations/platform/linear', { linear_api_key_ref: 'fake-key' }]])
+})
+
+it('paused: it says that nothing is sent, and a person can resume it', () => {
+  const onResume = vi.fn()
+  render({ teamId: 'team-1', paused: true, onResume })
+  expect(host.textContent).toContain('Paused: nothing is sent to Linear.')
+  expect(host.textContent).not.toContain('✓ Opens an issue')
+  act(() => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Resume')!.click())
+  expect(onResume).toHaveBeenCalledOnce()
+  render({ teamId: 'team-1', paused: true, onResume, canManage: false })
+  expect(host.textContent).not.toContain('Resume')
+})

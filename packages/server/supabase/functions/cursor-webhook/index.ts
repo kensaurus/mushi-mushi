@@ -45,6 +45,7 @@
 
 import { z } from 'npm:zod@3'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -116,7 +117,9 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
     return json({ ok: false, error: { code: 'MISSING_PROJECT', message: '?project=<uuid> is required' } }, 400)
   }
 
-  const rawBody = await req.text()
+  const sized = await withinBodyLimit(req, 'cursor')
+  if (!sized) return bodyTooLarge('cursor')
+  const rawBody = await sized.text()
   const signature = req.headers.get('X-Webhook-Signature')
 
   let secret: string

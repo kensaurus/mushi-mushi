@@ -147,7 +147,7 @@ describe('verifySentryDelivery', () => {
       { headers: headers(), body: BODY, secret: SECRET, nowMs: NOW },
       { isReplay: async ({ requestId }) => requestId !== null && seen.has(requestId) },
     )
-    expect(v).toMatchObject({ ok: false, status: 409, code: 'DUPLICATE', auditOutcome: 'rejected_replay' })
+    expect(v).toMatchObject({ ok: false, status: 200, code: 'DUPLICATE', auditOutcome: 'rejected_replay' })
   })
 
   it('rejects a replayed body under a fresh Request-ID', async () => {
@@ -187,7 +187,7 @@ describe('Sentry webhook routes (source shape)', () => {
   it('verifies through the shared helper with Vault-read secret and both replay keys', () => {
     expect(sentryRoute).toContain('readSentryHookHeaders(')
     expect(sentryRoute).toContain('verifySentryDelivery(')
-    expect(sentryRoute).toContain('dereferenceMaybeVault(')
+    expect(sentryRoute).toContain('readProjectSecret(')
     expect(sentryRoute).toContain('hasAcceptedDuplicate(')
     expect(sentryRoute).not.toMatch(/Sentry-Hook-Resource-Id/)
   })
@@ -195,7 +195,7 @@ describe('Sentry webhook routes (source shape)', () => {
   it('the seer route runs the same verification as the main route', () => {
     expect(seerRoute).toContain("createWebhookMiddleware('sentry_seer')")
     expect(seerRoute).toContain('readSentryHookHeaders(')
-    expect(seerRoute).toContain('dereferenceMaybeVault(')
+    expect(seerRoute).toContain('readProjectSecret(')
     expect(seerRoute).toContain('hasAcceptedDuplicate(')
     expect(seerRoute).not.toContain('verifySentryHookSignature')
     // The module path must resolve from api/routes/.

@@ -6,9 +6,10 @@ import { aiAddressedText, riskyCommandText } from '../../_shared/ai-addressed-te
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { normalizeAdminStatus, toStoredStatus } from '../../_shared/report-status.ts';
 import { logAudit } from '../../_shared/audit.ts';
-import { runStatusTransitionSideEffects } from '../../_shared/report-transition.ts';
+import { VERIFIED_IS_A_PERSONS, VERIFIED_IS_NOT_AN_AGENTS, runStatusTransitionSideEffects } from '../../_shared/report-transition.ts';
 import {
   dbError,
+  dbErrorAs,
   callerProjectIds,
   canAccessReportProject,
   reportNotFoundResponse,
@@ -1080,7 +1081,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       threshold?: number;
     };
     const query = body.query?.trim();
-    if (!query) return c.json({ ok: false, error: { code: 'MISSING_QUERY' } }, 400);
+    if (!query) return c.json({ ok: false, error: { code: 'MISSING_QUERY', message: 'Say what to search for in query.' } }, 400);
 
     const db = getServiceClient();
 
@@ -1090,7 +1091,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     let projectIds = await callerProjectIds(c, db, userId);
     if (body.projectId) {
       if (!projectIds.includes(body.projectId)) {
-        return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+        return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
       }
       projectIds = [body.projectId];
     }
@@ -1141,16 +1142,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
       return c.json({ ok: true, data: { results: merged } });
     } catch (err) {
-      return c.json(
-        {
-          ok: false,
-          error: {
-            code: 'SIMILARITY_FAILED',
-            message: err instanceof Error ? err.message : String(err),
-          },
-        },
-        500,
-      );
+      return dbErrorAs(c, { message: err instanceof Error ? err.message : String(err) }, 'SIMILARITY_FAILED', 'Could not look for similar reports. Try again in a moment.');
     }
   });
 
@@ -1903,6 +1895,12 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       }
       // resolved (admin alias) maps to fixed for storage + reporter notifications
       updates.status = normalized === 'resolved' ? 'fixed' : normalized;
+      if (updates.status === 'verified' && c.get('authMethod') !== 'jwt') {
+        return c.json({ ok: false, error: { code: 'PERSON_ONLY', message: VERIFIED_IS_A_PERSONS } }, 403);
+      }
+      if (updates.status === 'verified' && isAgentAccount(userId)) {
+        return c.json({ ok: false, error: { code: 'AGENT_ACCOUNT', message: VERIFIED_IS_NOT_AN_AGENTS } }, 403);
+      }
     }
 
     // Leaving `dismissed` clears the reason; a reason only rides on dismissed.
@@ -2114,6 +2112,11 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         closedReason: (updates.closed_reason as string | null | undefined) ?? null,
         closeNotice,
       });
+    }
+    if (updates.status && updates.status !== toStoredStatus(statusBefore)) {
+      await logAudit(db, report.project_id as string, userId, 'report.status_changed', 'report', reportId, {
+        from: statusBefore, to: updates.status, via: c.get('authMethod') === 'jwt' ? 'console' : 'api_key',
+      }).catch(() => {});
     }
 
     // Closing stops the fix still running on it (ADR 0104): a dismissed

@@ -35,6 +35,7 @@ import { reportError } from '../../_shared/sentry.ts'
 import {
   diffInventories,
   ingestInventory,
+  MAX_INVENTORY_YAML_CHARS,
   parseInventoryYaml,
   validateInventoryObject,
   type Inventory,
@@ -57,6 +58,7 @@ import {
 import { ownedProjectIds, callerProjectIds, resolveOwnedProject, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { acceptanceApprovalGate, stampsAcceptanceApproval, type AcceptanceApprovalRow } from '../../_shared/acceptance-approval.ts'
+import { secondsToUtcMidnight } from '../../_shared/retry-after.ts'
 
 interface IngestBody {
   yaml?: string
@@ -64,9 +66,6 @@ interface IngestBody {
   commit_sha?: string
   source?: 'explicit' | 'crawler' | 'hybrid' | 'cli'
 }
-
-const MAX_YAML_SIZE = 1_000_000 // 1 MB — generous; the largest real-world
-//                                  inventory at design-partner scale is ~80 KB.
 
 const inventoryV2 = requireFeature('inventory_v2')
 
@@ -368,9 +367,9 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
       let rawYaml: string
 
       if (typeof body.yaml === 'string' && body.yaml.length > 0) {
-        if (body.yaml.length > MAX_YAML_SIZE) {
+        if (body.yaml.length > MAX_INVENTORY_YAML_CHARS) {
           return c.json(
-            { ok: false, error: { code: 'TOO_LARGE', message: 'inventory.yaml exceeds 1 MB' } },
+            { ok: false, error: { code: 'TOO_LARGE', message: `inventory.yaml is over ${MAX_INVENTORY_YAML_CHARS.toLocaleString('en-US')} characters.` } },
             413,
           )
         }
@@ -438,7 +437,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
             ok: false,
             error: {
               code: 'INGEST_FAILED',
-              message: err instanceof Error ? err.message : 'unknown',
+              message: 'The inventory was not saved. Try again in a moment.',
             },
           },
           500,
@@ -924,7 +923,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         .eq('id', proposalId)
         .maybeSingle()
       if (error) return dbError(c, error)
-      if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+      if (!data) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
       return c.json({ ok: true, data })
     },
   )
@@ -947,10 +946,10 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
       try {
         body = await c.req.json()
       } catch {
-        return c.json({ ok: false, error: { code: 'INVALID_JSON' } }, 400)
+        return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body is not valid JSON.' } }, 400)
       }
       if (typeof body.yaml !== 'string' || body.yaml.length === 0) {
-        return c.json({ ok: false, error: { code: 'MISSING_YAML' } }, 400)
+        return c.json({ ok: false, error: { code: 'MISSING_YAML', message: 'Send the inventory in the yaml field.' } }, 400)
       }
       const parsed = parseInventoryYaml(body.yaml)
       if (!parsed.ok || !parsed.inventory) {
@@ -1006,7 +1005,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         .eq('id', proposalId)
         .maybeSingle()
       if (propErr) return dbError(c, propErr)
-      if (!prop) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404)
+      if (!prop) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404)
       if (prop.status !== 'draft') {
         return c.json(
           { ok: false, error: { code: 'BAD_STATE', message: `Proposal already ${prop.status}` } },
@@ -1060,7 +1059,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
             ok: false,
             error: {
               code: 'INGEST_FAILED',
-              message: err instanceof Error ? err.message : 'unknown',
+              message: 'The proposal was not accepted. Try again in a moment.',
             },
           },
           500,
@@ -1409,12 +1408,13 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         }).catch((e) => log.error('crawler.invoke.error', { error: String(e) }))
         return c.json({ ok: true, data: { status: 'triggered' } })
       } catch (err) {
+        log.error('crawler.trigger.failed', { projectId, error: String(err) })
         return c.json(
           {
             ok: false,
             error: {
               code: 'TRIGGER_FAILED',
-              message: err instanceof Error ? err.message : 'unknown',
+              message: 'The crawl did not start. Try again in a moment.',
             },
           },
           500,
@@ -1679,6 +1679,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         : defaultPages
 
       if (runsToday >= maxRuns) {
+        c.header('Retry-After', String(secondsToUtcMidnight()))
         return c.json({
           ok: false,
           error: {
@@ -1689,6 +1690,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         }, 429)
       }
       if (pagesToday + requestedPages > maxPages) {
+        c.header('Retry-After', String(secondsToUtcMidnight()))
         return c.json({
           ok: false,
           error: {
@@ -1829,6 +1831,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         automation_mode?: 'auto' | 'review' | 'approve'
         base_url?: string
         open_pr?: boolean
+        with_pr_reason?: boolean
       }
 
       // Quota guard: count TDD tests generated today
@@ -1851,6 +1854,7 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
       ])
       const maxTddGens = quotaSettingsGen?.tdd_max_gens_per_day ?? 20
       if ((tddGensToday ?? 0) >= maxTddGens) {
+        c.header('Retry-After', String(secondsToUtcMidnight()))
         return c.json({
           ok: false,
           error: {
@@ -1876,7 +1880,10 @@ export function registerInventoryRoutes(app: Hono<{ Variables: Variables }>): vo
         }),
       })
 
-      const result = await fnRes.json()
+      const result = await fnRes.json() as { data?: { prReason?: string } }
+      // @mushi-mushi/mcp 0.39 and older list this tool's fields as closed, and a
+      // strict client refuses an answer with another one. Newer ones ask for it.
+      if (c.req.header('X-Mushi-Client')?.startsWith('mcp-stdio/') && !body.with_pr_reason) delete result.data?.prReason
       return c.json(result, fnRes.ok ? 200 : (fnRes.status as 200))
     },
   )

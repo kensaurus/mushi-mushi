@@ -22,6 +22,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { collectDigest, composeDigest, deliverDigest, isGtmDay, type DeliveryDeps } from '../../_shared/operator-digest.ts'
 import { digestConsoleUrl, liveDeliveryDeps } from '../../_shared/operator-digest-delivery.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { portfolioAccess } from './portfolio-access.ts'
@@ -170,7 +171,7 @@ export function registerDigestRoutes(app: Hono<{ Variables: Variables }>, deps: 
     if (!row?.enabled) return jsonError(c, 'DIGEST_OFF', 'Turn the digest on and pick a channel first.', 400)
     const now = deps.now()
     if (row.last_sent_at && now.getTime() - Date.parse(row.last_sent_at) < SEND_COOLDOWN_MS) {
-      return jsonError(c, 'RATE_LIMITED', 'The digest went out a few minutes ago. Try again shortly.', 429)
+      return retryAfter((Date.parse(row.last_sent_at) + SEND_COOLDOWN_MS - now.getTime()) / 1000, jsonError(c, 'RATE_LIMITED', 'The digest went out a few minutes ago. Try again shortly.', 429))
     }
     try {
       const digest = composeDigest(await collectDigest(db, access.orgId, now, { gtm: isGtmDay(row.gtm_weekday, now) }), digestConsoleUrl())

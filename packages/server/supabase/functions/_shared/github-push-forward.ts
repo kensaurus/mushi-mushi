@@ -18,13 +18,14 @@
  *
  * An unverified delivery gets the same 401 whether or not any project has
  * the repo, so the public endpoint cannot be used to learn which repos Mushi
- * customers index. The difference is kept in the audit note only.
+ * customers index. The difference is kept in the audit note only. While a
+ * secret cannot be read the answer is 503, so the push can be sent again.
  *
  * Rows with an App installation are skipped: the App already delivers that
  * push to the indexer, and indexing it twice would double the embedding cost.
  */
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { dereferenceMaybeVault } from './settings-secrets.ts'
+import { readProjectSecret, SECRET_READ_FAILED } from './settings-secrets.ts'
 
 /** Timing-safe check of GitHub's `X-Hub-Signature-256: sha256=<hex>` header. */
 export async function githubSignatureMatches(headerSig: string, body: string, secret: string): Promise<boolean> {
@@ -55,7 +56,7 @@ export interface PushForwardRequest {
 }
 
 export interface PatPushResult {
-  status: 200 | 202 | 400 | 401 | 500
+  status: 200 | 202 | 400 | 401 | 500 | 503
   body: Record<string, unknown>
   /** Audit-log outcome for the delivery. */
   outcome: 'accepted' | 'rejected_signature' | 'error'
@@ -100,7 +101,7 @@ export async function routePatPushWebhook(
   }
   const fullName = typeof payload?.repository?.full_name === 'string' ? payload.repository.full_name : ''
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(fullName)) {
-    return { status: 200, body: { ok: true, data: { reason: 'missing repository' } }, outcome: 'accepted', projectIds: [] }
+    return { status: 200, body: { ok: true, data: { reason: 'missing repository' } }, outcome: 'rejected_signature', projectIds: [], auditNote: 'NO_REPOSITORY' }
   }
   const repoUrl = `https://github.com/${fullName}`
 
@@ -123,46 +124,31 @@ export async function routePatPushWebhook(
 
   const verified: typeof candidates = []
   const secretByProject = new Map<string, boolean>()
-  /** Projects whose webhook secret could not be read (settings row or Vault). */
-  const unreadable: string[] = []
+  let unread = false
   for (const cand of candidates) {
     let ok = secretByProject.get(cand.project_id)
     if (ok === undefined) {
-      ok = false
-      const { data: settings, error: settingsErr } = await deps.db
-        .from('project_settings')
-        .select('github_webhook_secret')
-        .eq('project_id', cand.project_id)
-        .maybeSingle()
-      if (settingsErr) {
-        unreadable.push(cand.project_id)
-        deps.log.error('PAT push: webhook secret read failed', { projectId: cand.project_id, error: settingsErr.message })
-      } else {
-        const ref = ((settings as { github_webhook_secret?: string | null } | null)?.github_webhook_secret) ?? null
-        const secret = await dereferenceMaybeVault(deps.db, ref)
-        if (ref && !secret) {
-          // A stored secret that resolves to nothing is a Vault read failure,
-          // not a signature mismatch.
-          unreadable.push(cand.project_id)
-          deps.log.error('PAT push: webhook secret could not be resolved from Vault', { projectId: cand.project_id })
-        } else {
-          ok = !!secret && (await githubSignatureMatches(input.signature, input.body, secret))
-        }
+      const { secret, failed } = await readProjectSecret(deps.db, cand.project_id, 'github_webhook_secret')
+      if (failed) {
+        unread = true
+        deps.log.error('PAT push: webhook secret read failed', { projectId: cand.project_id })
       }
+      ok = !!secret && (await githubSignatureMatches(input.signature, input.body, secret))
       secretByProject.set(cand.project_id, ok)
     }
     if (ok) verified.push(cand)
   }
-  // The caller gets the uniform 401 either way (no oracle); only the audit
-  // note says a database or Vault failure kept the push from verifying.
-  if (verified.length === 0) return { ...UNVERIFIED, auditNote: unreadable.length > 0 ? 'SECRET_READ_FAILED' : 'INVALID_SIGNATURE' }
+  /** Also when another project verified: its push is handled, and handling it again changes nothing. */
+  const orAgain = (result: PatPushResult): PatPushResult =>
+    unread ? { ...result, status: 503, body: { ok: false, error: SECRET_READ_FAILED }, outcome: 'error', auditNote: SECRET_READ_FAILED.code } : result
+  if (verified.length === 0) return orAgain({ ...UNVERIFIED, auditNote: 'INVALID_SIGNATURE' })
 
   // Only a signed caller learns what happened to its push.
   const projectIds = [...new Set(verified.map((r) => r.project_id))]
   const toIndex = verified.filter((r) => r.indexing_enabled === true && r.github_app_installation_id == null)
   if (toIndex.length === 0) {
     const appCovered = verified.some((r) => r.github_app_installation_id != null)
-    return {
+    return orAgain({
       status: 202,
       body: {
         ok: true,
@@ -174,19 +160,19 @@ export async function routePatPushWebhook(
       outcome: 'accepted',
       projectIds,
       auditNote: appCovered ? 'APP_DELIVERS_PUSH' : 'INDEXING_OFF',
-    }
+    })
   }
 
   const deliveryId = input.deliveryId ?? crypto.randomUUID()
   for (const row of toIndex) {
     await deps.forward({ projectId: row.project_id, repoId: row.id, deliveryId, payload })
   }
-  return {
+  return orAgain({
     status: 202,
     body: { ok: true, data: { forwarded: toIndex.length, projectIds: [...new Set(toIndex.map((r) => r.project_id))] } },
     outcome: 'accepted',
     projectIds,
-  }
+  })
 }
 
 /**

@@ -34,8 +34,9 @@ interface Props {
   someSelected: boolean
   showStatus: boolean
   onToggleGroup: (groupId: string) => void
-  onToggleSelectAll: () => void
-  onToggleSelect: (id: string) => void
+  /** Absent for a viewer: a tick is only for changing bugs. */
+  onToggleSelectAll?: () => void
+  onToggleSelect?: (id: string) => void
   onSetSort: (f: SortField) => void
   onSetCursor: (i: number) => void
   onSetPage: (p: number) => void
@@ -44,6 +45,8 @@ interface Props {
   onSelect?: (row: ReportRow, index: number) => void
   onPreview?: (row: ReportRow) => void
   onCopyLink: (row: ReportRow) => void
+  /** A row's address, with the list's filters in it. */
+  hrefOf?: (row: ReportRow) => string
   /** Absent for a viewer. */
   onDismiss?: (row: ReportRow) => void
   /** What the list leaves out, after its range: hidden tests, the way to Signals. */
@@ -57,7 +60,7 @@ function sortWords(sort: SortField, dir: SortDir): string {
   return `by ${sort}`
 }
 
-export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selected, cursor, currentId, allSelected, someSelected, showStatus, onToggleGroup, onToggleSelectAll, onToggleSelect, onSetSort, onSetCursor, onSetPage, onOpen, onSelect, onPreview, onCopyLink, onDismiss, footNote }: Props) {
+export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selected, cursor, currentId, allSelected, someSelected, showStatus, onToggleGroup, onToggleSelectAll, onToggleSelect, onSetSort, onSetCursor, onSetPage, onOpen, onSelect, onPreview, onCopyLink, hrefOf, onDismiss, footNote }: Props) {
   const [tbodyParent] = useAutoAnimate({ duration: 220, easing: 'ease-out' })
 
   const shared = (d: DisplayRow): ReportRowProps => {
@@ -68,9 +71,10 @@ export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selec
       showStatus,
       isVariant: Boolean(d.isVariantOf),
       similar: more > 0 ? { label: `${d.expanded ? 'Hide' : 'Show'} ${more} similar`, onToggle: () => onToggleGroup(d.groupKey!) } : undefined,
-      onToggleSelect: () => onToggleSelect(d.row.id),
+      onToggleSelect: onToggleSelect ? () => onToggleSelect(d.row.id) : undefined,
       onOpen: () => onOpen(d.row),
       onCopyLink: () => onCopyLink(d.row),
+      href: hrefOf?.(d.row),
       onDismiss: onDismiss ? () => onDismiss(d.row) : undefined,
       onPreview: onPreview ? () => onPreview(d.row) : undefined,
     }
@@ -82,7 +86,7 @@ export function ReportsTable({ blocks, total, page, totalPages, sort, dir, selec
     <div className="@container hidden sm:block">
       <ResponsiveTable ariaLabel={label}>
         <table className="w-full min-w-120 table-fixed border-separate border-spacing-0 text-sm" aria-label={label}>
-          <ReportsTableHead srOnly={srOnlyHead} showStatus={showStatus} sort={sort} dir={dir} onSetSort={onSetSort} select={{ allSelected, someSelected, onToggle: onToggleSelectAll }} />
+          <ReportsTableHead srOnly={srOnlyHead} showStatus={showStatus} sort={sort} dir={dir} onSetSort={onSetSort} select={onToggleSelectAll ? { allSelected, someSelected, onToggle: onToggleSelectAll } : undefined} />
           <tbody ref={animated ? tbodyParent : undefined}>
             {rows.map((d, j) => (
               <ReportRowView
