@@ -781,7 +781,8 @@ export function registerTesterMarketplaceRoutes(app: Hono<{ Variables: Variables
           tin_provided_hash: tinProvidedHash,
           withholding_status: 'pending',
           tax_form_collected_at: new Date().toISOString(),
-          sanctions_screened_at: new Date().toISOString(),
+          // Nobody is screened here; a form sent again also ends an earlier check of the old details.
+          sanctions_screened_at: null,
         },
         { onConflict: 'tester_id' },
       )
