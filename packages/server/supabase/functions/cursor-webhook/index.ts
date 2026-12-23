@@ -47,6 +47,7 @@
 import { z } from 'npm:zod@3'
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { getServiceClient } from '../_shared/db.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
@@ -265,5 +266,5 @@ export async function handleCursorWebhook(req: Request, deps: Partial<CursorWebh
 }
 
 if (typeof Deno !== 'undefined') {
-  Deno.serve(withSentry('cursor-webhook', (req) => handleCursorWebhook(req)))
+  Deno.serve(answerAfterBody(withSentry('cursor-webhook', (req) => handleCursorWebhook(req))))
 }

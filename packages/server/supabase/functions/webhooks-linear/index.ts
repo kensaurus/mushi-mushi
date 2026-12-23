@@ -27,6 +27,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { disconnectLinear } from '../_shared/linear-disconnect.ts'
 import { applyLinearIssueEnd, linearIssueEnd } from '../_shared/linear-issue-ended.ts'
@@ -94,7 +95,7 @@ async function verifyLinearSignature(
 
 // ── Main handler ─────────────────────────────────────────────────────────────
 
-Deno.serve(async (req: Request) => {
+Deno.serve(answerAfterBody(async (req: Request) => {
   if (req.method !== 'POST') {
     return new Response('Method Not Allowed', { status: 405 })
   }
@@ -283,7 +284,7 @@ Deno.serve(async (req: Request) => {
   }
 
   return new Response('OK', { status: 200 })
-})
+}))
 
 // ── Event handlers ────────────────────────────────────────────────────────────
 

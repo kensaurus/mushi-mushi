@@ -16,6 +16,7 @@
 import { Hono } from 'npm:hono@4';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { limitBody } from '../_shared/body-limit.ts';
+import { answerAfterBody } from '../_shared/read-body-capped.ts';
 import { chunk, sha256Hex } from '../_shared/code-indexer.ts';
 import type { CodebaseScopeSettings } from '../_shared/codebase-scope.ts';
 import {
@@ -2746,4 +2747,4 @@ async function handleVerifiedDelivery(
   return json(pushed.body, pushed.status);
 }
 
-Deno.serve(app.fetch);
+Deno.serve(answerAfterBody((req) => app.fetch(req)));

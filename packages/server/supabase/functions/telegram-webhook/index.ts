@@ -28,6 +28,7 @@ import {
   telegramApi,
 } from '../_shared/telegram.ts'
 import { ingestVoice, confirmVoice, cancelVoice } from '../_shared/voice-intake.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { handleTelegramWebhook, type TelegramWebhookDeps } from './handler.ts'
 
 function buildDeps(): TelegramWebhookDeps {
@@ -53,4 +54,4 @@ function buildDeps(): TelegramWebhookDeps {
   }
 }
 
-Deno.serve(withSentry('telegram-webhook', (req) => handleTelegramWebhook(req, buildDeps())))
+Deno.serve(answerAfterBody(withSentry('telegram-webhook', (req) => handleTelegramWebhook(req, buildDeps()))))

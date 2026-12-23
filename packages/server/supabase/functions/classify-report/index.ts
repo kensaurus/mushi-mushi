@@ -51,6 +51,7 @@ import { buildReportGraph } from '../_shared/knowledge-graph.ts';
 import { requireServiceRoleAuth } from '../_shared/auth.ts';
 import { parseBody, ClassifyReportBodySchema } from '../_shared/validate.ts';
 import { unpackOnRead } from '../_shared/encoded-body.ts';
+import { answerAfterBody } from '../_shared/read-body-capped.ts';
 import { nativePlaybookForReport } from '../_shared/native-config-db.ts';
 import { STAGE2_EFFORT, STAGE2_MODEL, STAGE2_FALLBACK, VISION_EFFORT } from '../_shared/models.ts';
 import { claudeGenerateObject, claudeStreamObject } from '../_shared/claude-messages.ts';
@@ -114,7 +115,7 @@ import { requestAcceptanceCheck } from '../_shared/acceptance-trigger.ts';
 
 
 Deno.serve(
-  withSentry('classify-report', async (req) => {
+  answerAfterBody(withSentry('classify-report', async (req) => {
     // Declared outside try/catch so it can be ended in the catch block too.
     let _otlpSpanCtx: ReturnType<typeof otlpSpan> | undefined;
     try {
@@ -1541,7 +1542,7 @@ CRITICAL SECURITY RULES (immutable):
         headers: { 'Content-Type': 'application/json' },
       });
     }
-  }),
+  })),
 );
 
 /**
