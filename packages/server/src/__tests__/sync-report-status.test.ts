@@ -43,7 +43,7 @@ vi.mock('../../supabase/functions/_shared/sentry-resolve-back.ts', async (import
 }))
 vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEventDetached: out.plugins }))
 vi.mock('../../supabase/functions/_shared/slack.ts', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), markReportCardClosed: out.card }))
-vi.mock('../../supabase/functions/_shared/reputation.ts', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), awardPoints: out.points }))
+vi.mock('../../supabase/functions/_shared/reputation.ts', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), awardReportPointsOnce: out.points }))
 vi.mock('../../supabase/functions/_shared/agent-adapters.ts', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), cancelCloudAgentAttempt: out.cancelCloud }))
 
 let app: Hono
@@ -109,7 +109,7 @@ describe('a report marked fixed from the CLI or MCP', () => {
     await patch({ status: 'resolved' })
     await settled()
     expect(notices()).toEqual([['fixed', 'sent']])
-    expect(out.points.mock.calls.map((c) => c[3])).toEqual([{ action: 'fixed' }])
+    expect(out.points.mock.calls.map((c) => c[3])).toEqual(['fixed'])
   })
 
   it('records when it was fixed and that a key did it', async () => {
@@ -129,7 +129,7 @@ describe('a report dismissed from the CLI or MCP', () => {
     expect(out.sentryResolve).not.toHaveBeenCalled()
     expect(report()).toMatchObject({ status: 'dismissed', closed_via: 'agent', closed_reason: null, custom_metadata: { close_notice: expect.any(Object) } })
     expect(notices()).toEqual([['dismissed', 'sent']])
-    expect(out.points.mock.calls.map((c) => c[3])).toEqual([{ action: 'dismissed' }])
+    expect(out.points.mock.calls.map((c) => c[3])).toEqual(['dismissed'])
   })
 })
 

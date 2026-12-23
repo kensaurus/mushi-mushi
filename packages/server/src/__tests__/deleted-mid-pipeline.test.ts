@@ -42,7 +42,7 @@ vi.mock('../../supabase/functions/_shared/llm-usage.ts', () => ({
   recordLlmUsage: async () => {},
   extractLlmUsage: () => ({}),
 }))
-vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({ awardPoints: vi.fn(async () => ({})) }))
+vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({ awardReportPointsOnce: vi.fn(async () => null) }))
 
 type ErrorCodes = typeof import('../../supabase/functions/_shared/error-codes.ts')
 type Embeddings = typeof import('../../supabase/functions/_shared/embeddings.ts')

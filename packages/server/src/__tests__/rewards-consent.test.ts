@@ -84,8 +84,29 @@ describe('awardPoints for a report', () => {
 
   it.each([['never asked', 'linked'], ['yes', 'linked'], ['no', 'anonymous']] as const)('%s, %s report: earns points', async (answer, reportId) => {
     const db = dbWith(answer)
-    expect((await reputation.awardPoints(db as never, 'p', 'h', { action: 'confirmed' }, reportId)).points).toBe(50)
+    expect((await reputation.awardPoints(db as never, 'p', 'h', { action: 'submit' }, reportId)).points).toBe(10)
     expect(db.table('reporter_reputation')).toHaveLength(1)
+  })
+})
+
+describe('awardReportPointsOnce: confirmed, fixed and dismissed', () => {
+  /** The points given, and the reports the database was asked about. */
+  const once = async (db: ReturnType<typeof makeFakeDb>, reportId: string) => {
+    const asked: unknown[] = []
+    const rpc = async (_name: string, args: { p_report_id: string }) => (asked.push(args.p_report_id), { data: { awarded: true, points: 25 }, error: null })
+    return { points: await reputation.awardReportPointsOnce(Object.assign(db, { rpc }) as never, 'p', reportId, 'fixed'), asked }
+  }
+
+  it.each([['no', 'linked'], ['no', 'not-yet-linked'], ['yes', 'with-a-no'], ['never asked', 'with-a-no']] as const)('answer "%s", report "%s": the database is not asked', async (answer, reportId) => {
+    expect(await once(dbWith(answer), reportId)).toEqual({ points: null, asked: [] })
+  })
+
+  it.each([['yes', 'linked'], ['never asked', 'linked'], ['no', 'anonymous'], ['yes', 'with-another-value']] as const)('answer "%s", report "%s": it is', async (answer, reportId) => {
+    expect(await once(dbWith(answer), reportId)).toEqual({ points: 25, asked: [reportId] })
+  })
+
+  it.each(['reports', 'end_users'])('a failed read of %s gives nothing', async (table) => {
+    expect(await once(dbWith('yes', (t) => (t === table ? 'pooler reset' : null)), 'linked')).toEqual({ points: null, asked: [] })
   })
 })
 

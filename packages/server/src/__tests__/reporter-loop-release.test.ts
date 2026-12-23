@@ -13,7 +13,7 @@ vi.mock('../../supabase/functions/_shared/logger.ts', () => {
 })
 vi.mock('../../supabase/functions/_shared/email.ts', () => ({ sendTransactionalEmail: vi.fn(async () => ({ ok: true })) }))
 vi.mock('../../supabase/functions/_shared/web-push.ts', () => ({ getVapidConfig: () => null, sendWebPushToSubscription: vi.fn() }))
-vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({ awardPoints: vi.fn(async () => ({})) }))
+vi.mock('../../supabase/functions/_shared/reputation.ts', () => ({ awardReportPointsOnce: vi.fn(async () => null) }))
 vi.mock('../../supabase/functions/_shared/report-transition.ts', () => ({ runStatusTransitionSideEffects: vi.fn() }))
 
 type Release = typeof import('../../supabase/functions/_shared/release-reporters.ts')
@@ -83,12 +83,12 @@ describe('notifyReleaseReporters + stampDeliveredReleaseCredits', () => {
   })
 
   it('a second release listing a report another release already shipped does not message, award or re-stamp it', async () => {
-    const { awardPoints } = await import('../../supabase/functions/_shared/reputation.ts')
+    const { awardReportPointsOnce } = await import('../../supabase/functions/_shared/reputation.ts')
     const open = { id: 'r1', project_id: PROJECT, status: 'fixing', reporter_token_hash: 'rk1_a' }
     const fake = db([open])
     const first = await rel.notifyReleaseReporters(fake as never, { ...RELEASE, fixed_report_ids: ids(open) }, { kind: 'system', id: 'auto-release:github_release' })
     expect(first).toMatchObject({ ok: true, delivery: { reports_resolved: 1, reporters_notified: 1, reports_already_released: 0 } })
-    vi.mocked(awardPoints).mockClear()
+    vi.mocked(awardReportPointsOnce).mockClear()
 
     // Same fix shipped under a different version string ('v1.4.0' tag vs CI '1.4.0').
     const second = { id: 'aaaaaaaa-0000-4000-8000-000000000002', project_id: PROJECT, version: 'v1.4.0' }
@@ -96,7 +96,7 @@ describe('notifyReleaseReporters + stampDeliveredReleaseCredits', () => {
     expect(res).toMatchObject({ ok: true, delivery: { reports_resolved: 0, reports_already_released: 1, reporters_notified: 0 } })
     expect(fake.table('reports')[0]).toMatchObject({ fixed_release_id: RELEASE.id, fixed_in_version: '1.4.0' })
     expect(fake.table('reporter_notifications')).toHaveLength(1)
-    expect(awardPoints).not.toHaveBeenCalled()
+    expect(awardReportPointsOnce).not.toHaveBeenCalled()
 
     // Re-publishing the release that owns the report stays allowed and idempotent.
     const again = await rel.notifyReleaseReporters(fake as never, { ...RELEASE, fixed_report_ids: ids(open) }, 'u1')

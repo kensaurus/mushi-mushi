@@ -117,6 +117,42 @@ interface LegacyPointAction {
   action: keyof typeof LEGACY_POINT_TABLE | string
 }
 
+/** What a report gives its reporter once, however often it is reopened, fixed or closed again. */
+export type ReportAward = 'confirmed' | 'fixed' | 'dismissed'
+const ONCE_PER_REPORT: ReadonlySet<string> = new Set<ReportAward>(['confirmed', 'fixed', 'dismissed'])
+
+/**
+ * Gives the reporter of a report the points of one of the three, unless the report gave them before.
+ * The memory and the points are written in one step (award_report_points_once), so a failed try leaves
+ * nothing behind and the next one can still pay. Returns the points given now, null when none were.
+ * Somebody who said no to rewards gets none, and nothing is remembered (rewards-consent.ts).
+ * Never throws: a status change must not fail over points. Without the function in the database
+ * nothing is given and it is logged; there is no second way to pay.
+ */
+export async function awardReportPointsOnce(db: SupabaseClient, projectId: string, reportId: string, action: ReportAward): Promise<number | null> {
+  try {
+    if (await reporterDeclinedRewards(db, reportId)) return null
+    const rule = (await loadProjectRules(db, projectId)).get(action)
+    const builtIn = LEGACY_POINT_TABLE[action]!
+    const { data, error } = await db.rpc('award_report_points_once', {
+      p_project_id: projectId,
+      p_report_id: reportId,
+      p_action: action,
+      p_base: rule?.base_points ?? builtIn.base,
+      p_use_reputation: rule?.multiplier_eligible ?? builtIn.useMultiplier,
+    })
+    if (error) {
+      logDbFailure(rlog, 'report_points_award_failed', error, { projectId, reportId, action, error: dbDiagnosticMessage(error.message) })
+      return null
+    }
+    const given = data as { awarded?: boolean; points?: number } | null
+    return given?.awarded === true ? given.points ?? 0 : null
+  } catch (err) {
+    rlog.warn('report_points_award_failed', { projectId, reportId, action, error: String(err) })
+    return null
+  }
+}
+
 // ──────────────────────────────────────────────────────────────
 // Legacy path: device-level reporter_reputation
 //
@@ -132,6 +168,11 @@ export async function awardPoints(
 ): Promise<{ points: number; totalPoints: number; reputation: number; declined?: true }> {
   if (reportId && (await reporterDeclinedRewards(db, reportId))) {
     return { points: 0, totalPoints: 0, reputation: 1.0, declined: true }
+  }
+  // These need awardReportPointsOnce, or nobody would know that the report paid already.
+  if (ONCE_PER_REPORT.has(action.action)) {
+    rlog.error('award_needs_a_report', { projectId, action: action.action })
+    return { points: 0, totalPoints: 0, reputation: 1.0 }
   }
 
   // Try DB rules first; fall back to hardcoded table.
@@ -171,10 +212,10 @@ export async function awardPoints(
 
   if (action.action === 'submit' || action.action === 'report_submit') {
     updates.total_reports = current.total_reports + 1
-  } else if (action.action === 'confirmed' || action.action === 'report_confirmed') {
+  } else if (action.action === 'report_confirmed') {
     updates.confirmed_bugs = current.confirmed_bugs + 1
     updates.reputation_score = computeReputation(current.confirmed_bugs + 1, current.dismissed_reports)
-  } else if (action.action === 'dismissed' || action.action === 'report_dismissed') {
+  } else if (action.action === 'report_dismissed') {
     updates.dismissed_reports = current.dismissed_reports + 1
     updates.reputation_score = computeReputation(current.confirmed_bugs, current.dismissed_reports + 1)
   }
