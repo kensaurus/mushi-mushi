@@ -134,8 +134,13 @@ function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val))
 }
 
-function computeReputation(confirmed: number, dismissed: number): number {
-  const raw = confirmed / (confirmed + dismissed + 1)
+/**
+ * A reporter's score: 1 at the start and while nothing was dismissed. award_report_points_once works
+ * it out the same way (20261224190000).
+ * @internal Exported for tests.
+ */
+export function computeReputation(confirmed: number, dismissed: number): number {
+  const raw = (confirmed + 1) / (confirmed + dismissed + 1)
   return clamp(raw, 0.1, 2.0)
 }
 
