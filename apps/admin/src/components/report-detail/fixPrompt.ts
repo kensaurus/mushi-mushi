@@ -15,9 +15,13 @@
  *   - `fix_packet` deliberately never carries raw user strings (environment,
  *     console lines), and MCP's get_fix_context scrapes its "### `path`"
  *     headings for files, so reshaping it would silently change MCP output.
- *   - Everything below is already on the report-detail response, so the
- *     button works without a deploy. `fix_packet` is still read, only to
- *     harvest the code-index file paths and snippets it quotes.
+ *   - Everything below is already on the report-detail response. `fix_packet`
+ *     is still read, only to harvest the code-index file paths and snippets it
+ *     quotes.
+ *
+ * The report's text comes from `prompt_source`, the copy the server cleaned
+ * the way it cleans every text for a coding agent. A server without that field
+ * gets the prompt from the stored columns.
  *
  * Safety: text that came from the app's users (their description, URL, user
  * agent, console and network lines) is fenced and labelled as data, and
@@ -101,7 +105,18 @@ type PromptReport = Pick<
   | 'ai_addressed_text'
   | 'risky_command_text'
   | 'agent_file_text'
+  | 'prompt_source'
 >
+
+/**
+ * The report as the prompt quotes it. With a cleaned copy, nothing falls back to a stored text:
+ * only the id, the status, the server's own packet and its warnings come from the row.
+ */
+function quoted<T extends Pick<ReportDetail, 'id' | 'prompt_source'>>(report: T): T {
+  if (!report.prompt_source) return report
+  const { id, status, fix_packet, ai_addressed_text, risky_command_text, agent_file_text } = report as Partial<ReportDetail>
+  return { ...report.prompt_source, id, status, fix_packet, ai_addressed_text, risky_command_text, agent_file_text } as unknown as T
+}
 
 /** Collapse whitespace and cut to `max` chars with an ellipsis. */
 function clip(text: string, max: number): string {
@@ -299,7 +314,8 @@ const SAMPLE_TAIL = [
  * Build the self-contained fix prompt for one report. Pure: same input, same
  * string. Never throws on partial or malformed report rows.
  */
-export function buildFixPrompt(report: PromptReport, options: FixPromptOptions = {}): string {
+export function buildFixPrompt(stored: PromptReport, options: FixPromptOptions = {}): string {
+  const report = quoted(stored)
   if (isSetupTask(report)) return buildSetupTaskPrompt(report, options.maxChars ?? null)
   const maxChars = options.maxChars ?? FIX_PROMPT_MAX_CHARS
   const includeCode = options.includeCode ?? true
@@ -351,7 +367,7 @@ export function buildFixPrompt(report: PromptReport, options: FixPromptOptions =
     report.category ? `Category: ${report.category}` : null,
     component ? `Area: \`${component}\`` : null,
     // ADR 0133: how much evidence there is, never the model's own confidence as a number.
-    `Evidence: ${evidenceSentence(reportEvidence(report as AssessableReport))}`,
+    `Evidence: ${evidenceSentence(reportEvidence(stored as AssessableReport))}`,
   ].filter(Boolean)
   if (facts.length > 0) head.push('', facts.join(' · '))
 
@@ -494,7 +510,8 @@ export function buildUrlFixPrompt(report: PromptReport, maxEncoded: number = FIX
  * The prompt for agents that have the Mushi MCP server connected: they pull
  * the full context themselves and report the result back. Kept for "Use MCP".
  */
-export function buildMcpFixPrompt(report: Pick<ReportDetail, 'id' | 'summary' | 'description'>): string {
+export function buildMcpFixPrompt(stored: Pick<ReportDetail, 'id' | 'summary' | 'description' | 'prompt_source'>): string {
+  const report = quoted(stored)
   const summary = (report.summary ?? report.description ?? '').slice(0, 120).replace(/\n+/g, ' ').trim()
   return [
     `# Mushi report: ${report.id}`,

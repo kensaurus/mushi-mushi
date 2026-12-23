@@ -317,6 +317,11 @@ export interface ReportDetail {
     code_context?: { status: string; fileCount: number; detail?: string }
     [key: string]: unknown
   } | null
+  /**
+   * What the fix prompt quotes: these columns without contact details and keys, the logs cut to
+   * the lines the prompt can pick (server: _shared/prompt-source.ts). Absent from an older server.
+   */
+  prompt_source?: Partial<ReportDetail> | null
   /** Linked agentic fix attempts for this report. Most recent first. */
   fix_attempts?: ReportFixAttempt[]
   /** Whether the merged fix runs in production; null when no fix merged.
