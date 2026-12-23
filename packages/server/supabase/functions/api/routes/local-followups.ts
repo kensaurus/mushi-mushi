@@ -27,6 +27,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
+import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts';
 import { sanitizeForLLM } from '../../_shared/sanitize.ts';
 import { readFixCiInfra } from '../../_shared/ci-infra.ts';
 import { loadFixReviewRow, enqueueFixReview } from '../../_shared/fix-review-db.ts';
@@ -543,7 +544,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
 
     let report: Record<string, unknown> | null = null;
     if (attempt.report_id) {
-      const { data } = await db.from('reports').select('summary, component, stage2_analysis').eq('id', attempt.report_id).maybeSingle();
+      const { data } = await db.from('reports').select('summary, component, stage2_analysis, description, environment, breadcrumbs, console_logs, network_logs').eq('id', attempt.report_id).maybeSingle();
       report = (data as Record<string, unknown> | null) ?? null;
     }
     const s2 = ((report?.stage2_analysis ?? null) as Record<string, unknown> | null) ?? {};
@@ -555,6 +556,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
         rootCause: typeof s2.rootCause === 'string' ? s2.rootCause : null,
         suggestedFix: typeof s2.suggestedFix === 'string' ? s2.suggestedFix : null,
       },
+      agentNotice: agentNoticeForReports(report ? [report] : []),
       prUrl: attempt.pr_url!,
       branch: gate.branch,
       headSha: gate.headSha,
@@ -667,7 +669,7 @@ async function claimCiRepair(
   }
   let report: Record<string, unknown> | null = null;
   if (attempt.report_id) {
-    const { data } = await db.from('reports').select('summary, component').eq('id', attempt.report_id).maybeSingle();
+    const { data } = await db.from('reports').select('summary, component, description, environment, breadcrumbs, console_logs, network_logs').eq('id', attempt.report_id).maybeSingle();
     report = (data as Record<string, unknown> | null) ?? null;
   }
   const prompt = buildCiRepairPrompt({
@@ -678,6 +680,7 @@ async function claimCiRepair(
       rootCause: null,
       suggestedFix: null,
     },
+    agentNotice: agentNoticeForReports(report ? [report] : []),
     prUrl: attempt.pr_url!,
     branch: gate.branch,
     headSha: gate.headSha,

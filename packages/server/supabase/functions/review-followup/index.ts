@@ -65,6 +65,7 @@ import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { createHealthGate, OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.ts'
+import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
 import { checkAutofixBudget, type AutofixBudgetCheck, type AutofixBudgetSettings } from '../_shared/autofix-budget.ts'
 import {
@@ -734,9 +735,10 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
   if (!repoUrl) return finish({ action: 'skip', reason: 'no_pr' })
   let report: Record<string, unknown> | null = null
   if (row.report_id) {
-    const { data } = await db.from('reports').select('id, summary, component, stage2_analysis').eq('id', row.report_id).maybeSingle()
+    const { data } = await db.from('reports').select('id, summary, component, stage2_analysis, description, environment, breadcrumbs, console_logs, network_logs').eq('id', row.report_id).maybeSingle()
     report = (data as Record<string, unknown> | null) ?? null
   }
+  const agentNotice = agentNoticeForReports(report ? [report] : [])
   let promptText: string
   let sentCount: number
   let droppedCount = 0
@@ -767,6 +769,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     ciChecks = checks.map((c) => (c.workflow ? `${c.workflow} / ${c.name}` : c.name))
     const prompt = buildCiRepairPrompt({
       report: reportContext(report, row.report_id),
+      agentNotice,
       prUrl,
       branch: pr?.headRef ?? null,
       headSha: row.head_sha_before,
@@ -800,6 +803,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     }
     const prompt = buildFollowupPrompt({
       report: reportContext(report, row.report_id),
+      agentNotice,
       prUrl,
       branch: pr?.headRef ?? null,
       headSha: row.head_sha_before,

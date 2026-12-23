@@ -14,6 +14,8 @@ import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
 import { AGENT_NOTICE_COLUMNS, agentNoticeForReports, agentNoticesOf, agentNoticeText, type AiTextPlace } from '../../supabase/functions/_shared/ai-addressed-text.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../supabase/functions/_shared/fix-packet.ts'
 import { composeTogetherPacket } from '../../supabase/functions/_shared/fix-together.ts'
+import { buildPersonChangesPrompt } from '../../supabase/functions/_shared/person-changes.ts'
+import { buildCiRepairPrompt, buildFollowupPrompt } from '../../supabase/functions/_shared/review-followup.ts'
 import { buildUserPrompt } from '../../supabase/functions/_shared/fix-worker-prompt.ts'
 
 const P = '10000000-0000-4000-8000-000000000001'
@@ -172,6 +174,20 @@ describe('the packets', () => {
     for (const kind of ['cursor_cloud', 'github_cloud_agent'] as const) {
       expectBefore(buildCloudAgentPrompt(prompt, { kind, reportId: R, repoOwner: 'o', repoName: 'r', baseRef: 'main', branchName: 'fix/x' } as never), 'bug_report', 2)
     }
+  })
+})
+
+describe('the prompts that continue a pull request', () => {
+  const report = { id: R, summary: 'Pay does nothing', component: null, rootCause: null, suggestedFix: null }
+  const common = { report, prUrl: 'https://github.com/o/r/pull/1', branch: 'fix/x', headSha: 'a'.repeat(40), scrub: (t: string) => t }
+  const builders: Array<[string, (over: { agentNotice?: string }) => string]> = [
+    ['review findings', (o) => buildFollowupPrompt({ ...common, findings: [], ...o }).text],
+    ['failing checks', (o) => buildCiRepairPrompt({ ...common, checks: [], ...o }).text],
+    ['a person’s changes', (o) => buildPersonChangesPrompt({ ...common, text: 'Keep the old total.', findings: [], ...o })],
+  ]
+  it.each(builders)('%s: before the report, and the same byte for byte when nothing was found', (_name, build) => {
+    expectBefore(build({ agentNotice: agentNoticeForReports([row(IN.console(`${AI} ${RISKY}`))]) }), 'bug_report', 2)
+    expect(build({ agentNotice: agentNoticeForReports([row()]) })).toBe(build({}))
   })
 })
 

@@ -18,6 +18,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
+import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
 import { CursorApiError, deterministicCursorAgentId, type CursorRun } from '../_shared/cursor-cloud.ts'
 import { markCursorKeyExhausted } from '../_shared/agent-adapters.ts'
@@ -334,7 +335,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
   const repoUrl = repoUrlFromPrUrl(row.pr_url)
   if (!repoUrl) return needsPerson('The pull request address could not be read.')
   const [{ data: report }, { data: review }, files] = await Promise.all([
-    row.report_id ? db.from('reports').select('summary, component, stage2_analysis').eq('id', row.report_id).maybeSingle() : Promise.resolve({ data: null }),
+    row.report_id ? db.from('reports').select('summary, component, stage2_analysis, description, environment, breadcrumbs, console_logs, network_logs').eq('id', row.report_id).maybeSingle() : Promise.resolve({ data: null }),
     db.from('fix_reviews').select('findings').eq('fix_attempt_id', fixId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
     h.changedFiles(db, attempt),
   ])
@@ -345,6 +346,7 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     headSha: live.headSha,
     text: words,
     report: { summary: r?.summary ?? null, component: r?.component ?? null, rootCause: typeof r?.stage2_analysis?.rootCause === 'string' ? r.stage2_analysis.rootCause : null, suggestedFix: null },
+    agentNotice: agentNoticeForReports(report ? [report] : []),
     // Model output about agent-written code: the same screen as a review follow-up, and none when the files are unreadable.
     findings: files ? screenFindings(h.asFindings((review as { findings?: unknown } | null)?.findings), files, { ciInfra: false }).kept : [],
     scrub: (t) => sanitizeForLLM(t).text,
