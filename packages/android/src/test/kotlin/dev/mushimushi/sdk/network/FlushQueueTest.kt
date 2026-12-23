@@ -71,12 +71,15 @@ class FlushQueueTest {
         this.answers.clear()
         this.answers.addAll(answers)
         requests.clear()
-        val queue = OfflineQueue(ApplicationProvider.getApplicationContext<Context>(), maxBytes = 100_000)
+        val queue = openQueue()
         queue.clearDelivered(queue.count())
         for (report in reports) queue.enqueue(report)
         ApiClient(MushiConfig("p", "k", "http://127.0.0.1:${server.localPort}"), queue).flushQueue(maxBatch)
-        return queue.peek(10)
+        // Opened again, as after a restart of the app.
+        return openQueue().peek(10)
     }
+
+    private fun openQueue() = OfflineQueue(ApplicationProvider.getApplicationContext<Context>(), maxBytes = 100_000)
 
     @Test
     fun a403ThatIsNotOursSendsTheSameReportEncoded() {

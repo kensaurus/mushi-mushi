@@ -84,6 +84,8 @@ void main() {
       () async {
     final before = DateTime.now().millisecondsSinceEpoch;
     await client(400, 'application/json').flushQueue();
+    // A new queue on the same file, as after a restart of the app.
+    queue = OfflineQueue(maxBytes: 100000, file: File('${tmp.path}/q.ndjson'));
     final kept = (await queue.peek()).single;
     final wait = (kept['_mushiWaitUntil'] as int) - before;
     expect(wait, inInclusiveRange(10 * minute, 11 * minute));

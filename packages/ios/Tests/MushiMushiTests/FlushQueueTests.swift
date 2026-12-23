@@ -62,7 +62,8 @@ final class FlushQueueTests: XCTestCase {
         let done = expectation(description: "flushed")
         client.flushQueue(maxBatch: maxBatch) { _ in done.fulfill() }
         wait(for: [done], timeout: 10)
-        return queue.peek(limit: 10)
+        // A new queue on the same file, as after a restart of the app.
+        return OfflineQueue(maxBytes: 100_000, directory: tmpDir).peek(limit: 10)
     }
 
     private let page = (status: 403, type: "text/html; charset=UTF-8")
