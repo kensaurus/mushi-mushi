@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Mushi } from './mushi';
 import type { MushiConfig } from '@mushi-mushi/core';
 import { uninstallHistoryPatchForce } from './history-patch';
+import { keepAnswer } from './rewards-answer';
+
+/** They said yes to the question. */
+const YES = { yes: true, proof: { textVersion: 't1', how: 'question' as const } };
 
 /** Mirrors glot.it: timeline + discovery + breadcrumbs + rewards all subscribe. */
 const GLOT_LIKE_CONFIG: MushiConfig = {
@@ -34,7 +38,7 @@ describe('history chain integration (glot.it stress path)', () => {
   beforeEach(() => {
     destroyQuietly();
     uninstallHistoryPatchForce();
-    localStorage.setItem('mushi_rewards_consent_00000000-0000-0000-0000-000000000099', '1');
+    keepAnswer('00000000-0000-0000-0000-000000000099', null, YES);
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       configurable: true,

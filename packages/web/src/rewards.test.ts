@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createApiClient } from '@mushi-mushi/core';
 import { enqueue, flush, getTier, initRewards, teardown, type RewardsContext } from './rewards';
+import { keepAnswer } from './rewards-answer';
+
+/** They said yes to the question. */
+const YES = { yes: true, proof: { textVersion: 't1', how: 'question' as const } };
 
 describe('rewards flush — 4xx backoff', () => {
   const ctx: RewardsContext = {
@@ -22,7 +26,7 @@ describe('rewards flush — 4xx backoff', () => {
   beforeEach(() => {
     teardown();
     vi.clearAllMocks();
-    localStorage.setItem('mushi_rewards_consent_proj_test', '1');
+    keepAnswer('proj_test', null, YES);
     initRewards(ctx);
     enqueue({ action: 'screen_view', metadata: { route: '/home' } });
   });
@@ -72,7 +76,7 @@ describe('rewards pushState — idempotent install', () => {
   beforeEach(() => {
     teardown();
     vi.clearAllMocks();
-    localStorage.setItem('mushi_rewards_consent_proj_pushstate', '1');
+    keepAnswer('proj_pushstate', null, YES);
   });
 
   afterEach(() => {
@@ -192,7 +196,7 @@ describe('rewards tier cache — per user', () => {
 
   beforeEach(() => {
     teardown();
-    localStorage.setItem('mushi_rewards_consent_proj_tier', '1');
+    keepAnswer('proj_tier', null, YES);
   });
 
   it("never answers one user's tier for another user who signs in on the same page", async () => {
@@ -214,7 +218,8 @@ describe('the tier badge', () => {
   const show = async (display_name: string | undefined) => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ ok: true, data: row(display_name) }), { status: 200 }));
     const attach = vi.spyOn(Element.prototype, 'attachShadow');
-    initRewards({ client: createApiClient({ projectId: 'p', apiKey: 'k' }), config: { enabled: true, showInWidget: true, consentMode: 'auto' }, projectId: 'p', userId: 'u' });
+    keepAnswer('p', null, YES);
+    initRewards({ client: createApiClient({ projectId: 'p', apiKey: 'k' }), config: { enabled: true, showInWidget: true }, projectId: 'p', userId: 'u' });
     // The badge is loaded on demand.
     if (display_name) await vi.waitFor(() => expect(document.getElementById('mushi-tier-badge')).not.toBeNull());
     else await new Promise((r) => setTimeout(r, 100));

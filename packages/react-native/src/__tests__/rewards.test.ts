@@ -1,0 +1,102 @@
+/**
+ * React Native asks nobody about rewards: the app does and passes the answer.
+ * Nothing is recorded before a yes that names its text; a no is kept.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const store = vi.hoisted(() => new Map<string, string>())
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: {
+    getItem: async (k: string) => store.get(k) ?? null,
+    setItem: async (k: string, v: string) => void store.set(k, v),
+  },
+}))
+
+import { createRNRewards } from '../rewards'
+
+const submitActivity = vi.fn()
+const sendRewardsConsent = vi.fn()
+let who: { id: string } | null
+const settled = () => new Promise((r) => setTimeout(r, 5))
+/** One app start. */
+const start = () =>
+  createRNRewards({ projectId: 'p', person: () => who, client: () => ({ submitActivity, sendRewardsConsent }) as never, hostToken: () => undefined })
+async function recorded(r: ReturnType<typeof start>, action = 'lesson') {
+  submitActivity.mockClear()
+  r.record(action)
+  await settled()
+  await r.flush(true)
+  return submitActivity.mock.calls.map((c) => [c[0], c[1].map((e: { action: string }) => e.action), c[2].consent])
+}
+const YES = [['ann', ['lesson'], { textVersion: 'v1', how: 'app' }]]
+
+beforeEach(() => {
+  store.clear()
+  who = { id: 'ann' }
+  submitActivity.mockReset().mockResolvedValue({ ok: true, data: { accepted: 1, total: 1 } })
+  sendRewardsConsent.mockReset().mockResolvedValue({ ok: true, data: { opted_in: true } })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+
+describe('the answer about rewards', () => {
+  it('nothing is recorded before a yes, or after a yes without its text', async () => {
+    const r = start()
+    expect(await recorded(r)).toEqual([])
+    r.answer(true)
+    expect(await recorded(r)).toEqual([])
+    r.answer(true, 'v1')
+    expect(await recorded(r)).toEqual(YES)
+  })
+
+  it('counts after a restart, for that person only', async () => {
+    start().answer(true, 'v1')
+    await settled()
+    expect(JSON.stringify([...store])).not.toContain('ann')
+    who = { id: 'bob' }
+    expect(await recorded(start())).toEqual([])
+    who = { id: 'ann' }
+    expect(await recorded(start())).toEqual(YES)
+  })
+
+  it('a no drops what waits', async () => {
+    const r = start()
+    r.answer(true, 'v1')
+    r.record('waiting')
+    await settled()
+    r.answer(false)
+    await r.flush(true)
+    expect(submitActivity).not.toHaveBeenCalled()
+    expect(sendRewardsConsent).toHaveBeenLastCalledWith('ann', false, { consent: undefined, hostJwt: undefined })
+  })
+
+  it('after a sign-out a yes is gone and a no is not', async () => {
+    const r = start()
+    r.answer(true, 'v1')
+    r.forget()
+    await vi.waitFor(() => expect(store.get('@mushi:rewards:p')).toBe(''))
+    r.answer(false)
+    await settled()
+    const no = store.get('@mushi:rewards:p')
+    r.forget()
+    await settled()
+    expect(store.get('@mushi:rewards:p')).toBe(no)
+  })
+
+  it('a no on another device stops this one', async () => {
+    const r = start()
+    r.answer(true, 'v1')
+    submitActivity.mockResolvedValue({ ok: true, data: { accepted: 0, total: 1, reason: 'declined' } })
+    expect(await recorded(r)).toHaveLength(1)
+    expect(await recorded(r)).toEqual([])
+  })
+
+  it('is sent again until the server took it, also when activity is off', async () => {
+    sendRewardsConsent.mockResolvedValueOnce({ ok: false, error: { code: 'NETWORK_ERROR', message: '' } })
+    start().answer(false)
+    await settled()
+    const later = start()
+    await later.flush(false)
+    await later.flush(false)
+    expect(sendRewardsConsent).toHaveBeenCalledTimes(2)
+  })
+})

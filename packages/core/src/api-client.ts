@@ -10,6 +10,7 @@ import type {
   MushiReportStatus,
   MushiReporterComment,
   MushiReporterReport,
+  MushiRewardsConsentProof,
   MushiRuntimeSdkConfig,
   MushiSdkVersionInfo,
   MushiTesterReputation,
@@ -138,6 +139,10 @@ const MAX_INLINE_RETRY_WAIT_MS = 10_000;
 /** Who wrote a report: the id its sender put in `metadata.user`, or null. */
 export function reportAuthorId(report: unknown): string | null {
   return (report as { metadata?: { user?: { id?: string } } } | undefined)?.metadata?.user?.id ?? null;
+}
+
+function consentBody(proof?: MushiRewardsConsentProof): { text_version: string; how: string } | undefined {
+  return proof && { text_version: proof.textVersion, how: proof.how };
 }
 
 export function createApiClient(options: ApiClientOptions): MushiApiClient {
@@ -340,6 +345,14 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     }
   }
 
+  /** A call the server takes only with proof of who the person is. Without any, it is not made. */
+  async function provenRequest<T>(method: string, path: string, hostJwt?: string, body?: unknown): Promise<MushiApiResponse<T>> {
+    if (!hostJwt && !getUserToken?.()) {
+      return { ok: false, error: { code: 'NO_IDENTITY_PROOF', message: 'Nobody proved who this person is.' } };
+    }
+    return request<T>(method, path, body, 1, 'reporter-poll', hostJwt ? { 'X-Mushi-Host-Jwt': hostJwt } : undefined);
+  }
+
   /**
    * Reporter-inbox calls ride request() — its timeout and retries, but outside
    * the circuit breaker (see `tracked`), so a flaky inbox can't degrade report
@@ -535,14 +548,31 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       );
     },
 
-    async submitActivity(userId, events, opts?: { userTraits?: { email?: string; name?: string; provider?: string }; reporterTokenHash?: string; optedIn?: boolean; hostJwt?: string }) {
-      return request<{ accepted: number; total: number }>(
+    async sendRewardsConsent(userId, granted, opts) {
+      return provenRequest<{ opted_in: boolean }>('POST', '/v1/sdk/me/consent', opts?.hostJwt, {
+        user_id: userId,
+        opted_in: granted,
+        consent: consentBody(opts?.consent),
+      });
+    },
+
+    async getRewardsConsent(userId, hostJwt) {
+      return provenRequest<{ answer: 'yes' | 'no' | 'unasked'; text_version: string | null }>(
+        'GET',
+        `/v1/sdk/me/consent?userId=${encodeURIComponent(userId)}`,
+        hostJwt,
+      );
+    },
+
+    async submitActivity(userId, events, opts) {
+      return request<{ accepted: number; total: number; reason?: string }>(
         'POST',
         '/v1/sdk/activity',
         {
           user_id: userId,
           user_traits: opts?.userTraits,
           opted_in: opts?.optedIn,
+          consent: consentBody(opts?.consent),
           reporter_token_hash: opts?.reporterTokenHash,
           ...(opts?.hostJwt ? { host_jwt: opts.hostJwt } : {}),
           events,

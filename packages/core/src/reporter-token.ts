@@ -191,6 +191,16 @@ export function personMark(id: string): string {
   return h.toString(36);
 }
 
+let salt: string | undefined;
+
+/**
+ * A person's id as a key for what stays on this device after they sign out
+ * (their "no" to rewards). Salted per device, so it matches nothing elsewhere.
+ */
+export function personKey(id: string): string {
+  return personMark((salt ??= deviceSalt()) + id);
+}
+
 const dropped = new Map<string, (token: string) => void>();
 
 /** Hear each stored token of `projectId` as it is replaced (to end its push subscription). */

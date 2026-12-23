@@ -21,10 +21,11 @@ const hashed = () => new Promise<void>((r) => { realTimeout(r, 40); });
 let sent: Array<{ url: string; body: string }> = [];
 
 /** One visit: open, sign in, track, move on, stay for a minute and a half. */
-async function visit(config: Partial<MushiConfig> = {}): Promise<Call[]> {
+async function visit(config: Partial<MushiConfig> = {}, yes = true): Promise<Call[]> {
   const sdk = Mushi.init({ ...ALL_ON, ...config });
   await vi.advanceTimersByTimeAsync(3_000);
   sdk.identify('user-42', { email: 'kim@example.com', name: 'Kim', plan: 'pro' });
+  if (yes) sdk.setRewardsConsent('granted', { textVersion: 't1' });
   await hashed();
   sdk.track('opened');
   history.pushState({}, '', '/account?token=abc');
@@ -81,6 +82,10 @@ describe('without a report', () => {
   it.each([['doNotTrack', '1'], ['globalPrivacyControl', true]] as const)('%s stops visits and events', async (name, value) => {
     browserSays(name, value);
     expect(await visit()).toEqual(['activity', 'discovery']);
+  });
+
+  it("activity waits for a yes: 'auto' alone sends none", async () => {
+    expect(await visit({}, false)).toEqual(['discovery', 'events', 'session']);
   });
 
   it('carries what the docs say', async () => {

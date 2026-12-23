@@ -4,20 +4,27 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enqueue, flush, forgetRewards, initRewards, setRewardsConsent, teardown, type RewardsContext } from './rewards';
-import { CONSENT_COPY } from './rewards-ui';
+import { answerOf, keepAnswer } from './rewards-answer';
+import { CONSENT_COPY, CONSENT_TEXT_VERSION } from './rewards-ui';
+import { sha256Hex } from '@mushi-mushi/core';
 import { getAvailableLocales } from './i18n';
 import { MushiWidget } from './widget';
 
 const PID = 'proj_consent';
-const KEY = `mushi_rewards_consent_${PID}`;
+/** Until 2026-12-23 one '1' or '0' for the browser. */
+const OLD_KEY = `mushi_rewards_consent_${PID}`;
+const answer = () => answerOf(PID, 'person');
+const said = (yes: boolean) => keepAnswer(PID, 'person', yes ? { yes, proof: { textVersion: 't1', how: 'question' } } : { yes });
 const roots = new Map<Element, ShadowRoot>();
 const submitActivity = vi.fn();
 const getMyTier = vi.fn();
+const sendRewardsConsent = vi.fn();
+const getRewardsConsent = vi.fn();
 const onConsent = vi.fn();
 
 function ctx(config: Partial<RewardsContext['config']> = {}, more: Partial<RewardsContext> = {}): RewardsContext {
   return {
-    client: { submitActivity, getMyTier } as unknown as RewardsContext['client'],
+    client: { submitActivity, getMyTier, sendRewardsConsent, getRewardsConsent } as unknown as RewardsContext['client'],
     config: { enabled: true, showInWidget: true, consentMode: 'explicit', ...config },
     projectId: PID,
     userId: 'person',
@@ -45,11 +52,14 @@ beforeEach(() => {
   submitActivity.mockReset().mockResolvedValue({ ok: true, data: { accepted: 1, total: 1 } });
   getMyTier.mockReset().mockResolvedValue({ ok: false, error: { code: 'NONE', message: '' } });
   onConsent.mockReset();
+  sendRewardsConsent.mockReset().mockResolvedValue({ ok: true, data: { opted_in: true } });
+  getRewardsConsent.mockReset().mockResolvedValue({ ok: false, error: { code: 'NO_IDENTITY_PROOF', message: '' } });
 });
 
 afterEach(() => {
   forgetRewards(PID);
   vi.restoreAllMocks();
+  localStorage.clear();
   document.body.innerHTML = '';
   delete (document as { elementsFromPoint?: unknown }).elementsFromPoint;
 });
@@ -60,7 +70,7 @@ describe('the answer', () => {
     await asked();
     press('decline');
     expect(question()).toBeNull();
-    expect(localStorage.getItem(KEY)).toBe('0');
+    expect(answer()).toMatchObject({ yes: false });
     teardown();
     initRewards(ctx());
     await settled();
@@ -68,7 +78,7 @@ describe('the answer', () => {
   });
 
   it('a yes from before still counts, unasked', async () => {
-    localStorage.setItem(KEY, '1');
+    said(true);
     initRewards(ctx());
     enqueue({ action: 'a' });
     await flush(ctx());
@@ -92,11 +102,98 @@ describe('the answer', () => {
     expect(submitActivity.mock.calls[0]![1].map((e: { action: string }) => e.action)).toEqual(['after']);
   });
 
-  it("'auto' keeps a no too", () => {
-    localStorage.setItem(KEY, '0');
+  it("'auto' is nobody's yes: not asked, nothing recorded, until the app passes one with its text", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     initRewards(ctx({ consentMode: 'auto' }));
-    expect(localStorage.getItem(KEY)).toBe('0');
+    await settled();
+    setRewardsConsent(PID, 'granted', {});
+    enqueue({ action: 'a' });
+    await flush(ctx());
+    expect(question()).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
     expect(onConsent).not.toHaveBeenCalled();
+    expect(submitActivity).not.toHaveBeenCalled();
+    setRewardsConsent(PID, 'granted', { textVersion: 'app-1' });
+    enqueue({ action: 'b' });
+    await flush(ctx());
+    expect(submitActivity.mock.calls[0]![2]).toMatchObject({ optedIn: true, consent: { textVersion: 'app-1', how: 'app' } });
+  });
+
+  it('a yes names the question they read', async () => {
+    initRewards(ctx({}, { place: (el) => { el.lang = 'ja'; } }));
+    await asked();
+    press('accept');
+    const proof = { textVersion: `${CONSENT_TEXT_VERSION}/ja`, how: 'question' };
+    await vi.waitFor(() => expect(sendRewardsConsent).toHaveBeenCalledWith('person', true, { consent: proof, hostJwt: undefined }));
+    enqueue({ action: 'a' });
+    await flush(ctx());
+    expect(submitActivity.mock.calls[0]![2]).toMatchObject({ optedIn: true, consent: proof });
+  });
+
+  it('from before it was dated: a yes is asked again, a no stays and is sent', async () => {
+    localStorage.setItem(OLD_KEY, '1');
+    initRewards(ctx());
+    await asked();
+    teardown();
+    localStorage.setItem(OLD_KEY, '0');
+    initRewards(ctx());
+    await settled();
+    expect(question()).toBeNull();
+    expect(answer()).toMatchObject({ yes: false });
+    expect(sendRewardsConsent).toHaveBeenCalledWith('person', false, expect.anything());
+    expect(localStorage.getItem(OLD_KEY)).toBeNull();
+  });
+
+  it('a no stays after a sign-out, under no id; a yes goes', async () => {
+    initRewards(ctx());
+    await asked();
+    press('decline');
+    forgetRewards(PID);
+    expect(JSON.stringify({ ...localStorage })).not.toContain('person');
+    initRewards(ctx({}, { userId: 'other' }));
+    await asked();
+    press('accept');
+    forgetRewards(PID);
+    expect(answerOf(PID, 'other')).toBeNull();
+    initRewards(ctx());
+    await settled();
+    expect(question()).toBeNull();
+  });
+
+  it.each([['no', false], ['yes', true]] as const)('%s on another device: not asked again', async (said, starts) => {
+    getRewardsConsent.mockResolvedValue({ ok: true, data: { answer: said, text_version: 't1' } });
+    initRewards(ctx());
+    await vi.waitFor(() => expect(onConsent).toHaveBeenCalledWith(starts));
+    initRewards(ctx());
+    await settled();
+    expect(question()).toBeNull();
+    expect(getRewardsConsent).toHaveBeenCalledTimes(1);
+  });
+
+  it('a no on another device stops this one at its next send', async () => {
+    said(true);
+    initRewards(ctx());
+    enqueue({ action: 'a' });
+    submitActivity.mockResolvedValue({ ok: true, data: { accepted: 0, total: 1, reason: 'declined' } });
+    await flush(ctx());
+    enqueue({ action: 'b' });
+    await flush(ctx());
+    expect(submitActivity).toHaveBeenCalledTimes(1);
+    expect(onConsent).toHaveBeenLastCalledWith(false);
+    expect(answer()).toMatchObject({ yes: false });
+  });
+
+  it('is sent again at the next visit when the server was away, and once only when it took it', async () => {
+    sendRewardsConsent.mockResolvedValueOnce({ ok: false, error: { code: 'NETWORK_ERROR', message: '' } });
+    initRewards(ctx());
+    setRewardsConsent(PID, 'denied');
+    await settled();
+    for (let visit = 0; visit < 2; visit++) {
+      teardown();
+      initRewards(ctx());
+      await settled();
+    }
+    expect(sendRewardsConsent).toHaveBeenCalledTimes(2);
   });
 
   it('counts for this page when the browser stores nothing', async () => {
@@ -113,7 +210,7 @@ describe('the answer', () => {
 
 describe('setRewardsConsent', () => {
   it("'denied' drops what was waiting and sends nothing more", async () => {
-    localStorage.setItem(KEY, '1');
+    said(true);
     initRewards(ctx());
     enqueue({ action: 'waiting' });
     setRewardsConsent(PID, 'denied');
@@ -121,14 +218,15 @@ describe('setRewardsConsent', () => {
     await flush(ctx());
     expect(submitActivity).not.toHaveBeenCalled();
     expect(onConsent).toHaveBeenLastCalledWith(false);
-    setRewardsConsent(PID, 'granted');
+    setRewardsConsent(PID, 'granted', { textVersion: 'app-1' });
     await flush(ctx());
     expect(submitActivity).not.toHaveBeenCalled();
   });
 
   it("a no while the app's token loads stops that send", async () => {
-    localStorage.setItem(KEY, '1');
-    const running = ctx({ verifyUserToken: async () => { setRewardsConsent(PID, 'denied'); return 't'; } });
+    said(true);
+    const sayNo = vi.fn(() => setRewardsConsent(PID, 'denied'));
+    const running = ctx({ verifyUserToken: async () => { if (!sayNo.mock.calls.length) sayNo(); return 't'; } });
     initRewards(running);
     enqueue({ action: 'a' });
     await flush(running);
@@ -136,7 +234,7 @@ describe('setRewardsConsent', () => {
   });
 
   it('a no while a send fails puts nothing back', async () => {
-    localStorage.setItem(KEY, '1');
+    said(true);
     initRewards(ctx());
     enqueue({ action: 'a' });
     submitActivity.mockImplementationOnce(async () => {
@@ -144,23 +242,23 @@ describe('setRewardsConsent', () => {
       return { ok: false, error: { code: 'HTTP_500', message: '' } };
     });
     await flush(ctx());
-    setRewardsConsent(PID, 'granted');
+    setRewardsConsent(PID, 'granted', { textVersion: 'app-1' });
     await flush(ctx());
     expect(submitActivity).toHaveBeenCalledTimes(1);
   });
 
   it("'ask' shows the question again; the old answer counts until a new one", async () => {
-    localStorage.setItem(KEY, '0');
+    said(false);
     initRewards(ctx());
     setRewardsConsent(PID, 'ask');
     await asked();
-    expect(localStorage.getItem(KEY)).toBe('0');
+    expect(answer()).toMatchObject({ yes: false });
     press('accept');
-    expect(localStorage.getItem(KEY)).toBe('1');
+    expect(answer()).toMatchObject({ yes: true });
   });
 
   it('works before anybody signs in, and starts nothing then', async () => {
-    setRewardsConsent(PID, 'granted');
+    setRewardsConsent(PID, 'granted', { textVersion: 'app-1' });
     enqueue({ action: 'a' });
     expect(onConsent).not.toHaveBeenCalled();
     initRewards(ctx());
@@ -171,6 +269,12 @@ describe('setRewardsConsent', () => {
 });
 
 describe('the words', () => {
+  // A new text gets a new version; then write the new pair here.
+  it('have the version they are stored with', async () => {
+    const digest = (await sha256Hex(JSON.stringify(CONSENT_COPY))).slice(0, 12);
+    expect({ [CONSENT_TEXT_VERSION]: digest }).toEqual({ 'mushi-2026-12-23': '5c86b31e291e' });
+  });
+
   it('exist in every language of the widget', () => {
     expect(Object.keys(CONSENT_COPY).sort()).toEqual(getAvailableLocales().sort());
     for (const copy of Object.values(CONSENT_COPY)) expect(Object.values(copy).every(Boolean)).toBe(true);
@@ -205,7 +309,7 @@ describe('the keyboard', () => {
     expect(page).toHaveBeenCalledTimes(1);
     expect(question()).toBeNull();
     expect(document.activeElement).toBe(field);
-    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(answer()).toBeNull();
     initRewards(ctx());
     await settled();
     expect(question()).toBeNull();
@@ -261,7 +365,7 @@ describe('the place', () => {
 
   it('shows anyway when the app asked for it', async () => {
     pageWithButtonAt(0, 844);
-    localStorage.setItem(KEY, '0');
+    said(false);
     initRewards(ctx());
     setRewardsConsent(PID, 'ask');
     expect((await asked()).style.visibility).toBe('');

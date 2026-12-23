@@ -2390,8 +2390,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
       enqueueActivity({ action, metadata });
     },
 
-    setRewardsConsent(state) {
-      setRewardsConsent(projectId, state);
+    setRewardsConsent(state, opts) {
+      setRewardsConsent(projectId, state, { textVersion: opts?.textVersion });
     },
 
 
