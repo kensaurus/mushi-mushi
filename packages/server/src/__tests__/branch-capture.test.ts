@@ -56,16 +56,35 @@ const REPO = [
   'apps/mobile/app/settings/data.tsx', 'apps/mobile/app/bill/[id].tsx', 'apps/mobile/app/+not-found.tsx',
 ]
 
+const SERVE = 'corepack pnpm --filter @acme/web exec next dev -p {port}'
+
 // 2026-12-24: the visits of a repository's web app and phone app are counted together.
 describe('addresses of a phone app in the same repository', () => {
   it('are told by where the route file lives; an address both apps have stays', () => {
     expect(phoneAppFolders(REPO)).toEqual(['apps/mobile'])
-    const found = phoneAppAddresses(['/', '/index', '/budgets', '/settings/data', '/bill/7', '/auth', '/pricing', '/posts/3', '/unknown'], REPO)
+    const found = phoneAppAddresses(['/', '/index', '/budgets', '/settings/data', '/bill/7', '/auth', '/pricing', '/posts/3', '/unknown'], REPO, SERVE)
     expect([...found]).toEqual([['/index', 'apps/mobile'], ['/budgets', 'apps/mobile'], ['/settings/data', 'apps/mobile'], ['/bill/7', 'apps/mobile']])
   })
   it('are not guessed: none without a known web page, and none without a phone app', () => {
-    expect(phoneAppAddresses(['/budgets'], REPO.filter((f) => f.startsWith('apps/mobile')))).toEqual(new Map())
-    expect(phoneAppAddresses(['/budgets'], REPO.filter((f) => f.startsWith('apps/web')))).toEqual(new Map())
+    expect(phoneAppAddresses(['/budgets'], REPO.filter((f) => f.startsWith('apps/mobile')), SERVE)).toEqual(new Map())
+    expect(phoneAppAddresses(['/budgets'], REPO.filter((f) => f.startsWith('apps/web')), SERVE)).toEqual(new Map())
+  })
+  it('are not told where another web app is served, or may be: a Vite app beside an Expo app and a small Next.js docs site', () => {
+    const docs = ['docs/app/layout.tsx', 'docs/app/page.tsx', 'docs/app/guide/page.tsx', 'docs/next.config.mjs']
+    const phone = REPO.filter((f) => f.startsWith('apps/mobile'))
+    const none = (files: string[], serve: string) => expect(phoneAppAddresses(['/budgets', '/settings/data'], files, serve), serve).toEqual(new Map())
+    const vite = [...phone, ...docs, 'apps/shop/vite.config.ts', 'apps/shop/src/main.tsx']
+    for (const serve of ['pnpm --filter @acme/shop dev --port {port}', 'npm run dev -- --port {port}', 'pnpm --filter docs dev']) none(vite, serve)
+    none([...phone, ...docs, 'web/src/app/app.config.ts'], 'pnpm --filter docs dev')
+    // No config file says so (it is not indexed): the serve command names another folder, another tool, or none.
+    for (const serve of ['pnpm --filter shop dev', 'cd apps/shop && npm run dev', 'npx vite --port {port}', 'npx ng serve', 'npm run dev', 'npx expo start --web']) none([...phone, ...docs], serve)
+    // Two Next.js apps: only the served one's pages count.
+    expect([...phoneAppAddresses(['/guide', '/budgets', '/pricing'], [...REPO, ...docs, 'apps/mobile/app/guide.tsx'], SERVE).keys()]).toEqual(['/guide', '/budgets'])
+  })
+  it('are told for a web app at the root, and a tool\'s own config is no other web app', () => {
+    const root = [...REPO.map((f) => f.replace('apps/web/', '')), '.ladle/vite.config.mjs', 'next.config.ts', 'vitest.config.ts', 'apps/mobile/app.config.ts']
+    expect([...phoneAppAddresses(['/budgets', '/pricing'], root, 'npm run dev:screens -- --port {port}')]).toEqual([['/budgets', 'apps/mobile']])
+    expect(phoneAppAddresses(['/budgets'], root, 'npm run dev --prefix tools')).toEqual(new Map())
   })
   it('leave their places to pages of the web app, and are counted only when they would have been opened', () => {
     const phone = new Map([['/budgets', 'apps/mobile'], ['/index', 'apps/mobile'], ['/late', 'apps/mobile']])
@@ -137,10 +156,17 @@ describe('queueBranchCapture', () => {
       ux_runs: [],
       project_codebase_files: ['web/app/page.tsx', 'web/app/pricing/page.tsx', 'web/app/settings/page.tsx', 'phone/app/_layout.tsx', 'phone/app/team.tsx', 'phone/app/settings.tsx'].map((file_path) => ({ project_id: P, file_path, tombstoned_at: null })),
     }, { autoId: true })
+    db.table('project_settings')[0]!.screens_serve_command = 'npm --prefix web run dev -- --port {port}'
     await queue({ files: ['web/lib/a.ts'] })
     const plan = () => db.table('ux_runs').at(-1)!.current_progress as { pages: Array<{ path: string }>; left_out?: unknown }
     expect(plan().pages.map((p) => p.path)).toEqual(['/', '/pricing', '/settings'])
     expect(plan().left_out).toEqual({ app: 'phone', paths: ['/team'], changed: false })
+    // Another web app is in the repository, and its routes are not in its file paths.
+    db.table('project_codebase_files').push({ project_id: P, file_path: 'shop/vite.config.ts', tombstoned_at: null })
+    await queue({ files: ['web/lib/a.ts'], again: true })
+    expect(plan().pages.map((p) => p.path)).toContain('/team')
+    expect(plan().left_out).toBeUndefined()
+    db.table('project_codebase_files').pop()
     // The phone app itself is what is served.
     db.table('project_settings')[0]!.screens_serve_command = 'npx expo start --web --port {port}'
     await queue({ files: ['web/lib/a.ts'], again: true })

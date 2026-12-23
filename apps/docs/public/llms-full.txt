@@ -29039,7 +29039,9 @@ the command you set under **Quality gate → Change → Fix screens** (for examp
 `npm run dev -- --port {port}`). It takes the same pages from both: your start
 page, the pages the fix changes, then your most visited pages, 8 at most. If the
 repository also holds an Expo phone app, that app's own screens are left out, and
-the check says how many. A fix that changes the phone app is then not passed on
+the check says how many. That needs a Next.js web app and a serve command that
+names its folder (`npm --prefix web run dev`) when it is not at the root; in doubt
+nothing is left out. A fix that changes the phone app is then not passed on
 its web pages alone.
 
 - A page that looks the same on both sides is not compared.
@@ -29049,7 +29051,8 @@ its web pages alone.
   fix.
 - A page that loaded before the fix and does not load with it holds the fix. So
   does an address that now shows your not-found page, and a page that finished
-  loading twice before and never does after.
+  loading twice before and never does after. A large block that pulses for ever as
+  decoration looks the same as a placeholder, so a fix that adds one is held too.
 - Every page is opened once before the first picture, then loaded twice on each
   side. What is measured without a score (a missing button, a new error, sideways
   scroll, an accessibility problem) counts only when both loads before and both

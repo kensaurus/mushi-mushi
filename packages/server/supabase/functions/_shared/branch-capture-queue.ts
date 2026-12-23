@@ -80,12 +80,12 @@ const ROUTE_ROWS = 1000
 
 /**
  * The visited addresses that are screens of a phone app in the same repository, from the indexed file
- * paths. Best effort: none when the app has no index, a read fails or may be cut, or the phone app itself
- * is what is served.
+ * paths. Best effort: none when the app has no index, a read fails or may be cut, or it is not sure which
+ * web app is served (phoneAppAddresses).
  */
 async function phoneAddresses(db: Db, projectId: string, serve: string, known: readonly string[]): Promise<Map<string, string>> {
   const none = new Map<string, string>()
-  if (known.length === 0 || /\bexpo\b/.test(serve)) return none
+  if (known.length === 0) return none
   const read = async (like: string): Promise<string[] | null> => {
     const { data, error } = await db.from('project_codebase_files').select('file_path').eq('project_id', projectId).is('tombstoned_at', null).like('file_path', like).limit(ROUTE_ROWS)
     if (error) qlog.warn('route files unreadable; no address is left out', { projectId, err: error.message })
@@ -95,9 +95,10 @@ async function phoneAddresses(db: Db, projectId: string, serve: string, known: r
   const folders = phoneAppFolders(layouts ?? [])
   if (folders.length === 0) return none
   const web = await read('%page%')
-  if (!web || web.length >= ROUTE_ROWS) return none
+  const configs = await read('%config.%')
+  if (!web || web.length >= ROUTE_ROWS || !configs || configs.length >= ROUTE_ROWS) return none
   const screens = await Promise.all(folders.slice(0, 3).map((f) => read(`${f ? `${f}/` : ''}app/%`)))
-  return phoneAppAddresses(known, [...layouts!, ...web, ...screens.flatMap((s) => s ?? [])])
+  return phoneAppAddresses(known, [...layouts!, ...web, ...configs, ...screens.flatMap((s) => s ?? [])], serve)
 }
 
 async function queueCapture(
