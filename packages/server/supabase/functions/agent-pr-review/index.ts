@@ -1171,7 +1171,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   // A combined fix (ADR 0111): its other reports, so the review judges the PR against every one.
   const members = await memberReports(db, attempt.id)
   // One risk rule (quality-gate.ts changeRisk): the files, their changed lines and what the bug's report names.
-  const sensitive = changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: f.patch ?? null })), listed.complete, await fixAboutAreas(db, [attempt.id]))
+  const sensitive = changeRisk(listed.files.map((f) => ({ filename: f.filename, patch: f.patch ?? null, additions: f.additions })), listed.complete, await fixAboutAreas(db, [attempt.id]))
   let compare: ReviewCompare | null = null
   if (memory?.verdict && memory.head_sha && memory.head_sha !== details.headSha && memory.fresh_requested !== true) {
     compare = await (deps.fetchCompare ?? defaultFetchCompare)(db, attempt, ref, memory.head_sha, details.headSha).catch(() => null)

@@ -21,11 +21,13 @@
  */
 
 import { changeRisk } from './quality-gate.ts'
+import { IN_CODE_KEY } from './diff-secrets.ts'
 import { fixRisk } from './expectation-contract.ts'
 
 interface DiffFile {
   filename: string
   patch: string | null
+  additions?: number
 }
 
 export interface DiffReadNeed {
@@ -35,7 +37,7 @@ export interface DiffReadNeed {
 }
 
 /** The order the reason names areas in: the ones a person most needs to see first. */
-const AREA_ORDER = ['sign-in', 'payments', 'tax and accounting', 'permissions', 'secrets', 'the database', 'deleting data']
+const AREA_ORDER = [IN_CODE_KEY, 'sign-in', 'payments', 'tax and accounting', 'permissions', 'secrets', 'the database', 'deleting data']
 
 /**
  * Added lines that delete data: SQL DELETE / TRUNCATE / DROP, an ORM delete
@@ -66,7 +68,7 @@ function orderAreas(areas: Iterable<string>): string[] {
 
 /** Whether this diff needs a person to read it before it merges, from the live file list and the areas its report names. */
 export function diffReadNeed(files: readonly DiffFile[], complete: boolean, about: readonly string[] = []): DiffReadNeed {
-  const risk = changeRisk(files.map((f) => ({ filename: f.filename, patch: f.patch })), complete, about)
+  const risk = changeRisk(files.map((f) => ({ filename: f.filename, patch: f.patch, additions: f.additions })), complete, about)
   const areas = risk.high.map((h) => h.what)
   const deletes = deletesData(files)
   if (deletes) areas.push('deleting data')

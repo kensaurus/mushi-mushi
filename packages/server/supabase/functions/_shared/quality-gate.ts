@@ -33,6 +33,8 @@
 import { DEFAULT_SCREEN_DROP, JUDGE_NOISE, pairVerdict, type PairPage } from './screen-pair.ts'
 import { isCheckConfigPath } from './check-config-paths.ts'
 import { changedAreas } from './risk-words.ts'
+import { aiPathKind } from './ai-scan/core.ts'
+import { addedSecretKind, IN_CODE_KEY } from './diff-secrets.ts'
 
 export type QualityVerdict = 'ship' | 'hold' | 'needs_you'
 export type QualityCheckId = 'model' | 'risk' | 'title' | 'ai_review' | 'design_rules' | 'screens' | 'journey' | 'guard'
@@ -232,6 +234,8 @@ export interface ChangedFile {
   filename: string
   /** Unified diff of the file; null when GitHub did not send one (binary, too large). */
   patch: string | null
+  /** Added lines GitHub counted. With no patch beside them, nobody has seen what they say. */
+  additions?: number
 }
 
 /** The screen and copy files a change touches. */
@@ -355,6 +359,14 @@ const TAX_WORDS = new Set([
 ])
 const hasWord = (words: ReadonlySet<string>) => (p: string) => pathWords(p).some((w) => words.has(w))
 
+/**
+ * Files that make an editor, an agent, git or the shell start something by itself: MCP servers, editor
+ * tasks, dev containers, git hooks (ADR 0154). What the AI scan reads as settings is on it by itself.
+ */
+export const STARTS_PROGRAMS = 'settings that start programs'
+const START_PATH = /(^|\/)(\.vscode|\.devcontainer|\.idea|\.zed|\.husky|\.githooks|\.codex|\.gemini)\/|(^|\/)(\.devcontainer\.json|\.?lefthook(-local)?\.(ya?ml|json|toml)|\.pre-commit-config\.ya?ml|\.envrc|\.gitmodules|\.gitattributes)$/i
+const agentFile = (kinds: ReadonlyArray<ReturnType<typeof aiPathKind>>) => (p: string) => kinds.includes(aiPathKind(p))
+
 type HighRiskRule = { what: string } & ({ re: RegExp } | { test: (path: string) => boolean })
 
 const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
@@ -368,6 +380,10 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
     re: /(^|\/)(CLAUDE|AGENTS|GEMINI|COPILOT)\.md$|(^|\/)(\.cursor|\.claude|\.windsurf|\.mushi)\/|(^|\/)(\.cursorrules|\.windsurfrules|copilot-instructions\.md)$/i,
     what: 'instructions for coding agents',
   },
+  { re: /(^|\/)(\.agents|\.opencode|\.kiro|\.roo|\.cline)\//i, what: 'instructions for coding agents' },
+  { test: agentFile(['agent_rules']), what: 'instructions for coding agents' },
+  { test: agentFile(['agent_settings', 'mcp_config']), what: STARTS_PROGRAMS },
+  { re: START_PATH, what: STARTS_PROGRAMS },
   { test: hasWord(SIGN_IN_WORDS), what: 'sign-in' },
   { test: hasWord(PERMISSION_WORDS), what: 'permissions' },
   { test: hasWord(SECRET_WORDS), what: 'secrets' },
@@ -392,13 +408,14 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
 /**
  * How serious a high-risk area is (review r4 P1-5, 2026-12-15): every high-risk path still needs a
  * person, but "high risk" for a check's baseline file and for a payment path are not the same claim.
- *   1  sign-in, permissions, secrets, payments, tax and accounting, the database, server functions, access rules, headers
- *   2  dependencies, CI, deploy and app configuration, instructions for coding agents
+ *   1  a key written into a file, sign-in, permissions, secrets, payments, tax and accounting, the database, server functions, access rules, headers
+ *   2  dependencies, CI, deploy and app configuration, instructions for coding agents, settings that start programs
  *   3  checks and build config (a check's own baseline or settings)
  * Home's lead count and the Sign-offs headline count tiers 1 and 2 only; tier 3 is listed, named apart.
  */
 export type RiskSeverity = 1 | 2 | 3
 const AREA_SEVERITY: Readonly<Record<string, RiskSeverity>> = {
+  [IN_CODE_KEY]: 1,
   'the database': 1,
   'sign-in': 1,
   permissions: 1,
@@ -413,6 +430,7 @@ const AREA_SEVERITY: Readonly<Record<string, RiskSeverity>> = {
   CI: 2,
   'deploy and app configuration': 2,
   'instructions for coding agents': 2,
+  [STARTS_PROGRAMS]: 2,
   'checks and build config': 3,
 }
 
@@ -434,6 +452,9 @@ export function pathRisk(path: string): { tier: RiskTier; what: string | null } 
 
 const TIER_RANK: Record<RiskTier, number> = { low: 0, medium: 1, high: 2 }
 
+/** A file whose added lines GitHub did not send: too large, or binary. */
+const UNSEEN = 'a file whose changes GitHub did not show'
+
 /** Where an area came from when the report, not a file, names it. */
 const THE_REPORT = 'the report'
 
@@ -450,6 +471,8 @@ export function changeRisk(files: readonly ChangedFile[], complete: boolean, abo
     if (r.tier === 'high') high.push({ file: f.filename, what: r.what ?? 'a sensitive area' })
     if (TIER_RANK[r.tier] > TIER_RANK[tier]) tier = r.tier
     if (!isTestPath(f.filename)) for (const what of changedAreas(f)) if (what !== r.what) high.push({ file: f.filename, what })
+    if (addedSecretKind(f)) high.push({ file: f.filename, what: IN_CODE_KEY })
+    if (f.patch === null && (f.additions ?? 0) > 0 && r.tier !== 'high') high.push({ file: f.filename, what: UNSEEN })
   }
   for (const what of about) if (!high.some((h) => h.what === what)) high.push({ file: THE_REPORT, what })
   if (high.length > 0) tier = 'high'
@@ -483,7 +506,7 @@ export function riskCheck(files: readonly ChangedFile[], complete: boolean, abou
       evidence: { tier, high: high.slice(0, 20) },
     }
   }
-  return { id: 'risk', status: 'pass', label: `Risk: ${tier}`, detail: tier === 'low' ? 'Only copy, styles, docs or tests.' : 'App code, but no database, CI, dependencies, sign-in, payments or agent instructions.', evidence: { tier } }
+  return { id: 'risk', status: 'pass', label: `Risk: ${tier}`, detail: tier === 'low' ? 'Only copy, styles, docs or tests.' : 'App code, but no database, CI, dependencies, sign-in, payments, written-out keys or agent and editor settings.', evidence: { tier } }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
