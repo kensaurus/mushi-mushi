@@ -15,6 +15,8 @@ const SHARED = join(packages, 'server', 'supabase', 'functions', '_shared')
 /** Server helper → its byte copies, as repo paths (the helper's header names each one). */
 const HELPERS: Record<string, string[]> = {
   'untrusted-fence.ts': ['packages/cli/src/commands/untrusted-fence.ts', 'packages/mcp/src/untrusted-fence.ts'],
+  // The structured copy of an MCP tool result: the same cleaning, plus its notice.
+  'tool-result-data.ts': ['packages/mcp/src/tool-result-data.ts'],
   // The same idea for the AI-generated label, line and trailer.
   'ai-disclosure.ts': ['packages/cli/src/commands/ai-disclosure.ts'],
   // And for how a report's or a model's text is shown on other services.

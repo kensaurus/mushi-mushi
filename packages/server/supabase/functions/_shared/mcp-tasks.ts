@@ -41,6 +41,8 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { structuredResult } from './tool-result-data.ts'
+import { fenceUntrustedText } from './untrusted-fence.ts'
 import {
   buildInputRequired,
   describeRequestStateFailure,
@@ -164,12 +166,16 @@ export function mapJobStatus(status: string): McpTaskStatus {
 
 /** The CallToolResult the synchronous `dispatch_fix` path returns for this job. */
 export function jobToCallToolResult(job: FixDispatchJobRow): CallToolResult {
-  const data: Record<string, unknown> = {
-    fixId: job.id,
-    status: job.status,
-    ...(job.pr_url ? { prUrl: job.pr_url } : {}),
-    ...(job.fix_attempt_id ? { fixAttemptId: job.fix_attempt_id } : {}),
-  }
+  const data = structuredResult(
+    'dispatch_fix',
+    {
+      fixId: job.id,
+      status: job.status,
+      ...(job.pr_url ? { prUrl: job.pr_url } : {}),
+      ...(job.fix_attempt_id ? { fixAttemptId: job.fix_attempt_id } : {}),
+    },
+    { clean: (text) => fenceUntrustedText(text, { max: 10_000, kind: 'code' }), storageOrigins: new Set(), notice: false },
+  )
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }], structuredContent: data }
 }
 

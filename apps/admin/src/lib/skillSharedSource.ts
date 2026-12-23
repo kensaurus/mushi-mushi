@@ -17,6 +17,7 @@ export interface SkillSyncStats {
   unchanged?: number
   skipped?: number
   failed?: number
+  kept_out?: number
 }
 
 interface SharedSourceCommon {
@@ -89,6 +90,7 @@ export function syncStatsLine(stats: SkillSyncStats | null | undefined): string 
   if (stats.synced) parts.push(`${stats.synced.toLocaleString('en-US')} updated`)
   if (stats.unchanged) parts.push(`${stats.unchanged.toLocaleString('en-US')} unchanged`)
   if (stats.skipped) parts.push(`${stats.skipped.toLocaleString('en-US')} skipped`)
+  if (stats.kept_out) parts.push(`${stats.kept_out.toLocaleString('en-US')} kept out`)
   if (stats.failed) parts.push(`${stats.failed.toLocaleString('en-US')} failed`)
   if (parts.length === 0) return stats.total === 0 ? 'Last sync: no skill files found' : null
   return `Last sync: ${parts.join(', ')}`

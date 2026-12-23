@@ -79,6 +79,7 @@ services:
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
       LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
+      LANGFUSE_TRACE_EMBEDDINGS: ${LANGFUSE_TRACE_EMBEDDINGS:-}
 
   mushi-admin:
     image: ${MUSHI_IMAGE_PREFIX:-ghcr.io/kensaurus/mushi-mushi}-admin:${MUSHI_VERSION:-latest}

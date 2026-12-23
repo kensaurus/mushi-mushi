@@ -22,7 +22,8 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { extractCacheUsage, logLlmInvocation, type LlmInvocationRecord } from './telemetry.ts'
 import { sanitizeLlmError } from './llm-error-sanitize.ts'
-import { isKnownModel } from './llm-cost.ts'
+import { loadKnownModelIds } from './known-models.ts'
+import { isKnownModel, KNOWN_MODEL_IDS } from './llm-cost.ts'
 import { takeVendorCost } from './vendor-cost.ts'
 
 export interface LlmTokenUsage {
@@ -71,14 +72,20 @@ export function extractLlmUsage(source: unknown): LlmTokenUsage {
  * The model that actually served the call (`response.modelId`, e.g. Claude's
  * server-side refusal fallback `claude-sonnet-5`), else `fallback`. A served
  * id Mushi does not know (OpenAI's dated `gpt-4.1-2025-04-14`) is ignored:
- * no catalog row carries it, so the call would read as unpriced.
+ * no catalog row carries it, so the call would read as unpriced. Pass
+ * `known` (known-models.ts) so a model newer than this code counts.
  */
-export function servedModel(result: unknown, fallback: string): string {
+export function servedModel(result: unknown, fallback: string, known: ReadonlySet<string> = KNOWN_MODEL_IDS): string {
+  const id = servedId(result)
+  return id && isKnownModel(id, known) ? id : fallback
+}
+
+function servedId(result: unknown): string | null {
   try {
     const id = (result as { response?: { modelId?: unknown } } | null)?.response?.modelId
-    return typeof id === 'string' && id.trim() && isKnownModel(id) ? id : fallback
+    return typeof id === 'string' && id.trim() ? id : null
   } catch {
-    return fallback
+    return null
   }
 }
 
@@ -128,7 +135,7 @@ export interface LlmUsageOutcome {
 }
 
 /** Build the row without writing it. Pure; exported for tests. */
-export function buildLlmUsageRecord(ctx: LlmUsageContext, outcome: LlmUsageOutcome): LlmInvocationRecord {
+export function buildLlmUsageRecord(ctx: LlmUsageContext, outcome: LlmUsageOutcome, known: ReadonlySet<string> = KNOWN_MODEL_IDS): LlmInvocationRecord {
   const failed = outcome.error !== undefined && outcome.error !== null
   const fromResult = extractLlmUsage(failed ? outcome.error : outcome.result)
   const inputTokens = count(outcome.usage?.inputTokens) ?? fromResult.inputTokens
@@ -140,8 +147,10 @@ export function buildLlmUsageRecord(ctx: LlmUsageContext, outcome: LlmUsageOutco
   } | null
   // Provider metadata first (AI SDK results), then a raw provider body
   // (`usage.prompt_tokens_details.cached_tokens`, `usage.cache_read_input_tokens`).
+  // A failed call that was still billed carries them on its error (claude-messages.ts).
   const cache = extractCacheUsage(
-    resultObj?.experimental_providerMetadata ?? resultObj?.providerMetadata,
+    resultObj?.experimental_providerMetadata ?? resultObj?.providerMetadata
+      ?? (failed ? (outcome.error as { providerMetadata?: unknown }).providerMetadata : undefined),
     resultObj,
   )
   const primaryModel = ctx.primaryModel ?? ctx.model
@@ -152,7 +161,7 @@ export function buildLlmUsageRecord(ctx: LlmUsageContext, outcome: LlmUsageOutco
     functionName: ctx.functionName,
     stage: ctx.stage ?? null,
     primaryModel,
-    usedModel: failed ? ctx.model : servedModel(outcome.result, ctx.model),
+    usedModel: failed ? ctx.model : servedModel(outcome.result, ctx.model, known),
     fallbackUsed,
     fallbackReason: ctx.fallbackReason ?? null,
     status: failed ? (isTimeout(outcome.error) ? 'timeout' : 'error') : 'success',
@@ -206,8 +215,12 @@ export function recordLlmUsage(
 ): Promise<{ error: string | null }> {
   if (!db) return Promise.resolve({ error: 'no database client' })
   try {
-    const rec = buildLlmUsageRecord(ctx, outcome)
-    return logLlmInvocation(db, rec).then(
+    const id = outcome.error === undefined ? servedId(outcome.result) : null
+    // Another model served the call and the code's own list does not name it: ask the registry.
+    const written = id && id !== ctx.model && !isKnownModel(id)
+      ? loadKnownModelIds(db).then((known) => logLlmInvocation(db, buildLlmUsageRecord(ctx, outcome, known)))
+      : logLlmInvocation(db, buildLlmUsageRecord(ctx, outcome))
+    return written.then(
       (r) => r ?? { error: null },
       (err: unknown) => ({ error: String(err) }),
     )

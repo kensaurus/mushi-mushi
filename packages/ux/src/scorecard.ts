@@ -174,7 +174,7 @@ export interface PageCapture {
   settled: Buffer
 }
 
-/** The page's own console errors and uncaught errors, filled as they happen. A request the harness refused is not one. */
+/** @internal Exported for tests. The page's own console errors and uncaught errors, filled as they happen. A request the harness refused is not one. */
 export function collectPageErrors(page: Pick<Page, 'on'>): string[] {
   const errors: string[] = []
   page.on('console', (msg) => {
@@ -187,7 +187,7 @@ export function collectPageErrors(page: Pick<Page, 'on'>): string[] {
 /** How many different errors a capture keeps. A side at the limit may have dropped one, so the server counts instead. */
 const MAX_ERROR_TEXTS = 20
 
-/** Pure: the different errors, each once. Query strings go: they carry tokens and change on every load. */
+/** @internal Exported for tests. Pure: the different errors, each once. Query strings go: they carry tokens and change on every load. */
 export function errorTexts(errors: readonly string[]): string[] {
   return [...new Set(errors.map((e) => e.replace(/((?:https?|wss?):\/\/[^\s'"?#)]*)[?#][^\s'")]*/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean))].slice(0, MAX_ERROR_TEXTS)
 }

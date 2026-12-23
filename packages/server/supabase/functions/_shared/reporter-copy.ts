@@ -168,7 +168,6 @@ export function reporterSafePayload(row: ReporterNotificationRow): Record<string
   if (fixReason) safe.fixReason = fixReason
   if (typeof p.points === 'number') safe.points = p.points
   if (typeof p.commentId === 'number' || typeof p.commentId === 'string') safe.commentId = p.commentId
-  if (typeof p.canonicalReportId === 'string') safe.canonicalReportId = p.canonicalReportId
   if (row.body_override || (p.templated === true && verbatim)) safe.custom = true
   return safe
 }

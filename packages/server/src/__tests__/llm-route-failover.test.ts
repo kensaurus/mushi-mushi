@@ -23,6 +23,7 @@ vi.mock('../../supabase/functions/_shared/hosted-llm-billing.ts', () => ({
   providerFromModel: () => 'openai',
   WalletDeniedError: class WalletDeniedError extends Error {},
 }))
+vi.mock('../../supabase/functions/_shared/ai-sdk.ts', () => ({ NoObjectGeneratedError: { isInstance: () => false } }))
 
 ;(globalThis as typeof globalThis & { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno ??= {
   env: { get: (key: string) => process.env[key] },
@@ -224,6 +225,69 @@ describe('platform calls follow the KENSAURUS AI route', () => {
     // Without `drill: true` the flag does nothing.
     const real = vi.fn(async () => 'claude')
     expect((await failover.withAnthropicOrOpenAi(fakeDb(), P, real, async () => 'openai', FAST)).result).toBe('claude')
+  })
+
+  describe('a model that refuses the request itself', () => {
+    const NEXT = 'claude-opus-5-7'
+    const refusal = (status: number, error: Record<string, unknown>) =>
+      Object.assign(new Error(`${status} ${JSON.stringify({ type: 'error', error })}`), { status })
+    const ingests = async (calls: Array<{ url: string; body?: unknown }>) => {
+      await new Promise((r) => setTimeout(r, 0))
+      return calls.filter((c) => c.url.includes('kensaurus-provider-ingest')).map((c) => c.body)
+    }
+    const run = async (err: unknown) => {
+      process.env.KENSAURUS_ROUTES_TOKEN = 'routes-token'
+      const calls = stubKenji([
+        { priority: 1, provider: 'anthropic', model: NEXT },
+        { priority: 2, provider: 'openai', model: 'gpt-6.1-terra' },
+      ])
+      const claude = vi.fn(async () => {
+        throw err
+      })
+      const out = await failover.withAnthropicOrOpenAi(fakeDb(), P, claude, async (k) => `${k.model}`, FAST).catch((e: unknown) => e)
+      return { out, claude, reports: await ingests(calls) }
+    }
+    const incident = (http_status: number | null, cls = 'config') => ({
+      project: 'mushi-mushi',
+      incidents: [{ provider: 'anthropic', class: cls, app: 'mushi-mushi', feature: 'ask-mushi', model: NEXT, http_status }],
+    })
+
+    it.each([
+      ['a setting it does not take (400)', 400, { type: 'invalid_request_error', message: 'thinking: type "disabled" is not supported for this model' }],
+      ['an id it does not know (404)', 404, { type: 'not_found_error', message: `model: ${NEXT}` }],
+    ])('%s: one report with status and model, and the next candidate answers', async (_name, status, error) => {
+      const { out, claude, reports } = await run(refusal(status, error))
+      expect(out).toMatchObject({ result: 'gpt-6.1-terra', vendor: 'openai', fallbackUsed: true })
+      expect(claude).toHaveBeenCalledTimes(1)
+      expect(reports).toEqual([incident(status)])
+    })
+
+    it("reads OpenAI's code from the response body, where the AI SDK keeps it", async () => {
+      const err = Object.assign(new Error('Unsupported parameter'), { statusCode: 400, responseBody: '{"error":{"code":"unsupported_parameter"}}' })
+      const { out, reports } = await run(err)
+      expect(out).toMatchObject({ result: 'gpt-6.1-terra' })
+      expect(reports).toEqual([incident(400)])
+    })
+
+    it.each([
+      ['too long', 'prompt is too long: 1200000 tokens > 1000000 maximum'],
+      ['a broken image', 'messages.0.content.1.image.source.base64: invalid base64 data'],
+    ])('our own content (%s) is thrown as before and never reported', async (_name, message) => {
+      const err = refusal(400, { type: 'invalid_request_error', message })
+      const { out, reports } = await run(err)
+      expect(out).toBe(err)
+      expect(reports).toEqual([])
+    })
+
+    it('a failure the vendor answered carries its status; a missing key carries none', async () => {
+      const { reports } = await run(refusal(401, { type: 'authentication_error', message: 'invalid x-api-key' }))
+      expect(reports).toEqual([incident(401, 'auth')])
+      routes.resetRoutesClient()
+      delete process.env.ANTHROPIC_API_KEY
+      const missing = await run(new Error('not called'))
+      expect(missing.claude).not.toHaveBeenCalled()
+      expect(missing.reports).toEqual([incident(null)])
+    })
   })
 
   it('drops a route row whose vendor is not a published subprocessor, without reporting it as a config fault', async () => {

@@ -27,6 +27,7 @@ vi.mock('../../supabase/functions/_shared/model-router-db.ts', async () => {
     routerFlagOn: mocks.flag,
     routerAccounts: async () => [{ keyId: 'k', key: 'crsr_k' }],
     loadRouterCatalog: async () => CATALOG,
+    withInheritedPriors: async (priors: unknown[]) => priors,
     loadRouterPriors: async () => [
       { roles: ['plan', 'write'], model_id: 'gpt-6.3-astra', metric: 'cursorbench', value: 67.7 },
       { roles: ['review'], model_id: 'claude-opus-5-5', metric: 'review_recall', value: 29.8 },

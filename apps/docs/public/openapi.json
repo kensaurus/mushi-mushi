@@ -2865,7 +2865,7 @@
     "/v1/reports/{id}/status": {
       "get": {
         "summary": "Status of one report this project filed",
-        "description": "Poll this after filing a report. severity and summary stay null until the report is diagnosed, usually within a minute.",
+        "description": "Poll this after filing a report. An SDK key gets the status only. A private key with mcp:read also gets category, severity and summary; severity and summary stay null until the report is diagnosed, usually within a minute.",
         "operationId": "getReportStatus",
         "tags": [
           "ingest"
@@ -2901,10 +2901,7 @@
                     "data": {
                       "type": "object",
                       "required": [
-                        "status",
-                        "category",
-                        "severity",
-                        "summary"
+                        "status"
                       ],
                       "properties": {
                         "status": {
@@ -2965,7 +2962,7 @@
     "/v1/reports/by-trace": {
       "get": {
         "summary": "Reports that share a W3C or Sentry trace id (Sentry → Mushi Mushi deep links)",
-        "description": "Send traceId or sentryTraceId (or both). Newest first, at most 25. No match is an empty list, not a 404.",
+        "description": "Send traceId or sentryTraceId (or both). Newest first, at most 25. No match is an empty list, not a 404. category, severity and summary come only with a private key that has mcp:read.",
         "operationId": "getReportsByTrace",
         "tags": [
           "ingest"
@@ -3024,9 +3021,6 @@
                             "required": [
                               "id",
                               "status",
-                              "category",
-                              "severity",
-                              "summary",
                               "created_at"
                             ],
                             "properties": {
@@ -3036,6 +3030,10 @@
                               },
                               "status": {
                                 "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string",
+                                "format": "date-time"
                               },
                               "category": {
                                 "type": [
@@ -3054,10 +3052,6 @@
                                   "string",
                                   "null"
                                 ]
-                              },
-                              "created_at": {
-                                "type": "string",
-                                "format": "date-time"
                               }
                             }
                           },

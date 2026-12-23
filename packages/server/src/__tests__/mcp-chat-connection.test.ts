@@ -70,7 +70,7 @@ describe('chat directory requirements on the hosted server', () => {
   })
 
   it("wraps results and resources knowing this deployment's own storage, so only its signed links stay whole", () => {
-    expect(MCP).toContain('wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins() })')
+    expect(MCP).toContain('wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins(), clean })')
     expect(MCP).toContain('wrapUntrustedJson(data, uri, { storageOrigin: ownStorageOrigins() })')
     expect(MCP).toContain("return [Deno.env.get('SUPABASE_URL'), storageOriginOverride(Deno.env.get('MUSHI_STORAGE_ORIGIN'))]")
   })

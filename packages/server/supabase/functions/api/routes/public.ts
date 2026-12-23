@@ -6,6 +6,7 @@ import { toSseEvent, sanitizeSseString, sseHeartbeat } from '../../_shared/sse.t
 import { AguiEmitter } from '../../_shared/agui.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts';
+import { reportColumnsFor } from '../../_shared/key-exposure.ts';
 import { log } from '../../_shared/logger.ts';
 import { scrubText, scrubUrl } from '../../_shared/scrub-url.ts';
 import { parseGithubRepoUrl, resolveProjectGithubToken } from '../../_shared/github.ts';
@@ -46,6 +47,7 @@ import { currentRegion, lookupProjectRegion, regionEndpoint } from '../../_share
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../../_shared/webhook-middleware.ts';
 import { getStorageAdapter, invalidateStorageCache } from '../../_shared/storage.ts';
 import { reportSubmissionSchema, discoveryEventSchema } from '../../_shared/schemas.ts';
+import { cutText, REPORT_LIMITS } from '../../_shared/report-limits.ts';
 import { checkAntiGaming, isOwnAutomationKey } from '../../_shared/anti-gaming.ts';
 import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import { awardPoints, getReputation } from '../../_shared/reputation.ts';
@@ -803,7 +805,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         source: 'sentry',
         // Sentry's payload is not type-checked: only a string goes into a
         // text column.
-        description: typeof feedback.message === 'string' ? feedback.message : '',
+        description: typeof feedback.message === 'string' ? cutText(feedback.message, REPORT_LIMITS.description) : '',
         user_category: 'other',
         category: 'other',
         status: 'new',
@@ -1270,6 +1272,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   // SDK STATUS
   // ============================================================
 
+  // What a report is about goes only to a private agent key: the SDK's key is public.
   app.get('/v1/reports/:id/status', apiKeyAuth, async (c) => {
     const reportId = c.req.param('id')!;
     const projectId = c.get('projectId') as string;
@@ -1277,7 +1280,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
 
     const { data, error } = await db
       .from('reports')
-      .select('status, category, severity, summary')
+      .select(reportColumnsFor(c, ['status']))
       .eq('id', reportId)
       .eq('project_id', projectId)
       .single();
@@ -1326,7 +1329,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
     const db = getServiceClient();
     let query = db
       .from('reports')
-      .select('id, status, category, severity, summary, created_at')
+      .select(reportColumnsFor(c, ['id', 'status', 'created_at']))
       .eq('project_id', projectId)
       .order('created_at', { ascending: false })
       .limit(25);
@@ -1684,9 +1687,10 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         // reporter, and category / severity are dropped.
         notifications: notifications.map((n) => ({
           id: n.id,
-          report_id: n.report_id ?? null,
+          // A followed report is named by the reporter's own id, never the other reporter's.
+          report_id: n.ownId,
           notification_type: n.notification_type === 'classified' ? 'reviewing' : n.notification_type,
-          payload: reporterSafePayload(n),
+          payload: { ...reporterSafePayload(n), reportId: n.ownId },
           read_at: n.read_at ?? null,
           created_at: n.created_at,
         })),

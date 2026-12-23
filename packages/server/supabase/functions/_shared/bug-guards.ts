@@ -519,17 +519,21 @@ export function fingerprintText(input: FingerprintInput): string | null {
   return [type, ...app].join('\n')
 }
 
+/** The two forms of a frame. Each looks first whether the line ends in a position (`:12:4`), as a frame does. */
+const AT_FRAME = /^(?=at\s[^]*:\d+(?::\d+)?\)?$)at\s+(?:(\S(?:.*?\S)??)\s+\()?(.+?:\d+(?::\d+)?)\)?$/
+const NAMED_FRAME = /^(?=[^]*:\d+(?::\d+)?$)(.*?)@(.+?:\d+(?::\d+)?)$/
+
 /** Parse a JS-style stack ("at fn (file:1:2)", "fn@file:1:2") into frames, innermost first. */
 export function framesFromStack(stack: string): Array<{ file: string; function: string }> {
   const out: Array<{ file: string; function: string }> = []
   for (const raw of stack.split('\n').slice(0, 60)) {
     const line = raw.trim()
-    let m = /^at\s+(?:(.+?)\s+\()?(.+?:\d+(?::\d+)?)\)?$/.exec(line)
+    let m = AT_FRAME.exec(line)
     if (m) {
       out.push({ function: (m[1] ?? '').trim(), file: m[2]! })
       continue
     }
-    m = /^(.*?)@(.+?:\d+(?::\d+)?)$/.exec(line)
+    m = NAMED_FRAME.exec(line)
     if (m) out.push({ function: m[1]!.trim(), file: m[2]! })
   }
   return out

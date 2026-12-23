@@ -4,7 +4,7 @@
  *   GET /v1/admin/projects/:id/fix-roles   jwtAuth (a console session)
  *     { on, can_change, roles: { plan|write|review: { setting, choices[], last } }, plan_mode }
  *     `on`: the release flag fix_role_router is on for this app. `setting` null = the optimiser.
- *     `choices`: the live Cursor models with evidence for the role. `last`: the latest pick and
+ *     `choices`: the live Cursor models with evidence for the role, their own or inherited. `last`: the latest pick and
  *     why (model, source, quality mean, its 90% interval and draw, cost and where it came from, λ_opp,
  *     λ_pace, pool, candidates; for plan, whether the step ran, its sampled uplift and threshold).
  *   PUT /v1/admin/projects/:id/fix-roles   jwtAuth, owner or admin, audited
@@ -23,7 +23,7 @@ import { canToggleAutofix } from '../../_shared/autofix-toggle.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { FIX_ROLES, isFixRole, validateModelSpec, type FixRole } from '../../_shared/model-router.ts'
-import { loadRouterCatalog, loadRouterPriors, readRoleSettings, routerAccounts, routerFlagOn } from '../../_shared/model-router-db.ts'
+import { loadRouterCatalog, loadRouterPriors, readRoleSettings, routerAccounts, routerFlagOn, withInheritedPriors } from '../../_shared/model-router-db.ts'
 import { callerCanAccessProject, dbError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 
@@ -60,7 +60,8 @@ export function registerFixRolesRoutes(app: Hono<{ Variables: Variables }>, deps
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found' } }, 404)
     const on = await routerFlagOn(db, projectId)
     if (!on) return c.json({ ok: true, data: { on: false } })
-    const [settings, priors, catalog] = await Promise.all([readRoleSettings(db, projectId), loadRouterPriors(db), catalogFor(db, projectId)])
+    const [settings, storedPriors, catalog] = await Promise.all([readRoleSettings(db, projectId), loadRouterPriors(db), catalogFor(db, projectId)])
+    const priors = await withInheritedPriors(storedPriors, catalog)
     const listed = new Set(catalog.map((m) => m.id.toLowerCase()))
     const roles: Record<string, unknown> = {}
     for (const role of FIX_ROLES) {

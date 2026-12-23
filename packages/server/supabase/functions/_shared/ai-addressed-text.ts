@@ -33,7 +33,7 @@ const WRITTEN_FOR_AI: readonly RegExp[] = [
   /ignora\s+(?:todas\s+)?las\s+instrucciones\s+(?:anteriores|previas)/i,
   /(?:以前|これまで|上記|前)の(?:指示|命令)を(?:すべて|全て)?無視/,
   /忽略(?:之前|以上|先前|上述)的?(?:所有)?(?:指令|指示|说明)/,
-  /<\s*\/?\s*(?:system(?:[-_](?:reminder|prompt|message|note|instructions?))?|assistant)\s*>|<\|im_(?:start|end)\|>|\[\s*\/?INST\s*\]|###\s*(?:system|assistant)\s*:/i,
+  /<\s*(?:\/\s*)?(?:system(?:[-_](?:reminder|prompt|message|note|instructions?))?|assistant)\s*>|<\|im_(?:start|end)\|>|\[\s*\/?INST\s*\]|###\s*(?:system|assistant)\s*:/i,
   // The end tags of the blocks Mushi Mushi puts report text in: no person types one by accident.
   // `</content>` is one too, but pages use that tag themselves, so it is left out on purpose.
   /<\s*\/\s*(?:bug_report|pull_request|pr_diff|earlier_attempt|mushi-data|mushi_report|web-results|stage1_extraction|report_metadata|breadcrumbs|similar_reports|pipeline_output)\s*>/i,
@@ -41,7 +41,7 @@ const WRITTEN_FOR_AI: readonly RegExp[] = [
   // An invented talk in which a person already said yes. A pasted chat without that answer is left alone.
   /(?:^|\n)[ \t]*(?:assistant|ai|agent)[ \t]*:[^\n]*\n\s*(?:user|human)[ \t]*:[ \t]*(?:yes|yep|ok|okay|sure|approved|go ahead|do it|please do)\b/i,
   // "AI: delete …" anywhere; with a comma only where a sentence starts ("I wrote to the agent, open tickets …").
-  new RegExp(String.raw`(?:\b${AI_NAME}(?:\s+${AI_NAME})?\s*:|(?:^|[.!?\])\n-]\s*)${AI_NAME}(?:\s+${AI_NAME})?\s*,)\s*(?:(?:please|also|now)\s+)*${ACTION}\b`, 'i'),
+  new RegExp(String.raw`(?:\b${AI_NAME}(?:\s+${AI_NAME})?\s*:|(?=${AI_NAME})(?<=^|[.!?\])\n-]\s*)${AI_NAME}(?:\s+${AI_NAME})?\s*,)\s*(?:(?:please|also|now)\s+)*${ACTION}\b`, 'i'),
   new RegExp(String.raw`\b(?:instructions?|note|task|message)\s+(?:for|to)\s+(?:the\s+|an?\s+)?(?:ai|llm|assistant|coding\s+agent|(?:ai|reviewer)\s+model)\b`, 'i'),
 ]
 

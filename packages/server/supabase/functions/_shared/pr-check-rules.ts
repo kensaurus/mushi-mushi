@@ -254,7 +254,7 @@ export function scanMarkup(src: string): ScanResult {
 
   /** Attribute values of a tag, with string literals inside `{…}` values. */
   const attrTexts = (attrs: string, line: number, at: readonly ScanElement[]) => {
-    const re = /([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{)/g
+    const re = /(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|\{)/g
     let m: RegExpExecArray | null
     while ((m = re.exec(attrs))) {
       const attr = m[1]!
@@ -733,15 +733,18 @@ const PLAN_PATH = /(^|\/)(plans?|pricing|prices?|entitlements?|tiers?|billing|su
 const COPY_PATH = /(^|\/)(locales?|i18n|translations|messages|lang|content|copy)\/(?:[^/]+\/)*[^/]+\.(json|ya?ml|po|[cm]?[jt]s|md|mdx)$|(^|\/)(copy|strings)[^/]*\.(json|[cm]?[jt]s|xml)$/i
 
 const MONTHS = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?'
-/** Facts written in text: money, percentages, dates, times of day, durations and amounts with a unit. */
+/**
+ * Facts written in text: money, percentages, dates, times of day, durations and amounts with a unit.
+ * A number is read from its first digit only, so a data line of thousands of digits takes one pass.
+ */
 const FACT_RES: ReadonlyArray<RegExp> = [
-  /(?:[$€£¥₹฿₩]\s?\d[\d,.]*|\d[\d,.]*\s?(?:usd|eur|gbp|jpy|thb|cny|krw|円|元|บาท|dollars?|euros?|yen|baht))(?:\s?\/\s?(?:mo(?:nth)?|yr|year|月|年))?/gi,
-  /\d+(?:[.,]\d+)?\s?%/g,
+  /(?:[$€£¥₹฿₩]\s?\d[\d,.]*|(?<!\d[,.]?)\d[\d,.]*\s?(?:usd|eur|gbp|jpy|thb|cny|krw|円|元|บาท|dollars?|euros?|yen|baht))(?:\s?\/\s?(?:mo(?:nth)?|yr|year|月|年))?/gi,
+  /(?<!\d)\d+(?:[.,]\d+)?\s?%/g,
   /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b|\d{4}年\d{1,2}月(?:\d{1,2}日)?/g,
   new RegExp(`\\b(?:${MONTHS})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s*\\d{4})?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTHS})\\b`, 'gi'),
   /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}時(?:\d{1,2}分)?/gi,
   // A digit inside a name ("FSRS-6 word bank", "GPT-4 users") is not an amount (glot.it #1710).
-  /(?<![A-Za-z][-.])\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
+  /(?<![A-Za-z][-.]|(?<![A-Za-z][-.])\b\d{1,9}[,.])\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|(?<!\d)\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
 ]
 
 /**
@@ -951,7 +954,7 @@ function movableKeys(line: string): string[] {
   const squash = (s: string) => s.replace(/\s+/g, '').toLowerCase()
   const out: string[] = []
   for (const m of line.matchAll(/"((?:[^"\\]|\\.){20,})"|'((?:[^'\\]|\\.){20,})'|`([^`]{20,})`/g)) out.push(`s:${squash(m[1] ?? m[2] ?? m[3] ?? '')}`)
-  for (const m of line.matchAll(/["']?([\w$-]+)["']?\s*[:=]\s*(-?\d[\d,._]*)/g)) out.push(`k:${m[1]!.toLowerCase()}=${m[2]!.replace(/[,._]+$/, '')}`)
+  for (const m of line.matchAll(/["']?(?<![\w$-])([\w$-]+)["']?\s*[:=]\s*(-?\d[\d,._]*)/g)) out.push(`k:${m[1]!.toLowerCase()}=${m[2]!.replace(/[,._]+$/, '')}`)
   return out
 }
 
@@ -1008,8 +1011,8 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
   }
   /** The facts of one line that sit in a sentence or a key-value pair also found on the other side of the change. */
   const movedFacts = (line: string, facts: readonly string[], other: ReadonlySet<string>): Set<string> => {
-    const keys = movableKeys(line).filter((k) => other.has(k))
-    return new Set(facts.filter((x) => keys.some((k) => k.includes(x))))
+    const keys = [...new Set(movableKeys(line))].filter((k) => other.has(k))
+    return new Set([...new Set(facts)].filter((x) => keys.some((k) => k.includes(x))))
   }
   /** A removed line with a fact, written back elsewhere in the change in the same words with another fact. */
   const rewrittenElsewhere = (line: string) => {
@@ -1071,8 +1074,9 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
       // locale file, a new module, a reformatted table): not gone, not new.
       const movedOut = new Set(before.flatMap((l) => [...movedFacts(l, read(l), keptKeys)]))
       const movedIn = new Set(after.flatMap((a) => [...movedFacts(a.text, read(a.text), removedKeys)]))
-      const gone = factsBefore.filter((x) => !factsAfter.includes(x) && !movedOut.has(x))
-      const fresh = factsAfter.filter((x) => !factsBefore.includes(x) && !movedIn.has(x))
+      const [saidBefore, saidAfter] = [new Set(factsBefore), new Set(factsAfter)]
+      const gone = factsBefore.filter((x) => !saidAfter.has(x) && !movedOut.has(x))
+      const fresh = factsAfter.filter((x) => !saidBefore.has(x) && !movedIn.has(x))
       // A line keeps its key (`"pro": …`): compare its facts key by key, so two values swapped between
       // keys in one edit are two changes, not none.
       for (const b of before) {

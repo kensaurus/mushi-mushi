@@ -12,11 +12,12 @@
  *              (one transaction, one hub notice), else one audited write at a time, stopping
  *              at the first refusal;
  *            - the params a model refuses (gpt-6.x-sol and reasoning effort none), as upstream;
+ *            - a tested newer model as the one save that switches to it;
  *            - the weekly model scout's suggestions, read back from its Ops hub event.
  *          No React; every rule here is unit tested (routeChains.test.ts).
  */
 
-import type { AiRoute, ModelPrice, OpsAction, OpsMeta, OpsSnapshot, ProviderAccount, ProviderState, RouteParams } from './kensaurusOpsTypes'
+import type { AiRoute, FollowProposal, ModelPrice, OpsAction, OpsMeta, OpsSnapshot, ProviderAccount, ProviderState, RouteParams } from './kensaurusOpsTypes'
 
 // ── names ───────────────────────────────────────────────────────────────────
 
@@ -655,6 +656,21 @@ export function chainBatch(chain: RouteChain, plans: readonly FeaturePlan[], not
     ops: plans.flatMap((p) => p.ops) as Extract<OpsAction, { action: 'batch' }>['ops'],
     expect: chain.members.map(featureExpect),
     ...(note ? { note: note.length > 300 ? `${note.slice(0, 299)}…` : note } : {}),
+  }
+}
+
+/**
+ * A tested newer model as one save: every move, exactly as proposed. kenji recognises the proposal by
+ * that and keeps the way back to the old model, so nothing here is adjusted or left out.
+ */
+export function proposalBatch(p: FollowProposal, routes: readonly AiRoute[]): Extract<OpsAction, { action: 'batch' }> {
+  const rows = routes.filter((r) => r.app === p.app && r.feature === p.feature)
+  return {
+    action: 'batch',
+    app: p.app,
+    ops: p.moves.map((m) => ({ action: 'upsert_route', app: p.app, feature: p.feature, priority: m.priority, provider: m.provider, model: m.to, params: m.to_params })),
+    expect: [{ feature: p.feature, count: rows.length, updated_at: newest(rows.map((r) => r.updated_at)) }],
+    note: `Newer model: ${p.moves.map((m) => `${m.from} → ${m.to}`).join('; ')}`.slice(0, 300),
   }
 }
 

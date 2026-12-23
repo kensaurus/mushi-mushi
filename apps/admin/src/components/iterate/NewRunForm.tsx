@@ -8,7 +8,9 @@ import { apiFetch } from '../../lib/supabase'
 import { useToast } from '../../lib/toast'
 import { Card, Btn, Input } from '../ui'
 import { IconIterate } from '../icons'
-import { MODEL_OPTIONS, PDCA_DEFAULT_MODEL, PERSONA_OPTIONS } from './types'
+import { usePageData } from '../../lib/usePageData'
+import type { ClaudeModelLists } from '../../lib/claudeModels'
+import { PDCA_DEFAULT_MODEL, PERSONA_OPTIONS, pdcaModelOptions } from './types'
 import { HelpNote } from '../ui/HelpNote'
 
 interface Props {
@@ -29,6 +31,8 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
     persona: 'nng-heuristic',
     target_score: 0.75,
   })
+
+  const models = pdcaModelOptions(usePageData<ClaudeModelLists>('/v1/admin/byok/anthropic/models').data)
 
   const set = (k: string, v: string | number) => setForm((f) => ({ ...f, [k]: v }))
 
@@ -123,7 +127,7 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
               onChange={(e) => set('primary_model', e.target.value)}
               className="block w-full rounded-md border border-edge-subtle bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
             >
-              {MODEL_OPTIONS.map((m) => (
+              {models.map((m) => (
                 <option key={m.value} value={m.value}>{m.label}</option>
               ))}
             </select>
@@ -135,7 +139,7 @@ export function NewRunForm({ projectId, projectName, onCreated }: Props) {
               onChange={(e) => set('judge_model', e.target.value)}
               className="block w-full rounded-md border border-edge-subtle bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
             >
-              {MODEL_OPTIONS.map((m) => (
+              {models.map((m) => (
                 <option key={m.value} value={m.value}>{m.label}</option>
               ))}
             </select>

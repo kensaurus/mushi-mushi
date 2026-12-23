@@ -965,7 +965,8 @@ export function connectorReportDocumentOf(report: Row, reportId: string, console
   }
   const lines = Object.entries(detail)
     .filter(([, v]) => v !== null && v !== undefined && v !== '')
-    .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
+    // Each string is fenced before it is serialised.
+    .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v, (_key, x: unknown) => (typeof x === 'string' ? fence(x) : x))}`)
   return {
     id: `report:${reportId}`,
     title: fence(summary.slice(0, 160)) || `Report ${reportId}`,

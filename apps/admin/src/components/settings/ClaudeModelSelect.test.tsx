@@ -49,7 +49,7 @@ describe('ClaudeModelSelect', () => {
   it('shows a saved Opus 5.5 as Opus 5.5, not the first option', () => {
     render({ role: 'diagnosis', value: 'claude-opus-5-5', onChange: () => {} })
     expect(select().value).toBe('claude-opus-5-5')
-    expect(optionIds()).toEqual(expect.arrayContaining(['claude-fable-5-1', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']))
+    expect(optionIds()).toEqual(expect.arrayContaining(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']))
   })
 
   it('keeps an unknown saved model selected as "(saved)"', () => {
@@ -71,6 +71,26 @@ describe('ClaudeModelSelect', () => {
     render({ role: 'quick_check', value: 'claude-haiku-5-5', onChange })
     act(() => (host.querySelector('[data-testid="model-reset-quick_check"]') as HTMLButtonElement).click())
     expect(onChange).toHaveBeenLastCalledWith('claude-haiku-4-5')
+  })
+
+  it('recommends and prices a release only the server names, and leaves the saved model alone', () => {
+    const line = { line: 'opus', price: { input: 4, output: 20 } }
+    state.live = {
+      source: 'none',
+      models: [],
+      catalog: [
+        { ...line, id: 'claude-opus-5-7', current: true, follows: ['claude-opus-5-5'] },
+        { ...line, id: 'claude-opus-5-5', current: false, follows: [] },
+      ],
+    }
+    const onChange = vi.fn()
+    render({ role: 'diagnosis', value: 'claude-opus-5-5', onChange })
+    expect(select().value).toBe('claude-opus-5-5')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(host.textContent).toContain('Recommended: Claude Opus 5.7.')
+    expect(host.textContent).toContain('($4 / $20) · recommended')
+    act(() => (host.querySelector('[data-testid="model-use-recommended-diagnosis"]') as HTMLButtonElement).click())
+    expect(onChange).toHaveBeenLastCalledWith('claude-opus-5-7')
   })
 
   it('lists a model the app key reports that the built-in list lacks', () => {

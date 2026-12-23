@@ -20,7 +20,7 @@ import { scrubPii } from './pii-scrubber.ts'
 import { reportForModel } from './report-for-model.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { promptFramePaths } from './sentry-frames.ts'
-import { untrustedBlock, untrustedNote } from './untrusted-fence.ts'
+import { redactSecrets, untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 import { EB_BORDER_PLAIN, EB_BORDER_RULES, EB_CODES, EB_LABEL, isEbCode } from './experience-breakdown.ts'
 import { MONITORING_BREAKDOWN_RULE, monitoringImpactLine } from './monitoring-impact.ts'
 
@@ -147,6 +147,10 @@ export const JUDGE_GRADING_RULES = `How to grade:
 
 const scrub = (t: string) => sanitizeForLLM(scrubPii(t)).text
 
+/** The first `max` characters of `value` as JSON text. Each string is cleaned before it becomes JSON. */
+const jsonText = (value: unknown, max: number): string =>
+  JSON.stringify(value, (_key, v: unknown) => (typeof v === 'string' ? redactSecrets(v.slice(0, 4000)) : v)).slice(0, max)
+
 export function buildJudgeUserPrompt(report: JudgeReportInput): string {
   report = reportForModel(report)
   const original = [
@@ -158,7 +162,7 @@ export function buildJudgeUserPrompt(report: JudgeReportInput): string {
       const line = monitoringImpactLine({ source: report.source, users: report.sentry_users, events: report.sentry_events })
       return line ? [line] : []
     })(),
-    `Console Errors: ${JSON.stringify(report.console_logs ?? []).slice(0, 500)}`,
+    `Console Errors: ${jsonText(report.console_logs ?? [], 500)}`,
     // The 500-character slice above rarely reaches a stack frame; the files are what "a file in the
     // error text supports it" (JUDGE_GRADING_RULES) needs to see.
     ...(() => {
@@ -177,10 +181,10 @@ export function buildJudgeUserPrompt(report: JudgeReportInput): string {
       : []),
     '',
     'Stage 2 Analysis:',
-    JSON.stringify(report.stage2_analysis ?? {}).slice(0, 1000),
+    jsonText(report.stage2_analysis ?? {}, 1000),
     '',
     'Reproduction Steps:',
-    JSON.stringify(report.reproduction_steps ?? []).slice(0, 500),
+    jsonText(report.reproduction_steps ?? [], 500),
   ].join('\n')
 
   return `Evaluate this classification.

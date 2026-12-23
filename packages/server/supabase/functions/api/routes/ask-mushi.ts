@@ -546,7 +546,8 @@ async function runAskMushiLlmTurn(args: {
   } catch (err) {
     llmSpan.end({ model: usedModel, error: err instanceof Error ? err.message : String(err) });
     await trace.end();
-    throw err;
+    // The caller writes the usage row, which belongs to this trace.
+    throw Object.assign(err instanceof Error ? err : new Error(String(err)), { langfuseTraceId: trace.id });
   }
 }
 
@@ -839,7 +840,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         status: 'error',
         errorMessage: msg,
         latencyMs,
-        langfuseTraceId: null,
+        langfuseTraceId: (err as { langfuseTraceId?: string } | null)?.langfuseTraceId ?? null,
       });
       return c.json({ ok: false, error: { code: 'LLM_ERROR', message: msg } }, 500);
     }

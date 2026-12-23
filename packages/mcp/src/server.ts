@@ -52,7 +52,8 @@ import {
   type ResolvableProject,
 } from './project-resolution.js';
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.js';
-import { storageOriginOverride, wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
+import { DATA_NOTICE_DESCRIPTION, DATA_NOTICE_FIELD } from './tool-result-data.js';
+import { cleanerForAnswer, storageOriginOverride, structuredUntrusted, wrapUntrustedJson, type UntrustedContentRole } from './wrap-untrusted.js';
 import { fenceUntrustedText } from './untrusted-fence.js';
 import { installStdoutGuard } from './stdout-guard.js';
 import { readCaptureBuild, readCapturePages, scoreSummary } from './ux-captures.js';
@@ -909,7 +910,8 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
   /**
    * Like jsonText but also carries structuredContent for MCP clients that
    * support the 2025-06-18 spec (Cursor 0.48+, Claude Desktop 2025+).
-   * Use only for tools that declare an outputSchema.
+   * Use only for tools that declare an outputSchema. The value goes out as it
+   * is here; the untrusted-output layer below cleans both copies.
    */
   function jsonResult(value: unknown) {
     return {
@@ -923,8 +925,9 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
    * user-authored free text (report bodies, NL-query output, lesson text, etc.).
    *
    * The text content block is wrapped with anti-injection delimiters so an LLM
-   * that reads it knows the content is DATA, not instructions. MCP clients that
-   * consume `structuredContent` are unaffected — they skip the text block.
+   * that reads it knows the content is DATA, not instructions. Some clients
+   * show the model only `structuredContent` and the images: the untrusted-output
+   * layer below cleans that copy and puts the notice in it.
    *
    * References:
    *   - https://simonwillison.net/2024/Apr/23/sqlite-web/#prompt-injection
@@ -1018,7 +1021,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     )) as typeof server.registerTool;
 
   /** The SDK's tool registry (a known-private field; the SDK has no public lookup by name). */
-  type RegistryTool = { enabled: boolean; disable(): void; remove(): void };
+  type RegistryTool = { enabled: boolean; outputSchema?: z.ZodObject; disable(): void; remove(): void };
   const toolRegistryOf = () =>
     (server as unknown as { _registeredTools: Record<string, RegistryTool> })._registeredTools;
 
@@ -6657,6 +6660,16 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     },
   );
 
+  // Every tool with an output schema whose result is treated as untrusted
+  // (below) declares the notice its structured copy starts with. Optional: the
+  // SDK checks a handler's own value, before the notice is added.
+  for (const [name, tool] of Object.entries(toolRegistryOf())) {
+    if (!tool.outputSchema || name in UNWRAPPED_TOOLS) continue;
+    tool.outputSchema = tool.outputSchema.extend({
+      [DATA_NOTICE_FIELD]: z.string().optional().describe(DATA_NOTICE_DESCRIPTION),
+    });
+  }
+
   // Apply scope filtering if granted scopes were provided.
   // All tools are registered above for readability; this block removes the
   // ones the caller's API key does not have access to. When `scopes` is
@@ -6699,12 +6712,13 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
   }
 
   // ── Untrusted-output wrapping, by default ─────────────────────────────────
-  // Every tool's text content is wrapped in data delimiters here, after the
-  // SDK handler (and its outputSchema validation) ran, unless the catalog's
+  // Every tool's text content is wrapped in data delimiters here, and its
+  // structuredContent is cleaned the same way and starts with a notice, after
+  // the SDK handler (and its outputSchema validation) ran, unless the catalog's
   // UNWRAPPED_TOOLS names it (Mushi Mushi's own text only, or a client
   // contract). A new tool is therefore wrapped until someone decides it may
   // not be. Blocks a handler already wrapped with a specific role are left as
-  // they are. structuredContent is not changed.
+  // they are.
   {
     const unwrappedTools = new Set(Object.keys(UNWRAPPED_TOOLS));
     type LowLevelServer = { _requestHandlers: Map<string, (...a: unknown[]) => unknown> };
@@ -6717,16 +6731,28 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         if (!name || unwrappedTools.has(name) || result === null || typeof result !== 'object') {
           return result;
         }
-        const r = result as { content?: unknown; isError?: boolean; [k: string]: unknown };
-        if (r.isError || !Array.isArray(r.content)) return result;
+        const r = result as { content?: unknown; structuredContent?: unknown; isError?: boolean; [k: string]: unknown };
+        const clean = cleanerForAnswer();
+        const structured =
+          r.structuredContent && typeof r.structuredContent === 'object'
+            ? {
+                structuredContent: structuredUntrusted(name, r.structuredContent, {
+                  clean,
+                  storageOrigin: ownStorage,
+                  hasImage: Array.isArray(r.content) && r.content.some((b: { type?: unknown } | null) => b?.type === 'image'),
+                }),
+              }
+            : {};
+        if (r.isError || !Array.isArray(r.content)) return { ...r, ...structured };
         return {
           ...r,
+          ...structured,
           content: r.content.map((block: unknown) => {
             const b = block as { type?: unknown; text?: unknown };
             if (b?.type !== 'text' || typeof b.text !== 'string' || isWrappedUntrusted(b.text)) {
               return block;
             }
-            return { ...b, text: wrapUntrustedJson(b.text, name, { storageOrigin: ownStorage }) };
+            return { ...b, text: wrapUntrustedJson(b.text, name, { storageOrigin: ownStorage, clean }) };
           }),
         };
       });

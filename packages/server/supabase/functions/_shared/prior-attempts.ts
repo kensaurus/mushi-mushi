@@ -42,7 +42,7 @@ function cap(text: string | null | undefined, max: number): string {
 
 /** Keep the attempt's text from opening or closing this block's own tag, as well as the follow-up tags. */
 function fence(text: string): string {
-  return fenceFollowupText(text).replace(/<\s*(\/?)\s*earlier_attempt/gi, (_m, slash: string) => `<${slash}earlier_attempt_text`)
+  return fenceFollowupText(text).replace(/<\s*(?:(\/)\s*)?earlier_attempt/gi, (_m, slash?: string) => `<${slash ?? ''}earlier_attempt_text`)
 }
 
 function outcome(a: PriorAttempt): string {

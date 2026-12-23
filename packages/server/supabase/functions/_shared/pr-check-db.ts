@@ -55,6 +55,12 @@ const PR_CHECK_MAX_ITEMS = 12
 const PR_CHECK_HEAD_BYTES = 300_000
 /** Added files whose diff GitHub left out, read whole at the head commit instead. */
 const PR_CHECK_FILL_FILES = 20
+/**
+ * Characters of changes read per check. Past it a file counts by its name only and the check says it
+ * was not read in full, so a check stays well inside the 2 seconds an edge function may compute.
+ * @internal Exported for tests.
+ */
+export const PR_CHECK_PATCH_CHARS = 2_000_000
 
 /** Pure: the diff of a new file, built from its text (every line added). @internal Exported for tests. */
 export function addedFilePatch(text: string): string {
@@ -63,6 +69,9 @@ export function addedFilePatch(text: string): string {
 }
 /** A check still "running" after this (the function died mid-way) is started again by the sweep. */
 const RUNNING_STALE_MS = 15 * 60_000
+/** On a check the sweep has started again. One that stops a second time ends as Not checked. */
+const RESTARTED_NOTE = 'This check stopped before it could finish, so Mushi Mushi started it again.'
+const STOPPED_TWICE = 'This check stopped twice before it could finish, so nothing in this pull request was checked. Very large pull requests can do this. Look at it yourself, split it, or press Check again.'
 
 export interface PrCheckGithub {
   /** A token for this repo, and whether it may post check runs (the App's Checks: write). */
@@ -192,7 +201,7 @@ export async function startPrCheck(db: SupabaseClient, deps: PrCheckDeps, ev: Pr
   if (!row) return []
   // A redelivered webhook for a head already checked changes nothing; "Check again" forces.
   if (row.status !== 'running' && !opts.force) return [row]
-  if (opts.force) await patchRow(db, row.id, { status: 'running' }, deps.now)
+  if (opts.force) await patchRow(db, row.id, { status: 'running', reasons: [] }, deps.now)
   await runCheck(db, deps, { ...row, status: 'running' }, first.policy, ev.installationId, ev.headRef, opts.force === true)
   return [(await readRow(db, { id: row.id })) ?? row]
 }
@@ -692,8 +701,16 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
   if (!listed) return null
   let read = 0
   let filled = 0
+  let chars = 0
+  let cut = false
   const files: PrCheckFile[] = []
   for (const f of listed.files) {
+    chars += f.patch?.length ?? 0
+    if (chars > PR_CHECK_PATCH_CHARS) {
+      cut = true
+      files.push({ ...f, patch: null, head: null })
+      continue
+    }
     let head: string | null = null
     // GitHub leaves the diff out of a large change's listing. A file the change adds is all new, so
     // its diff is the file itself, read at the head commit (#1411: two new migrations went unchecked).
@@ -701,6 +718,7 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
       filled++
       const text = await gh.readFile(token, row.repo, f.filename, row.head_sha).catch(() => null)
       if (text !== null && text.length <= PR_CHECK_HEAD_BYTES) {
+        chars += text.length
         files.push({ filename: f.filename, status: f.status, patch: addedFilePatch(text), head: isScreenCode(f.filename) ? text : null })
         continue
       }
@@ -712,7 +730,7 @@ async function readFiles(gh: PrCheckGithub, token: string, row: PrCheckRow): Pro
     }
     files.push({ filename: f.filename, status: f.status, patch: f.patch, head, ...(f.previous_filename ? { previous_filename: f.previous_filename } : {}), ...(typeof f.changes === 'number' ? { changes: f.changes } : {}) })
   }
-  return { files, complete: listed.complete, headDate: listed.headDate ?? null }
+  return { files, complete: listed.complete && !cut, headDate: listed.headDate ?? null }
 }
 
 /**
@@ -891,7 +909,7 @@ export async function recheckPrCheck(db: SupabaseClient, deps: PrCheckDeps, chec
   const installationId = await installationFor(db, row.project_id, row.repo)
   const policy = await loadQualityPolicy(db, row.project_id)
   if (!installationId || !policy) return row
-  await patchRow(db, row.id, { status: 'running' }, deps.now)
+  await patchRow(db, row.id, { status: 'running', reasons: [] }, deps.now)
   await runCheck(db, deps, { ...row, status: 'running' }, policy, installationId, null, true)
   return readRow(db, { id: row.id })
 }
@@ -985,6 +1003,13 @@ export async function sweepPrChecks(db: SupabaseClient, deps: PrCheckDeps, opts:
       }
       if (row.status === 'running') {
         if (now.getTime() - Date.parse(row.updated_at) < RUNNING_STALE_MS) continue
+        if (row.reasons?.includes(RESTARTED_NOTE)) {
+          const access = await deps.gh.access(installationId, row.repo).catch(() => null)
+          await finish(db, deps, row, policy, access, { outcome: 'not_checked', checks: [], reasons: [STOPPED_TWICE], uiTouched: row.ui_touched })
+          finished++
+          continue
+        }
+        await patchRow(db, row.id, { reasons: [RESTARTED_NOTE] }, now)
         await runCheck(db, deps, row, policy, installationId, null)
         restarted++
         continue

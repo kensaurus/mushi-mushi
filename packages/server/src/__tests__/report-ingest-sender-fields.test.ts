@@ -88,6 +88,56 @@ describe('labels the app or the SDK sets', () => {
   })
 })
 
+describe('very long texts', () => {
+  it('are cut in every field; the report is stored', async () => {
+    const long = `start ${'word '.repeat(8_000)}`
+    const page = `https://app.example/list?q=${'a'.repeat(9_000)}`
+    const row = await ingest({
+      userIntent: long,
+      environment: {
+        userAgent: long, platform: 'web', language: 'en', viewport: { width: 1, height: 1 }, url: page, referrer: page,
+        timestamp: new Date().toISOString(), timezone: 'UTC', route: `/${'r'.repeat(900)}`, documentTitle: long, native: { build: long },
+      },
+      consoleLogs: [{ level: 'error', message: long, timestamp: 1, stack: long }],
+      networkLogs: [{ method: long, url: page, status: 500, duration: 1, timestamp: 1, error: long }],
+      timeline: [{ ts: 1, kind: 'click', payload: { text: long, href: page } }],
+      breadcrumbs: [{ timestamp: 1, category: 'custom', level: 'info', message: 'saved', data: { note: long } }],
+      selectedElement: { tagName: 'DIV', className: long },
+      sentryContext: { tags: { note: long } },
+      metadata: { note: long, page: { title: long } },
+    })
+    const longest = (v: unknown): number =>
+      typeof v === 'string' ? v.length : v && typeof v === 'object' ? Math.max(0, ...Object.values(v).map(longest)) : 0
+    expect(longest(row.user_intent)).toBe(2_000)
+    expect(longest(row.environment)).toBe(2_048)
+    expect(row.environment.route).toHaveLength(500)
+    expect(row.console_logs[0].message).toHaveLength(2_000)
+    expect(row.console_logs[0].stack).toHaveLength(8_192)
+    expect(longest(row.network_logs)).toBe(2_048)
+    expect(row.network_logs[0].error).toHaveLength(2_000)
+    expect(longest(row.repro_timeline)).toBe(2_048)
+    expect(longest(row.breadcrumbs)).toBe(2_048)
+    expect(longest(row.selected_element)).toBe(2_048)
+    expect(longest(row.custom_metadata.sentry)).toBe(2_048)
+    expect(row.custom_metadata.note).toHaveLength(16_000)
+    expect(row.custom_metadata.page.title).toHaveLength(16_000)
+    expect(row.console_logs[0].message.startsWith('start word')).toBe(true)
+  })
+
+  it('lose an address or a key at the cut whole, never half', async () => {
+    const at = (n: number, secret: string) => `${'x '.repeat(n / 2 - 5)}${secret} ${'y '.repeat(n)}`
+    const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl' // gitleaks:allow
+    const row = await ingest({
+      consoleLogs: [{ level: 'error', message: at(2_000, 'jake@example.com'), timestamp: 1, stack: at(8_192, JWT) }],
+      networkLogs: [{ method: 'GET', url: 'https://app.example/', status: 500, duration: 1, timestamp: 1, error: at(2_000, JWT) }],
+      metadata: { note: at(16_000, 'jake@example.com') },
+    })
+    const stored = JSON.stringify([row.console_logs, row.network_logs, row.custom_metadata])
+    expect(stored).not.toContain('jake')
+    expect(stored).not.toContain('eyJ')
+  })
+})
+
 describe('text an older SDK sends unscrubbed', () => {
   const EMAIL = 'jake@example.com'
   const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl'
@@ -121,6 +171,16 @@ describe('text an older SDK sends unscrubbed', () => {
     expect(JSON.stringify(row.selected_element)).not.toContain(CODE)
     expect(row.tags).toMatchObject({ order: '090-1234-5678' })
     expect(row.custom_metadata).toMatchObject({ at: '2026-12-17T12:30:45.123-0500' })
+  })
+})
+
+describe('a request in the report without a method', () => {
+  const entry = { url: '/x', status: 500, duration: 1, timestamp: 1 }
+  it.each([['left out', entry], ['null', { ...entry, method: null }]])('%s: the answer names the field, nothing is stored', async (_how, sent) => {
+    const res = await ingestReport(db as never, P, { category: 'bug', description: 'The save button does nothing at all.', reporterToken: 'mushi_example', createdAt: '2026-12-23T00:00:00.000Z', environment: { userAgent: 'unit', platform: 'web', language: 'en', viewport: { width: 1, height: 1 }, url: 'https://a.test/', referrer: '', timestamp: 'x', timezone: 'UTC' }, networkLogs: [sent] })
+    expect(res.ok).toBe(false)
+    expect(res.error).toMatch(/^networkLogs\.0\.method: /)
+    expect(res.reportId).toBeUndefined()
   })
 })
 

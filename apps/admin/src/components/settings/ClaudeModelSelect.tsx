@@ -2,8 +2,8 @@
  * FILE: apps/admin/src/components/settings/ClaudeModelSelect.tsx
  * PURPOSE: The model picker for every Claude job in Settings (quick check,
  *          diagnosis, judge, fix, PR review). Lists the models the app's own
- *          Anthropic key can use (GET /v1/admin/byok/anthropic/models) merged
- *          with the built-in catalog (lib/claudeModels.ts), so a new model
+ *          Anthropic key can use merged with the server's catalogue and its
+ *          prices (GET /v1/admin/byok/anthropic/models), so a new model
  *          appears without a release (ADR 0039). A saved model that is in
  *          neither list stays visible as "(saved)" instead of the picker
  *          silently showing another one. Under the picker: the recommended
@@ -15,20 +15,14 @@ import { usePageData } from '../../lib/usePageData'
 import {
   ROLE_DEFAULTS,
   effectiveModelId,
-  ROLE_RECOMMENDED,
   modelLabel,
   modelOptions,
-  type LiveModel,
+  recommendedModel,
+  type ClaudeModelLists,
   type ModelRole,
 } from '../../lib/claudeModels'
 import { Btn, SelectField } from '../ui'
 import { RESET_LINK } from './SettingDefaultActions'
-
-interface LiveModels {
-  source: 'live' | 'none' | 'error'
-  models: LiveModel[]
-  message?: string
-}
 
 const GROUP_LABEL = {
   saved: 'Saved for this app',
@@ -50,11 +44,11 @@ export function ClaudeModelSelect({
   label?: string
   helpId?: string
 }) {
-  const live = usePageData<LiveModels>('/v1/admin/byok/anthropic/models')
+  const live = usePageData<ClaudeModelLists>('/v1/admin/byok/anthropic/models')
   const fallback = ROLE_DEFAULTS[role]
   const current = effectiveModelId(value, role)
-  const options = modelOptions(live.data?.models ?? [], current)
-  const rec = ROLE_RECOMMENDED[role]
+  const options = modelOptions(live.data, current)
+  const rec = recommendedModel(role, live.data)
   const groups = (['saved', 'current', 'older'] as const).filter((g) => options.some((o) => o.group === g))
 
   return (
@@ -113,10 +107,10 @@ export function ClaudeModelSelect({
             <span className="text-fg-muted">Model list read from your Anthropic key.</span>
           )}
           {live.data?.source === 'none' && (
-            <span className="text-fg-muted">No Anthropic key for this app yet: showing Mushi Mushi&apos;s built-in list.</span>
+            <span className="text-fg-muted">No Anthropic key for this app yet: showing the models Mushi Mushi knows.</span>
           )}
           {live.data?.source === 'error' && (
-            <span className="text-fg-muted">Anthropic&apos;s model list did not load: showing Mushi Mushi&apos;s built-in list.</span>
+            <span className="text-fg-muted">Anthropic&apos;s model list did not load: showing the models Mushi Mushi knows.</span>
           )}
         </div>
       </div>

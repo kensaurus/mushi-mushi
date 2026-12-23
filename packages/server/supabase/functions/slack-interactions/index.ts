@@ -69,6 +69,7 @@ import {
   submitSlackReporterReply,
 } from '../_shared/slack-reporter-reply.ts'
 import { NO_LINK_PREVIEWS } from '../_shared/ops-slack.ts'
+import { improveStoryFromSlack } from '../_shared/slack-improve-story.ts'
 
 const log = rootLog.child('slack-interactions')
 
@@ -264,7 +265,7 @@ Deno.serve(
       )
       waitUntil(bgWork)
       await auditRow.resolve('accepted', 200, Date.now() - t0)
-      return ephemeral(':hourglass_flowing_sand: Queuing AI improvement…')
+      return ephemeral(':hourglass_flowing_sand: Improving this test. This can take a few minutes…')
     }
 
     // ── Report: reply_reporter ───────────────────────────────────────────────
@@ -487,25 +488,10 @@ async function finishImproveStory(input: {
   slackUser: string
   responseUrl?: string
 }): Promise<void> {
-  // Invoke the pdca-runner function with mode=qa_story_improve targeting this story
-  const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
-  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  let text: string
-  try {
-    const res = await fetch(`${supabaseUrl}/functions/v1/pdca-runner`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${serviceKey}`,
-      },
-      body: JSON.stringify({ mode: 'qa_story_improve', story_id: input.storyId }),
-    })
-    text = res.ok
-      ? `:robot_face: AI improvement queued for this story. Check back in a few minutes — an improved version will appear in QA Coverage under "Pending review".`
-      : `:x: Could not start improvement — HTTP ${res.status}`
-  } catch (err) {
-    text = `:x: Could not start improvement — ${String(err)}`
-  }
+  const text = await improveStoryFromSlack(input.db, input.storyId, {
+    supabaseUrl: Deno.env.get('SUPABASE_URL') ?? '',
+    serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+  })
 
   if (input.responseUrl) {
     await fetch(input.responseUrl, {

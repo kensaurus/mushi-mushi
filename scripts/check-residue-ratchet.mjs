@@ -12,7 +12,8 @@
  *   pnpm check:residue -- --list  # also print every match as file:line
  *
  * Scope: packages/{core,web,mcp,cli}/src + apps/admin/src, excluding tests
- * (*.test.*, *.spec.*, __tests__/, e2e/, test/, tests/).
+ * (*.test.*, *.spec.*, __tests__/, e2e/, test/, tests/). `model-id` also
+ * reads the edge functions and packages/ux.
  */
 
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -30,12 +31,15 @@ const SCOPE = [
   'apps/admin/src',
 ]
 
+/** Read for `model-id` only. */
+const MODEL_SCOPES = ['packages/server/supabase/functions', 'packages/ux/src']
+
 const SOURCE_EXT = /\.(ts|tsx|js|jsx|mts|cts|mjs|cjs)$/
 const TEST_FILE = /\.(test|spec)\.[^/]+$/
 const TEST_DIR = /(^|\/)(__tests__|e2e|test|tests)\//
 
 /**
- * @typedef {{ id: string, label: string, pattern: RegExp, max: number, exclude?: (rel: string) => boolean, skipText?: (text: string) => boolean }} Metric
+ * @typedef {{ id: string, label: string, pattern: RegExp, max: number, models?: boolean, exclude?: (rel: string) => boolean, skipLine?: (line: string) => boolean, skipText?: (text: string) => boolean }} Metric
  */
 
 /** @type {Metric[]} */
@@ -84,6 +88,20 @@ const METRICS = [
     pattern: /<EmptySectionMessage\b/g,
     max: 42,
   },
+  {
+    // ADR 0039, amendment 2026-12-23: a new model needs no code change, so a model id in the source
+    // is debt. Read ids from the model registry (known-models.ts, claude-catalog.ts), the shared
+    // routes, or a constant of _shared/models.ts. Not counted: the offline list in llm-cost.ts,
+    // files vendored from the shared spine, comments, and scripts/ (the cost importer's dated price
+    // table is a record a person re-reads by hand, ADR 0098).
+    id: 'model-id',
+    label: 'hard-coded AI model id',
+    pattern: /['"`](?:[a-z-]+[/|])?(?:claude-(?:[a-z]+-)?\d|gpt-\d|o[1-9](?:-mini|-pro)?['"`]|gemini-\d|grok-\d|text-embedding-\d)/g,
+    max: 58,
+    models: true,
+    exclude: (rel) => rel.endsWith('/_shared/llm-cost.ts') || /\/_shared\/kensaurus-/.test(rel),
+    skipLine: (line) => /^\s*(\/\/|\/?\*|\{\/\*)/.test(line),
+  },
 ]
 
 function walk(dir, out) {
@@ -102,7 +120,7 @@ function toRel(abs) {
 }
 
 const files = []
-for (const scope of SCOPE) {
+for (const scope of [...SCOPE, ...MODEL_SCOPES]) {
   const abs = join(ROOT, scope)
   try {
     statSync(abs)
@@ -123,11 +141,14 @@ const results = new Map(METRICS.map((m) => [m.id, { count: 0, hits: [] }]))
 for (const { abs, rel } of inScope) {
   const text = readFileSync(abs, 'utf8')
   for (const metric of METRICS) {
+    if (!metric.models && MODEL_SCOPES.some((s) => rel.startsWith(`${s}/`))) continue
     if (metric.exclude?.(rel) || metric.skipText?.(text)) continue
     metric.pattern.lastIndex = 0
     let match
     while ((match = metric.pattern.exec(text))) {
-      const line = text.slice(0, match.index).split('\n').length
+      const before = text.slice(0, match.index).split('\n')
+      const line = before.length
+      if (metric.skipLine?.(before.at(-1) + match[0])) continue
       const entry = results.get(metric.id)
       entry.count += 1
       if (LIST) entry.hits.push(`${rel}:${line}`)

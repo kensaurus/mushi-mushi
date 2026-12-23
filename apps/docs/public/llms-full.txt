@@ -19245,6 +19245,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `LANGFUSE_PUBLIC_KEY` | Optional | — | Langfuse LLM traces. LANGFUSE_HOST is an alias of LANGFUSE_BASE_URL. |
 | `LANGFUSE_SECRET_KEY` | Optional | — | — |
 | `LANGFUSE_BASE_URL` | Optional | — | Unset means Japan. EU keys need https://cloud.langfuse.com, US keys https://us.cloud.langfuse.com. |
+| `LANGFUSE_TRACE_EMBEDDINGS` | Optional | — | Embedding calls stay out of Langfuse, which bills by the item. on sends them too. Their cost is in llm_invocations. |
 | `LANGFUSE_HOST` | Optional | — | — |
 | `SENTRY_DSN_SERVER` | Optional | — | Server errors to Sentry. SENTRY_DSN_SERVER wins; SENTRY_DSN also works. |
 | `SENTRY_DSN` | Optional | — | — |
@@ -19303,6 +19304,7 @@ The `deploy/.env` file Compose reads. Generate it with `npx mushi-mushi selfhost
 | `LANGFUSE_SECRET_KEY` | Optional | — | Optional: Langfuse tracing |
 | `LANGFUSE_PUBLIC_KEY` | Optional | — | — |
 | `LANGFUSE_BASE_URL` | Optional | — | — |
+| `LANGFUSE_TRACE_EMBEDDINGS` | Optional | — | on sends embedding calls to Langfuse too |
 | `MUSHI_INIT_OWNER_EMAIL` | Optional | — | Optional: headless bootstrap of the first team, app and reporter key (POST /v1/admin/bootstrap). The owner signs up in the console first. |
 | `MUSHI_INIT_ORG_NAME` | Optional | — | — |
 | `MUSHI_INIT_PROJECT_NAME` | Optional | — | — |
@@ -19393,7 +19395,7 @@ description: Wire Langfuse LLM tracing and Sentry error tracking into a self-hos
 
 ## Langfuse (LLM tracing)
 
-When the Langfuse keys are set, LLM calls are traced to Langfuse with the model, token counts, latency and metadata such as the project and report IDs (string metadata is PII-scrubbed first). Every call is also recorded in the `llm_invocations` table, Langfuse or not.
+When the Langfuse keys are set, every AI call is sent to Langfuse with its model, token counts, cost, latency and metadata such as the project and report IDs (string metadata is PII-scrubbed first). Every call is also recorded in the `llm_invocations` table, Langfuse or not.
 
 ```bash
 cd packages/server
@@ -19408,7 +19410,23 @@ Set `LANGFUSE_BASE_URL` to the region your keys belong to: `https://cloud.langfu
 
   Which key paid for a call is recorded in `llm_invocations.key_source` (`byok` or `env`), not in Langfuse. See [BYOK](/security/byok).
 
+### Cost
+
+Each row in `llm_invocations` is one generation in Langfuse, with the same cost. Embeddings are the exception (below). Langfuse uses that cost instead of its own price list, so a model it does not know yet still shows what it cost.
+
+- A call without a price shows no cost. Its metadata has the reason (`unpricedReason`) and the token counts.
+- If the price list was unreachable, Mushi Mushi prices the row later. Langfuse keeps the generation without a cost, so the table is the record to trust.
+- `langfuse_trace_id` on the row is the trace. Deleting a report or a person's data deletes the traces found through it.
+
+Embeddings stay out of Langfuse, so its totals leave them out. They can be most of your calls at almost no cost, and Langfuse bills by the item. Their cost is on the **Costs** page and in `llm_invocations`, under the stage `embedding`. To send them too:
+
+```bash
+npx supabase secrets set LANGFUSE_TRACE_EMBEDDINGS=on
+```
+
 ### What gets traced
+
+Functions with several steps have a trace of their own. Any other AI call gets a trace with the function's name.
 
 | Trace | Function |
 | --- | --- |
@@ -36097,7 +36115,9 @@ An app reads skills only from its own repos in the Sources tab, from the repos o
 
 - Another team's skills never reach your catalog, your run packets or the skills suggested on a report
 - A private repo syncs only when this app's own GitHub connection can read it
-- The [AI and agents scan](/admin/security#ai-and-agents) reads each SKILL.md first. If it finds hidden characters or a download piped into a shell, the new version is not stored, the last good one stays, and the source says which line. The sync does not read the scripts beside a SKILL.md; the scan of the skill's own repo does
+- The [AI and agents scan](/admin/security#ai-and-agents) reads a skill before it is stored: its SKILL.md, the scripts in its folder, and any script of the same repo that the SKILL.md names. If the SKILL.md has hidden characters or pipes a download into a shell, or a script unpacks hidden code and runs it, the new version is kept out and the source says which file and line
+- The version from before stays in use. If that version can start scripts and one of them went bad, agents do not get the skill until a sync finds it clean
+- A script that GitHub does not return is not taken as clean: nothing changes for that skill, and the next sync tries again. A link in place of a script, or more than 200 scripts or 2 MB in one skill, keeps the new version out
 - Secret-pattern scan before embedding or storing any SKILL.md body
 - Skill content flows *into* LLM prompts only — never executed against raw user strings (air-gap preserved)
 - Description length enforced at ≤ 1024 chars per the Agent Skills spec

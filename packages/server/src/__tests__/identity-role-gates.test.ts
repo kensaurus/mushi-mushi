@@ -60,12 +60,13 @@ beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = {
     env: { get: (k: string) => ({ SUPABASE_URL: 'https://auth.test', SUPABASE_SERVICE_ROLE_KEY: 'svc' } as Record<string, string>)[k] },
   }
-  const [promptLab, sso, telegram, identity] = await Promise.all([
-    import('../../supabase/functions/api/routes/prompt-lab.ts').then((m) => m.registerPromptLabRoutes),
-    import('../../supabase/functions/api/routes/sso-audit.ts').then((m) => m.registerSsoAuditRoutes),
-    import('../../supabase/functions/api/routes/telegram-admin.ts').then((m) => m.registerTelegramAdminRoutes),
-    import('../../supabase/functions/api/routes/identity.ts').then((m) => m.registerIdentityRoutes),
-  ])
+  // One after another: loads that overlap can hand a mock a half-loaded original (vitest), seen on a busy machine.
+  const [promptLab, sso, telegram, identity] = [
+    await import('../../supabase/functions/api/routes/prompt-lab.ts').then((m) => m.registerPromptLabRoutes),
+    await import('../../supabase/functions/api/routes/sso-audit.ts').then((m) => m.registerSsoAuditRoutes),
+    await import('../../supabase/functions/api/routes/telegram-admin.ts').then((m) => m.registerTelegramAdminRoutes),
+    await import('../../supabase/functions/api/routes/identity.ts').then((m) => m.registerIdentityRoutes),
+  ]
   app = new Hono()
   for (const register of [promptLab, sso, telegram]) register(app as never)
   identity(app as never, { checkDomain, syncDomains } as never)

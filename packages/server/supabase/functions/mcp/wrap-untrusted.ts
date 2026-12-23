@@ -17,6 +17,9 @@
  */
 
 import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
+import { cleanResultData, maskSignedFields, originsOf, structuredResult } from '../_shared/tool-result-data.ts'
+
+export { storageOriginOverride } from '../_shared/tool-result-data.ts'
 
 export type UntrustedContentRole =
   | 'report body'
@@ -34,101 +37,25 @@ export type UntrustedContentRole =
 /** Characters of one tool result kept inside the fence; the closing tags always follow. */
 export const MAX_UNTRUSTED_CONTENT = 500_000
 
-/**
- * A link the API itself signed so the agent can fetch or upload one file: a
- * Supabase Storage signed URL or an S3 presigned URL, in a field the API
- * fills (`signedUrl`, `screenshot_url`, an asset's `url`, …). The fence's
- * secret scrub would cut its token and break it, so only these are kept
- * whole. The same link anywhere else, in free text or in what a reporter or
- * an SDK sent (REPORTER_DATA), is cut like any token: a pasted link may carry
- * someone else's credentials.
- *   - Only https, or http to this machine (a local self-host).
- *   - A Storage link only on this deployment's own storage origin
- *     (`storageOrigin`, plus MUSHI_STORAGE_ORIGIN when storage has its own
- *     domain; none given, none kept) and only when its token is a
- *     storage-sign token: a `url` claim and no `role` or `sub` (a service or
- *     user token is never kept).
- *   - An S3 link only with an AWS4 signature (it names an access key id, not
- *     a secret).
- * A kept URL holds no quote, space, backslash or angle bracket, so it cannot
- * close the fence.
- */
-const URL_FIELD = /url$/i
-const REPORTER_DATA: ReadonlySet<string> = new Set(['environment', 'custom_metadata', 'metadata', 'description', 'console_logs', 'network_logs', 'breadcrumbs', 'tags', 'comments', 'logs', 'evidence', 'body', 'text', 'message'])
+/** The deployment's own storage origin(s): signed links there stay whole. */
+type StorageOrigin = string | ReadonlyArray<string | undefined>
 
-function jwtClaims(token: string): Record<string, unknown> | null {
-  const part = token.split('.')[1]
-  if (!part) return null
-  try {
-    const b64 = part.replace(/-/g, '+').replace(/_/g, '/')
-    const v = JSON.parse(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4))) as unknown
-    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
-  } catch {
-    return null
+/** The cleaning every string of a tool result gets. */
+const clean = (text: string): string => fenceUntrustedText(text, { max: MAX_UNTRUSTED_CONTENT, kind: 'code' })
+
+export type Cleaner = (text: string) => string
+
+/** The same cleaning for one answer: a text that comes again, in either copy, is cleaned once. */
+export function cleanerForAnswer(): Cleaner {
+  const done = new Map<string, string>()
+  return (text) => {
+    const known = done.get(text)
+    if (known !== undefined) return known
+    const cleaned = clean(text)
+    done.set(text, cleaned)
+    return cleaned
   }
 }
-
-function isSignedLink(raw: string, storageOrigins: ReadonlySet<string>): boolean {
-  if (!/^https?:\/\/[^\s"'<>`\\]+$/.test(raw)) return false
-  let u: URL
-  try {
-    u = new URL(raw)
-  } catch {
-    return false
-  }
-  const host = u.hostname
-  const local = host === 'localhost' || host === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) return false
-  if (/^\/storage\/v1\/object\/(?:upload\/)?sign\//.test(u.pathname)) {
-    if (!storageOrigins.has(u.origin)) return false
-    const claims = jwtClaims(u.searchParams.get('token') ?? '')
-    return !!claims && typeof claims.url === 'string' && !('role' in claims) && !('sub' in claims)
-  }
-  return u.searchParams.get('X-Amz-Algorithm') === 'AWS4-HMAC-SHA256' && /^[0-9a-f]{64}$/.test(u.searchParams.get('X-Amz-Signature') ?? '')
-}
-
-/** The origins of the given URLs; one that is not a URL is skipped. */
-function originsOf(urls: string | ReadonlyArray<string | undefined> | undefined): ReadonlySet<string> {
-  const out = new Set<string>()
-  for (const url of typeof urls === 'string' ? [urls] : (urls ?? [])) {
-    try {
-      if (url) out.add(new URL(url).origin)
-    } catch {
-      // not a URL: no origin
-    }
-  }
-  return out
-}
-
-/**
- * MUSHI_STORAGE_ORIGIN, for a self-host whose storage has its own domain: one
- * https origin (no path, query or fragment), or undefined. Anything else is
- * ignored, so a typo never widens what is kept.
- */
-export function storageOriginOverride(raw: string | undefined): string | undefined {
-  const v = raw?.trim()
-  if (!v) return undefined
-  try {
-    const u = new URL(v)
-    if (u.protocol !== 'https:' || u.username || u.password || (u.pathname !== '/' && u.pathname !== '') || u.search || u.hash) return undefined
-    return u.origin
-  } catch {
-    return undefined
-  }
-}
-
-/** `value` with each signed link in an API-filled URL field replaced by a placeholder (kept in `kept`). */
-function maskSignedFields(value: unknown, kept: string[], tag: string, storageOrigins: ReadonlySet<string>, key = ''): unknown {
-  if (typeof value === 'string') return URL_FIELD.test(key) && isSignedLink(value, storageOrigins) ? `${tag}${kept.push(value) - 1}Z` : value
-  if (Array.isArray(value)) return value.map((v) => maskSignedFields(v, kept, tag, storageOrigins, key))
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(value)) out[k] = REPORTER_DATA.has(k) ? v : maskSignedFields(v, kept, tag, storageOrigins, k)
-    return out
-  }
-  return value
-}
-
 
 export function wrapUntrusted(content: string, role: UntrustedContentRole, restore: (fenced: string) => string = (t) => t): string {
   const safeRole = role.replace(/['"<>]/g, '_').slice(0, 80)
@@ -140,13 +67,13 @@ export function wrapUntrusted(content: string, role: UntrustedContentRole, resto
     `<content>`,
     // The content cannot close </content> or </mushi-data> (in any spelling),
     // carries no credential shapes, and shows hidden characters.
-    restore(fenceUntrustedText(content, { max: MAX_UNTRUSTED_CONTENT, kind: 'code' })),
+    restore(clean(content)),
     `</content>`,
     `</mushi-data>`,
   ].join('\n')
 }
 
-export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole, opts: { storageOrigin?: string | ReadonlyArray<string | undefined> } = {}): string {
+export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole, opts: { storageOrigin?: StorageOrigin; clean?: Cleaner } = {}): string {
   let data = value
   if (typeof value === 'string') {
     try {
@@ -155,12 +82,23 @@ export function wrapUntrustedJson(value: unknown, role: UntrustedContentRole, op
       return wrapUntrusted(value, role)
     }
   }
-  if (!data || typeof data !== 'object') return wrapUntrusted(typeof value === 'string' ? value : JSON.stringify(value, null, 2), role)
+  const storageOrigins = originsOf(opts.storageOrigin)
+  // Each string is cleaned by itself first, then the JSON text as a whole.
+  const cleaned = cleanResultData(data, { clean: opts.clean ?? cleanerForAnswer(), storageOrigins })
+  if (!cleaned || typeof cleaned !== 'object') return wrapUntrusted(typeof data === 'string' || typeof value !== 'string' ? JSON.stringify(cleaned, null, 2) : value, role)
   // Signed links in API-filled URL fields stay whole; everything else is fenced as usual.
   const kept: string[] = []
   const tag = `MUSHISIGNEDURL${Math.random().toString(36).slice(2, 10)}N`
-  const text = JSON.stringify(maskSignedFields(data, kept, tag, originsOf(opts.storageOrigin)), null, 2)
+  const text = JSON.stringify(maskSignedFields(cleaned, kept, tag, storageOrigins), null, 2)
   return wrapUntrusted(text, role, (fenced) =>
     kept.length === 0 ? fenced : fenced.replace(new RegExp(`${tag}(\\d+)Z`, 'g'), (_m, i: string) => kept[Number(i)] ?? ''),
   )
+}
+
+/**
+ * The structured copy of a tool result: the same cleaning as the text copy,
+ * with a notice as its first field (tool-result-data.ts).
+ */
+export function structuredUntrusted(tool: string, value: object, opts: { storageOrigin?: StorageOrigin; hasImage?: boolean; notice?: boolean; clean?: Cleaner } = {}): Record<string, unknown> {
+  return structuredResult(tool, value, { clean: opts.clean ?? cleanerForAnswer(), storageOrigins: originsOf(opts.storageOrigin), hasImage: opts.hasImage, notice: opts.notice })
 }

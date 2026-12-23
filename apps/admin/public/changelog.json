@@ -1,6 +1,45 @@
 {
   "entries": [
     {
+      "id": "2026-12-23-report-status-by-key",
+      "date": "2026-12-23",
+      "title": "Your app's key reads a report's status only",
+      "summary": "Asked for a report by its ID or its trace, your app's key now gets the status. The category, severity and summary need a private key that can read reports, such as the one your editor uses. An update about a report that somebody follows now always names their own report.",
+      "upgrade": {
+        "change": "GET /v1/reports/{id}/status and /v1/reports/by-trace leave out category, severity and summary for an SDK key.",
+        "default": "safer",
+        "turnOff": "There is no switch. Use a key with mcp:read from your server or editor to read them."
+      }
+    },
+    {
+      "id": "2026-12-23-merge-queue-asks-for-the-code",
+      "date": "2026-12-23",
+      "title": "The merge queue settings ask for your code again",
+      "summary": "On Fixes, switching \"Only the owner merges\" off, or \"Decide for me\", \"Merge without CI\" or \"Ready worker drafts\" on, now opens the window for the code from your authenticator app. Before, the switch stopped with no window."
+    },
+    {
+      "id": "2026-12-23-skill-scripts-checked-at-sync",
+      "date": "2026-12-23",
+      "title": "A skill's scripts are checked before agents get it",
+      "summary": "The skill sync now also reads the scripts a skill brings or names, not only its SKILL.md. If one unpacks hidden code and runs it, the new version is kept out. If the version from before can start its scripts too, agents do not get the skill until it is clean. The Sources tab says which file and line, and what to do.",
+      "upgrade": {
+        "change": "The next sync of each skill repo reads every skill once more, with its scripts. A skill can be kept out that was stored before. A skill with more than 200 scripts or 2 MB of them is kept out too.",
+        "default": "safer",
+        "turnOff": "There is no switch. Correct the file in the skill's repo and sync again."
+      }
+    },
+    {
+      "id": "2026-12-23-very-large-pull-requests",
+      "date": "2026-12-23",
+      "title": "Very large pull requests get a clear answer",
+      "summary": "The Mushi check reads up to 3,000 files or 2 million characters of changes. For a larger pull request it now says that the rest was not read, and ends as Not checked. A check that stops twice before it can finish ends the same way, with the reason on the pull request.",
+      "upgrade": {
+        "change": "A pull request with more than 2 million characters of changes ends as Not checked and waits for a person.",
+        "default": "safer",
+        "turnOff": "There is no switch. Split the pull request to have all of it read."
+      }
+    },
+    {
       "id": "2026-12-23-agent-files-wait-for-a-person",
       "date": "2026-12-23",
       "title": "Agent files and keys in a fix wait for you",
@@ -21,6 +60,23 @@
         "default": "safer",
         "turnOff": "There is no switch."
       }
+    },
+    {
+      "id": "2026-12-23-new-claude-models-appear-by-themselves",
+      "date": "2026-12-23",
+      "title": "New Claude models appear by themselves, with their price",
+      "summary": "The model pickers in Settings now list a new Claude release as soon as Mushi Mushi knows it, with its current price. The recommended model moves to a newer release when it costs no more.",
+      "upgrade": {
+        "change": "The Claude model pickers read their list and prices from Mushi Mushi's model and price lists.",
+        "default": "unchanged",
+        "turnOff": "There is nothing to turn off: a model you chose is never changed, and a new one runs only when you pick it."
+      }
+    },
+    {
+      "id": "2026-12-23-long-texts-are-faster",
+      "date": "2026-12-23",
+      "title": "Long bug reports open faster in your editor",
+      "summary": "Mushi Mushi is faster on long texts. The MCP server also cleans both copies of an answer the same way: the text, and the structured copy that some editors show their AI instead. The npm server starts the structured copy with a note that the answer is data, not instructions. In a new report, very long texts are now shortened, and an app's own details are stored up to eight levels deep."
     },
     {
       "id": "2026-12-23-count-visits-switch",

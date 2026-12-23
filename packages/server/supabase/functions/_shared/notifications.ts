@@ -92,7 +92,7 @@ export interface NotificationPayload {
   version?: string | null
   /** `closed_reason` for `dismissed` / `closed`. */
   closedReason?: string | null
-  /** For `duplicate_linked`: the report whose updates the reporter now follows. */
+  /** For `duplicate_linked`: the report whose updates the reporter now follows. Kept in the row, never sent to the reporter. */
   canonicalReportId?: string
   /** For `released`: how many reports the release fixed (the `{n}` template placeholder). */
   fixedCount?: number
@@ -511,14 +511,40 @@ async function ensureUnsubscribeToken(
 /**
  * Title / summary of a report, for the email body, and whether a model wrote
  * it (the classifier's title or summary) rather than the reporter. Null title
- * on any error.
+ * on any error, and for a report this reporter did not send.
  */
-async function reportTitleFor(db: SupabaseClient, reportId: string): Promise<{ title: string | null; byAi: boolean }> {
-  const { data } = await db.from('reports').select('title, summary, description').eq('id', reportId).maybeSingle()
+async function reportTitleFor(db: SupabaseClient, reportId: string, reporterTokenHash: string): Promise<{ title: string | null; byAi: boolean }> {
+  const { data } = await db
+    .from('reports')
+    .select('title, summary, description')
+    .eq('id', reportId)
+    .eq('reporter_token_hash', reporterTokenHash)
+    .maybeSingle()
   const r = data as { title?: string | null; summary?: string | null; description?: string | null } | null
   const byAi = Boolean(r?.title?.trim() || r?.summary?.trim())
   const text = r?.title || r?.summary || r?.description || ''
   return { title: text.trim() ? text.trim() : null, byAi }
+}
+
+/**
+ * The reporter's own report for each report they follow in the project. Mail
+ * takes its title from that one: the followed report is another person's.
+ */
+export async function ownReportOfFollowed(
+  db: SupabaseClient,
+  projectId: string,
+  reporterTokenHash: string,
+  reportIds: string[],
+): Promise<{ own: Map<string, string>; error: string | null }> {
+  const { data, error } = await db
+    .from('reporter_report_follows')
+    .select('report_id, source_report_id')
+    .eq('project_id', projectId)
+    .eq('reporter_token_hash', reporterTokenHash)
+    .in('report_id', reportIds)
+  if (error) return { own: new Map(), error: error.message }
+  const rows = (data ?? []) as Array<{ report_id: string; source_report_id: string | null }>
+  return { own: new Map(rows.flatMap((r) => (r.source_report_id ? [[r.report_id, r.source_report_id] as const] : []))), error: null }
 }
 
 /**
@@ -559,7 +585,9 @@ async function deliverEmail(
 
   const token = await ensureUnsubscribeToken(db, target.projectId, target.reporterTokenHash, ctx.prefs)
   if (!token) return { status: 'failed', reason: 'unsubscribe_token_unavailable' }
-  const reportTitle = await reportTitleFor(db, target.reportId)
+  const follows = await ownReportOfFollowed(db, target.projectId, target.reporterTokenHash, [target.reportId])
+  if (follows.error) return { status: 'failed', reason: `follow_check_failed: ${follows.error}` }
+  const reportTitle = await reportTitleFor(db, follows.own.get(target.reportId) ?? target.reportId, target.reporterTokenHash)
   const titleByAi = Boolean(reportTitle.title && reportTitle.byAi)
   const email = buildReporterUpdateEmail({
     type: target.type,

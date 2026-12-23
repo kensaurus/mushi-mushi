@@ -1059,7 +1059,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/reports/{id}/status': {
         get: {
           summary: 'Status of one report this project filed',
-          description: 'Poll this after filing a report. severity and summary stay null until the report is diagnosed, usually within a minute.',
+          description: 'Poll this after filing a report. An SDK key gets the status only. A private key with mcp:read also gets category, severity and summary; severity and summary stay null until the report is diagnosed, usually within a minute.',
           operationId: 'getReportStatus',
           tags: ['ingest'],
           security: [{ mushiApiKey: ['report:write'] }],
@@ -1067,7 +1067,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
           responses: {
             '200': ok(
               'Status and, once diagnosed, the summary',
-              obj({ status: S('ReportStatus'), category: orNull(STR), severity: orNull(STR), summary: orNull(STR) }),
+              obj({ status: S('ReportStatus') }, { category: orNull(STR), severity: orNull(STR), summary: orNull(STR) }),
               { status: 'classified', category: 'bug', severity: 'high', summary: 'Save on Settings fails without a message' },
             ),
             ...KEYED,
@@ -1078,7 +1078,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
       '/v1/reports/by-trace': {
         get: {
           summary: 'Reports that share a W3C or Sentry trace id (Sentry → Mushi Mushi deep links)',
-          description: 'Send traceId or sentryTraceId (or both). Newest first, at most 25. No match is an empty list, not a 404.',
+          description: 'Send traceId or sentryTraceId (or both). Newest first, at most 25. No match is an empty list, not a 404. category, severity and summary come only with a private key that has mcp:read.',
           operationId: 'getReportsByTrace',
           tags: ['ingest'],
           security: [{ mushiApiKey: ['report:write'] }],
@@ -1090,7 +1090,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             '200': ok(
               'Matching reports',
               obj({
-                reports: list(obj({ id: UUID, status: STR, category: orNull(STR), severity: orNull(STR), summary: orNull(STR), created_at: TIME }), { maxItems: 25 }),
+                reports: list(obj({ id: UUID, status: STR, created_at: TIME }, { category: orNull(STR), severity: orNull(STR), summary: orNull(STR) }), { maxItems: 25 }),
               }),
               { reports: [{ id: REPORT, status: 'classified', category: 'bug', severity: 'high', summary: 'Save on Settings fails without a message', created_at: AT }] },
             ),

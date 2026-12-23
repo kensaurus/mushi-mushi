@@ -18,14 +18,18 @@
  *         index (docs/SKILLS.md, else skills/<x>/references/index.md) for each
  *         skill's category; a slug the index does not list falls back to its
  *         prefix (_shared/skill-pack-meta.ts).
- *      d. Fetch each file, parse YAML frontmatter (name/description/license).
+ *      d. Fetch each file and its scripts, and keep the new version out when the
+ *         AI scan is sure about one of them (_shared/skill-intake.ts). A stored
+ *         text that starts such a script goes is_active = false until a later
+ *         sync finds the skill clean. Parse YAML frontmatter
+ *         (name/description/license).
  *      e. Compute SHA-256 content hash; skip if unchanged (and same category).
  *      f. Parse chain_slugs from workflow bundle bodies (Read ~/.cursor/skills/<x>/SKILL.md lines).
  *      g. Embed the description via OpenAI text-embedding-3-small.
  *      h. Upsert into agent_skills.
  *   2. Update skill_sources: last_synced_at / _count / _sha / _version,
- *      last_sync_stats (total, synced, unchanged, skipped, failed) and
- *      last_sync_error, which names files GitHub would not return (rate limit
+ *      last_sync_stats (total, synced, unchanged, skipped, failed, kept_out)
+ *      and last_sync_error, which names skills kept out and files GitHub would not return (rate limit
  *      included). Rows that synced are kept when others fail.
  *   3. Log to pipeline_runs for observability.
  *
@@ -43,7 +47,20 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { createEmbedding } from '../_shared/embeddings.ts'
 import { installationIdForRepo, resolveProjectGithubToken } from '../_shared/github.ts'
 import { scanForSecrets } from '../_shared/secret-scan.ts'
-import { skillHoldReason, skillRepoToken } from '../_shared/skill-intake.ts'
+import {
+  canStartScripts,
+  keptOutNotice,
+  SKILL_SCRIPT_LIMITS,
+  SkillKeptOut,
+  skillRepoToken,
+  skillScriptHold,
+  skillScriptIndex,
+  skillSizeHold,
+  skillTextHold,
+  type KeptOut,
+  type KeptOutState,
+  type RepoEntry,
+} from '../_shared/skill-intake.ts'
 import { capSkillDescription, parseChainSlugs, parseFrontmatter } from '../_shared/skill-frontmatter.ts'
 import {
   canSkipUnchangedCommit,
@@ -91,6 +108,7 @@ interface SkillSource {
   enabled: boolean
   last_synced_sha?: string | null
   last_sync_error?: string | null
+  last_sync_stats?: Partial<SkillSyncStats> | null
 }
 
 // ── SHA-256 content hash ──────────────────────────────────────────────────────
@@ -121,13 +139,6 @@ function githubHeaders(token: string | null): Record<string, string> {
   return h
 }
 
-interface GitHubTreeItem {
-  path: string
-  type: 'blob' | 'tree'
-  sha: string
-  url: string
-}
-
 /** GitHub's "rate limit exceeded" hint for a failed read, or ''. */
 function rateLimitHint(res: Response): string {
   return (res.status === 403 || res.status === 429) && res.headers.get('X-RateLimit-Remaining') === '0'
@@ -148,18 +159,18 @@ async function fetchCommitSha(repoSlug: string, ref: string, token: string | nul
   return sha
 }
 
-async function fetchRepoTree(repoSlug: string, ref: string, token: string | null): Promise<GitHubTreeItem[]> {
+async function fetchRepoTree(repoSlug: string, ref: string, token: string | null): Promise<{ tree: RepoEntry[]; truncated: boolean }> {
   const url = `https://api.github.com/repos/${repoSlug}/git/trees/${ref}?recursive=1`
   const res = await fetch(url, { headers: githubHeaders(token) })
   if (!res.ok) {
     const msg = await res.text().catch(() => String(res.status))
     throw new Error(`GitHub tree fetch failed for ${repoSlug}@${ref}: ${res.status}${rateLimitHint(res)} — ${msg.slice(0, 200)}`)
   }
-  const data = (await res.json()) as { tree?: GitHubTreeItem[]; truncated?: boolean }
+  const data = (await res.json()) as { tree?: RepoEntry[]; truncated?: boolean }
   if (data.truncated) {
     log.warn('GitHub tree response truncated — large repo, may miss some skills', { repoSlug })
   }
-  return data.tree ?? []
+  return { tree: data.tree ?? [], truncated: data.truncated === true }
 }
 
 async function fetchBlobContent(repoSlug: string, sha: string, token: string | null): Promise<string> {
@@ -195,7 +206,8 @@ async function fetchFileContent(repoSlug: string, ref: string, path: string, blo
 /**
  * The parsed skill, or null when the file is read but not stored (no
  * frontmatter, a missing field, a secret). A file GitHub will not return
- * throws, so the sync counts it as failed rather than skipped.
+ * throws, so the sync counts it as failed rather than skipped, and a version
+ * the check keeps out throws SkillKeptOut.
  */
 async function parseSkillFile(
   repoSlug: string,
@@ -203,8 +215,9 @@ async function parseSkillFile(
   path: string,
   blobSha: string | undefined,
   token: string | null,
-  knownSlugs?: ReadonlySet<string>,
-  categories: ReadonlyMap<string, string> | null = null,
+  knownSlugs: ReadonlySet<string>,
+  categories: ReadonlyMap<string, string> | null,
+  holdFor: (path: string, text: string) => Promise<KeptOut | null>,
 ): Promise<ParsedSkill | null> {
   // Extract slug from path: skills/<slug>/SKILL.md or skills-cursor/<slug>/SKILL.md
   const pathParts = path.split('/')
@@ -214,6 +227,11 @@ async function parseSkillFile(
 
   const rawContent = await fetchFileContent(repoSlug, ref, path, blobSha, token)
 
+  // The AI scan reads what an agent would read and start. First, because a
+  // version skipped below leaves the stored text, which may start the same script.
+  const hold = await holdFor(path, rawContent)
+  if (hold) throw new SkillKeptOut(hold, await sha256(rawContent))
+
   // Security: skip files containing secret patterns. One shared scan
   // (_shared/secret-scan.ts) for every text Mushi stores or feeds to an LLM.
   const secretKind = scanForSecrets(rawContent)
@@ -221,10 +239,6 @@ async function parseSkillFile(
     log.warn('SKILL.md contains potential secret — skipping', { path, kind: secretKind })
     return null
   }
-
-  // The AI scan reads what an agent would read. Throwing counts the file as failed, and the source says why.
-  const held = skillHoldReason(slug, rawContent)
-  if (held) throw new Error(held)
 
   const parsed = parseFrontmatter(rawContent)
   if (!parsed) {
@@ -277,7 +291,7 @@ const SYNC_CONCURRENCY = 6
  */
 export async function readPackDetails(
   repoSlug: string,
-  tree: GitHubTreeItem[],
+  tree: RepoEntry[],
   reasons: string[],
   token: string | null,
 ): Promise<{ version: string | null; categories: Map<string, string> | null }> {
@@ -319,7 +333,8 @@ async function syncSource(
   // that one commit, even if the branch moves while the sync runs.
   let commitSha: string
   let token: string | null
-  let tree: GitHubTreeItem[]
+  let tree: RepoEntry[]
+  let truncated: boolean
   try {
     token = await skillRepoToken({
       platformToken: Deno.env.get('GITHUB_TOKEN') ?? null,
@@ -336,7 +351,7 @@ async function syncSource(
     if (canSkipUnchangedCommit(source, commitSha, force)) {
       return await recordUnchangedCommit(db, source, slog)
     }
-    tree = await fetchRepoTree(source.repo_slug, commitSha, token)
+    ;({ tree, truncated } = await fetchRepoTree(source.repo_slug, commitSha, token))
   } catch (err) {
     slog.error('Failed to fetch repo tree', { err: String(err) })
     throw err
@@ -358,6 +373,61 @@ async function syncSource(
     if (reasons.length < 3) reasons.push(`${what}: ${String(err)}`.slice(0, 240))
   }
 
+  // A script several skills name is read once.
+  const scriptsOf = skillScriptIndex(tree, skillItems.map((item) => item.path))
+  const scriptHolds = new Map<string, Promise<KeptOut | null>>()
+  const scriptHold = (script: RepoEntry): Promise<KeptOut | null> => {
+    let hold = scriptHolds.get(script.path)
+    if (!hold) {
+      if (scriptHolds.size >= SKILL_SCRIPT_LIMITS.perSync) throw new Error(`This repo is too big to check: one sync reads at most ${SKILL_SCRIPT_LIMITS.perSync} scripts`)
+      hold = fetchBlobContent(source.repo_slug, script.sha, token).then((text) => skillScriptHold(script.path, text))
+      scriptHolds.set(script.path, hold)
+    }
+    return hold
+  }
+
+  /** Why a version is kept out, or null. Throws when a script was not read: unread is not clean. */
+  const holdFor = async (path: string, text: string): Promise<KeptOut | null> => {
+    const textHold = skillTextHold(text)
+    const found = scriptsOf(path, text)
+    const sizeHold = skillSizeHold(found)
+    if (sizeHold) return sizeHold
+    try {
+      if (truncated) throw new Error('This repo is too big to check: GitHub did not list all of it')
+      for (const script of found.scripts) {
+        const hold = await scriptHold(script).catch((err) => {
+          throw new Error(`${script.path} could not be checked, so nothing changed for this skill. ${err instanceof Error ? err.message : String(err)}`)
+        })
+        if (hold) return hold
+      }
+    } catch (err) {
+      if (!textHold) throw err
+    }
+    return textHold
+  }
+
+  const keptOut: Array<{ slug: string; notice: string }> = []
+  /** Leave the stored version as it is, or take it from agents too when it starts scripts and one of them is the reason. */
+  const keepOut = async (slug: string, { hold, contentHash }: SkillKeptOut): Promise<void> => {
+    const { data: stored, error } = await db
+      .from('agent_skills')
+      .select('id, body_md, content_hash, is_active')
+      .eq('source_id', source.id)
+      .eq('slug', slug)
+      .maybeSingle()
+    if (error) throw new Error(error.message)
+    let state: KeptOutState = !stored ? 'never_stored' : stored.is_active ? 'old_in_use' : 'paused'
+    const startsIt = stored && hold.script && (stored.content_hash === contentHash || canStartScripts(stored.body_md as string, hold.script))
+    if (startsIt && state === 'old_in_use') {
+      const { error: pauseErr } = await db.from('agent_skills').update({ is_active: false }).eq('id', stored.id)
+      if (pauseErr) throw new Error(pauseErr.message)
+      state = 'paused'
+    }
+    stats.kept_out++
+    keptOut.push({ slug, notice: keptOutNotice(slug, hold, state) })
+    slog.warn('Kept out a skill version', { slug, why: hold.why, state })
+  }
+
   // Every skill in this repo, so a chain only names skills that exist.
   const knownSlugs = new Set(skillItems.map((item) => item.path.split('/').slice(-2, -1)[0]))
 
@@ -370,7 +440,7 @@ async function syncSource(
   // Fetch existing content hashes for change detection
   const { data: existingSkills } = await db
     .from('agent_skills')
-    .select('id, slug, content_hash, description, category')
+    .select('id, slug, content_hash, description, category, is_active')
     .eq('source_id', source.id)
 
   const existingBySlug = new Map(
@@ -381,6 +451,7 @@ async function syncSource(
         hash: s.content_hash as string,
         description: s.description as string | null,
         category: s.category as string | null,
+        active: s.is_active as boolean,
       },
     ]),
   )
@@ -399,12 +470,21 @@ async function syncSource(
   // round-trips), SYNC_CONCURRENCY at a time: one by one, a full re-sync of
   // ~170 skills (fetch + embedding each) outlasted the function's time limit
   // and stopped a third of the way through.
-  const syncOne = async (item: GitHubTreeItem): Promise<void> => {
+  const syncOne = async (item: RepoEntry): Promise<void> => {
     const path = item.path
     let skill: ParsedSkill | null
     try {
-      skill = await parseSkillFile(source.repo_slug, commitSha, path, item.sha, token, knownSlugs, pack.categories)
-    } catch (err) {
+      skill = await parseSkillFile(source.repo_slug, commitSha, path, item.sha, token, knownSlugs, pack.categories, holdFor)
+    } catch (caught) {
+      let err = caught
+      if (err instanceof SkillKeptOut) {
+        try {
+          await keepOut(path.split('/').slice(-2, -1)[0], err)
+          return
+        } catch (storeErr) {
+          err = storeErr
+        }
+      }
       slog.warn('Failed to fetch SKILL.md', { path, err: String(err) })
       noteFailure(path, err)
       return
@@ -416,9 +496,10 @@ async function syncSource(
       }
 
       // Unchanged file and same family: nothing to write. A family the pack's
-      // index moved still rewrites the row.
+      // index moved still rewrites the row, and so does a skill that was
+      // taken from agents and is clean again.
       const existing = existingBySlug.get(skill.slug)
-      if (!force && existing?.hash === skill.contentHash && existing.category === skill.category) {
+      if (!force && existing?.hash === skill.contentHash && existing.category === skill.category && existing.active) {
         slog.debug('No change — skipping', { slug: skill.slug })
         stats.unchanged++
         return
@@ -495,7 +576,7 @@ async function syncSource(
       last_synced_sha: commitSha,
       last_synced_version: pack.version,
       last_sync_stats: stats,
-      last_sync_error: describeSyncFailures(stats, [...reasons, ...packReasons]),
+      last_sync_error: describeSyncFailures(stats, [...reasons, ...packReasons], keptOut),
     })
     .eq('id', source.id)
   if (recordErr) {
@@ -580,8 +661,8 @@ Deno.serve(withSentry(async (req: Request): Promise<Response> => {
   }
 
   // `errors` stays for callers that read it (CLI `mushi skills sync`):
-  // failed files plus sources that could not sync at all.
-  const totals = { synced: 0, unchanged: 0, skipped: 0, failed: 0, errors: 0 }
+  // failed files, skills kept out, and sources that could not sync at all.
+  const totals = { synced: 0, unchanged: 0, skipped: 0, failed: 0, kept_out: 0, errors: 0 }
 
   for (const source of sources as SkillSource[]) {
     try {
@@ -590,7 +671,8 @@ Deno.serve(withSentry(async (req: Request): Promise<Response> => {
       totals.unchanged += stats.unchanged
       totals.skipped += stats.skipped
       totals.failed += stats.failed
-      totals.errors += stats.failed
+      totals.kept_out += stats.kept_out
+      totals.errors += stats.failed + stats.kept_out
     } catch (err) {
       log.error('Source sync failed', { sourceId: source.id, err: String(err) })
       totals.errors++

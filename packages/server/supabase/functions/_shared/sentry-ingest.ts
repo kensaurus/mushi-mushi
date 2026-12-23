@@ -29,6 +29,7 @@ import { log as rootLog } from './logger.ts';
 import { applyReportStatusTransition } from './report-transition.ts';
 import { extractFramePaths } from './sentry-frames.ts';
 import { scrubCode } from './pii-scrubber.ts';
+import { cutText, REPORT_LIMITS } from './report-limits.ts';
 import { reopenSentryLinks } from './sentry-resolve-back.ts';
 // Ops hub: forwarded to api-ext, so `api` (deploy size limit) never bundles the emitter.
 import { forwardSentryOps } from './ops-forward.ts';
@@ -244,11 +245,11 @@ export function buildSentryEvidence(
   // No exception: the error the event kept in `extra` is the evidence (F9), so the bug page and a fix
   // agent's "Console errors" show it instead of nothing.
   const consoleLogs = stackText
-    ? [{ level: 'error', message: title, stack: stackText, timestamp: sentryEventTimeMs(event, issue) }]
+    ? [{ level: 'error', message: cutText(title, REPORT_LIMITS.message), stack: cutText(stackText, REPORT_LIMITS.stack), timestamp: sentryEventTimeMs(event, issue) }]
     : extraError
       ? [{ level: 'error', message: extraError, timestamp: sentryEventTimeMs(event, issue) }]
       : null;
-  return { description, consoleLogs, framePaths: extractFramePaths(event?.exception?.values), location, culprit };
+  return { description: cutText(description, REPORT_LIMITS.description), consoleLogs, framePaths: extractFramePaths(event?.exception?.values), location, culprit };
 }
 
 /**
@@ -671,7 +672,7 @@ export async function ingestSentryError(
       platform: event?.platform ?? '',
       language: '',
       viewport: { width: 0, height: 0 },
-      url: pageUrl || (sentryUrl ?? ''),
+      url: cutText(pageUrl || (sentryUrl ?? ''), REPORT_LIMITS.address),
       referrer: '',
       timestamp: new Date().toISOString(),
       timezone: 'UTC',

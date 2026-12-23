@@ -76,18 +76,18 @@ describe('Langfuse over OTLP (v4)', () => {
     expect(root.name).toBe('ask-mushi')
   })
 
-  it('uses a 32-hex OTel trace id, copies the trace name onto every span, and nests the generation', async () => {
+  it('uses a 32-hex OTel trace id, copies the trace name onto every span, and leaves tokens and cost to the usage row', async () => {
     const trace = createTrace('fast-filter', { reportId: 'r1' })
     expect(trace.id).toMatch(/^[0-9a-f]{32}$/)
     trace.span('stage1').end({ model: 'gpt-6-luna', inputTokens: 3, outputTokens: 2 })
     await flush()
-    const [span, generation] = spansOf(calls[0])
+    expect(spansOf(calls[0])).toHaveLength(1)
+    const [span] = spansOf(calls[0])
     expect(attr(span, 'langfuse.trace.name')).toBe('fast-filter')
     expect(attr(span, 'langfuse.trace.metadata.reportId')).toBe('r1')
-    expect(attr(generation, 'langfuse.observation.type')).toBe('generation')
-    expect(attr(generation, 'langfuse.observation.model.name')).toBe('gpt-6-luna')
-    expect(JSON.parse(String(attr(generation, 'langfuse.observation.usage_details')))).toEqual({ input: 3, output: 2 })
-    expect(generation.parentSpanId).toBe(span.spanId)
+    // telemetry.ts sends the generation, with the row's cost (langfuse-generation.test.ts).
+    expect(attr(span, 'langfuse.observation.type')).toBe('span')
+    expect(attr(span, 'langfuse.observation.usage_details')).toBeUndefined()
   })
 
   it('scores go to the scores API with the trace id', async () => {
