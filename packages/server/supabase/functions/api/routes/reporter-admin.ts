@@ -46,7 +46,7 @@ import { REPORTER_COPY_EN } from '../../_shared/reporter-copy.ts';
 import { parseReporterSettingsUpdate, summarizeDeliveries } from '../../_shared/reporter-settings.ts';
 import { canManageProjectSdkConfig } from '../helpers.ts';
 import { fixRollout, reporterFacingStatus } from '../../_shared/reporter-fix-notice.ts';
-import { callerProjectIds, canAccessReportProject, dbError, jsonError, parseUuidParam } from '../shared.ts';
+import { callerProjectIds, callerReachableProjectIds, canAccessReportProject, dbError, jsonError, parseUuidParam } from '../shared.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -69,7 +69,7 @@ async function outboxRowProject(c: Context, db: Db, userId: string, id: string):
   const { data } = await db.from('reporter_notifications').select('project_id').eq('id', id).maybeSingle();
   const projectId = (data as { project_id?: string } | null)?.project_id;
   if (!projectId) return null;
-  const allowed = await callerProjectIds(c, db, userId);
+  const allowed = await callerReachableProjectIds(c, db, userId);
   return allowed.includes(projectId) ? projectId : null;
 }
 
@@ -212,7 +212,7 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
     const authorName =
       typeof body.author_name === 'string' && body.author_name.trim() ? body.author_name.trim().slice(0, 100) : 'Developer';
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0) return jsonError(c, 'NOT_FOUND', 'Report not found', 404);
     const { data: report, error } = await db
       .from('reports')
@@ -485,7 +485,7 @@ export function registerReporterAdminRoutes(app: Hono<{ Variables: Variables }>)
     const mode = body.mode;
     const projectId = typeof body.project_id === 'string' ? body.project_id : '';
     if (mode !== 'auto' && mode !== 'review') return jsonError(c, 'VALIDATION_ERROR', "mode must be 'auto' or 'review'", 422);
-    const allowed = await callerProjectIds(c, db, userId);
+    const allowed = await callerReachableProjectIds(c, db, userId);
     if (!allowed.includes(projectId)) return jsonError(c, 'NOT_FOUND', 'Project not found', 404);
 
     const { error } = await db

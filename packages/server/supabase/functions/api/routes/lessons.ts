@@ -39,6 +39,7 @@ import { jwtAuth, apiKeyAuth, adminOrApiKey, requireApiKeyScope } from '../../_s
 import {
   assertTargetProjectAccess,
   callerProjectIds,
+  callerReachableProjectIds,
   dbError,
   intersectOrgAndProjectScope,
   jsonNotFound,
@@ -758,7 +759,7 @@ export function registerLessonsRoutes(app: Hono<{ Variables: Variables }>) {
     if (!project_id) {
       return c.json({ ok: false, error: { code: 'PROJECT_REQUIRED', message: 'Pick a project in the header switcher, then query again.' } }, 400)
     }
-    const allowed = await callerProjectIds(c, db, c.get('userId') as string)
+    const allowed = await callerReachableProjectIds(c, db, c.get('userId') as string)
     if (!allowed.includes(project_id)) {
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'No access to this project' } }, 403)
     }

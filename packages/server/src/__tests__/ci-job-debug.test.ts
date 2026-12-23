@@ -37,6 +37,7 @@ vi.mock('../../supabase/functions/api/shared.ts', () => ({
   jsonError: (c: { json: (b: unknown, s: number) => unknown }, code: string, message: string, status = 400, extra?: Record<string, unknown>) =>
     c.json({ ok: false, error: { code, message, ...extra } }, status),
   callerProjectIds: async () => [],
+  callerReachableProjectIds: async () => [],
   callerCanAccessProject: async () => ({ allowed: false, role: null }),
 }))
 
@@ -173,6 +174,7 @@ function setup(seedJobs = [jobRow({ id: JOB }), jobRow({ id: JOB_STOPPED, job_id
     jwtAuth: pass,
     claimRateLimit: async () => ({ allowed: rate.allowed, retryAfterSec: 60 }),
     callerProjectIds: async () => [P1],
+    callerReachableProjectIds: async () => [P1],
     callerCanAccessProject: async () => ({ allowed: role.value != null, role: role.value }) as never,
     collector: { resolveToken: async () => 'ghp_test', now: () => NOW },
     resolveAttemptToken: async () => 'ghp_test',

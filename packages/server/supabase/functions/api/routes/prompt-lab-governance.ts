@@ -18,7 +18,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
-import { dbError, callerProjectIds } from '../shared.ts';
+import { dbError, callerProjectIds, callerReachableProjectIds } from '../shared.ts';
 import { projectConfigDenied } from '../helpers.ts';
 import { withAnthropicOrOpenAi } from '../../_shared/llm-failover.ts';
 import { withLlmUsage } from '../../_shared/llm-usage.ts';
@@ -168,7 +168,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
     const userId = c.get('userId') as string;
     const id = c.req.param('id')!;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data: row } = await db
       .from('prompt_versions')
       .select('id, project_id, stage, version, prompt_template, content_hash, is_active, archived_at')
@@ -270,7 +270,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
     const id = c.req.param('id')!;
     const body = await c.req.json().catch(() => ({}));
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data: row } = await db.from('prompt_versions').select('id, project_id').eq('id', id).maybeSingle();
     if (!row || !row.project_id || !projectIds.includes(row.project_id)) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
@@ -324,7 +324,7 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
     const userId = c.get('userId') as string;
     const id = c.req.param('id')!;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data: p } = await db
       .from('prompt_promotion_proposals')
       .select('id, project_id, stage, candidate_version_id, status')
@@ -351,9 +351,10 @@ export function registerPromptGovernanceRoutes(app: Hono<{ Variables: Variables 
   app.get('/v1/admin/prompt-lab/drift', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
     const requested = c.req.query('project')?.trim() ?? '';
-    const projectId = requested && projectIds.includes(requested) ? requested : projectIds[0];
+    // A named app may be in another team; without one it is the first of the chosen team.
+    const named = requested && (await callerReachableProjectIds(c, db, userId)).includes(requested);
+    const projectId = named ? requested : (await callerProjectIds(c, db, userId))[0];
     if (!projectId) return c.json({ ok: true, data: { projectId: null, weeks: [], alerts: [] } });
     const { data, error } = await db.rpc('weekly_prompt_scores', { p_project_id: projectId, p_weeks: 6 });
     if (error) return dbError(c, error);

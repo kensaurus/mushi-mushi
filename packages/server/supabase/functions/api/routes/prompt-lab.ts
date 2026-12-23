@@ -3,7 +3,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
-import { dbWriteError, dbError, callerProjectIds } from '../shared.ts';
+import { dbWriteError, dbError, callerProjectIds, callerReachableProjectIds } from '../shared.ts';
 import {
   CUSTOMIZABLE_PROMPT_STAGES,
   isCustomizablePromptStage,
@@ -304,7 +304,9 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const userId = c.get('userId') as string;
     const body = await c.req.json().catch(() => ({}));
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    // A named app may be in another team; without one it is the first of the chosen team.
+    const named = body.projectId && (await callerReachableProjectIds(c, db, userId)).includes(body.projectId) ? (body.projectId as string) : null;
+    const projectIds = named ? [named] : await callerProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       return c.json(
         {
@@ -338,8 +340,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
         { ok: false, error: { code: 'BAD_INPUT', message: 'promptTemplate required' } },
         400,
       );
-    const projectId =
-      body.projectId && projectIds.includes(body.projectId) ? body.projectId : projectIds[0];
+    const projectId = projectIds[0]!;
     // ADR 0089: prompts change what every report is classified with.
     const denied = await projectConfigDenied(c, db, projectId, userId, 'change prompts');
     if (denied) return denied;
@@ -388,7 +389,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const id = c.req.param('id')!;
     const body = await c.req.json().catch(() => ({}));
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
 
     const { data: existing } = await db
@@ -536,7 +537,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const userId = c.get('userId') as string;
     const id = c.req.param('id')!;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     const { data: existing } = await db
       .from('prompt_versions')

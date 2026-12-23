@@ -1158,7 +1158,8 @@ export function registerAdminOpsRoutes(app: Hono<{ Variables: Variables }>): voi
   app.post('/v1/admin/compliance/evidence/refresh', jwtAuth, async (c) => {
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await ownedProjectIds(db, userId);
+    // The audit row goes to an app of the chosen team.
+    const projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     if (projectIds.length === 0)
       return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'No projects' } }, 403);
 

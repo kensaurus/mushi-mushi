@@ -18,7 +18,7 @@ import {
   accessibleProjectIds,
   dbError,
   ownedProjectIds,
-  callerProjectIds,
+  callerReachableProjectIds,
   enumerateAccessibleProjectIds,
   resolveOwnedProject,
 } from '../shared.ts'
@@ -430,7 +430,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       // must be able to reach the project. Org-scoped keys previously skipped
       // both checks and could read any project's logs by id.
       const userId = c.get('userId') as string
-      const reachable = await callerProjectIds(c, db, userId)
+      const reachable = await callerReachableProjectIds(c, db, userId)
       if (!reachable.includes(targetProjectId)) {
         return c.json(
           { ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } },

@@ -27,6 +27,7 @@ import { resolveLlmKeySources, type LlmProvider } from '../../_shared/byok.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
+import { enumerateAccessibleProjectIds } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { dbError } from '../shared.ts'
 
@@ -128,7 +129,7 @@ app.get(
 // ---------------------------------------------------------------------------
 // GET /v1/admin/privacy-status
 // Dashboard/MCP route — project from query param or header, falling back to
-// the first accessible project.  Accepts all project-ID header variants that
+// the first app of the chosen team (of every team when none is chosen).  Accepts all project-ID header variants that
 // MCP clients and the dashboard use.
 // ---------------------------------------------------------------------------
 app.get('/v1/admin/privacy-status', adminOrApiKey({ scope: 'mcp:read' }), async (c) => {
@@ -150,11 +151,11 @@ app.get('/v1/admin/privacy-status', adminOrApiKey({ scope: 'mcp:read' }), async 
     c.req.header('x-mushi-project-id') ??
     null
 
-  const projectIds = await accessibleProjectIds(db(), userId)
-  if (!projectIds.length) {
+  const named = queryPid && (await accessibleProjectIds(db(), userId)).includes(queryPid)
+  const pid = named ? queryPid : (await enumerateAccessibleProjectIds(c, db(), userId))[0]
+  if (!pid) {
     return c.json({ ok: false, error: 'no_projects' }, 404)
   }
-  const pid = queryPid && projectIds.includes(queryPid) ? queryPid : projectIds[0]
 
   return buildPrivacyStatus(c, pid)
 })

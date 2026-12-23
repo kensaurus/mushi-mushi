@@ -66,7 +66,7 @@ import {
 import { liveSyncProjects, type CollectorDeps } from '../../_shared/ci-collector.ts'
 import { buildCiOverview, loadCiOverviewRows } from '../../_shared/ci-overview.ts'
 import { ciGithub, listRunsForHeadSha, rerunFailedJobs, RERUN_REFUSED_DEDUPE_PREFIX, type CiGithub } from '../../_shared/ci-jobs.ts'
-import { callerCanAccessProject, callerProjectIds, jsonError } from '../shared.ts'
+import { callerCanAccessProject, callerProjectIds, callerReachableProjectIds, jsonError } from '../shared.ts'
 import { registerRunnerIngestRoute } from './ci-runner-ingest.ts'
 import { defaultCiJobDebugDeps, registerCiJobDebugRoutes, type CiJobDebugDeps } from './ci-job-debug.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
@@ -96,6 +96,7 @@ export interface CiRouteDeps {
   jwtAuth: MiddlewareHandler
   claimRateLimit: typeof claimTenantRateLimit
   callerProjectIds: typeof callerProjectIds
+  callerReachableProjectIds: typeof callerReachableProjectIds
   callerCanAccessProject: typeof callerCanAccessProject
   collector: CollectorDeps
   /** A GitHub token for a fix attempt's repository (App installation first, then the project's token). */
@@ -119,6 +120,7 @@ export const defaultCiRouteDeps: CiRouteDeps = {
   jwtAuth: jwtAuth as MiddlewareHandler,
   claimRateLimit: claimTenantRateLimit,
   callerProjectIds,
+  callerReachableProjectIds,
   callerCanAccessProject,
   collector: {
     resolveToken: (db, projectId, installationId) => resolveProjectGithubToken(db as never, projectId, installationId),
@@ -311,9 +313,9 @@ export const costSettingsSchema = z
   .strict()
   .refine((v) => v.wattsLoad >= v.wattsIdle, { message: 'must be at least the idle draw', path: ['wattsLoad'] })
 
-/** The organizations of the projects the caller can read, with names. */
-async function callerOrgs(c: Context, deps: CiRouteDeps, db: Db, userId: string): Promise<Array<{ id: string; name: string | null }>> {
-  const projectIds = await deps.callerProjectIds(c, db, userId)
+/** The organizations of the projects the caller can read, with names; of all their teams when one is named. */
+async function callerOrgs(c: Context, deps: CiRouteDeps, db: Db, userId: string, named: boolean): Promise<Array<{ id: string; name: string | null }>> {
+  const projectIds = await (named ? deps.callerReachableProjectIds : deps.callerProjectIds)(c, db, userId)
   if (projectIds.length === 0) return []
   const { data, error } = await db.from('projects').select('organization_id, organizations!projects_organization_id_fkey(name)').in('id', projectIds)
   if (error) throw new Error(`projects read failed: ${error.message}`)
@@ -328,7 +330,7 @@ async function callerOrgs(c: Context, deps: CiRouteDeps, db: Db, userId: string)
 async function resolveCostOrg(c: Context, deps: CiRouteDeps, db: Db, userId: string, requestedOrg: string | null): Promise<{ orgId: string } | { response: Response }> {
   let orgs: Array<{ id: string; name: string | null }>
   try {
-    orgs = await callerOrgs(c, deps, db, userId)
+    orgs = await callerOrgs(c, deps, db, userId, !!requestedOrg)
   } catch {
     return { response: jsonError(c, 'DB_ERROR', 'Could not read your organizations.', 500) }
   }

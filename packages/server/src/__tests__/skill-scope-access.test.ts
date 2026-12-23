@@ -28,7 +28,7 @@ vi.mock('../../supabase/functions/_shared/tenant-observability.ts', () => ({ cla
 vi.mock('../../supabase/functions/_shared/rag.ts', () => ({ getRelevantCode: async () => [] }))
 vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEvent: async () => {} }))
 vi.mock('../../supabase/functions/_shared/agent-adapters.ts', () => ({ stopCursorAgentLatestRun: async () => 'stopped' }))
-vi.mock('../../supabase/functions/api/shared.ts', () => ({ assertCallerProjectScope: () => null, assertTargetProjectAccess: async () => ({ ok: true }) }))
+vi.mock('../../supabase/functions/api/shared.ts', () => ({ assertCallerProjectScope: () => null, assertTargetProjectAccess: async () => ({ ok: true }), enumerateAccessibleProjectIds: async () => [MINE] }))
 
 ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
 const { registerSkillsRoutes } = await import('../../supabase/functions/api/routes/skills.ts')

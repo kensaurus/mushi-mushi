@@ -11,6 +11,7 @@ import {
   dbError,
   dbErrorAs,
   callerProjectIds,
+  callerReachableProjectIds,
   canAccessReportProject,
   reportNotFoundResponse,
   resolveOwnedProject,
@@ -1089,7 +1090,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // Scope: every project the caller can access (owner OR org member).
     // Optional projectId narrows further; we still require it to be inside
     // the accessible set so a member can't NL-query a project they don't see.
-    let projectIds = await callerProjectIds(c, db, userId);
+    // Not narrowed to the chosen team: the first app's AI key pays, so that is a decision of its own.
+    let projectIds = await callerReachableProjectIds(c, db, userId);
     if (body.projectId) {
       if (!projectIds.includes(body.projectId)) {
         return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
@@ -1612,7 +1614,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const userId = c.get('userId') as string;
     const db = getServiceClient();
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
 
     const { data: report, error } = await db
       .from('reports')
@@ -1640,7 +1642,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const userId = c.get('userId') as string;
     const db = getServiceClient();
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
 
     const { data: report, error } = await db
       .from('reports')
@@ -1708,7 +1710,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // Resolve the report's owning project within the caller's scope (handles
     // org-scoped keys via callerProjectIds) before posting the reply.
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Report not found' } }, 404);
     }
@@ -1772,7 +1774,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     const body = await c.req.json();
     const db = getServiceClient();
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
 
     const allowedFields: Record<string, boolean> = {
       status: true,
@@ -2217,7 +2219,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       return c.json(
         { ok: false, error: { code: 'NO_PROJECTS', message: 'No accessible projects for this user' } },
@@ -2656,7 +2658,7 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // Scope every write to projects this admin can still access so a stolen
     // undo call can't rewrite history across account boundaries. Teams v1:
     // org members with read access can also undo their own actions.
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0) {
       return c.json(
         { ok: false, error: { code: 'NO_PROJECTS', message: 'No accessible projects for this user' } },

@@ -6,7 +6,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { createExternalIssue, listSyncDestinations } from '../../_shared/integrations.ts';
-import { dbWriteError, dbError, callerProjectIds, isProjectAdmin, requireProjectAdmin, resolveOwnedProject, resolveAccessibleOrg } from '../shared.ts';
+import { dbWriteError, dbError, callerProjectIds, callerReachableProjectIds, isProjectAdmin, requireProjectAdmin, resolveOwnedProject, resolveAccessibleOrg } from '../shared.ts';
 import {
   normalizeSentryProjectSlugField,
   parseSentryExtraProjectSlugs,
@@ -1235,7 +1235,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const userId = c.get('userId') as string;
     const reportId = c.req.param('reportId')!;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data: report } = await db
       .from('reports')
       .select('id, project_id, summary, description, category, severity, component, metadata:custom_metadata')

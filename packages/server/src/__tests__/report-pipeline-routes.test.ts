@@ -47,6 +47,7 @@ vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {
     canAccessReportProject: async (_c: unknown, _db: unknown, _u: string, pid: string) => pid === P,
     userCanAccessProject: async (_db: unknown, _u: string, pid: string) => (pid === P ? { allowed: true, role } : { allowed: false, role: null }),
     callerProjectIds: async () => [P],
+    callerReachableProjectIds: async () => [P],
   }
 })
 

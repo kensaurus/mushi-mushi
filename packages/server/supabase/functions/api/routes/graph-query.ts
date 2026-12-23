@@ -6,7 +6,7 @@ import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { getAvailableTags } from '../../_shared/ontology.ts';
 import { executeNaturalLanguageQuery, sanitizeSql } from '../../_shared/nl-query.ts';
-import { callerProjectIds, dbError, resolveOwnedProject } from '../shared.ts';
+import { callerProjectIds, callerReachableProjectIds, dbError, resolveOwnedProject } from '../shared.ts';
 import { asRead } from '../../_shared/request-write-scope.ts';
 
 /** Canvas fetch caps. The console says "showing N of total" when a cap bites. */
@@ -117,8 +117,8 @@ export async function reportGroupNames(
  * budget). A query is a POST, so a viewer's apps leave the caller's list; one they can still read
  * means they are a viewer, refused in words instead of an empty answer.
  */
-async function viewerAiRefusal(c: Context, db: ReturnType<typeof getServiceClient>, userId: string, writable: string[]): Promise<Response | null> {
-  if (writable.length || !(await asRead(() => callerProjectIds(c, db, userId))).length) return null;
+async function viewerAiRefusal(c: Context, db: ReturnType<typeof getServiceClient>, userId: string, writable: string[], apps = callerProjectIds): Promise<Response | null> {
+  if (writable.length || !(await asRead(() => apps(c, db, userId))).length) return null;
   return c.json({ ok: false, error: { code: 'FORBIDDEN', message: "Viewers can't run AI questions or searches." } }, 403);
 }
 
@@ -470,7 +470,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
     const nodeId = c.req.param('nodeId')!;
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data: node, error } = await db
       .from('graph_nodes')
       .select('id, project_id, node_type, label, metadata, last_traversed_at, created_at')
@@ -488,7 +488,7 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
     const nodeId = c.req.param('nodeId')!;
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data: node } = await db
       .from('graph_nodes')
       .select('id')
@@ -558,8 +558,9 @@ export function registerGraphQueryRoutes(app: Hono<{ Variables: Variables }>): v
       );
 
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
-    const refused = await viewerAiRefusal(c, db, userId, projectIds);
+    // Not narrowed to the chosen team: the first app's AI key pays, so that is a decision of its own.
+    const projectIds = await callerReachableProjectIds(c, db, userId);
+    const refused = await viewerAiRefusal(c, db, userId, projectIds, callerReachableProjectIds);
     if (refused) return refused;
 
     // SEC (Wave S1 / S-3): per-user hourly rate limit. The NL endpoint fans

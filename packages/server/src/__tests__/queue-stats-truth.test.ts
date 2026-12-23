@@ -24,6 +24,7 @@ vi.mock('../../supabase/functions/api/helpers.ts', () => ({
 vi.mock('../../supabase/functions/api/shared.ts', () => ({
   dbError: vi.fn((c: Ctx, err: { message: string }) => c.json({ ok: false, error: { code: 'DB_ERROR', message: err.message } }, 500)),
   callerProjectIds: async () => ['p1'],
+  callerReachableProjectIds: async () => ['p1'],
   userCanAccessProject: async () => ({ allowed: true, role: currentRole }),
 }))
 

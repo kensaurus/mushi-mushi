@@ -27,7 +27,7 @@ import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { logAudit } from '../../_shared/audit.ts'
-import { callerProjectIds, canAccessReportProject, dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { callerReachableProjectIds, canAccessReportProject, dbError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { triggerClassification } from '../helpers.ts'
 import { applyTriageRetry, type TriggerClassification } from '../queue-actions.ts'
@@ -114,7 +114,7 @@ export function registerReportPipelineRoutes(app: Hono<{ Variables: Variables }>
     if (!SHORT_REPORT_ID.test(prefix)) return notFound()
     const userId = c.get('userId') as string
     const db = getServiceClient()
-    const projectIds = await callerProjectIds(c, db, userId)
+    const projectIds = await callerReachableProjectIds(c, db, userId)
     if (projectIds.length === 0) return notFound()
     const { lo, hi } = uuidPrefixRange(prefix)
     const { data, error } = await db

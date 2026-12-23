@@ -125,7 +125,7 @@ import {
   takesCapturesOnly,
   takesQueueOnly,
 } from '../../_shared/work-lanes.ts'
-import { callerCanAccessProject, callerCanAccessProjects, callerProjectIds } from '../shared.ts'
+import { callerCanAccessProject, callerCanAccessProjects, callerReachableProjectIds } from '../shared.ts'
 import { flagClaim, flagsFor, registerWorkStatusRoutes } from './work-status.ts'
 import { cursorLoginView, parseStoredCursorLogin } from '../../_shared/cursor-login.ts'
 import { err, HOST_COLUMNS, LANE_COLUMNS, laneAgentOf, readLanesWithAgent, registerWorkerHeartbeatRoute, workerOnly, type HostRow, type LaneRow } from './work-heartbeat.ts'
@@ -220,7 +220,8 @@ export const defaultWorkRouteDeps: WorkRouteDeps = {
   jwtAuth: jwtAuth as MiddlewareHandler,
   access: (c, db, userId, projectId) => callerCanAccessProject(c, db, userId, projectId),
   accessMany: (c, db, userId, projectIds) => callerCanAccessProjects(c, db, userId, projectIds),
-  projectIds: (c, db, userId) => callerProjectIds(c, db, userId),
+  // A person's machines work for apps of all their teams, and "pause all" on one reaches every lane of it.
+  projectIds: (c, db, userId) => callerReachableProjectIds(c, db, userId),
   claimRateLimit: (db, key, limit, windowSec) => claimTenantRateLimit(db, key, limit, windowSec),
   logAudit,
   fileFinding: fileAuditFinding,

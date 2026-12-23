@@ -26,7 +26,7 @@ import { requireAuthOrApiKey } from '../middleware/auth.ts'
 import { checkProjectAccessIfNamed } from '../middleware/project.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
-import { dbError, assertCallerProjectScope, assertTargetProjectAccess } from '../shared.ts'
+import { dbError, assertCallerProjectScope, assertTargetProjectAccess, enumerateAccessibleProjectIds } from '../shared.ts'
 import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '../../_shared/tenant-observability.ts'
 import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts'
 import { getRelevantCode } from '../../_shared/rag.ts'
@@ -182,6 +182,13 @@ async function requestScope(c: Context<{ Variables: Variables }>): Promise<Skill
   return await skillScope(db(), named ? [named] : await callerProjectIds(c))
 }
 
+/** As {@link requestScope} for the catalog list: with no app named, the apps of the chosen team. */
+async function listScope(c: Context<{ Variables: Variables }>): Promise<SkillScope> {
+  const userId = c.get('userId') as string | undefined
+  if (projectIdFromRequest(c) || c.get('authMethod') === 'apiKey' || !userId) return await requestScope(c)
+  return await skillScope(db(), await enumerateAccessibleProjectIds(c, db(), userId))
+}
+
 /** Apps the caller can open: the key's own app, or every app the user can. */
 async function callerProjectIds(c: Context<{ Variables: Variables }>): Promise<string[]> {
   if (c.get('authMethod') === 'apiKey') {
@@ -332,7 +339,7 @@ function skillsRoutes() {
     // (comma = OR separator, parens = grouping, * / % = wildcards, \ = escape)
     // to prevent a crafted `q` from injecting extra filter conditions.
     const safe = search ? search.replace(/[,()*%\\]/g, ' ').trim() : ''
-    const scope = await requestScope(c)
+    const scope = await listScope(c)
     const pageQuery = (from: number, to: number) => {
       let q = db()
         .from('agent_skills')

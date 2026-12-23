@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-lists-count-the-chosen-workspace",
+      "date": "2026-12-24",
+      "title": "Lists and Ask Mushi stay in the workspace you chose",
+      "summary": "With no app chosen, bugs, fixes, the queue, quality scores and Home list and count only the apps of the workspace you chose. Ask Mushi answers about that workspace's first app, and says so when it has none yet. A link to a bug in another workspace still opens."
+    },
+    {
       "id": "2026-12-24-report-created-title-is-the-stored-text",
       "date": "2026-12-24",
       "title": "The report.created event names a report by its stored text",

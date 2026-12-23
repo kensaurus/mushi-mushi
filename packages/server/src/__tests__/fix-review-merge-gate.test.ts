@@ -133,6 +133,7 @@ vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => {
     ...actual,
     callerCanAccessProject: async () => ({ allowed: true, role: mocks.role.value }),
     callerProjectIds: async () => [P],
+    callerReachableProjectIds: async () => [P],
   }
 })
 

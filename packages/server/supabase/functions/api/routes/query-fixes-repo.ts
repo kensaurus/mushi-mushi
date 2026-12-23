@@ -79,7 +79,7 @@ import { resolveBranchForConnect } from '../../_shared/github-branch.ts';
 import { canMergeReportGroups, mergeReportGroups } from '../../_shared/report-groups.ts';
 import { noPrCategoryFromError, noPrErrorText, parseDeclaredVerdict } from '../../_shared/cloud-agent-no-pr.ts';
 import type { NoPrCategory } from '../../_shared/agent-verdict.ts';
-import { dbError, ownedProjectIds, callerProjectIds, resolveOwnedProject, scopedOwnedProjectIds, callerCanAccessProject } from '../shared.ts';
+import { dbError, ownedProjectIds, callerProjectIds, callerReachableProjectIds, resolveOwnedProject, scopedOwnedProjectIds, callerCanAccessProject } from '../shared.ts';
 import {
   canManageProjectSdkConfig,
   coerceSdkConfigUpdate,
@@ -425,7 +425,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     }
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
 
     const { data: sourceGroup } = await db
       .from('report_groups')
@@ -810,7 +810,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const body = await c.req.json();
     const db = getServiceClient();
 
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
 
     const { data: report } = await db
       .from('reports')
@@ -977,7 +977,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const fixId = c.req.param('id')!;
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     const { data } = await db
       .from('fix_attempts')
       .select(
@@ -1302,7 +1302,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const fixId = c.req.param('id')!;
     const userId = c.get('userId') as string;
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     if (projectIds.length === 0)
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Fix not found' } }, 404);
 
@@ -1906,7 +1906,7 @@ export function registerQueryFixesRepoRoutes(app: Hono<{ Variables: Variables }>
     const userId = c.get('userId') as string;
     const body = await c.req.json();
     const db = getServiceClient();
-    const projectIds = await callerProjectIds(c, db, userId);
+    const projectIds = await callerReachableProjectIds(c, db, userId);
     // No app the caller may change (a viewer's apps leave the list in a changing request): not found.
     if (!projectIds.length) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Fix not found' } }, 404);
     if (isWorkerOnlyKey(c)) {
