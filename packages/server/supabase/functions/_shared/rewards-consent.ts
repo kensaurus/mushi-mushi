@@ -78,12 +78,24 @@ export async function saveRewardsAnswer(
 }
 
 /**
+ * Did this report come with a no? The SDK sends the device's no with the report itself (`metadata.rewardsAnswer`). Without proof of the person their
+ * stored answer stays as it is, but this report earns nothing, now and at triage. It can only take points
+ * away from the report it came with, so it needs no proof; any other value changes nothing. A read that
+ * fails counts as a no.
+ */
+export async function reportCameWithNo(db: SupabaseClient, reportId: string): Promise<boolean> {
+  const { data, error } = await db.from('reports').select('id').eq('id', reportId).eq('custom_metadata->>rewardsAnswer', 'no').maybeSingle()
+  return Boolean(error) || data !== null
+}
+
+/**
  * Did the person who sent this report say no to rewards? The report is linked
  * to its person in the background, so an unlinked one is looked up by the id
  * it carries. A read that fails counts as a no: no points rather than points
  * against somebody's answer.
  */
 export async function reporterDeclinedRewards(db: SupabaseClient, reportId: string): Promise<boolean> {
+  if (await reportCameWithNo(db, reportId)) return true
   const { data: report, error } = await db
     .from('reports')
     .select('end_user_id, reporter_user_id, project_id')

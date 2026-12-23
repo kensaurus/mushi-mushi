@@ -62,6 +62,16 @@ export function answerOf(projectId: string, userId: string): RewardsAnswer | nul
   return mine && (!mine.yes || mine.proof?.textVersion) ? mine : null;
 }
 
+/**
+ * For a report's metadata: this person's no, or the no given before anybody
+ * signed in. The server then gives no points for that report, also when the
+ * app cannot prove who they are.
+ */
+export function noWithReport(projectId: string, userId?: string): { rewardsAnswer?: 'no' } {
+  const answer = userId ? answerOf(projectId, userId) : read(projectId)[''];
+  return answer?.yes === false ? { rewardsAnswer: 'no' } : {};
+}
+
 /** Somebody signed out: every yes goes, a no stays. */
 export function forgetYes(projectId: string): void {
   const { '': _waiting, ...all } = read(projectId);

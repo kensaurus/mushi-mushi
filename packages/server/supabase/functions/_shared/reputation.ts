@@ -16,7 +16,7 @@ import { log } from './logger.ts'
 import { dbDiagnosticMessage, logDbFailure } from './error-codes.ts'
 import { createNotification, buildNotificationMessage } from './notifications.ts'
 import { evaluateTier } from './tier-evaluator.ts'
-import { mayEarn, reporterDeclinedRewards, REWARDS_CONSENT_COLUMNS, rewardsAnswer, type RewardsConsentRow } from './rewards-consent.ts'
+import { mayEarn, reportCameWithNo, reporterDeclinedRewards, REWARDS_CONSENT_COLUMNS, rewardsAnswer, type RewardsConsentRow } from './rewards-consent.ts'
 
 const rlog = log.child('reputation')
 
@@ -228,7 +228,7 @@ export interface AwardActivityOptions {
   metadata?: Record<string, unknown>
   /** Reporter token hash for the legacy reporter_reputation row (optional) */
   reporterTokenHash?: string | null
-  /** Report ID used for points_awarded notification (optional) */
+  /** The report the points are for (optional): for the notification, and a no that came with it stops them. */
   reportId?: string | null
   /**
    * Whether this request proved who the end user is (host JWT or a signed
@@ -293,6 +293,10 @@ export async function awardPointsForEndUser(
   if (personErr) rlog.warn('consent_read_failed', { action, error: personErr.message })
   if (personErr || !mayEarn(rewardsAnswer(person as RewardsConsentRow | null), action)) {
     return { pointsAwarded: 0, totalPoints: 0, rejectedReason: personErr ? 'consent_unread' : 'not_opted_in', tierChanged: false }
+  }
+
+  if (reportId && (await reportCameWithNo(db, reportId))) {
+    return { pointsAwarded: 0, totalPoints: 0, rejectedReason: 'declined_with_report', tierChanged: false }
   }
 
   // 1. Load DB rule (fallback: legacy table)

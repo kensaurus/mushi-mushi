@@ -57,42 +57,43 @@ export function tierBadge(name: string): HTMLElement {
  * any language, and this changes with it: older answers then name the words
  * they were given to.
  */
-export const CONSENT_TEXT_VERSION = 'mushi-2026-12-23b';
+export const CONSENT_TEXT_VERSION = 'mushi-2026-12-23c';
 
 /**
  * What a yes records (rewards.ts, end_user_activity), all of it: pages, minutes, pressed
- * elements, the app's own actions, reports. Record something new and it is named here first.
+ * elements, the app's own actions. Reports earn points without a yes, so they are not on the
+ * list: a no stops their points (rewards-answer.ts, noWithReport). Record something new and it is named here first.
  * The question in every language of the widget (i18n/).
  * Kept here so it loads with the question.
  */
 export const CONSENT_COPY: Record<string, { title: string; body: string; yes: string; no: string }> = {
   en: {
     title: 'Earn rewards',
-    body: 'Help improve this app and earn points, badges and perks. If you say yes, the app records with your account: the pages you open, how long you stay, the buttons you press, other steps you complete, and the reports you send.',
+    body: 'Help improve this app and earn points, badges and perks. If you say yes, the app records with your account: the pages you open, how long you stay, the buttons you press and other steps you complete. Reports you send earn points unless you say no.',
     yes: 'Enable',
     no: 'No thanks',
   },
   ja: {
     title: '特典を受け取る',
-    body: 'アプリの改善に協力すると、ポイント、バッジ、特典がもらえます。参加すると、開いたページ、利用時間、押したボタン、そのほかの完了した操作、送信した報告が、あなたのアカウントとともに記録されます。',
+    body: 'アプリの改善に協力すると、ポイント、バッジ、特典がもらえます。参加すると、開いたページ、利用時間、押したボタン、そのほかの完了した操作が、あなたのアカウントとともに記録されます。送信した報告には、「参加しない」を選ばないかぎりポイントが付きます。',
     yes: '参加する',
     no: '参加しない',
   },
   th: {
     title: 'รับรางวัล',
-    body: 'ช่วยปรับปรุงแอปนี้ แล้วรับคะแนน เหรียญตรา และสิทธิพิเศษ หากคุณเข้าร่วม แอปจะบันทึกข้อมูลต่อไปนี้ไว้กับบัญชีของคุณ: หน้าที่คุณเปิด ระยะเวลาที่คุณใช้งาน ปุ่มที่คุณกด ขั้นตอนอื่น ๆ ที่คุณทำสำเร็จ และรายงานที่คุณส่ง',
+    body: 'ช่วยปรับปรุงแอปนี้ แล้วรับคะแนน เหรียญตรา และสิทธิพิเศษ หากคุณเข้าร่วม แอปจะบันทึกข้อมูลต่อไปนี้ไว้กับบัญชีของคุณ: หน้าที่คุณเปิด ระยะเวลาที่คุณใช้งาน ปุ่มที่คุณกด และขั้นตอนอื่น ๆ ที่คุณทำสำเร็จ รายงานที่คุณส่งจะได้รับคะแนน เว้นแต่คุณจะปฏิเสธ',
     yes: 'เข้าร่วม',
     no: 'ไม่ ขอบคุณ',
   },
   es: {
     title: 'Gana recompensas',
-    body: 'Ayuda a mejorar esta aplicación y gana puntos, insignias y ventajas. Si aceptas, la aplicación registra con tu cuenta: las páginas que abres, el tiempo que pasas, los botones que pulsas, otros pasos que completas y los informes que envías.',
+    body: 'Ayuda a mejorar esta aplicación y gana puntos, insignias y ventajas. Si aceptas, la aplicación registra con tu cuenta: las páginas que abres, el tiempo que pasas, los botones que pulsas y otros pasos que completas. Los informes que envías dan puntos, salvo que digas que no.',
     yes: 'Activar',
     no: 'No, gracias',
   },
   zh: {
     title: '获取奖励',
-    body: '帮助改进此应用，即可获得积分、徽章和福利。如果您同意，应用会将以下内容与您的账户一起记录：您打开的页面、停留时间、点击的按钮、完成的其他操作以及您提交的报告。',
+    body: '帮助改进此应用，即可获得积分、徽章和福利。如果您同意，应用会将以下内容与您的账户一起记录：您打开的页面、停留时间、点击的按钮以及完成的其他操作。您提交的报告会获得积分，除非您选择不参加。',
     yes: '开启',
     no: '不用了',
   },

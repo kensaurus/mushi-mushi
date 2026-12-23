@@ -34553,8 +34553,8 @@ SDK or your app asked. Nobody loses points they already have.
 The answer reaches the server when your app proves who the person is, with
 `verifyUserToken` or `identifyWithToken()`. Then it counts on every device, and a no on
 one device stops the others. Without that proof, anybody could answer for somebody else,
-so a known person's answer stays in their browser: activity stops there after a no, but
-their reports go on earning points. A browser keeps a no after they sign out, without
+so a known person's answer stays in their browser. After a no, activity stops there, and
+each report they send from it carries the no and earns nothing. A browser keeps a no after they sign out, without
 their id, so they are not asked again; it forgets a yes.
 
 For a switch on your own settings page, call

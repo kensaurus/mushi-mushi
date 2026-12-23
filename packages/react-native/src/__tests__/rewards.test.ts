@@ -70,6 +70,29 @@ describe('the answer about rewards', () => {
     expect(await recorded(r)).toEqual([])
   })
 
+  it('a no goes with their reports, also after a restart, and with nobody else\'s', async () => {
+    const r = start()
+    expect(await r.saidNo()).toBe(false)
+    r.answer(false)
+    expect(await r.saidNo()).toBe(true)
+    await settled()
+    expect(await start().saidNo()).toBe(true)
+    who = { id: 'bob' }
+    expect(await start().saidNo()).toBe(false)
+    who = null
+    expect(await start().saidNo()).toBe(false)
+    who = { id: 'ann' }
+    r.answer(true, 'v1')
+    expect(await r.saidNo()).toBe(false)
+  })
+
+  it('a no given before the sign-in already counts for reports', async () => {
+    who = null
+    const r = start()
+    r.answer(false)
+    expect(await r.saidNo()).toBe(true)
+  })
+
   it('a no drops what waits', async () => {
     const r = start()
     r.answer(true, 'v1')

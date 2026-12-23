@@ -713,7 +713,8 @@ export function MushiProvider({ children, config: configProp, ...barePropConfig 
       // The host's diagnostics, read now (setDiagnosticsProvider): fresher than
       // anything pushed earlier with setMetadata, so they win on a shared key.
       const hostDiagnostics = await collectDiagnostics(diagnosticsProviderRef.current)
-      const mergedAll = { ...contextMeta, ...metadataRef.current, ...(hostDiagnostics ?? {}) }
+      const saidNo = await rewardsRef.current?.saidNo()
+      const mergedAll = { ...contextMeta, ...metadataRef.current, ...(hostDiagnostics ?? {}), ...(saidNo ? { rewardsAnswer: 'no' } : {}) }
       const merged = Object.keys(mergedAll).length > 0 ? mergedAll : undefined
 
       // Snapshot the breadcrumb ring and derive a chronological repro timeline

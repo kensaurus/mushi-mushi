@@ -99,6 +99,12 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
       save({ who: id ? personMark(id) : '', v: yes ? v : undefined, u: 1 })
       if (id) void send(id).catch(() => {})
     },
+    /** Their no, or one given before anybody signed in: it goes with each report, which then earns nothing. */
+    async saidNo() {
+      const answer = await load()
+      const id = person()?.id
+      return !!answer && !answer.v && (!answer.who || (!!id && answer.who === personMark(id)))
+    },
     /** The timer: an answer the server missed, then the activity. */
     async flush(activity: boolean) {
       const who = person()

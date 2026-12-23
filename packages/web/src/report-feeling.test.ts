@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Mushi } from './mushi';
+import { keepAnswer } from './rewards-answer';
 import type { MushiConfig } from '@mushi-mushi/core';
 
 const CONFIG: MushiConfig = {
@@ -70,5 +71,13 @@ describe('reporter feeling on the wire', { timeout: 30_000 }, () => {
   it('sends no feeling key when the reporter skipped the step', async () => {
     const body = await describeAndSend();
     expect(body).not.toHaveProperty('feeling');
+    expect(body.metadata).not.toHaveProperty('rewardsAnswer');
+  });
+
+  it('sends the no to rewards that was given on this device', async () => {
+    keepAnswer(CONFIG.projectId, null, { yes: false });
+    const body = await describeAndSend();
+    localStorage.clear();
+    expect(body.metadata).toMatchObject({ rewardsAnswer: 'no' });
   });
 });

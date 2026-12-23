@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enqueue, flush, forgetRewards, initRewards, setRewardsConsent, teardown, type RewardsContext } from './rewards';
-import { answerOf, keepAnswer } from './rewards-answer';
+import { answerOf, keepAnswer, noWithReport } from './rewards-answer';
 import { CONSENT_COPY, CONSENT_TEXT_VERSION } from './rewards-ui';
 import { sha256Hex } from '@mushi-mushi/core';
 import { getAvailableLocales } from './i18n';
@@ -268,11 +268,33 @@ describe('setRewardsConsent', () => {
   });
 });
 
+describe('a no goes with each report', () => {
+  const NO = { rewardsAnswer: 'no' };
+  it("theirs, also after signing out and in, never somebody else's", () => {
+    said(false);
+    forgetRewards(PID);
+    expect(noWithReport(PID, 'person')).toEqual(NO);
+    expect(noWithReport(PID, 'another')).toEqual({});
+    expect(noWithReport(PID)).toEqual({});
+  });
+  it('given before the sign-in, it counts for reports sent before and after', () => {
+    keepAnswer(PID, null, { yes: false });
+    expect(noWithReport(PID)).toEqual(NO);
+    expect(noWithReport(PID, 'person')).toEqual(NO);
+  });
+  it('nothing after a yes, or without an answer', () => {
+    expect(noWithReport(PID, 'person')).toEqual({});
+    said(false);
+    said(true);
+    expect(noWithReport(PID, 'person')).toEqual({});
+  });
+});
+
 describe('the words', () => {
   // A new text gets a new version; then write the new pair here.
   it('have the version they are stored with', async () => {
     const digest = (await sha256Hex(JSON.stringify(CONSENT_COPY))).slice(0, 12);
-    expect({ [CONSENT_TEXT_VERSION]: digest }).toEqual({ 'mushi-2026-12-23b': 'e1df4344b8b7' });
+    expect({ [CONSENT_TEXT_VERSION]: digest }).toEqual({ 'mushi-2026-12-23c': 'bff076ac16ec' });
   });
 
   it('exist in every language of the widget', () => {

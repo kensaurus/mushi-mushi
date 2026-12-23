@@ -145,6 +145,21 @@ describe('a yes to rewards', () => {
     expect(answerOf(PID, 'person-a')).toBeNull();
   });
 
+  it('a no goes with each report they send, without proof, and with nobody else\'s', async () => {
+    const sdk = Mushi.init(asking);
+    const sent = async () => (await lastReport(sdk)).body.metadata.rewardsAnswer;
+    sdk.identify('person-a');
+    expect(await sent()).toBeUndefined();
+    sdk.setRewardsConsent('denied');
+    expect(await sent()).toBe('no');
+    sdk.identify('person-b');
+    expect(await sent()).toBeUndefined();
+    sdk.identify('person-a');
+    expect(await sent()).toBe('no');
+    sdk.setRewardsConsent('granted', { textVersion: 't1' });
+    expect(await sent()).toBeUndefined();
+  });
+
   it('reaches the server only with proof of who they are', async () => {
     const sdk = Mushi.init(asking);
     const about = () => calls.filter((c) => c.url.includes('/me/consent'));

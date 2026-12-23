@@ -15,10 +15,12 @@ vi.mock('../../supabase/functions/_shared/tier-evaluator.ts', () => ({ evaluateT
 
 let reputation: typeof import('../../supabase/functions/_shared/reputation.ts')
 let consent: typeof import('../../supabase/functions/_shared/rewards-consent.ts')
+let triage: typeof import('../../supabase/functions/_shared/triage-points.ts')
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
   reputation = await import('../../supabase/functions/_shared/reputation.ts')
   consent = await import('../../supabase/functions/_shared/rewards-consent.ts')
+  triage = await import('../../supabase/functions/_shared/triage-points.ts')
 })
 
 const AT = '2026-12-01T00:00:00.000Z'
@@ -40,6 +42,8 @@ const dbWith = (answer: keyof typeof ANSWERS, failRead?: (t: string) => string |
         { id: 'linked', project_id: 'p', end_user_id: 'eu', reporter_user_id: 'x' },
         { id: 'not-yet-linked', project_id: 'p', end_user_id: null, reporter_user_id: 'x' },
         { id: 'anonymous', project_id: 'p', end_user_id: null, reporter_user_id: null },
+        { id: 'with-a-no', project_id: 'p', end_user_id: 'eu', reporter_user_id: 'x', reporter_token_hash: 'h', status: 'new', custom_metadata: { rewardsAnswer: 'no' } },
+        { id: 'with-another-value', project_id: 'p', end_user_id: 'eu', reporter_user_id: 'x', reporter_token_hash: 'h', status: 'new', custom_metadata: { rewardsAnswer: 'maybe' } },
       ],
     },
     { autoId: true, failRead },
@@ -82,6 +86,35 @@ describe('awardPoints for a report', () => {
     const db = dbWith(answer)
     expect((await reputation.awardPoints(db as never, 'p', 'h', { action: 'confirmed' }, reportId)).points).toBe(50)
     expect(db.table('reporter_reputation')).toHaveLength(1)
+  })
+})
+
+describe("a no that comes with the report, from somebody without proof", () => {
+  const submitted = (db: ReturnType<typeof makeFakeDb>, reportId: string) =>
+    reputation.awardPointsForEndUser(db as never, { projectId: 'p', organizationId: 'o', endUserId: 'eu', action: 'report.submitted', reportId })
+
+  it.each(['yes', 'never asked'] as const)('stored answer "%s": that report earns nothing, at submit, triage or later', async (answer) => {
+    const db = dbWith(answer)
+    expect(await submitted(db, 'with-a-no')).toMatchObject({ pointsAwarded: 0, rejectedReason: 'declined_with_report' })
+    await triage.awardTriagedPoints(db as never, 'with-a-no')
+    expect((await reputation.awardPoints(db as never, 'p', 'h', { action: 'confirmed' }, 'with-a-no')).declined).toBe(true)
+    expect(rows(db)).toEqual([])
+    expect(db.table('reporter_reputation')).toEqual([])
+    // Their stored answer is not touched.
+    expect(consent.rewardsAnswer(db.table('end_users')[0] as never)).toBe(answer === 'yes' ? 'yes' : 'unasked')
+  })
+
+  it.each(['linked', 'with-another-value'])('the next report earns points again, and so does one from an older SDK: %s', async (reportId) => {
+    const db = dbWith('yes')
+    await submitted(db, 'with-a-no')
+    expect((await submitted(db, reportId)).pointsAwarded).toBe(10)
+    await triage.awardTriagedPoints(db as never, reportId)
+    expect(rows(db)).toEqual(['report.submitted', 'report.triaged'])
+  })
+
+  it('earns nothing when the report cannot be read', async () => {
+    const db = dbWith('yes', (t) => (t === 'reports' ? 'pooler reset' : null))
+    expect((await submitted(db, 'linked')).pointsAwarded).toBe(0)
   })
 })
 

@@ -74,6 +74,7 @@ import {
   fetchLeaderboard,
   type RewardsContext,
 } from './rewards';
+import { noWithReport } from './rewards-answer';
 import {
   createConsoleCapture,
   createNetworkCapture,
@@ -1676,6 +1677,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         ...(hostDiagnostics ?? {}),
         ...(userInfo ? { user: userInfo } : {}),
         ...(sentryCtx?.release ? { sentryRelease: sentryCtx.release } : {}),
+        ...noWithReport(projectId, userInfo?.id),
       },
       sessionId: getSessionId(),
       reporterToken: getReporterToken(projectId),
@@ -2129,6 +2131,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
           ...(input.severity ? { severity: input.severity } : {}),
           ...(input.component ? { component: input.component } : {}),
           ...(input.source ? { source: input.source } : { source: 'captureEvent' }),
+          ...noWithReport(projectId, userInfo?.id),
         },
         ...(captureBreadcrumbs.length > 0 ? { breadcrumbs: captureBreadcrumbs } : {}),
         ...(mergedTags && Object.keys(mergedTags).length > 0 ? { tags: mergedTags } : {}),
