@@ -51,7 +51,7 @@ sequenceDiagram
 
 The `identify()` call is the gate. Until a user ID is known, the web SDK records
 no rewards activity. Once `identify()` fires (typically on auth state change) and
-the person has opted in, the SDK sends batches with their traits, and the server
+the person has said yes to rewards, the SDK sends batches with their traits, and the server
 upserts an `end_users` record that links their activity and reports from then on.
 
 ---

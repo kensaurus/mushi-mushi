@@ -49,13 +49,15 @@ end_users
   external_user_id     text   — the ID from your auth provider
   email_hash           text?  — SHA-256 of the email, never the email itself
   display_name         text?
-  email                text?
-  provider             text?  — 'google' | 'apple' | 'supabase' | …
+  jwt_provider         text?  — 'google' | 'apple' | 'supabase' | …
+  jwt_subject          text?
+  jwt_verified_at      timestamptz? — set when a host JWT is verified
   opted_in_to_rewards  boolean — counts only with the two fields below
   rewards_consent_at   timestamptz? — when they answered; empty = never asked
   rewards_consent_text text?  — version of the text they answered
-  jwt_verified_at      timestamptz? — set when P2 host JWT is verified
-  reporter_token_hash  text?  — bridges anonymous activity
+  anti_fraud_flags     text[]
+  traits               jsonb
+  first_seen_at        timestamptz
   last_seen_at         timestamptz
   created_at           timestamptz
   updated_at           timestamptz
@@ -121,7 +123,7 @@ flowchart TD
   B -- yes --> C{rewards on for the project?}
   C -- no --> X2["200, nothing accepted"]
   C -- yes --> D["resolveEndUser: find or create"]
-  D --> E{opted in to rewards?}
+  D --> E{said yes to rewards?}
   E -- no --> X2
   E -- yes --> F{"project can verify its users, and this batch has no proof?"}
   F -- yes --> X2
@@ -155,14 +157,14 @@ sequenceDiagram
   participant API as Mushi Mushi API
 
   Auth->>Mushi: identify(userId, { email, name })
-  Note over Mushi: waits for the person's consent (consentMode)
+  Note over Mushi: waits for the person's yes (consentMode)
   Note over Mushi: starts trackActivity (if enabled)
   Mushi->>Buffer: accumulate route / click / dwell events
   Mushi->>API: POST /v1/sdk/activity { user_id, user_traits, events }
   Note over Mushi: every flushIntervalMs (default 5 min)
 ```
 
-On the web, the SDK captures these once a person is identified and opted in. The
+On the web, the SDK captures these once a person is identified and has said yes. The
 last two need `trackActivity: true` in `MushiRewardsConfig`:
 
 - `session_minute`: once a minute while the page is open, up to 60 a day

@@ -61,8 +61,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1036 |
-| `public` | 111 |
+| `internal` | 1035 |
+| `public` | 112 |
 
 ## Routes by path
 
