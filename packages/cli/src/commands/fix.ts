@@ -588,6 +588,9 @@ fixes
 interface CliFixReview {
   state: string
   label: string
+  /** The line above the pull request comment, and why the verdict was raised (server 2026-12-24+). */
+  heading?: string | null
+  verdictReason?: string | null
   summary: string | null
   reason: string | null
   findings: Array<{ severity: string; file: string; line: number | null; issue: string; suggested_fix: string }>
@@ -598,6 +601,8 @@ interface CliFixReview {
 
 function printReview(review: CliFixReview): void {
   printLine(review.label)
+  if (review.heading) printLine(review.heading)
+  if (review.verdictReason) printLine(review.verdictReason)
   if (review.reason) printLine(review.reason)
   if (review.summary) printLine(`\n${review.summary}`)
   for (const f of review.findings) {

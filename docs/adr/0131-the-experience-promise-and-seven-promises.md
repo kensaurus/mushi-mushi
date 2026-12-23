@@ -137,6 +137,9 @@ the consensus at κ 0.81). Numbers and method: [docs/experience/validation.md](.
   hold. These four answers are about the diff, like the findings, so the pull request comment shows
   them; the answers about the person's experience stay in the console. They need four weeks of their
   own before anyone decides whether they become a rule.
+  *Amended 2026-12-24:* the line above a review counts only what must change, and names the rule when
+  a rule raised the verdict. The rule about removed behaviour stays as it is: in the last 30 days it
+  raised 32 reviews to fix_first, 1 of them with every removal recorded as asked for (read 2026-12-23).
 - **People filling in who reported a bug.** It is computed from evidence (see Consequences); a
   form field would be skipped or guessed.
 - **Committing the full plan.** It holds report text from private apps and this repository is
