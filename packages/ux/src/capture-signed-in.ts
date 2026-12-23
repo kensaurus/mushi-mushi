@@ -27,15 +27,16 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { BrowserContext } from 'playwright'
+import type { BrowserContext, Page } from 'playwright'
 import { AUDIT_DEFAULT_ALLOW } from './audit.js'
-import { gotoPatiently, openSession, type BrowserSession } from './capture.js'
+import { gotoPatiently, openSession, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import type { CaptureRequest } from './capture-request.js'
 import { discover, newDiscoverRecord } from './discover.js'
 import { captureOrder, coverageFile, EXPLORE_TRIGGERS_PER_STATE, isDynamicRoute, stateUploadKey, underBase } from './explore-plan.js'
 import { redact } from './fresh-eyes.js'
 import { sourceRoutes, trimTrailingSlashes } from './routes.js'
-import { capturePage, readWebBuild, writeCapture } from './scorecard.js'
+import { capturePage, COMPARED_WAIT, readWebBuild, writeCapture, type PageCapture } from './scorecard.js'
+import { secondLoad, type ComparedFacts } from './second-load.js'
 import { SignInError, signIn } from './sign-in.js'
 import { webBuild, type UploadBuild } from './build-info.js'
 
@@ -142,6 +143,99 @@ async function exploreAndCapture(req: CaptureRequest, out: string, session: Brow
   result.explored = { states: surfaces.length, routes: file.routes.length, photographed: photographed.size, coverage: where }
 }
 
+/** Share of a compared capture's minutes past which no page is opened ahead any more. */
+const OPEN_AHEAD_SHARE = 0.35
+/**
+ * Opening ahead only has to make the server build the page: it waits this long for the page to go quiet and
+ * for its placeholders, not the 25 s a picture may take. With that wait 8 pages did not fit into the share
+ * above, and the last page's first picture was also its first build (23 s, 2026-12-23).
+ */
+const OPEN_AHEAD_QUIET_MS = 2500
+const OPEN_AHEAD_CONTENT_MS = 3000
+
+/**
+ * The named pages. A compared capture (`loads: 2`) opens each page once first, in a browser of its own so
+ * the pictures start from the same storage as before, then takes all pages, then all pages again: two loads
+ * of one page are then minutes apart, and a run that ends early has every page once before any page twice.
+ * @internal Exported for tests.
+ */
+export async function capturePages(req: CaptureRequest, out: string, session: BrowserSession, identity: { email: string; password: string } | null, progress: (m: string) => void, result: CaptureRunResult): Promise<void> {
+  const started = Date.now()
+  const total = req.minutes === null ? Infinity : req.minutes * 60_000
+  const late = (share = 1) => Date.now() - started >= total * share
+  const inFreshPage = async <T>(use: (page: Page) => Promise<T>): Promise<T> => {
+    const ctx = await session.freshContext()
+    try {
+      return await use(await ctx.newPage())
+    } finally {
+      await ctx.close()
+    }
+  }
+  const take = (p: CaptureRequest['pages'][number]): Promise<PageCapture> =>
+    inFreshPage((page) => capturePage(page, { baseUrl: req.url, path: p.path, label: p.label, viewport: req.viewport, ignore: session.ignore, linkKey: req.linkKey, ...(req.loads === 2 ? { wait: COMPARED_WAIT } : {}) }))
+  const reasonOf = (err: unknown) => redact(String((err as Error).message ?? err).split('\n')[0]!.slice(0, 300), identity)
+  const write = (c: PageCapture, facts: ComparedFacts) => writeCapture(out, { ...c, facts: redact(facts, identity) })
+
+  if (req.loads === 2) {
+    let ahead = 0
+    for (const p of req.pages) {
+      if (late(OPEN_AHEAD_SHARE)) break
+      ahead++
+      await inFreshPage(async (page) => {
+        await page.setViewportSize(req.viewport)
+        await gotoPatiently(page, surfaceUrl(req.url, p.path))
+        await settle(page, 400, OPEN_AHEAD_QUIET_MS, OPEN_AHEAD_CONTENT_MS)
+      }).catch(() => undefined)
+    }
+    progress(`opened ${ahead} of ${req.pages.length} pages once`)
+  }
+  const failures = new Map<string, string>()
+  const first = new Map<string, { capture: PageCapture; facts: ComparedFacts }>()
+  for (const p of req.pages) {
+    if (late()) {
+      result.failed.push({ path: p.path, reason: 'the time for this capture was used up' })
+      continue
+    }
+    try {
+      const capture = await take(p)
+      // Written now, so a capture that is stopped still has it; "time" stands until the second load is there.
+      const facts: ComparedFacts = { ...capture.facts, key: p.key, ...(req.commit ? { commit: req.commit } : {}), ...(req.loads === 2 ? { second: { missing: 'time' } } : {}) }
+      write(capture, facts)
+      first.set(p.key, { capture, facts })
+      result.taken++
+      progress(`captured ${p.path}`)
+    } catch (err) {
+      const reason = reasonOf(err)
+      failures.set(p.key, reason)
+      progress(`could not capture ${p.path}: ${reason}`)
+    }
+  }
+  for (const p of req.loads === 2 ? req.pages : []) {
+    if (late()) break
+    const got = first.get(p.key)
+    if (!got) {
+      // Its first load failed: this one is its picture, and one of its two loads is missing.
+      if (!failures.has(p.key)) continue
+      await take(p).then((c) => {
+        write(c, { ...c.facts, key: p.key, ...(req.commit ? { commit: req.commit } : {}), second: { missing: 'failed' } })
+        failures.delete(p.key)
+        result.taken++
+        progress(`captured ${p.path} on its second load`)
+      }, (err: unknown) => void failures.set(p.key, reasonOf(err)))
+      continue
+    }
+    const second = await take(p).then((c) => secondLoad(c.facts), (err: unknown) => {
+      progress(`second load of ${p.path} failed: ${reasonOf(err)}`)
+      return { missing: 'failed' as const }
+    })
+    write(got.capture, { ...got.facts, second })
+  }
+  for (const p of req.pages) {
+    const reason = failures.get(p.key)
+    if (reason) result.failed.push({ path: p.path, reason })
+  }
+}
+
 /** Take every page of the request into `out`. Throws SignInError when the account could not sign in. */
 export async function runCaptureRequest(req: CaptureRequest, out: string, progress: (m: string) => void): Promise<CaptureRunResult> {
   mkdirSync(out, { recursive: true })
@@ -190,22 +284,9 @@ export async function runCaptureRequest(req: CaptureRequest, out: string, progre
       await probe.close()
     }
     if (req.mode === 'explore') await exploreAndCapture(req, out, session, identity, progress, result)
-    else progress(`${req.pages.length} page(s) to capture at ${req.viewport.width}x${req.viewport.height}`)
-    for (const p of req.mode === 'explore' ? [] : req.pages) {
-      const ctx = await session.freshContext()
-      const page = await ctx.newPage()
-      try {
-        const cap = await capturePage(page, { baseUrl: req.url, path: p.path, label: p.label, viewport: req.viewport, ignore: session.ignore, linkKey: req.linkKey })
-        writeCapture(out, { ...cap, facts: redact({ ...cap.facts, key: p.key }, identity) })
-        result.taken++
-        progress(`captured ${p.path}`)
-      } catch (err) {
-        const reason = String((err as Error).message ?? err).split('\n')[0]!.slice(0, 300)
-        result.failed.push({ path: p.path, reason: redact(reason, identity) })
-        progress(`could not capture ${p.path}: ${redact(reason, identity)}`)
-      } finally {
-        await ctx.close()
-      }
+    else {
+      progress(`${req.pages.length} page(s) to capture at ${req.viewport.width}x${req.viewport.height}`)
+      await capturePages(req, out, session, identity, progress, result)
     }
   } finally {
     await session.close()

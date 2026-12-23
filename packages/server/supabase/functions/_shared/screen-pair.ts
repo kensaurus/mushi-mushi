@@ -39,6 +39,7 @@
  * Pure: no I/O. Vitest imports it directly.
  */
 
+import { compareLoads, goneControls, type PageSignals, type Uncomparable } from './screen-loads.ts'
 import { pairwiseOutcome, type PairwiseRecord } from './screen-pairwise.ts'
 
 /** Mean |Δ| when the same build is judged twice (0.48 and 0.61 on live data, 2026-12-04). Shown beside a result. */
@@ -54,21 +55,6 @@ export const DEFAULT_SCREEN_FLOOR = 6
 /** Twice the judge's mean noise: a page sitting on the floor does not hold by wobbling across it. */
 export const FLOOR_MARGIN = 1
 
-/** What a capture measured without the judge (mushi-ux facts). */
-export interface PageSignals {
-  overflowX: boolean
-  consoleErrors: number
-  /** Each different error once; null when the capture kept only the count (older uploads). */
-  errorTexts?: readonly string[] | null
-  /** Serious and critical axe results, and their rule ids (color-contrast among them). */
-  axeSerious: number
-  axeRules: readonly string[]
-  /** Visible button and link labels. */
-  controls: readonly string[]
-  /** The address behind each link's words (a fingerprint); absent when the capture kept only words (older CLI). */
-  links?: ReadonlyArray<{ label: string; to: string }> | null
-}
-
 export interface PairSide {
   /** The judge's scores for this page (0-10, higher is better); a second one confirms a drop. */
   judgments: readonly number[]
@@ -76,12 +62,20 @@ export interface PairSide {
   shotHash: string | null
   /** The page did not load: an error page, a blank page or a failed navigation. */
   broken: boolean
+  /** The app has no page at this address: it showed its not-found page (`broken` too). */
+  notFound?: boolean
   /** The page sits behind a sign-in the capture did not have. */
   signInNeeded: boolean
   /** The picture was taken while the page still loaded: it shows the app's menu and nothing of the page itself. */
   unfinished?: boolean
   /** Deterministic facts of the capture; absent on older uploads. */
   signals?: PageSignals | null
+  /** One of its loads still changed when the capture stopped waiting. */
+  neverSettled?: boolean
+  /** Both of its loads ended with the page still showing that it loads. */
+  hangs?: boolean
+  /** The page's second load, or why there is none; absent when the capture loads a page once (older CLI). */
+  second?: { signals: PageSignals | null; broken: boolean; notFound?: boolean } | { missing: 'failed' | 'time' }
 }
 
 export interface PairPage {
@@ -92,11 +86,13 @@ export interface PairPage {
   head: PairSide | null
   /** The page's own judge spread measured before (max gap between two judgments of one picture); null when never measured. */
   spread?: number | null
+  /** A phone app's screen, never opened: the app's folder, and whether the change touches it. No side is captured. */
+  leftOut?: { app: string; changed: boolean }
   /** The side-by-side judgments of this head (ADR 0122); null or absent when none were asked. */
   pairwise?: PairwiseRecord | null
 }
 
-export type NotCheckedWhy = 'no_base' | 'no_head' | 'unscored' | 'broken' | 'loading' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out'
+export type NotCheckedWhy = 'no_base' | 'no_head' | 'new_page' | 'unscored' | 'broken' | 'loading' | 'sign_in' | 'confirming' | 'noisy' | 'comparing' | 'side_by_side_failed' | 'side_by_side_disagrees' | 'side_by_side_timed_out' | Uncomparable
 
 export interface PairResult {
   verdict: 'ship' | 'hold' | 'needs_you'
@@ -105,7 +101,7 @@ export interface PairResult {
   /** Compared pages whose picture changed. */
   changed: number
   /** The largest confirmed drop, or the page that stopped loading. */
-  worst: { path: string; before: number | null; after: number | null; drop: number | null; stoppedLoading: boolean; belowFloor?: boolean; signals?: string[] } | null
+  worst: { path: string; before: number | null; after: number | null; drop: number | null; stoppedLoading: boolean; notFound?: boolean; belowFloor?: boolean; signals?: string[] } | null
   /** Every page that got worse and why, the lead one first (30 at most). Absent when none did. */
   worse?: Array<{ path: string; why: string }>
   notChecked: Array<{ path: string; why: NotCheckedWhy; spread?: number }>
@@ -117,7 +113,7 @@ export interface PairResult {
   line: string
   /** The panel's sentence: the drop against the noise, and what was not checked and why. */
   detail: string
-  /** The links that only got new words, as `detail` says it (ADR 0152): shown on a pass too. Absent when none did. */
+  /** What a reader should know and nothing holds on, as `detail` says it, shown on a pass too: links with new words (ADR 0152), addresses left out. */
   renamed?: string
 }
 
@@ -128,48 +124,6 @@ export function median(xs: readonly number[]): number {
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2
 }
 const range = (xs: readonly number[]): number => (xs.length < 2 ? 0 : Math.max(...xs) - Math.min(...xs))
-
-/** A side that lists this many different errors may have dropped one (mushi-ux MAX_ERROR_TEXTS). */
-const ERROR_TEXTS_FULL = 20
-
-/**
- * Pure: the errors the head has and the base does not. By their words when both
- * captures kept them (numbers aside: ports, line numbers and ids differ on every
- * load), else by the count. The same error printed once more is not a new error.
- */
-function newConsoleErrors(base: PageSignals, head: PageSignals): { count: number; first: string | null } {
-  if (base.errorTexts && head.errorTexts && base.errorTexts.length < ERROR_TEXTS_FULL) {
-    // A number the server's scrub took for a phone number on one side counts as a number too.
-    const plain = (t: string) => t.replace(/\[REDACTED_[A-Z0-9_]+\]|[0-9a-f]*\d[0-9a-f]*/gi, '#')
-    const known = new Set(base.errorTexts.map(plain))
-    const fresh = head.errorTexts.filter((t) => !known.has(plain(t)))
-    return { count: fresh.length, first: fresh[0] ?? null }
-  }
-  return { count: Math.max(0, head.consoleErrors - base.consoleErrors), first: null }
-}
-
-/**
- * Pure: the base's buttons and links the head does not show, and the links among them that only got
- * new words (ADR 0152): every address the old words led to is still there under a name that address
- * did not have. One new name accounts for one old one. A button has no address, so it is gone.
- */
-function goneControls(base: PageSignals, head: PageSignals): { gone: string[]; renamed: Array<{ from: string; to: string[] }> } {
-  const missing = base.controls.filter((c) => c.trim() && !head.controls.includes(c))
-  if (missing.length === 0 || !base.links || !head.links) return { gone: missing, renamed: [] }
-  const baseLinks = base.links
-  const newNames = new Map<string, string[]>()
-  for (const l of head.links) {
-    if (!baseLinks.some((b) => b.to === l.to && b.label === l.label)) newNames.set(l.to, [...(newNames.get(l.to) ?? []), l.label])
-  }
-  const gone: string[] = []
-  const renamed: Array<{ from: string; to: string[] }> = []
-  for (const from of missing) {
-    const addresses = [...new Set(baseLinks.filter((l) => l.label === from).map((l) => l.to))]
-    if (addresses.length > 0 && addresses.every((a) => newNames.get(a)?.length)) renamed.push({ from, to: [...new Set(addresses.map((a) => newNames.get(a)!.shift()!))] })
-    else gone.push(from)
-  }
-  return { gone, renamed }
-}
 
 /** How many renamed links the note names; the rest are counted. */
 const MAX_NAMED_RENAMED = 3
@@ -185,20 +139,12 @@ function renamedNote(pages: ReadonlyArray<{ path: string; from: string; to: stri
   return `Renamed ${pages.length === 1 ? 'link' : 'links'} ${where}, same address: ${named.join(', ')}${rest > 0 ? `, and ${rest} more` : ''}.`
 }
 
-/** Pure: what got worse on the head without asking the judge. Plain words, empty when nothing did. */
-export function signalRegressions(base: PageSignals | null | undefined, head: PageSignals | null | undefined): string[] {
-  if (!base || !head) return []
-  const out: string[] = []
-  if (head.overflowX && !base.overflowX) out.push('it scrolls sideways now')
-  const errors = newConsoleErrors(base, head)
-  if (errors.count > 0) out.push(`${errors.count} more console ${errors.count === 1 ? 'error' : 'errors'}${errors.first ? ` ("${errors.first.slice(0, 120)}")` : ''}`)
-  if (head.axeSerious > base.axeSerious) {
-    const fresh = head.axeRules.filter((r) => !base.axeRules.includes(r))
-    out.push(`${head.axeSerious - base.axeSerious} more serious accessibility ${head.axeSerious - base.axeSerious === 1 ? 'problem' : 'problems'}${fresh.length ? ` (${fresh.slice(0, 3).join(', ')})` : ''}`)
-  }
-  const { gone } = goneControls(base, head)
-  if (gone.length > 0) out.push(`${gone.length === 1 ? 'a button or link is' : `${gone.length} buttons or links are`} gone (${gone.slice(0, 3).map((c) => `"${c.slice(0, 40)}"`).join(', ')})`)
-  return out
+/** Pure: "Left out: 6 addresses of the phone app in apps/mobile, the web app does not have them." Empty when none was. */
+function leftOutNote(pages: readonly PairPage[]): string {
+  if (pages.length === 0) return ''
+  const one = pages.length === 1
+  const app = pages[0]!.leftOut!.app
+  return `Left out: ${pages.length} ${one ? 'address' : 'addresses'} of the phone app${app ? ` in ${app}` : ''}, because the web app does not have ${one ? 'it' : 'them'}.`
 }
 
 /** 7, 6.5: one decimal only when needed. */
@@ -210,6 +156,7 @@ export function fmtScore(n: number): string {
 const WHY_WORDS: Record<NotCheckedWhy, (one: boolean) => string> = {
   no_base: () => 'no base capture',
   no_head: () => 'no capture of the fix',
+  new_page: (one) => (one ? 'is new with this change' : 'are new with this change'),
   unscored: () => 'not scored yet',
   broken: () => 'did not load without secrets',
   loading: () => 'had not finished loading on the main version',
@@ -220,7 +167,39 @@ const WHY_WORDS: Record<NotCheckedWhy, (one: boolean) => string> = {
   side_by_side_failed: (one) => (one ? 'could not be compared side by side' : 'could not be compared side by side'),
   side_by_side_timed_out: (one) => (one ? 'was not compared side by side in time' : 'were not compared side by side in time'),
   side_by_side_disagrees: (one) => (one ? 'is not conclusive (side by side, the old screen did not win)' : 'are not conclusive (side by side, the old screen did not win)'),
+  still_loading: (one) => (one ? 'was still loading after 15 s' : 'were still loading after 15 s'),
+  loads_differ: () => 'looked different from one load to the next',
+  second_failed: () => 'failed on the second load',
+  time_up: (one) => (one ? 'had no time left for its second load' : 'had no time left for their second load'),
+  errors_unnamed: () => 'had more console errors, but the capture kept no words for them',
+  not_found: (one) => (one ? "doesn't exist in the web app" : "don't exist in the web app"),
 }
+
+/** The pages whose difference is nobody's fault yet: neither worse nor fine (screen-loads.ts). */
+const UNCOMPARABLE: ReadonlySet<NotCheckedWhy> = new Set<NotCheckedWhy>(['still_loading', 'loads_differ', 'second_failed', 'time_up', 'errors_unnamed', 'not_found'])
+
+/** How many of these pages the sentence names for each reason; the rest are counted. */
+const MAX_NAMED_UNCOMPARABLE = 4
+
+/**
+ * Pure: "Could not be compared: /words was still loading after 15 s; /a, /b looked different from one load to
+ * the next. Each page was loaded twice on each side. Run it again, or look at the two pictures." Empty without such a page.
+ */
+function uncomparableText(items: ReadonlyArray<{ path: string; why: NotCheckedWhy }>, twice: boolean): string {
+  if (items.length === 0) return ''
+  const by = new Map<NotCheckedWhy, string[]>()
+  for (const i of items) by.set(i.why, [...(by.get(i.why) ?? []), i.path])
+  const parts = [...by].sort((a, b) => b[1].length - a[1].length).map(([why, paths]) => {
+    const more = paths.length - MAX_NAMED_UNCOMPARABLE
+    return `${paths.slice(0, MAX_NAMED_UNCOMPARABLE).join(', ')}${more > 0 ? ` and ${more} more` : ''} ${WHY_WORDS[why](paths.length === 1)}`
+  })
+  // Another run finds no page there either.
+  if (items.every((i) => i.why === 'not_found')) return `Could not be compared: ${parts.join('; ')}.`
+  return `Could not be compared: ${parts.join('; ')}. ${twice ? 'Pages are loaded twice on each side.' : 'Each page was loaded once on each side.'} Run it again, or look at the two pictures.`
+}
+
+/** The loads of one side that were measured. */
+const loadsOf = (s: PairSide): PageSignals[] => [s.signals, s.second && 'signals' in s.second ? s.second.signals : null].filter((x): x is PageSignals => !!x)
 
 /** "2 need a sign-in, 1 did not load without secrets": the not-checked pages by reason, biggest first. */
 export function notCheckedSummary(items: ReadonlyArray<{ why: NotCheckedWhy }>): string {
@@ -233,10 +212,12 @@ export function notCheckedSummary(items: ReadonlyArray<{ why: NotCheckedWhy }>):
 const MAX_NAMED_WORSE = 5
 
 export function pairVerdict(
-  pages: readonly PairPage[],
+  all: readonly PairPage[],
   /** pairwiseTimedOut: a look still missing is no longer awaited (side_by_side_timed_out, a person decides). */
   opts: { scoreDrop?: number; floor?: number; pairwise?: boolean; pairwiseTimedOut?: boolean } = {},
 ): PairResult {
+  const leftOut = all.filter((p) => p.leftOut)
+  const pages = all.filter((p) => !p.leftOut)
   const threshold = opts.scoreDrop ?? DEFAULT_SCREEN_DROP
   // 0 or unset: no floor (a fix's gate before ADR 0116 passed none).
   const floor = opts.floor ?? 0
@@ -244,7 +225,7 @@ export function pairVerdict(
   const needsConfirm: string[] = []
   const needsPairwise: string[] = []
   const drops: Array<{ path: string; before: number; after: number; drop: number; belowFloor: boolean }> = []
-  const stopped: string[] = []
+  const stopped: Array<{ path: string; notFound: boolean }> = []
   const flagged: Array<{ path: string; signals: string[] }> = []
   const renamed: Array<{ path: string; from: string; to: string[] }> = []
   let compared = 0
@@ -254,30 +235,53 @@ export function pairVerdict(
     if (!p.base) { notChecked.push({ path: p.path, why: 'no_base' }); continue }
     if (!p.head) { notChecked.push({ path: p.path, why: 'no_head' }); continue }
     if (p.base.signInNeeded || p.head.signInNeeded) { notChecked.push({ path: p.path, why: 'sign_in' }); continue }
+    const missing = [p.base, p.head].map((side) => (side.second && 'missing' in side.second ? side.second.missing : null))
+    const missed: Uncomparable | null = missing.includes('failed') ? 'second_failed' : missing.includes('time') ? 'time_up' : null
+    const brokenLoads = (side: PairSide) => [side.broken, ...(side.second && 'broken' in side.second ? [side.second.broken] : [])]
+    const before = brokenLoads(p.base)
+    const nowhere = (side: PairSide) => !!side.notFound && !(side.second && 'broken' in side.second && !side.second.notFound)
+    if (nowhere(p.base) && nowhere(p.head)) { notChecked.push({ path: p.path, why: 'not_found' }); continue }
+    if (nowhere(p.base) && !missed && !brokenLoads(p.head).some(Boolean)) { notChecked.push({ path: p.path, why: 'new_page' }); continue }
     // The base itself did not load (most often: the sandbox has no secrets): nothing to compare against.
-    if (p.base.broken) { notChecked.push({ path: p.path, why: 'broken' }); continue }
-    // It loaded before the fix and not after: worse, whatever the scores say.
-    if (p.head.broken) { stopped.push(p.path); compared++; changed++; continue }
+    if (before.every(Boolean)) { notChecked.push({ path: p.path, why: 'broken' }); continue }
+    if (missed) { notChecked.push({ path: p.path, why: missed }); continue }
+    const after = brokenLoads(p.head)
+    if (before.some(Boolean) || (after.some(Boolean) && !after.every(Boolean))) { notChecked.push({ path: p.path, why: 'loads_differ' }); continue }
+    // It loaded before the fix and in no load after: worse, whatever the scores say.
+    if (after.every(Boolean)) { stopped.push({ path: p.path, notFound: nowhere(p.head) }); compared++; changed++; continue }
     // The base picture shows only the menu, so everything the head shows would read as "new" or "gone"
     // (glot.it /literacy, 2026-12-22: "8 buttons gone" was the menu a loaded lesson hides). Never a pass either.
     if (p.base.unfinished) { notChecked.push({ path: p.path, why: 'loading' }); continue }
+    const neverSettled = !!p.base.neverSettled || !!p.head.neverSettled
     // Measured, not judged: these count whatever the scores say.
-    const signals = signalRegressions(p.base.signals, p.head.signals)
-    if (p.base.signals && p.head.signals) renamed.push(...goneControls(p.base.signals, p.head.signals).renamed.map((r) => ({ path: p.path, ...r })))
-    if (signals.length > 0) { flagged.push({ path: p.path, signals }); compared++; changed++; continue }
+    const [baseLoads, headLoads] = [loadsOf(p.base), loadsOf(p.head)]
+    const found = compareLoads(baseLoads, headLoads)
+    if (baseLoads.length > 0 && headLoads.length > 0) renamed.push(...goneControls(baseLoads, headLoads).renamed.map((r) => ({ path: p.path, ...r })))
+    // It finished in both loads before and hangs in both after: the change did that. A slow page or one load says nothing.
+    if (p.head.hangs && !p.base.neverSettled && baseLoads.length > 1) { flagged.push({ path: p.path, signals: ['it never finished loading'] }); compared++; changed++; continue }
+    if (neverSettled && (found.worse.length > 0 || found.unsure)) { notChecked.push({ path: p.path, why: 'still_loading' }); continue }
+    if (found.worse.length > 0) { flagged.push({ path: p.path, signals: found.worse }); compared++; changed++; continue }
+    if (found.unsure) { notChecked.push({ path: p.path, why: found.unsure }); continue }
     const sameShot = !!p.base.shotHash && p.base.shotHash === p.head.shotHash
     if (sameShot) { compared++; continue }
     if (p.base.judgments.length === 0 || p.head.judgments.length === 0) { notChecked.push({ path: p.path, why: 'unscored' }); continue }
     compared++
     changed++
-    const before = median(p.base.judgments)
-    const after = median(p.head.judgments)
-    const drop = before - after
+    const scoreBefore = median(p.base.judgments)
+    const scoreAfter = median(p.head.judgments)
+    const drop = scoreBefore - scoreAfter
     const confirmed = p.base.judgments.length >= 2 && p.head.judgments.length >= 2
     // The page's own spread: this run's repeat judgments and any measured before.
     const spread = Math.max(p.spread ?? 0, range(p.base.judgments), range(p.head.judgments))
-    const belowFloor = floor > 0 && before >= floor && after < floor && drop > FLOOR_MARGIN
+    const belowFloor = floor > 0 && scoreBefore >= floor && scoreAfter < floor && drop > FLOOR_MARGIN
     const pastLine = drop >= threshold || belowFloor
+    // The two pictures were taken at different moments of a page that still changed.
+    if (pastLine && neverSettled) {
+      compared--
+      changed--
+      notChecked.push({ path: p.path, why: 'still_loading' })
+      continue
+    }
     // Not conclusive: a drop past the line but inside the page's spread, or any drop on a page that swings
     // by the hold line or more (a small fall there may hide a real one).
     if (drop > 0 && ((pastLine && confirmed && drop <= spread) || (!pastLine && spread >= threshold))) {
@@ -300,7 +304,7 @@ export function pairVerdict(
         continue
       }
     }
-    if (confirmed) drops.push({ path: p.path, before, after, drop, belowFloor: belowFloor && drop < threshold })
+    if (confirmed) drops.push({ path: p.path, before: scoreBefore, after: scoreAfter, drop, belowFloor: belowFloor && drop < threshold })
     else {
       // One judgment can be noise: ask again before holding anyone's fix.
       compared--
@@ -313,41 +317,46 @@ export function pairVerdict(
   drops.sort((a, b) => b.drop - a.drop)
   const total = pages.length
   // A note, never a hold: last, so a cut-off detail keeps what holds.
-  const renamedText = renamedNote(renamed)
+  const renamedText = [renamedNote(renamed), leftOutNote(leftOut)].filter(Boolean).join(' ')
   const renamedPart = renamedText ? { renamed: renamedText } : {}
-  const notCheckedText = notChecked.length ? `${notChecked.length} not checked: ${notCheckedSummary(notChecked)}.` : ''
+  const unclear = notChecked.filter((n) => UNCOMPARABLE.has(n.why))
+  const others = notChecked.filter((n) => !UNCOMPARABLE.has(n.why))
+  const notCheckedText = [
+    uncomparableText(unclear, pages.some((p) => p.base?.second || p.head?.second)),
+    others.length ? `${others.length} not checked: ${notCheckedSummary(others)}.` : '',
+  ].filter(Boolean).join(' ')
 
   if (stopped.length > 0 || flagged.length > 0 || drops.length > 0) {
-    const worst = stopped.length > 0
-      ? { path: stopped[0]!, before: null, after: null, drop: null, stoppedLoading: true }
+    const worst: NonNullable<PairResult['worst']> = stopped.length > 0
+      ? { path: stopped[0]!.path, before: null, after: null, drop: null, stoppedLoading: true, ...(stopped[0]!.notFound ? { notFound: true } : {}) }
       : flagged.length > 0
         ? { path: flagged[0]!.path, before: null, after: null, drop: null, stoppedLoading: false, signals: flagged[0]!.signals }
         : { path: drops[0]!.path, before: drops[0]!.before, after: drops[0]!.after, drop: drops[0]!.drop, stoppedLoading: false, belowFloor: drops[0]!.belowFloor }
     const line = worst.stoppedLoading
-      ? `Screens: ${worst.path} no longer loads (held)`
+      ? `Screens: ${worst.path} ${worst.notFound ? 'now shows the not-found page' : 'no longer loads'} (held)`
       : worst.signals
         ? `Screens: ${worst.path} got worse: ${worst.signals[0]} (held)`
         : `Screens: ${fmtScore(worst.before!)} → ${fmtScore(worst.after!)} on ${worst.path}${worst.belowFloor ? `, below the floor of ${floor}` : ''} (held)`
     // Every page that got worse, in the order `worst` was picked from; the first one is the lead.
-    const others = [
-      ...stopped.map((path) => `${path} (no longer loads)`),
+    const alsoNamed = [
+      ...stopped.map((s) => `${s.path} (${s.notFound ? 'now shows the not-found page' : 'no longer loads'})`),
       ...flagged.map((f) => `${f.path} (${f.signals.join('; ')})`),
       ...drops.map((d) => `${d.path} (${fmtScore(d.before)} → ${fmtScore(d.after)})`),
     ].slice(1)
     const worse = [
-      ...stopped.map((path) => ({ path, why: 'It loaded before the change and does not load with it' })),
+      ...stopped.map((s) => ({ path: s.path, why: s.notFound ? 'It opened before the change and shows the not-found page with it' : 'It loaded before the change and does not load with it' })),
       ...flagged.map((f) => ({ path: f.path, why: f.signals.join('; ').slice(0, 300) })),
       ...drops.map((d) => ({
         path: d.path,
         why: `The score fell from ${fmtScore(d.before)} to ${fmtScore(d.after)} of 10${d.belowFloor ? `, below this app's floor of ${floor}` : ''}${opts.pairwise ? ', and side by side the old screen won' : ''}`,
       })),
     ].slice(0, 30)
-    const unnamed = others.length - MAX_NAMED_WORSE
-    const alsoWorse = others.length === 0
+    const unnamed = alsoNamed.length - MAX_NAMED_WORSE
+    const alsoWorse = alsoNamed.length === 0
       ? ''
-      : `Also worse: ${others.slice(0, MAX_NAMED_WORSE).join(', ')}${unnamed > 0 ? `, and ${unnamed} more` : ''}.`
+      : `Also worse: ${alsoNamed.slice(0, MAX_NAMED_WORSE).join(', ')}${unnamed > 0 ? `, and ${unnamed} more` : ''}.`
     const lead = worst.stoppedLoading
-      ? `${worst.path} loaded before this change and does not load with it.`
+      ? worst.notFound ? `${worst.path} opened before this change and shows the not-found page with it.` : `${worst.path} loaded before this change and does not load with it.`
       : worst.signals
         ? `On ${worst.path}, measured without the judge: ${worst.signals.join('; ')}.`
         : worst.belowFloor
@@ -377,7 +386,9 @@ export function pairVerdict(
         ? `Screens: a drop on ${needsPairwise[0]} waits for a side-by-side look`
         : notChecked.every((n) => n.why === 'noisy')
           ? `Screens: not conclusive on ${notChecked[0]!.path} (the score varies by ±${fmtScore(notChecked[0]!.spread ?? 0)} there)`
-          : `Screens: not checked on ${notChecked.length} of ${total} ${total === 1 ? 'page' : 'pages'}`
+          : others.length === 0
+            ? `Screens: ${unclear.length} of ${total} ${total === 1 ? 'page' : 'pages'} could not be compared`
+            : `Screens: not checked on ${notChecked.length} of ${total} ${total === 1 ? 'page' : 'pages'}`
     return {
       verdict: 'needs_you',
       compared,
@@ -389,7 +400,23 @@ export function pairVerdict(
       line,
       detail: total === 0
         ? 'No page of this fix was captured, so a person looks before it ships.'
-        : `${compared} of ${total} compared, none worse. ${notCheckedText} A page Mushi Mushi could not compare is never a pass.${renamedText ? ` ${renamedText}` : ''}`,
+        : `${compared === 0 ? `None of ${total} compared.` : `${compared} of ${total} compared, none worse.`} ${notCheckedText} A page Mushi Mushi could not compare is never a pass.${renamedText ? ` ${renamedText}` : ''}`,
+      ...renamedPart,
+    }
+  }
+
+  // The change touches the phone app, and none of its screens was opened: what was compared says nothing about them.
+  if (leftOut.some((p) => p.leftOut!.changed)) {
+    return {
+      verdict: 'needs_you',
+      compared,
+      changed,
+      worst: null,
+      notChecked,
+      needsConfirm,
+      needsPairwise,
+      line: 'Screens: the phone app was not checked',
+      detail: `${compared} of ${total} web ${total === 1 ? 'page' : 'pages'} compared, none worse. This change touches the phone app, and its screens were not opened. ${renamedText}`,
       ...renamedPart,
     }
   }

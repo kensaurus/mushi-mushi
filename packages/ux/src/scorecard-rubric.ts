@@ -153,9 +153,13 @@ export interface UxPageFacts {
    * the wait reports the wait it took, never null.
    */
   settleMs: number | null
+  /** The wait ended while the page still showed a placeholder or an element marked as busy. Words alone do not count. Absent when it did not. */
+  stillLoading?: boolean
   /** Serious and critical axe results; null when axe could not run on the page. */
   axe: { critical: number; serious: number; rules: string[]; targets?: Array<{ rule: string; nodes: string[] }> } | null
   overflowX: boolean
+  /** The status the page's address answered with, kept from 400 up: 404 is an address the app does not have. */
+  httpStatus?: number
   consoleErrors: number
   /** Each different error once, without query strings: two captures are compared by these, not by the count. */
   errorTexts?: string[]

@@ -13,8 +13,10 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import type { PageSignals, PairPage, PairSide } from './screen-pair.ts'
+import type { PageSignals } from './screen-loads.ts'
+import type { PairPage, PairSide } from './screen-pair.ts'
 import { parsePairwiseRecord } from './screen-pairwise.ts'
+import { siteNotFound } from './site-not-found.ts'
 
 export const BRANCH_CAPTURE_KIND = 'branch_capture'
 export type PairSideName = 'base' | 'head'
@@ -28,9 +30,13 @@ interface HealthFacts {
   links?: ReadonlyArray<{ label: string; to: string }>
   overflowX?: boolean
   consoleErrors?: number
+  httpStatus?: number
   errorTexts?: readonly string[]
   settleMs?: number | null
+  stillLoading?: boolean
   axe?: { critical?: number; serious?: number; rules?: readonly string[] } | null
+  /** The page's second load (mushi-ux second-load.ts). */
+  second?: HealthFacts | { missing: 'failed' | 'time' }
 }
 
 /** Pure: the deterministic signals a capture measured, or null when its facts do not carry them (older uploads). */
@@ -43,6 +49,7 @@ export function pageSignals(facts: HealthFacts | null | undefined): PageSignals 
     ...(facts.errorTexts ? { errorTexts: facts.errorTexts } : {}),
     axeSerious: axe ? (axe.critical ?? 0) + (axe.serious ?? 0) : 0,
     axeRules: axe?.rules ? [...axe.rules] : [],
+    ...(axe ? {} : { axeMissing: true }),
     controls: [...(facts.controls ?? [])],
     ...(Array.isArray(facts.links) ? { links: facts.links } : {}),
   }
@@ -63,6 +70,18 @@ export function unfinishedPages(pages: ReadonlyArray<{ path: string; facts: Heal
     if (text && typeof p.facts?.settleMs === 'number' && p.facts.settleMs >= NEVER_SETTLED_MS) byText.set(text, [...(byText.get(text) ?? []), p.path])
   }
   return new Set([...byText.values()].filter((paths) => paths.length > 1).flat())
+}
+
+/** Pure: the second load as the comparison reads it, whether either load never settled, and whether both ended still loading. */
+export function pageLoads(facts: HealthFacts | null | undefined, path: string): Pick<PairSide, 'second' | 'neverSettled' | 'hangs'> {
+  const second = facts?.second
+  const measured = second && !('missing' in second) ? second : null
+  const never = (f: HealthFacts | null | undefined) => typeof f?.settleMs === 'number' && f.settleMs >= NEVER_SETTLED_MS
+  return {
+    ...(never(facts) || never(measured) ? { neverSettled: true } : {}),
+    ...(facts?.stillLoading && measured?.stillLoading ? { hangs: true } : {}),
+    ...(second && 'missing' in second ? { second: { missing: second.missing } } : measured ? { second: { signals: pageSignals(measured), broken: pageHealth({ ...measured, path }).broken || pageNotFound(measured), ...(pageNotFound(measured) ? { notFound: true } : {}) } } : {}),
+  }
 }
 
 /** How far back a page's own judge spread is read (repeat judgments of one picture). */
@@ -92,11 +111,16 @@ export function pageHealth(facts: HealthFacts | null | undefined): { broken: boo
   return { broken, signInNeeded: !broken && asksSignIn && !isSignInPage }
 }
 
+/** Pure: the app has no page at this address: its status says so, or the page's own title or first heading does (a static host answers 200). */
+export function pageNotFound(facts: HealthFacts | null | undefined): boolean {
+  return !!facts && siteNotFound({ statusCode: facts.httpStatus, title: facts.title, headings: facts.headings })
+}
+
 export interface RunRow {
   id: string
   status: string
   started_at: string
-  current_progress: { kind?: string; head_sha?: string; pages?: Array<{ path?: string | null }> } | null
+  current_progress: { kind?: string; head_sha?: string; pages?: Array<{ path?: string | null }>; left_out?: { app?: string; paths?: string[]; changed?: boolean } | null } | null
 }
 
 interface SurfaceRow {
@@ -154,6 +178,8 @@ async function screenPairOf(db: SupabaseClient, projectId: string, subject: { ke
 export async function screenPairOfRun(db: SupabaseClient, projectId: string, run: RunRow): Promise<PairPage[] | null> {
   const planned = (run.current_progress?.pages ?? []).map((p) => (p.path ?? '/') || '/')
   // A failed capture compared nothing: every planned page is Not checked.
+  const left = run.current_progress?.left_out
+  const leftOut = (left?.paths ?? []).map((path): PairPage => ({ path, base: null, head: null, leftOut: { app: left?.app ?? '', changed: left?.changed === true } }))
   if (run.status === 'failed') return planned.map((path) => ({ path, base: null, head: null }))
   const read = async (columns: string) =>
     (await db.from('ux_surfaces').select(columns).eq('run_id', run.id).limit(400)) as unknown as { data: unknown[] | null; error: { code?: string } | null }
@@ -176,15 +202,17 @@ export async function screenPairOfRun(db: SupabaseClient, projectId: string, run
     // A page this side did not capture is not compared (Not checked), never read as "stopped loading".
     if (!s) return null
     const health = pageHealth(s.facts ? { ...s.facts, path } : null)
+    const notFound = pageNotFound(s.facts)
     const judgments = [s.score, s.score_confirm].filter((v): v is number => typeof v === 'number').map(Number)
-    return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded, ...(unfinished[side].has(path) ? { unfinished: true } : {}), signals: pageSignals(s.facts) }
+    return { judgments, shotHash: s.capture_hash, broken: health.broken || notFound, ...(notFound ? { notFound } : {}), signInNeeded: health.signInNeeded, ...(unfinished[side].has(path) ? { unfinished: true } : {}), signals: pageSignals(s.facts), ...pageLoads(s.facts, path) }
   }
   const spreads = await pageSpreads(db, projectId, paths, run.started_at)
-  return paths.map((path) => {
+  const opened = paths.map((path): PairPage => {
     // Only a page that has a side-by-side look carries one (absent = none asked; ADR 0122).
     const pairwise = parsePairwiseRecord(bySide.get(`head ${path}`)?.pairwise)
     return { path, base: sideOf('base', path), head: sideOf('head', path), spread: spreads.get(path) ?? null, ...(pairwise ? { pairwise } : {}) }
   })
+  return [...opened, ...leftOut]
 }
 
 /**

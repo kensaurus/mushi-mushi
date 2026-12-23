@@ -87,6 +87,31 @@ export async function shotReadUrls(
   return urls
 }
 
+const FactsLinks = boundedArray(z.object({ label: z.string().max(120), to: z.string().regex(/^[0-9a-f]{16}$/) }), 200)
+/** A page's own words: scrubbed like a report's console lines, at the same length for every load of a pair. */
+const FactsErrorTexts = boundedArray(z.string().max(200).transform((t) => scrubText(t).slice(0, 200)), 20)
+/** What the page's address answered with, from 400 up (mushi-ux scorecard.ts). */
+const FactsHttpStatus = z.number().int().min(400).max(599).optional()
+
+/** The second load of a compared page (mushi-ux second-load.ts): what is compared, or why it is missing. */
+const SecondLoad = z.union([
+  z.object({ missing: z.enum(['failed', 'time']) }),
+  z.object({
+    title: z.string().max(300),
+    headings: boundedArray(z.string().max(200), 3),
+    text: z.string().max(300),
+    controls: boundedArray(z.string().max(120), 120),
+    links: FactsLinks.optional(),
+    settleMs: z.number().int().min(0).max(600_000).nullable(),
+    stillLoading: z.boolean().optional(),
+    axe: z.object({ critical: z.number().int().min(0), serious: z.number().int().min(0), rules: boundedArray(z.string().max(80), 30) }).nullable(),
+    overflowX: z.boolean(),
+    consoleErrors: z.number().int().min(0).max(10_000),
+    errorTexts: FactsErrorTexts.optional(),
+    httpStatus: FactsHttpStatus,
+  }),
+])
+
 const Facts = z.object({
   key: z.string().min(1).max(500),
   path: z.string().startsWith('/').max(500),
@@ -96,14 +121,15 @@ const Facts = z.object({
   headings: boundedArray(z.string().max(200), 40),
   text: z.string().max(12_000),
   controls: boundedArray(z.string().max(120), 120),
-  links: boundedArray(z.object({ label: z.string().max(120), to: z.string().regex(/^[0-9a-f]{16}$/) }), 200).optional(),
+  links: FactsLinks.optional(),
   earlyText: z.string().max(4000).optional(),
   settleMs: z.number().int().min(0).max(600_000).nullable(),
+  stillLoading: z.boolean().optional(),
   axe: z.object({ critical: z.number().int().min(0), serious: z.number().int().min(0), rules: boundedArray(z.string().max(80), 30), targets: boundedArray(z.object({ rule: z.string().max(80), nodes: boundedArray(z.string().max(300), 5) }), 30).optional() }).nullable(),
   overflowX: z.boolean(),
   consoleErrors: z.number().int().min(0).max(10_000),
-  // A page's own words: scrubbed like a report's console lines, at the same length for both sides of a pair.
-  errorTexts: boundedArray(z.string().max(200).transform((t) => scrubText(t).slice(0, 200)), 20).optional(),
+  errorTexts: FactsErrorTexts.optional(),
+  httpStatus: FactsHttpStatus,
   cls: z.number().min(0).max(100),
   viewport: z.object({ width: z.number().int().min(200).max(4000), height: z.number().int().min(200).max(4000) }),
   // How the words look (console review 2026-12-18): shares of the visible text elements, measured in the page.
@@ -114,6 +140,9 @@ const Facts = z.object({
   publicPage: z.boolean().optional(),
   /** The link the capture opened (`cheezu://changelog`), when it is not the route. */
   link: z.string().max(300).optional(),
+  second: SecondLoad.optional(),
+  /** The commit the page was served from: for the base, the merge base the worker really used. */
+  commit: z.string().regex(/^[0-9a-f]{40}$/).optional(),
 })
 
 const Dim = z.enum(UX_DIMENSIONS)

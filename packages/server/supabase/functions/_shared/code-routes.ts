@@ -11,7 +11,8 @@
  *          next.config file or a pages/_app, `pages/**`. Expo Router's `app/` folder is a
  *          phone app's screens, not web pages (a website check of one took 17
  *          copies of its 404 page, 2026-12-04), so it is left to the worker's
- *          own capture. React Router needs the file contents, so it is
+ *          own capture; phoneAppAddresses only says which visited addresses
+ *          are such screens. React Router needs the file contents, so it is
  *          worker-only too.
  *
  *          A route keeps its parameters as a pattern (`/words/[id]`): the
@@ -109,4 +110,70 @@ export function codePatternMatcher(pattern: string): RegExp {
     else src += `/${p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
   }
   return new RegExp(`^${src || '/'}/?$`, 'i')
+}
+
+/** Expo Router's own marker: its `app/` folder has a root `_layout` (Next.js calls it `layout`). */
+const PHONE_LAYOUT_RE = /^(.*\/)?app\/_layout\.(?:tsx|jsx|ts|js)$/
+const PHONE_SCREEN_RE = /^(.+)\.(?:tsx|jsx|ts|js)$/
+
+/** Pure: the folders of the repository's phone apps, "apps/mobile" ('' at the repo root). */
+export function phoneAppFolders(filePaths: readonly string[]): string[] {
+  const found = filePaths.flatMap((p) => {
+    const m = PHONE_LAYOUT_RE.exec(p.replace(/\\/g, '/'))
+    return m && !SKIP_DIR_RE.test(p) ? [(m[1] ?? '').replace(/\/$/, '')] : []
+  })
+  return [...new Set(found)]
+}
+
+/** Pure: the addresses one Expo Router file answers to (`app/(tabs)/index.tsx`: "/" and, as the SDK reports it, "/index"). */
+function phoneRoutesOf(rel: string): string[] {
+  const file = PHONE_SCREEN_RE.exec(rel)?.[1]
+  if (!file || /\.(?:test|spec|stories)$/i.test(file)) return []
+  const segs = file.split('/').filter((s) => !/^\(.*\)$/.test(s))
+  if (segs.some((s) => !SEG_RE.test(s) || s.startsWith('_'))) return []
+  const full = `/${segs.join('/')}`
+  return segs[segs.length - 1] === 'index' ? [`/${segs.slice(0, -1).join('/')}`, full] : [full]
+}
+
+/** A web app whose routes are not in its file paths: Vite, Angular, webpack and the like. A dot folder (`.ladle/`) is a tool's. */
+const OTHER_WEB_RE = /^(?!\.|.*\/\.)(?:.*\/)?(?:(?:vite|webpack|rsbuild|rspack|craco|astro|nuxt|svelte|vue|remix|react-router|gatsby)[.-]config\.[cm]?[jt]s|angular\.json|app\/app\.config\.ts)$/
+/** The folder a serve command names: `pnpm --filter @x/web`, `npm --prefix web`, `cd apps/web`. */
+const SERVE_TARGET_RE = /(?:^|[\s;&])(?:--filter|-F|--prefix|--dir|--cwd|-C|--workspace|-w|cd)[=\s]+["']?([^\s"';&]+)/g
+const SERVE_OTHER_RE = /(?:^|[\s;&/])(?:vite|ng|react-scripts|react-router|remix|astro|nuxt|webpack|gatsby|parcel|expo)(?=$|[\s;&:])/
+
+/** Pure: whether a serve command serves the web app in this folder. Unsure is no. */
+function servesFolder(serve: string, folder: string): boolean {
+  if (SERVE_OTHER_RE.test(serve)) return false
+  const target = [...serve.matchAll(SERVE_TARGET_RE)].at(-1)?.[1]?.replace(/^\.\//, '').replace(/\/$/, '')
+  if (!target) return folder === ''
+  return folder !== '' && (target === folder || target.split('/').at(-1) === folder.split('/').at(-1))
+}
+
+/**
+ * Pure: which of these addresses are screens of a phone app in the same repository and no page of its web
+ * app, by where the route files live. The visits of both apps are counted together, so a phone screen was
+ * opened in the web app and showed its not-found page. Empty when it is not sure that the pages
+ * found are all the pages of the app that is served: another web app is there whose routes are not in its
+ * file paths, or the serve command names another folder, or none for an app in a folder.
+ */
+export function phoneAppAddresses(addresses: readonly string[], filePaths: readonly string[], serve: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const files = filePaths.map((p) => p.replace(/\\/g, '/'))
+  const pagesRouter = files.some((p) => PAGES_APP_RE.test(p) && !SKIP_DIR_RE.test(p))
+  const phones = phoneAppFolders(files)
+  const inPhone = (f: string) => phones.some((p) => p !== '' && f.startsWith(`${p}/`))
+  if (files.some((f) => OTHER_WEB_RE.test(f) && !SKIP_DIR_RE.test(f) && !inPhone(f))) return out
+  const web = new Set<string>()
+  for (const f of files) {
+    const route = inPhone(f) ? null : codeRouteOfFile(f, { pagesRouter })
+    if (route !== null && servesFolder(serve, rootOf(f).replace(/(?:^|\/)src$/, ''))) web.add(route)
+  }
+  if (web.size === 0) return out
+  const webMatchers = [...web].map(codePatternMatcher)
+  for (const app of phones) {
+    const dir = app ? `${app}/app/` : 'app/'
+    const screens = [...new Set(files.filter((f) => f.startsWith(dir)).flatMap((f) => phoneRoutesOf(f.slice(dir.length))))].map(codePatternMatcher)
+    for (const a of addresses) if (!out.has(a) && screens.some((m) => m.test(a)) && !webMatchers.some((m) => m.test(a))) out.set(a, app)
+  }
+  return out
 }

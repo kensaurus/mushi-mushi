@@ -38,7 +38,7 @@ describe('the pure parts', () => {
     expect(installCommand(['pnpm-lock.yaml', 'package.json'])).toBe('corepack pnpm install --frozen-lockfile')
     expect(installCommand(['package-lock.json'])).toBe('npm ci --no-audit --no-fund')
     expect(installCommand(['package.json'])).toBe('npm install --no-audit --no-fund')
-    const req = JSON.parse(sideRequest({ ...target, account: { email: 't@x.dev', password: 'pw', name: 'T' } }, 'head', BRANCH_SERVE_PORT, 'ab'.repeat(32)))
+    const req = JSON.parse(sideRequest({ ...target, account: { email: 't@x.dev', password: 'pw', name: 'T' } }, 'head', BRANCH_SERVE_PORT, 'ab'.repeat(32), 'c'.repeat(40)))
     expect(req.url).toBe(`http://127.0.0.1:${BRANCH_SERVE_PORT}/`)
     expect(req.pages).toEqual([
       { key: '/__head__', path: '/', label: 'After: Start page' },
@@ -46,6 +46,8 @@ describe('the pure parts', () => {
     ])
     expect(req.account.email).toBe('t@x.dev')
     expect(req.linkKey).toBe('ab'.repeat(32))
+    expect(req).toMatchObject({ loads: 2, commit: 'c'.repeat(40) })
+    expect(req.minutes).toBeLessThan(20)
   })
 
   it('serves with the port filled in and stdin closed, waits for it, captures, and always stops the app', () => {
