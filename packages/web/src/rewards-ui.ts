@@ -235,6 +235,7 @@ export function consentQuestion({ place, requested, onChoice }: ConsentQuestionO
     if (e.target === el || inside()) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
+      if (inside()) return;
       if (e.type !== 'scroll' || el.style.visibility === 'hidden' || coversControl(el)) settle();
     }, 300);
   };

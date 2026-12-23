@@ -407,6 +407,8 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   let screenshotCap: ReturnType<typeof createScreenshotCapture> | null = null;
   let elementSelector: ReturnType<typeof createElementSelector> | null = null;
   let discoveryCap: DiscoveryCapture | null = null;
+  /** The answer given on this page: it holds where the browser keeps no storage. */
+  let consentHere: 'granted' | 'denied' | null = null;
   /** Areas whose text never leaves the page, for every capture path (capture/private.ts). */
   const privateSelector = () => privateAreasOf(activeConfig.privacy);
   const clickText = (el: Element) => publicText(el, 80, privateSelector(), piiScrubber.scrub);
@@ -582,7 +584,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         // `analytics.enabled`: page inventory has its own switch.
         allowed: () =>
           (activeConfig.analytics?.respectDoNotTrack === false || !dntActive()) &&
-          resolveAnalyticsConsent(projectId, activeConfig.analytics) === 'granted',
+          (consentHere ?? resolveAnalyticsConsent(projectId, activeConfig.analytics)) === 'granted',
         scrub: piiScrubber.scrub,
         onEvent: (event) => {
           // Best-effort; never throw, never block.
@@ -2407,6 +2409,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
     },
 
     setConsent(state) {
+      consentHere = state;
       setEventConsent(state);
       if (state === 'granted') discoveryCap?.flushNow();
     },

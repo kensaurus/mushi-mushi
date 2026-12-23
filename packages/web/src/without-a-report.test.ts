@@ -89,8 +89,10 @@ describe('without a report', () => {
     expect(await visit({ analytics: { respectDoNotTrack: false } })).toEqual(['activity', 'discovery', 'events', 'session']);
   });
 
-  it('page inventory starts and stops with the consent', async () => {
-    await visit({ analytics: { consent: 'required' } });
+  it.each([['kept', false], ['blocked by the browser', true]])('page inventory starts and stops with the consent, storage %s', async (_, blocked) => {
+    if (blocked) for (const m of ['getItem', 'setItem'] as const) vi.spyOn(Storage.prototype, m).mockImplementation(() => { throw new Error('blocked'); });
+    // Its own app: a yes that cannot be stored counts until the page closes, so for the next test too.
+    await visit({ projectId: PID.replace('d1', blocked ? 'd2' : 'd1'), analytics: { consent: 'required' } });
     Mushi.getInstance()!.setConsent('granted');
     await hashed();
     const pages = () => sent.filter((c) => c.url.endsWith('/discovery')).length;
