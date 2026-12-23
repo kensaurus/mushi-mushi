@@ -34,7 +34,7 @@ The loop is not aspirational. It runs today, in production, as five Supabase edg
 
 | Stage | Function | What it does |
 |-------|----------|--------------|
-| Capture + Stage-1 filter | `fast-filter` | WASM-based spam pre-filter; emits structured `stage1Extraction` |
+| Capture + Stage-1 quick check | `fast-filter` | Reads every report with a small model and emits structured `stage1Extraction`; a sure read stops here, the rest go on to Classify |
 | Classify | `classify-report` | Claude Sonnet 5.5 structured output; severity, category, component, blast radius |
 | Fix | `fix-worker` | RAG-grounded diff + draft PR via GitHub REST |
 | Verify | `qa-story-runner` | Playwright / Browserbase / Firecrawl story execution |

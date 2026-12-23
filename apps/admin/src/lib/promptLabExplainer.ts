@@ -35,7 +35,7 @@ export const PROMPT_LAB_EXPLAINER_SUMMARY =
   'Tune the AI instructions that sort bugs and write fixes. A version never changes: an edit saves a new one at 0%. Each new version passes a golden-set check and an owner or admin approves it before it gets reports.'
 
 export const PROMPT_STAGE_PLAIN: Record<string, string> = {
-  stage1: 'Fast filter — cheap spam gate before full classification',
+  stage1: 'Fast filter — cheap first read; reports it is sure about stop here',
   stage2: 'Classifier — severity, category, and routing for each report',
   judge: 'Judge grading rubric — how triage quality is scored',
   fix: 'Fix-agent system prompt — how draft PRs are written',

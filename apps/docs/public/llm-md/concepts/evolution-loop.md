@@ -71,7 +71,7 @@ No redirect. No support form. No data loss as the moment passes.
 
 ### ② Classify
 
-`fast-filter` runs a WASM-based pre-filter to remove noise (gibberish, test submissions, anti-gaming flags). Reports that pass move to `classify-report`, which calls Claude structured output to produce:
+`fast-filter` reads every report with a small, fast model, writes a short summary and says how sure it is. When it is sure, the report keeps that first read and stops there. The others move to `classify-report`. No report is dropped. The two steps produce:
 
 - `severity`: P0–P3
 - `category`: bug / slow / visual / confusing / feature

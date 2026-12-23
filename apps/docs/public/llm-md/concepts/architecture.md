@@ -25,7 +25,7 @@ device to a merged PR.
 | ⓵ SDKs (client) | ⓶ Edge gateway | ⓷ Data | ⓸ External |
 |---|---|---|---|
 | `mushi-mushi` + framework subpaths | `api` *(Hono router)* | Postgres + RLS | Sentry *(User-Feedback webhook)* |
-| `@mushi-mushi/react-native` | `fast-filter` *(spam triage)* | `pgvector` embeddings | Slack |
+| `@mushi-mushi/react-native` | `fast-filter` *(quick check)* | `pgvector` embeddings | Slack |
 | Native iOS / Android / Flutter | `classify-report` *(2-stage LLM)* | Apache AGE graph | GitHub *(scoped App)* |
 | `@mushi-mushi/capacitor` | `judge-batch` *(nightly cron)* | `blast_radius_cache` MV | Langfuse *(traces)* |
 | `@mushi-mushi/mcp` *(stdio + Streamable HTTP)* | `fix-worker` *(sandbox PR + LLM agent)* | Supabase Vault *(BYOK + plugin secrets)* | Marketplace plugins *(PagerDuty, Linear, …)* |
@@ -56,8 +56,10 @@ device to a merged PR.
 - **Edge gateway (`api`, Hono on Supabase Edge Functions)** authenticates with API
   keys (public SDK reports) or JWT (admin console), enforces rate limits, and routes
   to specialised functions. All admin routes live under `/v1/admin/*`.
-- **`fast-filter`** triages high-volume garbage (form spam, duplicate one-liners)
-  with the cheapest model the project's BYOK plan permits.
+- **`fast-filter`** is the quick check, stage 1 of the classifier. It reads every
+  report with the project's quick check model and says how sure it is. A sure
+  read is stored and the report stops there; the others go to stage 2. It drops
+  no report.
 - **`classify-report`** is stage 2 of the classifier. Stage 1 (`fast-filter`)
   reads the scrubbed report and extracts structured symptoms; stage 2 sees only
   that structured output (an air gap against prompt injection) and writes the

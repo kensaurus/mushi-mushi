@@ -5631,7 +5631,7 @@ device to a merged PR.
 | ⓵ SDKs (client) | ⓶ Edge gateway | ⓷ Data | ⓸ External |
 |---|---|---|---|
 | `mushi-mushi` + framework subpaths | `api` *(Hono router)* | Postgres + RLS | Sentry *(User-Feedback webhook)* |
-| `@mushi-mushi/react-native` | `fast-filter` *(spam triage)* | `pgvector` embeddings | Slack |
+| `@mushi-mushi/react-native` | `fast-filter` *(quick check)* | `pgvector` embeddings | Slack |
 | Native iOS / Android / Flutter | `classify-report` *(2-stage LLM)* | Apache AGE graph | GitHub *(scoped App)* |
 | `@mushi-mushi/capacitor` | `judge-batch` *(nightly cron)* | `blast_radius_cache` MV | Langfuse *(traces)* |
 | `@mushi-mushi/mcp` *(stdio + Streamable HTTP)* | `fix-worker` *(sandbox PR + LLM agent)* | Supabase Vault *(BYOK + plugin secrets)* | Marketplace plugins *(PagerDuty, Linear, …)* |
@@ -5662,8 +5662,10 @@ device to a merged PR.
 - **Edge gateway (`api`, Hono on Supabase Edge Functions)** authenticates with API
   keys (public SDK reports) or JWT (admin console), enforces rate limits, and routes
   to specialised functions. All admin routes live under `/v1/admin/*`.
-- **`fast-filter`** triages high-volume garbage (form spam, duplicate one-liners)
-  with the cheapest model the project's BYOK plan permits.
+- **`fast-filter`** is the quick check, stage 1 of the classifier. It reads every
+  report with the project's quick check model and says how sure it is. A sure
+  read is stored and the report stops there; the others go to stage 2. It drops
+  no report.
 - **`classify-report`** is stage 2 of the classifier. Stage 1 (`fast-filter`)
   reads the scrubbed report and extracts structured symptoms; stage 2 sees only
   that structured output (an air gap against prompt injection) and writes the
@@ -5971,8 +5973,8 @@ sequenceDiagram
   participant V as classify-report (vision call, image only)
   participant DB as Postgres
   API->>FF: scrubbed report text + metadata
-  FF-->>DB: Stage 1: keep / drop / dedupe + structured symptoms
-  FF->>CR: hand off (classify-report reads the structured symptoms, not the raw logs)
+  FF-->>DB: Stage 1: structured symptoms + how sure it is
+  FF->>CR: hand off when not sure (classify-report reads the structured symptoms, not the raw logs)
   CR->>DB: load similar reports (pgvector)
   CR-->>DB: classification + Bug Ontology Tags
   alt screenshot present
@@ -6502,7 +6504,7 @@ No redirect. No support form. No data loss as the moment passes.
 
 ### ② Classify
 
-`fast-filter` runs a WASM-based pre-filter to remove noise (gibberish, test submissions, anti-gaming flags). Reports that pass move to `classify-report`, which calls Claude structured output to produce:
+`fast-filter` reads every report with a small, fast model, writes a short summary and says how sure it is. When it is sure, the report keeps that first read and stops there. The others move to `classify-report`. No report is dropped. The two steps produce:
 
 - `severity`: P0–P3
 - `category`: bug / slow / visual / confusing / feature
@@ -23265,6 +23267,10 @@ description: How Mushi Mushi turns a one-sentence user complaint into a diagnosi
   that takes reports when nothing threw. The difference is what happens to a
   report next.
 
+  **Correction, 2026-12-24.** Step 2 below said the first pass drops spam and
+  noise. It drops nothing: every report is kept. A report the first pass is
+  sure about stops there, and the others go on to the second model.
+
 > Sentry sees what your code throws. Mushi Mushi sees what your users *feel*.
 
 This is the post I would have wanted to read a year ago, when I was staring at a Sentry dashboard that was perfectly green while three people in a row told me the login button on iPad Safari "did nothing." No exception. No 5xx. No console error. Just a user, frustrated.
@@ -23280,9 +23286,9 @@ A user opens our SDK widget on the site they're frustrated with. They type one s
 What happens next, in order:
 
 1. **Capture.** The report lands in Mushi Mushi's `reports` table with the user's text, the page URL, the viewport, the browser, and the last console and network events. If the app captures screenshots, one comes along, and the reporter sees it and can remove it before sending. If the app turned session replay on, up to the last 30 seconds of it come too.
-2. **Filter.** Claude Haiku 4.5 makes a cheap first pass and drops spam and noise. GPT-6 Luna is its fallback.
+2. **First pass.** Claude Haiku 4.5 reads the report cheaply, pulls out the facts and says how sure it is. Above 0.85 (the default; each project can change it in Settings), the report keeps that short read and stops there. GPT-6 Luna is its fallback.
 3. **Group.** Right after that first pass, the report is embedded and compared with earlier ones by cosine similarity in pgvector. Above 0.82 (the default; each project can change it in Settings), it joins the existing group instead of becoming a new row. Once the group has a diagnosis, a new report in it reuses that diagnosis, so it costs no new model call and does not count toward the monthly diagnosis allowance. The report list shows each group's blast radius: how many reports, distinct reporters and sessions it has. Until October 2026 the per-project threshold was saved but never read, so every project got 0.82.
-4. **Diagnose.** Reports that pass go to a second model: Claude Sonnet 5.5 by default, with GPT-6.1 Sol as the fallback when there is no usable Claude key, or Claude refuses or returns unusable output. It writes a category, a severity, the likely component, a plain-English summary and a confidence score. If the repo is indexed, it reads code retrieved from it while it does this, so it is more likely to name a file it actually saw than to guess one. An organization can also switch its AI to OpenAI only. Mine has run that way since 31 October 2026, when my Claude credits ran low, so my own reports are diagnosed by GPT-6.1 Sol.
+4. **Diagnose.** The reports the first pass was less sure about go to a second model: Claude Sonnet 5.5 by default, with GPT-6.1 Sol as the fallback when there is no usable Claude key, or Claude refuses or returns unusable output. It writes a category, a severity, the likely component, a plain-English summary and a confidence score. If the repo is indexed, it reads code retrieved from it while it does this, so it is more likely to name a file it actually saw than to guess one. An organization can also switch its AI to OpenAI only. Mine has run that way since 31 October 2026, when my Claude credits ran low, so my own reports are diagnosed by GPT-6.1 Sol.
 5. **Fix.** Auto-fix is off for each app until someone turns it on. Then **Dispatch fix** on the report starts the fix worker. It reads whole files from the repo at the commit the PR will branch from, and asks the model (Sonnet 5.5 by default, GPT-6.1 Sol as the fallback) for find-and-replace edits through a typed schema. The model gets no tools and no shell. If the edits don't apply, the worker retries once with the exact error, then stops. If any one file's diff would pass 200 changed lines (a per-project setting), the run aborts. Otherwise it opens a **draft** PR. The model calls are traced in Langfuse. Instead of the built-in worker, the fix can also go to a cloud coding agent (Cursor's, or GitHub's), which opens the PR itself.
 6. **Review.** If the app has an AI key of its own, a second model reviews the PR: Claude Opus 5.5 on a Claude key, otherwise GPT-6.1 Sol on an OpenAI key. It never runs on Mushi Mushi's platform key; without the app's own key the review is skipped. The verdict is merge, fix first or hold. On merge the draft is marked ready, so a repo that skips CI on drafts runs its checks then. A fix first or a hold stays a draft.
 7. **Merge.** A person merges from the console, or adds the PR to the merge queue, which updates the branch and waits for CI. By default the queue batches an app's approved PRs into a release train and merges them together; an app can switch to one PR at a time. On merge, the report is marked fixed, a linked Sentry issue is resolved when the report came from Sentry, and the person who reported the bug gets a "fixed" notice when their report can receive one.
@@ -32616,7 +32622,7 @@ your problem:
 
 | Step | Prompt controls |
 |-------|----------------|
-| **Fast filter** (`stage1`) | Spam detection: edit if legitimate reports are being dropped |
+| **Fast filter** (`stage1`) | The first read of every report and how sure it is: edit if its facts are wrong, or if reports stop there that needed a full diagnosis |
 | **Diagnosis** (`stage2`) | Category, severity and component: edit if labels are wrong |
 | **Grading** (`judge`) | The grader: edit if its scores don't match your own judgement |
 | **Fix writer** (`fix`) | Code patch generation |
