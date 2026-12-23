@@ -71,12 +71,13 @@ describe('resolveEndUser', () => {
     })
 
     it('an unverified call only refreshes activity fields', async () => {
-      await resolveEndUser(fake.db as never, { ...opts, optedInToRewards: true })
+      await resolveEndUser(fake.db as never, opts)
       const update = fake.calls.find((c) => c.op === 'update')
       expect(update?.values).not.toHaveProperty('display_name')
       expect(update?.values).not.toHaveProperty('email_hash')
       expect(update?.values).toHaveProperty('last_seen_at')
-      expect(update?.values).toMatchObject({ opted_in_to_rewards: true })
+      // What they answered about rewards is written by rewards-consent.ts alone.
+      expect(update?.values).not.toHaveProperty('opted_in_to_rewards')
     })
 
     it('a verified call may update presentation fields', async () => {

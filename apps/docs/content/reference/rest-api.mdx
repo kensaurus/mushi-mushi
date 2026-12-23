@@ -14,7 +14,7 @@ import { Callout } from 'nextra/components'
 The API lives at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. It has two layers:
 
 - **The contract** (OpenAPI 2.2.0): 76 operations that are stable. Changes to them are additive; removing or renaming one needs a new major version. Download [openapi.json](https://kensaur.us/mushi-mushi/docs/openapi.json), or read it from the API itself at `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api/openapi.json`.
-- **The reference**: every other route an API key or nobody can call (421 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
+- **The reference**: every other route an API key or nobody can call (422 routes). They work, but they are shaped for the console, the CLI or the MCP server and may change between releases. The machine-readable list is [api-routes.json](https://kensaur.us/mushi-mushi/docs/api-routes.json).
 
 Routes that only the console's signed-in session can call are not listed here. Send an API key in the `X-Mushi-Api-Key` header; [Project ID and API keys](/concepts/credentials) explains the scopes.
 
@@ -785,6 +785,7 @@ Grouped by path. "Served by" names the edge function; the API forwards to it, so
 | GET | `/v1/sdk/hall-of-fame` | Project API key | `contract-debt` | api-loop |
 | GET | `/v1/sdk/latest-version` | No API key (some check a signed token or a signature inside) | `no-api-key` | api |
 | DELETE | `/v1/sdk/me` | Project API key | `contract-debt` | api-loop |
+| GET | `/v1/sdk/me/consent` | Project API key | `unlisted` | api-loop |
 | POST | `/v1/sdk/me/consent` | Project API key | `contract-debt` | api-loop |
 | GET | `/v1/sdk/me/credits` | Project API key | `contract-debt` | api-loop |
 | GET | `/v1/sdk/me/export` | Project API key | `contract-debt` | api-loop |

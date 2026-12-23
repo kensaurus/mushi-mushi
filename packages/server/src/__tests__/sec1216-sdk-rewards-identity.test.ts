@@ -68,14 +68,19 @@ beforeAll(async () => {
   registerRewardsRoutes(app as never)
 }, 60_000)
 
-function seed(opts: { hostProvider?: boolean; existing?: { external: string; opted: boolean } } = {}) {
+/** A yes as the server stores one: a flag without a time and a text is nobody's answer. */
+const YES = { opted_in_to_rewards: true, rewards_consent_at: '2026-12-01T00:00:00.000Z', rewards_consent_text: 't1' }
+const NO = { opted_in_to_rewards: false, rewards_consent_at: '2026-12-01T00:00:00.000Z', rewards_consent_text: 't1' }
+const PROOF = { text_version: 't2', how: 'question' }
+
+function seed(opts: { hostProvider?: boolean; existing?: { external: string; opted: boolean }; row?: Record<string, unknown> } = {}) {
   db = makeFakeDb(
     {
       projects: [{ id: PROJECT, organization_id: ORG }],
       project_settings: [{ project_id: PROJECT, rewards_enabled: true }],
       host_auth_providers: opts.hostProvider ? [{ project_id: PROJECT, enabled: true }] : [],
       end_users: opts.existing
-        ? [{ id: 'eu-1', organization_id: ORG, external_user_id: opts.existing.external, opted_in_to_rewards: opts.existing.opted }]
+        ? [{ id: 'eu-1', organization_id: ORG, external_user_id: opts.existing.external, ...(opts.existing.opted ? YES : { opted_in_to_rewards: false }), ...opts.row }]
         : [],
     },
     {
@@ -146,7 +151,7 @@ describe('POST /v1/sdk/activity — what the public key may send', () => {
 describe('POST /v1/sdk/activity — consent and identity', () => {
   it("does not change an existing person's consent without proof", async () => {
     seed({ existing: { external: 'victim', opted: false } })
-    const res = await post('/v1/sdk/activity', { user_id: 'victim', opted_in: true, events: [{ action: 'session_minute' }] })
+    const res = await post('/v1/sdk/activity', { user_id: 'victim', opted_in: true, consent: PROOF, events: [{ action: 'session_minute' }] })
     expect(res.status).toBe(200)
     expect((await res.json()).data.reason).toBe('consent_needs_identity')
     expect(optedOf('victim')).toBe(false)
@@ -164,7 +169,7 @@ describe('POST /v1/sdk/activity — consent and identity', () => {
     userTokenFor = 'me'
     const res = await post(
       '/v1/sdk/activity',
-      { user_id: 'me', opted_in: true, events: [{ action: 'session_minute' }] },
+      { user_id: 'me', opted_in: true, consent: PROOF, events: [{ action: 'session_minute' }] },
       { 'X-Mushi-User-Token': 'signed' },
     )
     expect(res.status).toBe(201)
@@ -173,7 +178,7 @@ describe('POST /v1/sdk/activity — consent and identity', () => {
   })
 
   it('records consent for a person this request creates', async () => {
-    const res = await post('/v1/sdk/activity', { user_id: 'new-person', opted_in: true, events: [{ action: 'session_minute' }] })
+    const res = await post('/v1/sdk/activity', { user_id: 'new-person', opted_in: true, consent: PROOF, events: [{ action: 'session_minute' }] })
     expect(res.status).toBe(201)
     expect(optedOf('new-person')).toBe(true)
   })
@@ -212,7 +217,7 @@ describe('POST /v1/sdk/activity — consent and identity', () => {
       {
         projects: [{ id: PROJECT, organization_id: ORG }],
         project_settings: [{ project_id: PROJECT, rewards_enabled: true }],
-        end_users: [{ id: 'eu-1', organization_id: ORG, external_user_id: 'u1', opted_in_to_rewards: true }],
+        end_users: [{ id: 'eu-1', organization_id: ORG, external_user_id: 'u1', ...YES }],
       },
       { autoId: true, failRead: (t) => (t === 'host_auth_providers' ? 'pooler reset' : null) },
     )
@@ -230,6 +235,84 @@ describe('POST /v1/sdk/activity — consent and identity', () => {
     )
     expect(res.status).toBe(403)
     expect(awards).toEqual([])
+  })
+})
+
+const signed = { 'X-Mushi-User-Token': 'signed', 'X-Mushi-SDK-Package': '@mushi-mushi/web', 'X-Mushi-SDK-Version': '9.9.9' }
+const batch = (over: Record<string, unknown> = {}) =>
+  post('/v1/sdk/activity', { user_id: 'me', events: [{ action: 'session_minute' }], ...over }, signed)
+const me = () => db.table('end_users').find((r) => r.external_user_id === 'me')!
+
+describe('an answer counts only with its proof', () => {
+  beforeEach(() => { userTokenFor = 'me' })
+
+  it('a yes keeps the time, the text, the SDK and how it was asked, and a later batch leaves them', async () => {
+    seed({ existing: { external: 'me', opted: false } })
+    expect((await batch({ opted_in: true, consent: PROOF })).status).toBe(201)
+    expect(me()).toMatchObject({ opted_in_to_rewards: true, rewards_consent_text: 't2', rewards_consent_how: 'question', rewards_consent_sdk: '@mushi-mushi/web@9.9.9' })
+    me().rewards_consent_at = '2026-12-02T00:00:00.000Z'
+    expect((await batch({ opted_in: true, consent: { ...PROOF, text_version: 't3' } })).status).toBe(201)
+    expect(me()).toMatchObject({ rewards_consent_at: '2026-12-02T00:00:00.000Z', rewards_consent_text: 't2' })
+  })
+
+  it('a yes without the text version is not stored, and nothing is recorded', async () => {
+    seed({ existing: { external: 'me', opted: false } })
+    const res = await batch({ opted_in: true })
+    expect((await res.json()).data).toMatchObject({ accepted: 0, reason: 'consent_text_missing' })
+    expect(me().opted_in_to_rewards).toBe(false)
+    expect(awards).toEqual([])
+  })
+
+  it('a yes from before the proof does not count until they answer', async () => {
+    seed({ existing: { external: 'me', opted: true }, row: { rewards_consent_at: null, rewards_consent_text: null } })
+    expect((await (await batch()).json()).data).toMatchObject({ accepted: 0, reason: 'not_opted_in' })
+    expect((await batch({ opted_in: true, consent: PROOF })).status).toBe(201)
+    expect(awards).toHaveLength(1)
+  })
+
+  it("a no stays a no when another device still sends its yes", async () => {
+    seed({ existing: { external: 'me', opted: false }, row: NO })
+    const res = await batch({ opted_in: true, consent: PROOF })
+    expect((await res.json()).data).toMatchObject({ accepted: 0, reason: 'declined' })
+    expect(me()).toMatchObject(NO)
+    expect(awards).toEqual([])
+  })
+
+  it('a batch may take a yes back', async () => {
+    seed({ existing: { external: 'me', opted: true } })
+    expect((await (await batch({ opted_in: false })).json()).data).toMatchObject({ accepted: 0, reason: 'declined' })
+    expect(me().opted_in_to_rewards).toBe(false)
+  })
+
+  it('the consent route changes a no into a yes, and wants the text version for it', async () => {
+    seed({ existing: { external: 'me', opted: false }, row: NO })
+    const bare = await post('/v1/sdk/me/consent', { user_id: 'me', opted_in: true }, signed)
+    expect(bare.status).toBe(422)
+    expect((await bare.json()).error.code).toBe('CONSENT_TEXT_REQUIRED')
+    expect(me()).toMatchObject(NO)
+    expect((await post('/v1/sdk/me/consent', { user_id: 'me', opted_in: true, consent: { ...PROOF, how: 'app' } }, signed)).status).toBe(200)
+    expect(me()).toMatchObject({ opted_in_to_rewards: true, rewards_consent_text: 't2', rewards_consent_how: 'app' })
+  })
+})
+
+describe('GET /v1/sdk/me/consent', () => {
+  const read = (headers: Record<string, string> = {}, userId = 'me') =>
+    app.request(`/v1/sdk/me/consent?userId=${userId}`, { headers })
+
+  it('tells a proven person what they answered', async () => {
+    seed({ existing: { external: 'me', opted: false }, row: NO })
+    userTokenFor = 'me'
+    expect((await (await read(signed)).json()).data).toEqual({ answer: 'no', text_version: 't1' })
+  })
+
+  it('says the same without proof for a known and an unknown person', async () => {
+    seed({ existing: { external: 'me', opted: true } })
+    for (const headers of [{}, signed] as Array<Record<string, string>>) {
+      const known = await read(headers)
+      const unknown = await read(headers, 'nobody')
+      expect(known.status).toBe(401)
+      expect(await known.json()).toEqual(await unknown.json())
+    }
   })
 })
 

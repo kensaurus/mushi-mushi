@@ -118,7 +118,7 @@ export async function notifyReleaseReporters(
         notifyReporter: false,
       })
       if (report.reporter_token_hash) {
-        await awardPoints(db, release.project_id, report.reporter_token_hash, { action: 'fixed' }).catch((e) =>
+        await awardPoints(db, release.project_id, report.reporter_token_hash, { action: 'fixed' }, report.id).catch((e) =>
           relLog.warn('release_points_award_failed', { reportId: report.id, err: String(e) }),
         )
       }

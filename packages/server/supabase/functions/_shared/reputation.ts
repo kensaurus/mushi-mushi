@@ -16,6 +16,7 @@ import { log } from './logger.ts'
 import { dbDiagnosticMessage, logDbFailure } from './error-codes.ts'
 import { createNotification, buildNotificationMessage } from './notifications.ts'
 import { evaluateTier } from './tier-evaluator.ts'
+import { mayEarn, reporterDeclinedRewards, REWARDS_CONSENT_COLUMNS, rewardsAnswer, type RewardsConsentRow } from './rewards-consent.ts'
 
 const rlog = log.child('reputation')
 
@@ -117,14 +118,22 @@ interface LegacyPointAction {
 }
 
 // ──────────────────────────────────────────────────────────────
-// Legacy path: device-level reporter_reputation (unchanged API)
+// Legacy path: device-level reporter_reputation
+//
+// `reportId`: the report the points are for. Its sender may have said no to
+// rewards; then nothing is written and `declined` is set.
 // ──────────────────────────────────────────────────────────────
 export async function awardPoints(
   db: SupabaseClient,
   projectId: string,
   reporterTokenHash: string,
   action: LegacyPointAction,
-): Promise<{ points: number; totalPoints: number; reputation: number }> {
+  reportId?: string,
+): Promise<{ points: number; totalPoints: number; reputation: number; declined?: true }> {
+  if (reportId && (await reporterDeclinedRewards(db, reportId))) {
+    return { points: 0, totalPoints: 0, reputation: 1.0, declined: true }
+  }
+
   // Try DB rules first; fall back to hardcoded table.
   const dbRules = await loadProjectRules(db, projectId)
   const dbRule = dbRules.get(action.action)
@@ -262,6 +271,10 @@ export function activityMetadata(action: string, metadata: Record<string, unknow
  * system. Enforces velocity caps from reward_rules, propagates to
  * tier-evaluator, and fires the points_awarded notification.
  *
+ * The person's answer about rewards comes first, for every caller: without a
+ * yes only the reports they send earn points, and after a no nothing is
+ * written at all, not even a refused row.
+ *
  * Also keeps the legacy reporter_reputation row in sync when a
  * reporterTokenHash is supplied so existing admin views stay correct.
  */
@@ -270,6 +283,17 @@ export async function awardPointsForEndUser(
   opts: AwardActivityOptions,
 ): Promise<AwardActivityResult> {
   const { projectId, organizationId, endUserId, action, metadata, reporterTokenHash, reportId } = opts
+
+  // 0. What did this person answer? A read that fails awards nothing.
+  const { data: person, error: personErr } = await db
+    .from('end_users')
+    .select(`${REWARDS_CONSENT_COLUMNS}, jwt_verified_at`)
+    .eq('id', endUserId)
+    .maybeSingle()
+  if (personErr) rlog.warn('consent_read_failed', { action, error: personErr.message })
+  if (personErr || !mayEarn(rewardsAnswer(person as RewardsConsentRow | null), action)) {
+    return { pointsAwarded: 0, totalPoints: 0, rejectedReason: personErr ? 'consent_unread' : 'not_opted_in', tierChanged: false }
+  }
 
   // 1. Load DB rule (fallback: legacy table)
   const dbRules = await loadProjectRules(db, projectId)
@@ -298,14 +322,9 @@ export async function awardPointsForEndUser(
 
   // 1b. A rule that needs a verified end user awards nothing without one.
   // Until 2026-12-16 the flag was stored and shown but never checked. Left
-  // out, the end user's recorded verification decides; a failed read counts
-  // as unverified.
+  // out, the end user's recorded verification decides.
   if (dbRule?.requires_jwt_verification) {
-    let verified = opts.identityVerified
-    if (verified === undefined) {
-      const { data, error } = await db.from('end_users').select('jwt_verified_at').eq('id', endUserId).maybeSingle()
-      verified = !error && Boolean((data as { jwt_verified_at?: string | null } | null)?.jwt_verified_at)
-    }
+    const verified = opts.identityVerified ?? Boolean((person as { jwt_verified_at?: string | null } | null)?.jwt_verified_at)
     if (!verified) return reject('identity_unverified', 'identity_unverified')
   }
 

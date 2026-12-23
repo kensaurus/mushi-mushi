@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-23 · **1145** routes, 30 middleware, 523 forwarders.
+> Generated: 2026-12-23 · **1146** routes, 30 middleware, 523 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -29,7 +29,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | Auth | Count |
 | --- | ---: |
 | `adminOrApiKey` | 353 |
-| `apiKeyAuth` | 61 |
+| `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
 | `jwtAuth` | 616 |
@@ -42,7 +42,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | Auth kind | Routes |
 | --- | ---: |
 | `adminOrApiKey` | 368 |
-| `apiKey` | 62 |
+| `apiKey` | 63 |
 | `jwt` | 651 |
 | `public` | 56 |
 | `service` | 8 |
@@ -52,7 +52,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `account` | 48 |
 | `checked` | 957 |
 | `delegated` | 2 |
-| `key` | 51 |
+| `key` | 52 |
 | `none` | 36 |
 | `operator` | 20 |
 | `service` | 5 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1070 |
+| `internal` | 1071 |
 | `public` | 75 |
 
 ## Routes by path
@@ -1141,6 +1141,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/sdk/hall-of-fame` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | GET | `/v1/sdk/latest-version` | `public` | public | none | Latest published SDK versions (npm catalog); the same document for every caller, no tenant data | internal | api | `packages/server/supabase/functions/api/routes/public.ts` |
 | DELETE | `/v1/sdk/me` | `apiKeyAuth` | apiKey | checked | holdAnswer, projectIds | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
+| GET | `/v1/sdk/me/consent` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | POST | `/v1/sdk/me/consent` | `apiKeyAuth` | apiKey | checked | resolveEndUser | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |
 | GET | `/v1/sdk/me/credits` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/releases.ts` |
 | GET | `/v1/sdk/me/export` | `apiKeyAuth` | apiKey | key | the key's project (c.get('projectId')) | internal | api-loop | `packages/server/supabase/functions/api/routes/rewards.ts` |

@@ -37,11 +37,15 @@ beforeEach(() => {
   logged.error.length = 0
 })
 
+/** Somebody who said yes to rewards. */
+const PERSON = { opted_in_to_rewards: true, rewards_consent_at: '2026-12-01T00:00:00.000Z', rewards_consent_text: 't1' }
+
 /** reward_rules reads empty; the end_user_activity insert fails with `insertError`. */
 function db(insertError: { message: string; code?: string }) {
   const chain = (result: unknown) => {
     const q: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'gte', 'is', 'order', 'limit']) q[m] = () => q
+    q.maybeSingle = async () => ({ data: PERSON, error: null })
     q.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve)
     return q
   }
@@ -91,7 +95,7 @@ describe('what an activity row keeps', () => {
     const chain = (result: unknown) => {
       const q: Record<string, unknown> = {}
       for (const m of ['select', 'eq', 'gte', 'is', 'order', 'limit']) q[m] = () => q
-      q.maybeSingle = async () => ({ data: null, error: null })
+      q.maybeSingle = async () => ({ data: PERSON, error: null })
       q.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve)
       return q
     }
@@ -113,7 +117,7 @@ describe('what an activity row keeps', () => {
   const metadata = { reportId: 'r1', category: 'bug', severity: 'high', points: 3, title: WRITTEN, description: WRITTEN, Body: WRITTEN, detail: { text: WRITTEN }, extra: WRITTEN.repeat(5) }
 
   it('ids and fixed words of a report or comment, never the words of the person, awarded or refused', async () => {
-    for (const [action, before] of [['report_submit', 0], ['report.submitted', 1000], ['comment_add', 0], ['comment_posted', 0], ['report.submitted', 0]] as const) {
+    for (const [action, before] of [['report_submit', 0], ['comment_posted', 1000], ['comment_add', 0], ['comment_posted', 0], ['report.submitted', 0]] as const) {
       const r = recording(before)
       await reputation.awardPointsForEndUser(r.db as never, { ...OPTS, action, metadata })
       expect(r.rows, action).toHaveLength(1)

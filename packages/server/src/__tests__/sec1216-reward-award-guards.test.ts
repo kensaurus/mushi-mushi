@@ -41,7 +41,7 @@ const BASE = { organizationId: 'o1', endUserId: 'eu-1' }
 function seed(rules: Array<Record<string, unknown>>, verifiedAt: string | null, projectId: string) {
   db = makeFakeDb({
     reward_rules: rules.map((r) => ({ project_id: projectId, enabled: true, max_per_day: null, max_per_user_lifetime: null, multiplier_eligible: false, requires_jwt_verification: false, ...r })),
-    end_users: [{ id: 'eu-1', jwt_verified_at: verifiedAt }],
+    end_users: [{ id: 'eu-1', jwt_verified_at: verifiedAt, opted_in_to_rewards: true, rewards_consent_at: '2026-12-01T00:00:00.000Z', rewards_consent_text: 't1' }],
     end_user_points: [{ end_user_id: 'eu-1', total_points: 0 }],
   }, { autoId: true })
 }

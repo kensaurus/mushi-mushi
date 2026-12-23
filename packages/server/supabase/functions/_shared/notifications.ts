@@ -164,7 +164,7 @@ export function buildNotificationMessage(type: NotificationType, context: {
     case 'reviewing':
       return 'The developer is looking into it'
     case 'confirmed':
-      return `Your bug report was confirmed! +${context.points ?? 50} points`
+      return context.points === 0 ? 'Your bug report was confirmed!' : `Your bug report was confirmed! +${context.points ?? 50} points`
     case 'fix_started':
       return 'A fix is in progress'
     case 'merged':

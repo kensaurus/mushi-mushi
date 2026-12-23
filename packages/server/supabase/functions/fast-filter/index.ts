@@ -506,15 +506,15 @@ Deno.serve(withSentry('fast-filter', async (req) => {
       .catch((err) => log.error('Embedding/dedup/graph pipeline failed', { err: String(err) }))
 
     // Award reputation points for submission
-    awardPoints(db, projectId, report.reporter_token_hash, { action: 'submit' })
+    awardPoints(db, projectId, report.reporter_token_hash, { action: 'submit' }, reportId)
       .catch(err => log.error('Reputation award failed', { action: 'submit', err: String(err) }))
 
     if (report.screenshot_path) {
-      awardPoints(db, projectId, report.reporter_token_hash, { action: 'screenshot' })
+      awardPoints(db, projectId, report.reporter_token_hash, { action: 'screenshot' }, reportId)
         .catch(err => log.error('Reputation award failed', { action: 'screenshot', err: String(err) }))
     }
     if (report.selected_element) {
-      awardPoints(db, projectId, report.reporter_token_hash, { action: 'element_select' })
+      awardPoints(db, projectId, report.reporter_token_hash, { action: 'element_select' }, reportId)
         .catch(err => log.error('Reputation award failed', { action: 'element_select', err: String(err) }))
     }
 

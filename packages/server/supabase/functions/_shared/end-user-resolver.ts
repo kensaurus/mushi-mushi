@@ -17,8 +17,12 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log } from './logger.ts'
+import { REWARDS_CONSENT_COLUMNS, rewardsAnswer, type RewardsAnswer, type RewardsConsentRow } from './rewards-consent.ts'
 
 const rlog = log.child('end-user-resolver')
+
+const PERSON_COLUMNS = `id, anti_fraud_flags, ${REWARDS_CONSENT_COLUMNS}`
+type PersonRow = RewardsConsentRow & { id: string; anti_fraud_flags: string[] | null }
 
 export interface EndUserTraits {
   email?: string | null
@@ -33,8 +37,6 @@ export interface ResolveEndUserOptions {
   traits?: EndUserTraits
   /** If supplied, anti-fraud flags from reporter_devices are carried forward. */
   reporterTokenHash?: string | null
-  /** Whether the host SDK has the user opted in to rewards tracking. */
-  optedInToRewards?: boolean
   /**
    * True only when the caller verified this identity (host JWT or a signed
    * X-Mushi-User-Token). Unverified calls may create a person but never
@@ -48,7 +50,8 @@ export interface ResolvedEndUser {
   id: string
   organizationId: string
   externalUserId: string
-  optedInToRewards: boolean
+  /** What they answered about rewards (rewards-consent.ts). */
+  rewards: RewardsAnswer
   antiFraudFlags: string[]
 }
 
@@ -67,7 +70,7 @@ export async function resolveEndUser(
   db: SupabaseClient,
   opts: ResolveEndUserOptions,
 ): Promise<ResolvedEndUser | null> {
-  const { organizationId, externalUserId, traits, reporterTokenHash, optedInToRewards, identityVerified } = opts
+  const { organizationId, externalUserId, traits, reporterTokenHash, identityVerified } = opts
 
   const emailHash = traits?.email
     ? await sha256Hex(traits.email.toLowerCase().trim())
@@ -79,7 +82,6 @@ export async function resolveEndUser(
   if (traits?.name) presentation.display_name = traits.name.slice(0, 120)
   if (traits?.provider) presentation.jwt_provider = traits.provider
   const activity: Record<string, unknown> = { last_seen_at: nowIso, updated_at: nowIso }
-  if (typeof optedInToRewards === 'boolean') activity.opted_in_to_rewards = optedInToRewards
 
   // A new person may be created with the traits the host supplied. An existing
   // person's presentation fields change only for a verified identity; otherwise
@@ -90,26 +92,26 @@ export async function resolveEndUser(
       { organization_id: organizationId, external_user_id: externalUserId, ...presentation, ...activity },
       { onConflict: 'organization_id,external_user_id', ignoreDuplicates: true },
     )
-    .select('id, opted_in_to_rewards, anti_fraud_flags')
+    .select(PERSON_COLUMNS)
   if (insertError) {
     rlog.error('upsert_failed', { organizationId, error: insertError.message })
     return null
   }
 
-  let row = (inserted as Array<{ id: string; opted_in_to_rewards: boolean | null; anti_fraud_flags: string[] | null }> | null)?.[0] ?? null
+  let row = (inserted as PersonRow[] | null)?.[0] ?? null
   if (!row) {
     const { data: updated, error } = await db
       .from('end_users')
       .update(identityVerified ? { ...presentation, ...activity } : activity)
       .eq('organization_id', organizationId)
       .eq('external_user_id', externalUserId)
-      .select('id, opted_in_to_rewards, anti_fraud_flags')
+      .select(PERSON_COLUMNS)
       .single()
     if (error || !updated) {
       rlog.error('update_failed', { organizationId, error: error?.message })
       return null
     }
-    row = updated
+    row = updated as PersonRow
   }
 
   // Carry forward anti-fraud flags from reporter_devices if a token hash
@@ -122,7 +124,7 @@ export async function resolveEndUser(
     id: row.id,
     organizationId,
     externalUserId,
-    optedInToRewards: row.opted_in_to_rewards ?? false,
+    rewards: rewardsAnswer(row),
     antiFraudFlags: row.anti_fraud_flags ?? [],
   }
 }

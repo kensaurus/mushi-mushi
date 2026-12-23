@@ -9,7 +9,8 @@
 //   GET  /v1/sdk/me/history        — points activity log
 //   GET  /v1/sdk/me/export         — GDPR data export
 //   DELETE /v1/sdk/me              — GDPR deletion
-//   POST /v1/sdk/me/consent        — set/unset opt-in
+//   POST /v1/sdk/me/consent        — the person's answer about rewards
+//   GET  /v1/sdk/me/consent        — what they answered before
 //
 // Admin (JWT, org-scoped):
 //   GET  /v1/admin/rewards/rules          — list configured rules
@@ -58,6 +59,7 @@ import { log } from '../../_shared/logger.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
 import { heldProjectsOfOrg, isLegalHoldError, LEGAL_HOLD_PERSON_MESSAGE, queueErasureForHold } from '../../_shared/legal-hold.ts'
 import { isServerAwardedAction } from '../../_shared/reward-actions.ts'
+import { REWARDS_CONSENT_COLUMNS, rewardsAnswer, saveRewardsAnswer, type RewardsConsentRow } from '../../_shared/rewards-consent.ts'
 import { rateLimitActorId } from '../../_shared/tenant-observability.ts'
 import { forwardedClientIp } from '../../_shared/edge-proxy.ts'
 
@@ -74,6 +76,17 @@ const activityEventSchema = z.object({
   occurred_at: z.string().optional(),
 })
 
+/** Which text the person answered, and who asked: the SDK's question or the app itself. */
+const rewardsConsentProof = z.object({
+  text_version: z.string().trim().min(1).max(64),
+  how: z.enum(['question', 'app']),
+})
+
+/** SDK package and version of this request, as a consent row keeps it. */
+function sdkOf(c: Context): string | null {
+  return [c.req.header('x-mushi-sdk-package'), c.req.header('x-mushi-sdk-version')].filter(Boolean).join('@').slice(0, 96) || null
+}
+
 /**
  * POST /v1/sdk/activity body. The SDK key ships in apps, so `events` uses
  * boundedArray: zod 3 keeps one issue per bad element past `.max()`
@@ -88,6 +101,8 @@ export const activityBatchSchema = z.object({
     provider: z.string().max(32).optional(),
   }).optional(),
   opted_in: z.boolean().optional(),
+  /** The proof of a yes (older SDKs send none: their yes does not count). */
+  consent: rewardsConsentProof.optional(),
   reporter_token_hash: z.string().optional(),
   /** P2: host-app JWT for monetary verification. Optional — if present,
    *  server calls verifyHostJwt and updates end_users.jwt_verified_at. */
@@ -301,6 +316,8 @@ export async function authorizeEndUserPrivacyAccess(
 }
 
 const SDK_ME_READ_MAX_PER_MINUTE = 300
+/** An end_users id that exists nowhere. */
+const NO_PERSON = '00000000-0000-0000-0000-000000000000'
 
 /**
  * POST /v1/sdk/activity budgets. The SDK flushes a person's queue at most
@@ -606,7 +623,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       }, 422)
     }
 
-    const { user_id, user_traits, opted_in, reporter_token_hash, host_jwt, events } = parsed.data
+    const { user_id, user_traits, opted_in, consent, reporter_token_hash, host_jwt, events } = parsed.data
 
     // The public key may send only the app's own activity. Report outcomes,
     // quest completions and legacy reputation actions are awarded by the
@@ -683,30 +700,36 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
     }
 
-    let optedIn = endUser.optedInToRewards
-    let consentUnverified = false
-    if (typeof opted_in === 'boolean' && opted_in !== optedIn) {
-      if (proof.verified || !existingRow) {
-        const { error: consentErr } = await db
-          .from('end_users')
-          .update({ opted_in_to_rewards: opted_in, updated_at: new Date().toISOString() })
-          .eq('id', endUser.id)
-        if (consentErr) {
-          rlog.error('consent_write_failed', { projectId, error: consentErr.message })
+    // A batch may give the first answer, or take a yes back. It never turns a
+    // no into a yes: every flush of a device repeats that device's yes, so only
+    // POST /v1/sdk/me/consent does that. A yes must name the text it answers.
+    let answer = endUser.rewards
+    let dropped = answer === 'no' ? 'declined' : 'not_opted_in'
+    if (opted_in === true ? answer === 'unasked' : opted_in === false && answer !== 'no') {
+      if (opted_in && !consent) {
+        dropped = 'consent_text_missing'
+      } else if (!proof.verified && existingRow) {
+        dropped = 'consent_needs_identity'
+      } else {
+        const saved = await saveRewardsAnswer(
+          db,
+          endUser.id,
+          { granted: opted_in!, text: consent?.text_version ?? null, sdk: sdkOf(c), how: consent?.how ?? 'app' },
+          opted_in,
+        )
+        if (saved.error !== null) {
+          rlog.error('consent_write_failed', { projectId, error: saved.error })
           return c.json({ ok: false, error: { code: 'CONSENT_WRITE_FAILED', message: 'Could not save consent' } }, 503)
         }
-        optedIn = opted_in
-      } else {
-        consentUnverified = true
+        answer = saved.answer
+        if (answer === 'no') dropped = 'declined'
       }
     }
 
-    // Drop if user has not opted in (GDPR compliance)
-    if (!optedIn) {
-      return c.json({
-        ok: true,
-        data: { accepted: 0, total: events.length, reason: consentUnverified ? 'consent_needs_identity' : 'not_opted_in' },
-      })
+    // Nothing is recorded without a yes (an unverified "no" for somebody who
+    // said yes drops this batch and leaves their answer alone).
+    if (answer !== 'yes' || opted_in === false) {
+      return c.json({ ok: true, data: { accepted: 0, total: events.length, reason: dropped } })
     }
 
     // A project that can prove who its users are (a host auth provider or an
@@ -753,6 +776,45 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
   })
 
   // ===========================================================
+  // SDK: GET /v1/sdk/me/consent
+  // What this person answered before, on any device, so the SDK does not ask
+  // twice. Needs the same proof as changing it.
+  // ===========================================================
+  app.get('/v1/sdk/me/consent', apiKeyAuth, async (c) => {
+    const projectId = c.get('projectId') as string
+    const userId = c.req.query('userId')
+    if (!userId || userId.length > 512) return c.json({ ok: false, error: { code: 'MISSING_USER_ID' } }, 400)
+
+    const db = getServiceClient()
+    const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
+      p_user_id: projectId,
+      p_scope: 'sdk_me_read',
+      p_max_per_window: SDK_ME_READ_MAX_PER_MINUTE,
+      p_window: '1 minute',
+    })
+    if (rateErr) {
+      return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests. Retry in 60 seconds.' } }, 429)
+    }
+    const organizationId = await getOrgIdForProject(db, projectId)
+    if (!organizationId) return c.json({ ok: false, error: { code: 'NO_ORG' } }, 422)
+
+    const { data, error } = await db
+      .from('end_users')
+      .select(`id, ${REWARDS_CONSENT_COLUMNS}`)
+      .eq('organization_id', organizationId)
+      .eq('external_user_id', userId)
+      .maybeSingle()
+    if (error) return c.json({ ok: false, error: { code: 'CONSENT_UNAVAILABLE', message: 'Could not read consent' } }, 503)
+    const person = data as (RewardsConsentRow & { id: string }) | null
+
+    // Checked for somebody unknown too, so the answer does not say who is known.
+    const proof = await proveEndUser(c, db, projectId, person?.id ?? NO_PERSON, userId, 'Reading rewards consent needs')
+    if (!proof.ok) return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
+
+    return c.json({ ok: true, data: { answer: rewardsAnswer(person), text_version: person?.rewards_consent_text ?? null } })
+  })
+
+  // ===========================================================
   // SDK: POST /v1/sdk/me/consent
   // ===========================================================
   app.post('/v1/sdk/me/consent', apiKeyAuth, async (c) => {
@@ -761,8 +823,17 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     try { raw = await c.req.json() } catch {
       return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body was not valid JSON.' } }, 400)
     }
-    const s = z.object({ user_id: z.string().min(1).max(512), opted_in: z.boolean() }).safeParse(raw)
+    const s = z.object({ user_id: z.string().min(1).max(512), opted_in: z.boolean(), consent: rewardsConsentProof.optional() }).safeParse(raw)
     if (!s.success) return c.json({ ok: false, error: { code: 'INVALID_BODY' } }, 422)
+    if (s.data.opted_in && !s.data.consent) {
+      return c.json({
+        ok: false,
+        error: {
+          code: 'CONSENT_TEXT_REQUIRED',
+          message: 'A yes needs consent.text_version, the version of the question this person answered, and consent.how ("question" or "app").',
+        },
+      }, 422)
+    }
 
     const db = getServiceClient()
     // Same per-app budget as the other privacy routes; fails closed.
@@ -791,12 +862,14 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
       return c.json({ ok: false, error: { code: proof.code, message: proof.message } }, proof.status)
     }
 
-    const { error: consentErr } = await db
-      .from('end_users')
-      .update({ opted_in_to_rewards: s.data.opted_in, updated_at: new Date().toISOString() })
-      .eq('id', endUser.id)
-    if (consentErr) {
-      rlog.error('consent_write_failed', { projectId, error: consentErr.message })
+    const saved = await saveRewardsAnswer(db, endUser.id, {
+      granted: s.data.opted_in,
+      text: s.data.consent?.text_version ?? null,
+      sdk: sdkOf(c),
+      how: s.data.consent?.how ?? 'app',
+    })
+    if (saved.error !== null) {
+      rlog.error('consent_write_failed', { projectId, error: saved.error })
       return c.json({ ok: false, error: { code: 'CONSENT_WRITE_FAILED', message: 'Could not save consent' } }, 503)
     }
 
@@ -2348,18 +2421,15 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
     const db = getServiceClient()
     // end_users are scoped to the organization and have no project_id column.
-    let endUser: { id: string } | null = null
-
-    if (parsed.data.end_user_id) {
-      const { data } = await db.from('end_users').select('id')
-        .eq('id', parsed.data.end_user_id).eq('organization_id', orgId).single()
-      endUser = data
-    } else {
-      const { data } = await db.from('end_users').select('id')
-        .eq('organization_id', orgId).eq('external_user_id', parsed.data.external_user_id!).single()
-      endUser = data
-    }
+    const people = db.from('end_users').select(`id, ${REWARDS_CONSENT_COLUMNS}`).eq('organization_id', orgId)
+    const { data } = await (parsed.data.end_user_id
+      ? people.eq('id', parsed.data.end_user_id)
+      : people.eq('external_user_id', parsed.data.external_user_id!)).single()
+    const endUser = data as (RewardsConsentRow & { id: string }) | null
     if (!endUser) return c.json({ ok: false, error: { code: 'USER_NOT_FOUND' } }, 404)
+    if (rewardsAnswer(endUser) === 'no') {
+      return c.json({ ok: false, error: { code: 'REWARDS_DECLINED', message: 'This person said no to rewards, so they get no points.' } }, 409)
+    }
 
     // bonus_manual bypasses DB rules — insert directly with the caller-supplied points
     const activityInsert = await db.from('end_user_activity').insert({
