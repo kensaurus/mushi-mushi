@@ -98,6 +98,33 @@ describe('run over an export folder', () => {
   })
 })
 
+describe('a built stylesheet has no line that only names cascade layers', () => {
+  const failures = (css) => {
+    const dir = mkdtempSync(join(tmpdir(), 'docs-css-'))
+    mkdirSync(join(dir, '_next', 'static', 'css'), { recursive: true })
+    writeFileSync(join(dir, '_next', 'static', 'css', 'a1.css'), css)
+    return run(dir).failures
+  }
+
+  it('finds a line that names a layer with rules', () => {
+    const [problem, ...more] = failures('@layer base;@layer base{a{color:red}}')
+    assert.match(problem, /a1\.css: "@layer base;" only names cascade layers/)
+    assert.equal(more.length, 0)
+  })
+
+  it('finds a line after the rules', () => {
+    assert.equal(failures('@layer base{a{color:red}}@layer components;').length, 1)
+  })
+
+  it('finds a line at the end of a block, without its semicolon', () => {
+    assert.equal(failures('@layer base{a{color:red}@layer overrides}').length, 1)
+  })
+
+  it('accepts layers with rules', () => {
+    assert.deepEqual(failures('@layer base{a{color:red}}@layer utilities{b{color:red}}'), [])
+  })
+})
+
 describe('images on a docs page must be allowed by the docs img-src', () => {
   const sources = docsImgSources()
   const page = (img) => applyPolicy(PAGE.replace('<div id="r">', `<div id="r">${img}`))

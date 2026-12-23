@@ -27,6 +27,12 @@
  * cloudfront-mushi-docs-response.js; 'self' is the production docs origin.
  * Images a page adds at run time are not in the static HTML and are not
  * checked here.
+ *
+ * And it fails when a built stylesheet has a line that only names cascade
+ * layers (`@layer components;`). Chromium 99 to 104 hang on one, whether the
+ * layer has rules or not and wherever the line stands, when the stylesheet
+ * comes from their cache and holds a media query. The docs take these lines
+ * out in apps/docs/postcss-empty-layers.cjs. apps/testers runs this script too.
  */
 
 import { createHash } from 'node:crypto'
@@ -172,11 +178,16 @@ export function checkPage(html, { imgSources = null, origin = DOCS_ORIGIN } = {}
   return problems
 }
 
-function* htmlFiles(dir) {
+/** Lines that only name cascade layers. A minifier drops the semicolon at the end of a block. */
+function layerLines(css) {
+  return css.match(/@layer [^{};]+[;}]/g) ?? []
+}
+
+function* filesEnding(dir, ending) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
-    if (statSync(p).isDirectory()) yield* htmlFiles(p)
-    else if (name.endsWith('.html')) yield p
+    if (statSync(p).isDirectory()) yield* filesEnding(p, ending)
+    else if (name.endsWith(ending)) yield p
   }
 }
 
@@ -184,7 +195,7 @@ export function run(outDir, { check = false, imgSources = docsImgSources() } = {
   let pages = 0
   let scripts = 0
   const failures = []
-  for (const file of htmlFiles(outDir)) {
+  for (const file of filesEnding(outDir, '.html')) {
     pages++
     let html = readFileSync(file, 'utf8')
     if (!check) {
@@ -198,6 +209,11 @@ export function run(outDir, { check = false, imgSources = docsImgSources() } = {
     }
     scripts += inlineScripts(html).length
     for (const p of checkPage(html, { imgSources })) failures.push(`${relative(outDir, file)}: ${p}`)
+  }
+  for (const file of filesEnding(outDir, '.css')) {
+    for (const line of layerLines(readFileSync(file, 'utf8'))) {
+      failures.push(`${relative(outDir, file)}: "${line}" only names cascade layers, and Chromium 99 to 104 hang on that`)
+    }
   }
   return { pages, scripts, failures }
 }
