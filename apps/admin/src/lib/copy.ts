@@ -473,16 +473,16 @@ const PAGE_COPY: Record<string, PageCopy> = {
   },
   '/anti-gaming': {
     title: 'Spam & abuse',
-    description: 'Detect and block fake or spammy bug reports so your inbox stays clean and your credits aren\'t wasted.',
+    description: 'Devices that send reports, with a flag on those that look like spam or many accounts.',
     help: {
       title: 'About spam & abuse',
-      whatIsIt: 'Automatic filters that catch fake, duplicate, or deliberately spammy reports before they waste your credits or clog your inbox.',
+      whatIsIt: 'Checks on every incoming report that flag a device when many reporters share it, or when one reporter sends more than 10 reports in 24 hours. A flag never blocks a report.',
       useCases: [
         'Review flagged devices that are sending suspicious reports',
-        'Unblock a real user who was incorrectly flagged',
-        'Tune sensitivity so the filter catches more (or fewer) reports',
+        'Clear the flag of a real user who was flagged by mistake',
+        'Mark your own script or test device so it is never flagged again',
       ],
-      howToUse: 'Flagged devices appear in the list with the reason. Click any row to review. Use "Unflag" if the block was a false positive.',
+      howToUse: 'Flagged devices appear in the list with the reason. Click any row to review. Use "Unflag" if the flag was a mistake.',
     },
   },
   '/rewards': {

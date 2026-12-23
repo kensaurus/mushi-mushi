@@ -930,8 +930,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/concepts/anti-gaming",
     markdown: "concepts/anti-gaming.md",
     keywords: ["concepts", "anti-gaming", "anti", "gaming", "reputation"],
-    headings: ["Reporter reputation", "Anti-gaming detection", "Report fatigue prevention"],
-    excerpt: "How Mushi Mushi keeps bug reports honest. Reporter reputation against spam and point farming, and prompt-fatigue limits so real users are not nagged.",
+    headings: ["Reporter reputation", "What gets flagged", "Prompt limits"],
+    excerpt: "How Mushi Mushi scores reporters, which devices it flags for review, and how often the widget may ask on its own.",
   },
   {
     title: "App recipe and design system",

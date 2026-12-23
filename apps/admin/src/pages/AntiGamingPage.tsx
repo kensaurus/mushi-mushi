@@ -513,11 +513,11 @@ export function AntiGamingPage() {
         helpTitle="About Spam & abuse"
         helpWhatIsIt="Detects abusive reporters: the same device fingerprint registering many distinct reporter tokens (multi-account), or a single token submitting too many reports in a short window (velocity anomaly). Device fingerprint is derived server-side from IP + User-Agent and supplemented by an SDK-supplied stable hash."
         helpUseCases={[
-          'Block reward farming on gamified deployments',
+          'See who may be farming reward points',
           'Identify scripted submission attempts',
-          'Stop a single misconfigured client from polluting the report queue',
+          'Find a single misconfigured client that floods the report queue',
         ]}
-        helpHowToUse="Spam reports waste diagnoses and fixes, so they are caught here first. Flagged reports are still saved, just marked. Unflag a false alarm (a shared office network, a test account). If a flagged client is your own script or test rig, press This is me: it is never flagged again and stops lighting the red dot. Reports sent with your private CLI key are never flagged. Flag a device by hand once you are sure it is abuse. The event log keeps every decision."
+        helpHowToUse="A flag marks the device and never blocks a report: it is still saved and diagnosed. Unflag a false alarm (a shared office network, a test account). If a flagged client is your own script or test rig, press This is me: it is never flagged again and stops lighting the red dot. Reports sent with your private CLI key are never flagged. Flag a device by hand once you are sure it is abuse. The event log keeps every decision."
       >
         {!noDevicesYet && (
           <>

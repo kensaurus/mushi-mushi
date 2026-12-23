@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-22T03:44:34.843Z",
+  "generatedAt": "2026-12-23T19:39:01.227Z",
   "docs": [
     {
       "doc_path": "recipes/clear-whats-stuck.md",
@@ -177,10 +177,10 @@
       "doc_path": "pages/anti-gaming.md",
       "section": "main",
       "title": "Spam & abuse",
-      "body": "# Spam & abuse\n\nCatch spam, duplicate submissions and testers gaming the rewards.\n\nRoute: /anti-gaming\nSection: bugs\n\nKeywords: anti-gaming, anti gaming, spam, abuse, collusion, rate limit, fraud, dupes\n\nUse this page when the user asks about: anti-gaming, anti gaming, spam, abuse, collusion, rate limit",
+      "body": "# Spam & abuse\n\nReview devices flagged for many accounts or too many reports.\n\nRoute: /anti-gaming\nSection: bugs\n\nKeywords: anti-gaming, anti gaming, spam, abuse, collusion, rate limit, fraud, dupes\n\nUse this page when the user asks about: anti-gaming, anti gaming, spam, abuse, collusion, rate limit",
       "route_path": "/anti-gaming",
       "kind": "page",
-      "content_hash": "14abef991152efb52334ba0d0a8af722897e74939e6f4faaddd4291dc9bea200"
+      "content_hash": "b0b5da39f651188fc48d4cd43036012e4492627cd66c632aca43b829b924ef92"
     },
     {
       "doc_path": "pages/fixes.md",

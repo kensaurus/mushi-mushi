@@ -1611,27 +1611,27 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 `anti-gaming.flagged_filter`
 
-**Summary** — Show only flagged reports, only clean ones, or both — scopes the table without losing your sort state.
+**Summary** — Show only the flagged devices, or every device that sent a report.
 
-**How it works** — Drives the `?flagged=true|false` query param on the reports listing. Pure UI filter — doesn't change underlying data, doesn't mark anything reviewed.
+**How it works** — Sets `?filter=flagged` or `?filter=all` in the page address, so a link keeps the choice. It only changes what the list shows: no flag is set or cleared.
 
-**Default** — `all`
+**Default** — `flagged`
 
-**When to change** — Switch to "flagged only" when investigating a suspected attack pattern. Switch back when you're reviewing the regular bug queue.
+**When to change** — Switch to "All devices" to look up a device that is not flagged, or to flag one by hand.
 
-### Aggregate identical reports
+### Group identical events
 
 <a id="anti-gaming-aggregate-identical"></a>
 
 `anti-gaming.aggregate_identical`
 
-**Summary** — Collapses runs of byte-identical reports into a single grouped row with an occurrence count.
+**Summary** — Shows identical flag events as one row with a count.
 
-**How it works** — When on, the table group-bys on `content_hash` and shows one row per unique payload. Useful when one bot or one bug retries the same submission thousands of times — the grouping makes the actual diversity visible.
+**How it works** — When on, events of the same type, with the same reason and IP address on the same day (UTC), share one row. Reports are not grouped or removed.
 
 **Default** — `on`
 
-**When to change** — Turn off when you need to see the timing distribution of a flood (the per-row timestamps tell you about cadence, the grouped view doesn't).
+**When to change** — Turn off to see the time of every single event.
 
 ### Flag reason
 
