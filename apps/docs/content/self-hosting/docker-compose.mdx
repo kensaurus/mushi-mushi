@@ -186,9 +186,14 @@ the MCP server reads `MUSHI_API_ENDPOINT`. The CLI needs https except on
 - The database's scheduled jobs call your own functions through the internal
   gateway with a generated secret, never Mushi Mushi Cloud.
 - The crawler and the synthetic checks call public addresses only. To check an
-  app inside your own network, set `MUSHI_ALLOW_PRIVATE_APP_HOSTS=1` in `.env`;
-  then everyone who can edit an app's inventory chooses which internal `https://`
-  host the server calls.
+  app inside your own network, set `MUSHI_ALLOW_PRIVATE_APP_HOSTS=1` in `.env`
+  and run `docker compose up -d`. Give the app's address as an `https://` host
+  name, not an IP address or a `.local` name. Everyone who can edit an app's
+  inventory or crawler settings then chooses which internal host the server
+  calls. `mushi.sh update` does not change your compose files: if
+  `docker-compose.mushi.yml` does not name the setting yet, add
+  `MUSHI_ALLOW_PRIVATE_APP_HOSTS: ${MUSHI_ALLOW_PRIVATE_APP_HOSTS:-0}` under
+  `functions`, `environment`.
 
 ### What's running
 

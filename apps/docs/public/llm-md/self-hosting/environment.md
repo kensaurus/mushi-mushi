@@ -266,7 +266,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `MUSHI_ALLOW_INTERNAL_PUSH` | Optional | — | — |
 | `MUSHI_ALLOW_LOCAL_SANDBOX` | Optional | — | — |
 | `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT` | Optional | — | — |
-| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | Self-host: 1 lets the crawler and the synthetic checks call an app at a private address, when its inventory names the host (https only). Everyone who can edit an app's inventory then chooses which internal host this server calls, so set it only where you trust them all. Default: off. |
+| `MUSHI_ALLOW_PRIVATE_APP_HOSTS` | Optional | — | Self-host: 1 lets the crawler and the synthetic checks call an app in your own network, by its https host name. Everyone who can edit an app's inventory or crawler settings then chooses which internal host this server calls, so set it only where you trust them all. Default: off. |
 | `JIRA_DONE_TRANSITION_ID` | Optional | — | — |
 | `CURSOR_USE_V0_WEBHOOK` | Optional | — | — |
 | `MUSHI_CI_SYNC_BATCH` | Optional | — | — |
