@@ -1,12 +1,13 @@
 -- 20261223120200_project_id_indexes
 --
--- An index on project_id for 14 tables that have none, so deleting a project
--- and reading by project do not scan them. All of them are small: a plain
+-- An index on project_id for 15 tables that have none, or only partial ones
+-- (graph_nodes), so deleting a project and reading by project do not scan them. All of them are small: a plain
 -- build is short. Idempotent. Rollback: drop index <table>_project_id_idx.
 
 create index if not exists codebase_chat_messages_project_id_idx on public.codebase_chat_messages (project_id);
 create index if not exists fix_attention_events_project_id_idx on public.fix_attention_events (project_id);
 create index if not exists fix_merge_queue_project_id_idx on public.fix_merge_queue (project_id);
+create index if not exists graph_nodes_project_id_idx on public.graph_nodes (project_id);
 create index if not exists linear_oauth_states_project_id_idx on public.linear_oauth_states (project_id);
 create index if not exists mcp_oauth_requests_project_id_idx on public.mcp_oauth_requests (project_id);
 create index if not exists project_codebase_knowledge_graph_project_id_idx on public.project_codebase_knowledge_graph (project_id);
