@@ -11,6 +11,7 @@ import { resolve } from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { longestConsole, NOTICE_LIMIT_MS } from './__stubs__/longest-console.ts'
 import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 import { AGENT_NOTICE_COLUMNS, agentNoticeForReports, agentNoticesOf, agentNoticeText, type AiTextPlace } from '../../supabase/functions/_shared/ai-addressed-text.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../supabase/functions/_shared/fix-packet.ts'
@@ -121,6 +122,17 @@ describe('GET /v1/admin/reports/:id/fix-context', () => {
     expect(data.agent_file_text).toEqual({ places: [place] })
     expectBefore(data.fix_prompt, 'mushi_report', 3)
     expect(data).not.toHaveProperty('console_logs')
+  })
+
+  it.each(['a', '< ', 'ai ', '.claude/', '1 '])('stays quick on the longest console log a report can hold (%j), and finds what stands at its end', async (unit) => {
+    seed(row({ console_logs: longestConsole(unit) }))
+    const start = performance.now()
+    const data = await get(`/v1/admin/reports/${R}/fix-context`)
+    const ms = performance.now() - start
+    expect(data.ai_addressed_text?.places).toEqual(['console'])
+    expect(data.risky_command_text).toEqual({ places: ['console'] })
+    expect(data.agent_file_text).toEqual({ places: ['console'] })
+    expect(ms).toBeLessThan(NOTICE_LIMIT_MS)
   })
 
   it('gives a packet without the contact details the report repeats, and warns from the stored text', async () => {
