@@ -10,13 +10,25 @@
  *          They now live in api/routes/portfolio-access.ts and _shared/radar/record.ts. These checks
  *          keep the small modules small and keep their readers off the large ones.
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { posix, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const FN = resolve(__dirname, '../../supabase/functions')
 const read = (f: string) => readFileSync(resolve(FN, f), 'utf8')
 const imports = (src: string) => [...src.matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1])
+/** Every file `entry` uploads: its relative imports, followed to the end. An import written in a comment names no file and is skipped, as the deploy does. */
+const uploads = (entry: string) => {
+  const seen = new Set<string>()
+  const next = [entry]
+  while (next.length) {
+    const f = next.pop()!
+    if (seen.has(f) || !existsSync(resolve(FN, f))) continue
+    seen.add(f)
+    for (const spec of imports(read(f)).filter((s) => s.startsWith('.'))) next.push(posix.join(posix.dirname(f), spec))
+  }
+  return seen
+}
 
 describe('portfolioAccess apart from the portfolio route', () => {
   it('portfolio-access.ts imports none of the portfolio, recipe or composer modules', () => {
@@ -64,19 +76,6 @@ describe('storing a radar run apart from the runner', () => {
 // 2026-12-24: inventory.ts and fullstack-audit.ts took loadLatestGateRuns from recipe-compose.ts, so
 // api-ext uploaded the recipe composer and the design plane, which none of its routes use.
 describe('the newest run of each gate apart from the recipe composer', () => {
-  /** Every file `entry` uploads: its relative imports, followed to the end. */
-  const uploads = (entry: string) => {
-    const seen = new Set<string>()
-    const next = [entry]
-    while (next.length) {
-      const f = next.pop()!
-      if (seen.has(f)) continue
-      seen.add(f)
-      for (const spec of imports(read(f)).filter((s) => s.startsWith('.'))) next.push(posix.join(posix.dirname(f), spec))
-    }
-    return seen
-  }
-
   it('latest-gate-runs.ts imports only the concurrency limit and the database type', () => {
     expect(imports(read('_shared/latest-gate-runs.ts')).sort()).toEqual(['./concurrency.ts', './db.ts'])
   })
@@ -96,5 +95,22 @@ describe('the newest run of each gate apart from the recipe composer', () => {
     expect(compose.loadLatestGateRuns).toBe(small.loadLatestGateRuns)
     expect(compose.GATE_RUN_READ_CONCURRENCY).toBe(4)
     expect([plane.DESIGN_GATE, actions.DESIGN_SCAN_PHASE]).toEqual(['design_drift', 'scan'])
+  })
+})
+
+// 2026-12-24: `api` took one small function from each of two large modules, so it uploaded the recipe's
+// drift rules, the quality gate and the screens comparison, which none of its routes use (80,800 bytes).
+describe('sameCommit apart from the recipe drift rules', () => {
+  it('same-commit.ts imports nothing, and api does not upload the drift rules', () => {
+    expect(imports(read('_shared/same-commit.ts'))).toEqual([])
+    const files = uploads('api/index.ts')
+    expect(files).toContain('_shared/same-commit.ts')
+    expect(files).not.toContain('_shared/recipe-drift.ts')
+  })
+
+  it('recipe-drift.ts passes it on, so its readers are unchanged', async () => {
+    const small = await import('../../supabase/functions/_shared/same-commit.ts')
+    const drift = await import('../../supabase/functions/_shared/recipe-drift.ts')
+    expect(drift.sameCommit).toBe(small.sameCommit)
   })
 })
