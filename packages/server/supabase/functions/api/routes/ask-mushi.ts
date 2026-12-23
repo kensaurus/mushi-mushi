@@ -37,6 +37,7 @@ import { dbError, enumerateAccessibleProjectIds, ownedProjectIds, requestedOrgan
 import { orFilterTerm } from '../../_shared/postgrest-filter.ts';
 import { reportRestricted } from '../../_shared/restricted-reports.ts';
 import { asRead } from '../../_shared/request-write-scope.ts';
+import { QUESTION_MAX_CHARS, questionTooLong } from '../../_shared/question-limit.ts';
 
 // ============================================================
 // ASK MUSHI — scoped chat sidebar (Cmd/Ctrl+J)
@@ -75,6 +76,15 @@ interface AskMushiMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
 }
+
+const lastQuestion = (messages: AskMushiMessage[]) => messages.slice(-20).findLast((m) => m?.role === 'user' && typeof m.content === 'string')?.content ?? '';
+
+/** The turns the model reads. The question was checked before; whatever else came along is cut at the same length. */
+const typedTurns = (messages: AskMushiMessage[]): AskMushiMessage[] =>
+  messages
+    .slice(-20)
+    .filter((m) => typeof m?.content === 'string' && m.content.trim().length > 0)
+    .map((m) => (m.content.length > QUESTION_MAX_CHARS ? { ...m, content: m.content.slice(0, QUESTION_MAX_CHARS) } : m));
 
 // Discriminated union for the structured assistant reply. Used by the
 // clarifying-question loop: when the request is ambiguous the model must
@@ -682,9 +692,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
 
     const route = typeof body.route === 'string' ? body.route : '/';
     const ctx: AskMushiContext = body.context ?? {};
-    const typed = body.messages
-      .slice(-20)
-      .filter((m) => typeof m.content === 'string' && m.content.trim().length > 0);
+    const typed = typedTurns(body.messages);
     if (typed.length === 0) {
       return c.json(
         { ok: false, error: { code: 'BAD_REQUEST', message: 'messages required' } },
@@ -920,6 +928,8 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         400,
       );
     }
+    const tooLong = questionTooLong(lastQuestion(body.messages));
+    if (tooLong) return c.json({ ok: false, error: tooLong }, 400);
     const rateBlocked = await claimAskMushiRateLimit(userId);
     if (rateBlocked) return rateBlocked;
     return handleAskMushiMessageBody(c, body);
@@ -951,14 +961,14 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       );
     }
 
+    const tooLong = questionTooLong(lastQuestion(body.messages));
+    if (tooLong) return c.json({ ok: false, error: tooLong }, 400);
     const rateBlocked = await claimAskMushiRateLimit(userId);
     if (rateBlocked) return rateBlocked;
 
     const route = typeof body.route === 'string' ? body.route : '/';
     const ctx: AskMushiContext = body.context ?? {};
-    const typed = body.messages
-      .slice(-20)
-      .filter((m) => typeof m.content === 'string' && m.content.trim().length > 0);
+    const typed = typedTurns(body.messages);
     if (typed.length === 0) {
       return c.json(
         { ok: false, error: { code: 'BAD_REQUEST', message: 'messages required' } },

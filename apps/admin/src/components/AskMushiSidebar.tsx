@@ -53,6 +53,7 @@ import type {
 import { useTheme } from '../lib/useTheme'
 import { reportDetailPath } from '../lib/reportUrl'
 import { fixDeepLinkPath } from '../lib/fixDeepLink'
+import { questionTooLong } from '../lib/questionLimit'
 import { askMushiShikiThemes, formatAssistantMarkdown, formatThreadTitle } from '../lib/askMushiTerminalTheme'
 
 interface Props {
@@ -97,6 +98,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
   const [messages, setMessages] = useState<AskMushiMessage[]>([])
   const [input, setInput] = useState('')
   const [pending, setPending] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   const [threadId, setThreadId] = useState<string>(() => uuid())
   const [intentOverride, setIntentOverride] = useState<AskMushiIntent | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -146,6 +148,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
     streamRef.current?.cancel()
     setMessages([])
     setInput('')
+    setRefused(null)
     setThreadId(uuid())
     setIntentOverride(null)
   }, [])
@@ -154,6 +157,10 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
     async (text: string, intent: AskMushiIntent = 'default') => {
       const trimmed = text.trim()
       if (!trimmed || pending) return
+      // Not sent, so the text stays in the composer.
+      const tooLong = questionTooLong(trimmed)
+      setRefused(tooLong)
+      if (tooLong) return
 
       const userMsg: AskMushiMessage = {
         id: uuid(),
@@ -411,6 +418,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
     inflightRef.current?.abort()
     streamRef.current?.cancel()
     setInput('')
+    setRefused(null)
     setPending(true)
     try {
       const res = await apiFetch<{
@@ -542,7 +550,10 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             <AskMushiComposer
               ref={inputRef}
               value={input}
-              onChange={setInput}
+              onChange={(next) => {
+                setInput(next)
+                setRefused(null)
+              }}
               onSubmit={onSubmit}
               onSlashCommand={handleSlashCommand}
               disabled={pending}
@@ -550,6 +561,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
               mentionables={activeCtx?.mentionables}
               pageCommands={pageCommands}
             />
+            {refused && <p role="alert" className="px-3 pb-2 text-xs text-danger">{refused}</p>}
             <div className="flex items-center justify-between gap-2 px-3 pb-2">
               {/* EU AI Act Art. 50: always visible, one muted line under the composer. */}
               <AiPanelNotice compact className="min-w-0 text-3xs leading-snug text-fg-muted" />

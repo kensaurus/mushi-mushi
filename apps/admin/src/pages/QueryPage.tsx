@@ -18,6 +18,7 @@ import { QueryResultsTable } from '../components/query/QueryResultsTable'
 import { HistoryItem, TeamItem } from '../components/query/QueryHistoryPanel'
 import { PageLoadError } from '../components/PageLoadError'
 import { describeApiError } from '../lib/humanizeApiError'
+import { questionTooLong } from '../lib/questionLimit'
 import { QueryPromptLibrary, PROMPT_CATEGORIES } from '../components/query/QueryPromptLibrary'
 import {
   EMPTY_QUERY_STATS,
@@ -217,6 +218,12 @@ export function QueryPage() {
       ? (q ?? rawSql).trim()
       : (q ?? question).trim()
     if (!queryText) return
+    const tooLong = mode === 'nl' ? questionTooLong(queryText) : null
+    if (tooLong) {
+      // Not sent, so the text stays in the field.
+      toast.error('The question was not sent', tooLong)
+      return
+    }
     const id = `q${Date.now()}`
     setLoading(true)
     setRuns((prev) => [{ id, question: queryText, mode }, ...prev])

@@ -110,6 +110,26 @@ describe.each([['one answer', '/v1/admin/ask-mushi/messages'], ['a stream', '/v1
     expect(h.sent.join()).not.toContain('This workspace has no app yet')
   })
 
+  const say = (messages: unknown) => app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', 'X-Mushi-Org-Id': ONE }, body: JSON.stringify({ route: '/', mode: 'chat', messages }) })
+
+  it('a question of 20,000 characters is answered, a longer one is refused before anything is read or counted', async () => {
+    const reads = vi.spyOn(db, 'from')
+    const res = await say([{ role: 'user', content: 'earlier' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'q'.repeat(20_001) }])
+    expect([res.status, await res.json()]).toEqual([400, { ok: false, error: { code: 'QUESTION_TOO_LONG', message: 'Your question is longer than 20,000 characters. Shorten it and try again.' } }])
+    expect([reads.mock.calls, h.claims, h.sent]).toEqual([[], [], []])
+    const fits = await say([{ role: 'user', content: 'q'.repeat(20_000) }])
+    expect(fits.status).toBe(200)
+    await fits.text()
+    expect(h.sent.join()).toContain('q'.repeat(20_000))
+  })
+
+  it('an earlier turn that is longer is cut, and the conversation goes on', async () => {
+    const res = await say([{ role: 'user', content: 'z'.repeat(25_000) }, { role: 'assistant', content: 'y'.repeat(25_000) }, { role: 'user', content: 'and now?' }])
+    expect(res.status).toBe(200)
+    await res.text()
+    expect([/z{100,}/, /y{100,}/].map((r) => h.sent.join().match(r)?.[0].length)).toEqual([20_000, 20_000])
+  })
+
   it.each([
     ['used up', 'rate_limit_exceeded', 429],
     ['cannot be read', 'no such function', 503],

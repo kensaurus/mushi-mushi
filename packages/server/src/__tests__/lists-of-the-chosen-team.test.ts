@@ -215,4 +215,48 @@ describe('a question to an AI, no app named: the apps of the chosen team, and th
     expect((await find(ONE, { projectId: APP_X })).error?.code).toBe('FORBIDDEN')
     expect(asked).toEqual([])
   })
+
+  describe.each([
+    ['/v1/admin/query', 'question', 'question', { p_user_id: PERSON, p_max_per_hour: 60 }],
+    ['/v1/admin/reports/similarity', 'query', 'search text', { p_user_id: PERSON, p_scope: 'reports-similarity', p_max_per_window: 60, p_window: '1 hour' }],
+  ])('%s', (path, field, words, claim) => {
+    const claims: unknown[] = []
+    let limit: string | null = null
+    beforeEach(() => {
+      claims.length = 0
+      limit = null
+      const rpc = db.rpc.bind(db)
+      db.rpc = ((fn: string, args: Record<string, unknown>) => {
+        if (!/rate_limit_claim$/.test(fn)) return rpc(fn, args)
+        claims.push(args)
+        return Promise.resolve({ data: null, error: limit ? { message: limit } : null })
+      }) as never
+    })
+    const ask = async (text: unknown) => {
+      const res = await send(path, ONE, { method: 'POST', body: { [field]: text } })
+      return { status: res.status, retry: res.headers.get('retry-after'), error: ((await res.json()) as { error?: { code: string; message: string } }).error }
+    }
+
+    it('20,000 characters are taken, more is refused before anything is read or counted', async () => {
+      const reads = vi.spyOn(db, 'from')
+      expect(await ask('q'.repeat(20_001))).toEqual({ status: 400, retry: null, error: { code: 'QUESTION_TOO_LONG', message: `Your ${words} is longer than 20,000 characters. Shorten it and try again.` } })
+      expect([reads.mock.calls, claims, asked]).toEqual([[], [], []])
+      expect((await ask('q'.repeat(20_000))).status).toBe(200)
+      expect([claims, asked.length]).toEqual([[claim], 1])
+    })
+
+    it.each([
+      ['used up', 'rate_limit_exceeded', 429, 'RATE_LIMITED', '3600'],
+      ['cannot be read', 'no such function', 503, 'RATE_LIMIT_UNAVAILABLE', '30'],
+    ])('no AI call when the hourly limit is %s', async (_n, message, status, code, retry) => {
+      limit = message
+      const got = await ask('login fails')
+      expect([got.status, got.error?.code, got.retry, asked]).toEqual([status, code, retry, []])
+    })
+  })
+
+  it('a question that is not text is refused', async () => {
+    for (const question of [['a'], { a: 1 }, 7, '']) expect((await post('/v1/admin/query', { question })).error?.code).toBe('MISSING_QUESTION')
+    expect(asked).toEqual([])
+  })
 })

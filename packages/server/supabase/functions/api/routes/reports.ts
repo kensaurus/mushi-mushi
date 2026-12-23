@@ -23,6 +23,7 @@ import {
   callerCanAccessProject,
 } from '../shared.ts';
 import { isUuid } from '../ids.ts';
+import { questionTooLong } from '../../_shared/question-limit.ts';
 import { groupUnderReport } from '../../_shared/report-groups.ts';
 import { denyViewerWrite } from '../viewer-gate.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
@@ -90,6 +91,8 @@ import { earliestLiveAt, liveProofInput, readAcceptanceRuns, readSentryLinks } f
 
 /** "Search again" web searches per app per hour (each costs a few Firecrawl credits). */
 const KNOWN_ISSUE_SEARCHES_PER_HOUR = 30;
+/** Per person, the same number as the data questions (graph-query.ts). */
+const SIMILARITY_MAX_PER_HOUR = 60;
 
 type ReportsDb = ReturnType<typeof getServiceClient>;
 
@@ -1084,6 +1087,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     };
     const query = body.query?.trim();
     if (!query) return c.json({ ok: false, error: { code: 'MISSING_QUERY', message: 'Say what to search for in query.' } }, 400);
+    const tooLong = questionTooLong(query, 'search text');
+    if (tooLong) return c.json({ ok: false, error: tooLong }, 400);
 
     const db = getServiceClient();
 
@@ -1099,6 +1104,24 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
       projectIds = [body.projectId];
     }
     if (projectIds.length === 0) return c.json({ ok: true, data: { results: [] } });
+
+    // Every search pays for an embedding: as many an hour per person as data questions, and none
+    // when the counter can't be read. Only the MCP tools call this; the busiest hour up to
+    // 2026-12-24 had 43 calls.
+    const { error: rateErr } = await db.rpc('scoped_rate_limit_claim', {
+      p_user_id: userId,
+      p_scope: 'reports-similarity',
+      p_max_per_window: SIMILARITY_MAX_PER_HOUR,
+      p_window: '1 hour',
+    });
+    if (rateErr) {
+      const limited = (rateErr.message ?? '').includes('rate_limit_exceeded');
+      if (!limited) log.error('rate limit RPC failed; refusing the call', { scope: 'reports-similarity', err: rateErr.message });
+      c.header('Retry-After', limited ? '3600' : '30');
+      return limited
+        ? c.json({ ok: false, error: { code: 'RATE_LIMITED', message: `You can search for similar reports ${SIMILARITY_MAX_PER_HOUR} times an hour. Try again next hour.` } }, 429)
+        : c.json({ ok: false, error: { code: 'RATE_LIMIT_UNAVAILABLE', message: 'The search for similar reports is paused for a moment. Try again shortly.' } }, 503);
+    }
 
     const k = Math.min(Math.max(Number(body.k) || 20, 1), 100);
     const threshold = Math.min(Math.max(Number(body.threshold) || 0.2, 0), 1);

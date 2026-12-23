@@ -32,6 +32,7 @@ import {
   shouldRunPaletteLiveSearch,
 } from '../lib/paletteNlDetect'
 import { sendPaletteAssist } from '../lib/paletteAssist'
+import { questionTooLong } from '../lib/questionLimit'
 import { askMushiPanel } from '../lib/useAskMushiPanel'
 import {
   detectComposerToken,
@@ -351,6 +352,14 @@ export function CommandPalette() {
       setAssistNavTargets(undefined)
       setAssistClarify(null)
       setAssistLangfuseTraceId(null)
+
+      // Not sent. The words are still in the search field behind "Back".
+      const tooLong = questionTooLong(trimmed)
+      if (tooLong) {
+        setAssistLoading(false)
+        setAssistError(tooLong)
+        return
+      }
 
       const res = await sendPaletteAssist({
         query: trimmed,
