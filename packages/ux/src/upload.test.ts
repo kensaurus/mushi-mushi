@@ -489,4 +489,73 @@ describe("a branch capture's second look", () => {
     expect(confirmed.sort()).toEqual(['/__base__/settings', '/__head__/settings'])
     expect(order.lastIndexOf('confirm')).toBeLessThan(order.indexOf('group'))
   })
+
+  describe('an "after" that shows what its "before" shows', () => {
+    const facts = (side: string, path: string, more: object = {}) => JSON.stringify({ key: `/__${side}__${path}`, path, title: 'Settings', headings: ['Settings'], text: 'Checks: 7 of 7 passed', controls: ['Save'], ...more })
+    /** Two pages, both sides each: /settings with the same picture, /me with another one. `answer` can refuse a screen. */
+    async function run(headPage: object, answer: (key: string, sent: string[]) => { status: number; body: unknown } | null = () => null) {
+      const { PNG } = await import('pngjs')
+      const pic = (seed: number) => {
+        const p = new PNG({ width: 18, height: 16 })
+        for (let i = 0; i < p.width * p.height; i++) {
+          p.data[i * 4] = p.data[i * 4 + 1] = p.data[i * 4 + 2] = (i * seed) % 256
+          p.data[i * 4 + 3] = 255
+        }
+        return PNG.sync.write(p)
+      }
+      const dir = captures({
+        'base-01': { 'settled.png': pic(7), 'facts.json': facts('base', '/settings', { text: 'Checks: 7 of 7 passed vdev (2026.12.14.1104)' }) },
+        'base-02': { 'settled.png': pic(5), 'facts.json': facts('base', '/me') },
+        'head-01': { 'settled.png': pic(7), 'facts.json': facts('head', '/settings', headPage) },
+        'head-02': { 'settled.png': pic(13), 'facts.json': facts('head', '/me') },
+      })
+      const log: string[] = []
+      const sent: string[] = []
+      const fetchImpl = (async (url: string, init: RequestInit = {}) => {
+        const ok = (data: unknown) => new Response(JSON.stringify({ ok: true, data }), { status: 200 })
+        if (url === 'https://api.test/v1/ux/captures') return ok({ runId: '20261204-100000-abcd', reservedUsd: null, uploads: [] })
+        if (url.endsWith('/group')) return ok({ causes: [] })
+        if (!url.endsWith('/score')) return ok({ id: 'x' })
+        const key = (JSON.parse(String(init.body)) as { facts: { key: string } }).facts.key
+        log.push(`ask ${key}`)
+        sent.push(key)
+        await new Promise((r) => setTimeout(r, 5))
+        log.push(`answer ${key}`)
+        const other = answer(key, sent)
+        return other ? new Response(JSON.stringify(other.body), { status: other.status }) : ok({ score: { overall: 6 } })
+      }) as unknown as typeof fetch
+      const result = await uploadCaptures(cfg, { dir, platform: 'web', source: 'playwright', score: true, concurrency: 4, fetchImpl })
+      return { log, sent, result }
+    }
+    const SAME = { text: 'Checks: 7 of 7 passed vdev (2026.12.15.0932)' }
+
+    it('is asked for once its before is answered; the other pages are not held up', async () => {
+      const { log, result } = await run(SAME)
+      expect(log.indexOf('ask /__head__/settings')).toBeGreaterThan(log.indexOf('answer /__base__/settings'))
+      // /me changed, so both of its sides go out together as before.
+      expect(log.slice(0, 3)).toEqual(['ask /__base__/settings', 'ask /__base__/me', 'ask /__head__/me'])
+      expect(result.scored).toBe(4)
+    })
+
+    it('goes out beside its before when a word differs', async () => {
+      const { log } = await run({ text: 'Checks: 6 of 7 passed vdev (2026.12.15.0932)' })
+      expect(log.slice(0, 4)).toEqual(['ask /__base__/settings', 'ask /__base__/me', 'ask /__head__/settings', 'ask /__head__/me'])
+    })
+
+    it('is scored like any other when its before fails', async () => {
+      const { sent, result } = await run(SAME, (key) => (key === '/__base__/settings' ? { status: 503, body: { error: { message: 'Retry in a minute.' } } } : null))
+      expect(sent.filter((k) => k === '/__base__/settings')).toHaveLength(2)
+      expect(sent.filter((k) => k === '/__head__/settings')).toHaveLength(1)
+      expect(result.scored).toBe(3)
+    })
+
+    it('still gets its before’s score when another page spent the budget, and is not asked for when its before has none', async () => {
+      const spent = { status: 402, body: { error: { code: 'RUN_BUDGET_SPENT', message: 'spent' } } }
+      const other = await run(SAME, (key) => (key === '/__head__/me' ? spent : null))
+      expect(other.sent).toContain('/__head__/settings')
+      expect(other.result.scored).toBe(3)
+      const own = await run(SAME, (key) => (key === '/__base__/settings' ? spent : null))
+      expect(own.sent).not.toContain('/__head__/settings')
+    })
+  })
 })
