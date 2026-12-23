@@ -221,9 +221,14 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
   // Latest page-context snapshot published by the host (assistant + reports).
   let currentPageContext: MushiPageContext | null = null;
 
+  // "Count visits" was off at the last visit: count nothing until a fresh config says it is on.
+  const countingWasOff = shouldUseRuntimeConfig(bootstrapConfig)
+    && readCachedRuntimeConfig(bootstrapConfig.projectId)?.countVisits === false;
+
   const apiClient = createApiClient({
     projectId: bootstrapConfig.projectId,
     apiKey: bootstrapConfig.apiKey,
+    ...(countingWasOff ? { countVisits: false } : {}),
     ...(bootstrapConfig.apiEndpoint ? { apiEndpoint: bootstrapConfig.apiEndpoint } : {}),
     ...(typeof bootstrapConfig.timeout === 'number' ? { timeout: bootstrapConfig.timeout } : {}),
     ...(typeof bootstrapConfig.maxRetries === 'number' ? { maxRetries: bootstrapConfig.maxRetries } : {}),
@@ -324,7 +329,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         // The chunk failed to load: on-demand stays off, which is its default.
       });
   }
-  maybeStartSessionTracking(null);
+  if (!countingWasOff) maybeStartSessionTracking(null);
 
   const preFilter = createPreFilter(bootstrapConfig.preFilter);
   const offlineQueue = createOfflineQueue(bootstrapConfig.offline, bootstrapConfig.projectId);
@@ -1481,7 +1486,7 @@ function createInstance(config: MushiConfig): MushiSDKInstance {
         // On-demand recording follows the fresh config only: the cached copy
         // applied above can still hold a window the owner has since stopped
         // (found in the live test, 2026-11-13). A failed fetch records nothing.
-        if (result.data.enabled !== false) maybeStartSessionTracking(result.data.journeys ?? null);
+        if (result.data.enabled !== false && result.data.countVisits !== false) maybeStartSessionTracking(result.data.journeys ?? null);
       } else if (result.error) {
         log.debug('Runtime SDK config unavailable', result.error);
       }

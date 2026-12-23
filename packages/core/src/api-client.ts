@@ -102,6 +102,11 @@ export interface ApiClientOptions {
    * request base so browser calls stay first-party. See `MushiConfig.tunnel`.
    */
   tunnel?: string;
+  /**
+   * The app's "Count visits" switch as last known on this device. The client
+   * follows `countVisits` of every config it reads after that.
+   */
+  countVisits?: boolean;
 }
 
 // V5.3 (M-cross-cutting): canonical Cloud URL — the older `api.mushimushi.dev`
@@ -149,6 +154,9 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     sdkVersion,
     circuitBreaker,
   } = options;
+  // "Count visits" off in the console: visits, product events and found pages stay here. The
+  // server refuses them too. Answered as sent, so a tracker drops them instead of keeping them.
+  let countVisits = options.countVisits !== false;
 
   let baseUrl = resolveRequestBaseUrl(apiEndpoint, tunnel);
 
@@ -385,7 +393,9 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       // stale-while-revalidate=300). trackSessions 'on-demand' needs it: a
       // stale copy kept a stopped Journeys recording window alive for up to
       // ~6 minutes (live test, 2026-11-13).
-      return request<MushiRuntimeSdkConfig>('GET', '/v1/sdk/config', undefined, maxRetries, 'sdk-config', undefined, opts?.fresh ? 'no-store' : undefined);
+      const config = await request<MushiRuntimeSdkConfig>('GET', '/v1/sdk/config', undefined, maxRetries, 'sdk-config', undefined, opts?.fresh ? 'no-store' : undefined);
+      if (config.ok && config.data) countVisits = config.data.countVisits !== false;
+      return config;
     },
 
     async askAssistant(input: { message: string; threadId?: string | null; context?: MushiPageContext | null }) {
@@ -408,6 +418,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     },
 
     async postDiscoveryEvent(event) {
+      if (!countVisits) return { ok: true, data: { accepted: false } };
       // Discovery is best-effort — only one retry on transient failure
       // and a tighter timeout than report submission. We don't queue
       // these offline because a stale observation is more likely to
@@ -500,6 +511,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
     /** POST /v1/sdk/session — lightweight session lifecycle events.
      *  Best-effort (1 retry, no offline queue) — mirrors postDiscoveryEvent. */
     async postSessionEvent(payload: MushiSessionEventPayload) {
+      if (!countVisits) return { ok: true, data: { accepted: false } };
       return request<{ accepted: boolean }>(
         'POST',
         '/v1/sdk/session',
@@ -513,6 +525,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
      *  Best-effort (1 retry); the event tracker spills unsent batches to
      *  localStorage and replays them on the next page load. */
     async postProductEvents(payload: MushiProductEventPayload) {
+      if (!countVisits) return { ok: true, data: { accepted: 0, dropped: 0 } };
       return request<{ accepted: number; dropped: number }>(
         'POST',
         '/v1/sdk/events',

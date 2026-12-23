@@ -2161,6 +2161,11 @@ export interface MushiRuntimeSdkConfig {
    * `trackSessions: 'on-demand'`; ignored otherwise.
    */
   journeys?: { recordUntil: string; sampleRate: number };
+  /**
+   * Present, and false, only while "Count visits" is off for the app: the SDK
+   * then sends no visits, product events or found pages. Reports still go.
+   */
+  countVisits?: false;
 }
 
 export interface MushiSdkVersionInfo {

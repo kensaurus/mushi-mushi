@@ -25,6 +25,44 @@ describe('createApiClient', () => {
     expect(client.getReportStatus).toBeTypeOf('function');
   });
 
+  it('sends no visits, events or found pages while the app counts none, and reports still go', async () => {
+    let config: Record<string, unknown> = { enabled: true, countVisits: false };
+    const urls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (!url.includes('/config')) urls.push(url.replace('https://api.test.local', ''));
+      return new Response(JSON.stringify({ ok: true, data: url.includes('/config') ? config : {} }), { status: 200 });
+    });
+    const client = createApiClient(mockOptions);
+    const count = async () => Promise.all([
+      client.postSessionEvent({ kind: 'session_start' } as never),
+      client.postProductEvents({ events: [] } as never),
+      client.postDiscoveryEvent({ route: '/' } as never),
+    ]);
+    await client.getSdkConfig();
+    // Answered as sent: a tracker keeps nothing to try again.
+    expect((await count()).every((r) => r.ok)).toBe(true);
+    expect(urls).toEqual([]);
+    await client.submitReport({ id: 'r', projectId: 'proj_test', description: 'x' } as never);
+    expect(urls).toEqual(['/v1/reports']);
+    config = { enabled: true };
+    await client.getSdkConfig();
+    await count();
+    expect(urls.slice(1).sort()).toEqual(['/v1/sdk/discovery', '/v1/sdk/events', '/v1/sdk/session']);
+  });
+
+  it('starts with the switch as last known, and a failed read changes nothing', async () => {
+    const urls: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      urls.push(String(input));
+      return new Response('{}', { status: 404 });
+    });
+    const client = createApiClient({ ...mockOptions, countVisits: false });
+    await client.getSdkConfig();
+    await client.postSessionEvent({ kind: 'session_start' } as never);
+    expect(urls.filter((u) => u.includes('/session'))).toEqual([]);
+  });
+
   it('sends report with correct headers', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify({ reportId: 'rpt_123' }), { status: 200 }),
