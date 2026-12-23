@@ -14,7 +14,7 @@ import { Hono } from 'npm:hono@4'
 import { requireAuth } from '../middleware/auth.ts'
 import { checkProjectAccessIfNamed } from '../middleware/project.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { dbError, ownedProjectIds, resolveOwnedProject } from '../shared.ts'
+import { dbError, enumerateAccessibleProjectIds, ownedProjectIds, resolveOwnedProject } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { readWorkerResult } from '../../_shared/worker-result.ts'
 
@@ -63,7 +63,7 @@ export function registerDriftRoutes(parent: Hono<{ Variables: Variables }>) {
       topPriorityTo: null as string | null,
     }
 
-    const projectIds = await ownedProjectIds(db(), userId)
+    const projectIds = await enumerateAccessibleProjectIds(c, db(), userId)
     if (projectIds.length === 0) {
       return c.json({ ok: true, data: empty })
     }

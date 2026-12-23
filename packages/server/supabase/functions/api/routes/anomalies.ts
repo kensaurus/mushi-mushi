@@ -16,7 +16,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { dbError,
   assertTargetProjectAccess,
   callerCanAccessProject,
-  ownedProjectIds,
+  enumerateAccessibleProjectIds,
   resolveOwnedProject,
 } from '../shared.ts'
 import type { Variables } from '../types.ts'
@@ -66,7 +66,7 @@ export function registerAnomaliesRoutes(parent: Hono<{ Variables: Variables }>) 
       topPriorityTo: null as string | null,
     }
 
-    const projectIds = await ownedProjectIds(db(), userId)
+    const projectIds = await enumerateAccessibleProjectIds(c, db(), userId)
     if (projectIds.length === 0) {
       return c.json({ ok: true, data: empty })
     }

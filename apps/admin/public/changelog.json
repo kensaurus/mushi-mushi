@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-operator-pages-count-the-chosen-workspace",
+      "date": "2026-12-24",
+      "title": "Operator pages count the workspace you chose",
+      "summary": "Numbers and lists on the operator pages count only the apps of the workspace you chose. That covers Spam & abuse, Compliance, Storage, API drift and Anomalies, and the red number in the sidebar."
+    },
+    {
       "id": "2026-12-24-screens-are-looked-at-twice",
       "date": "2026-12-24",
       "title": "The screen check looks twice before it says worse",

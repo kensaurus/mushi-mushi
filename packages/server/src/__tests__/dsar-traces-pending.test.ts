@@ -23,7 +23,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
 vi.mock('../../supabase/functions/_shared/ee-gate.ts', () => ({ requireEeLicense: () => async (_c: unknown, next: () => Promise<void>) => next() }))
 vi.mock('../../supabase/functions/_shared/audit.ts', () => ({ logAudit: vi.fn(async () => {}) }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
-vi.mock('../../supabase/functions/api/shared.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), ownedProjectIds: async () => [MINE] }))
+vi.mock('../../supabase/functions/api/shared.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), ownedProjectIds: async () => [MINE], enumerateAccessibleProjectIds: async () => [MINE] }))
 
 let app: Hono
 beforeAll(async () => {

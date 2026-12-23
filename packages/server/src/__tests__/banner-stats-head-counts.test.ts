@@ -22,7 +22,7 @@ vi.mock('../../supabase/functions/api/middleware/auth.ts', () => ({
 }))
 vi.mock('../../supabase/functions/api/shared.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  ownedProjectIds: async () => [P],
+  enumerateAccessibleProjectIds: async () => [P],
   resolveOwnedProject: async () => ({ project: { id: P, name: 'App' }, explicit: true }),
 }))
 
