@@ -3,7 +3,7 @@
  * PURPOSE: Pure decisions for the admin Rewards routes (api/routes/rewards.ts),
  *          kept free of Deno and network imports so they are unit-testable.
  *          tallyAwards is the 30-day window the status line and the leaderboard
- *          both show: the stored points_30d column only ever increases.
+ *          both show: the stored points_30d column is counted again once a day.
  */
 
 /** Why a caller may not change the rewards program, or null when they may. */
@@ -87,9 +87,9 @@ export interface AwardTally {
 }
 
 /**
- * Sum awards from the activity log. points_30d on end_user_points is a running
- * total (the daily recount was never built), so one tester's column can exceed
- * the team's last 30 days. The status line and the 30-day board both use this.
+ * Sum awards from the activity log. points_30d on end_user_points is counted
+ * again once a day, so between two runs it can still hold awards older than 30
+ * days. The status line and the 30-day board both use this.
  */
 export function tallyAwards(rows: readonly AwardRow[]): AwardTally {
   const byUser = new Map<string, number>()

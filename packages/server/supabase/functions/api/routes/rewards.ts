@@ -490,8 +490,7 @@ async function requireRewardsWriter(
 
 /**
  * Every award in the window. A single `.limit(10000)` is capped at PostgREST
- * max_rows (1,000), so the all-app total stopped early while a tester's stored
- * points_30d kept growing.
+ * max_rows (1,000), so the all-app total stopped early.
  */
 const AWARD_WINDOW_MAX_ROWS = 100_000
 

@@ -1,7 +1,7 @@
 /**
  * FILE: packages/server/src/__tests__/rewards-30d-total.test.ts
  * PURPOSE: The Rewards 30-day all-app total and the top tester's points are
- *          the same window. A stored points_30d column that only ever grows,
+ *          the same window. A stored points_30d column from an earlier count,
  *          or a sum cut off at PostgREST max_rows, must not be what the page shows.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
