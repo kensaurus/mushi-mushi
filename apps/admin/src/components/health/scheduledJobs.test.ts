@@ -50,6 +50,11 @@ describe('summarizeScheduledJobs', () => {
     expect(s.failed).toBe(0)
   })
 
+  it('a job that is off until the owner decides is counted nowhere', () => {
+    const s = summarizeScheduledJobs([row('a', 'OK', 'ok'), row('prune-end-user-activity', 'Off', 'off', 'Off until the owner decides: it deletes old visits and other activity.')])
+    expect(s).toEqual({ ok: 1, total: 1, failed: 0, failing: [], overdue: [], neverRun: [], marks: [] })
+  })
+
   it('all OK: N of N, no marks', () => {
     const s = summarizeScheduledJobs([row('a', 'OK', 'ok'), row('b', 'OK', 'ok')])
     expect(s).toMatchObject({ ok: 2, total: 2, failed: 0, marks: [] })

@@ -193,7 +193,7 @@ export function scheduledJobsCheck(rows: ReadonlyArray<ScheduledJobLine> | null)
   const needs = rows.filter((r) => r.word === 'Needs you')
   if (needs.length === 0) {
     const ok = rows.filter((r) => r.word === 'OK').length
-    return { ...base, status: 'pass', summary: `${ok} of ${rows.length} scheduled jobs OK; none needs you.` }
+    return { ...base, status: 'pass', summary: `${ok} of ${rows.filter((r) => r.word !== 'Off').length} scheduled jobs OK; none needs you.` }
   }
   const shown = needs.slice(0, 5).map((r) => `${r.key} (${r.reason})`)
   const more = needs.length > 5 ? ` and ${needs.length - 5} more` : ''

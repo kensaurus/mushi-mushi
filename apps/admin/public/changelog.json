@@ -15,7 +15,7 @@
       "id": "2026-12-23-scheduled-jobs-list",
       "date": "2026-12-23",
       "title": "Health names every scheduled job that is missing",
-      "summary": "The list of jobs that should run now comes from the database migrations themselves. A job that is missing or switched off shows as \"Needs you\" in Health and in mushi doctor, unless a reason for it is on record."
+      "summary": "The list of jobs that should run now comes from the database migrations themselves. A job that is missing or switched off shows as \"Needs you\" in Health and in mushi doctor, unless a reason for it is on record. Three clean-up jobs that delete old data show as \"Off\" until the owner of the server decides about them; they count as nothing missing."
     },
     {
       "id": "2026-12-23-chats-always-answer-or-say-why",

@@ -17,6 +17,7 @@ import {
   type LatestRun,
   loadScheduledJobs,
   OFF_ON_PURPOSE,
+  OFF_UNTIL_DECIDED,
   scheduledJobCounts,
   scheduledJobViews,
 } from '../../supabase/functions/_shared/scheduled-jobs.ts'
@@ -177,6 +178,31 @@ describe('a job the migrations schedule and the scheduler does not have', () => 
     expect(check.status).toBe('warn')
     expect(check.summary).toContain('Not in the scheduler')
     expect(check.hint).toContain('does not come back by itself')
+  })
+
+  it('three that delete data are "Off" until the owner decides: listed, and nobody is asked to act', async () => {
+    const off = Object.keys(OFF_UNTIL_DECIDED)
+    expect(off).toHaveLength(3)
+    const without = (gone: string[]) => MIGRATION_JOBS.filter(([n]) => !gone.includes(n)).map(([n, s]) => ran(n, s))
+    const rows = (await loadScheduledJobs(db(without(off)), NOW))!
+    expect(rows.slice(-3).map((r) => [r.word, r.tone, r.jobname]).sort()).toEqual(off.map((n) => ['Off', 'off', n]).sort())
+    for (const r of rows.slice(-3)) expect(r.reason).toMatch(/^Off until the owner decides: it deletes old /)
+    expect(scheduledJobCounts(rows)).toEqual({ total: MIGRATION_JOBS.length - 3, ok: MIGRATION_JOBS.length - 3, failed: 0, needsLook: 0 })
+    const quiet = scheduledJobsCheck(rows)
+    expect(quiet).toMatchObject({ status: 'pass', summary: `${MIGRATION_JOBS.length - 3} of ${MIGRATION_JOBS.length - 3} scheduled jobs OK; none needs you.` })
+    expect(quiet.hint).toBeUndefined()
+
+    const fourth = MIGRATION_JOBS.find(([n]) => !off.includes(n))![0]
+    const more = (await loadScheduledJobs(db(without([...off, fourth])), NOW))!
+    expect(scheduledJobCounts(more).needsLook).toBe(1)
+    const check = scheduledJobsCheck(more)
+    expect(check.summary).toMatch(/^1 scheduled job needs you: /)
+    for (const name of off) expect(JSON.stringify(check)).not.toContain(jobKey(name))
+  })
+
+  it('one of those three has a normal row while it runs', async () => {
+    const rows = (await loadScheduledJobs(db(MIGRATION_JOBS.map(([n, s]) => ran(n, s))), NOW))!
+    expect(rows.filter((r) => r.word === 'Off')).toEqual([])
   })
 
   it('says nothing when every job is there, whatever else the scheduler runs', async () => {

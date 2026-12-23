@@ -1,7 +1,7 @@
 /**
  * FILE: _shared/scheduled-jobs.ts
  * PURPOSE: One row per scheduled job in the pg_cron catalog, with one status word
- *          (OK / Needs you / Running / Not checked, the console's shared vocabulary),
+ *          (OK / Needs you / Running / Not checked / Off, the console's shared vocabulary),
  *          the last run time and the reason. The Health page, its overview count, the
  *          stats banner and the server doctor all read these rows, so "N of M OK" counts
  *          every job, not a hand-picked three (2026-12-05: the page said "Jobs OK 3/3"
@@ -18,7 +18,7 @@
 
 import { MIGRATION_JOBS } from './scheduled-jobs.generated.ts'
 
-export type JobWord = 'OK' | 'Needs you' | 'Running' | 'Not checked'
+export type JobWord = 'OK' | 'Needs you' | 'Running' | 'Not checked' | 'Off'
 export type JobTone = 'ok' | 'warn' | 'danger' | 'info' | 'off'
 
 /** One active pg_cron job (public.mushi_scheduled_jobs()). */
@@ -67,6 +67,17 @@ export interface ScheduledJobView {
 export const OFF_ON_PURPOSE: Readonly<Record<string, string>> = {
   'mushi-reward-payout-aggregator': 'Payouts have not launched. An operator turns it on (migration 20260922000010).',
   'tremendous-redemption-worker': 'It sends real gift-card orders, and payouts have not launched. An operator turns it on (migration 20261010181000).',
+}
+
+/**
+ * Jobs that delete stored data and stay off until the owner of the server decides about it. While one is
+ * off it is listed as "Off" with this reason, and counted nowhere: it needs nobody, and the doctor must not
+ * tell anyone to schedule it.
+ */
+export const OFF_UNTIL_DECIDED: Readonly<Record<string, string>> = {
+  'mushi-discovery-events-prune': 'Off until the owner decides: it deletes old found pages.',
+  'prune-end-user-activity': 'Off until the owner decides: it deletes old visits and other activity.',
+  prune_graph_edges_per_project: 'Off until the owner decides: it deletes old links between bugs, screens and code.',
 }
 
 /** A run with no result after this long was stopped (no job has taken 5 minutes). */
@@ -223,9 +234,13 @@ function notScheduledView(jobname: string, schedule: string): ScheduledJobView {
   }
 }
 
+function offView(jobname: string, schedule: string, reason: string): ScheduledJobView {
+  return { key: jobKey(jobname), jobname, schedule, word: 'Off', tone: 'off', reason, lastRunAt: null, failed: false, late: false }
+}
+
 /**
  * Every active pg_cron job and every job of `expected` that is not among them and not off on purpose, sorted:
- * Needs you first, then Running, Not checked, OK; then by name.
+ * Needs you first, then Running, Not checked, OK, Off; then by name.
  */
 export function scheduledJobViews(
   catalog: ReadonlyArray<CatalogJob>,
@@ -235,21 +250,23 @@ export function scheduledJobViews(
   offOnPurpose: Readonly<Record<string, string>> = OFF_ON_PURPOSE,
 ): ScheduledJobView[] {
   const active = new Set(catalog.map((j) => j.jobname))
-  const missing = expected.filter(([name]) => !active.has(name) && !offOnPurpose[name]).map(([name, schedule]) => notScheduledView(name, schedule))
+  const missing = expected
+    .filter(([name]) => !active.has(name) && !offOnPurpose[name])
+    .map(([name, schedule]) => (OFF_UNTIL_DECIDED[name] ? offView(name, schedule, OFF_UNTIL_DECIDED[name]) : notScheduledView(name, schedule)))
   const latest = new Map(latestRows.map((r) => [r.job_name, r]))
   const seen = new Map<string, number>()
   for (const j of catalog) seen.set(jobKey(j.jobname), (seen.get(jobKey(j.jobname)) ?? 0) + 1)
-  const order: Record<JobWord, number> = { 'Needs you': 0, Running: 1, 'Not checked': 2, OK: 3 }
+  const order: Record<JobWord, number> = { 'Needs you': 0, Running: 1, 'Not checked': 2, OK: 3, Off: 4 }
   return catalog
     .map((j) => view(j, (seen.get(jobKey(j.jobname)) ?? 0) > 1 ? j.jobname : jobKey(j.jobname), latest, now.getTime()))
     .concat(missing.map((m) => (seen.has(m.key) ? { ...m, key: m.jobname } : m)))
     .sort((a, b) => order[a.word] - order[b.word] || (a.tone === 'danger' ? -1 : 0) - (b.tone === 'danger' ? -1 : 0) || a.key.localeCompare(b.key))
 }
 
-/** Counts for the overview and the stats banner, from the same rows. */
+/** Counts for the overview and the stats banner, from the same rows; a job that is "Off" is in none of them. */
 export function scheduledJobCounts(views: ReadonlyArray<ScheduledJobView>) {
   return {
-    total: views.length,
+    total: views.filter((v) => v.word !== 'Off').length,
     ok: views.filter((v) => v.word === 'OK').length,
     failed: views.filter((v) => v.word === 'Needs you' && v.tone === 'danger').length,
     needsLook: views.filter((v) => v.word === 'Needs you' && v.tone === 'warn').length,

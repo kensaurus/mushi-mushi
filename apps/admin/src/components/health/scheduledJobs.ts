@@ -6,7 +6,7 @@
  *          "N/M" and the status line all read this one summary, so they never disagree
  *          (2026-12-05: the page listed three jobs and said "Jobs OK 3/3" while 79 ran).
  *
- *          Words: OK / Needs you / Running / Not checked, the console's shared status
+ *          Words: OK / Needs you / Running / Not checked / Off, the console's shared status
  *          vocabulary (docs/DESIGN-SYSTEM.md "One status language").
  */
 
@@ -17,7 +17,8 @@ export interface ScheduledJobRow {
   key: string
   jobname: string
   schedule: string
-  word: 'OK' | 'Needs you' | 'Running' | 'Not checked'
+  /** Off: it deletes data and waits for the owner's decision. Listed, never counted. */
+  word: 'OK' | 'Needs you' | 'Running' | 'Not checked' | 'Off'
   tone: 'ok' | 'warn' | 'danger' | 'info' | 'off'
   reason: string
   lastRunAt: string | null
@@ -40,10 +41,11 @@ export interface ScheduledJobsSummary {
 const MAX_MARKS = 8
 
 export function summarizeScheduledJobs(rows: ReadonlyArray<ScheduledJobRow>): ScheduledJobsSummary {
-  const notOk = rows.filter((r) => r.word !== 'OK')
+  const counted = rows.filter((r) => r.word !== 'Off')
+  const notOk = counted.filter((r) => r.word !== 'OK')
   return {
-    ok: rows.length - notOk.length,
-    total: rows.length,
+    ok: counted.length - notOk.length,
+    total: counted.length,
     failed: rows.filter((r) => r.word === 'Needs you' && r.tone === 'danger').length,
     // R6-CRON (2026-12-06): a run that got no answer failed its last run; only a job that has not
     // run for longer than its schedule allows (late) is overdue. Health said "3 scheduled jobs are
