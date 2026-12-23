@@ -95,7 +95,7 @@ import { priceLlmCall } from '../_shared/llm-cost.ts'
 import { recordLlmUsage, extractLlmUsage, servedModel } from '../_shared/llm-usage.ts'
 import { loadKnownModelIds } from '../_shared/known-models.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
-import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts'
+import { reviewNoticeForReports } from '../_shared/ai-addressed-text.ts'
 import { mapWithConcurrency } from '../_shared/concurrency.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { fetchWithTimeout } from '../_shared/http.ts'
@@ -1227,7 +1227,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
   const experienceById = await readReportExperience(db, [...(attempt.report_id ? [attempt.report_id] : []), ...members.map((m) => m.id)])
   const scrub = (t: string) => sanitizeForLLM(textForModel(t)).text
   // From the stored rows, before any scrub: the fixing agent was warned about the same text.
-  const agentNotice = agentNoticeForReports([leadRow, ...members.map((m) => m.row)].map((r) => r ?? {}))
+  const agentNotice = reviewNoticeForReports([leadRow, ...members.map((m) => m.row)].map((r) => r ?? {}))
   // What a person asked this fix to do (their dispatch note, their asks for changes): judged against too.
   const leadContext = { ...reportContext(report, (attempt.report_id && experienceById.get(attempt.report_id)) || null), personRequests: await readPersonRequests(db, attempt.id) }
   const incremental = plan.mode === 'incremental' && memory?.verdict && memory.head_sha ? { plan, memory, base: memory.head_sha, verdict: memory.verdict } : null

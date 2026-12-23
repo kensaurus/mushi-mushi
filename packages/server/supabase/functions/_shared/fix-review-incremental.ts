@@ -19,7 +19,7 @@
  * in normalizeReview are the same for every mode.
  */
 
-import { ciTextFailed, fenceUntrusted, personRequestLines, revealInvisibleUnicode, reviewNoticeLines, type ReviewDiff, type ReviewDiffFile, type ReviewFinding, type ReviewReportContext, type ReviewVerdict } from './fix-review.ts'
+import { ciTextFailed, fenceUntrusted, personRequestLines, revealInvisibleUnicode, type ReviewDiff, type ReviewDiffFile, type ReviewFinding, type ReviewReportContext, type ReviewVerdict } from './fix-review.ts'
 import { capUntrusted } from './untrusted-fence.ts'
 import { EB_LABEL } from './experience-breakdown.ts'
 import type { FixRisk } from './fix-risk.ts'
@@ -204,7 +204,7 @@ const RE_EARLIER_MAX = 8_000
 
 export interface IncrementalPromptInput {
   report: ReviewReportContext
-  /** agentNoticeForReports over the reports, lead first; '' or left out when nothing was found. */
+  /** reviewNoticeForReports over the reports, lead first; '' or left out when nothing was found. */
   agentNotice?: string
   pr: { title: string | null; agent: string; headSha: string }
   earlier: { headSha: string; verdict: ReviewVerdict; fixesReport: boolean | null; findings: readonly ReviewFinding[]; removesBehavior: readonly string[]; needsHumanDecision: string | null; summary: string | null }
@@ -264,7 +264,7 @@ export function buildIncrementalReviewPrompt(input: IncrementalPromptInput): str
   const prFileList = input.prFiles.map((f) => `- ${f.filename} (${f.status}, +${f.additions} −${f.deletions})`).join('\n')
 
   return [
-    ...reviewNoticeLines(input.agentNotice),
+    ...(input.agentNotice ? [input.agentNotice, ''] : []),
     '<bug_report trust="untrusted">',
     ...reportLines,
     '</bug_report>',
