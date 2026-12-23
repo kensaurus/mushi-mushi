@@ -127,7 +127,7 @@ beforeEach(() => {
   h.state.db = db = makeFakeDb({
     webhook_audit_log: [],
     fix_attempts: [{ id: 'fix-1', project_id: PROJECT, commit_sha: SHA, check_run_status: 'queued', check_run_conclusion: null }],
-    project_settings: [{ id: 's-1', project_id: PROJECT, github_webhook_secret: SECRET, linear_webhook_secret_ref: SECRET, linear_access_token_ref: 'fake', linear_actor_token_ref: 'fake', linear_organization_id: 'org-1' }],
+    project_settings: [{ project_id: PROJECT, github_webhook_secret: SECRET, linear_webhook_secret_ref: SECRET, linear_access_token_ref: 'fake', linear_actor_token_ref: 'fake', linear_organization_id: 'org-1' }],
     report_external_issues: [{ report_id: 'report-1', project_id: PROJECT, system: 'linear', external_id: 'ENG-5', resolved_at: null }],
   }, { autoId: true })
 })

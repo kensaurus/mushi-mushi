@@ -6,7 +6,8 @@
  */
 import { createHmac } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { makeFakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import liveColumns from './fixtures/public-columns.json'
 
 const mocks = vi.hoisted(() => ({ actorToken: vi.fn(async (_db: unknown, _projectId: string) => null), secret: vi.fn(async (_db: unknown, ref: string) => ref), db: null as unknown }))
 vi.mock('npm:@supabase/supabase-js@2', () => ({ createClient: () => mocks.db }))
@@ -26,11 +27,46 @@ vi.mock('../../supabase/functions/_shared/dispatch.ts', () => ({ dispatchFixForR
 
 const { handler } = await import('../../supabase/functions/webhooks-linear-agent/index.ts')
 
-const project = (n: number, org: string | null): Row => ({ id: String(n).padStart(4, '0'), project_id: `project-${n}`, linear_webhook_secret_ref: `secret-${n}`, linear_actor_token_ref: 'ref', linear_access_token_ref: null, linear_organization_id: org })
+const project = (n: number, org: string | null): Row => ({ project_id: `project-${n}`, linear_webhook_secret_ref: `secret-${n}`, linear_actor_token_ref: 'ref', linear_access_token_ref: null, linear_organization_id: org })
+
+/** The columns one step of a query names. */
+function namedColumns(method: string, first: unknown): string[] {
+  if (typeof first !== 'string') return []
+  if (method === 'select') return first.split(',').map((c) => c.trim())
+  if (method === 'or') return [...first.matchAll(/(?:^|,)(\w+)\./g)].map((m) => m[1]!)
+  return ['order', 'eq', 'neq', 'is', 'in', 'not'].includes(method) ? [first] : []
+}
+
+/**
+ * Fails a query that names a column the live table does not have, as PostgREST
+ * does. The migrations are not enough to check against: the first one gives
+ * project_settings an `id`, and the live table has none.
+ */
+function withLiveColumns<Q extends object>(query: Q, table: keyof typeof liveColumns): Q {
+  let missing: string | undefined
+  const strict: Q = new Proxy(query, {
+    get(target, method) {
+      const step = Reflect.get(target, method) as unknown
+      if (typeof step !== 'function') return step
+      if (method === 'then' && missing) {
+        const failed = Promise.resolve({ data: null, error: { code: '42703', message: `column ${table}.${missing} does not exist` }, count: null })
+        return failed.then.bind(failed)
+      }
+      return (...args: unknown[]) => {
+        missing ??= namedColumns(String(method), args[0]).find((c) => !liveColumns[table].includes(c))
+        const result = step.apply(target, args) as unknown
+        return result === target ? strict : result
+      }
+    },
+  })
+  return strict
+}
 
 function setRows(rows: Row[], opts: { maxRows?: number; failRead?: (table: string) => string | null } = {}) {
-  const db: FakeDb = makeFakeDb({ project_settings: rows }, opts)
-  mocks.db = db
+  const db = makeFakeDb({ project_settings: rows }, opts)
+  const strict = { from: (table: keyof typeof liveColumns) => withLiveColumns(db.from(table), table) }
+  mocks.db = strict
+  return strict
 }
 
 function deliver(secret: string, organizationId?: string) {
@@ -46,6 +82,14 @@ beforeEach(() => {
 })
 
 describe('webhooks-linear-agent project match', () => {
+  it.each([
+    ['sorts by', (db: ReturnType<typeof setRows>) => db.from('project_settings').select('project_id').order('id')],
+    ['selects', (db: ReturnType<typeof setRows>) => db.from('project_settings').select('project_id, id')],
+    ['filters on', (db: ReturnType<typeof setRows>) => db.from('project_settings').select('project_id').or('project_id.not.is.null,id.not.is.null')],
+  ])('these tests refuse a query that %s a column the live table does not have', async (_how, query) => {
+    expect((await query(setRows([project(1, 'org-1')]))).error).toMatchObject({ code: '42703' })
+  })
+
   it.each([['with no organization recorded', null], ['of the same organization', 'org-1']])('finds a project after many others %s', async (_l, org) => {
     setRows(Array.from({ length: 45 }, (_, i) => project(i, org)), { maxRows: 10 })
     expect((await deliver('secret-44', 'org-1')).status).toBe(200)

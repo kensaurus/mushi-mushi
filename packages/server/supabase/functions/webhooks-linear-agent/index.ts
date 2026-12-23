@@ -113,7 +113,7 @@ async function linearProjectCandidates(db: SupabaseClient, organizationId: strin
       const scoped = organization === undefined
         ? query
         : organization === null ? query.is('linear_organization_id', null) : query.eq('linear_organization_id', organization)
-      return scoped.order('id').range(from, to)
+      return scoped.order('project_id').range(from, to)
     }, { what: 'project_settings', maxRows: MAX_LINEAR_PROJECTS })
     if (truncated) log.error('More Linear-connected projects than one delivery checks', { read: rows.length })
     return rows
