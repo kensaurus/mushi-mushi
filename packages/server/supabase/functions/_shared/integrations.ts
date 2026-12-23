@@ -7,6 +7,7 @@ import { isLinearConnected, linearGql } from './linear.ts'
 import { resolveRoutingSecrets } from './routing-secrets.ts'
 import { textOnly } from './outbound-text.ts'
 import { issueNotice } from './ai-addressed-text.ts'
+import { reportForModel, textForModel } from './report-for-model.ts'
 import { CLOSING_STATUSES } from './report-close-runs.ts'
 
 const intLog = log.child('integrations')
@@ -530,11 +531,14 @@ async function dispatchToProvider(
 ): Promise<ExternalIssue | null> {
   // Tokens live in Vault as `vault://` refs; the provider needs the value.
   config = await resolveRoutingSecrets(db, config)
+  // Our line is about the stored text; the issue shows the cleaned one.
+  const clean = { ...reportForModel(report), component: report.component && textForModel(report.component) }
   switch (type) {
-    case 'jira': return createJiraIssue(config, report, traceparent)
-    case 'linear': return createLinearIssue(db, projectId, config, report, traceparent)
-    case 'github': return createGitHubIssue(config, report, traceparent)
-    case 'pagerduty': return triggerPagerDuty(config, report, traceparent)
+    case 'jira': return createJiraIssue(config, clean, issueNotice(report.description), traceparent)
+    // About the part the issue shows, so nobody looks for something that was cut off.
+    case 'linear': return createLinearIssue(db, projectId, config, clean, issueNotice(report.description.slice(0, 500)), traceparent)
+    case 'github': return createGitHubIssue(config, clean, issueNotice(report.description), traceparent)
+    case 'pagerduty': return triggerPagerDuty(config, clean, traceparent)
     default: return null
   }
 }
@@ -542,9 +546,8 @@ async function dispatchToProvider(
 /** Mushi Mushi's own line first, then what the report says. */
 const withNotice = (notice: string, text: string): string => (notice ? `${notice}\n\n${text}` : text)
 
-async function createJiraIssue(config: Record<string, unknown>, report: IntegrationReport, traceparent?: string): Promise<ExternalIssue> {
+async function createJiraIssue(config: Record<string, unknown>, report: IntegrationReport, notice: string, traceparent?: string): Promise<ExternalIssue> {
   const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
-  const notice = issueNotice(report.description)
   const res = await customerHostFetch(`${config.baseUrl}/rest/api/3/issue`, {
     method: 'POST',
     headers: attachTraceparent({
@@ -572,6 +575,7 @@ async function createLinearIssue(
   /** Legacy routing config from project_integrations.config — used as fallback. */
   config: Record<string, unknown>,
   report: IntegrationReport,
+  notice: string,
   traceparent?: string,
 ): Promise<ExternalIssue> {
   // Resolve teamId: prefer project_settings column over legacy config
@@ -589,8 +593,8 @@ async function createLinearIssue(
   const variables = {
     input: {
       title: `[Mushi Mushi] ${report.summary}`,
-      // About the part the issue shows, so nobody looks for something that was cut off.
-      description: withNotice(issueNotice(report.description.slice(0, 500)), textOnly(report.description).slice(0, 500)),
+      // Cleaning can shorten the text, so more of it fits: look at what is shown too.
+      description: withNotice(notice || issueNotice(report.description.slice(0, 500)), textOnly(report.description).slice(0, 500)),
       teamId,
       priority: mapSeverityToLinear(report.severity),
     },
@@ -638,7 +642,7 @@ async function createLinearIssue(
   return { externalId: issue.identifier, url: issue.url, provider: 'linear' }
 }
 
-async function createGitHubIssue(config: Record<string, unknown>, report: IntegrationReport, traceparent?: string): Promise<ExternalIssue> {
+async function createGitHubIssue(config: Record<string, unknown>, report: IntegrationReport, notice: string, traceparent?: string): Promise<ExternalIssue> {
   const res = await fetchWithTimeout(`https://api.github.com/repos/${config.owner}/${config.repo}/issues`, {
     method: 'POST',
     headers: attachTraceparent({
@@ -647,7 +651,7 @@ async function createGitHubIssue(config: Record<string, unknown>, report: Integr
     }, traceparent),
     body: JSON.stringify({
       title: `[Mushi Mushi] ${report.summary}`,
-      body: withNotice(issueNotice(report.description), `**Category**: ${report.category}\n**Severity**: ${report.severity}\n**Component**: ${textOnly(report.component ?? 'unknown')}\n\n${textOnly(report.description)}`),
+      body: withNotice(notice, `**Category**: ${report.category}\n**Severity**: ${report.severity}\n**Component**: ${textOnly(report.component ?? 'unknown')}\n\n${textOnly(report.description)}`),
       labels: ['mushi-report', `severity:${report.severity}`],
     }),
   })
