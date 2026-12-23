@@ -100,12 +100,17 @@ describe('default daily caps for client actions', () => {
 })
 
 describe('a rule that is off', () => {
-  it('gives nothing and records why, also where the built-in table has points', async () => {
+  it('gives nothing, also where the built-in table has points, and uses up nothing of the daily cap', async () => {
     const projectId = `p-${seq}`
-    seed([{ id: 'r3', action: 'report.submitted', base_points: 10, enabled: false }], null, projectId)
-    const res = await reputation.awardPointsForEndUser(db as never, { ...BASE, projectId, action: 'report.submitted' })
-    expect(res).toMatchObject({ pointsAwarded: 0, rejectedReason: 'rule_off' })
-    expect(db.table('end_user_activity')).toMatchObject([{ action: 'report.submitted', points_awarded: 0, rule_id: 'r3', rejected_reason: 'rule_off' }])
+    seed([{ id: 'r3', action: 'report.submitted', base_points: 10, max_per_day: 1, enabled: false }], null, projectId)
+    const award = () => reputation.awardPointsForEndUser(db as never, { ...BASE, projectId, action: 'report.submitted' })
+    expect(await award()).toMatchObject({ pointsAwarded: 0, rejectedReason: 'rule_off' })
+    expect(db.table('end_user_activity')).toEqual([])
+
+    db.table('reward_rules')[0]!.enabled = true
+    reputation.invalidateRuleCache(projectId)
+    expect((await award()).pointsAwarded).toBe(10)
+    expect((await award()).pointsAwarded).toBe(0)
   })
 })
 

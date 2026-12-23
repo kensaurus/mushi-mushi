@@ -396,7 +396,8 @@ export async function awardPointsForEndUser(
     return { pointsAwarded: 0, totalPoints: 0, rejectedReason: reason, tierChanged: false }
   }
 
-  if (dbRule && !dbRule.enabled) return reject('rule_off', 'rule_off')
+  // Off: no row either, or the row would count against the daily cap once the rule is on again.
+  if (dbRule && !dbRule.enabled) return { pointsAwarded: 0, totalPoints: 0, rejectedReason: 'rule_off', tierChanged: false }
 
   // 1b. A rule that needs a verified end user awards nothing without one.
   // Until 2026-12-16 the flag was stored and shown but never checked. Left

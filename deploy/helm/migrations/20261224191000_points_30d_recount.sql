@@ -11,7 +11,8 @@
 --
 -- Idempotent. Applying it changes no row: the next daily run does. No function has to be deployed.
 --
--- Rollback: both functions from 20260517000000 and 20260517005000.
+-- Rollback: detect_reward_anomalies from 20260517005000. apply_activity_points as above does what the
+-- hosted database did before, so it stays (20260517000000 left points_30d at a person's first award).
 --
 -- Verification (after the next daily run), 0:
 --   select count(*) from public.end_user_points p where p.points_30d <> (

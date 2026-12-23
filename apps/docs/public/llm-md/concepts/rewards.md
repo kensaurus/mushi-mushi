@@ -223,7 +223,7 @@ report on a component are scaled. An award never goes below 0.
 
 - **Caps.** A rule can cap an action per person per day (the last 24 hours) and
   over a lifetime. A refused award is still recorded, with `points_awarded = 0`
-  and the reason in `rejected_reason`.
+  and the reason in `rejected_reason`. A rule that is off records nothing.
 - **Flags.** `end_users.anti_fraud_flags` holds `suspicious` or `cross_account` when the
   person's device was flagged by the [anti-gaming checks](/concepts/anti-gaming). It holds
   `velocity_anomaly` when the daily check (`private.detect_reward_anomalies()`,
