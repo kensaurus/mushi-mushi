@@ -33,6 +33,21 @@ function row(n: number, over: Row = {}): Row {
   }
 }
 
+let read: number
+/** A stored file as Storage streams it: a few bytes at a time, and only when asked for. */
+function pieces(bytes: Uint8Array, size = 7): ReadableStream<Uint8Array> {
+  let at = 0
+  return new ReadableStream({
+    pull(c) {
+      if (cut !== null && at >= cut) return c.error(new Error('connection lost'))
+      if (at >= bytes.length) return c.close()
+      c.enqueue(bytes.slice(at, at + size))
+      read = at += size
+    },
+  }, { highWaterMark: 0 })
+}
+let cut: number | null
+
 function setup(rows: Row[] = [], opts: Parameters<typeof makeFakeDb>[1] = {}, over: Partial<ProjectVideoRouteDeps> = {}) {
   files = new Map(rows.map((r) => [r.storage_path as string, new Uint8Array([1])]))
   db = makeFakeDb({ project_videos: rows }, { uniques: { project_videos: ['project_id', 'sha256'] }, ...opts })
@@ -42,7 +57,10 @@ function setup(rows: Row[] = [], opts: Parameters<typeof makeFakeDb>[1] = {}, ov
       return {
         createSignedUploadUrl: async (path: string) => ({ data: { signedUrl: `http://internal/upload/${path}?token=t`, path }, error: null }),
         createSignedUrls: async (paths: string[], ttl: number) => ({ data: paths.map((path) => ({ path, signedUrl: `http://internal/read/${path}?ttl=${ttl}` })), error: null }),
-        download: async (path: string) => (files.has(path) ? { data: new Blob([files.get(path)! as BlobPart]), error: null } : { data: null, error: { message: 'Object not found' } }),
+        // Only as a stream: a whole video in memory ends the function (546).
+        download: (path: string) => ({
+          asStream: async () => (files.has(path) ? { data: pieces(files.get(path)!), error: null } : { data: null, error: { message: 'Object not found' } }),
+        }),
         remove: async (paths: string[]) => {
           if (removeFails) return { data: null, error: { message: 'storage is down' } }
           paths.forEach((p) => files.delete(p))
@@ -82,6 +100,8 @@ const rows = () => db.tables.project_videos as Row[]
 
 beforeEach(() => {
   removeFails = false
+  cut = null
+  read = 0
   role = 'member'
   setup()
 })
@@ -140,6 +160,26 @@ describe('app videos: send, check, show', () => {
     // The right file still finishes it.
     files.set(path, BYTES)
     expect((await finalize()).status).toBe(200)
+  })
+
+  it('stops reading a file that is longer than declared', async () => {
+    const { video } = (await call('POST', at(), body())).json.data
+    const path = `${P}/videos/${video.id}.mp4`
+    files.set(path, new Uint8Array(BYTES.length * 100))
+    expect(await call('POST', `${at()}/${video.id}/finalize`)).toMatchObject({ status: 409, json: { error: { message: `The uploaded file is longer than the ${BYTES.length} bytes declared.` } } })
+    expect(read).toBeLessThan(BYTES.length * 2)
+    expect(files.has(path)).toBe(false)
+  })
+
+  it('keeps the file when reading it breaks off, so asking again finishes it', async () => {
+    const { video } = (await call('POST', at(), body())).json.data
+    const path = `${P}/videos/${video.id}.mp4`
+    files.set(path, BYTES)
+    cut = 14
+    expect((await call('POST', `${at()}/${video.id}/finalize`)).status).toBeGreaterThanOrEqual(500)
+    expect(files.has(path)).toBe(true)
+    cut = null
+    expect((await call('POST', `${at()}/${video.id}/finalize`)).status).toBe(200)
   })
 
   it('lists newest first', async () => {
