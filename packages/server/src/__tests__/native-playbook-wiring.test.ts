@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { expectNoPerson } from './__stubs__/person-in-text.ts'
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => null }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
@@ -117,6 +118,18 @@ describe('the fix packet (report page, MCP, mushi fix)', () => {
     expect(fixPacket).toContain('Google Sign-In on Android: DEVELOPER_ERROR (ApiException 10)')
     expect(fixPacket).toContain(STEP_1)
     expect(fixPacket!.indexOf('## Known native error')).toBeLessThan(fixPacket!.indexOf('## Your task'))
+  })
+
+  it('quotes the cleaned words, and its own text stays word for word', async () => {
+    const said = (who: string) => ({ ...SENTRY_EC, description: `Build stopped: google-services.json of ${who} is missing` })
+    const section = async (who: string) => {
+      const { fixPacket } = await ctxRoutes.buildReportFixPacket(seed() as never, said(who), null)
+      return fixPacket!.slice(fixPacket!.indexOf('## Known native error'), fixPacket!.indexOf('## Your task'))
+    }
+    const quoted = await section('jo@shop.example, +1 415-555-0134')
+    expectNoPerson(quoted)
+    expect(quoted).toContain('Matched: "google-services.json of [REDACTED_EMAIL], [REDACTED_PHONE] is missing"')
+    expect(quoted.replace('[REDACTED_EMAIL], [REDACTED_PHONE]', 'the app')).toBe(await section('the app'))
   })
 })
 

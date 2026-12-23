@@ -24,6 +24,7 @@ import { adminOrApiKey } from '../../_shared/auth.ts';
 import { agentNoticesOf } from '../../_shared/ai-addressed-text.ts';
 import { composeFixPacket, fixPacketContextFromReport, type FixPacketFile } from '../../_shared/fix-packet.ts';
 import { nativePlaybookForReport } from '../../_shared/native-playbook.ts';
+import { reportForModel } from '../../_shared/report-for-model.ts';
 import { getRelevantCode } from '../../_shared/rag.ts';
 import { getBlastRadius } from '../../_shared/knowledge-graph.ts';
 import { canAccessReportProject, dbError, parseUuidParam } from '../shared.ts';
@@ -73,7 +74,7 @@ export async function buildReportFixPacket(
     }
   }
   // A known native SDK error (ADR 0086): its checks, an open native_config finding first.
-  const nativePlaybook = await nativePlaybookForReport(db, row, { quoteEvidence: true });
+  const nativePlaybook = await nativePlaybookForReport(db, reportForModel(row), { quoteEvidence: true });
   try {
     const fixPacket = composeFixPacket(
       fixPacketContextFromReport(row, { ragFiles, blastRadius: inventoryBlastRadiusNote(anchor), nativePlaybook }),

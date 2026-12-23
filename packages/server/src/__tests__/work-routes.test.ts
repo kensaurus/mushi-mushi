@@ -1503,6 +1503,13 @@ describe('a combined fix on a local worker', () => {
     expectNoPerson(claim.report.stage2_analysis.rootCause, 'The click is lost.')
   })
 
+  it('quotes a known native error without the contact details beside it', async () => {
+    const s = await withTakes([], { reports: [report(1, { description: 'Build stopped: google-services.json of jo@shop.example, +1 415-555-0134 is missing' })] })
+    const claim = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
+    expectNoPerson(claim.report.fix_packet)
+    expect(claim.report.fix_packet).toContain('Matched: "google-services.json of [REDACTED_EMAIL], [REDACTED_PHONE] is missing"')
+  })
+
   it('renews and ends the child claims with the lead', async () => {
     const s = await withTakes(['fix_together'], { reports: [report(1), report(2), report(3)] })
     queueCombined(s)

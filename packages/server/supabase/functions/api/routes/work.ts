@@ -761,7 +761,7 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
     }
   }
   // A known native SDK error (ADR 0086): its checks, an open native_config finding first.
-  const nativePlaybook = await nativePlaybookForReport(db, row, { quoteEvidence: true })
+  const nativePlaybook = await nativePlaybookForReport(db, reportForModel(row), { quoteEvidence: true })
   let fixPacket: string | null = null
   // A combined fix (ADR 0111): one packet, one section per report, the lead first.
   let others: Array<Record<string, unknown>> = []
