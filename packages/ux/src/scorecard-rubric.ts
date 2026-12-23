@@ -153,6 +153,8 @@ export interface UxPageFacts {
    * the wait reports the wait it took, never null.
    */
   settleMs: number | null
+  /** The wait ended while the page still showed that it loads: a spinner, a placeholder, "Loading…". Absent when it did not. */
+  stillLoading?: boolean
   /** Serious and critical axe results; null when axe could not run on the page. */
   axe: { critical: number; serious: number; rules: string[]; targets?: Array<{ rule: string; nodes: string[] }> } | null
   overflowX: boolean

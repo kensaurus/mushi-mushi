@@ -33,6 +33,7 @@ interface HealthFacts {
   httpStatus?: number
   errorTexts?: readonly string[]
   settleMs?: number | null
+  stillLoading?: boolean
   axe?: { critical?: number; serious?: number; rules?: readonly string[] } | null
   /** The page's second load (mushi-ux second-load.ts). */
   second?: HealthFacts | { missing: 'failed' | 'time' }
@@ -71,13 +72,14 @@ export function unfinishedPages(pages: ReadonlyArray<{ path: string; facts: Heal
   return new Set([...byText.values()].filter((paths) => paths.length > 1).flat())
 }
 
-/** Pure: the second load as the comparison reads it, and whether either load never settled. */
-export function pageLoads(facts: HealthFacts | null | undefined, path: string): Pick<PairSide, 'second' | 'neverSettled'> {
+/** Pure: the second load as the comparison reads it, whether either load never settled, and whether both ended still loading. */
+export function pageLoads(facts: HealthFacts | null | undefined, path: string): Pick<PairSide, 'second' | 'neverSettled' | 'hangs'> {
   const second = facts?.second
   const measured = second && !('missing' in second) ? second : null
   const never = (f: HealthFacts | null | undefined) => typeof f?.settleMs === 'number' && f.settleMs >= NEVER_SETTLED_MS
   return {
     ...(never(facts) || never(measured) ? { neverSettled: true } : {}),
+    ...(facts?.stillLoading && measured?.stillLoading ? { hangs: true } : {}),
     ...(second && 'missing' in second ? { second: { missing: second.missing } } : measured ? { second: { signals: pageSignals(measured), broken: pageHealth({ ...measured, path }).broken || pageNotFound(measured), ...(pageNotFound(measured) ? { notFound: true } : {}) } } : {}),
   }
 }

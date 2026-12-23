@@ -27,7 +27,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { AUDIT_DEFAULT_ALLOW, auditHome } from './audit.js'
-import { gotoPatiently, openSession, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
+import { gotoPatiently, openSession, PLACEHOLDERS_SOURCE, replay, settle, surfaceUrl, type BrowserSession } from './capture.js'
 import { askApi, askClaudeCode, askCursor } from './checker.js'
 import { discover } from './discover.js'
 import { isGuardNoise, type AllowRule } from './guard.js'
@@ -119,18 +119,10 @@ export const FACTS_SCRIPT = `(() => {
     if (ok ? Number(ok[2]) >= 0.1 && (Number(ok[3]) <= 40 || Number(ok[3]) >= 345) : rgb ? Number(rgb[1]) > 120 && Number(rgb[1]) > 1.6 * Number(rgb[2]) && Number(rgb[1]) > 1.6 * Number(rgb[3]) : false) red++
   }
   const share = (n) => (textNodes ? Math.round((n / textNodes) * 1000) / 1000 : 0)
-  // Some placeholders are marked only by their running animation, as waitForContent (capture.ts) knows:
-  // a page of grey boxes was taken for a finished page without buttons (2026-12-23). A shine on a button
-  // or link that has words is decoration, and never ends.
-  const placeholders = (document.getAnimations ? document.getAnimations() : []).some((a) => {
-    const el = /skeleton|shimmer/i.test(a.animationName || '') && a.effect ? a.effect.target : null
-    if (!el || !visible(el)) return false
-    const control = el.closest('button, a, [role="button"]')
-    return !control || !clean(control.innerText)
-  })
+  ${PLACEHOLDERS_SOURCE}
   // A hidden element shows nobody a wait: a sign-in button in the menu of the other screen size stayed
   // aria-busy without a backend, and 6 of 8 pages of one app never counted as settled (2026-12-23).
-  const busy = [...document.querySelectorAll('[aria-busy="true"]')].some((el) => visible(el) || [...el.querySelectorAll('*')].some(visible)) || [...document.querySelectorAll('[class*="skeleton" i], [data-skeleton], .animate-pulse')].some(visible) || placeholders || /\\b(loading|checking|reading|fetching|composing)\\b[^.\\n]{0,40}(…|\\.\\.\\.)/i.test(text)
+  const busy = [...document.querySelectorAll('[aria-busy="true"]')].some((el) => visible(el) || [...el.querySelectorAll('*')].some(visible)) || [...document.querySelectorAll('.animate-pulse')].some(visible) || placeholders().length > 0 || /\\b(loading|checking|reading|fetching|composing)\\b[^.\\n]{0,40}(…|\\.\\.\\.)/i.test(text)
   return {
     title: document.title,
     breadcrumb: crumb ? clean(crumb.innerText) : '',
@@ -244,7 +236,8 @@ export async function capturePage(
   await page.waitForTimeout(Math.max(0, EARLY_MS - (Date.now() - t0)))
   const early = await page.screenshot({ animations: 'disabled', caret: 'hide' })
   const earlyFacts = await readFacts(page).catch(() => null)
-  const settleMs = await waitUntilSettled(page, t0, input.wait ?? { quietMs: QUIET_MS, maxMs: MAX_SETTLE_MS })
+  const wait = input.wait ?? { quietMs: QUIET_MS, maxMs: MAX_SETTLE_MS }
+  const settleMs = await waitUntilSettled(page, t0, wait)
   const settled = await page.screenshot({ animations: 'disabled', caret: 'hide' })
   const f = await readFacts(page)
   const probes = input.axe === false ? null : await runProbes(page, consoleErrors, input.ignore ?? []).catch(() => null)
@@ -267,6 +260,7 @@ export async function capturePage(
       ...(f.linkAddresses && input.linkKey ? { links: linkTargets(f.linkAddresses, input.linkKey) } : {}),
       ...(earlyFacts && earlyFacts.text !== f.text ? { earlyText: earlyFacts.text.slice(0, 3000) } : {}),
       settleMs,
+      ...(settleMs >= wait.maxMs && f.busy ? { stillLoading: true } : {}),
       // targets: the elements each rule flagged (up to 5 selectors a rule). With ids alone, a rule
       // that fired on every page for the check's test account could not be traced to its element
       // (label-content-name-mismatch, Screens runs of 2026-12-11).

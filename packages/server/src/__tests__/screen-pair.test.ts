@@ -197,6 +197,24 @@ describe('a page loaded twice on each side', () => {
     expect(pairVerdict([page('/s', twice({}, {}), twice(fault, fault, never))]).notChecked).toEqual([{ path: '/s', why: 'still_loading' }])
     expect(pairVerdict([page('/s', side([8], { signals: load(), ...never }), side([8], { signals: load(fault) }))]).notChecked).toEqual([{ path: '/s', why: 'still_loading' }])
   })
+  it('a page that hangs in both loads after the change holds, when it finished in both before', () => {
+    const hangs = { neverSettled: true, hangs: true }
+    const r = pairVerdict([page('/s', twice({}, {}), twice({ controls: [] }, { controls: [] }, hangs))])
+    expect(r).toMatchObject({ verdict: 'hold', line: 'Screens: /s got worse: it never finished loading (held)' })
+    expect(r.worse).toEqual([{ path: '/s', why: 'it never finished loading' }])
+    // The same picture on both sides does not make it fine.
+    expect(pairVerdict([page('/s', twice({}, {}), twice({}, {}, hangs))]).verdict).toBe('hold')
+  })
+  it('slow on both sides, slow once, or only changing its words for ever: could not be compared', () => {
+    const hangs = { neverSettled: true, hangs: true }
+    const less = { controls: [] }
+    const why = (base: PairSide, head: PairSide) => pairVerdict([page('/s', base, head)]).notChecked
+    expect(why(twice({}, {}, { neverSettled: true }), twice(less, less, hangs))).toEqual([{ path: '/s', why: 'still_loading' }])
+    expect(why(twice({}, {}, hangs), twice(less, less, hangs))).toEqual([{ path: '/s', why: 'still_loading' }])
+    expect(why(twice({}, {}), twice(less, less, { neverSettled: true }))).toEqual([{ path: '/s', why: 'still_loading' }])
+    // One load a side (an older worker) proves no hang.
+    expect(why(side([8], { signals: load() }), side([8], { signals: load(less), ...hangs }))).toEqual([{ path: '/s', why: 'still_loading' }])
+  })
   it('what flickers on both sides is no difference', () => {
     expect(pairVerdict([page('/s', twice({ controls: ['Save'] }, {}), twice({}, { controls: ['Save'] }))]).verdict).toBe('ship')
   })

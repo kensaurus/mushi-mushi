@@ -72,6 +72,8 @@ export interface PairSide {
   signals?: PageSignals | null
   /** One of its loads still changed when the capture stopped waiting. */
   neverSettled?: boolean
+  /** Both of its loads ended with the page still showing that it loads. */
+  hangs?: boolean
   /** The page's second load, or why there is none; absent when the capture loads a page once (older CLI). */
   second?: { signals: PageSignals | null; broken: boolean; notFound?: boolean } | { missing: 'failed' | 'time' }
 }
@@ -255,6 +257,8 @@ export function pairVerdict(
     const [baseLoads, headLoads] = [loadsOf(p.base), loadsOf(p.head)]
     const found = compareLoads(baseLoads, headLoads)
     if (baseLoads.length > 0 && headLoads.length > 0) renamed.push(...goneControls(baseLoads, headLoads).renamed.map((r) => ({ path: p.path, ...r })))
+    // It finished in both loads before and hangs in both after: the change did that. A slow page or one load says nothing.
+    if (p.head.hangs && !p.base.neverSettled && baseLoads.length > 1) { flagged.push({ path: p.path, signals: ['it never finished loading'] }); compared++; changed++; continue }
     if (neverSettled && (found.worse.length > 0 || found.unsure)) { notChecked.push({ path: p.path, why: 'still_loading' }); continue }
     if (found.worse.length > 0) { flagged.push({ path: p.path, signals: found.worse }); compared++; changed++; continue }
     if (found.unsure) { notChecked.push({ path: p.path, why: found.unsure }); continue }

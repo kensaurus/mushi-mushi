@@ -62,6 +62,13 @@ describe('pageLoads', () => {
     viewport: { width: 1280, height: 800 }, ...facts('Settings'), ...over,
   })
   const second = { ...facts('Settings'), settleMs: 800, axe: null, overflowX: true, consoleErrors: 1, errorTexts: ['The list could not be saved'], links: [{ label: 'New year', to: 'ab12'.repeat(4) }] }
+  it('a page hangs only when both loads ended still loading', () => {
+    const at = (first: boolean, again: boolean) => pageLoads(UxScorecardFacts.parse(stored({ settleMs: 25_000, stillLoading: first, second: { ...second, settleMs: 25_000, stillLoading: again } })), '/s')
+    expect(at(true, true)).toMatchObject({ neverSettled: true, hangs: true })
+    expect(at(true, false).hangs).toBeUndefined()
+    expect(at(false, true).hangs).toBeUndefined()
+    expect(pageLoads(stored({ settleMs: 25_000, stillLoading: true }), '/s').hangs).toBeUndefined()
+  })
   it('the status is stored for both loads and reaches the comparison', () => {
     const kept = UxScorecardFacts.parse(stored({ httpStatus: 404, second: { ...second, httpStatus: 404 } }))
     expect(kept.httpStatus).toBe(404)

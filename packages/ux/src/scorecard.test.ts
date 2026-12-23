@@ -236,7 +236,7 @@ describe('FACTS_SCRIPT look', () => {
 // 2026-12-23: a page without a backend said "You're offline" for up to 4.3 s before its sign-in form.
 describe('how long a page must hold still before its picture', () => {
   /** A page whose words change at the given moments; the clock moves only while the capture waits. */
-  const pictured = async (stages: Array<[from: number, text: string]>, wait?: { quietMs: number; maxMs: number }) => {
+  const pictured = async (stages: Array<[from: number, text: string]>, wait?: { quietMs: number; maxMs: number }, busy = false) => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       let t = 0
@@ -250,13 +250,13 @@ describe('how long a page must hold still before its picture', () => {
         screenshot: async () => Buffer.from([1]),
         evaluate: async () => {
           const text = stages.filter(([from]) => from <= t).at(-1)![1]
-          return { title: 'Me', breadcrumb: '', headings: [], text, controls: [], overflowX: false, busy: false, sig: text }
+          return { title: 'Me', breadcrumb: '', headings: [], text, controls: [], overflowX: false, busy, sig: text }
         },
         url: () => 'https://app.test/account',
         locator: () => ({ count: async () => 0 }),
       } as unknown as Parameters<typeof capturePage>[0]
       const { facts } = await capturePage(page, { baseUrl: 'https://app.test', path: '/account', viewport: { width: 1280, height: 800 }, axe: false, ...(wait ? { wait } : {}) })
-      return { text: facts.text, settleMs: facts.settleMs! }
+      return { text: facts.text, settleMs: facts.settleMs!, stillLoading: facts.stillLoading }
     } finally {
       vi.useRealTimers()
     }
@@ -274,7 +274,15 @@ describe('how long a page must hold still before its picture', () => {
 
   it('a page that never holds still is pictured at the limit and counts as not settled', async () => {
     const ticking = Array.from({ length: 60 }, (_, i): [number, string] => [i * 1000, `Tick ${i}`])
-    expect((await pictured(ticking, COMPARED_WAIT)).settleMs).toBeGreaterThanOrEqual(COMPARED_WAIT.maxMs)
+    const out = await pictured(ticking, COMPARED_WAIT)
+    expect(out.settleMs).toBeGreaterThanOrEqual(COMPARED_WAIT.maxMs)
+    // It changes, but nothing on it says that it loads.
+    expect(out.stillLoading).toBeUndefined()
+  })
+
+  it('a page that stays in its placeholder says so', async () => {
+    expect(await pictured([[0, '']], COMPARED_WAIT, true)).toMatchObject({ stillLoading: true })
+    expect((await pictured([[0, 'Sign in']], COMPARED_WAIT)).stillLoading).toBeUndefined()
   })
 })
 

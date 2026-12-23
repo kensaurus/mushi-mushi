@@ -217,6 +217,37 @@ export function contentWaitsCapped(page: Page): number {
 }
 
 /**
+ * In-page source: `placeholders()` gives the visible loading placeholders, marked by a class or an
+ * attribute or only by their running animation (a page of grey boxes was taken for a finished page without
+ * buttons, 2026-12-23). A shine on a button or link that has words is decoration, and never ends. One
+ * finder for both waits: this file's before a picture, and the scorecard's FACTS_SCRIPT.
+ */
+export const PLACEHOLDERS_SOURCE = `const placeholders = () => {
+    const shown = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' }
+    const named = (document.getAnimations ? document.getAnimations() : []).map((a) => (/skeleton|shimmer/i.test(a.animationName || '') && a.effect ? a.effect.target : null))
+    return [...new Set([...document.querySelectorAll('[class*="skeleton" i], [class*="shimmer" i], [data-skeleton]'), ...named])].filter((el) => {
+      if (!el || !shown(el)) return false
+      const control = el.closest('button, a, [role="button"]')
+      return !control || !(control.innerText || '').trim()
+    })
+  }`
+
+/** In-page: LoadingMarks. */
+const LOADING_MARKS_SCRIPT = `(() => {
+  ${PLACEHOLDERS_SOURCE}
+  const box = (el) => {
+    const r = el.getBoundingClientRect()
+    const s = getComputedStyle(el)
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' ? { width: r.width, height: r.height } : null
+  }
+  const boxes = (els) => [...els].map(box).filter(Boolean)
+  const busy = boxes(document.querySelectorAll('[aria-busy="true"], [role="progressbar"], .animate-spin, .spinner, [class*="spinner" i]'))
+  const pulsing = (document.getAnimations ? document.getAnimations() : []).filter((a) => /pulse|loading|placeholder/i.test(a.animationName || '') && !/skeleton|shimmer/i.test(a.animationName || '')).map((a) => a.effect && a.effect.target).filter(Boolean)
+  const textLength = ((document.body && document.body.innerText) || '').replace(/\\s+/g, ' ').trim().length
+  return { viewport: { width: innerWidth, height: innerHeight }, busy, skeletons: boxes(placeholders()), pulses: boxes([...document.querySelectorAll('.animate-pulse'), ...pulsing]), textLength }
+})()`
+
+/**
  * Wait (up to `maxMs`) while the page shows a loading state: aria-busy, a
  * progress bar, or a spinning element covering most of the screen. An app
  * that boots behind a splash spinner was screenshotted as an empty page with
@@ -228,31 +259,7 @@ export async function waitForContent(page: Page, maxMs = 20_000): Promise<boolea
   const deadline = Date.now() + maxMs
   for (;;) {
     if (page.isClosed()) return false
-    const marks = await page
-      .evaluate((): LoadingMarks => {
-        const box = (el: Element) => {
-          const r = (el as HTMLElement).getBoundingClientRect()
-          const s = getComputedStyle(el)
-          return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' ? { width: r.width, height: r.height } : null
-        }
-        const boxes = (sel: string) => [...document.querySelectorAll(sel)].map(box).filter((b): b is { width: number; height: number } => !!b)
-        const busy = boxes('[aria-busy="true"], [role="progressbar"], .animate-spin, .spinner, [class*="spinner" i]')
-        // Loading placeholders: skeleton classes, or a running skeleton/shimmer
-        // animation (glot.it's Skeleton is marked only by `skeleton-wave`;
-        // a regression re-shot of /words caught it mid-load, 2026-10-06).
-        const skeletons = boxes('[class*="skeleton" i], [class*="shimmer" i], [data-skeleton]')
-        const pulses = boxes('.animate-pulse')
-        for (const a of document.getAnimations?.() ?? []) {
-          const name = (a as CSSAnimation).animationName ?? ''
-          const target = (a.effect as KeyframeEffect | null)?.target
-          const b = target ? box(target) : null
-          if (!b) continue
-          if (/skeleton|shimmer/i.test(name)) skeletons.push(b)
-          else if (/pulse|loading|placeholder/i.test(name)) pulses.push(b)
-        }
-        const textLength = (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().length
-        return { viewport: { width: innerWidth, height: innerHeight }, busy, skeletons, pulses, textLength }
-      })
+    const marks = await (page.evaluate(LOADING_MARKS_SCRIPT) as Promise<LoadingMarks>)
       .catch(() => null)
     if (marks && contentReady(marks)) return true
     if (Date.now() >= deadline) {
