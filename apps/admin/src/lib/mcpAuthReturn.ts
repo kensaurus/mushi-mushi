@@ -13,8 +13,10 @@
  *   vscode.dev            https://code.visualstudio.com/api/extension-guides/ai/mcp
  *   insiders.vscode.dev   the same page on VS Code Insiders
  *   cursor.com            https://cursor.com/docs/mcp
+ *   lovable.dev           a client we list (packages/mcp/src/clients.ts). Its docs do not name the
+ *                         callback; https://developer.squareup.com/forums/t/27684 gives lovable.dev/oauth/callback
  */
-const KNOWN_WEB_HOSTS = new Set(['claude.ai', 'chatgpt.com', 'vscode.dev', 'insiders.vscode.dev', 'cursor.com', 'www.cursor.com'])
+const KNOWN_WEB_HOSTS = new Set(['claude.ai', 'chatgpt.com', 'vscode.dev', 'insiders.vscode.dev', 'cursor.com', 'www.cursor.com', 'lovable.dev'])
 /** App links: scheme and host. */
 const KNOWN_APP_LINKS = new Set(['cursor://anysphere.cursor-mcp'])
 const THIS_COMPUTER = new Set(['localhost', '127.0.0.1', '[::1]'])
