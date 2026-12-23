@@ -3340,6 +3340,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         query: z.string().min(1).max(500).describe('What to look for, in plain words.'),
       }),
       outputSchema: z.object({
+        note: z.string().optional().describe('Only when the search for reports failed: the list may be incomplete'),
         results: z.array(z.object({ id: z.string(), title: z.string(), url: z.string() })),
       }),
     },
@@ -3351,7 +3352,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         }),
       ]);
       const docs = searchMushiDocs(args.query, 3).map(({ title, url }) => ({ title, url }));
-      const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : [];
+      const reports = similar.status === 'fulfilled' ? (similar.value.results ?? []) : null;
       // Plain JSON text: ChatGPT parses the text item as JSON, so no data
       // delimiters here; fetch marks report text as user-submitted itself.
       return jsonResult(connectorSearchResultsOf({ reports, docs, consoleUrl: MUSHI_CONSOLE_URL, fence: connectorFence }));

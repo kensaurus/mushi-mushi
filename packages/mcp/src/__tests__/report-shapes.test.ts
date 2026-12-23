@@ -264,6 +264,49 @@ describe('report tools over MCP', () => {
     expect(text).not.toContain('session_id')
   })
 
+  describe('when the hourly limit of the similar-reports search is reached', () => {
+    const limited = () => {
+      const { stub } = stubFetch(routes)
+      const asked: string[] = []
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const path = new URL(String(input instanceof Request ? input.url : input)).pathname
+        asked.push(path)
+        if (!path.endsWith('/reports/similarity')) return stub(input as never, init as never)
+        return new Response(JSON.stringify({ ok: false, error: { code: 'RATE_LIMITED', message: 'You can search for similar reports 120 times an hour.' } }), { status: 429 })
+      }) as typeof globalThis.fetch
+      return { fetch, asked }
+    }
+
+    it('get_fix_context answers as always: it never searches', async () => {
+      const { fetch, asked } = limited()
+      const args = { name: 'get_fix_context', arguments: { reportId: REPORT_ID } }
+      const res = await (await connect(fetch)).callTool(args)
+      expect(res.isError).toBeFalsy()
+      expect(res.structuredContent).toEqual((await (await connect(stubFetch(routes).stub)).callTool(args)).structuredContent)
+      expect(asked.filter((p) => p.includes('similarity'))).toEqual([])
+    })
+
+    it('triage_issue answers with everything else and names the missing part', async () => {
+      const args = { name: 'triage_issue', arguments: { reportId: REPORT_ID } }
+      const got = async (f: typeof globalThis.fetch) => {
+        const res = await (await connect(f)).callTool(args)
+        expect(res.isError).toBeFalsy()
+        return res.structuredContent as Record<string, unknown>
+      }
+      const { similar_bugs, partial_errors, ...rest } = await got(limited().fetch)
+      expect(similar_bugs).toBeNull()
+      expect(partial_errors).toEqual([expect.stringMatching(/^similarity: .*RATE_LIMITED.*120 times an hour/)])
+      const { similar_bugs: _s, partial_errors: _p, ...all } = await got(stubFetch(routes).stub)
+      expect(rest).toEqual(all)
+    })
+
+    it.each(['search_reports', 'get_similar_bugs'])('%s, which only searches, says why it has no answer', async (name) => {
+      const res = await (await connect(limited().fetch)).callTool({ name, arguments: { query: 'pay' } })
+      expect(res.isError).toBe(true)
+      expect(JSON.stringify(res.content)).toContain('120 times an hour')
+    })
+  })
+
   it('triage_issue returns a packet that satisfies its typed outputSchema', async () => {
     const c = await connect(stubFetch(routes).stub)
     const res = await c.callTool({ name: 'triage_issue', arguments: { report_id: REPORT_ID } })

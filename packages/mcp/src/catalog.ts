@@ -913,7 +913,7 @@ export const TOOL_CATALOG: ToolSpec[] = [
     name: 'search',
     title: 'Search reports and docs',
     description:
-      'Search the bug reports of this account (by meaning) and the Mushi docs for a plain-words query. Returns { results: [{ id, title, url }] }: ids are report:<uuid> or doc:<url>, and url is the console or docs page to cite. Read-only. Pass an id to fetch for the full text. Same contract ChatGPT connectors use; in other clients search_reports gives scores and filters.',
+      'Search the bug reports of this account (by meaning) and the Mushi docs for a plain-words query. Returns { results: [{ id, title, url }] }: ids are report:<uuid> or doc:<url>, and url is the console or docs page to cite. A note says when the reports could not be searched. Read-only. Pass an id to fetch for the full text. Same contract ChatGPT connectors use; in other clients search_reports gives scores and filters.',
     scope: 'mcp:read',
     hints: { readOnly: true, idempotent: true, openWorld: true },
     useCase: 'Find reports about the checkout button.',
