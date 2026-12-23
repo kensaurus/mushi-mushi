@@ -21,7 +21,10 @@ import type {
 import { checkReportPayloadSize } from './payload-guard';
 import { sha256Hex, hmacSha256Hex } from './digest';
 import { isPageUnloading, sendOnUnload } from './unload-transport';
+import { createLogger } from './logger';
 import { canEncode, encodeBody, notUnderstood, ENCODED_BODY_TYPE, REFUSED_BY_HOST, refusedByHost } from './encoded-body';
+
+const apiLog = createLogger({ scope: 'mushi:api', level: 'warn' });
 
 type Outbound = { url: string; headers: Record<string, string>; body: string; path: string };
 
@@ -282,7 +285,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       if (hostRefused || (encoded && notUnderstood(response))) {
         if (hostRefused && !_hostWarningEmitted) {
           _hostWarningEmitted = true;
-          console.warn(`[Mushi] ${method} ${path} was ${REFUSED_BY_HOST}`);
+          apiLog.warn(`${method} ${path} was ${REFUSED_BY_HOST}`);
         }
         if (tracked) cbRecordReachable();
         return { ok: false, error: { code: 'HOST_REFUSED', message: `The request was ${REFUSED_BY_HOST}` } };
