@@ -164,6 +164,7 @@ describe('POST /v1/sdk/activity — consent and identity', () => {
     seed({ existing: { external: 'victim', opted: true } })
     await post('/v1/sdk/activity', { user_id: 'victim', opted_in: false, events: [{ action: 'session_minute' }] })
     expect(optedOf('victim')).toBe(true)
+    expect(awards).toEqual([])
   })
 
   it('lets a person who proves who they are change their consent', async () => {

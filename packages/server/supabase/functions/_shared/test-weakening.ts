@@ -31,9 +31,9 @@ interface TestWeakeningHit {
   message: string
 }
 
-/** A test folder anywhere in the path, or a test or spec file name (any language). */
+/** A test folder anywhere in the path, or a test or spec file name (any language); `cart.unit.ts` is one too. */
 const TEST_DIR = /(?:^|\/)(?:__tests__|tests?|spec|e2e)\//i
-const TEST_FILE = /(?:\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]+\.py$|_test\.(?:py|go)$|_spec\.rb$)/i
+const TEST_FILE = /(?:\.(?:test|spec|unit|e2e|cy)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]+\.py$|_test\.(?:py|go)$|_spec\.rb$)/i
 const SNAPSHOT = /(?:(?:^|\/)__snapshots__\/|\.snap$)/i
 
 /** @internal Exported for unit tests only. */
