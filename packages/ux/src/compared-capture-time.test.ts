@@ -50,7 +50,7 @@ function tickingSession(openMs: number): BrowserSession {
 }
 
 async function run(openMs: number) {
-  const result: Parameters<typeof capturePages>[5] = { taken: 0, failed: [] }
+  const result: Parameters<typeof capturePages>[5] = { taken: 0, total: 0, failed: [] }
   const req = { url: 'https://app.test/', pages, viewport: { width: 1280, height: 800 }, minutes: CAPTURE_MINUTES, loads: 2, account: null, linkKey: null } as unknown as CaptureRequest
   await capturePages(req, out, tickingSession(openMs), null, () => {}, result)
   const facts = pages.map((p) => JSON.parse(readFileSync(join(out, 'pages', captureFolder(p.key), 'facts.json'), 'utf8')) as ComparedFacts)
@@ -60,7 +60,7 @@ async function run(openMs: number) {
 describe('a compared capture of pages that never hold still', () => {
   it('takes both loads of all eight in its time, each marked as never settled', async () => {
     const { result, facts, minutes } = await run(1000)
-    expect(result).toEqual({ taken: 8, failed: [] })
+    expect(result).toMatchObject({ taken: 8, failed: [] })
     for (const f of facts) {
       expect(f.settleMs).toBeGreaterThanOrEqual(COMPARED_WAIT.maxMs)
       expect(f.second).toMatchObject({ settleMs: expect.any(Number) })
@@ -70,7 +70,7 @@ describe('a compared capture of pages that never hold still', () => {
 
   it('on a slow server keeps every first picture, leaves second loads out for lack of time, and does not fail', async () => {
     const { result, facts, minutes } = await run(45_000)
-    expect(result).toEqual({ taken: 8, failed: [] })
+    expect(result).toMatchObject({ taken: 8, failed: [] })
     expect(facts.map((f) => f.second && 'missing' in f.second ? f.second.missing : 'there').filter((x) => x === 'time').length).toBeGreaterThan(0)
     // No load starts past the limit, so the step ends within one page's own time of it.
     expect(minutes).toBeLessThan(CAPTURE_MINUTES + (45_000 + COMPARED_WAIT.maxMs) / 60_000)
