@@ -299,3 +299,20 @@ console, and Lazycow reads the pick back (`project_video_voices`, the
 the row, not files: a set is at most 2 MB, is replaced whole and goes with its
 project, so there is no bucket to clean and no link to sign. Mushi makes no
 audio, as it renders no video.
+
+## Third note (2026-12-23): one approval instead of a code for each app
+
+A person with ten apps had to make and paste ten codes. Lazycow now starts the
+device sign-in the CLI uses (RFC 8628) with `client: "lazycow"`, and the person
+approves it once in the console. The request keeps who asked
+(`cli_auth_requests.client`), and the approval page names Lazycow and what it
+gets. Its token lists the projects the person owns or manages and makes the
+"Lazycow videos" key (`videos:write`) for those they then choose in Lazycow.
+Every other CLI route refuses it, and the body cannot widen the key. It ends
+with the request, after ten minutes. `/device/start` repeats `client`, so
+Lazycow stops when an older server would have given it the CLI's sign-in. The
+pasted code stays, for one app or an older Lazycow.
+
+Rejected: an account-wide key for Lazycow (it would reach every app for as long
+as it lives), and the console's OAuth server for MCP (it grants MCP scopes, and
+Lazycow is not an MCP client here).

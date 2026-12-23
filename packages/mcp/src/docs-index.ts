@@ -138,7 +138,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/admin/cli-auth",
     markdown: "admin/cli-auth.md",
     keywords: ["admin", "cli-auth", "cli", "auth", "device"],
-    headings: ["Related pages"],
+    headings: ["When Lazycow Studio asks", "Related pages"],
     excerpt: "The Mushi Mushi console page that mushi login opens so you can approve a CLI device code while signed in, and how the device authorization flow works.",
   },
   {

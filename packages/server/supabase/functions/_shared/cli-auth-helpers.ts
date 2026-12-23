@@ -12,6 +12,17 @@ export function parseClientId(raw: unknown): string | null {
   return /^[A-Za-z0-9_-]{8,64}$/.test(trimmed) ? trimmed : null
 }
 
+/** Who starts a device sign-in: our CLI, or Lazycow Studio connecting apps to App videos. */
+export type DeviceClient = 'cli' | 'lazycow'
+
+/** The `client` of a /device/start body; anything we do not know is the CLI, as before there was a choice. */
+export function parseDeviceClient(raw: unknown): DeviceClient {
+  return raw === 'lazycow' ? 'lazycow' : 'cli'
+}
+
+/** The only key a Lazycow sign-in can make: the one "Connect Lazycow" makes in the console (lazycowConnect.ts). */
+export const LAZYCOW_KEY = { label: 'Lazycow videos', scopes: ['videos:write'] } as const
+
 export type TokenDeliveryDecision =
   | { action: 'deliver'; firstClaim: boolean }
   | { action: 'invalid_grant'; reason: 'no_token' | 'grace_elapsed' }

@@ -55,7 +55,7 @@ describe('Connect Lazycow', () => {
     expect(code()!.textContent).toBe('mushi1.abc')
     // Kept out of the console's own bug-report screenshots.
     expect(code()!.closest('[data-auth-token]')).toBeTruthy()
-    expect(document.body.textContent).toContain("In Lazycow, open the app's video, press Send to Mushi and paste this code. It is shown once.")
+    expect(document.body.textContent).toContain("In Lazycow, press Send to Mushi, then Use a code instead. This code is shown once.")
     expect(document.body.textContent).toContain('"Lazycow videos"')
     await press('Copy code')
     expect(clipboard).toHaveBeenCalledWith('mushi1.abc')
