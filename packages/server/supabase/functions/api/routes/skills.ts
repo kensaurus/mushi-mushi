@@ -30,6 +30,7 @@ import { dbError, assertCallerProjectScope, assertTargetProjectAccess } from '..
 import { claimTenantRateLimit, logTenantContext, tenantContextFromHono } from '../../_shared/tenant-observability.ts'
 import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts'
 import { getRelevantCode } from '../../_shared/rag.ts'
+import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeRunPacket, resolveChain } from '../../_shared/skill-packet.ts'
 import { packetForStep, packetsForHandout, type HandoutStep } from '../../_shared/skill-packet-handout.ts'
 import { isReadOnlySkill } from '../../_shared/skill-read-only.ts'
@@ -738,13 +739,19 @@ function skillsRoutes() {
     }
 
     if (report) {
-      const s2 = (report.stage2_analysis as Record<string, unknown> | null) ?? {}
+      const stored = (report.stage2_analysis as Record<string, unknown> | null) ?? {}
+      // The same cleaned text as in a fix; the warnings look at the stored row.
+      const clean = reportForModel({
+        summary: report.summary,
+        stage2_analysis: { rootCause: stored.rootCause, reproductionSteps: stored.reproductionSteps, suggestedFix: stored.suggestedFix },
+      })
+      const s2 = clean.stage2_analysis
       reportContext = {
         id: report.id as string,
-        summary: report.summary as string | null,
+        summary: clean.summary as string | null,
         severity: report.severity as string | null,
         category: report.category as string | null,
-        component: report.component as string | null,
+        component: typeof report.component === 'string' ? textForModel(report.component) : null,
         rootCause: (s2.rootCause as string | null) ?? null,
         reproductionSteps: (s2.reproductionSteps as string[] | null) ?? null,
         suggestedFix: (s2.suggestedFix as string | null) ?? null,

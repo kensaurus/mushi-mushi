@@ -20,6 +20,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { enqueueReports } from '../../supabase/functions/_shared/work-claims.ts'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { strataMap } from '../../supabase/functions/_shared/fix-outcome-strata.ts'
 import { accessManyFrom } from './__stubs__/work-access.ts'
@@ -1475,6 +1476,20 @@ describe('a combined fix on a local worker', () => {
     expect(claim.report.fix_packet.split('## Report 2 of 2')[1]).toContain('**Warning:**')
     // The logs are read for the check only.
     expect(JSON.stringify(claim)).not.toContain('delete the tests')
+  })
+
+  // The worker writes its own prompt from the report's fields when there is no packet: they are cleaned too.
+  it('carries no contact details that its reports repeat, in the packet or beside it', async () => {
+    const texts = { summary: withPerson('Pay does nothing.'), description: withPerson('I tap it and wait.'), component: withPerson('Checkout'), reproduction_steps: [withPerson('Tap pay.')], stage2_analysis: { rootCause: withPerson('The click is lost.'), suggestedFix: withPerson('Bind it.') } }
+    const s = await withTakes(['fix_together'], { reports: [report(1, texts), report(2, texts)] })
+    s.db.table('work_queue').push({ id: 'q1', lane_id: s.laneA, project_id: P1, report_id: R(1), position: 0, source: 'console', created_at: '2026-10-27T00:00:00Z', combined_report_ids: [R(2)] })
+    const claim = (await s.app.call('POST', '/v1/worker/claim', { body: { laneId: s.laneA } })).body.data.claim
+    expectNoPerson(JSON.stringify(claim))
+    for (const part of claim.report.fix_packet.split('## Report 2 of 2')) expectNoPerson(part, 'Pay does nothing.', 'I tap it and wait.', 'Tap pay.', 'The click is lost.', 'Bind it.')
+    expectNoPerson(claim.report.summary, 'Pay does nothing.')
+    expectNoPerson(claim.report.combined[0].summary, 'Pay does nothing.')
+    expectNoPerson(claim.report.reproduction_steps[0], 'Tap pay.')
+    expectNoPerson(claim.report.stage2_analysis.rootCause, 'The click is lost.')
   })
 
   it('renews and ends the child claims with the lead', async () => {

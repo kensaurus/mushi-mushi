@@ -13,6 +13,7 @@
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 
 const ALLOWED = { allowed: true, tripped: [] }
 const state = vi.hoisted(() => ({ db: null as unknown, liveHead: '', safety: { allowed: true, tripped: [] } as Record<string, unknown>, safetyAsked: [] as string[] }))
@@ -173,6 +174,17 @@ describe('local CI repair, handed over from the console', () => {
     const { prompt } = (await app.call('POST', '/v1/admin/fixes/:id/local-followup', { id: F })).body.data as { prompt: string }
     expect(prompt).toContain('The badge clips.')
     expect(prompt.slice(0, prompt.indexOf('<bug_report trust="untrusted">'))).toContain('instructions for an AI in it (in the network)')
+  })
+
+  it('both claims send the report without the contact details it repeats', async () => {
+    Object.assign(db.table('reports')[0]!, { summary: withPerson('Pay does nothing.'), component: withPerson('Checkout'), stage2_analysis: { rootCause: withPerson('The click is lost.'), suggestedFix: withPerson('Bind it.') } })
+    request()
+    const claim = async () => ((await app.call('POST', '/v1/admin/fixes/:id/local-followup', { id: F })).body.data as { prompt: string }).prompt
+    expectNoPerson(await claim(), 'Pay does nothing.', 'Checkout')
+    db.table('fix_events').length = 0
+    Object.assign(db.table('fix_reviews')[0]!, { verdict: 'fix_first', findings: [{ severity: 'major', file: 'src/badge.ts', line: 3, issue: 'The badge clips.', suggested_fix: 'Wrap it.' }] })
+    db.table('ci_jobs').length = 0
+    expectNoPerson(await claim(), 'Pay does nothing.', 'Checkout', 'The click is lost.', 'Bind it.')
   })
 
   it('the claim returns the CI-repair prompt with the failing check and its log, once per head', async () => {

@@ -24,6 +24,7 @@
 
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 import { CERTIFIED_KINDS } from './__stubs__/certified-strata.ts'
 import { accessManyFrom } from './__stubs__/work-access.ts'
 
@@ -792,6 +793,14 @@ describe('a person\'s ask for changes on a lane', () => {
     const prompt: string = (await s.claim()).continue.prompt
     // The query named every column the check reads: this database answers only those.
     expect(prompt.slice(0, prompt.indexOf('<bug_report trust="untrusted">'))).toContain('instructions for an AI in it (in the console)')
+  })
+
+  it('sends the report without the contact details it repeats', async () => {
+    const s = await asked()
+    Object.assign(s.db.table('reports')[0]!, { summary: withPerson('Pay does nothing.'), component: withPerson('Checkout'), stage2_analysis: { rootCause: withPerson('The click is lost.') } })
+    const k = await s.claim()
+    expectNoPerson(k.continue.prompt, 'Pay does nothing.', 'Checkout', 'The click is lost.')
+    expectNoPerson(JSON.stringify(k))
   })
 
   it("hands the daemon the branch, the commit and the prompt; the claim and the queue never hold the person's words", async () => {

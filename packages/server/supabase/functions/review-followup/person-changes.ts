@@ -19,6 +19,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from '../_shared/logger.ts'
 import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts'
+import { followupReport } from '../_shared/followup-report.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
 import { CursorApiError, deterministicCursorAgentId, type CursorRun } from '../_shared/cursor-cloud.ts'
 import { markCursorKeyExhausted } from '../_shared/agent-adapters.ts'
@@ -339,13 +340,12 @@ async function stepAsk<A extends Attempt>(db: SupabaseClient, row: AskRow, h: As
     db.from('fix_reviews').select('findings').eq('fix_attempt_id', fixId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
     h.changedFiles(db, attempt),
   ])
-  const r = report as { summary?: string | null; component?: string | null; stage2_analysis?: { rootCause?: unknown } | null } | null
   const prompt = buildPersonChangesPrompt({
     prUrl: row.pr_url,
     branch: live.headRef ?? null,
     headSha: live.headSha,
     text: words,
-    report: { summary: r?.summary ?? null, component: r?.component ?? null, rootCause: typeof r?.stage2_analysis?.rootCause === 'string' ? r.stage2_analysis.rootCause : null, suggestedFix: null },
+    report: { ...followupReport(report, row.report_id), suggestedFix: null },
     agentNotice: agentNoticeForReports(report ? [report] : []),
     // Model output about agent-written code: the same screen as a review follow-up, and none when the files are unreadable.
     findings: files ? screenFindings(h.asFindings((review as { findings?: unknown } | null)?.findings), files, { ciInfra: false }).kept : [],

@@ -20,6 +20,7 @@ import { buildPersonChangesPrompt } from './person-changes.ts'
 import { askIsActive } from './person-changes-status.ts'
 import { screenFindings, type FollowupFinding } from './review-followup.ts'
 import { agentNoticeForReports } from './ai-addressed-text.ts'
+import { followupReport } from './followup-report.ts'
 import { sanitizeForLLM } from './sanitize.ts'
 import { localWorkClaims } from './work-claims.ts'
 
@@ -192,7 +193,6 @@ export async function claimAsk(
     return null
   }
   await event(db, ask, 'pending', 'Making the changes you asked for', `Your worker lane ${lane.name} is working on the pull request's own branch.`, 'dispatched', now)
-  const r = report as { summary?: string | null; component?: string | null; stage2_analysis?: { rootCause?: unknown } | null } | null
   const raw = (review as { findings?: unknown } | null)?.findings
   const findings = (Array.isArray(raw) ? raw : [])
     .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as { issue?: unknown }).issue === 'string')
@@ -209,7 +209,7 @@ export async function claimAsk(
         branch: live.headRef,
         headSha: live.headSha,
         text: ask.body,
-        report: { summary: r?.summary ?? null, component: r?.component ?? null, rootCause: typeof r?.stage2_analysis?.rootCause === 'string' ? r.stage2_analysis.rootCause : null, suggestedFix: null },
+        report: { ...followupReport(report, ask.report_id), suggestedFix: null },
         agentNotice: agentNoticeForReports(report ? [report] : []),
         findings: live.files ? screenFindings(findings, live.files, { ciInfra: false }).kept : [],
         scrub: (t) => sanitizeForLLM(t).text,

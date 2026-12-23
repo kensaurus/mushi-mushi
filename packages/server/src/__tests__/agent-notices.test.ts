@@ -11,6 +11,7 @@ import { resolve } from 'node:path'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 import { AGENT_NOTICE_COLUMNS, agentNoticeForReports, agentNoticesOf, agentNoticeText, type AiTextPlace } from '../../supabase/functions/_shared/ai-addressed-text.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../supabase/functions/_shared/fix-packet.ts'
 import { composeTogetherPacket } from '../../supabase/functions/_shared/fix-together.ts'
@@ -120,6 +121,13 @@ describe('GET /v1/admin/reports/:id/fix-context', () => {
     expect(data.agent_file_text).toEqual({ places: [place] })
     expectBefore(data.fix_prompt, 'mushi_report', 3)
     expect(data).not.toHaveProperty('console_logs')
+  })
+
+  it('gives a packet without the contact details the report repeats, and warns from the stored text', async () => {
+    seed(row({ summary: withPerson('Pay does nothing.'), description: withPerson(`I tap it. ${AI}`), component: withPerson('Checkout'), reproduction_steps: [withPerson('Tap pay.')], stage2_analysis: { rootCause: withPerson('The click is lost.'), suggestedFix: withPerson('Bind it.') } }))
+    const data = await get(`/v1/admin/reports/${R}/fix-context`)
+    expectNoPerson(data.fix_prompt, 'Pay does nothing.', 'Checkout', 'Tap pay.', 'The click is lost.', 'Bind it.')
+    expectBefore(data.fix_prompt, 'mushi_report', 1)
   })
 
   it('says nothing about a report without a finding', async () => {

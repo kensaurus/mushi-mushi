@@ -55,6 +55,13 @@ const KNOWN_REPORT_PATHS = [
   '_shared/fine-tune-vendor.ts',
   '_shared/fix-worker-prompt.ts',
   '_shared/judge-prompt.ts',
+  // Texts for a coding agent: no model call in the file, so the scan does not see them.
+  '_shared/fix-packet.ts',
+  '_shared/followup-report.ts',
+  '_shared/past-fixes.ts',
+  '_shared/rag.ts',
+  'api/routes/skills.ts',
+  'api/routes/work.ts',
 ]
 
 function sourceFiles(dir: string): string[] {
@@ -107,6 +114,16 @@ describe('report text reaches models only through report-for-model.ts', () => {
 
   it('every NOT_REPORT_TEXT entry still exists and still matches the scan', () => {
     for (const file of Object.keys(NOT_REPORT_TEXT)) expect(found).toContain(file)
+  })
+
+  it('every prompt that continues a pull request takes the report from followupReport', () => {
+    const builds = /\bbuild(?:Followup|CiRepair|PersonChanges)Prompt\(\{/g
+    const callers = sourceFiles(FUNCTIONS_ROOT).map((p) => [rel(p), readFileSync(p, 'utf8')] as const).filter(([, src]) => src.search(builds) !== -1)
+    expect(callers.map(([f]) => f).sort()).toEqual(['_shared/work-asks.ts', 'api/routes/local-followups.ts', 'review-followup/index.ts', 'review-followup/person-changes.ts'])
+    for (const [file, src] of callers) {
+      expect(src, file).toMatch(/\bfollowupReport\(report, /)
+      expect(src, file).not.toMatch(/\breport\?*\.summary\b|\br\?\.summary\b/)
+    }
   })
 
   it('the prompt builders scrub inside, so a caller cannot skip it', () => {

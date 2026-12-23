@@ -218,6 +218,7 @@ import { validateEdgeSpec } from '../_shared/spec-validation.ts';
 import { buildUserPrompt } from '../_shared/fix-worker-prompt.ts';
 import { runFixGates, savedBranch, stampReportAutofixBlocked } from './fix-gates.ts';
 import { reportForModel } from '../_shared/report-for-model.ts';
+import { pastFixesText } from '../_shared/past-fixes.ts';
 import { withAiGeneratedLabel, withAiGeneratedLine, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts';
 import { loadFixRecipeBlock } from '../_shared/fix-recipe-block.ts';
 import { PRIOR_ATTEMPTS_MAX, priorAttemptsBlock } from '../_shared/prior-attempts.ts';
@@ -927,20 +928,7 @@ Deno.serve(
           // file. Tuned against glot.it's first 30 indexed fixes.
           const relevant = matched.filter((m) => m.similarity >= 0.55);
           if (relevant.length > 0) {
-            pastFixesContext = relevant
-              .map(
-                (m, i) =>
-                  `### Past fix ${i + 1} (similarity ${m.similarity.toFixed(2)})
-- Bug: ${m.bug_summary}
-- Fix: ${m.fix_summary}
-${m.rationale ? `- Rationale: ${m.rationale.slice(0, 600)}` : ''}
-${
-  Array.isArray(m.files_changed) && m.files_changed.length > 0
-    ? `- Files touched: ${m.files_changed.slice(0, 10).join(', ')}`
-    : ''
-}`,
-              )
-              .join('\n\n');
+            pastFixesContext = pastFixesText(relevant);
           }
           pastFixesSpan.end({ matched: matched.length, used: relevant.length });
         } else {

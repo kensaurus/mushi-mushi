@@ -28,6 +28,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
 import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts';
+import { followupReport } from '../../_shared/followup-report.ts';
 import { sanitizeForLLM } from '../../_shared/sanitize.ts';
 import { readFixCiInfra } from '../../_shared/ci-infra.ts';
 import { loadFixReviewRow, enqueueFixReview } from '../../_shared/fix-review-db.ts';
@@ -547,15 +548,8 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
       const { data } = await db.from('reports').select('summary, component, stage2_analysis, description, environment, breadcrumbs, console_logs, network_logs').eq('id', attempt.report_id).maybeSingle();
       report = (data as Record<string, unknown> | null) ?? null;
     }
-    const s2 = ((report?.stage2_analysis ?? null) as Record<string, unknown> | null) ?? {};
     const prompt = buildFollowupPrompt({
-      report: {
-        id: attempt.report_id,
-        summary: (report?.summary as string | null) ?? null,
-        component: (report?.component as string | null) ?? null,
-        rootCause: typeof s2.rootCause === 'string' ? s2.rootCause : null,
-        suggestedFix: typeof s2.suggestedFix === 'string' ? s2.suggestedFix : null,
-      },
+      report: followupReport(report, attempt.report_id),
       agentNotice: agentNoticeForReports(report ? [report] : []),
       prUrl: attempt.pr_url!,
       branch: gate.branch,
@@ -673,13 +667,7 @@ async function claimCiRepair(
     report = (data as Record<string, unknown> | null) ?? null;
   }
   const prompt = buildCiRepairPrompt({
-    report: {
-      id: attempt.report_id,
-      summary: (report?.summary as string | null) ?? null,
-      component: (report?.component as string | null) ?? null,
-      rootCause: null,
-      suggestedFix: null,
-    },
+    report: followupReport(report, attempt.report_id),
     agentNotice: agentNoticeForReports(report ? [report] : []),
     prUrl: attempt.pr_url!,
     branch: gate.branch,

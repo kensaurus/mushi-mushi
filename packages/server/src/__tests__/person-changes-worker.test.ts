@@ -7,6 +7,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type Row } from './__stubs__/fake-supabase.ts'
+import { expectNoPerson, withPerson } from './__stubs__/person-in-text.ts'
 
 const fakeLog = vi.hoisted(() => {
   const logger: Record<string, unknown> = {}
@@ -84,6 +85,12 @@ describe('starting', () => {
     const prompt = String(t.calls.create[0]!.input.prompt)
     // The query named every column the check reads: this database answers only those.
     expect(prompt.slice(0, prompt.indexOf('<bug_report trust="untrusted">'))).toContain('instructions for an AI in it (in the console)')
+  })
+
+  it('sends the report without the contact details it repeats', async () => {
+    const t = setup(ask(), {}, { seed: { reports: [{ id: 'r1', summary: withPerson('Pay does nothing.'), component: withPerson('Checkout'), stage2_analysis: { rootCause: withPerson('The click is lost.') } }] } })
+    await t.tick()
+    expectNoPerson(String(t.calls.create[0]!.input.prompt), 'Pay does nothing.', 'Checkout', 'The click is lost.')
   })
 
   it("starts one new agent on the pull request's own branch, with the words, the findings and the chosen account", async () => {

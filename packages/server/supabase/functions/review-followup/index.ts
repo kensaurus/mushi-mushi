@@ -66,6 +66,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
 import { createHealthGate, OFF_GATE, pauseReason, type HealthGate } from '../_shared/health-gate.ts'
 import { agentNoticeForReports } from '../_shared/ai-addressed-text.ts'
+import { followupReport } from '../_shared/followup-report.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
 import { checkAutofixBudget, type AutofixBudgetCheck, type AutofixBudgetSettings } from '../_shared/autofix-budget.ts'
 import {
@@ -504,17 +505,6 @@ async function projectContext(
   }
 }
 
-function reportContext(report: Record<string, unknown> | null, reportId: string | null) {
-  const s2 = ((report?.stage2_analysis ?? null) as Record<string, unknown> | null) ?? {}
-  return {
-    id: reportId,
-    summary: (report?.summary as string | null) ?? null,
-    component: (report?.component as string | null) ?? null,
-    rootCause: typeof s2.rootCause === 'string' ? s2.rootCause : null,
-    suggestedFix: typeof s2.suggestedFix === 'string' ? s2.suggestedFix : null,
-  }
-}
-
 function asFindings(raw: unknown): FollowupFinding[] {
   if (!Array.isArray(raw)) return []
   return raw
@@ -739,6 +729,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     report = (data as Record<string, unknown> | null) ?? null
   }
   const agentNotice = agentNoticeForReports(report ? [report] : [])
+  const forPrompt = followupReport(report, row.report_id)
   let promptText: string
   let sentCount: number
   let droppedCount = 0
@@ -768,7 +759,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
     }
     ciChecks = checks.map((c) => (c.workflow ? `${c.workflow} / ${c.name}` : c.name))
     const prompt = buildCiRepairPrompt({
-      report: reportContext(report, row.report_id),
+      report: forPrompt,
       agentNotice,
       prUrl,
       branch: pr?.headRef ?? null,
@@ -802,7 +793,7 @@ export async function dispatchOne(db: SupabaseClient, row: FollowupRow, deps: Fo
       )
     }
     const prompt = buildFollowupPrompt({
-      report: reportContext(report, row.report_id),
+      report: forPrompt,
       agentNotice,
       prUrl,
       branch: pr?.headRef ?? null,

@@ -19,6 +19,7 @@ import { limitBody } from '../_shared/body-limit.ts';
 import { answerAfterBody } from '../_shared/read-body-capped.ts';
 import { chunk, sha256Hex } from '../_shared/code-indexer.ts';
 import type { CodebaseScopeSettings } from '../_shared/codebase-scope.ts';
+import { mergedFixTexts } from '../_shared/past-fixes.ts';
 import {
   dispatchInternalIndexerRequest,
   handleInternalPushRequest,
@@ -1240,27 +1241,7 @@ async function indexFixIntoCorpus(
     .eq('id', attempt.report_id)
     .maybeSingle();
 
-  const bugSummary =
-    (report?.summary && String(report.summary).trim()) ||
-    (report?.description && String(report.description).slice(0, 240).trim()) ||
-    '(no report summary)';
-  const fixSummary = (attempt.summary && String(attempt.summary).trim()) || '(no fix summary)';
-  const rationale = (attempt.rationale && String(attempt.rationale).trim()) || null;
-
-  // Truncate to fit text-embedding-3-small's 8191-token window. Practical
-  // cap: ~7000 chars keeps us well under the limit even with multibyte
-  // characters and lets the bug + fix + rationale all carry weight.
-  const embeddingInput = [
-    `Bug: ${bugSummary}`,
-    `Fix: ${fixSummary}`,
-    rationale ? `Rationale: ${rationale}` : null,
-    Array.isArray(attempt.files_changed) && attempt.files_changed.length > 0
-      ? `Files: ${attempt.files_changed.slice(0, 20).join(', ')}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join('\n')
-    .slice(0, 7000);
+  const { bugSummary, fixSummary, rationale, embeddingInput } = mergedFixTexts(report, attempt);
 
   let embedding: number[] | null = null;
   try {

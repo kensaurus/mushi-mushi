@@ -68,6 +68,7 @@ import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
+import { reportForModel, textForModel } from '../../_shared/report-for-model.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
 import { CONTINUE_PR_TAKE, PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
 import { nativePlaybookForReport } from '../../_shared/native-playbook.ts'
@@ -778,28 +779,30 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
     fixPacket = null
   }
   const s2 = (row.stage2_analysis as { rootCause?: string | null } | null) ?? null
+  // The worker puts these in its prompt when there is no packet: the same cleaned text as in the packet.
+  const clean = reportForModel({ summary: row.summary, description: row.description, reproduction_steps: row.reproduction_steps, root_cause: s2?.rootCause })
   const asked = personAnswerOf({ person_answer: answer })
   return {
     report: {
       id: row.id,
       project_id: row.project_id,
-      summary: row.summary ?? null,
-      description: row.description ?? null,
+      summary: clean.summary ?? null,
+      description: clean.description ?? null,
       category: row.category ?? null,
       severity: row.severity ?? null,
       status: row.status ?? null,
       // A commit an agent names as the fix must be newer than this (ADR 0082).
       created_at: row.created_at ?? null,
-      component: row.component ?? null,
+      component: typeof row.component === 'string' ? textForModel(row.component) : null,
       fix_packet: fixPacket,
       // The packet's warnings once more: the worker puts the packet in a data block, and these before it.
       agent_notice: agentNoticeForReports([row, ...others]),
       // The other reports this run fixes in the same pull request (ADR 0111); absent for one report.
-      ...(others.length ? { combined: others.map((r) => ({ id: String(r.id), summary: (r.summary as string | null) ?? null })) } : {}),
+      ...(others.length ? { combined: others.map((r) => ({ id: String(r.id), summary: typeof r.summary === 'string' ? textForModel(r.summary) : null })) } : {}),
       // Ask for changes: the person's text, for the daemon's prompt (only a host that takes person_answer gets such a claim).
       ...(asked ? { person_answer: personAnswerForDaemon(asked) } : {}),
-      reproduction_steps: Array.isArray(row.reproduction_steps) ? row.reproduction_steps : [],
-      stage2_analysis: s2 ? { rootCause: s2.rootCause ?? null } : null,
+      reproduction_steps: Array.isArray(clean.reproduction_steps) ? clean.reproduction_steps : [],
+      stage2_analysis: s2 ? { rootCause: clean.root_cause ?? null } : null,
       fix_attempts: attempts,
     },
     earlier: attempts.slice(0, 3).map((a) => {
