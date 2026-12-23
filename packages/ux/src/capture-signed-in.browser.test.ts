@@ -89,6 +89,10 @@ beforeAll(async () => {
       res.end(html('Guide', `<h1>Guide</h1><p>Plan a weekend at the camp.</p><button>Save</button> ${LINKS[url.pathname]}`))
       return
     }
+    if (url.pathname === '/spins') {
+      res.end(html('Spins', '<h1>Spins</h1><p>This page never finishes loading its list of camps.</p><div class="spinner" style="width:48px;height:48px"></div>'))
+      return
+    }
     if (url.pathname === '/login' || !signedIn) {
       res.end(url.pathname === '/login' ? LOGIN : html('Welcome', '<h1>Welcome</h1><a href="/login">Log in</a>'))
       return
@@ -216,6 +220,19 @@ describe('mushi-ux capture for a comparison', () => {
       const of = (key: string) => facts.find((f) => f.key === key)!
       expect(of('/turns')).toMatchObject({ commit, controls: ['Opened 2'], second: { controls: ['Opened 3'] } })
       expect(of('/closes')).toMatchObject({ commit, controls: ['Opened 2'], second: { missing: 'failed' } })
+    } finally {
+      rmSync(out, { recursive: true, force: true })
+    }
+  }, SIGNED_IN_TEST_MS)
+
+  it('a page that never stops loading does not use up the time to open the others', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'mushi-capture-'))
+    const said: string[] = []
+    try {
+      const pages = ['/spins', '/turns'].map((path) => ({ key: path, path, label: path }))
+      // 35% of 0.6 minutes is 12.6 s: less than the wait a picture may take for one page.
+      await runCaptureRequest({ ...request(PASSWORD), account: null, pages, loads: 2, minutes: 0.6 }, out, (m) => void said.push(m))
+      expect(said).toContain('opened 2 of 2 pages once')
     } finally {
       rmSync(out, { recursive: true, force: true })
     }

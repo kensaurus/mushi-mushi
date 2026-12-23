@@ -145,6 +145,13 @@ async function exploreAndCapture(req: CaptureRequest, out: string, session: Brow
 
 /** Share of a compared capture's minutes past which no page is opened ahead any more. */
 const OPEN_AHEAD_SHARE = 0.35
+/**
+ * Opening ahead only has to make the server build the page: it waits this long for the page to go quiet and
+ * for its placeholders, not the 25 s a picture may take. With that wait 8 pages did not fit into the share
+ * above, and the last page's first picture was also its first build (23 s, 2026-12-23).
+ */
+const OPEN_AHEAD_QUIET_MS = 2500
+const OPEN_AHEAD_CONTENT_MS = 3000
 
 /**
  * The named pages. A compared capture (`loads: 2`) opens each page once first, in a browser of its own so
@@ -169,15 +176,17 @@ async function capturePages(req: CaptureRequest, out: string, session: BrowserSe
   const write = (c: PageCapture, facts: ComparedFacts) => writeCapture(out, { ...c, facts: redact(facts, identity) })
 
   if (req.loads === 2) {
+    let ahead = 0
     for (const p of req.pages) {
       if (late(OPEN_AHEAD_SHARE)) break
+      ahead++
       await inFreshPage(async (page) => {
         await page.setViewportSize(req.viewport)
         await gotoPatiently(page, surfaceUrl(req.url, p.path))
-        await settle(page)
+        await settle(page, 400, OPEN_AHEAD_QUIET_MS, OPEN_AHEAD_CONTENT_MS)
       }).catch(() => undefined)
     }
-    progress('opened every page once')
+    progress(`opened ${ahead} of ${req.pages.length} pages once`)
   }
   const failures = new Map<string, string>()
   const first = new Map<string, { capture: PageCapture; facts: ComparedFacts }>()
