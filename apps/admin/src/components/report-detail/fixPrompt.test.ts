@@ -387,6 +387,11 @@ describe('the cleaned copy the server sends (prompt_source)', () => {
     for (const build of Object.values(builders)) expect(build({ ...raw, prompt_source: { id: ID } })).not.toContain(RAW)
   })
 
+  it('a severity or category changed on the open page is in the next copy', () => {
+    const prompt = buildFixPrompt({ ...raw, prompt_source: source, severity: 'low', category: 'visual' })
+    expect(prompt).toContain('Severity: low · Category: visual')
+  })
+
   it('an answer without it still gives the prompt', () => {
     for (const build of Object.values(builders)) expect(build({ ...raw, prompt_source: null })).toBe(build(raw))
   })

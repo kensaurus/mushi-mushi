@@ -58,12 +58,14 @@ const row = (over: Row = {}): Row => ({
 const sample = JSON.parse(readFileSync(resolve(__dirname, '../../../../apps/docs/data/sample-report.json'), 'utf8')) as Row
 
 type Report = Parameters<typeof buildFixPrompt>[0]
-const prompts = (r: Row, copy: Row) => {
-  const report = { ...r, ...copy } as unknown as Report
+const prompts = (r: Row) => {
+  const report = r as unknown as Report
   return [buildFixPrompt(report), buildFixPrompt(report, { maxChars: 1_000_000 }), buildUrlFixPrompt(report)]
 }
 /** The whole row, cleaned, no log cut. */
 const whole = (r: Row): Row => ({ ...reportForModel(r), component: textForModel(r.component as string) })
+/** The report as the console gets it: the prompt then reads no text from the row itself. */
+const sent = (r: Row, copy = promptSourceOf(r)): Row => ({ ...r, prompt_source: copy })
 
 describe('the trimmed copy gives the same prompt as the whole report', () => {
   it.each<[string, Row]>([
@@ -78,10 +80,15 @@ describe('the trimmed copy gives the same prompt as the whole report', () => {
     ['four failed requests before 400 good ones', row({ network_logs: [401, 0, 500, 404, ...Array<number>(400).fill(200)].map(request) })],
     ['a request with an error text and no failure status', row({ network_logs: [{ ...request(200, 1), error: 'aborted' }, ...Array.from({ length: 200 }, (_, i) => request(204, i))] })],
     ['a diagnosis that is still being written', row({ stage2_analysis: null, stage2_partial: { rootCause: 'The listener' } })],
+    ['steps only in their own column', row({ reproduction_steps: ['Open the cart'], stage2_analysis: { rootCause: 'The listener is never bound.' } })],
+    ['a failed diagnosis', row({ stage2_analysis: null, stage1_classification: null, processing_error: 'timed out', status: 'new' })],
+    ['no model read it', row({ stage2_analysis: null, stage1_classification: null, source: 'vuln_watch' })],
+    ['an unsure diagnosis', row({ confidence: 0.4 })],
+    ['only the first quick check ran', row({ stage2_analysis: null, status: 'new' })],
     ['a setup task', row({ source: 'sdk_health', description: 'Add the SDK to src/main.ts. Done when: it starts.', environment: { packageJson: 'apps/web/package.json' } })],
   ])('%s', (_name, r) => {
     const copy = promptSourceOf(r)
-    expect(prompts(r, copy)).toEqual(prompts(r, whole(r)))
+    expect(prompts(sent(r, copy))).toEqual(prompts(whole(r)))
     for (const log of ['console_logs', 'network_logs']) expect((copy[log] as unknown[] | null)?.length ?? 0).toBeLessThanOrEqual(100)
   })
 
@@ -126,7 +133,7 @@ describe('GET /v1/admin/reports/:id', () => {
     const data = await get(stored, 'jwt')
     expect(data).toMatchObject({ title, description, component })
     expectNoPerson(JSON.stringify(data.prompt_source), ...texts)
-    expectNoPerson(prompts(stored, data.prompt_source)[1]!, ...texts)
+    expectNoPerson(prompts(sent(stored, data.prompt_source))[1]!, ...texts)
     expect(data.prompt_source.custom_metadata).toEqual({ source: 'widget' })
     expect(data.prompt_source).toMatchObject({ app_version: '1.115.0+build.42', sdk_version: '1.37.2', severity: 'high' })
   })

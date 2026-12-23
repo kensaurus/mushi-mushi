@@ -110,12 +110,13 @@ type PromptReport = Pick<
 
 /**
  * The report as the prompt quotes it. With a cleaned copy, nothing falls back to a stored text:
- * only the id, the status, the server's own packet and its warnings come from the row.
+ * the row gives only the id, the server's own packet and warnings, and the status, severity and
+ * category, which are fixed words and which a person can change on the open page.
  */
 function quoted<T extends Pick<ReportDetail, 'id' | 'prompt_source'>>(report: T): T {
   if (!report.prompt_source) return report
-  const { id, status, fix_packet, ai_addressed_text, risky_command_text, agent_file_text } = report as Partial<ReportDetail>
-  return { ...report.prompt_source, id, status, fix_packet, ai_addressed_text, risky_command_text, agent_file_text } as unknown as T
+  const { id, status, severity, category, fix_packet, ai_addressed_text, risky_command_text, agent_file_text } = report as Partial<ReportDetail>
+  return { ...report.prompt_source, id, status, severity, category, fix_packet, ai_addressed_text, risky_command_text, agent_file_text } as unknown as T
 }
 
 /** Collapse whitespace and cut to `max` chars with an ellipsis. */
