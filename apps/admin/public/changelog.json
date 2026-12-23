@@ -6,7 +6,7 @@
       "title": "Agent files and keys in a fix wait for you",
       "summary": "An AI fix that changes MCP servers, skills, editor tasks, dev containers or git hooks, or that writes a key into any file, now merges only after a person read it. The AI and agents scan also finds keys saved in agent settings, skills that hide packed code, and AI agents in GitHub workflows that anyone can start. An app now reads skills only from its own team's repos and the curated pack.",
       "upgrade": {
-        "change": "A few more AI fixes wait for a person before they merge. The next scan can file new findings for skills, saved keys and workflows.",
+        "change": "A few more AI fixes wait for a person before they merge. The next scan can file new findings for skills, saved keys and workflows. On a server you run yourself, the crawler no longer calls an app at a private address unless you set MUSHI_ALLOW_PRIVATE_APP_HOSTS=1.",
         "default": "safer",
         "turnOff": "A scan rule: Security, AI and agents, the rule's switch. The wait before a merge has no switch; reading the changes for a minute lets the fix go on."
       }

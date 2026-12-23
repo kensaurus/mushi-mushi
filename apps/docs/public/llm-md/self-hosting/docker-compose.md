@@ -179,6 +179,10 @@ the MCP server reads `MUSHI_API_ENDPOINT`. The CLI needs https except on
   `127.0.0.1:8000`, behind `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
 - The database's scheduled jobs call your own functions through the internal
   gateway with a generated secret, never Mushi Mushi Cloud.
+- The crawler and the synthetic checks call public addresses only. To check an
+  app inside your own network, set `MUSHI_ALLOW_PRIVATE_APP_HOSTS=1` in `.env`;
+  then everyone who can edit an app's inventory chooses which internal `https://`
+  host the server calls.
 
 ### What's running
 

@@ -131,11 +131,10 @@ export async function publicFetch(rawUrl: string, opts: PublicFetchOptions = {})
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const check = assertSafeOutboundUrl(current)
     if (!check.ok) throw new Error(`outbound-blocked: ${check.reason}`)
-    await assertResolvesPublic(check.url.hostname, resolve)
-
     const ac = new AbortController()
     const timer = setTimeout(() => ac.abort(), timeoutMs)
     try {
+      await assertResolvesPublic(check.url.hostname, resolve, ac.signal)
       const res = await fetchImpl(check.url.toString(), {
         method: postBody !== undefined ? 'POST' : 'GET',
         ...(postBody !== undefined ? { body: postBody } : {}),

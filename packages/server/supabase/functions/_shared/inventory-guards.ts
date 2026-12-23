@@ -395,16 +395,27 @@ function isIpLiteral(host: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':') || host.startsWith('[')
 }
 
+/** The lookup's answer, or a rejection as soon as `signal` aborts. */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((done, fail) => {
+    const stop = () => fail(new Error('lookup timed out'))
+    if (signal.aborted) stop()
+    signal.addEventListener('abort', stop, { once: true })
+    work.then(done, fail).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
 /**
  * Throws `outbound-blocked: PRIVATE_HOST` when any address of the name is
- * private. fetch() looks the name up again itself, so a name whose answer
- * changes in between is not covered: defence in depth, not a guarantee.
+ * private, and `outbound-blocked: DNS_FAILED` when `signal` aborts before the
+ * lookup answers. fetch() looks the name up again itself, so a name whose
+ * answer changes in between is not covered: defence in depth, not a guarantee.
  */
-export async function assertResolvesPublic(host: string, resolve: HostLookup | null): Promise<void> {
+export async function assertResolvesPublic(host: string, resolve: HostLookup | null, signal: AbortSignal): Promise<void> {
   if (!resolve || isIpLiteral(host)) return
   let addrs: string[]
   try {
-    addrs = await resolve(host)
+    addrs = await untilAborted(resolve(host), signal)
   } catch (err) {
     // A resolver that cannot run here is not a refusal: the hostname check
     // already passed.
@@ -421,8 +432,21 @@ export async function assertResolvesPublic(host: string, resolve: HostLookup | n
 // 3. safeFetch — SSRF-aware wrapper around fetch()
 // ────────────────────────────────────────────────────────────────────────
 
+/**
+ * MUSHI_ALLOW_PRIVATE_APP_HOSTS=1 lets a self-hosted server check an app in
+ * its own network. Only for hosts in `allowHosts`, and read at each call.
+ */
+function privateAppHostsAllowed(url: SafeUrlOptions): boolean {
+  if (!url.allowHosts?.length) return false
+  try {
+    return Deno.env.get('MUSHI_ALLOW_PRIVATE_APP_HOSTS') === '1'
+  } catch {
+    return false // Not Deno, or no permission to read the environment.
+  }
+}
+
 export interface SafeFetchOptions {
-  /** Hard deadline. Defaults to 15s — generous for crawler / synthetic. */
+  /** Hard deadline per hop, for the name lookup and the request together. Defaults to 15s — generous for crawler / synthetic. */
   timeoutMs?: number
   /** Max redirect hops we will follow ourselves. Defaults to 3. */
   maxRedirects?: number
@@ -478,19 +502,18 @@ export async function safeFetch(
       throw new Error(`outbound-blocked: ${validation.reason} ${maskUrl(currentUrl)}`)
     }
     const validated = validation.url
-    // `allowHosts` often comes from the customer's own inventory, so a listed
-    // host must be a public address too.
-    if (!options.url.allowPrivateHosts) {
-      if (isPrivateOrSpecialHost(validated.hostname)) {
-        throw new Error(`outbound-blocked: PRIVATE_HOST ${maskUrl(currentUrl)}`)
-      }
-      await assertResolvesPublic(validated.hostname, resolve)
-    }
-
     const ac = new AbortController()
     const timer = setTimeout(() => ac.abort(), timeoutMs)
     let res: Response
     try {
+      // `allowHosts` often comes from the customer's own inventory, so a listed
+      // host must be a public address too, unless the server's operator says so.
+      if (!options.url.allowPrivateHosts && !privateAppHostsAllowed(options.url)) {
+        if (isPrivateOrSpecialHost(validated.hostname)) {
+          throw new Error(`outbound-blocked: PRIVATE_HOST ${maskUrl(currentUrl)}`)
+        }
+        await assertResolvesPublic(validated.hostname, resolve, ac.signal)
+      }
       res = await fetch(validated, { ...currentInit, signal: ac.signal })
     } finally {
       clearTimeout(timer)

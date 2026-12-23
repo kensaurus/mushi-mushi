@@ -164,6 +164,7 @@ services:
       # GET /health says "self-hosted", so the console labels this instance right
       # whatever the public URL looks like (_shared/instance-mode.ts).
       MUSHI_INSTANCE_MODE: self-hosted
+      MUSHI_ALLOW_PRIVATE_APP_HOSTS: ${MUSHI_ALLOW_PRIVATE_APP_HOSTS:-0}
       # Caddy serves the console at / on the public origin.
       ADMIN_BASE_URL: ${MUSHI_PUBLIC_URL:-http://localhost}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
