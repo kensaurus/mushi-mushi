@@ -8,6 +8,8 @@ import { apiFetch } from '../../lib/supabase'
 import { CHIP_TONE } from '../../lib/chipTone'
 import { useToast } from '../../lib/toast'
 import { usePageData } from '../../lib/usePageData'
+import { useCountVisitsOff } from '../../lib/countVisits'
+import { CountVisitsOffNotice } from '../CountVisitsOffNotice'
 import { useReadTimedOut } from '../../lib/ciReadTimeout'
 import { CiNotChecked } from '../ci/CiNotChecked'
 import { discoverySnippet } from './inventoryView'
@@ -89,6 +91,7 @@ export function DiscoveryTab({ projectId, onAccepted }: Props) {
   const proposalsPath = `/v1/admin/inventory/${projectId}/proposals`
 
   const discovery = usePageData<DiscoveryPayload>(discoveryPath, { deps: [projectId] })
+  const { visitsOff } = useCountVisitsOff(projectId)
   const proposals = usePageData<{ proposals: ProposalSummary[] }>(proposalsPath, { deps: [projectId] })
 
   const [generating, setGenerating] = useState(false)
@@ -328,8 +331,11 @@ export function DiscoveryTab({ projectId, onAccepted }: Props) {
       {/* (2) Hero metrics: only real numbers, never four zeros */}
       {!zero && <DiscoveryMetrics metrics={metrics} />}
 
+      {/* "Count visits" off: the server stores no found page, whatever the SDK is set to. */}
+      {visitsOff && <CountVisitsOffNotice projectId={projectId} hasOlder={!zero} />}
+
       {/* (3) Action / proposal area */}
-      <ActionCard
+      {!(zero && visitsOff) && <ActionCard
         ready={ready}
         hasEvents={hasAnyEvents}
         generating={generating}
@@ -340,7 +346,7 @@ export function DiscoveryTab({ projectId, onAccepted }: Props) {
         routeCount={routes.length}
         eventCount={totalEvents}
         testidCount={routes.reduce((s, r) => s + r.observed_testids.length, 0)}
-      />
+      />}
 
       {discovery.error && (
         <PageLoadError error={discovery.error} onRetry={discovery.reload} resource="discovery data" />

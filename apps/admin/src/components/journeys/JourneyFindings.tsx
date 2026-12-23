@@ -8,6 +8,7 @@
 import { useMemo, useState } from 'react'
 import { Badge, CopyButton, FilterChip, Section } from '../ui'
 import { KIND_LABEL, KIND_SOURCE, SEVERITY_LABEL, SEVERITY_TONE, allFindingsPrompt, percent, rankedPaths, type JourneyFinding } from '../../lib/journeys'
+import { VISITS_OFF } from '../../lib/promiseHealth'
 import { BarCell } from '../signal/BarCell'
 
 export function FindingsSection({ findings, selected, onClear, appUrl, hasScan = true }: { findings: JourneyFinding[]; selected: string | null; onClear: () => void; appUrl: string | null; hasScan?: boolean }) {
@@ -84,13 +85,13 @@ function FindingRow({ finding: f }: { finding: JourneyFinding }) {
  * The most common paths as a ranked list (owner, 2026-11-18): most visits
  * first, each with a bar on the busiest path's scale.
  */
-export function FlowsSection({ flows, totalSessions }: { flows: Array<{ pages: string[]; sessions: number }>; totalSessions: number }) {
+export function FlowsSection({ flows, totalSessions, counted = true }: { flows: Array<{ pages: string[]; sessions: number }>; totalSessions: number; /** False: "Count visits" is off and none are in the window. */ counted?: boolean }) {
   const ranked = rankedPaths(flows, totalSessions)
   const top = ranked[0]?.sessions ?? 0
   return (
     <Section title="Top paths">
       {ranked.length === 0 ? (
-        <p className="text-xs text-fg-secondary">Paths appear once at least two visits take the same route.</p>
+        <p className="text-xs text-fg-secondary">{counted ? 'Paths appear once at least two visits take the same route.' : `Not measured: ${VISITS_OFF}.`}</p>
       ) : (
         <ol className="space-y-1.5" aria-label="Most common paths, most visits first" data-testid="journey-top-paths">
           {ranked.map((f, i) => (

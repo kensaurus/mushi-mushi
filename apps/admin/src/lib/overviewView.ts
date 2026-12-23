@@ -15,6 +15,8 @@ export interface OverviewCardCounts {
   sessions_7d: number
   /** `undefined` = an older RPC without the column; `null` = never seen. */
   last_seen_at?: string | null
+  /** "Count visits" is off for the app: its session count says nothing. Absent on an older server. */
+  visits_off?: boolean
 }
 
 export type HealthTone = 'critical' | 'not-connected' | 'silent' | 'warn' | 'quiet' | 'ok'
@@ -38,7 +40,8 @@ export function healthToneFor(card: OverviewCardCounts): HealthTone {
   if (card.open_reports > 5) return 'warn'
   // No user sessions this week is not evidence of health: a project nobody
   // used for 7 days rendered the same green "Healthy" as a busy one.
-  if (card.sessions_7d === 0) return 'quiet'
+  // With "Count visits" off nobody counted, so there is nothing to call healthy either.
+  if (card.visits_off || card.sessions_7d === 0) return 'quiet'
   return 'ok'
 }
 
@@ -100,12 +103,15 @@ export function healthBadgeLabel(
  * Cards with sessions this week, and the ones without. Four full cards each
  * saying "No sessions this week" left ~70 px of empty space apiece (round-3
  * sweep 2026-11-19); the quiet ones now share one list, still in rank order.
+ * Apps with "Count visits" off are a list of their own: nobody counted, which
+ * is not "no sessions".
  */
-export function splitBySessions<T extends Pick<OverviewCardCounts, 'sessions_7d'>>(cards: readonly T[]): { active: T[]; idle: T[] } {
+export function splitBySessions<T extends Pick<OverviewCardCounts, 'sessions_7d' | 'visits_off'>>(cards: readonly T[]): { active: T[]; idle: T[]; off: T[] } {
   const active: T[] = []
   const idle: T[] = []
-  for (const c of cards) (c.sessions_7d > 0 ? active : idle).push(c)
-  return { active, idle }
+  const off: T[] = []
+  for (const c of cards) (c.visits_off ? off : c.sessions_7d > 0 ? active : idle).push(c)
+  return { active, idle, off }
 }
 
 /** One day of a card's sparkline (org_portfolio_summary dau_spark). */

@@ -28,11 +28,13 @@ type CollectionState = 'not_collected' | 'collecting' | 'found' | 'unknown' | 'e
 export interface CollectionSource {
   id: 'sdk_rage' | 'sentry_behaviour' | 'sentry_kinds' | 'code_audit'
   state: CollectionState
-  reason?: 'needs_sdk' | 'needs_sentry' | 'sentry_not_importing' | 'not_run'
+  reason?: 'needs_sdk' | 'needs_sentry' | 'sentry_not_importing' | 'not_run' | 'visits_off'
   windowDays: number
   found?: number
   sessions?: number
   counted?: number
+  /** Apps in view whose "Count visits" is off; their sessions are not in the counts. */
+  appsOff?: number
   byKind?: Record<string, number>
   lastAt?: string | null
 }
@@ -125,6 +127,8 @@ interface SourceCard {
   state: string
   /** What the source saw, from real counts only: "136 of 216 sessions seen this week, none found". */
   note: string
+  /** "Count visits" is off for every app in view: the card links to the switch. */
+  visitsOff: boolean
 }
 
 const GLYPH: Readonly<Record<SourceTone, string>> = { off: '○', on: '◐', found: '●', unknown: '◌', error: '!' }
@@ -144,13 +148,21 @@ function sessionsSeen(s: CollectionSource): string {
   return `${(s.counted ?? 0).toLocaleString('en-US')} of ${plural(sessions, 'session')} seen this week`
 }
 
+function rageNote(s: CollectionSource): { note: string; tone: SourceTone } {
+  if (s.state === 'not_collected') return { note: `Needs Mushi Mushi web SDK ${RAGE_SDK} or later. ${sessionsSeen(s)}.`, tone: 'off' }
+  if (s.state === 'collecting') return { note: `${sessionsSeen(s)}, none found.`, tone: 'on' }
+  return { note: `${sessionsSeen(s)}: ${plural(s.found ?? 0, 'rage click')}. Counted, not listed here.`, tone: 'found' }
+}
+
 function sourceNote(s: CollectionSource, now: number): { note: string; tone: SourceTone } {
   const days = `the last ${s.windowDays} days`
   if (s.state === 'error') return { note: 'Mushi Mushi could not read this just now. Try again in a moment.', tone: 'error' }
   if (s.id === 'sdk_rage') {
-    if (s.state === 'not_collected') return { note: `Needs Mushi Mushi web SDK ${RAGE_SDK} or later. ${sessionsSeen(s)}.`, tone: 'off' }
-    if (s.state === 'collecting') return { note: `${sessionsSeen(s)}, none found.`, tone: 'on' }
-    return { note: `${sessionsSeen(s)}: ${plural(s.found ?? 0, 'rage click')}. Counted, not listed here.`, tone: 'found' }
+    if (s.reason === 'visits_off') {
+      return { note: `Not measured: Count visits is switched off${(s.appsOff ?? 1) > 1 ? ` in these ${s.appsOff} apps` : ''}.`, tone: 'off' }
+    }
+    const { note, tone } = rageNote(s)
+    return { note: s.appsOff ? `${note} Count visits is switched off in ${plural(s.appsOff, 'app')}.` : note, tone }
   }
   if (s.id === 'code_audit') {
     if (s.state === 'not_collected') return { note: 'Run it to start counting.', tone: 'off' }
@@ -183,7 +195,8 @@ function sourceNote(s: CollectionSource, now: number): { note: string; tone: Sou
 export function sourceCards(sources: readonly CollectionSource[] | null | undefined, now = Date.now()): SourceCard[] {
   return (sources ?? []).map((s) => {
     const { note, tone } = sourceNote(s, now)
-    return { id: s.id, label: SOURCE_LABEL[s.id] ?? s.id, tone, glyph: GLYPH[tone], ...CARD_STATE[tone], note }
+    const visitsOff = s.reason === 'visits_off'
+    return { id: s.id, label: SOURCE_LABEL[s.id] ?? s.id, tone, glyph: GLYPH[tone], ...CARD_STATE[tone], ...(visitsOff ? { state: 'Switched off' } : {}), note, visitsOff }
   })
 }
 

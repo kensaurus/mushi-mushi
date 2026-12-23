@@ -310,6 +310,23 @@ describe('GET /v1/admin/projects/:id/home', () => {
     expect(JSON.stringify(d.sitemap.data)).not.toContain('/login')
   })
 
+  it('"Count visits" off: no session row and no page views, also with visits from before, and the answer says so', async () => {
+    const read = async (visits_enabled: boolean) => {
+      const { app, db } = setup()
+      db.tables.project_settings = [{ project_id: P, visits_enabled }]
+      db.tables.end_user_sessions = [{ id: 's1', project_id: P, started_at: ago(30), is_bot: false }]
+      const d = (await app.call('GET', '/v1/admin/projects/:id/home')).body.data!
+      return {
+        visitsOff: d.visitsOff,
+        week: (d.week.data as Array<{ id: string }>).map((r) => r.id),
+        views: (d.sitemap.data.pages as Array<{ views: number }>).reduce((n, x) => n + x.views, 0),
+        broken: (d.sitemap.data.pages as Array<{ broken: boolean }>).some((x) => x.broken),
+      }
+    }
+    expect(await read(true)).toEqual({ visitsOff: false, week: ['reports', 'critical', 'merged', 'sessions'], views: 2, broken: true })
+    expect(await read(false)).toEqual({ visitsOff: true, week: ['reports', 'critical', 'merged'], views: 0, broken: true })
+  })
+
   // Scorecard 2026-12-02: "51 deploys seen this week" counted deploy checks; glot.it read
   // "13 deploys" from checks that saw no version at all.
   it('Recent activity counts the versions the deploy checks saw, not the checks', async () => {

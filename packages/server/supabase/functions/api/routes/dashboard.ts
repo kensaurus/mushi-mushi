@@ -1,5 +1,6 @@
 import type { Hono } from 'npm:hono@4';
 import { OPEN_BUG_SEVERITIES, openBugsQuery, withOpenBugCounts } from '../../_shared/open-bugs.ts';
+import { projectsWithoutVisits } from '../../_shared/count-visits.ts';
 import type { Variables } from '../types.ts';
 // The labelled sample bug a new project starts with is not a report (sample-report.ts).
 import { SAMPLE_REPORT_OR_FILTER } from '../../_shared/sample-report.ts';
@@ -1495,7 +1496,10 @@ export function registerDashboardRoutes(app: Hono<{ Variables: Variables }>): vo
     if (error) return rpcError(c, error);
 
     // Open and critical are THE open bugs (open-bugs.ts), the Bugs page's Open chip (F26).
-    return c.json({ ok: true, data: await withOpenBugCounts(db, (data ?? []) as Array<{ project_id: string }>) });
+    const cards = (data ?? []) as Array<{ project_id: string }>;
+    const [counted, off] = await Promise.all([withOpenBugCounts(db, cards), projectsWithoutVisits(db, cards.map((p) => p.project_id))]);
+    // "Count visits" off: the card says so in place of its session count.
+    return c.json({ ok: true, data: counted.map((p) => (off.has(p.project_id) ? { ...p, visits_off: true } : p)) });
   });
 
 }

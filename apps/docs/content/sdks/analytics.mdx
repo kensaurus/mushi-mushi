@@ -206,7 +206,8 @@ Events are retained for **90 days** per project by default
 **Projects**, then the app's SDK settings. The server then stores no visits,
 page views, product events, sign-ins or pages found while people browse,
 whatever version of the SDK the app runs. Bug reports and rewards stay as they
-are. What was stored before stays. A change takes up to a minute.
+are. What was stored before stays. A change takes up to a minute. Console pages that
+count visits then say **switched off** or **not measured** instead of a zero.
 
 While it is off, the API answers `200` with `recorded: false`, so clients do not
 retry. The setting `product_events_enabled` in the database turns off product

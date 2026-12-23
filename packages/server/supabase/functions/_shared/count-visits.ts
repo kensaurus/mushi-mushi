@@ -88,18 +88,45 @@ interface SettingsListDb {
   from(table: string): { select(columns: string): { in(column: string, values: string[]): PromiseLike<ReadResult> } }
 }
 
-/**
- * The projects that store no product events (either switch off), for pages that
- * would else draw zeros. `error` when the settings could not be read.
- */
-export async function projectsWithoutEvents(
+interface SwitchRow {
+  project_id: string
+  visits_enabled?: boolean | null
+  product_events_enabled?: boolean | null
+}
+
+async function projectsOff(
   db: unknown,
   projectIds: readonly string[],
+  isOff: (row: SwitchRow) => boolean,
 ): Promise<{ off: Set<string>; error: ReadResult['error'] }> {
   const read = (columns: string) => (db as SettingsListDb).from('project_settings').select(columns).in('project_id', [...projectIds])
   let res = await read('project_id, visits_enabled, product_events_enabled')
   if (isMissingVisitsColumn(res.error)) res = await read('project_id, product_events_enabled')
   if (res.error) return { off: new Set(), error: res.error }
-  const rows = (res.data ?? []) as Array<{ project_id: string; visits_enabled?: boolean | null; product_events_enabled?: boolean | null }>
-  return { off: new Set(rows.filter((r) => r.visits_enabled === false || r.product_events_enabled === false).map((r) => r.project_id)), error: null }
+  return { off: new Set(((res.data ?? []) as SwitchRow[]).filter(isOff).map((r) => r.project_id)), error: null }
+}
+
+/**
+ * The projects that store no product events (either switch off), for pages that
+ * would else draw zeros. `error` when the settings could not be read.
+ */
+export function projectsWithoutEvents(db: unknown, projectIds: readonly string[]): Promise<{ off: Set<string>; error: ReadResult['error'] }> {
+  return projectsOff(db, projectIds, (r) => r.visits_enabled === false || r.product_events_enabled === false)
+}
+
+/**
+ * The projects whose visits are switched off, for the console's session counts.
+ * A read that fails names none and is logged: a page must not claim a switch it
+ * has not read. Never throws.
+ */
+export async function projectsWithoutVisits(db: unknown, projectIds: readonly string[]): Promise<Set<string>> {
+  if (projectIds.length === 0) return new Set()
+  try {
+    const { off, error } = await projectsOff(db, projectIds, (r) => r.visits_enabled === false)
+    if (error) log.warn('count visits: settings not read for a page', { code: error.code ?? 'unknown' })
+    return off
+  } catch (err) {
+    log.warn('count visits: settings not read for a page', { code: err instanceof Error ? err.name : 'unknown' })
+    return new Set()
+  }
 }

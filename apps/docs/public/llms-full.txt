@@ -9016,7 +9016,8 @@ Events are retained for **90 days** per project by default
 **Projects**, then the app's SDK settings. The server then stores no visits,
 page views, product events, sign-ins or pages found while people browse,
 whatever version of the SDK the app runs. Bug reports and rewards stay as they
-are. What was stored before stays. A change takes up to a minute.
+are. What was stored before stays. A change takes up to a minute. Console pages that
+count visits then say **switched off** or **not measured** instead of a zero.
 
 While it is off, the API answers `200` with `recorded: false`, so clients do not
 retry. The setting `product_events_enabled` in the database turns off product
@@ -27556,6 +27557,7 @@ is today and the 6 days before it, counted from midnight UTC. Overview, Signals
 and Promise health count sessions over the same 7 days, so they show the same
 number. The Journey optimizer counts the same **Visits**, each with the first page
 it opened, over the days you pick.
+For an app with **Count visits** off, Home, Overview and Signals say **switched off** and link to the switch.
 
 While a setup step is still open, the setup card at the top of Home names the step and
 its fix, and Needs you shows only what else waits.

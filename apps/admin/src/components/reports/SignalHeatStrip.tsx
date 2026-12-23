@@ -44,16 +44,18 @@ function dayWords(day: string): string {
 interface Props {
   scope: 'enumeration' | 'project'
   enabled: boolean
+  /** "Count visits" is off for every app in view, so no visit can watch a screen. */
+  visitsOff?: boolean
 }
 
-export function SignalHeatStrip({ scope, enabled }: Props) {
+export function SignalHeatStrip({ scope, enabled, visitsOff }: Props) {
   const q = usePageData<{ heat: SignalHeatData | null }>(enabled ? '/v1/admin/signals/heat' : null, { deps: [scope], scope })
   if (q.loading && !q.data) return null
-  return <SignalHeatStripView heat={q.error || !q.data ? null : q.data.heat} />
+  return <SignalHeatStripView heat={q.error || !q.data ? null : q.data.heat} visitsOff={visitsOff} />
 }
 
 /** @internal Exported for tests: the strip for a given answer at a given time. */
-export function SignalHeatStripView({ heat, now, timeZone }: { heat: SignalHeatData | null; now?: number; timeZone?: string }) {
+export function SignalHeatStripView({ heat, now, timeZone, visitsOff = false }: { heat: SignalHeatData | null; now?: number; timeZone?: string; visitsOff?: boolean }) {
   const all = heatStripRows(heat, { now, timeZone })
   const [showQuiet, setShowQuiet] = useState(false)
   // Only the days somebody watched: the days before the first watched one are said once, not drawn 12 times.
@@ -82,7 +84,7 @@ export function SignalHeatStripView({ heat, now, timeZone }: { heat: SignalHeatD
       ) : all.length === 0 ? (
         // An empty state with its next step: one visible line (text walls round 3, regression fix).
         <p className="text-xs text-fg-secondary" data-testid="mushi-signal-heat-empty">
-          Nothing watched in 30 days. Watching needs Mushi Mushi web SDK 1.47 or later.
+          {visitsOff ? 'Not measured: Count visits is switched off.' : 'Nothing watched in 30 days. Watching needs Mushi Mushi web SDK 1.47 or later.'}
         </p>
       ) : (
         <>

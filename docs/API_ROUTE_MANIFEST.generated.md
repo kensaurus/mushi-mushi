@@ -480,7 +480,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/plugins/:slug/rotate-secret` | `jwtAuth` | jwt | checked | requireProjectAdmin, resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
 | POST | `/v1/admin/plugins/:slug/test-event` | `jwtAuth` | jwt | checked | requireProjectAdmin, resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
 | GET | `/v1/admin/plugins/dispatch-log` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
-| GET | `/v1/admin/portfolio` | `jwtAuth` | jwt | checked | withOpenBugCounts | internal | api | `packages/server/supabase/functions/api/routes/dashboard.ts` |
+| GET | `/v1/admin/portfolio` | `jwtAuth` | jwt | checked | projectsWithoutVisits, withOpenBugCounts | internal | api | `packages/server/supabase/functions/api/routes/dashboard.ts` |
 | POST | `/v1/admin/pr-checks/:id/override` | `jwtAuth` | jwt | checked | allowed, checkFor, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | POST | `/v1/admin/pr-checks/:id/recheck` | `jwtAuth` | jwt | checked | allowed, checkFor, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | GET | `/v1/admin/privacy-status` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
@@ -616,7 +616,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:id/pr-checks/run` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | GET | `/v1/admin/projects/:id/preflight` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, github, loadIntegrationSignals | internal | api | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/privacy-status` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
-| GET | `/v1/admin/projects/:id/promise-health` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
+| GET | `/v1/admin/projects/:id/promise-health` | `jwtAuth` | jwt | checked | loadPromiseHealthInputs, userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/promise-owner` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | PUT | `/v1/admin/projects/:id/promise-targets` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/quality-gate.ts` |

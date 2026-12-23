@@ -41,6 +41,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { REAL_REPORT_OR_FILTER } from './open-bugs.ts'
 import { reportWindowStartIso } from './report-list-filters.ts'
 import { readRageCounts, readSessionVitals, SESSION_WEEK_DAYS } from './app-sessions.ts'
+import { projectsWithoutVisits } from './count-visits.ts'
 import { readLookedAgain, type LookedAgain } from './looked-again.ts'
 import { laneForKind } from './report-signal.ts'
 import { loadFixSupervision, loadVerifiedIds, summarizeSupervision } from './fix-supervision.ts'
@@ -484,7 +485,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
   const t = now.getTime()
   const iso = (days: number) => new Date(t - days * DAY_MS).toISOString()
   const safe = <T>(p: Promise<T>, fallback: T) => p.catch(() => fallback)
-  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets, heldAgedOut] = await Promise.all([
+  const [reports, repair, supervision, high, grades, judgeGrades, userCloses, heldShips, strata, ambiguousRefusal, rageSessions, visitVitals, ownDisplays, highRiskFines, ownerTargets, heldAgedOut, withoutVisits] = await Promise.all([
     safe(readReports(db, projectId, reportWindowStartIso(REPORT_DAYS, now)), null),
     safe(readRepair(db, projectId, iso(REPAIR_DAYS)), null),
     safe(loadFixSupervision(db, projectId, now), null),
@@ -502,6 +503,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     safe(readHighRiskFines(db, projectId, iso(SUPERVISION_DAYS)), null),
     safe(readOwnerTargets(db, projectId), null),
     safe(readHeldAgedOut(db, projectId, iso(SUPERVISION_DAYS)), null),
+    projectsWithoutVisits(db, [projectId]),
   ])
   const verifiedAt = repair ? await safe(readVerifiedAt(db, repair), null) : null
   return {
@@ -524,6 +526,7 @@ export async function loadPromiseHealthInputs(db: SupabaseClient, projectId: str
     ambiguousRefusal,
     rageSessions,
     visitVitals,
+    ...(withoutVisits.has(projectId) ? { visitsOff: true } : {}),
     heldAgedOut,
     highRiskFines,
     ownerTargets,

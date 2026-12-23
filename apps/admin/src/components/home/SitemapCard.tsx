@@ -10,12 +10,13 @@
 import { Link } from 'react-router-dom'
 import { Badge, Section } from '../ui'
 import type { HomeSection, HomeSitemap, SitemapNode } from '../../lib/projectHome'
+import { CountVisitsSwitchedOff } from '../CountVisitsOffNotice'
 import { HomeSectionBody } from './HomeSectionBody'
 import { VISIT_NAMES } from '../../lib/numberNames'
 
 const INDENT = ['pl-0', 'pl-4', 'pl-8'] as const
 
-export function SitemapCard({ section }: { section: HomeSection<HomeSitemap> }) {
+export function SitemapCard({ section, visitsOffFor = null }: { section: HomeSection<HomeSitemap>; /** The app, when its visits are switched off. */ visitsOffFor?: string | null }) {
   return (
     <Section
       title="Pages"
@@ -41,7 +42,8 @@ export function SitemapCard({ section }: { section: HomeSection<HomeSitemap> }) 
                 ))}
               </ul>
               <p className="mt-2 text-2xs text-fg-faint" data-meta>
-                {rows.length} of {Math.max(map.totalPages, rows.length)} pages, by {VISIT_NAMES.pageViews7d}{map.sampled ? ' (from the latest 5,000 page views)' : ''}, open bugs and broken pages.
+                {rows.length} of {Math.max(map.totalPages, rows.length)} pages, by {visitsOffFor ? '' : `${VISIT_NAMES.pageViews7d}${map.sampled ? ' (from the latest 5,000 page views)' : ''}, `}open bugs and broken pages.
+                {visitsOffFor ? <> <CountVisitsSwitchedOff what="Page views" projectId={visitsOffFor} /></> : null}
               </p>
             </>
           )

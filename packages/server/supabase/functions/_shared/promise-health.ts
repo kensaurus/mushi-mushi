@@ -144,6 +144,7 @@ export type ComputedBy = 'request' | 'grader' | 'nightly'
  *   first_reads_only    a breakdown count with no checked breakdown behind it lately;
  *   risk_unknown        unread shipped fixes whose risk nobody knows;
  *   not_lately          its newest row is older than FRESH_DAYS;
+ *   visits_off          "Count visits" is off for the app, so no visit is stored to count from;
  *   no_owner_target     its target is the owner's to set, and the owner has not (r4 P1-6). Its state
  *                       is needs_you: an owner's number with no target is not "fine".
  */
@@ -157,6 +158,7 @@ export type NotMeasuredReason =
   | 'first_reads_only'
   | 'risk_unknown'
   | 'not_lately'
+  | 'visits_off'
   | 'no_owner_target'
 
 /** A nightly number is stale after this many days: two nightly runs missed. */
@@ -372,6 +374,8 @@ export interface PromiseHealthInputs {
   rageSessions?: HealthRageSessions | null
   /** N2's page vitals of ordinary visits (promise-health-db.ts readVisitVitals); absent or null when unread. */
   visitVitals?: HealthVisitVitals | null
+  /** "Count visits" is off (count-visits.ts): the numbers counted from visits are not measured, older visits or not. */
+  visitsOff?: boolean
   /**
    * N4 "Mushi Mushi's own displays" (review r7 S1), read only for the Mushi Mushi app itself:
    * absent (undefined) for every other app, null when the read failed.
@@ -475,6 +479,11 @@ function metric(
 /** A computed metric whose read failed: computed, but nothing to show. */
 function unreadable(id: string, unit: PromiseMetric['unit'], windowDays: number | null): DraftMetric {
   return { id, computed: true, planned: false, unit, value: null, of: null, windowDays, lastAt: null, producedLately: false, state: 'not_checked', notMeasuredReason: 'read_failed' }
+}
+
+/** A number counted from visits while "Count visits" is off: no value, and never a pass or a miss. */
+function switchedOff(id: string, unit: PromiseMetric['unit']): DraftMetric {
+  return { ...unreadable(id, unit, 7), notMeasuredReason: 'visits_off' }
 }
 
 const share = (k: number, n: number) => (n > 0 ? Math.round((k / n) * 1000) / 1000 : null)
@@ -706,6 +715,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // numbers below only sample people already in trouble, so they stay, named for that.
   const vv = input.visitVitals
   const visit = (id: keyof typeof VISIT_VITAL_GOOD, unit: 'ms' | 'score', values: readonly number[] | undefined): DraftMetric => {
+    if (input.visitsOff) return switchedOff(id, unit)
     if (!vv || !values) return unreadable(id, unit, 7)
     // percentile() rounds to whole numbers: a layout shift is taken in thousandths.
     const k = unit === 'score' ? 1000 : 1
@@ -747,7 +757,7 @@ export function buildPromiseHealth(input: PromiseHealthInputs, nowDate = new Dat
   // N2: rage clicks per 1,000 sessions, over only the sessions that counted them (decision D26,
   // lead on the owner's delegation). No bar yet: the row shows how many sessions it rests on.
   const rs = input.rageSessions
-  const rage = rs
+  const rage = input.visitsOff ? switchedOff('rage_clicks_per_1000_sessions', 'rate') : rs
     ? metric('rage_clicks_per_1000_sessions', 'rate', rs.sessions > 0 ? Math.round((rs.rageClicks / rs.sessions) * 10_000) / 10 : null,
       rs.sessions, rs.windowDays, rs.sessions > 0 ? rs.lastAt : null, now, null, { detail: { rage_clicks: rs.rageClicks, ...(rs.allSessions != null ? { all_sessions: rs.allSessions } : {}) } })
     : unreadable('rage_clicks_per_1000_sessions', 'rate', 7)

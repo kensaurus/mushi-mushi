@@ -97,6 +97,8 @@ function JourneysBody({ projectId }: { projectId: string }) {
 
   const { map } = data
   const hasVisits = map.stats.sessions > 0
+  /** Switched off, and no visits from before to show. */
+  const notCounted = visitsOff && !hasVisits
   const hasScan = data.mapScan != null
   const hasAnything = map.nodes.length > 0
   const score = journeyScoreStat(map.score, map.findings.length, hasScan)
@@ -127,12 +129,12 @@ function JourneysBody({ projectId }: { projectId: string }) {
             {/* Every visit with its first page: the app sessions Home and User activity count (review r8 #13: "21" beside 750 and 1.1k). */}
             <StatCard
               label={VISIT_NAMES.journeyVisits}
-              value={map.stats.sessions}
-              detail={hasVisits ? journeyVisitsDetail({ drawn: map.stats.sessions, all: data.visits, days: data.days, sampled: map.stats.sampled }) : visitsOff ? 'switched off' : 'SDK not sending visits'}
+              value={notCounted ? '—' : map.stats.sessions}
+              detail={hasVisits ? journeyVisitsDetail({ drawn: map.stats.sessions, all: data.visits, days: data.days, sampled: map.stats.sampled }) : notCounted ? 'switched off' : 'SDK not sending visits'}
               hint="App sessions in the window, as Home and User activity count them, each with the first page it opened."
             />
-            <StatCard label="Pages per visit" value={pagesNote ? '—' : (map.stats.avgPagesPerSession ?? '—')} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : `${map.stats.pageViews} page views`} />
-            <StatCard label="Leave after one page" value={pagesNote ? '—' : percent(map.stats.bounceRate)} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : 'visits that saw one page'} />
+            <StatCard label="Pages per visit" value={pagesNote || notCounted ? '—' : (map.stats.avgPagesPerSession ?? '—')} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : notCounted ? 'switched off' : `${map.stats.pageViews} page views`} />
+            <StatCard label="Leave after one page" value={pagesNote || notCounted ? '—' : percent(map.stats.bounceRate)} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : notCounted ? 'switched off' : 'visits that saw one page'} />
             <StatCard label="Pages" value={map.stats.pages} detail={hasScan ? `${data.mapScan!.pageCount} scanned` : 'from visits only'} />
           </div>
 
@@ -166,12 +168,12 @@ function JourneysBody({ projectId }: { projectId: string }) {
                   title="Flow map"
                   action={<SegmentedControl<JourneyDays> size="sm" value={days} onChange={setDays} ariaLabel="Period" options={JOURNEY_DAYS.map((d) => ({ id: d, label: `${d} days` }))} />}
                 >
-                  <JourneyCanvas map={map} hasScan={hasScan} findings={map.findings} selected={selected} onSelect={setSelected} />
+                  <JourneyCanvas map={map} hasScan={hasScan} findings={map.findings} selected={selected} onSelect={setSelected} counted={!notCounted} />
                   <MapLegend hasScan={hasScan} />
                 </Section>
               </div>
               <div className="min-w-0">
-                <FlowsSection flows={map.flows} totalSessions={map.stats.sessions} />
+                <FlowsSection flows={map.flows} totalSessions={map.stats.sessions} counted={!notCounted} />
               </div>
             </div>
           </div>
