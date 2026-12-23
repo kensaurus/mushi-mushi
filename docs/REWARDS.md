@@ -34,7 +34,7 @@ User opens your app
   → User sees their progress via the rewards widget
 ```
 
-Points for a report a person sends need no yes. Recording anything else they do in the app does: their yes, stored with its time and the version of the text they answered. After a no, nothing is recorded and nothing earns points, reports included; points they already have stay.
+Points for a report a person sends need no yes. Recording anything else they do in the app does: their yes, stored with its time and the version of the text they answered. After a no, nothing is recorded and nothing earns points, reports included; points they already have stay. The server learns of a no only when your app proves who the person is (`verifyUserToken` or `identifyWithToken()`). Without that proof a known person's no stays on their device: it stops activity there, and their reports go on earning points.
 
 The pipeline is **scoped per organisation**: different projects under the same org share the same tier ladder and point economy, and a person's answer counts in all of them.
 

@@ -4,7 +4,7 @@
       "id": "2026-12-23-rewards-ask-first",
       "date": "2026-12-23",
       "title": "Rewards record what people do only after a yes",
-      "summary": "A yes to the rewards question is now stored with its time and the version of the text the person answered. A no is stored too, and nobody is asked again after it. Points for a report a person sends still need no yes, but after a no nothing earns points. Points people already have stay.",
+      "summary": "A yes to the rewards question is now stored with its time and the version of the text the person answered. A no is kept too, and that person is not asked again. Points for a report a person sends need no yes. After a no nothing earns points, if your app proves who the person is (verifyUserToken or identifyWithToken). Without that proof, a known person's no stays on their device: it stops activity there, and their reports go on earning points. Points people already have stay.",
       "upgrade": {
         "change": "Apps on an older SDK send no proof with a yes, so the server stops recording activity from them: screens opened, minutes, and your own actions. consentMode 'auto' no longer counts as a yes. If your app asks by itself, update the SDK and call setRewardsConsent('granted', { textVersion }) with the version of your text. On React Native your app always asks. Nothing changes for bug reports.",
         "default": "safer",

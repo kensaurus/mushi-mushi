@@ -38,6 +38,8 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
   let queue: Array<{ action: string; metadata?: Record<string, unknown> }> = []
   let stored: Answer | null | undefined
   let written = Promise.resolve()
+  /** Somebody signed out before the stored answer was read. */
+  let signedOut = false
 
   const save = (answer: Answer | null) => {
     stored = answer
@@ -55,6 +57,7 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
       } catch {
         stored = null
       }
+      if (signedOut && stored?.v) save(null)
     }
     return stored
   }
@@ -67,9 +70,11 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
     return stored?.who === personMark(id) ? stored : null
   }
 
+  const proof = async () => (await hostToken()?.catch(() => null)) ?? undefined
+
   /** Brings the answer to the server. It takes one only with proof of the person. */
   const send = async (id: string) => {
-    const hostJwt = (await hostToken()?.catch(() => null)) ?? undefined
+    const hostJwt = await proof()
     const answer = await mine(id)
     if (!answer?.u) return
     const res = await client()?.sendRewardsConsent(id, !!answer.v, {
@@ -99,18 +104,20 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
       const who = person()
       if (!who) return
       await send(who.id).catch(() => {})
+      if (!activity || !queue.length) return
+      const hostJwt = await proof()
       const answer = await mine(who.id)
       const api = client()
-      if (!activity || !api || !answer?.v || !queue.length) return
+      if (!api || !answer?.v) return
       const batch = queue.splice(0, 100)
-      const again = () => {
-        if (person()?.id === who.id && stored === answer) queue.unshift(...batch.slice(0, 50))
-      }
       const res = await api
-        .submitActivity(who.id, batch, { userTraits: who, optedIn: true, consent: { textVersion: answer.v, how: 'app' } })
-        .catch(again)
+        .submitActivity(who.id, batch, { userTraits: who, optedIn: true, consent: { textVersion: answer.v, how: 'app' }, hostJwt })
+        .catch(() => null)
+      if (stored !== answer) return
+      const status = res?.error?.status ?? 0
+      if (!res?.ok && (status < 400 || status >= 500 || status === 429)) queue.unshift(...batch.slice(0, 50))
       // They said no on another device.
-      if (res?.data?.reason === 'declined' && stored === answer) {
+      if (res?.data?.reason === 'declined') {
         queue = []
         save({ who: answer.who })
       }
@@ -118,7 +125,10 @@ export function createRNRewards({ projectId, person, client, hostToken }: RNRewa
     /** They signed out: what waited and a yes go, a no stays. */
     forget() {
       queue = []
-      void load().then((answer) => answer?.v && save(null))
+      signedOut = true
+      // At once when it is loaded: the next person may answer in the same moment.
+      if (stored === undefined) void load()
+      else if (stored?.v) save(null)
     },
   }
 }

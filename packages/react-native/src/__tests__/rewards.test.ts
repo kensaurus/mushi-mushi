@@ -17,10 +17,11 @@ import { createRNRewards } from '../rewards'
 const submitActivity = vi.fn()
 const sendRewardsConsent = vi.fn()
 let who: { id: string } | null
+let hostJwt: string | null
 const settled = () => new Promise((r) => setTimeout(r, 5))
 /** One app start. */
 const start = () =>
-  createRNRewards({ projectId: 'p', person: () => who, client: () => ({ submitActivity, sendRewardsConsent }) as never, hostToken: () => undefined })
+  createRNRewards({ projectId: 'p', person: () => who, client: () => ({ submitActivity, sendRewardsConsent }) as never, hostToken: () => (hostJwt ? Promise.resolve(hostJwt) : undefined) })
 async function recorded(r: ReturnType<typeof start>, action = 'lesson') {
   submitActivity.mockClear()
   r.record(action)
@@ -33,6 +34,7 @@ const YES = [['ann', ['lesson'], { textVersion: 'v1', how: 'app' }]]
 beforeEach(() => {
   store.clear()
   who = { id: 'ann' }
+  hostJwt = null
   submitActivity.mockReset().mockResolvedValue({ ok: true, data: { accepted: 1, total: 1 } })
   sendRewardsConsent.mockReset().mockResolvedValue({ ok: true, data: { opted_in: true } })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -90,6 +92,41 @@ describe('the answer about rewards', () => {
     r.forget()
     await settled()
     expect(store.get('@mushi:rewards:p')).toBe(no)
+  })
+
+  it.each([['loaded', true], ['not read yet', false]])('the next person may answer right after a sign-out (last answer %s)', async (_, loaded) => {
+    start().answer(true, 'v1')
+    await settled()
+    const r = start()
+    if (loaded) expect(await recorded(r)).toEqual(YES)
+    sendRewardsConsent.mockClear()
+    who = { id: 'bob' }
+    r.forget()
+    r.answer(false)
+    await settled()
+    expect(sendRewardsConsent.mock.calls.map((c) => [c[0], c[1]])).toEqual([['bob', false]])
+    expect(JSON.parse(store.get('@mushi:rewards:p')!)).not.toHaveProperty('v')
+    r.answer(true, 'v2')
+    expect(await recorded(r)).toEqual([['bob', ['lesson'], { textVersion: 'v2', how: 'app' }]])
+  })
+
+  it('a sign-out before the stored yes was read still drops it', async () => {
+    start().answer(true, 'v1')
+    await settled()
+    const r = start()
+    r.forget()
+    expect(await recorded(r)).toEqual([])
+    expect(store.get('@mushi:rewards:p')).toBe('')
+  })
+
+  it('activity carries the proof of the person, and waits when the network fails', async () => {
+    hostJwt = 'signed-by-the-app'
+    const r = start()
+    r.answer(true, 'v1')
+    submitActivity.mockResolvedValue({ ok: false, error: { code: 'NETWORK_ERROR', message: '' } })
+    expect(await recorded(r, 'one')).toHaveLength(1)
+    expect(submitActivity.mock.calls[0]![2].hostJwt).toBe(hostJwt)
+    expect((await recorded(r, 'two'))[0]![1]).toEqual(['one', 'two'])
   })
 
   it('a no on another device stops this one', async () => {

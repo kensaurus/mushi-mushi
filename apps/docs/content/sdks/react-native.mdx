@@ -417,8 +417,8 @@ sdk?.setRewardsConsent('granted', { textVersion: 'terms-2026-12' })  // the vers
 sdk?.setRewardsConsent('denied')                                     // stop, and drop what is waiting
 ```
 
-A yes without `textVersion` does not count. The device keeps the answer; a yes is
-forgotten when the person signs out, a no is not.
+A yes without `textVersion` does not count. The device keeps the last person's
+answer: a yes until they sign out, a no until somebody else answers.
 
 ### Wiring screen tracking
 

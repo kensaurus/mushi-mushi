@@ -14,4 +14,4 @@ A yes now names the text it answers. The question sends its own version. If your
 - `consentMode: 'auto'` no longer counts as a yes. Activity and points stay off until you pass one.
 - People who answered before are asked once more: an old yes does not say which text they saw, and an old no was not kept.
 - React Native has `setRewardsConsent` too, and `recordActivity()` records nothing before a yes. Before, it recorded for everybody.
-- Points for a report a person sends need no yes. After a no there are none.
+- Points for a report a person sends need no yes. After a no there are none, if your app proves who the person is (`verifyUserToken` or `identifyWithToken()`). Without proof, a known person's no stays on their device and stops only the activity there.

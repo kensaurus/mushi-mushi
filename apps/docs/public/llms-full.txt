@@ -13220,8 +13220,8 @@ sdk?.setRewardsConsent('granted', { textVersion: 'terms-2026-12' })  // the vers
 sdk?.setRewardsConsent('denied')                                     // stop, and drop what is waiting
 ```
 
-A yes without `textVersion` does not count. The device keeps the answer; a yes is
-forgotten when the person signs out, a no is not.
+A yes without `textVersion` does not count. The device keeps the last person's
+answer: a yes until they sign out, a no until somebody else answers.
 
 ### Wiring screen tracking
 
@@ -21320,7 +21320,7 @@ The SDK also asks for its settings and its latest version when a page loads. Whe
 
 ## Which AI companies get a report
 
-Every step below sends the report from the Mushi Mushi server, never from the browser. Emails, phone numbers, card numbers, keys and tokens are replaced first. Names in a sentence, and anything visible in a screenshot, are not.
+Every step below sends the report from the Mushi Mushi server, never from the browser. Emails, phone numbers, card numbers, keys and tokens are replaced first. Names in a sentence, anything visible in a screenshot and anything said in a voice clip are not.
 
 | Step | Company | What it gets |
 | --- | --- | --- |
@@ -21332,7 +21332,7 @@ Every step below sends the report from the Mushi Mushi server, never from the br
 | **Reviewing a pull request** | OpenAI or Anthropic | The code change and the report it is for |
 | **Voice report**, if you turn it on | OpenAI, always | The audio clip |
 
-- **OpenAI or Anthropic.** On Mushi Mushi's keys the call goes to OpenAI today, and to Anthropic when that fails. On your own keys it goes to Anthropic first and to OpenAI when that fails, on your account with them. Set **Run AI on** to OpenAI in [Settings](/admin/settings) and nothing goes to Anthropic.
+- **OpenAI or Anthropic.** On Mushi Mushi's keys the call goes to OpenAI today; Anthropic is the fallback. On your own keys it goes to Anthropic first and to OpenAI when that fails, on your account with them. Set **Run AI on** to OpenAI in [Settings](/admin/settings) and nothing goes to Anthropic.
 - **OpenRouter** passes a call on to one of these companies, when the others fail or when you add an OpenRouter key.
 - **Cursor** runs the model saved for the app. That can be a model of another company, such as Grok (xAI) or Gemini (Google), which then gets the same content.
 - **TypeSafe**, through OpenRouter, gets reports only from the apps that Mushi Mushi's operator owns, never from yours.
