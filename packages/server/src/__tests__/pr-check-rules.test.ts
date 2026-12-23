@@ -825,10 +825,10 @@ function expectOnePass(unit: string, characters: number, filenames: readonly str
 }
 
 describe('one very long line of percentages or styles', () => {
-  const shapes = { list: '10%, ', closed: '{ 10%, 20% ', steps: '10% { a: b } ', brackets: 'a-[1', gradients: 'linear-gradient(', functions: 'calc(', settings: 'left: 1 ', styles: 'style="', attributes: 'x1="', braces: '{ ', links: '[a](' }
+  const shapes = { list: '10%, ', closed: '{ 10%, 20% ', steps: '10% { a: b } ', brackets: 'a-[1', gradients: 'linear-gradient(', functions: 'calc(', settings: 'left: 1 ', styles: 'style="', attributes: 'x1="', braces: '{ ', links: '[a](', comments: '<!-- 10% ' }
   // About 0.05 to 0.25 s. An edge function has 2 s for the whole check, and it reads up to 2,000,000 characters.
   it.each(Object.entries(shapes))('200,000 characters are read in one pass: %s', (_name, unit) => {
-    expectOnePass(unit, 200_000, ['src/A.tsx', 'docs/privacy.md'], 1_000)
+    expectOnePass(unit, 200_000, ['src/A.tsx', 'docs/privacy.md', 'public/index.html'], 1_000)
   })
 })
 
@@ -837,6 +837,14 @@ describe('one very long line (a data table or a minified file)', () => {
   // About 0.1 s; each shape took 2 to 20 s when every character started a new search.
   it.each(Object.entries(shapes))('is read in one pass: %s', (_name, unit) => {
     expectOnePass(unit, 40_000, ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md'], 1_000)
+  })
+})
+
+describe('a comment in markup that is not closed on its line', () => {
+  const change = (filename: string, before: string, after: string) => factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${before}\n+${after}`, head: null }])
+  it.each([['public/index.html', ''], ['src/A.tsx', ''], ['public/index.html', '\r'], ['src/A.tsx', '\r']])('%s, line end %j: the comment is no fact, the price before it is', (filename, end) => {
+    expect(change(filename, `<p>$9</p> <!-- was $5${end}`, `<p>$9</p> <!-- was $6${end}`)).toEqual([])
+    expect(change(filename, `<p>$9</p> <!-- was $5${end}`, `<p>$12</p> <!-- was $5${end}`)[0]).toMatchObject({ facts: { removed: ['$9'], added: ['$12'] } })
   })
 })
 
