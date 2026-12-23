@@ -128,9 +128,10 @@ describe('GET /v1/admin/reports/:id/fix-context', () => {
 })
 
 describe('GET /v1/sync/reports/:id', () => {
-  it.each(PLACES)('has the fields for the %s, and still no logs', async (place) => {
+  it.each(PLACES)('has the fields and the sentences for the %s, and still no logs', async (place) => {
     seed(row(IN[place](`${AI} ${RISKY}`)))
     const data = await get(`/v1/sync/reports/${R}`)
+    expect(data.agent_notice).toBe(agentNoticeText({ ai_addressed_text: { places: [place], hidden: false }, risky_command_text: { places: [place] } }))
     expect(data.ai_addressed_text).toEqual({ places: [place], hidden: false })
     expect(data.risky_command_text).toEqual({ places: [place] })
     expect(data).not.toHaveProperty('console_logs')

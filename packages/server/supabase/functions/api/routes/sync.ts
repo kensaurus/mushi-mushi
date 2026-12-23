@@ -26,7 +26,7 @@ import { z } from 'npm:zod@3'
 import { ingestKeyExposure } from '../../_shared/key-exposure.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, apiKeyAuth, requireApiKeyScope } from '../../_shared/auth.ts'
-import { agentNoticesOf } from '../../_shared/ai-addressed-text.ts'
+import { agentNoticesOf, agentNoticeText } from '../../_shared/ai-addressed-text.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { parseUuidParam, dbError, callerCanAccessProject } from '../shared.ts'
 import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts'
@@ -345,7 +345,8 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
 
     const { screenshot_path, console_logs: _console, network_logs: _network, ...rest } = row
     const screenshot_url = await signStoredObject(db, projectId, screenshot_path as string | null)
-    return c.json({ ok: true, data: { ...rest, ...agentNoticesOf(row), screenshot_url, fix_id } })
+    const notices = agentNoticesOf(row)
+    return c.json({ ok: true, data: { ...rest, ...notices, agent_notice: agentNoticeText(notices), screenshot_url, fix_id } })
   })
 
   // ── GET /v1/sync/reports/:id/timeline ─────────────────────────────────────

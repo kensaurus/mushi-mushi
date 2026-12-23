@@ -51,9 +51,8 @@ interface ReportRow {
 }
 
 export interface ReportDetail extends ReportRow {
-  /** Where the report speaks to an AI, or names a risky command. Null: nothing found. Missing on an older server. */
-  ai_addressed_text?: { places: string[]; hidden?: boolean } | null;
-  risky_command_text?: { places: string[] } | null;
+  /** The server's warnings about the report's own text, as sentences. Empty: nothing found. Missing on an older server. */
+  agent_notice?: string | null
   environment?: Record<string, unknown> | null
   component?: string | null
   sentry_event_id?: string | null
