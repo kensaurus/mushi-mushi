@@ -117,8 +117,11 @@ a host app sends them. The SDK attaches `$surface` and, in a browser,
 
 ## Consent and privacy
 
-- The anonymous id is the same opaque per-project reporter token the SDK
-  already uses for reports and sessions. It is never a cookie you set.
+- On the web the anonymous id is a random id of its own, kept in
+  `localStorage`. On React Native it is the reporter token that reports and
+  sessions use. It is never a cookie.
+- Visits are counted as well, by default. The full list of what is sent, and
+  what stops it: [Without a report](/security/what-leaves-the-browser#without-a-report).
 - With `consent: 'required'`, events are held in memory (up to 50) until
   `setConsent('granted')`. Reloading the page before consent loses them; that
   is intended.

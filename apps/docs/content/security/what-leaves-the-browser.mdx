@@ -1,6 +1,6 @@
 ---
 title: What leaves the browser
-description: What the Mushi Mushi web SDK sends with a bug report, where each part is filtered, and how to keep private pages out of reports.
+description: What the Mushi Mushi SDK sends with a bug report and without one, where each part is filtered, and how to turn each part off.
 ---
 
 import { Callout } from 'nextra/components'
@@ -31,7 +31,30 @@ The server checks page addresses, clicks, text fields, metadata and the page inv
 
 A **private area** is anything marked `data-mushi-private`, and anything your `redactSelectors`, `maskSelectors` or `blockSelectors` match. The older `data-private`, `data-mushi-mask` and `data-mushi-redact` mean the same and keep working. Your lists only add to this; none can make a marked area public.
 
-**Page inventory** (`discoverInventory`, off unless you turn it on) sends the page's route, its test ids and request paths, and a summary of up to 200 characters from its `<h1>`, `<title>` or `<main>`. No text and no test id from a private area; the title, the summary and the paths go through the pattern scrubber.
+**Page inventory** (`discoverInventory`, off unless you turn it on; sent [without a report](#without-a-report)) sends the page's route, its test ids and request paths, and a summary of up to 200 characters from its `<h1>`, `<title>` or `<main>`. No text and no test id from a private area; the title, the summary and the paths go through the pattern scrubber.
+
+## Without a report
+
+Mushi Mushi counts visits, also from people who never file a report. This is on by default. Say so in your privacy page, or turn it off:
+
+```ts
+Mushi.init({ projectId: '…', apiKey: '…', analytics: { enabled: false } })
+```
+
+| Call | On by default | What it carries | How often | What stops it |
+| --- | --- | --- | --- | --- |
+| **Visits** (`/v1/sdk/session`) | Yes | A random visit ID, the reporter token, the page path without its query, the site the visitor came from (its origin only), the browser type, page and rage-click counts, load times | At the start, on each new page, once a minute while the page is visible, and at the end | `analytics.enabled: false`, `trackSessions: false`, Do Not Track, Global Privacy Control, missing consent |
+| **Product events** (`/v1/sdk/events`) | Only when you call `identify()` or `track()` | A random browser ID, the visit ID, the page path, and what you pass: the event's properties; the user ID and every trait, email and name included | At once for `identify()`, within 5 seconds for `track()` | `analytics.enabled: false`, Do Not Track, Global Privacy Control, missing consent. **Not** `trackSessions: false` |
+| **Page inventory** (`/v1/sdk/discovery`) | No | See above, and a one-way hash of the user ID or visit ID | Once a minute per page at most | Leave `capture.discoverInventory` off. The `analytics` settings and the browser's signals do **not** stop it |
+| **Rewards activity** (`/v1/sdk/activity`) | No | The user ID, email and name from `identify()`, and what they did: minutes on the page and, with `trackActivity`, pages opened and `[data-testid]` elements clicked | Every 5 minutes | A no to the rewards question, or leave `rewards` off. The `analytics` settings and the browser's signals do **not** stop it |
+
+The SDK also asks for its settings and its latest version when a page loads. Where someone has sent a report before, it checks for replies.
+
+- **Consent.** With `analytics: { consent: 'required' }` no visit or event is sent until you call `setConsent('granted')`. `setConsent('denied')` stops them at once.
+- **identify().** The user ID and traits go to the Mushi Mushi server as you wrote them; they do not pass the pattern scrubber. It keeps the ID, the name, a hash of the email, and other plain traits. Pass only what you need.
+- **Never sent without a report:** page text, screenshots, typed values, console lines, request bodies or headers, and the values of address parameters. Page inventory is the exception: it carries the page's title and a short summary.
+- **React Native** sends visits and product events the same way, with the screen name in place of the path and the reporter token as the ID. A phone has no Do Not Track signal, so use consent or `analytics: { enabled: false }`.
+- The Capacitor plugin and the iOS, Android and Flutter previews count no visits.
 
 ## On a shared browser
 

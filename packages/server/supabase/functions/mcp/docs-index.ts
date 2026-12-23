@@ -2316,8 +2316,8 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/security/what-leaves-the-browser",
     markdown: "security/what-leaves-the-browser.md",
     keywords: ["security", "what-leaves-the-browser", "leaves", "browser"],
-    headings: ["What a report carries", "On a shared browser", "Screenshots", "The pattern scrubber", "Related"],
-    excerpt: "What the Mushi Mushi web SDK sends with a bug report, where each part is filtered, and how to keep private pages out of reports.",
+    headings: ["What a report carries", "Without a report", "On a shared browser", "Screenshots", "The pattern scrubber", "Related"],
+    excerpt: "What the Mushi Mushi SDK sends with a bug report and without one, where each part is filtered, and how to turn each part off.",
   },
   {
     title: "Self-hosting quickstart",

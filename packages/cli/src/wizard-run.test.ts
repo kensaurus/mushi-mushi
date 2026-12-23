@@ -34,6 +34,7 @@ vi.mock('node:child_process', async (importOriginal) => ({
 }))
 
 import { runInit, type InitOptions } from './init.js'
+import { visitsNote } from './wizard-milestones.js'
 
 const ENDPOINT = 'https://api.test/functions/v1/api'
 const PROJECT = '11111111-2222-4333-8444-555555555555'
@@ -124,6 +125,12 @@ describe('a run ends with what is proven', () => {
     expect(out).toContain('Not finished yet: 4 of 5 done. Next: start your app and open it')
     expect(out).not.toContain('Setup complete.')
     expect(process.exitCode).toBeUndefined()
+    expect(out).toContain('Mushi Mushi counts visits. Say so in your privacy page, or turn it off with analytics: { enabled: false }')
+  })
+
+  it('says nothing about visits where the SDK counts none', () => {
+    expect(visitsNote('react-native')).toContain('counts visits')
+    for (const id of ['express', 'node', 'capacitor'] as const) expect(visitsNote(id)).toBeNull()
   })
 
   it('"Setup complete." once the app itself has checked in with these settings', async () => {
