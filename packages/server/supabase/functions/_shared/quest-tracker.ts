@@ -2,13 +2,17 @@
 // quest-tracker.ts — P3 multi-step goal tracking
 //
 // Called by the activity ingest route (POST /v1/sdk/activity)
-// after points are awarded. For each incoming activity event,
-// advances any in-progress quest_progress rows where the next
-// step matches the action (and optionally the metadata).
+// after points are awarded, for one event after the other. For each
+// event, advances any in-progress quest_progress rows where the next
+// step matches the action (and optionally the metadata). An app moves
+// its own quests and the team-wide ones (no project_id).
 //
-// On quest completion:
-//   - Inserts bonus points into end_user_activity.
-//   - Delivers a `reward.quest_completed` host webhook via
+// The last step is one database step, complete_quest_once (migration
+// 20261224192000): the bonus set on the quest goes into
+// end_user_activity in the same transaction that completes it, once per
+// completion, and never without a yes to rewards. After that:
+//   - the person's tier is looked at again;
+//   - a `reward.quest_completed` host webhook goes out via
 //     dispatchRewardWebhook (_shared/reward-webhooks.ts) when the project
 //     has one configured. Reward events never travel the marketplace
 //     plugin bus (dispatchPluginEvent) — see the note on MushiEventName in
@@ -16,8 +20,8 @@
 // ============================================================
 
 import { getServiceClient } from './db.ts'
-import { awardPointsForEndUser } from './reputation.ts'
 import { dispatchRewardWebhook } from './reward-webhooks.ts'
+import { evaluateTier } from './tier-evaluator.ts'
 import { log } from './logger.ts'
 
 const qlog = log.child('quest-tracker')
@@ -26,38 +30,27 @@ interface QuestStep {
   action: string
   label: string
   /** Optional subset of metadata keys that must match */
-  metadata_match?: Record<string, unknown>
+  metadata_match?: Record<string, unknown> | null
 }
 
 interface QuestRow {
   id: string
   name: string
-  organization_id: string
+  project_id: string | null
   steps: QuestStep[]
-  completion_points: number
   repeatable: boolean
   expires_after_days: number | null
 }
 
 interface ProgressRow {
   id: string
-  quest_id: string
-  end_user_id: string
-  organization_id: string
   next_step_index: number
-  status: string
   expires_at: string | null
 }
 
-function metadataMatches(
-  eventMeta: Record<string, unknown>,
-  requiredMatch: Record<string, unknown> | undefined,
-): boolean {
-  if (!requiredMatch) return true
-  for (const [k, v] of Object.entries(requiredMatch)) {
-    if (eventMeta[k] !== v) return false
-  }
-  return true
+function stepMatches(step: QuestStep | undefined, action: string, metadata: Record<string, unknown>): boolean {
+  if (!step || step.action !== action) return false
+  return Object.entries(step.metadata_match ?? {}).every(([k, v]) => metadata[k] === v)
 }
 
 export async function evaluateQuestProgress(opts: {
@@ -66,139 +59,123 @@ export async function evaluateQuestProgress(opts: {
   projectId: string
   action: string
   metadata: Record<string, unknown>
-  activityId: string
 }): Promise<void> {
   const db = getServiceClient()
-  const { endUserId, organizationId, projectId, action, metadata, activityId } = opts
+  const { endUserId, organizationId, projectId, action, metadata } = opts
 
-  // 1. Load enabled quests for this org (+ project-specific)
-  const { data: quests } = await db
+  const { data, error } = await db
     .from('reward_quests')
-    .select('id, name, organization_id, steps, completion_points, repeatable, expires_after_days')
+    .select('id, name, project_id, steps, repeatable, expires_after_days')
     .eq('organization_id', organizationId)
-    .eq('enabled', true) as { data: QuestRow[] | null }
-
-  if (!quests || quests.length === 0) return
+    .eq('enabled', true)
+  if (error) return qlog.warn('quests_read_failed', { organizationId, error: error.message })
+  const quests = ((data ?? []) as QuestRow[]).filter((q) => (!q.project_id || q.project_id === projectId) && q.steps?.length)
 
   for (const quest of quests) {
-    const steps = quest.steps as QuestStep[]
-    if (!steps || steps.length === 0) continue
+    const failed = (what: string, message: string) => qlog.warn(what, { questId: quest.id, endUserId, error: message })
 
-    // 2. Find or create in-progress row for this user + quest
-    const { data: existing } = await db
+    const { data: running, error: runningErr } = await db
       .from('quest_progress')
-      .select('id, next_step_index, status, expires_at')
+      .select('id, next_step_index, expires_at')
       .eq('quest_id', quest.id)
       .eq('end_user_id', endUserId)
       .eq('status', 'in_progress')
-      .single() as { data: ProgressRow | null }
+      .maybeSingle()
+    if (runningErr) { failed('quest_progress_read_failed', runningErr.message); continue }
 
-    let progressId: string
-    let nextStepIndex: number
+    const last = quest.steps.length - 1
+    let progress = running as ProgressRow | null
 
-    if (!existing) {
-      // Start a new quest progress row — but only if the first step matches
-      const firstStep = steps[0]
-      if (!firstStep || firstStep.action !== action || !metadataMatches(metadata, firstStep.metadata_match)) continue
+    if (!progress) {
+      if (!stepMatches(quest.steps[0], action, metadata)) continue
 
-      const expiresAt = quest.expires_after_days
-        ? new Date(Date.now() + quest.expires_after_days * 86400 * 1000).toISOString()
-        : null
+      if (!quest.repeatable) {
+        const { data: done, error: doneErr } = await db
+          .from('quest_progress')
+          .select('id')
+          .eq('quest_id', quest.id)
+          .eq('end_user_id', endUserId)
+          .eq('status', 'completed')
+          .limit(1)
+        if (doneErr) { failed('quest_progress_read_failed', doneErr.message); continue }
+        if ((done ?? []).length > 0) continue
+      }
 
-      const { data: created } = await db
+      // A quest of one step is completed below like any other, so its row waits at step 0.
+      const { data: created, error: createErr } = await db
         .from('quest_progress')
         .insert({
           quest_id: quest.id,
           end_user_id: endUserId,
           organization_id: organizationId,
-          next_step_index: 1, // step 0 just matched
-          status: steps.length === 1 ? 'completed' : 'in_progress',
-          ...(expiresAt ? { expires_at: expiresAt } : {}),
-          ...(steps.length === 1 ? { completed_at: new Date().toISOString(), completing_activity_id: activityId } : {}),
+          next_step_index: last === 0 ? 0 : 1,
+          status: 'in_progress',
+          ...(quest.expires_after_days
+            ? { expires_at: new Date(Date.now() + quest.expires_after_days * 86400 * 1000).toISOString() }
+            : {}),
         })
-        .select('id, next_step_index, status')
-        .single() as { data: ProgressRow | null }
-
-      if (!created) continue
-      progressId = created.id
-      nextStepIndex = created.next_step_index
-
-      if (steps.length === 1) {
-        // Immediately completed
-        await onQuestCompleted({ quest, endUserId, organizationId, projectId, progressId })
-        continue
-      }
-    } else {
-      // Check expiry
-      if (existing.expires_at && new Date(existing.expires_at) < new Date()) {
-        await db.from('quest_progress').update({ status: 'expired', updated_at: new Date().toISOString() }).eq('id', existing.id)
-        continue
-      }
-
-      progressId = existing.id
-      nextStepIndex = existing.next_step_index
-
-      // Check if current action matches the next expected step
-      const nextStep = steps[nextStepIndex]
-      if (!nextStep || nextStep.action !== action || !metadataMatches(metadata, nextStep.metadata_match)) continue
-
-      const newIndex = nextStepIndex + 1
-      const isComplete = newIndex >= steps.length
-
-      await db.from('quest_progress')
-        .update({
-          next_step_index: newIndex,
-          ...(isComplete ? {
-            status: 'completed',
-            completed_at: new Date().toISOString(),
-            completing_activity_id: activityId,
-          } : {}),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', progressId)
-
-      if (isComplete) {
-        await onQuestCompleted({ quest, endUserId, organizationId, projectId, progressId })
-      }
+        .select('id, next_step_index, expires_at')
+        .single()
+      // 23505: the same person started it at the same moment, from another request.
+      if (createErr) { if (createErr.code !== '23505') failed('quest_start_failed', createErr.message); continue }
+      progress = created as ProgressRow
+      if (last > 0) continue
+    } else if (progress.expires_at && new Date(progress.expires_at) < new Date()) {
+      const { error: expireErr } = await db.from('quest_progress').update({ status: 'expired' }).eq('id', progress.id).eq('status', 'in_progress')
+      if (expireErr) failed('quest_expire_failed', expireErr.message)
+      continue
     }
+
+    const step = progress.next_step_index
+    if (!stepMatches(quest.steps[step], action, metadata)) continue
+
+    if (step < last) {
+      const { error: stepErr } = await db
+        .from('quest_progress')
+        .update({ next_step_index: step + 1 })
+        .eq('id', progress.id)
+        .eq('status', 'in_progress')
+        .eq('next_step_index', step)
+      if (stepErr) failed('quest_step_failed', stepErr.message)
+      continue
+    }
+
+    const { data: result, error: completeErr } = await db.rpc('complete_quest_once', {
+      p_progress_id: progress.id,
+      p_project_id: projectId,
+      p_step: step,
+    })
+    if (completeErr) { failed('quest_complete_failed', completeErr.message); continue }
+    const outcome = result as { completed: boolean; points: number; reason?: string }
+    if (!outcome.completed) { qlog.info('quest_not_completed', { questId: quest.id, endUserId, reason: outcome.reason }); continue }
+
+    await onQuestCompleted({ quest, endUserId, organizationId, points: outcome.points })
   }
 }
 
-async function onQuestCompleted(opts: {
-  quest: QuestRow
-  endUserId: string
-  organizationId: string
-  projectId: string
-  progressId: string
-}): Promise<void> {
-  const { quest, endUserId, organizationId, projectId } = opts
+async function onQuestCompleted(opts: { quest: QuestRow; endUserId: string; organizationId: string; points: number }): Promise<void> {
+  const { quest, endUserId, organizationId, points } = opts
+  const db = getServiceClient()
 
-  qlog.info('quest_completed', { questId: quest.id, endUserId, points: quest.completion_points })
+  qlog.info('quest_completed', { questId: quest.id, endUserId, points })
 
-  if (quest.completion_points > 0) {
+  if (points > 0) {
     try {
-      await awardPointsForEndUser(getServiceClient(), {
-        projectId,
-        organizationId,
-        endUserId,
-        action: `quest_completed:${quest.id}`,
-        metadata: { quest_id: quest.id, quest_name: quest.name },
-        reporterTokenHash: null,
-      })
+      await evaluateTier(db, endUserId, organizationId, points)
     } catch (err) {
-      qlog.warn('quest_bonus_award_failed', { questId: quest.id, error: String(err) })
+      qlog.warn('quest_tier_failed', { questId: quest.id, error: String(err) })
     }
   }
 
   // Fire host webhook
   try {
-    await dispatchRewardWebhook(getServiceClient(), organizationId, {
+    await dispatchRewardWebhook(db, organizationId, {
       event: 'reward.quest_completed',
       end_user_id: endUserId,
       occurred_at: new Date().toISOString(),
       quest_id: quest.id,
       quest_name: quest.name,
-      bonus_points: quest.completion_points,
+      bonus_points: points,
     })
   } catch (err) {
     qlog.warn('quest_webhook_failed', { questId: quest.id, error: String(err) })

@@ -1,6 +1,6 @@
 /**
  * FILE: packages/server/src/__tests__/reward-rules.test.ts
- * PURPOSE: Which point rule counts for an app, and what the rule routes save and show.
+ * PURPOSE: Which point rule counts for an app, and what the rule and quest routes save and show.
  */
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -48,6 +48,7 @@ beforeEach(() => {
     projects: [{ id: APP, organization_id: TEAM }, { id: SECOND_APP, organization_id: TEAM }, { id: FOREIGN_APP, organization_id: 'team-2' }],
     reward_rules: [],
     reward_tiers: [],
+    reward_quests: [],
   }, { autoId: true })
 })
 
@@ -95,6 +96,27 @@ describe('POST /v1/admin/rewards/simulate', () => {
     const { data } = (await res.json()) as { data: { total_points: number; breakdown: Array<Record<string, unknown>> } }
     expect(data.total_points).toBe(6)
     expect(data.breakdown.map((b) => [b.action, b.per_event, b.unknown])).toEqual([['a', 3, false], ['b', 0, false], ['z', 0, true]])
+  })
+})
+
+describe('POST /v1/admin/rewards/quests', () => {
+  const quest = { name: 'First steps', steps: [{ action: 'a', label: 'A' }], completion_points: 50 }
+  const saved = () => db.table('reward_quests').map((q) => [q.organization_id, q.project_id, q.completion_points])
+
+  it('saves a quest for an app of the team and one for the whole team', async () => {
+    for (const project_id of [APP, null]) expect((await send('POST', '/v1/admin/rewards/quests', { ...quest, project_id })).status).toBe(201)
+    expect(saved()).toEqual([[TEAM, APP, 50], [TEAM, null, 50]])
+  })
+
+  it('neither saves nor moves a quest to an app of another team', async () => {
+    const id = '00000000-0000-4000-8000-0000000000c1'
+    db.table('reward_quests').push({ id, organization_id: TEAM, project_id: APP, ...quest })
+    for (const body of [{ ...quest, project_id: FOREIGN_APP }, { ...quest, id, project_id: FOREIGN_APP }]) {
+      const res = await send('POST', '/v1/admin/rewards/quests', body)
+      expect(res.status).toBe(404)
+      expect(await res.json()).toMatchObject({ error: { code: 'PROJECT_NOT_FOUND' } })
+    }
+    expect(saved()).toEqual([[TEAM, APP, 50]])
   })
 })
 

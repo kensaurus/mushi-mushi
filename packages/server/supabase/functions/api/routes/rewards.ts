@@ -58,6 +58,7 @@ import {
   retrieveConnectAccount,
 } from '../../_shared/stripe.ts'
 import { evaluateQuestProgress } from '../../_shared/quest-tracker.ts'
+import { runInBackground } from '../../_shared/background.ts'
 import { log } from '../../_shared/logger.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
 import { heldProjectsOfOrg, isLegalHoldError, LEGAL_HOLD_PERSON_MESSAGE, queueErasureForHold } from '../../_shared/legal-hold.ts'
@@ -494,6 +495,21 @@ async function requireRewardsWriter(
  */
 const AWARD_WINDOW_MAX_ROWS = 100_000
 
+/** A point rule or a quest names an app of this team, or none (team-wide). Null when that is so, else the answer to send. */
+async function refuseOtherTeamsApp(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  orgId: string,
+  projectIds: Array<string | null | undefined>,
+): Promise<Response | null> {
+  const ids = [...new Set(projectIds.filter((id): id is string => Boolean(id)))]
+  if (ids.length === 0) return null
+  const { data: own, error } = await db.from('projects').select('id').eq('organization_id', orgId).in('id', ids)
+  if (error) return dbError(c, error)
+  if ((own ?? []).length === ids.length) return null
+  return jsonError(c, 'PROJECT_NOT_FOUND', 'That project is not in this team. Pick one of this team’s projects.', 404)
+}
+
 async function loadAwardWindow(
   db: ReturnType<typeof getServiceClient>,
   orgId: string,
@@ -686,6 +702,7 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
 
     // Award points for each event (in sequence to avoid race on velocity caps)
     let accepted = 0
+    const recorded: typeof events = []
     for (const event of events) {
       try {
         await awardPointsForEndUser(db, {
@@ -698,23 +715,24 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
           identityVerified: proof.verified,
         })
         accepted++
+        recorded.push(event)
       } catch (err) {
         rlog.warn('award_failed', { action: event.action, error: String(err) })
-        continue
       }
-
-      // P3: advance quest progress for this action (best-effort, non-blocking)
-      evaluateQuestProgress({
-        endUserId: endUser.id,
-        organizationId,
-        projectId,
-        action: event.action,
-        metadata: event.metadata as Record<string, unknown>,
-        activityId: '',
-      }).catch((err) => {
-        rlog.warn('quest_eval_failed', { action: event.action, error: String(err) })
-      })
     }
+
+    // P3: advance quests after the answer, one event after the other: a batch can hold several steps.
+    runInBackground((async () => {
+      for (const event of recorded) {
+        await evaluateQuestProgress({
+          endUserId: endUser.id,
+          organizationId,
+          projectId,
+          action: event.action,
+          metadata: event.metadata as Record<string, unknown>,
+        })
+      }
+    })(), 'quest-progress')
 
     return c.json({ ok: true, data: { accepted, total: events.length } }, 201)
   })
@@ -1523,15 +1541,8 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     const db = getServiceClient()
     const rows = parsed.data.map((r) => ({ ...r, organization_id: orgId }))
 
-    // A rule names an app of this team, or none (team-wide).
-    const projectIds = [...new Set(rows.flatMap((r) => (r.project_id ? [r.project_id] : [])))]
-    if (projectIds.length > 0) {
-      const { data: own, error: ownErr } = await db.from('projects').select('id').eq('organization_id', orgId).in('id', projectIds)
-      if (ownErr) return dbError(c, ownErr)
-      if ((own ?? []).length !== projectIds.length) {
-        return jsonError(c, 'PROJECT_NOT_FOUND', 'That project is not in this team. Pick one of this team’s projects.', 404)
-      }
-    }
+    const notOwn = await refuseOtherTeamsApp(c, db, orgId, rows.map((r) => r.project_id))
+    if (notOwn) return notOwn
 
     const { data, error } = await db
       .from('reward_rules')
@@ -2125,6 +2136,9 @@ export function registerRewardsRoutes(app: Hono<{ Variables: Variables }>): void
     }
 
     const db = getServiceClient()
+    const notOwn = await refuseOtherTeamsApp(c, db, orgId, [parsed.data.project_id])
+    if (notOwn) return notOwn
+
     const questData = {
       organization_id: orgId,
       ...parsed.data,
