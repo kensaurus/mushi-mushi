@@ -281,7 +281,8 @@ When monetary payouts are enabled:
 2. A payout is queued when a user reaches a tier that has a **Monetary reward (USD)**.
 3. The `reward-payout-aggregator` cron job (monthly, on the 1st at 09:00 UTC) checks
    the user's KYC and anti-fraud flags, then sends the Stripe transfer and marks the
-   `reward_payouts` row paid or failed.
+   `reward_payouts` row paid or failed. The hosted service has this run switched off:
+   payouts are queued there and not sent.
 4. **Payout ledger** in the Settings tab lists the payouts, so you can top up your
    Stripe balance before the run.
 

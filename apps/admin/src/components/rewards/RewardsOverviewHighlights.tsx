@@ -74,7 +74,7 @@ export function RewardsOverviewHighlights({ pendingPayoutUsd, projectId = null }
         <CardTitle>Payouts waiting</CardTitle>
         <p className={`mt-2 text-2xl font-semibold tabular-nums ${pendingPayoutUsd > 0 ? 'text-warn' : 'text-fg'}`}>${pendingPayoutUsd.toFixed(2)}</p>
         <p className="mt-1 text-xs text-fg-muted">
-          Paid at the next monthly run, once each tester has finished Stripe’s identity check.
+          A monthly run pays these after Stripe’s identity check. It is switched off in the hosted service.
         </p>
         <Link to="/rewards?tab=settings" className={`mt-2 inline-block ${LINK}`}>
           Review payouts →

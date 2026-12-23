@@ -48,7 +48,7 @@ export function PayoutLiabilitySection() {
       {/* The KYC rule before money moves stays on screen (text walls round 3, regression fix). */}
       <div className="mb-3 flex flex-wrap items-center gap-1 text-2xs text-fg-secondary">
         <span>KYC must be complete and anti-fraud flags clear before any payout.</span>
-        <HelpNote>Monetary payouts via Stripe Connect Express. Aggregator runs on the 1st of each month.</HelpNote>
+        <HelpNote>Monetary payouts via Stripe Connect Express. The payout run is set for the 1st of each month. It is not switched on in the hosted service.</HelpNote>
       </div>
       {(payouts ?? []).length === 0 ? (
         <EmptyState
