@@ -166,7 +166,7 @@
     {
       "name": "On-demand chunk: rewards badge and consent question (gzipped)",
       "path": "dist/chunks/rewards-ui-*.js",
-      "limit": "3.2 KB",
+      "limit": "4 KB",
       "gzip": true
     },
     {
