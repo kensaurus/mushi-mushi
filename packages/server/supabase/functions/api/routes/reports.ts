@@ -32,6 +32,7 @@ import { REAL_REPORT_OR_FILTER } from '../../_shared/open-bugs.ts';
 import { listFacets, showTestFallback, type ListFacetRow, type ListFacets } from '../../_shared/report-list-facets.ts';
 import { buildUnifiedReportTimeline } from '../../_shared/unified-timeline.ts';
 import { postReporterReply, postTeamNote, computeTwoWayHealth } from '../../_shared/reporter-comms.ts';
+import { promptSourceOf } from '../../_shared/prompt-source.ts';
 import { buildReportFixPacket } from './report-agent-context.ts';
 import { inventoryAnchorOf } from './report-agent-context-helpers.ts';
 import { linkStoredObject, signStoredObject } from '../../_shared/report-objects.ts';
@@ -1459,6 +1460,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
         ...agentNotices,
         // The same as sentences, for a prompt that puts the packet in its own data block (`mushi work`).
         agent_notice: agentNoticeText(agentNotices),
+        // What the console's "Copy fix prompt" quotes. Agents get the packet; a second copy of the report would only cost them tokens.
+        ...(c.get('authMethod') === 'jwt' ? { prompt_source: promptSourceOf(data as Record<string, unknown>) } : {}),
         ...(breakdown ? { breakdown } : {}),
         diagnose_again,
         // Signed now, for at most an hour, after the access check above. A stored link is never returned.
