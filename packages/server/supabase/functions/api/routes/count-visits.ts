@@ -56,7 +56,7 @@ export function registerCountVisitsRoutes(app: Hono<{ Variables: Variables }>): 
       .upsert({ project_id: projectId, visits_enabled: body.visits }, { onConflict: 'project_id' });
     if (isMissingVisitsColumn(error)) {
       return c.json(
-        { ok: false, error: { code: 'MIGRATION_PENDING', message: 'This switch needs a database update that is not applied yet (migration 20261223020000_count_visits_switch).' } },
+        { ok: false, error: { code: 'MIGRATION_PENDING', message: 'This switch needs a database update that is not applied yet (migration 20261223110000_count_visits_switch).' } },
         503,
       );
     }

@@ -11,7 +11,7 @@
  *
  * Three answers, not two: a read that failed is 'unread', and the routes store
  * nothing then. It is never kept, so the next call asks again. A missing row
- * or a missing column (a self-host that has not run migration 20261223020000)
+ * or a missing column (a self-host that has not run migration 20261223110000)
  * is on, as before the switch existed.
  */
 

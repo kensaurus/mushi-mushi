@@ -1,4 +1,4 @@
--- 20261223020000_count_visits_switch
+-- 20261223110000_count_visits_switch
 --
 -- project_settings.visits_enabled: may the server keep visits for this app?
 -- Default true, so nothing changes for an app that exists today.
