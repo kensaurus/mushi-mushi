@@ -4,7 +4,7 @@
  */
 
 import type { RunStatus } from '../signal/StatusMark'
-import { modelLabel } from '../../lib/claudeModels'
+import { modelLabel, modelOptions, type ClaudeModelLists } from '../../lib/claudeModels'
 
 export interface PdcaRun {
   id: string
@@ -79,22 +79,17 @@ export function personaLabel(slug: string | null | undefined): string {
  *  test pdca-models.test.ts checks it). */
 export const PDCA_DEFAULT_MODEL = 'claude-sonnet-5-5'
 
-/** A picker row: the model's name from the console's Claude catalog
- *  (lib/claudeModels.ts), plus an optional note. */
-function pdcaChoice(id: string, note?: string): { value: string; label: string } {
-  return { value: id, label: note ? `${modelLabel(id)} (${note})` : modelLabel(id) }
+/** The run's model choices: the default first, then the newest release of each
+ *  Claude line the server lists (lib/claudeModels.ts). Claude only: the runner
+ *  falls back to OpenAI by itself when Anthropic is down, so GPT is not a
+ *  choice here (the server refuses non-Claude ids). */
+export function pdcaModelOptions(lists: ClaudeModelLists | null | undefined): Array<{ value: string; label: string }> {
+  const current = modelOptions(lists, null).filter((o) => o.group === 'current' && o.id !== PDCA_DEFAULT_MODEL)
+  return [
+    { value: PDCA_DEFAULT_MODEL, label: `${modelLabel(PDCA_DEFAULT_MODEL)} (default)` },
+    ...current.map((o) => ({ value: o.id, label: o.label })),
+  ]
 }
-
-/** Claude only: the runner falls back to OpenAI by itself when Anthropic is
- *  down, so GPT is not a choice here (the server refuses non-Claude ids).
- *  Each id must be a current model in lib/claudeModels.ts, and the server's
- *  pdcaModelError hint names the same ids (both checked by tests). */
-export const MODEL_OPTIONS: readonly { value: string; label: string }[] = [
-  pdcaChoice(PDCA_DEFAULT_MODEL, 'default'),
-  pdcaChoice('claude-opus-5-5'),
-  pdcaChoice('claude-fable-5-1', 'most capable'),
-  pdcaChoice('claude-haiku-5-5', 'fastest, cheapest'),
-]
 
 function scoreTone(pct: number): 'ok' | 'warn' | 'danger' {
   if (pct >= 70) return 'ok'

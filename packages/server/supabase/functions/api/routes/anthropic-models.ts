@@ -7,12 +7,13 @@
  *          once an hour per key. The key never leaves the server.
  *
  *   GET /v1/admin/byok/anthropic/models
- *     → { source: 'live', models: [{ id, displayName, createdAt, maxInputTokens, line }] }
- *     → { source: 'none', models: [] }   no Anthropic key resolves for the app
- *     → { source: 'error', models: [], message }   Anthropic did not answer
+ *     → { source: 'live', models: [{ id, displayName, createdAt, maxInputTokens, line }], catalog }
+ *     → { source: 'none', models: [], catalog }   no Anthropic key resolves for the app
+ *     → { source: 'error', models: [], message, catalog }   Anthropic did not answer
  *
- * The console falls back to its built-in catalog (apps/admin/src/lib/
- * claudeModels.ts) for 'none' and 'error', so a picker is never empty.
+ * `catalog` is every Claude model Mushi Mushi knows, with list prices, from
+ * the model registry and the price list (_shared/claude-catalog.ts): what the
+ * pickers show whether or not the app has a key.
  * Runs in api-ext (api forwards the path; deploy size limit).
  */
 
@@ -22,6 +23,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { resolveOwnedProject } from '../shared.ts'
 import { resolveLlmKey } from '../../_shared/byok.ts'
+import { loadClaudeCatalog } from '../../_shared/claude-catalog.ts'
 
 export interface AnthropicModel {
   id: string
@@ -82,18 +84,19 @@ export function registerAnthropicModelRoutes(app: Hono<{ Variables: Variables }>
   app.get('/v1/admin/byok/anthropic/models', jwtAuth, async (c) => {
     const userId = c.get('userId') as string
     const db = getServiceClient()
+    const catalog = await loadClaudeCatalog(db)
     const resolved = await resolveOwnedProject(c, db, userId, {
-      noProjectResponse: () => c.json({ ok: true, data: { source: 'none', models: [] } }),
+      noProjectResponse: () => c.json({ ok: true, data: { source: 'none', models: [], catalog } }),
     })
     if ('response' in resolved) return resolved.response
     const key = await resolveLlmKey(db, resolved.project.id, 'anthropic', { purpose: 'probe' }).catch(() => null)
-    if (!key) return c.json({ ok: true, data: { source: 'none', models: [] } })
+    if (!key) return c.json({ ok: true, data: { source: 'none', models: [], catalog } })
     try {
       const models = await listAnthropicModels(key.key, `${key.keyId ?? key.source}:${key.hint}`, Date.now())
-      return c.json({ ok: true, data: { source: 'live', models } })
+      return c.json({ ok: true, data: { source: 'live', models, catalog } })
     } catch (err) {
       const message = err instanceof Error ? err.message.slice(0, 160) : 'Anthropic did not answer'
-      return c.json({ ok: true, data: { source: 'error', models: [], message } })
+      return c.json({ ok: true, data: { source: 'error', models: [], message, catalog } })
     }
   })
 }

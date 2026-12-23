@@ -7,6 +7,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { log as rootLog } from './logger.ts'
 import { normalizeTokenUsage, priceLlmCall, providerForModel, type LlmCost } from './llm-cost.ts'
+import { EMBEDDING_KIND, langfuseConfigured, randomHex, tracesCallKind } from './langfuse-host.ts'
 import { otlpSpan, setGenAiAttributes, type GenAiProvider } from './otlp-exporter.ts'
 
 const log = rootLog.child('telemetry')
@@ -162,17 +163,12 @@ export function logLlmInvocation(
   db: SupabaseClient,
   rec: LlmInvocationRecord,
 ): Promise<{ error: string | null }> {
-  // LLM-4 (audit 2026-04-21): Langfuse trace coverage measured 65% —
-  // digest / modernizer / auto-tune stages weren't passing langfuseTraceId
-  // through. Emit a single warn when Langfuse is configured in this isolate
-  // but the caller didn't supply a trace id. Throttled visibility via the
-  // log-child; we can't hard-fail without losing the cost data for ops
-  // stages that legitimately pre-date Langfuse.
-  if (!rec.langfuseTraceId && Deno.env.get('LANGFUSE_PUBLIC_KEY')) {
-    log.warn('LLM invocation missing langfuse_trace_id — trace linkage degrades to 0 for this call', {
-      functionName: rec.functionName,
-      stage: rec.stage ?? null,
-    })
+  const endMs = Date.now()
+  // A call whose function opened no trace gets one of its own. The id is on the
+  // row (and the wallet charge) before anything is sent, because deleting a
+  // person's data finds their traces through this column.
+  if (!rec.langfuseTraceId && langfuseConfigured() && tracesCallKind(rec.stage)) {
+    rec = { ...rec, langfuseTraceId: randomHex(16) }
   }
   // Price at write time from the shared KENSAURUS price book (llm-cost.ts),
   // so Health, Billing COGS and the Costs page read one column. The row
@@ -199,12 +195,70 @@ export function logLlmInvocation(
         units: rec.billableUnits,
       })
   const done = priced.then((cost) => recordInvocation(db, rec, cost))
+  // Only a written row is sent on, and nobody waits for it.
+  const traced = Promise.all([priced, done])
+    .then(([cost, { error }]) => (error ? undefined : traceInvocation(rec, cost, endMs)))
+    .catch((err) => log.warn('Generation not sent to Langfuse', { error: String(err).slice(0, 200) }))
   // Most callers fire and forget (`void logLlmInvocation(...)`). The price
   // lookup now sits before the insert, so keep the isolate alive until the
   // row (and the hosted debit it schedules) is written.
   const edge = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
-  if (edge && typeof edge.waitUntil === 'function') edge.waitUntil(done)
+  if (edge && typeof edge.waitUntil === 'function') {
+    edge.waitUntil(done)
+    edge.waitUntil(traced)
+  }
   return done
+}
+
+/**
+ * The call as one Langfuse generation, with the cost its row holds. A call
+ * without a price carries no cost and no usage (Langfuse would price the
+ * tokens from its own list); the reason and the tokens go in the metadata.
+ */
+async function traceInvocation(rec: LlmInvocationRecord, cost: LlmCost, endMs: number): Promise<void> {
+  if (!rec.langfuseTraceId || !langfuseConfigured() || !tracesCallKind(rec.stage)) return
+  const t = normalizeTokenUsage(providerForModel(rec.usedModel), {
+    inputTokens: rec.inputTokens,
+    cacheReadTokens: rec.cacheReadInputTokens,
+    cacheWriteTokens: rec.cacheCreationInputTokens,
+  })
+  const usage = {
+    input: t.uncachedInput,
+    output: rec.outputTokens ?? 0,
+    ...(t.cacheRead ? { cache_read_input_tokens: t.cacheRead } : {}),
+    ...(t.cacheWrite ? { cache_creation_input_tokens: t.cacheWrite } : {}),
+    ...(rec.billableUnits ? { units: rec.billableUnits } : {}),
+  }
+  // `no_usage` is a call that used nothing: no cost to show, not a free one.
+  const costUsd = cost.source === 'no_usage' ? null : cost.costUsd
+  // Loaded here because observability.ts brings the error reporter with it.
+  const { exportGeneration } = await import('./observability.ts')
+  await exportGeneration({
+    traceId: rec.langfuseTraceId,
+    name: rec.stage ? `${rec.functionName}.${rec.stage}` : rec.functionName,
+    functionName: rec.functionName,
+    type: rec.stage === EMBEDDING_KIND ? 'embedding' : 'generation',
+    model: rec.usedModel,
+    startMs: endMs - (rec.latencyMs ?? 0),
+    endMs,
+    failed: rec.status !== 'success',
+    usage,
+    costUsd,
+    metadata: {
+      projectId: rec.projectId,
+      reportId: rec.reportId,
+      stage: rec.stage,
+      status: rec.status,
+      primaryModel: rec.primaryModel,
+      fallbackUsed: rec.fallbackUsed,
+      promptVersion: rec.promptVersion,
+      keySource: rec.keySource,
+      priceSource: cost.source,
+      priceVersion: cost.version,
+      priceTier: cost.tier,
+      ...(costUsd === null ? { unpricedReason: cost.unpricedReason, totalInputTokens: t.totalInput, outputTokens: rec.outputTokens } : {}),
+    },
+  })
 }
 
 /**

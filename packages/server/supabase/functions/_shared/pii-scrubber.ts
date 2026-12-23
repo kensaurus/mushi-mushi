@@ -22,11 +22,12 @@
  *
  * Constraints:
  *  - Must never throw — we wrap scrubbing around critical-path LLM calls.
- *  - Must be cheap; we iterate patterns once per string, not per character.
+ *  - Must be cheap: one pass per pattern, whose time grows with the length of
+ *    the text and no faster (pii-scrubber-long-text.test.ts).
  *  - Must not redact common code identifiers (timestamps, UUIDs) — each
  *    pattern is anchored with `\b` and tuned to avoid those.
  */
-const PATTERNS: Array<{ regex: RegExp; replacement: string }> = [
+const PATTERNS: Array<{ regex: RegExp; replacement: string } | { redact: (text: string) => string; replacement: string }> = [
   // --- Financial / government ID (run first — most specific) ---
   { regex: /\b\d{3}-\d{2}-\d{4}\b/g, replacement: '[REDACTED_SSN]' },
   // 12–19 digits: ISO/IEC 7812 PANs run to 19 (UnionPay, Maestro, some Visa).
@@ -56,8 +57,12 @@ const PATTERNS: Array<{ regex: RegExp; replacement: string }> = [
   { regex: /\bAIza[0-9A-Za-z_-]{35}\b/g, replacement: '[REDACTED_GOOGLE_KEY]' },
   // Cursor: user API keys (crsr_), fine-grained keys (grok_<hex>_<hex>, 2026-12) and older user keys (key_<64 hex>)
   { regex: /\b(?:crsr_[A-Za-z0-9]{32,}|grok_[A-Fa-f0-9]{24,}_[A-Fa-f0-9]{32,}|key_[a-f0-9]{64})\b/g, replacement: '[REDACTED_CURSOR_KEY]' },
-  // JWTs (header.payload.signature — base64url)
-  { regex: /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, replacement: '[REDACTED_JWT]' },
+  // JWTs (header.payload.signature — base64url): \beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b
+  // Looked for once per run of these characters: the three parts first, then where the header starts.
+  {
+    regex: /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.-*[A-Za-z0-9_])([A-Za-z0-9_-]*?)\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
+    replacement: '$1[REDACTED_JWT]',
+  },
 
   // --- Network / identifiers ---
   // IPv4 — skip the localhost / link-local / RFC1918 ranges? We don't, because
@@ -68,21 +73,53 @@ const PATTERNS: Array<{ regex: RegExp; replacement: string }> = [
   { regex: /\b(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9]{0,4}\b/g, replacement: '[REDACTED_IPV6]' },
 
   // --- Contact info ---
-  { regex: /\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/g, replacement: '[REDACTED_EMAIL]' },
+  { redact: redactEmails, replacement: '[REDACTED_EMAIL]' },
   // Phone: tolerant of (415) 555-1212, +1 415-555-1212, 415.555.1212
   { regex: /(?:\+\d{1,3}[\s.-])?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}\b/g, replacement: '[REDACTED_PHONE]' },
 ]
 
-export function scrubPii(text: string): string {
-  if (!text) return text
+const LOCAL_PART = /[A-Za-z0-9._%+\-]/
+const WORD = /[A-Za-z0-9_]/
+const DOMAIN = /[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b/.source
+
+/**
+ * Every \b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b, replaced. Read from each @ outwards:
+ * back to the first word edge of the part before it, then on to the domain.
+ */
+function redactEmails(text: string): string {
+  let at = text.indexOf('@')
+  if (at === -1) return text
+  const domain = new RegExp(DOMAIN, 'y')
+  let out = ''
+  let done = 0
+  for (; at !== -1; at = text.indexOf('@', at + 1)) {
+    let first = at
+    while (first > done && LOCAL_PART.test(text[first - 1]!)) first--
+    // A match starts at a word edge: where a word character and another kind of character meet.
+    while (first < at && (first > 0 && WORD.test(text[first - 1]!)) === WORD.test(text[first]!)) first++
+    if (first === at) continue
+    domain.lastIndex = at + 1
+    if (!domain.test(text)) continue
+    out += `${text.slice(done, first)}[REDACTED_EMAIL]`
+    done = domain.lastIndex
+    at = done - 1
+  }
+  return out + text.slice(done)
+}
+
+function redactAll(text: string, patterns: typeof PATTERNS): string {
   let result = text
-  for (const { regex, replacement } of PATTERNS) {
+  for (const p of patterns) {
     // Clone the regex per call — shared `lastIndex` state on /g regexes would
     // corrupt subsequent runs if this function ever ran concurrently within
     // the same isolate.
-    result = result.replace(new RegExp(regex.source, regex.flags), replacement)
+    result = 'redact' in p ? p.redact(result) : result.replace(new RegExp(p.regex.source, p.regex.flags), p.replacement)
   }
   return result
+}
+
+export function scrubPii(text: string): string {
+  return text ? redactAll(text, PATTERNS) : text
 }
 
 /**
@@ -96,12 +133,14 @@ const CODE_PATTERNS = PATTERNS.filter(({ replacement }) =>
 )
 
 export function scrubCode(text: string): string {
-  if (!text) return text
-  let result = text
-  for (const { regex, replacement } of CODE_PATTERNS) {
-    result = result.replace(new RegExp(regex.source, regex.flags), replacement)
-  }
-  return result
+  return text ? redactAll(text, CODE_PATTERNS) : text
+}
+
+/** The values of an address's parameters, scrubbed in place; a name given twice keeps its first value. */
+export function scrubParams(url: URL): void {
+  const first = new Map<string, string>()
+  for (const [name, value] of url.searchParams) if (!first.has(name)) first.set(name, scrubPii(value))
+  if (first.size > 0) url.search = new URLSearchParams([...first]).toString()
 }
 
 /** @deprecated Use reportForModel (report-for-model.ts): it covers every report field a prompt reads. */
@@ -122,9 +161,7 @@ export function scrubReport(report: Record<string, any>): Record<string, any> {
       if (typeof log.url !== 'string') return log
       try {
         const url = new URL(log.url)
-        url.searchParams.forEach((_val: string, key: string) => {
-          url.searchParams.set(key, scrubPii(url.searchParams.get(key)!))
-        })
+        scrubParams(url)
         // Hosts sometimes contain raw IPs ("http://10.0.0.5/api") — scrub.
         const rebuilt = scrubPii(url.toString())
         return { ...log, url: rebuilt }

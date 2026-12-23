@@ -15,6 +15,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { DATA_NOTICE_FIELD, dataNotice } from '../tool-result-data.js'
 import { createMushiServer } from '../server.js'
 import { TOOL_CATALOG, TDD_TOOL_CATALOG, CODEBASE_TOOL_CATALOG, type McpScope } from '../catalog.js'
 
@@ -201,6 +202,7 @@ describe('structured tool output (MCP 2025-06-18)', () => {
     // structuredContent is the new typed payload (MCP 2025-06-18). Clients
     // that read this directly skip JSON.parse and get a typed object.
     expect(res.structuredContent).toEqual({
+      [DATA_NOTICE_FIELD]: dataNotice('get_recent_reports'),
       reports: [{ id: 'r1', status: 'classified' }],
       total: 42,
       // An api without facets: the sample count is unknown, not 0.
@@ -238,6 +240,7 @@ describe('structured tool output (MCP 2025-06-18)', () => {
     })
     expect(res.isError).toBeFalsy()
     expect(res.structuredContent).toEqual({
+      [DATA_NOTICE_FIELD]: dataNotice('search_reports'),
       results: [{ reportId: 'r1', similarity: 0.9, description: 'Pay does nothing', category: 'bug', createdAt: '2026-12-01T00:00:00Z', reportGroupId: null }],
     })
   })
@@ -254,7 +257,7 @@ describe('structured tool output (MCP 2025-06-18)', () => {
       name: 'dispatch_fix',
       arguments: { reportId: '11111111-1111-4111-8111-111111111111' },
     })
-    expect(res.structuredContent).toEqual({ fixId: 'fix_abc', status: 'queued' })
+    expect(res.structuredContent).toEqual({ [DATA_NOTICE_FIELD]: dataNotice('dispatch_fix'), fixId: 'fix_abc', status: 'queued' })
   })
 
   it('listTools advertises outputSchema where defined', async () => {

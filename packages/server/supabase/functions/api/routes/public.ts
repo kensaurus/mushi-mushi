@@ -46,6 +46,7 @@ import { currentRegion, lookupProjectRegion, regionEndpoint } from '../../_share
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../../_shared/webhook-middleware.ts';
 import { getStorageAdapter, invalidateStorageCache } from '../../_shared/storage.ts';
 import { reportSubmissionSchema, discoveryEventSchema } from '../../_shared/schemas.ts';
+import { cutText, REPORT_LIMITS } from '../../_shared/report-limits.ts';
 import { checkAntiGaming, isOwnAutomationKey } from '../../_shared/anti-gaming.ts';
 import { logAntiGamingEvent } from '../../_shared/telemetry.ts';
 import { awardPoints, getReputation } from '../../_shared/reputation.ts';
@@ -803,7 +804,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         source: 'sentry',
         // Sentry's payload is not type-checked: only a string goes into a
         // text column.
-        description: typeof feedback.message === 'string' ? feedback.message : '',
+        description: typeof feedback.message === 'string' ? cutText(feedback.message, REPORT_LIMITS.description) : '',
         user_category: 'other',
         category: 'other',
         status: 'new',

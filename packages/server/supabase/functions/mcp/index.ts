@@ -166,7 +166,7 @@ import {
   type FeatureFilter,
 } from './feature-groups.ts'
 import { chatDescription, chatStep } from './chat-descriptions.ts'
-import { storageOriginOverride, wrapUntrustedJson } from './wrap-untrusted.ts'
+import { cleanerForAnswer, storageOriginOverride, structuredUntrusted, wrapUntrustedJson } from './wrap-untrusted.ts'
 import { pinnedProjectRefusal } from './pinned-project.ts'
 import { fenceUntrustedText } from '../_shared/untrusted-fence.ts'
 import { findMushiDoc, mushiDocMarkdownUrl, searchMushiDocs } from './docs-index.ts'
@@ -2406,14 +2406,16 @@ async function applyPersonGate(
   switch (outcome.kind) {
     case 'ask':
       return { respond: outcome.result, ctx: tagged }
-    case 'declined':
+    case 'declined': {
+      const data = structuredUntrusted(tool, outcome.result, { storageOrigin: ownStorageOrigins(), notice: false })
       return {
         respond: {
-          content: [{ type: 'text', text: JSON.stringify(outcome.result, null, 2) }],
-          ...(TOOLS[tool]?.outputSchema ? { structuredContent: outcome.result } : {}),
+          content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+          ...(TOOLS[tool]?.outputSchema ? { structuredContent: data } : {}),
         },
         ctx: tagged,
       }
+    }
     case 'confirmed':
       return { respond: null, ctx: { ...tagged, authHeaders: { ...tagged.authHeaders, [PERSON_CONFIRMED_HEADER]: outcome.confirmation } } }
     case 'unavailable':
@@ -2673,9 +2675,10 @@ async function invokeToolAsResult(
     // LLM-generated text are wrapped in data delimiters so adversarial
     // instructions inside them cannot override the agent's behaviour.
     // A deprecated alias inherits its successor's treatment.
+    const clean = cleanerForAnswer()
     const rendered = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
       ? JSON.stringify(data, null, 2)
-      : wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins() })
+      : wrapUntrustedJson(data, name as string, { storageOrigin: ownStorageOrigins(), clean })
     // use_mushi answers in prose, which goes out as it is, not as a JSON string.
     // Only for the tools that are not wrapped above.
     const text = typeof data === 'string' && UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name) ? data : rendered
@@ -2692,7 +2695,17 @@ async function invokeToolAsResult(
       content: [{ type: 'text', text }, ...extra],
     }
     if (includeStructured) {
-      result.structuredContent = data as Record<string, unknown>
+      // Some clients show the model only this copy and the images: it gets the
+      // same cleaning as the text copy (_shared/tool-result-data.ts).
+      result.structuredContent = UNWRAPPED_TOOLS.has(DEPRECATED_TOOL_ALIASES[name] ?? name)
+        ? (data as Record<string, unknown>)
+        : structuredUntrusted(DEPRECATED_TOOL_ALIASES[name] ?? name, data as Record<string, unknown>, {
+            clean,
+            storageOrigin: ownStorageOrigins(),
+            // Declared, not sent yet: a client that listed the tools before
+            // the field was declared would refuse the whole answer.
+            notice: false,
+          })
     }
     return result
   } catch (err) {
@@ -2703,7 +2716,8 @@ async function invokeToolAsResult(
       : null
     if (pending) {
       recordOutcome('ok')
-      const data = approvalRequiredData(DEPRECATED_TOOL_ALIASES[name] ?? name, pending)
+      const tool = DEPRECATED_TOOL_ALIASES[name] ?? name
+      const data = structuredUntrusted(tool, approvalRequiredData(tool, pending), { storageOrigin: ownStorageOrigins(), notice: false })
       return {
         content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
         ...(def.outputSchema ? { structuredContent: data } : {}),

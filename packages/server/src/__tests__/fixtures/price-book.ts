@@ -27,14 +27,14 @@ const FIXTURE_ROWS: PriceBookRow[] = [
   { provider: 'openrouter', model: 'openai/gpt-5.4', unit_kind: 'tokens', input_per_mtok_micro: 2_500_000, output_per_mtok_micro: 15_000_000, cached_input_per_mtok_micro: 250_000, effective_from: AT, source: 'vendor_api' },
 ]
 
-/** A PriceSource over FIXTURE_ROWS (plus any overrides), counting lookups. */
-export function fixturePriceSource(overrides: PriceBookRow[] = []): PriceSource & { lookups: number } {
+/** A PriceSource over FIXTURE_ROWS (plus any catalog rows and overrides), counting lookups. */
+export function fixturePriceSource(overrides: PriceBookRow[] = [], catalog: PriceBookRow[] = []): PriceSource & { lookups: number } {
   const src = {
     lookups: 0,
     async book(provider: string, model: string): Promise<PriceBook> {
       src.lookups++
       const mine = (r: PriceBookRow) => r.provider === provider && r.model === model
-      return { catalog: FIXTURE_ROWS.filter(mine), overrides: overrides.filter(mine) }
+      return { catalog: [...FIXTURE_ROWS, ...catalog].filter(mine), overrides: overrides.filter(mine) }
     },
   }
   return src

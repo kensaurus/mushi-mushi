@@ -721,3 +721,16 @@ describe('the shared comprehension rules (one module for this check and the cons
     expect(rawIdentifiersIn('Every app can be fixed now.')).toEqual([])
   })
 })
+
+describe('one very long line (a data table or a minified file)', () => {
+  const shapes = { word: 'x', digits: '1', numbers: '1,', attributes: 'a="b" ', settings: 'a=1,' }
+  it.each(Object.entries(shapes))('is read in one pass: %s', (_name, unit) => {
+    const text = unit.repeat(40_000 / unit.length)
+    const started = performance.now()
+    for (const filename of ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md']) {
+      factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
+    }
+    // About 0.1 s; each shape took 2 to 20 s when every character started a new search.
+    expect(performance.now() - started).toBeLessThan(1_500)
+  })
+})

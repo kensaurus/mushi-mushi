@@ -77,29 +77,29 @@ beforeAll(async () => {
     if (asAccountKey) c.set('isOrgScopedKey', true)
     await runForRequestMethod(c.req.method, next)
   }
-  const routes = await Promise.all([
-    import('../../supabase/functions/api/routes/organizations.ts').then((m) => m.registerOrganizationRoutes),
-    import('../../supabase/functions/api/routes/integrations.ts').then((m) => m.registerIntegrationsRoutes),
-    import('../../supabase/functions/api/routes/content-quality.ts').then((m) => m.registerContentQualityRoutes),
-    import('../../supabase/functions/api/routes/personas.ts').then((m) => m.registerPersonaRoutes),
-    import('../../supabase/functions/api/routes/billing.ts').then((m) => m.registerBillingRoutes),
-    import('../../supabase/functions/api/routes/admin-ops.ts').then((m) => m.registerAdminOpsRoutes),
-    import('../../supabase/functions/api/routes/costs.ts').then((m) => m.registerCostsRoutes),
-    import('../../supabase/functions/api/routes/who-fixes.ts').then((m) => m.registerWhoFixesRoutes),
-    import('../../supabase/functions/api/routes/project-home.ts').then((m) => m.registerProjectHomeRoutes),
-    import('../../supabase/functions/api/routes/mcp-admin.ts').then((m) => m.registerMcpAdminRoutes),
-    import('../../supabase/functions/api/routes/settings-research.ts').then((m) => m.registerSettingsResearchRoutes),
-    import('../../supabase/functions/api/routes/byok-keys.ts').then((m) => m.registerByokKeysRoutes),
-    import('../../supabase/functions/api/routes/research.ts').then((m) => m.registerResearchRoutes),
-    import('../../supabase/functions/api/routes/byok-spend-down.ts').then((m) => m.registerByokSpendDownRoutes),
-    import('../../supabase/functions/api/routes/recipe-changes.ts').then((m) => m.registerRecipeChangeRoutes),
-    import('../../supabase/functions/api/routes/lifecycle-emails.ts').then((m) => m.registerLifecycleEmailRoutes),
-    import('../../supabase/functions/api/routes/codebase-understand.ts').then((m) => m.registerCodebaseUnderstandRoutes),
-    import('../../supabase/functions/api/routes/reports.ts').then((m) => m.registerReportsRoutes),
-    import('../../supabase/functions/api/routes/billing-change-plan.ts').then((m) => m.registerBillingChangePlanRoutes),
-    import('../../supabase/functions/api/routes/repo-digest.ts').then((m) => m.registerRepoDigestRoutes),
-    import('../../supabase/functions/api/routes/approvals.ts').then((m) => m.registerApprovalsRoutes),
-  ])
+  const routes = [
+    await import('../../supabase/functions/api/routes/organizations.ts').then((m) => m.registerOrganizationRoutes),
+    await import('../../supabase/functions/api/routes/integrations.ts').then((m) => m.registerIntegrationsRoutes),
+    await import('../../supabase/functions/api/routes/content-quality.ts').then((m) => m.registerContentQualityRoutes),
+    await import('../../supabase/functions/api/routes/personas.ts').then((m) => m.registerPersonaRoutes),
+    await import('../../supabase/functions/api/routes/billing.ts').then((m) => m.registerBillingRoutes),
+    await import('../../supabase/functions/api/routes/admin-ops.ts').then((m) => m.registerAdminOpsRoutes),
+    await import('../../supabase/functions/api/routes/costs.ts').then((m) => m.registerCostsRoutes),
+    await import('../../supabase/functions/api/routes/who-fixes.ts').then((m) => m.registerWhoFixesRoutes),
+    await import('../../supabase/functions/api/routes/project-home.ts').then((m) => m.registerProjectHomeRoutes),
+    await import('../../supabase/functions/api/routes/mcp-admin.ts').then((m) => m.registerMcpAdminRoutes),
+    await import('../../supabase/functions/api/routes/settings-research.ts').then((m) => m.registerSettingsResearchRoutes),
+    await import('../../supabase/functions/api/routes/byok-keys.ts').then((m) => m.registerByokKeysRoutes),
+    await import('../../supabase/functions/api/routes/research.ts').then((m) => m.registerResearchRoutes),
+    await import('../../supabase/functions/api/routes/byok-spend-down.ts').then((m) => m.registerByokSpendDownRoutes),
+    await import('../../supabase/functions/api/routes/recipe-changes.ts').then((m) => m.registerRecipeChangeRoutes),
+    await import('../../supabase/functions/api/routes/lifecycle-emails.ts').then((m) => m.registerLifecycleEmailRoutes),
+    await import('../../supabase/functions/api/routes/codebase-understand.ts').then((m) => m.registerCodebaseUnderstandRoutes),
+    await import('../../supabase/functions/api/routes/reports.ts').then((m) => m.registerReportsRoutes),
+    await import('../../supabase/functions/api/routes/billing-change-plan.ts').then((m) => m.registerBillingChangePlanRoutes),
+    await import('../../supabase/functions/api/routes/repo-digest.ts').then((m) => m.registerRepoDigestRoutes),
+    await import('../../supabase/functions/api/routes/approvals.ts').then((m) => m.registerApprovalsRoutes),
+  ]
   const navMeta = await import('../../supabase/functions/api/routes/workspace-nav-meta.ts')
   app = new Hono()
   for (const register of routes) register(app as never)
@@ -704,4 +704,5 @@ describe('round 5: an app row off the team is a viewer everywhere the role is re
     ;(db.tables.organization_members as Array<{ user_id: string; role: string }>).find((m) => m.user_id === T_MEMBER)!.role = 'viewer'
     expect(await helpers.canManageProjectSdkConfig(db as never, P1, T_MEMBER)).toBe(false)
   })
+// One after another: loads that overlap can hand a mock a half-loaded original (vitest), seen on a busy machine.
 })

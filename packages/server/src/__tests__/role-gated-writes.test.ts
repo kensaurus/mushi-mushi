@@ -58,18 +58,19 @@ let app: Hono
 
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
-  const routes = await Promise.all([
-    import('../../supabase/functions/api/routes/integrations.ts').then((m) => m.registerIntegrationsRoutes),
-    import('../../supabase/functions/api/routes/plugins-marketplace.ts').then((m) => m.registerPluginsMarketplaceRoutes),
-    import('../../supabase/functions/api/routes/health.ts').then((m) => m.registerHealthRoutes),
-    import('../../supabase/functions/api/routes/admin-ops.ts').then((m) => m.registerAdminOpsRoutes),
-    import('../../supabase/functions/api/routes/billing.ts').then((m) => m.registerBillingRoutes),
-    import('../../supabase/functions/api/routes/query-fixes-repo.ts').then((m) => m.registerQueryFixesRepoRoutes),
-    import('../../supabase/functions/api/routes/feature-board.ts').then((m) => m.registerFeatureBoardRoutes),
-    import('../../supabase/functions/api/routes/organizations.ts').then((m) => m.registerOrganizationRoutes),
-    import('../../supabase/functions/api/routes/rewards.ts').then((m) => m.registerRewardsRoutes),
-    import('../../supabase/functions/api/routes/console-knowledge.ts').then((m) => m.registerConsoleKnowledgeRoutes),
-  ])
+  // One after another: loads that overlap can hand a mock a half-loaded original (vitest), seen on a busy machine.
+  const routes = [
+    await import('../../supabase/functions/api/routes/integrations.ts').then((m) => m.registerIntegrationsRoutes),
+    await import('../../supabase/functions/api/routes/plugins-marketplace.ts').then((m) => m.registerPluginsMarketplaceRoutes),
+    await import('../../supabase/functions/api/routes/health.ts').then((m) => m.registerHealthRoutes),
+    await import('../../supabase/functions/api/routes/admin-ops.ts').then((m) => m.registerAdminOpsRoutes),
+    await import('../../supabase/functions/api/routes/billing.ts').then((m) => m.registerBillingRoutes),
+    await import('../../supabase/functions/api/routes/query-fixes-repo.ts').then((m) => m.registerQueryFixesRepoRoutes),
+    await import('../../supabase/functions/api/routes/feature-board.ts').then((m) => m.registerFeatureBoardRoutes),
+    await import('../../supabase/functions/api/routes/organizations.ts').then((m) => m.registerOrganizationRoutes),
+    await import('../../supabase/functions/api/routes/rewards.ts').then((m) => m.registerRewardsRoutes),
+    await import('../../supabase/functions/api/routes/console-knowledge.ts').then((m) => m.registerConsoleKnowledgeRoutes),
+  ]
   app = new Hono()
   for (const register of routes) register(app as never)
 })

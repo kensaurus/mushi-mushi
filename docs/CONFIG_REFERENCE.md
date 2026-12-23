@@ -3,7 +3,7 @@
 > Auto-generated from [`apps/admin/src/lib/configDocs.ts`](../apps/admin/src/lib/configDocs.ts).
 > Do not edit by hand — run `pnpm gen:config-docs` instead.
 
-_130 configuration knobs across 19 sections · last regenerated 2026-12-14._
+_130 configuration knobs across 19 sections · last regenerated 2026-12-23._
 
 Every knob in the admin console has an in-app `i` icon next to it that opens a longer-form explanation. The same content is mirrored here so you can search, link, and review configuration choices outside the app.
 
@@ -121,11 +121,11 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Which LLM writes the plain-English read on each report after noise is filtered out.
 
-**How it works** — Stage 2 is the deep classifier — it labels severity, category, intent, dedup hints, and reproduction steps. The choice trades cost vs depth: Sonnet 5.5 is the recommended default; Opus is slow but catches subtle cases; Haiku 5.5 costs about a twentieth of Sonnet 5.5 but is rougher. The selected model is read on every report, so changes apply immediately to new traffic.
+**How it works** — Stage 2 is the deep classifier — it labels severity, category, intent, dedup hints, and reproduction steps. The choice trades cost vs depth: Sonnet 5.5 is the recommended default; Opus is slow but catches subtle cases; Haiku costs far less but is rougher. The picker shows each price. The selected model is read on every report, so changes apply immediately to new traffic.
 
 **Default** — `claude-sonnet-5-5`
 
-**Recommended** — `claude-opus-5-5`. The diagnosis reads code and logs to find a root cause: the agentic coding and knowledge work Opus 5.5 is built for, and Anthropic suggests starting most workloads there. It costs about twice Sonnet 5.5 ($4 / $20 against $2 / $10 per million tokens), once per report that reaches diagnosis. Sources: [Anthropic: Models overview](https://platform.claude.com/docs/en/models/overview), [Anthropic: Choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model) (read 2026-10-22).
+**Recommended** — `Claude Opus`. The diagnosis reads code and logs to find a root cause: the agentic coding and knowledge work Opus is built for, and Anthropic suggests starting most workloads there. It costs more than Sonnet, once per report that reaches diagnosis. The picker names the newest Opus and its price. Sources: [Anthropic: Models overview](https://platform.claude.com/docs/en/models/overview), [Anthropic: Choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model) (read 2026-10-22).
 
 **Where it lives** — table `project_settings.stage2_model` · endpoint `PATCH /v1/admin/settings` · read by `classify-report edge function`
 
@@ -141,11 +141,11 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Which Claude model runs the fast first pass on every report.
 
-**How it works** — Stage 1 reads each new report, filters spam and test noise, and sorts the easy bugs. Only reports it is unsure about go on to the triage model. Haiku 4.5 is the default; Haiku 5.5 costs a tenth as much per token. Only Claude models are accepted, because Stage 1 calls Claude first and OpenAI only as a fallback.
+**How it works** — Stage 1 reads each new report, filters spam and test noise, and sorts the easy bugs. Only reports it is unsure about go on to the triage model. Haiku 4.5 is the default; newer Haiku models cost less, and the picker shows each price. Only Claude models are accepted, because Stage 1 calls Claude first and OpenAI only as a fallback.
 
 **Default** — `claude-haiku-4-5 (stored as claude-haiku-4-5-20251001, the same model)`
 
-**Recommended** — `claude-haiku-5-5`. The quick check sorts every report: high-volume classification, which Anthropic positions Haiku for. Haiku 5.5 costs a tenth of Haiku 4.5 ($0.10 / $0.50 against $1 / $5 per million tokens). Sources: [Anthropic: Models overview](https://platform.claude.com/docs/en/models/overview), [Anthropic: Choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model) (read 2026-10-22).
+**Recommended** — `Claude Haiku`. The quick check sorts every report: high-volume classification, which Anthropic positions Haiku for. The picker names the newest Haiku and its price. Sources: [Anthropic: Models overview](https://platform.claude.com/docs/en/models/overview), [Anthropic: Choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model) (read 2026-10-22).
 
 **Where it lives** — table `project_settings.stage1_model` · endpoint `PATCH /v1/admin/settings` · read by `fast-filter edge function`
 
@@ -165,7 +165,7 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Default** — `claude-sonnet-5-5`
 
-**Recommended** — `claude-sonnet-5-5`. Never the model it checks: a model scores text it finds more probable higher (self-preference). With diagnosis on Opus 5.5, Sonnet 5.5 checks it from outside at half the price. Sources: [Adaline: LLM-as-a-judge reliability and bias (2026-04-08)](https://www.adaline.ai/blog/llm-as-a-judge-reliability-bias), [Future AGI: Evaluating LLM judge bias mitigation (2026)](https://futureagi.com/blog/evaluating-llm-judge-bias-mitigation-2026/) (read 2026-10-22).
+**Recommended** — `Claude Sonnet`. Never the model it checks: a model scores text it finds more probable higher (self-preference). With diagnosis on Opus, Sonnet checks it from outside at a lower price. Sources: [Adaline: LLM-as-a-judge reliability and bias (2026-04-08)](https://www.adaline.ai/blog/llm-as-a-judge-reliability-bias), [Future AGI: Evaluating LLM judge bias mitigation (2026)](https://futureagi.com/blog/evaluating-llm-judge-bias-mitigation-2026/) (read 2026-10-22).
 
 **Where it lives** — table `project_settings.judge_model` · endpoint `PATCH /v1/admin/settings` · read by `judge-batch edge function`
 
@@ -181,11 +181,11 @@ Every knob in the admin console has an in-app `i` icon next to it that opens a l
 
 **Summary** — Which Claude model Mushi Mushi's own fix agent writes code fixes with.
 
-**How it works** — When Mushi Mushi drafts a fix itself (agent claude_code), it sends the report, the relevant files and your repo context to this model and turns its edits into a draft pull request. Sonnet 5.5 is the default. Haiku 5.5 costs a twentieth as much and suits small, local fixes; Opus 5.5 costs twice as much and suits hard, cross-file bugs. Cursor Cloud and GitHub cloud agents use their own model settings.
+**How it works** — When Mushi Mushi drafts a fix itself (agent claude_code), it sends the report, the relevant files and your repo context to this model and turns its edits into a draft pull request. Sonnet 5.5 is the default. Haiku costs far less and suits small, local fixes; Opus costs more and suits hard, cross-file bugs. Cursor Cloud and GitHub cloud agents use their own model settings.
 
 **Default** — `claude-sonnet-5-5`
 
-**Recommended** — `claude-opus-5-5`. Writing a fix is agentic coding, which Anthropic recommends Opus 5.5 for. A fix that fails review costs another run, so the stronger model is usually cheaper per merged fix. Sources: [Anthropic: Choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model) (read 2026-10-22).
+**Recommended** — `Claude Opus`. Writing a fix is agentic coding, which Anthropic recommends Opus for. A fix that fails review costs another run, so the stronger model is usually cheaper per merged fix. Sources: [Anthropic: Choosing a model](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model) (read 2026-10-22).
 
 **Where it lives** — table `project_settings.claude_default_model` · endpoint `PATCH /v1/admin/settings` · read by `fix-worker edge function`
 

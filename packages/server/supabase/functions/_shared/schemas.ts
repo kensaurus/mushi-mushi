@@ -107,12 +107,13 @@ export const reportSubmissionSchema = z.object({
     // v2 inventory hints (whitepaper §4.7) — both optional for back-compat
     // with older SDKs. The Triage LLM v2 prompt grounds against these to
     // map a freeform report to an Action node in the bidirectional graph.
-    route: z.string().max(500).optional(),
-    nearestTestid: z.string().max(120).optional(),
+    route: label(500).optional(),
+    nearestTestid: label(120).optional(),
   }).passthrough(),
 
   consoleLogs: boundedArray(z.object({
     level: z.enum(['log', 'warn', 'error', 'info', 'debug']),
+    // Long texts are cut at ingest, after they are cleaned (report-limits.ts).
     message: z.string(),
     timestamp: z.number(),
     stack: z.string().optional(),

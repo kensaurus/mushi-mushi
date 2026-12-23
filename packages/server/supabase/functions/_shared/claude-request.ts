@@ -16,6 +16,8 @@
 //   the Messages API — so they are unit-testable from vitest without the SDK.
 // =============================================================================
 
+import { compareVersions, parseModelLine } from './model-line.ts'
+
 export type ClaudeEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /** Beta header for `fallbacks: "default"` (server-side refusal fallback). */
@@ -38,31 +40,75 @@ function bareModelId(model: string): string {
   return key.includes('/') ? key.split('/').slice(-1)[0] : key
 }
 
+/** `claude-opus-5-6` → family "opus", version [5, 6]; null for an id with no version. */
+function claudeRelease(model: string): { family: string; version: number[] } | null {
+  const p = parseModelLine(bareModelId(model))
+  return p?.line.startsWith('claude-') ? { family: p.line.slice('claude-'.length).split('-')[0]!, version: p.version } : null
+}
+
+const from = (version: readonly number[], first: readonly number[]): boolean => compareVersions(version, first) >= 0
+
+/** The first release of each family that takes `fallbacks: "default"`. Haiku has none. */
+const SERVER_FALLBACK_SINCE: Readonly<Record<string, readonly number[]>> = { opus: [5], sonnet: [5, 5], fable: [5, 1] }
+
+/** From this release on the default effort is medium (it was high on Sonnet 5.5), so it is written down. Fable keeps high. */
+const EXPLICIT_EFFORT_SINCE = [5, 6]
+
+/** Families that had a generation before 5; a family first seen later never took the old settings. */
+const OLD_FAMILIES: ReadonlySet<string> = new Set(['opus', 'sonnet', 'haiku'])
+
 /**
- * Request-surface traits per Claude model, from the Claude API model table
- * (cached 2026-09-25). Unknown future ids get the 5.x surface: no sampling
- * knobs and every effort level — the conservative choice, because sending a
- * sampling knob to a model that rejects it is a hard 400 while omitting it on
- * a model that accepts it only costs determinism.
+ * Request-surface traits per Claude model, by family and version (Claude API
+ * model table, read 2026-12-23), so a release after this file gets the rules of
+ * the newest one it follows: no sampling knobs and every effort level. That is
+ * the conservative choice, because sending a sampling knob to a model that
+ * rejects it is a hard 400 while omitting it on a model that accepts it only
+ * costs determinism. An unknown family is never sent the fallback form.
  */
 export function claudeModelTraits(model: string): ClaudeModelTraits {
-  const id = bareModelId(model)
-  // Fable 5.1 / Opus 5.5 / Opus 5 / Sonnet 5.5 accept the "default" fallback form.
-  if (/^claude-(fable-5-1|opus-5-5|opus-5|sonnet-5-5)\b/.test(id)) {
-    return { acceptsSampling: false, effortLevels: ALL_EFFORT, serverSideFallback: true }
-  }
-  // Sonnet 5, Fable 5, Opus 4.7 / 4.8: sampling removed, effort supported.
-  if (/^claude-(sonnet-5|fable-5|opus-4-[7-9])\b/.test(id)) {
-    return { acceptsSampling: false, effortLevels: ALL_EFFORT, serverSideFallback: false }
-  }
-  // Opus / Sonnet 4.6 and older, Haiku 4.5: sampling allowed. Effort is
+  const release = claudeRelease(model)
+  // Opus / Sonnet 4.6 and older, every Haiku 4: sampling allowed. Effort is
   // withheld even where the API takes it (4.5 / 4.6), so a per-project
   // override onto one of these models sends exactly the request it sent
   // before the migration (temperature 0, default effort).
-  if (/^claude-(haiku|sonnet|opus)-[34]\b|^claude-3/.test(id)) {
+  if (release && OLD_FAMILIES.has(release.family) && !from(release.version, release.family === 'opus' ? [4, 7] : [5])) {
     return { acceptsSampling: true, effortLevels: [], serverSideFallback: false }
   }
-  return { acceptsSampling: false, effortLevels: ALL_EFFORT, serverSideFallback: false }
+  const since = release ? SERVER_FALLBACK_SINCE[release.family] : undefined
+  return { acceptsSampling: false, effortLevels: ALL_EFFORT, serverSideFallback: !!since && from(release!.version, since) }
+}
+
+/** `thinking` as a route row or a caller writes it. */
+export type ClaudeThinking = { type?: unknown } & Record<string, unknown>
+
+/**
+ * The `thinking` value this model accepts, or undefined to leave it out (the
+ * model then decides). A value the model refuses is a 400, and a route row can
+ * outlive the model it was written for: `disabled`, `between_tools` and a
+ * token budget are all refused from 5.6 on, where thinking is always on.
+ */
+export function acceptedThinking(model: string, thinking: ClaudeThinking, effort: ClaudeEffort | undefined): ClaudeThinking | undefined {
+  const release = claudeRelease(model)
+  if (!release || (release.family !== 'fable' && !OLD_FAMILIES.has(release.family))) return thinking.type === 'adaptive' ? thinking : undefined
+  const { family, version } = release
+  const upTo = (last: readonly number[]) => compareVersions(version, last) <= 0
+  const lowEnough = effort !== 'xhigh' && effort !== 'max'
+  switch (thinking.type) {
+    case 'adaptive':
+      return from(version, [4, 6]) ? thinking : undefined
+    case 'enabled':
+      return upTo([4, 6]) ? thinking : undefined
+    case 'between_tools':
+      return family === 'sonnet' && compareVersions(version, [5, 5]) === 0 && lowEnough ? thinking : undefined
+    case 'disabled': {
+      if (!from(version, [5])) return thinking
+      if (family === 'sonnet' && upTo([5])) return thinking
+      const withLowEffort = (family === 'opus' && upTo([5])) || (family === 'haiku' && upTo([5, 5]))
+      return withLowEffort && lowEnough ? thinking : undefined
+    }
+    default:
+      return undefined
+  }
 }
 
 /**
@@ -120,7 +166,20 @@ function take(obj: JsonObject, key: string): unknown {
   return value
 }
 
+/** The same schema, also taking null. OpenAPI's `nullable` is not JSON Schema, and Claude 5.6 answers it with a 400. */
+function orNull(schema: JsonObject): JsonObject {
+  const simple = !['enum', 'const', 'allOf', 'anyOf', '$ref', 'properties', 'items'].some((k) => k in schema)
+  if (simple && typeof schema.type === 'string') return { ...schema, type: [schema.type, 'null'] }
+  if (Array.isArray(schema.type) && schema.type.includes('null')) return schema
+  if (Array.isArray(schema.anyOf) && !('type' in schema)) return { ...schema, anyOf: [...schema.anyOf, { type: 'null' }] }
+  return { anyOf: [schema, { type: 'null' }] }
+}
+
 function narrow(src: JsonObject): JsonObject {
+  return take(src, 'nullable') === true ? orNull(narrowSchema(src)) : narrowSchema(src)
+}
+
+function narrowSchema(src: JsonObject): JsonObject {
   const out: JsonObject = {}
   delete src.$schema
 
@@ -278,6 +337,8 @@ export interface ClaudeRequestOptions {
   temperature?: number
   /** Sent only on models that accept it; dropped otherwise. */
   effort?: ClaudeEffort
+  /** A route's `thinking`; sent only when the model takes that value (acceptedThinking). */
+  thinking?: ClaudeThinking
   /** Narrowed JSON Schema for `output_config.format`. */
   outputSchema?: JsonObject
 }
@@ -288,8 +349,10 @@ export interface ClaudeRequest {
 }
 
 /**
- * Build the Messages API body for one call. Never sends `thinking` (omitted =
- * adaptive on the 5.x family, off on older models) or `tool_choice`. On models
+ * Build the Messages API body for one call. `thinking` is left out unless a
+ * route row sets a value this model takes (omitted = adaptive on the 5.x
+ * family, off on older models); where a row asked for no thinking and the
+ * model cannot do that, the effort is low instead. Never sends `tool_choice`. On models
  * that accept sampling knobs, keeps the AI SDK v4 default of `temperature: 0`
  * so a per-project override onto Sonnet 4.6 behaves as it did before.
  */
@@ -300,8 +363,15 @@ export function buildClaudeRequest(opts: ClaudeRequestOptions): ClaudeRequest {
   if (system.length > 0) body.system = system
   if (traits.acceptsSampling) body.temperature = opts.temperature ?? 0
 
+  const thinking = opts.thinking ? acceptedThinking(opts.model, opts.thinking, opts.effort) : undefined
+  if (thinking) body.thinking = thinking
+  const wantedOff = !thinking && (opts.thinking?.type === 'disabled' || opts.thinking?.type === 'between_tools')
+  const release = claudeRelease(opts.model)
+  const mediumByDefault = !!release && release.family !== 'fable' && from(release.version, EXPLICIT_EFFORT_SINCE)
+  const effort = opts.effort ?? (wantedOff ? 'low' : mediumByDefault ? 'medium' : undefined)
+
   const outputConfig: JsonObject = {}
-  if (opts.effort && traits.effortLevels.includes(opts.effort)) outputConfig.effort = opts.effort
+  if (effort && traits.effortLevels.includes(effort)) outputConfig.effort = effort
   if (opts.outputSchema) outputConfig.format = { type: 'json_schema', schema: opts.outputSchema }
   if (Object.keys(outputConfig).length > 0) body.output_config = outputConfig
 
@@ -366,6 +436,17 @@ export function toLegacyUsage(usage: ClaudeUsageLike | null | undefined) {
         cacheReadInputTokens: usage?.cache_read_input_tokens ?? null,
       },
     },
+  }
+}
+
+/** Two answers' tokens together: a thrown-away answer is billed as well. */
+export function addClaudeUsage(a: ClaudeUsageLike, b: ClaudeUsageLike): ClaudeUsageLike {
+  const sum = (x?: number | null, y?: number | null) => (x == null && y == null ? null : (x ?? 0) + (y ?? 0))
+  return {
+    input_tokens: sum(a.input_tokens, b.input_tokens),
+    output_tokens: sum(a.output_tokens, b.output_tokens),
+    cache_creation_input_tokens: sum(a.cache_creation_input_tokens, b.cache_creation_input_tokens),
+    cache_read_input_tokens: sum(a.cache_read_input_tokens, b.cache_read_input_tokens),
   }
 }
 

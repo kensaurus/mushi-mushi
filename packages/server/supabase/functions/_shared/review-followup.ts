@@ -781,7 +781,7 @@ const FOLLOWUP_FENCED_TAGS = ['bug_report', 'review_findings', 'finding', 'ci_fa
 export function fenceFollowupText(text: string): string {
   let out = text
   for (const tag of FOLLOWUP_FENCED_TAGS) {
-    out = out.replace(new RegExp(`<\\s*(/?)\\s*${tag}`, 'gi'), (_m, slash: string) => `<${slash}${tag}_text`)
+    out = out.replace(new RegExp(`<\\s*(?:(/)\\s*)?${tag}`, 'gi'), (_m, slash?: string) => `<${slash ?? ''}${tag}_text`)
   }
   return out
 }

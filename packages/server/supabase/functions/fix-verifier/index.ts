@@ -65,6 +65,7 @@ import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import type { ResolvedKey } from '../_shared/byok.ts'
 import { priceLlmCall } from '../_shared/llm-cost.ts'
 import { extractLlmUsage, recordLlmUsage, servedModel } from '../_shared/llm-usage.ts'
+import { loadKnownModelIds } from '../_shared/known-models.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
 import { mapWithConcurrency } from '../_shared/concurrency.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
@@ -572,7 +573,7 @@ async function runSecondJudge(
     sourceOmitted: diff.sourceOmitted.length > 0,
     fileListIncomplete: diff.fileListIncomplete,
   })
-  const model = servedModel(result, judgeModel)
+  const model = servedModel(result, judgeModel, await loadKnownModelIds(ctx.db))
   const tokens = extractLlmUsage(result)
   const cost = (await priceLlmCall({ model, inputTokens: tokens.inputTokens, outputTokens: tokens.outputTokens })).costUsd
   const record: SecondJudgeRecord = {

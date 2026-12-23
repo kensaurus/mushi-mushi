@@ -24,6 +24,7 @@ import {
 } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { PDCA_DEFAULT_MODEL, pdcaModelError } from '../../_shared/pdca-models.ts'
+import { loadKnownModelIds } from '../../_shared/known-models.ts'
 // A project persona id (ADR 0073); checked here with a regex so `api` does not bundle _shared/personas.ts.
 const PERSONA_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const isPersonaId = (raw: unknown): raw is string => typeof raw === 'string' && PERSONA_ID_RE.test(raw)
@@ -295,8 +296,9 @@ function pdcaRoutes() {
       )
     }
 
+    const known = await loadKnownModelIds(db())
     const modelError =
-      pdcaModelError('primary_model', primary_model) ?? pdcaModelError('judge_model', judge_model)
+      pdcaModelError('primary_model', primary_model, known) ?? pdcaModelError('judge_model', judge_model, known)
     if (modelError) {
       return c.json({ ok: false, error: { code: 'BAD_REQUEST', message: modelError } }, 400)
     }

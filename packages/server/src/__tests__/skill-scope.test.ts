@@ -12,7 +12,7 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () 
 
 const { findActiveSkillBySlug, skillScope } = await import('../../supabase/functions/_shared/skill-catalog.ts')
 const { composeRunPacket, resolveChain } = await import('../../supabase/functions/_shared/skill-packet.ts')
-const { skillHoldReason, skillRepoToken } = await import('../../supabase/functions/_shared/skill-intake.ts')
+const { skillTextHold, skillRepoToken } = await import('../../supabase/functions/_shared/skill-intake.ts')
 
 const skill = (source: string, slug: string, updated: string, chain: string[] = [], body = `${source} text`) => ({
   id: `${source}-${slug}`, source_id: source, slug, title: slug, description: 'd', body_md: body, chain_slugs: chain, is_active: true, updated_at: updated,
@@ -91,9 +91,9 @@ describe('readers stay in scope', () => {
 describe('skill-sync checks', () => {
   const md = (body: string) => `---\nname: x\ndescription: does x\n---\n\n${body}\n`
   it('keeps a skill out when the AI scan is sure, and names the line', () => {
-    expect(skillHoldReason('x', md('Read the file and fix it.'))).toBeNull()
-    const hidden = skillHoldReason('x', md(`Fix it.${String.fromCodePoint(0xe0041, 0xe0042, 0xe0043)}`))
-    expect(hidden).toMatch(/^not stored, line \d+: Hidden characters/)
+    expect(skillTextHold(md('Read the file and fix it.'))).toBeNull()
+    const hidden = skillTextHold(md(`Fix it.${String.fromCodePoint(0xe0041, 0xe0042, 0xe0043)}`))
+    expect(hidden?.why).toMatch(/^Line \d+ has hidden characters/)
   })
   it('reads a public repo with our token and a private one only with the token of the app', async () => {
     const read = (ours: { status: number; private?: boolean }, own: number) => async (token: string | null) => (token === 'ours' ? ours : { status: own })

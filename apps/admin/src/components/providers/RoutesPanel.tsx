@@ -4,6 +4,7 @@
  *            1. overview: one status line, provider cards with their switch, the app × provider
  *               matrix (RoutesOverview);
  *            2. "Cheaper model available", from the weekly model scout's Ops hub event;
+ *               Above it, newer releases already tested on a route, each switched with one press;
  *            3. per app, its fallback orders: features with the same steps fold into one line
  *               ("OpenAI gpt-6-luna → OpenRouter gpt-6-luna → Anthropic claude-haiku-5-5 · 23
  *               features"); clicking one opens it in ChainDrawer. "Show features"
@@ -16,6 +17,7 @@ import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { OpsFeedResponse } from '../../lib/opsTypes'
 import { paramChips } from '../../lib/providersView'
+import type { FollowProposal } from '../../lib/kensaurusOpsTypes'
 import { chainStepStates, chainTitle, modelShort, providerName, scoutSuggestions, type AppChains, type ProviderHealth, type RouteChain } from '../../lib/routeChains'
 import { usePageData } from '../../lib/usePageData'
 import { useActiveOrgId } from '../OrgSwitcher'
@@ -153,11 +155,62 @@ function CheaperModels({ apps, found, failed, appName, onOpen }: { apps: readonl
   )
 }
 
+/** The key a proposal is busy under. */
+export const proposalKey = (p: FollowProposal) => `follow:${p.app}|${p.feature}|${p.priority}`
+
+/** Newer releases of models in use that passed a test call: one press switches every step the test covered. */
+function NewerModels({ proposals, busy, appName, onApply }: { proposals: readonly FollowProposal[]; busy: ReadonlySet<string>; appName: (a: string) => string; onApply: (p: FollowProposal) => void }) {
+  if (proposals.length === 0) return null
+  const item = (p: FollowProposal) => {
+    const key = proposalKey(p)
+    const where = `${appName(p.app)} · ${featureWord(p.feature)}`
+    return (
+      <li key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" data-testid="routes-newer-item">
+        <span className="min-w-0 flex-1">
+          <span className="font-semibold">{where}</span>:{' '}
+          {p.moves.map((m, i) => {
+            const chips = paramChips(m.to_params)
+            return (
+              <span key={m.priority}>
+                {i > 0 && ', and '}
+                {providerName(m.provider)} {modelShort(m.from)} → <span className="font-bold">{modelShort(m.to)}</span>
+                {chips.length > 0 && <span className="text-fg-muted"> ({chips.join(' · ')})</span>}
+              </span>
+            )
+          })}
+          <span className="block text-fg-muted">Waits for you because {p.reason}.</span>
+        </span>
+        <Btn kind="save" size="sm" variant="ghost" disabled={busy.has(key)} aria-label={`Switch ${where} to ${p.moves.map((m) => modelShort(m.to)).join(' and ')}`} onClick={() => onApply(p)}>
+          Switch
+        </Btn>
+      </li>
+    )
+  }
+  return (
+    <Callout tone="neutral" label="Newer model ready">
+      <ul className="flex list-none flex-col gap-1.5 p-0" data-testid="routes-newer">
+        {proposals.slice(0, 5).map(item)}
+      </ul>
+      {proposals.length > 5 && (
+        <details className="mt-1.5 text-xs text-fg-secondary">
+          <summary className="min-h-6 cursor-pointer select-none">Show {proposals.length - 5} more</summary>
+          <ul className="mt-1 flex list-none flex-col gap-1.5 p-0">{proposals.slice(5).map(item)}</ul>
+        </details>
+      )}
+      <p className="mt-1.5 text-xs text-fg-muted">Each answered a test call and costs no more than the model it follows.</p>
+    </Callout>
+  )
+}
+
 export interface RoutesPanelProps {
   apps: readonly AppChains[]
   health: ReadonlyMap<string, ProviderHealth>
   appName: (app: string) => string
   overview: ReactNode
+  proposals: readonly FollowProposal[]
+  /** Keys with a write in flight (proposalKey). */
+  busy: ReadonlySet<string>
+  onApplyProposal: (p: FollowProposal) => void
   /** The last save's outcome when it stopped part-way. */
   report: { app: string; text: string } | null
   onDismissReport: () => void
@@ -167,7 +220,7 @@ export interface RoutesPanelProps {
 type Scout = ReturnType<typeof scoutSuggestions>
 const NO_EVENTS: OpsFeedResponse['events'] = []
 
-export function RoutesPanel({ apps, health, appName, overview, report, onDismissReport, onOpen }: RoutesPanelProps) {
+export function RoutesPanel({ apps, health, appName, overview, proposals, busy, onApplyProposal, report, onDismissReport, onOpen }: RoutesPanelProps) {
   // The scout posts to the Ops hub (kind ai.model_scout, category releases); read it back here.
   const orgId = useActiveOrgId()
   const feed = usePageData<OpsFeedResponse>(orgId ? `/v1/admin/ops/events?org=${encodeURIComponent(orgId)}&category=releases&limit=100` : null, { scope: 'enumeration' })
@@ -192,6 +245,7 @@ export function RoutesPanel({ apps, health, appName, overview, report, onDismiss
         </Callout>
       )}
       {overview}
+      <NewerModels proposals={proposals} busy={busy} appName={appName} onApply={onApplyProposal} />
       {orgId && !(feed.loading && !feed.data) ? <CheaperModels apps={apps} found={found} failed={!!feed.error} appName={appName} onOpen={onOpen} /> : null}
       {apps.length === 0 ? (
         <p className="text-xs text-fg-muted">No routes yet.</p>

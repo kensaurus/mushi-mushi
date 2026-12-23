@@ -55,11 +55,12 @@ let app: Hono
 
 beforeAll(async () => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
-  const [{ registerCostsRoutes }, { registerReleasesRoutes }, { registerJudgeRoutes }] = await Promise.all([
-    import('../../supabase/functions/api/routes/costs.ts'),
-    import('../../supabase/functions/api/routes/releases.ts'),
-    import('../../supabase/functions/api/routes/judge.ts'),
-  ])
+  // One after another: loads that overlap can hand a mock a half-loaded original (vitest), seen on a busy machine.
+  const [{ registerCostsRoutes }, { registerReleasesRoutes }, { registerJudgeRoutes }] = [
+    await import('../../supabase/functions/api/routes/costs.ts'),
+    await import('../../supabase/functions/api/routes/releases.ts'),
+    await import('../../supabase/functions/api/routes/judge.ts'),
+  ]
   app = new Hono()
   registerCostsRoutes(app as never)
   registerReleasesRoutes(app as never)

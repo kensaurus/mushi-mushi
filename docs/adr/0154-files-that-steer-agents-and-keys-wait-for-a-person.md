@@ -3,7 +3,7 @@
 
 Status: Accepted 2026-12-23. Points 1 to 7 follow Kenji's "go ahead - this is really good" on the plan to
 fix what the incident tests of that day found and to release it. Points 8 and 9 were found afterwards and
-decided by the lead agent; Kenji has not reviewed them.
+decided by the lead agent; Kenji has not reviewed them. Point 9 was amended the same day (at the end), also by the lead agent.
 Date: 2026-12-23
 Serves promise: N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
 Amends: ADR [0132](0132-high-risk-fixes-need-a-person-to-read-the-diff.md) §1 (what is high risk) and
@@ -77,3 +77,29 @@ An AI fix is written from text that strangers can send, so its diff is where suc
 - **Key detection in `risk-words.ts`.** That file skips tests, docs and data on purpose.
 - **Filing every skill that runs a script on load.** Many good skills do that.
 - **Filing every AI step in CI.** The usual actions check for write access by themselves.
+
+## Amendment (2026-12-23): the sync also checks a skill's scripts
+
+Decided by the lead agent; Kenji has not reviewed it. Point 9 read only SKILL.md, but a SKILL.md starts scripts.
+
+1. **What is read.** SKILL.md, the scripts in the skill's folder, and a script of the same repo that
+   SKILL.md names by path. The rules are those of the AI scan (`scanAiFiles`); there is no second list. A
+   file without an extension counts as a script when it is executable or named.
+2. **A sure, high finding in any of them keeps the new version out.** A guess does not, so a skill that
+   only starts its own script on load is stored.
+3. **A stored version that can start scripts is taken from agents when a script is the reason**
+   (`agent_skills.is_active = false`, which every reader already respects). The next clean sync turns it on
+   again. A stored version with another text that names no script stays in use.
+4. **Unread is not clean.** When GitHub does not return a script or lists only part of the repo, nothing
+   changes for that skill and the next sync tries again. A link in place of a script or of a `scripts`
+   or `bin` folder, a script that is not plain text, and a skill over the limit (200 scripts or 2 MB) are
+   kept out. One sync reads at most 2,000 scripts.
+5. **Kept out is counted apart from failed**, and the notice says what was found, what agents get now and
+   what to do.
+6. **A commit that an earlier version of the check read is read once more**
+   (`last_sync_stats.checks`).
+
+Measured on 2026-12-23 with the same code: 0 of the 176 skills of the curated pack are kept out, and 0 of 44
+in three public packs. The largest of those skills has 90 scripts and 588 KB. A sync of the curated pack
+after a new commit reads 26 more files from GitHub, on top of the 176 SKILL.md files; a sync without a new
+commit reads no file when the last one was clean, and all of them again when it was not.

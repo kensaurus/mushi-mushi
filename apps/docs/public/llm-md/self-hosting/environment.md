@@ -295,6 +295,7 @@ A Supabase function secret: `supabase secrets set NAME=value` (or Project Settin
 | `LANGFUSE_PUBLIC_KEY` | Optional | — | Langfuse LLM traces. LANGFUSE_HOST is an alias of LANGFUSE_BASE_URL. |
 | `LANGFUSE_SECRET_KEY` | Optional | — | — |
 | `LANGFUSE_BASE_URL` | Optional | — | Unset means Japan. EU keys need https://cloud.langfuse.com, US keys https://us.cloud.langfuse.com. |
+| `LANGFUSE_TRACE_EMBEDDINGS` | Optional | — | Embedding calls stay out of Langfuse, which bills by the item. on sends them too. Their cost is in llm_invocations. |
 | `LANGFUSE_HOST` | Optional | — | — |
 | `SENTRY_DSN_SERVER` | Optional | — | Server errors to Sentry. SENTRY_DSN_SERVER wins; SENTRY_DSN also works. |
 | `SENTRY_DSN` | Optional | — | — |
@@ -353,6 +354,7 @@ The `deploy/.env` file Compose reads. Generate it with `npx mushi-mushi selfhost
 | `LANGFUSE_SECRET_KEY` | Optional | — | Optional: Langfuse tracing |
 | `LANGFUSE_PUBLIC_KEY` | Optional | — | — |
 | `LANGFUSE_BASE_URL` | Optional | — | — |
+| `LANGFUSE_TRACE_EMBEDDINGS` | Optional | — | on sends embedding calls to Langfuse too |
 | `MUSHI_INIT_OWNER_EMAIL` | Optional | — | Optional: headless bootstrap of the first team, app and reporter key (POST /v1/admin/bootstrap). The owner signs up in the console first. |
 | `MUSHI_INIT_ORG_NAME` | Optional | — | — |
 | `MUSHI_INIT_PROJECT_NAME` | Optional | — | — |

@@ -1,27 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { MODEL_OPTIONS, PDCA_DEFAULT_MODEL } from './types'
-import { CLAUDE_MODELS } from '../../lib/claudeModels'
+import { PDCA_DEFAULT_MODEL, pdcaModelOptions } from './types'
+import type { CatalogModel } from '../../lib/claudeModels'
+
+const cat = (id: string, current = true): CatalogModel => ({ id, line: id.split('-')[1], current, price: null, follows: [] })
 
 describe('PDCA model options', () => {
-  it('defaults to Sonnet 5.5 and offers the current Claude models only', () => {
-    expect(PDCA_DEFAULT_MODEL).toBe('claude-sonnet-5-5')
-    const values = MODEL_OPTIONS.map((m) => m.value)
-    expect(values[0]).toBe(PDCA_DEFAULT_MODEL)
-    expect(values).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-1', 'claude-haiku-5-5'])
-    for (const v of values) expect(v.startsWith('claude-')).toBe(true)
+  it("offers the default first, then the newest release of each line the server lists", () => {
+    // claude-opus-5-7 is invented: no file of the console names it.
+    const catalog = [cat('claude-opus-5-7'), cat('claude-opus-5-5', false), cat('claude-sonnet-5-5'), cat('claude-haiku-5-5')]
+    const got = pdcaModelOptions({ source: 'none', models: [], catalog })
+    expect(got.map((o) => o.value)).toEqual([PDCA_DEFAULT_MODEL, 'claude-opus-5-7', 'claude-haiku-5-5'])
+    expect(got[0].label).toBe('Claude Sonnet 5.5 (default)')
+    expect(got[1].label).toBe('Claude Opus 5.7 — agentic coding and knowledge work')
   })
 
-  it('offers only current models from the console catalog, under their catalog names', () => {
-    const current = new Map(CLAUDE_MODELS.filter((m) => m.current).map((m) => [m.id, m.label]))
-    for (const { value, label } of MODEL_OPTIONS) {
-      expect(current.has(value)).toBe(true)
-      expect(label.startsWith(current.get(value)!)).toBe(true)
-    }
-    expect(MODEL_OPTIONS.map((m) => m.label)).toEqual([
-      'Claude Sonnet 5.5 (default)',
-      'Claude Opus 5.5',
-      'Claude Fable 5.1 (most capable)',
-      'Claude Haiku 5.5 (fastest, cheapest)',
-    ])
+  it('is never empty, and Claude only, before the server answers', () => {
+    const got = pdcaModelOptions(null)
+    expect(got[0].value).toBe('claude-sonnet-5-5')
+    expect(got.every((o) => o.value.startsWith('claude-'))).toBe(true)
   })
 })

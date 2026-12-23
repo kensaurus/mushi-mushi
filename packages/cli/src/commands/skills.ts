@@ -5,6 +5,15 @@ import { oneLine } from '../command-helpers.js';
 import type { SkillRow, PipelineRunRow, StepRunRow } from '../cli-types.js';
 import { printErrLine, printLine } from '../print.js';
 
+/** What the last sync stored about a source: which skills it kept out, and why. */
+async function syncNotice(id: string, config: ReturnType<typeof loadConfig>): Promise<string> {
+  const sources = await apiCall<Array<{ id: string; last_sync_error?: string | null }>>(
+    `/v1/admin/skills/sources?project_id=${config.projectId}`, config,
+  )
+  const notice = sources.ok ? sources.data?.find((s) => s.id === id)?.last_sync_error : null
+  return notice || 'The Skill Pipelines page in the console says which skill was kept out, and why.'
+}
+
 export function registerSkillsCommands(program: Command): void {
 const skills = program.command('skills').description('Manage agent skill catalog')
 
@@ -85,12 +94,18 @@ skills
     }
     for (const id of ids) {
       printLine(`Syncing source ${id.slice(0, 8)}…`)
-      const result = await apiCall<{ synced?: number; skipped?: number; errors?: number; status?: 'running' }>(
+      const result = await apiCall<{ synced?: number; skipped?: number; errors?: number; kept_out?: number; status?: 'running' }>(
         `/v1/admin/skills/sources/${id}/sync`, config, { method: 'POST' },
       )
       if (!result.ok) { printErrLine('  Sync failed:', result.error) }
       else if (result.data?.status === 'running') printLine('  Still running in the background; `mushi skills list` shows the result in a few minutes.')
-      else printLine(`  Done: ${result.data?.synced ?? 0} synced, ${result.data?.skipped ?? 0} skipped, ${result.data?.errors ?? 0} errors`)
+      else {
+        const { synced = 0, skipped = 0, errors = 0, kept_out: keptOut = 0 } = result.data ?? {}
+        // The server counts a kept-out skill in `errors` too, for CLIs that don't know `kept_out`.
+        const kept = keptOut > 0 ? `${keptOut} kept out, ` : ''
+        printLine(`  Done: ${synced} synced, ${skipped} skipped, ${kept}${Math.max(0, errors - keptOut)} errors`)
+        if (keptOut > 0) printLine(`  ${await syncNotice(id, config)}`)
+      }
     }
     printLine()
   })

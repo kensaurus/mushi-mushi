@@ -90,6 +90,22 @@ describe('FixRoleModels', () => {
     expect(shown).not.toMatch(/[λθ]|p̂|gpt-|claude-|gemini-/)
   })
 
+  it("says whose figure the cost is when it was copied from the release before", async () => {
+    const last = { ...LAST, model: 'claude-opus-5-7', model_id: 'claude-opus-5-7', cost_value: 0.72, plan_ran: null, candidates: [{ model: 'claude-opus-5-5' }, { model: 'claude-opus-5-7', cost_inherited_from: 'claude-opus-5-5' }] }
+    state.get = { ...ON, roles: { ...ON.roles, review: { ...ON.roles.review, last } } }
+    await render()
+    const why = container.querySelector('[data-testid="fix-role-last-review"] [aria-label]')!.getAttribute('aria-label')!
+    expect(why).toContain('A run is expected to cost $0.72, the figure for Claude Opus 5.5.')
+  })
+
+  it('says a cost is partly the earlier release\'s once some runs of its own are in it', async () => {
+    const last = { ...LAST, model: 'claude-opus-5-7', model_id: 'claude-opus-5-7', cost_value: 0.72, cost_source: 'blend', plan_ran: null, candidates: [{ model: 'claude-opus-5-7', cost_inherited_from: 'claude-opus-5-5' }] }
+    state.get = { ...ON, roles: { ...ON.roles, review: { ...ON.roles.review, last } } }
+    await render()
+    const why = container.querySelector('[data-testid="fix-role-last-review"] [aria-label]')!.getAttribute('aria-label')!
+    expect(why).toContain('A run is expected to cost $0.72, partly from the figure for Claude Opus 5.5.')
+  })
+
   it('names the last model in use, and a viewer reads the choice instead of a dead control', async () => {
     state.get = { ...ON, can_change: false, roles: { ...ON.roles, plan: { ...ON.roles.plan, last: { ...LAST, plan_ran: true } } } }
     await render()

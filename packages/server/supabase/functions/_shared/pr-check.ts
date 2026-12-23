@@ -485,7 +485,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
 
   const reasons: string[] = []
   for (const c of checks) if (c.status === 'fail' && !c.advisory) reasons.push(c.detail)
-  if (!input.filesComplete) reasons.push('GitHub listed more changed files than Mushi Mushi reads (3,000), so the rest were not checked.')
+  if (!input.filesComplete) reasons.push('This pull request is larger than one check reads (3,000 files, or 2 million characters of changes), so the rest was not checked. Look at it yourself, or split it.')
   for (const c of checks) if (c.status === 'not_checked') reasons.push(c.detail)
   for (const c of checks) if (c.status === 'fail' && c.advisory) reasons.push(c.detail)
 

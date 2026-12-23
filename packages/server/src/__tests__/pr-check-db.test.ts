@@ -35,7 +35,7 @@ vi.mock('../../supabase/functions/_shared/screen-pair-db.ts', async (importOrigi
   return { ...real, prScreenPairFor: async (...a: Parameters<typeof real.prScreenPairFor>) => (pairStub.pair as never) ?? real.prScreenPairFor(...a) }
 })
 
-const { checkPullNow, FORK_SCREENS_WHY, overridePrCheck, recheckPrCheck, startPrCheck, sweepPrChecks } = await import('../../supabase/functions/_shared/pr-check-db.ts')
+const { checkPullNow, FORK_SCREENS_WHY, overridePrCheck, PR_CHECK_PATCH_CHARS, recheckPrCheck, startPrCheck, sweepPrChecks } = await import('../../supabase/functions/_shared/pr-check-db.ts')
 type Github = import('../../supabase/functions/_shared/pr-check-db.ts').PrCheckGithub
 
 const { resetRolloutCache } = await import('../../supabase/functions/_shared/rollout.ts')
@@ -766,6 +766,36 @@ describe('sweepPrChecks', () => {
     const d = fakeDb({ row: stale, ring: 0, guards })
     await sweepPrChecks(d.db, deps(fakeGithub({ files: skipGuard, pull: pullOn('claude/fix-checkout') }).gh))
     expect(guardItem(d.row())).toMatchObject({ status: 'fail' })
+  })
+
+  it('starts a stopped check again once; the second time it ends as Not checked and says so on GitHub', async () => {
+    const stale = { ...waiting, status: 'running', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null }
+    const d = fakeDb({ row: stale })
+    // The function dies while it reads the change: nothing after this call is stored.
+    const { gh, calls } = fakeGithub()
+    await expect(sweepPrChecks(d.db, deps({ ...gh, listFiles: async () => { throw new Error('CPU Time exceeded') } }))).resolves.toMatchObject({ finished: 0 })
+    expect(d.row()).toMatchObject({ status: 'running' })
+    d.row()!.updated_at = '2026-12-05T07:20:00Z'
+    let read = 0
+    const r = await sweepPrChecks(d.db, deps({ ...gh, listFiles: async () => { read++; return null } }))
+    expect(r).toMatchObject({ finished: 1, restarted: 0 })
+    expect(read).toBe(0)
+    expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+    expect((d.row()!.reasons as string[])[0]).toContain('stopped twice before it could finish')
+    expect(calls.at(-1)!.body).toMatchObject({ status: 'completed', conclusion: 'action_required' })
+  })
+
+  it('reads a very large change up to the limit, names the rest and never passes it', async () => {
+    const line = '+export const total = items.length\n'
+    const big = `@@ -1 +1 @@\n${line.repeat(Math.ceil(PR_CHECK_PATCH_CHARS / 2 / line.length))}`
+    const files = ['a', 'b', 'c'].map((n) => ({ filename: `supabase/functions/api/${n}.ts`, status: 'modified', patch: big }))
+    const d = fakeDb({ row: { ...waiting, status: 'running', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null } })
+    await sweepPrChecks(d.db, deps(fakeGithub({ files }).gh))
+    expect(d.row()).toMatchObject({ status: 'done', outcome: 'not_checked' })
+    expect((d.row()!.reasons as string[]).join(' ')).toContain('larger than one check reads')
+    const small = fakeDb({ row: { ...waiting, status: 'running', updated_at: '2026-12-05T07:00:00Z', screens_run_id: null } })
+    await sweepPrChecks(small.db, deps(fakeGithub({ files: files.slice(0, 1) }).gh))
+    expect(small.row()).toMatchObject({ status: 'done', outcome: 'pass' })
   })
 
   it('leaves a capture that is still running alone', async () => {

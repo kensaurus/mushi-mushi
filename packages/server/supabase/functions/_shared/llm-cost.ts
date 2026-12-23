@@ -29,9 +29,13 @@ import {
   isUnpriced,
   makeRemotePriceSource,
   priceFor,
+  selectPriceRow,
+  selectTier,
+  type PriceBookRow,
   type PriceSource,
   type PriceUsage,
 } from './kensaurus-spine/price.ts'
+import { noDearer } from './model-line.ts'
 
 export interface LlmCostInput {
   model: string | null | undefined
@@ -208,11 +212,54 @@ export async function priceLlmCall(input: LlmCostInput): Promise<LlmCost> {
   }
 }
 
+/** The token price row in force for a model id, or null. Throws when the price list cannot be read. */
+async function tokenRow(id: string): Promise<PriceBookRow | null> {
+  const model = id.trim().toLowerCase()
+  const provider = providerForModel(model)
+  const row = selectPriceRow(await priceSource().book(provider, model), provider, model)
+  return row?.unit_kind === 'tokens' ? row : null
+}
+
+/** A model's list price in USD per million tokens (its base tier), or null when the price list has none. */
+export async function listRatesUsd(id: string): Promise<{ input: number; output: number } | null> {
+  const row = await tokenRow(id).catch(() => null)
+  const [input, output] = [row?.input_per_mtok_micro, row?.output_per_mtok_micro]
+  return typeof input === 'number' && typeof output === 'number' ? { input: input / 1_000_000, output: output / 1_000_000 } : null
+}
+
 /**
- * The model ids Mushi Mushi knows how to call. A model registry, not a price
- * list: prices live in the catalog. `servedModel` keeps a provider-reported
- * id only when it is one of these (a dated `gpt-4.1-2025-04-14` would not
- * match any catalog row), and PDCA validates its Claude choices against it.
+ * True when no published rate of `next` is higher than `prev`'s, at any prompt
+ * size either has a rate for. False when either has no price in the book: a
+ * price nobody can read is never called "no dearer".
+ */
+export async function noDearerModel(next: string, prev: string): Promise<boolean> {
+  try {
+    const [n, p] = await Promise.all([tokenRow(next), tokenRow(prev)])
+    if (!n || !p) return false
+    const sizes = [0, ...[...(n.tiers ?? []), ...(p.tiers ?? [])].map((t) => t.when.prompt_tokens_gt + 1)]
+    const rates = (row: PriceBookRow, size: number) => {
+      const r = selectTier(row, size).rates
+      return {
+        input: r.input_per_mtok_micro,
+        output: r.output_per_mtok_micro,
+        cacheRead: r.cached_input_per_mtok_micro,
+        cacheWrite5m: r.cache_write_5m_per_mtok_micro,
+        cacheWrite1h: r.cache_write_1h_per_mtok_micro,
+      }
+    }
+    return sizes.every((size) => noDearer(rates(n, size), rates(p, size)))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The model ids Mushi Mushi knows without asking anyone: what is left when the
+ * daily registry cannot be read (known-models.ts adds the registry's own ids,
+ * so a new release needs no edit here). Not a price list: prices live in the
+ * catalog. `servedModel` keeps a provider-reported id only when it is known (a
+ * dated `gpt-4.1-2025-04-14` would not match any catalog row), and PDCA
+ * validates its Claude choices the same way.
  */
 export const KNOWN_MODEL_IDS: ReadonlySet<string> = new Set([
   'claude-fable-5-2',
@@ -284,10 +331,10 @@ export async function budgetEstimateUsd(input: LlmCostInput): Promise<number | n
 }
 
 /** True when `model` (with or without a vendor prefix) is a model Mushi knows. */
-export function isKnownModel(model: string): boolean {
+export function isKnownModel(model: string, known: ReadonlySet<string> = KNOWN_MODEL_IDS): boolean {
   const key = model.toLowerCase()
   const bare = key.includes('/') ? key.split('/').slice(-1)[0] : key
-  return KNOWN_MODEL_IDS.has(bare)
+  return known.has(bare)
 }
 
 /** Tokens and cost of one model's calls within one run. */

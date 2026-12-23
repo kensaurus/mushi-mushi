@@ -46,6 +46,8 @@ interface LastPick {
   /** 'pct': percent of the pool per run (a metered pool); 'usd': list-price dollars. */
   cost_unit?: 'pct' | 'usd' | null
   cost_source: string | null
+  /** What the pick weighed, this model among it; `cost_inherited_from`: the release its cost was copied from. */
+  candidates?: Array<{ model: string; cost_inherited_from?: string }> | null
   risk_tier?: number | null
   /** The pick's stored reason; for an optimiser review, V_tier with its n and source. */
   why?: string | null
@@ -92,7 +94,8 @@ function pickWords(role: Role, last: LastPick): string {
     out.push(role === 'review' ? `It expects about ${n} in 100 of its reviews to be right.` : `It expects about ${n} in 100 of its fixes to pass.`)
   }
   const cost = costText(last)
-  if (cost) out.push(`A run costs ${cost}.`)
+  const costFrom = last.candidates?.find((c) => c.model === last.model_id)?.cost_inherited_from
+  if (cost) out.push(costFrom ? `A run is expected to cost ${cost}, ${last.cost_source === 'blend' ? 'partly from ' : ''}the figure for ${cursorModelName(costFrom)}.` : `A run costs ${cost}.`)
   if (last.source === 'optimiser') out.push('It weighs the two against the credit you have left.')
   if (role === 'plan' && last.plan_ran === false) out.push('No plan was written: it was not expected to be worth its cost.')
   return out.join(' ')

@@ -26,17 +26,18 @@ const CLAUDE_MODEL_ID_RE = /^claude-[a-z0-9][a-z0-9.-]{1,60}$/
  * Validation for `primary_model` / `judge_model` on POST /v1/admin/pdca.
  * Absent is fine (the default applies). Anything else must be a Claude id
  * that the runner can call: it resolves (retired ids map to the default,
- * dated Haiku to its alias) to a Claude model Mushi knows (KNOWN_MODEL_IDS).
+ * dated Haiku to its alias) to a Claude model Mushi knows: `known`, which the
+ * route reads from the registry (known-models.ts), else KNOWN_MODEL_IDS.
  * So the console's choices pass, and a typo such as `claude-foo` is refused
  * here instead of failing the run later.
  */
-export function pdcaModelError(field: string, raw: unknown): string | null {
+export function pdcaModelError(field: string, raw: unknown, known: ReadonlySet<string> = KNOWN_MODEL_IDS): string | null {
   if (raw === undefined || raw === null || raw === '') return null
   const message = `${field} must be a Claude model id such as ${PDCA_DEFAULT_MODEL}.`
   if (typeof raw !== 'string' || !CLAUDE_MODEL_ID_RE.test(raw.trim())) return message
   const resolved = resolvePdcaModel(raw)
-  if (!resolved.startsWith('claude-') || !KNOWN_MODEL_IDS.has(resolved)) {
-    return `${field} "${raw.trim().slice(0, 64)}" is not a Claude model Mushi Mushi knows. Use ${PDCA_DEFAULT_MODEL}, claude-opus-5-5, claude-fable-5-1 or claude-haiku-5-5.`
+  if (!resolved.startsWith('claude-') || !known.has(resolved)) {
+    return `${field} "${raw.trim().slice(0, 64)}" is not a Claude model Mushi Mushi knows. Use ${PDCA_DEFAULT_MODEL}, or pick another from the list on the Improvement runs page.`
   }
   return null
 }

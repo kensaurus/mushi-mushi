@@ -93,6 +93,7 @@ import { isClaudeRefusal, resolveClaudeModel } from '../_shared/claude-request.t
 import { isQuotaMessage } from '../_shared/llm-quota.ts'
 import { priceLlmCall } from '../_shared/llm-cost.ts'
 import { recordLlmUsage, extractLlmUsage, servedModel } from '../_shared/llm-usage.ts'
+import { loadKnownModelIds } from '../_shared/known-models.ts'
 import { sanitizeForLLM } from '../_shared/sanitize.ts'
 import { mapWithConcurrency } from '../_shared/concurrency.ts'
 import { startCronRun } from '../_shared/telemetry.ts'
@@ -1390,7 +1391,7 @@ export async function reviewOne(db: SupabaseClient, row: QueueRow, deps: ReviewD
     fileListIncomplete: diff.fileListIncomplete || !listed.complete,
     ...(members.length && attempt.report_id ? { memberReportIds: [attempt.report_id, ...members.map((m) => m.id)] } : {}),
   })
-  const model = servedModel(result, reviewModel)
+  const model = servedModel(result, reviewModel, await loadKnownModelIds(db))
   // The summary a person reads: chat wrapper stripped, AI tells counted and
   // logged per model. Measure only; it never changes the verdict (Q8).
   const review: NormalizedReview = {

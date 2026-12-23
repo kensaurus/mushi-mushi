@@ -28,7 +28,7 @@
  *
  * Never throws, never mutates its input. No Deno or network imports.
  */
-import { scrubCode, scrubPii } from './pii-scrubber.ts'
+import { scrubCode, scrubParams, scrubPii } from './pii-scrubber.ts'
 
 /** Keys whose values identify a person, in metadata, environment and element data. */
 const PERSON_KEY_RE =
@@ -47,7 +47,7 @@ export const codeForModel: Scrub = (text) => (typeof text === 'string' ? scrubCo
 function urlForModel(raw: string): string {
   try {
     const u = new URL(raw)
-    u.searchParams.forEach((_v, k) => u.searchParams.set(k, scrubPii(u.searchParams.get(k) ?? '')))
+    scrubParams(u)
     if (u.username || u.password) {
       u.username = ''
       u.password = ''

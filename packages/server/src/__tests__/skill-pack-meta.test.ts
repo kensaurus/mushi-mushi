@@ -195,10 +195,16 @@ describe('describeSyncFailures', () => {
 describe('canSkipUnchangedCommit', () => {
   const sha = 'd2199b6313f14f1d1e9be807af546df47b89871b'
   it('skips only a clean sync of the same commit, never a full re-sync', () => {
-    expect(canSkipUnchangedCommit({ last_synced_sha: sha, last_sync_error: null }, sha, false)).toBe(true)
-    expect(canSkipUnchangedCommit({ last_synced_sha: sha, last_sync_error: null }, sha, true)).toBe(false)
-    expect(canSkipUnchangedCommit({ last_synced_sha: sha, last_sync_error: '3 of 174 failed' }, sha, false)).toBe(false)
-    expect(canSkipUnchangedCommit({ last_synced_sha: null, last_sync_error: null }, sha, false)).toBe(false)
-    expect(canSkipUnchangedCommit({ last_synced_sha: 'f'.repeat(40) }, sha, false)).toBe(false)
+    const clean = { last_synced_sha: sha, last_sync_error: null, last_sync_stats: emptySyncStats() }
+    expect(canSkipUnchangedCommit(clean, sha, false)).toBe(true)
+    expect(canSkipUnchangedCommit(clean, sha, true)).toBe(false)
+    expect(canSkipUnchangedCommit({ ...clean, last_sync_error: '3 of 174 failed' }, sha, false)).toBe(false)
+    expect(canSkipUnchangedCommit({ ...clean, last_synced_sha: null }, sha, false)).toBe(false)
+    expect(canSkipUnchangedCommit({ ...clean, last_synced_sha: 'f'.repeat(40) }, sha, false)).toBe(false)
+  })
+
+  it('reads a commit again when the sync that read it checked less', () => {
+    expect(canSkipUnchangedCommit({ last_synced_sha: sha, last_sync_error: null, last_sync_stats: { total: 1 } }, sha, false)).toBe(false)
+    expect(canSkipUnchangedCommit({ last_synced_sha: sha, last_sync_error: null, last_sync_stats: null }, sha, false)).toBe(false)
   })
 })

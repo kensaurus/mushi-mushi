@@ -2370,7 +2370,7 @@ export const MUSHI_DOCS_INDEX: DocIndexEntry[] = [
     route: "/self-hosting/observability",
     markdown: "self-hosting/observability.md",
     keywords: ["self-hosting", "self", "hosting", "observability", "langfuse", "sentry"],
-    headings: ["Langfuse (LLM tracing)", "What gets traced", "Viewing traces", "Sentry (error tracking)", "Admin SPA Sentry", "OpenTelemetry", "Health dashboard"],
+    headings: ["Langfuse (LLM tracing)", "Cost", "What gets traced", "Viewing traces", "Sentry (error tracking)", "Admin SPA Sentry", "OpenTelemetry", "Health dashboard"],
     excerpt: "Wire Langfuse LLM tracing and Sentry error tracking into a self-hosted Mushi Mushi server. The Edge Function secrets and what each trace records.",
   },
   {

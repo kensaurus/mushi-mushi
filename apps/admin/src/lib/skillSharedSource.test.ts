@@ -32,6 +32,7 @@ describe('skillSharedSource', () => {
       'Last sync: 20 updated, 154 unchanged',
     )
     expect(syncStatsLine({ total: 174, synced: 60, failed: 114 })).toBe('Last sync: 60 updated, 114 failed')
+    expect(syncStatsLine({ total: 3, synced: 1, kept_out: 1, failed: 1 })).toBe('Last sync: 1 updated, 1 kept out, 1 failed')
     expect(syncStatsLine({ total: 0 })).toBe('Last sync: no skill files found')
     expect(syncStatsLine(null)).toBeNull()
   })

@@ -35,7 +35,7 @@
  * Each repo's executor runs the wire formats and its own wallet debit.
  */
 
-export const CLIENT_VERSION = '1.2.0'
+export const CLIENT_VERSION = '1.3.0'
 
 export type Tier = 'fast' | 'standard' | 'premium'
 export type ProviderState = 'ok' | 'degraded' | 'down'
@@ -98,6 +98,9 @@ const MAX_CACHE_KEYS = 500
 
 // ─── Baked last resort ──────────────────────────────────────────────────────
 
+// Generated: scripts/sync-ai-routes-client.mjs --bake writes the model ids from
+// the live route rows (the oldest version of each line still in use, because
+// one list serves every app). Do not change an id by hand.
 const BAKED: Readonly<Record<Tier, ReadonlyArray<[string, string, Record<string, unknown>]>>> = {
   fast: [
     ['openai', 'gpt-6-luna', { reasoning_effort: 'none' }],
@@ -348,6 +351,29 @@ const PAYMENT_MARKERS: readonly string[] = [
   'requires more credits',
 ]
 
+/**
+ * Lower-case substrings of a 400 that says the MODEL is unknown or does not take
+ * a setting of the request, or that the account lacks the data retention the
+ * model needs. Every such call will fail, so a person, or kenji's undo of an
+ * automatic model switch, must act. A 400 about our own content (too long, a
+ * broken image, an invalid schema, an edited history) matches none of these.
+ */
+const MODEL_REFUSAL_MARKERS: readonly string[] = [
+  'supported for this model',
+  'supported on this model',
+  'supported with this model',
+  'deprecated for this model',
+  'disabled on this model',
+  'off on this model',
+  'this model does not support',
+  'does not support tool types',
+  'must have data retention enabled',
+  'reasoning is mandatory',
+  'unsupported_parameter',
+  'unsupported_value',
+  'model_not_found',
+]
+
 /** Anthropic's real answer for an empty prepaid balance (HTTP 400), for tests and drills. */
 export const ANTHROPIC_LOW_CREDIT_BODY = JSON.stringify({
   type: 'error',
@@ -370,6 +396,7 @@ export function classifyProviderError(status: number, body: string): CallOutcome
   if (status === 402) return 'payment'
   if (status === 401 || status === 403) return 'auth'
   if (status === 404) return 'config'
+  if (status === 400 && MODEL_REFUSAL_MARKERS.some((m) => text.includes(m))) return 'config'
   if (status === 429) return 'rate_limit'
   if (status === 408) return 'timeout'
   if (status === 0) return text.includes('timeout') || text.includes('abort') ? 'timeout' : 'outage'
@@ -393,8 +420,10 @@ function ingestUrlOf(cfg: RoutesConfig): string {
  * Report a failed call a person must fix (auth, payment, config) to kenji's
  * kensaurus-provider-ingest: it opens or bumps the incident, which posts to
  * Slack #alerts and Mushi ops. Other classes are ignored. Never throws; one
- * report per (project, provider, class) per minute per isolate. Only names
- * and the status leave: never a body, a prompt or a key.
+ * report per (project, provider, class) per minute per isolate, and for
+ * `config` one per feature and model too, because kenji puts back a switched
+ * model per feature. Send `status` only when the provider really answered.
+ * Only names and the status leave: never a body, a prompt or a key.
  */
 export async function reportProviderFailure(
   cfg: RoutesConfig,
@@ -411,7 +440,9 @@ export async function reportProviderFailure(
   if (!(REPORTED_OUTCOMES as readonly string[]).includes(r.class)) return
   if (!cfg.token) return
   const now = (cfg.now ?? Date.now)()
-  const key = `${r.project}:${r.provider}:${r.class}`
+  const key = [r.project, r.provider, r.class]
+    .concat(r.class === 'config' ? [r.app, r.feature, r.model] : [])
+    .join(':')
   const last = lastReport.get(key)
   if (last !== undefined && now - last < REPORT_EVERY_MS) return
   lastReport.set(key, now)

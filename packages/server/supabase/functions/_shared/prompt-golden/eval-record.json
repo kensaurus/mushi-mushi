@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-10T16:20:43.658Z",
+  "recordedAt": "2026-12-23T11:03:36.571Z",
   "recordedBy": "pnpm prompts:eval",
   "note": "Golden-set scores for the built-in prompts on the default models (ADR 0089). CI checks that these inputs match the code; review the scores and misses in the diff.",
   "inputs": {
@@ -8,15 +8,15 @@
       "packages/server/supabase/functions/_shared/stage1-prompt.ts": "15f73b814e747a5777b0d515fda8a4979148d1c79965237edc2655112fb6d903",
       "packages/server/supabase/functions/_shared/stage2-prompt.ts": "ff1f44bc15243658fd1ae3b1c272f5f3264a973d937ef1f47ce5fe6d73fabf22",
       "packages/server/supabase/functions/_shared/classify-stage2-schema.ts": "4d0954c98af895dda7c49d7fb55b80a47ba789bed8739daac36d4551fda91947",
-      "packages/server/supabase/functions/_shared/judge-prompt.ts": "0b0b52ae0e56955f89f46809af527f73abdadf152a3306cc35e987ec326c02ad",
+      "packages/server/supabase/functions/_shared/judge-prompt.ts": "293ad15417c3532bce090606a8ee310a65e511f03d8ceddf94f236d0e28e3a68",
       "packages/server/supabase/functions/_shared/plain-writing.ts": "aa3593fbafd0e632170138db2be0330e63ebc18de6d8806a358bbaa05ae442c3",
-      "packages/server/supabase/functions/_shared/untrusted-fence.ts": "8d43d26ddda1cfbda83b44fb7334a997d56455f134edc67ca00ca62903401e98",
+      "packages/server/supabase/functions/_shared/untrusted-fence.ts": "a2da8ce78c86ef601f5ed11d8948d4b72b34bcc792999f0993a00b225a4595a6",
       "packages/server/supabase/functions/_shared/report-category.ts": "2a88410a9ff6bf16df78a4a7d70e24e940c7e585ad4b390127cddc09a0715fa6",
-      "packages/server/supabase/functions/_shared/host-diagnostics.ts": "20c1629aed33a87a6b5bd4194a04f897414c1b1ab5d17539124ee862716d2806",
-      "packages/server/supabase/functions/_shared/sentry-frames.ts": "2400099f91c79b1868165a97b2e6aec10c9ad85688a39e5e0accd8db21664c0c",
-      "packages/server/supabase/functions/_shared/sanitize.ts": "fe5664829479c926256f69fbf790b72d326bb929e141f15d10f03a18d20f3331",
+      "packages/server/supabase/functions/_shared/host-diagnostics.ts": "f9d17ea224eec9a1cb19ae66680b6ab85bca903d0c6f1698a8257e36903adfca",
+      "packages/server/supabase/functions/_shared/sentry-frames.ts": "f595db822a4dd274859c10fb3cb11e9753a40c76f59e25ce7d5f814c8eabcbaf",
+      "packages/server/supabase/functions/_shared/sanitize.ts": "f726f62279e46376b69ad9b8762c4e076eb694e06d4f11716a90aca30669f2ae",
       "packages/server/supabase/functions/_shared/monitoring-impact.ts": "f3d925d46ba43bb81f7aae932e9434513268edfe1dfd4f8ac1b24a67c383aaa3",
-      "packages/server/supabase/functions/_shared/pii-scrubber.ts": "19f038f0a26c3b673e32c60e4454889ebaf0d64036ba8535d6ff2d9f476b4a6b",
+      "packages/server/supabase/functions/_shared/pii-scrubber.ts": "052e19bfd9effc22d08101c5ab392bc61b5be846bae48566180a38178651377a",
       "packages/server/supabase/functions/_shared/prompt-golden.ts": "fb097a947eff29f26122d3e8a1501fb0ff2e7dcd4c6368a67eb7d9b7ad057b0f",
       "packages/server/supabase/functions/_shared/prompt-eval.ts": "7a8b9aedcc3a85b84e4a9510ccf258c5663fc34fe91f38617531912f37a196b8",
       "packages/server/supabase/functions/_shared/experience-breakdown.ts": "47555d786eb37c4c06dd7de80c0c825e0f43b91391042d4aae9ff39b4b32efeb"
@@ -60,21 +60,12 @@
       "datasetId": "stage2-golden",
       "datasetSha256": "df6d352172e45e8093a5bb7a09bde9b65d85ccbc1210e64106c04e13f46106e8",
       "caseCount": 23,
-      "passedCount": 22,
-      "score": 0.9855,
+      "passedCount": 23,
+      "score": 1,
       "minScore": 0.7,
       "passed": true,
-      "previousScore": 0.971,
-      "misses": [
-        {
-          "id": "s2-ebt-dup-load-more",
-          "got": {
-            "category": "bug",
-            "severity": "medium",
-            "eb_primary": "mis"
-          }
-        }
-      ]
+      "previousScore": 0.9855,
+      "misses": []
     },
     "judge": {
       "model": "claude-sonnet-5-5",
@@ -86,7 +77,7 @@
       "score": 0.9722,
       "minScore": 0.75,
       "passed": true,
-      "previousScore": 0.9583,
+      "previousScore": 0.9722,
       "misses": [
         {
           "id": "j-bd-disagree-locale-missing-as-lang",
