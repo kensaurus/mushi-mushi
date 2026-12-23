@@ -15,6 +15,7 @@ scorecards, whose 0–10 screen scores this gate compares), ADR
 [0053](0053-fresh-eyes-runs-may-sign-up.md) (first-time user tests).
 
 Code: `_shared/quality-gate.ts` (pure: checks and verdict),
+`_shared/quality-gate-risk.ts` (pure: the risk rules for changed files),
 `_shared/quality-gate-db.ts` (gather, evaluate, store, approve),
 `_shared/quality-rollback.ts` + `quality-rollback-github.ts` (revert a fix,
 roll back a release), `_shared/auto-decide.ts` (`gateQueue`),

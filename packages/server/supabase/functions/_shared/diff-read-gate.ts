@@ -20,7 +20,7 @@
  *                  ADR 0124's "missing table = not recorded" for records.
  */
 
-import { changeRisk } from './quality-gate.ts'
+import { changeRisk } from './quality-gate-risk.ts'
 import { IN_CODE_KEY } from './diff-secrets.ts'
 import { fixRisk } from './expectation-contract.ts'
 

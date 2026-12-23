@@ -429,6 +429,7 @@ describe('the scan', () => {
     const section = (text: string) => text.slice(text.indexOf('export type AiPathKind')).split('// ── shared text helpers')[0]!.trim()
     expect(section(at('ai-scan/paths.ts'))).toBe(section(at('ai-scan/core.ts')))
     expect(section(at('ai-scan/paths.ts'))).toContain('export function aiPathKind')
-    expect(at('quality-gate.ts')).not.toContain('ai-scan/core.ts')
+    expect(at('quality-gate-risk.ts')).toContain("from './ai-scan/paths.ts'")
+    for (const f of ['quality-gate.ts', 'quality-gate-risk.ts']) expect(at(f), f).not.toContain('ai-scan/core.ts')
   })
 })

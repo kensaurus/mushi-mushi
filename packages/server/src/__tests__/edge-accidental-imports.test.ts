@@ -114,3 +114,19 @@ describe('sameCommit apart from the recipe drift rules', () => {
     expect(drift.sameCommit).toBe(small.sameCommit)
   })
 })
+
+describe('the risk rules apart from the quality gate', () => {
+  it('quality-gate-risk.ts imports only the path and word lists, and api uploads neither the gate nor the screens comparison', () => {
+    expect(imports(read('_shared/quality-gate-risk.ts')).sort()).toEqual(['./ai-scan/paths.ts', './check-config-paths.ts', './diff-secrets.ts', './risk-words.ts'])
+    const files = uploads('api/index.ts')
+    expect(files).toContain('_shared/quality-gate-risk.ts')
+    for (const f of ['_shared/quality-gate.ts', '_shared/screen-pair.ts']) expect(files, f).not.toContain(f)
+  })
+
+  it('quality-gate.ts holds no second copy of the rules and passes them on, so its readers are unchanged', async () => {
+    expect(read('_shared/quality-gate.ts')).not.toMatch(/HIGH_RISK|AREA_SEVERITY/)
+    const risk = await import('../../supabase/functions/_shared/quality-gate-risk.ts')
+    const gate = await import('../../supabase/functions/_shared/quality-gate.ts')
+    for (const name of ['changeRisk', 'isUiPath', 'pathRisk', 'riskSeverity', 'STARTS_PROGRAMS'] as const) expect(gate[name], name).toBe(risk[name])
+  })
+})
