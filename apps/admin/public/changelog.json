@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-23-count-visits-switch",
+      "date": "2026-12-23",
+      "title": "A switch per app: Count visits",
+      "summary": "Turn it off and Mushi Mushi stores no visits, page views, product events, sign-ins or pages found while people browse for that app. The server refuses them, so it also works for people on an old version of your app. User activity, Users & funnels and Journeys then say it is switched off instead of showing zeros. Bug reports and rewards stay as they are.",
+      "upgrade": {
+        "change": "Nothing for an app that leaves the switch on. When Mushi Mushi cannot read the setting, it now stores none of these for that moment; product events used to be stored then.",
+        "default": "unchanged",
+        "turnOff": "Projects, then the app's SDK settings, Count visits. A change takes up to a minute. What was stored before stays."
+      }
+    },
+    {
       "id": "2026-12-23-see-the-screens-of-any-checked-pull-request",
       "date": "2026-12-23",
       "title": "The screens of a check are easier to find, and say what got worse",

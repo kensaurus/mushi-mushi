@@ -43,6 +43,7 @@ import { registerActivationRoutes } from './routes/activation.ts';
 import { registerBootstrapRoutes } from './routes/bootstrap.ts';
 import { registerIdentitySecretRoutes } from './routes/identity-secret.ts';
 import { registerSessionRoutes } from './routes/sessions.ts';
+import { registerCountVisitsRoutes } from './routes/count-visits.ts';
 import { registerEventRoutes } from './routes/events.ts';
 import { forwardPageView } from './page-view-forward.ts';
 import { registerLifecycleEmailRoutes } from './routes/lifecycle-emails.ts';
@@ -1160,6 +1161,7 @@ forwardToApiMore(['/v1/admin/orgs/:orgId/project-groups', '/v1/admin/orgs/:orgId
 registerBootstrapRoutes(app);
 registerIdentitySecretRoutes(app);
 registerSessionRoutes(app);
+registerCountVisitsRoutes(app);
 registerEventRoutes(app);
 // growth.ts (the growth funnel): api-more since release 9 (api upload budget).
 forwardToApiRepo(['/v1/admin/growth/funnel'], ['GET']);

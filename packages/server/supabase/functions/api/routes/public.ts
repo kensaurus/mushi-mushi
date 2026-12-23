@@ -41,6 +41,7 @@ import { requireSuperAdmin } from '../../_shared/super-admin.ts';
 import { checkIngestQuota } from '../../_shared/quota.ts';
 import { classifyIngestRateLimitError } from './ingest-rate-limit.ts';
 import { claimSenderLimits } from './ingest-sender-limit.ts';
+import { NOT_RECORDED, readCounting } from '../../_shared/count-visits.ts';
 import { currentRegion, lookupProjectRegion, regionEndpoint } from '../../_shared/region.ts';
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../../_shared/webhook-middleware.ts';
 import { getStorageAdapter, invalidateStorageCache } from '../../_shared/storage.ts';
@@ -355,6 +356,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
       .select('project_id, widget_paused, widget_paused_versions')
       .or(`project_id.is.null,project_id.eq.${projectId}`);
     if (switches.error) log.warn('widget switch unread; serving the widget', { projectId, code: switches.error.code });
+    // Unread leaves it out: the server refuses the calls either way (count-visits.ts).
+    const countVisits = (await readCounting(db, projectId)).visits !== 'off';
     const widgetPause = switches.error ? null : widgetPauseFrom(switches.data as WidgetSwitchRow[] | null);
     c.header('Cache-Control', 'private, max-age=60, stale-while-revalidate=300');
     c.header('Vary', 'Origin, X-Mushi-Project, X-Mushi-Api-Key');
@@ -365,6 +368,7 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
         emailProviderConfigured: emailProviderConfigured(),
         vapidPublicKey: getVapidConfig()?.publicKey ?? null,
         widgetPause,
+        countVisits,
       }),
     });
   });
@@ -391,6 +395,8 @@ export function registerPublicRoutes(app: Hono<{ Variables: Variables }>): void 
   app.post('/v1/sdk/discovery', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
     const db = getServiceClient();
+    // "Count visits" off for the app, or unread: a found page says who opened what, so store nothing.
+    if ((await readCounting(db, projectId)).visits !== 'on') return c.json({ ok: true, data: NOT_RECORDED });
 
     // Light per-(project, IP) rate limit. The per-(project, route, user)
     // throttle below only drops DUPLICATE routes — a client walking a synthetic route

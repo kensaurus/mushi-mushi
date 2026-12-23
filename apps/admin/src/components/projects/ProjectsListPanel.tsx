@@ -26,6 +26,8 @@ import { RevealedKeyCard } from '../RevealedKeyCard'
 import { SdkInstallCard } from '../SdkInstallCard'
 import { appKeysAnchorId, clientSnippetKey } from '../../lib/projectKeys'
 import { AssistantConfigCard } from '../AssistantConfigCard'
+import { CountVisitsCard } from '../CountVisitsCard'
+import { countVisitsAnchor } from '../../lib/countVisits'
 import { IdentitySecretCard } from '../IdentitySecretCard'
 import { SdkHealthSummary } from '../SdkHealthSummary'
 import { ConfigHelp } from '../ConfigHelp'
@@ -539,7 +541,7 @@ export function ProjectsListPanel({
           <details
             className="mt-3 border-t border-edge-subtle px-3 pt-3 group"
             data-testid={`sdk-configurator-${project.id}`}
-            open={sdkOpenOverride[project.id] ?? installGuideOpenByDefault(project)}
+            open={sdkOpenOverride[project.id] ?? (location.hash === `#${countVisitsAnchor(project.id)}` || installGuideOpenByDefault(project))}
             onToggle={(e) => {
               const nextOpen = (e.currentTarget as HTMLDetailsElement).open
               onSdkOpenOverrideChange(project.id, nextOpen)
@@ -593,6 +595,9 @@ export function ProjectsListPanel({
                 compact
                 embedded
               />
+              <div className="mt-4 border-t border-edge-subtle pt-4">
+                <CountVisitsCard projectId={project.id} />
+              </div>
               <div className="mt-4 border-t border-edge-subtle pt-4">
                 <AssistantConfigCard projectId={project.id} />
               </div>

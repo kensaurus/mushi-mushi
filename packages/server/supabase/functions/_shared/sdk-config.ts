@@ -250,6 +250,11 @@ export interface NormalizeSdkConfigOptions {
    * `paused` only when on; left out when off or unread (fail open).
    */
   widgetPause?: SdkWidgetPause | null;
+  /**
+   * The app's "Count visits" switch. False emits `countVisits: false` and no
+   * recording window; left out otherwise (count-visits.ts).
+   */
+  countVisits?: boolean;
 }
 
 export function normalizeSdkConfig(row?: SdkConfigRow | null, opts: NormalizeSdkConfigOptions = {}) {
@@ -332,7 +337,7 @@ export function normalizeSdkConfig(row?: SdkConfigRow | null, opts: NormalizeSdk
     // Journey optimizer (ADR 0058): an open recording window, read only by
     // SDKs running `trackSessions: 'on-demand'`. Omitted when closed, so a
     // closed window costs the SDK nothing to check.
-    ...journeyRecording(row, opts.now ?? new Date()),
+    ...(opts.countVisits === false ? { countVisits: false } : journeyRecording(row, opts.now ?? new Date())),
     // Plan 018 §4.1 opt-in channels. A channel is offered to reporters only
     // when the project turned it on AND the server can actually send it, so
     // the widget never shows a checkbox that leads nowhere.

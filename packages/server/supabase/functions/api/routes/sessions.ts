@@ -26,6 +26,10 @@
  * arrive mid-session). Heartbeats and session_end never verify. An
  * unverified or failed token never blocks the write.
  *
+ * Switch: with "Count visits" off for the app, or when that setting could not
+ * be read, nothing is stored and nothing is looked up: no session, page view,
+ * person row or rate-limit row (_shared/count-visits.ts).
+ *
  * Rage clicks (review r3 P2-1, decision D26, lead on the owner's delegation):
  * `rage_clicks` is a count per session and nothing else (no element, text,
  * address or position). session_start sends 0 when the SDK counts them, so a
@@ -47,6 +51,7 @@ import { log } from '../../_shared/logger.ts';
 import { reporterKeyOrNull } from '../../_shared/reporter-token.ts';
 import { isAutomatedUserAgent } from '../../_shared/automated-agent.ts';
 import { MUSHI_USER_TOKEN_HEADER, verifyEndUserToken } from '../../_shared/end-user-identity.ts';
+import { NOT_RECORDED, readCounting } from '../../_shared/count-visits.ts';
 import { claimIngestBudget, clientIp } from './ingest-budget.ts';
 
 /**
@@ -130,6 +135,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
   // CORS is handled by the /v1/sdk/* middleware registered in index.ts.
   app.post('/v1/sdk/session', apiKeyAuth, async (c) => {
     const projectId = c.get('projectId') as string;
+    if ((await readCounting(getServiceClient(), projectId)).visits !== 'on') return c.json({ ok: true, data: NOT_RECORDED });
 
     const budget = await claimIngestBudget(
       getServiceClient(),

@@ -14,7 +14,9 @@ import { usePageData } from '../lib/usePageData'
 import { usePageCopy } from '../lib/copy'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { journeySdkState } from '../lib/journeys'
+import { useCountVisitsOff } from '../lib/countVisits'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { CountVisitsOffNotice } from '../components/CountVisitsOffNotice'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import { Btn, Card, FreshnessPill, Section, StatCard, StatGrid } from '../components/ui'
 import { PageHeaderBar } from '../components/PageHeaderBar'
@@ -64,6 +66,7 @@ export function ActivityPage() {
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
+  const { visitsOff } = useCountVisitsOff(activeProjectId)
 
   const {
     data,
@@ -162,14 +165,15 @@ export function ActivityPage() {
           onRetry={reload}
         />
       )}
-      {data && <ActivityDashboard data={data} sdkInstalled={journeySdkState(setup.activeProject?.steps).installed} />}
+      {data && visitsOff && activeProjectId && <CountVisitsOffNotice projectId={activeProjectId} hasOlder={data.sessions > 0} />}
+      {data && <ActivityDashboard data={data} visitsOff={visitsOff} sdkInstalled={journeySdkState(setup.activeProject?.steps).installed} />}
     </div>
   )
 }
 
 // ─── Dashboard ───────────────────────────────────────────────────────────────
 
-function ActivityDashboard({ data, sdkInstalled }: { data: ActivityData; sdkInstalled: boolean }) {
+function ActivityDashboard({ data, sdkInstalled, visitsOff }: { data: ActivityData; sdkInstalled: boolean; visitsOff: boolean }) {
   const dauSeries = data.dau_series ?? []
   const dauValues = dauSeries.map((p) => p.dau)
   const dauDays = dauSeries.map((p) => p.day)
@@ -184,7 +188,7 @@ function ActivityDashboard({ data, sdkInstalled }: { data: ActivityData; sdkInst
 
   return (
     <div className="space-y-4">
-      {noSessions && (
+      {noSessions && !visitsOff && (
         <Card className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm" data-testid="activity-empty">
           {/* An SDK that already sends reports only lacks session tracking;
               "Check your SDK setup" beside Home's "Sending" read as broken
@@ -204,7 +208,7 @@ function ActivityDashboard({ data, sdkInstalled }: { data: ActivityData; sdkInst
       )}
 
       {/* Devices a day */}
-      {dauValues.length > 0 && (
+      {dauValues.length > 0 && !(noSessions && visitsOff) && (
         <Section title={`Devices a day — last ${data.window_days}d`}>
           <LineSparkline
             values={dauValues}

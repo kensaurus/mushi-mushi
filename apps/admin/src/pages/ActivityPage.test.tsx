@@ -229,4 +229,48 @@ describe('Home views', () => {
     expect(empty.querySelector('a')!.className).toContain('whitespace-nowrap')
     expect(text).not.toContain('Distinct events')
   })
+
+  describe('Count visits switched off', () => {
+    const OFF = { visits: false, productEvents: false, canEdit: true }
+    const activity = (sessions: number) => ({
+      window_days: 30, sessions, completed_sessions: 0, unique_devices: 0, identified_users: 0, avg_page_views: 0, avg_session_minutes: 0,
+      dau_series: [{ day: '2026-11-01', dau: 0 }, { day: '2026-11-02', dau: 0 }], top_routes: [],
+      reports: { total: 0, open: 0, critical: 0, high: 0 }, user_split: { identified: 0, anonymous: 0 },
+    })
+    const notice = () => container.querySelector('[data-testid="count-visits-off"]')
+
+    it('User activity says so in place of zeros and the set-up hint, and links to the switch', async () => {
+      data.byPath = { '/v1/admin/projects/p1/count-visits': OFF, '/v1/admin/activity': activity(0) }
+      const text = await render(ActivityPage)
+      expect(notice()?.textContent).toContain('Count visits is switched off')
+      expect(notice()?.querySelector('a')?.getAttribute('href')).toBe('/projects?project=p1&tab=list#count-visits-p1')
+      expect(text).not.toMatch(/No sessions recorded yet|Devices a day|from before/)
+    })
+
+    it('keeps older numbers and says they are from before', async () => {
+      data.byPath = { '/v1/admin/projects/p1/count-visits': OFF, '/v1/admin/activity': activity(12) }
+      const text = await render(ActivityPage)
+      expect(notice()?.textContent).toContain('from before')
+      expect(text).toContain('Sessions (30d)')
+    })
+
+    it('says nothing while the switch is on or unread', async () => {
+      for (const state of [{ ...OFF, visits: true, productEvents: true }, null]) {
+        data.byPath = { '/v1/admin/projects/p1/count-visits': state, '/v1/admin/activity': activity(0) }
+        expect(await render(ActivityPage)).toContain('No sessions recorded yet')
+        expect(notice()).toBeNull()
+      }
+    })
+
+    it('Users & funnels says so instead of asking for a track() call; product events alone get their own words', async () => {
+      const summary = { window_days: 30, events_total: 0, persons: 0, identified: 0, anonymous: 0, top_events: [], events_per_day: [] }
+      data.byPath = { '/v1/admin/projects/p1/count-visits': OFF, '/v1/admin/events/summary': summary }
+      expect(await render(AnalyticsPage)).not.toContain('No events yet')
+      expect(notice()?.textContent).toContain('Count visits is switched off')
+      data.byPath = { '/v1/admin/projects/p1/count-visits': { ...OFF, visits: true }, '/v1/admin/events/summary': summary }
+      await render(AnalyticsPage)
+      expect(notice()?.textContent).toContain('Product events are switched off')
+      expect(notice()?.querySelector('a')).toBeNull()
+    })
+  })
 })

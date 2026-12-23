@@ -9010,10 +9010,17 @@ Every project gets a **Users & Funnels** page at `/analytics` in the console
 | Retention | Cohorts by first-seen week and the share that came back |
 
 Events are retained for **90 days** per project by default
-(`project_settings.events_retention_days`); a cron deletes older rows. The
-per-project switch `product_events_enabled` turns ingest off; the API then
-answers `200` with `accepted: 0` and `reason: "disabled"` so clients do not
-retry.
+(`project_settings.events_retention_days`); a cron deletes older rows.
+
+**Count visits** turns ingest off for one app: in the console, open
+**Projects**, then the app's SDK settings. The server then stores no visits,
+page views, product events, sign-ins or pages found while people browse,
+whatever version of the SDK the app runs. Bug reports and rewards stay as they
+are. What was stored before stays. A change takes up to a minute.
+
+While it is off, the API answers `200` with `recorded: false`, so clients do not
+retry. The setting `product_events_enabled` in the database turns off product
+events and sign-ins alone.
 
   Report opens, fix pulls and dispatches on your own project are recorded by
   the console as events too, so "did the owner see the diagnosis" is a funnel
@@ -25839,7 +25846,8 @@ Requires a console JWT and the active project (`x-project-id` via `apiFetch`).
 Backed by the `project_activity_summary` RPC.
 
 If numbers are zero after a real install, confirm the SDK has `trackSessions`
-enabled (default on) and that ingest is healthy under [SDK health](/admin/sdk-health).
+enabled (default on), that **Count visits** is on in the app's SDK settings (the page says when it is off),
+and that ingest is healthy under [SDK health](/admin/sdk-health).
 With `trackSessions: 'on-demand'` visits are recorded only while a recording
 window is open on the [Journey optimizer](/admin/journeys) page, or in a tab
 opened with `?mushi_journeys=1`.
