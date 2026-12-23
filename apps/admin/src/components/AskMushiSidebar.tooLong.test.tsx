@@ -11,7 +11,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 const sent = vi.hoisted(() => [] as string[])
 vi.mock('streamdown', () => ({ Streamdown: ({ children }: { children: unknown }) => children }))
 vi.mock('../lib/supabase', () => ({
-  apiFetch: async (path: string, init?: { method?: string; body?: string }) => {
+  apiFetch: async (_path: string, init?: { method?: string; body?: string }) => {
     if (init?.method === 'POST') sent.push(init.body!)
     return { ok: true, data: { threads: [], reply: { kind: 'answer', text: 'fine' }, message: { content: 'fine' } } }
   },
