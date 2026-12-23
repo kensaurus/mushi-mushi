@@ -13,7 +13,8 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import type { PageSignals, PairPage, PairSide } from './screen-pair.ts'
+import type { PageSignals } from './screen-loads.ts'
+import type { PairPage, PairSide } from './screen-pair.ts'
 import { parsePairwiseRecord } from './screen-pairwise.ts'
 
 export const BRANCH_CAPTURE_KIND = 'branch_capture'
@@ -31,6 +32,8 @@ interface HealthFacts {
   errorTexts?: readonly string[]
   settleMs?: number | null
   axe?: { critical?: number; serious?: number; rules?: readonly string[] } | null
+  /** The page's second load (mushi-ux second-load.ts). */
+  second?: HealthFacts | { missing: 'failed' | 'time' }
 }
 
 /** Pure: the deterministic signals a capture measured, or null when its facts do not carry them (older uploads). */
@@ -43,6 +46,7 @@ export function pageSignals(facts: HealthFacts | null | undefined): PageSignals 
     ...(facts.errorTexts ? { errorTexts: facts.errorTexts } : {}),
     axeSerious: axe ? (axe.critical ?? 0) + (axe.serious ?? 0) : 0,
     axeRules: axe?.rules ? [...axe.rules] : [],
+    ...(axe ? {} : { axeMissing: true }),
     controls: [...(facts.controls ?? [])],
     ...(Array.isArray(facts.links) ? { links: facts.links } : {}),
   }
@@ -63,6 +67,17 @@ export function unfinishedPages(pages: ReadonlyArray<{ path: string; facts: Heal
     if (text && typeof p.facts?.settleMs === 'number' && p.facts.settleMs >= NEVER_SETTLED_MS) byText.set(text, [...(byText.get(text) ?? []), p.path])
   }
   return new Set([...byText.values()].filter((paths) => paths.length > 1).flat())
+}
+
+/** Pure: the second load as the comparison reads it, and whether either load never settled. */
+export function pageLoads(facts: HealthFacts | null | undefined, path: string): Pick<PairSide, 'second' | 'neverSettled'> {
+  const second = facts?.second
+  const measured = second && !('missing' in second) ? second : null
+  const never = (f: HealthFacts | null | undefined) => typeof f?.settleMs === 'number' && f.settleMs >= NEVER_SETTLED_MS
+  return {
+    ...(never(facts) || never(measured) ? { neverSettled: true } : {}),
+    ...(second && 'missing' in second ? { second: { missing: second.missing } } : measured ? { second: { signals: pageSignals(measured), broken: pageHealth({ ...measured, path }).broken } } : {}),
+  }
 }
 
 /** How far back a page's own judge spread is read (repeat judgments of one picture). */
@@ -177,7 +192,7 @@ export async function screenPairOfRun(db: SupabaseClient, projectId: string, run
     if (!s) return null
     const health = pageHealth(s.facts ? { ...s.facts, path } : null)
     const judgments = [s.score, s.score_confirm].filter((v): v is number => typeof v === 'number').map(Number)
-    return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded, ...(unfinished[side].has(path) ? { unfinished: true } : {}), signals: pageSignals(s.facts) }
+    return { judgments, shotHash: s.capture_hash, broken: health.broken, signInNeeded: health.signInNeeded, ...(unfinished[side].has(path) ? { unfinished: true } : {}), signals: pageSignals(s.facts), ...pageLoads(s.facts, path) }
   }
   const spreads = await pageSpreads(db, projectId, paths, run.started_at)
   return paths.map((path) => {

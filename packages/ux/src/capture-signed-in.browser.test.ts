@@ -42,6 +42,9 @@ const LINKS: Record<string, string> = {
   '/after': '<a href="/print?token=abc123">Year-end money</a> <a href="/book">Book</a>',
 }
 
+/** How often each of these was opened: their answer depends on it. */
+const opened: Record<string, number> = { '/turns': 0, '/closes': 0 }
+
 let server: Server
 let base: string
 const writes: string[] = []
@@ -69,6 +72,16 @@ beforeAll(async () => {
       }
       res.writeHead(204)
       res.end()
+      return
+    }
+    if (url.pathname in opened) {
+      const n = ++opened[url.pathname]!
+      if (url.pathname === '/closes' && n > 2) {
+        req.socket.destroy()
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/html' })
+      res.end(html('Turns', `<h1>Turns</h1><p>This page counts how often it was opened.</p><button>Opened ${n}</button>`))
       return
     }
     res.writeHead(200, { 'content-type': 'text/html' })
@@ -103,6 +116,9 @@ const request = (password: string): CaptureRequest => ({
   ],
   account: { email: EMAIL, password },
   linkKey: null,
+  loads: 1,
+  minutes: null,
+  commit: null,
   // A plain pages capture: the explore fields at what parseCaptureRequest gives a request without them.
   mode: 'pages',
   budget: { ...EXPLORE_DEFAULTS },
@@ -186,5 +202,32 @@ describe('mushi-ux capture, the links of a page', () => {
     expect(after.Book).toBe(before.Book)
     expect(Object.values(after)).not.toContain(before['Old deal'])
     expect((await capture(null))('/before')).toBeUndefined()
+  }, SIGNED_IN_TEST_MS)
+})
+
+describe('mushi-ux capture for a comparison', () => {
+  it('opens every page once before the first picture, then loads each twice, and marks a second load that failed', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'mushi-capture-'))
+    try {
+      const pages = Object.keys(opened).map((path) => ({ key: path, path, label: path }))
+      const commit = 'c'.repeat(40)
+      expect(await runCaptureRequest({ ...request(PASSWORD), account: null, pages, loads: 2, minutes: 5, commit }, out, () => {})).toMatchObject({ taken: 2, failed: [] })
+      const facts = readdirSync(join(out, 'pages')).map((f) => JSON.parse(readFileSync(join(out, 'pages', f, 'facts.json'), 'utf8')) as { key: string; commit: string; controls: string[]; second: { controls?: string[]; missing?: string } })
+      const of = (key: string) => facts.find((f) => f.key === key)!
+      expect(of('/turns')).toMatchObject({ commit, controls: ['Opened 2'], second: { controls: ['Opened 3'] } })
+      expect(of('/closes')).toMatchObject({ commit, controls: ['Opened 2'], second: { missing: 'failed' } })
+    } finally {
+      rmSync(out, { recursive: true, force: true })
+    }
+  }, SIGNED_IN_TEST_MS)
+
+  it('starts no load once its time is used up, and says so', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'mushi-capture-'))
+    try {
+      const r = await runCaptureRequest({ ...request(PASSWORD), account: null, pages: [{ key: '/before', path: '/before', label: 'x' }], loads: 2, minutes: 0 }, out, () => {})
+      expect(r).toMatchObject({ taken: 0, failed: [{ path: '/before', reason: 'the time for this capture was used up' }] })
+    } finally {
+      rmSync(out, { recursive: true, force: true })
+    }
   }, SIGNED_IN_TEST_MS)
 })

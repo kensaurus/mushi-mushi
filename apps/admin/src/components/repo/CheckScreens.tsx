@@ -10,7 +10,7 @@ import { Badge, Btn, ErrorAlert } from '../ui'
 import { Modal } from '../Modal'
 import { SideBySide, type ScreenShot } from '../ux-runs/SideBySide'
 import { checkScreens, type CheckScreen, type CheckScreenSide } from '../../lib/mushiCheck'
-import { notComparedWords } from '../../lib/qualityGate'
+import { couldNotCompare, notComparedWords } from '../../lib/qualityGate'
 
 function shotOf(side: CheckScreenSide, when: 'Before' | 'After', path: string): ScreenShot {
   const change = when === 'Before' ? 'before the change' : 'with the change'
@@ -26,6 +26,7 @@ function shotOf(side: CheckScreenSide, when: 'Before' | 'After', path: string): 
 /** Why a page was not compared, for a person who sees both pictures and may never have heard how the check compares. */
 function whyLine(why: string): string {
   if (why === 'side_by_side_disagrees') return 'Mushi Mushi could not tell which one is better. Compare them yourself.'
+  if (couldNotCompare(why)) return `This page ${notComparedWords(why)}, so Mushi Mushi cannot say whether the change made it worse. Look at the two pictures, or press Check again.`
   return `This page ${notComparedWords(why)}.`
 }
 
@@ -46,7 +47,7 @@ function Page({ p }: { p: CheckScreen }) {
     <li className="flex min-w-0 flex-col gap-2 border-t border-edge-subtle pt-3" data-testid="check-screen">
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="min-w-0 text-sm font-medium text-fg wrap-anywhere">{p.path === '/' ? 'Start page' : p.path}</h4>
-        {p.worse ? <Badge tone="danger">Got worse</Badge> : p.notCompared ? <Badge tone="warn">Look yourself</Badge> : <Badge tone="neutral">Compared</Badge>}
+        {p.worse ? <Badge tone="danger">Got worse</Badge> : p.notCompared ? <Badge tone="warn">{couldNotCompare(p.notCompared) ? 'Could not be compared' : 'Look yourself'}</Badge> : <Badge tone="neutral">Compared</Badge>}
       </div>
       {p.worse && p.worseWhy && <p className="text-xs text-fg-secondary wrap-anywhere" data-testid="check-screen-worse-why">{sentence(p.worseWhy)}</p>}
       {p.notCompared && !saidByPicture(p) && <p className="text-xs text-fg-secondary">{whyLine(p.notCompared)}</p>}

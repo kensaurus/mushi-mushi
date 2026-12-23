@@ -12,7 +12,8 @@ import { checkRunOutput } from '../../supabase/functions/_shared/pr-check.ts'
 import { DEFAULT_QUALITY_POLICY, screensCheck } from '../../supabase/functions/_shared/quality-gate.ts'
 import { pageSignals } from '../../supabase/functions/_shared/screen-pair-db.ts'
 import { UxScorecardFacts } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
-import { DEFAULT_SCREEN_DROP, fmtScore, notCheckedSummary, pairVerdict, signalRegressions, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
+import { compareLoads, type PageSignals } from '../../supabase/functions/_shared/screen-loads.ts'
+import { DEFAULT_SCREEN_DROP, fmtScore, notCheckedSummary, pairVerdict, type PairPage, type PairSide } from '../../supabase/functions/_shared/screen-pair.ts'
 
 const side = (judgments: number[], over: Partial<PairSide> = {}): PairSide => ({ judgments, shotHash: null, broken: false, signInNeeded: false, ...over })
 const page = (path: string, base: PairSide | null, head: PairSide | null): PairPage => ({ path, base, head })
@@ -67,12 +68,12 @@ describe('pairVerdict', () => {
     const sig = (o: Record<string, unknown> = {}) => ({ overflowX: false, consoleErrors: 0, axeSerious: 0, axeRules: [] as string[], controls: ['Save', 'Delete'], ...o })
     const at = (head: Record<string, unknown>) => pairVerdict([page('/s', side([8, 8], { shotHash: 'a', signals: sig() }), side([9, 9], { shotHash: 'b', signals: sig(head) }))])
     expect(at({ overflowX: true }).line).toBe('Screens: /s got worse: it scrolls sideways now (held)')
-    expect(at({ consoleErrors: 2 }).detail).toContain('2 more console errors')
+    expect(at({ consoleErrors: 2, errorTexts: ['Save failed', 'List failed'] }).verdict).toBe('needs_you')
     expect(at({ axeSerious: 1, axeRules: ['color-contrast'] }).detail).toContain('1 more serious accessibility problem (color-contrast)')
     expect(at({ controls: ['Save'] }).detail).toContain('a button or link is gone ("Delete")')
     expect(at({}).verdict).toBe('ship')
     // Same picture or not, a measured regression counts.
-    expect(pairVerdict([page('/s', side([8], { shotHash: 'x', signals: sig() }), side([8], { shotHash: 'x', signals: sig({ consoleErrors: 1 }) }))]).verdict).toBe('hold')
+    expect(pairVerdict([page('/s', side([8], { shotHash: 'x', signals: sig() }), side([8], { shotHash: 'x', signals: sig({ overflowX: true }) }))]).verdict).toBe('hold')
   })
 
   it('a drop under the threshold ships; the threshold comes from the app', () => {
@@ -150,18 +151,94 @@ describe('console errors by their words (2026-12-22, yen-yen and glot.it)', () =
   const sig = (consoleErrors: number, errorTexts?: string[]) => ({ overflowX: false, consoleErrors, axeSerious: 0, axeRules: [] as string[], controls: ['Save'], ...(errorTexts ? { errorTexts } : {}) })
   const FAIL = 'Failed to load resource: http://127.0.0.1:41001/api/me'
 
+  const at = (base: PageSignals, head: PageSignals) => compareLoads([base], [head])
   it('does not count the same error printed once more, on another port', () => {
-    expect(signalRegressions(sig(3, [FAIL]), sig(4, [FAIL.replace('41001', '41002')]))).toEqual([])
+    expect(at(sig(3, [FAIL]), sig(4, [FAIL.replace('41001', '41002')]))).toEqual({ worse: [], unsure: null })
   })
   it('reports a new error with its words, even when the count went down', () => {
-    expect(signalRegressions(sig(5, [FAIL]), sig(1, ["TypeError: Cannot read properties of undefined (reading 'map')"]))).toEqual([
+    expect(at(sig(5, [FAIL]), sig(1, ["TypeError: Cannot read properties of undefined (reading 'map')"])).worse).toEqual([
       `1 more console error ("TypeError: Cannot read properties of undefined (reading 'map')")`,
     ])
   })
-  it('falls back to the count when a side kept no words, or filled its list', () => {
-    expect(signalRegressions(sig(3), sig(4, [FAIL]))).toEqual(['1 more console error'])
+  it('a higher count without words is not compared: it says nothing about what is new', () => {
+    expect(at(sig(3), sig(4, [FAIL]))).toEqual({ worse: [], unsure: 'errors_unnamed' })
     const full = Array.from({ length: 20 }, (_, i) => `error ${String.fromCharCode(103 + i)}`)
-    expect(signalRegressions(sig(20, full), sig(20, [FAIL]))).toEqual([])
+    expect(at(sig(20, full), sig(20, [FAIL]))).toEqual({ worse: [], unsure: null })
+  })
+  it('leaves out requests the network refused: the app has no backend here', () => {
+    expect(at(sig(0, []), sig(2, ['Failed to load resource: net::ERR_CONNECTION_REFUSED', 'TypeError: Failed to fetch']))).toEqual({ worse: [], unsure: null })
+    expect(at(sig(0, []), sig(1, ['Failed to load resource: the server responded with a status of 404 (Not Found)'])).worse).toHaveLength(1)
+  })
+})
+
+describe('a page loaded twice on each side', () => {
+  const load = (o: Partial<PageSignals> = {}): PageSignals => ({ overflowX: false, consoleErrors: 0, errorTexts: [], axeSerious: 0, axeRules: [], controls: ['Save', 'Delete'], ...o })
+  const twice = (first: Partial<PageSignals>, second: Partial<PageSignals> | { missing: 'failed' | 'time' }, over: Partial<PairSide> = {}) =>
+    side([8, 8], { shotHash: 'a', signals: load(first), second: 'missing' in second ? { missing: second.missing! } : { signals: load(second as Partial<PageSignals>), broken: false }, ...over })
+  const FAULTS: Array<[string, Partial<PageSignals>]> = [
+    ['a button removed', { controls: ['Save'] }],
+    ['a new error text', { consoleErrors: 1, errorTexts: ['The list could not be saved'] }],
+    ['sideways scroll', { overflowX: true }],
+    ['a new accessibility problem', { axeSerious: 1, axeRules: ['button-name'] }],
+  ]
+  it.each(FAULTS)('%s in both loads after the change holds', (_name, fault) => {
+    expect(pairVerdict([page('/s', twice({}, {}), twice(fault, fault))]).verdict).toBe('hold')
+  })
+  it.each(FAULTS)('%s in one load only could not be compared, and neither could one the main version also had once', (_name, fault) => {
+    for (const p of [page('/s', twice({}, {}), twice(fault, {})), page('/s', twice({}, {}), twice({}, fault)), page('/s', twice(fault, {}), twice(fault, fault))]) {
+      const r = pairVerdict([p])
+      expect(r.verdict).toBe('needs_you')
+      expect(r.notChecked).toEqual([{ path: '/s', why: 'loads_differ' }])
+      expect(r.compared).toBe(0)
+    }
+  })
+  it.each(FAULTS)('%s on a page that never settled could not be compared, on two loads or one', (_name, fault) => {
+    const never = { neverSettled: true }
+    expect(pairVerdict([page('/s', twice({}, {}), twice(fault, fault, never))]).notChecked).toEqual([{ path: '/s', why: 'still_loading' }])
+    expect(pairVerdict([page('/s', side([8], { signals: load(), ...never }), side([8], { signals: load(fault) }))]).notChecked).toEqual([{ path: '/s', why: 'still_loading' }])
+  })
+  it('what flickers on both sides is no difference', () => {
+    expect(pairVerdict([page('/s', twice({ controls: ['Save'] }, {}), twice({}, { controls: ['Save'] }))]).verdict).toBe('ship')
+  })
+  it('a page that no longer loads holds only when both loads fail, settled or not', () => {
+    const second = (broken: boolean): Partial<PairSide> => ({ second: { signals: load(), broken } })
+    const good = twice({}, {})
+    expect(pairVerdict([page('/s', { ...good, neverSettled: true }, side([], { broken: true, ...second(true) }))]).verdict).toBe('hold')
+    expect(pairVerdict([page('/s', good, side([], { broken: true, ...second(false) }))]).notChecked).toEqual([{ path: '/s', why: 'loads_differ' }])
+    expect(pairVerdict([page('/s', good, side([8], second(true)))]).notChecked).toEqual([{ path: '/s', why: 'loads_differ' }])
+    expect(pairVerdict([page('/s', side([], { broken: true, ...second(true) }), good)]).notChecked).toEqual([{ path: '/s', why: 'broken' }])
+  })
+  it('a second load that failed or did not fit could not be compared, whatever the first one shows', () => {
+    expect(pairVerdict([page('/s', twice({}, {}), twice({ controls: [] }, { missing: 'failed' }))]).notChecked).toEqual([{ path: '/s', why: 'second_failed' }])
+    expect(pairVerdict([page('/s', twice({}, { missing: 'time' }), twice({}, {}))]).notChecked).toEqual([{ path: '/s', why: 'time_up' }])
+  })
+  it('an accessibility check that did not run in one load proves nothing new', () => {
+    const fault = { axeSerious: 1, axeRules: ['button-name'] }
+    expect(pairVerdict([page('/s', twice({ axeMissing: true }, {}), twice(fault, fault))]).notChecked).toEqual([{ path: '/s', why: 'loads_differ' }])
+  })
+  it('a score drop on a page that never settled could not be compared', () => {
+    expect(pairVerdict([page('/s', side([8, 8], { shotHash: 'a', neverSettled: true }), side([4, 4], { shotHash: 'b' }))]).notChecked).toEqual([{ path: '/s', why: 'still_loading' }])
+  })
+  it('says which pages, why, how often each was loaded and what to do, and never worse or fine', () => {
+    const fault = { controls: ['Save'] }
+    const r = pairVerdict([
+      page('/words', twice({}, {}), twice(fault, fault, { neverSettled: true })),
+      page('/a', twice({}, {}), twice(fault, {})),
+      page('/b', twice({}, {}), twice(fault, {})),
+    ])
+    expect(r.line).toBe('Screens: 3 of 3 pages could not be compared')
+    expect(r.detail).toBe('None of 3 compared. Could not be compared: /a, /b looked different from one load to the next; /words was still loading after 15 s. Pages are loaded twice on each side. Run it again, or look at the two pictures. A page Mushi Mushi could not compare is never a pass.')
+    expect(r.worse).toBeUndefined()
+  })
+  it('stands beside a real loss, and beside the other reasons', () => {
+    const fault = { controls: ['Save'] }
+    const pages = [page('/lost', twice({}, {}), twice(fault, fault)), page('/a', twice({}, {}), twice(fault, {})), page('/new', null, twice({}, {}))]
+    const r = pairVerdict(pages)
+    expect(r.verdict).toBe('hold')
+    expect(r.worse!.map((w) => w.path)).toEqual(['/lost'])
+    expect(r.detail).toContain('Could not be compared: /a looked different from one load to the next.')
+    expect(r.detail).toContain('1 not checked: 1 no base capture.')
+    expect(pairVerdict(pages.slice(1)).line).toBe('Screens: not checked on 2 of 2 pages')
   })
 })
 

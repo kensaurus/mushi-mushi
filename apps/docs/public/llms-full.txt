@@ -29045,6 +29045,14 @@ page, the pages the fix changes, then your most visited pages, 8 at most.
   half a point, sometimes 3, with no code change, so one look never holds a
   fix.
 - A page that loaded before the fix and does not load with it holds the fix.
+- Every page is opened once before the first picture, then loaded twice on each
+  side. What is measured without a score (a missing button, a new error, sideways
+  scroll, an accessibility problem) counts only when both loads before and both
+  loads after agree.
+- A page that looks different, but was still loading after 15 seconds, changed
+  from one load to the next, or failed its second load, **could not be
+  compared**. That is neither worse nor fine. The check names the page and the
+  reason: run it again, or look at the two pictures.
 - A page Mushi Mushi could not compare (it needs a sign-in, it did not load
   without your secrets, or it has no "before") is **Not checked**, and a
   person looks.

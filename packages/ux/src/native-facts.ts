@@ -148,12 +148,6 @@ export function screenPath(name: string): string {
 const clampDim = (n: number) => Math.max(200, Math.min(4000, Math.round(n)))
 
 /**
- * Pure: complete scorecard facts for one native screen. `given` is what the
- * driver wrote in facts.json (any subset; a field there wins), `nodes` the
- * hierarchy when one was dumped, `png` the settled screenshot's size, `scale`
- * the device's pixel ratio (pixels per point; 1 keeps pixels).
- */
-/**
  * What only the comparison of two captures reads (the errors' words, the links' fingerprints, the second
  * load, the commit). This list names every fact the upload keeps, so until 2026-12-23 it dropped them:
  * errors were compared by their count, and a renamed link read as gone.
@@ -167,6 +161,12 @@ function comparedFacts(g: Partial<ComparedFacts>): Partial<ComparedFacts> {
   }
 }
 
+/**
+ * Pure: complete scorecard facts for one native screen. `given` is what the
+ * driver wrote in facts.json (any subset; a field there wins), `nodes` the
+ * hierarchy when one was dumped, `png` the settled screenshot's size, `scale`
+ * the device's pixel ratio (pixels per point; 1 keeps pixels).
+ */
 export function nativeFacts(input: { folder: string; given?: Partial<UxPageFacts> | null; nodes?: readonly NativeNode[] | null; png?: { width: number; height: number } | null; scale?: number }): UxPageFacts {
   const g = input.given ?? {}
   const content = input.nodes?.length ? nodesToContent(input.nodes) : { text: '', controls: [], headings: [] }

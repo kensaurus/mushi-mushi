@@ -8,7 +8,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
-import { pageHealth, screenPairFor, sidePageKey, splitSidePageKey, unfinishedPages } from '../../supabase/functions/_shared/screen-pair-db.ts'
+import { UxScorecardFacts } from '../../supabase/functions/_shared/ux-scorecard-io.ts'
+import { pageHealth, pageLoads, screenPairFor, sidePageKey, splitSidePageKey, unfinishedPages } from '../../supabase/functions/_shared/screen-pair-db.ts'
 
 const P = 'p1'
 const FIX = 'fix-1'
@@ -38,6 +39,29 @@ describe('pageHealth', () => {
     const wall = { title: 'Sign in to Acme', headings: ['Sign in'], text: 'Welcome back, sign in with your email', controls: ['Email', 'Password', 'Sign in'] }
     expect(pageHealth({ ...wall, path: '/settings' })).toEqual({ broken: false, signInNeeded: true })
     expect(pageHealth({ ...wall, path: '/login' })).toEqual({ broken: false, signInNeeded: false })
+  })
+})
+
+describe('pageLoads', () => {
+  const stored = (over: Record<string, unknown> = {}) => ({
+    key: '/__head__/s', path: '/s', label: 'S', earlyText: '', settleMs: 900, axe: { critical: 0, serious: 0, rules: [] }, overflowX: false, consoleErrors: 0, cls: 0,
+    viewport: { width: 1280, height: 800 }, ...facts('Settings'), ...over,
+  })
+  const second = { ...facts('Settings'), settleMs: 800, axe: null, overflowX: true, consoleErrors: 1, errorTexts: ['The list could not be saved'], links: [{ label: 'New year', to: 'ab12'.repeat(4) }] }
+  it('the second load and the commit survive the upload, and the second load is measured like the first', () => {
+    const kept = UxScorecardFacts.parse(stored({ second, commit: HEAD }))
+    expect(kept).toMatchObject({ commit: HEAD, second: { overflowX: true, errorTexts: ['The list could not be saved'] } })
+    expect(pageLoads(kept, '/s')).toMatchObject({ second: { broken: false, signals: { overflowX: true, axeMissing: true, controls: ['Save'] } } })
+    expect(pageLoads(UxScorecardFacts.parse(stored({ second: { missing: 'time' } })), '/s')).toEqual({ second: { missing: 'time' } })
+  })
+  it('a load that never settled marks the page, also in a capture that loaded it once', () => {
+    expect(pageLoads(stored({ settleMs: 15_385 }), '/s')).toEqual({ neverSettled: true })
+    expect(pageLoads(stored({ second: { ...second, settleMs: 16_000 } }), '/s').neverSettled).toBe(true)
+    expect(pageLoads(stored(), '/s')).toEqual({})
+    expect(pageLoads(null, '/s')).toEqual({})
+  })
+  it('a second load that shows an error page did not load', () => {
+    expect(pageLoads(stored({ second: { ...second, ...facts('500 Internal Server Error') } }), '/s').second).toMatchObject({ broken: true })
   })
 })
 
