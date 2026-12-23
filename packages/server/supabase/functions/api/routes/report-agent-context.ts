@@ -21,6 +21,7 @@ import type { Hono } from 'npm:hono@4';
 import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { adminOrApiKey } from '../../_shared/auth.ts';
+import { agentNoticesOf } from '../../_shared/ai-addressed-text.ts';
 import { composeFixPacket, fixPacketContextFromReport, type FixPacketFile } from '../../_shared/fix-packet.ts';
 import { nativePlaybookForReport } from '../../_shared/native-playbook.ts';
 import { getRelevantCode } from '../../_shared/rag.ts';
@@ -40,7 +41,9 @@ import {
 type Db = ReturnType<typeof getServiceClient>;
 
 const FIX_CONTEXT_COLUMNS =
-  'id, project_id, status, severity, category, component, summary, description, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags';
+  'id, project_id, status, severity, category, component, summary, description, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, ' +
+  // What the two warnings about the report's own text read (AGENT_NOTICE_COLUMNS), beside description.
+  'environment, breadcrumbs, console_logs, network_logs';
 
 function notFound(message: string) {
   return { ok: false as const, error: { code: 'NOT_FOUND', message } };
@@ -146,6 +149,8 @@ export function registerReportAgentContextRoutes(app: Hono<{ Variables: Variable
         component: row.component ?? null,
         summary: row.summary ?? null,
         fix_prompt: fixPacket,
+        // The packet's own warnings, as fields.
+        ...agentNoticesOf(row),
         root_cause: s2.rootCause ?? null,
         suggested_fix: s2.suggestedFix ?? null,
         reproduction_steps: s2.reproductionSteps ?? row.reproduction_steps ?? [],

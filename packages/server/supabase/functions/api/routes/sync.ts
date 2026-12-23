@@ -26,6 +26,7 @@ import { z } from 'npm:zod@3'
 import { ingestKeyExposure } from '../../_shared/key-exposure.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, apiKeyAuth, requireApiKeyScope } from '../../_shared/auth.ts'
+import { agentNoticesOf } from '../../_shared/ai-addressed-text.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { parseUuidParam, dbError, callerCanAccessProject } from '../shared.ts'
 import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts'
@@ -312,7 +313,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
         'id, project_id, description, category, severity, summary, status, created_at, ' +
         'environment, screenshot_path, component, tags, breadcrumbs, ' +
         'sentry_event_id, sentry_release, sentry_environment, sentry_replay_id, ' +
-        'report_group_id, last_reporter_reply_at, last_admin_reply_at',
+        'report_group_id, last_reporter_reply_at, last_admin_reply_at, ' +
+        // Read for the two warnings only (AGENT_NOTICE_COLUMNS); not part of the answer.
+        'console_logs, network_logs',
       )
       .eq('id', id)
       .eq('project_id', projectId)   // prevent cross-project read
@@ -340,9 +343,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       fix_id = group?.fix_id ?? null
     }
 
-    const { screenshot_path, ...rest } = row
+    const { screenshot_path, console_logs: _console, network_logs: _network, ...rest } = row
     const screenshot_url = await signStoredObject(db, projectId, screenshot_path as string | null)
-    return c.json({ ok: true, data: { ...rest, screenshot_url, fix_id } })
+    return c.json({ ok: true, data: { ...rest, ...agentNoticesOf(row), screenshot_url, fix_id } })
   })
 
   // ── GET /v1/sync/reports/:id/timeline ─────────────────────────────────────

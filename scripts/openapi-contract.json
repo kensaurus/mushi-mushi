@@ -38,6 +38,7 @@
     "GET /v1/admin/releases/deploys listReleaseDeploys",
     "GET /v1/admin/reports listReports",
     "GET /v1/admin/reports/{id} getReport",
+    "GET /v1/admin/reports/{id}/fix-context getReportFixContext",
     "GET /v1/admin/telegram/status telegramStatus",
     "GET /v1/health health",
     "GET /v1/intake/voice/sessions voiceIntakeSessions",
@@ -599,9 +600,6 @@
     },
     "GET /v1/admin/reports/{id}/blast-radius": {
       "reason": "no-known-caller"
-    },
-    "GET /v1/admin/reports/{id}/fix-context": {
-      "reason": "repo-script"
     },
     "GET /v1/admin/reports/{id}/replay-url": {
       "reason": "console-only"

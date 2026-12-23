@@ -66,6 +66,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { hashApiKey } from '../../_shared/api-key-mint.ts'
 import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
+import { agentNoticeForReports } from '../../_shared/ai-addressed-text.ts'
 import { composeFixPacket, fixPacketContextFromReport } from '../../_shared/fix-packet.ts'
 import { composeTogetherPacket, FIX_TOGETHER_TAKE, TOGETHER_MAX_PER_PR, togetherSkip } from '../../_shared/fix-together.ts'
 import { CONTINUE_PR_TAKE, PERSON_ANSWER_TAKE, personAnswerForDaemon, personAnswerOf } from '../../_shared/person-answer.ts'
@@ -270,8 +271,10 @@ interface ClaimRow {
 }
 
 const CLAIM_COLUMNS = 'id, lane_id, host_id, project_id, report_id, kind, merge_queue_id, ux_run_id, head_after, status, from_queue, claimed_at, lease_until, finished_at, outcome, failure_kind, auto_requeued, fix_attempt_id, pr_url, detail, combined_into'
+// The last four are for the warnings about the report's own text (AGENT_NOTICE_COLUMNS); they are not sent to the
+// worker. One literal: a joined string loses the types of the select.
 const REPORT_DETAIL_COLUMNS =
-  'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, created_at'
+  'id, project_id, summary, description, source, category, severity, status, component, confidence, stage2_analysis, reproduction_steps, repro_timeline, bug_ontology_tags, created_at, environment, breadcrumbs, console_logs, network_logs'
 const ATTEMPT_COLUMNS = 'id, report_id, status, agent, pr_url, pr_state, merged_at, error, created_at, failure_category'
 
 /** The worker's own lane: the lane's host sends this key and is not revoked. */
@@ -789,6 +792,8 @@ async function claimPayload(db: Db, reportId: string, combined: readonly string[
       created_at: row.created_at ?? null,
       component: row.component ?? null,
       fix_packet: fixPacket,
+      // The packet's warnings once more: the worker puts the packet in a data block, and these before it.
+      agent_notice: agentNoticeForReports([row, ...others]),
       // The other reports this run fixes in the same pull request (ADR 0111); absent for one report.
       ...(others.length ? { combined: others.map((r) => ({ id: String(r.id), summary: (r.summary as string | null) ?? null })) } : {}),
       // Ask for changes: the person's text, for the daemon's prompt (only a host that takes person_answer gets such a claim).

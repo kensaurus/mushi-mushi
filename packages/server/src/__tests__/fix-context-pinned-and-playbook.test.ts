@@ -177,6 +177,6 @@ describe('fix-worker wiring', () => {
   it('hands the playbook to the context budget and prompts with the fitted text', () => {
     expect(src).toMatch(/nativePlaybook: await nativePlaybookForReport\(db, report, \{ quoteEvidence: true \}\),\n\s+\}\);/)
     expect(src).toContain("playbook: args.nativePlaybook ?? ''")
-    expect(src).toMatch(/base \? \{ branch: base\.branch, sha: base\.sha \} : null,\n\s+fullContext\.playbook,\n\s+\);/)
+    expect(src).toMatch(/base \? \{ branch: base\.branch, sha: base\.sha \} : null,\n\s+fullContext\.playbook,\n\s+agentNotice,\n\s+\);/)
   })
 })

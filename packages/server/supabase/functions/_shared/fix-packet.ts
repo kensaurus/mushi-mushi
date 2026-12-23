@@ -27,6 +27,7 @@
  */
 
 
+import { agentNoticesOf, agentNoticeText } from './ai-addressed-text.ts'
 import { FIX_AGENT_CONTRACT } from './fix-agent-contract.ts'
 import { withPlainWriting } from './plain-writing.ts'
 import { sanitizeForLLM } from './sanitize.ts'
@@ -70,6 +71,8 @@ export interface FixPacketContext {
   bugOntologyTags?: string[] | null
   /** A known native SDK error's checks, an open native_config finding first (native-playbook.ts nativePlaybookForReport, ADR 0086). */
   nativePlaybook?: string | null
+  /** What the agent is told before the report block (agentNoticeText); '' when nothing was found. */
+  agentNotice?: string
 }
 
 export interface FixPacketOptions {
@@ -211,17 +214,18 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
   // another prompt (`task: 'none'`) carries neither: that prompt adds them once.
   const room = handOff ? Math.max(0, maxTotal - task.length) : maxTotal
   const head = `# Fix this Mushi report: ${ctx.id}`
+  const notice = ctx.agentNotice ?? ''
   const note = untrustedNote(['mushi_report'])
   const block = (max: number) => (diagText ? untrustedBlock('mushi_report', diagText, { max, scrub: (t) => sanitizeForLLM(t).text }) : '')
-  const full = [head, diagText ? note : '', block(DIAG_MAX), ...rest].filter(Boolean).join('\n\n')
+  const full = [head, notice, diagText ? note : '', block(DIAG_MAX), ...rest].filter(Boolean).join('\n\n')
   let fitted = full
   if (full.length > room) {
-    const shell = head.length + note.length + TRUNCATED.length + 120
+    const shell = head.length + notice.length + note.length + TRUNCATED.length + 120
     const diagMax = Math.min(DIAG_MAX, room - shell)
     if (!diagText || diagMax < 200) {
-      fitted = `${head}\n\n${TRUNCATED}`
+      fitted = [head, notice, TRUNCATED].filter(Boolean).join('\n\n')
     } else {
-      let out = [head, note, block(diagMax)].join('\n\n')
+      let out = [head, notice, note, block(diagMax)].filter(Boolean).join('\n\n')
       // Whole sections only: a cut code block could leave its fence open.
       for (const section of rest) {
         if (out.length + section.length + TRUNCATED.length + 4 > room) break
@@ -235,7 +239,8 @@ export function composeFixPacket(ctx: FixPacketContext, options: FixPacketOption
 
 /**
  * Build a FixPacketContext from a raw `reports` row. Centralises the
- * stage2_analysis field mapping so every caller reads it the same way.
+ * stage2_analysis field mapping so every caller reads it the same way. The
+ * row needs AGENT_NOTICE_COLUMNS too, or the warnings miss a place.
  */
 export function fixPacketContextFromReport(
   row: Record<string, unknown>,
@@ -263,5 +268,6 @@ export function fixPacketContextFromReport(
     blastRadius: extras.blastRadius ?? null,
     bugOntologyTags: (row.bug_ontology_tags as string[] | null) ?? null,
     nativePlaybook: extras.nativePlaybook ?? null,
+    agentNotice: agentNoticeText(agentNoticesOf(row)),
   }
 }

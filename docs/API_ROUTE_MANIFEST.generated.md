@@ -877,7 +877,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | PATCH | `/v1/admin/reports/:id` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/:id/blast-radius` | `adminOrApiKey` | adminOrApiKey | checked | canAccessReportProject | internal | api | `packages/server/supabase/functions/api/routes/report-agent-context.ts` |
 | POST | `/v1/admin/reports/:id/check-commit` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
-| GET | `/v1/admin/reports/:id/fix-context` | `adminOrApiKey` | adminOrApiKey | checked | canAccessReportProject | internal | api | `packages/server/supabase/functions/api/routes/report-agent-context.ts` |
+| GET | `/v1/admin/reports/:id/fix-context` | `adminOrApiKey` | adminOrApiKey | checked | canAccessReportProject | public | api | `packages/server/supabase/functions/api/routes/report-agent-context.ts` |
 | POST | `/v1/admin/reports/:id/known-issues` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/reports.ts` |
 | GET | `/v1/admin/reports/:id/pipeline` | `jwtAuth` | jwt | checked | buildReportTrail, canAccessReportProject, loadReport | internal | api-ext | `packages/server/supabase/functions/api/routes/report-pipeline.ts` |
 | POST | `/v1/admin/reports/:id/pipeline/retry` | `jwtAuth` | jwt | checked | canAccessReportProject, loadReport, userCanAccessProject | internal | api-ext | `packages/server/supabase/functions/api/routes/report-pipeline.ts` |
