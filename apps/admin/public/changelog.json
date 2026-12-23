@@ -1,6 +1,12 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-report-created-title-is-the-stored-text",
+      "date": "2026-12-24",
+      "title": "The report.created event names a report by its stored text",
+      "summary": "The title in the report.created event is the report's stored text."
+    },
+    {
       "id": "2026-12-24-points-once-per-report",
       "date": "2026-12-24",
       "title": "The message about a confirmed report names the real points",

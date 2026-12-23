@@ -5,11 +5,13 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
+import { expectNoPerson } from './__stubs__/person-in-text.ts'
 
 const P = '00000000-0000-4000-8000-0000000000aa'
 const B = '4f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
 let db: FakeDb
 let background: Array<Promise<unknown>>
+let events: Array<{ event: string; payload: Record<string, any> }>
 
 vi.mock('../../supabase/functions/_shared/anti-gaming.ts', () => ({ checkAntiGaming: async () => ({ allowed: true, flagged: false }) }))
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
@@ -26,7 +28,7 @@ vi.mock('../../supabase/functions/_shared/end-user-resolver.ts', () => ({ resolv
 vi.mock('../../supabase/functions/_shared/end-user-identity.ts', () => ({ verifyEndUserToken: async () => ({ endUserId: B, externalUserId: 'person-b', organizationId: 'org' }) }))
 vi.mock('../../supabase/functions/_shared/project-org.ts', () => ({ projectOrgRow: async () => ({ data: { organization_id: 'org' } }) }))
 vi.mock('../../supabase/functions/_shared/notifications.ts', () => ({ createNotification: async () => {}, buildNotificationMessage: () => '' }))
-vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEventDetached: async () => {} }))
+vi.mock('../../supabase/functions/_shared/plugins.ts', () => ({ dispatchPluginEventDetached: async (_db: unknown, _p: string, event: string, payload: Record<string, any>) => void events.push({ event, payload }) }))
 vi.mock('../../supabase/functions/_shared/slack.ts', () => ({ sendBotMessage: async () => {}, sendSlackText: async () => {} }))
 vi.mock('../../supabase/functions/_shared/sdk-observation.ts', () => ({ upsertProjectSdkObservationAsync: () => {} }))
 vi.mock('../../supabase/functions/_shared/product-events.ts', () => ({ emitProductEvent: async () => true }))
@@ -55,6 +57,7 @@ async function ingest(over: Record<string, unknown> = {}, userToken?: string): P
 
 beforeEach(() => {
   background = []
+  events = []
   db = makeFakeDb({ reports: [], processing_queue: [], usage_events: [], projects: [{ id: P, owner_id: 'o' }], project_settings: [{ project_id: P, sentry_dsn: 'https://k@sentry.acme.test/1', sdk_capture_replay: false }] })
 })
 
@@ -63,6 +66,17 @@ describe('metadata', () => {
     const row = await ingest({ metadata: { replayPath: 'storage://supabase/screenshots/x/replays/a.json', replayEvents: [{}], security_check: { later: { until: '2099-01-01' } }, folded_into: { pr_number: 1 }, sentry: { issueUrl: 'https://evil.example' }, screen: 'checkout' } })
     expect(row.custom_metadata).toMatchObject({ screen: 'checkout' })
     for (const key of ['replayPath', 'replayEvents', 'security_check', 'folded_into', 'sentry']) expect(row.custom_metadata).not.toHaveProperty(key)
+  })
+})
+
+describe('the report.created event', () => {
+  it('has the start of the stored text as its title', async () => {
+    const row = await ingest({ description: 'Mail to jo@shop.example, +1 415-555-0134 never arrives after I press send on the contact page' })
+    const { event, payload } = events[0]!
+    expect(event).toBe('report.created')
+    expect(payload.report.title).toBe(row.description.slice(0, 80))
+    expectNoPerson(payload.report.title)
+    expect(payload.report.title).toMatch(/^Mail to \[REDACTED_EMAIL\], \[REDACTED_PHONE\] never arrives/)
   })
 })
 
