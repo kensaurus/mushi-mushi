@@ -64,7 +64,7 @@ export function renderPlacement(data: PlacementView): string[] {
   lines.push(
     p
       ? `  CI agreement: ${p.noPaidHostedOnPrivate ? 'no paid GitHub-hosted minutes on private repos' : 'GitHub-hosted allowed'}${p.sourceNote ? ` (${p.sourceNote})` : ''}`
-      : '  CI agreement: not recorded (an owner fills it in: console Settings → CI policy)',
+      : '  CI agreement: not recorded (an owner fills it in: console Settings → General → CI policy)',
   )
   if (data.tokenStored === false) lines.push('  No GitHub token is stored for this project: Mushi cannot read or change variables.')
   for (const r of data.repos ?? []) {

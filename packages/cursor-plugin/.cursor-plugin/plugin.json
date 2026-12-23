@@ -29,7 +29,7 @@
       "MUSHI_API_KEY": {
         "type": "string",
         "title": "Mushi API key",
-        "description": "Only for the mushi-stdio fallback. A project key with the mcp:read scope (mcp:write to dispatch fixes), minted in the Mushi console under Settings → API Keys. The hosted mushi server signs in with OAuth and needs no key."
+        "description": "Only for the mushi-stdio fallback. A project key with the mcp:read scope (mcp:write to dispatch fixes), minted in the Mushi console under Manage apps → New key. The hosted mushi server signs in with OAuth and needs no key."
       },
       "MUSHI_PROJECT_ID": {
         "type": "string",

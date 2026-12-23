@@ -269,7 +269,7 @@ export function missingApiKeyReport({ env, cli, resolved }: MissingKeyReportInpu
     '    MUSHI_FEATURES      optional CSV of tool groups, or "all"',
     '    MUSHI_MCP_TIMEOUT_MS  optional per-request timeout in ms (default 15000)',
     '',
-    '  Mint a key: Console → Settings → API keys.',
+    '  Mint a key: Console → Manage apps → New key.',
     '',
   ].join('\n')
 }

@@ -398,7 +398,7 @@ export class FixOrchestrator {
         resolvedCursorApiKey = await resolveVaultRef(settings.cursor_api_key_ref, this.db)
         if (!resolvedCursorApiKey) {
           throw new Error(
-            'cursor_api_key_ref could not be resolved — configure a valid API key or vault secret in Settings → Integrations → Cursor Cloud.',
+            'cursor_api_key_ref could not be resolved — configure a valid API key or vault secret under Integrations → Cursor Cloud.',
           )
         }
       }

@@ -124,7 +124,7 @@ export function branchOutcome(step: 'git' | 'install' | 'serve' | 'capture' | 'u
     case 'install':
       return { result: 'failed', failureKind: 'code', detail: `The app's packages did not install${where}${why ? `: ${why}` : '.'}` }
     case 'serve':
-      return { result: 'failed', failureKind: 'code', detail: `The app did not start with its serve command${where}${why ? `: ${why}` : '.'} Check Settings, Quality gate.` }
+      return { result: 'failed', failureKind: 'code', detail: `The app did not start with its serve command${where}${why ? `: ${why}` : '.'} Check Fixes → Quality gate in the console.` }
     case 'capture':
       return { result: 'failed', failureKind: r.code === 2 ? 'code' : 'infra', detail: `The pages${where} could not be taken${why ? `: ${why}` : '.'}` }
     default:

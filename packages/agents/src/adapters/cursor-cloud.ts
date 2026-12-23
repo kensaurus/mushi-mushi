@@ -76,7 +76,7 @@ export class CursorCloudAgent implements FixAgent {
     if (!this.cfg.apiKey) {
       return failedResult(
         branch,
-        'cursor_api_key_ref resolved to empty — set the API key in project Settings → Integrations → Cursor Cloud.',
+        'cursor_api_key_ref resolved to empty — set the API key under Integrations → Cursor Cloud.',
       )
     }
 

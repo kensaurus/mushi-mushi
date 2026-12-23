@@ -127,7 +127,7 @@ export function projectIdHint(base: string): string {
 export function apiKeyHint(base: string): string {
   return (
     `Where to find it: ${consoleUrl(base, '/onboarding?tab=verify')} → Generate API key ` +
-    `(SDK ingest needs report:write — not Settings → BYOK keys). Treat it like a password — env file only, never commit.`
+    `(SDK ingest needs report:write — not a key from Settings → AI keys). Treat it like a password — env file only, never commit.`
   )
 }
 

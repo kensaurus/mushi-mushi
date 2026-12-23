@@ -850,7 +850,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             err.status,
             err.code,
             `The API key was rejected while resolving the project: ${bareMessage(err)} ` +
-              'Mint a fresh key in the console (Settings → API keys) and update MUSHI_API_KEY, ' +
+              'Mint a fresh key in the console (Manage apps → New key) and update MUSHI_API_KEY, ' +
               'or re-run `mushi login`. This is an authentication problem, not a missing project id.',
           );
         }
@@ -3136,7 +3136,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         : !ingest.ready
           ? (ingestBlock ?? 'Complete SDK ingest setup.')
           : !dispatchReady
-            ? (dispatchBlock ?? 'Complete dispatch preflight in Settings → Integrations.')
+            ? (dispatchBlock ?? 'Complete dispatch preflight on the Integrations page.')
             : rootCause
               ? fixFirstAction(rootCause)
               : 'All setup checks pass — submit a test report to confirm end-to-end.';
@@ -7055,7 +7055,7 @@ export function createSetupModeServer(config: SetupModeServerConfig): McpServer 
                 complete: false,
                 required: true,
                 hint:
-                  `${nextAction} Or mint a key in the console (${MUSHI_CONSOLE_URL} → Settings → API keys) and add ` +
+                  `${nextAction} Or mint a key in the console (${MUSHI_CONSOLE_URL} → Manage apps → New key) and add ` +
                   'MUSHI_API_KEY (and MUSHI_PROJECT_ID) to the "env" block of this server in your MCP client config — ' +
                   'a key exported in your shell does not reach the server.',
               },
