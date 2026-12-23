@@ -19,7 +19,7 @@
  */
 
 import { designRulesCheck, isUiPath, noDiffLine, screensCheck, type QualityMode, type QualityPolicy } from './quality-gate.ts'
-import { factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
+import { carriesFacts, factChanges, prRuleHits, RULE_GROUP, type PrCheckFile, type PrRuleGroup, type PrRuleHit } from './pr-check-rules.ts'
 import { isCiConfigPath } from './pr-check-read.ts'
 import { onlyAdvisoryGaps, type PrCheckItem, type PrCheckItemStatus, type PrCheckOutcome } from './pr-check-types.ts'
 export type { PrCheckItem, PrCheckItemId, PrCheckItemStatus, PrCheckOutcome } from './pr-check-types.ts'
@@ -253,7 +253,7 @@ export function onlyPinnedActionBumps(files: readonly PrCheckFile[]): boolean {
 }
 
 /** Prices, dates and hours, legal text, plan limits: a confident wrong fact passes every layout check. */
-function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined, deletedCopyNote = false): PrCheckItem {
+function factsItem(files: readonly PrCheckFile[], headDate: string | null | undefined, deletedCopyNote: boolean, unreadUi: readonly string[]): PrCheckItem {
   const all = factChanges(files, { headDate }).map((c) => (deletedCopyNote || (!c.deletedFile && !c.deletedBlock) ? c : { ...c, deletedFile: undefined, deletedBlock: undefined }))
   // Copy deleted with its file, or with a panel removed whole from a kept file (a feature removed
   // whole), is expected: noted, never a hold (#1411).
@@ -265,6 +265,12 @@ function factsItem(files: readonly PrCheckFile[], headDate: string | null | unde
   const goneWhat = goneFiles && gonePanels ? 'files and panels' : gonePanels ? (gone.length === 1 ? 'panel' : 'panels') : gone.length === 1 ? 'file' : 'files'
   const goneWhere = goneFiles && gonePanels ? 'files and panels this change deletes whole' : gonePanels ? 'panels this change removes whole' : 'files this change deletes'
   const goneNote = gone.length > 0 ? ` ${gone.length} more went with ${goneWhere} (${gone.slice(0, 2).map((c) => c.file).join(', ')}${gone.length > 2 ? ' and others' : ''}): noted, not held.` : ''
+  // A legal, plan, copy or screen file GitHub sent no diff for was not read: "none changed" would be a
+  // guess. The same line and number as the design rules, when their list holds these files too.
+  const unread = files.filter((f) => f.patch === null && f.status !== 'removed' && !(f.status === 'renamed' && f.changes === 0) && carriesFacts(f.filename)).map((f) => f.filename)
+  if (changes.length === 0 && unread.length > 0) {
+    return { id: 'facts', status: 'not_checked', label: 'Content facts: not all read', detail: noDiffLine(unread.every((f) => unreadUi.includes(f)) ? unreadUi : unread) }
+  }
   if (changes.length === 0 && bumps.length === 0 && gone.length > 0) {
     return {
       id: 'facts',
@@ -466,7 +472,7 @@ export function evaluatePrCheck(input: PrCheckInput): PrCheckResult {
     ruleItem('comprehension', rules.hits, screenCode, rules.unread, unreadUi.length >= rules.unread.length ? unreadUi : rules.unread),
     ruleItem('destructive', rules.hits, anyCode, rules.unread),
     ciConfigItem(files, input.rulesAdvisory === true),
-    factsItem(files, input.headDate, input.deletedCopyNote === true),
+    factsItem(files, input.headDate, input.deletedCopyNote === true, unreadUi),
     foldedItem(input.folded ?? []),
   ]
   if (input.policyScan) checks.push(policiesItem(files, input.policyScan, input.now ?? new Date()))

@@ -392,3 +392,5 @@ item (the 12-06 one said right, this one wrong); release 12 follows this one.
 brackets, HTML comments and `/ 100, years` no longer count: 7 pull requests are no longer held, and each
 line that went was styling, a calculation or a comment. Thai dates, and a year alone after a day and month,
 now count. New text under a new key in a message file still holds.
+A step counts as styling only where CSS stands, so "Save 50% {plan.name}" stays a fact. A change with a legal, plan,
+copy or screen file GitHub sent no diff for says "not all read", never "none changed".

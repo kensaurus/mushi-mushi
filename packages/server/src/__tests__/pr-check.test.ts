@@ -67,12 +67,24 @@ describe('evaluatePrCheck', () => {
     it('the files without a diff are one line with one number, and it says what it counts', () => {
       const about = r.reasons.filter((x) => x.includes('no diff'))
       expect(about).toEqual(['GitHub sent no diff for 6 screen, style and copy files (src/components/Card0.tsx, src/components/Card1.tsx, src/components/Card2.tsx and 3 more), so they were not checked.'])
-      for (const id of ['design_rules', 'comprehension']) expect(r.checks.find((c) => c.id === id), id).toMatchObject({ status: 'not_checked', detail: about[0] })
+      for (const id of ['design_rules', 'comprehension', 'facts']) expect(r.checks.find((c) => c.id === id), id).toMatchObject({ status: 'not_checked', detail: about[0] })
     })
 
     it("GitHub's table has a reason in every row", () => {
       const { summary } = checkRunOutput(r, { mode: 'block', override: null, detailsUrl: 'u' })
       expect(summary).not.toMatch(/\|\s*\|\s*$/m)
+    })
+
+    it('content facts say "not all read" where a file with facts was not read, and "none changed" only when all were', () => {
+      const facts = (files: PrCheckFile[]) => run(files, { state: 'none', why: 'No worker.' }).checks.find((c) => c.id === 'facts')!
+      expect(facts([noDiff('docs/legal/terms.md')])).toMatchObject({ status: 'not_checked', label: 'Content facts: not all read', detail: expect.stringContaining('(docs/legal/terms.md)') })
+      expect(facts([noDiff('src/server/big.sql'), noDiff('src/components/Card.test.tsx')])).toMatchObject({ status: 'not_needed', label: 'Content facts: none changed' })
+      // Moved without an edit, or deleted: nothing was left unread.
+      expect(facts([{ ...noDiff('src/components/Card.tsx'), status: 'renamed', changes: 0 }]).status).toBe('not_needed')
+      expect(facts([{ ...noDiff('src/components/Card.tsx'), status: 'removed' }]).status).toBe('not_needed')
+      // A changed fact that was read still leads.
+      const price: PrCheckFile = { filename: 'src/locales/en.json', status: 'modified', patch: '@@ -1 +1 @@\n-"price": "Now $5 a month"\n+"price": "Now $9 a month"', head: null }
+      expect(facts([price, noDiff('src/components/Card.tsx')])).toMatchObject({ status: 'fail', label: 'Content facts: 1 changed' })
     })
 
     it('one file reads as one', () => {
