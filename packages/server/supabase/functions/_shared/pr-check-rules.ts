@@ -933,14 +933,86 @@ const HTML_COMMENT = /<!--.*?(?:-->|$)/g
  */
 const KEYFRAME_STEP = /(^|[{}])\s*\d+(?:\.\d+)?%(?:\s*,\s*\d+(?:\.\d+)?%)*\s*\{(?=\s*(?:$|[\w-]+\s*:))/g
 
+/**
+ * Where `re` (global) is found next at or after a place. The last find is remembered, so a line
+ * of thousands of openings is read once. Ask for places in rising order.
+ */
+function nextFinder(text: string, re: RegExp): (from: number) => number {
+  let at = -1
+  return (from) => {
+    if (at < from) {
+      re.lastIndex = from
+      at = re.exec(text)?.index ?? Infinity
+    }
+    return at
+  }
+}
+
+/** The line without class values in brackets (`top-[22%]`): up to 200 characters, no space in them. */
+function withoutClassValues(line: string): string {
+  const endOf = nextFinder(line, /[\]\s]/g)
+  let out = ''
+  let from = 0
+  for (const m of line.matchAll(/[\w)]-\[/g)) {
+    if (m.index < from) continue
+    const start = m.index + m[0].length
+    const end = endOf(start)
+    if (end - start > 200 || line[end] !== ']') continue
+    out += `${line.slice(from, m.index)} `
+    from = end + 1
+  }
+  return out + line.slice(from)
+}
+
+const STYLE_PROPERTY = /\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*/g
+
+/**
+ * The line without a position, size or transform set as an expression with a percentage in its first 300 characters
+ * (`width: columns === 3 ? '33.333%' : '50%'`), up to the next property (help-her-take-photo #434).
+ */
+function withoutPercentValues(line: string): string {
+  const percentAt = nextFinder(line, /%/g)
+  const endOf = nextFinder(line, /[,;}\n]/g)
+  let out = ''
+  let from = 0
+  for (const m of line.matchAll(STYLE_PROPERTY)) {
+    if (m.index < from) continue
+    const start = m.index + m[0].length
+    const percent = percentAt(start)
+    const end = Math.min(endOf(start), line.length)
+    if (percent - start > 300 || percent >= end) continue
+    out += `${line.slice(from, m.index)} `
+    from = end
+  }
+  return out + line.slice(from)
+}
+
+/** Markdown links and pictures as their words (`[Terms](/terms)` is "Terms"): words up to 500 characters, an address up to 1,000. */
+function linksAsWords(text: string): string {
+  const wordsEnd = nextFinder(text, /\]/g)
+  const addressEnd = nextFinder(text, /\)/g)
+  let out = ''
+  let from = 0
+  for (const m of text.matchAll(/!?\[/g)) {
+    if (m.index < from) continue
+    const start = m.index + m[0].length
+    const mid = wordsEnd(start)
+    if (mid - start > 500 || text[mid + 1] !== '(') continue
+    const end = addressEnd(mid + 2)
+    if (end - (mid + 2) > 1000) continue
+    out += text.slice(from, m.index) + text.slice(start, mid)
+    from = end + 1
+  }
+  return out + text.slice(from)
+}
+
 /** Style objects and CSS colour functions are styling, never facts (`hsla(…, 45%, 48%)`); class strings: withoutClassStrings. */
 function withoutStyling(line: string): string {
-  return line
+  const noClasses = withoutClassValues(line
     // Gradients, whole: their stops are percentages (`linear-gradient(135deg, var(--a) 0%, transparent 60%)`).
     .replace(/\b(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi, ' ')
-    .replace(KEYFRAME_STEP, '$1 ')
-    // Class values in brackets (`top-[22%]`). Bounded here and below: an open end is not searched for through the whole line.
-    .replace(/[\w)]-\[[^\]\s]{0,200}\]/g, ' ')
+    .replace(KEYFRAME_STEP, '$1 '))
+  return withoutPercentValues(noClasses
     .replace(HTML_COMMENT, ' ')
     // A slide offset (`x: "-100%"`): only a percentage, so never words.
     .replace(/(?<![\w$])[xy]\s*:\s*(['"`])-?\d+(?:\.\d+)?%\1/g, ' ')
@@ -948,17 +1020,14 @@ function withoutStyling(line: string): string {
     // CSS and SVG functions: colours, sizes and transforms (`translate(-50%, calc(-100% - 8px))`).
     .replace(/\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|calc|clamp|min|max|color-mix|translate[XYZ3d]*|scale[XYZ3d]*|rotate[XYZ3d]*|skew[XY]?|matrix3?d?|perspective)\((?:[^()]|\([^()]*\))*\)/gi, ' ')
     // A position, size or transform set as a style property (`left: '80%'`, `transform: '…'`), one per line in a style object (#1411).
-    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|border\w*Radius|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' ')
-    // …or as an expression (`width: columns === 3 ? '33.333%' : '50%'`), up to the next property (help-her-take-photo #434).
-    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*[^,;}\n]{0,300}%[^,;}\n]*/g, ' ')
+    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|border\w*Radius|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' '))
     // SVG geometry attributes (`<stop offset="0%">`, `x1="50%"`) (#1411).
     .replace(/\b(?:offset|x|y|x1|x2|y1|y2|cx|cy|fx|fy|r|rx|ry|dx|dy|width|height|stopOpacity|stop-opacity|opacity)\s*=\s*(["'])[^"']*\1/g, ' ')
 }
 
 /** Markup is not wording: a link around the same words, bold, or an id on a heading reads the same (twm #506, SBC #1445). */
 function wordsOf(text: string): string {
-  return text
-    .replace(/!?\[([^\]]{0,500})\]\([^)]{0,1000}\)/g, '$1')
+  return linksAsWords(text)
     .replace(/<\/?[A-Za-z][^<>]*>/g, ' ')
     .replace(/(\*\*|__|\*|_|`)/g, '')
     .replace(/\s+/g, ' ')

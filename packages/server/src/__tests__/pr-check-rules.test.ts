@@ -802,26 +802,59 @@ describe('the shared comprehension rules (one module for this check and the cons
   })
 })
 
+/** Computing time in ms, the best of three: a busy machine makes the clock slow, not this. */
+function computing(unit: string, characters: number, filenames: readonly string[]): number {
+  const text = unit.repeat(Math.ceil(characters / unit.length))
+  const once = () => {
+    const before = process.cpuUsage()
+    // One file at a time, as the check reads them; a legal text has its own way through.
+    for (const filename of filenames) factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
+    const used = process.cpuUsage(before)
+    return (used.user + used.system) / 1000
+  }
+  return Math.min(once(), once(), once())
+}
+
+/** Four times the length costs four times as much when each character is read once, 16 times when each starts a new search. */
+function expectOnePass(unit: string, characters: number, filenames: readonly string[], atMostMs: number) {
+  const quarter = computing(unit, characters / 4, filenames)
+  const whole = computing(unit, characters, filenames)
+  // Below 50 ms the steps of the clock count for more than the work.
+  expect(whole / Math.max(quarter, 50), `${quarter} ms for a quarter, ${whole} ms for the whole line`).toBeLessThan(8)
+  expect(whole).toBeLessThan(atMostMs)
+}
+
 describe('one very long line of percentages or styles', () => {
   const shapes = { list: '10%, ', closed: '{ 10%, 20% ', steps: '10% { a: b } ', brackets: 'a-[1', gradients: 'linear-gradient(', functions: 'calc(', settings: 'left: 1 ', styles: 'style="', attributes: 'x1="', braces: '{ ', links: '[a](' }
+  // About 0.05 to 0.25 s. An edge function has 2 s for the whole check, and it reads up to 2,000,000 characters.
   it.each(Object.entries(shapes))('200,000 characters are read in one pass: %s', (_name, unit) => {
-    const text = unit.repeat(Math.ceil(200_000 / unit.length))
-    const started = performance.now()
-    // One file at a time, as the check reads them; a legal text has its own way through.
-    for (const filename of ['src/A.tsx', 'docs/privacy.md']) factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
-    expect(performance.now() - started).toBeLessThan(2_000)
+    expectOnePass(unit, 200_000, ['src/A.tsx', 'docs/privacy.md'], 1_000)
   })
 })
 
 describe('one very long line (a data table or a minified file)', () => {
   const shapes = { word: 'x', digits: '1', numbers: '1,', attributes: 'a="b" ', settings: 'a=1,' }
+  // About 0.1 s; each shape took 2 to 20 s when every character started a new search.
   it.each(Object.entries(shapes))('is read in one pass: %s', (_name, unit) => {
-    const text = unit.repeat(40_000 / unit.length)
-    const started = performance.now()
-    for (const filename of ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md']) {
-      factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
-    }
-    // About 0.1 s; each shape took 2 to 20 s when every character started a new search.
-    expect(performance.now() - started).toBeLessThan(1_500)
+    expectOnePass(unit, 40_000, ['src/A.tsx', 'src/pricing.ts', 'src/locales/en.json', 'docs/privacy.md'], 1_000)
+  })
+})
+
+describe('class values, links and percentages set as styles, read in one pass', () => {
+  const change = (before: string, after: string) => factChanges([{ filename: 'docs/privacy.md', status: 'modified', patch: `@@ -1 +1 @@\n-${before}\n+${after}`, head: null }])
+  it('a link counts by its words, also after an opening that never closes', () => {
+    expect(change('Read [our terms](/terms) today.', 'Read [our terms](/legal/terms) today.')).toEqual([])
+    expect(change('[x Read [our terms](/terms) today.', '[x Read [our terms](/legal/terms) today.')).toEqual([])
+    expect(change('Read [our terms](/terms) today.', 'Read [your terms](/terms) today.')).toHaveLength(1)
+  })
+  it('a class value with another opening in it is styling, the price after it is not', () => {
+    const screen = (cols: string, price: string) => factChanges([{ filename: 'src/A.tsx', status: 'modified', patch: `@@ -1 +1 @@\n-<p>grid-cols-[a-[10%] $9</p>\n+<p>grid-cols-[a-[${cols}] ${price}</p>`, head: null }])
+    expect(screen('20%', '$9')).toEqual([])
+    expect(screen('20%', '$12')[0]).toMatchObject({ facts: { removed: ['$9'], added: ['$12'] } })
+  })
+  it('a width set as an expression is styling up to the next property, the price after it is not', () => {
+    const screen = (width: string, price: string) => factChanges([{ filename: 'src/A.tsx', status: 'modified', patch: `@@ -1 +1 @@\n-{ width: n === 3 ? 33% : 50%, label: "$9 a month" }\n+{ width: ${width}, label: "${price} a month" }`, head: null }])
+    expect(screen('n === 4 ? 25% : 50%', '$9')).toEqual([])
+    expect(screen('n === 4 ? 25% : 50%', '$12')[0]).toMatchObject({ facts: { removed: ['$9'], added: ['$12'] } })
   })
 })
