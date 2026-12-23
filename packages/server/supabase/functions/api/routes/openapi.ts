@@ -137,6 +137,8 @@ const AGENT_NOTICE_FIELDS: Record<string, Schema> = {
   ai_addressed_text: about(orNull(obj({ places: list(STR), hidden: about({ type: 'boolean' }, 'Part of it cannot be seen on screen.') })), 'Where the report speaks to an AI instead of a person. Null when nothing was found, which is not proof that there is nothing.'),
   risky_command_text: about(orNull(obj({ places: list(STR) })), 'Where the report names a risky command. Null when none was found, which is not proof that there is none.'),
 }
+/** The same as sentences (agentNoticeText). */
+const AGENT_NOTICE_TEXT = about(STR, 'The same warnings as sentences, to put before the report in a prompt; empty when nothing was found.')
 
 const json = (schema: Schema, example?: unknown): Schema => ({
   'application/json': { schema, ...(example === undefined ? {} : { example }) },
@@ -736,7 +738,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
               last_reporter_reply_at: orNull(TIME),
               last_admin_reply_at: orNull(TIME),
               fix_id: about(orNull(UUID), 'The fix linked to the report’s group.'),
-            }, AGENT_NOTICE_FIELDS),
+            }, { ...AGENT_NOTICE_FIELDS, agent_notice: AGENT_NOTICE_TEXT }),
           ],
         },
         TimelineEntry: obj(
@@ -2782,7 +2784,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
                   severity: orNull(STR),
                   fix_packet: about(orNull(STR), 'The text a coding agent works from. It starts with the warnings below, when there are any.'),
                   ...AGENT_NOTICE_FIELDS,
-                  agent_notice: about(STR, 'The same warnings as sentences, for a prompt that puts the packet in its own data block; empty when nothing was found.'),
+                  agent_notice: AGENT_NOTICE_TEXT,
                   screenshot_url: about(orNull(STR), 'A signed link that works for an hour at most.'),
                   fix_attempts: about(list(obj({ id: UUID, status: STR }, { agent: orNull(STR), pr_url: orNull(STR), pr_number: orNull(INT), branch: orNull(STR), commit_sha: orNull(STR) }, { additionalProperties: true })), 'The newest five.'),
                 },
