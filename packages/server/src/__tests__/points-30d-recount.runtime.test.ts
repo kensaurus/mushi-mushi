@@ -107,16 +107,30 @@ describe('velocity_anomaly', () => {
     expect(await flags(2)).toEqual(['suspicious'])
   })
 
-  it('is cleared in a team that earned nothing lately, or too little to compare', async () => {
+  it('is cleared for a person who earned little or nothing, also in a team with too little to compare', async () => {
     await person(1, ['velocity_anomaly'], QUIET)
     await earn(1, 500, 60, QUIET)
-    await person(2, ['velocity_anomaly'])
-    await person(3)
-    await person(4)
-    await earn(2, 90)
-    await earn(3, 5)
-    await earn(4, 5)
+    for (const n of [2, 3, 4]) {
+      await person(n, n === 2 ? ['velocity_anomaly'] : [])
+      await earn(n, n === 2 ? 50 : 2)
+    }
     await dailyRun()
     expect([await flags(1), await flags(2)]).toEqual([[], []])
+  })
+
+  it('stays on a person far above a team with too little to compare, and nobody new gets it there', async () => {
+    for (const n of [1, 2, 3, 4, 5]) {
+      await person(n, n === 1 ? ['velocity_anomaly'] : [])
+      await earn(n, n === 1 ? 3000 : n === 2 ? 2000 : 2)
+    }
+    await dailyRun()
+    expect([await flags(1), await flags(2)]).toEqual([['velocity_anomaly'], []])
+  })
+
+  it('is cleared for the only person of a team with points: the median is their own, as it was before', async () => {
+    await person(1, ['velocity_anomaly'], QUIET)
+    await earn(1, 3000, 0, QUIET)
+    await dailyRun()
+    expect(await flags(1)).toEqual([])
   })
 })

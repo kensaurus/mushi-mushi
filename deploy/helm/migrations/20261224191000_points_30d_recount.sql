@@ -6,8 +6,10 @@
 --   detect_reward_anomalies    the daily run (04:00 UTC) first counts it again from the activity log,
 --                              then compares it within each team. Rows of the log are kept 90 days.
 --
--- velocity_anomaly is set above 5 times the team's median, when that median is 10 or more. It is
--- cleared for everybody who is not above that line, also in a team with too little to compare.
+-- velocity_anomaly is set above 5 times the team's median, when that median is 10 or more (the rule of
+-- 20260517005000). It is cleared person by person, for whoever is not above 5 times the median with
+-- the median counted as at least 10. So in a team that earned little, somebody with more than 50
+-- points in 30 days keeps it, and nobody new gets it.
 --
 -- Idempotent. Applying it changes no row: the next daily run does. No function has to be deployed.
 --
@@ -57,7 +59,8 @@ as $$
 declare
   v_team uuid;
   v_median numeric;
-  v_line numeric;
+  v_set numeric;
+  v_keep numeric;
 begin
   -- An award given while this runs can be missing from the figure until the next day.
   update public.end_user_points p
@@ -80,26 +83,27 @@ begin
     from public.end_user_points p
     where p.organization_id = v_team and p.points_30d > 0;
 
-    -- Null: too little to compare, so nobody is above it.
-    v_line := case when v_median >= 10 then 5 * v_median end;
+    -- Null: too little to compare, so nobody new is above it.
+    v_set := case when v_median >= 10 then 5 * v_median end;
+    v_keep := 5 * greatest(coalesce(v_median, 0), 10);
 
     update public.end_users eu
     set anti_fraud_flags = array_append(eu.anti_fraud_flags, 'velocity_anomaly'), updated_at = now()
     where eu.organization_id = v_team
       and not ('velocity_anomaly' = any(eu.anti_fraud_flags))
-      and exists (select 1 from public.end_user_points p where p.end_user_id = eu.id and p.points_30d > v_line);
+      and exists (select 1 from public.end_user_points p where p.end_user_id = eu.id and p.points_30d > v_set);
 
     update public.end_users eu
     set anti_fraud_flags = array_remove(eu.anti_fraud_flags, 'velocity_anomaly'), updated_at = now()
     where eu.organization_id = v_team
       and 'velocity_anomaly' = any(eu.anti_fraud_flags)
-      and not exists (select 1 from public.end_user_points p where p.end_user_id = eu.id and p.points_30d > v_line);
+      and not exists (select 1 from public.end_user_points p where p.end_user_id = eu.id and p.points_30d > v_keep);
   end loop;
 end;
 $$;
 
 comment on function private.detect_reward_anomalies() is
-  'Daily: counts end_user_points.points_30d again from end_user_activity, then sets velocity_anomaly on people above 5 times their team''s median and clears it on everybody else.';
+  'Daily: counts end_user_points.points_30d again from end_user_activity, then sets velocity_anomaly on people above 5 times their team''s median (10 or more) and clears it on people below 5 times that median, counted as at least 10.';
 
 comment on column public.end_user_points.points_30d is
   'Earned in the last 30 days: counted from end_user_activity every day, plus the awards since.';
