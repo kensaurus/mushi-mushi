@@ -112,6 +112,16 @@ describe('sweepFixLive: bug 5b386672', () => {
     expect((await sweepFixLive(failing.deps)).live).toBe(1)
   })
 
+  it('a fix checked on the last tick is read again on the next, so a deploy and its fix go live together', async () => {
+    // fix-verifier runs every 10 minutes and a tick can start some seconds early. With a longer wait
+    // every second tick skipped the fix: its deploy was listed while it still read "not live yet".
+    let before = ''
+    const { deps } = fakeDeps({ readMergedAttempts: async (_since, recheckBefore) => ((before = recheckBefore), []) })
+    await sweepFixLive(deps)
+    const lastTick = deps.now.getTime() - 10 * 60_000 + 30_000
+    expect(Date.parse(before)).toBeGreaterThan(lastTick)
+  })
+
   it('with no known merge commit, waits and checks again later', async () => {
     const { deps, updates } = fakeDeps({ githubMergeSha: async () => null })
     const summary = await sweepFixLive(deps)

@@ -48,8 +48,12 @@ const DAY = 24 * 60 * MINUTE
 
 /** Merged fixes older than this are not checked again. */
 const LIVE_LOOKBACK_DAYS = 30
-/** A fix found not live yet is checked again after this. */
-const LIVE_RECHECK_MS = 15 * MINUTE
+/**
+ * A fix found not live yet is checked again after this. Shorter than fix-verifier's 10-minute tick:
+ * at 15 minutes every second tick skipped the fix, so its deploy stood on Releases for up to
+ * 20 minutes while the fix still read "not live yet" (2026-12-24).
+ */
+const LIVE_RECHECK_MS = 8 * MINUTE
 /** Merged fixes checked per tick. */
 const LIVE_BATCH = 30
 /** GitHub compare calls per fix. */

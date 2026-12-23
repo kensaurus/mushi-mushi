@@ -146,6 +146,46 @@ describe('buildDeployTimeline', () => {
     expect(t.notLiveYet[0]!.title).toBe('Report r4')
   })
 
+  it('a merged fix whose merge commit is a listed deploy is on that deploy, never also under "not live yet"', () => {
+    // The deploy is recorded first; fix-live writes live_at on its next tick (2026-12-24).
+    const t = buildDeployTimeline(input({
+      observations: [obs(A, '2026-12-10T04:22:26Z')],
+      attempts: [attempt('a1', 'r1', { shipped_at: '2026-12-10T04:20:00Z', merge_commit_sha: A, pr_number: 12, pr_url: 'https://github.com/acme/app/pull/12' })],
+      reports: [{ id: 'r1', title: 'Save fails', status: 'fixed' }],
+    }))
+    expect(t.notLiveYet).toEqual([])
+    expect(t.deploys[0].fixes).toEqual([
+      { reportId: 'r1', title: 'Save fails', state: 'live', prNumber: 12, prUrl: 'https://github.com/acme/app/pull/12', at: '2026-12-10T04:22:26Z' },
+    ])
+  })
+
+  it('a merged fix with no merge commit yet is on the deploy of the batch PR it landed through', () => {
+    const via = { shipped_at: '2026-12-10T04:20:00Z', pr_number: 12, pr_url: 'https://github.com/acme/app/pull/12', merged_via_pr_number: 40, merged_via_pr_url: 'https://github.com/acme/app/pull/40' }
+    const t = buildDeployTimeline(input({
+      observations: [obs(A, '2026-12-10T04:22:26Z')],
+      attempts: [attempt('a1', 'r1', via)],
+      trains: [{ pr_number: 40, merge_sha: A, repo: 'acme/app' }],
+    }))
+    expect(t.notLiveYet).toEqual([])
+    expect(t.deploys[0].fixes.map((f) => [f.reportId, f.prNumber])).toEqual([['r1', 40]])
+  })
+
+  it('only the commit or the PR proves it: a later deploy, a failed one or the same number in another repo does not', () => {
+    const fix = { shipped_at: '2026-12-10T04:20:00Z', pr_number: 40, pr_url: 'https://github.com/acme/api/pull/40' }
+    const later = buildDeployTimeline(input({
+      observations: [obs(A, '2026-12-10T04:22:26Z')],
+      attempts: [attempt('a1', 'r1', { ...fix, merge_commit_sha: B })],
+    }))
+    expect(later.notLiveYet.map((f) => f.reportId)).toEqual(['r1'])
+    const failed = buildDeployTimeline(input({ ciJobs: [job(BAD, '2026-12-10T04:25:00Z', 'failure')], attempts: [attempt('a1', 'r1', { ...fix, merge_commit_sha: BAD })] }))
+    expect(failed.notLiveYet.map((f) => f.reportId)).toEqual(['r1'])
+    for (const repo of ['acme/app', null]) {
+      const other = buildDeployTimeline(input({ observations: [obs(A, '2026-12-10T04:22:26Z')], attempts: [attempt('a1', 'r1', fix)], trains: [{ pr_number: 40, merge_sha: A, repo }] }))
+      expect(other.notLiveYet.map((f) => f.reportId)).toEqual(['r1'])
+      expect(other.deploys[0].fixes).toEqual([])
+    }
+  })
+
   it('a report fixed twice shows once, on its newest fix', () => {
     const t = buildDeployTimeline(input({
       observations: [obs(A, '2026-12-09T13:56:56Z'), obs(C, '2026-12-08T00:00:00Z')],
