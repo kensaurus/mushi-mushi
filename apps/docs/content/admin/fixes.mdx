@@ -483,14 +483,19 @@ fix's own branch (ADR 0112). It serves the commit the fix started from and the
 fix's latest commit, one after the other, in its sandbox with no secrets, using
 the command you set under **Quality gate → Change → Fix screens** (for example
 `npm run dev -- --port {port}`). It takes the same pages from both: your start
-page, the pages the fix changes, then your most visited pages, 8 at most.
+page, the pages the fix changes, then your most visited pages, 8 at most. If the
+repository also holds an Expo phone app, that app's own screens are left out, and
+the check says how many. A fix that changes the phone app is then not passed on
+its web pages alone.
 
 - A page that looks the same on both sides is not compared.
 - A changed page **holds** the fix when its score fell by your hold line
   (2 points by default) on two looks at each side. A single look can move by
   half a point, sometimes 3, with no code change, so one look never holds a
   fix.
-- A page that loaded before the fix and does not load with it holds the fix.
+- A page that loaded before the fix and does not load with it holds the fix. So
+  does an address that now shows your not-found page, and a page that finished
+  loading twice before and never does after.
 - Every page is opened once before the first picture, then loaded twice on each
   side. What is measured without a score (a missing button, a new error, sideways
   scroll, an accessibility problem) counts only when both loads before and both
@@ -499,6 +504,8 @@ page, the pages the fix changes, then your most visited pages, 8 at most.
   from one load to the next, or failed its second load, **could not be
   compared**. That is neither worse nor fine. The check names the page and the
   reason: run it again, or look at the two pictures.
+- An address your web app does not have, before or after, is named as that. There
+  is nothing to compare.
 - A page Mushi Mushi could not compare (it needs a sign-in, it did not load
   without your secrets, or it has no "before") is **Not checked**, and a
   person looks.
