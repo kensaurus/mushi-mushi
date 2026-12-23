@@ -293,6 +293,7 @@ const VOICE_SESSION_EXAMPLE = {
   confirmed_at: null,
   created_at: AT,
   updated_at: AT,
+  reason: null,
 }
 
 /** Who the reporter is, on every /v1/reporter/* and /v1/notifications route (reporter-auth.ts). */
@@ -955,6 +956,7 @@ export function buildSpec(apiBase: string): Record<string, unknown> {
             confirmed_at: orNull(TIME),
             created_at: TIME,
             updated_at: orNull(TIME),
+            reason: about(orNull(STR), 'Why it was refused or failed, in one sentence. Null for every other status.'),
           },
           { confirm_token: about(STR, 'In the list only, and only for a signed-in member who may confirm.') },
         ),

@@ -43,6 +43,7 @@ import {
   type VoiceIngestResult,
 } from '../../_shared/voice-intake.ts'
 import { callerMayConfirmFromList, confirmTokenForListing, type VoiceGateRow } from '../../_shared/voice-confirm-listing.ts'
+import { voiceSessionForClient, type VoiceSessionRow } from '../../_shared/voice-session-reason.ts'
 import { classifyIngestRateLimitError } from './ingest-rate-limit.ts'
 import { toPublicSupabaseUrl } from '../../_shared/public-url.ts'
 import { resolveOwnedProject, jsonError, dbError } from '../shared.ts'
@@ -102,6 +103,8 @@ const gateBodySchema = z
 const SESSION_COLUMNS =
   'id, source, status, action, summary, transcript, report_id, pr_url, language, audio_duration_sec, ' +
   'expires_at, requested_by, dispatch_id, confirmed_at, created_at, updated_at'
+/** Read with the stored reason, which voiceSessionForClient turns into a sentence and drops. */
+const SESSION_SELECT = `${SESSION_COLUMNS}, refusal_reason`
 
 function decodeBase64(input: string): Uint8Array | null {
   try {
@@ -309,12 +312,12 @@ export function registerIntakeVoiceRoutes(app: Hono<{ Variables: Variables }>): 
     const limit = Number.isFinite(limitRaw) ? Math.min(100, Math.max(1, Math.floor(limitRaw))) : 20
     const { data, error } = await db
       .from('voice_intake_sessions')
-      .select(SESSION_COLUMNS)
+      .select(SESSION_SELECT)
       .eq('project_id', resolved.project.id)
       .order('created_at', { ascending: false })
       .limit(limit)
     if (error) return dbError(c, error)
-    const sessions = (data ?? []) as unknown as Array<Record<string, unknown> & { id: string; status: string }>
+    const sessions = ((data ?? []) as unknown as VoiceSessionRow[]).map((row) => voiceSessionForClient(row))
 
     // A request still waiting for its confirm carries a token the console can
     // use after a reload, or when it came in from Telegram, Slack or a
@@ -354,13 +357,13 @@ export function registerIntakeVoiceRoutes(app: Hono<{ Variables: Variables }>): 
 
     const { data, error } = await db
       .from('voice_intake_sessions')
-      .select(SESSION_COLUMNS)
+      .select(SESSION_SELECT)
       .eq('project_id', resolved.project.id)
       .eq('id', id)
       .maybeSingle()
     if (error) return dbError(c, error)
     if (!data) return jsonError(c, 'NOT_FOUND', 'No such voice session in this project', 404)
-    return c.json({ ok: true, session: data })
+    return c.json({ ok: true, session: voiceSessionForClient(data as unknown as VoiceSessionRow) })
   })
 
   // ── POST /v1/intake/voice/:id/confirm ──────────────────────────────────

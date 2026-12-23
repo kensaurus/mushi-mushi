@@ -162,7 +162,7 @@ Everything else that gets through is still constrained:
 | `POST` | `/v1/intake/voice/upload-url` | same | `{ mime }` → signed upload URL + `path` for the bucket. `400 UNSUPPORTED_STORAGE_PROVIDER` on BYO S3/R2/GCS projects; send `audio_base64` instead. |
 | `POST` | `/v1/intake/voice/:id/confirm` | same | `{ token }` → dispatches the fix. `403 INVALID_CONFIRM_TOKEN`, `410 EXPIRED`, `409 CONFLICT` once used. |
 | `POST` | `/v1/intake/voice/:id/cancel` | same | `{ token }` → cancels a pending request. |
-| `GET` | `/v1/intake/voice/sessions?limit=20` | admin JWT or `mcp:read` | Recent sessions with status, action, report and PR link. |
+| `GET` | `/v1/intake/voice/sessions?limit=20` | admin JWT or `mcp:read` | Recent sessions with status, action, report and PR link. `reason` says in one sentence why a request was refused or failed. |
 | `GET` | `/v1/intake/voice/:id` | same | One session. |
 
 `403 VOICE_INTAKE_DISABLED` means the project has not enabled the feature. See the [error catalog](/concepts/error-catalog) for the rest.
