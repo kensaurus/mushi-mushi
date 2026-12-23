@@ -381,7 +381,7 @@ const HIGH_RISK: ReadonlyArray<HighRiskRule> = [
     what: 'instructions for coding agents',
   },
   { re: /(^|\/)(\.agents|\.opencode|\.kiro|\.roo|\.cline)\//i, what: 'instructions for coding agents' },
-  { test: agentFile(['agent_rules']), what: 'instructions for coding agents' },
+  { test: agentFile(['agent_rules', 'skill_code']), what: 'instructions for coding agents' },
   { test: agentFile(['agent_settings', 'mcp_config']), what: STARTS_PROGRAMS },
   { re: START_PATH, what: STARTS_PROGRAMS },
   { test: hasWord(SIGN_IN_WORDS), what: 'sign-in' },

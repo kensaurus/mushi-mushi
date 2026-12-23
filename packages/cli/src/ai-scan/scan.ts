@@ -207,7 +207,7 @@ export function scanUserConfigs(home = homedir()): UserScan {
         }
         const label = `~/${relative(home, full).split(sep).join('/')}`
         const kind = aiPathKind(label.slice(2))
-        if (kind !== 'agent_rules' && kind !== 'agent_settings') continue
+        if (kind !== 'agent_rules' && kind !== 'agent_settings' && kind !== 'skill_code') continue
         try {
           const text = readCapped(full)
           if (text === null) continue

@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-23-agent-files-wait-for-a-person",
+      "date": "2026-12-23",
+      "title": "Agent files and keys in a fix wait for you",
+      "summary": "An AI fix that changes MCP servers, skills, editor tasks, dev containers or git hooks, or that writes a key into any file, now merges only after a person read it. The AI and agents scan also finds keys saved in agent settings, skills that hide packed code, and AI agents in GitHub workflows that anyone can start.",
+      "upgrade": {
+        "change": "A few more AI fixes wait for a person before they merge. The next scan can file new findings for skills, saved keys and workflows.",
+        "default": "safer",
+        "turnOff": "A scan rule: Security, AI and agents, the rule's switch. The wait before a merge has no switch; reading the changes for a minute lets the fix go on."
+      }
+    },
+    {
       "id": "2026-12-23-count-visits-switch",
       "date": "2026-12-23",
       "title": "A switch per app: Count visits",

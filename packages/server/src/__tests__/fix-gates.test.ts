@@ -101,6 +101,11 @@ describe('runFixGates', () => {
     db.tables.ai_scan_settings = []
     planted.status = 'verified'
     expect(await runFixGates(db as never, job({ trigger: 'manual' }), log)).toEqual({ run: true, ask: null })
+
+    // A skill with packed code runs when an agent loads it: the same stop.
+    db.tables.reports.push({ ...planted, id: 'skill', pattern_key: 'ai_scan:skill_packed_code:.claude/skills/x/run.mjs:packed code', status: 'new' })
+    db.tables.fix_dispatch_jobs[0].status = 'running'
+    expect(await runFixGates(db as never, job({ trigger: 'manual' }), log)).toMatchObject({ run: false, outcome: 'skipped' })
   })
 
   it("a person's dispatch skips the dial and the brakes, and runs", async () => {

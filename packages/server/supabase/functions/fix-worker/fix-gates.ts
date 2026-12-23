@@ -27,7 +27,7 @@ import { decideAutomaticFixGate, decideBaseBranchRed, decideOpenPrCap, prTrigger
 import { readOpenFixPrs } from '../_shared/open-fix-prs-db.ts';
 import { storeAutoPause } from '../_shared/report-auto-budget-db.ts';
 import { effectiveAutofixMode } from '../_shared/autofix-mode.ts';
-import { AI_OPEN_STATUSES, AI_SCAN_SOURCE, parseAiOverrides } from '../_shared/ai-scan/settings.ts';
+import { AI_OPEN_STATUSES, AI_SCAN_SOURCE, NO_AGENT_RULES, parseAiOverrides } from '../_shared/ai-scan/settings.ts';
 
 /** The job row the gates read (fix_dispatch_jobs, as step 1 selected it). */
 export interface GateDispatch {
@@ -44,23 +44,26 @@ export type FixGateVerdict =
   | { run: false; outcome: 'skipped' | 'requeued'; reason: string };
 
 const PLANTED_AUTORUN_REASON =
-  'Skipped: a hidden script in this repo starts when a tool opens it, so no agent may open the repo. Remove it by hand first (Security, AI and agents).';
+  'Skipped: a hidden script in this repo can start when an agent opens it, so no agent may open the repo. Remove it by hand first (Security, AI and agents).';
 
 /**
- * An open "Hidden script starts when a tool opens this repo" finding nobody accepted as meant to be
+ * An open finding of a hidden script an agent would run by opening the repo (NO_AGENT_RULES) that nobody accepted as meant to be
  * this way (console session only, audited): true, false, or null when it could not be read.
  */
 async function plantedAutorunOpen(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<boolean | null> {
-  const { data, error } = await db
-    .from('reports')
-    .select('id, pattern_key')
-    .eq('project_id', projectId)
-    .eq('source', AI_SCAN_SOURCE)
-    .like('pattern_key', 'ai_scan:agent_autorun_planted:%')
-    .in('status', [...AI_OPEN_STATUSES, 'fixed'])
-    .limit(50);
-  if (error) return null;
-  const open = (data ?? []) as Array<{ pattern_key: string | null }>;
+  const open: Array<{ pattern_key: string | null }> = [];
+  for (const rule of NO_AGENT_RULES) {
+    const { data, error } = await db
+      .from('reports')
+      .select('id, pattern_key')
+      .eq('project_id', projectId)
+      .eq('source', AI_SCAN_SOURCE)
+      .like('pattern_key', `ai_scan:${rule}:%`)
+      .in('status', [...AI_OPEN_STATUSES, 'fixed'])
+      .limit(50);
+    if (error) return null;
+    open.push(...((data ?? []) as Array<{ pattern_key: string | null }>));
+  }
   if (open.length === 0) return false;
   const { data: settings, error: settingsError } = await db.from('ai_scan_settings').select('overrides').eq('project_id', projectId).maybeSingle();
   if (settingsError) return null;
