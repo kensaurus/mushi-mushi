@@ -431,6 +431,38 @@ describe('content facts (ADR 0116)', () => {
     expect(factChanges([edit('src/Price.tsx', ['// was $9 until 2026-01-01'], ['// was $12 until 2026-02-01'])])).toEqual([])
   })
 
+  // Five lines of one pull request were held as facts and none was text a person reads.
+  describe('numbers in styling and calculations', () => {
+    it('a gradient in a style object, removed or replaced, is not a fact', () => {
+      expect(factChanges([edit('src/End.tsx', ['  background: "radial-gradient(ellipse at center, var(--surface) 0%, var(--bg) 70%)",'], ['<div className="column">'])])).toEqual([])
+      expect(factChanges([edit('src/Start.tsx', ['  background: `linear-gradient(135deg, ${accent}33 0%, transparent 60%)`,'], [])])).toEqual([])
+      expect(factChanges([edit('src/Arena.tsx', ['  backgroundImage: "radial-gradient(ellipse at 50% 30%, color-mix(in oklab, var(--ink) 25%, transparent) 0%, transparent 60%)",'], ['  style={ARENA}'])])).toEqual([])
+    })
+
+    it('a number before a comma and a name that is also a unit is a calculation', () => {
+      expect(factChanges([edit('src/Growth.tsx', ['  const last = start * Math.pow(1 + (rate - growth) / 100, years);'], ['  }, [start, rate, growth, years, t]);'])])).toEqual([])
+      expect(factsIn('Math.pow(1 + r / 100, years)')).toEqual([])
+      expect(factsIn('Up to 5,000 users, 1.5 years')).toEqual(['5,000users', '1.5years'])
+    })
+
+    it('a corner radius, a slide offset, keyframes, class values in brackets and an HTML comment are not facts', () => {
+      const gone = (filename: string, line: string) => factChanges([edit(filename, [line], ['<p>Hello</p>'])])
+      expect(gone('src/Dot.tsx', '  borderRadius: "50%",')).toEqual([])
+      expect(gone('src/Card.tsx', '  initial={{ x: "-100%" }}')).toEqual([])
+      expect(gone('src/Error.tsx', '  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }')).toEqual([])
+      expect(gone('src/Pop.tsx', '  "fixed inset-x-0 top-[22%] z-(--z-toast) flex",')).toEqual([])
+      expect(gone('src/index.html', '  <!-- The new logo (2026-12-03) -->')).toEqual([])
+    })
+
+    it('text on the same kind of line is still read', () => {
+      const held = (filename: string, a: string, b: string) => expect(factChanges([edit(filename, [a], [b])]), a).toHaveLength(1)
+      held('src/Sale.tsx', '<p style={{ background: "linear-gradient(90deg, red 0%, blue 60%)" }}>20% off</p>', '<p style={{ background: "linear-gradient(90deg, red 0%, blue 60%)" }}>30% off</p>')
+      held('src/Growth.tsx', '  text: `After ${n}: 100 years of growth`,', '  text: `After ${n}: 50 years of growth`,')
+      held('src/Badge.tsx', '  <Badge className="top-[22%]" label="Save 20%" />', '  <Badge className="top-[22%]" label="Save 25%" />')
+      held('src/index.html', '<!-- price --><p>Only $9</p>', '<!-- price --><p>Only $12</p>')
+    })
+  })
+
   // Lead ruling 2026-12-05 (signal audit #3): a routine "last updated" bump is information, an import is code.
   describe('date stamps and imports in content files', () => {
     const manifest = 'src/content/public-docs/manifest.ts'

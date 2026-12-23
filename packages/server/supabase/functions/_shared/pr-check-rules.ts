@@ -749,7 +749,8 @@ const FACT_RES: ReadonlyArray<RegExp> = [
   new RegExp(`(?<!\\d)\\d{1,2}\\s?(?:${THAI_MONTHS})(?:\\s?(?:พ\\.\\s?ศ\\.\\s?)?\\d{4})?|(?:${THAI_MONTHS})\\s?(?:พ\\.\\s?ศ\\.\\s?)?\\d{4}`, 'g'),
   /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}時(?:\d{1,2}分)?/gi,
   // A digit inside a name ("FSRS-6 word bank", "GPT-4 users") is not an amount (glot.it #1710).
-  /(?<![A-Za-z][-.]|(?<![A-Za-z][-.])\b\d{1,9}[,.])\b\d[\d,.]*\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|(?<!\d)\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
+  // The number ends in a digit: `Math.pow(rate / 100, years)` is a calculation, not "100 years".
+  /(?<![A-Za-z][-.]|(?<![A-Za-z][-.])\b\d{1,9}[,.])\b\d(?:[\d,.]*\d)?\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|(?<!\d)\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
 ]
 
 /**
@@ -922,14 +923,25 @@ function vendoredFile(f: PrCheckFile): boolean {
   return first ? VENDORED_HEADER.test(first[1]!) : false
 }
 
+/** A comment in markup, up to its end or the end of the line. */
+const HTML_COMMENT = /<!--.*?(?:-->|$)/g
+
 /** Style objects and CSS colour functions are styling, never facts (`hsla(…, 45%, 48%)`); class strings: withoutClassStrings. */
 function withoutStyling(line: string): string {
   return line
+    // Gradients, whole: their stops are percentages (`linear-gradient(135deg, var(--a) 0%, transparent 60%)`).
+    .replace(/\b(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi, ' ')
+    // Keyframe steps (`0%, 100% {`) and class values in brackets (`top-[22%]`).
+    .replace(/(?<![\w.])\d+(?:\.\d+)?%(?:\s*,\s*\d+(?:\.\d+)?%)*\s*\{(?!\{)/g, ' ')
+    .replace(/[\w)]-\[[^\]\s]*\]/g, ' ')
+    .replace(HTML_COMMENT, ' ')
+    // A slide offset (`x: "-100%"`): only a percentage, so never words.
+    .replace(/(?<![\w$])[xy]\s*:\s*(['"`])-?\d+(?:\.\d+)?%\1/g, ' ')
     .replace(/\bstyle\s*=\s*(?:"[^"]*"|'[^']*'|\{\{[^{}]*\}\})/g, ' ')
     // CSS and SVG functions: colours, sizes and transforms (`translate(-50%, calc(-100% - 8px))`).
     .replace(/\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|calc|clamp|min|max|color-mix|translate[XYZ3d]*|scale[XYZ3d]*|rotate[XYZ3d]*|skew[XY]?|matrix3?d?|perspective)\((?:[^()]|\([^()]*\))*\)/gi, ' ')
     // A position, size or transform set as a style property (`left: '80%'`, `transform: '…'`), one per line in a style object (#1411).
-    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' ')
+    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|border\w*Radius|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' ')
     // …or as an expression (`width: columns === 3 ? '33.333%' : '50%'`), up to the next property (help-her-take-photo #434).
     .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*[^,;}\n]*%[^,;}\n]*/g, ' ')
     // SVG geometry attributes (`<stop offset="0%">`, `x1="50%"`) (#1411).
@@ -1061,7 +1073,11 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
       }
       // In code, comments, class-name strings, style objects and colour functions are not copy (sieve S-r8-3).
       const strip = (lines: string[]) =>
-        codeFile ? withoutBlockComments(lines).map(withoutClassStrings).map(withoutStyling) : lines
+        codeFile
+          ? withoutBlockComments(lines).map(withoutClassStrings).map(withoutStyling)
+          : /\.html?$/i.test(f.filename)
+            ? lines.map((l) => l.replace(HTML_COMMENT, ' '))
+            : lines
       const keptBefore = removed.filter((r) => !code(r.text) && !movedAway(r.text, r.moved, keysAdded)).map((r) => r.text)
       const keptAfter = added.filter((a) => !code(a.text) && !movedAway(a.text, a.moved, keysRemoved))
       const strippedBefore = strip(keptBefore)
