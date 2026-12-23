@@ -750,7 +750,7 @@ const FACT_RES: ReadonlyArray<RegExp> = [
   /\b\d{1,2}(?::\d{2})?\s?(?:am|pm)\b|\b\d{1,2}:\d{2}\b|\d{1,2}時(?:\d{1,2}分)?/gi,
   // A digit inside a name ("FSRS-6 word bank", "GPT-4 users") is not an amount (glot.it #1710).
   // The number ends in a digit: `Math.pow(rate / 100, years)` is a calculation, not "100 years".
-  /(?<![A-Za-z][-.]|(?<![A-Za-z][-.])\b\d{1,9}[,.])\b\d(?:[\d,.]*\d)?\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|(?<!\d)\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
+  /(?<![A-Za-z][-.]|(?<![A-Za-z][-.])\b\d{1,9}[,.])\b\d(?:[\d,.]*\d)?\s?(?:days?|hours?|hrs?|minutes?|mins?|weeks?|months?|years?|seats?|users?|members?|projects?|apps?|credits?|reports?|requests?|messages?|lessons?|words?|gb|mb|tb)\b(?![-[])|(?<!\d)(?!1\s?[人件回](?:あたり|当たり|当り))\d+\s?(?:日間|時間|分間|か月|ヶ月|年間|件|人|回)/gi,
 ]
 
 /**
@@ -1138,14 +1138,22 @@ export function factChanges(files: readonly PrCheckFile[], opts: { headDate?: st
         // The example shown is the strongest pair: the line that lost the most facts, and the added
         // line that carries a new fact or shares the most words with it, never an unrelated line.
         const lost = (l: string) => read(l).filter((x) => gone.includes(x)).length
-        const shownBefore = [...before].sort((a, b) => lost(b) - lost(a))[0] ?? before[0]
+        const lostMost = [...before].sort((a, b) => lost(b) - lost(a))[0]
         const words = (l: string) => new Set(wordsOf(l).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2))
-        const near = (l: string) => {
-          if (!shownBefore) return 0
-          const a = words(shownBefore)
-          return [...words(l)].filter((w) => a.has(w)).length
+        const shared = (one: string | undefined, other: string) => {
+          if (one === undefined) return 0
+          const a = words(one)
+          return [...words(other)].filter((w) => a.has(w)).length
         }
         const freshLine = after.find((a) => read(a.text).some((x) => fresh.includes(x)))
+        // Nothing was lost: the old line is the one with the new line's key or most of its words, or none at all.
+        const freshKey = freshLine ? keyOf(freshLine.text) : null
+        const shownBefore =
+          gone.length > 0 || !freshLine
+            ? lostMost
+            : (before.find((b) => freshKey !== null && keyOf(b) === freshKey) ??
+              [...before].filter((b) => shared(b, freshLine.text) > 0).sort((a, b) => shared(b, freshLine.text) - shared(a, freshLine.text))[0])
+        const near = (l: string) => shared(shownBefore, l)
         const shownAfter = freshLine ?? [...after].sort((a, b) => near(b.text) - near(a.text))[0]
         out.push({
           file: f.filename,

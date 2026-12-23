@@ -454,6 +454,23 @@ describe('content facts (ADR 0116)', () => {
       expect(gone('src/index.html', '  <!-- The new logo (2026-12-03) -->')).toEqual([])
     })
 
+    it('"per person" is a unit, not an amount', () => {
+      expect(factsIn('1人あたり医療費（米ドル）')).toEqual([])
+      expect(factsIn('読み取り1回につき1枚')).toEqual(['1回'])
+      expect(factsIn('パートナー1人まで、最大5人')).toEqual(['1人', '5人'])
+      expect(factsIn('10人あたり')).toEqual(['10人'])
+    })
+
+    it('a new line is never shown beside an unrelated old one', () => {
+      const [c] = factChanges([edit('src/locales/en/shop.json', ['  "norway": "Norway"'], ['  "norway": "Norway",', '  "trash": "Kept for 30 days"'])])
+      expect(c).toMatchObject({ before: '(nothing)', after: '"trash": "Kept for 30 days"' })
+      // The old text of the same key, or one that shares words with it, stays beside it.
+      const [same] = factChanges([edit('src/locales/en/shop.json', ['  "trash": "In the bin"'], ['  "trash": "Kept for 30 days"'])])
+      expect(same).toMatchObject({ before: '"trash": "In the bin"' })
+      const [near] = factChanges([edit('content/en/guide.md', ['Deleted files stay in Trash.'], ['Deleted files stay in Trash for 30 days.'])])
+      expect(near).toMatchObject({ before: 'Deleted files stay in Trash.' })
+    })
+
     it('text on the same kind of line is still read', () => {
       const held = (filename: string, a: string, b: string) => expect(factChanges([edit(filename, [a], [b])]), a).toHaveLength(1)
       held('src/Sale.tsx', '<p style={{ background: "linear-gradient(90deg, red 0%, blue 60%)" }}>20% off</p>', '<p style={{ background: "linear-gradient(90deg, red 0%, blue 60%)" }}>30% off</p>')
