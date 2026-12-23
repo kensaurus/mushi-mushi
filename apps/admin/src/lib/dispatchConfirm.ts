@@ -1,4 +1,5 @@
 import { cursorModelLabel } from './cursorModelLabel'
+import { repoFullName } from './githubConnect'
 import { humanizeApiError, type HumanizedApiError } from './humanizeApiError'
 import { ALLOW_ASKED_FIXES_CHECK } from './dispatchSetupSteps'
 
@@ -10,8 +11,7 @@ import { ALLOW_ASKED_FIXES_CHECK } from './dispatchSetupSteps'
 
 /** `owner/repo` from a GitHub URL, else the URL without its scheme. */
 export function shortRepoName(repoUrl: string): string {
-  const match = repoUrl.match(/github\.com[/:]([^/]+\/[^/.]+)/i)
-  return match?.[1] ?? repoUrl.replace(/^https?:\/\//, '').replace(/\.git$/, '')
+  return repoFullName(repoUrl) ?? repoUrl.replace(/^https?:\/\//, '').replace(/\.git$/, '')
 }
 
 function lower(value: unknown): string {

@@ -24,6 +24,7 @@ import { log } from '../../_shared/logger.ts'
 import { readBodyCapped } from '../../_shared/read-body-capped.ts'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { buildBreakEven } from '../../_shared/break-even/derive.ts'
+import { repoFullName } from '../../_shared/repo-target.ts'
 import { BENCHMARK_CATEGORIES } from '../../_shared/break-even/vendor-fees.ts'
 import { CURRENCIES, PRICE_PERIODS } from '../../_shared/break-even/model.ts'
 import { jsonError } from '../shared.ts'
@@ -170,10 +171,6 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
     if (pErr || sErr || iErr) return jsonError(c, 'DB_ERROR', 'The apps could not be read. Try again in a minute.', 500)
     const byId = new Map(((settings ?? []) as Array<Record<string, string | null>>).map((s) => [s.project_id, s]))
     const prefixesOf = new Map(((inputs ?? []) as Array<{ project_id: string; table_prefixes: unknown }>).map((r) => [r.project_id, Array.isArray(r.table_prefixes) ? (r.table_prefixes as string[]) : []]))
-    const repoOf = (url: string | null | undefined) => {
-      const m = url ? /github\.com[/:]([^/]+)\/([^/.#?]+)/i.exec(url) : null
-      return m ? `${m[1]}/${m[2]}` : null
-    }
     return c.json({
       ok: true,
       data: {
@@ -184,7 +181,8 @@ export function registerBreakEvenRoutes(app: Hono<{ Variables: Variables }>, dep
             projectId: p.id,
             name: p.name ?? p.slug ?? p.id.slice(0, 8),
             slug: p.slug,
-            repo: repoOf(s?.github_repo_url),
+            // The importer looks GitHub's own repository names up in this, so a name keeps its dots.
+            repo: repoFullName(s?.github_repo_url),
             supabaseRef: s?.supabase_project_ref ?? null,
             tablePrefixes: prefixesOf.get(p.id) ?? [],
             sentry: s?.sentry_org_slug ? { org: s.sentry_org_slug, project: s.sentry_project_slug ?? null } : null,

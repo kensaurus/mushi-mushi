@@ -608,6 +608,14 @@ describe('break-even routes', () => {
     expect(supa.origin).toBe('estimator')
   })
 
+  it('a repository name with a dot reaches the importer whole, as GitHub writes it on a bill', async () => {
+    const db = seed()
+    const settings = (db as unknown as { tables: Record<string, Array<Record<string, unknown>>> }).tables.project_settings!
+    settings.find((s) => s.project_id === P1)!.github_repo_url = 'https://github.com/example/my.app.git'
+    const res = await harness(db).call('GET', `${base}/sources`)
+    expect(res.body.data.apps.find((x: { projectId: string }) => x.projectId === P1).repo).toBe('example/my.app')
+  })
+
   it('the importer sources carry the repository, project ref and Sentry slugs, and no secret', async () => {
     const a = harness(seed())
     const res = await a.call('GET', `${base}/sources`)

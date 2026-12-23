@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dispatchBlock, dispatchConfirmBody, dispatchErrorText, featureRequestDispatchBlock } from './dispatchConfirm'
+import { dispatchBlock, dispatchConfirmBody, dispatchErrorText, featureRequestDispatchBlock, shortRepoName } from './dispatchConfirm'
 
 describe('featureRequestDispatchBlock (console mirror of the server gate)', () => {
   const widgetFeature = { user_category: 'other', user_intent: 'Feature request' }
@@ -23,6 +23,16 @@ describe('featureRequestDispatchBlock (console mirror of the server gate)', () =
       featureRequestDispatchBlock({ ...widgetFeature, category: 'visual', stage2_analysis: { category: 'visual' }, category_confirmed_at: '2026-10-08T12:00:00Z' }),
     ).toBeNull()
   })
+})
+
+describe('shortRepoName', () => {
+  it.each([
+    ['https://github.com/example/my.app', 'example/my.app'],
+    ['https://github.com/example/my.app.git', 'example/my.app'],
+    ['git@github.com:example/shop.git', 'example/shop'],
+    ['https://github.com/example/shop/', 'example/shop'],
+    ['https://gitlab.com/example/shop.git', 'gitlab.com/example/shop'],
+  ])('%s', (url, name) => expect(shortRepoName(url)).toBe(name))
 })
 
 describe('dispatchConfirmBody', () => {
