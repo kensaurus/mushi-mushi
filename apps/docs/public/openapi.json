@@ -10342,6 +10342,7 @@
                     "mode",
                     "region",
                     "hosting_region",
+                    "encoded_body",
                     "loadFreeze",
                     "dbMemory"
                   ],
@@ -10381,6 +10382,9 @@
                         "null"
                       ]
                     },
+                    "encoded_body": {
+                      "type": "boolean"
+                    },
                     "loadFreeze": {
                       "type": [
                         "boolean",
@@ -10403,6 +10407,7 @@
                   "mode": "hosted",
                   "region": "us",
                   "hosting_region": null,
+                  "encoded_body": true,
                   "loadFreeze": false,
                   "dbMemory": null
                 }

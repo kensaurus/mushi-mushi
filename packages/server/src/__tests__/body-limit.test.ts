@@ -2,6 +2,8 @@
  * Each way in listed here has a size limit (body-limit.ts): over it the answer is 413
  * with a plain sentence, up to it nothing changes. Without a key nothing is read.
  */
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { Hono, type Context } from 'hono'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -23,6 +25,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', async (original) => {
 
 const { BODY_LIMITS, limitBody, withinBodyLimit } = await import('../../supabase/functions/_shared/body-limit.ts')
 type WayIn = keyof typeof BODY_LIMITS
+const { decodeBody, ENCODED_BODY_TYPE } = await import('../../supabase/functions/_shared/encoded-body.ts')
 
 const URL_ = 'https://api.test/in'
 /** A body that arrives in pieces and names no length. */
@@ -118,6 +121,7 @@ describe('the limits', () => {
 
 describe('every way in', () => {
   const app = new Hono()
+  app.use('/v1/*', decodeBody()) // as in the five API functions
   const send = new Map<string, (req: Request) => Response | Promise<Response>>()
   const ROUTES: Array<[method: string, path: string, way: WayIn]> = [
     ['POST', '/v1/webhooks/sentry', 'sentry'],
@@ -199,6 +203,25 @@ describe('every way in', () => {
     }
   }, 120_000)
 
+  /** Every route with a limit, read from the source: a new one that is not in ROUTES fails here, and so gets all the tests below. */
+  it('is in the list, with its limit', () => {
+    const dir = resolve(__dirname, '../../supabase/functions/api/routes')
+    const missing: string[] = []
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.ts'))) {
+      for (const line of readFileSync(resolve(dir, file), 'utf8').split('\n').filter((l) => l.includes("limitBody('"))) {
+        const [, method, path, way] = /\.(post|put|patch|delete)\('([^']+)',.*limitBody\('(\w+)'\)/.exec(line) ?? []
+        const at = new RegExp(`^${path?.replace(/:\w+/g, '[^/]+')}$`)
+        if (!ROUTES.some(([m, p, w]) => m === method?.toUpperCase() && at.test(p) && w === way)) missing.push(line.trim())
+      }
+    }
+    expect(missing).toEqual([])
+  })
+
+  it('has its limit on the route that answers, so no body is read and then forwarded', () => {
+    for (const fn of ['api', 'api-ext', 'api-more', 'api-loop', 'api-repo'])
+      expect(readFileSync(resolve(__dirname, '../../supabase/functions', fn, 'index.ts'), 'utf8'), fn).not.toMatch(/limitBody|withinBodyLimit/)
+  })
+
   it.each(ROUTES)('%s %s', async (method, path, way) => {
     const send = (bytes: number) => app.fetch(new Request(`https://api.test${path}`, { method, headers: { 'x-key': 'fake', 'content-length': String(bytes) }, body: '{}' }))
     const res = await send(BODY_LIMITS[way] + 1)
@@ -213,6 +236,41 @@ describe('every way in', () => {
     const res = await app.fetch(new Request(`https://api.test${path}`, { method, body: pieces(1024 * 1024, sent), duplex: 'half' } as RequestInit))
     expect(res.status).toBe(401)
     expect(sent.bytes).toBeLessThanOrEqual(64 * 1024)
+  })
+
+  // The same body sent encoded (ADR 0155): no byte without a key, and the same limit on the plain text.
+  const encoded = (path: string, method: string, headers: Record<string, string>, sent: { bytes: number }, chars: number) => {
+    const wire = [new TextEncoder().encode('{"mushiBase64":"'), new TextEncoder().encode('"}')] as const
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(ctl) {
+          if (sent.bytes === 0) ctl.enqueue(wire[0])
+          if (sent.bytes >= chars) {
+            ctl.enqueue(wire[1])
+            return ctl.close()
+          }
+          const size = Math.min(256 * 1024, chars - sent.bytes)
+          sent.bytes += size
+          ctl.enqueue(new Uint8Array(size).fill(65))
+        },
+      },
+      { highWaterMark: 0 },
+    )
+    return app.fetch(new Request(`https://api.test${path}`, { method, headers: { 'content-type': ENCODED_BODY_TYPE, ...headers }, body, duplex: 'half' } as RequestInit))
+  }
+
+  it.each(ROUTES.filter(([, path]) => !NO_KEY.test(path)))('%s %s, encoded: not one byte without a key', async (method, path) => {
+    const sent = { bytes: 0 }
+    expect((await encoded(path, method, {}, sent, 8 * 1024 * 1024)).status).toBe(401)
+    expect(sent.bytes).toBe(0)
+  })
+
+  it.each(ROUTES.filter(([, path, way]) => !/webhooks|slack/.test(path) && way !== 'sourcemap'))('%s %s, encoded: the same limit, and reading stops at 4/3 of it', async (method, path, way) => {
+    const sent = { bytes: 0 }
+    const res = await encoded(path, method, { 'x-key': 'fake' }, sent, BODY_LIMITS[way] * 4)
+    expect(res.status).toBe(413)
+    expect(await res.json()).toMatchObject({ error: { code: 'PAYLOAD_TOO_LARGE' } })
+    expect(sent.bytes).toBeLessThanOrEqual((BODY_LIMITS[way] * 4) / 3 + 512 * 1024)
   })
 
   it.each(FUNCTIONS)('%s', async (name, way) => {

@@ -261,6 +261,8 @@ export function normalizeSdkConfig(row?: SdkConfigRow | null, opts: NormalizeSdk
   return {
     enabled: row?.sdk_config_enabled ?? true,
     version: row?.sdk_config_updated_at ?? null,
+    // This server reads an encoded body (ADR 0155); an SDK sends that form only when it knows.
+    encodedBody: true,
     widget: {
       // Growth loop footer: explicit column wins, then the plan default. The
       // host's MIT `brandFooter` config is a hard override on the client.

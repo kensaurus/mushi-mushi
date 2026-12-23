@@ -82,6 +82,8 @@ export function registerPreRegionDiscoveryRoutes(app: Hono<{ Variables: Variable
     mode: instanceMode(),
     region: currentRegion(),
     hosting_region: Deno.env.get('SB_REGION') ?? null,
+    // The console sends its writes encoded only to a server that says it reads them (ADR 0155).
+    encoded_body: true,
   });
   // loadFreeze + dbMemory (_shared/health-signals.ts): the operator's load freeze and the
   // database memory level, each cached 60 s per isolate and time-boxed to 2 s, so this stays a

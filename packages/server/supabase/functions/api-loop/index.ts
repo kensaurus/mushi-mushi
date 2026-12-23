@@ -49,6 +49,7 @@ import { routeGuard } from '../_shared/route-guard.ts'
 import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
+import { decodeBody } from '../_shared/encoded-body.ts'
 import { registerUxCloudRoutes } from '../api/routes/ux-cloud.ts'
 import { registerFreshEyesRoutes } from '../api/routes/fresh-eyes.ts'
 import { registerUxScorecardRoutes } from '../api/routes/ux-scorecard.ts'
@@ -103,6 +104,7 @@ app.use('*', routeGuard('/api-loop', ROUTE_KEYS))
 app.use('*', retryAfterOnLimits())
 app.use('*', wholeNumberPaging())
 app.use('/v1/*', stdioMcpUsage())
+app.use('/v1/*', decodeBody())
 
 // First-time user tests (ADR 0053), the UX scorecard (ADR 0067). UX runs (ADR 0020) moved to api-repo on
 // 2026-12-10, when the deploy timeline and the r3 batch took api-loop 44 KB past its upload budget.
