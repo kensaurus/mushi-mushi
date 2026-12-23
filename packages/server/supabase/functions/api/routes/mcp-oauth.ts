@@ -94,6 +94,7 @@ import {
   isAllowedRedirectUri,
   mapOAuthScopeToKeyScopes,
   readOAuthParams,
+  redirectAddress,
   verifyPkceS256,
 } from '../../_shared/mcp-oauth-helpers.ts'
 import { isOwnMcpResource, isReadOnlyResource, mcpOAuthIssuerForResource, normalizeResource } from '../../_shared/mcp-oauth-metadata.ts'
@@ -439,9 +440,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
         // The /read-only address never offers it.
         write_requested: !isReadOnlyResource(row.resource as string | null) && mapOAuthScopeToKeyScopes(row.scope).includes('mcp:write'),
         read_only_url: isReadOnlyResource(row.resource as string | null) || resourceAsksReadOnly(row.resource as string | null),
-        redirect_host: (() => {
-          try { return new URL(row.redirect_uri).host || row.redirect_uri } catch { return row.redirect_uri }
-        })(),
+        redirect_host: redirectAddress(row.redirect_uri),
         expires_at: row.expires_at,
       },
     })

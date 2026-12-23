@@ -114,6 +114,23 @@ describe('McpAuthPage — a request that is no longer pending', () => {
     expect(host.querySelector('[data-testid="mcp-auth-client-host"]')?.textContent).toBe('claude.ai')
   })
 
+  it('says the name is the app\'s own, with the address it returns to', async () => {
+    await renderWith({ status: 'pending', client_name: 'Claude\u202e Code' })
+    expect(host.textContent).toContain('This app calls itself Claude Code')
+    expect(host.querySelector('[data-testid="mcp-auth-return-host"]')?.textContent).toBe('localhost:4567')
+    expect(host.querySelector('[data-testid="mcp-auth-unknown-return"]')).toBeNull()
+  })
+
+  it('warns when the return address is not this computer and not a known app, whatever the name says', async () => {
+    await renderWith({ status: 'pending', client_name: 'Claude', redirect_host: 'app.example.com' })
+    expect(host.querySelector('[data-testid="mcp-auth-unknown-return"]')?.textContent).toContain('app.example.com')
+  })
+
+  it('a known return address has no warning', async () => {
+    await renderWith({ status: 'pending', client_name: 'My tool', redirect_host: 'claude.ai' })
+    expect(host.querySelector('[data-testid="mcp-auth-unknown-return"]')).toBeNull()
+  })
+
   it('a dynamically registered client shows no host', async () => {
     await renderWith({ status: 'pending' })
     expect(host.querySelector('[data-testid="mcp-auth-client-host"]')).toBeNull()
