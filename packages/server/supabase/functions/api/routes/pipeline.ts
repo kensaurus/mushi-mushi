@@ -222,6 +222,29 @@ async function scopedProjectIds(c: Ctx, db: Db, userId: string, requested: strin
   return { ids: await enumerateAccessibleProjectIds(c, db, userId) };
 }
 
+/** Deploy rows read per app, newest first. The busiest app records about 14 a day; the pipeline looks back 7 days. */
+const DEPLOYS_PER_APP = 200;
+
+/**
+ * Each app's newest deploys, of any age. One read per app: a single unordered read for every app
+ * stopped at 500 rows (the nine apps recorded 676 in 14 days on 2026-12-24), so which rows were
+ * missing was chance, and an app could read "no deploy seen" an hour after one. An app whose own
+ * read failed has no rows, as before.
+ */
+async function readNewestDeploys(db: Db, projectIds: string[]): Promise<DeployRow[]> {
+  const perApp = await Promise.all(
+    projectIds.map((id) =>
+      db
+        .from('deploy_observations')
+        .select('project_id, observed_version, ok, observed_at, observed_commit, source, environment')
+        .eq('project_id', id)
+        .order('observed_at', { ascending: false })
+        .limit(DEPLOYS_PER_APP),
+    ),
+  );
+  return perApp.flatMap((r) => (r.error ? [] : ((r.data ?? []) as DeployRow[])));
+}
+
 export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   const since7 = new Date(now.getTime() - 7 * DAY).toISOString();
   const since14 = new Date(now.getTime() - 14 * DAY).toISOString();
@@ -237,7 +260,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
   const dispatchersP = started(projectsQ.then((r) => readDispatchers(db, projectIds, (r.data ?? []) as DispatcherProject[], now)));
   const intakeP = started(readIntake(db, projectIds, now));
   const localInfraP = started(readLocalInfra(db, projectIds, now));
-  const [projectsRes, reportsRes, attemptsRes, failedRes, queueRes, trainsRes, deploysRes, verdictsRes] = await Promise.all([
+  const [projectsRes, reportsRes, attemptsRes, failedRes, queueRes, trainsRes, deploys, verdictsRes] = await Promise.all([
     projectsQ,
     db
       .from('reports')
@@ -280,7 +303,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       .gte('created_at', since7)
       .order('created_at', { ascending: false })
       .limit(1000),
-    db.from('deploy_observations').select('project_id, observed_version, ok, observed_at, observed_commit, source, environment').in('project_id', projectIds).gte('observed_at', since14).limit(500),
+    readNewestDeploys(db, projectIds),
     // Older agent verdicts stay listed while their report is open (pipeline-view verdictStillOpen).
     db
       .from('fix_attempts')
@@ -386,7 +409,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     queue: (queueRes.data ?? []) as QueueRow[],
     followups: followups.filter((f) => ACTIVE_FOLLOWUP_STATUSES.has(f.status)),
     ciJobs,
-    deploys: deploysRes.error ? [] : ((deploysRes.data ?? []) as DeployRow[]),
+    deploys,
     events,
     followupsOn,
     ciReadable,
@@ -400,7 +423,6 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
     ),
     localInfra,
   );
-  const deploys = (deploysRes.data ?? []) as DeployRow[];
   return {
     generatedAt: now.toISOString(),
     projects: ((projectsRes.data ?? []) as Array<{ id: string; name: string }>).map((p) => {
@@ -408,7 +430,7 @@ export async function readPipeline(db: Db, projectIds: string[], now: Date) {
       // Apps' release age read), or a newer deploy check that failed; never a preview or a row with
       // no commit, so one deploy reads one age on all three pages.
       const last = deploys
-        .filter((d) => d.project_id === p.id && (d.ok === false || isLiveObservation({ ...d, ok: d.ok === true, observed_commit: d.observed_commit ?? null, source: d.source ?? '', environment: d.environment ?? null })))
+        .filter((d) => d.project_id === p.id && d.observed_at >= since14 && (d.ok === false || isLiveObservation({ ...d, ok: d.ok === true, observed_commit: d.observed_commit ?? null, source: d.source ?? '', environment: d.environment ?? null })))
         .sort((a, b) => b.observed_at.localeCompare(a.observed_at))[0];
       return { id: p.id, name: p.name, lastDeploy: last ? { at: last.observed_at, version: last.observed_version, ok: last.ok !== false } : null };
     }),
