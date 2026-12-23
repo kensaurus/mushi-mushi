@@ -97,10 +97,14 @@ table has these columns; edit them in place and click **Save rules**.
 | **Base pts** | Points awarded per occurrence. An activity award never goes below 0. |
 | **Daily cap** | Cap per user per day. Empty = unlimited. |
 | **Lifetime cap** | Lifetime cap per user. Empty = unlimited. |
-| **Enabled** | Toggle without deleting. When a rule is off, the built-in default below applies, if there is one. |
+| **Enabled** | Toggle without deleting. A rule that is off gives no points, also where a built-in default exists. |
 
 Each rule also carries `multiplier_eligible` and `requires_jwt_verification` flags,
 set through the API (`PUT /v1/admin/rewards/rules`), not in the table.
+
+A rule belongs to one app, or to the whole team when it has no `project_id`. An app's
+own rule comes first. The team's rule counts where the app has none for that action, and
+the table marks it **all apps**. Changing it there changes it for every app of the team.
 
 **Built-in fallbacks.** When no rule exists for an action, the server uses a built-in
 table, for example `report.submitted` 10, `report.triaged` 50, `report_submit` 10,

@@ -5123,8 +5123,9 @@ Outcomes accrue to the token, each once per report:
 | `dismissed` |     -5 |
 | `spam`      |      0 |
 
-Each reporter also has a score. It starts at 1. Once a report is confirmed or
-dismissed, it is `confirmed / (confirmed + dismissed + 1)`, never below 0.1.
+Each reporter also has a score. It starts at 1 and stays there while no report is
+dismissed. It is `(confirmed + 1) / (confirmed + dismissed + 1)`, never below 0.1, and
+is worked out each time a report is confirmed or dismissed.
 The score scales the points of rules that allow it, such as sending a report.
 It does not decide whether a report is stored or diagnosed.
 
@@ -7976,8 +7977,8 @@ end_user_points
   end_user_id          uuid PK FK → end_users (1:1)
   organization_id      uuid
   total_points         int   — always ≥ 0; decides the tier
-  points_30d           int   — running sum; the console counts its 30-day
-                               figures from end_user_activity
+  points_30d           int   — earned in the last 30 days: counted again daily
+                               (04:00 UTC), plus the awards since
   points_lifetime      int   — everything ever earned
   current_tier_id      uuid? FK → reward_tiers
   last_evaluated_at    timestamptz
@@ -7987,14 +7988,14 @@ end_user_points
 reward_rules
   id                   uuid PK
   organization_id      uuid FK → organizations
-  project_id           uuid? FK → projects
+  project_id           uuid? FK → projects; empty = every app of the team without its own rule
   action               text   — e.g. 'page_view', 'report_submit'
   base_points          int
   max_per_day          int?
   max_per_user_lifetime int?
   multiplier_eligible  boolean
   requires_jwt_verification boolean
-  enabled              boolean
+  enabled              boolean — off = no points for this action
 
 reward_tiers
   id                   uuid PK
@@ -8125,8 +8126,8 @@ report on a component are scaled. An award never goes below 0.
   person's device was flagged by the [anti-gaming checks](/concepts/anti-gaming). It holds
   `velocity_anomaly` when the daily check (`private.detect_reward_anomalies()`,
   04:00 UTC) finds `points_30d` more than 5× their organization's median, in an
-  organization with enough activity to compare. That flag clears when they fall
-  back below.
+  organization with enough activity to compare. That check clears the flag when
+  they are no longer above that line.
 - **Payouts.** A monetary payout to a flagged person is held, not sent. Disputes
   are reviewed in `reward_disputes`.
 - **Payout budget.** `rewards_monthly_payout_budget_usd` in `project_settings`
@@ -34443,10 +34444,14 @@ table has these columns; edit them in place and click **Save rules**.
 | **Base pts** | Points awarded per occurrence. An activity award never goes below 0. |
 | **Daily cap** | Cap per user per day. Empty = unlimited. |
 | **Lifetime cap** | Lifetime cap per user. Empty = unlimited. |
-| **Enabled** | Toggle without deleting. When a rule is off, the built-in default below applies, if there is one. |
+| **Enabled** | Toggle without deleting. A rule that is off gives no points, also where a built-in default exists. |
 
 Each rule also carries `multiplier_eligible` and `requires_jwt_verification` flags,
 set through the API (`PUT /v1/admin/rewards/rules`), not in the table.
+
+A rule belongs to one app, or to the whole team when it has no `project_id`. An app's
+own rule comes first. The team's rule counts where the app has none for that action, and
+the table marks it **all apps**. Changing it there changes it for every app of the team.
 
 **Built-in fallbacks.** When no rule exists for an action, the server uses a built-in
 table, for example `report.submitted` 10, `report.triaged` 50, `report_submit` 10,
