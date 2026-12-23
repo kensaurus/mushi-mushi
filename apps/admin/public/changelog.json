@@ -4,7 +4,7 @@
       "id": "2026-12-24-lists-count-the-chosen-workspace",
       "date": "2026-12-24",
       "title": "Lists and Ask Mushi stay in the workspace you chose",
-      "summary": "With no app chosen, bugs, fixes, the queue, quality scores and Home list and count only the apps of the workspace you chose. Ask Mushi answers about that workspace's first app, and says so when it has none yet. A link to a bug in another workspace still opens."
+      "summary": "With no app chosen, bugs, fixes, the queue, quality scores and Home list and count only the apps of the workspace you chose. Ask Mushi uses that workspace's first app. In a workspace without an app it still answers general questions."
     },
     {
       "id": "2026-12-24-report-created-title-is-the-stored-text",

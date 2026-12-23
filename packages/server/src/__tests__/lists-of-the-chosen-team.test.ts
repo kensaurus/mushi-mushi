@@ -13,6 +13,7 @@ const [ONE, TWO, EMPTY, OTHER, APP_1, APP_2, APP_X] = [1, 2, 3, 4, 11, 12, 13].m
 const PERSON = id(21)
 let db: FakeDb
 let caller: Record<string, unknown> = {}
+const asked = vi.hoisted(() => [] as unknown[])
 const logAudit = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => {}))
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
@@ -25,6 +26,8 @@ vi.mock('../../supabase/functions/_shared/auth.ts', async (orig) => ({ ...(await
 vi.mock('../../supabase/functions/api/middleware/auth.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), requireAuth: (c: never, n: never) => pass(c, n), requireAuthOrApiKey: (c: never, n: never) => pass(c, n) }))
 vi.mock('../../supabase/functions/_shared/entitlements.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), requireFeature: () => async (_c: unknown, n: () => Promise<void>) => n() }))
 vi.mock('../../supabase/functions/_shared/audit.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), logAudit }))
+vi.mock('../../supabase/functions/_shared/nl-query.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), executeNaturalLanguageQuery: async (_db: unknown, apps: string[]) => { asked.push(apps); return { sql: '', explanation: '', results: [], summary: 'from a model' } } }))
+vi.mock('../../supabase/functions/_shared/embeddings.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), createEmbedding: async (_q: string, o: { projectId: string }) => { asked.push(o.projectId); return [0] } }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 
 let app: Hono
@@ -43,6 +46,7 @@ const NOW = new Date().toISOString()
 beforeEach(() => {
   caller = {}
   logAudit.mockClear()
+  asked.length = 0
   // Row n1 is of the first team's app, n2 of the second's, n3 of a team the person is not on.
   const three = (n: number, over: (k: number) => object = () => ({})) =>
     [APP_1, APP_2, APP_X].map((project_id, i) => ({ id: id(n * 10 + i + 1), project_id, created_at: NOW, updated_at: NOW, ...over(i + 1) }))
@@ -182,5 +186,33 @@ describe('an answer about one app, none named', () => {
     expect(logAudit.mock.calls.map((a) => a[1])).toEqual([APP_2])
     expect((await refresh(EMPTY)).status).toBe(403)
     expect(logAudit).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a question to an AI, no app named: the apps of the chosen team, and the first one pays', () => {
+  const post = async (path: string, body: unknown, team?: string, init = {}) => (await (await send(path, team, { method: 'POST', body, ...init })).json()) as { ok: boolean; data?: { summary?: string; results?: unknown[] }; error?: { code: string } }
+
+  it('a question about the data', async () => {
+    const ask = (team?: string, init = {}) => post('/v1/admin/query', { question: 'how many bugs?' }, team, init)
+    await ask(TWO)
+    await ask(ONE)
+    await ask()
+    await ask(ONE, { app: APP_2 })
+    expect(asked).toEqual([[APP_2], [APP_1], [APP_1, APP_2], [APP_2]])
+    asked.length = 0
+    expect((await ask(EMPTY)).data).toEqual({ results: [], summary: 'This workspace has no app yet, so there is no data to ask about.' })
+    expect(asked).toEqual([])
+  })
+
+  it('a search for similar reports', async () => {
+    const find = (team?: string, more = {}) => post('/v1/admin/reports/similarity', { query: 'login fails', ...more }, team)
+    await find(TWO)
+    await find(ONE)
+    await find(ONE, { projectId: APP_2 })
+    expect(asked).toEqual([APP_2, APP_1, APP_2])
+    asked.length = 0
+    expect((await find(EMPTY)).data).toEqual({ results: [] })
+    expect((await find(ONE, { projectId: APP_X })).error?.code).toBe('FORBIDDEN')
+    expect(asked).toEqual([])
   })
 })

@@ -322,11 +322,12 @@ export async function enumerateAccessibleProjectIds(
   c: Context,
   db: ReturnType<typeof getServiceClient>,
   userId: string,
+  opts: AccessReadOptions = {},
 ): Promise<string[]> {
   const requestedOrg = requestedOrganizationId(c);
-  if (!requestedOrg) return ownedProjectIds(db, userId);
+  if (!requestedOrg) return ownedProjectIds(db, userId, opts);
   if (!UUID_RE.test(requestedOrg)) return [];
-  return _accessibleProjectIdsInOrganization(db, userId, requestedOrg);
+  return _accessibleProjectIdsInOrganization(db, userId, requestedOrg, opts);
 }
 
 /**
@@ -651,7 +652,7 @@ export interface ResolveOwnedProjectOptions {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function requestedProjectId(c: Context): string | null {
+export function requestedProjectId(c: Context): string | null {
   return (
     c.req.query('project_id') ??
     c.req.query('projectId') ??

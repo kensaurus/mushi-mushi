@@ -36,6 +36,7 @@ import {
 import { dbError, enumerateAccessibleProjectIds, ownedProjectIds, requestedOrganizationId } from '../shared.ts';
 import { orFilterTerm } from '../../_shared/postgrest-filter.ts';
 import { reportRestricted } from '../../_shared/restricted-reports.ts';
+import { asRead } from '../../_shared/request-write-scope.ts';
 
 // ============================================================
 // ASK MUSHI — scoped chat sidebar (Cmd/Ctrl+J)
@@ -376,8 +377,14 @@ function buildAskMushiSystemPrompt({
     .join('\n');
 }
 
-/** Said by the server, not a model: a team without an app has nothing to look at and no AI key to use. */
-const NO_APP_YET = 'This workspace has no app yet, so there is nothing to look at. Add your first app, then ask again.';
+/** Told to the model when the chosen team has no app, so that "what should I fix first?" gets an honest answer. */
+const NO_APP_YET = [
+  'Active project: none. This workspace has no app yet, so there are no reports, fixes or numbers to look at,',
+  "except what the user's message names. Say so when a question needs them, and say how to add an app. Answer",
+  'general questions about Mushi Mushi as usual.',
+].join('\n');
+
+const withNoAppNote = (prompt: string, noAppYet: boolean): string => (noAppYet ? `${prompt}\n\n${NO_APP_YET}` : prompt);
 
 async function loadAskMushiContextData(
   c: Context,
@@ -386,36 +393,46 @@ async function loadAskMushiContextData(
   requestedProjectId?: string | null,
 ): Promise<{
   activeProject: { id: string; name: string } | null;
-  /** The chosen team has no app and no other app is named: answer {@link NO_APP_YET}, call no model. */
+  /** There is no app to answer about, and that was read, not guessed from a failed read ({@link NO_APP_YET}). */
   noAppYet: boolean;
   userProjectIds: string[];
   recentReportsBlock: string;
 }> {
   // New admin builds send the ProjectSwitcher id in X-Mushi-Project-Id.
   // Without it, the oldest app of the chosen team: its AI key pays and its
-  // reports are read, never another team's (2026-12-24). Mentions
+  // reports are read, never another team's (2026-12-24). A team without an app
+  // gets the platform keys and no reports, as a person without any app. Mentions
   // still span every project the caller can access (Teams v1: owner OR
   // org-member OR project-member), but the recent-reports RAG follows the
   // active project so the assistant answers in the same context as the UI.
-  const accessibleIds = await ownedProjectIds(db, userId);
-  const { data: projects } = accessibleIds.length
+  let readFailed = false;
+  const orNone = (ids: Promise<string[]>) =>
+    ids.catch((err: unknown) => {
+      readFailed = true;
+      log.warn('ask-mushi could not read the apps', { error: err instanceof Error ? err.message : String(err) });
+      return [] as string[];
+    });
+  const accessibleIds = await orNone(ownedProjectIds(db, userId, { strict: true }));
+  const { data: projects, error: projectsError } = accessibleIds.length
     ? await db
         .from('projects')
         .select('id,name')
         .in('id', accessibleIds)
         .order('created_at', { ascending: true })
-    : { data: [] as Array<{ id: string; name: string }> };
+    : { data: [] as Array<{ id: string; name: string }>, error: null };
   const owned = projects ?? [];
   const firstOfChosenTeam = async () => {
     if (requestedOrganizationId(c) === null) return owned[0];
-    const team = new Set(await enumerateAccessibleProjectIds(c, db, userId));
+    const team = new Set(await orNone(enumerateAccessibleProjectIds(c, db, userId, { strict: true })));
     return owned.find((p) => team.has(p.id));
   };
   const activeProject =
     (requestedProjectId ? owned.find((p) => p.id === requestedProjectId) : null) ??
     (await firstOfChosenTeam()) ??
     null;
-  const noAppYet = !activeProject && requestedOrganizationId(c) !== null;
+  // A question is a POST, so a viewer's apps are not in the list above: read again before saying there is none.
+  const seen = activeProject ? [] : await orNone(asRead(() => enumerateAccessibleProjectIds(c, db, userId, { strict: true })));
+  const noAppYet = !activeProject && !seen.length && !readFailed && !projectsError;
   const userProjectIds = owned.map((p) => p.id);
 
   let recentReportsBlock = '';
@@ -695,25 +712,6 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       userId,
       c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null,
     );
-    if (noAppYet) {
-      return c.json({
-        ok: true,
-        data: {
-          threadId,
-          message: { role: 'assistant' as const, content: NO_APP_YET },
-          reply: { kind: 'answer' as const, text: NO_APP_YET },
-          model: '',
-          fallbackUsed: false,
-          latencyMs: 0,
-          inputTokens: null,
-          outputTokens: null,
-          cacheReadTokens: null,
-          cacheCreateTokens: null,
-          costUsd: null,
-          meta: { kind: 'answer', noModel: true },
-        },
-      });
-    }
 
     // Resolve @ mentions in the latest user message into context blocks.
     const lastUser = [...typed].reverse().find((m) => m.role === 'user');
@@ -738,7 +736,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       consoleChunks = retrieved.chunks;
     }
 
-    const systemPrompt = withPlainWriting(navigateMode
+    const systemPrompt = withNoAppNote(withPlainWriting(navigateMode
       ? buildConsoleAssistSystemPrompt({
           corpusChunks: consoleChunks,
           activeProjectName: activeProject?.name ?? null,
@@ -747,7 +745,7 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
           activeProjectName: activeProject?.name ?? null,
           activeProjectId: activeProject?.id ?? null,
           intent,
-        }));
+        })), noAppYet);
 
     // Persist the user turn BEFORE calling the LLM. Two reasons:
     //  1. If the LLM call crashes we still have the prompt for replay.
@@ -985,25 +983,17 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
       userId,
       c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null,
     );
-    if (noAppYet) {
-      return streamSSE(c, async (stream) => {
-        await stream.write(toSseEvent({ threadId, model: '' }, { event: 'start' }));
-        await stream.write(toSseEvent({ delta: NO_APP_YET }, { event: 'delta' }));
-        await stream.write(toSseEvent({ threadId, meta: { kind: 'answer', noModel: true } }, { event: 'meta' }));
-        await stream.write(toSseEvent({ done: true }, { event: 'done' }));
-      });
-    }
     const lastUser = [...typed].reverse().find((m) => m.role === 'user');
     const resolvedMentions = lastUser
       ? await resolveMentions(db, userProjectIds, lastUser.content)
       : [];
     const messages = withContextData(typed, { route, ctx, recentReportsBlock, resolvedMentions });
-    const systemPrompt = withPlainWriting(buildAskMushiSystemPrompt({
+    const systemPrompt = withNoAppNote(withPlainWriting(buildAskMushiSystemPrompt({
       activeProjectName: activeProject?.name ?? null,
       activeProjectId: activeProject?.id ?? null,
       intent,
       streamed: true,
-    }));
+    })), noAppYet);
 
     // Persist user turn first, same reasoning as the non-stream endpoint.
     if (lastUser) {

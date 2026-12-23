@@ -1,7 +1,7 @@
 /**
  * Ask Mushi with no app named answers on the oldest app of the chosen team, with that app's AI key.
- * It took the oldest app of any team (2026-12-24). A team without an app gets a fixed sentence and
- * no model is called.
+ * It took the oldest app of any team (2026-12-24). In a team without an app it still answers general
+ * questions, on the platform keys, and the model is told that there is no app yet.
  */
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,7 @@ import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
 const h = vi.hoisted(() => {
   ;(globalThis as { Deno?: unknown }).Deno = { env: { get: () => undefined } }
-  return { db: null as unknown, paid: [] as unknown[], sent: [] as string[] }
+  return { db: null as unknown, paid: [] as unknown[], sent: [] as string[], fail: '', limit: null as string | null, claims: [] as unknown[] }
 })
 const id = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
 const [ONE, TWO, EMPTY, APP_1, APP_2] = [1, 2, 3, 11, 12].map(id) as [string, string, string, string, string]
@@ -19,13 +19,15 @@ const key = { key: 'fake', source: 'env', model: null }
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => h.db }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
 vi.mock('../../supabase/functions/_shared/auth.ts', () => {
-  const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => { c.set('userId', PERSON); c.set('authMethod', 'jwt'); await next() }
+  const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => { c.set('userId', PERSON); c.set('authMethod', 'jwt'); await (await import('../../supabase/functions/_shared/request-write-scope.ts')).runForRequestMethod('POST', next) }
   return { jwtAuth: pass, apiKeyAuth: pass, adminOrApiKey: () => pass }
 })
 vi.mock('../../supabase/functions/_shared/llm-failover.ts', () => ({
   withAnthropicOrOpenAi: async (_db: unknown, app: unknown, claude: (k: unknown) => Promise<unknown>) => { h.paid.push(app); return { result: await claude(key), usedProvider: 'anthropic', fallbackUsed: false } },
-  withPlatformRoute: async (_db: unknown, app: unknown, _o: unknown, ways: { anthropic: (k: unknown) => Promise<unknown> }) => { h.paid.push(app); return { result: await ways.anthropic(key), fallbackUsed: false } },
+  withPlatformRoute: async (_db: unknown, app: unknown, _o: unknown, ways: { anthropic?: (k: unknown) => Promise<unknown>; openai: (k: unknown) => Promise<unknown> }) => { h.paid.push(app); return { result: await (ways.anthropic ?? ways.openai)(key), fallbackUsed: false } },
 }))
+vi.mock('../../supabase/functions/_shared/openai-compat.ts', () => ({ openAiProvider: () => () => 'model' }))
+vi.mock('../../supabase/functions/_shared/structured-output.ts', async (orig) => ({ ...(await orig<Record<string, unknown>>()), generateValidatedObject: async (_s: unknown, a: { system: string; messages: unknown }) => { h.sent.push(JSON.stringify([a.system, a.messages])); return { object: { kind: 'answer', text: 'from a model', steps: [], navTargets: [], question: '', options: [] } } } }))
 vi.mock('../../supabase/functions/_shared/claude-messages.ts', () => ({
   claudeGenerateObject: async (a: unknown) => { h.sent.push(JSON.stringify(a)); return { object: { kind: 'answer', text: 'from a model', steps: [], navTargets: [], question: '', options: [] } } },
   claudeStreamText: (a: unknown) => { h.sent.push(JSON.stringify(a)); return { textStream: (async function* () { yield 'from a model' })(), usage: Promise.resolve({}), experimental_providerMetadata: Promise.resolve({}) } },
@@ -39,6 +41,9 @@ let db: FakeDb
 beforeEach(() => {
   h.paid = []
   h.sent = []
+  h.claims = []
+  h.fail = ''
+  h.limit = null
   h.db = db = makeFakeDb({
     organizations: [ONE, TWO, EMPTY].map((o) => ({ id: o, name: o })),
     organization_members: [ONE, TWO, EMPTY].map((organization_id) => ({ organization_id, user_id: PERSON, role: 'owner' })),
@@ -49,7 +54,16 @@ beforeEach(() => {
     ],
     reports: [APP_1, APP_2].map((project_id, i) => ({ id: id(101 + i), project_id, description: `words of app ${i + 1}`, category: 'bug', severity: 'high', status: 'new', created_at: '2026-12-20', restricted_at: null })),
     ask_mushi_messages: [],
+  }, {
+    rpc: () => null,
+    failRead: (table) => (table === h.fail ? 'no answer' : null),
   })
+  const rpc = db.rpc.bind(db)
+  db.rpc = ((fn: string, args: Record<string, unknown>) => {
+    if (fn !== 'scoped_rate_limit_claim') return rpc(fn, args)
+    h.claims.push(args)
+    return Promise.resolve({ data: null, error: h.limit ? { message: h.limit } : null })
+  }) as never
 })
 
 describe.each([['one answer', '/v1/admin/ask-mushi/messages'], ['a stream', '/v1/admin/ask-mushi/messages/stream']])('%s', (_name, path) => {
@@ -70,10 +84,39 @@ describe.each([['one answer', '/v1/admin/ask-mushi/messages'], ['a stream', '/v1
     expect(h.sent.join()).not.toContain(not)
   })
 
-  it('a team without an app: says so, calls no model and keeps no turn', async () => {
-    const text = await ask({ 'X-Mushi-Org-Id': EMPTY })
-    expect(text).toContain('This workspace has no app yet')
-    expect(text).toContain('"noModel":true')
-    expect([h.paid, h.sent, db.tables.ask_mushi_messages]).toEqual([[], [], []])
+  it('a team without an app: a general answer on the platform keys, and the model knows there is no app', async () => {
+    expect(await ask({ 'X-Mushi-Org-Id': EMPTY })).toContain('from a model')
+    expect(h.paid).toEqual([null])
+    expect(h.sent.join()).toContain('This workspace has no app yet')
+    expect(h.sent.join()).not.toMatch(/words of app|Active project: (First|Second)/)
+    await vi.waitFor(() => expect(db.tables.ask_mushi_messages!.map((m) => m.project_id)).toEqual([null, null]))
+  })
+
+  it('the same for somebody without any app', async () => {
+    db.tables.organization_members = []
+    db.tables.projects = []
+    await ask({})
+    expect([h.paid, h.sent.join().includes('This workspace has no app yet')]).toEqual([[null], true])
+  })
+
+  it.each([
+    ['a viewer of a team with an app', () => { for (const m of db.tables.organization_members!) m.role = 'viewer'; for (const p of db.tables.projects!) p.owner_id = id(99) }],
+    ['a failed read of the teams', () => { h.fail = 'organization_members' }],
+    ['a failed read of the apps', () => { h.fail = 'projects' }],
+  ])('%s is not told that there is no app', async (_n, set) => {
+    set()
+    await ask({ 'X-Mushi-Org-Id': TWO })
+    expect(h.sent).toHaveLength(1)
+    expect(h.sent.join()).not.toContain('This workspace has no app yet')
+  })
+
+  it.each([
+    ['used up', 'rate_limit_exceeded', 429],
+    ['cannot be read', 'no such function', 503],
+  ])("the person's hourly limit holds without an app too: %s", async (_n, message, status) => {
+    h.limit = message
+    const res = await app.request(path, { method: 'POST', headers: { 'content-type': 'application/json', 'X-Mushi-Org-Id': EMPTY }, body: JSON.stringify({ messages: [{ role: 'user', content: 'hello' }] }) })
+    expect([res.status, h.sent]).toEqual([status, []])
+    expect(h.claims).toEqual([{ p_user_id: PERSON, p_scope: 'assist', p_max_per_window: 300, p_window: '1 hour' }])
   })
 })

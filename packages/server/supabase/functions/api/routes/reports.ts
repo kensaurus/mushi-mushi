@@ -1090,8 +1090,8 @@ export function registerReportsRoutes(app: Hono<{ Variables: Variables }>): void
     // Scope: every project the caller can access (owner OR org member).
     // Optional projectId narrows further; we still require it to be inside
     // the accessible set so a member can't NL-query a project they don't see.
-    // Not narrowed to the chosen team: the first app's AI key pays, so that is a decision of its own.
-    let projectIds = await callerReachableProjectIds(c, db, userId);
+    // Without one: the chosen team's apps, and the first one's AI key pays.
+    let projectIds = body.projectId ? await callerReachableProjectIds(c, db, userId) : await callerProjectIds(c, db, userId);
     if (body.projectId) {
       if (!projectIds.includes(body.projectId)) {
         return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);

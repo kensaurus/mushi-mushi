@@ -198,7 +198,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
           id: uuid(),
           role: 'assistant',
           content: data.message.content,
-          aiGenerated: data.meta?.noModel !== true,
+          aiGenerated: true,
           model: data.model,
           fallbackUsed: data.fallbackUsed,
           inputTokens: data.inputTokens,
@@ -281,7 +281,6 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
                   m.id === assistantId
                     ? {
                         ...m,
-                        aiGenerated: meta.meta?.noModel !== true,
                         model: meta.model ?? null,
                         fallbackUsed: meta.fallbackUsed ?? null,
                         latencyMs: meta.latencyMs ?? null,

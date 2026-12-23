@@ -188,6 +188,7 @@ export const DECLARATIONS = {
     ownership: 'operator',
     reason: "Scheduled jobs' health; run rows and messages go to the operator only (isOperatorUser), others get per-job status",
   },
+  'GET /v1/admin/growth/funnel': { ownership: 'operator', reason: 'Operator-only company funnel (requireOperator)' },
   'GET /v1/admin/kensaurus/ops': { ownership: 'operator', reason: 'Operator-only ops dashboard (deps.requireOperator)' },
   'GET /v1/admin/kensaurus/revenue': { ownership: 'operator', reason: 'Operator-only payments and revenue (deps.requireOperator)' },
   'POST /v1/admin/kensaurus/ops': { ownership: 'operator', reason: 'Operator-only ops change (deps.requireOperator)' },
