@@ -28,6 +28,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { log } from '../../_shared/logger.ts'
 import { accessibleProjectIds } from '../../_shared/project-access.ts'
 import type { Variables } from '../types.ts'
+import { dbError } from '../shared.ts'
 
 const app = new Hono<{ Variables: Variables }>()
 
@@ -73,7 +74,7 @@ async function buildPrivacyStatus(c: Context<{ Variables: Variables }>, pid: str
     .maybeSingle()
 
   if (error) {
-    return c.json({ ok: false, error: error.message }, 500)
+    return dbError(c, error)
   }
 
   const row = settings as Record<string, unknown> | null

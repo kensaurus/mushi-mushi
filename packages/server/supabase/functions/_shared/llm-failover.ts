@@ -62,6 +62,7 @@ import { platformRouteKey, projectOpenRouterPrivacy, routeProviderAllowed } from
 import { aiProviderForProject } from './ai-provider.ts';
 import { runWithOpenRouterPrivacy, runWithRouteParams } from './route-request-params.ts';
 import { isPrivacyNoProviderError } from './openrouter-privacy.ts';
+import { StreamEmptyError, StreamSilentError } from './text-stream.ts';
 
 const log = rootLog.child('llm-failover');
 
@@ -290,6 +291,8 @@ export async function callWithTransientRetry<T>(
       return { ok: true, result };
     } catch (err) {
       const lastError = sanitizeLlmError(err).slice(0, 500);
+      // The person already waited out one silence (text-stream.ts): no second one on this key.
+      if (err instanceof StreamSilentError) return { ok: false, kind: 'transient_exhausted', lastError };
       const kind = classifyLlmError(err);
 
       if (kind === 'transient') {
@@ -579,6 +582,7 @@ async function nextCanCover(err: unknown): Promise<string | null> {
   // Claude (and its server-side fallback chain) declined. Not the key's fault
   // and not transient; another vendor runs different safety policies.
   if (isClaudeRefusal(err)) return 'refusal';
+  if (err instanceof StreamEmptyError) return 'no_text';
   return null;
 }
 

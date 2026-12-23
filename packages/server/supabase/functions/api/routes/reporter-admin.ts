@@ -83,7 +83,7 @@ function heldResponse(c: Context, outcome: HeldActionResult): Response {
   }
   if (outcome.code === 'NOT_FOUND') return jsonError(c, 'NOT_FOUND', outcome.message, 404);
   if (outcome.code === 'NOT_HELD') return jsonError(c, 'CONFLICT', outcome.message, 409);
-  return jsonError(c, 'DB_ERROR', outcome.message, 500);
+  return dbError(c, { message: outcome.message });
 }
 
 /** The built-in wording each template replaces (what reporters see without one). */

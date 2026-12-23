@@ -15,6 +15,7 @@ import { log } from '../../_shared/logger.ts'
 import { runStoreReview, STORE_REVIEW_GATE, type StoreOpsDeps } from '../../_shared/store-ops.ts'
 import { liveStoreOpsDeps } from '../../_shared/store-ops-live.ts'
 import { NOT_LEGAL_ADVICE } from '../../_shared/store-review.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 import { callerCanAccessProject, jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 
@@ -67,7 +68,7 @@ export function registerStoreOpsRoutes(app: Hono<{ Variables: Variables }>, deps
     const { data: last } = await db.from('gate_runs').select('started_at').eq('project_id', a.projectId).eq('gate', STORE_REVIEW_GATE).order('started_at', { ascending: false }).limit(1).maybeSingle()
     const lastAt = (last as { started_at?: string } | null)?.started_at
     if (lastAt && now.getTime() - Date.parse(lastAt) < STORE_REVIEW_COOLDOWN_MS) {
-      return jsonError(c, 'RATE_LIMITED', 'The store review ran less than 30 minutes ago.', 429)
+      return retryAfter((Date.parse(lastAt) + STORE_REVIEW_COOLDOWN_MS - now.getTime()) / 1000, jsonError(c, 'RATE_LIMITED', 'The store review ran less than 30 minutes ago.', 429))
     }
     try {
       const report = await runStoreReview(db, a.projectId, deps.store, c.get('authMethod') === 'apiKey' ? 'mcp' : 'manual')

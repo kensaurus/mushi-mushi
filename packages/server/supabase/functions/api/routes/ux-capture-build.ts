@@ -25,6 +25,7 @@ import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
 import { captureRepoAccess, findCaptureArtifact } from '../../_shared/screens-capture-github.ts'
@@ -39,7 +40,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const WORKFLOW_FILE = CAPTURE_WORKFLOW_PATH.split('/').pop()!
 
 export function registerUxCaptureBuildRoutes(app: Hono<{ Variables: Variables }>): void {
-  app.post('/v1/ux/captures/build-ready', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
+  app.post('/v1/ux/captures/build-ready', adminOrApiKey({ scope: 'mcp:write' }), limitBody('sdk'), async (c) => {
     const userId = c.get('userId') as string
     const parsed = parseBuildReady(await c.req.json().catch(() => null))
     if (!parsed.ok) return jsonError(c, 'VALIDATION_ERROR', parsed.message)

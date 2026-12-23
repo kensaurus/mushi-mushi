@@ -137,13 +137,13 @@ describe('readSignalHeat', () => {
     expect(await readSignalHeat(makeFakeDb({}) as never, [], NOW)).toEqual({ windowDays: HEAT_DAYS, rows: [], moreScreens: 0, capped: false })
   })
 
-  it('never filters on status, lane or expiry, and the route sits in api-more behind the console session', () => {
+  it('never filters on status, lane or expiry, and the route sits in api-ext behind the console session', () => {
     const src = readFileSync(resolve(ROOT, '_shared/signal-heat.ts'), 'utf8')
     const reader = src.slice(src.indexOf('export async function readSignalHeat'))
     expect(reader).not.toMatch(/\.eq\('(status|lane)'|signal_expired_at|\.neq\(/)
     const route = readFileSync(resolve(ROOT, 'api/routes/signal-heat.ts'), 'utf8')
     expect(route).toMatch(/app\.get\('\/v1\/admin\/signals\/heat', jwtAuth/)
-    expect(readFileSync(resolve(ROOT, 'api-more/index.ts'), 'utf8')).toMatch(/registerSignalHeatRoutes\(app\)/)
-    expect(readFileSync(resolve(ROOT, 'api/index.ts'), 'utf8')).toContain("forwardToApiMore(['/v1/admin/signals/heat'])")
+    expect(readFileSync(resolve(ROOT, 'api-ext/index.ts'), 'utf8')).toMatch(/registerSignalHeatRoutes\(app\)/)
+    expect(readFileSync(resolve(ROOT, 'api/index.ts'), 'utf8')).toContain("forwardToApiExt(['/v1/admin/signals/heat'])")
   })
 })

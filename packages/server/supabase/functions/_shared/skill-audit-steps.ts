@@ -107,7 +107,7 @@ const REFUSAL_RE = /\b(?:can(?:'|’)?t|cannot|can not|unable to|won(?:'|’)?t|
 
 /** Findings (or a verification's verdicts) in the answer's JSON block, or null when there is none to read. */
 export function auditFindingCount(text: string): number | null {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)
+  const fenced = /```(?:json)?([\s\S]*?)```/i.exec(text)
   const candidates = [fenced?.[1], text]
   for (const raw of candidates) {
     if (!raw) continue

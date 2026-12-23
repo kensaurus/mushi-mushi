@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { findMapFiles } from './sourcemaps.js'
+import { findMapFiles, runSourcemapsUpload } from './sourcemaps.js'
 
 function makeTmp(): string {
   const dir = join(
@@ -90,5 +90,28 @@ describe('findMapFiles', () => {
 
   it('rejects when the directory does not exist', async () => {
     await expect(findMapFiles(join(dir, 'nonexistent'))).rejects.toThrow()
+  })
+})
+
+describe('runSourcemapsUpload', () => {
+  it('sends only the files the release does not have yet', async () => {
+    const dir = makeTmp()
+    writeFileSync(join(dir, 'known.js.map'), '{"known":true}')
+    writeFileSync(join(dir, 'new.js.map'), '{"known":false}')
+    const sent: string[] = []
+    let asked = 0
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return Response.json({ ok: true, data: { exists: asked++ === 0 } })
+      sent.push((init.body as FormData).get('filename') as string)
+      return Response.json({ ok: true }, { status: 201 })
+    })
+    try {
+      await runSourcemapsUpload({ release: '1.0.0', dir, endpoint: 'https://api.example.com', apiKey: 'k', silent: true })
+    } finally {
+      vi.unstubAllGlobals()
+      rmSync(dir, { recursive: true, force: true })
+    }
+    expect(asked).toBe(2)
+    expect(sent).toHaveLength(1)
   })
 })

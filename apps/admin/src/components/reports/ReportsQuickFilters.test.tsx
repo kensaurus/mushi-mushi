@@ -89,6 +89,13 @@ describe('the state tabs and severity numbers', () => {
     expect(set).toHaveBeenLastCalledWith('status', 'reopened')
   })
 
+  it('says in words that live updates stopped, and nothing while they run', () => {
+    show()
+    expect(host.textContent).not.toContain('Not live')
+    show({ notLive: true })
+    expect(host.textContent).toContain('Not live')
+  })
+
   it('asks for the app totals only when the API sent no counts with the list', () => {
     show({ facets: undefined })
     expect(asked.paths).not.toContain('/v1/admin/stats')

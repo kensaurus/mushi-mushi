@@ -21,6 +21,7 @@
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
 import { adminOrApiKey, apiKeyAuth, keyGrantsAnyScope, mcpKeyBrowserExposure } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
@@ -123,7 +124,8 @@ const eventSchema = z.discriminatedUnion('type', [
 ])
 
 async function rateLimited(c: Context, db: Db, projectId: string): Promise<Response | null> {
-  const { error } = await db.rpc('report_ingest_rate_limit_claim', { p_project_id: projectId, p_max_per_minute: 30 })
+  // A budget of its own: a busy CI must not use up the one for people's reports.
+  const { error } = await db.rpc('scoped_rate_limit_claim', { p_user_id: projectId, p_scope: 'recipe_ingest', p_max_per_window: 30, p_window: '1 minute' })
   const outcome = classifyIngestRateLimitError(error)
   if (outcome === 'breach' || outcome === 'fail-closed') {
     c.header('Retry-After', '60')
@@ -209,7 +211,7 @@ async function canImportResources(c: Context, db: Db, orgId: string): Promise<bo
 }
 
 export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, deps: RecipeIngestDeps = defaultRecipeIngestDeps): void {
-  app.post('/v1/ingest/recipe', deps.apiKeyAuth, requireCiIngestKey(deps.getServiceClient), async (c) => {
+  app.post('/v1/ingest/recipe', deps.apiKeyAuth, requireCiIngestKey(deps.getServiceClient), limitBody('ci'), async (c) => {
     const projectId = c.get('projectId') as string | null
     if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to the project this CI builds.', 400)
     const db = deps.getServiceClient()
@@ -280,7 +282,7 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
     return c.json({ ok: true, data: { ...result, findingsStored, deviance } })
   })
 
-  app.post('/v1/ingest/recipe/events', deps.apiKeyAuth, requireCiIngestKey(deps.getServiceClient), async (c) => {
+  app.post('/v1/ingest/recipe/events', deps.apiKeyAuth, requireCiIngestKey(deps.getServiceClient), limitBody('ci'), async (c) => {
     const projectId = c.get('projectId') as string | null
     if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to the project these events belong to.', 400)
     const db = deps.getServiceClient()
@@ -338,7 +340,7 @@ export function registerRecipeIngestRoutes(app: Hono<{ Variables: Variables }>, 
     })
   })
 
-  app.post('/v1/ingest/recipe/csv', deps.adminOrApiKeyWrite, async (c) => {
+  app.post('/v1/ingest/recipe/csv', deps.adminOrApiKeyWrite, limitBody('ci'), async (c) => {
     const db = deps.getServiceClient()
     const body = await c.req.json().catch(() => null) as { organizationId?: unknown; csv?: unknown } | null
     if (typeof body?.organizationId !== 'string' || typeof body.csv !== 'string') return jsonError(c, 'VALIDATION_ERROR', 'Send { organizationId, csv }.', 400)

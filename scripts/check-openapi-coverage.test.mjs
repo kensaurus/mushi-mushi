@@ -1,8 +1,10 @@
 // Tests for check-openapi-coverage.mjs and lib/rest-api-surface.mjs.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { breakingChanges, coverageProblems, suggestedReason } from './check-openapi-coverage.mjs'
+import { CONTRACT_FILE, breakingChanges, coverageProblems, suggestedReason } from './check-openapi-coverage.mjs'
+import { loadInputs } from './check-surface-parity.mjs'
 import { openApiPath } from './lib/rest-api-surface.mjs'
 
 const spec = (paths, version = '2.1.0') => ({ info: { version }, paths })
@@ -31,6 +33,14 @@ test('a contract route and a listed route pass; an unlisted one fails', () => {
   const problems = coverageProblems({ spec: s, routes, contract: contract() })
   assert.equal(problems.length, 1)
   assert.match(problems[0], /GET \/v1\/b .* no reason/)
+})
+
+test('a route may say why it is not in the contract, and then says it in a sentence', () => {
+  const s = spec({ '/v1/a': { get: op('getA') } })
+  const routes = [route('GET', '/v1/a'), route('GET', '/v1/b')]
+  const withWhy = (why) => coverageProblems({ spec: s, routes, contract: contract({ routes: { 'GET /v1/b': { reason: 'contract-debt', why } } }) })
+  assert.deepEqual(withWhy('Its answer is shaped for one page of the console.'), [])
+  assert.match(withWhy('later')[0], /"why" must be a sentence/)
 })
 
 test('console-only and internal routes are not external', () => {
@@ -76,6 +86,15 @@ test('removing or renaming a recorded operation is breaking unless the major ver
 test('a new contract operation must be recorded on purpose', () => {
   const problems = breakingChanges(spec({ '/v1/a': { get: op('getA') }, '/v1/n': { post: op('postN') } }), contract())
   assert.deepEqual(problems, ['POST /v1/n (postN) is new in the contract: add "POST /v1/n postN" to contractOperations'])
+})
+
+test('no route the console calls is listed as having no known caller', () => {
+  const { routes } = JSON.parse(readFileSync(CONTRACT_FILE, 'utf8'))
+  const shape = (key) => key.replace(/:\w+|\{\w+\}/g, '{}')
+  // The console's paths as check-surface-parity follows them, also those put together from a constant.
+  const called = new Set([...loadInputs().used.keys()].map(shape))
+  const wrong = Object.keys(routes).filter((key) => routes[key].reason === 'no-known-caller' && called.has(shape(key)))
+  assert.deepEqual(wrong, [])
 })
 
 test('suggested reasons: webhooks, public pages, workers, otherwise contract-debt', () => {

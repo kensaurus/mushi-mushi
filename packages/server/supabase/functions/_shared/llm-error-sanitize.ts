@@ -15,7 +15,7 @@ const CURSOR_API_KEY_RX = /\b(?:crsr_[A-Za-z0-9._~+/=-]{8,}|grok_[A-Fa-f0-9]{16,
 const FIRECRAWL_API_KEY_RX = /\bfc-[A-Za-z0-9._~+/=-]{8,}/gi;
 const BROWSERBASE_API_KEY_RX = /\bbb_[A-Za-z0-9._~+/=-]{8,}/gi;
 const SECRET_ASSIGNMENT_RX =
-  /((?:api[_-]?key|x-api-key|authorization)\s*["']?\s*[:=]\s*["']?)(?!\[redacted\])([A-Za-z0-9._~+/=-]{8,})/gi;
+  /((?:api[_-]?key|x-api-key|authorization)\s*(?:["']\s*)?[:=]\s*["']?)(?!\[redacted\])([A-Za-z0-9._~+/=-]{8,})/gi;
 
 /** Remove provider credentials before errors reach logs, DB status, or Sentry. */
 export function sanitizeLlmError(value: unknown): string {

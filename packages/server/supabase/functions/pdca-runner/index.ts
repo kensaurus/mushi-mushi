@@ -20,6 +20,7 @@ import { getServiceClient } from '../_shared/db.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { log } from '../_shared/logger.ts'
+import { safeFetch } from '../_shared/inventory-guards.ts'
 import { withAnthropicOrOpenAi } from '../_shared/llm-failover.ts'
 import { sendBotMessage, sendSlackText } from '../_shared/slack.ts'
 import { createTrace } from '../_shared/observability.ts'
@@ -349,7 +350,7 @@ Deno.serve(
     // Fetch initial page content
     let currentInput = ''
     try {
-      const res = await fetch(run.target_url as string, { headers: { Accept: 'text/html' } })
+      const res = await safeFetch(run.target_url as string, { headers: { Accept: 'text/html' } }, { url: {} })
       currentInput = await res.text()
     } catch {
       currentInput = `<!-- Could not fetch ${run.target_url} -->`

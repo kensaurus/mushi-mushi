@@ -74,7 +74,7 @@ Console URL resolution: `MUSHI_CONSOLE_URL` → saved config → localhost `:646
 | `mushi nudge` | Print a phase-tuned `Mushi.init()` snippet (`alpha` / `beta` / `ga`) |
 | `mushi widget show` | The bug widget's look as the console serves it: colour, corner, theme, trigger text, launcher |
 | `mushi widget set` | Change it without a redeploy, e.g. `--accent '#3b5bdb' --position bottom-left --theme dark --trigger-text 'Report a bug'` (`--accent auto` matches your site; owners and admins). A value your app's code sets wins ([ADR 0068](https://github.com/kensaurus/mushi-mushi/blob/master/docs/adr/0068-host-code-wins-over-console-widget-settings.md)) |
-| `mushi reset <projectId> --confirm` | Archive project and wipe test data (irreversible) |
+| `mushi reset` | Deletes nothing: says where an owner or admin deletes an app in the console |
 | `mushi completion <bash\|zsh\|fish>` | Print a tab-completion script generated from the live command tree |
 
 ### `mushi doctor`
@@ -859,7 +859,6 @@ and `radar scan` also reads the built app, so put the step after your build.
 - uses: kensaurus/mushi-mushi/packages/cli@master
   with:
     api-key: ${{ secrets.MUSHI_INGEST_KEY }}
-    upload-sourcemaps: 'false'   # set 'true' (the default) to also upload source maps
     radar-scan: 'true'
     recipe-check: 'true'
     # working-directory: apps/web   # if the app is not at the repo root
@@ -872,7 +871,7 @@ and `radar scan` also reads the built app, so put the step after your build.
 | `recipe-check` | `false` | Runs `mushi recipe check --push`. An invalid `mushi.recipe.json` (or none) fails the step. |
 | `fail-on-error` | `true` | `false` turns a failed check or an unreachable Mushi Mushi into a warning. |
 | `working-directory` | `.` | The repo root both checks read. |
-| `upload-sourcemaps` | `true` | The action's original source-map upload. Uses `release`, `sourcemaps-dir`, `dry-run`. |
+| `upload-sourcemaps` | `false` | Records which source maps a release has. Uses `release`, `sourcemaps-dir`, `dry-run`. It was on by default until 2026-12-23. |
 
 Run it on pushes to your default branch. `recipe check --push` records the
 commit SHA and branch from `GITHUB_SHA` and `GITHUB_REF_NAME`, and on a pull
@@ -970,10 +969,14 @@ poorly, then sends one test fix a day until they recover
 
 ```bash
 mushi index ./src                    # upload codebase chunks to RAG
-mushi sourcemaps upload --release 1.4.2 --dir ./dist
+mushi sourcemaps upload --release 1.4.2 --dir ./dist   # record which source maps a release has
 mushi deploy check                   # edge-function health + latency
 mushi test                           # synthetic report end-to-end
 ```
+
+`sourcemaps upload` keeps each file's name, hash and size, not its content.
+Mushi Mushi does not turn stack traces into readable code yet. If you connected
+Sentry, upload your source maps to Sentry: it makes the stacks readable there.
 
 ---
 

@@ -21,7 +21,10 @@ export interface JiraIssueCreated {
  * user may have consented to.
  */
 export class JiraClient {
-  constructor(private readonly tokens: JiraTokens) {}
+  constructor(
+    private readonly tokens: JiraTokens,
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
 
   private baseUrl(): string {
     return `https://api.atlassian.com/ex/jira/${this.tokens.cloudId}/rest/api/3`
@@ -50,6 +53,17 @@ export class JiraClient {
     })
     if (!res.ok) throw new Error(`Jira createIssue failed: HTTP ${res.status} ${await res.text()}`)
     return await res.json() as JiraIssueCreated
+  }
+
+  /** The Mushi report an issue was opened for, or null for an issue we did not open. Throws the Response on a failure, for `withRetry`. */
+  async getReportId(issueIdOrKey: string): Promise<string | null> {
+    const res = await this.fetchImpl(`${this.baseUrl()}/issue/${encodeURIComponent(issueIdOrKey)}/properties/mushi.reportId`, {
+      headers: { Authorization: `Bearer ${this.tokens.accessToken}` },
+    })
+    if (res.status === 404) return null
+    if (!res.ok) throw res
+    const { value } = await res.json() as { value?: { reportId?: unknown } }
+    return typeof value?.reportId === 'string' ? value.reportId : null
   }
 
   async transitionIssue(issueIdOrKey: string, transitionName: string): Promise<void> {

@@ -24,7 +24,6 @@ import { z } from 'npm:zod@3'
 import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, apiKeyAuth } from '../../_shared/auth.ts'
-import { projectHasSeenEndUser } from '../../_shared/end-user-footprint.ts'
 import { resolveEndUser } from '../../_shared/end-user-resolver.ts'
 import {
   assertTargetProjectAccess,
@@ -43,6 +42,9 @@ import { deterministicReleaseBody, releaseItemTitle } from '../../_shared/releas
 import { findOpenAutoDraft } from '../../_shared/auto-release.ts'
 import { loadReleaseCreditSummaries } from '../../_shared/release-credit-summary.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
+import { resolveReporterAuth } from './reporter-auth.ts'
+import { keepOwn, type OwnedRow, reporterCaller } from './reporter-own.ts'
+import { endUserForSdkRead, overSdkReadBudget } from './sdk-me-read.ts'
 import { projectOrgRow } from '../../_shared/project-org.ts'
 import { FIXED_REPORT_STATUSES } from '../../_shared/open-bugs.ts'
 import { loadSeenVersion } from '../../_shared/seen-version.ts'
@@ -706,45 +708,53 @@ export function registerReleasesRoutes(app: Hono<{ Variables: Variables }>) {
   app.get('/v1/sdk/me/credits', apiKeyAuth, async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
-    const reporterToken = c.req.header('x-mushi-reporter-token') ?? ''
     const externalUserId = c.req.header('x-mushi-user-id') ?? ''
 
-    if (!reporterToken && !externalUserId) {
+    // The signed digest, as on every other reporter route; X-Mushi-Reporter-Token
+    // carries the raw token of older callers.
+    const signed = await resolveReporterAuth(c, projectId)
+    if (!signed.ok && signed.code !== 'MISSING_TOKEN') {
+      return c.json({ ok: false, error: { code: signed.code, message: signed.message } }, signed.status as 400 | 401)
+    }
+    const reporterToken = c.req.header('x-mushi-reporter-token')
+    const tokenHash = signed.ok ? signed.tokenHash : reporterToken ? await reporterKey(reporterToken) : null
+
+    if (!tokenHash && !externalUserId) {
       return c.json({ ok: true, data: [] })
     }
 
-    // end_users are organization-scoped. Until 2026-09-22 the user-id lookup
-    // ran across every organization, and the reporter-token lookup filtered
-    // end_users on a column that table does not have, so it always came back
-    // empty.
+    const refused = (r: { code: string; message: string; status: 401 | 403 | 429 | 500 }) =>
+      c.json({ ok: false, error: { code: r.code, message: r.message } }, r.status)
+    const over = await overSdkReadBudget(c, db, projectId)
+    if (over) return refused(over)
+
+    // end_users are organization-scoped.
     const { data: project } = await projectOrgRow(db, projectId)
     const organizationId = (project?.organization_id as string | undefined) ?? null
     if (!organizationId) return c.json({ ok: true, data: [] })
 
     let endUserId: string | null = null
     if (externalUserId) {
-      const { data } = await db
-        .from('end_users')
-        .select('id')
-        .eq('organization_id', organizationId)
-        .eq('external_user_id', externalUserId)
-        .maybeSingle()
-      // The SDK key is public: a user id only this org's other apps have seen is unknown here.
-      if (data?.id && (await projectHasSeenEndUser(db, projectId, data.id as string))) endUserId = data.id as string
+      const access = await endUserForSdkRead(c, db, projectId, organizationId, externalUserId)
+      if (!access.ok) return refused(access)
+      endUserId = access.endUserId
     }
 
-    // An anonymous reporter reaches its end user through the reports it filed.
-    if (!endUserId && reporterToken) {
-      const { data } = await db
+    // An anonymous reporter reaches its end user through the reports it filed,
+    // on a shared browser only through its own (reporter-own.ts).
+    if (!endUserId && tokenHash) {
+      const { data, error } = await db
         .from('reports')
-        .select('end_user_id')
+        .select('id, reporter_token_hash, end_user_id')
         .eq('project_id', projectId)
-        .eq('reporter_token_hash', await reporterKey(reporterToken))
+        .eq('reporter_token_hash', tokenHash)
         .not('end_user_id', 'is', null)
         .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-      endUserId = (data?.end_user_id as string | undefined) ?? null
+        .limit(50)
+      if (error) return dbError(c, error)
+      const { own, error: ownError } = await keepOwn(db, await reporterCaller(db, c, projectId, tokenHash), (data ?? []) as OwnedRow[])
+      if (ownError) return dbError(c, ownError)
+      endUserId = own[0]?.end_user_id ?? null
     }
 
     if (!endUserId) return c.json({ ok: true, data: [] })

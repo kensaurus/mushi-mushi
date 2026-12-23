@@ -132,10 +132,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
     ])
 
     if (error) {
-      return c.json(
-        { ok: false, error: { code: 'DB_ERROR', message: error.message } },
-        400,
-      )
+      return dbError(c, error)
     }
 
     const liveKeys = keys ?? []
@@ -252,7 +249,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
         .maybeSingle()
 
       if (error) {
-        return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+        return dbError(c, error)
       }
       return c.json({
         ok: true,
@@ -275,7 +272,7 @@ export function registerMcpAdminRoutes(parent: Hono<{ Variables: Variables }>) {
       .order('name', { ascending: true })
 
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
 
     return c.json({

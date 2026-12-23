@@ -337,6 +337,7 @@ export function registerSiteWatchRoutes(app: Hono<{ Variables: Variables }>): vo
     });
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded');
+      if (limited) c.header('Retry-After', '3600');
       if (!limited) slog.warn('site-watch run rate limit check failed', { err: rateErr.message });
       return c.json(
         {

@@ -56,7 +56,7 @@ import {
 } from '../../_shared/setup-gaps.ts'
 import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { readDispatchers, type DispatcherProject } from './pipeline.ts'
-import { enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts'
+import { dbError, enumerateAccessibleProjectIds, userCanAccessProject } from '../shared.ts'
 import { readFixerOnRequest } from '../../_shared/fix-availability-db.ts'
 
 const slog = log.child('setup-gaps')
@@ -451,7 +451,7 @@ export function registerSetupGapsRoutes(app: Hono<{ Variables: Variables }>, dep
     if (ids.length === 0) return c.json({ ok: true, data: { generatedAt: deps.now().toISOString(), projects: [], counts: countByStatus([]), truncated: false } })
 
     const { data: projectRows, error } = await db.from('projects').select('id, name, organization_id, owner_id').in('id', ids)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     const projects = (projectRows ?? []) as DispatcherProject[]
     const results = await loadSetupGaps(db, projects, deps, { refresh: c.req.query('refresh') === '1' })
     const all = results.flatMap((r) => r.gaps)

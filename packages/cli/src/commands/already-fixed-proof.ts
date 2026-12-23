@@ -56,7 +56,10 @@ export function filesNamedByReport(report: {
     // Web URLs name pages and bundles, not source files.
     .replace(/https?:\/\/\S+/gi, ' ')
     // Stack-frame schemes (webpack:///./src/x.ts, file:///src/x.ts) keep the path.
-    .replace(/\b[a-z][\w+.-]*:\/\/+(?:\.\/)?/gi, ' ')
+    .replace(/([\w+.-]+)(:\/\/+(?:\.\/)?)?/g, (all, name: string, slashes?: string) => {
+      const start = slashes ? name.search(/\b[a-z]/i) : -1
+      return start === -1 ? all : `${name.slice(0, start)} `
+    })
   const out = new Set<string>()
   for (const m of text.matchAll(CODE_PATH_RE)) {
     const p = m[1]!.replace(/^(?:\.{1,2}\/)+/, '')

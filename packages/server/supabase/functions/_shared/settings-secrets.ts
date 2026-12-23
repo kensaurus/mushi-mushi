@@ -40,12 +40,43 @@ export async function dereferenceMaybeVault(
   db: VaultRpcClient,
   ref: string | null,
 ): Promise<string | null> {
-  if (!ref) return null
-  if (!ref.startsWith(VAULT_REF_PREFIX)) return ref
-  const id = ref.slice(VAULT_REF_PREFIX.length)
-  const { data, error } = await db.rpc('vault_get_secret', { secret_id: id })
-  if (error) return null
-  return typeof data === 'string' && data.length > 0 ? data : null
+  return (await readMaybeVault(db, ref)).secret
+}
+
+/** The same, for a caller that must tell "the read failed, try again" from "there is no secret". */
+export async function readMaybeVault(db: VaultRpcClient, ref: string | null): Promise<{ secret: string | null; failed: boolean }> {
+  if (!ref) return { secret: null, failed: false }
+  if (!ref.startsWith(VAULT_REF_PREFIX)) return { secret: ref, failed: false }
+  const { data, error } = await db.rpc('vault_get_secret', { secret_id: ref.slice(VAULT_REF_PREFIX.length) })
+  if (error) return { secret: null, failed: true }
+  return { secret: typeof data === 'string' && data.length > 0 ? data : null, failed: false }
+}
+
+/** The one read `readProjectSecret` makes. Cast to it: the generated types of a run-time column list do not resolve. */
+interface SettingsRead {
+  from(table: string): { select(columns: string): { eq(column: string, value: string): { maybeSingle(): PromiseLike<{ data: unknown; error: { code?: string | null } | null }> } } }
+}
+
+/** What a webhook answers (503) while a signing secret cannot be read: the delivery can be sent again. */
+export const SECRET_READ_FAILED = { code: 'SECRET_READ_FAILED', message: 'The signing secret could not be read. Send the delivery again later.' } as const
+
+/**
+ * A project's signing secret from `project_settings[column]`, with the columns
+ * in `also`. `failed` when the row or Vault could not be read: that is not the
+ * same as no secret, so the caller answers an error instead of a refusal.
+ */
+export async function readProjectSecret(
+  db: VaultRpcClient,
+  projectId: string,
+  column: string,
+  also: readonly string[] = [],
+): Promise<{ secret: string | null; failed: boolean; settings: Record<string, unknown> | null }> {
+  const { data, error } = await (db as unknown as SettingsRead).from('project_settings').select([column, ...also].join(', ')).eq('project_id', projectId).maybeSingle()
+  // 22P02: the caller's id is not a UUID, so there is no such project.
+  if (error) return { secret: null, failed: error.code !== '22P02', settings: null }
+  const settings = data as Record<string, unknown> | null
+  const ref = settings?.[column]
+  return { ...(await readMaybeVault(db, typeof ref === 'string' ? ref : null)), settings }
 }
 
 /**

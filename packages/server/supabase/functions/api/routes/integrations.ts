@@ -6,7 +6,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth, adminOrApiKey } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { createExternalIssue, listSyncDestinations } from '../../_shared/integrations.ts';
-import { callerProjectIds, isProjectAdmin, requireProjectAdmin, resolveOwnedProject, resolveAccessibleOrg } from '../shared.ts';
+import { dbWriteError, dbError, callerProjectIds, isProjectAdmin, requireProjectAdmin, resolveOwnedProject, resolveAccessibleOrg } from '../shared.ts';
 import {
   normalizeSentryProjectSlugField,
   parseSentryExtraProjectSlugs,
@@ -14,6 +14,7 @@ import {
   validateRoutingConfig,
 } from '../../_shared/integration-validation.ts';
 import { fieldsSharedAcrossApps, platformCardValues } from '../../_shared/platform-config.ts';
+import { disconnectLinear } from '../../_shared/linear-disconnect.ts';
 import { removePlatformKeys, type PlatformKeyStore } from '../../_shared/platform-key-removal.ts';
 import { extractInboundTraceparent } from '../../_shared/trace.ts';
 import { log } from '../../_shared/logger.ts';
@@ -152,7 +153,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     );
 
     if (error)
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+      return dbWriteError(c, error);
     await logAudit(db, project.id, userId, 'settings.updated', 'integration', undefined, {
       type: body.type,
     });
@@ -179,7 +180,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
       .eq('integration_type', integrationType);
 
     if (error)
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+      return dbError(c, error);
     await logAudit(db, project.id, userId, 'settings.deleted', 'integration', undefined, {
       type: integrationType,
     });
@@ -608,7 +609,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const userId = c.get('userId') as string;
     const kind = c.req.param('kind')! as IntegrationKind;
     if (!PLATFORM_API_KINDS.includes(kind)) {
-      return c.json({ ok: false, error: { code: 'BAD_KIND' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_KIND', message: 'This integration kind is not known.' } }, 400);
     }
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
@@ -700,7 +701,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
       .upsert(updates, { onConflict: 'project_id' });
 
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+      return dbWriteError(c, error);
     }
     await logAudit(db, project.id, userId, 'settings.updated', 'integration_platform', undefined, {
       kind,
@@ -884,7 +885,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const userId = c.get('userId') as string;
     const kind = c.req.param('kind')! as IntegrationKind;
     if (!PLATFORM_API_KINDS.includes(kind)) {
-      return c.json({ ok: false, error: { code: 'BAD_KIND' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_KIND', message: 'This integration kind is not known.' } }, 400);
     }
     const db = getServiceClient();
     const orgResult = await resolveAccessibleOrg(c, db, userId);
@@ -921,7 +922,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const userId = c.get('userId') as string;
     const kind = c.req.param('kind')! as IntegrationKind;
     if (!PLATFORM_API_KINDS.includes(kind)) {
-      return c.json({ ok: false, error: { code: 'BAD_KIND' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_KIND', message: 'This integration kind is not known.' } }, 400);
     }
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
 
@@ -1010,7 +1011,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
       .upsert(updates, { onConflict: 'organization_id' });
 
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+      return dbWriteError(c, error);
     }
     if (auditProjectId) {
       await logAudit(db, auditProjectId, userId, 'settings.updated', 'org_integration_platform', undefined, { kind, organizationId });
@@ -1033,7 +1034,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const userId = c.get('userId') as string;
     const kind = c.req.param('kind')! as IntegrationKind;
     if (!PLATFORM_API_KINDS.includes(kind)) {
-      return c.json({ ok: false, error: { code: 'BAD_KIND' } }, 400);
+      return c.json({ ok: false, error: { code: 'BAD_KIND', message: 'This integration kind is not known.' } }, 400);
     }
     const body = (await c.req.json().catch(() => ({}))) as {
       target?: 'org-all' | { projectIds: string[] };
@@ -1336,7 +1337,7 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
   //
   // DELETE /v1/admin/linear-oauth/disconnect
   //
-  // Clears all vault-backed Linear credentials for the active project.
+  // Clears the project's Linear credentials and deletes their Vault secrets.
 
   app.delete('/v1/admin/linear-oauth/disconnect', adminOrApiKey({ scope: 'mcp:write' }), async (c) => {
     const userId = c.get('userId') as string;
@@ -1350,24 +1351,27 @@ export function registerIntegrationsRoutes(app: Hono<{ Variables: Variables }>):
     const forbidden = requireProjectAdmin(c, project);
     if (forbidden) return forbidden;
 
-    const { error } = await db
-      .from('project_settings')
-      .update({
-        linear_access_token_ref: null,
-        linear_refresh_token_ref: null,
-        linear_api_key_ref: null,
-        linear_workspace_name: null,
-        linear_team_id: null,
-        linear_webhook_secret_ref: null,
-        linear_actor_token_ref: null,
-      })
-      .eq('project_id', project.id);
-
+    const { error, notDeleted } = await disconnectLinear(db, project.id);
     if (error) {
+      log.error('linear_disconnect_failed', { projectId: project.id, err: error });
       return c.json({ ok: false, error: { code: 'INTERNAL', message: 'Disconnect failed' } }, 500);
     }
 
-    await logAudit(db, project.id, userId, 'integration.synced', 'project', project.id, { action: 'disconnected', kind: 'linear' });
+    await logAudit(db, project.id, userId, 'integration.synced', 'project', project.id, {
+      action: 'disconnected',
+      kind: 'linear',
+      vaultSecretsNotDeleted: notDeleted.length,
+    });
+    if (notDeleted.length > 0) {
+      log.error('linear_secrets_not_deleted', { projectId: project.id, names: notDeleted });
+      return c.json({
+        ok: false,
+        error: {
+          code: 'SECRETS_NOT_DELETED',
+          message: `Linear is disconnected, but ${notDeleted.length === 1 ? 'one stored key' : `${notDeleted.length} stored keys`} could not be deleted. Disconnect again to delete ${notDeleted.length === 1 ? 'it' : 'them'}.`,
+        },
+      }, 500);
+    }
     return c.json({ ok: true, data: { disconnected: 'linear' } });
   });
 

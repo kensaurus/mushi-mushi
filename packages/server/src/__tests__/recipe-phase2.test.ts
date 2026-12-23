@@ -238,7 +238,7 @@ class FakeApp {
       const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]))
       const vars: Record<string, unknown> = { userId: 'owner', authMethod: 'jwt', ...opts.vars }
       const c = {
-        req: { json: async () => opts.body, param: (k: string) => params[k], query: () => undefined, header: () => undefined },
+        req: { raw: new Request('https://api.test/', { method: 'POST' }), json: async () => opts.body, param: (k: string) => params[k], query: () => undefined, header: () => undefined },
         get: (k: string) => vars[k], set: (k: string, v: unknown) => { vars[k] = v }, header: () => {},
         json: (body: unknown, status = 200) => ({ body, status }),
       }
@@ -379,6 +379,23 @@ describe('recipe ingest routes', () => {
     expect(ok.status).toBe(200)
     expect(ok.body.data).toMatchObject({ ok: true, manifestPresent: true, findingsStored: 1 })
     expect(db.table('app_recipe_snapshots').find((s) => s.is_current)).toMatchObject({ source: 'ci_ingest', commit_sha: 'abcdef1' })
+  })
+
+  it('counts pushes and events apart from the reports people send, and answers 429 over that budget', async () => {
+    const db = seed({ app_recipe_snapshots: [] })
+    const app = ingestHarness(db)
+    const calls = [
+      () => app.call('POST', '/v1/ingest/recipe', { body: {}, vars: { projectId: P1 } }),
+      () => app.call('POST', '/v1/ingest/recipe/events', { body: {}, vars: { projectId: P1 } }),
+    ]
+    for (const send of calls) await send()
+    const claims = db.rpcCalls.filter((r) => r.fn.includes('rate_limit'))
+    expect(claims.map((r) => [r.fn, r.args.p_user_id, r.args.p_scope, r.args.p_max_per_window])).toEqual([
+      ['scoped_rate_limit_claim', P1, 'recipe_ingest', 30],
+      ['scoped_rate_limit_claim', P1, 'recipe_ingest', 30],
+    ])
+    db.rpc = (async () => ({ data: null, error: { code: 'P0001', message: 'rate_limit_exceeded' } })) as unknown as typeof db.rpc
+    for (const send of calls) expect(await send()).toMatchObject({ status: 429, body: { error: { code: 'RATE_LIMITED' } } })
   })
 
   it('records legacy build and deploy events', async () => {

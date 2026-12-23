@@ -172,6 +172,8 @@ export function usePublishPageContext(ctx: PageContext | null): void {
   })
 
   useEffect(() => {
+    // Nothing to say (the bug list while a bug is open beside it): leave the registry to the page that has.
+    if (!ctxRef.current) return
     const owner = ownerRef.current
     currentOwner = owner
     currentContext = ctxRef.current ? { ...ctxRef.current } : null

@@ -166,6 +166,15 @@ describe('integrations and Linear', () => {
   it('an admin can disconnect Linear', async () => {
     expect((await call(ADMIN, 'DELETE', '/v1/admin/linear-oauth/disconnect')).status).toBe(200)
     expect(t('project_settings')[0].linear_access_token_ref).toBeNull()
+    expect(db.rpcCalls.filter((r) => r.fn === 'vault_delete_secret').map((r) => r.args.secret_name)).toContain(`project:${P}:linear_access_token`)
+  })
+
+  it('says so when a stored Linear key could not be deleted', async () => {
+    vi.spyOn(db, 'rpc').mockResolvedValue({ data: null, error: { code: 'XX000', message: 'permission denied for schema vault' } })
+    const res = await call(ADMIN, 'DELETE', '/v1/admin/linear-oauth/disconnect')
+    expect(res).toMatchObject({ status: 500, json: { ok: false, error: { code: 'SECRETS_NOT_DELETED' } } })
+    expect(res.json.error.message).toMatch(/^Linear is disconnected, but \d+ stored keys could not be deleted/)
+    expect(res.json.error.message).not.toContain('vault')
   })
 })
 

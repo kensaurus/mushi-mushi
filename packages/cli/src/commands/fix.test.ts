@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type * as ConfigModule from '../config.js'
+import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import { errorReply, okReply, runCli, TEST_CONFIG, TEST_PROJECT_ID } from '../test-harness.js'
 import { registerFixCommands } from './fix.js'
 
@@ -229,4 +230,78 @@ describe("a key's fix or merge waits for a person's OK (ADR 0088)", () => {
     expect(run.stderr).toContain('Mushi refused to run it: CI failed on this commit: test.')
     expect(run.exitCode).toBe(1)
   }, 20_000)
+})
+
+describe('mushi fixes tail', () => {
+  const DISPATCH = '66666666-7777-4888-8999-aaaaaaaaaaaa'
+  const frame = (event: string, data: unknown) => `event: ${event}\nid: ${DISPATCH}:1\ndata: ${JSON.stringify(data)}\n\n`
+  const envelope = (type: string, payload: unknown) => frame(type, { type, id: `${DISPATCH}:1`, ts: '2026-12-23T00:00:00Z', runId: DISPATCH, protocol: '0.4', payload })
+  const stream = (body: string) => (call: { path: string }) =>
+    call.path.endsWith('/stream') ? { contentType: 'text/event-stream', body } : okReply({ id: REPORT, active_dispatch: { id: DISPATCH }, fix_attempts: [] })
+
+  it('finds the running fix of the report, then follows its stream, on routes the api has', async () => {
+    const run = await runCli(registerFixCommands, ['fixes', 'tail', '--report-id', REPORT], stream(
+      ': agui-heartbeat 1\n\n' +
+      envelope('run.started', { resource: 'fix_dispatch', resourceId: DISPATCH }) +
+      envelope('run.status', { status: 'running' }) +
+      frame('status', { status: 'running', prUrl: null }) +
+      frame('fix.event', { kind: 'step', status: 'ok', label: 'Read the report', detail: null }) +
+      envelope('run.completed', { output: { prUrl: 'https://github.com/acme/app/pull/7' } }) +
+      frame('done', { done: true }),
+    ))
+    expect(run.calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      `GET /v1/admin/reports/${REPORT}`,
+      `GET /v1/admin/fixes/dispatch/${DISPATCH}/stream`,
+    ])
+    for (const call of run.calls) expect(refusalOf({ ...call, scopes: ['mcp:read'] })).toBeNull()
+    expect(run.stdout).toMatch(/run\.status\s+running/)
+    expect(run.stdout.match(/running/g)).toHaveLength(1)
+    expect(run.stdout).toMatch(/fix\.event\s+Read the report/)
+    expect(run.stdout).toMatch(/run\.completed\s+https:\/\/github\.com\/acme\/app\/pull\/7/)
+    expect(run.exitCode).toBe(0)
+  })
+
+  it('a failed fix ends with an error code and its reason', async () => {
+    const run = await runCli(registerFixCommands, ['fixes', 'tail', '--report-id', REPORT], stream(
+      envelope('run.failed', { code: 'FIX_FAILED', message: 'The tests failed.' }),
+    ))
+    expect(run.stdout).toMatch(/run\.failed\s+The tests failed\./)
+    expect(run.exitCode).toBe(1)
+  })
+
+  it('connects again when the stream ends before the fix, and prints each line once', async () => {
+    const step = (id: string, label: string) => `event: fix.event\nid: ${DISPATCH}:fix:${id}\ndata: ${JSON.stringify({ label })}\n\n`
+    const opening = envelope('run.started', {}) + envelope('run.status', { status: 'running' }) + step('e1', 'Read the report')
+    // The api's own time limit, then a connection cut without a word, then the end.
+    const bodies = [
+      opening + envelope('run.failed', { code: 'STREAM_TIMEOUT', message: 'Reconnect to keep watching', retryable: true }),
+      opening,
+      opening + step('e2', 'Opened the PR') + envelope('run.completed', { output: {} }),
+    ]
+    let connections = 0
+    const run = await runCli(registerFixCommands, ['fixes', 'tail', '--report-id', REPORT], (call) =>
+      call.path.endsWith('/stream') ? { contentType: 'text/event-stream', body: bodies[connections++]! } : stream('')(call))
+    expect(connections).toBe(3)
+    expect(run.stdout).not.toContain('run.failed')
+    expect(run.stdout.match(/Read the report/g)).toHaveLength(1)
+    expect(run.stdout.match(/run\.started/g)).toHaveLength(1)
+    expect(run.stdout).toContain('Opened the PR')
+    expect(run.exitCode).toBe(0)
+  })
+
+  it('gives up with an error code when connections bring nothing', async () => {
+    const run = await runCli(registerFixCommands, ['fixes', 'tail', '--report-id', REPORT], stream(''))
+    expect(run.calls.filter((c) => c.path.endsWith('/stream'))).toHaveLength(5)
+    expect(run.stderr).toContain('before the fix finished')
+    expect(run.exitCode).toBe(1)
+  }, 15_000)
+
+  it('says so when no fix is running, with how the last one ended', async () => {
+    const run = await runCli(registerFixCommands, ['fixes', 'tail', '--report-id', REPORT], () =>
+      okReply({ id: REPORT, active_dispatch: null, fix_attempts: [{ id: 'f-1', status: 'completed', pr_url: 'https://github.com/acme/app/pull/7' }] }))
+    expect(run.calls).toHaveLength(1)
+    expect(run.stdout).toContain('No fix is running for this report.')
+    expect(run.stdout).toContain('Last attempt: completed, https://github.com/acme/app/pull/7')
+    expect(run.exitCode).toBe(0)
+  })
 })

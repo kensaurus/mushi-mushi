@@ -27,6 +27,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { textForModel } from './report-for-model.ts'
 import type { FineTuningJobRow, ExportSampleRow } from './fine-tune.ts'
 import { resolveLlmKey } from './byok.ts'
+import { withLlmUsage } from './llm-usage.ts'
 import { LlmBudgetExceededError } from './llm-budget.ts'
 import { resolveVendor, type VendorName } from './fine-tune-base-model.ts'
 import { deleteTrainingFile, trainingFileKeys, uploaderRecord } from './fine-tune-files.ts'
@@ -109,10 +110,10 @@ export function getAdapter(vendor: VendorName): VendorAdapter {
 
 const OPENAI_BASE = 'https://api.openai.com/v1'
 
-async function resolveOpenAIKey(db: SupabaseClient, projectId: string): Promise<string> {
+async function resolveOpenAIKey(db: SupabaseClient, projectId: string): Promise<{ apiKey: string; source: 'byok' | 'env' }> {
   // Prefer per-project BYOK key; fall back to env for self-hosted / dev.
   // `resolveLlmKey` returns `{ key, source, hint, baseUrl? } | null` — we
-  // care about the raw token here, but the `source` is implicit (audit log
+  // care about the raw token, and the `source` for the cost row (audit log
   // happens upstream in the route that initiates the fine-tune).
   // Over budget rethrows: the env-key fallback below would bypass it.
   // Fine-tuning runs on OpenAI itself, so OpenRouter keys are left out.
@@ -120,7 +121,7 @@ async function resolveOpenAIKey(db: SupabaseClient, projectId: string): Promise<
     if (err instanceof LlmBudgetExceededError) throw err
     return null
   })
-  if (resolved?.key) return resolved.key
+  if (resolved?.key) return { apiKey: resolved.key, source: resolved.source }
   // Deno-only: callers are Edge Functions. The legacy `process.env` branch
   // would never resolve at runtime (no Node global) and was a latent bug.
   const env = Deno.env.get('OPENAI_API_KEY') ?? ''
@@ -129,7 +130,12 @@ async function resolveOpenAIKey(db: SupabaseClient, projectId: string): Promise<
       'No OpenAI API key available — configure BYOK in Settings or set OPENAI_API_KEY env var',
     )
   }
-  return env
+  return { apiKey: env, source: 'env' }
+}
+
+/** The cost row of one prediction of a tuned model (the validate step). */
+function predictUsage(job: FineTuningJobRow, model: string, keySource: 'byok' | 'env') {
+  return { functionName: 'fine-tune', stage: 'validate', projectId: job.project_id, model, keySource }
 }
 
 async function openaiFetch(key: string, path: string, init: RequestInit = {}): Promise<Response> {
@@ -156,7 +162,7 @@ const openaiAdapter: VendorAdapter = {
   async submit(db, job) {
     if (!job.export_storage_path) throw new Error('job has no export_storage_path — run export step first')
 
-    const apiKey = await resolveOpenAIKey(db, job.project_id)
+    const { apiKey } = await resolveOpenAIKey(db, job.project_id)
 
     // Pull the JSONL back out of Supabase storage and stream it to OpenAI's
     // /files endpoint. Edge Functions have strict memory limits (~128 MB),
@@ -201,7 +207,7 @@ const openaiAdapter: VendorAdapter = {
   async poll(db, job) {
     const vendorJobId = (job.metrics as Record<string, unknown> | null)?.vendor_job_id as string | undefined
     if (!vendorJobId) throw new Error('no vendor_job_id on job — submit has not run')
-    const apiKey = await resolveOpenAIKey(db, job.project_id)
+    const { apiKey } = await resolveOpenAIKey(db, job.project_id)
     const res = await openaiFetch(apiKey, `/fine_tuning/jobs/${vendorJobId}`)
     const body = await res.json() as { status: string; fine_tuned_model: string | null; error?: { message?: string } | null }
 
@@ -222,25 +228,27 @@ const openaiAdapter: VendorAdapter = {
     const modelId = job.fine_tuned_model_id
     if (!modelId) throw new Error('job.fine_tuned_model_id is empty — cannot predict without a trained model')
 
-    const apiKey = await resolveOpenAIKey(db, job.project_id)
-    const res = await openaiFetch(apiKey, '/chat/completions', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: modelId,
-        messages: [
-          {
-            role: 'user',
-            content: `Classify the following user-reported issue.\n\nDescription: ${textForModel(input.description)}\nUser category: ${input.user_category}\nUser intent: ${textForModel(input.user_intent ?? 'unspecified')}`,
-          },
-        ],
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        // Nothing kept on OpenAI's side (openai-store-false guard test).
-        store: false,
-      }),
+    const { apiKey, source } = await resolveOpenAIKey(db, job.project_id)
+    const body = await withLlmUsage(db, predictUsage(job, modelId, source), async () => {
+      const res = await openaiFetch(apiKey, '/chat/completions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: modelId,
+          messages: [
+            {
+              role: 'user',
+              content: `Classify the following user-reported issue.\n\nDescription: ${textForModel(input.description)}\nUser category: ${input.user_category}\nUser intent: ${textForModel(input.user_intent ?? 'unspecified')}`,
+            },
+          ],
+          temperature: 0,
+          response_format: { type: 'json_object' },
+          // Nothing kept on OpenAI's side (openai-store-false guard test).
+          store: false,
+        }),
+      })
+      return await res.json() as { choices: Array<{ message: { content: string } }> }
     })
-    const body = await res.json() as { choices: Array<{ message: { content: string } }> }
     const content = body.choices?.[0]?.message?.content ?? '{}'
 
     try {
@@ -430,14 +438,17 @@ const bedrockAdapter: VendorAdapter = {
     }
   },
 
-  async predict(_db, job, input) {
+  async predict(db, job, input) {
     if (!job.fine_tuned_model_id) throw new Error('[bedrock] fine_tuned_model_id not set — poll until succeeded')
     const modelId = encodeURIComponent(job.fine_tuned_model_id)
-    const res = await bedrockFetch(`/model/${modelId}/invoke`, 'POST', {
-      prompt: `\n\nHuman: Classify this issue: ${textForModel(input.description)}\n\nAssistant:`,
-      max_tokens_to_sample: 256,
-    }, BEDROCK_RUNTIME_ENDPOINT)
-    const json = await res.json() as { completion?: string }
+    // Named by its base model: the tuned model's address carries the AWS account number.
+    const json = await withLlmUsage(db, predictUsage(job, job.base_model.replace(/^bedrock:/, ''), 'env'), async () => {
+      const res = await bedrockFetch(`/model/${modelId}/invoke`, 'POST', {
+        prompt: `\n\nHuman: Classify this issue: ${textForModel(input.description)}\n\nAssistant:`,
+        max_tokens_to_sample: 256,
+      }, BEDROCK_RUNTIME_ENDPOINT)
+      return await res.json() as { completion?: string }
+    })
     try {
       const parsed = JSON.parse(json.completion ?? '{}')
       return { category: parsed.category, severity: parsed.severity, summary: parsed.summary, component: parsed.component }

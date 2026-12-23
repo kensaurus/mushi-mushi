@@ -24,6 +24,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { log } from '../../supabase/functions/_shared/logger.ts'
 import { hashApiKey } from '../../supabase/functions/_shared/api-key-mint.ts'
 import { runWithKeyProjectScope } from '../../supabase/functions/_shared/key-project-scope.ts'
 import { makeFakeDb } from './__stubs__/fake-supabase.ts'
@@ -363,6 +364,36 @@ describe('safeFetch', () => {
       expect((await safeFetch('https://app.example.com/', {}, { url: {} })).status).toBe(200)
       await expect(safeFetch('https://inside.example.com/', {}, { url: {} })).rejects.toThrow('PRIVATE_HOST')
       expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+
+    describe('a lookup that fails', () => {
+      const failure = (name: string) => Object.assign(new Error(`${name} for this test`), { name })
+      const runtime = (a: string[] | Error, aaaa: string[] | Error) =>
+        vi.stubGlobal('Deno', { resolveDns: async (_host: string, type: string) => {
+          const answer = type === 'A' ? a : aaaa
+          if (answer instanceof Error) throw answer
+          return answer
+        } })
+
+      it.each([
+        ['both fail', failure('TimedOut'), failure('TimedOut'), 1],
+        ['no A record, and AAAA fails', failure('NotFound'), failure('TimedOut'), 1],
+        ['no such name', failure('NotFound'), failure('NotFound'), 0],
+        ['A answers, and AAAA fails', ['93.184.216.34'], failure('TimedOut'), 0],
+      ])('%s: the request goes out', async (_label, a, aaaa, warnings) => {
+        const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('ok')))
+        runtime(a, aaaa)
+        expect((await safeFetch('https://app.example.com/', {}, { url: {} })).status).toBe(200)
+        expect(warn).toHaveBeenCalledTimes(warnings)
+        if (warnings) expect(warn).toHaveBeenCalledWith(expect.stringContaining('lookup failed'), expect.objectContaining({ host: 'app.example.com' }))
+      })
+
+      it('A gives a private address, and AAAA fails: still refused', async () => {
+        vi.stubGlobal('fetch', vi.fn())
+        runtime(['10.0.0.5'], failure('TimedOut'))
+        await expect(safeFetch('https://app.example.com/', {}, { url: {} })).rejects.toThrow('PRIVATE_HOST')
+      })
     })
 
     it('a local test server needs allowPrivateHosts', async () => {

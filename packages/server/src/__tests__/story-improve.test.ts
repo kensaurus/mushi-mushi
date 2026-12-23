@@ -149,3 +149,23 @@ describe('the Slack button', () => {
     expect(await click()).toContain('could not improve')
   })
 })
+
+describe('pdca-runner: the page a run starts from', () => {
+  const RUN = 'c0000000-0000-4000-8000-000000000001'
+  const start = async (target_url: string, answer: (url: string) => Response) => {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL) => { asked.push(String(url)); return answer(String(url)) }))
+    seed([], { pdca_runs: [{ id: RUN, project_id: PA, status: 'queued', target_url, goal: 'g', iterations_target: 0, target_score: 0.7 }] })
+    expect((await run({ run_id: RUN })).status).toBe(200)
+    return asked
+  }
+
+  it('is read when its address is public', async () => {
+    expect(await start('https://a.test/page', () => new Response('<p>hello</p>'))).toEqual(['https://a.test/page'])
+  })
+
+  it('is not asked for at any other address, also not after a redirect', async () => {
+    expect(await start('http://a.test/page', () => new Response(''))).toEqual([])
+    expect(await start('https://a.test/page', () => new Response(null, { status: 302, headers: { location: 'https://localhost/other' } }))).toEqual(['https://a.test/page'])
+  })
+})

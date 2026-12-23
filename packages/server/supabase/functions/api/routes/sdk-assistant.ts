@@ -35,6 +35,7 @@ import { z } from 'npm:zod@3'
 import { getServiceClient } from '../../_shared/db.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
 import { apiKeyAuth, jwtAuth } from '../../_shared/auth.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { priceLlmCall } from '../../_shared/llm-cost.ts'
 import {
   ASSIST_EFFORT,
@@ -55,6 +56,7 @@ import { logAudit } from '../../_shared/audit.ts'
 import { scanForSecrets } from '../../_shared/secret-scan.ts'
 import { buildSystemPrompt, buildUserMessage, KNOWLEDGE_CAP, type PageContext } from '../../_shared/assistant-prompt.ts'
 import { AI_HEADER, AI_PART, aiHeaderValue } from '../../_shared/ai-text-mark.ts'
+import { dbError } from '../shared.ts'
 
 const log = rootLog.child('sdk-assistant')
 
@@ -120,7 +122,7 @@ async function readAssistantSettings(db: SupabaseClient, projectId: string): Pro
 }
 
 export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>): void {
-  app.post('/v1/sdk/assistant', apiKeyAuth, async (c) => {
+  app.post('/v1/sdk/assistant', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string
     const db = getServiceClient()
 
@@ -128,10 +130,10 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
     try {
       body = await c.req.json()
     } catch {
-      return c.json({ ok: false, error: { code: 'INVALID_JSON' } }, 400)
+      return c.json({ ok: false, error: { code: 'INVALID_JSON', message: 'The request body is not valid JSON.' } }, 400)
     }
     const message = (body?.message ?? '').toString().trim().slice(0, MESSAGE_CAP)
-    if (!message) return c.json({ ok: false, error: { code: 'EMPTY_MESSAGE' } }, 400)
+    if (!message) return c.json({ ok: false, error: { code: 'EMPTY_MESSAGE', message: 'Write a message first.' } }, 400)
 
     // Load assistant config + app name in one pass.
     const [settings, { data: project }] = await Promise.all([
@@ -145,6 +147,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
 
     const rate = await claimRateLimit(db, projectId)
     if (rate === 'limited') {
+      c.header('Retry-After', '3600')
       return c.json({ ok: false, error: { code: 'RATE_LIMITED', message: 'Assistant hourly limit reached. Try again later.' } }, 429)
     }
     // Mushi's key only when the project turned it on, and only while the cap can be checked.
@@ -329,7 +332,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
     const read = (select: string) => db.from('project_settings').select(select).eq('project_id', projectId).maybeSingle()
     let { data, error } = await read(`${cols}, assistant_use_platform_key`)
     if (error?.code === '42703') ({ data, error } = await read(cols))
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     const row = (data ?? {}) as Record<string, unknown>
     const hasOwnKey = await projectHasOwnLlmKey(db, projectId).catch(() => false)
     return c.json({
@@ -397,7 +400,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
     const { error } = await db
       .from('project_settings')
       .upsert({ project_id: projectId, ...updates }, { onConflict: 'project_id' })
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
 
     await logAudit(db, projectId, userId, 'settings.updated', 'assistant_config', undefined, {
       fields: Object.keys(updates),
@@ -429,7 +432,7 @@ export function registerSdkAssistantRoutes(app: Hono<{ Variables: Variables }>):
       if (error.code === '42P01' || error.code === 'PGRST205') {
         return c.json({ ok: true, data: { messages: [], degraded: 'schema_pending' } })
       }
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
     return c.json({ ok: true, data: { messages: data ?? [] } })
   })

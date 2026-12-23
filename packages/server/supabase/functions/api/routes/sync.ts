@@ -23,12 +23,15 @@
 import type { Context, Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { z } from 'npm:zod@3'
+import { ingestKeyExposure } from '../../_shared/key-exposure.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, apiKeyAuth, requireApiKeyScope } from '../../_shared/auth.ts'
-import { callerCanAccessProject } from '../shared.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
+import { parseUuidParam, dbError, callerCanAccessProject } from '../shared.ts'
 import { notifyReportStatusTransition } from '../../_shared/report-status-notify.ts'
 import { withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts'
 import { closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts'
+import { VERIFIED_IS_A_PERSONS } from '../../_shared/report-transition.ts'
 import {
   CANONICAL_REPORT_STATUSES,
   normalizeSyncStatus,
@@ -66,10 +69,20 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   // ── GET /v1/sync/whoami ────────────────────────────────────────────────────
   // Verify the API key is valid and return which project it belongs to.
   // Used by `mushi whoami` and by any CI step that needs to confirm credentials.
+  // The key inside an app gets the project, its name and the key's scopes;
+  // counts and linked repos are for a private agent key.
   app.get('/v1/sync/whoami', apiKeyAuth, async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
     const projectName = c.get('projectName') as string
+    const identity = {
+      project_id: projectId,
+      project_name: projectName,
+      // The key's own scopes, so a client can tell an SDK key (report:write)
+      // from an MCP/CLI key before calling a route that needs mcp:read.
+      scopes: (c.get('apiKeyScopes') as string[] | undefined) ?? [],
+    }
+    if (ingestKeyExposure(c)) return c.json({ ok: true, data: identity })
 
     // Fetch a lightweight stats snapshot alongside the identity info, and the
     // repos the project is linked to (primary first): `mushi work` refuses a
@@ -88,7 +101,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     ])
     const countErr = totalResult.error ?? openResult.error ?? reposResult.error
     if (countErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: countErr.message } }, 500)
+      return dbError(c, countErr)
     }
     const repoUrls = ((reposResult.data ?? []) as Array<{ repo_url: string | null }>)
       .map((r) => (typeof r.repo_url === 'string' ? r.repo_url.trim() : ''))
@@ -97,11 +110,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     return c.json({
       ok: true,
       data: {
-        project_id: projectId,
-        project_name: projectName,
-        // The key's own scopes, so a client can tell an SDK key (report:write)
-        // from an MCP/CLI key before calling a route that needs mcp:read.
-        scopes: (c.get('apiKeyScopes') as string[] | undefined) ?? [],
+        ...identity,
         // The project's linked repos, primary first; empty when none is linked.
         repo_urls: repoUrls,
         stats: {
@@ -189,7 +198,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       lessonCount = lessonCountRes.count ?? 0
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: msg } }, 500)
+      return dbError(c, { message: msg })
     }
 
     const byStatus = Object.fromEntries(statusResults.map((r) => [r.key, r.count]))
@@ -253,7 +262,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
 
     const { data, count, error } = await query
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
 
     return c.json({
@@ -273,7 +282,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   app.get('/v1/sync/reports/:id', apiKeyAuth, requireApiKeyScope('mcp:read'), async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
-    const id = c.req.param('id')!
+    const idParam = parseUuidParam(c)
+    if (!idParam.ok) return idParam.error
+    const id = idParam.value
 
     const { data, error } = await db
       .from('reports')
@@ -288,7 +299,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       .maybeSingle()
 
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
     if (!data) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: `Report ${id} not found` } }, 404)
@@ -319,7 +330,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   app.get('/v1/sync/reports/:id/timeline', apiKeyAuth, requireApiKeyScope('mcp:read'), async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
-    const id = c.req.param('id')!
+    const idParam = parseUuidParam(c)
+    if (!idParam.ok) return idParam.error
+    const id = idParam.value
 
     const { data: exists } = await db
       .from('reports')
@@ -339,10 +352,12 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   // ── PATCH /v1/sync/reports/:id ────────────────────────────────────────────
   // Update report status, severity, and/or add an internal note.
   // Maps to `mushi reports triage/resolve/reopen/dismiss` CLI commands.
-  app.patch('/v1/sync/reports/:id', apiKeyAuth, requireApiKeyScope('mcp:write'), async (c) => {
+  app.patch('/v1/sync/reports/:id', apiKeyAuth, requireApiKeyScope('mcp:write'), limitBody('report'), async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
-    const id = c.req.param('id')!
+    const idParam = parseUuidParam(c)
+    if (!idParam.ok) return idParam.error
+    const id = idParam.value
 
     let rawBody: unknown
     try { rawBody = await c.req.json() } catch {
@@ -358,6 +373,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
     }
 
     const { status, severity, note } = parsed.data
+    if (status === 'verified') {
+      return c.json({ ok: false, error: { code: 'PERSON_ONLY', message: VERIFIED_IS_A_PERSONS } }, 403)
+    }
 
     // Verify the report belongs to this project before mutating.
     const { data: existing, error: fetchErr } = await db
@@ -369,7 +387,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       .maybeSingle()
 
     if (fetchErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: fetchErr.message } }, 500)
+      return dbError(c, fetchErr)
     }
     if (!existing) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: `Report ${id} not found` } }, 404)
@@ -410,7 +428,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       .maybeSingle()
 
     if (updateErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: updateErr.message } }, 500)
+      return dbError(c, updateErr)
     }
 
     // The note becomes a team note on the report: the console's "Triage
@@ -469,10 +487,12 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   // visible in the widget and fires a reporter_notification for the "New reply"
   // badge. Used by `mushi reports reply <id> "message"` and the reply_to_reporter
   // MCP tool so triage can happen from the Cursor IDE without opening the admin UI.
-  app.post('/v1/sync/reports/:id/reply', apiKeyAuth, requireApiKeyScope('mcp:write'), async (c) => {
+  app.post('/v1/sync/reports/:id/reply', apiKeyAuth, requireApiKeyScope('mcp:write'), limitBody('report'), async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
-    const id = c.req.param('id')!
+    const idParam = parseUuidParam(c)
+    if (!idParam.ok) return idParam.error
+    const id = idParam.value
 
     let rawBody: unknown
     try { rawBody = await c.req.json() } catch {
@@ -504,7 +524,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   app.get('/v1/sync/lessons/:id', apiKeyAuth, requireApiKeyScope('mcp:read'), async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
-    const id = c.req.param('id')!
+    const idParam = parseUuidParam(c)
+    if (!idParam.ok) return idParam.error
+    const id = idParam.value
 
     const { data, error } = await db
       .from('lessons')
@@ -515,7 +537,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       .maybeSingle()
 
     if (error) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
     if (!data) {
       return c.json({ ok: false, error: { code: 'NOT_FOUND', message: `Lesson ${id} not found` } }, 404)
@@ -532,7 +554,7 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   //
   // Delegates to the same code-indexer + createEmbedding pipeline as the admin
   // route so both write to `project_codebase_files` with proper embeddings.
-  app.post('/v1/sync/codebase/upload', apiKeyAuth, requireApiKeyScope('mcp:write'), async (c) => {
+  app.post('/v1/sync/codebase/upload', apiKeyAuth, requireApiKeyScope('mcp:write'), limitBody('report'), async (c) => {
     const db = getServiceClient()
     const projectId = c.get('projectId') as string
 

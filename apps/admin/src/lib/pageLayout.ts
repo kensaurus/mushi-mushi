@@ -43,8 +43,22 @@ export function pageSurfaceForPath(pathname: string): PageSurface {
   return pageLayoutWidthForPath(pathname) === 'fluid' ? 'canvas' : 'panels'
 }
 
+/**
+ * How the main column is laid out. `page`: one padded sheet that scrolls (every page but Bugs).
+ * `panes`: the page fills the window and its panes scroll on their own: the bug list and the open bug
+ * (ADR 0153). The page draws the panes; Layout only stops adding its padding and its scroll.
+ */
+export type PageFrame = 'page' | 'panes'
+
+export function pageFrameForPath(pathname: string): PageFrame {
+  return /^\/reports(?:\/[^/]+)?\/?$/.test(pathname) ? 'panes' : 'page'
+}
+
 /** The one padding every page shares, so every page starts at the same x and y. */
 const PAGE_PAD = 'px-4 sm:px-5 xl:px-6 py-4'
+
+/** The same padding inside a pane, with room under the last line for the report launcher (Layout). */
+export const PANE_PAD = `${PAGE_PAD} pb-20 sm:pb-24`
 
 export const PAGE_SHELL_CLASS: Record<PageLayoutWidth, string> = {
   // 160rem (2560 px) stops an ultrawide monitor from spreading one table across 3440 px;

@@ -118,7 +118,8 @@ An app reads skills only from its own repos in the Sources tab, from the repos o
 - Another team's skills never reach your catalog, your run packets or the skills suggested on a report
 - A private repo syncs only when this app's own GitHub connection can read it
 - The [AI and agents scan](/admin/security#ai-and-agents) reads a skill before it is stored: its SKILL.md, the scripts in its folder, and any script of the same repo that the SKILL.md names. If the SKILL.md has hidden characters or pipes a download into a shell, or a script unpacks hidden code and runs it, the new version is kept out and the source says which file and line
-- The version from before stays in use. If that version can start scripts and one of them went bad, agents do not get the skill until a sync finds it clean
+- The version from before stays in use. If that version can start scripts and one of them went bad, agents do not get the skill until a sync finds it clean. A run that already started does not give out that step either and says why; finished steps stay readable
+- A run keeps the skill text it started with. If a paused skill comes back with a new text, start a new run to use it
 - A script that GitHub does not return is not taken as clean: nothing changes for that skill, and the next sync tries again. A link in place of a script, or more than 200 scripts or 2 MB in one skill, keeps the new version out
 - Secret-pattern scan before embedding or storing any SKILL.md body
 - Skill content flows *into* LLM prompts only — never executed against raw user strings (air-gap preserved)

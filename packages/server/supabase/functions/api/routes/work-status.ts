@@ -40,6 +40,7 @@ import { maskEmail } from '../../_shared/work-telemetry.ts'
 import { WORKER_UPDATE_DOCS_LABEL, WORKER_UPDATE_DOCS_URL } from '../../_shared/worker-update.ts'
 import { loadAgentCredits } from '../../_shared/agent-credits-load.ts'
 import type { AgentCreditsState } from '../../_shared/agent-credits.ts'
+import { dbErrorAs } from '../shared.ts'
 import { deriveWorkerFlags, durationText, flagSummary, type FlagClaim, type FlagCreditExpiry, type FlagHost, type FlagLane, type FlagLocalRun, type WorkerFlag } from '../../_shared/work-flags.ts'
 
 type Db = ReturnType<typeof getServiceClient>
@@ -226,7 +227,7 @@ async function stats(c: Ctx, deps: WorkStatusDeps): Promise<Response> {
     // "Send to my local worker" shows only then).
     return c.json({ ok: true, data: { ...flagSummary(flags), agentCredits, hasWorker: lanes.length > 0 } })
   } catch (e) {
-    return err(c, 'DB_ERROR', e instanceof Error ? e.message : 'Could not read the workers.', 500)
+    return dbErrorAs(c, { message: e instanceof Error ? e.message : String(e) }, 'DB_ERROR', 'Could not read the workers.')
   }
 }
 

@@ -38,7 +38,7 @@ Submit `https://kensaur.us/mushi-mushi/hosted-mcp/read-only`.
   `kensaur.us` URL does authorization code with PKCE. Mushi Mushi's own
   troubleshooting table in `apps/docs/content/quickstart/lovable-mcp.mdx` says
   so.
-- **Tools:** it lists the 20 chat tools, all read-only
+- **Tools:** it lists the 19 chat tools, all read-only
   (`packages/mcp/src/feature-groups.ts`, `PRESET_TOOLS.chat`). A sign-in that
   covers several projects also gets `list_projects` and `get_account_overview`.
 
@@ -48,7 +48,7 @@ Submit `https://kensaur.us/mushi-mushi/hosted-mcp/read-only`.
 |---|---|---|
 | 1 Connection | Server URL | `https://kensaur.us/mushi-mushi/hosted-mcp/read-only` |
 | | Users connect to different URLs? | **No** (one URL) |
-| 2 Tools | synced from the server | Check that each tool (20, or 22 with several projects) shows a title and the read-only hint. `mcp-read-only-path.test.ts` pins that no other kind is listed. |
+| 2 Tools | synced from the server | Check that each tool (19, or 21 with several projects) shows a title and the read-only hint. `mcp-read-only-path.test.ts` pins that no other kind is listed. |
 | 3 Listing | Server name (100 characters max) | `Mushi Mushi` |
 | | One-liner (200 characters max) | `Ask what is broken in your live app. Claude reads your users' bug reports and explains the likely cause in plain English. Read only.` (132 characters) |
 | | Description (2,000 characters max) | see the block below |

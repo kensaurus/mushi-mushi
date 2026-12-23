@@ -97,7 +97,7 @@ export function readIntegrationOAuthReturn(search: string): OAuthReturn | null {
       toast: {
         tone: 'success',
         title: 'Linear workspace connected',
-        description: 'Reports will now create Linear issues and sync status.',
+        description: 'New critical and high reports will open Linear issues.',
       },
       consumedKeys: ['connected'],
     }

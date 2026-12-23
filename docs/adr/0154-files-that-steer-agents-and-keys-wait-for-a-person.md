@@ -2,7 +2,7 @@
 # 0154. Files that steer an agent, an editor or git, and keys in a diff, wait for a person
 
 Status: Accepted 2026-12-23. Points 1 to 7 follow Kenji's "go ahead - this is really good" on the plan to
-fix what the incident tests of that day found and to release it. Points 8 and 9 were found afterwards and
+fix what the incident tests of that day found and to release it. Points 8 to 12 were found afterwards and
 decided by the lead agent; Kenji has not reviewed them. Point 9 was amended the same day (at the end), also by the lead agent.
 Date: 2026-12-23
 Serves promise: N6 (ADR [0131](0131-the-experience-promise-and-seven-promises.md))
@@ -45,6 +45,15 @@ An AI fix is written from text that strangers can send, so its diff is where suc
 9. **A skill is checked before it is stored.** The AI scan reads each SKILL.md at sync; a sure, high
    finding keeps the new text out and the last good version in. A private repo is read only when the
    app's own GitHub connection can read it, not because Mushi Mushi's token can (`skill-intake.ts`).
+10. **Text from reports is escaped by one helper per chat service**, and the CLI prints it without
+    control characters. A test fails on a second Slack helper or a direct print.
+11. **`safeFetch`, `publicFetch`, plugin webhooks, Jira and an app's own storage look the host up before
+    each request.** The first two do so on each hop, inside the request's time limit, also for listed
+    hosts. Plugin webhooks, Jira and storage follow no redirect. A self-hosted server can open its own
+    network with `MUSHI_ALLOW_PRIVATE_APP_HOSTS=1` (apps, webhooks and Jira) and
+    `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT=1` (storage). A lookup that fails lets the request through,
+    with one warning in the log; one that does not answer in time ends the request.
+12. **The connect page judges an app by its return address**, never by the name it gives itself.
 
 ## Measured before release (2026-12-23)
 

@@ -28,6 +28,7 @@ vi.mock('../../supabase/functions/_shared/webhook-middleware.ts', () => {
     createWebhookMiddleware: () => ({
       audit: async () => ({ id: 'audit-1', resolve: async () => {}, setProject: async () => {} }),
       checkReplay: async () => {},
+      hasAcceptedDuplicate: async () => false,
       checkRateLimit: () => {},
     }),
     ReplayAttackError,

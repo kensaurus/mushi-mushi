@@ -48,7 +48,6 @@ vi.mock('../../supabase/functions/_shared/sentry-webhook-verify.ts', () => ({
   readSentryHookHeaders: () => ({ requestId: 'req-1' }),
   verifySentryDelivery: async () => ({ ok: true }),
 }))
-vi.mock('../../supabase/functions/_shared/integration-probes.ts', () => ({ dereferenceMaybeVault: async () => 'secret' }))
 vi.mock('../../supabase/functions/_shared/ops-forward.ts', () => ({ forwardSentryOps: () => {} }))
 vi.mock('../../supabase/functions/api/helpers.ts', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -137,6 +136,14 @@ describe('POST /v1/webhooks/sentry (the 2026-12-01 contamination)', () => {
     expect(res.json.data).toMatchObject({ action: 'ignored_feedback_off' })
     expect(db.tables.reports).toEqual([])
   })
+})
+
+it('user feedback that could not be saved answers 500 and is not classified', async () => {
+  seed()
+  db.options.failWrite = (table) => (table === 'reports' ? 'connection lost' : null)
+  const feedback = { action: 'created', data: { feedback: { message: 'Paywall is blank', project_slug: 'glot-it' } } }
+  expect((await post(`/v1/webhooks/sentry?projectId=${GLOT}`, feedback)).status).toBe(500)
+  expect(state.classified).toEqual([])
 })
 
 describe('POST /v1/webhooks/sentry/seer', () => {

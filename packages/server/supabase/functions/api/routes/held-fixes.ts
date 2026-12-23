@@ -50,7 +50,7 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { requireAudit } from '../../_shared/audit-required.ts'
 import { logAudit } from '../../_shared/audit.ts'
-import { jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
+import { dbErrorAs, jsonError, parseUuidParam, userCanAccessProject } from '../shared.ts'
 import { consoleAutomationOf, consoleSignalsOf, isAgentAccount } from '../../_shared/fix-decisions.ts'
 import { claimPersonProof, proofRefusalBody } from '../../_shared/person-proof-db.ts'
 import { PROOF_ITEMS_MAX, wantsProof, type ProofOutcome } from '../../_shared/person-proof.ts'
@@ -107,7 +107,7 @@ export function registerHeldFixesRoutes(app: Hono<{ Variables: Variables }>): vo
       const out = await loadHeldShips(db, a.projectId, countsOnly ? { countsOnly } : { focus })
       return c.json({ ok: true, data: { projectId: a.projectId, days: HELD_SHIPS_DAYS, ...out } })
     } catch (err) {
-      return jsonError(c, 'READ_FAILED', `Mushi Mushi could not read the held fixes: ${(err instanceof Error ? err.message : String(err)).slice(0, 160)}`, 500)
+      return dbErrorAs(c, { message: err instanceof Error ? err.message : String(err) }, 'READ_FAILED', 'Mushi Mushi could not read the held fixes. Try again in a moment.')
     }
   })
 
@@ -278,7 +278,7 @@ const NOT_READY = {
 } as const
 
 function sampleFailed(c: Ctx, err: unknown): Response {
-  return jsonError(c, 'READ_FAILED', `Mushi Mushi could not read the sample: ${(err instanceof Error ? err.message : String(err)).slice(0, 160)}`, 500)
+  return dbErrorAs(c, { message: err instanceof Error ? err.message : String(err) }, 'READ_FAILED', 'Mushi Mushi could not read the sample. Try again in a moment.')
 }
 
 const NOT_SHIPPED_MESSAGE = 'This fix has not shipped yet. Accepting without reading is only for a fix that already shipped.'

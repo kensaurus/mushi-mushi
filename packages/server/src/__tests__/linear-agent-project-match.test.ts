@@ -9,17 +9,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type Row } from './__stubs__/fake-supabase.ts'
 import liveColumns from './fixtures/public-columns.json'
 
-const mocks = vi.hoisted(() => ({ actorToken: vi.fn(async (_db: unknown, _projectId: string) => null), secret: vi.fn(async (_db: unknown, ref: string) => ref), db: null as unknown }))
+const mocks = vi.hoisted(() => ({ warn: vi.fn(), actorToken: vi.fn(async (_db: unknown, _projectId: string) => null), secret: vi.fn(async (_db: unknown, ref: string): Promise<{ secret: string | null; failed: boolean }> => ({ secret: ref, failed: false })), db: null as unknown }))
 vi.mock('npm:@supabase/supabase-js@2', () => ({ createClient: () => mocks.db }))
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
-  const noop = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, child: () => noop }
+  const noop = { info: () => {}, warn: mocks.warn, error: () => {}, debug: () => {}, child: () => noop }
   return { log: noop }
 })
 vi.mock('../../supabase/functions/_shared/linear-agent.ts', () => ({ getLinearActorToken: mocks.actorToken, getAgentSessionContext: vi.fn(), postAgentActivity: vi.fn() }))
-vi.mock('../../supabase/functions/_shared/integration-probes.ts', () => ({ dereferenceMaybeVault: mocks.secret }))
+vi.mock('../../supabase/functions/_shared/settings-secrets.ts', () => ({ readMaybeVault: mocks.secret }))
 const audit = vi.hoisted(() => ({ resolve: vi.fn(async () => {}) }))
 vi.mock('../../supabase/functions/_shared/webhook-middleware.ts', () => ({
-  createWebhookMiddleware: () => ({ audit: async () => ({ id: 'a', resolve: audit.resolve, setProject: async () => {} }), checkReplay: async () => {}, checkRateLimit: () => {} }),
+  createWebhookMiddleware: () => ({ audit: async () => ({ id: 'a', resolve: audit.resolve, setProject: async () => {} }), checkReplay: async () => {}, hasAcceptedDuplicate: async () => false, checkRateLimit: () => {} }),
   ReplayAttackError: class extends Error {},
   RateLimitError: class extends Error {},
 }))
@@ -78,6 +78,7 @@ beforeEach(() => {
   vi.stubGlobal('Deno', { env: { get: () => '' }, serve: () => {} })
   mocks.actorToken.mockClear()
   mocks.secret.mockClear()
+  mocks.warn.mockClear()
   audit.resolve.mockClear()
 })
 
@@ -107,6 +108,38 @@ describe('webhooks-linear-agent project match', () => {
     setRows([project(1, 'org-1'), project(2, 'org-2')])
     await deliver('secret-2')
     expect(mocks.actorToken.mock.calls.map((c) => c[1])).toEqual(['project-2'])
+  })
+
+  it('a delivery that names no organization reads at most 200 secrets, and the log says so', async () => {
+    const rows = Array.from({ length: 201 }, (_, i) => ({ ...project(i, 'org-1'), project_id: `project-${String(i).padStart(3, '0')}` }))
+    setRows(rows)
+    await deliver('secret-199')
+    expect(mocks.actorToken).toHaveBeenCalledTimes(1)
+    expect(mocks.warn).not.toHaveBeenCalledWith(expect.stringContaining('200'), expect.anything())
+
+    mocks.actorToken.mockClear()
+    mocks.secret.mockClear()
+    await deliver('secret-200')
+    expect(mocks.secret).toHaveBeenCalledTimes(200)
+    expect(mocks.actorToken).not.toHaveBeenCalled()
+    expect(mocks.warn).toHaveBeenCalledWith(expect.stringContaining('200'), expect.anything())
+
+    await deliver('secret-200', 'org-1')
+    expect(mocks.actorToken).toHaveBeenCalledTimes(1)
+  })
+
+  it('a secret that could not be read answers 503, so Linear sends it again', async () => {
+    setRows([project(1, 'org-1')])
+    mocks.secret.mockResolvedValueOnce({ secret: null, failed: true })
+    expect((await deliver('secret-1', 'org-1')).status).toBe(503)
+    expect(audit.resolve).toHaveBeenCalledWith('error', 503, expect.any(Number), expect.any(String))
+  })
+
+  it('a secret that could not be read answers 503 also when a later app matched, and nothing starts', async () => {
+    setRows([project(1, 'org-1'), project(2, 'org-1')])
+    mocks.secret.mockResolvedValueOnce({ secret: null, failed: true })
+    expect((await deliver('secret-2', 'org-1')).status).toBe(503)
+    expect(mocks.actorToken).not.toHaveBeenCalled()
   })
 
   it('a failed read answers 503, so Linear sends it again', async () => {

@@ -58,6 +58,7 @@ export function coverageProblems({ spec, routes, contract }) {
   }
   for (const [key, entry] of Object.entries(entries)) {
     if (!reasons.has(entry.reason)) problems.push(`${key}: unknown reason "${entry.reason}"`)
+    if (entry.why !== undefined && (typeof entry.why !== 'string' || entry.why.trim().length < 20)) problems.push(`${key}: "why" must be a sentence`)
     if (!externalKeys.has(key)) problems.push(`${key}: listed, but no external route has that method and path any more (remove the entry)`)
     else if (external.find((r) => routeKey(r) === key)?.operationId) {
       problems.push(`${key}: listed, but it is in the contract now (remove the entry)`)

@@ -79,7 +79,7 @@ class FakeApp {
       get: (k: string) => vars[k],
       set: (k: string, v: unknown) => { vars[k] = v },
       header: () => {},
-      json: (b: unknown, status = 200) => ({ body: b, status }),
+      json: (b: unknown, status = 200) => ({ body: b, status, headers: new Headers() }),
     }
     return (await route.handler(c)) as Res
   }

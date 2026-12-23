@@ -22,7 +22,7 @@ import { boundedArray } from '../../_shared/bounded-array.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
-import { userCanAccessProject } from '../shared.ts'
+import { dbError, userCanAccessProject } from '../shared.ts'
 import { denyViewerWrite } from '../viewer-gate.ts'
 import { isUuid } from '../ids.ts'
 import { parseSentryDsnSetting, sentrySelfHostedHosts } from '../../_shared/sentry-dsn.ts'
@@ -168,7 +168,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
 
     if (error) {
       rlog.error('GET published-apps', { error: error.message })
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
 
     // data is null when no app has been published for this project yet.
@@ -244,7 +244,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
 
     if (error) {
       rlog.error('PUT published-apps', { error: error.message })
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+      return dbError(c, error)
     }
 
     // Back-fill project_settings.marketplace_published_app_id.
@@ -274,7 +274,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
       .select()
       .single()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data })
   })
 
@@ -296,7 +296,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
       .select()
       .single()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data })
   })
 
@@ -355,7 +355,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
       .select()
       .single()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data })
   })
 
@@ -423,7 +423,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
         }, { onConflict: 'app_id,action' })
 
       if (error) {
-        return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+        return dbError(c, error)
       }
     }
 
@@ -451,7 +451,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
       .eq('project_id', projectId)
       .maybeSingle()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({
       ok: true,
       data: {
@@ -495,7 +495,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
     const changes: SettingChange[] = []
     if (updates.marketplace_monthly_budget_usd !== undefined) {
       const { data: now, error: nowError } = await supabase.from('project_settings').select('marketplace_monthly_budget_usd').eq('project_id', projectId).maybeSingle()
-      if (nowError) return c.json({ ok: false, error: { code: 'DB_ERROR', message: nowError.message } }, 500)
+      if (nowError) return dbError(c, nowError)
       changes.push({ key: 'gift_card_budget', from: Number(now?.marketplace_monthly_budget_usd ?? 0), to: updates.marketplace_monthly_budget_usd })
     }
     const guard = await askSettingGuard(c, projectId, changes)
@@ -512,7 +512,7 @@ export function registerPublishedAppsRoutes(app: Hono<{ Variables: Variables }>)
       .select('marketplace_monthly_budget_usd, marketplace_max_testers')
       .single()
 
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     await sendSettingMarks(projectId, userId, changes, guard.proofId)
     return c.json({ ok: true, data })
   })

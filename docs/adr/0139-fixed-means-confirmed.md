@@ -149,3 +149,7 @@ guard, E4's live time and the reporter's status read this from the timestamps, n
 (`_shared/fix-report-truth.ts` `isFixUndone`). A reopened bug reads Reopened, with a new fix under
 way or none; the earlier fix shows as "Shipped in #N on <day>, then reopened", and the reporter sees
 "Looking into it again". A fold note describes only the PR it names (`from_pr_number`).
+
+## Addendum 2026-12-23: only a person sets `verified` by hand
+
+Decided by the lead (Claude); not yet accepted by the owner. An API key (the CLI, MCP, CI) can no longer set `verified` on a report (403 `PERSON_ONLY`), and neither can an AI agent's own console account (403 `AGENT_ACCOUNT`); a person in the console or the reporter can, as do Mushi Mushi's own checks above, and a status changed on the bug page is in the audit log.

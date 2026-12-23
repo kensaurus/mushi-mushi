@@ -31,7 +31,7 @@ import {
   listFunctions,
   type TableInfo,
 } from '../../_shared/supabase-mcp-client.ts'
-import { resolveOwnedProject } from '../shared.ts'
+import { dbError, resolveOwnedProject } from '../shared.ts'
 import type { Variables } from '../types.ts'
 
 const NO_PAT_RESPONSE = {
@@ -140,10 +140,7 @@ export function registerBackendRoutes(parent: Hono<{ Variables: Variables }>) {
 
     const { data, error } = await q
     if (error) {
-      return c.json(
-        { ok: false, error: { code: 'DB_ERROR', message: error.message } },
-        500,
-      )
+      return dbError(c, error)
     }
 
     return c.json({ ok: true, data: { spans: data ?? [] } })

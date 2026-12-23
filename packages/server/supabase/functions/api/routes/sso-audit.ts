@@ -7,7 +7,7 @@ import { requireFeature, resolveActiveEntitlement } from '../../_shared/entitlem
 import { logAudit } from '../../_shared/audit.ts';
 import { requireAudit } from '../../_shared/audit-required.ts';
 import { requireEeLicense } from '../../_shared/ee-gate.ts';
-import { dbError, resolveOwnedProject } from '../shared.ts';
+import { dbWriteError, dbError, resolveOwnedProject } from '../shared.ts';
 import { auditAdminOrgIds, auditAdminProjectIds, liveProjectIds } from './audit-trail.ts';
 import {
   AGENT_ACTOR_TYPES,
@@ -337,10 +337,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       .single();
 
     if (insertErr || !configRow) {
-      return c.json(
-        { ok: false, error: { code: 'DB_ERROR', message: insertErr?.message ?? 'insert failed' } },
-        400,
-      );
+      return dbWriteError(c, insertErr);
     }
 
     // SAML registration via GoTrue Admin API. We POST to /auth/v1/admin/sso/providers
@@ -518,7 +515,7 @@ export function registerSsoAuditRoutes(app: Hono<{ Variables: Variables }>): voi
       .eq('id', configId)
       .eq('project_id', project.id)
       .maybeSingle();
-    if (!config) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!config) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     // Audit first (ADR 0090): the SSO provider is not removed without its record.
     const refused = await requireAudit(c, db, {

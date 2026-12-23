@@ -67,10 +67,14 @@ function isJson(node: ts.Expression | undefined): boolean {
 
 /** The places in a source file that print without print.ts or prompts.ts. */
 function directPrints(source: string): string[] {
+  // Every direct print names one of these, so the other files need no parsing.
+  if (!/console|stdout|stderr|@clack|readline/.test(source)) return []
   const file = ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true)
   const found: string[] = []
   const visit = (node: ts.Node): void => {
-    const name = ts.isPropertyAccessExpression(node) ? node.getText().replace(/\s+/g, '') : ''
+    // The text of a node is slow to read, so only the few that can match are read.
+    const may = ts.isPropertyAccessExpression(node) && ((ts.isIdentifier(node.expression) && node.expression.text === 'console') || /^(write|end)$/.test(node.name.text))
+    const name = may ? node.getText().replace(/\s+/g, '') : ''
     if (/^console\.\w+$/.test(name) || /^process\.std(out|err)\.(write|end)$/.test(name)) {
       const call = ts.isCallExpression(node.parent) && node.parent.expression === node ? node.parent : null
       const clears = name === 'console.clear' && call?.arguments.length === 0
@@ -104,5 +108,5 @@ describe('every file prints through print.ts', () => {
     const own = new Set(['print.ts', 'prompts.ts', 'test-harness.ts'])
     const found = all.filter((f) => !own.has(relative(SRC, f))).flatMap((f) => directPrints(readFileSync(f, 'utf8')).map((p) => `${relative(SRC, f)}:${p}`))
     expect(found).toEqual([])
-  })
+  }, 20_000) // parses about a hundred files, next to other suites on a busy machine
 })

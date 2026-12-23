@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createFakeDb, findQueries, eqValue, type FakeQuery } from './__stubs__/fake-query-recorder.ts'
+import { makeFakeDb } from './__stubs__/fake-supabase.ts'
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(async (): Promise<Record<string, unknown>> => ({ ok: true, dispatchId: 'd-1', status: 'queued' })),
@@ -116,6 +117,13 @@ describe('findOrCreateLinearReport', () => {
     const lookup = findQueries(queries, 'report_external_issues', 'select')[0]
     expect(eqValue(lookup, 'system')).toBe('linear')
     expect(eqValue(lookup, 'external_id')).toBe('lin_issue_1')
+  })
+
+  it('stays with the first report when a report of its group shares the issue', async () => {
+    const at = (day: number) => `2026-12-${day}T00:00:00Z`
+    const share = (report_id: string, day: number) => ({ report_id, project_id: PROJECT, system: 'linear', external_id: SESSION.issue.id, created_at: at(day) })
+    const db = makeFakeDb({ report_external_issues: [share('rep-later', 21), share('rep-first', 20)], reports: [{ id: 'rep-later' }, { id: 'rep-first' }] })
+    expect(await findOrCreateLinearReport(db as never, PROJECT, SESSION)).toEqual({ reportId: 'rep-first', created: false })
   })
 
   it('maps Linear priority onto severity', () => {

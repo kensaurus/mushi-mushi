@@ -109,6 +109,7 @@
  * checks fire one more time at the REST layer too.
  */
 
+import { bodyTooLargeError, withinBodyLimit } from '../_shared/body-limit.ts'
 import { PUBLIC_CORS_HEADERS } from '../_shared/cors.ts'
 import { withSentry, Sentry } from '../_shared/sentry.ts'
 import { propagateRequestId } from '../_shared/internal-headers.ts'
@@ -1941,12 +1942,12 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         },
         status: {
           label: 'Check project status',
-          tools: ['triage_next_steps', 'get_account_overview', 'get_usage', 'get_backend_health', 'activation_status'],
+          tools: ['triage_next_steps', 'get_account_overview', 'get_usage', 'activation_status'],
           hint: 'Call triage_next_steps for a prioritised list of what to work on today.',
         },
         setup: {
           label: 'Set up Mushi Mushi',
-          tools: ['diagnose_setup', 'check_sdk_version', 'activation_status', 'get_backend_health', 'list_byok_keys', 'add_byok_key', 'test_byok_key', 'remove_byok_key', 'get_widget_settings', 'set_widget_settings'],
+          tools: ['diagnose_setup', 'check_sdk_version', 'activation_status', 'list_byok_keys', 'add_byok_key', 'test_byok_key', 'remove_byok_key', 'get_widget_settings', 'set_widget_settings'],
           hint: 'Call diagnose_setup first — it diagnoses setup gaps and returns the next action to take.',
         },
         qa: {
@@ -1961,7 +1962,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         },
         audit: {
           label: 'Audit / health check',
-          tools: ['run_fullstack_audit', 'get_backend_health', 'get_account_overview', 'get_usage'],
+          tools: ['run_fullstack_audit', 'get_account_overview', 'get_usage'],
           hint: 'Call run_fullstack_audit for a full-stack health scorecard.',
         },
         design: {
@@ -2964,6 +2965,7 @@ TOOLS = {
     requireString,
     McpError,
     ERR_INVALID_PARAMS,
+    ERR_INVALID_REQUEST,
   }),
 }
 
@@ -3465,7 +3467,8 @@ function unauthorizedJsonRpc(req: Request, message: string, code = ERR_INVALID_R
 // nothing it does not already hold. Browser-based MCP clients (inspectors, web playgrounds) send
 // their own Origin, and a strict list would break them. Revisit if any route starts reading a
 // cookie or ambient credential.
-async function handler(req: Request): Promise<Response> {
+async function handler(incoming: Request): Promise<Response> {
+  let req = incoming
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS_HEADERS })
   }
@@ -3672,6 +3675,15 @@ async function handler(req: Request): Promise<Response> {
       { status: 405, headers: { 'Content-Type': 'application/json', Allow: ALLOWED_METHODS, ...CORS_HEADERS } },
     )
   }
+
+  const sized = await withinBodyLimit(req, 'mcp')
+  if (!sized) {
+    return new Response(
+      JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: ERR_INVALID_REQUEST, message: bodyTooLargeError('mcp').message } }),
+      { status: 413, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } },
+    )
+  }
+  req = sized
 
   const url = new URL(req.url)
   if (url.pathname.includes('/oauth/token')) {

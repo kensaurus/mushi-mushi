@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { refusalOf } from '../../../../scripts/lib/caller-routes.mjs'
 import { TDD_TOOL_CATALOG } from '../catalog.js'
 import { createMushiServer } from '../server.js'
 import { unwrapUntrustedJson } from '../wrap-untrusted.js'
@@ -166,7 +167,7 @@ describe('TDD MCP tools', () => {
       const call = fetchMock.lastCall()
       expect(call.url).toContain(`/inventory/${PROJECT_ID}/stories/user-login/generate-test`)
       expect(call.method).toBe('POST')
-      expect(call.body).toMatchObject({ automation_mode: 'review', open_pr: true })
+      expect(call.body).toMatchObject({ automation_mode: 'review', open_pr: true, with_pr_reason: true })
     })
   })
 
@@ -440,9 +441,16 @@ describe('TDD MCP tools', () => {
       expect(call.url).toContain('/pdca/improve-qa-stories')
       expect(call.method).toBe('POST')
       expect(call.body).toMatchObject({ project_id: PROJECT_ID })
+      expect(refusalOf({ method: 'POST', path: '/v1/admin/pdca/improve-qa-stories', scopes: ['mcp:write'] })).toBeNull()
 
       const text = (result.content as Array<{ type: string; text: string }>)[0].text
       expect(text).toContain('3')
+    })
+
+    it('uses the configured project when none is named', async () => {
+      fetchMock.pushOk({ improved: 0 })
+      await client.callTool({ name: 'improve_qa_story', arguments: {} })
+      expect(fetchMock.lastCall().body).toMatchObject({ project_id: PROJECT_ID })
     })
   })
 })

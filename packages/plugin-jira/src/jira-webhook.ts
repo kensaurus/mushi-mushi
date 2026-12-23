@@ -1,35 +1,34 @@
 /**
  * packages/plugin-jira/src/jira-webhook.ts
  *
- * Inbound Jira → Mushi webhook bridge.
+ * Inbound Jira → Mushi webhook receiver.
  *
- * Jira POSTs signed webhook events here when an issue's status changes. We:
- *   1. Verify the HMAC-SHA256 signature in `X-Hub-Signature-256` (same format
- *      as GitHub webhooks: `sha256=<hex>`).
- *   2. Resolve the Mushi report ID from the issue's entity property
- *      `mushi.reportId` (stored by `packages/plugin-jira/src/client.ts` when
- *      the Jira issue was first created by the Mushi → Jira direction).
- *   3. If the issue transitioned to a "done" status category, call the Mushi
- *      REST API to mark the linked report `fixed`.
- *   4. If the webhook also carries a new comment, mirror it into Mushi as an
- *      internal (non-reporter-visible) comment so the activity log stays in
- *      sync.
+ * Jira POSTs a signed event here. The receiver
+ *   1. verifies the HMAC signature in `X-Hub-Signature` (`sha256=<hex>`),
+ *   2. drops a repeated delivery (`X-Atlassian-Webhook-Identifier` stays the
+ *      same across Jira's retries),
+ *   3. asks Jira for the issue's `mushi.reportId` property, which client.ts set
+ *      when it created the issue. An admin webhook never carries properties:
+ *      only Atlassian Connect apps can ask for them (`propertyKeys`),
+ *   4. when the issue moved to done and Jira says it was fixed, marks an open
+ *      report `fixed` (shown as Live until a check or a person confirms it).
+ *      Anything else ("Won't do", "Duplicate", a status name we do not know)
+ *      only leaves a team note: closing a report tells its reporter,
+ *   5. keeps a new Jira comment as a team note the reporter does not see.
  *
- * All outbound Mushi API calls are wrapped in `withRetry` from plugin-sdk.
- *
- * Setup in Jira (classic UI):
- *   Administration → System → WebHooks → Create
+ * Setup in Jira: Settings → System → WebHooks → Create
  *   URL:    https://your-plugin-host/jira/webhook
  *   Secret: the value you pass as `opts.secret`
- *   Events: Issue updated / Issue resolved
- *   ✓ Check "Include entity properties" so `mushi.reportId` is delivered
+ *   Events: Issue updated, Comment created. Leave "Exclude body" off.
  *
- * Referenced by: packages/plugin-jira/src/handler.ts (see module-level JSDoc)
+ * https://developer.atlassian.com/cloud/jira/platform/webhooks/
  */
 
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { withRetry } from '@mushi-mushi/plugin-sdk'
+import { JiraClient } from './client.js'
+import type { JiraTokens } from './oauth.js'
 
 // ─── Public interface ────────────────────────────────────────────────────────
 
@@ -38,29 +37,34 @@ export interface JiraWebhookReceiverOptions {
   secret: string
   /** Mushi REST API base URL, e.g. `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`. */
   apiEndpoint: string
-  /** Mushi plugin API key (issued from the marketplace listing). */
+  /** Mushi API key of the project, with the `mcp:write` scope. */
   apiKey: string
   /** Mushi project ID this receiver is operating under. */
   projectId: string
+  /** Current Jira tokens (`read:jira-work`). Called per event, so you can refresh an expired one here. */
+  getTokens: () => JiraTokens | Promise<JiraTokens>
   /** Override fetch for tests. */
   fetchImpl?: typeof fetch
 }
+
+/** Deliveries remembered to recognise Jira's retries (up to five, 5 to 15 minutes apart). */
+const REMEMBERED_DELIVERIES = 1_000
 
 /**
  * Creates a Node.js `(req, res)` handler that ingests Jira webhook events and
  * mirrors relevant state changes back to Mushi.
  *
- * Mount it at the path you register in your Jira webhook settings:
+ * Mount it at the path you register in Jira, before any body parser: the
+ * signature covers the raw body.
  *   `app.post('/jira/webhook', createJiraWebhookReceiver(opts))`
  *
- * The handler always responds 200 to Jira immediately (Jira stops retrying on
- * non-2xx after a few attempts, so we ack first and process asynchronously).
+ * It answers Jira as soon as the signature is checked and works after that, so
+ * Jira does not send an event again when a later step fails; the error is logged.
  */
 export function createJiraWebhookReceiver(
   opts: JiraWebhookReceiverOptions,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
-  const f = opts.fetchImpl ?? fetch
-  const baseUrl = opts.apiEndpoint.replace(/\/$/, '')
+  const seen = new Set<string>()
 
   return async function jiraWebhookHandler(
     req: IncomingMessage,
@@ -75,12 +79,13 @@ export function createJiraWebhookReceiver(
     })
     const rawBody = Buffer.concat(chunks).toString('utf8')
 
-    // Signature check — Jira sends X-Hub-Signature-256 or X-Hub-Signature
-    const sigHeader =
-      pickHeader(req.headers, 'x-hub-signature-256') ??
-      pickHeader(req.headers, 'x-hub-signature') ??
-      ''
-    if (!verifyJiraSignature(rawBody, sigHeader, opts.secret)) {
+    if (!rawBody) {
+      console.error('[mushi-plugin-jira] a delivery without a body was refused: turn off "Exclude body" on the webhook in Jira')
+      respond(res, 400, { ok: false, error: 'no_body' })
+      return
+    }
+
+    if (!verifyJiraSignature(rawBody, pickHeader(req.headers, 'x-hub-signature') ?? '', opts.secret)) {
       respond(res, 401, { ok: false, error: 'signature_mismatch' })
       return
     }
@@ -93,169 +98,131 @@ export function createJiraWebhookReceiver(
       return
     }
 
-    // Ack Jira immediately; Jira stops retrying on non-2xx after a short window
     respond(res, 200, { ok: true })
 
-    // Process asynchronously after the response is flushed
-    processJiraEvent(payload, { f, baseUrl, opts }).catch((err) => {
-      console.error('[mushi-plugin-jira] webhook processing error', String(err))
+    const delivery = pickHeader(req.headers, 'x-atlassian-webhook-identifier')
+    if (delivery) {
+      if (seen.has(delivery)) return
+      seen.add(delivery)
+      if (seen.size > REMEMBERED_DELIVERIES) seen.delete(seen.values().next().value!)
+    }
+
+    processJiraEvent(payload, opts).catch((err) => {
+      console.error('[mushi-plugin-jira] webhook processing error', err instanceof Response ? `HTTP ${err.status}` : String(err))
     })
   }
 }
 
 // ─── Internal payload shapes ─────────────────────────────────────────────────
 
-interface JiraIssueProperty {
-  key: string
-  value: unknown
-}
-
 interface JiraWebhookPayload {
+  /** When it happened, in milliseconds. */
+  timestamp?: number
   webhookEvent?: string
   issue?: {
-    id?: string
     key?: string
     fields?: {
       status?: {
         name?: string
-        statusCategory?: { key?: string; name?: string }
+        statusCategory?: { key?: string }
       }
-      summary?: string
+      resolution?: { name?: string } | null
     }
-    properties?: JiraIssueProperty[]
   }
   changelog?: {
-    items?: Array<{ field?: string; toString?: string; fromString?: string }>
+    items?: Array<{ field?: string }>
   }
   comment?: {
-    id?: string
-    author?: { displayName?: string; emailAddress?: string }
-    body?: string
+    author?: { displayName?: string }
+    body?: unknown
   }
 }
 
 // ─── Event processor ─────────────────────────────────────────────────────────
 
-const DONE_CATEGORY_KEYS = new Set(['done'])
-const DONE_STATUS_NAMES = new Set([
-  'done',
-  'resolved',
-  'closed',
-  "won't do",
-  'complete',
-  'completed',
-])
+/** A report in one of these is closed: Jira has nothing to add, and `fixed` must not undo a dismissal or a confirmation. */
+const CLOSED_REPORT_STATUSES = new Set(['fixed', 'resolved', 'verified', 'dismissed'])
+/** Jira's done category also holds "Won't do" and "Duplicate". Only these words, as the resolution or else the status name, say it was fixed. */
+const SAYS_FIXED = new Set(['done', 'fixed', 'resolved', 'complete', 'completed'])
+const NOT_FIXED_STATUS = /won['’]?t|cancel|duplicate|reject|declin|invalid|reproduce|abandon/i
+/** The comment handler.ts writes to Jira on `fix.applied`; Mushi knows that already. */
+const OWN_COMMENT = 'Mushi fix applied:'
+/** The api's limit for a team note. */
+const NOTE_MAX = 4_000
 
-interface ProcessCtx {
-  f: typeof fetch
-  baseUrl: string
-  opts: JiraWebhookReceiverOptions
-}
+async function processJiraEvent(payload: JiraWebhookPayload, opts: JiraWebhookReceiverOptions): Promise<void> {
+  const { webhookEvent: event, issue, comment } = payload
+  const key = issue?.key
+  if (!key) return
 
-async function processJiraEvent(
-  payload: JiraWebhookPayload,
-  ctx: ProcessCtx,
-): Promise<void> {
-  const event = payload.webhookEvent ?? ''
-  const issue = payload.issue
-  if (!issue) return
+  const status = issue.fields?.status
+  const movedToDone =
+    event === 'jira:issue_updated' &&
+    status?.statusCategory?.key === 'done' &&
+    (payload.changelog?.items ?? []).some((i) => i.field === 'status')
+  const text = event === 'comment_created' && typeof comment?.body === 'string' ? comment.body : ''
+  const newComment = text !== '' && !text.startsWith(OWN_COMMENT)
+  if (!movedToDone && !newComment) return
 
-  const mushiReportId = extractMushiReportId(issue)
-  if (!mushiReportId) return // not a Mushi-tracked issue
+  const f = opts.fetchImpl ?? fetch
+  const jira = new JiraClient(await opts.getTokens(), f)
+  const reportId = await withRetry(() => jira.getReportId(key))
+  if (!reportId) return // not an issue we opened
 
-  if (event === 'jira:issue_updated' || event === 'jira:issue_resolved') {
-    const statusName = issue.fields?.status?.name ?? ''
-    const statusCategory = issue.fields?.status?.statusCategory?.key ?? ''
-
-    const isDone =
-      DONE_CATEGORY_KEYS.has(statusCategory.toLowerCase()) ||
-      DONE_STATUS_NAMES.has(statusName.toLowerCase())
-
-    if (isDone) {
-      await withRetry(async () => {
-        const res = await ctx.f(
-          `${ctx.baseUrl}/v1/reports/${encodeURIComponent(mushiReportId)}`,
-          {
-            method: 'PATCH',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Mushi-Api-Key': ctx.opts.apiKey,
-              'X-Mushi-Project': ctx.opts.projectId,
-            },
-            body: JSON.stringify({
-              status: 'fixed',
-              statusReason: `Jira issue ${issue.key ?? ''} transitioned to ${statusName}`,
-            }),
-          },
-        )
-        if (!res.ok) throw res
-      })
-    }
-  }
-
-  // Mirror Jira comments into Mushi as internal notes
-  if (payload.comment?.body) {
-    const author =
-      payload.comment.author?.displayName ??
-      payload.comment.author?.emailAddress ??
-      'Jira user'
-    const text = `[Jira comment from ${author} on ${issue.key ?? 'issue'}]\n\n${payload.comment.body}`
-    await withRetry(async () => {
-      const res = await ctx.f(
-        `${ctx.baseUrl}/v1/reports/${encodeURIComponent(mushiReportId)}/comments`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Mushi-Api-Key': ctx.opts.apiKey,
-            'X-Mushi-Project': ctx.opts.projectId,
-          },
-          body: JSON.stringify({ body: text, visibleToReporter: false }),
+  const mushi = (method: string, path: string, body?: Record<string, unknown>) =>
+    withRetry(async () => {
+      const res = await f(`${opts.apiEndpoint.replace(/\/$/, '')}${path}`, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Mushi-Api-Key': opts.apiKey,
+          'X-Mushi-Project': opts.projectId,
         },
-      )
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
       if (!res.ok) throw res
+      return (await res.json()) as { data?: { status?: string; reopened_at?: string | null } }
     })
+  const update = (body: { status?: 'fixed'; note: string }) =>
+    mushi('PATCH', `/v1/admin/reports/${encodeURIComponent(reportId)}`, body)
+
+  if (newComment) {
+    const cut = `\n\n[cut, the rest is on ${key} in Jira]`
+    const note = `${comment?.author?.displayName ?? 'Someone'} commented on ${key} in Jira:\n\n${text}`
+    await update({ note: note.length > NOTE_MAX ? note.slice(0, NOTE_MAX - cut.length) + cut : note })
+    return
   }
+
+  const { data: report } = await mushi('GET', `/v1/admin/reports/${encodeURIComponent(reportId)}`)
+  if (CLOSED_REPORT_STATUSES.has(report?.status ?? '')) return
+  // Someone reopened the report after this move: an old message sent again does not close it.
+  if (report?.reopened_at && payload.timestamp && Date.parse(report.reopened_at) > payload.timestamp) return
+
+  const name = status?.name ?? 'Done'
+  const resolution = issue.fields?.resolution?.name
+  const fixed = !NOT_FIXED_STATUS.test(name) && SAYS_FIXED.has((resolution ?? name).toLowerCase())
+  await update(
+    fixed
+      ? { status: 'fixed', note: `Jira issue ${key} moved to "${name}".` }
+      : {
+          note:
+            `Jira issue ${key} moved to "${name}"${resolution ? ` with the resolution "${resolution}"` : ''}. ` +
+            'That does not say the bug was fixed, so this report is not closed here.',
+        },
+  )
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 /**
- * Extract the Mushi report ID from a Jira issue's entity properties.
- *
- * The property is written as `{ key: 'mushi.reportId', value: { reportId: '...' } }`
- * by `client.ts` when creating the issue. Jira includes entity properties in
- * webhook payloads only when the webhook is registered with
- * `includeEntityProperties: true` (via the REST API) or the checkbox in the
- * classic WebHooks UI.
- */
-function extractMushiReportId(
-  issue: NonNullable<JiraWebhookPayload['issue']>,
-): string | null {
-  const props = issue.properties
-  if (!Array.isArray(props)) return null
-  for (const prop of props) {
-    if (prop.key !== 'mushi.reportId') continue
-    const v = prop.value
-    if (v !== null && typeof v === 'object' && 'reportId' in (v as object)) {
-      return String((v as Record<string, unknown>)['reportId'])
-    }
-    if (typeof v === 'string') return v
-  }
-  return null
-}
-
-/**
  * Verify a Jira HMAC-SHA256 webhook signature.
  *
- * Jira sends `X-Hub-Signature-256: sha256=<hex>` (same format as GitHub).
- * We strip the `sha256=` prefix, recompute with the shared secret, and use
- * constant-time comparison to prevent timing attacks.
+ * Jira Cloud sends `X-Hub-Signature: method=<hex>`, today always `sha256`. Any
+ * other method is refused. The comparison takes constant time.
  */
 function verifyJiraSignature(rawBody: string, header: string, secret: string): boolean {
-  if (!header) return false
-  const hexPart = header.startsWith('sha256=') ? header.slice(7) : header
-  if (!hexPart) return false
+  if (!header.startsWith('sha256=')) return false
+  const hexPart = header.slice(7)
   const expected = createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex')
   if (expected.length !== hexPart.length) return false
   try {

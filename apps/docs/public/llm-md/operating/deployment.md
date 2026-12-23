@@ -68,9 +68,9 @@ trigger, so a manual dispatch is the normal path:
 gh workflow run release.yml --ref master
 ```
 
-  **Brand-new packages** need a one-time bootstrap publish (no provenance) so the
-  package exists on the registry before a Trusted Publisher rule can be attached.
-  See the repo runbook for the `pnpm bootstrap:new-package` flow.
+  **Brand-new packages** must exist on npm before a Trusted Publisher rule can be
+  added. A maintainer stages the first version with `pnpm stage:new-packages` and
+  approves it with 2FA. The steps are in section 1.3 of the repo runbook.
 
 ## Edge Functions, admin & docs
 

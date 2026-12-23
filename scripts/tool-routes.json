@@ -1,0 +1,43 @@
+{
+  "$comment": "Read by scripts/check-tool-routes.mjs: calls in our tools that reach no api route, or one that takes no API key, each with the reason that is fine. First choice is always to point the call at a route that takes the key. A reason nothing needs any more fails the check.",
+  "calls": {
+    "packages/agents/src/sandbox/modal.ts": {
+      "POST /v1/sandboxes": "Modal's API, not ours.",
+      "POST /v1/sandboxes/{}/exec": "Modal's API, not ours.",
+      "POST /v1/sandboxes/{}/files": "Modal's API, not ours.",
+      "GET /v1/sandboxes/{}/files": "Modal's API, not ours.",
+      "DELETE /v1/sandboxes/{}": "Modal's API, not ours."
+    },
+    "packages/cli/src/device-auth.ts": {
+      "GET /v1/cli/projects": "Sign-in: sends the token the browser sign-in gave it, before there is a key.",
+      "POST /v1/cli/projects": "Sign-in: sends the token the browser sign-in gave it, before there is a key.",
+      "POST /v1/cli/projects/{}/keys": "Sign-in: sends the token the browser sign-in gave it, before there is a key.",
+      "DELETE /v1/cli/projects/{}/keys/{}/revoke": "Sign-in: sends the token the browser sign-in gave it, before there is a key."
+    },
+    "packages/node/src/otel.ts": {
+      "POST /v1/traces": "The app's own OpenTelemetry collector (OTLP path), not our api."
+    },
+    "packages/plugin-crashlytics/src/index.ts": {
+      "* /v1/projects/{}/remoteConfig": "Firebase Remote Config's API, not ours."
+    },
+    "packages/plugin-cursor-cloud/src/index.ts": {
+      "POST /v1/agents": "Cursor's API, not ours."
+    },
+    "packages/server/supabase/functions/_shared/mcp-hosted-tool-manifest.json": {
+      "GET /v1/admin/projects/{}/backend/schema": "get_backend_health calls it with a console session only; a key gets an error first (mcp-backend-health.test.ts)."
+    },
+    "packages/server/supabase/functions/mcp/hosted-resources.ts": {
+      "* /v1/admin/settings": "Read with GET, which takes a key; the method is not visible to the check, and PATCH on the same path is for the console."
+    },
+    "packages/server/supabase/functions/mcp/manifest-tools.ts": {
+      "GET /v1/admin/projects/{}/backend/schema": "get_backend_health calls it with a console session only; a key gets an error first (mcp-backend-health.test.ts).",
+      "GET /v1/admin/projects/{}/db-advisors": "get_backend_health calls it with a console session only; a key gets an error first (mcp-backend-health.test.ts).",
+      "GET /v1/admin/projects/{}/backend/logs": "get_backend_health calls it with a console session only; a key gets an error first (mcp-backend-health.test.ts)."
+    },
+    "packages/ux/src/cursor-cloud.ts": {
+      "POST /v1/agents": "Cursor's API, not ours.",
+      "GET /v1/agents/{}/runs/{}": "Cursor's API, not ours.",
+      "POST /v1/agents/{}/runs/{}/cancel": "Cursor's API, not ours."
+    }
+  }
+}

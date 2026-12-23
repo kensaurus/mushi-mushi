@@ -18,6 +18,7 @@ import { z } from 'npm:zod@3'
 import { getServiceClient, getUserClient } from '../../_shared/db.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 
 const rlog = log.child('community-routes')
 
@@ -68,13 +69,13 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
 
     if (error) {
       rlog.error('mushi_link_reporter_token failed', { error: error.message, sub: userId })
-      return c.json({ error: 'rpc_error', detail: error.message }, 500)
+      return c.json({ error: 'rpc_error' }, 500)
     }
 
     const result = data as { ok: boolean; linked?: number; error?: string }
     if (!result.ok) {
       // 30 links an hour per user (migration 20261111093051); the SDK links once per sign-in.
-      if (result.error === 'rate_limited') return c.json({ error: 'rate_limited' }, 429)
+      if (result.error === 'rate_limited') return retryAfter(3600, c.json({ error: 'rate_limited' }, 429))
       return c.json({ error: result.error ?? 'link_failed' }, 400)
     }
 
@@ -99,7 +100,7 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
 
     if (error) {
       rlog.error('mushi_get_my_cross_app_reports failed', { error: error.message })
-      return c.json({ error: 'rpc_error', detail: error.message }, 500)
+      return c.json({ error: 'rpc_error' }, 500)
     }
 
     const result = data as { ok: boolean; reports: unknown[]; error?: string }
@@ -122,7 +123,7 @@ export function registerCommunityRoutes(app: Hono<{ Variables: Variables }>) {
 
     if (error) {
       rlog.error('mushi_get_my_reputation failed', { error: error.message })
-      return c.json({ error: 'rpc_error', detail: error.message }, 500)
+      return c.json({ error: 'rpc_error' }, 500)
     }
 
     const result = data as { ok: boolean; reputation: unknown; error?: string }

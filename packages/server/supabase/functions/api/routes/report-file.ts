@@ -32,6 +32,7 @@
 
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
@@ -71,7 +72,7 @@ async function readAudit(db: ReturnType<typeof getServiceClient>, projectId: str
 }
 
 export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): void {
-  app.post('/v1/admin/projects/:id/reports', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), async (c) => {
+  app.post('/v1/admin/projects/:id/reports', adminOrApiKey({ scope: ['mcp:write', 'worker:run'] }), limitBody('report'), async (c) => {
     const userId = c.get('userId') as string
     const projectId = c.req.param('id') ?? ''
     if (!UUID_RE.test(projectId)) {
@@ -144,6 +145,7 @@ export function registerReportFileRoutes(app: Hono<{ Variables: Variables }>): v
     })
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded')
+      if (limited) c.header('Retry-After', '3600')
       if (!limited) log.warn('report file rate limit check failed', { projectId, err: rateErr.message })
       return c.json(
         {

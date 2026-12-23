@@ -167,6 +167,7 @@ export function registerSiteAuditRoutes(app: Hono<{ Variables: Variables }>): vo
     });
     if (rateErr) {
       const limited = (rateErr.message ?? '').includes('rate_limit_exceeded');
+      if (limited) c.header('Retry-After', '3600');
       return bad(
         c,
         limited ? 'RATE_LIMITED' : 'RATE_LIMIT_UNAVAILABLE',

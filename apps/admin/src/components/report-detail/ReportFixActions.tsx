@@ -24,6 +24,7 @@ import { PipelineActionDialog, type PendingAction } from '../pipeline/PipelineAc
 import { loadPipelineFix, outcomeSummary, runPipelineAction, type ActionOutcome, type PipelineFixView } from '../../lib/pipeline'
 import { useVerifyItsYou } from '../security/VerifyItsYouDialog'
 import { useToast } from '../../lib/toast'
+import { useMayChangeReport } from '../../lib/reportWrite'
 
 interface Props {
   fixId: string
@@ -68,6 +69,7 @@ function reasonOf(label: string): string {
 
 export function ReportFixActions({ fixId, onChanged, children, statusInHeader = false, askForChanges }: Props) {
   const toast = useToast()
+  const mayChange = useMayChangeReport()
   const [view, setView] = useState<PipelineFixView | null>(null)
   const [pending, setPending] = useState<{ action: PendingAction; key: string } | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -113,7 +115,7 @@ export function ReportFixActions({ fixId, onChanged, children, statusInHeader = 
   const stuck = view.tone === 'stuck' && !statusInHeader
   // One "ask for changes" control: with Ask for changes on the page, the automatic one is not a second button.
   const asks = holds && askForChanges != null
-  const actions = asks ? view.actions.filter((a) => a !== 'followup') : view.actions
+  const actions = !mayChange ? [] : asks ? view.actions.filter((a) => a !== 'followup') : view.actions
   const autoStopped = asks && view.actions.includes('followup') ? item.blocked?.followup ?? null : null
   const askNode = typeof askForChanges === 'function' ? askForChanges({ prefill: findingsPrefill(findings) }) : askForChanges
 

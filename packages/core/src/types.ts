@@ -1867,9 +1867,16 @@ export interface MushiApiClient {
    * to over-emit on the throttle window — the server picks the freshest.
    */
   postDiscoveryEvent(event: MushiDiscoveryEventPayload): Promise<MushiApiResponse<{ accepted: boolean }>>;
-  /** POST /v1/sdk/session — lightweight session lifecycle event (best-effort). */
+  /**
+   * POST /v1/sdk/session — lightweight session lifecycle events.
+   * Best-effort (1 retry, no offline queue) — mirrors postDiscoveryEvent.
+   */
   postSessionEvent(payload: MushiSessionEventPayload): Promise<MushiApiResponse<{ accepted: boolean }>>;
-  /** POST /v1/sdk/events — batched product-analytics events (Mushi.track()). */
+  /**
+   * POST /v1/sdk/events — batched product-analytics events (Mushi.track()).
+   * Best-effort (1 retry); the event tracker spills unsent batches to
+   * localStorage and replays them on the next page load.
+   */
   postProductEvents(payload: MushiProductEventPayload): Promise<MushiApiResponse<{ accepted: number; dropped: number }>>;
   listReporterReports(reporterToken: string): Promise<MushiApiResponse<{ reports: MushiReporterReport[] }>>;
   /**
@@ -1920,7 +1927,7 @@ export interface MushiApiClient {
 
   /**
    * Submit a batch of activity events for the current user.
-   * Requires rewards to be enabled on the project.
+   * Requires rewards to be enabled on the project. Best-effort, 1 retry.
    */
   submitActivity(
     userId: string,
@@ -1957,6 +1964,7 @@ export interface MushiApiClient {
   getHallOfFame(limit?: number): Promise<MushiApiResponse<{
     data: Array<{
       display_name: string;
+      /** Always null. Kept so that existing code still compiles. */
       email_hash: string | null;
       tier_slug: string | null;
       tier_name: string | null;
@@ -2230,6 +2238,7 @@ export interface MushiReporterComment {
 
 export interface MushiHallOfFameEntry {
   display_name: string;
+  /** Always null. Kept so that existing code still compiles. */
   email_hash: string | null;
   tier_slug: string | null;
   tier_name: string | null;

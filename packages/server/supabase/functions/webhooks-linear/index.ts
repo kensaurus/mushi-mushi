@@ -8,8 +8,9 @@
  * automatically during the OAuth install flow (linear-oauth-callback).
  *
  * Handles:
- *   - Issue updated → state type 'completed' or 'cancelled' → resolves the
- *     linked Mushi report (sets status = 'resolved' via resolveExternalIssue).
+ *   - Issue moved to a 'completed' state → marks the linked open report fixed.
+ *     Moved to 'canceled' or 'duplicate' → a team note, the report stays open
+ *     (_shared/linear-issue-ended.ts).
  *   - Issue created/updated (any state) → dispatches 'linear.issue.updated'
  *     plugin event so third-party plugin-sdk consumers can react.
  *   - OAuthApp revoked → clears project_settings Linear credentials.
@@ -19,18 +20,20 @@
  * request (accepted or rejected) goes through `_shared/webhook-middleware.ts`
  * for the audit log, the per-IP rate limit, and the 24h replay cache keyed on
  * the `Linear-Delivery` header — the same posture as the Sentry / GitHub /
- * Slack receivers. Linear retries a delivery it considers failed, so without
- * the replay cache a retried delivery re-ran `resolveExternalIssue` and
- * re-dispatched the plugin event for every connected project.
+ * Slack receivers. A delivery that could not be handled answers 5xx and is not
+ * counted as seen, so Linear's retry is handled; one that was handled before
+ * answers 200 and does nothing.
  */
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { log as rootLog } from '../_shared/logger.ts'
-import { dereferenceMaybeVault } from '../_shared/integration-probes.ts'
-import { resolveExternalIssue } from '../_shared/integrations.ts'
+import { disconnectLinear } from '../_shared/linear-disconnect.ts'
+import { applyLinearIssueEnd, linearIssueEnd } from '../_shared/linear-issue-ended.ts'
 import { dispatchPluginEvent } from '../_shared/plugins.ts'
 import { createWebhookMiddleware, ReplayAttackError, RateLimitError } from '../_shared/webhook-middleware.ts'
 import { clientIpOf } from '../_shared/edge-proxy.ts'
+import { readMaybeVault } from '../_shared/settings-secrets.ts'
 
 const log = rootLog.child('webhooks-linear')
 
@@ -57,8 +60,8 @@ function toWebhookContext(req: Request) {
  * Linear sends:
  *   Linear-Signature: <hex-encoded HMAC-SHA256 of the raw body>
  *
- * We use the per-project webhook secret stored in vault (set during OAuth install
- * by linear-oauth-callback). Returns false if the secret is not configured.
+ * We use the per-project webhook secret stored in vault (pasted on the
+ * Linear card, or set by linear-oauth-callback where Linear allows it). Returns false if the secret is not configured.
  */
 async function verifyLinearSignature(
   body: string,
@@ -97,17 +100,19 @@ Deno.serve(async (req: Request) => {
   }
 
   const t0 = Date.now()
-  const rawBody = await req.text()
+  const sized = await withinBodyLimit(req, 'linear')
+  if (!sized) return bodyTooLarge('linear')
+  const rawBody = await sized.text()
   const signatureHeader = req.headers.get('linear-signature')
   const eventType = req.headers.get('linear-event') // e.g. 'Issue', 'OAuthApp'
   // Keep the raw (nullable) delivery id for the audit row and the replay
   // cache. Collapsing a missing header into 'unknown' before those would make
-  // the FIRST header-less delivery poison the 24h replay bucket and 409 every
+  // the FIRST header-less delivery poison the 24h replay bucket and drop every
   // header-less delivery after it. 'unknown' stays a log-only placeholder.
   const deliveryIdRaw = req.headers.get('linear-delivery')
   const deliveryId = deliveryIdRaw ?? 'unknown'
 
-  const { audit, checkReplay, checkRateLimit } = createWebhookMiddleware('linear')
+  const { audit, checkReplay, hasAcceptedDuplicate, checkRateLimit } = createWebhookMiddleware('linear')
   // Cloudflare's header, else the rightmost X-Forwarded-For hop: the leftmost
   // one is whatever the caller wrote, so it rotated past the rate limit.
   const sourceIp = clientIpOf((n) => req.headers.get(n))
@@ -116,15 +121,19 @@ Deno.serve(async (req: Request) => {
   try {
     checkRateLimit(sourceIp)
     await checkReplay(auditRow.id, deliveryIdRaw)
+    // The signature covers the body, not the delivery id.
+    if (await hasAcceptedDuplicate(auditRow.id, { bodyHash: auditRow.bodyHash })) throw new ReplayAttackError('Body already processed')
   } catch (err) {
     if (err instanceof RateLimitError) {
       await auditRow.resolve('rejected_rate_limit', 429, Date.now() - t0, err.message)
       return new Response('Rate limited', { status: 429 })
     }
     if (err instanceof ReplayAttackError) {
-      await auditRow.resolve('rejected_replay', 409, Date.now() - t0, err.message)
-      return new Response('Duplicate delivery', { status: 409 })
+      // Handled before: 200, or Linear would send it yet again.
+      await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message)
+      return new Response('OK', { status: 200 })
     }
+    await auditRow.resolve('error', 500, Date.now() - t0, 'Could not check for a repeated delivery')
     throw err
   }
 
@@ -179,36 +188,46 @@ Deno.serve(async (req: Request) => {
         .not('linear_webhook_secret_ref', 'is', null)
         .is('linear_organization_id', null),
     ])
-    projectRows = [...(byOrg.data ?? []), ...(legacy.data ?? [])] as ProjectRow[]
+    // One failed read leaves the list incomplete: the scan below reads them all.
+    if (!byOrg.error && !legacy.error) projectRows = [...(byOrg.data ?? []), ...(legacy.data ?? [])] as ProjectRow[]
   }
 
   if (projectRows.length === 0) {
     // Fallback: no organizationId on the payload, nothing matched it, or the
-    // column is not there yet (both narrowed queries error → no rows): scan
+    // column is not there yet (the narrowed queries error): scan
     // every project that has a webhook secret configured.
     // We only include rows with a non-null secret — HMAC verification is
     // mandatory and we cannot authenticate events for installs that lack one.
-    const { data } = await dbAny
+    const { data, error } = await dbAny
       .from('project_settings')
       .select('project_id, linear_webhook_secret_ref')
       .not('linear_webhook_secret_ref', 'is', null)
+    if (error) {
+      log.error('Could not read the Linear-connected projects', { deliveryId, err: error.message })
+      await auditRow.resolve('error', 503, Date.now() - t0, 'Could not read the Linear-connected projects')
+      return new Response('Unavailable', { status: 503 })
+    }
     projectRows = (data ?? []) as ProjectRow[]
   }
 
   if (projectRows.length === 0) {
     log.warn('No project found for Linear webhook', { deliveryId, linearOrgId })
     // Return 200 so Linear doesn't retry — this can happen for stale webhooks.
-    await auditRow.resolve('accepted', 200, Date.now() - t0, 'No project matched the webhook')
+    await auditRow.resolve('rejected_signature', 200, Date.now() - t0, 'Not verified: no project matched the webhook')
     return new Response('OK', { status: 200 })
   }
 
   // ── Process per project ───────────────────────────────────────────────────
 
-  // Counts projects whose signature check passed and whose event we actually
-  // ran. Drives the audit outcome below: a payload no project could
-  // authenticate must NOT be recorded as 'accepted', or a forged request would
-  // claim the replay-cache slot belonging to the real delivery with that id.
-  let verifiedProjects = 0
+  // Projects whose signature check passed. Drives the audit outcome below: a
+  // payload no project could authenticate must NOT be recorded as 'accepted',
+  // or a forged request would claim the replay-cache slot belonging to the
+  // real delivery with that id.
+  const verified: string[] = []
+  // Anything that failed for a reason that can pass: the answer is then a 5xx,
+  // so Linear sends the delivery again, and it does not count as seen.
+  let secretUnread = false
+  let failed = false
 
   for (const row of projectRows) {
     const projectId = row.project_id
@@ -220,8 +239,9 @@ Deno.serve(async (req: Request) => {
       log.warn('Skipping project without webhook secret', { projectId: row.project_id, deliveryId })
       continue
     }
-    const secret = await dereferenceMaybeVault(db, row.linear_webhook_secret_ref)
+    const { secret, failed: readFailed } = await readMaybeVault(db, row.linear_webhook_secret_ref)
     if (!secret) {
+      secretUnread ||= readFailed
       log.warn('Webhook secret vault ref unresolvable', { projectId: row.project_id, deliveryId })
       continue
     }
@@ -231,113 +251,74 @@ Deno.serve(async (req: Request) => {
       continue // Wrong secret or tampered payload — skip this project
     }
 
-    verifiedProjects++
+    verified.push(projectId)
     // One audit row per delivery: stamp the first project it authenticated
     // for, so the radar can count accepted deliveries per project.
-    if (verifiedProjects === 1) await auditRow.setProject(projectId)
+    if (verified.length === 1) await auditRow.setProject(projectId)
     try {
-      await handleEvent(dbAny, projectId, eventType ?? '', payload, deliveryId)
+      await handleEvent(dbAny, projectId, eventType ?? '', payload)
     } catch (err) {
+      failed = true
       log.error('Error handling Linear event', { projectId, deliveryId, err: String(err) })
     }
   }
 
-  if (verifiedProjects === 0) {
+  // A project whose secret could not be read may be one this event is for, also
+  // when another matched. Handling the others again changes nothing twice.
+  if (failed || secretUnread) {
+    const status = failed ? 500 : 503
+    await auditRow.resolve('error', status, Date.now() - t0, failed ? 'The event could not be handled' : 'A signing secret could not be read')
+    return new Response('Not handled, send it again', { status })
+  }
+
+  if (verified.length === 0) {
     // With a single candidate project the failure is attributable: the
     // radar reports a secret mismatch instead of "never delivered".
     if (projectRows.length === 1) await auditRow.setProject(projectRows[0].project_id)
     await auditRow.resolve('rejected_signature', 200, Date.now() - t0, 'No project matched the signature')
   } else {
+    // Last, so a delivery that is sent again tells the plugins once.
+    if (eventType === 'Issue') for (const projectId of verified) await tellPlugins(dbAny, projectId, payload, deliveryId)
     await auditRow.resolve('accepted', 200, Date.now() - t0)
   }
 
-  // Linear expects a 200 response within 5 seconds or it will retry
   return new Response('OK', { status: 200 })
 })
 
 // ── Event handlers ────────────────────────────────────────────────────────────
 
+/** Changes what the event says for one project. Throws when it could not; a second run changes nothing twice. */
 // deno-lint-ignore no-explicit-any
-async function handleEvent(db: any, projectId: string, eventType: string, payload: Record<string, unknown>, deliveryId: string) {
-  const action = payload.action as string | undefined
-
-  // ── OAuthApp revoked ────────────────────────────────────────────────────
-
-  if (eventType === 'OAuthApp' && action === 'revoked') {
-    log.info('Linear OAuth revoked — clearing credentials', { projectId })
-    await db
-      .from('project_settings')
-      .update({
-        linear_access_token_ref: null,
-        linear_refresh_token_ref: null,
-        linear_webhook_secret_ref: null,
-        linear_actor_token_ref: null,
-        linear_workspace_name: null,
-      })
-      .eq('project_id', projectId)
+async function handleEvent(db: any, projectId: string, eventType: string, payload: Record<string, unknown>) {
+  if (eventType === 'OAuthApp' && payload.action === 'revoked') {
+    const { error, notDeleted } = await disconnectLinear(db, projectId, { keepApiKey: true })
+    if (error) throw new Error(`Clearing the Linear credentials failed: ${error}`)
+    // Linear is disconnected; the names say which secrets are still stored.
+    if (notDeleted.length > 0) log.error('linear_revoke_cleanup_failed', { projectId, notDeleted })
+    log.info('Linear OAuth revoked, credentials cleared', { projectId })
     return
   }
 
-  // ── Issue events ─────────────────────────────────────────────────────────
-
   if (eventType !== 'Issue') return
+  const end = linearIssueEnd(payload)
+  if (end) await applyLinearIssueEnd(db, projectId, end)
+}
 
+/** Every issue change goes to the project's plugins, which retry on their own. */
+// deno-lint-ignore no-explicit-any
+async function tellPlugins(db: any, projectId: string, payload: Record<string, unknown>, deliveryId: string) {
   const issueData = payload.data as Record<string, unknown> | undefined
   if (!issueData) return
 
   const identifier = issueData.identifier as string | undefined
   const stateType = (issueData.state as Record<string, unknown> | undefined)?.type as string | undefined
 
-  // Dispatch plugin event for all issue changes (so plugin-sdk subscribers can react)
   await dispatchPluginEvent(db, projectId, 'linear.issue.updated', {
     linearIssueIdentifier: identifier,
-    action,
+    action: payload.action as string | undefined,
     stateType,
     issueData,
   }).catch((err: unknown) => {
     log.warn('dispatchPluginEvent linear.issue.updated failed', { projectId, deliveryId, err: String(err) })
   })
-
-  // Auto-resolve Mushi report when the linked Linear issue is completed
-  if (action === 'update' && (stateType === 'completed' || stateType === 'cancelled')) {
-    if (!identifier) {
-      log.warn('Linear Issue update has no identifier', { deliveryId })
-      return
-    }
-
-    // Find the linked Mushi report — in the project whose webhook secret
-    // verified this delivery, and only Linear links. Issue keys like "ENG-5"
-    // repeat across workspaces (and match Jira keys), so an unscoped lookup
-    // resolved other tenants' reports.
-    const { data: extIssues } = await db
-      .from('report_external_issues')
-      .select('report_id')
-      .eq('project_id', projectId)
-      .eq('system', 'linear')
-      .eq('external_id', identifier)
-      .is('resolved_at', null)
-      .limit(10)
-
-    if (!extIssues?.length) {
-      // No linked report — nothing to do
-      return
-    }
-
-    for (const extIssue of extIssues as Array<{ report_id: string }>) {
-      try {
-        await resolveExternalIssue(extIssue.report_id, projectId, db)
-        log.info('Resolved Mushi report via Linear issue completion', {
-          reportId: extIssue.report_id,
-          linearIssue: identifier,
-          projectId,
-        })
-      } catch (err) {
-        log.error('resolveExternalIssue failed', {
-          reportId: extIssue.report_id,
-          identifier,
-          err: String(err),
-        })
-      }
-    }
-  }
 }

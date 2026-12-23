@@ -401,7 +401,7 @@ export function registerResearchRoutes(app: Hono<{ Variables: Variables }>): voi
       .eq('project_id', project.id)
       .maybeSingle();
     if (sErr) return dbError(c, sErr);
-    if (!session) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!session) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
 
     const { data: snippets } = await db
       .from('research_snippets')
@@ -435,7 +435,7 @@ export function registerResearchRoutes(app: Hono<{ Variables: Variables }>): voi
       .eq('id', reportId)
       .eq('project_id', project.id)
       .maybeSingle();
-    if (!report) return c.json({ ok: false, error: { code: 'REPORT_NOT_FOUND' } }, 404);
+    if (!report) return c.json({ ok: false, error: { code: 'REPORT_NOT_FOUND', message: 'Report not found.' } }, 404);
 
     const { error } = await db
       .from('research_snippets')

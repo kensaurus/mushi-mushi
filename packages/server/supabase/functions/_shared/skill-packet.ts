@@ -177,7 +177,7 @@ function reportText(r: ReportContext): string {
   return parts.join('\n\n')
 }
 
-function truncateBody(body: string, maxChars: number): string {
+export function truncateBody(body: string, maxChars = DEFAULT_MAX_BODY): string {
   if (body.length <= maxChars) return body
   return body.slice(0, maxChars) + '\n\n_[body truncated — use `mushi skills show <slug>` for full instructions]_'
 }

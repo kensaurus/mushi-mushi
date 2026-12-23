@@ -76,7 +76,7 @@ tdd
     if (!config.apiKey || !config.projectId) { printErrLine('Run `mushi login` first'); process.exit(1) }
 
     printLine(`Generating TDD test for story: ${storyId}…`)
-    const res = await apiCall<{ qaStoryId: string; prUrl: string | null; approvalStatus: string; needsHumanReview: boolean }>(
+    const res = await apiCall<{ qaStoryId: string; prUrl: string | null; prReason?: string; approvalStatus: string; needsHumanReview: boolean }>(
       `/v1/admin/inventory/${config.projectId}/stories/${storyId}/generate-test`,
       config,
       { method: 'POST', body: JSON.stringify({ automation_mode: opts.mode, open_pr: opts.pr }) },
@@ -86,6 +86,7 @@ tdd
     printLine(`✓ Test generated — qa_story id: ${res.data.qaStoryId}`)
     printLine(`  Approval status: ${res.data.approvalStatus}`)
     if (res.data.prUrl) printLine(`  PR: ${res.data.prUrl}`)
+    else if (res.data.prReason) printLine(`  No PR: ${res.data.prReason}`)
     if (res.data.needsHumanReview) printLine(`  ⚠ Human review recommended — some selectors or flows are uncertain.`)
   })
 
@@ -103,7 +104,11 @@ tdd
       { method: 'POST', body: JSON.stringify({ project_id: config.projectId }) },
     )
     if (!res.ok) { printErrLine(`Error: ${res.error.message}`); process.exit(1) }
-    printLine(`✓ Improved ${res.data.improved} QA stories.`)
+    printLine(
+      res.data.improved > 0
+        ? `✓ Improved ${res.data.improved} QA stories. See them with \`mushi tdd pending\`.`
+        : 'No QA story was improved. A run looks at up to five generated tests that failed in the last day and were not improved before.',
+    )
   })
 
 tdd

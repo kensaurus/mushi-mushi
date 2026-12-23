@@ -496,9 +496,6 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       );
     },
 
-
-    /** POST /v1/sdk/session — lightweight session lifecycle events.
-     *  Best-effort (1 retry, no offline queue) — mirrors postDiscoveryEvent. */
     async postSessionEvent(payload: MushiSessionEventPayload) {
       return request<{ accepted: boolean }>(
         'POST',
@@ -509,9 +506,6 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
       );
     },
 
-    /** POST /v1/sdk/events — batched product-analytics events (Mushi.track()).
-     *  Best-effort (1 retry); the event tracker spills unsent batches to
-     *  localStorage and replays them on the next page load. */
     async postProductEvents(payload: MushiProductEventPayload) {
       return request<{ accepted: number; dropped: number }>(
         'POST',
@@ -534,7 +528,7 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
           ...(opts?.hostJwt ? { host_jwt: opts.hostJwt } : {}),
           events,
         },
-        1, // best-effort, 1 retry
+        1,
         'discovery',
       );
     },

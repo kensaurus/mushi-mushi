@@ -45,6 +45,7 @@
 import type { Hono } from 'npm:hono@4';
 import { z } from 'npm:zod@3';
 import type { Variables } from '../types.ts';
+import { limitBody } from '../../_shared/body-limit.ts'
 import { apiKeyAuth } from '../../_shared/auth.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
@@ -133,7 +134,7 @@ export function registerSessionRoutes(app: Hono<{ Variables: Variables }>): void
   // session_page_views row. Fire-and-forget on the client side — always
   // returns { accepted: true } for valid payloads so the client doesn't retry.
   // CORS is handled by the /v1/sdk/* middleware registered in index.ts.
-  app.post('/v1/sdk/session', apiKeyAuth, async (c) => {
+  app.post('/v1/sdk/session', apiKeyAuth, limitBody('sdk'), async (c) => {
     const projectId = c.get('projectId') as string;
     if ((await readCounting(getServiceClient(), projectId)).visits !== 'on') return c.json({ ok: true, data: NOT_RECORDED });
 

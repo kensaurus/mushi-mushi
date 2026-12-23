@@ -7,7 +7,7 @@ The reference is Security: `apps/admin/src/pages/SecurityPage.tsx` and `apps/adm
 
 1. **One job per view.** A page with more than one job gets views: `TabbedSubNav`, each with its own URL (`?view=…`). The default view is the job most people come for.
 2. **The summary is the navigation.** Every row of a status summary links to the view or page where that part lives, OK rows too.
-3. **List, then drawer.** A row says what it is, where it stands, and offers one next action. Detail and decisions open in a drawer.
+3. **List, then drawer.** A row says what it is, where it stands, and offers one next action. Detail and decisions open in a drawer. On Bugs the detail opens in a pane beside the list (ADR 0153).
 4. **Closed by default.** A disclosure that starts open holds no form and no code. Never put the next action inside a closed one.
 5. **Setup is not status.** A page of kind `status` has no form controls except search, filters and row selection. Setup goes to a Settings tab. A short decision goes in a drawer or dialog.
 6. **Code is collapsed.** Put it after the thing it is about.

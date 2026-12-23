@@ -18,12 +18,12 @@
  * Pure: no Deno globals, no npm: specifiers, so vitest imports it directly.
  */
 
-const MARKER = /[*_`]*\bneeds from you\b[*_`]*\s*[:：][*_`]*[ \t]*/i
+const MARKER = /(?<![*_`])[*_`]*\bneeds from you\b[*_`]*\s*[:：][*_`]*[ \t]*/i
 const NOTHING = /^["'`*_]*(?:nothing|none|null|n\/a)\b["'`*_]*(?:[.!,;:]|\s*$)/i
 /** The other whole answers that ask for nothing. The whole line, so "No action is possible without the key" stays a request. */
 const NOTHING_PHRASE = /^["'`*_]*(?:no|(?:nothing|none|no (?:action|input|decision|help))(?: (?:is|was))?(?: (?:needed|required|necessary))?(?: (?:from|by) (?:you|the owner|a person))?(?: (?:at this time|at the moment|right now|for now|now))?|なし|ありません|特になし|特にありません)["'`*_]*[.!。]?$/i
 const saysNothing = (line: string): boolean => NOTHING.test(line) || NOTHING_PHRASE.test(line.trim())
-const NOTES = /\s+Notes:\s+/
+const NOTES = /(?<!\s)\s+Notes:\s+/
 /** A sentence ends before a capital, a digit or a quote, never inside a file name. */
 const SENTENCE_END = /(?<=[.!?])\s+(?=[A-Z0-9"'`*(\[])|(?<=[。！？])/
 const REQUEST_MAX = 240
@@ -36,8 +36,11 @@ const ASKS: readonly RegExp[] = [
   /\b(?:only|just) (?:the |an? )?(?:owner|you|person|human)\b/i,
   /\bup to (?:you|the owner)\b/i,
   /\bI(?: would|['’]d)? need (?:to know|you|your|access|the|an?)\b/i,
-  /\b(?:needs?|requires?|waits? (?:for|on))\b[^.?!]*\b(?:owner|you|your|approval|decision|sign-?off|credentials?)\b/i,
 ]
+/** "Needs …", "waits for …" and the rest of that sentence, which must name a person or what only a person gives. */
+const NEEDS = /\b(?:needs?|requires?|waits? (?:for|on))\b([^.?!]*)/gi
+const A_PERSON = /\b(?:owner|you|your|approval|decision|sign-?off|credentials?)\b/i
+const needsAPerson = (sentence: string): boolean => [...sentence.matchAll(NEEDS)].some((m) => A_PERSON.test(m[1]!))
 const OBJECT = '\\s+(?:the|an?|your|my|me|us|one|which|whether|what|who|how|if|access|this|that|these|those|between)\\b'
 /** "Send the server log", never "Add to cart returns 500". */
 const ASK_VERB = new RegExp(`^(?:please\\s+)?(?:send|provide|share|give|supply|attach|paste|upload|grant|confirm|choose|pick|decide|approve|tell|name)${OBJECT}`, 'i')
@@ -57,7 +60,7 @@ function sentences(text: string): string[] {
 function asks(sentence: string): boolean {
   // A list mark or emphasis before the verb is not part of the sentence.
   const s = sentence.replace(/^(?:[-*>#\s]+|\d+[.)]\s+)/, '')
-  return ASK_VERB.test(s) || ASKS.some((re) => re.test(s))
+  return ASK_VERB.test(s) || ASKS.some((re) => re.test(s)) || needsAPerson(s)
 }
 
 const STOP = new Set('a an and are as at be by for from in is it its of on or so that the this to was when with'.split(' '))

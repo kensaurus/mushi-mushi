@@ -8,7 +8,8 @@
  *   1. Load the user story from the project's accepted inventory
  *   2. Ask Claude/GPT to write a Playwright TypeScript test and the same flow
  *      as Firecrawl actions
- *   3. Open a draft GitHub PR with the Playwright spec (same transport as fix-worker)
+ *   3. Open a draft GitHub PR with the Playwright spec (same transport as fix-worker),
+ *      or say in `prReason` why none was opened
  *   4. Insert a qa_stories row with source='test_gen_from_story'.
  *      Guest-reachable stories with usable actions and a public URL are stored
  *      as browser_provider firecrawl_actions, with the Playwright spec kept on
@@ -31,6 +32,8 @@ import { withLlmUsage } from '../_shared/llm-usage.ts'
 import { logAudit } from '../_shared/audit.ts'
 import { createTrace } from '../_shared/observability.ts'
 import { tagLangfuseTrace } from '../_shared/sentry.ts'
+import { installationIdForRepo, parseGithubRepoUrl, projectReposWithInstallation, resolveProjectGithubToken, type GithubRepoRef } from '../_shared/github.ts'
+import { GithubAppScopeError, githubJobScope } from '../_shared/github-job-scope.ts'
 import { AI_GENERATED_LABEL, withAiGeneratedTrailer } from '../_shared/ai-disclosure.ts'
 import { storyTestPrBody } from '../_shared/test-pr-body.ts'
 import {
@@ -114,20 +117,61 @@ interface UserStory {
   auth_required?: boolean
 }
 
+/** A test file by name. The model names the file, so no other file, and nothing in a dot folder or outside the repo, is written. */
+const TEST_FILE = /^(?!\/)(?!.*(?:^|\/)\.)[\w@()[\] ./-]+\.(?:spec|test)\.[cm]?[jt]sx?$/
+
+/** The pull request, or a plain sentence that says why there is none. */
+type PrOutcome = { url: string } | { reason: string }
+
+/** The app's repo: its primary connected one, else the one saved in its settings. */
+async function repoForProject(db: ReturnType<typeof getServiceClient>, projectId: string): Promise<GithubRepoRef | null> {
+  const primary = (await projectReposWithInstallation(db, projectId)).find((r) => r.is_primary)
+  if (primary?.repo_url) return parseGithubRepoUrl(primary.repo_url)
+  const { data } = await db
+    .from('project_settings')
+    .select('github_repo_url, codebase_repo_url')
+    .eq('project_id', projectId)
+    .maybeSingle()
+  return parseGithubRepoUrl(data?.github_repo_url || data?.codebase_repo_url)
+}
+
+async function openStoryTestPr(
+  db: ReturnType<typeof getServiceClient>,
+  projectId: string,
+  test: { path: string; contents: string; title: string; summary: string; storyId: string },
+): Promise<PrOutcome> {
+  if (!TEST_FILE.test(test.path)) return { reason: 'The generated file name is not a test file, so nothing was written to the repo. Generate the test again.' }
+  try {
+    const ref = await repoForProject(db, projectId)
+    if (!ref) return { reason: 'This app has no GitHub repo connected. Connect one under Integrations.' }
+    const repo = `${ref.owner}/${ref.repo}`
+    // The app's own access only, never the server's GITHUB_TOKEN. The same two
+    // permissions as a fix: write a branch, open a pull request.
+    const token = await resolveProjectGithubToken(db, projectId, await installationIdForRepo(db, projectId, repo), {
+      allowEnvFallback: false,
+      scope: githubJobScope('fix_worker', repo),
+    })
+    if (!token) return { reason: `Mushi Mushi has no GitHub access for ${repo}. Connect GitHub under Integrations.` }
+    return await openGithubPr({ token, repo, ...test })
+  } catch (err) {
+    // Written for the person who connected the App: it names the missing permission.
+    if (err instanceof GithubAppScopeError) return { reason: err.message }
+    log.warn('PR creation failed (non-fatal)', { project_id: projectId, error: String(err).slice(0, 200) })
+    return { reason: 'The pull request could not be opened because of an unexpected error. Try again later.' }
+  }
+}
+
 async function openGithubPr(opts: {
   token: string
-  repoUrl: string
+  repo: string
   path: string
   contents: string
   title: string
   summary: string
   storyId: string
-}): Promise<string | null> {
-  const { token, repoUrl, path, contents, title, summary, storyId } = opts
-
-  const repoMatch = repoUrl.match(/github\.com\/([\w.-]+\/[\w.-]+)/)
-  if (!repoMatch) return null
-  const repo = repoMatch[1]!.replace(/\.git$/, '')
+}): Promise<PrOutcome> {
+  const { token, repo, path, contents, title, summary, storyId } = opts
+  const refused = (step: string, res: Response): PrOutcome => ({ reason: `GitHub answered ${res.status} when Mushi Mushi tried to ${step} (${repo}). Check that its GitHub access covers this repo.` })
   const branch = `mushi/test-gen-story-${storyId}-${Date.now()}`
   const apiBase = `https://api.github.com/repos/${repo}`
   const headers = {
@@ -141,12 +185,12 @@ async function openGithubPr(opts: {
   // Resolve the repo's actual default branch — never assume 'main'. Repos on
   // 'master' (or any custom default) would otherwise 404 on the ref lookup.
   const repoRes = await fetch(apiBase, { headers })
-  if (!repoRes.ok) return null
+  if (!repoRes.ok) return refused('read the repo', repoRes)
   const { default_branch: defaultBranch } = await repoRes.json() as { default_branch: string }
 
   // Resolve the default-branch tip SHA so we can branch from it.
   const refRes = await fetch(`${apiBase}/git/ref/heads/${encodeURIComponent(defaultBranch)}`, { headers })
-  if (!refRes.ok) return null
+  if (!refRes.ok) return refused(`read the branch ${defaultBranch}`, refRes)
   const { object: { sha: baseSha } } = await refRes.json() as { object: { sha: string } }
 
   // Create the working branch from the tip.
@@ -155,7 +199,7 @@ async function openGithubPr(opts: {
     headers,
     body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: baseSha }),
   })
-  if (!branchRes.ok) return null
+  if (!branchRes.ok) return refused('create a branch', branchRes)
 
   // Commit the file via the Contents API (same transport as fix-worker). This
   // sidesteps the blob/tree/commit dance — and the base_tree-must-be-a-tree-SHA
@@ -175,7 +219,7 @@ async function openGithubPr(opts: {
     existingSha = existingData.sha
   } else if (existingRes.status !== 404) {
     // Transient or permission errors must not fall through to a PUT without sha.
-    return null
+    return refused('look for the file', existingRes)
   }
 
   const putRes = await fetch(`${apiBase}/contents/${encodedPath}`, {
@@ -188,7 +232,7 @@ async function openGithubPr(opts: {
       ...(existingSha ? { sha: existingSha } : {}),
     }),
   })
-  if (!putRes.ok) return null
+  if (!putRes.ok) return refused('save the test', putRes)
 
   // Open the draft PR against the resolved default branch.
   const prRes = await fetch(`${apiBase}/pulls`, {
@@ -202,11 +246,11 @@ async function openGithubPr(opts: {
       draft: true,
     }),
   })
-  if (!prRes.ok) return null
+  if (!prRes.ok) return refused(`open the pull request from the branch ${branch}`, prRes)
   const { html_url, number } = await prRes.json() as { html_url: string; number: number }
   // Marked AI-generated (EU AI Act Art. 50). Best effort.
   await fetch(`${apiBase}/issues/${number}/labels`, { method: 'POST', headers, body: JSON.stringify({ labels: [AI_GENERATED_LABEL] }) }).catch(() => undefined)
-  return html_url
+  return { url: html_url }
 }
 
 Deno.serve(
@@ -236,15 +280,22 @@ Deno.serve(
 
     log.info('test-gen-from-story started', { project_id, story_node_id, automation_mode })
 
-    // Load the accepted inventory for this project
-    const { data: inventoryRow } = await db
+    // Load the project's current inventory
+    const { data: inventoryRow, error: inventoryErr } = await db
       .from('inventories')
       .select('parsed')
       .eq('project_id', project_id)
-      .eq('status', 'accepted')
-      .order('created_at', { ascending: false })
+      .eq('is_current', true)
       .limit(1)
       .maybeSingle()
+
+    if (inventoryErr) {
+      log.error('inventory read failed', { project_id, error: inventoryErr.message })
+      return new Response(
+        JSON.stringify({ ok: false, error: { code: 'DB_ERROR', message: 'Could not read the inventory. Try again.' } }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      )
+    }
 
     const parsed = inventoryRow?.parsed as Record<string, unknown> | undefined
     const userStories = (parsed?.user_stories ?? []) as UserStory[]
@@ -252,7 +303,7 @@ Deno.serve(
 
     if (!story) {
       return new Response(
-        JSON.stringify({ ok: false, error: { code: 'STORY_NOT_FOUND', message: `No accepted inventory with story id '${story_node_id}'` } }),
+        JSON.stringify({ ok: false, error: { code: 'STORY_NOT_FOUND', message: `No current inventory with story id '${story_node_id}'` } }),
         { status: 404, headers: { 'Content-Type': 'application/json' } },
       )
     }
@@ -392,37 +443,19 @@ Write a comprehensive Playwright TDD test for this user story.`
 
     const qaStoryId = qaStory.id
     let prUrl: string | null = null
+    let prReason: string | undefined
 
     // Open draft PR if requested
     if (open_pr) {
-      try {
-        const { data: settings } = await db
-          .from('project_settings')
-          .select('github_repo_url, github_access_token_ref')
-          .eq('project_id', project_id)
-          .maybeSingle()
-
-        const repoUrl = settings?.github_repo_url as string | undefined
-        const tokenRef = settings?.github_access_token_ref as string | undefined
-
-        if (repoUrl && tokenRef) {
-          const { data: secretData } = await db.rpc('vault_get_secret', { secret_id: tokenRef })
-          const token = (secretData as string | undefined) ?? ''
-          if (token) {
-            prUrl = await openGithubPr({
-              token,
-              repoUrl,
-              path: output.path,
-              contents: output.contents,
-              title: story.title,
-              summary: output.summary,
-              storyId: story.id,
-            })
-          }
-        }
-      } catch (err) {
-        log.warn('PR creation failed (non-fatal)', { project_id, error: String(err).slice(0, 200) })
-      }
+      const outcome = await openStoryTestPr(db, project_id, {
+        path: output.path,
+        contents: output.contents,
+        title: story.title,
+        summary: output.summary,
+        storyId: story.id,
+      })
+      if ('url' in outcome) prUrl = outcome.url
+      else prReason = outcome.reason
     }
 
     // Update qa_story with PR url if available. Await + inspect error rather
@@ -447,6 +480,7 @@ Write a comprehensive Playwright TDD test for this user story.`
         automation_mode,
         approval_status: approvalStatus,
         pr_url: prUrl,
+        ...(prReason ? { pr_reason: prReason } : {}),
         browser_provider: stored.browser_provider,
       },
       { actorType: 'agent' },
@@ -457,6 +491,7 @@ Write a comprehensive Playwright TDD test for this user story.`
       story_node_id,
       qaStoryId,
       prUrl,
+      prReason,
       approvalStatus,
       browser_provider: stored.browser_provider,
     })
@@ -467,6 +502,7 @@ Write a comprehensive Playwright TDD test for this user story.`
         data: {
           qaStoryId,
           prUrl,
+          ...(prReason ? { prReason } : {}),
           approvalStatus,
           path: output.path,
           needsHumanReview: output.needsHumanReview,

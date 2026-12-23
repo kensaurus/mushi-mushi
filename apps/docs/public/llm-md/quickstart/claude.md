@@ -82,7 +82,7 @@ or in Desktop: the connection lives in your Claude account.
 
 ## What the chat connection can do
 
-`?features=chat` lists twenty tools that only read. Claude can run them without
+`?features=chat` lists 19 tools that only read. Claude can run them without
 changing anything in Mushi Mushi:
 
 | Tool | What it answers |
@@ -95,7 +95,6 @@ changing anything in Mushi Mushi:
 | `get_similar_bugs` | Other reports that look the same |
 | `get_fix_context` | The likely cause and the files involved |
 | `get_timeline` | The app release by release |
-| `get_backend_health` | Errors and slow calls on the backend |
 | `get_journeys` / `get_product_events_summary` | Where people get stuck |
 | `get_radar` | The latest hole checks |
 | `list_security_findings` | What the security check found in a Supabase app, and which findings are proven |

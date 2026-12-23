@@ -19,7 +19,7 @@ const exportSubjectData = (...args: unknown[]) => {
 function fakeDb() {
   const chain: Record<string, unknown> = {}
   let table = ''
-  for (const m of ['select', 'eq', 'limit', 'in', 'order']) chain[m] = () => chain
+  for (const m of ['select', 'update', 'eq', 'limit', 'in', 'order']) chain[m] = () => chain
   chain.maybeSingle = async () => ({ data: table === 'end_users' ? { id: 'eu-1' } : null, error: null })
   // No host auth provider; the end user has a footprint in this project.
   chain.then = (resolve: (v: unknown) => unknown) =>
@@ -51,8 +51,8 @@ vi.mock('../../supabase/functions/_shared/project-org.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/end-user-identity.ts', () => ({
   MUSHI_USER_TOKEN_HEADER: 'X-Mushi-User-Token',
-  verifyEndUserToken: async (_db: unknown, _p: string, token: string | undefined) =>
-    token ? { externalUserId: 'user-42', endUserId: 'eu-1' } : null,
+  checkEndUserToken: async (_db: unknown, _p: string, token: string | undefined) =>
+    token ? { externalUserId: 'user-42' } : null,
 }))
 vi.mock('../../supabase/functions/_shared/report-objects.ts', () => ({ exportSubjectData }))
 

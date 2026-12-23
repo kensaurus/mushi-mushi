@@ -24,9 +24,11 @@ export interface StoredHeadCheck {
   clearInfra: boolean
 }
 
+type HeadCheckWrite = { error?: { message: string } | null }
+
 interface HeadCheckUpdate {
-  eq(column: string, value: string): PromiseLike<unknown>
-  in(column: string, values: readonly string[]): PromiseLike<unknown>
+  eq(column: string, value: string): PromiseLike<HeadCheckWrite>
+  in(column: string, values: readonly string[]): PromiseLike<HeadCheckWrite>
 }
 
 export interface HeadCheckDb {
@@ -138,12 +140,8 @@ export async function applyHeadCheckRollup<T>(
   const patch = headCheckPatch(head, infra, (input.now ?? new Date()).toISOString())
   if (match === 'one' && input.stored && headCheckUnchanged(patch, input.stored)) return { head, infra, written: false }
   const query = db.from('fix_attempts').update(patch)
-  if (match === 'one') {
-    const id = ids[0]
-    if (id) await query.eq('id', id)
-  } else {
-    await query.in('id', [...ids])
-  }
+  const { error } = await (match === 'one' ? query.eq('id', ids[0]!) : query.in('id', [...ids]))
+  if (error) throw new Error(`Storing the check result failed: ${error.message}`)
   return { head, infra, written: true }
 }
 

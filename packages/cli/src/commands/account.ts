@@ -17,6 +17,13 @@ import { envKeyOverrideLines } from '../env-key-override.js';
 import { tryLoadKeyFromKeychain } from '../keychain.js';
 import { printErrText, printLine } from '../print.js';
 
+/** An SDK key gets no counts: it ships inside the app, so anyone could read them. */
+export function reportsLine(d: Pick<WhoamiData, 'stats'>): string {
+  return d.stats
+    ? `${d.stats.total_reports} total · ${d.stats.open_reports} open`
+    : 'not shown for this key; an agent key with mcp:read shows them'
+}
+
 export function registerAccountCommands(program: Command): void {
 // ─── init ────────────────────────────────────────────────────────────────────
 program
@@ -112,7 +119,7 @@ Useful after 'mushi login' to confirm credentials are correct.`)
       printLine(`✓ Authenticated`)
       printLine(`  Project:  ${d.project_name} (${d.project_id})`)
       printLine(`  Endpoint: ${config.endpoint}`)
-      printLine(`  Reports:  ${d.stats.total_reports} total · ${d.stats.open_reports} open`)
+      printLine(`  Reports:  ${reportsLine(d)}`)
       if (d.scopes) {
         printLine(`  Scopes:   ${d.scopes.length > 0 ? d.scopes.join(', ') : 'none'}`)
         if (!d.scopes.includes('mcp:read') && !d.scopes.includes('mcp:write')) {

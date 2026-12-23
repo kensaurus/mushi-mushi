@@ -322,7 +322,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     if (!access.allowed) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Project not found.' } }, 404);
     // A worker that may run no code for this app is offered no follow-up (it would run an agent).
     const noCode = await followupRefusal(c, db, projectId, { hostId: c.req.query('hostId'), laneId: c.req.query('laneId') });
-    if (noCode && 'error' in noCode) return c.json({ ok: false, error: { code: 'DB_ERROR', message: noCode.error } }, 500);
+    if (noCode && 'error' in noCode) return dbError(c, { message: noCode.error });
     if (noCode) return c.json({ ok: true, data: { fixes: [] } });
 
     const since = new Date(Date.now() - LIST_WINDOW_DAYS * 86_400_000).toISOString();
@@ -349,14 +349,14 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     let live = attempts.filter((a) => a.pr_state !== 'merged' && a.pr_state !== 'closed');
     // C2: a machine running its agents without the sandbox is offered no follow-up on a security report.
     const sec = await securityHeld(c, db, { hostId: c.req.query('hostId') }, live.map((a) => a.report_id));
-    if (typeof sec === 'string') return c.json({ ok: false, error: { code: 'DB_ERROR', message: sec } }, 500);
+    if (typeof sec === 'string') return dbError(c, { message: sec });
     live = live.filter((a) => !sec.held.has(a.report_id ?? ''));
     // The org's cloud follow-up switch only decides cloud-agent PRs, so it is
     // read only when one is open. `mushi work --daemon` lists this every
     // 15 min per lane (~1.1k a day); on 2026-11-30 no lane's app had an open
     // cloud-agent PR, so every list paid a projects read for nothing.
     const cloudOn = live.some((a) => a.agent !== LOCAL_FIX_AGENT) ? await cloudFollowupsOn(db, projectId) : false;
-    if (typeof cloudOn !== 'boolean') return c.json({ ok: false, error: { code: 'DB_ERROR', message: cloudOn.error } }, 500);
+    if (typeof cloudOn !== 'boolean') return dbError(c, { message: cloudOn.error });
     const open = live.filter((a) => localFollowupAllowedFor(a.agent, cloudOn));
     if (open.length === 0) return c.json({ ok: true, data: { fixes: [] } });
 
@@ -417,7 +417,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     const { attempt } = found;
     const caller = ((await c.req.json().catch(() => null)) ?? {}) as FollowupCaller;
     const noCode = await followupRefusal(c, db, attempt.project_id, typeof caller === 'object' ? caller : {});
-    if (noCode && 'error' in noCode) return c.json({ ok: false, error: { code: 'DB_ERROR', message: noCode.error } }, 500);
+    if (noCode && 'error' in noCode) return dbError(c, { message: noCode.error });
     // The claim's order: "Captures only" first, then (a safety stop, then) no sandbox.
     if (noCode?.kind === 'captures_only') return c.json({ ok: false, error: { code: 'LANE_MODE', message: noCode.reason } }, 409);
     // "Pause: Coding agents" and the app's safety stops (ADR 0092): a round
@@ -428,7 +428,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     if (noCode) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: noCode.reason } }, 409);
     // C2: a follow-up on a security report runs only on a sandboxed machine.
     const sec = await securityHeld(c, db, typeof caller === 'object' ? caller : {}, [attempt.report_id]);
-    if (typeof sec === 'string') return c.json({ ok: false, error: { code: 'DB_ERROR', message: sec } }, 500);
+    if (typeof sec === 'string') return dbError(c, { message: sec });
     if (sec.held.size) return c.json({ ok: false, error: { code: 'SANDBOX_REQUIRED', message: unsandboxedRefusal(sec.host, 'security') } }, 409);
     const asked = await activeAskRefusal(db, [attempt.id], null);
     if (asked) return c.json({ ok: false, error: { code: asked.code, message: 'A person asked for changes to this pull request, and an agent is making them (or Mushi Mushi could not check). Try again once they are in.' } }, 409);
@@ -436,7 +436,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     const review = await loadFixReviewRow(db, attempt.id);
     if (review.error) return c.json({ ok: false, error: { code: 'REVIEW_UNAVAILABLE', message: 'Could not read the review. Try again in a minute.' } }, 503);
     const heads = await roundHeadsFor(db, [attempt.id]);
-    if ('error' in heads) return c.json({ ok: false, error: { code: 'DB_ERROR', message: heads.error } }, 500);
+    if ('error' in heads) return dbError(c, { message: heads.error });
 
     const ref = attempt.pr_url ? parsePullRequestUrl(attempt.pr_url) : null;
     let token: string | null = null;
@@ -460,14 +460,14 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     }
 
     const cloudOn = await cloudFollowupsOn(db, attempt.project_id);
-    if (typeof cloudOn !== 'boolean') return c.json({ ok: false, error: { code: 'DB_ERROR', message: cloudOn.error } }, 500);
+    if (typeof cloudOn !== 'boolean') return dbError(c, { message: cloudOn.error });
     // A CI repair handed over from the console, at the live head: CI there must still fail on the code.
     const liveHead = livePr?.headSha ?? null;
     let ciRepairRequested = false;
     let ciState: CiHeadState | null = null;
     if (liveHead && review.row?.verdict === 'merge') {
       const requests = await ciRepairRequests(db, [attempt.id]);
-      if ('error' in requests) return c.json({ ok: false, error: { code: 'DB_ERROR', message: requests.error } }, 500);
+      if ('error' in requests) return dbError(c, { message: requests.error });
       ciRepairRequested = requests.has(`${attempt.id}:${liveHead}`);
       if (ciRepairRequested) {
         ciState = (await ciStates(db, attempt.project_id, [liveHead]))?.get(liveHead) ?? null;
@@ -607,7 +607,7 @@ export function registerLocalFollowupRoutes(app: Hono<{ Variables: Variables }>)
     const headAfter = typeof body?.headAfter === 'string' && SHA_RE.test(body.headAfter) ? body.headAfter : null;
     if (!headBefore) return c.json({ ok: false, error: { code: 'VALIDATION_ERROR', message: 'headBefore must be the 40-character commit the round started from.' } }, 400);
     const heads = await roundHeadsFor(db, [attempt.id]);
-    if ('error' in heads) return c.json({ ok: false, error: { code: 'DB_ERROR', message: heads.error } }, 500);
+    if ('error' in heads) return dbError(c, { message: heads.error });
     if (!(heads.get(attempt.id) ?? []).includes(headBefore)) {
       return c.json({ ok: false, error: { code: 'NO_ROUND', message: `No local follow-up was started for ${headBefore.slice(0, 7)}.` } }, 409);
     }

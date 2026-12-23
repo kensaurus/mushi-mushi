@@ -19,6 +19,11 @@ let existingAccount: Record<string, unknown> | null = null
 let accountReadError: { message: string } | null = null
 let saveError: { message: string } | null = null
 let appUrl: string | undefined = 'https://console.example'
+let knownUser = true
+let claims: string[] = []
+let limitError: (scope: string) => { message: string } | null = () => null
+const marked: unknown[] = []
+const reads: string[] = []
 const stripeCalls: Array<{ fn: string; args: unknown }> = []
 
 function fakeDb() {
@@ -26,7 +31,7 @@ function fakeDb() {
   const chain: Record<string, unknown> = {}
   for (const m of ['select', 'eq', 'limit', 'in', 'order', 'update']) chain[m] = () => chain
   chain.maybeSingle = async () => {
-    if (table === 'end_users') return { data: { id: 'eu-1', jwt_verified_at: '2026-01-01T00:00:00Z' }, error: null }
+    if (table === 'end_users') return { data: knownUser ? { id: 'eu-1', jwt_verified_at: '2026-01-01T00:00:00Z' } : null, error: null }
     if (table === 'reward_payout_accounts') return { data: existingAccount, error: accountReadError }
     return { data: null, error: null }
   }
@@ -38,9 +43,13 @@ function fakeDb() {
   return {
     from: (t: string) => {
       table = t
+      reads.push(t)
       return chain
     },
-    rpc: async () => ({ data: 1, error: null }),
+    rpc: async (_fn: string, args: { p_scope: string }) => {
+      claims.push(args.p_scope)
+      return { data: 1, error: limitError(args.p_scope) }
+    },
   }
 }
 
@@ -65,14 +74,15 @@ vi.mock('../../supabase/functions/_shared/org-billing.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/end-user-identity.ts', () => ({
   MUSHI_USER_TOKEN_HEADER: 'X-Mushi-User-Token',
-  verifyEndUserToken: async (_db: unknown, _p: string, token: string | undefined) =>
-    token && tokenUser ? { externalUserId: tokenUser, endUserId: 'eu-1' } : null,
+  checkEndUserToken: async (_db: unknown, _p: string, token: string | undefined) =>
+    token && tokenUser ? { externalUserId: tokenUser } : null,
 }))
 vi.mock('../../supabase/functions/_shared/verify-host-jwt.ts', () => ({
   verifyHostJwt: async (opts: { token: string }) => {
     if (opts.token === 'bad') throw new Error('signature')
     return { sub: hostJwtSub }
   },
+  markJwtVerified: async (_db: unknown, id: string) => { marked.push(id) },
 }))
 vi.mock('../../supabase/functions/_shared/stripe.ts', () => ({
   stripeFromEnv: () => ({ secretKey: 'sk_test' }),
@@ -105,6 +115,11 @@ beforeEach(() => {
   accountReadError = null
   saveError = null
   appUrl = 'https://console.example'
+  knownUser = true
+  claims = []
+  limitError = () => null
+  marked.length = 0
+  reads.length = 0
   stripeCalls.length = 0
 })
 
@@ -134,6 +149,40 @@ describe('POST /v1/sdk/me/payout/onboard needs proof on this request', () => {
     hostJwtSub = 'user-42'
     const res = await onboard({ 'X-Mushi-Host-Jwt': 'good' })
     expect(res.status).toBe(200)
+    expect(marked).toEqual(['eu-1']) // the payout run pays only a person verified this way
+  })
+
+  it.each([0, 1])('without proof, a known and an unknown person get the same answer (host providers: %s)', async (providers) => {
+    hostProviders = providers
+    const known = await onboard()
+    knownUser = false
+    const unknown = await onboard()
+    expect(unknown.status).toBe(401)
+    expect([unknown.status, await unknown.json()]).toEqual([known.status, await known.json()])
+    expect(reads).not.toContain('end_users')
+  })
+
+  it('with proof, an unknown person is a 404', async () => {
+    hostProviders = 1
+    knownUser = false
+    const res = await onboard({ 'X-Mushi-Host-Jwt': 'good' })
+    expect(res.status).toBe(404)
+    expect(marked).toEqual([])
+  })
+
+  it.each([
+    ['the address', 'sdk_payout_ip', 'rate_limit_exceeded', 429, 'RATE_LIMITED'],
+    ['the project', 'sdk_payout_project', 'rate_limit_exceeded', 429, 'RATE_LIMITED'],
+    ['a budget that cannot be read', 'sdk_payout_ip', 'timeout', 503, 'RATE_LIMIT_UNAVAILABLE'],
+  ])('has a call budget: %s', async (_case, scope, message, status, code) => {
+    tokenUser = 'user-42'
+    limitError = (s) => (s === scope ? { message } : null)
+    const res = await onboard({ 'X-Mushi-User-Token': 'signed' })
+    expect(res.status).toBe(status)
+    expect(res.headers.get('Retry-After')).toMatch(/^\d+$/)
+    expect(await res.json()).toMatchObject({ error: { code } })
+    expect(reads).toEqual([])
+    expect(stripeCalls).toEqual([])
   })
 
   it('with proof, opens one account per user (idempotency key) and returns its link', async () => {

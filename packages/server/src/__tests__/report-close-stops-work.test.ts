@@ -28,6 +28,7 @@ const OWN_KEY = '7000000e-0000-4000-8000-000000000001'
 let db: FakeDb
 let authMethod: 'jwt' | 'apiKey' = 'jwt'
 let apiKeyId: string | null = null
+let agentAccounts = ''
 const audit = vi.fn(async () => {})
 
 vi.mock('../../supabase/functions/_shared/logger.ts', () => {
@@ -58,7 +59,7 @@ let app: Hono
 
 beforeAll(async () => {
   ;(globalThis as { Deno?: { env: { get: (k: string) => string | undefined } } }).Deno = {
-    env: { get: (k: string) => (k === 'SUPABASE_URL' ? 'https://x.supabase.co' : k === 'SUPABASE_SERVICE_ROLE_KEY' ? 'srk' : undefined) },
+    env: { get: (k: string) => (k === 'SUPABASE_URL' ? 'https://x.supabase.co' : k === 'SUPABASE_SERVICE_ROLE_KEY' ? 'srk' : k === 'MUSHI_AGENT_USER_IDS' ? agentAccounts : undefined) },
   }
   const { registerReportsRoutes } = await import('../../supabase/functions/api/routes/reports.ts')
   app = new Hono()
@@ -80,6 +81,7 @@ const report = (id: string, status: string) => ({
 beforeEach(() => {
   authMethod = 'jwt'
   apiKeyId = null
+  agentAccounts = ''
   audit.mockClear()
   cancelCloud.mockClear()
   db = makeFakeDb({
@@ -110,6 +112,64 @@ async function call(method: string, path: string, body?: unknown) {
 }
 
 const claim = () => db.table('work_claims').find((c) => c.id === CLAIM)!
+
+describe('status "verified" is a person saying it works (ADR 0139)', () => {
+  it('an API key cannot set it, and nothing else in the call is saved', async () => {
+    authMethod = 'apiKey'
+    apiKeyId = OWN_KEY
+    const res = await call('PATCH', `/v1/admin/reports/${R3}`, { status: 'verified', severity: 'high' })
+    expect(res.status).toBe(403)
+    expect(res.json.error).toMatchObject({ code: 'PERSON_ONLY', message: expect.stringContaining('A person confirms') })
+    expect(db.table('reports').find((r) => r.id === R3)).toMatchObject({ status: 'fixed' })
+    expect(db.table('reports').find((r) => r.id === R3)?.severity).toBeUndefined()
+  })
+
+  it('an API key still sets the other statuses, and the log says a key did', async () => {
+    authMethod = 'apiKey'
+    apiKeyId = OWN_KEY
+    expect((await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixed' })).status).toBe(200)
+    expect(audit).toHaveBeenCalledWith(expect.anything(), P, USER, 'report.status_changed', 'report', R2, { from: 'classified', to: 'fixed', via: 'api_key' })
+  })
+
+  it('a person in the console sets it, and the log says who', async () => {
+    expect((await call('PATCH', `/v1/admin/reports/${R3}`, { status: 'verified' })).status).toBe(200)
+    expect(db.table('reports').find((r) => r.id === R3)).toMatchObject({ status: 'verified' })
+    expect(audit).toHaveBeenCalledWith(expect.anything(), P, USER, 'report.status_changed', 'report', R3, { from: 'fixed', to: 'verified', via: 'console' })
+  })
+
+  it("an AI agent's own account cannot set it, and nothing else in the call is saved", async () => {
+    agentAccounts = USER
+    const res = await call('PATCH', `/v1/admin/reports/${R3}`, { status: 'verified', severity: 'high' })
+    expect(res.status).toBe(403)
+    expect(res.json.error).toMatchObject({ code: 'AGENT_ACCOUNT', message: expect.stringContaining('A person confirms') })
+    expect(db.table('reports').find((r) => r.id === R3)).toMatchObject({ status: 'fixed' })
+    expect(db.table('reports').find((r) => r.id === R3)?.severity).toBeUndefined()
+    expect((await call('PATCH', `/v1/admin/reports/${R2}`, { status: 'fixed' })).status).toBe(200)
+  })
+
+  it.each([['a person', ''], ["an AI agent's account", USER]])('%s cannot set it on many bugs at once', async (_who, accounts) => {
+    agentAccounts = accounts
+    const res = await call('POST', '/v1/admin/reports/bulk', { ids: [R3], projectId: P, action: 'set_status', value: 'verified' })
+    expect(res.status).toBe(400)
+    expect(db.table('reports').find((r) => r.id === R3)).toMatchObject({ status: 'fixed' })
+  })
+
+  it("an AI agent's account may undo its own bulk close, which brings back a person's confirmation", async () => {
+    db.table('reports').find((r) => r.id === R3)!.status = 'verified'
+    agentAccounts = USER
+    const closed = await call('POST', '/v1/admin/reports/bulk', { ids: [R3], projectId: P, action: 'set_status', value: 'classified' })
+    expect(closed.status).toBe(200)
+    expect(db.table('reports').find((r) => r.id === R3)).toMatchObject({ status: 'classified' })
+    const mutation = db.table('report_bulk_mutations')[0]!
+    expect((await call('POST', `/v1/admin/reports/bulk/${String(mutation.id)}/undo`)).status).toBe(200)
+    expect(db.table('reports').find((r) => r.id === R3)).toMatchObject({ status: 'verified' })
+  })
+
+  it('setting the status it already has writes no row', async () => {
+    expect((await call('PATCH', `/v1/admin/reports/${R3}`, { status: 'resolved' })).status).toBe(200)
+    expect(audit).not.toHaveBeenCalledWith(expect.anything(), P, USER, 'report.status_changed', expect.anything(), expect.anything(), expect.anything())
+  })
+})
 
 describe('closing a report stops its running fix (PATCH)', () => {
   it('dismissing ends the active claim as stopped, audits it and says so', async () => {

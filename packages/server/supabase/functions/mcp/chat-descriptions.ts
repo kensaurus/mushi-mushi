@@ -68,13 +68,6 @@ export const CHAT_DESCRIPTION_EDITS: Readonly<Record<string, ReadonlyArray<reado
       'Useful for "is the app getting better?" and "what changed in the last release?".',
     ],
   ],
-  get_backend_health: [
-    ['Uses the read-only Supabase MCP client via the stored PAT.', 'Reads the linked Supabase project through a read-only connection.'],
-    [
-      'This is the read-only fast path — use run_fullstack_audit for the full scorecard including gate results.',
-      'Read-only. Useful for "is the backend healthy?".',
-    ],
-  ],
   get_journeys: [
     [
       "Each finding's prompt is a ready instruction for a coding agent in the app's repo.",

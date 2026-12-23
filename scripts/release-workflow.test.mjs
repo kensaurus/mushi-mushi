@@ -11,7 +11,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -20,7 +20,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
 const release = read('.github/workflows/release.yml')
 const registry = read('.github/workflows/publish-mcp-registry.yml')
-const bootstrap = read('.github/workflows/npm-bootstrap.yml')
 
 function pin(text, key) {
   const m = text.match(new RegExp(`${key}:\\s*(\\S+)`))
@@ -37,11 +36,10 @@ describe('release.yml publish credentials', () => {
     assert.match(release, /\npermissions:\n\s+contents: read\n/)
   })
 
-  it('keeps the token-based first publish in the manual, environment-gated workflow', () => {
-    assert.match(bootstrap, /workflow_dispatch:/)
-    assert.match(bootstrap, /environment: npm-bootstrap/)
-    assert.doesNotMatch(bootstrap, /^\s+id-token:\s*write/m)
-    assert.match(bootstrap, /NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}/)
+  it('reads an npm token in no workflow', () => {
+    for (const file of readdirSync(join(ROOT, '.github/workflows'))) {
+      assert.doesNotMatch(read(`.github/workflows/${file}`), /secrets\.\w*NPM_\w*TOKEN/, file)
+    }
   })
 
   it('stops a release that would need a bootstrap before anything publishes', () => {

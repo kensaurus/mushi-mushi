@@ -14,7 +14,7 @@ import { Hono } from 'npm:hono@4'
 import { requireAuth } from '../middleware/auth.ts'
 import { checkProjectAccessIfNamed } from '../middleware/project.ts'
 import { getServiceClient } from '../../_shared/db.ts'
-import { ownedProjectIds, resolveOwnedProject } from '../shared.ts'
+import { dbError, ownedProjectIds, resolveOwnedProject } from '../shared.ts'
 import type { Variables } from '../types.ts'
 import { readWorkerResult } from '../../_shared/worker-result.ts'
 
@@ -236,7 +236,7 @@ export function registerDriftRoutes(parent: Hono<{ Variables: Variables }>) {
     if (surface) q = q.eq('surface', surface)
 
     const { data, error, count } = await q
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data, total: count, page, limit })
   })
 
@@ -276,7 +276,7 @@ export function registerDriftRoutes(parent: Hono<{ Variables: Variables }>) {
       .eq('project_id', projectId)
       .order('snapshot_at', { ascending: false })
       .limit(20)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, data })
   })
 
@@ -310,7 +310,7 @@ export function registerDriftRoutes(parent: Hono<{ Variables: Variables }>) {
       .from('drift_findings')
       .update(update)
       .eq('id', c.req.param('id')!)
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true })
   })
 
@@ -335,7 +335,7 @@ export function registerDriftRoutes(parent: Hono<{ Variables: Variables }>) {
       .eq('summary', finding.message)
       .limit(1)
       .maybeSingle()
-    if (existingErr) return c.json({ ok: false, error: { code: 'DB_ERROR', message: existingErr.message } }, 500)
+    if (existingErr) return dbError(c, existingErr)
     if (existing) return c.json({ ok: true, lesson_id: existing.id, existing: true })
     const { data: lesson, error } = await db()
       .from('mistake_clusters')
@@ -350,7 +350,7 @@ export function registerDriftRoutes(parent: Hono<{ Variables: Variables }>) {
       })
       .select()
       .single()
-    if (error) return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 500)
+    if (error) return dbError(c, error)
     return c.json({ ok: true, lesson_id: lesson.id, existing: false })
   })
 

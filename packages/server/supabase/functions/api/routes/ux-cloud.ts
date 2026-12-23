@@ -109,6 +109,7 @@ export function registerUxCloudRoutes(app: Hono<{ Variables: Variables }>): void
 
     const rate = await claimTenantRateLimit(db, `project:${projectId}:ux_cloud_run`, RUNS_PER_HOUR, 3600)
     if (!rate.allowed) {
+      c.header('Retry-After', String(rate.retryAfterSec ?? 3600))
       return c.json(
         { ok: false, error: { code: 'RATE_LIMITED', message: `At most ${RUNS_PER_HOUR} cloud runs an hour per app.`, retry_after_sec: rate.retryAfterSec } },
         429,

@@ -4,6 +4,7 @@
  *          SDK key and read org-wide people. They answer only for people this
  *          project has seen; the board also needs the person's yes to rewards.
  */
+import { createHash, createHmac } from 'node:crypto'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Hono } from 'hono'
 import { makeFakeDb, type FakeDb, type Row } from './__stubs__/fake-supabase.ts'
@@ -31,6 +32,15 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => {
     adminOrApiKey: () => pass,
   }
 })
+
+// A token verifies as `ok:<external id>`; anything else is unusable or old.
+vi.mock('../../supabase/functions/_shared/end-user-identity.ts', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  verifyEndUserToken: async (_db: unknown, _p: string, raw?: string) =>
+    raw?.startsWith('ok:') ? { endUserId: raw.slice(7), externalUserId: raw.slice(3), organizationId: ORG } : null,
+  checkEndUserToken: async (_db: unknown, _p: string, raw?: string) => (raw?.startsWith('ok:') ? { externalUserId: raw.slice(3) } : null),
+  recentlySignedSubject: async () => null,
+}))
 
 let app: Hono
 beforeAll(async () => {
@@ -69,6 +79,10 @@ beforeEach(() => {
         seenIn(OTHER_PROJECT, 'other-app'),
       ],
       reports: [],
+      project_settings: [],
+      host_auth_providers: [],
+      reward_payout_accounts: [],
+      reward_payouts: [],
       end_users: [
         { id: 'yes', organization_id: ORG, external_user_id: 'ext-yes' },
         { id: 'other-app', organization_id: ORG, external_user_id: 'ext-other' },
@@ -113,6 +127,28 @@ describe('GET /v1/sdk/hall-of-fame', () => {
   })
 })
 
+describe('GET /v1/sdk/me/payout/status', () => {
+  const status = (headers: Record<string, string> = {}, user = 'ext-yes') => get(`/v1/sdk/me/payout/status?userId=${user}`, headers)
+  beforeEach(() => {
+    for (const id of ['yes', 'other-app']) db.table('reward_payout_accounts').push({ end_user_id: id, kyc_status: 'verified' })
+  })
+
+  it('answers only with proof that the caller is that person', async () => {
+    expect(await status()).toMatchObject({ status: 401, body: { error: { code: 'IDENTITY_PROOF_REQUIRED' } } })
+    expect((await status({ 'X-Mushi-User-Token': 'ok:ext-other' })).status).toBe(403)
+    expect(await status({ 'X-Mushi-User-Token': 'ok:ext-yes' })).toMatchObject({ status: 200, body: { data: { kyc_status: 'verified' } } })
+  })
+
+  it('knows nobody whom only another app has seen', async () => {
+    expect((await status({ 'X-Mushi-User-Token': 'ok:ext-other' }, 'ext-other')).body.data).toEqual({ kyc_status: 'not_started', payouts: [] })
+  })
+
+  it('has a call budget', async () => {
+    overBudget = true
+    expect((await status()).status).toBe(429)
+  })
+})
+
 describe('GET /v1/sdk/me/credits', () => {
   it('answers for a user id this project has seen', async () => {
     const { body } = await get('/v1/sdk/me/credits', { 'x-mushi-user-id': 'ext-yes' })
@@ -121,5 +157,72 @@ describe('GET /v1/sdk/me/credits', () => {
 
   it('treats a user id only another app has seen as unknown', async () => {
     expect((await get('/v1/sdk/me/credits', { 'x-mushi-user-id': 'ext-other' })).body.data).toEqual([])
+  })
+
+  const TOKEN = 'mushi_device-token'
+  const KEY = 'mushi_public'
+  const digest = createHash('sha256').update(TOKEN).digest('hex')
+  const signed = (): Record<string, string> => {
+    const ts = String(Date.now())
+    return {
+      'X-Mushi-Api-Key': KEY,
+      'X-Reporter-Token-Hash': digest,
+      'X-Reporter-Ts': ts,
+      'X-Reporter-Hmac': createHmac('sha256', KEY).update(`${PROJECT}.${ts}.${digest}`).digest('hex'),
+    }
+  }
+  const ofDevice = async (endUserId: string) => {
+    const { reporterKey } = await import('../../supabase/functions/_shared/reporter-token.ts')
+    db.table('reports').push({ id: `r-${endUserId}`, project_id: PROJECT, reporter_token_hash: await reporterKey(TOKEN), end_user_id: endUserId, created_at: '2026-12-01T00:00:00Z' })
+  }
+
+  it('finds the same person by the signed digest and by the raw token of older callers', async () => {
+    await ofDevice('yes')
+    const bySignature = await get('/v1/sdk/me/credits', signed())
+    const byToken = await get('/v1/sdk/me/credits', { 'X-Mushi-Reporter-Token': TOKEN })
+    expect(bySignature.body.data.map((r: Row) => r.id)).toEqual(['credit-yes'])
+    expect(byToken).toEqual(bySignature)
+  })
+
+  it('refuses a forged signature, also with a raw token beside it', async () => {
+    await ofDevice('yes')
+    const res = await get('/v1/sdk/me/credits', { ...signed(), 'X-Reporter-Hmac': 'a'.repeat(64), 'X-Mushi-Reporter-Token': TOKEN })
+    expect(res).toMatchObject({ status: 401, body: { error: { code: 'INVALID_HMAC' } } })
+  })
+
+  it('answers a user token of somebody else, or an unusable one, the way /me/points does', async () => {
+    for (const token of ['ok:ext-other', 'old']) {
+      const headers = { 'x-mushi-user-id': 'ext-yes', 'X-Mushi-User-Token': token }
+      const credits = await get('/v1/sdk/me/credits', headers)
+      expect(credits).toMatchObject({ status: 403, body: { error: { code: 'IDENTITY_SUBJECT_MISMATCH' } } })
+      expect(await get('/v1/sdk/me/points', headers)).toEqual(credits)
+    }
+    expect((await get('/v1/sdk/me/credits', { 'x-mushi-user-id': 'ext-yes', 'X-Mushi-User-Token': 'ok:ext-yes' })).status).toBe(200)
+  })
+
+  it('after a sign-out, the token of a shared browser does not open the last person\'s credits', async () => {
+    const person = '3000000a-0000-4000-8000-000000000000'
+    await ofDevice(person)
+    db.table('end_users').push({ id: person, organization_id: ORG, external_user_id: `ext-${person}`, jwt_verified_at: '2026-12-01T00:00:00Z' })
+    db.table('project_settings').push({ project_id: PROJECT, assistant_identity_secret_ref: 'vault://s' })
+    db.table('release_credits').push({ id: 'credit-person', end_user_id: person, notified_at: null, releases: { project_id: PROJECT } })
+    for (const device of [signed(), { 'X-Mushi-Reporter-Token': TOKEN }]) {
+      expect((await get('/v1/sdk/me/credits', device)).body.data).toEqual([])
+      expect((await get('/v1/sdk/me/credits', { ...device, 'X-Mushi-User-Token': `ok:ext-${person}` })).body.data).toHaveLength(1)
+    }
+  })
+
+  it('over the read budget: 429 with Retry-After on every /me read, before any lookup', async () => {
+    overBudget = true
+    const from = vi.spyOn(db, 'from')
+    for (const headers of [{ 'x-mushi-user-id': 'ext-yes' }, signed(), { 'X-Mushi-Reporter-Token': TOKEN }]) {
+      const res = await app.request('/v1/sdk/me/credits', { headers: headers as Record<string, string> })
+      expect([res.status, res.headers.get('Retry-After')]).toEqual([429, '60'])
+    }
+    expect(from).not.toHaveBeenCalled()
+    for (const path of ['/v1/sdk/me/points', '/v1/sdk/me/tier', '/v1/sdk/me/history', '/v1/sdk/hall-of-fame']) {
+      const res = await app.request(`${path}?userId=ext-yes`)
+      expect([path, res.status, res.headers.get('Retry-After')]).toEqual([path, 429, '60'])
+    }
   })
 })

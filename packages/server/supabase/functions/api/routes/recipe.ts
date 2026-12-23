@@ -54,6 +54,7 @@ import {
   type ComposeDeps,
 } from './recipe-compose.ts'
 import { textOnly } from '../../_shared/outbound-text.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 
 const rlog = log.child('recipe')
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -212,7 +213,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
     if (!access.ok) return access.response
     const current = await deps.loadSnapshot(db, access.projectId)
     if (current && deps.now().getTime() - Date.parse(current.captured_at) < REFRESH_COOLDOWN_MS) {
-      return jsonError(c, 'RATE_LIMITED', 'The recipe was refreshed in the last 5 minutes. Try again shortly.', 429)
+      return retryAfter((Date.parse(current.captured_at) + REFRESH_COOLDOWN_MS - deps.now().getTime()) / 1000, jsonError(c, 'RATE_LIMITED', 'The recipe was refreshed in the last 5 minutes. Try again shortly.', 429))
     }
     const result = await deps.refresh(db, access.projectId, c.get('authMethod') === 'apiKey' ? 'mcp' : 'manual')
     return c.json({ ok: true, data: result })
@@ -326,7 +327,7 @@ export function registerRecipeRoutes(app: Hono<{ Variables: Variables }>, deps: 
     const scans = await loadDesignScans(db, access.projectId, 5)
     const recent = scans.map((r) => toDevianceRun(r, now)).find((r) => r.status !== 'error')
     if (recent && now.getTime() - Date.parse(recent.startedAt) < REFRESH_COOLDOWN_MS) {
-      return jsonError(c, 'RATE_LIMITED', recent.status === 'running' ? 'A deviance check is already running.' : 'A deviance check ran in the last 5 minutes. Try again shortly.', 429)
+      return retryAfter((Date.parse(recent.startedAt) + REFRESH_COOLDOWN_MS - now.getTime()) / 1000, jsonError(c, 'RATE_LIMITED', recent.status === 'running' ? 'A deviance check is already running.' : 'A deviance check ran in the last 5 minutes. Try again shortly.', 429))
     }
     if (recent?.status === 'running') return jsonError(c, 'RATE_LIMITED', 'A deviance check is already running.', 429)
     const trigger = c.get('authMethod') === 'apiKey' ? 'mcp' : 'manual'

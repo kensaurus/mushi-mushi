@@ -40,8 +40,8 @@ With \`needs_human\` or \`not_actionable\`, make the second line \`Needs from yo
  * must not get a second, different one.
  */
 export function stripTaskSection(prompt: string, opts: { toEnd?: boolean } = {}): string {
-  if (opts.toEnd) return prompt.replace(/\n*(?:^|(?<=\n))##[ \t]+Your task\b[\s\S]*$/i, '').trimEnd()
-  return prompt.replace(/\n*(?:^|(?<=\n))##[ \t]+Your task\b[\s\S]*?(?=\n##\s|$)/i, '\n').replace(/^\n+/, '').trimEnd()
+  if (opts.toEnd) return prompt.replace(/(?<!\n)\n*(?:^|(?<=\n))##[ \t]+Your task\b[\s\S]*$/i, '').trimEnd()
+  return prompt.replace(/(?<!\n)\n*(?:^|(?<=\n))##[ \t]+Your task\b[\s\S]*?(?=\n##\s|$)/i, '\n').replace(/^\n+/, '').trimEnd()
 }
 
 export interface FixEvidence {
@@ -156,15 +156,38 @@ export function fixPrBody(input: FixPrBodyInput): string {
   return out.join('\n\n')
 }
 
-const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
-const TOKEN_RE = /\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abpr]|AKIA)[-_]?[A-Za-z0-9_-]{12,}\b|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g
+/** A word an address can start with, then the address's domain when it is one: each word is read once. */
+const EMAIL_RE = /[\w.+-]+(@[\w-]+(?:\.[\w-]+)+)?/g
+const TOKEN_RE = /\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abpr]|AKIA)[-_]?[A-Za-z0-9_-]{12,}\b/g
+/** Read once per word: the part before the token is group 1. */
+const JWT_RE = /(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b)([A-Za-z0-9_-]*?)\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g
+
+/** Keys and sign-in tokens masked, whichever starts first. */
+function maskTokens(text: string): string {
+  let out = ''
+  let at = 0
+  const next = (re: RegExp) => {
+    re.lastIndex = at
+    return re.exec(text)
+  }
+  let key = next(TOKEN_RE)
+  let jwt = next(JWT_RE)
+  while (key || jwt) {
+    const keyAt = key ? key.index : Infinity
+    const jwtAt = jwt ? jwt.index + jwt[1]!.length : Infinity
+    out += `${text.slice(at, Math.min(keyAt, jwtAt))}[secret]`
+    at = keyAt < jwtAt ? keyAt + key![0].length : jwt!.index + jwt![0].length
+    if (keyAt < at) key = next(TOKEN_RE)
+    if (jwtAt < at) jwt = next(JWT_RE)
+  }
+  return out + text.slice(at)
+}
 
 /** One line of PR text: control characters out, emails and token-shaped strings masked, pictures as words, capped. */
 function safe(text: string | null | undefined, n: number): string {
   const flat = String(text ?? '')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
-    .replace(EMAIL_RE, '[email]')
-    .replace(TOKEN_RE, '[secret]')
+    .replace(EMAIL_RE, (word, domain?: string) => (domain ? '[email]' : word))
     .trim()
-  return clip(textOnly(flat), n)
+  return clip(textOnly(maskTokens(flat)), n)
 }

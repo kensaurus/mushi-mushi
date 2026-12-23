@@ -20,6 +20,7 @@
  */
 
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { apiKeyAuth, requireApiKeyScope } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { readProjectOrganizationId } from '../../_shared/project-org.ts'
@@ -56,7 +57,7 @@ export const defaultRunnerIngestDeps: RunnerIngestDeps = {
 }
 
 export function registerRunnerIngestRoute(app: Hono<{ Variables: Variables }>, deps: RunnerIngestDeps = defaultRunnerIngestDeps): void {
-  app.post('/v1/ingest/runner', deps.apiKeyAuth, deps.requireRunnerScope, (c) => ingestRunner(c, deps))
+  app.post('/v1/ingest/runner', deps.apiKeyAuth, deps.requireRunnerScope, limitBody('ci'), (c) => ingestRunner(c, deps))
 }
 
 async function ingestRunner(c: Context, deps: RunnerIngestDeps): Promise<Response> {

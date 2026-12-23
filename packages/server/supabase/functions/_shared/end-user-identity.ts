@@ -153,17 +153,17 @@ export async function recentlySignedSubject(db: SupabaseClient, projectId: strin
 }
 
 /**
- * Verify the forwarded identity token for an authenticated SDK request and
- * upsert the matching end_users row. Returns null when no token is present,
- * the project has no identity secret configured, or verification fails.
+ * Whom the forwarded identity token names, storing nothing. Null when no token
+ * is present, the project has no identity secret configured, or verification
+ * fails. For a request that must not add the person: exporting or deleting data.
  *
  * @param projectId  internal projects.id resolved by apiKeyAuth
  */
-export async function verifyEndUserToken(
+export async function checkEndUserToken(
   db: SupabaseClient,
   projectId: string,
   rawToken: string | null | undefined,
-): Promise<VerifiedEndUser | null> {
+): Promise<{ externalUserId: string; email?: string; name?: string } | null> {
   if (!rawToken) return null
 
   const secret = await loadIdentitySecret(db, projectId)
@@ -184,6 +184,21 @@ export async function verifyEndUserToken(
     log.warn('identity_token_project_mismatch', { projectId, tokenProject: claims.projectId })
     return null
   }
+  return {
+    externalUserId: claims.sub,
+    ...(claims.email ? { email: claims.email } : {}),
+    ...(claims.name ? { name: claims.name } : {}),
+  }
+}
+
+/** {@link checkEndUserToken}, and upsert the matching end_users row. */
+export async function verifyEndUserToken(
+  db: SupabaseClient,
+  projectId: string,
+  rawToken: string | null | undefined,
+): Promise<VerifiedEndUser | null> {
+  const person = await checkEndUserToken(db, projectId, rawToken)
+  if (!person) return null
 
   // Resolve the org for this project (end_users is org-scoped).
   const { data: project } = await projectOrgRow(db, projectId)
@@ -193,18 +208,18 @@ export async function verifyEndUserToken(
     return null
   }
 
-  const emailHash = claims.email ? await sha256Hex(claims.email.trim().toLowerCase()) : null
+  const emailHash = person.email ? await sha256Hex(person.email.trim().toLowerCase()) : null
 
   const { data: upserted, error } = await db
     .from('end_users')
     .upsert(
       {
         organization_id: organizationId,
-        external_user_id: claims.sub,
+        external_user_id: person.externalUserId,
         ...(emailHash ? { email_hash: emailHash } : {}),
-        ...(claims.name ? { display_name: claims.name } : {}),
+        ...(person.name ? { display_name: person.name } : {}),
         jwt_provider: 'mushi',
-        jwt_subject: claims.sub,
+        jwt_subject: person.externalUserId,
         jwt_verified_at: new Date().toISOString(),
         last_seen_at: new Date().toISOString(),
       },
@@ -219,10 +234,8 @@ export async function verifyEndUserToken(
   }
 
   return {
+    ...person,
     endUserId: (upserted as { id: string }).id,
-    externalUserId: claims.sub,
     organizationId,
-    ...(claims.email ? { email: claims.email } : {}),
-    ...(claims.name ? { name: claims.name } : {}),
   }
 }

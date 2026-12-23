@@ -48,5 +48,6 @@ export function minimalTremendousPayload(body: unknown): Json {
 
 /** Tremendous error text can echo the request, recipient email included. */
 export function scrubEmails(text: string): string {
-  return text.replace(/[^\s"'<>@,;:()[\]{}]+@[^\s"'<>@,;:()[\]{}]+\.[A-Za-z]{2,}/g, '[email]')
+  // The second half takes a word that starts no address whole, so a long text is read once.
+  return text.replace(/([^\s"'<>@,;:()[\]{}]+@[^\s"'<>@,;:()[\]{}]+\.[A-Za-z]{2,})|[^\s"'<>@,;:()[\]{}]+/g, (word, email?: string) => (email === undefined ? word : '[email]'))
 }

@@ -17,16 +17,20 @@ import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 const P = '1000000a-0000-4000-8000-000000000000'
 let db: FakeDb
 let failing: string | null = null
+let key: { scopes: string[]; browser_seen_at: string | null }
 
 vi.mock('../../supabase/functions/_shared/db.ts', () => ({ getServiceClient: () => db }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
-vi.mock('../../supabase/functions/_shared/auth.ts', () => {
+vi.mock('../../supabase/functions/_shared/auth.ts', async () => {
   const pass = async (c: { set: (k: string, v: unknown) => void }, next: () => Promise<void>) => {
     c.set('projectId', P)
     c.set('projectName', 'App')
+    c.set('apiKeyScopes', key.scopes)
+    c.set('apiKeyBrowserSignals', { last_seen_origin: null, browser_seen_at: key.browser_seen_at })
     await next()
   }
   return {
+    ...(await vi.importActual<Record<string, unknown>>('../../supabase/functions/_shared/auth.ts')),
     apiKeyAuth: pass,
     adminOrApiKey: () => pass,
     requireApiKeyScope: () => async (_c: unknown, next: () => Promise<void>) => next(),
@@ -50,6 +54,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   failing = null
+  key = { scopes: ['mcp:read'], browser_seen_at: null }
   const reports = ['new', 'triaged', 'in_progress', 'verified', 'reopened', 'fixed'].map((status, i) => ({
     id: `r${i}`,
     project_id: P,
@@ -66,6 +71,21 @@ async function get(path: string) {
 }
 
 describe('GET /v1/sync/whoami', () => {
+  it.each([
+    ['the key inside an app', { scopes: ['report:write'], browser_seen_at: null }],
+    ['an agent key that a web page has sent', { scopes: ['mcp:read'], browser_seen_at: '2026-12-01' }],
+  ])('%s learns its project, its name and its scopes, and nothing else', async (_name, k) => {
+    key = k
+    failing = 'reports' // not even read
+    const res = await get('/v1/sync/whoami')
+    expect(res).toEqual({ status: 200, json: { ok: true, data: { project_id: P, project_name: 'App', scopes: k.scopes } } })
+  })
+
+  it('a private agent key also gets the counts and the linked repos', async () => {
+    const res = await get('/v1/sync/whoami')
+    expect(res.json.data).toMatchObject({ scopes: ['mcp:read'], repo_urls: [], stats: { total_reports: 6, open_reports: 3 } })
+  })
+
   it('answers 500 when the count reads fail', async () => {
     failing = 'reports'
     const res = await get('/v1/sync/whoami')
@@ -179,17 +199,38 @@ describe('GET /v1/sync/lessons/:id (mushi lessons show)', () => {
     approved_at, approved_by: approved_at ? 'u1' : null,
   })
   beforeEach(() => {
-    db = makeFakeDb({ reports: [], fixes: [], lessons: [lesson('l-ok', '2026-12-02'), lesson('l-wait', null)] })
+    db = makeFakeDb({ reports: [], fixes: [], lessons: [lesson('3a000000-0000-4000-8000-000000000001', '2026-12-02'), lesson('3b000000-0000-4000-8000-000000000001', null)] })
   })
 
   it('returns an approved lesson', async () => {
-    const r = await get('/v1/sync/lessons/l-ok')
+    const r = await get('/v1/sync/lessons/3a000000-0000-4000-8000-000000000001')
     expect(r.status).toBe(200)
-    expect(r.json.data.rule_text).toBe('rule l-ok')
+    expect(r.json.data.rule_text).toBe('rule 3a000000-0000-4000-8000-000000000001')
   })
 
   it('answers 404 for a lesson waiting for approval', async () => {
-    const r = await get('/v1/sync/lessons/l-wait')
+    const r = await get('/v1/sync/lessons/3b000000-0000-4000-8000-000000000001')
     expect(r.status).toBe(404)
+  })
+})
+
+describe('PATCH /v1/sync/reports/:id', () => {
+  const FIXED = '5a000000-0000-4000-8000-000000000001'
+  beforeEach(() => {
+    db.table('reports').push({ id: FIXED, project_id: P, status: 'fixed', severity: 'low' })
+  })
+  const patch = (body: unknown) =>
+    app.request(`/v1/sync/reports/${FIXED}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+  it('refuses "verified" from a key: a person confirms that a fix works', async () => {
+    const res = await patch({ status: 'verified', severity: 'high' })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ ok: false, error: { code: 'PERSON_ONLY', message: expect.stringContaining('A person confirms') } })
+    expect(db.table('reports').find((r) => r.id === FIXED)).toMatchObject({ status: 'fixed', severity: 'low' })
+  })
+
+  it('still takes the other statuses', async () => {
+    expect((await patch({ status: 'reopened' })).status).toBe(200)
+    expect(db.table('reports').find((r) => r.id === FIXED)).toMatchObject({ status: 'reopened' })
   })
 })

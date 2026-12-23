@@ -1,8 +1,8 @@
 /**
  * FILE: apps/admin/src/components/report-detail/BugStateBar.tsx
- * PURPOSE: The bug page's one-line header (ADR 0075 §4): the bug's state as
- *          a chip, one plain sentence, and ONE main button. All three come
- *          from the server (`bug_state`, `_shared/bug-state.ts`).
+ * PURPOSE: Under the bug's title: how far it is (the steps of the panel beside the list), one plain
+ *          sentence, and ONE main button (ADR 0075 §4). State, sentence and button come from the server
+ *          (`bug_state`, `_shared/bug-state.ts`). The state is a chip only when the steps do not say it.
  *
  * REGRESSION (2026-11-30, live bug page): one report read "Failed at Fix",
  * "Not started" and "CI NOT STARTED" at once. The chips that could disagree
@@ -31,25 +31,30 @@
  *     Try again stays beside it as the second control.
  */
 
-import { useState } from 'react'
-import { Btn, Badge } from '../ui'
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { Btn, Badge, btnClassName } from '../ui'
+import { IconCopy } from '../icons'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Textarea } from '../ui/forms'
 import { AgentVerdictChoices } from '../fixes/AgentVerdictChoices'
 import { CloseAsFixedButton } from './CloseAsFixedButton'
-import { agentQuestion, bugStateLabel, BUG_STATE_TONE, connectKeyHref, reopenedHistoryLine, type BugState } from '../../lib/bugState'
+import { agentQuestion, bugStateLabel, bugStepStatus, BUG_STATE_TONE, connectKeyHref, stepsSayIt, reopenedHistoryLine, type BugState } from '../../lib/bugState'
 import { NO_CODE_LOCATION_REASON } from '../../lib/reportCodeLocation'
 import { consoleDate } from '../../lib/format'
 import { statusSentence } from '../../lib/statusSentence'
+import { StatusStepper } from '../reports/StatusStepper'
 import { StopFixButton, type StopTarget } from './StopFixButton'
 import { AgentQuestion, agentQuestionParts, RepeatedAnswer, repeatedAnswerText } from '../fixes/AgentQuestion'
-import { FIX_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
+import { BUG_VIEWER_LINE, type FixGate } from '../../lib/fixGate'
 
 interface Props {
   bugState: BugState
   /** The page's gated dispatch (useConfirmedDispatch.request). */
   onDispatch: () => void
-  /** This report's app role (lib/fixGate): a viewer is told who can retry; 'loading' shows neither. */
+  /** The report's stored status: draws the steps, with the state's own (bugStepStatus). */
+  status?: string
+  /** This report's app role (lib/fixGate): a viewer is told who can change the bug, in the place of every button that does; 'loading' shows neither. */
   fixGate?: FixGate
   /** Copy the fix prompt (useCopyFixPrompt). */
   onCopyPrompt: () => void
@@ -88,6 +93,9 @@ interface Props {
   notInMerge?: string | null
 }
 
+/** Main actions that send a change, or need one to be of use: the server refuses a viewer all of them. */
+const CHANGES: ReadonlySet<BugState['action']['kind']> = new Set(['fix', 'retry', 'promote', 'link_shipped', 'connect_key'])
+
 const EVIDENCE_ID = 'report-why-fold'
 /** The closed "Details" under the fix (RecommendationDetails): the failed run's whole output. */
 const DETAILS_ID = 'report-next-step'
@@ -124,7 +132,8 @@ function jumpTo(id: string) {
 }
 
 export function BugStateBar(props: Props) {
-  const { bugState, dispatchBusy, hasCodeLocation = true } = props
+  const { bugState, dispatchBusy, hasCodeLocation = true, fixGate = 'can' } = props
+  const may = fixGate === 'can'
   const live = dispatchBusy && bugState.state !== 'ready_to_review'
   const noCode = !live && bugState.action.kind === 'fix' && !hasCodeLocation
   const baseLabel = bugStateLabel(bugState)
@@ -146,54 +155,69 @@ export function BugStateBar(props: Props) {
   const verdict = !live && bugState.agent_verdict && props.decide ? props.decide : null
   const reason = verdict && bugState.agent_reason && !line.includes(bugState.agent_reason) ? bugState.agent_reason : null
 
+  const step = props.status == null ? null : bugStepStatus(live ? { ...bugState, state: 'drafting' } : bugState, props.status)
+  const chip = step == null || !stepsSayIt(live ? { ...bugState, state: 'drafting', label } : bugState, label)
+  const decides = !live && !verdict
   return (
     <section
-      className="layout-section flex flex-wrap items-center gap-x-3 gap-y-2"
+      className="flex min-w-0 flex-col gap-2.5"
       aria-label="Bug status"
       data-testid="bug-state-bar"
       data-state={live ? 'drafting' : bugState.state}
     >
-      <Badge
-        // Below sm the mark pushes the main button to the row's end; the line takes its own row (finding 8).
-        className={`inline-flex shrink-0 items-center rounded-sm px-2 py-0.5 text-xs font-semibold max-sm:mr-auto ${tone}`}
-        data-testid="bug-state-chip"
-      >
-        {label}
-      </Badge>
-      {!live && !noCode && agentQuestionParts(bugState) ? (
-        <span className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full" data-testid="bug-state-line">
-          <AgentQuestion {...agentQuestionParts(bugState)!} fullLine={line} />
-        </span>
-      ) : (
-        <p className="min-w-0 flex-1 sm:min-w-64 text-sm text-fg-secondary text-pretty max-sm:order-last max-sm:basis-full" data-testid="bug-state-line">
-          {!live && !noCode && repeatedAnswerText(bugState) ? <RepeatedAnswer text={repeatedAnswerText(bugState)!} fullLine={line} /> : line}
-        </p>
-      )}
-      {live || verdict ? null : props.onReopen && bugState.action.kind === 'none' ? <ReopenButton onReopen={props.onReopen} /> : <MainAction {...props} noCode={noCode} />}
-      {props.stop && props.fixGate !== 'viewer' && props.fixGate !== 'loading' ? <StopFixButton {...props.stop} /> : null}
-      {!live && !verdict && bugState.state === 'fix_failed' ? <FailedExtras {...props} /> : null}
+      {step == null ? null : <StatusStepper status={step} />}
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+        {chip ? (
+          <Badge className={`inline-flex shrink-0 items-center rounded-sm px-2 py-0.5 text-xs font-semibold ${tone}`} data-testid="bug-state-chip">
+            {label}
+          </Badge>
+        ) : null}
+        {!live && !noCode && agentQuestionParts(bugState) ? (
+          <span className="min-w-0 basis-64 grow" data-testid="bug-state-line">
+            <AgentQuestion {...agentQuestionParts(bugState)!} fullLine={line} />
+          </span>
+        ) : (
+          <p className="min-w-0 basis-64 grow text-sm text-fg-secondary text-pretty" data-testid="bug-state-line">
+            {!live && !noCode && repeatedAnswerText(bugState) ? <RepeatedAnswer text={repeatedAnswerText(bugState)!} fullLine={line} /> : line}
+          </p>
+        )}
+      </div>
+      {/* Who can, once, for every button a viewer does not get; the decision below says it itself. */}
+      {fixGate === 'viewer' && !verdict ? (
+        <p className="text-sm text-fg-secondary" data-testid="bug-state-viewer">{BUG_VIEWER_LINE}</p>
+      ) : null}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+        {!decides ? null : props.onReopen && bugState.action.kind === 'none' ? (
+          may ? <ReopenButton onReopen={props.onReopen} /> : null
+        ) : may || noCode || !CHANGES.has(bugState.action.kind) ? (
+          <MainAction {...props} noCode={noCode} />
+        ) : null}
+        {decides && may && bugState.state === 'fix_failed' && bugState.repo_check ? <RetrySecond {...props} /> : null}
+        {props.stop && may ? <StopFixButton {...props.stop} /> : null}
+        {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
+        {may && decides && bugState.close_offered && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} onDone={props.decide.onDone} /> : null}
+        {/* A batch merged without this fix's lines: a reworked fix may be in it all the same, so a person can say so. */}
+        {may && decides && !props.notInMerge && bugState.action.kind === 'link_shipped' && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} kind="fixed" onDone={props.decide.onDone} /> : null}
+      </div>
+      {decides && bugState.state === 'fix_failed' ? <FailedNotes bugState={bugState} /> : null}
       {/* The earlier fix as history, never as the bug's state (review r3 P1-1: "Live since 7 Dec" on a reopened bug). */}
       {bugState.reopened ? (
-        <span className="basis-full text-2xs text-fg-muted max-sm:order-last" data-testid="bug-state-reopened-history">
+        <span className="text-2xs text-fg-muted" data-testid="bug-state-reopened-history">
           {reopenedHistoryLine(bugState.reopened)}
         </span>
       ) : null}
       {/* An agent's answer to "Ask for changes" longer than the line: the whole of it, on request (live test run 3). */}
       {!live && bugState.answer ? <AgentAnswer text={bugState.answer} /> : null}
-      {/* The line says "or close the bug" (its PR closed unmerged): that close sits beside the main button (P-SBC2). */}
-      {!live && !verdict && bugState.close_offered && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} onDone={props.decide.onDone} /> : null}
-      {/* A batch merged without this fix's lines: a reworked fix may be in it all the same, so a person can say so. */}
-      {!live && !verdict && !props.notInMerge && bugState.action.kind === 'link_shipped' && props.decide ? <CloseAsFixedButton reportId={props.decide.reportId} kind="fixed" onDone={props.decide.onDone} /> : null}
-      {!live && !verdict && props.notInMerge && props.decide ? (
-        <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary max-sm:order-last" data-testid="bug-state-not-in-merge">
+      {decides && props.notInMerge && props.decide ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-secondary" data-testid="bug-state-not-in-merge">
           <span className="min-w-0 wrap-anywhere">{props.notInMerge}</span>
-          <CloseAsFixedButton reportId={props.decide.reportId} kind="fixed" onDone={props.decide.onDone} />
+          {may ? <CloseAsFixedButton reportId={props.decide.reportId} kind="fixed" onDone={props.decide.onDone} /> : null}
         </div>
       ) : null}
       {verdict ? (
         // "Your decision" carries the decision itself, the same three buttons as the Queue row (R19),
         // with the agent's reason quoted when the line above does not already quote it.
-        <div className="basis-full space-y-2 max-sm:order-last" data-testid="bug-state-decide">
+        <div className="space-y-2" data-testid="bug-state-decide">
           {reason ? (
             <blockquote className="border-l-2 border-edge pl-2 text-xs text-fg-secondary" data-testid="bug-state-agent-reason">
               The coding agent: “{reason}”
@@ -206,46 +230,37 @@ export function BugStateBar(props: Props) {
   )
 }
 
-/**
- * A failed fix's quiet extras (ADR 0131 N3/N4): the way to the full output, and, when the repo's own
- * check blocks every fix, Try again as the second control and when the check first stopped a fix.
- */
-function FailedExtras({ bugState, onDispatch, githubConnected, dispatchBlockedReason, fixGate = 'can' }: Props) {
-  const block = bugState.repo_check
+/** A repo check that blocks every fix (ADR 0131 N3/N4) leads; Try again stays as the second control. */
+function RetrySecond({ onDispatch, githubConnected, dispatchBlockedReason }: Props) {
   return (
-    <>
-      {block && fixGate === 'can' ? (
-        // The bar's second control: the red Fix kind, tinted. `intent` would fill it beside the main button (ADR 0130 §7).
-        <Btn
-          size="sm"
-          className="shrink-0"
-          kind="fix"
-          variant="ghost"
-          onClick={onDispatch}
-          disabled={!githubConnected || Boolean(dispatchBlockedReason)}
-          title={dispatchBlockedReason ?? (githubConnected ? 'It stops the same way until the check passes in your repo.' : 'Connect GitHub so Mushi Mushi can open a pull request.')}
-          data-testid="bug-state-retry-secondary"
-        >
-          Try again
-        </Btn>
-      ) : null}
-      <span className="basis-full flex flex-wrap items-center gap-x-3 text-2xs text-fg-muted max-sm:order-last">
-        {block?.since ? <span data-testid="bug-state-repo-check-since">Stopping fixes since {consoleDate(block.since)} or earlier.</span> : null}
-        {bugState.action.kind === 'triage' ? null : (
-          <Btn kind="quiet" size="sm" variant="link" onClick={() => jumpTo(DETAILS_ID)} data-testid="bug-state-see-details">
-            See the details
-          </Btn>
-        )}
-      </span>
-    </>
+    // The red Fix kind, tinted. `intent` would fill it beside the main button (ADR 0130 §7).
+    <Btn
+      size="md"
+      className="shrink-0"
+      kind="fix"
+      variant="ghost"
+      onClick={onDispatch}
+      disabled={!githubConnected || Boolean(dispatchBlockedReason)}
+      title={dispatchBlockedReason ?? (githubConnected ? 'It stops the same way until the check passes in your repo.' : 'Connect GitHub so Mushi Mushi can open a pull request.')}
+      data-testid="bug-state-retry-secondary"
+    >
+      Try again
+    </Btn>
   )
 }
 
-/** In a retry button's place for a viewer (lib/fixGate): who can, never a dead button. */
-function FixViewerLine() {
+/** Under a failed fix's buttons: since when the repo's check stops fixes, and the way to the full output. */
+function FailedNotes({ bugState }: { bugState: BugState }) {
+  const since = bugState.repo_check?.since
+  if (!since && bugState.action.kind === 'triage') return null
   return (
-    <span className="shrink-0 text-sm text-fg-secondary" data-testid="bug-state-viewer">
-      {FIX_VIEWER_LINE}
+    <span className="flex flex-wrap items-center gap-x-3 text-2xs text-fg-muted">
+      {since ? <span data-testid="bug-state-repo-check-since">Stopping fixes since {consoleDate(since)} or earlier.</span> : null}
+      {bugState.action.kind === 'triage' ? null : (
+        <Btn kind="quiet" size="sm" variant="link" onClick={() => jumpTo(DETAILS_ID)} data-testid="bug-state-see-details">
+          See the details
+        </Btn>
+      )}
     </span>
   )
 }
@@ -254,7 +269,7 @@ function FixViewerLine() {
 function AgentAnswer({ text }: { text: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="basis-full space-y-1 max-sm:order-last">
+    <div className="space-y-1">
       <Btn kind="quiet" size="sm" variant="link" aria-expanded={open} onClick={() => setOpen((v) => !v)} data-testid="bug-state-answer-toggle">
         {open ? 'Hide the answer' : "Read the agent's whole answer"}
       </Btn>
@@ -301,6 +316,20 @@ function ReopenButton({ onReopen }: { onReopen: (reason?: string) => void }) {
   )
 }
 
+/** The one main button fills its row in a narrow pane, and stops growing in a wide one. */
+const WIDE = 'min-w-0 flex-1 basis-48 @xl:max-w-sm max-sm:min-h-11'
+
+/**
+ * The page's next step, black, as in the panel beside the list (ADR 0147 §7): it opens, copies or jumps,
+ * and starts nothing. A button that does start something keeps its own colour (ADR 0130).
+ */
+function NextStep({ onClick, href, to, children }: { onClick?: () => void; href?: string; to?: string; children: ReactNode }) {
+  const look = { className: btnClassName({ variant: 'primary', size: 'md', className: WIDE }), 'data-button-strength': 'main', 'data-testid': 'bug-state-action' }
+  if (to) return <Link to={to} {...look}>{children}</Link>
+  if (href) return <a href={href} target="_blank" rel="noopener noreferrer" {...look}>{children}</a>
+  return <button type="button" onClick={onClick} {...look}>{children}</button>
+}
+
 function MainAction({
   bugState,
   onDispatch,
@@ -312,27 +341,23 @@ function MainAction({
   noCode,
   onPromote,
   promoteBusy = false,
-  fixGate = 'can',
 }: Props & { noCode: boolean }) {
   const { action } = bugState
-  const common = { size: 'sm' as const, className: 'shrink-0', 'data-testid': 'bug-state-action' }
+  const common = { size: 'md' as const, className: WIDE, 'data-testid': 'bug-state-action' }
   switch (action.kind) {
     case 'fix':
       if (noCode) {
         return (
-          <Btn {...common} kind="open" variant="primary" onClick={() => jumpTo(EVIDENCE_ID)}>
-            Check the evidence
-          </Btn>
+          <NextStep onClick={() => jumpTo(EVIDENCE_ID)}>Check the evidence</NextStep>
         )
       }
       return (
-        <Btn kind="bring" glyph="copy" {...common} variant="primary" onClick={onCopyPrompt}>
+        <NextStep onClick={onCopyPrompt}>
+          <IconCopy size={14} />
           {copied ? 'Copied' : action.label}
-        </Btn>
+        </NextStep>
       )
     case 'retry':
-      if (fixGate === 'loading') return null
-      if (fixGate === 'viewer') return <FixViewerLine />
       return (
         <Btn
           {...common}
@@ -347,28 +372,18 @@ function MainAction({
     case 'review_pr':
       // The review bar on this page has the checks and Merge; GitHub is one more click from there.
       if (hasFixActions) {
-        return (
-          <Btn kind="open" {...common} variant="primary" onClick={() => jumpTo('report-fix-actions')}>
-            {action.label}
-          </Btn>
-        )
+        return <NextStep onClick={() => jumpTo('report-fix-actions')}>{action.label}</NextStep>
       }
       return action.url ? (
-        <Btn kind="open" {...common} variant="primary" href={action.url}>
-          {action.label} ↗
-        </Btn>
+        <NextStep href={action.url}>{action.label} ↗</NextStep>
       ) : null
     case 'connect_key':
       return (
-        <Btn kind="open" {...common} variant="primary" to={connectKeyHref(action.provider)}>
-          {action.label}
-        </Btn>
+        <NextStep to={connectKeyHref(action.provider)}>{action.label}</NextStep>
       )
     case 'triage':
       return (
-        <Btn {...common} kind="open" variant="primary" onClick={() => jumpTo(bugState.state === 'diagnosed' ? EVIDENCE_ID : 'report-next-step')}>
-          {action.label}
-        </Btn>
+        <NextStep onClick={() => jumpTo(bugState.state === 'diagnosed' ? EVIDENCE_ID : 'report-next-step')}>{action.label}</NextStep>
       )
     case 'link_shipped':
       // The batch merged without this fix's lines (R11): the "Shipped in PR #" form (ReportShippedIn).
@@ -385,9 +400,7 @@ function MainAction({
       ) : null
     case 'retry_diagnosis':
       return (
-        <Btn kind="open" {...common} variant="primary" onClick={() => jumpTo('report-pipeline')}>
-          {action.label}
-        </Btn>
+        <NextStep onClick={() => jumpTo('report-pipeline')}>{action.label}</NextStep>
       )
     default:
       return null

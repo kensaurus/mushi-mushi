@@ -71,6 +71,29 @@ export function authAliasesOf(source) {
   return aliases
 }
 
+/** The middleware list's own text plus every definition of a local alias it names (see authAliasesOf). */
+function gateTextOf(source, middleware, aliases) {
+  const parts = [middleware]
+  for (const ident of new Set(middleware.match(/[A-Za-z_$][\w$]*/g) ?? [])) {
+    if (!aliases.has(ident)) continue
+    const re = new RegExp(`(?:\\bconst\\s+${escapeRe(ident)}\\s*=|^\\s*${escapeRe(ident)}\\s*:)[^\\n]{0,200}`, 'gm')
+    parts.push(...(source.match(re) ?? []))
+  }
+  return parts.join(' ')
+}
+
+/**
+ * The registration text before the inline handler: its middleware list. The size limit (`limitBody`,
+ * _shared/body-limit.ts) is not a key check and says nothing about the caller, so it is left out.
+ */
+function middlewareTextOf(rest, nextRouteRe) {
+  const next = rest.search(nextRouteRe)
+  const registration = next === -1 ? rest : rest.slice(0, next)
+  const handlerAt = registration.search(HANDLER_RE)
+  const list = handlerAt === -1 ? registration : registration.slice(0, handlerAt)
+  return { middleware: list.replace(/\blimitBody\([^)]*\),/, ''), handlerAt }
+}
+
 /** A label for a middleware list that names a local alias (`readAuth`, `deps.workerAuth`). */
 function aliasLabelOf(middleware, aliases) {
   if (!aliases || aliases.size === 0) return null
@@ -88,10 +111,7 @@ function aliasLabelOf(middleware, aliases) {
  * middleware, a named handler) stays `unknown`.
  */
 export function inferAuth(rest, nextRouteRe = NEXT_ROUTE_RE, aliases = null) {
-  const next = rest.search(nextRouteRe)
-  const registration = next === -1 ? rest : rest.slice(0, next)
-  const handlerAt = registration.search(HANDLER_RE)
-  const middleware = handlerAt === -1 ? registration : registration.slice(0, handlerAt)
+  const { middleware, handlerAt } = middlewareTextOf(rest, nextRouteRe)
   const label = authLabelOf(middleware) ?? aliasLabelOf(middleware, aliases)
   if (label) return label
   if (handlerAt !== -1 && middleware.trim() === '') return 'public'
@@ -143,10 +163,10 @@ function routerAuthOf(source, name) {
       const [whenText, otherwiseText] = ternaryArms(text.slice(byMethod.index + byMethod[0].length))
       const when = authLabelOf(whenText)
       const otherwise = authLabelOf(otherwiseText)
-      if (when || otherwise) return { method: byMethod[1].toUpperCase(), when, otherwise }
+      if (when || otherwise) return { method: byMethod[1].toUpperCase(), when, otherwise, whenText, otherwiseText }
     }
     const label = authLabelOf(text)
-    if (label) return { method: null, when: label, otherwise: label }
+    if (label) return { method: null, when: label, otherwise: label, whenText: text, otherwiseText: text }
   }
   return null
 }
@@ -253,11 +273,17 @@ export function routesOf(source, rel) {
     const router = routers.get(match[1])
     if (!router) continue
     const method = match[2].toUpperCase()
-    const inline = inferAuth(source.slice(ROUTE_RE.lastIndex, ROUTE_RE.lastIndex + 800), nextRouteRe, aliases)
+    const rest = source.slice(ROUTE_RE.lastIndex, ROUTE_RE.lastIndex + 800)
+    const inline = inferAuth(rest, nextRouteRe, aliases)
     let auth = inline
+    let gate = gateTextOf(source, middlewareTextOf(rest, nextRouteRe).middleware, aliases)
     if ((inline === 'public' || inline === 'unknown') && router.auth) {
-      const routerAuth = router.auth.method && router.auth.method !== method ? router.auth.otherwise : router.auth.when
-      if (routerAuth) auth = routerAuth
+      const other = router.auth.method && router.auth.method !== method
+      const routerAuth = other ? router.auth.otherwise : router.auth.when
+      if (routerAuth) {
+        auth = routerAuth
+        gate = `${gateTextOf(source, other ? router.auth.otherwiseText : router.auth.whenText, aliases)} ${gate}`
+      }
     }
     // The registration's own text after the path (middleware and handler, up to its closing
     // parenthesis): the route manifest reads ownership checks from it. Not enumerable, so JSON
@@ -267,6 +293,8 @@ export function routesOf(source, rel) {
       const route = { method, path: joinPath(router.prefix, p), auth, file: rel }
       Object.defineProperty(route, 'body', { value: call.slice(call.indexOf(',') + 1), enumerable: false })
       Object.defineProperty(route, 'at', { value: match.index, enumerable: false })
+      // The auth middleware's source text: which key scopes it asks for (scripts/lib/caller-routes.mjs).
+      Object.defineProperty(route, 'gate', { value: gate, enumerable: false })
       routes.push(route)
     }
   }

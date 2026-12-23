@@ -214,3 +214,15 @@ describe('the sidebar collapse toggle sits at the top, away from sign-out', () =
     expect(sidebar().contains(toggles[0])).toBe(true)
   })
 })
+
+describe('the frame of Bugs (ADR 0153)', () => {
+  it('gives the page the whole column, and the skip link a place to put the keyboard', () => {
+    render()
+    const main = container!.querySelector<HTMLElement>('main')!
+    expect(main.dataset.pageFrame).toBe('panes')
+    const skip = [...container!.querySelectorAll<HTMLAnchorElement>('a')].find((a) => /skip to/i.test(a.textContent ?? ''))!
+    expect(skip.getAttribute('href')).toBe(`#${main.id}`)
+    main.focus()
+    expect(document.activeElement).toBe(main)
+  })
+})

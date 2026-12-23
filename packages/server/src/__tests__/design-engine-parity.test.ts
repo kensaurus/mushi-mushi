@@ -195,7 +195,7 @@ describe('the CLI check and the server scan agree', () => {
 
 type Handler = (c: Ctx, next?: () => Promise<void>) => Promise<unknown> | unknown
 interface Ctx {
-  req: { json: () => Promise<unknown>; param: (k: string) => string | undefined; query: () => undefined; header: () => undefined }
+  req: { raw: Request; json: () => Promise<unknown>; param: (k: string) => string | undefined; query: () => undefined; header: () => undefined }
   get: (k: string) => unknown
   set: (k: string, v: unknown) => void
   header: () => void
@@ -231,7 +231,7 @@ function ingestApp(db: ReturnType<typeof makeFakeDb>, act = vi.fn(async () => ({
         apiKeyBrowserSignals: { last_seen_origin: null, browser_seen_at: key.browserSeenAt ?? null },
       }
       const c: Ctx = {
-        req: { json: async () => body, param: () => undefined, query: () => undefined, header: () => undefined },
+        req: { raw: new Request('https://api.test/', { method: 'POST' }), json: async () => body, param: () => undefined, query: () => undefined, header: () => undefined },
         get: (k) => vars[k], set: (k, v) => { vars[k] = v }, header: () => {},
         json: (b, status = 200) => ({ body: b, status }),
       }

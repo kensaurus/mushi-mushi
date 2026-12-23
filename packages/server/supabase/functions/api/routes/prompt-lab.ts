@@ -3,7 +3,7 @@ import type { Variables } from '../types.ts';
 import { getServiceClient } from '../../_shared/db.ts';
 import { jwtAuth } from '../../_shared/auth.ts';
 import { logAudit } from '../../_shared/audit.ts';
-import { callerProjectIds } from '../shared.ts';
+import { dbWriteError, dbError, callerProjectIds } from '../shared.ts';
 import {
   CUSTOMIZABLE_PROMPT_STAGES,
   isCustomizablePromptStage,
@@ -373,7 +373,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
       if (error.code === '23505') {
         return c.json({ ok: false, error: { code: 'VERSION_TAKEN', message: `Version "${version}" already exists for this stage. Pick a new name: versions are never reused.` } }, 409);
       }
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+      return dbError(c, error);
     }
     await logAudit(db, projectId, userId, 'prompt.version_created', 'prompt_version', data!.id, {
       stage,
@@ -389,16 +389,16 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const body = await c.req.json().catch(() => ({}));
     const db = getServiceClient();
     const projectIds = await callerProjectIds(c, db, userId);
-    if (projectIds.length === 0) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    if (projectIds.length === 0) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
 
     const { data: existing } = await db
       .from('prompt_versions')
       .select('id, project_id, stage, version, prompt_template, judge_rubric, content_hash, is_active, is_candidate, traffic_percentage, archived_at')
       .eq('id', id)
       .maybeSingle();
-    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     if (existing.project_id && !projectIds.includes(existing.project_id)) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
     if (!existing.project_id) {
       // Global defaults are read-only from the UI to prevent shared corruption.
@@ -452,7 +452,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
         if (insertError.code === '23505') {
           return c.json({ ok: false, error: { code: 'VERSION_TAKEN', message: `Version "${newVersion}" already exists for this stage. Pick a new name.` } }, 409);
         }
-        return c.json({ ok: false, error: { code: 'DB_ERROR', message: insertError.message } }, 400);
+        return dbError(c, insertError);
       }
       await logAudit(db, existing.project_id, userId, 'prompt.version_created', 'prompt_version', created!.id, {
         stage: existing.stage,
@@ -511,7 +511,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const trafficFrom = existing.traffic_percentage ?? 0;
     const { error } = await db.from('prompt_versions').update(updates).eq('id', id);
     if (error)
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+      return dbWriteError(c, error);
     await logAudit(
       db,
       existing.project_id,
@@ -537,13 +537,13 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
     const id = c.req.param('id')!;
     const db = getServiceClient();
     const projectIds = await callerProjectIds(c, db, userId);
-    if (projectIds.length === 0) return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+    if (projectIds.length === 0) return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     const { data: existing } = await db
       .from('prompt_versions')
       .select('id, project_id, stage, version, content_hash, is_active, archived_at')
       .eq('id', id)
       .maybeSingle();
-    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    if (!existing) return c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'Not found, or not yours to see.' } }, 404);
     if (!existing.project_id) {
       return c.json(
         {
@@ -554,7 +554,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
       );
     }
     if (!projectIds.includes(existing.project_id)) {
-      return c.json({ ok: false, error: { code: 'FORBIDDEN' } }, 403);
+      return c.json({ ok: false, error: { code: 'FORBIDDEN', message: 'You do not have access to this.' } }, 403);
     }
     const denied = await projectConfigDenied(c, db, existing.project_id, userId, 'change prompts');
     if (denied) return denied;
@@ -570,7 +570,7 @@ export function registerPromptLabRoutes(app: Hono<{ Variables: Variables }>): vo
       .update({ archived_at: new Date().toISOString(), is_candidate: false, traffic_percentage: 0, rollout_canary_pct: 0 })
       .eq('id', id);
     if (error)
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: error.message } }, 400);
+      return dbError(c, error);
     await logAudit(db, existing.project_id, userId, 'prompt.archived', 'prompt_version', id, {
       stage: existing.stage,
       version: existing.version,

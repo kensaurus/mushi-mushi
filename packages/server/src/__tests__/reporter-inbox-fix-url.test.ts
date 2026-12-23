@@ -67,7 +67,7 @@ const attempt = (id: string, reportId: string, extra: Row = {}): Row => ({
 function seed(fixLink: boolean | 'no-row' = true) {
   db = makeFakeDb({
     reports: [
-      report('r-batch', 'fixed'),
+      report('2b000000-0000-4000-8000-000000000001', 'fixed'),
       report('r-own', 'fixed'),
       report('r-open', 'classified'),
       report('r-bad', 'resolved'),
@@ -75,7 +75,7 @@ function seed(fixLink: boolean | 'no-row' = true) {
     ],
     fix_attempts: [
       // Closed unmerged: the change shipped through the batch PR (§I.5).
-      attempt('f1', 'r-batch', { pr_state: 'closed', merged_at: null, merged_via_pr_number: 1392, merged_via_pr_url: BATCH }),
+      attempt('f1', '2b000000-0000-4000-8000-000000000001', { pr_state: 'closed', merged_at: null, merged_via_pr_number: 1392, merged_via_pr_url: BATCH }),
       attempt('f2', 'r-own', { pr_state: 'merged', merged_at: '2026-12-05T00:00:00Z', merged_via_pr_url: null }),
       // Not fixed yet: never linked, even with a merged PR.
       attempt('f3', 'r-open', { pr_state: 'merged', merged_at: '2026-12-05T00:00:00Z' }),
@@ -102,7 +102,7 @@ describe('GET /v1/reporter/reports: fix_url (plan A2, §I.5)', () => {
     const res = await get('/v1/reporter/reports')
     expect(res.status).toBe(200)
     const byId = new Map((res.json.data.reports as Array<Record<string, unknown>>).map((r) => [r.id, r]))
-    expect(byId.get('r-batch')!.fix_url).toBe(BATCH)
+    expect(byId.get('2b000000-0000-4000-8000-000000000001')!.fix_url).toBe(BATCH)
     expect(byId.get('r-own')!.fix_url).toBe('https://github.com/acme/app/pull/1391')
     expect(byId.get('r-open')!.fix_url).toBeNull()
     expect(byId.get('r-bad')!.fix_url).toBeNull()
@@ -128,8 +128,8 @@ describe('GET /v1/reporter/reports: fix_url (plan A2, §I.5)', () => {
     expect(rows.length).toBe(5)
     for (const row of rows) expect(row.fix_url).toBeNull()
     // The rest of the fix state is unchanged.
-    expect(rows.find((r) => r.id === 'r-batch')!.fix_rollout).toBe('checking')
-    const one = await get('/v1/reporter/reports/r-batch')
+    expect(rows.find((r) => r.id === '2b000000-0000-4000-8000-000000000001')!.fix_rollout).toBe('checking')
+    const one = await get('/v1/reporter/reports/2b000000-0000-4000-8000-000000000001')
     expect(one.json.data.report.fix_url).toBeNull()
   })
 
@@ -141,7 +141,7 @@ describe('GET /v1/reporter/reports: fix_url (plan A2, §I.5)', () => {
 
   it('the single-report read carries the same link', async () => {
     seed()
-    const res = await get('/v1/reporter/reports/r-batch')
+    const res = await get('/v1/reporter/reports/2b000000-0000-4000-8000-000000000001')
     expect(res.status).toBe(200)
     expect(res.json.data.report.fix_url).toBe(BATCH)
   })
@@ -155,11 +155,11 @@ describe('GET /v1/reporter/reports: a report Mushi Mushi confirmed, not the repo
   function seedAuto() {
     db = makeFakeDb({
       reports: [
-        report('r-auto', 'verified', { custom_metadata: auto, verified_at: null }),
-        report('r-said-yes', 'verified', { custom_metadata: auto, verified_at: new Date().toISOString() }),
+        report('2a000000-0000-4000-8000-000000000001', 'verified', { custom_metadata: auto, verified_at: null }),
+        report('2c000000-0000-4000-8000-000000000001', 'verified', { custom_metadata: auto, verified_at: new Date().toISOString() }),
         report('r-person', 'verified', { custom_metadata: {}, verified_at: new Date().toISOString() }),
       ],
-      fix_attempts: ['r-auto', 'r-said-yes', 'r-person'].map((id, i) => attempt(`fa${i}`, id, { pr_state: 'merged', merged_at: live, live_at: live })),
+      fix_attempts: ['2a000000-0000-4000-8000-000000000001', '2c000000-0000-4000-8000-000000000001', 'r-person'].map((id, i) => attempt(`fa${i}`, id, { pr_state: 'merged', merged_at: live, live_at: live })),
       project_repos: [],
       project_settings: [],
       reporter_report_follows: [],
@@ -171,14 +171,14 @@ describe('GET /v1/reporter/reports: a report Mushi Mushi confirmed, not the repo
     seedAuto()
     const list = await get('/v1/reporter/reports')
     const byId = new Map((list.json.data.reports as Array<Record<string, unknown>>).map((r) => [r.id, r]))
-    expect(byId.get('r-auto')).toMatchObject({ status: 'fixed', fix_rollout: 'live' })
-    expect(byId.get('r-said-yes')!.status).toBe('verified')
+    expect(byId.get('2a000000-0000-4000-8000-000000000001')).toMatchObject({ status: 'fixed', fix_rollout: 'live' })
+    expect(byId.get('2c000000-0000-4000-8000-000000000001')!.status).toBe('verified')
     expect(byId.get('r-person')!.status).toBe('verified')
     for (const row of byId.values()) expect(row).not.toHaveProperty('custom_metadata')
-    const one = await get('/v1/reporter/reports/r-auto')
+    const one = await get('/v1/reporter/reports/2a000000-0000-4000-8000-000000000001')
     expect(one.json.data.report.status).toBe('fixed')
     expect(one.json.data.can_verify).toBe(true)
-    expect((await get('/v1/reporter/reports/r-said-yes')).json.data.can_verify).toBe(false)
+    expect((await get('/v1/reporter/reports/2c000000-0000-4000-8000-000000000001')).json.data.can_verify).toBe(false)
   })
 })
 

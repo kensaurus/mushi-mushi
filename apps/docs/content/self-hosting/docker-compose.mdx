@@ -185,15 +185,19 @@ the MCP server reads `MUSHI_API_ENDPOINT`. The CLI needs https except on
   `127.0.0.1:8000`, behind `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`.
 - The database's scheduled jobs call your own functions through the internal
   gateway with a generated secret, never Mushi Mushi Cloud.
-- The crawler and the synthetic checks call public addresses only. To check an
-  app inside your own network, set `MUSHI_ALLOW_PRIVATE_APP_HOSTS=1` in `.env`
-  and run `docker compose up -d`. Give the app's address as an `https://` host
-  name, not an IP address or a `.local` name. Everyone who can edit an app's
-  inventory or crawler settings then chooses which internal host the server
-  calls. `mushi.sh update` does not change your compose files: if
+- The crawler, the synthetic checks, plugin webhooks and Jira call public
+  addresses only. To reach an app, a plugin webhook or Jira inside your own network, set
+  `MUSHI_ALLOW_PRIVATE_APP_HOSTS=1` in `.env` and run `docker compose up -d`.
+  Give the address as an `https://` host name, not an IP address or a `.local`
+  name. Everyone who can edit an app's inventory, crawler settings, plugins or
+  Jira address then chooses which internal host the server calls. Reward
+  webhooks call public addresses only, also with this setting. `mushi.sh update` does not change your compose files: if
   `docker-compose.mushi.yml` does not name the setting yet, add
   `MUSHI_ALLOW_PRIVATE_APP_HOSTS: ${MUSHI_ALLOW_PRIVATE_APP_HOSTS:-0}` under
   `functions`, `environment`.
+- An app's own file storage has to be at a public `https://` address too. For
+  storage inside your own network, set `MUSHI_ALLOW_PRIVATE_STORAGE_ENDPOINT=1`
+  the same way.
 
 ### What's running
 

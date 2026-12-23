@@ -21,6 +21,7 @@ import { readFixCi, rerunErrorText } from '../../lib/ciInfra'
 import type { CiInfraVerdict, CiOverview, CiRerunResult } from '../../lib/ciTypes'
 import { queuePositionForPr, queuePositionLine, repoFromPrUrl, type CiQueuePosition } from '../../lib/ciView'
 import { loadPipelineFix, runPipelineAction } from '../../lib/pipeline'
+import { useMayChangeReport } from '../../lib/reportWrite'
 import { PipelineActionDialog } from '../pipeline/PipelineActionDialog'
 
 interface Props {
@@ -60,6 +61,7 @@ export function FixCiFeedback({
   mergeableState = null,
   baseRef = null,
 }: Props) {
+  const mayChange = useMayChangeReport()
   const [conclusion, setConclusion] = useState(ciConclusion ?? null)
   const [status, setStatus] = useState(ciStatus ?? null)
   const [infra, setInfra] = useState<CiInfraVerdict | null>(ciInfra ?? null)
@@ -180,8 +182,8 @@ export function FixCiFeedback({
 
   const ghChecks = checksUrl(prUrl)
   const ciLink = queue ? `/ci?job=${encodeURIComponent(queue.jobId)}` : '/ci'
-  const showRerun = reading.canRerun || reading.infra || ciRed
-  const showRepair = ciRed
+  const showRerun = mayChange && (reading.canRerun || reading.infra || ciRed)
+  const showRepair = mayChange && ciRed
   const rerunBlocked = reading.state === 'waiting_for_runner' || reading.state === 'running'
   const failingLabel = failingChecks.length > 0 ? ` · ${failingChecks.slice(0, 8).join(', ')}` : ''
 
@@ -246,6 +248,8 @@ export function FixCiFeedback({
             <span aria-hidden="true" className="text-fg-faint select-none">·</span>
           </>
         )}
+        {mayChange && (
+          <>
         <button
           type="button"
           onClick={() => void handleRefresh()}
@@ -255,6 +259,8 @@ export function FixCiFeedback({
           {refreshing ? 'Refreshing CI…' : 'Refresh CI status'}
         </button>
         <span aria-hidden="true" className="text-fg-faint select-none">·</span>
+          </>
+        )}
         <a
           href={ghChecks}
           target="_blank"

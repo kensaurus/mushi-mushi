@@ -2,55 +2,47 @@
 /**
  * bootstrap-new-packages.mjs
  *
- * PROBLEM: With NPM_CONFIG_PROVENANCE=true, npm's OIDC Trusted Publisher
- * handshake requires a Trusted Publisher rule to be pre-configured on
- * npmjs.com for EACH package. For brand-new packages (not yet in the npm
- * registry), this rule doesn't exist yet — the OIDC exchange fails and
- * npm returns a misleading 404.
+ * PROBLEM: release.yml publishes with GitHub OIDC, and npm accepts that only
+ * from a package's Trusted Publisher rule. A rule can only be added to a
+ * package that exists, so the first version has to come from a person.
  *
- * SOLUTION: Before the main `changeset publish` step, detect any publishable
- * packages that do not yet exist in the registry, build them, and publish
- * them with NPM_TOKEN (no provenance). Once the package exists on npm, a
- * Trusted Publisher rule can be created via the npmjs.com UI, and future
- * releases will go through the normal OIDC-provenance path.
+ * SOLUTION: the person stages it from their own npm login and approves it with
+ * 2FA (https://docs.npmjs.com/staged-publishing). No npm token is created.
+ * Steps: docs/DEPLOYMENT.md §1.3.
  *
- * After this script runs, `changeset publish` will see these packages are
- * already at their current version and skip them (the "already published"
- * warning). The release overall still succeeds.
+ * USAGE (cwd = repo root):
+ *   node scripts/bootstrap-new-packages.mjs --check   # list new packages, exit 1 if any
+ *   node scripts/bootstrap-new-packages.mjs --stage   # stage them; build them first
  *
- * WHERE IT RUNS: .github/workflows/npm-bootstrap.yml (manual, behind the
- * `npm-bootstrap` environment) — NOT the Release workflow. release.yml holds
- * `id-token: write` and is the workflow npm's Trusted Publisher rules trust,
- * so it must not also hold a long-lived publish token. release.yml runs this
- * script with --check instead, which needs no token and fails the release
- * before `changeset publish` if a package still has to be bootstrapped.
- *
- * USAGE:
- *   node scripts/bootstrap-new-packages.mjs           # publish new packages
- *   node scripts/bootstrap-new-packages.mjs --check   # list them, exit 1 if any
- *
- * REQUIREMENTS (publish mode):
- *   - NODE_AUTH_TOKEN env var must be set (NPM_TOKEN with write access)
- *   - pnpm turbo run build must have already run
- *   - cwd = repo root
+ * --check is the guard in release.yml: it needs no login and stops the release
+ * before `changeset publish` gets a misleading 404 for a new package.
  *
  * EXIT CODE:
- *   0 — success (no new packages, or all new packages published)
- *   1 — one or more new packages failed to publish (or, with --check, exist)
+ *   0 — every new package was staged (with --check: there is none)
+ *   1 — nothing was staged, or a package failed (with --check: there is one)
  */
 
-import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { execSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const ROOT = process.cwd()
 const PUBLISH_ROOTS = ['packages']
 
+/** npm makes this public the moment a new package is staged, before any approval. */
+const PLACEHOLDER = '0.0.0-stage'
+
 const checkOnly = process.argv.includes('--check')
-const token = process.env.NODE_AUTH_TOKEN
-if (!checkOnly && !token) {
-  console.log('bootstrap-new-packages: NODE_AUTH_TOKEN not set — skipping (provenance mode)')
-  process.exit(0)
+if (!checkOnly && !process.argv.includes('--stage')) {
+  console.error('Usage: node scripts/bootstrap-new-packages.mjs --check | --stage')
+  process.exit(1)
+}
+
+/** Started by hand to stage, so a run that staged nothing is a failure. */
+function nothingStaged(why) {
+  console.error(`Nothing was staged: ${why}`)
+  process.exit(1)
 }
 
 /** Walk a directory, yielding every package.json (skipping node_modules/dist). */
@@ -64,9 +56,9 @@ function* walk(dir) {
 }
 
 /**
- * Check whether the package name already exists on npm. Reads the public
- * registry directly (no npm CLI, no auth), so --check works in a job whose
- * .npmrc only carries setup-node's placeholder token.
+ * Whether npm has a real version of the package. Reads the public registry
+ * directly (no npm CLI, no auth), so --check works in a job whose .npmrc only
+ * carries setup-node's placeholder token.
  */
 async function packageExistsOnNpm(name) {
   const url = `https://registry.npmjs.org/${name.replaceAll('/', '%2f')}`
@@ -74,8 +66,11 @@ async function packageExistsOnNpm(name) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const res = await fetch(url, { headers: { accept: 'application/vnd.npm.install-v1+json' } })
+      if (res.status === 200) {
+        const { versions = {} } = await res.json()
+        return Object.keys(versions).some((v) => v !== PLACEHOLDER)
+      }
       await res.body?.cancel()
-      if (res.status === 200) return true
       if (res.status === 404) return false
       last = `HTTP ${res.status}`
     } catch (err) {
@@ -83,15 +78,12 @@ async function packageExistsOnNpm(name) {
     }
     await new Promise((resolve) => setTimeout(resolve, attempt * 2000))
   }
-  // Only a definite 404 means "new". A registry hiccup must not block a
+  if (!checkOnly) nothingStaged(`npm gave no clear answer about ${name} (${last}).`)
+  // Only a definite answer means "new". A registry hiccup must not block a
   // release over 33 lookups; a package that really is new still fails loudly
   // at the OIDC publish.
   console.log(`::warning::could not confirm ${name} on npm (${last}); assuming it exists`)
   return true
-}
-
-async function shouldBootstrapPackage(pkg) {
-  return !(await packageExistsOnNpm(pkg.name))
 }
 
 // Collect publishable package names that are NOT on npm yet.
@@ -105,12 +97,13 @@ for (const root of PUBLISH_ROOTS) {
     if (pkg.private === true) continue
     if (!pkg.version) continue
     if (!pkg.name?.match(/^(@[a-z0-9-]+\/)?[a-z0-9-]+/)) continue
-    if (!(await shouldBootstrapPackage(pkg))) continue
+    if (await packageExistsOnNpm(pkg.name)) continue
     newPackages.push({ pkgPath, pkg, dir: join(pkgPath, '..') })
   }
 }
 
 if (newPackages.length === 0) {
+  if (!checkOnly) nothingStaged('npm already has every publishable package.')
   console.log('bootstrap-new-packages: all publishable packages already exist on npm.')
   process.exit(0)
 }
@@ -120,53 +113,41 @@ if (checkOnly) {
     console.log(`::error::${pkg.name} is not on npm yet, so the OIDC publish in release.yml cannot create it.`)
   }
   console.log(
-    'Run the "npm Bootstrap" workflow (npm-bootstrap.yml), add a Trusted Publisher rule for each ' +
-      'package on npmjs.com pointing at release.yml, then re-run the release.',
+    'A person has to stage and approve the first version, then add the Trusted Publisher rule: ' +
+      'docs/DEPLOYMENT.md §1.3. Then re-run the release.',
   )
   process.exit(1)
 }
 
-console.log(`bootstrap-new-packages: ${newPackages.length} new package(s) to bootstrap without provenance:`)
-for (const { pkg } of newPackages) {
-  console.log(`  ${pkg.name}@${pkg.version}`)
+const [major, minor] = execSync('npm --version', { encoding: 'utf8' }).trim().split('.').map(Number)
+if (major < 11 || (major === 11 && minor < 15)) nothingStaged('npm 11.15.0 or later is needed; Node 24 brings one.')
+try {
+  execSync('npm whoami', { stdio: 'ignore' })
+} catch {
+  nothingStaged('nobody is logged in to npm. Run `npm login` first.')
 }
 
-let failed = 0
+let staged = 0
 for (const { pkg, dir } of newPackages) {
-  console.log(`\n→ Publishing ${pkg.name}@${pkg.version} (no provenance)...`)
+  const out = mkdtempSync(join(tmpdir(), 'mushi-stage-'))
   try {
-    // MUST use `pnpm publish`, not bare `npm publish`. npm does not rewrite
-    // `workspace:^` / `workspace:*` specifiers — @mushi-mushi/mcp@0.10.0 shipped
-    // with `"@mushi-mushi/core": "workspace:^"` and broke `npx @mushi-mushi/mcp`.
-    execFileSync(
-      'pnpm',
-      ['publish', '--access', 'public', '--no-git-checks', '--provenance=false'],
-      {
-        cwd: dir,
-        stdio: 'pipe',
-        env: {
-          ...process.env,
-          NODE_AUTH_TOKEN: token,
-          NPM_CONFIG_PROVENANCE: 'false',
-        },
-        shell: true,
-      },
-    )
-    console.log(`  ✓ Published ${pkg.name}@${pkg.version}`)
-    console.log(`    NOTE: set up a Trusted Publisher rule on npmjs.com for ${pkg.name}`)
-    console.log(`    (https://www.npmjs.com/package/${pkg.name}) → Package Settings → Trusted Publishers`)
+    // pnpm packs, because npm ships `workspace:^` as it stands: that broke
+    // `npx @mushi-mushi/mcp` in 0.10.0.
+    execSync(`pnpm pack --pack-destination "${out}"`, { cwd: dir, stdio: 'inherit' })
+    const tarball = readdirSync(out).find((f) => f.endsWith('.tgz'))
+    // Provenance needs CI. The flag wins over `publishConfig.provenance`.
+    execSync(`npm stage publish ./${tarball} --access public --provenance=false`, { cwd: out, stdio: 'inherit' })
+    staged++
   } catch (err) {
-    const stderr = err.stderr?.toString() ?? ''
-    const stdout = err.stdout?.toString() ?? ''
-    console.error(`  ✗ Failed to publish ${pkg.name}@${pkg.version}:`)
-    console.error(stderr || stdout)
-    failed++
+    console.error(`${pkg.name}@${pkg.version} was not staged: ${err.message}`)
+  } finally {
+    rmSync(out, { recursive: true, force: true })
   }
 }
 
-if (failed > 0) {
-  console.error(`\nbootstrap-new-packages: ${failed} package(s) failed. Fix and re-run.`)
-  process.exit(1)
-}
-
-console.log('\nbootstrap-new-packages: all new packages bootstrapped successfully.')
+if (staged === 0) nothingStaged('see the errors above.')
+console.log(
+  `\nStaged ${staged} of ${newPackages.length}. They are not public until you approve them: ` +
+    'npmjs.com → Staged Packages, or `npm stage approve <stage-id>`. Next steps: docs/DEPLOYMENT.md §1.3.',
+)
+if (staged < newPackages.length) process.exit(1)

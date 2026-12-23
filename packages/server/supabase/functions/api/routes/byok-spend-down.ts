@@ -195,7 +195,7 @@ export function registerByokSpendDownRoutes(app: Hono<{ Variables: Variables }>)
         idleNote = projectsForKey.idleNote
         dispatchedToday = await keyDispatchesToday(db, row.id, now, foreignUniversal ? [...(sameOrg ?? [])] : undefined)
       } catch (err) {
-        return c.json({ ok: false, error: { code: 'DB_ERROR', message: err instanceof Error ? err.message : String(err) } }, 500)
+        return dbError(c, { message: err instanceof Error ? err.message : String(err) })
       }
       const visible = new Set<string>()
       const roles = new Map<string, string>()
@@ -322,7 +322,7 @@ export function registerByokSpendDownRoutes(app: Hono<{ Variables: Variables }>)
     try {
       role = (await userCanAccessProject(db, userId, projectId)).role
     } catch (err) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: err instanceof Error ? err.message : String(err) } }, 500)
+      return dbError(c, { message: err instanceof Error ? err.message : String(err) })
     }
     if (!role) return bad(c, 'NOT_FOUND', 'No such app.', 404)
     if (role !== 'owner' && role !== 'admin') {

@@ -26,6 +26,7 @@ import { lanesToWake } from './work-fresh-eyes-wake.ts'
 import { accountRoutingFrom, codeWorkRefusal, hostGuardsFrom, laneConfigFromRow, laneWriteNeeded, parseHeartbeat, type AccountRouting, type LaneConfig } from '../../_shared/work-lanes.ts'
 import { callerCanAccessProjects } from '../shared.ts'
 import { mergeCursorLoginReport, parseStoredCursorLogin, pendingCursorLogin, type CursorLoginReport } from '../../_shared/cursor-login.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 
 type Db = ReturnType<typeof getServiceClient>
 type Ctx = Context<{ Variables: Variables }>
@@ -177,7 +178,7 @@ async function heartbeat(c: Ctx, deps: WorkerHeartbeatDeps): Promise<Response> {
   const userId = c.get('userId') as string
   const claimRate = async (): Promise<Response | null> => {
     const rate = await deps.claimRateLimit(db, `work:${keyId}:heartbeat`, HEARTBEATS_PER_MINUTE, 60)
-    return rate.allowed ? null : err(c, 'RATE_LIMITED', 'Too many heartbeats; one a minute is enough.', 429)
+    return rate.allowed ? null : retryAfter(rate.retryAfterSec ?? 60, err(c, 'RATE_LIMITED', 'Too many heartbeats; one a minute is enough.', 429))
   }
   const raw = await c.req.json().catch(() => null)
   const parsed = parseHeartbeat(raw)

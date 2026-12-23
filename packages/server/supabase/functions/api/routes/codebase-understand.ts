@@ -14,6 +14,7 @@ import { log } from '../../_shared/logger.ts'
 import { runInBackground } from '../../_shared/background.ts'
 import { adminOrApiKey } from '../../_shared/auth.ts'
 import { toSseEvent } from '../../_shared/sse.ts'
+import { CLAUDE_THINKING_SILENCE_MS, pipeTextStream, StreamCutError } from '../../_shared/text-stream.ts'
 import { createTrace } from '../../_shared/observability.ts'
 import {
   CODEBASE_ASSIST_EFFORT,
@@ -93,11 +94,8 @@ function assistText(r: {
   return { text: r.text, usage: r.usage, experimental_providerMetadata: r.experimental_providerMetadata ?? null }
 }
 
-/** The streamed Atlas chat, whichever provider served it. */
-interface AssistStream {
-  textStream: AsyncIterable<string>
-  usage: Promise<{ promptTokens: number; completionTokens: number }>
-}
+/** Token counts of the streamed Atlas chat, whichever provider served it; undefined when it sent none. */
+type AssistStreamUsage = { promptTokens: number; completionTokens: number } | undefined
 
 function deriveThreadTitle(firstUserMessage: string): string {
   const t = firstUserMessage.replace(/\s+/g, ' ').trim()
@@ -200,7 +198,7 @@ async function claimCodebaseChatRateLimit(userId: string): Promise<Response | nu
         ok: false,
         error: { code: 'RATE_LIMITED', message: 'Codebase chat hourly limit reached (120/hour).' },
       }),
-      { status: 429, headers: { 'Content-Type': 'application/json' } },
+      { status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '3600' } },
     )
   }
   routeLog.warn('codebase chat rate limit RPC failed', { error: rateErr.message })
@@ -488,13 +486,19 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
 
       await stream.write(toSseEvent({ threadId, citations }, { event: 'start' }))
 
+      // Inside the failover, so a provider that fails before its first word hands over to the next.
+      const write = async (delta: string) => {
+        acc += delta
+        await stream.write(toSseEvent({ delta }, { event: 'delta' }))
+      }
       try {
-        const { result, usedProvider, model: routeModel, fallbackUsed: routeFallback } = await withAnthropicOrOpenAi(
+        const { result: usage, usedProvider, model: routeModel, fallbackUsed: routeFallback } = await withAnthropicOrOpenAi(
           db,
           projectId,
-          async (key): Promise<AssistStream> => {
+          async (key): Promise<AssistStreamUsage> => {
             keySource = key.source
-            const streamed = claudeStreamText({
+            const { usage } = await pipeTextStream(({ abortSignal }) => claudeStreamText({
+              abortSignal,
               apiKey: key.key,
               model: key.model ?? CODEBASE_ASSIST_MODEL,
               effort: CODEBASE_ASSIST_EFFORT,
@@ -509,32 +513,28 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
                 ...body.messages!.slice(-10).map((m) => ({ role: m.role, content: m.content })),
               ],
               maxTokens: 900 + THINKING_HEADROOM_TOKENS,
-            })
-            return { textStream: streamed.textStream, usage: streamed.usage }
+            }), write, { thinkingMs: CLAUDE_THINKING_SILENCE_MS })
+            return usage
           },
-          async (key): Promise<AssistStream> => {
+          async (key): Promise<AssistStreamUsage> => {
             keySource = key.source
             const [{ openAiProvider }, { streamText }] = await Promise.all([import('../../_shared/openai-compat.ts'), import('../../_shared/ai-sdk.ts')])
             const openai = openAiProvider({
               apiKey: key.key,
               ...(key.baseUrl ? { baseURL: key.baseUrl } : {}),
             })
-            const streamed = streamText({
+            const { usage } = await pipeTextStream((hooks) => streamText({
+              ...hooks,
               model: openai(key.model ?? ASSIST_FALLBACK),
               system: systemPrompt,
               messages: body.messages!.slice(-10).map((m) => ({ role: m.role, content: m.content })),
               maxTokens: 900,
-            })
-            return { textStream: streamed.textStream, usage: streamed.usage }
+            }), write)
+            return usage
           },
           { feature: 'codebase-understand-stream', tier: 'fast' },
         )
         usedModel = routeModel ?? (usedProvider === 'openai' ? ASSIST_FALLBACK : CODEBASE_ASSIST_MODEL)
-        for await (const delta of result.textStream) {
-          acc += delta
-          await stream.write(toSseEvent({ delta }, { event: 'delta' }))
-        }
-        const usage = await result.usage
         inputTokens = usage?.promptTokens
         outputTokens = usage?.completionTokens
 
@@ -599,13 +599,27 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
         await stream.write(toSseEvent({ done: true }, { event: 'done' }))
       } catch (err) {
         await trace.end()
-        const code = err instanceof LlmFailoverError ? 'NO_LLM_KEY' : 'LLM_ERROR'
-        await stream.write(
-          toSseEvent(
-            { code, message: err instanceof Error ? err.message : String(err) },
-            { event: 'error' },
-          ),
-        )
+        const message = err instanceof Error ? err.message : String(err)
+        void logLlmInvocation(db, {
+          projectId,
+          functionName: 'codebase-chat',
+          stage: 'codebase-chat-stream',
+          primaryModel: CODEBASE_ASSIST_MODEL,
+          usedModel,
+          fallbackUsed: false,
+          status: 'error',
+          errorMessage: message,
+          latencyMs: Date.now() - started,
+          keySource,
+          langfuseTraceId: trace.id,
+        })
+        // NO_LLM_KEY swaps the whole panel for "add a key": only when there is none.
+        const error = err instanceof StreamCutError
+          ? { code: 'STREAM_CUT', message }
+          : err instanceof LlmFailoverError && err.code === 'ALL_KEYS_EXHAUSTED'
+            ? { code: 'LLM_UNAVAILABLE', message: 'No AI provider could answer. Ask again in a moment.' }
+            : { code: err instanceof LlmFailoverError ? 'NO_LLM_KEY' : 'LLM_ERROR', message }
+        await stream.write(toSseEvent(error, { event: 'error' }))
       }
     })
   })

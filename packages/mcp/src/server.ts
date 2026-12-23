@@ -4501,7 +4501,6 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             'fixing',
             'fixed',
             'resolved',
-            'verified',
             'reopened',
             'dismissed',
           ])
@@ -5474,6 +5473,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .string()
           .nullable()
           .describe('GitHub PR URL when openPr=true and GitHub is connected'),
+        prReason: z.string().optional().describe('Why no PR was opened, when openPr=true and prUrl is null'),
         approvalStatus: z
           .string()
           .describe('pending_review | approved — follows automationMode and project defaults'),
@@ -5495,6 +5495,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       const data = await apiCall<{
         qaStoryId: string;
         prUrl: string | null;
+        prReason?: string;
         approvalStatus: string;
         needsHumanReview: boolean;
       }>(`/v1/admin/inventory/${projectId}/stories/${storyNodeId}/generate-test`, {
@@ -5503,6 +5504,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           automation_mode: automationMode,
           base_url: baseUrl,
           open_pr: openPr,
+          with_pr_reason: true,
         }),
       });
       return jsonResult(data);
@@ -5519,10 +5521,12 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
         projectId: z.string().optional().describe('Project id (defaults to the configured project; one project per call)'),
       }),
     },
-    async ({ projectId }) => {
+    async ({ projectId: requested }) => {
+      const pid = requested ?? config.projectId;
+      if (!pid) throw new MushiApiError(400, 'MISSING_PROJECT_ID', 'projectId is required');
       const data = await apiCall<{ improved: number }>('/v1/admin/pdca/improve-qa-stories', {
         method: 'POST',
-        body: JSON.stringify({ project_id: projectId }),
+        body: JSON.stringify({ project_id: pid }),
       });
       return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
     },
@@ -5958,33 +5962,14 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
           .describe('Whether to include recent backend error logs (default: true).'),
       }),
     },
-    async ({ projectId: requested, includeLogs = true }) => {
-      const pid = requested ?? config.projectId;
-      if (!pid) throw new MushiApiError(400, 'MISSING_PROJECT_ID', 'projectId is required');
-
-      const [schemaRes, advisorsRes, logsRes] = await Promise.allSettled([
-        apiCall<unknown>(`/v1/admin/projects/${pid}/backend/schema`),
-        apiCall<unknown>(`/v1/admin/projects/${pid}/db-advisors`),
-        includeLogs
-          ? apiCall<unknown>(`/v1/admin/projects/${pid}/backend/logs?service=api`)
-          : Promise.resolve(null),
-      ]);
-
-      const result = {
-        schema:
-          schemaRes.status === 'fulfilled' ? schemaRes.value : { error: String(schemaRes.reason) },
-        advisors:
-          advisorsRes.status === 'fulfilled'
-            ? advisorsRes.value
-            : { error: String(advisorsRes.reason) },
-        logs:
-          logsRes.status === 'fulfilled'
-            ? logsRes.value
-            : includeLogs
-              ? { error: String(logsRes.reason) }
-              : null,
-      };
-      return jsonResult(result);
+    async () => {
+      // The routes behind it take a console session only, and this server always holds an API key.
+      throw new MushiApiError(
+        403,
+        'CONSOLE_SIGN_IN_REQUIRED',
+        'Backend health needs a console sign-in; an API key cannot read the linked database\'s tables, advisors and logs. ' +
+          'Open the project in the Mushi Mushi console, or use run_fullstack_audit, which works with this key.',
+      );
     },
   );
 

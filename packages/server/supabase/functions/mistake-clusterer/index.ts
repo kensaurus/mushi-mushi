@@ -22,6 +22,7 @@
  */
 
 import { openAiProvider } from '../_shared/openai-compat.ts'
+import { buildClusterPrompt, type ClusterReport } from '../_shared/cluster-prompt.ts'
 import { reportsForModel } from '../_shared/report-for-model.ts'
 import { generateObject } from 'npm:ai@4'
 import { z } from 'npm:zod@3'
@@ -246,19 +247,7 @@ Deno.serve(
 
         if (!members?.length) continue
 
-        const reportSummaries = reportsForModel(members)
-          .map((m) => {
-            const r = m.reports as { title?: string; description?: string; category?: string }
-            return `- [${r.category ?? 'unknown'}] ${r.title ?? ''}: ${(r.description ?? '').slice(0, 200)}`
-          })
-          .join('\n')
-
-        const prompt = `You are a quality-assurance engineer reviewing a cluster of ${members.length} bug reports to determine if they describe the same root problem.
-
-Reports in this cluster:
-${reportSummaries}
-
-Rate the semantic coherence of this cluster and suggest how to name and summarise it.`
+        const prompt = buildClusterPrompt(reportsForModel(members).map((m) => m.reports as ClusterReport))
 
         try {
           // The project's own keys first, then the platform keys through the

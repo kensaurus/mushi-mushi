@@ -63,10 +63,11 @@
 import type { Hono } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { jwtAuth } from '../../_shared/auth.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { getServiceClient } from '../../_shared/db.ts'
 import { type AuditEntry, requireAudit } from '../../_shared/audit-required.ts'
 import { log } from '../../_shared/logger.ts'
-import { accessibleProjectIds, callerCanAccessProject, userCanAccessProject } from '../shared.ts'
+import { dbError, accessibleProjectIds, callerCanAccessProject, userCanAccessProject } from '../shared.ts'
 import { asRead } from '../../_shared/request-write-scope.ts'
 import { viewerOnly } from '../viewer-gate.ts'
 import { claimIpRateLimit, extractClientIp } from './cli-auth.ts'
@@ -234,7 +235,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
   // POST /v1/mcp-oauth/register  (public)
   // Public clients only (token_endpoint_auth_method 'none'); PKCE carries the
   // proof-of-possession, so no client_secret is issued.
-  app.post('/v1/mcp-oauth/register', async (c) => {
+  app.post('/v1/mcp-oauth/register', limitBody('sdk'), async (c) => {
     const db = getServiceClient()
     const ip = await oauthCallerIp(c)
     const body = (await c.req.json().catch(() => ({}))) as {
@@ -571,7 +572,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
         },
     )
     if (keyErr) {
-      return c.json({ ok: false, error: { code: 'DB_ERROR', message: keyErr.message } }, 500)
+      return dbError(c, keyErr)
     }
     const refreshToken = await issueRefreshToken(db, {
       apiKeyId: keyId,
@@ -685,7 +686,7 @@ export function registerMcpOauthRoutes(app: Hono<{ Variables: Variables }>): voi
   //       new refresh token. The old refresh token is spent; presenting it
   //       again ends the connection (ADR 0097).
   // Form-urlencoded per RFC 6749; JSON is accepted too (readOAuthParams).
-  app.post('/v1/mcp-oauth/token', async (c) => {
+  app.post('/v1/mcp-oauth/token', limitBody('sdk'), async (c) => {
     const db = getServiceClient()
     const ip = await oauthCallerIp(c)
     const tooMany = (retryAfterSeconds: number) => {

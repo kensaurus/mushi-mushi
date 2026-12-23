@@ -55,7 +55,7 @@ mushi fix <reportId> --wait                         # the built-in fixer opens a
 mushi fixes merge <fixId>                           # ask to merge it; a person approves in the console (--wait to wait)
 mushi upgrade                                       # bump @mushi-mushi/* to the latest stable
 mushi upgrade --check                               # CI: exit 0 current, 1 outdated, 2 registry down
-mushi sourcemaps upload --release "$GITHUB_SHA" --dir ./dist
+mushi sourcemaps upload --release "$GITHUB_SHA" --dir ./dist   # records which source maps a release has; does not make stacks readable
 mushi ux ui                                         # the local UX studio (see @mushi-mushi/ux)
 ```
 

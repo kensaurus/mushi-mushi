@@ -4,6 +4,7 @@
  *          Covers all 4 check branches and --json exit-code semantics.
  */
 
+import { refusalOf } from '../../../scripts/lib/caller-routes.mjs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -296,6 +297,12 @@ describe('checkCliAuthPath', () => {
     const creds = checks.find((c) => c.name === 'Saved credentials valid');
     expect(creds?.ok).toBe(true);
     expect(creds?.detail).toContain('Demo');
+
+    // The mock answers any request: ask the api whether it has this one.
+    const calls = (doFetch as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<[string, RequestInit?]>;
+    const whoami = calls.find(([url]) => url.endsWith('/v1/sync/whoami'));
+    expect(whoami).toBeDefined();
+    expect(refusalOf({ method: whoami![1]?.method ?? 'GET', path: '/v1/sync/whoami', scopes: ['report:write'] })).toBeNull();
   });
 
   it('warns (not fails) when no credentials are saved yet', async () => {

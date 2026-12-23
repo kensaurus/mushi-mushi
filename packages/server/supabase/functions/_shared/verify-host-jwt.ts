@@ -192,7 +192,8 @@ export interface JwtVerificationResult {
 export async function verifyHostJwt(opts: {
   token: string;
   projectId: string;
-  endUserId: string;
+  /** Marked verified on success. Left out while the person is not looked up yet: call markJwtVerified after. */
+  endUserId?: string;
   /**
    * The end user's external id. The token's `sub` must equal it before the
    * end user is marked verified: without this, any valid host JWT (for any
@@ -254,13 +255,17 @@ export async function verifyHostJwt(opts: {
     throw new Error("JWT subject does not match the end user");
   }
 
-  // Persist jwt_verified_at on end_users
+  if (opts.endUserId) await markJwtVerified(db, opts.endUserId);
+
+  return { sub: payload.sub, provider: matchedProvider.provider, payload };
+}
+
+/** Record that a proof for this person (host JWT or signed user token) was checked. Payout runs read it (isJwtVerified). */
+export async function markJwtVerified(db: ReturnType<typeof getServiceClient>, endUserId: string): Promise<void> {
   await db
     .from("end_users")
     .update({ jwt_verified_at: new Date().toISOString() })
-    .eq("id", opts.endUserId);
-
-  return { sub: payload.sub, provider: matchedProvider.provider, payload };
+    .eq("id", endUserId);
 }
 
 /**

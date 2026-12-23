@@ -8,6 +8,7 @@ import { getServiceClient } from '../../_shared/db.ts';
 import { log } from '../../_shared/logger.ts';
 import { reportError } from '../../_shared/sentry.ts';
 import { apiKeyAuth, jwtAuth, adminOrApiKey, requireApiKeyScope } from '../../_shared/auth.ts';
+import { limitBody } from '../../_shared/body-limit.ts';
 import {
   requireFeature,
   resolveActiveEntitlement,
@@ -51,7 +52,7 @@ export function registerCodebaseRoutes(app: Hono<{ Variables: Variables }>): voi
   // indexing should use the GitHub App webhook path.
   // ============================================================
 
-  app.post('/v1/admin/codebase/upload', apiKeyAuth, requireApiKeyScope('mcp:write'), async (c) => {
+  app.post('/v1/admin/codebase/upload', apiKeyAuth, requireApiKeyScope('mcp:write'), limitBody('report'), async (c) => {
     const projectId = c.get('projectId') as string;
     const body = (await c.req.json().catch(() => ({}))) as {
       projectId?: string;

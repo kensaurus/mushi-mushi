@@ -9,13 +9,14 @@
  * installed widget reads) or changes a project_settings default, customers
  * need an upgrade note they can read in the console (What's new), saying:
  *   - what changes for them,
- *   - whether the new behaviour is safer by default, opt-in, or unchanged for
- *     existing apps (owner rule 2026-12-05: never a silent riskier default),
+ *   - whether the new behaviour is safer by default, opt-in, unchanged for
+ *     existing apps, or applies to apps that use the feature already (owner
+ *     rule 2026-12-05: never a silent riskier default),
  *   - how to turn it off.
  *
  * A PR that touches one of those paths must add an entry to
  * apps/admin/public/changelog.json (an id not on the base) with an `upgrade`
- * block: { "change": "...", "default": "safer" | "opt-in" | "unchanged",
+ * block: { "change": "...", "default": "safer" | "opt-in" | "unchanged" | "applies",
  * "turnOff": "..." }. A PR whose change is not customer-visible says so in its
  * body, on its own line: `Behaviour note: none - <reason of 10+ characters>`
  * (CI passes the body as PR_BODY).
@@ -45,7 +46,7 @@ const MIGRATION = /^packages\/server\/supabase\/migrations\/[^/]+\.sql$/
 /** An added migration line that sets a project_settings default. */
 const SETTINGS_DEFAULT = /project_settings[\s\S]*\bdefault\b/i
 
-export const DEFAULTS = ['safer', 'opt-in', 'unchanged']
+export const DEFAULTS = ['safer', 'opt-in', 'unchanged', 'applies']
 export const SKIP_LINE = /^\s*Behaviour note:\s*none\s*[-:–—]\s*(.{10,})$/im
 
 /**

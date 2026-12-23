@@ -1,5 +1,5 @@
 name: 'Mushi Mushi CI Step'
-description: 'One step for your existing CI job: upload source maps, and optionally send the portfolio checks (radar scan, recipe check) to Mushi.'
+description: 'One step for your existing CI job: send the portfolio checks (radar scan, recipe check) to Mushi, and optionally record which source maps a release has.'
 author: 'Kenji Sakuramoto'
 branding:
   icon: upload-cloud
@@ -11,14 +11,14 @@ branding:
 # Every input reaches the shell through `env:`, never as `${{ inputs.* }}`
 # inside `run:`, so an input value can't inject shell.
 #
-# Source-map upload stays on by default, so existing users keep the same
-# behaviour. The portfolio checks are opt-in:
+# Every part is off until you turn it on. `upload-sourcemaps` was on by default
+# until 2026-12-23. It records file names, hashes and sizes; Mushi does not use
+# source maps to make stack traces readable.
 #
 #   - uses: actions/checkout@v4          # radar/recipe read the repo
 #   - uses: kensaurus/mushi-mushi/packages/cli@<ref>
 #     with:
 #       api-key: ${{ secrets.MUSHI_INGEST_KEY }}
-#       upload-sourcemaps: 'false'
 #       radar-scan: 'true'
 #       recipe-check: 'true'
 inputs:
@@ -38,11 +38,11 @@ inputs:
     required: false
     default: '.'
   upload-sourcemaps:
-    description: 'Upload source maps (the original behaviour of this action). Set to false for a checks-only step.'
+    description: 'Record which source maps the release has: file name, hash and size. The content is not kept, and stack traces do not become readable. Off by default since 2026-12-23.'
     required: false
-    default: 'true'
+    default: 'false'
   release:
-    description: 'Release identifier the source maps belong to (e.g. the git SHA or a semver tag). Must match the `release` your SDK reports at runtime.'
+    description: 'Release the source maps are recorded under (e.g. the git SHA or a semver tag).'
     required: false
     default: ${{ github.sha }}
   sourcemaps-dir:
@@ -50,7 +50,7 @@ inputs:
     required: false
     default: './dist'
   dry-run:
-    description: 'List the source-map files that would be uploaded without uploading them.'
+    description: 'List the source-map files without sending anything.'
     required: false
     default: 'false'
   radar-scan:
@@ -68,7 +68,7 @@ inputs:
 
 outputs:
   uploaded:
-    description: 'true when the sourcemaps upload step completed.'
+    description: 'true when the source-map step ran and completed.'
     value: ${{ steps.upload.outputs.uploaded }}
   radar-pushed:
     description: 'true when the radar scan results reached Mushi.'
@@ -85,7 +85,7 @@ runs:
       with:
         node-version: '20'
 
-    - name: Upload source maps
+    - name: Record source maps
       id: upload
       if: inputs.upload-sourcemaps == 'true'
       shell: bash
@@ -166,7 +166,7 @@ runs:
         fi
 
 # ── Pair with report-coverage gating ────────────────────────────────────────────
-# This action uploads source maps and sends the portfolio checks. To also gate a
+# This action sends the portfolio checks. To also gate a
 # merge on Mushi report classification coverage, add the node action in the
 # same job:
 #

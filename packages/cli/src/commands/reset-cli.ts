@@ -1,42 +1,27 @@
 import type { Command } from 'commander';
-import { loadConfig } from '../config.js';
-import { apiCall } from '../cli-shared.js';
-import { printErrLine, printLine } from '../print.js';
+import { printResult } from '../cli-shared.js';
+import { consoleUrl, resolveConsoleUrlSync } from '../console-url.js';
+import { printErrLine } from '../print.js';
 
+/**
+ * There is no reset on the server: an app is deleted whole, by an owner or
+ * admin who types its name in the console, and an API key cannot do that. The
+ * command stays so that old scripts get this answer and an exit code of 1.
+ */
 export function registerResetCommand(program: Command): void {
   program
     .command('reset [projectId]')
-    .description(
-      'Archive a project and wipe its test data (codebase_files, fix_attempts, reports). ' +
-        'Speeds up re-running the full onboarding flow from scratch. ' +
-        'Requires `--confirm` to prevent accidents.',
-    )
-    .option('--confirm', 'Required safety flag — must pass to proceed')
+    .description('Deletes nothing: says where an owner or admin deletes an app in the console')
+    .option('--confirm', 'Accepted for old scripts; changes nothing')
     .option('--json', 'Machine-readable output')
-    .action(async (projectId: string | undefined, opts: { confirm?: boolean; json?: boolean }) => {
-      const config = loadConfig()
-      const resolvedId = projectId ?? config.projectId
-      if (!config.apiKey) { printErrLine('Run `mushi login` first'); process.exit(1) }
-      if (!resolvedId) { printErrLine('Provide a projectId or set one via `mushi config projectId <uuid>`'); process.exit(1) }
-      if (!opts.confirm) {
-        printErrLine(
-          `This will archive project ${resolvedId} and delete all its reports, fix_attempts, and codebase_files.\n` +
-            'Re-run with --confirm to proceed.',
-        )
-        process.exit(1)
-      }
-      const data = await apiCall(
-        `/v1/admin/projects/${resolvedId}/reset`,
-        config,
-        { method: 'POST' },
-      ) as unknown as Record<string, unknown>
-      if (opts.json) {
-        console.log(JSON.stringify(data, null, 2))
-      } else if ((data as Record<string, unknown>).ok) {
-        printLine(`Project ${resolvedId} archived and test data wiped.`)
-      } else {
-        printErrLine('Reset failed:', JSON.stringify(data, null, 2))
-        process.exit(1)
-      }
+    .action((_projectId: string | undefined, opts: { json?: boolean }) => {
+      const message =
+        'Nothing was deleted. The command line cannot reset or delete an app. ' +
+        `An owner or admin deletes the whole app, with all its reports, in the console: ${consoleUrl(resolveConsoleUrlSync(), '/projects')}`
+      printResult(
+        { ok: false, error: { code: 'CONSOLE_ONLY', message } },
+        { json: opts.json, render: () => printErrLine(message) },
+      )
+      process.exit(1)
     })
 }

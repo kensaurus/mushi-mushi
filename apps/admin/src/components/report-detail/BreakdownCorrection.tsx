@@ -57,7 +57,7 @@ export function BreakdownCorrection({ reportId, current, onChanged }: Props) {
 
   return (
     <>
-      <Btn kind="open" size="sm" variant="ghost" onClick={() => setOpen(true)} data-testid="fbs-correct">
+      <Btn kind="open" glyph="none" size="sm" variant="link" className="px-0! text-xs! font-normal! underline decoration-edge underline-offset-2" onClick={() => setOpen(true)} data-testid="fbs-correct">
         Not how it broke?
       </Btn>
       {open ? (

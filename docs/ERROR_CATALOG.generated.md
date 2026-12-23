@@ -9,7 +9,7 @@ Every admin / SDK / webhook failure should return:
 { "ok": false, "error": { "code": "<CODE>", "message": "<safe text>", "requestId": "<optional>" } }
 ```
 
-## Codes (63)
+## Codes (100)
 
 | Code | Group |
 | --- | --- |
@@ -25,6 +25,10 @@ Every admin / SDK / webhook failure should return:
 | `UNAUTHORIZED` | Auth / identity |
 | `FORBIDDEN` | Auth / identity |
 | `SERVER_MISCONFIGURED` | Auth / identity |
+| `STALE_REQUEST` | Transport |
+| `INVALID_HMAC` | Validation |
+| `BAD_SIGNATURE` | Validation |
+| `IDENTITY_SUBJECT_MISMATCH` | Transport |
 | `NO_ORG` | Tenant / scope |
 | `ORG_REQUIRED` | Tenant / scope |
 | `NO_ORGANIZATION` | Tenant / scope |
@@ -53,6 +57,39 @@ Every admin / SDK / webhook failure should return:
 | `EXPIRED` | Validation |
 | `INVALID_CONFIRM_TOKEN` | Auth / identity |
 | `UNSUPPORTED_STORAGE_PROVIDER` | Transport |
+| `MISSING_USER_ID` | Transport |
+| `USER_NOT_FOUND` | Validation |
+| `MISSING_PROJECT_ID` | Tenant / scope |
+| `PROJECT_MISMATCH` | Tenant / scope |
+| `INVALID_CATEGORY` | Validation |
+| `INVALID_ACTIVITY_BATCH` | Validation |
+| `INVALID_EVENT_BATCH` | Validation |
+| `INVALID_SESSION_EVENT` | Validation |
+| `INVALID_DISCOVERY_EVENT` | Validation |
+| `SERVER_ONLY_ACTION` | Transport |
+| `PAYLOAD_TOO_LARGE` | Transport |
+| `SPAN_TOO_LARGE` | Transport |
+| `MISSING_TRACE` | Transport |
+| `INVALID_TRACE` | Validation |
+| `INGEST_ERROR` | Transport |
+| `EMPTY_REPLY` | Transport |
+| `REPLY_TOO_LONG` | Transport |
+| `INVALID_FEEDBACK_SIGNAL` | Validation |
+| `ALREADY_APPLIED` | Transport |
+| `NOT_REOPENABLE` | Transport |
+| `EMAIL_NOT_AVAILABLE` | Transport |
+| `EMAIL_SEND_FAILED` | Transport |
+| `PUSH_NOT_AVAILABLE` | Transport |
+| `RATE_LIMIT_UNAVAILABLE` | Validation |
+| `END_USER_RESOLVE_FAILED` | Transport |
+| `CONSENT_WRITE_FAILED` | Transport |
+| `EXPORT_FAILED` | Transport |
+| `LEGAL_HOLD` | Transport |
+| `EMPTY_MESSAGE` | Transport |
+| `ASSISTANT_DISABLED` | Transport |
+| `ASSISTANT_ERROR` | Transport |
+| `ASSISTANT_NEEDS_KEY` | Transport |
+| `ASSISTANT_UNAVAILABLE` | Transport |
 | `DB_ERROR` | Persistence |
 | `RPC_ERROR` | Persistence |
 | `INSERT_FAILED` | Persistence |

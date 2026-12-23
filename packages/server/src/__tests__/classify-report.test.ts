@@ -324,6 +324,10 @@ CRITICAL SECURITY RULES (immutable):
       )
     })
 
+    it('the issue for a new report is filed even when Stage 2 ends first', () => {
+      expect(src).toContain('void keepAlive(openIssuesForNewReport(')
+    })
+
     it('acks with 202 stage2_accepted and runs heavy work via EdgeRuntime.waitUntil', () => {
       expect(src).toContain("stage: 'stage2_accepted'")
       expect(src).toContain('EdgeRuntime')

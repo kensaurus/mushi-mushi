@@ -18,6 +18,11 @@ function keyWords(text: string): Set<string> {
   return new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).map((w) => w.slice(0, 5)))
 }
 
+/** A sentence cut from the middle of one starts with a capital; a name such as useEffect or iPhone stays as written. */
+export function sentenceStart(text: string): string {
+  return /^\p{Ll}+[\s,]/u.test(text) ? text.charAt(0).toUpperCase() + text.slice(1) : text
+}
+
 /** Null when the title already says it all. */
 export function bugStory(row: Pick<ReportRow, 'title' | 'summary' | 'description'>, shownTitle: string): string | null {
   const said = keyWords(shownTitle)
@@ -29,5 +34,5 @@ export function bugStory(row: Pick<ReportRow, 'title' | 'summary' | 'description
     for (const w of fresh) said.add(w)
     out.push(/[.!?…。]$/.test(part) ? part : /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}/u.test(part) ? `${part}。` : `${part}.`)
   }
-  return out.join(' ') || null
+  return sentenceStart(out.join(' ')) || null
 }

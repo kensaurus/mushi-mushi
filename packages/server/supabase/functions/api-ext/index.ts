@@ -48,6 +48,8 @@ import { Hono } from 'npm:hono@4'
 import type { Variables } from '../api/types.ts'
 import { ensureSentry, sentryHonoErrorHandler } from '../_shared/sentry.ts'
 import { requestLoggingMiddleware } from '../_shared/request-logging.ts'
+import { wholeNumberPaging } from '../_shared/paging-params.ts'
+import { retryAfterOnLimits } from '../_shared/retry-after.ts'
 import { routeGuard } from '../_shared/route-guard.ts'
 import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
@@ -93,6 +95,8 @@ import { registerLandingVisitRoutes } from '../api/routes/landing-visits.ts'
 import { registerBillingChangePlanRoutes } from '../api/routes/billing-change-plan.ts'
 import { registerKensaurusOpsRoutes } from '../api/routes/kensaurus-ops.ts'
 import { registerMcpConnectionRoutes } from '../api/routes/mcp-connections.ts'
+import { registerSignalHeatRoutes } from '../api/routes/signal-heat.ts'
+import { registerJourneyRoutes } from '../api/routes/journeys.ts'
 
 ensureSentry('api-ext')
 
@@ -102,6 +106,8 @@ app.onError(sentryHonoErrorHandler)
 app.use('*', requestLoggingMiddleware())
 // Deny by default: a route missing from the route manifest answers 404 (_shared/route-guard.ts).
 app.use('*', routeGuard('/api-ext', ROUTE_KEYS))
+app.use('*', retryAfterOnLimits())
+app.use('*', wholeNumberPaging())
 app.use('/v1/*', stdioMcpUsage())
 
 registerAskMushiRoutes(app)
@@ -156,6 +162,10 @@ registerRecipeChangeRoutes(app)
 registerEventsAdminRoutes(app)
 registerPortfolioFunnelRoutes(app)
 registerPushRoutes(app)
+// The Signals tab's 30-day strip per screen (North Star spec 2026-12-14, §3.5), from api-more for its upload budget (2026-12-24).
+registerSignalHeatRoutes(app)
+// The Journey optimizer (ADR 0058), back from api-loop for its upload budget (2026-12-24).
+registerJourneyRoutes(app)
 
 // SDK upgrade PRs moved to api-repo on 2026-12-09 for this function's upload budget. The previous `api`
 // still sends them here: while a deploy runs (api goes last) and after a rollback of api alone.

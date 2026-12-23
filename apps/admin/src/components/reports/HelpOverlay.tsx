@@ -15,14 +15,14 @@ export function HelpOverlay({ onClose }: Props) {
   return (
     <Modal open size="sm" title="Keyboard shortcuts" onClose={onClose}>
       <dl className="space-y-1.5 text-xs">
-        <ShortcutRow k="j / k" desc="Move cursor down / up" />
-        <ShortcutRow k="Enter" desc="Open focused report" />
+        <ShortcutRow k="j / k, ↓ / ↑" desc="Next / previous bug" />
+        <ShortcutRow k="Enter" desc="Open the bug" />
         <ShortcutRow k="Space" desc="Preview the bug, with its screenshot and logs" />
         <ShortcutRow k="x" desc="Toggle selection" />
         <ShortcutRow k="a" desc="Select all on page" />
         <ShortcutRow k="/" desc="Focus search" />
         <ShortcutRow k="[ / ]" desc="Previous / next page" />
-        <ShortcutRow k="Esc" desc="Clear selection / close" />
+        <ShortcutRow k="Esc" desc="Close the bug, clear selection" />
         <ShortcutRow k="?" desc="Toggle this help" />
       </dl>
     </Modal>

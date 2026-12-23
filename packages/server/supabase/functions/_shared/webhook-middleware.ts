@@ -16,7 +16,12 @@
  *             (webhook_source, delivery_id) was previously *accepted* in the
  *             last 24 hours. Prevents replay attacks where an attacker
  *             records and re-submits a valid signed payload. Throws
- *             `ReplayAttackError` (status 409) on hit. Note: this check is
+ *             `ReplayAttackError` on hit. The caller answers 200: a sender
+ *             that sees an error sends the delivery yet again. Work that
+ *             failed must resolve as 'error' with a 5xx, never 'accepted', or
+ *             the retry counts as a replay and is lost. Nor does a request
+ *             nobody verified: it resolves as 'rejected_signature', or the
+ *             real delivery with its id is lost. Note: this check is
  *             best-effort — two concurrent in-flight requests with the same
  *             delivery_id can both pass (TOCTOU). Downstream processing
  *             should be idempotent regardless.
@@ -39,7 +44,7 @@
  *   const auditRow = await audit(c, body, deliveryId)
  *   try {
  *     checkRateLimit(sourceIp)              // throws 429 if rate-limited
- *     await checkReplay(auditRow.id, deliveryId)  // throws 409 if replay
+ *     await checkReplay(auditRow.id, deliveryId)  // throws if handled before
  *     // ... process webhook ...
  *     await auditRow.resolve('accepted', 200, Date.now() - t0)
  *   } catch (err) {
@@ -48,8 +53,8 @@
  *       return c.json({ ok: false, error: err.message }, 429)
  *     }
  *     if (err instanceof ReplayAttackError) {
- *       await auditRow.resolve('rejected_replay', 409, Date.now() - t0, err.message)
- *       return c.json({ ok: false, error: 'Duplicate delivery' }, 409)
+ *       await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message)
+ *       return c.json({ ok: true, data: { action: 'duplicate' } })
  *     }
  *     throw err
  *   }
@@ -74,6 +79,8 @@ type AuditOutcome =
 interface AuditRowHandle {
   /** The UUID of the created audit log row */
   id: string
+  /** SHA-256 of the raw body (after the signature, if `audit` got one), the key for `hasAcceptedDuplicate`. */
+  bodyHash: string
   /**
    * Finalize the audit log row with the outcome, response status, and duration.
    * Call this on EVERY return path — orphaned 'pending' rows pollute the
@@ -225,14 +232,19 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
    * Create an audit log row for this request. Returns a handle to finalize
    * the row after processing. Call this before ANY signature verification
    * so that even rejected requests are logged.
+   *
+   * Pass `signature` for a source where two webhooks with their own secrets
+   * can send the same body: the body hash then covers both. Only for a
+   * signature that is compared exactly.
    */
   async function audit(
     c: Context,
     rawBody: string,
     deliveryId?: string | null,
+    signature?: string,
   ): Promise<AuditRowHandle> {
     const startMs = Date.now()
-    const bodyHash = await sha256hex(rawBody)
+    const bodyHash = await sha256hex(signature ? `${signature}\n${rawBody}` : rawBody)
     const sourceIp = extractSourceIp(c)
 
     // project_id is omitted on purpose: the column is nullable, and the route
@@ -314,6 +326,7 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
       else logDbFailure(log, 'audit insert failed', error, meta)
       return {
         id: crypto.randomUUID(),
+        bodyHash,
         resolve: async () => {},
         setProject: async () => {},
       }
@@ -323,6 +336,7 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
 
     return {
       id: rowId,
+      bodyHash,
       async resolve(
         outcome: AuditOutcome,
         responseStatus?: number,
@@ -330,7 +344,7 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
         errorMessage?: string,
       ) {
         const elapsed = durationMs ?? Date.now() - startMs
-        await db
+        const { error } = await db
           .from('webhook_audit_log')
           .update({
             outcome,
@@ -339,6 +353,8 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
             error_message: errorMessage ?? null,
           })
           .eq('id', rowId)
+        // The row stays 'pending': a repeat of this delivery is not recognised.
+        if (error) log.warn('audit resolve failed', { scope: 'webhook-middleware', rowId, outcome, err: error.message })
       },
       /**
        * Stamp the resolved project onto the audit row once the route knows it
@@ -360,8 +376,8 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
 
   /**
    * Check for replay attacks. Looks for a row with the same (source, delivery_id)
-   * previously *accepted* in the last 24 hours. Throws `ReplayAttackError`
-   * (status 409) if a replay is detected.
+   * previously *accepted* in the last 24 hours. Throws `ReplayAttackError` if
+   * a replay is detected; the caller answers it with 200.
    *
    * Best-effort: two concurrent requests with the same delivery_id can both
    * pass this check (TOCTOU). Downstream processing should be idempotent.
@@ -460,7 +476,6 @@ export function createWebhookMiddleware(source: WebhookSource, deps: { db?: Supa
 
 /** Thrown when a webhook delivery was already processed within the last 24h */
 export class ReplayAttackError extends Error {
-  readonly status = 409
   constructor(message: string) {
     super(message)
     this.name = 'ReplayAttackError'

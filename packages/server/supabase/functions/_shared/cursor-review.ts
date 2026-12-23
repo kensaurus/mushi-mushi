@@ -99,7 +99,7 @@ ${CURSOR_REVIEW_FIELDS}
 
 /** The last JSON object in a reply: a ```json block, else the outermost braces. */
 export function extractJsonObject(text: string): string | null {
-  const fenced = [...text.matchAll(/```(?:json)?\s*\n([\s\S]*?)```/gi)].map((m) => m[1]!.trim()).filter((b) => b.startsWith('{'))
+  const fenced = [...text.matchAll(/```(?:json)?[^\S\n]*\n([\s\S]*?)```/gi)].map((m) => m[1]!.trim()).filter((b) => b.startsWith('{'))
   if (fenced.length) return fenced[fenced.length - 1]!
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')

@@ -46,6 +46,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { withSentry, reportMessage } from '../_shared/sentry.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { escapeMrkdwn } from '../_shared/chat-text.ts'
@@ -95,7 +96,9 @@ Deno.serve(
     }
 
     const t0 = Date.now()
-    const rawBody = await req.text()
+    const sized = await withinBodyLimit(req, 'slack')
+    if (!sized) return bodyTooLarge('slack')
+    const rawBody = await sized.text()
 
     // An Ops hub click (Acknowledge, its ⋯ menu) belongs to api-ext's Ops
     // route, which verifies it with the organization's own signing secret and
@@ -135,8 +138,8 @@ Deno.serve(
         return new Response('Rate limited', { status: 429 })
       }
       if (err instanceof ReplayAttackError) {
-        await auditRow.resolve('rejected_replay', 409, Date.now() - t0, err.message)
-        return new Response('Duplicate delivery', { status: 409 })
+        await auditRow.resolve('rejected_replay', 200, Date.now() - t0, err.message)
+        return new Response(null, { status: 200 })
       }
       throw err
     }

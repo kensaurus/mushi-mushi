@@ -13,7 +13,7 @@
  * rendered `[icon][gap][dot][3]` and pushed the icon off optical centre.
  */
 
-import type { ComponentType } from 'react'
+import type { ComponentPropsWithRef, ComponentType } from 'react'
 import { Link } from 'react-router-dom'
 import { IntegrationHealthDot } from '../IntegrationHealthDot'
 import { CHIP_TONE } from '../../lib/chipTone'
@@ -65,18 +65,55 @@ export interface NavRailLinkProps {
   onNavigate?: () => void
 }
 
-export function NavRailLink({
-  to,
-  label,
-  description,
-  icon: Icon,
-  active,
-  gated = false,
-  badge,
-  onNavigate,
-}: NavRailLinkProps) {
+type TileProps = Omit<ComponentPropsWithRef<typeof Link>, 'to' | 'children' | 'className'>
+
+/** The row itself: the icon, its word under it, and the count over the icon's corner. */
+export function NavRailTile({ to, label, description, icon: Icon, active, gated = false, badge, onNavigate, ...rest }: NavRailLinkProps & TileProps) {
   const status = navBadgeStatus(badge)
   const descId = railDescriptionId(to)
+  return (
+    <Link
+      {...rest}
+      to={to}
+      onClick={onNavigate}
+      aria-current={active ? 'page' : undefined}
+      aria-label={label}
+      aria-describedby={descId}
+      className={`nav-rail-item ${gated ? 'opacity-80' : ''}`}
+    >
+      <span className="nav-rail-glyph">
+        <Icon className="nav-rail-icon" />
+        {badge?.kind === 'integration' ? (
+          <span className="nav-rail-badge-slot">
+            <IntegrationHealthDot />
+          </span>
+        ) : status ? (
+          <span
+            aria-hidden="true"
+            className={
+              status.count == null
+                ? `nav-rail-badge nav-rail-badge--dot ring-1 ring-surface-root ${RAIL_DOT_TONE[status.tone]}`
+                : `nav-rail-badge ring-1 ring-surface-root ${RAIL_BADGE_TONE[status.tone]}`
+            }
+          >
+            {status.count == null ? null : railBadgeText(status.count)}
+          </span>
+        ) : null}
+      </span>
+      <span className="nav-rail-word">{label}</span>
+      {/* The flyout is never the only source of the explanation — AT reads
+          this whether or not the tooltip is open. */}
+      <span id={descId} className="sr-only">
+        {description}
+        {status ? ` — ${status.label}` : ''}
+      </span>
+    </Link>
+  )
+}
+
+/** A page with no pages under it: pointing at it says what it is for. */
+export function NavRailLink(props: NavRailLinkProps) {
+  const { label, description, gated = false, badge } = props
   return (
     <Tooltip
       side="right"
@@ -85,45 +122,12 @@ export function NavRailLink({
         <NavRailFlyout
           title={label}
           description={description}
-          status={status}
+          status={navBadgeStatus(badge)}
           kicker={gated ? { label: 'Upgrade', className: CHIP_TONE.brand } : null}
         />
       }
     >
-      <Link
-        to={to}
-        onClick={onNavigate}
-        aria-current={active ? 'page' : undefined}
-        aria-label={label}
-        aria-describedby={descId}
-        className={`nav-rail-item ${gated ? 'opacity-80' : ''}`}
-      >
-        <span className="nav-rail-glyph">
-          <Icon className="nav-rail-icon" />
-          {badge?.kind === 'integration' ? (
-            <span className="nav-rail-badge-slot">
-              <IntegrationHealthDot />
-            </span>
-          ) : status ? (
-            <span
-              aria-hidden="true"
-              className={
-                status.count == null
-                  ? `nav-rail-badge nav-rail-badge--dot ring-1 ring-surface-root ${RAIL_DOT_TONE[status.tone]}`
-                  : `nav-rail-badge ring-1 ring-surface-root ${RAIL_BADGE_TONE[status.tone]}`
-              }
-            >
-              {status.count == null ? null : railBadgeText(status.count)}
-            </span>
-          ) : null}
-        </span>
-        {/* The flyout is never the only source of the explanation — AT reads
-            this whether or not the tooltip is open. */}
-        <span id={descId} className="sr-only">
-          {description}
-          {status ? ` — ${status.label}` : ''}
-        </span>
-      </Link>
+      <NavRailTile {...props} />
     </Tooltip>
   )
 }

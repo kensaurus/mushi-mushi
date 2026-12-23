@@ -288,22 +288,15 @@ reports
 
 reports
   .command('verify <id>')
-  .description('Mark a fixed report as verified by the reporter (operator shortcut)')
-  .option('--note <text>', 'Optional audit note')
-  .option('--json', 'Output as JSON (alias for -o json)')
-  .action(async (id: string, opts: { note?: string; json?: boolean }) => {
-    const config = requireConfig()
-    const body: Record<string, string> = { status: 'verified' }
-    if (opts.note) body['note'] = opts.note
-    const result = await apiCall<ReportDetail>(`/v1/sync/reports/${id}`, config, {
-      method: 'PATCH',
-      body: JSON.stringify(body),
-    })
-    if (!result.ok) die(result)
-    printResult(result.data, {
-      json: opts.json,
-      render() { printLine(`✓ Verified report ${id}`) },
-    })
+  .description('Not available here: a person confirms that a fix works, in the app or in the Mushi console')
+  .option('--note <text>', 'Not used')
+  .option('--json', 'Not used')
+  .action((id: string) => {
+    printErrText(
+      'error: a person confirms that a fix works: the reporter in the app, or someone on the team in the Mushi console. ' +
+      `The CLI signs in with an API key, which cannot. To mark it fixed: mushi reports resolve ${id}\n`,
+    )
+    process.exit(1)
   })
 
 reports

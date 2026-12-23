@@ -481,7 +481,7 @@ describe('BugStateBar retry for a viewer (lead, 2026-12-18)', () => {
     expect(q('bug-state-action')?.textContent).toBe('Try again')
     render(FAILED, { fixGate: 'viewer' })
     expect(q('bug-state-action')).toBeNull()
-    expect(q('bug-state-viewer')?.textContent).toBe('Only an owner or member can start a fix')
+    expect(q('bug-state-viewer')?.textContent).toBe('Only an owner or member can start a fix or change this bug')
     render(FAILED, { fixGate: 'loading' })
     expect(q('bug-state-action')).toBeNull()
     expect(q('bug-state-viewer')).toBeNull()

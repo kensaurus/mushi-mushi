@@ -35,6 +35,7 @@ import { claimTenantRateLimit } from '../../_shared/tenant-observability.ts'
 import { probeByokKey, type ByokProbeResult } from '../../_shared/byok-validation.ts'
 import { isSupabaseProjectRef } from '../../_shared/supabase-project-ref.ts'
 import { log as rootLog } from '../../_shared/logger.ts'
+import { retryAfter } from '../../_shared/retry-after.ts'
 import { jsonError } from '../shared.ts'
 import type { Variables } from '../types.ts'
 
@@ -206,7 +207,7 @@ async function reuse(c: Context, deps: SupabaseTokenReuseDeps): Promise<Response
   }
 
   const rate = await deps.claimRateLimit(db as never, `project:${target.id}:supabase_token_reuse`, REUSE_TRIES_PER_HOUR, 3600)
-  if (!rate.allowed) return jsonError(c, 'RATE_LIMITED', `At most ${REUSE_TRIES_PER_HOUR} tries an hour. Try again later.`, 429)
+  if (!rate.allowed) return retryAfter(rate.retryAfterSec ?? 3600, jsonError(c, 'RATE_LIMITED', `At most ${REUSE_TRIES_PER_HOUR} tries an hour. Try again later.`, 429))
 
   const { data: secret, error: vaultReadError } = await db.rpc('vault_get_secret', { secret_id: source.vault_secret_id })
   if (vaultReadError || typeof secret !== 'string' || !secret) {

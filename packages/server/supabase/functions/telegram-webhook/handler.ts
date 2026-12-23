@@ -33,6 +33,7 @@
  */
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { bodyTooLarge, withinBodyLimit } from '../_shared/body-limit.ts'
 import { AI_INTERACTION_LINE, AI_PART, aiNotice } from '../_shared/ai-text-mark.ts'
 import { log as rootLog } from '../_shared/logger.ts'
 import { constantTimeEqual } from '../_shared/slack-verify.ts'
@@ -558,9 +559,11 @@ export async function handleTelegramWebhook(req: Request, deps: TelegramWebhookD
     return json({ ok: false, error: { code: 'UNAUTHORIZED', message: 'Invalid webhook secret' } }, 401)
   }
 
+  const sized = await withinBodyLimit(req, 'telegram')
+  if (!sized) return bodyTooLarge('telegram')
   let update: TelegramUpdate
   try {
-    update = (await req.json()) as TelegramUpdate
+    update = (await sized.json()) as TelegramUpdate
   } catch {
     return json({ ok: false, error: { code: 'BAD_JSON', message: 'Body is not JSON' } }, 400)
   }

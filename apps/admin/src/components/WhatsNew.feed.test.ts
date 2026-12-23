@@ -37,7 +37,7 @@ describe('upgrade notes (scripts/check-behaviour-change-note.mjs)', () => {
     const feed = JSON.parse(raw) as { entries: Array<{ id: string; upgrade?: { change?: unknown; default?: unknown; turnOff?: unknown } }> }
     for (const e of feed.entries.filter((x) => x.upgrade)) {
       expect(typeof e.upgrade!.change === 'string' && (e.upgrade!.change as string).length >= 10, `${e.id} change`).toBe(true)
-      expect(['safer', 'opt-in', 'unchanged'], `${e.id} default`).toContain(e.upgrade!.default)
+      expect(['safer', 'opt-in', 'unchanged', 'applies'], `${e.id} default`).toContain(e.upgrade!.default)
       expect(typeof e.upgrade!.turnOff === 'string' && (e.upgrade!.turnOff as string).length >= 10, `${e.id} turnOff`).toBe(true)
     }
   })
