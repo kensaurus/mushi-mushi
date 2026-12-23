@@ -123,7 +123,8 @@ function seed(opts: { usageReading?: unknown; run?: Record<string, unknown>; sou
     projects: [{ id: PROJECT, owner_id: 'owner' }],
     project_repos: [{ project_id: PROJECT, repo_url: 'https://github.com/o/r', is_primary: true }],
     project_settings: [{ project_id: PROJECT }],
-    agent_skills: [{ slug: 'audit-ux-journeys', category: 'audit', is_active: true, body_md: '# UX' }],
+    skill_sources: [{ id: 'src-c', project_id: 'curator', repo_slug: 'kensaurus/skills', ref: 'main', enabled: true }],
+    agent_skills: [{ source_id: 'src-c', slug: 'audit-ux-journeys', category: 'audit', is_active: true, body_md: '# UX' }],
     byok_keys: [{ id: KENJI, provider_slug: 'cursor', status: 'active', spend_down_enabled: true, usage_reading: opts.usageReading ?? null, usage_cap_first: null, usage_cap_other: null }],
     skill_pipeline_runs: [
       { id: 'run-1', project_id: PROJECT, status: 'running', mode: 'cloud', context_packet: null, cursor_key_id: KENJI, created_by: 'owner', avoid_family: null, verifies_run_id: null, ...opts.run },

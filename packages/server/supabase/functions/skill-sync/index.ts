@@ -41,7 +41,9 @@ import { log as rootLog } from '../_shared/logger.ts'
 import { withSentry } from '../_shared/sentry.ts'
 import { requireServiceRoleAuth } from '../_shared/auth.ts'
 import { createEmbedding } from '../_shared/embeddings.ts'
+import { resolveProjectGithubToken } from '../_shared/github.ts'
 import { scanForSecrets } from '../_shared/secret-scan.ts'
+import { assertSkillRepoReadable, skillHoldReason } from '../_shared/skill-intake.ts'
 import { capSkillDescription, parseChainSlugs, parseFrontmatter } from '../_shared/skill-frontmatter.ts'
 import {
   canSkipUnchangedCommit,
@@ -109,8 +111,7 @@ export function decodeBase64Utf8(content: string): string {
   return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)))
 }
 
-function githubHeaders(): Record<string, string> {
-  const token = Deno.env.get('GITHUB_TOKEN')
+function githubHeaders(token: string | null = Deno.env.get('GITHUB_TOKEN') ?? null): Record<string, string> {
   const h: Record<string, string> = {
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28',
@@ -220,6 +221,10 @@ async function parseSkillFile(
     return null
   }
 
+  // The AI scan reads what an agent would read. Throwing counts the file as failed, and the source says why.
+  const held = skillHoldReason(slug, rawContent)
+  if (held) throw new Error(held)
+
   const parsed = parseFrontmatter(rawContent)
   if (!parsed) {
     log.warn('No frontmatter found — skipping', { path })
@@ -312,6 +317,14 @@ async function syncSource(
   let commitSha: string
   let tree: GitHubTreeItem[]
   try {
+    await assertSkillRepoReadable({
+      platformToken: Deno.env.get('GITHUB_TOKEN') ?? null,
+      read: async (token) => {
+        const res = await fetch(`https://api.github.com/repos/${source.repo_slug}`, { headers: githubHeaders(token) })
+        return { status: res.status, private: ((await res.json().catch(() => ({}))) as { private?: boolean }).private }
+      },
+      appToken: () => resolveProjectGithubToken(db, source.project_id, null, { allowEnvFallback: false }),
+    })
     commitSha = await fetchCommitSha(source.repo_slug, source.ref)
     if (canSkipUnchangedCommit(source, commitSha, force)) {
       return await recordUnchangedCommit(db, source, slog)

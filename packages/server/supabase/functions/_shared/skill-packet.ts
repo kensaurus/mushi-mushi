@@ -14,7 +14,7 @@
  * packet") can retrieve it without re-composing.
  *
  * Security:
- *   - All skill content comes from trusted agent_skills rows (allowlisted
+ *   - All skill content comes from agent_skills rows in the app's skillScope (allowlisted
  *     GitHub repos only — never raw user-submitted text).
  *   - Report context is Stage 2 output, which a model wrote from text a
  *     stranger sent. It goes in one marked data block (untrusted-fence.ts), so
@@ -25,7 +25,7 @@
 
 import { getServiceClient } from './db.ts'
 import { sanitizeForLLM } from './sanitize.ts'
-import { dedupeSkillsBySlug, findActiveSkillBySlug } from './skill-catalog.ts'
+import { dedupeSkillsBySlug, findActiveSkillBySlug, type SkillScope } from './skill-catalog.ts'
 import { codeFenceFor, untrustedBlock, untrustedNote } from './untrusted-fence.ts'
 
 export interface ReportContext {
@@ -70,10 +70,10 @@ export async function composeRunPacket(opts: {
   chainSlugs: string[]
   reportContext: ReportContext
   options?: PacketOptions
-  /** The project's own skill sources: their copy of a duplicated slug wins. */
-  preferredSourceIds?: string[]
+  /** The skill sources this app may read (skillScope). */
+  scope: SkillScope
 }): Promise<string> {
-  const { rootSkillSlug, chainSlugs, reportContext, options = {}, preferredSourceIds = [] } = opts
+  const { rootSkillSlug, chainSlugs, reportContext, options = {}, scope } = opts
   const maxBody = options.maxBodyChars ?? DEFAULT_MAX_BODY
   const maxTotal = options.maxTotalChars ?? DEFAULT_MAX_TOTAL
 
@@ -86,12 +86,13 @@ export async function composeRunPacket(opts: {
     .select('id, slug, source_id, updated_at, title, description, body_md, chain_slugs')
     .in('slug', allSlugs)
     .eq('is_active', true)
+    .in('source_id', scope.visible)
 
   // One row per slug with the same rule as the skill detail (skill-catalog.ts),
   // so the packet carries the SKILL.md the console showed.
   const unique = dedupeSkillsBySlug(
     (skills ?? []) as Array<{ slug: string; source_id: string | null; updated_at: string | null; id: string }>,
-    preferredSourceIds,
+    scope.own,
   )
   const skillMap = new Map(unique.map((s) => [s.slug as string, s as Record<string, unknown>]))
 
@@ -190,7 +191,7 @@ function buildChecklist(rootSlug: string, chain: string[]): string {
  * Resolve the full chain of slugs for a root skill by recursively following
  * chain_slugs from the agent_skills catalog. Max depth 5 to prevent cycles.
  */
-export async function resolveChain(rootSlug: string, maxDepth = 5): Promise<string[]> {
+export async function resolveChain(rootSlug: string, scope: SkillScope, maxDepth = 5): Promise<string[]> {
   const db = getServiceClient()
   const visited = new Set<string>()
   const chain: string[] = []
@@ -204,6 +205,7 @@ export async function resolveChain(rootSlug: string, maxDepth = 5): Promise<stri
       db,
       slug,
       'slug, chain_slugs',
+      scope,
     )
 
     if (!data) return

@@ -20,6 +20,7 @@ import { jwtAuth } from '../../_shared/auth.ts';
 import { log } from '../../_shared/logger.ts';
 import { logAudit } from '../../_shared/audit.ts';
 import { runInBackground } from '../../_shared/background.ts';
+import { skillScope } from '../../_shared/skill-catalog.ts';
 import { SKILL_RUN_MAX_ACTIVE_PER_APP, SKILL_RUN_MAX_ROUNDS, SKILL_RUN_SKILLS, skillRunSkill } from '../../_shared/skill-runs.ts';
 import { loadReportDisplayTitles } from '../../_shared/report-display-title.ts';
 import { dbError, enumerateAccessibleProjectIds, parseUuidParam, userCanAccessProject } from '../shared.ts';
@@ -73,7 +74,7 @@ export function registerSkillRunRoutes(app: Hono<{ Variables: Variables }>): voi
     } else {
       projectIds = await enumerateAccessibleProjectIds(c, db, userId);
     }
-    const { data: catalog } = await db.from('agent_skills').select('slug').eq('is_active', true).in('slug', SKILL_RUN_SKILLS.map((s) => s.slug));
+    const { data: catalog } = await db.from('agent_skills').select('slug').eq('is_active', true).in('source_id', (await skillScope(db, projectIds)).visible).in('slug', SKILL_RUN_SKILLS.map((s) => s.slug));
     const inCatalog = new Set(((catalog ?? []) as Array<{ slug: string }>).map((s) => s.slug));
     const skills = SKILL_RUN_SKILLS.map((s) => ({ ...s, inCatalog: inCatalog.has(s.slug) }));
     if (projectIds.length === 0) return c.json({ ok: true, data: { runs: [], skills } });

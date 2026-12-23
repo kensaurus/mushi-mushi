@@ -1,6 +1,7 @@
 /**
  * FILE: packages/server/supabase/functions/_shared/skill-catalog.ts
- * PURPOSE: One rule for reading the global skill catalog by slug.
+ * PURPOSE: One rule for reading the skill catalog: which sources an app may
+ *          read (skillScope), and which row wins for a slug.
  *
  * `agent_skills` is unique on (source_id, slug), and `skill_sources` is
  * unique per (project_id, repo_slug). When two projects each add the same
@@ -11,7 +12,7 @@
  *
  * Every reader picks ONE row per slug with the same preference:
  *   1. a row from one of the caller's own sources, when given;
- *   2. otherwise the most recently updated row;
+ *   2. otherwise the most recently updated row the app may read;
  *   3. ties broken by id so the choice is stable.
  *
  * No imports: vitest loads this file directly.
@@ -109,6 +110,8 @@ export async function readAllPages<T>(
 interface SkillQuery {
   select(cols: string): SkillQuery
   eq(col: string, value: unknown): SkillQuery
+  in(col: string, values: readonly unknown[]): SkillQuery
+  order(col: string, opts: { ascending: boolean; nullsFirst?: boolean }): SkillQuery
   limit(n: number): SkillQuery
   then<R>(onfulfilled: (v: { data: unknown; error: { message: string } | null }) => R): PromiseLike<R>
 }
@@ -128,25 +131,63 @@ export async function findActiveSkillBySlug<T extends SkillRowLike>(
   db: SkillDb,
   slug: string,
   columns: string,
-  preferredSourceIds: Iterable<string> = [],
+  scope: SkillScope,
 ): Promise<{ skill: T | null; error: string | null }> {
+  if (scope.visible.length === 0) return { skill: null, error: null }
   const cols = withRankColumns(columns)
   const q = (db.from('agent_skills') as SkillQuery)
     .select(cols)
     .eq('slug', slug)
     .eq('is_active', true)
+    .in('source_id', scope.visible)
     .limit(SLUG_ROW_CAP)
   const { data, error } = await q
   if (error) return { skill: null, error: error.message }
-  return { skill: pickSkillRow((data ?? []) as T[], preferredSourceIds), error: null }
+  return { skill: pickSkillRow((data ?? []) as T[], scope.own), error: null }
 }
 
-/** The ids of the project's own skill sources (for the preference rule). */
-export async function projectSkillSourceIds(db: SkillDb, projectId: string | null | undefined): Promise<string[]> {
-  if (!projectId) return []
-  const q = (db.from('skill_sources') as SkillQuery).select('id').eq('project_id', projectId)
-  const { data } = await q
-  return ((data ?? []) as Array<{ id: string }>).map((r) => r.id)
+/** Which skill sources an app may read, and which of them are its own. */
+export interface SkillScope {
+  /** Sources of the asked apps: their copy of a duplicated slug wins. */
+  own: string[]
+  /** `own`, the sources of apps in the same team, and the curated pack. Nothing else is ever read. */
+  visible: string[]
+}
+
+/** The branch of DEFAULT_SKILL_SOURCE every app may read. Another ref can point at a fork's commit. */
+const CURATED_REF = 'main'
+
+/**
+ * The sources these apps may read. A skill's text becomes an agent's
+ * instructions, so it only comes from the app's own team or from the pack
+ * Mushi Mushi curates (ADR 0154). Callers have checked access to the apps.
+ * Throws when a read fails: an unknown scope is never "everything".
+ */
+export async function skillScope(db: SkillDb, projectIds: readonly string[]): Promise<SkillScope> {
+  const ids = [...new Set(projectIds.filter(Boolean))]
+  const read = async <T>(q: SkillQuery): Promise<T[]> => {
+    const { data, error } = await q
+    if (error) throw new Error(`skill scope: ${error.message}`)
+    return (data ?? []) as T[]
+  }
+  const [curated, apps] = await Promise.all([
+    read<{ id: string }>(
+      (db.from('skill_sources') as SkillQuery)
+        .select('id')
+        .eq('repo_slug', DEFAULT_SKILL_SOURCE)
+        .eq('ref', CURATED_REF)
+        .eq('enabled', true)
+        .order('last_synced_at', { ascending: false, nullsFirst: false })
+        .limit(1),
+    ),
+    ids.length === 0 ? [] : read<{ organization_id: string | null }>((db.from('projects') as SkillQuery).select('organization_id').in('id', ids)),
+  ])
+  const teams = [...new Set(apps.map((a) => a.organization_id).filter((o): o is string => Boolean(o)))]
+  const teamApps = teams.length === 0 ? [] : await read<{ id: string }>((db.from('projects') as SkillQuery).select('id').in('organization_id', teams))
+  const readable = [...new Set([...ids, ...teamApps.map((a) => a.id)])]
+  const sources = readable.length === 0 ? [] : await read<{ id: string; project_id: string }>((db.from('skill_sources') as SkillQuery).select('id, project_id').in('project_id', readable))
+  const own = sources.filter((s) => ids.includes(s.project_id)).map((s) => s.id)
+  return { own, visible: [...new Set([...own, ...sources.map((s) => s.id), ...curated.map((s) => s.id)])] }
 }
 
 export function withRankColumns(columns: string): string {

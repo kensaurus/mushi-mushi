@@ -1,7 +1,7 @@
 /**
  * FILE: apps/admin/src/components/skills/SkillSharedCatalog.tsx
  * PURPOSE: The Sources tab's "Shared catalog" section (issue #1399). The skill
- *          catalog is shared by every app; until now an app with no repo of its
+ *          catalog holds the team's sources and the curated pack; until now an app with no repo of its
  *          own saw one line ("The catalog's 174 skills are shared") and nothing
  *          about where they came from, which version, or when they last synced.
  *

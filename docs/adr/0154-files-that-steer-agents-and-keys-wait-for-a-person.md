@@ -36,6 +36,15 @@ An AI fix is written from text that strangers can send, so its diff is where suc
    browser. They go fenced into the user's turn. Only our rules and the app owner's text are in the
    system prompt (`assistant-prompt.ts`).
 
+8. **An app reads skills only from its own team and the curated pack.** A skill's text becomes an
+   agent's instructions. `skillScope` (`skill-catalog.ts`) lists the sources an app may read: its own,
+   its team's, and `kensaurus/skills` on its main branch. Every reader takes that scope: the catalog, a
+   run and its chained steps, audits, skill runs and the suggestions on a report. An unreadable scope is
+   an error, never "everything". Clients no longer read the table.
+9. **A skill is checked before it is stored.** The AI scan reads each SKILL.md at sync; a sure, high
+   finding keeps the new text out and the last good version in. A private repo is read only when the
+   app's own GitHub connection can read it, not because Mushi Mushi's token can (`skill-intake.ts`).
+
 ## Measured before release (2026-12-23)
 
 - The last 100 commits of nine of our apps: one more would wait for a person (a `lefthook.yml` change),
@@ -46,6 +55,8 @@ An AI fix is written from text that strangers can send, so its diff is where suc
 
 ## Consequences
 
+- On 2026-12-23 the hosted catalog had one source, our own pack, so no app loses a skill.
+- A sync has no "store it anyway": a wrong finding is answered in the skill's file or in the rule.
 - A few more AI fixes wait for a person. Risk rules version 3 is stored with each new contract.
 - What the scan still cannot judge: whether an exactly pinned MCP package has a known hole, and an
   instruction in plain words that asks for something harmful. A person reads those files; that is why

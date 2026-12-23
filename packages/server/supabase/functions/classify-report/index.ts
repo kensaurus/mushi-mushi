@@ -87,6 +87,7 @@ import {
   SKILL_REC_EMBEDDING_MODEL,
   type SkillRecClassification,
 } from '../_shared/skill-recommend.ts';
+import { skillScope } from '../_shared/skill-catalog.ts';
 import { clipAtWord } from '../_shared/text-clip.ts';
 import { AI_PART } from '../_shared/ai-text-mark.ts';
 import { lookupKnownIssues } from '../_shared/known-issues.ts';
@@ -1663,6 +1664,7 @@ async function recommendSkills(
   await recommendSkillsForReport({
     db,
     reportId,
+    sourceIds: async () => (await skillScope(db, [projectId])).visible,
     classification,
     embed: (text) =>
       createEmbedding(text, { model: SKILL_REC_EMBEDDING_MODEL, projectId, functionName: 'classify-report' }),
