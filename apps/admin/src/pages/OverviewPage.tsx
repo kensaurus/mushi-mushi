@@ -41,6 +41,7 @@ import { useActiveOrgId } from '../components/OrgSwitcher'
 import { RecipeStateChip } from '../components/recipe/RecipeStateChip'
 import type { ElementState } from '../lib/recipeTypes'
 import type { PortfolioResponse } from '../lib/portfolioTypes'
+import { CountVisitsLink } from '../components/CountVisitsOffNotice'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -63,6 +64,8 @@ interface ProjectCard {
    *  RPC ran and reports no key has ever authenticated. */
   last_seen_at?: string | null
   dau_spark: SessionDayPoint[]
+  /** "Count visits" is off for this app. Absent on an older server. */
+  visits_off?: boolean
 }
 
 const HEALTH_BADGE_HINT: Record<HealthTone, string | undefined> = {
@@ -149,9 +152,9 @@ export function OverviewPage() {
             children: portfolioTotals ? (
               <StatGrid>
                 <StatCard label="Projects" value={fmt(portfolioTotals.projectCount)} />
-                <StatCard label="Sessions (7d)" value={fmt(portfolioTotals.totalSessions)} />
+                <StatCard label="Sessions (7d)" value={portfolioTotals.nobodyCounted ? '—' : fmt(portfolioTotals.totalSessions)} detail={portfolioTotals.offNote} />
                 {/* Distinct device keys, as User activity's "Unique devices": not people (review r8 #13). */}
-                <StatCard label="Devices (7d)" value={fmt(portfolioTotals.totalUsers)} />
+                <StatCard label="Devices (7d)" value={portfolioTotals.nobodyCounted ? '—' : fmt(portfolioTotals.totalUsers)} detail={portfolioTotals.offNote} />
                 <StatCard label="Open bugs" value={fmt(portfolioTotals.totalOpen)} />
                 {portfolioTotals.totalCritical > 0 && (
                   <StatCard
@@ -219,7 +222,7 @@ function PortfolioGrid({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWor
     [cards],
   )
 
-  const { active, idle } = splitBySessions(sorted)
+  const { active, idle, off } = splitBySessions(sorted)
   const idleList = idle.length > 0 ? <NoSessionsList cards={idle} recipeWorst={recipeWorst} /> : null
 
   // No per-card entrance stagger: the tenth card was still fading in when the
@@ -234,19 +237,21 @@ function PortfolioGrid({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWor
         </div>
       )}
       {idleList}
+      {off.length > 0 && <NoSessionsList cards={off} recipeWorst={recipeWorst} switchedOff />}
     </div>
   )
 }
 
 /**
- * Apps with no sessions this week, one row each in one card: name, the same
- * badge the card would carry and when the last bug came in.
+ * Apps with no sessions this week, or (`switchedOff`) with "Count visits" off,
+ * one row each in one card: name, the same badge the card would carry and when
+ * the last bug came in.
  */
-function NoSessionsList({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWorst: ReadonlyMap<string, ElementState> }) {
+function NoSessionsList({ cards, recipeWorst, switchedOff = false }: { cards: ProjectCard[]; recipeWorst: ReadonlyMap<string, ElementState>; switchedOff?: boolean }) {
   return (
-    <Card className="overflow-hidden" data-testid="overview-no-sessions">
+    <Card className="overflow-hidden" data-testid={switchedOff ? 'overview-visits-off' : 'overview-no-sessions'}>
       <h3 className="border-b border-edge px-4 py-2 text-xs font-semibold text-fg-secondary">
-        No sessions this week ({cards.length})
+        {switchedOff ? 'Count visits is switched off' : 'No sessions this week'} ({cards.length})
       </h3>
       <ul className="divide-y divide-edge">
         {cards.map((card) => {
@@ -272,6 +277,7 @@ function NoSessionsList({ cards, recipeWorst }: { cards: ProjectCard[]; recipeWo
                   <RecipeStateChip state={worst} />
                 </Link>
               )}
+              {switchedOff && <CountVisitsLink projectId={card.project_id} onNavigate={pick} />}
               {card.last_report_at && (
                 <span className="ml-auto text-fg-faint" title={`Last bug report ${card.last_report_at}`}>
                   last bug {relTime(card.last_report_at)}
@@ -396,10 +402,15 @@ function ProjectHealthCard({ card, recipeWorst }: { card: ProjectCard; recipeWor
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function summarizePortfolio(cards: ProjectCard[]) {
+  // Visits from before the switch are not this week's: an app that is off adds nothing.
+  const counted = cards.filter((c) => !c.visits_off)
+  const off = cards.length - counted.length
   return {
     projectCount: cards.length,
-    totalSessions: cards.reduce((s, c) => s + c.sessions_7d, 0),
-    totalUsers: cards.reduce((s, c) => s + c.users_7d, 0),
+    totalSessions: counted.reduce((s, c) => s + c.sessions_7d, 0),
+    totalUsers: counted.reduce((s, c) => s + c.users_7d, 0),
+    nobodyCounted: counted.length === 0,
+    offNote: off === 0 ? undefined : counted.length === 0 ? 'switched off' : `switched off in ${off} ${off === 1 ? 'app' : 'apps'}`,
     totalOpen: cards.reduce((s, c) => s + c.open_reports, 0),
     totalCritical: cards.reduce((s, c) => s + c.critical_reports, 0),
   }

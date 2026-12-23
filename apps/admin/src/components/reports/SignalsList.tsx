@@ -42,6 +42,8 @@ import { TableSkeleton } from '../skeletons/TableSkeleton'
 import { PageLoadError } from '../PageLoadError'
 import type { ReportRow } from './types'
 import { SignalHeatStrip } from './SignalHeatStrip'
+import { CountVisitsLink } from '../CountVisitsOffNotice'
+import { useActiveProjectId } from '../ProjectSwitcher'
 import { HelpNote } from '../ui/HelpNote'
 
 const SIGNALS_PAGE_SIZE = 50
@@ -183,6 +185,7 @@ interface Props {
 
 export function SignalsList({ scope, enabled, onChanged }: Props) {
   const toast = useToast()
+  const activeProjectId = useActiveProjectId()
   const path = `/v1/admin/reports?kind=signals&status=open&sort=created_at&dir=desc&limit=${SIGNALS_PAGE_SIZE}`
   const { data, loading, error, reload } = usePageData<{ reports: ReportRow[]; total: number }>(enabled ? path : null, {
     deps: [scope],
@@ -348,13 +351,16 @@ export function SignalsList({ scope, enabled, onChanged }: Props) {
                 <span className={`font-medium ${TONE_CLASS[card.tone]}`} data-testid="mushi-signal-source-state">
                   <span aria-hidden="true">{card.glyph}</span> {card.state}
                 </span>
-                <span className="text-fg-secondary">{card.note}</span>
+                <span className="text-fg-secondary">
+                  {card.note}
+                  {card.visitsOff && activeProjectId ? <> <CountVisitsLink projectId={activeProjectId} /></> : null}
+                </span>
               </li>
             ))}
           </ul>
         </Card>
       )}
-      <SignalHeatStrip scope={scope} enabled={enabled} />
+      <SignalHeatStrip scope={scope} enabled={enabled} visitsOff={cards.some((c) => c.visitsOff)} />
       {back.rows.length > 0 ? (
         <section aria-label="Keeps coming back" className="layout-section" data-testid="mushi-signals-coming-back">
           <h2 className="mb-2 text-sm font-semibold text-fg">

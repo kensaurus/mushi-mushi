@@ -39,6 +39,8 @@ const OVERVIEW_MIN_ZOOM = 0.25
 interface Selection {
   selected: string | null
   onSelect: (path: string | null) => void
+  /** False when "Count visits" is off and none are in the window: a page then shows no visit count, never a 0. */
+  counted: boolean
 }
 const SelectionContext = createContext<Selection | null>(null)
 
@@ -75,7 +77,7 @@ function PageNodeInner({ data }: NodeProps) {
           <span className={`min-w-0 truncate text-fg ${JOURNEY_LABEL_CLASS}`}>{node.path}</span>
         </span>{' '}
         <span className="flex items-center gap-2 text-xs leading-tight text-fg-muted">
-          <span>{node.visits} {node.visits === 1 ? 'visit' : 'visits'}</span>{' '}
+          {sel?.counted !== false && <span>{node.visits} {node.visits === 1 ? 'visit' : 'visits'}</span>}{' '}
           {node.exitRate != null && <span>{percent(node.exitRate)} leave</span>}{' '}
           {node.depth != null && node.depth > 0 && <span>{node.depth} clicks</span>}
         </span>{' '}
@@ -185,11 +187,12 @@ interface Props {
   findings: JourneyFinding[]
   selected: string | null
   onSelect: (path: string | null) => void
+  counted?: boolean
 }
 
-export function JourneyCanvas({ map, hasScan, findings, selected, onSelect }: Props) {
+export function JourneyCanvas({ map, hasScan, findings, selected, onSelect, counted = true }: Props) {
   const layout = useMemo(() => buildJourneyLayout(map, hasScan, findings), [map, hasScan, findings])
-  const selection = useMemo(() => ({ selected, onSelect }), [selected, onSelect])
+  const selection = useMemo(() => ({ selected, onSelect, counted }), [selected, onSelect, counted])
   const frame = useRef<HTMLDivElement>(null)
   const [overflow, setOverflow] = useState<Overflow>({ wider: false, taller: false })
   const [overview, setOverview] = useState(false)
@@ -225,7 +228,7 @@ export function JourneyCanvas({ map, hasScan, findings, selected, onSelect }: Pr
             {layout.mode === 'sitemap' && (
               <Panel position="top-left">
                 <span className="rounded-sm bg-surface-raised/90 px-1.5 py-px text-2xs text-fg-muted">
-                  Site hierarchy from the scan. Real paths appear once visits are recorded.
+                  Site hierarchy from the scan.{counted ? ' Real paths appear once visits are recorded.' : ''}
                 </span>
               </Panel>
             )}

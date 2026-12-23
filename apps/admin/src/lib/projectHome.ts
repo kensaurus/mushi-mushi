@@ -226,6 +226,8 @@ export interface ProjectHome {
   week: HomeSection<WeekRow[]>
   activity: HomeSection<ActivityLine[]>
   access: HomeSection<HomeAccess>
+  /** "Count visits" is off for this app: no session row and no page views. Absent on an older server. */
+  visitsOff?: boolean
   /** Reads Needs you could not use; the list may be incomplete. */
   partial: string[]
   /** The account's A1-A3 first steps (ADR 0075 §10); null or absent when not read. */

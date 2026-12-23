@@ -27,7 +27,9 @@ import { useSearchParams } from 'react-router-dom'
 import { usePageData } from '../lib/usePageData'
 import { usePageCopy } from '../lib/copy'
 import { useSetupStatus } from '../lib/useSetupStatus'
+import { useCountVisitsOff } from '../lib/countVisits'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
+import { CountVisitsOffNotice } from '../components/CountVisitsOffNotice'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
 import {
   Badge,
@@ -139,6 +141,7 @@ export function AnalyticsPage() {
   const activeProjectId = useActiveProjectId()
   const setup = useSetupStatus(activeProjectId)
   const projectName = setup.activeProject?.project_name ?? null
+  const { visitsOff, eventsOff } = useCountVisitsOff(activeProjectId)
   const projectKey = setup.activeProject?.project_id ?? activeProjectId ?? 'default'
   const [searchParams, setSearchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
@@ -240,7 +243,10 @@ export function AnalyticsPage() {
         />
       )}
 
-      {summary.data && noEvents && <NoEventsYet />}
+      {summary.data && eventsOff && activeProjectId && (
+        <CountVisitsOffNotice projectId={activeProjectId} hasOlder={!noEvents} eventsOnly={!visitsOff} />
+      )}
+      {summary.data && noEvents && !eventsOff && <NoEventsYet />}
 
       {summary.data && !noEvents && (
         <>

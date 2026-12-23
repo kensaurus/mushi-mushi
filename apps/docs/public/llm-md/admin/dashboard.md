@@ -120,6 +120,7 @@ is today and the 6 days before it, counted from midnight UTC. Overview, Signals
 and Promise health count sessions over the same 7 days, so they show the same
 number. The Journey optimizer counts the same **Visits**, each with the first page
 it opened, over the days you pick.
+For an app with **Count visits** off, Home, Overview and Signals say **switched off** and link to the switch.
 
 While a setup step is still open, the setup card at the top of Home names the step and
 its fix, and Needs you shows only what else waits.

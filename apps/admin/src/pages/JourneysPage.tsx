@@ -15,11 +15,13 @@ import { NoAppState } from '../components/NoAppState'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeaderBar } from '../components/PageHeaderBar'
+import { CountVisitsOffNotice } from '../components/CountVisitsOffNotice'
 import { useActiveProjectId } from '../components/ProjectSwitcher'
 import { JourneyCanvas } from '../components/journeys/JourneyCanvas'
 import { RecordingCard, ScanBar } from '../components/journeys/JourneyControls'
 import { FindingsSection, FlowsSection } from '../components/journeys/JourneyFindings'
 import { Btn, Callout, Card, ErrorAlert, Section, SegmentedControl, Skeleton, StatCard } from '../components/ui'
+import { useCountVisitsOff } from '../lib/countVisits'
 import { useSetupStatus } from '../lib/useSetupStatus'
 import { usePageData } from '../lib/usePageData'
 import { PAGE_CONTENT_STACK } from '../lib/pageLayout'
@@ -61,6 +63,7 @@ function JourneysBody({ projectId }: { projectId: string }) {
   // Whether the SDK is installed, and where it checks in from (shared /setup read).
   const setup = useSetupStatus(projectId)
   const sdk = journeySdkState(setup.data?.projects.find((p) => p.project_id === projectId)?.steps)
+  const { visitsOff } = useCountVisitsOff(projectId)
   const scanRunning = data?.scan?.status === 'running'
   // When this tab started a scan: polling continues until a scan created
   // after that time has finished, so one failed refresh (which keeps the old
@@ -94,6 +97,8 @@ function JourneysBody({ projectId }: { projectId: string }) {
 
   const { map } = data
   const hasVisits = map.stats.sessions > 0
+  /** Switched off, and no visits from before to show. */
+  const notCounted = visitsOff && !hasVisits
   const hasScan = data.mapScan != null
   const hasAnything = map.nodes.length > 0
   const score = journeyScoreStat(map.score, map.findings.length, hasScan)
@@ -106,15 +111,16 @@ function JourneysBody({ projectId }: { projectId: string }) {
   const scanRow = (
     <div className="grid min-w-0 grid-cols-1 items-start gap-[var(--page-gap,0.75rem)] lg:grid-cols-2">
       <ScanBar data={data} projectId={projectId} onStarted={onScanStarted} fallbackUrl={sdk.origin} />
-      <RecordingCard data={data} projectId={projectId} onChanged={reload} />
+      {!visitsOff && <RecordingCard data={data} projectId={projectId} onChanged={reload} />}
     </div>
   )
   return (
     <>
+      {visitsOff && <CountVisitsOffNotice projectId={projectId} hasOlder={hasVisits} />}
       {!hasAnything ? (
         <>
           {scanRow}
-          <GettingStarted hasVisits={hasVisits} hasScan={hasScan} sdkInstalled={sdk.installed} />
+          {!visitsOff && <GettingStarted hasVisits={hasVisits} hasScan={hasScan} sdkInstalled={sdk.installed} />}
         </>
       ) : (
         <>
@@ -123,12 +129,12 @@ function JourneysBody({ projectId }: { projectId: string }) {
             {/* Every visit with its first page: the app sessions Home and User activity count (review r8 #13: "21" beside 750 and 1.1k). */}
             <StatCard
               label={VISIT_NAMES.journeyVisits}
-              value={map.stats.sessions}
-              detail={hasVisits ? journeyVisitsDetail({ drawn: map.stats.sessions, all: data.visits, days: data.days, sampled: map.stats.sampled }) : 'SDK not sending visits'}
+              value={notCounted ? '—' : map.stats.sessions}
+              detail={hasVisits ? journeyVisitsDetail({ drawn: map.stats.sessions, all: data.visits, days: data.days, sampled: map.stats.sampled }) : notCounted ? 'switched off' : 'SDK not sending visits'}
               hint="App sessions in the window, as Home and User activity count them, each with the first page it opened."
             />
-            <StatCard label="Pages per visit" value={pagesNote ? '—' : (map.stats.avgPagesPerSession ?? '—')} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : `${map.stats.pageViews} page views`} />
-            <StatCard label="Leave after one page" value={pagesNote ? '—' : percent(map.stats.bounceRate)} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : 'visits that saw one page'} />
+            <StatCard label="Pages per visit" value={pagesNote || notCounted ? '—' : (map.stats.avgPagesPerSession ?? '—')} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : notCounted ? 'switched off' : `${map.stats.pageViews} page views`} />
+            <StatCard label="Leave after one page" value={pagesNote || notCounted ? '—' : percent(map.stats.bounceRate)} detail={pagesNote ? `${pagesNote.tile}: ${pagesNote.detail}` : notCounted ? 'switched off' : 'visits that saw one page'} />
             <StatCard label="Pages" value={map.stats.pages} detail={hasScan ? `${data.mapScan!.pageCount} scanned` : 'from visits only'} />
           </div>
 
@@ -140,7 +146,7 @@ function JourneysBody({ projectId }: { projectId: string }) {
           {/* The numbers first, then what to do about them (ADR 0147). */}
           {scanRow}
 
-          {!hasVisits && (
+          {!hasVisits && !visitsOff && (
             <Callout tone="info" label="Map from the site scan only">
               {sdk.installed ? (
                 <>Without visits the map shows your links, not what people do. Your SDK is installed: turn on session tracking (trackSessions: true) to see real paths, dead ends and pages people leave from.</>
@@ -162,12 +168,12 @@ function JourneysBody({ projectId }: { projectId: string }) {
                   title="Flow map"
                   action={<SegmentedControl<JourneyDays> size="sm" value={days} onChange={setDays} ariaLabel="Period" options={JOURNEY_DAYS.map((d) => ({ id: d, label: `${d} days` }))} />}
                 >
-                  <JourneyCanvas map={map} hasScan={hasScan} findings={map.findings} selected={selected} onSelect={setSelected} />
+                  <JourneyCanvas map={map} hasScan={hasScan} findings={map.findings} selected={selected} onSelect={setSelected} counted={!notCounted} />
                   <MapLegend hasScan={hasScan} />
                 </Section>
               </div>
               <div className="min-w-0">
-                <FlowsSection flows={map.flows} totalSessions={map.stats.sessions} />
+                <FlowsSection flows={map.flows} totalSessions={map.stats.sessions} counted={!notCounted} />
               </div>
             </div>
           </div>

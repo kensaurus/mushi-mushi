@@ -200,10 +200,18 @@ Every project gets a **Users & Funnels** page at `/analytics` in the console
 | Retention | Cohorts by first-seen week and the share that came back |
 
 Events are retained for **90 days** per project by default
-(`project_settings.events_retention_days`); a cron deletes older rows. The
-per-project switch `product_events_enabled` turns ingest off; the API then
-answers `200` with `accepted: 0` and `reason: "disabled"` so clients do not
-retry.
+(`project_settings.events_retention_days`); a cron deletes older rows.
+
+**Count visits** turns ingest off for one app: in the console, open
+**Projects**, then the app's SDK settings. The server then stores no visits,
+page views, product events, sign-ins or pages found while people browse,
+whatever version of the SDK the app runs. Bug reports and rewards stay as they
+are. What was stored before stays. A change takes up to a minute. Console pages that
+count visits then say **switched off** or **not measured** instead of a zero.
+
+While it is off, the API answers `200` with `recorded: false`, so clients do not
+retry. The setting `product_events_enabled` in the database turns off product
+events and sign-ins alone.
 
 <Callout type="info">
   Report opens, fix pulls and dispatches on your own project are recorded by

@@ -38,7 +38,7 @@
 
 import { FACTS, factWords, supervisionDebt, type FactId, type FactValue } from './facts'
 import { agedOutWords, type AttentionSummary } from './attention'
-import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, visitVitalMissing, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
+import { isPlanned, isVisitVital, metricFact, metricLabel, metricPopulation, metricShortLabel, msWords, PROMISE_NAME, unconfirmedWords, VISITS_OFF, visitVitalMissing, type PredictedMetric, type PromiseHealthMetric, type PromiseHealthRow } from './promiseHealth'
 import { countsReports, populationWords, windowWords, type Population, type WindowFrom } from './population'
 import { consoleDate } from './format'
 import { isMushiSelfProject } from './projectMushiEnv'
@@ -287,6 +287,7 @@ function shortValue(m: PromiseHealthMetric): string | null {
 function notMeasuredReason(m: PromiseHealthMetric): string {
   const days = m.windowDays ?? NIGHTLY_WINDOW_DAYS
   if (m.value == null) {
+    if (m.notMeasuredReason === 'visits_off') return VISITS_OFF
     if (m.audience === 'users' && m.reports === 0) return `no reports from your users in ${days} days`
     if (m.id === 'mushi_own_displays' && m.detail?.signed_in_checks === 0) return 'needs a signed-in Screens check'
     if (isVisitVital(m.id) && m.of === 0) return visitVitalMissing(m)

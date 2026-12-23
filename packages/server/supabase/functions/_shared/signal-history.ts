@@ -28,6 +28,7 @@
 
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { readRageCounts, SESSION_WEEK_DAYS, sessionWindowStartIso } from './app-sessions.ts'
+import { projectsWithoutVisits } from './count-visits.ts'
 
 /** How far back the tab adds guesses up. */
 export const SIGNAL_HISTORY_DAYS = 30
@@ -42,7 +43,7 @@ export const PERSISTENCE_LIMIT = 200
 
 export type CollectionState = 'not_collected' | 'collecting' | 'found' | 'unknown' | 'error'
 export type CollectionSourceId = 'sdk_rage' | 'sentry_behaviour' | 'sentry_kinds' | 'code_audit'
-export type NotCollectedReason = 'needs_sdk' | 'needs_sentry' | 'sentry_not_importing' | 'not_run'
+export type NotCollectedReason = 'needs_sdk' | 'needs_sentry' | 'sentry_not_importing' | 'not_run' | 'visits_off'
 
 export interface CollectionSource {
   id: CollectionSourceId
@@ -54,6 +55,8 @@ export interface CollectionSource {
   /** sdk_rage: sessions in the window, and those whose SDK counted rage clicks. */
   sessions?: number
   counted?: number
+  /** sdk_rage: apps in scope whose "Count visits" is off. Their sessions are in neither count. */
+  appsOff?: number
   /** sentry_kinds: found per Sentry signal kind. */
   byKind?: Record<string, number>
   /** code_audit: the newest finding ever, when there is none in the window. */
@@ -64,6 +67,9 @@ export interface RageInput {
   sessions: number
   counted: number
   rageClicks: number
+  /** Apps in scope with "Count visits" off, and whether that is every one of them. */
+  appsOff?: number
+  allOff?: boolean
 }
 
 /** Rage clicks counted by the web SDK. `null` input = could not read. @internal Exported for tests. */
@@ -71,8 +77,10 @@ export function sdkRageSource(input: RageInput | null): CollectionSource {
   const base = { id: 'sdk_rage' as const, windowDays: RAGE_WINDOW_DAYS }
   if (!input) return { ...base, state: 'error' }
   const { sessions, counted, rageClicks } = input
-  if (counted === 0) return { ...base, state: 'not_collected', reason: 'needs_sdk', sessions, counted }
-  return { ...base, state: rageClicks > 0 ? 'found' : 'collecting', found: rageClicks, sessions, counted }
+  const off = input.appsOff ? { appsOff: input.appsOff } : {}
+  if (input.allOff) return { ...base, state: 'not_collected', reason: 'visits_off', ...off }
+  if (counted === 0) return { ...base, state: 'not_collected', reason: 'needs_sdk', sessions, counted, ...off }
+  return { ...base, state: rageClicks > 0 ? 'found' : 'collecting', found: rageClicks, sessions, counted, ...off }
 }
 
 export interface SentryLink {
@@ -235,10 +243,14 @@ export interface SignalHistory {
 
 type Db = SupabaseClient
 
-async function readRage(db: Db, ids: string[], now: number): Promise<RageInput | null> {
+async function readRage(db: Db, inScope: string[], now: number): Promise<RageInput | null> {
   // The same reader and window as Judge N2 (review r8 #13): both said "this week" over different starts.
+  // An app with "Count visits" off is left out: its count would be a zero, or visits from before.
+  const off = await projectsWithoutVisits(db, inScope)
+  const ids = inScope.filter((id) => !off.has(id))
+  if (ids.length === 0) return { sessions: 0, counted: 0, rageClicks: 0, appsOff: off.size, allOff: true }
   const c = await readRageCounts(db, ids, sessionWindowStartIso(RAGE_WINDOW_DAYS, new Date(now)))
-  return c ? { sessions: c.sessions, counted: c.counted, rageClicks: c.rageClicks } : null
+  return c ? { sessions: c.sessions, counted: c.counted, rageClicks: c.rageClicks, ...(off.size > 0 ? { appsOff: off.size } : {}) } : null
 }
 
 async function readSentryLink(db: Db, ids: string[], now: number): Promise<SentryLink | null> {

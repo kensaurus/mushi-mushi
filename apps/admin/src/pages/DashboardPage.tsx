@@ -360,7 +360,7 @@ function HomeToday() {
               />
             </div>
           )}
-          {showTrend && <WeekCard section={data.week} />}
+          {showTrend && <WeekCard section={data.week} visitsOffFor={data.visitsOff ? activeProjectId : null} />}
           </div>
           {/* Is it working (spec §3.6 item 5): the health lights, one line across the page. */}
           <HealthStrip section={health ?? data.health} hideSetupConnect={sdkStepOpen} projectId={activeProjectId} onChanged={reload} />
@@ -377,7 +377,7 @@ function HomeToday() {
             {showLeft && cards && (
               <div className="flex flex-col gap-[var(--page-gap,1rem)]">
                 {cards.release && <ReleaseCard section={data.release} projectId={activeProjectId} />}
-                {cards.sitemap && <SitemapCard section={(shown ?? data).sitemap} />}
+                {cards.sitemap && <SitemapCard section={(shown ?? data).sitemap} visitsOffFor={data.visitsOff ? activeProjectId : null} />}
               </div>
             )}
             <div className="flex flex-col gap-[var(--page-gap,1rem)]">

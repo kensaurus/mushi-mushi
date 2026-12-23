@@ -22,6 +22,7 @@
  */
 
 import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { PromiseTrendWithDays } from '../components/promises/PromiseTrend'
 import { anyKeptDay, trendBar, trendPoints } from '../lib/promiseTrend'
 import { Card } from '../components/ui'
@@ -39,7 +40,7 @@ import { usePageCopy } from '../lib/copy'
 import { REPORTER_GROUP } from '../lib/reporterLabel'
 import { consoleDate } from '../lib/format'
 import { countsReports, populationWords, windowWords } from '../lib/population'
-import { metricFinding, promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseHealthMetric, type PromiseOwnerData, relabelWords } from '../lib/promiseHealth'
+import { metricFinding, VISITS_OFF, promiseOwnerPath, withOwner, type PromiseHealthData, type PromiseHealthMetric, type PromiseOwnerData, relabelWords } from '../lib/promiseHealth'
 import { PromiseTargetsDrawer } from '../components/promises/PromiseTargetsDrawer'
 import { AttentionBudgetDrawer } from '../components/promises/AttentionBudgetDrawer'
 import { NorthStarLine } from '../components/promises/NorthStarLine'
@@ -61,6 +62,7 @@ import { HelpNote } from '../components/ui/HelpNote'
 import { InfoHint } from '../components/ui/fields'
 import { IconChevronRight } from '../components/icons'
 import { factAttrs } from '../lib/facts'
+import { countVisitsHref } from '../lib/countVisits'
 
 export function PromisesPage() {
   const projectId = useActiveProjectId()
@@ -263,7 +265,7 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
         <td className={`${CELL} font-medium ${tone.ink}`} data-label="State: ">
           <span aria-hidden>{tone.mark} </span>
           {TILE_STATE_TEXT[tile.state]}
-          {why ? <span className={`block font-normal text-fg-secondary ${tile.state === 'not_measured' ? 'truncate text-2xs' : 'text-xs'}`} title={why}>{why}</span> : null}
+          {why ? <span className={`block font-normal text-fg-secondary ${tile.state === 'not_measured' ? 'truncate text-2xs' : 'text-xs'}`} title={why}><Why reason={why} /></span> : null}
           {alsoNeedYou > 0 ? (
             <span className={`block text-xs font-normal ${TILE_TONE.needs_you.ink}`} data-testid="promises-also-need-you">
               {alsoNeedYou} more {alsoNeedYou === 1 ? 'number needs' : 'numbers need'} you
@@ -295,7 +297,7 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
                 {TILE_STATE_TEXT[n.users.state]}
                 {n.users.reason && (n.users.stale || n.users.state === 'not_measured' || n.users.state === 'cant_tell' || n.users.state === 'needs_you') ? (
                   // Why it needs you, or why it cannot be judged, in full; why nothing was measured, on one line.
-                  <span className={`block font-normal text-fg-secondary ${n.users.state === 'not_measured' ? 'truncate text-2xs' : 'text-xs'}`} title={n.users.reason}>{n.users.reason}</span>
+                  <span className={`block font-normal text-fg-secondary ${n.users.state === 'not_measured' ? 'truncate text-2xs' : 'text-xs'}`} title={n.users.reason}><Why reason={n.users.reason} /></span>
                 ) : null}
               </td>
             </tr>
@@ -303,6 +305,13 @@ function PromiseGroup({ row, data, now, everyoneById }: { row: PromiseHealthData
         : null}
     </tbody>
   )
+}
+
+/** A reason in its words; "Count visits is switched off" goes to the switch. */
+function Why({ reason }: { reason: string }) {
+  const projectId = useActiveProjectId()
+  if (reason !== VISITS_OFF || !projectId) return <>{reason}</>
+  return <Link to={countVisitsHref(projectId)} className="text-link hover:underline">{reason}</Link>
 }
 
 /** The number's own name, its definition behind the (i), and a finding about it in a sentence. */

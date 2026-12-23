@@ -17,6 +17,7 @@ import { mapWithConcurrency } from './concurrency.ts'
 import { PagedReadError, readAllPages, type PageCount, type PageResult } from './paged-read.ts'
 import { mapBounded } from './portfolio.ts'
 import { isAutomatedReportSource } from './report-sources.ts'
+import { projectsWithoutEvents } from './count-visits.ts'
 
 /**
  * Report statuses that still wait on a decision. Same list as
@@ -210,9 +211,9 @@ export async function collectGtmLines(db: Db, organizationId: string, projectIds
   const def = defRes.data as { steps?: string[]; conversion_window?: string } | null
   const steps = def?.steps ?? []
   if (steps.length < 2) return out
-  const settingsRes = await db.from('project_settings').select('project_id, product_events_enabled').in('project_id', [...projectIds])
-  failOnReadError('product event settings', settingsRes)
-  const off = new Set(((settingsRes.data ?? []) as Array<{ project_id: string; product_events_enabled: boolean | null }>).filter((r) => r.product_events_enabled === false).map((r) => r.project_id))
+  const settings = await projectsWithoutEvents(db, projectIds)
+  failOnReadError('product event settings', settings)
+  const { off } = settings
   const from = new Date(now.getTime() - 7 * 86400_000).toISOString()
   await mapBounded(projectIds.filter((id) => !off.has(id)), GTM_CONCURRENCY, async (projectId) => {
     const { data, error } = await db.rpc('product_funnel', {

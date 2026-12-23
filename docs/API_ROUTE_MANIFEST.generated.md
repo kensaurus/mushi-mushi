@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-23 · **1143** routes, 30 middleware, 523 forwarders.
+> Generated: 2026-12-23 · **1145** routes, 30 middleware, 523 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 61 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 614 |
+| `jwtAuth` | 616 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 28 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 368 |
 | `apiKey` | 62 |
-| `jwt` | 649 |
+| `jwt` | 651 |
 | `public` | 56 |
 | `service` | 8 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 955 |
+| `checked` | 957 |
 | `delegated` | 2 |
 | `key` | 51 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1068 |
+| `internal` | 1070 |
 | `public` | 75 |
 
 ## Routes by path
@@ -446,7 +446,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/orgs/:orgId/digest/send` | `jwtAuth` | jwt | checked | collectDigest, portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/digest.ts` |
 | PUT | `/v1/admin/orgs/:orgId/digest/settings` | `jwtAuth` | jwt | checked | portfolioAccess | internal | api-repo | `packages/server/supabase/functions/api/routes/digest.ts` |
 | PATCH | `/v1/admin/orgs/:orgId/domains/:id` | `adminOrApiKey` | adminOrApiKey | checked | forWrite, portfolioAccess, projectIds, withAccount | internal | api-loop | `packages/server/supabase/functions/api/routes/accounts-register.ts` |
-| GET | `/v1/admin/orgs/:orgId/funnel` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/portfolio-funnel.ts` |
+| GET | `/v1/admin/orgs/:orgId/funnel` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess, projectsWithoutEvents | internal | api-ext | `packages/server/supabase/functions/api/routes/portfolio-funnel.ts` |
 | PUT | `/v1/admin/orgs/:orgId/funnel` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-ext | `packages/server/supabase/functions/api/routes/portfolio-funnel.ts` |
 | GET | `/v1/admin/orgs/:orgId/monetization` | `adminOrApiKey` | adminOrApiKey | checked | portfolioAccess | internal | api-loop | `packages/server/supabase/functions/api/routes/connectors.ts` |
 | GET | `/v1/admin/orgs/:orgId/portfolio` | `adminOrApiKey` | adminOrApiKey | checked | buildPortfolio, composeRecipe, filterToGroup, github, groupRepeatedFindings, llmCostByProjectSince, loadDeclaredKinds, loadLatestDesignScans, loadLatestReleases, loadLatestRuns, loadOpenReports, loadPresence, loadSdk, loadSpend, openBugsQuery, portfolioAccess, projectIds, refreshAppIcons, refreshIcons, scopeToGroup, sdkSkew | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
@@ -480,7 +480,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/plugins/:slug/rotate-secret` | `jwtAuth` | jwt | checked | requireProjectAdmin, resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
 | POST | `/v1/admin/plugins/:slug/test-event` | `jwtAuth` | jwt | checked | requireProjectAdmin, resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
 | GET | `/v1/admin/plugins/dispatch-log` | `jwtAuth` | jwt | checked | resolveOwnedProject | internal | api-repo | `packages/server/supabase/functions/api/routes/plugins-marketplace.ts` |
-| GET | `/v1/admin/portfolio` | `jwtAuth` | jwt | checked | withOpenBugCounts | internal | api | `packages/server/supabase/functions/api/routes/dashboard.ts` |
+| GET | `/v1/admin/portfolio` | `jwtAuth` | jwt | checked | projectsWithoutVisits, withOpenBugCounts | internal | api | `packages/server/supabase/functions/api/routes/dashboard.ts` |
 | POST | `/v1/admin/pr-checks/:id/override` | `jwtAuth` | jwt | checked | allowed, checkFor, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | POST | `/v1/admin/pr-checks/:id/recheck` | `jwtAuth` | jwt | checked | allowed, checkFor, userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | GET | `/v1/admin/privacy-status` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
@@ -550,6 +550,8 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | GET | `/v1/admin/projects/:id/codebase/wiki/sources` | `adminOrApiKey` | adminOrApiKey | checked | allowed, assertProjectAccess, callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
 | POST | `/v1/admin/projects/:id/codebase/wiki/sources` | `adminOrApiKey` | adminOrApiKey | checked | allowed, assertProjectAccess, callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
 | POST | `/v1/admin/projects/:id/codebase/wiki/sources/:sourceId/retry` | `adminOrApiKey` | adminOrApiKey | checked | allowed, assertProjectAccess, callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/codebase-understand.ts` |
+| GET | `/v1/admin/projects/:id/count-visits` | `jwtAuth` | jwt | checked | canManageProjectSdkConfig, userCanAccessProject | internal | api | `packages/server/supabase/functions/api/routes/count-visits.ts` |
+| PUT | `/v1/admin/projects/:id/count-visits` | `jwtAuth` | jwt | checked | projectConfigDenied | internal | api | `packages/server/supabase/functions/api/routes/count-visits.ts` |
 | GET | `/v1/admin/projects/:id/cursor-payers` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-loop | `packages/server/supabase/functions/api/routes/cursor-payers.ts` |
 | GET | `/v1/admin/projects/:id/cursor-turns` | `jwtAuth` | jwt | checked | callerCanAccessProject, keyDenied, resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/cursor-turns.ts` |
 | PUT | `/v1/admin/projects/:id/cursor-turns` | `jwtAuth` | jwt | checked | callerCanAccessProject, keyDenied, resolveOwnedProject | internal | api-more | `packages/server/supabase/functions/api/routes/cursor-turns.ts` |
@@ -614,7 +616,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/projects/:id/pr-checks/run` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/pr-checks.ts` |
 | GET | `/v1/admin/projects/:id/preflight` | `adminOrApiKey` | adminOrApiKey | checked | callerCanAccessProject, github, loadIntegrationSignals | internal | api | `packages/server/supabase/functions/api/routes/project-integrations.ts` |
 | GET | `/v1/admin/projects/:id/privacy-status` | `adminOrApiKey` | adminOrApiKey | checked | accessibleProjectIds | internal | api, api-repo | `packages/server/supabase/functions/api/index.ts` |
-| GET | `/v1/admin/projects/:id/promise-health` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
+| GET | `/v1/admin/projects/:id/promise-health` | `jwtAuth` | jwt | checked | loadPromiseHealthInputs, userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/promise-owner` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | PUT | `/v1/admin/projects/:id/promise-targets` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/promise-health.ts` |
 | GET | `/v1/admin/projects/:id/quality-policy` | `jwtAuth` | jwt | checked | userCanAccessProject | internal | api-more | `packages/server/supabase/functions/api/routes/quality-gate.ts` |

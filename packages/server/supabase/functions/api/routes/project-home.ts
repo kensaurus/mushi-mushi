@@ -117,6 +117,7 @@ import { createTtlCache } from '../../_shared/ttl-cache.ts'
 import { onConsoleWrite } from '../../_shared/console-write-hooks.ts'
 import { diagnosisAgreement, JUDGE_AGREEMENT_DAYS, type JudgeGradeRow } from '../../_shared/judge-agreement.ts'
 import { readLiveUrl } from '../../_shared/live-url.ts'
+import { isMissingVisitsColumn } from '../../_shared/count-visits.ts'
 
 const hlog = log.child('project-home')
 
@@ -237,6 +238,21 @@ async function one<T>(what: string, q: PromiseLike<{ data: unknown; error: { mes
   const { data, error } = await within(q, what)
   if (error) throw new Error(`${what}: ${error.message}`)
   return (data ?? null) as T | null
+}
+
+interface HomeSettings {
+  crawler_base_url: string | null
+  /** "Count visits" (count-visits.ts); absent before its migration, which is on. */
+  visits_enabled?: boolean | null
+}
+
+/** The app's settings Home needs, in one read (the HOME_READS budget). */
+async function homeSettings(db: Db, id: string): Promise<HomeSettings | null> {
+  const read = (columns: string) => within(db.from('project_settings').select(columns).eq('project_id', id).maybeSingle(), 'project_settings')
+  let res = await read('crawler_base_url, visits_enabled')
+  if (isMissingVisitsColumn(res.error)) res = await read('crawler_base_url')
+  if (res.error) throw new Error(`project_settings: ${res.error.message}`)
+  return (res.data ?? null) as unknown as HomeSettings | null
 }
 
 async function count(what: string, q: PromiseLike<{ count: number | null; error: { message: string } | null }>): Promise<number> {
@@ -401,10 +417,14 @@ export async function readProjectHome(
       db.from('site_watch_pages').select('url').eq('project_id', id).is('resolved_at', null).or('confirmed_at.not.is.null,report_id.not.is.null').limit(200),
     ),
   )
+  const settingsP = homeSettings(db, id)
+  // "Count visits" off: the week row and the page list say so in place of a zero (or visits from
+  // before). Unread is not off: Home never claims a switch it has not read.
+  const visitsOffP = settingsP.then((s) => s?.visits_enabled === false, () => false)
   const liveUrlP = settle(
     Promise.all([
       one<{ base_url: string; enabled: boolean }>('site_audits', db.from('site_audits').select('base_url, enabled').eq('project_id', id).maybeSingle()),
-      one<{ crawler_base_url: string | null }>('project_settings', db.from('project_settings').select('crawler_base_url').eq('project_id', id).maybeSingle()),
+      settingsP,
     ]),
   )
   const repoP = settle(
@@ -679,7 +699,7 @@ export async function readProjectHome(
         reports: [r0, r1],
         critical: [c0, c1],
         merged: [m0, m1],
-        sessions: s0 != null && s1 != null && s0 + s1 > 0 ? [s0, s1] : null,
+        sessions: s0 != null && s1 != null && s0 + s1 > 0 && !(await visitsOffP) ? [s0, s1] : null,
         daily: {
           reports: reportSeries ? dailyCounts(reportSeries.map((r) => r.created_at), priorStart) : null,
           critical: reportSeries ? dailyCounts(reportSeries.filter((r) => r.severity === 'critical').map((r) => r.created_at), priorStart) : null,
@@ -736,7 +756,7 @@ export async function readProjectHome(
         ...sdkOrigins.map((o) => o.origin_sample),
       ])
       return buildSitemap({
-        views: views.map((v) => v.route),
+        views: (await visitsOffP) ? [] : views.map((v) => v.route),
         viewsCapped: views.length >= PAGE_VIEW_SAMPLE,
         bugUrls: bugs.map((b) => b.url).filter((u): u is string => !!u),
         brokenUrls: broken.ok ? broken.value.map((b) => b.url) : [],
@@ -976,6 +996,7 @@ export async function readProjectHome(
       hlog.warn('home: activation steps read failed', { projectId: id, err: String(r.error instanceof Error ? r.error.message : r.error) })
       return null
     })) ?? null,
+    visitsOff: await visitsOffP,
     // ADR 0128: is the starting point on for this app, and the goal's steps (null when off, no goal
     // or a failed read: the console then keeps the A1-A3 rows).
     startingPoint: await startingPointP.then((r) => r.ok && r.value === true),

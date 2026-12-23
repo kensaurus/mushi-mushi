@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom'
 import { Badge, Section } from '../ui'
 import { weekDelta, type HomeSection, type WeekRow } from '../../lib/projectHome'
 import { splitWeekRows } from '../../lib/homeView'
+import { CountVisitsSwitchedOff } from '../CountVisitsOffNotice'
 import { HomeSectionBody } from './HomeSectionBody'
 import { DayColumns, type DayPart } from '../charts/DayColumns'
 
@@ -86,7 +87,7 @@ function LeadTrend({ row }: { row: WeekRow }) {
   )
 }
 
-export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
+export function WeekCard({ section, visitsOffFor = null }: { section: HomeSection<WeekRow[]>; /** The app, when its visits are switched off. */ visitsOffFor?: string | null }) {
   return (
     <Section title="This week vs last week" id="home-week">
       <HomeSectionBody section={section} what="this week's numbers" notConnectedText="No numbers yet.">
@@ -111,7 +112,12 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
                 ))}
               </p>
             ) : null
-          if (rows.length === 0 && !lead) return quietLine
+          const switchedOff = visitsOffFor ? (
+            <p className="pt-1.5 text-xs text-fg-muted" data-meta>
+              <CountVisitsSwitchedOff what="App sessions" projectId={visitsOffFor} />
+            </p>
+          ) : null
+          if (rows.length === 0 && !lead) return <>{quietLine}{switchedOff}</>
           return (
           <>
           {lead ? <LeadTrend row={lead} /> : null}
@@ -152,6 +158,7 @@ export function WeekCard({ section }: { section: HomeSection<WeekRow[]> }) {
           </table>
           )}
           {quietLine}
+          {switchedOff}
           </>
           )
         }}

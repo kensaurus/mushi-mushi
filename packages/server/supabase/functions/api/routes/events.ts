@@ -8,7 +8,9 @@
  * Safety: Strict Zod validation; event-name regex + property caps mirrored
  *         from packages/core/src/analytics-taxonomy.ts via the generated
  *         Deno file; PII-looking property keys dropped server-side too;
- *         per-project switch project_settings.product_events_enabled;
+ *         per-project switches project_settings.visits_enabled and
+ *         product_events_enabled (_shared/count-visits.ts): with either off,
+ *         or when they could not be read, nothing is stored, no person either;
  *         batch <= 50 events / 64 KB (counted on the streamed body, not the
  *         Content-Length header); per-project rate limit; client timestamps
  *         clamped to [received - 25 h, received + 5 min]; server-owned event
@@ -52,6 +54,7 @@ import {
   PII_PROPERTY_KEY_RE,
   RESERVED_PROPERTY_PREFIX,
 } from '../../_shared/analytics-taxonomy.generated.ts';
+import { readCounting } from '../../_shared/count-visits.ts';
 import { claimIngestBudget, clientIp } from './ingest-budget.ts';
 import { projectOrgRow } from '../../_shared/project-org.ts';
 
@@ -216,7 +219,7 @@ export function isSelfVisitReferrerSpam(
 
 /** Why events of a batch were not stored. `identify` is the stitching pseudo-event, never stored. */
 export type EventDropReason =
-  | 'automated_agent' | 'disabled' | 'name_cap' | 'server_owned' | 'too_large'
+  | 'automated_agent' | 'name_cap' | 'server_owned' | 'too_large'
   | 'spam_referrer' | 'surface' | 'duplicate' | 'identify';
 
 /**
@@ -311,23 +314,19 @@ export function extractPersonTraits(
   return out;
 }
 
-/** Cached per-project switch + org id (cheap; evicted per isolate lifetime). */
-const projectMeta = new Map<string, { enabled: boolean; orgId: string | null; at: number }>();
+/** Cached org id per project (cheap; evicted per isolate lifetime). */
+const projectMeta = new Map<string, { orgId: string | null; at: number }>();
 const META_TTL_MS = 60_000;
 
 async function loadProjectMeta(
   db: ReturnType<typeof getServiceClient>,
   projectId: string,
-): Promise<{ enabled: boolean; orgId: string | null }> {
+): Promise<{ orgId: string | null }> {
   const cached = projectMeta.get(projectId);
   if (cached && Date.now() - cached.at < META_TTL_MS) return cached;
-  const [settingsRes, projectRes] = await Promise.all([
-    db.from('project_settings').select('product_events_enabled').eq('project_id', projectId).maybeSingle(),
-    projectOrgRow(db, projectId),
-  ]);
-  const enabled = (settingsRes.data?.product_events_enabled as boolean | undefined) ?? true;
+  const projectRes = await projectOrgRow(db, projectId);
   const orgId = (projectRes.data?.organization_id as string | undefined) ?? null;
-  const meta = { enabled, orgId, at: Date.now() };
+  const meta = { orgId, at: Date.now() };
   projectMeta.set(projectId, meta);
   return meta;
 }
@@ -356,6 +355,14 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
     if (contentLength > MAX_BODY_BYTES) return tooLarge();
 
     const db = getServiceClient();
+    // Read before the rate-limit row, the body and the person row. A 200 keeps installed SDKs from
+    // sending the batch again; `accepted` stays a number because they read it as one. A failed read
+    // is a 200 too: a 5xx here counts against the SDK's circuit breaker, which reports share.
+    const counting = await readCounting(db, projectId);
+    if (counting.visits !== 'on' || counting.productEvents !== 'on') {
+      const reason = counting.visits === 'unread' ? 'settings_unread' : 'disabled';
+      return c.json({ ok: true, data: { accepted: 0, dropped: 0, recorded: false, reason } });
+    }
     const budget = await claimIngestBudget(
       db,
       projectId,
@@ -400,11 +407,6 @@ export function registerEventRoutes(app: Hono<{ Variables: Variables }>): void {
     }
     const meta = await loadProjectMeta(db, projectId);
     const anonKey = await reporterKeyOrNull(batch.anon_id);
-    if (!meta.enabled) {
-      // Accepted-but-dropped keeps well-behaved clients from retrying.
-      logEventDrops(log, projectId, batch.events.length, 0, { disabled: batch.events.length });
-      return c.json({ ok: true, data: { accepted: 0, dropped: batch.events.length, reason: 'disabled' } });
-    }
 
     // Identity: resolve an end_users row when the host identified the user.
     let endUserId: string | null = null;

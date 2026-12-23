@@ -87,6 +87,7 @@ type NotMeasuredReason =
   | 'first_reads_only'
   | 'risk_unknown'
   | 'not_lately'
+  | 'visits_off'
   | 'no_owner_target'
 
 /**
@@ -473,6 +474,9 @@ export function visitVitalMissing(m: Pick<PromiseHealthMetric, 'id' | 'detail' |
   return m.id === 'visit_inp_p75' ? 'nobody tapped in the visits measured' : 'the browsers of these visits do not measure it'
 }
 
+/** The reason a number counted from visits has no value while the app's switch is off (CountVisitsOffNotice). */
+export const VISITS_OFF = 'Count visits is switched off'
+
 /** "Produced lately" (server FRESH_DAYS), in words. */
 const FRESH_WORDS = '7 days'
 
@@ -485,6 +489,8 @@ function notMeasuredWords(m: PromiseHealthMetric): string {
   if (isVisitVital(m.id) && m.of === 0) return `Not measured: ${visitVitalMissing(m)}`
   const reason = m.notMeasuredReason ?? (m.audience === 'users' && m.reports === 0 ? 'no_user_reports' : m.of === 0 ? 'empty_window' : 'not_lately')
   switch (reason) {
+    case 'visits_off':
+      return `Not measured: ${VISITS_OFF}`
     case 'read_failed':
       return 'Not checked: it could not be read just now'
     case 'no_user_reports':
