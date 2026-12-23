@@ -76,6 +76,7 @@ export const FIX_CONTEXT_JSON_SCHEMA = {
   $schema: 'http://json-schema.org/draft-07/schema#',
   $id: 'https://kensaur.us/mushi-mushi/schemas/fix-context-2.0.json',
   title: 'Mushi Mushi FixContext',
+  description: 'What the self-hosted orchestrator (packages/agents) hands to its fix agent. The answer of GET /v1/admin/reports/{id}/fix-context is another object: see the OpenAPI document.',
   type: 'object',
   required: ['reportId', 'projectId', 'report', 'reproductionSteps', 'relevantCode', 'config'],
   properties: {
