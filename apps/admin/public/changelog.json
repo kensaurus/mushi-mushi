@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-24-points-once-per-report",
+      "date": "2026-12-24",
+      "title": "A report gives its points once",
+      "summary": "A reporter gets the points for a confirmed report, a fix and a dismissal once per report, also when the bug is reopened and fixed again. The message about a confirmed report names points only when it gave some, with the real number. Before, it always said 50.",
+      "upgrade": {
+        "change": "Points a reporter already has stay as they are.",
+        "default": "applies",
+        "turnOff": "There is no switch."
+      }
+    },
+    {
       "id": "2026-12-24-warnings-reach-your-coding-agent",
       "date": "2026-12-24",
       "title": "Your coding agent gets the warnings you see on the bug page",
