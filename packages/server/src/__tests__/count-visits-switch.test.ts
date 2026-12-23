@@ -155,6 +155,33 @@ describe('Count visits off', () => {
     })
   }
 
+  it('the signed identity token is not even read: no person, no last-seen change, nothing logged', async () => {
+    start({ visits_enabled: false })
+    const person = { id: 'person-1', project_id: P, external_user_id: 'u-1', last_seen_at: '2026-12-01T00:00:00.000Z' }
+    db.tables.end_users = [{ ...person }]
+    const asked: string[] = []
+    const get = Headers.prototype.get
+    const headers = vi.spyOn(Headers.prototype, 'get').mockImplementation(function (this: Headers, name: string) {
+      asked.push(name.toLowerCase())
+      return get.call(this, name)
+    })
+    const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}))
+    try {
+      for (const [path, body] of Object.values(CALLS)) expect((await post(path, body)).status).toBe(200)
+      expect(asked).not.toContain('x-mushi-user-token')
+      for (const l of logs) expect(l).not.toHaveBeenCalled()
+      expect(verify).not.toHaveBeenCalled()
+      expect(resolvePerson).not.toHaveBeenCalled()
+      expect(db.tables.end_users).toEqual([person])
+      // The same call with the switch on does read it, so the check above can fail.
+      start({ visits_enabled: true })
+      await post(...(CALLS['a visit'] as [string, unknown]))
+      expect(asked).toContain('x-mushi-user-token')
+    } finally {
+      for (const m of [headers, ...logs]) m.mockRestore()
+    }
+  })
+
   it('answers in the shapes installed SDKs read: true for a visit, a number for events', async () => {
     start({ visits_enabled: false })
     expect((await post(...(CALLS['a visit'] as [string, unknown]))).data).toEqual({ accepted: true, recorded: false })
