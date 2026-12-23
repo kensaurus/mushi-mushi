@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { createLogger } from '@mushi-mushi/core';
+import { createLogger, REFUSED_BY_HOST, refusedByHost, sendJson } from '@mushi-mushi/core';
 import {
   TOOL_CATALOG,
   TDD_TOOL_CATALOG,
@@ -569,7 +569,7 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
       // CLI config file `mushi login` wrote (src/index.ts), and sending that
       // key to that endpoint is the point of the file. The endpoint is checked
       // to be an http(s) URL first (resolveStdioCredentials in stdio-config.ts).
-      res = await doFetch(`${apiEndpoint}${path}`, {
+      res = await sendJson(`${apiEndpoint}${path}`, {
         ...options,
         headers: {
           'Content-Type': 'application/json',
@@ -587,11 +587,11 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
             ? { 'X-Mushi-Mcp-Tool': toolCall.tool, 'X-Mushi-Mcp-Invocation': toolCall.invocationId }
             : {}),
           ...(projectId ? { 'X-Mushi-Project-Id': projectId } : {}),
-          ...(options?.headers ?? {}),
+          ...((options?.headers ?? {}) as Record<string, string>),
         },
         // After the spread so a caller-supplied `signal` is merged, not lost.
         signal: withTimeoutSignal(options?.signal, timeoutSignal),
-      });
+      }, doFetch);
     } catch (err) {
       throw classifyTransportError(err);
     }
@@ -651,6 +651,10 @@ export function createMushiServer(config: MushiServerConfig): McpServer {
     }
 
     const durationMs = Date.now() - started;
+    if (refusedByHost(res)) {
+      apiLog.warn('api.refused_by_host', { path, requestId, status: res.status, durationMs });
+      throw new MushiApiError(res.status, 'HOST_REFUSED', `The request to ${path} was ${REFUSED_BY_HOST}`);
+    }
     let body: unknown = null;
     if (text) {
       try {

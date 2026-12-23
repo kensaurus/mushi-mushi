@@ -967,3 +967,32 @@ describe('DEFAULT_FEATURE_GROUPS and parseFeaturesParam', () => {
     expect(result).not.toBe('all')
   })
 })
+
+// ADR 0155: a body that is not accepted as plain JSON.
+describe('a call that does not get through', () => {
+  const hostPage = () => new Response('<html></html>', { status: 403, headers: { 'Content-Type': 'text/html' } })
+  const reply = async (doFetch: typeof fetch) => {
+    const { client } = await connectClient(doFetch)
+    const res = await client.callTool({
+      name: 'reply_to_reporter',
+      arguments: { reportId: '11111111-1111-4111-8111-111111111111', message: 'Which page was it? 😀' },
+    })
+    await client.close()
+    return res
+  }
+
+  it('is sent once more, encoded, with the same key', async () => {
+    const doFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(hostPage()).mockResolvedValueOnce(Response.json({ encoded_body: true })).mockResolvedValueOnce(Response.json({ ok: true, data: {} }))
+    expect((await reply(doFetch)).isError).toBeFalsy()
+    const [[, plain], [health], [, encoded]] = doFetch.mock.calls as [string, RequestInit][]
+    expect(health).toMatch(/\/health$/)
+    expect(encoded.headers).toMatchObject({ ...(plain.headers as object), 'Content-Type': 'application/json; encoded=base64' })
+    expect(Buffer.from((JSON.parse(String(encoded.body)) as { mushiBase64: string }).mushiBase64, 'base64').toString('utf8')).toBe(plain.body)
+  })
+
+  it('refused twice: the error does not blame the key', async () => {
+    const res = await reply(vi.fn<typeof fetch>().mockImplementation(async () => hostPage()))
+    expect(res.isError).toBe(true)
+    expect(JSON.stringify(res.content)).toContain("not accepted on the way to Mushi Mushi")
+  })
+})

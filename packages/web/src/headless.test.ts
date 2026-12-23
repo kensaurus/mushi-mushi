@@ -67,6 +67,22 @@ describe('createHeadlessCapture', () => {
     expect(JSON.stringify({ ...body, metadata })).not.toContain(email)
   })
 
+  // ADR 0155. A page can't read a refusal on the way: fetch rejects, as if the connection failed.
+  it.each([
+    ['fetch rejects', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the refusal is readable', () => Promise.resolve(new Response('<html></html>', { status: 403, headers: { 'Content-Type': 'text/html' } }))],
+  ])('a report that does not get through arrives encoded (%s)', async (_name, refusal) => {
+    fetchMock.mockImplementationOnce(refusal)
+    const res = await createHeadlessCapture(BASE).captureEvent({ description: 'The page stays white. 😀' })
+    expect(res).toEqual({ ok: true, reportId: 'r-headless-1' })
+    const [[, plain], [, encoded]] = fetchMock.mock.calls as [[string, RequestInit], [string, RequestInit]]
+    expect(encoded.headers).toMatchObject({ 'Content-Type': 'application/json; encoded=base64', 'X-Mushi-Api-Key': BASE.apiKey })
+    const field = (JSON.parse(String(encoded.body)) as { mushiBase64: string }).mushiBase64
+    expect(Buffer.from(field, 'base64').toString('utf8')).toBe(plain.body)
+    // The first may have arrived all the same: one id, one report.
+    expect((JSON.parse(String(plain.body)) as { id: string }).id).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
   it('POSTs to /v1/reports at the default endpoint', async () => {
     const capture = createHeadlessCapture(BASE)
     await capture.captureEvent({ description: 'Widget crashed' })

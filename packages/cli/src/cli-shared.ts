@@ -7,6 +7,7 @@
 import { loadConfig } from './config.js'
 import type { CliConfig } from './config.js'
 import { MUSHI_CLI_VERSION } from './version.js'
+import { REFUSED_BY_HOST, refusedByHost, sendJson } from './encoded-body.js'
 import { getAbortSignal } from './signals.js'
 import { CLOUD_API_ENDPOINT, insecureEndpointReason, normalizeEndpoint } from './endpoint.js'
 import { resolveConsoleUrlSync, consoleUrl } from './console-url.js'
@@ -160,7 +161,7 @@ export async function apiCall<T = unknown>(
     : controller.signal
 
   try {
-    const res = await fetch(`${endpoint}${path}`, {
+    const res = await sendJson(`${endpoint}${path}`, {
       ...options,
       signal: compositeSignal,
       headers: {
@@ -171,11 +172,14 @@ export async function apiCall<T = unknown>(
         'X-Mushi-Api-Key': config.apiKey ?? '',
         'X-Mushi-Project': config.projectId ?? '',
         'X-Mushi-Cli-Version': MUSHI_CLI_VERSION,
-        ...options.headers,
+        ...(options.headers as Record<string, string> | undefined),
       },
     })
 
     clearTimeout(timer)
+    if (refusedByHost(res)) {
+      return { ok: false, httpStatus: res.status, error: { code: 'HOST_REFUSED', message: `The request was ${REFUSED_BY_HOST}` } }
+    }
 
     // Safe JSON parse — gateway 404s and Deno edge runtime cold-start errors
     // return plain text. Wrapping protects callers from an unhandled exception.

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { apiCall } from './cli-shared.js'
 
@@ -121,4 +122,33 @@ describe('apiCall never sends the key over plain http:// to another machine', ()
       expect(seen).toHaveLength(1)
     },
   )
+})
+
+// ADR 0155: a body that is not accepted as plain JSON.
+describe('a body that does not get through', () => {
+  const hostPage = () => new Response('<html></html>', { status: 403, headers: { 'content-type': 'text/html' } })
+  const init = { method: 'POST', body: JSON.stringify({ comment: 'The page stays white. 😀' }) }
+
+  it('is sent once more, encoded, with the same key', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(hostPage()).mockResolvedValueOnce(jsonResponse(200, { encoded_body: true })).mockResolvedValueOnce(jsonResponse(200, { ok: true, data: 1 }))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await apiCall('/v1/x', config, init)).toEqual({ ok: true, data: 1 })
+    expect(fetchMock.mock.calls[1]![0]).toBe(`${config.endpoint}/health`)
+    const second = fetchMock.mock.calls[2]![1]!
+    expect(second.headers).toMatchObject({ 'Content-Type': 'application/json; encoded=base64', 'X-Mushi-Api-Key': 'k' })
+    expect(Buffer.from((JSON.parse(String(second.body)) as { mushiBase64: string }).mushiBase64, 'base64').toString('utf8')).toBe(init.body)
+  })
+
+  it('refused twice: the message does not blame the key', async () => {
+    vi.stubGlobal('fetch', async () => hostPage())
+    const r = await apiCall('/v1/x', config, init)
+    expect(r).toMatchObject({ ok: false, httpStatus: 403, error: { code: 'HOST_REFUSED' } })
+    if (!r.ok) expect(r.error.message).toContain("not accepted on the way to Mushi Mushi")
+  })
+
+  it('the CLI carries the same code as @mushi-mushi/core', () => {
+    const code = (path: string) =>
+      readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/^\/\*\*[\s\S]*?\*\//, '').replace(/^export /gm, '')
+    expect(code('./encoded-body.ts')).toBe(code('../../core/src/encoded-body.ts'))
+  })
 })
