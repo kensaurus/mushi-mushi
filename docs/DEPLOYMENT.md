@@ -335,6 +335,11 @@ that are not there yet. The run is red and names each. Fix the cause and re-run
 the workflow; `forwardTargets` in `scripts/edge-fns-affected.mjs` reads who
 forwards to whom from the code.
 
+A rollback (a dispatch with `ref`) goes the other way round: `api` first,
+`api-repo` last, in the order of the commit the run was started on. If `api`
+fails, the run stops before it changes anything else. See
+[`runbooks/rollback-hosted.md`](./runbooks/rollback-hosted.md).
+
 A push or a dispatch without `ref` deploys only while its commit is still
 master's tip (`scripts/edge-deploy-current.mjs`). A run that starts after master
 moved on, because it sat queued or was re-run by hand, deploys nothing and says

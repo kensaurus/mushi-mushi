@@ -4,13 +4,16 @@
 // list from argv instead of grepping for `_shared/sentry` imports.
 //
 // Usage:
-//   node scripts/deploy-edge-functions-batch.mjs slug1 slug2 slug3 …
+//   node scripts/deploy-edge-functions-batch.mjs [--rollback] slug1 slug2 slug3 …
+// Deploys in the workflow's order: api-repo first and api last, the other way round with --rollback.
 
 import { spawn } from 'node:child_process'
+import { deployOrder, rollbackOrder } from './edge-fns-affected.mjs'
 
-const slugs = process.argv.slice(2)
+const args = process.argv.slice(2)
+const slugs = (args.includes('--rollback') ? rollbackOrder : deployOrder)(args.filter((a) => a !== '--rollback'))
 if (slugs.length === 0) {
-  console.error('Usage: node scripts/deploy-edge-functions-batch.mjs slug1 slug2 …')
+  console.error('Usage: node scripts/deploy-edge-functions-batch.mjs [--rollback] slug1 slug2 …')
   process.exit(2)
 }
 
