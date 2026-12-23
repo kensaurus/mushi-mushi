@@ -26,6 +26,8 @@ export interface Variables {
   /** The access token's Supabase Auth session id; JWT only (R4-2). */
   authSessionId?: string
   projectId?: string
+  /** Who started the device sign-in behind this request (routes/cli-auth.ts). */
+  deviceClient?: 'cli' | 'lazycow'
   projectName?: string
   apiKeyId?: string
   apiKeyPrefix?: string

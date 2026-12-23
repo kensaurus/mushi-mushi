@@ -114,7 +114,24 @@ its web page: a request with an `Origin`, `Referer` or `Sec-Fetch-Site` header
 is refused (403). Answers are `{ ok: true, data }`, or
 `{ ok: false, error: { code, message } }`.
 
-**The connect code.** **Connect Lazycow** in that view makes a key named
+**All apps at once.** **Connect Mushi** in Lazycow (0.50.0 or later) starts a
+device sign-in, so nobody copies a code:
+
+1. `POST /v1/cli/auth/device/start` with `{ client: "lazycow" }` answers
+   `{ device_code, user_code, verification_uri, client: "lazycow", expires_in, interval }`.
+   Stop when `client` is missing: that server is older and would give the
+   command line's sign-in.
+2. The person opens `verification_uri`, checks that both show the same code and
+   presses **Approve Lazycow**.
+3. `POST /v1/cli/auth/device/token` with `{ device_code }`, every `interval`
+   seconds, answers `{ error: "authorization_pending" }` until then, and
+   `{ cli_token }` after.
+4. With `Authorization: Bearer <cli_token>`: `GET /v1/cli/projects` lists the
+   projects the person owns or manages, and
+   `POST /v1/cli/projects/:id/keys` answers `{ key, scopes: ["videos:write"], view }`,
+   the same key as below. The token opens nothing else and ends after ten minutes.
+
+**The connect code.** For one app: **Connect Lazycow** in that view makes a key named
 "Lazycow videos" with the scope `videos:write` for this one app, and shows one
 code, once: the text `mushi1.` followed by base64url (no padding) of the UTF-8
 JSON

@@ -40,6 +40,7 @@ const SITES: Site[] = [
   { file: 'project-keys.ts', handler: "app.post('/v1/admin/projects/:id/keys/rotate'", change: ".from('project_api_keys')\n      .insert(" },
   { file: 'project-keys.ts', handler: "app.delete('/v1/admin/projects/:id/keys/:keyId'", change: '.update({\n        is_active: false' },
   { file: 'cli-auth.ts', handler: "app.post('/v1/cli/projects/:id/keys'", change: ".from('project_api_keys').insert(" },
+  { file: 'cli-auth.ts', handler: "if (c.get('deviceClient') === 'lazycow')", change: 'await mintProjectApiKey(' },
   { file: 'cli-auth.ts', handler: "app.delete('/v1/cli/projects/:id/keys/:keyPrefix/revoke'", change: '.update({ is_active: false' },
   { file: 'mcp-oauth.ts', handler: 'const oauthKeyScopes = approvedKeyScopes(', change: ".from('project_api_keys').insert(" },
   { file: 'mcp-admin.ts', handler: "parent.delete('/v1/admin/mcp/account-keys/:keyId'", change: '.update({ is_active: false' },

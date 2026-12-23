@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-22 · **1143** routes, 30 middleware, 523 forwarders.
+> Generated: 2026-12-23 · **1143** routes, 30 middleware, 523 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
