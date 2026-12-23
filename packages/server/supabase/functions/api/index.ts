@@ -972,6 +972,8 @@ forwardToApiExt(['/v1/admin/projects/:id/local-followups', '/v1/admin/fixes/:id/
 forwardToApiRepo(['/v1/admin/skill-runs', '/v1/admin/projects/:id/skill-runs', '/v1/admin/projects/:id/skill-runs/:runId/stop']);
 // search-rank.ts; deploy size limit, 2026-10-23.
 forwardToApiExt(['/v1/admin/projects/:id/search-ranks', '/v1/admin/projects/:id/search-ranks/run']);
+// firecrawl-apps.ts: /credits reads every app's watch, audit and ranks in one request, 2026-12-23.
+forwardToApiRepo(['/v1/admin/firecrawl/apps']);
 // code-health.ts: served by api-repo (api upload budget, 2026-12-12: the MCP breakdown words took api past it).
 forwardToApiRepo(['/v1/admin/code-health', '/v1/admin/code-health/stats']);
 // recipe.ts (App Recipe and the design plane): api-repo since 2026-12-23 (api's upload budget). Exact paths:

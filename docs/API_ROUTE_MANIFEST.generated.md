@@ -4,7 +4,7 @@
 > `packages/server/supabase/functions/api/routes/*.ts` and each function's `index.ts`.
 > Do not edit by hand — run `pnpm gen:route-manifest`. What the code cannot say is declared in
 > `scripts/route-declarations.mjs`. Machine-readable: `docs/api-route-manifest.generated.json`.
-> Generated: 2026-12-23 · **1146** routes, 30 middleware, 523 forwarders.
+> Generated: 2026-12-23 · **1147** routes, 30 middleware, 524 forwarders.
 
 External base: `{SUPABASE_URL}/functions/v1/api`
 
@@ -32,7 +32,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | `apiKeyAuth` | 62 |
 | `cliToken` | 4 |
 | `docsTokenOrJwt` | 3 |
-| `jwtAuth` | 616 |
+| `jwtAuth` | 617 |
 | `jwtOrApiKey` | 1 |
 | `public` | 64 |
 | `requireAuth` | 27 |
@@ -43,14 +43,14 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | --- | ---: |
 | `adminOrApiKey` | 369 |
 | `apiKey` | 63 |
-| `jwt` | 650 |
+| `jwt` | 651 |
 | `public` | 56 |
 | `service` | 8 |
 
 | Ownership | Routes |
 | --- | ---: |
 | `account` | 48 |
-| `checked` | 957 |
+| `checked` | 958 |
 | `delegated` | 2 |
 | `key` | 52 |
 | `none` | 36 |
@@ -61,7 +61,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 
 | Stability | Routes |
 | --- | ---: |
-| `internal` | 1035 |
+| `internal` | 1036 |
 | `public` | 111 |
 
 ## Routes by path
@@ -248,6 +248,7 @@ with another team's ids, and no answer may carry that team's data or ids, nor ch
 | POST | `/v1/admin/fine-tuning/:id/reject` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/fine-tuning.ts` |
 | POST | `/v1/admin/fine-tuning/:id/submit` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/fine-tuning.ts` |
 | POST | `/v1/admin/fine-tuning/:id/validate` | `jwtAuth` | jwt | checked | callerCanAccessProject | internal | api-repo | `packages/server/supabase/functions/api/routes/fine-tuning.ts` |
+| GET | `/v1/admin/firecrawl/apps` | `jwtAuth` | jwt | checked | enumerateAccessibleProjectIds | internal | api-repo | `packages/server/supabase/functions/api/routes/firecrawl-apps.ts` |
 | GET | `/v1/admin/fixes` | `jwtAuth` | jwt | checked | accessibleProjectIds, callerProjectIds, loadReportFixTruths | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | POST | `/v1/admin/fixes` | `adminOrApiKey` | adminOrApiKey | checked | callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
 | GET | `/v1/admin/fixes/:id` | `jwtAuth` | jwt | checked | callerProjectIds | internal | api | `packages/server/supabase/functions/api/routes/query-fixes-repo.ts` |
@@ -1312,6 +1313,7 @@ The function named first passes the route on; the target checks it.
 | ALL | `/v1/admin/feature-board` | api | api-ext |
 | ALL | `/v1/admin/fine-tuning` | api | api-repo |
 | ALL | `/v1/admin/fine-tuning/*` | api | api-repo |
+| ALL | `/v1/admin/firecrawl/apps` | api | api-repo |
 | ALL | `/v1/admin/fixes/:id/attention` | api | api-more |
 | ALL | `/v1/admin/fixes/:id/ci/rerun` | api | api-ext |
 | ALL | `/v1/admin/fixes/:id/diff` | api | api-more |

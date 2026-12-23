@@ -84,6 +84,7 @@ import { registerSpendLedgerRoutes } from '../api/routes/spend-ledger.ts'
 import { registerPullRequestRoutes } from '../api/routes/pull-requests.ts'
 import { registerOpenApiRoute } from '../api/routes/openapi.ts'
 import { registerRecipeRoutes } from '../api/routes/recipe.ts'
+import { registerFirecrawlAppsRoutes } from '../api/routes/firecrawl-apps.ts'
 
 ensureSentry('api-repo')
 
@@ -162,6 +163,8 @@ registerPullRequestRoutes(app)
 registerOpenApiRoute(app)
 // The App Recipe and the design plane, from api on 2026-12-23 (its upload budget): their imports already ship here.
 registerRecipeRoutes(app)
+// One read for the Firecrawl table on /credits (2026-12-24): api-ext, which serves the three reads it replaces, has little room left.
+registerFirecrawlAppsRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
