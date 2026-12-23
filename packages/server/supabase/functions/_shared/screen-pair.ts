@@ -139,7 +139,8 @@ const ERROR_TEXTS_FULL = 20
  */
 function newConsoleErrors(base: PageSignals, head: PageSignals): { count: number; first: string | null } {
   if (base.errorTexts && head.errorTexts && base.errorTexts.length < ERROR_TEXTS_FULL) {
-    const plain = (t: string) => t.replace(/[0-9a-f]*\d[0-9a-f]*/gi, '#')
+    // A number the server's scrub took for a phone number on one side counts as a number too.
+    const plain = (t: string) => t.replace(/\[REDACTED_[A-Z0-9_]+\]|[0-9a-f]*\d[0-9a-f]*/gi, '#')
     const known = new Set(base.errorTexts.map(plain))
     const fresh = head.errorTexts.filter((t) => !known.has(plain(t)))
     return { count: fresh.length, first: fresh[0] ?? null }

@@ -19,6 +19,7 @@
  */
 
 import type { UxPageFacts } from './scorecard-rubric.js'
+import { errorTexts } from './scorecard.js'
 
 const MAX_TEXT = 12_000
 const MAX_CONTROLS = 120
@@ -147,22 +148,36 @@ export function screenPath(name: string): string {
 const clampDim = (n: number) => Math.max(200, Math.min(4000, Math.round(n)))
 
 /**
+ * What only the comparison of two captures reads: the errors' words and the links' fingerprints. The
+ * upload keeps a fixed list of facts, and until 2026-12-23 these two were not on it: errors were
+ * compared by their count, and a renamed link read as gone. A link is its words and a keyed
+ * fingerprint, never an address, so anything else in `to` is left out.
+ */
+function comparedFacts(g: Partial<UxPageFacts>): Partial<UxPageFacts> {
+  return {
+    ...(Array.isArray(g.errorTexts) ? { errorTexts: errorTexts(g.errorTexts.map(String)) } : {}),
+    ...(Array.isArray(g.links)
+      ? { links: g.links.filter((l) => /^[0-9a-f]{16}$/.test(String(l?.to))).slice(0, MAX_LINKS).map((l) => ({ label: String(l.label).slice(0, 120), to: l.to })) }
+      : {}),
+  }
+}
+
+/**
+ * @internal Exported for tests only. The facts an upload leaves out on purpose. Every other one must reach the server
+ * (native-facts.test.ts goes through all of them).
+ *   publicPage  the server decides it from the run and ignores what a capture says
+ *   look        it adds a line to the scorer's prompt, and uploads have been scored without it
+ */
+export const NOT_UPLOADED = ['publicPage', 'look'] as const satisfies ReadonlyArray<keyof UxPageFacts>
+
+const MAX_LINKS = 200
+
+/**
  * Pure: complete scorecard facts for one native screen. `given` is what the
  * driver wrote in facts.json (any subset; a field there wins), `nodes` the
  * hierarchy when one was dumped, `png` the settled screenshot's size, `scale`
  * the device's pixel ratio (pixels per point; 1 keeps pixels).
  */
-/**
- * What only the comparison of two captures reads (the errors' words, the links' fingerprints). This list names every fact the upload keeps, so until 2026-12-23 it dropped them:
- * errors were compared by their count, and a renamed link read as gone.
- */
-function comparedFacts(g: Partial<UxPageFacts>): Partial<UxPageFacts> {
-  return {
-    ...(Array.isArray(g.errorTexts) ? { errorTexts: g.errorTexts.slice(0, 20).map((t) => String(t).slice(0, 200)) } : {}),
-    ...(Array.isArray(g.links) ? { links: g.links.slice(0, 200) } : {}),
-  }
-}
-
 export function nativeFacts(input: { folder: string; given?: Partial<UxPageFacts> | null; nodes?: readonly NativeNode[] | null; png?: { width: number; height: number } | null; scale?: number }): UxPageFacts {
   const g = input.given ?? {}
   const content = input.nodes?.length ? nodesToContent(input.nodes) : { text: '', controls: [], headings: [] }

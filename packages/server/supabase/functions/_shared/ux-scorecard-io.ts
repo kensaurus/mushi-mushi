@@ -14,6 +14,7 @@ import { boundedArray, boundedRecord } from './bounded-array.ts'
 import { applyFacts, causeReportBody, rawScores, scorecardPageKey, topCauses, UX_DIMENSIONS, UX_LOOK_SIGNS, UX_SCORECARD_PROMPT_VERSION, type UxCause, type UxDimension, type UxIssue, type UxLookSign, type UxPageFacts, type UxPageScore } from './ux-scorecard.ts'
 import { scorecardSurfaceKey } from './ux-surface-key.ts'
 import { provenanceColumns, UxProvenanceFields } from './ux-provenance.ts'
+import { scrubText } from './scrub-url.ts'
 import { shotHashOf } from './missed-screen.ts'
 import { readUploadReview, UPLOAD_SEND_STALL_MS } from './upload-review.ts'
 import { findDuplicates, summarizeRun } from './ux-scorecard-stats.ts'
@@ -101,7 +102,8 @@ const Facts = z.object({
   axe: z.object({ critical: z.number().int().min(0), serious: z.number().int().min(0), rules: boundedArray(z.string().max(80), 30), targets: boundedArray(z.object({ rule: z.string().max(80), nodes: boundedArray(z.string().max(300), 5) }), 30).optional() }).nullable(),
   overflowX: z.boolean(),
   consoleErrors: z.number().int().min(0).max(10_000),
-  errorTexts: boundedArray(z.string().max(200), 20).optional(),
+  // A page's own words: scrubbed like a report's console lines, at the same length for both sides of a pair.
+  errorTexts: boundedArray(z.string().max(200).transform((t) => scrubText(t).slice(0, 200)), 20).optional(),
   cls: z.number().min(0).max(100),
   viewport: z.object({ width: z.number().int().min(200).max(4000), height: z.number().int().min(200).max(4000) }),
   // How the words look (console review 2026-12-18): shares of the visible text elements, measured in the page.
