@@ -41,7 +41,9 @@ const PERSIST_ATTEMPTS = RETRY_AFTER_MS.length + 1
 /**
  * The cron runs every 5 minutes and stores every job it reads, so a job whose
  * last save is this old has now missed its third run in a row. Until then the
- * next run repairs it, and a missed save is a warning.
+ * next run repairs it, and a missed save is a warning. A run whose GitHub read
+ * failed saves nothing either, so after one of those the error can come sooner,
+ * never later.
  */
 const LASTING_AFTER_MS = 14 * 60_000
 
