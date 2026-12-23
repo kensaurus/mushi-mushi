@@ -661,7 +661,8 @@ function requestedProjectId(c: Context): string | null {
   );
 }
 
-function requestedOrganizationId(c: Context): string | null {
+/** The team the request names (the console's switcher), or null: a key, the CLI and MCP name none. */
+export function requestedOrganizationId(c: Context): string | null {
   return (
     c.req.query('organization_id') ??
     c.req.query('organizationId') ??
@@ -910,7 +911,10 @@ export async function memberTeams(db: ReturnType<typeof getServiceClient>, userI
  *
  * - API-key auth (MCP / SDK): always `[key.project_id]`; mismatched
  *   `project_id` query/header returns `[]` so list routes never leak rows.
- * - JWT admin: honours `X-Mushi-Project-Id` when set; otherwise all owned.
+ * - JWT admin: honours `X-Mushi-Project-Id` when set; otherwise the apps of the
+ *   chosen team (`X-Mushi-Org-Id`); every app they reach when neither is sent.
+ * - For what a page lists, counts or adds up. To check one named row, use
+ *   {@link callerReachableProjectIds}: its app may be in another team.
  * - Strict: a failed org/project/member read throws ProjectAccessReadError
  *   (app.onError answers 500) instead of an empty list. A blank reports list
  *   during a DB blip read as "no bugs" (owner decision 2026-10-10, Plan 020 P-1).
@@ -941,6 +945,28 @@ export async function callerProjectIds(
     return [bound];
   }
   return scopedOwnedProjectIds(c, db, userId, STRICT);
+}
+
+/**
+ * The apps this caller may open or change one named row in: as {@link callerProjectIds}, but the
+ * chosen team never narrows it, so a link to a row of another team's app keeps working. A named
+ * app still does, and so does a key's own app.
+ */
+export async function callerReachableProjectIds(
+  c: Context,
+  db: ReturnType<typeof getServiceClient>,
+  userId: string,
+): Promise<string[]> {
+  if (c.get('authMethod') === 'apiKey') return callerProjectIds(c, db, userId);
+  return namedOr(c, await ownedProjectIds(db, userId, STRICT));
+}
+
+/** The named app when it is one of `ids`, nothing when it is not, and `ids` when none is named. */
+function namedOr(c: Context, ids: string[]): string[] {
+  const requested = requestedProjectId(c);
+  if (!requested) return ids;
+  if (!UUID_RE.test(requested)) return [];
+  return ids.includes(requested) ? [requested] : [];
 }
 
 /**
@@ -1034,8 +1060,8 @@ export function assertCallerProjectScope(c: Context, projectId: string): Respons
 
 /**
  * List endpoints honour `X-Mushi-Project-Id` when the admin console sends it
- * (ProjectSwitcher). Without a header, returns all owned projects — legacy
- * behaviour for JWT callers that don't scope. If the header names a project the
+ * (ProjectSwitcher). Without it, the apps of the chosen team (`X-Mushi-Org-Id`);
+ * without either, every app the caller reaches (the CLI and MCP send none). If the header names a project the
  * caller doesn't own, returns [] so the UI renders an empty state instead of
  * leaking cross-project rows.
  *
@@ -1050,11 +1076,11 @@ export async function scopedOwnedProjectIds(
   if (c.get('authMethod') === 'apiKey') {
     return callerProjectIds(c, db, userId);
   }
-  const all = await ownedProjectIds(db, userId, opts);
-  const requested = requestedProjectId(c);
-  if (!requested) return all;
-  if (!UUID_RE.test(requested)) return [];
-  return all.includes(requested) ? [requested] : [];
+  const requestedOrg = requestedOrganizationId(c);
+  if (requestedOrg && !requestedProjectId(c)) {
+    return UUID_RE.test(requestedOrg) ? _accessibleProjectIdsInOrganization(db, userId, requestedOrg, opts) : [];
+  }
+  return namedOr(c, await ownedProjectIds(db, userId, opts));
 }
 
 export const resolveAccessibleProject = resolveOwnedProject;

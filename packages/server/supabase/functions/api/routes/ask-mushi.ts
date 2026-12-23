@@ -33,7 +33,7 @@ import {
   searchConsoleRoutes,
   validateNavReply,
 } from '../../_shared/console-knowledge.ts';
-import { dbError, ownedProjectIds } from '../shared.ts';
+import { dbError, enumerateAccessibleProjectIds, ownedProjectIds, requestedOrganizationId } from '../shared.ts';
 import { orFilterTerm } from '../../_shared/postgrest-filter.ts';
 import { reportRestricted } from '../../_shared/restricted-reports.ts';
 
@@ -376,17 +376,24 @@ function buildAskMushiSystemPrompt({
     .join('\n');
 }
 
+/** Said by the server, not a model: a team without an app has nothing to look at and no AI key to use. */
+const NO_APP_YET = 'This workspace has no app yet, so there is nothing to look at. Add your first app, then ask again.';
+
 async function loadAskMushiContextData(
+  c: Context,
   db: SupabaseClient,
   userId: string,
   requestedProjectId?: string | null,
 ): Promise<{
   activeProject: { id: string; name: string } | null;
+  /** The chosen team has no app and no other app is named: answer {@link NO_APP_YET}, call no model. */
+  noAppYet: boolean;
   userProjectIds: string[];
   recentReportsBlock: string;
 }> {
   // New admin builds send the ProjectSwitcher id in X-Mushi-Project-Id.
-  // Older builds omit it, so we keep the first-accessible fallback. Mentions
+  // Without it, the oldest app of the chosen team: its AI key pays and its
+  // reports are read, never another team's (2026-12-24). Mentions
   // still span every project the caller can access (Teams v1: owner OR
   // org-member OR project-member), but the recent-reports RAG follows the
   // active project so the assistant answers in the same context as the UI.
@@ -399,10 +406,16 @@ async function loadAskMushiContextData(
         .order('created_at', { ascending: true })
     : { data: [] as Array<{ id: string; name: string }> };
   const owned = projects ?? [];
+  const firstOfChosenTeam = async () => {
+    if (requestedOrganizationId(c) === null) return owned[0];
+    const team = new Set(await enumerateAccessibleProjectIds(c, db, userId));
+    return owned.find((p) => team.has(p.id));
+  };
   const activeProject =
     (requestedProjectId ? owned.find((p) => p.id === requestedProjectId) : null) ??
-    owned[0] ??
+    (await firstOfChosenTeam()) ??
     null;
+  const noAppYet = !activeProject && requestedOrganizationId(c) !== null;
   const userProjectIds = owned.map((p) => p.id);
 
   let recentReportsBlock = '';
@@ -425,7 +438,7 @@ async function loadAskMushiContextData(
           .join('\n');
     }
   }
-  return { activeProject, userProjectIds, recentReportsBlock };
+  return { activeProject, noAppYet, userProjectIds, recentReportsBlock };
 }
 
 type AskMushiMode = 'chat' | 'navigate';
@@ -676,11 +689,31 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         : crypto.randomUUID();
 
     const db = getServiceClient();
-    const { activeProject, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+    const { activeProject, noAppYet, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+      c,
       db,
       userId,
       c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null,
     );
+    if (noAppYet) {
+      return c.json({
+        ok: true,
+        data: {
+          threadId,
+          message: { role: 'assistant' as const, content: NO_APP_YET },
+          reply: { kind: 'answer' as const, text: NO_APP_YET },
+          model: '',
+          fallbackUsed: false,
+          latencyMs: 0,
+          inputTokens: null,
+          outputTokens: null,
+          cacheReadTokens: null,
+          cacheCreateTokens: null,
+          costUsd: null,
+          meta: { kind: 'answer', noModel: true },
+        },
+      });
+    }
 
     // Resolve @ mentions in the latest user message into context blocks.
     const lastUser = [...typed].reverse().find((m) => m.role === 'user');
@@ -946,11 +979,20 @@ export function registerAskMushiRoutes(app: Hono<{ Variables: Variables }>): voi
         : crypto.randomUUID();
 
     const db = getServiceClient();
-    const { activeProject, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+    const { activeProject, noAppYet, userProjectIds, recentReportsBlock } = await loadAskMushiContextData(
+      c,
       db,
       userId,
       c.req.header('x-mushi-project-id') ?? c.req.query('project_id') ?? null,
     );
+    if (noAppYet) {
+      return streamSSE(c, async (stream) => {
+        await stream.write(toSseEvent({ threadId, model: '' }, { event: 'start' }));
+        await stream.write(toSseEvent({ delta: NO_APP_YET }, { event: 'delta' }));
+        await stream.write(toSseEvent({ threadId, meta: { kind: 'answer', noModel: true } }, { event: 'meta' }));
+        await stream.write(toSseEvent({ done: true }, { event: 'done' }));
+      });
+    }
     const lastUser = [...typed].reverse().find((m) => m.role === 'user');
     const resolvedMentions = lastUser
       ? await resolveMentions(db, userProjectIds, lastUser.content)
