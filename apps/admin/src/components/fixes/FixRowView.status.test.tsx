@@ -6,13 +6,16 @@
  * is waiting (never passed or failed), and a vital in the summary is a graded
  * badge.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FixRowCard, FixRowView } from './FixRowView'
 import { fixRunStatus } from './fixRunStatus'
-import type { FixAttempt } from './types'
+import { DISPATCH_STATUS_LABEL, type FixAttempt } from './types'
+import { pipelineStatusLabel } from '../../lib/tokens'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -47,6 +50,24 @@ function render(f: FixAttempt, onToggle: () => void = vi.fn(), isExpanded = fals
 const pills = () => [...host.querySelectorAll('[data-testid="status-pill"]')].map((p) => [p.getAttribute('data-status'), p.textContent])
 
 describe('fix states as marks', () => {
+  // 2026-12-23: a row said "completed_no_pr". The words come from one place (lib/tokens), so the
+  // test reads every state the server writes for an attempt and one it does not know yet.
+  it('every state of an attempt is said in words, a new one too', () => {
+    const worker = readFileSync(resolve(__dirname, '../../../../../packages/server/supabase/functions/fix-worker/index.ts'), 'utf8')
+    const written = [...worker.matchAll(/\bstatus: '([a-z_]+)'/g)].map((m) => m[1]!)
+    expect(written).toContain('completed_no_pr')
+    for (const state of new Set([...written, ...Object.keys(DISPATCH_STATUS_LABEL), 'some_new_state'])) {
+      expect(pipelineStatusLabel(state), state).toMatch(/^[A-Z][^_]*$/)
+    }
+    expect(pipelineStatusLabel('completed_no_pr')).toBe(DISPATCH_STATUS_LABEL.completed_no_pr)
+  })
+
+  it('a row that finished without a pull request says so', () => {
+    render(fix({ status: 'completed_no_pr' as FixAttempt['status'] }))
+    expect(pills()).toContainEqual(['slow', 'Finished without a PR'])
+    expect(host.textContent).not.toContain('completed_no_pr')
+  })
+
   it('maps every fix and dispatch state to one status', () => {
     expect(fixRunStatus('running')).toBe('running')
     expect(fixRunStatus('queued')).toBe('waiting')

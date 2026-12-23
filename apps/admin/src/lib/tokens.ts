@@ -135,6 +135,8 @@ export const SEVERITY_LABELS: Record<string, string> = {
 
 const PIPELINE_STATUS_LABELS: Record<string, string> = {
   pending:     'Pending',
+  queued:      'Queued',
+  dispatched:  'Dispatched',
   running:     'Running',
   exporting:   'Exporting',
   exported:    'Exported',
@@ -145,11 +147,14 @@ const PIPELINE_STATUS_LABELS: Record<string, string> = {
   promoted:    'Promoted',
   rejected:    'Rejected',
   completed:          'Completed',
+  completed_no_pr:    'Finished without a PR',
   merged:             'Merged',
   failed:             'Failed',
   error:              'Error',
+  cancelled:          'Cancelled',
   dead_letter:        'Dead letter',
   skipped:                   'Skipped',
+  skipped_awaiting_approval: 'Skipped (waits for approval)',
   skipped_no_context:        'Skipped (no context)',
   skipped_no_sandbox:        'Skipped (no sandbox)',
   skipped_unsupported_agent: 'Skipped (unsupported agent)',
@@ -165,9 +170,11 @@ export function severityLabel(s: string | null | undefined): string {
   return SEVERITY_LABELS[s] ?? s
 }
 
+/** A run's state in words. A state without a label reads as words too ("some_new_state" is "Some new state"), never raw. */
 export function pipelineStatusLabel(s: string | null | undefined): string {
   if (!s) return '—'
-  return PIPELINE_STATUS_LABELS[s] ?? s
+  const words = s.replace(/_+/g, ' ').trim()
+  return PIPELINE_STATUS_LABELS[s] ?? words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 export const FILTER_OPTIONS = {
