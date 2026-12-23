@@ -13,7 +13,7 @@ Snapshot for the kensaurus linked-host pipeline remediation (Jun 2026). **No sec
 
 API base: `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`
 
-## Per-project key matrix (mint in Console → Projects → API Keys)
+## Per-project key matrix (mint in Console → Manage apps → New key)
 
 | Label pattern | Scopes | Used by |
 |---------------|--------|---------|
@@ -27,7 +27,7 @@ API base: `https://dxptnwrhwsqckaftyymj.supabase.co/functions/v1/api`
 
 | Host | Edge function | Mushi Vault |
 |------|---------------|-------------|
-| yen-yen | `mushi-identity-token` | Projects → Signed identity |
+| yen-yen | `mushi-identity-token` | Manage apps → the app → Signed identity |
 | glot.it | `glot-mushi-identity-token` | same |
 | TWM / HHTP | verify in repo | same |
 

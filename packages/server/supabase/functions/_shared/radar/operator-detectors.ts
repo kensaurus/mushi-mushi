@@ -439,7 +439,7 @@ export function evaluateUnusedKeys(keys: readonly StoredKey[], untracked: number
       message: `${what} has not been used for ${idle} days${k.lastUsedAt ? ` (last used ${k.lastUsedAt.slice(0, 10)})` : ' (never used since Mushi Mushi started recording)'}. An unused key can still leak and be abused.`,
       target: k.label,
       fix: k.kind === 'mushi_sdk'
-        ? 'If no build ships this key any more, revoke it in the console (Projects → API keys → Revoke). Keys that a live app still ships stay; their next use resets this.'
+        ? 'If no build ships this key any more, revoke it in the console (Manage apps → the app → Keys → Revoke). Keys that a live app still ships stay; their next use resets this.'
         : `Remove it in Mushi Mushi (Settings → AI keys) and revoke it at ${k.provider ?? 'the provider'} too, so a copy elsewhere stops working.`,
       evidence: { kind: k.kind, idleDays: idle, lastUsedAt: k.lastUsedAt, createdAt: k.createdAt },
     })

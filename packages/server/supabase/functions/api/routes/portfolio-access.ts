@@ -26,7 +26,7 @@ export async function portfolioAccess(c: Context, db: Db, rawOrgId: string): Pro
   if (c.get('authMethod') === 'apiKey' && !c.get('isOrgScopedKey')) {
     return {
       ok: false,
-      response: jsonError(c, 'PORTFOLIO_NEEDS_ACCOUNT_KEY', 'This key is bound to one project. The portfolio needs an account-level key (Connect → MCP → account key) or a signed-in session.', 403),
+      response: jsonError(c, 'PORTFOLIO_NEEDS_ACCOUNT_KEY', 'This key is bound to one project. The portfolio needs an account-level key (Editor agents → Setup → Account key) or a signed-in session.', 403),
     }
   }
   // Organization-wide views and changes reach every project in the team, so

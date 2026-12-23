@@ -26,6 +26,7 @@ export const KNOWN_WITHOUT_COPY = new Set([
  * "Settings → X" in a server message, a command-line message or the docs must name something the
  * console's Settings has: a tab (SETTINGS_TAB_LABELS) or a sidebar group under Settings. Readers were
  * sent to "Settings → Fixes" and "Settings → API keys" long after both were gone (2026-12-24).
+ * A page that has another name now (RENAMED_PAGES) may not be named by its old one either.
  * Read by check-page-copy.test.mjs. Returns `{ names, wrong, stale }`.
  */
 export function checkSettingsPaths(files, tabsSrc, navSrc, known = KNOWN_SETTINGS_PATHS) {
@@ -35,6 +36,8 @@ export function checkSettingsPaths(files, tabsSrc, navSrc, known = KNOWN_SETTING
     ...[...navSrc.matchAll(/parent: 'settings', title: '([^']+)'/g)].map((m) => m[1]),
   ]
   const right = [...names, ...OTHER_SETTINGS]
+  // A name the sidebar uses again is right again.
+  const renamed = RENAMED_PAGES.filter((page) => !navSrc.includes(`label: '${page.was}'`))
   const used = new Set()
   const wrong = []
   for (const { path, text } of files) {
@@ -53,6 +56,14 @@ export function checkSettingsPaths(files, tabsSrc, navSrc, known = KNOWN_SETTING
       if (exception) used.add(exception)
       else wrong.push(`${path}: Settings → ${rest.trim()}`)
     }
+    for (const page of renamed) {
+      for (const m of flat.matchAll(page.old)) {
+        if (OTHER_PRODUCT.test(flat.slice(0, m.index + m[0].indexOf(page.was)).slice(-40))) continue
+        const exception = known.find((k) => k.path === path && m[0].includes(k.name))
+        if (exception) used.add(exception)
+        else wrong.push(`${path}: "${m[0].trim()}" is ${page.now} now`)
+      }
+    }
   }
   return { names, wrong, stale: known.filter((k) => !used.has(k)).map((k) => `${k.path}: ${k.name}`) }
 }
@@ -60,6 +71,20 @@ export function checkSettingsPaths(files, tabsSrc, navSrc, known = KNOWN_SETTING
 /** "Settings → X", with any arrow and any quotes or asterisks; "(Settings, X" and "in Settings, X" too. */
 const SETTINGS_PATH =
   /\bSettings["'`*]{0,3} ?(?:→|›|»|>|->|=>) ?["'`*]{0,3}([A-Z][\w&/ -]{0,40})|(?:[(>→] ?|\b(?:in|under|from|open|Check) )["'`*]{0,3}Settings["'`*]{0,3}, ["'`*]{0,3}([A-Z][\w&/ -]{0,40})/g
+
+/** Pages people were sent to by a name the sidebar no longer has: "Projects → X", "from Projects", "MCP → X", "MCP page". */
+const RENAMED_PAGES = [
+  {
+    was: 'Projects',
+    now: 'Manage apps',
+    old: /\bProjects["'`*]{0,3} ?(?:→|›|»|>|->|=>)["'`* ]{0,4}[A-Za-z][\w&/ -]{0,40}|\b(?:[Ii]n|[Uu]nder|[Ff]rom|[Oo]n|[Oo]pen|or|console) (?:the )?["'`*]{0,3}Projects\b(?! (?!page\b)[a-z])["'`*]{0,3}/g,
+  },
+  {
+    was: 'MCP',
+    now: 'Editor agents',
+    old: /\bMCP["'`*]{0,3} ?(?:→|›|»|>|->|=>)["'`* ]{0,4}(?:[A-Z]|account)[\w&/ -]{0,40}|\bMCP page\b/g,
+  },
+]
 
 /** Pages only another product's Settings has: GitHub's and Sentry's. */
 const OTHER_SETTINGS = ['Actions', 'Webhooks', 'WebHooks', 'Secrets and variables', 'Developer Settings', 'Environment Variables', 'Edge Functions']

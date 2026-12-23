@@ -47,7 +47,7 @@ const tabs = readFileSync(resolve(ROOT, 'apps/admin/src/lib/settingsTabExplainer
 const SETTINGS_PATH_SOURCES = [
   'packages/server/supabase/functions', 'packages/server/console-knowledge', 'apps/docs/content',
   'docs/operators', 'docs/REWARDS.md', 'docs/cursor-cloud-agent.md', 'docs/kenji-table-registry.md',
-  'docs/quickstart-0-to-first-fix.md', 'README.md', 'AGENTS.md',
+  'docs/quickstart-0-to-first-fix.md', 'docs/SDK_SCREENSHOT_PREVIEW.md', 'docs/migrations', 'README.md', 'AGENTS.md',
 ]
 
 test('every "Settings → X" in the server texts and the docs is a tab of the console', () => {
@@ -67,6 +67,15 @@ test('finds an old name in every spelling, and leaves the real ones and other pr
     assert.equal(read(old), 1, old)
   for (const fine of ['Settings → General → Fixes', '**Settings → Display &\nsidebar**', 'Settings, AI keys', 'Settings › Account › Team', 'Supabase → Project Settings → API', 'In Sentry: Settings → Integrations', 'GitHub (**Settings → Webhooks**)', 'accept it on GitHub (Settings, Applications, Mushi)', 'Rewards → Settings → Disputes', 'VerifySettings) => Promise', 'on: Settings, MCP, Inbox'])
     assert.equal(read(fine), 0, fine)
+})
+
+test('finds a page by its old name, until the sidebar has that name again', () => {
+  const read = (text, navSrc = nav) => checkSettingsPaths([{ path: 'x.ts', text }], tabs, navSrc, []).wrong.length
+  for (const old of ['(console → Projects → SDK ingest key)', '**Projects** → New', '**Projects →** your project', 'Revoke it from Projects.', 'on under Projects, SDK settings', 'open\n**Projects**, then', 'UUID from Projects page', 'MCP → Setup → "Add to Cursor"', '**MCP →\nSetup → Account keys**', 'Connect → MCP → account key', 'the MCP page'])
+    assert.equal(read(old), 1, old)
+  for (const fine of ['Manage apps → New key', 'Editor agents → Setup', 'Your projects → all', 'All my projects', 'Under **Projects this connection can reach**', 'agent → hosted MCP → api function', 'Supabase → Projects → New', '| **Projects** | Number of projects |', 'over MCP -- see', '**MCP** — five tools'])
+    assert.equal(read(fine), 0, fine)
+  assert.equal(read('Projects → New', `${nav}\n    label: 'Projects',`), 0)
 })
 
 test('an exception that no longer applies fails', () => {

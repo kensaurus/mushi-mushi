@@ -40,8 +40,8 @@ its confidence, the date, and how a shared cost was split.
 
 1. Open **Portfolio → Break-even → Run the cost importer** and choose **Create an
    importer key**. It is an account key with write access, shown once, and its
-   owner must be a team owner or admin. Revoke it under **MCP → Setup → Account
-   keys**. The panel also shows the commands below with your team id filled in.
+   owner must be a team owner or admin. Revoke it under **Editor agents → Setup →
+   Account keys**. The panel also shows the commands below with your team id filled in.
 2. Clone the repository (`git clone --depth 1 https://github.com/kensaurus/mushi-mushi`;
    the script needs Node 20 or later and no install). Copy
    `scripts/cost-import.example.json` to a private place outside the repository

@@ -62,7 +62,7 @@ export function registerRunnerIngestRoute(app: Hono<{ Variables: Variables }>, d
 
 async function ingestRunner(c: Context, deps: RunnerIngestDeps): Promise<Response> {
   const projectId = c.get('projectId') as string | null | undefined
-  if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to a project (Projects → SDK ingest key).', 400)
+  if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use a key bound to a project (Manage apps → New key, type SDK ingest).', 400)
   const db = deps.getServiceClient()
   const rate = await deps.claimRateLimit(db, `project:${projectId}:runner_ingest`, RUNNER_INGEST_PER_MINUTE, 60)
   if (!rate.allowed) {

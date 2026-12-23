@@ -260,7 +260,7 @@ async function pushBill(c: Context, deps: CiBillRouteDeps): Promise<Response> {
   let owner: string
   try {
     const entry = [...(await scopeOwners(db, [projectId])).owners.entries()][0]
-    if (!entry) return jsonError(c, 'NO_REPO', 'Bind a GitHub repository to this project first (Projects → Repository).', 409)
+    if (!entry) return jsonError(c, 'NO_REPO', 'Bind a GitHub repository to this project first (Fixes → Pull requests → Linked repos).', 409)
     const bound = entry[1].get(body.owner.toLowerCase())
     if (!bound) {
       return jsonError(c, 'OWNER_NOT_BOUND', `${body.owner} owns none of this project's repositories (${[...entry[1].values()].join(', ')}). Push the bill of a repo owner the project uses.`, 400)

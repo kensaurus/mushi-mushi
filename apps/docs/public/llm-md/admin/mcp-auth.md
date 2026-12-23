@@ -36,7 +36,7 @@ What the key is:
 - **One project**: a project API key labelled `mcp-oauth`; revoke it from the project's
   keys.
 - **All my projects / Only the projects I pick**: an account key labelled
-  `mcp-oauth-<access>`; revoke it from **MCP → Account keys**. In each project it can do
+  `mcp-oauth-<access>`; revoke it from **Editor agents → Setup → Account keys**. In each project it can do
   only what your role there allows.
 
 To end every key one app got at once, remove the app under **Editor agents → Connected

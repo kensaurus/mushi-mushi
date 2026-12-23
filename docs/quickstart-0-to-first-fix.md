@@ -6,7 +6,7 @@ Two paths: **developers** wire the SDK; **PMs/founders** read the console only.
 
 ### 1. Create a project + API key (console)
 
-1. Open the Mushi admin console → **Projects** → create a project.
+1. Open the Mushi admin console → **Manage apps → New app**.
 2. **Mint API key** — copy the full `mushi_…` secret immediately (shown once).
 3. Open **Connect & Update** (`/connect`) — the unified hub for SDK, MCP, CLI, and upgrade PRs. Confirm the connection chip turns green after your first report.
 

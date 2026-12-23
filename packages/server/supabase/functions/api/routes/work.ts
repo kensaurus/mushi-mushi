@@ -1433,7 +1433,7 @@ async function listLanes(c: Ctx, deps: WorkRouteDeps): Promise<Response> {
   for (const h of [...((byId.data ?? []) as HostRow[]), ...((mine.data ?? []) as HostRow[])]) hosts.set(h.id, h)
   // The caller's worker keys that no live machine uses: minted and never installed, or
   // left by a machine set up again. Only the Workers page lists machines, so such a key
-  // was revocable only from the MCP page's account keys (2026-12-03: three were missed).
+  // was revocable only from the Editor agents page's account keys (2026-12-03: three were missed).
   const { data: keyRows } = await db
     .from('project_api_keys')
     .select('id, key_prefix, label, scopes, created_at, last_seen_at, expires_at')

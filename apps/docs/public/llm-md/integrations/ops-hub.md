@@ -98,7 +98,7 @@ back to an incoming webhook (no threads or buttons). With neither, events are st
 
 ### Create the app's ops key
 
-Console → **Projects** → the app → **Create ops key**. The key carries one scope,
+Console → **Manage apps** → the app → **Ops key** → **Create ops key**. The key carries one scope,
 `ops:write`, and is shown once. It can send Ops events and nothing else: it cannot read
 reports, change settings or call MCP.
 

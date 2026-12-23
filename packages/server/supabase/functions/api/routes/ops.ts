@@ -280,7 +280,7 @@ async function internalSentry(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
 
 async function ingestEvent(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
   const projectId = c.get('projectId') as string | null | undefined
-  if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use an ops key bound to one app (Projects → Ops key).', 400)
+  if (!projectId) return jsonError(c, 'PROJECT_KEY_REQUIRED', 'Use an ops key bound to one app (Manage apps → the app → Ops key).', 400)
   const db = deps.getServiceClient()
   const rate = await deps.claimRateLimitStrict(db as never, `project:${projectId}:ops_ingest`, OPS_INGEST_PER_MINUTE, 60)
   if (!rate.allowed) {

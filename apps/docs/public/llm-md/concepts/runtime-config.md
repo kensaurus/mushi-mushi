@@ -12,7 +12,7 @@ description: How the Mushi Mushi SDK fetches widget and capture settings from th
 Most apps need no extra wiring. With `runtimeConfig: 'auto'` (the default), the
 SDK fetches `GET /v1/sdk/config` after init and merges console-side settings
 over your host config — so you can tune the widget, capture flags, and banner
-copy from **Projects → SDK install** without rebuilding.
+copy from **Connect → Report button → Customize the report button** without rebuilding.
 
   Host `init()` still wins when you wired something explicitly — for example
   `widget: { trigger: 'banner' }` or `capture: { screenshot: 'off' }`. The
@@ -53,7 +53,7 @@ Full precedence rules:
 
 ## Console tuning without rebuild
 
-1. Open **Projects →** your project → **SDK install**
+1. Open your app, then **Connect → Report button → Customize the report button**
 2. Change launcher, position, theme, colour, banner copy, capture toggles, or screenshot privacy caption
 3. Save — live apps pick it up on the next config fetch (usually within seconds)
 

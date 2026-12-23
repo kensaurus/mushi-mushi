@@ -657,7 +657,7 @@ export function insufficientScopeMessage(scopes: readonly string[], accepted: re
     const toggle = merge ? 'Can ask to merge' : 'Can ask to start fixes'
     return (
       `This API key has ${have} but ${merge ? 'merging a fix' : 'starting a fix agent'} needs ${wanted}, which mcp:write does not include. ` +
-      `A project owner or admin can turn it on: console → Projects → your app → Keys → "${toggle}" on this key` +
+      `A project owner or admin can turn it on: console → Manage apps → your app → Keys → "${toggle}" on this key` +
       (merge ? '. ' : ' (or run `mushi login --upgrade-scope` for a new CLI key that has it). ') +
       `A person still approves each ${merge ? 'merge' : 'fix'} in the console.`
     )

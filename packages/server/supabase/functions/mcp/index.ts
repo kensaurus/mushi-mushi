@@ -1413,7 +1413,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
             connIssues.push({
               check: 'no_accessible_projects',
               detail: 'API key has no accessible projects',
-              fix: 'Mint an API key on a project (console → Projects → API Keys) or add MUSHI_PROJECT_ID.',
+              fix: 'Mint an API key on a project (console → Manage apps → New key) or add MUSHI_PROJECT_ID.',
             })
           }
         } catch {

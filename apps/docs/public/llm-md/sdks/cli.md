@@ -1000,7 +1000,7 @@ Sentry, upload your source maps to Sentry: it makes the stacks readable there.
 ## Several apps
 
 For a team with more than one app. These read team-wide data, so they need an
-account-level key (console: **Connect → MCP → account key**), not a key bound
+account-level key (console: **Editor agents → Setup → Account key**), not a key bound
 to one project. If you belong to several teams, the error lists each one with
 the `--org <id>` to pass.
 

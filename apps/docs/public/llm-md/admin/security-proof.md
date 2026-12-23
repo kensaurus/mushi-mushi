@@ -30,7 +30,7 @@ find as bugs.
 1. Open a release, then **Security**. With no scan yet the tab offers **Open a pull
    request** (Mushi adds `.github/workflows/mushi-security.yml`) or **Show the file** to copy it.
 2. Add the `MUSHI_API_KEY` secret: a key bound to this app with `mcp:write`
-   (**Projects → API keys**). Without it the scans still run on your PRs; nothing is sent.
+   (**Manage apps → New key**, type **MCP read + write**). Without it the scans still run on your PRs; nothing is sent.
 3. Optional repo variables:
    - `MUSHI_SECURITY_AI_REVIEW` = `true`, and the `ANTHROPIC_API_KEY` secret, turns on the
      AI review.

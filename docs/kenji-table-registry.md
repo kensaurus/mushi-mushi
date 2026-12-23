@@ -32,7 +32,7 @@ a prefix are considered shared infrastructure and reviewed manually.
 
 For each of the 6 apps:
 
-1. **Create a mushi project** via the admin console → Projects → New Project.
+1. **Create a mushi project** via the admin console → Manage apps → New app.
    - Set `crawler_base_url` to the deployed URL.
    - Set `github_repo_url` to the GitHub repo.
    - Set `supabase_project_ref = jghcferpoaqntpfqvayf`.

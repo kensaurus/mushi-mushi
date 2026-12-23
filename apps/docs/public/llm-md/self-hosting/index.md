@@ -80,7 +80,7 @@ You should see: `OK` lines and maybe `INFO` lines, with exit code 0. `INFO` mark
 
 ### Get your first diagnosis
 
-In the console, create an app (**Projects** → New), then open **Settings → SDK & connection** and press **Send test bug**. The same page shows the **Self-host setup** checklist.
+In the console, create an app (**Manage apps → New app**), then open **Settings → SDK & connection** and press **Send test bug**. The same page shows the **Self-host setup** checklist.
 
 You should see: a test report under **Reports**, with a plain-English diagnosis if you set an AI key, or a rule-based category if not. To catch real bugs, run `npx mushi-mushi@latest init` in your app's repo.
 
