@@ -65,6 +65,12 @@ const EARLY_MS = 1000
 const QUIET_MS = 1200
 /** A page that has not settled by now is scored as it is, its settle time this wait (a measured lower bound, never "not measured"). */
 const MAX_SETTLE_MS = 15_000
+/**
+ * A compared capture (a fix's or a pull request's two sides) waits for a longer calm: without a backend a page
+ * showed "You're offline" for 2.7 to 4.3 s before its sign-in form (8 loads, 2026-12-23), and one side's picture
+ * could be the first and the other side's the second. The longer limit leaves room for that calm.
+ */
+export const COMPARED_WAIT = { quietMs: 5000, maxMs: 25_000 } as const
 
 // ── What a page says ────────────────────────────────────────────────────────
 
@@ -163,7 +169,7 @@ async function readFacts(page: Page): Promise<RawFacts> {
  * page was still changing at the cap: a page that never settled is slow, not
  * unmeasured (null means not measured, and is left out of the score).
  */
-async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): Promise<number> {
+async function waitUntilSettled(page: Page, t0: number, { quietMs, maxMs }: { quietMs: number; maxMs: number }): Promise<number> {
   let last = ''
   let lastChange = Date.now()
   while (Date.now() - t0 < maxMs) {
@@ -173,7 +179,7 @@ async function waitUntilSettled(page: Page, t0: number, maxMs = MAX_SETTLE_MS): 
       last = sig
       lastChange = Date.now()
     }
-    if (f && !f.busy && Date.now() - lastChange >= QUIET_MS) return Math.max(0, lastChange - t0)
+    if (f && !f.busy && Date.now() - lastChange >= quietMs) return Math.max(0, lastChange - t0)
     await page.waitForTimeout(250)
   }
   return Math.max(maxMs, Date.now() - t0)
@@ -221,6 +227,8 @@ export async function capturePage(
     signedOut?: boolean
     /** The key of the links' fingerprints, shared by the two captures that are compared (ADR 0152). Without one no links are kept. */
     linkKey?: string | null
+    /** How long the page must hold still, and the longest wait for that; a compared capture gives COMPARED_WAIT. */
+    wait?: { quietMs: number; maxMs: number }
   },
 ): Promise<PageCapture> {
   const consoleErrors = collectPageErrors(page)
@@ -235,7 +243,7 @@ export async function capturePage(
   await page.waitForTimeout(Math.max(0, EARLY_MS - (Date.now() - t0)))
   const early = await page.screenshot({ animations: 'disabled', caret: 'hide' })
   const earlyFacts = await readFacts(page).catch(() => null)
-  const settleMs = await waitUntilSettled(page, t0)
+  const settleMs = await waitUntilSettled(page, t0, input.wait ?? { quietMs: QUIET_MS, maxMs: MAX_SETTLE_MS })
   const settled = await page.screenshot({ animations: 'disabled', caret: 'hide' })
   const f = await readFacts(page)
   const probes = input.axe === false ? null : await runProbes(page, consoleErrors, input.ignore ?? []).catch(() => null)

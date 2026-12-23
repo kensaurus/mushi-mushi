@@ -35,7 +35,7 @@ import { discover, newDiscoverRecord } from './discover.js'
 import { captureOrder, coverageFile, EXPLORE_TRIGGERS_PER_STATE, isDynamicRoute, stateUploadKey, underBase } from './explore-plan.js'
 import { redact } from './fresh-eyes.js'
 import { sourceRoutes, trimTrailingSlashes } from './routes.js'
-import { capturePage, readWebBuild, writeCapture, type PageCapture } from './scorecard.js'
+import { capturePage, COMPARED_WAIT, readWebBuild, writeCapture, type PageCapture } from './scorecard.js'
 import { secondLoad, type ComparedFacts } from './second-load.js'
 import { SignInError, signIn } from './sign-in.js'
 import { webBuild, type UploadBuild } from './build-info.js'
@@ -171,7 +171,7 @@ async function capturePages(req: CaptureRequest, out: string, session: BrowserSe
     }
   }
   const take = (p: CaptureRequest['pages'][number]): Promise<PageCapture> =>
-    inFreshPage((page) => capturePage(page, { baseUrl: req.url, path: p.path, label: p.label, viewport: req.viewport, ignore: session.ignore, linkKey: req.linkKey }))
+    inFreshPage((page) => capturePage(page, { baseUrl: req.url, path: p.path, label: p.label, viewport: req.viewport, ignore: session.ignore, linkKey: req.linkKey, ...(req.loads === 2 ? { wait: COMPARED_WAIT } : {}) }))
   const reasonOf = (err: unknown) => redact(String((err as Error).message ?? err).split('\n')[0]!.slice(0, 300), identity)
   const write = (c: PageCapture, facts: ComparedFacts) => writeCapture(out, { ...c, facts: redact(facts, identity) })
 

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { captureFolder, capturePage, FACTS_SCRIPT, readCaptures, runScorecard, scorecardRunId, type Scorer } from './scorecard.js'
+import { captureFolder, capturePage, COMPARED_WAIT, FACTS_SCRIPT, readCaptures, runScorecard, scorecardRunId, type Scorer } from './scorecard.js'
 import { mergeGrouping, UX_DIMENSIONS, type UxPageFacts, type UxPageScore } from './scorecard-rubric.js'
 
 const dirs: string[] = []
@@ -229,6 +229,51 @@ describe('FACTS_SCRIPT look', () => {
     } finally {
       Object.assign(g, saved)
     }
+  })
+})
+
+// 2026-12-23: a page without a backend said "You're offline" for up to 4.3 s before its sign-in form.
+describe('how long a page must hold still before its picture', () => {
+  /** A page whose words change at the given moments; the clock moves only while the capture waits. */
+  const pictured = async (stages: Array<[from: number, text: string]>, wait?: { quietMs: number; maxMs: number }) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      let t = 0
+      vi.setSystemTime(0)
+      const page = {
+        on: () => {},
+        setViewportSize: async () => {},
+        goto: async () => ({}),
+        waitForTimeout: async (ms: number) => void vi.setSystemTime((t += ms)),
+        waitForLoadState: async () => {},
+        screenshot: async () => Buffer.from([1]),
+        evaluate: async () => {
+          const text = stages.filter(([from]) => from <= t).at(-1)![1]
+          return { title: 'Me', breadcrumb: '', headings: [], text, controls: [], overflowX: false, busy: false, sig: text }
+        },
+        url: () => 'https://app.test/account',
+        locator: () => ({ count: async () => 0 }),
+      } as unknown as Parameters<typeof capturePage>[0]
+      const { facts } = await capturePage(page, { baseUrl: 'https://app.test', path: '/account', viewport: { width: 1280, height: 800 }, axe: false, ...(wait ? { wait } : {}) })
+      return { text: facts.text, settleMs: facts.settleMs! }
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+  const slow: Array<[number, string]> = [[0, ''], [5000, 'You are offline'], [9300, 'Sign in']]
+
+  it('a compared capture waits past a stage of 4.3 s, any other keeps the short wait', async () => {
+    const compared = await pictured(slow, COMPARED_WAIT)
+    expect(compared.text).toBe('Sign in')
+    // The settle time is the last change, not the end of the calm: the page still counts as settled.
+    expect(compared.settleMs).toBeGreaterThanOrEqual(9300)
+    expect(compared.settleMs).toBeLessThan(10_000)
+    expect((await pictured([[0, ''], [1500, 'You are offline'], [5800, 'Sign in']])).text).toBe('You are offline')
+  })
+
+  it('a page that never holds still is pictured at the limit and counts as not settled', async () => {
+    const ticking = Array.from({ length: 60 }, (_, i): [number, string] => [i * 1000, `Tick ${i}`])
+    expect((await pictured(ticking, COMPARED_WAIT)).settleMs).toBeGreaterThanOrEqual(COMPARED_WAIT.maxMs)
   })
 })
 
