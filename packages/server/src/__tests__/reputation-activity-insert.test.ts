@@ -83,3 +83,48 @@ describe('awardPointsForEndUser when the activity insert fails', () => {
     expect(logged.error.map((e) => e.msg)).toContain('activity_insert_failed')
   })
 })
+
+describe('what an activity row keeps', () => {
+  /** A database that takes every insert; `count` is how often the action was recorded before. */
+  function recording(count: number) {
+    const rows: Array<Record<string, unknown>> = []
+    const chain = (result: unknown) => {
+      const q: Record<string, unknown> = {}
+      for (const m of ['select', 'eq', 'gte', 'is', 'order', 'limit']) q[m] = () => q
+      q.maybeSingle = async () => ({ data: null, error: null })
+      q.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve)
+      return q
+    }
+    return {
+      rows,
+      db: {
+        from: (table: string) => ({
+          select: () => chain({ data: [], error: null, count }),
+          insert: (row: Record<string, unknown>) => {
+            if (table === 'end_user_activity') rows.push(row)
+            return chain({ data: null, error: table === 'end_user_activity' ? { message: 'stop here', code: 'X' } : null })
+          },
+        }),
+        rpc: () => Promise.resolve({ data: null, error: null }),
+      },
+    }
+  }
+  const WRITTEN = 'the words a person wrote'
+  const metadata = { reportId: 'r1', category: 'bug', severity: 'high', points: 3, title: WRITTEN, description: WRITTEN, Body: WRITTEN, detail: { text: WRITTEN }, extra: WRITTEN.repeat(5) }
+
+  it('ids and fixed words of a report or comment, never the words of the person, awarded or refused', async () => {
+    for (const [action, before] of [['report_submit', 0], ['report.submitted', 1000], ['comment_add', 0], ['comment_posted', 0], ['report.submitted', 0]] as const) {
+      const r = recording(before)
+      await reputation.awardPointsForEndUser(r.db as never, { ...OPTS, action, metadata })
+      expect(r.rows, action).toHaveLength(1)
+      expect(Boolean(r.rows[0]!.rejected_reason), action).toBe(before === 1000)
+      expect(r.rows[0]!.metadata, action).toEqual({ reportId: 'r1', category: 'bug', severity: 'high', points: 3 })
+    }
+  })
+
+  it('leaves the metadata of other actions as the app sent it', () => {
+    const own = { route: '/shop', title: 'Shop', nested: { a: 1 } }
+    expect(reputation.activityMetadata('screen_view', own)).toEqual(own)
+    expect(reputation.activityMetadata('screen_view', undefined)).toEqual({})
+  })
+})

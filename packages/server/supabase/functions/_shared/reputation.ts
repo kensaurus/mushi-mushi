@@ -237,6 +237,26 @@ export interface AwardActivityResult {
   tierChanged: boolean
 }
 
+/** Where an app puts a report's or a comment's own words. */
+const OWN_TEXT_KEYS = /^(title|summary|description|body|text|message|comment|content|note|feedback|steps|url|email|name)$/i
+/** An id, a category or a severity is shorter than this; a sentence can be longer. */
+const MAX_PLAIN_VALUE = 64
+
+/**
+ * Pure: the metadata an activity row keeps. For an action about a report or a
+ * comment that is ids and fixed words only, never what the person wrote: the
+ * report or comment holds that, and it goes when they are deleted.
+ */
+export function activityMetadata(action: string, metadata: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!metadata) return {}
+  if (!/^(report|comment)/i.test(action)) return metadata
+  return Object.fromEntries(
+    Object.entries(metadata).filter(
+      ([key, value]) => !OWN_TEXT_KEYS.test(key) && (typeof value === 'number' || typeof value === 'boolean' || (typeof value === 'string' && value.length <= MAX_PLAIN_VALUE)),
+    ),
+  )
+}
+
 /**
  * Awards points for a single activity action against the end_user_points
  * system. Enforces velocity caps from reward_rules, propagates to
@@ -271,7 +291,7 @@ export async function awardPointsForEndUser(
       points_awarded: 0,
       rule_id: dbRule?.id ?? null,
       rejected_reason: stored,
-      metadata: metadata ?? {},
+      metadata: activityMetadata(action, metadata),
     })
     return { pointsAwarded: 0, totalPoints: 0, rejectedReason: reason, tierChanged: false }
   }
@@ -330,7 +350,7 @@ export async function awardPointsForEndUser(
     action,
     points_awarded: pointsAwarded,
     rule_id: dbRule?.id ?? null,
-    metadata: metadata ?? {},
+    metadata: activityMetadata(action, metadata),
   })
 
   if (insertErr) {

@@ -187,7 +187,7 @@ Immutable event log. Rows are retained for 90 days by default (`retain_until`).
 | `points_awarded` | int | 0 if rejected |
 | `rule_id` | uuid FK → reward_rules | Which rule matched |
 | `rejected_reason` | text | `daily_cap_exceeded`, `no_rule`, `fraud_flag`, … |
-| `metadata` | jsonb | Arbitrary payload from the SDK |
+| `metadata` | jsonb | What the app sent with the event. For an action about a report or a comment, only ids and fixed words (category, severity): the text itself stays in the report or comment |
 | `created_at` | timestamptz | Event wall-clock time |
 | `retain_until` | timestamptz | Soft-delete date (default: `now() + 90 days`) |
 
