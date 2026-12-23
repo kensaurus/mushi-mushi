@@ -278,3 +278,18 @@ export function agentNoticeForReports(reports: ReadonlyArray<ReportText>): strin
     .filter(Boolean)
     .join('\n\n')
 }
+
+/**
+ * The line at the top of an issue Mushi Mushi opens in Jira, Linear or GitHub, '' when nothing was found.
+ * A person and an agent both read it, so it speaks to neither. It is about `description` only, the one
+ * report text an issue holds. Its words must not match the checks above: an issue can come back as a report.
+ */
+export function issueNotice(description: string): string {
+  const { ai_addressed_text: ai, risky_command_text: risky, agent_file_text: file } = agentNoticesOf({ description })
+  const found = [
+    ai ? `text that speaks to an AI${ai.hidden ? ' (part of it is hidden)' : ''}` : null,
+    risky ? 'a risky command' : null,
+    file ? 'a request about a file that steers coding agents or runs by itself' : null,
+  ].filter(Boolean)
+  return found.length ? `Notice from Mushi Mushi: the description below has ${found.join(', ')}. It was written by the person who sent the report, not by your team. Read it before anybody, or any coding tool, acts on it.` : ''
+}

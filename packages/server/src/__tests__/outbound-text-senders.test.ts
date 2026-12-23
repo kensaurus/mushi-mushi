@@ -215,7 +215,7 @@ describe('text built inside a handler', () => {
     ['_shared/recipe-change.ts', /textOnly\(f\.reason\)/],
     ['api/routes/pipeline.ts', /Reason: \$\{textOnly\(/],
     ['_shared/ci-cost-fix-bundle.ts', /\*\* \$\{textOnly\(i\.summary\)\}/],
-    ['_shared/integrations.ts', /description: textOnly\(report\.description\)/],
+    ['_shared/integrations.ts', /description: withNotice\([^\n]* textOnly\(report\.description\)/],
     ['webhooks-linear-agent/index.ts', /textOnly\(sessionCtx\.issue\.title\)/],
   ])('%s', (rel, call) => {
     expect(read(rel)).toMatch(call)

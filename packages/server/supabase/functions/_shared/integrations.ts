@@ -6,6 +6,7 @@ import { attachTraceparent } from './trace.ts'
 import { isLinearConnected, linearGql } from './linear.ts'
 import { resolveRoutingSecrets } from './routing-secrets.ts'
 import { textOnly } from './outbound-text.ts'
+import { issueNotice } from './ai-addressed-text.ts'
 import { CLOSING_STATUSES } from './report-close-runs.ts'
 
 const intLog = log.child('integrations')
@@ -538,7 +539,12 @@ async function dispatchToProvider(
   }
 }
 
+/** Mushi Mushi's own line first, then what the report says. */
+const withNotice = (notice: string, text: string): string => (notice ? `${notice}\n\n${text}` : text)
+
 async function createJiraIssue(config: Record<string, unknown>, report: IntegrationReport, traceparent?: string): Promise<ExternalIssue> {
+  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+  const notice = issueNotice(report.description)
   const res = await customerHostFetch(`${config.baseUrl}/rest/api/3/issue`, {
     method: 'POST',
     headers: attachTraceparent({
@@ -549,7 +555,7 @@ async function createJiraIssue(config: Record<string, unknown>, report: Integrat
       fields: {
         project: { key: config.projectKey },
         summary: `[Mushi Mushi] ${report.summary}`,
-        description: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: report.description }] }] },
+        description: { type: 'doc', version: 1, content: [...(notice ? [paragraph(notice)] : []), paragraph(report.description)] },
         issuetype: { name: 'Bug' },
         priority: { name: mapSeverityToJira(report.severity) },
       },
@@ -583,7 +589,8 @@ async function createLinearIssue(
   const variables = {
     input: {
       title: `[Mushi Mushi] ${report.summary}`,
-      description: textOnly(report.description).slice(0, 500),
+      // About the part the issue shows, so nobody looks for something that was cut off.
+      description: withNotice(issueNotice(report.description.slice(0, 500)), textOnly(report.description).slice(0, 500)),
       teamId,
       priority: mapSeverityToLinear(report.severity),
     },
@@ -640,7 +647,7 @@ async function createGitHubIssue(config: Record<string, unknown>, report: Integr
     }, traceparent),
     body: JSON.stringify({
       title: `[Mushi Mushi] ${report.summary}`,
-      body: `**Category**: ${report.category}\n**Severity**: ${report.severity}\n**Component**: ${textOnly(report.component ?? 'unknown')}\n\n${textOnly(report.description)}`,
+      body: withNotice(issueNotice(report.description), `**Category**: ${report.category}\n**Severity**: ${report.severity}\n**Component**: ${textOnly(report.component ?? 'unknown')}\n\n${textOnly(report.description)}`),
       labels: ['mushi-report', `severity:${report.severity}`],
     }),
   })
