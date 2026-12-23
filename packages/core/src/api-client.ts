@@ -40,6 +40,10 @@ export function flushLastOutboundOnUnload(): boolean {
 // process so it's visible without flooding the console on every queued retry.
 let _credWarningEmitted = false;
 let _hostWarningEmitted = false;
+let _personWarningEmitted = false;
+
+/** Codes that refuse the person's proof. The project ID and key were accepted before it was checked. */
+const PERSON_NOT_CONFIRMED = /^(IDENTITY|HOST_JWT)_/;
 
 /** Header carrying the signed end-user identity token (verified server-side). */
 export const MUSHI_USER_TOKEN_HEADER = 'X-Mushi-User-Token';
@@ -289,7 +293,16 @@ export function createApiClient(options: ApiClientOptions): MushiApiClient {
 
         // Surface credential failures immediately — they'll never succeed on
         // retry and silently queuing them offline misleads the developer.
-        if ((response.status === 401 || response.status === 403) && !_credWarningEmitted) {
+        const refusal = (errorBody as { error?: { code?: string; message?: string } }).error;
+        if (PERSON_NOT_CONFIRMED.test(refusal?.code ?? '')) {
+          if (!_personWarningEmitted) {
+            _personWarningEmitted = true;
+            console.error(
+              `[Mushi] Could not confirm the signed-in person (${refusal!.code}). ` +
+              `${refusal!.message ?? ''} The project ID and API key are fine.`,
+            );
+          }
+        } else if ((response.status === 401 || response.status === 403) && !_credWarningEmitted) {
           _credWarningEmitted = true;
           // Only point to the hosted console when this client is actually using
           // the hosted Cloud endpoint — self-hosted deployments (custom
