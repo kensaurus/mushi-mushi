@@ -118,7 +118,7 @@ async function queueCapture(
   const s = (settings ?? {}) as { screens_serve_command?: string | null; screens_signin_grant_until?: string | null; screens_signin_grant_by?: string | null; ux_scorecard_viewport?: { width?: number; height?: number } | null }
   const serve = s.screens_serve_command?.trim()
   if (!serve) {
-    return { ok: false, code: 'NO_SERVE_COMMAND', message: `Set how your app is served locally (Settings, Quality gate), so a worker can score this ${isFix ? 'fix' : 'pull request'}'s screens.` }
+    return { ok: false, code: 'NO_SERVE_COMMAND', message: `Set how your app is served locally (Fixes → Quality gate), so a worker can score this ${isFix ? 'fix' : 'pull request'}'s screens.` }
   }
   if (!input.again) {
     let q = db

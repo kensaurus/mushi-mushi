@@ -55,7 +55,7 @@ mushi upgrade              # local npm bump to latest @mushi-mushi/*
 
 ### 6. First auto-fix (optional)
 
-1. Console → **Settings → Integrations**: connect GitHub, index codebase, add Anthropic BYOK key, enable autofix.
+1. In the console: connect GitHub and index the codebase on **Integrations**, add an Anthropic key in **Settings → AI keys**, and turn fixes on in **Settings → General → Fixes**.
 2. Open a classified report → **Dispatch fix** → review the draft PR → merge when CI passes.
 
 **From Cursor:** MCP `dispatch_fix` or slash command `/fix-with-mushi` (see [`packages/cursor-plugin/README.md`](../packages/cursor-plugin/README.md)).

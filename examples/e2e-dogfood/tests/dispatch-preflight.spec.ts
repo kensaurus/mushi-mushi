@@ -60,7 +60,7 @@ const PREFLIGHT_ALL_FAILING: PreflightPayload = {
     checks: [
       { key: 'github',    ready: false, label: 'GitHub repo connected',            hint: 'Paste your GitHub repo URL in Integrations.', fixHref: '/integrations' },
       { key: 'codebase',  ready: false, label: 'Codebase indexed for RAG',         hint: 'Enable codebase indexing.',                    fixHref: '/integrations' },
-      { key: 'anthropic', ready: false, label: 'Anthropic key configured',         hint: 'Add an Anthropic key in Settings → BYOK.',     fixHref: '/settings?tab=byok' },
+      { key: 'anthropic', ready: false, label: 'Anthropic key configured',         hint: 'Add an Anthropic key in Settings → AI keys.',  fixHref: '/settings?tab=byok' },
       { key: 'autofix',   ready: false, label: 'Autofix enabled for this project', hint: 'Flip the Autofix switch on the GitHub card.',  fixHref: '/integrations' },
     ],
   },

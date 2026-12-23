@@ -308,7 +308,7 @@ describe('startPrCheck', () => {
   })
 
   it('a screen change that cannot be served is Not checked, with the setting to fill, and blocks', async () => {
-    queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Settings, Quality gate), so a worker can score this pull request's screens." }
+    queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Fixes → Quality gate), so a worker can score this pull request's screens." }
     const d = fakeDb()
     const { gh, calls } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
     const [row] = await startPrCheck(d.db, deps(gh), ev)
@@ -320,7 +320,7 @@ describe('startPrCheck', () => {
   // ADR 0116 Block promotion (lead 2026-12-06): a setup gap is never shown as OK. It says why, links
   // to the setting, is advisory (neutral, never a merge stop) and counts in screens coverage.
   it('ring 0 (setup_gap_off_pr): no serve command is an advisory Not checked that says why and links to the setting, never OK', async () => {
-    queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Settings, Quality gate), so a worker can score this pull request's screens." }
+    queued.result = { ok: false, code: 'NO_SERVE_COMMAND', message: "Set how your app is served locally (Fixes → Quality gate), so a worker can score this pull request's screens." }
     const d = fakeDb({ ring: 0 })
     const { gh, calls } = fakeGithub({ files: [{ filename: 'apps/admin/src/pages/Home.tsx', status: 'modified', patch: '@@ -1 +1 @@\n+<p>Hi</p>' }] })
     const [row] = await startPrCheck(d.db, deps(gh), ev)

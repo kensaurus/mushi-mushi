@@ -22,6 +22,67 @@ export const KNOWN_WITHOUT_COPY = new Set([
   '/recipe', '/ci', '/providers', '/design', '/portfolio', '/ops', '/credits', '/team',
 ])
 
+/**
+ * "Settings → X" in a server message, a command-line message or the docs must name something the
+ * console's Settings has: a tab (SETTINGS_TAB_LABELS) or a sidebar group under Settings. Readers were
+ * sent to "Settings → Fixes" and "Settings → API keys" long after both were gone (2026-12-24).
+ * Read by check-page-copy.test.mjs. Returns `{ names, wrong, stale }`.
+ */
+export function checkSettingsPaths(files, tabsSrc, navSrc, known = KNOWN_SETTINGS_PATHS) {
+  const tabs = /SETTINGS_TAB_LABELS[^=]*= \{([\s\S]*?)\n\}/.exec(tabsSrc)?.[1] ?? ''
+  const names = [
+    ...[...tabs.matchAll(/^\s*\w+: '([^']+)'/gm)].map((m) => m[1]),
+    ...[...navSrc.matchAll(/parent: 'settings', title: '([^']+)'/g)].map((m) => m[1]),
+  ]
+  const right = [...names, ...OTHER_SETTINGS]
+  const used = new Set()
+  const wrong = []
+  for (const { path, text } of files) {
+    // One line of text: joined strings, comment margins and wrapped Markdown read as one sentence.
+    const flat = text
+      .replace(/\\u2192/g, '→')
+      .replace(/&(?:rarr|gt);/g, '→')
+      .replace(/&amp;/g, '&')
+      .replace(/['"`] ?\+\s*\n\s*['"`]/g, '')
+      .replace(/\s*\n\s*(?:(?:\*|\/\/|#|--) )?/g, ' ')
+    for (const m of flat.matchAll(SETTINGS_PATH)) {
+      const rest = m[1] ?? m[2]
+      if (right.some((name) => rest.startsWith(name) && !/^\w/.test(rest.slice(name.length)))) continue
+      if (OTHER_PRODUCT.test(flat.slice(0, m.index + m[0].indexOf('Settings')).slice(-40))) continue
+      const exception = known.find((k) => k.path === path && rest.startsWith(k.name))
+      if (exception) used.add(exception)
+      else wrong.push(`${path}: Settings → ${rest.trim()}`)
+    }
+  }
+  return { names, wrong, stale: known.filter((k) => !used.has(k)).map((k) => `${k.path}: ${k.name}`) }
+}
+
+/** "Settings → X", with any arrow and any quotes or asterisks; "(Settings, X" and "in Settings, X" too. */
+const SETTINGS_PATH =
+  /\bSettings["'`*]{0,3} ?(?:→|›|»|>|->|=>) ?["'`*]{0,3}([A-Z][\w&/ -]{0,40})|(?:[(>→] ?|\b(?:in|under|from|open|Check) )["'`*]{0,3}Settings["'`*]{0,3}, ["'`*]{0,3}([A-Z][\w&/ -]{0,40})/g
+
+/** Pages only another product's Settings has: GitHub's and Sentry's. */
+const OTHER_SETTINGS = ['Actions', 'Webhooks', 'WebHooks', 'Secrets and variables', 'Developer Settings', 'Environment Variables', 'Edge Functions']
+
+/** The words right before "Settings" say whose it is: "Supabase → Project Settings", "GitHub → Settings". */
+const OTHER_PRODUCT =
+  /(?:\bProject|\bTeam|\bWindows|Claude's|\b(?:GitHub|Sentry|Linear|Jira|Stripe|Vercel|Supabase|Langfuse|Database|Rewards|Your project|npmjs\.com|the package|bsky\.app)\*{0,2} ?(?:→|›|>|:|,|\())[ *`]*$/
+
+/** Named one by one: another product's Settings, or a text only a person may change. A line that no longer applies must go. */
+export const KNOWN_SETTINGS_PATHS = [
+  // A legal text, changed by its owner only. A Mushi Mushi key is rotated on Manage apps.
+  { path: 'apps/docs/content/legal/terms.mdx', name: 'API keys' },
+  // Replit's own Settings.
+  { path: 'apps/docs/content/quickstart/replit.mdx', name: 'Integrations' },
+  // Sentry's own Settings.
+  { path: 'packages/server/supabase/functions/_shared/radar.ts', name: 'Integrations' },
+  // A list of screen names, not a path.
+  { path: 'packages/server/supabase/functions/_shared/release-kit-db.ts', name: 'Pricing' },
+  // The example app of a click path, not the console.
+  { path: 'apps/docs/content/admin/screens.mdx', name: 'Billing tab' },
+  { path: 'apps/docs/content/sdks/ux.mdx', name: 'Billing tab' },
+]
+
 /** Text from the `{` at `open` to its matching `}` (inclusive). */
 function blockAt(src, open) {
   let depth = 0

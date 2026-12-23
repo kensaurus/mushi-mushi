@@ -443,7 +443,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Give the app id.')
     const r = await repoFor(db, projectId)
     if (!r) return jsonError(c, 'NO_REPO', "Link the app's GitHub repo first (Code, Repos).", 409)
-    if (!r.token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this app first (Settings, GitHub).', 409)
+    if (!r.token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this app first (Integrations → GitHub).', 409)
     const state = await workflowState({ ...r, token: r.token })
     // The old emulator workflow (ADR 0079) is replaced by a pull request like a new one.
     if (state.installed === true && state.version !== 1) return jsonError(c, 'ALREADY_INSTALLED', `${CAPTURE_WORKFLOW_PATH} is already on ${state.branch}. Press Capture now.`, 409)
@@ -478,7 +478,7 @@ export function registerUxCaptureSetupRoutes(app: Hono<{ Variables: Variables }>
     if (!parsed.success) return jsonError(c, 'VALIDATION_ERROR', 'platform is android or ios.')
     const r = await repoFor(db, projectId)
     if (!r) return jsonError(c, 'NO_REPO', "Link the app's GitHub repo first (Code, Repos).", 409)
-    if (!r.token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this app first (Settings, GitHub).', 409)
+    if (!r.token) return jsonError(c, 'GITHUB_NOT_CONNECTED', 'Connect GitHub for this app first (Integrations → GitHub).', 409)
     const state = await workflowState({ ...r, token: r.token })
     // repository_dispatch runs only a workflow that is on the default branch.
     if (state.installed === false) return jsonError(c, 'WORKFLOW_MISSING', `Merge the pull request that adds ${CAPTURE_WORKFLOW_PATH} into ${state.branch} first.`, 409)

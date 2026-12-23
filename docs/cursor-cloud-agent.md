@@ -87,7 +87,7 @@ the PR was opened only when GitHub fires the webhook.
 - [ ] Integration health shows **Connection OK** (green) for Cursor Cloud
 - [ ] GitHub integration configured (repo URL + installation token)
 - [ ] GitHub webhook pointing at Mushi (see below)
-- [ ] `project_settings.autofix_enabled = true` (Settings → General → Auto-fix)
+- [ ] `project_settings.autofix_enabled = true` (Settings → General → Fixes)
 
 ---
 
@@ -224,7 +224,7 @@ pushing the event.
 To have Mushi automatically send every critical-severity report to a Cursor
 agent (no manual "Send to Cursor" click):
 
-1. Set `autofix_agent = 'cursor_cloud'` in Settings → General → Auto-fix agent.
+1. Set `autofix_agent = 'cursor_cloud'` in Settings → General → Who writes the fixes.
 2. Ensure `autofix_enabled = true`.
 3. When `classify-report` promotes a report to `critical`, the pipeline inserts
    a `fix_dispatch_jobs` row with `agent_override=null`; `fix-worker` reads
@@ -262,7 +262,7 @@ mushi fix status <fixAttemptId>
 }
 ```
 
-The MCP server is registered via Admin → Settings → MCP install card.
+The MCP server is registered on the console's Editor agents page (`/mcp`).
 Use `mcp:write` scope on your API key to allow dispatch.
 
 ---

@@ -135,7 +135,7 @@ import { projectOrgRow } from '../_shared/project-org.ts';
 function ragSkipReasonMessage(reason: RagSkipReason | 'ok', detail: string | undefined): string {
   switch (reason) {
     case 'disabled':
-      return 'Codebase indexing is disabled. Enable it in Settings → Integrations → GitHub and re-run the fix.';
+      return 'Codebase indexing is disabled. Turn it on under Integrations → Codebase indexing and re-run the fix.';
     case 'empty_query':
       return 'Report lacks a summary/intent/component — cannot build a RAG query. Re-classify the report and retry.';
     case 'embedding_failed':
@@ -145,7 +145,7 @@ function ragSkipReasonMessage(reason: RagSkipReason | 'ok', detail: string | und
     case 'no_matches':
       return 'Codebase is indexed but no file matched this report. Re-index the repo or broaden the report summary, then retry.';
     default:
-      return 'Codebase not indexed. Enable in Settings → Integrations → GitHub, or increase MUSHI_FIX_MIN_RAG_CHUNKS if you want to proceed with less context.';
+      return 'Codebase not indexed. Turn it on under Integrations → Codebase indexing, or increase MUSHI_FIX_MIN_RAG_CHUNKS if you want to proceed with less context.';
   }
 }
 import { firecrawlSearch, type FirecrawlSearchResult } from '../_shared/firecrawl.ts';
@@ -688,7 +688,7 @@ Deno.serve(
       if (!SUPPORTED_AGENTS.has(requestedAgent)) {
         const reason =
           `autofix_agent='${requestedAgent}' isn't supported by the edge fix-worker yet. ` +
-          `Change Settings → Integrations → Auto-fix agent to 'claude_code' (default), ` +
+          `Choose another agent under Settings → General → Who writes the fixes, ` +
           `or run the Node-side orchestrator in @mushi-mushi/agents.`;
         log.warn('Fix skipped: unsupported agent', {
           reportId: dispatch.report_id,
@@ -742,8 +742,8 @@ Deno.serve(
       if (sandboxProvider === 'local-noop' && denoEnv === 'production' && !allowLocalSandbox) {
         const reason =
           'Sandbox provider is set to local-noop which is not allowed in ' +
-          'production. Switch Settings → Integrations → Sandbox to e2b/modal/' +
-          'cloudflare, or set MUSHI_ALLOW_LOCAL_SANDBOX=1 for CI/dry-run.';
+          'production. Set sandbox_provider in project_settings to e2b, modal or ' +
+          'cloudflare (the console has no control for it), or set MUSHI_ALLOW_LOCAL_SANDBOX=1 for CI/dry-run.';
         log.warn('Fix skipped: sandbox policy violation', {
           reportId: dispatch.report_id,
           sandboxProvider,
@@ -779,7 +779,7 @@ Deno.serve(
       const repo = await resolveRepo(db, dispatch.project_id, settings, targetRepoId);
       if (!repo) {
         throw new Error(
-          'No GitHub repo configured for this project. Set Settings → Integrations → GitHub repo.',
+          'No GitHub repo configured for this project. Connect one under Integrations → GitHub.',
         );
       }
 
@@ -2359,7 +2359,7 @@ async function dispatchToCloudAgent(
   const repo = await resolveRepo(db, dispatch.project_id, settings, targetRepoId);
   if (!repo) {
     throw new Error(
-      'No GitHub repo configured for this project. Set Settings → Integrations → GitHub repo.',
+      'No GitHub repo configured for this project. Connect one under Integrations → GitHub.',
     );
   }
 

@@ -91,7 +91,7 @@ counts, never amounts.
 ```
 
 Apps are named by their slug in Mushi Mushi. Repositories, Supabase projects
-and Sentry projects already set on an app (**Settings → Integrations**) are
+and Sentry projects already set on an app (on **Integrations** and in **Settings → General**) are
 used without a mapping; the config only adds what Mushi Mushi cannot know.
 The usage query runs read-only and must return `user_id`, `model`,
 `input_tokens` and `output_tokens` (and optionally `calls`). A model with no

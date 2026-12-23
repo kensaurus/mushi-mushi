@@ -21,6 +21,6 @@ Nothing has to be edited for a new release to work (ADR 0039, amendment 2026-12-
 
 - **Move a route:** when kenji has tested a newer release for a route and leaves the choice to a person, the Routes tab lists it under "Newer model ready". Switch sends the whole tested change as one save, so kenji can put the old model back if the new one is refused.
 - **A refused model:** a vendor's 400 or 404 about the model or one of its settings is reported to kenji with its status, and the next step of the route answers. A 400 about the content of a call is not reported.
-- **Keep a role on one model:** choose it in Settings, Fixes. A saved model is never replaced.
+- **Keep a role on one model:** choose it in Settings → General → Fixes. A saved model is never replaced.
 - **Langfuse totals leave embeddings out.** Read those on the Costs page, or in `llm_invocations` under the stage `embedding`. `LANGFUSE_TRACE_EMBEDDINGS=on` sends them too, one unit each.
 - **Stage defaults do not move.** Changing one in `_shared/models.ts` needs a new prompt eval record (ADR 0089).

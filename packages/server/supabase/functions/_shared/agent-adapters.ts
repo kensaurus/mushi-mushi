@@ -546,7 +546,7 @@ const cursorAdapter: CloudAgentAdapter = {
       const block = input.pinnedCursorKeyId ? null : await cursorReachBlock(input.db, input.projectId, input.repoUrl).catch(() => null)
       if (block) throw new Error(block)
       throw new Error(
-        'Cursor API key not configured. Add a crsr_… key under Settings → Integrations → Cursor Cloud (or BYOK provider "cursor").',
+        'Cursor API key not configured. Add a crsr_… key under Integrations → Cursor Cloud or Settings → AI keys.',
       )
     }
     // A key Cursor refuses for its usage limit is marked used up and the same

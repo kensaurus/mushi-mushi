@@ -3,12 +3,13 @@
  * planted wrong title, a missing entry and a stale ratchet line. It once read a file the sidebar
  * had left and passed on 0 routes (2026-12-06).
  */
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkPageCopy, KNOWN_WITHOUT_COPY } from './check-page-copy.mjs'
+import { checkPageCopy, checkSettingsPaths, KNOWN_WITHOUT_COPY } from './check-page-copy.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const nav = readFileSync(resolve(ROOT, 'apps/admin/src/lib/navRegistry.ts'), 'utf8')
@@ -39,4 +40,35 @@ test('checks Signals as its own page, apart from Bugs', () => {
   const r = checkPageCopy(nav, copy)
   assert.ok(r.routes.some((x) => x.path === '/signals' && x.label === 'Signals'))
   assert.ok(r.routes.some((x) => x.path === '/reports' && x.label === 'Bugs'))
+})
+
+const tabs = readFileSync(resolve(ROOT, 'apps/admin/src/lib/settingsTabExplainer.ts'), 'utf8')
+/** What a person reads about the console outside it. Tests, history and copied migrations are left out. */
+const SETTINGS_PATH_SOURCES = [
+  'packages/server/supabase/functions', 'packages/server/console-knowledge', 'apps/docs/content',
+  'docs/operators', 'docs/REWARDS.md', 'docs/cursor-cloud-agent.md', 'docs/kenji-table-registry.md',
+  'docs/quickstart-0-to-first-fix.md', 'README.md', 'AGENTS.md',
+]
+
+test('every "Settings → X" in the server texts and the docs is a tab of the console', () => {
+  const files = execFileSync('git', ['ls-files', ...SETTINGS_PATH_SOURCES], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+    .split('\n')
+    .filter((path) => /\.(?:ts|json|mdx?)$/.test(path) && !/\.test\.ts$|\/prompt-golden\//.test(path))
+    .map((path) => ({ path, text: readFileSync(resolve(ROOT, path), 'utf8') }))
+  assert.ok(files.length > 500, `read ${files.length} files`)
+  const r = checkSettingsPaths(files, tabs, nav)
+  assert.ok(r.names.includes('AI keys') && r.names.includes('Account'), `read ${r.names.join(', ')}`)
+  assert.deepEqual([r.wrong, r.stale], [[], []])
+})
+
+test('finds an old name in every spelling, and leaves the real ones and other products alone', () => {
+  const read = (text) => checkSettingsPaths([{ path: 'x.ts', text }], tabs, nav, []).wrong.length
+  for (const old of ['Settings → Fixes', 'Settings > API keys', 'Settings -> BYOK', '**Settings** → **Keys**', '**Settings › Fixes › Verified merge**', 'under Settings \\u2192 Codebase Indexing', 'update it from Settings, Fixes, Verified merge', '(Settings, Quality gate)', "'Enable it in Settings → ' +\n  'Integrations'", '// Settings →\n// Slack bot', 'Connect a repo in Settings, Integrations, then', 'GitHub is off. Turn it on under Settings → Integrations'])
+    assert.equal(read(old), 1, old)
+  for (const fine of ['Settings → General → Fixes', '**Settings → Display &\nsidebar**', 'Settings, AI keys', 'Settings › Account › Team', 'Supabase → Project Settings → API', 'In Sentry: Settings → Integrations', 'GitHub (**Settings → Webhooks**)', 'accept it on GitHub (Settings, Applications, Mushi)', 'Rewards → Settings → Disputes', 'VerifySettings) => Promise', 'on: Settings, MCP, Inbox'])
+    assert.equal(read(fine), 0, fine)
+})
+
+test('an exception that no longer applies fails', () => {
+  assert.deepEqual(checkSettingsPaths([], tabs, nav, [{ path: 'a.mdx', name: 'API keys' }]).stale, ['a.mdx: API keys'])
 })

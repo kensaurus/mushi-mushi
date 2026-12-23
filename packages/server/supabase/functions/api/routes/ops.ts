@@ -912,7 +912,7 @@ async function slackCommand(c: Ctx, deps: OpsRouteDeps): Promise<Response> {
     if (verified.status === 401) return c.json({ ok: false, error: { code: 'BAD_SIGNATURE', message: 'Invalid Slack signature' } }, 401)
     if (verified.status === 500) return c.json({ ok: false, error: { code: 'DB_ERROR', message: 'Try again shortly' } }, 500)
     // Unknown workspace: a plain answer, no data (nothing was verified).
-    return c.json(eph('This Slack workspace is not connected to Mushi Mushi yet. A team owner can connect it in Mushi Mushi → Settings → Slack bot.'))
+    return c.json(eph('This Slack workspace is not connected to Mushi Mushi yet. A team owner can connect it in Mushi Mushi → Settings → General → Team Slack bot.'))
   }
   const settings = verified.settings
   const cmd = parseOpsCommand(form.get('text'))

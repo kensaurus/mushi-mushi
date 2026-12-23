@@ -434,7 +434,7 @@ async function handler(req: Request): Promise<Response> {
     const detail = err instanceof Error ? err.message : String(err)
     log.error('LLM test generation failed', { reportId, projectId, error: detail })
     const message = err instanceof LlmFailoverError
-      ? 'All LLM keys exhausted. Add backup keys in Settings → API Key Pool.'
+      ? 'All LLM keys exhausted. Add backup keys in Settings → AI keys.'
       : 'Test generation failed. See server logs for details.'
     return new Response(
       JSON.stringify({ ok: false, error: { code: 'LLM_FAILED', message } }),

@@ -18,7 +18,7 @@ keeping the change set coherent and cross-linked.
 
 ## Setup
 
-In **Settings → Repositories**, register each repo your project owns:
+On the console's [Pull requests page](/admin/repo), under **Linked repos**, register each repo your project owns:
 
 | Field | Example |
 | ----- | ------- |

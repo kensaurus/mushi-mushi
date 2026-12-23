@@ -121,5 +121,5 @@ against your own account.
 | `fixes:dispatch` | Ask to start a fix agent (`dispatch_fix`); a person approves it ([Waiting for your OK](/admin/approvals)) |
 | `fixes:merge` | Ask to merge a fix (`merge_fix`); a person approves it. Not implied by `mcp:write` |
 
-Mint keys in Admin console → Settings → API Keys. Pick the smallest scope
+Make keys in the console under **Manage apps → New key**. Pick the smallest scope
 that works — `mcp:read` is enough for agents that only read context.

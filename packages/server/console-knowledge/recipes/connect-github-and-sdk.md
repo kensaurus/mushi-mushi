@@ -23,4 +23,4 @@ Wire your repository and capture widget so Mushi can index code and receive repo
 ## Tips
 
 - MCP setup details also live on `/mcp`.
-- If embeddings fail, add an OpenAI BYOK key under Settings → API Keys.
+- If embeddings fail, add an OpenAI BYOK key under Settings → AI keys.

@@ -1468,7 +1468,7 @@ const BASE_TOOLS: Record<string, HostedTool> = {
         : !ingest.ready
         ? (ingestFailed[0]?.hint ?? 'Complete SDK ingest setup.')
         : !dispatchReady
-        ? (dispatchBlock ?? 'Complete dispatch preflight in Settings → Integrations.')
+        ? (dispatchBlock ?? 'Complete dispatch preflight on the Integrations page.')
         : rootCause
         ? `Fix first: ${rootCause.title}. ${rootCause.detail}${rootCause.affects && rootCause.affects > 0 ? ` ${rootCause.affects} waiting on this.` : ''}${rootCause.fix ? ` (${rootCause.fix.label}${rootCause.fix.to ? ` in the console at ${rootCause.fix.to}` : ''})` : ''}`
         : 'All setup checks pass.'

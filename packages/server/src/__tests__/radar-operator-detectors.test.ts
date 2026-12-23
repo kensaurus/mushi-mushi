@@ -185,7 +185,7 @@ describe('provider_key_invalid inputs: BYOK key tests and integration health che
     expect(linear).toMatchObject({ credentialId: 'integration:linear', name: 'Linear', ok: false, failure: 'credential_rejected', source: 'health_check' })
     const r = evaluateProviderKeys([linear!], NOW)
     expect(r.findings[0].message).toMatch(/Linear rejects the key for "Linear"/)
-    expect(r.findings[0].fix).toMatch(/Settings → Integrations → Linear/)
+    expect(r.findings[0].fix).toMatch(/under Integrations → Linear/)
     expect(integrationObservation({ kind: 'cursor_cloud', status: 'down', http_status: 403, checked_at: ago(0) })).toMatchObject({ failure: 'permission_missing' })
     expect(integrationObservation({ kind: 'claude_code_agent', status: 'degraded', http_status: 503, checked_at: ago(0) })).toMatchObject({ failure: 'vendor_error' })
     // A row from before http_status existed, or a probe that threw, says nothing about the key.

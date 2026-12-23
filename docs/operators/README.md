@@ -57,8 +57,8 @@ group by project_id, provider_slug;
 ```
 
 The migration intentionally moves those rows to `pending_validation`; it never
-deletes their Vault secrets. After deploy, operators must use Settings → API
-Keys → **Test** (or `mushi keys test <key-id>`) to probe and reactivate each
+deletes their Vault secrets. After deploy, operators must use Settings → AI
+keys → **Test** (or `mushi keys test <key-id>`) to probe and reactivate each
 credential. Runtime resolution excludes pending keys so unverified credentials
 cannot silently reach a provider. Record a zero-row preflight or the completed
 retest list in the deployment change log.

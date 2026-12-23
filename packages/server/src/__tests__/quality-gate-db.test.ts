@@ -178,7 +178,7 @@ describe('evaluateFixQuality', () => {
     const { db: d } = db()
     const out = await evaluateFixQuality(d, { attempt, headSha: HEAD, files: uiFiles, now: NOW })
     const screens = out!.quality.checks.find((c) => c.id === 'screens')!
-    expect(screens.detail).toContain('Set how your app is served locally (Settings, Quality gate)')
+    expect(screens.detail).toContain('Set how your app is served locally (Fixes → Quality gate)')
   })
 
   it('refuses a head that is not a commit sha (it goes into a filter)', async () => {

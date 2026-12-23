@@ -63,7 +63,7 @@ export const VERIFY_CHECK_NAME = 'Mushi verify'
 export const VERIFY_WORKFLOW_PATH = '.github/workflows/mushi-verify.yml'
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Settings (project_settings columns, Settings → Fixes → Verified merge)
+// Settings (project_settings columns, Settings → General → Fixes and CI → Verified merge)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const SECOND_JUDGE_CHOICES = ['auto', 'openai', 'openrouter', 'off'] as const
@@ -723,7 +723,7 @@ export function budgetGate(a: DiffAnalysis, limits: { maxFiles: number; maxLines
     id: 'budget',
     status: 'fail',
     label: `Too big to merge on its own (${size})`,
-    detail: `Mushi Mushi merges on its own only up to ${limits.maxFiles} files and ${limits.maxLines} changed lines outside tests; read it and merge it yourself, or raise the budget under Settings → Fixes.`,
+    detail: `Mushi Mushi merges on its own only up to ${limits.maxFiles} files and ${limits.maxLines} changed lines outside tests; read it and merge it yourself, or raise the budget under Settings → General → Fixes and CI → Verified merge.`,
     evidence,
   }
 }
@@ -816,7 +816,7 @@ const VERDICT_GATE: Record<Exclude<VerifyVerdict, 'fail_to_pass'>, { label: stri
   },
   error: {
     label: 'Mushi verify could not run the tests',
-    detail: 'Check the test command under Settings → Fixes → Verified merge and the job log, then re-run Mushi verify.',
+    detail: 'Check the test command under Settings → General → Fixes and CI → Verified merge and the job log, then re-run Mushi verify.',
   },
 }
 
@@ -833,7 +833,7 @@ export function readVerifyCheck(checkRun: VerifyCheckRunLike, headSha: string): 
       ...base,
       status: 'fail',
       label: 'Mushi verify: could not read result',
-      detail: 'The Mushi verify check has no result Mushi Mushi can read. Update the mushi-verify workflow from Settings → Fixes and re-run it.',
+      detail: 'The Mushi verify check has no result Mushi Mushi can read. Update the mushi-verify workflow from Settings → General → Fixes and CI → Verified merge and re-run it.',
       evidence: { checkUrl: link, conclusion: checkRun.conclusion ?? null },
     }
   }
@@ -882,7 +882,7 @@ export function failToPassGate(checks: readonly VerifyCheckRunLike[], headSha: s
       id: 'fail_to_pass',
       status: 'not_set_up',
       label: 'Mushi verify is not set up',
-      detail: `Add ${VERIFY_WORKFLOW_PATH} (Settings → Fixes → Verified merge) so Mushi Mushi can prove a fix with a test.`,
+      detail: `Add ${VERIFY_WORKFLOW_PATH} (Settings → General → Fixes and CI → Verified merge) so Mushi Mushi can prove a fix with a test.`,
     }
   }
   return {
@@ -890,7 +890,7 @@ export function failToPassGate(checks: readonly VerifyCheckRunLike[], headSha: s
     status: 'pending',
     label: 'Waiting for Mushi verify',
     detail: workflowInstalled === true
-      ? 'The mushi-verify workflow has not reported on this commit yet. It runs on cursor/, mushi/ and copilot/ branches and, since 2026-12-02, on any branch that names a Mushi report (*/MUSHI-*). A workflow added before then skips local and LLM fixes: update it from Settings, Fixes, Verified merge.'
+      ? 'The mushi-verify workflow has not reported on this commit yet. It runs on cursor/, mushi/ and copilot/ branches and, since 2026-12-02, on any branch that names a Mushi report (*/MUSHI-*). A workflow added before then skips local and LLM fixes: update it from Settings → General → Fixes and CI → Verified merge.'
       : 'Mushi Mushi could not tell whether the mushi-verify workflow is installed; it checks again in 10 minutes.',
   }
 }
@@ -1105,7 +1105,7 @@ export function secondReviewGate(state: SecondJudgeState, othersPass: boolean): 
   if (!state) return { id, status: 'pending', label: 'Second review running', detail: 'A second model family is reviewing this commit.' }
   if (state.kind === 'unavailable') {
     const words = {
-      off: { label: 'Second review is off', detail: 'Turn it on under Settings → Fixes → Verified merge; Mushi Mushi merges on its own only with it.' },
+      off: { label: 'Second review is off', detail: 'Turn it on under Settings → General → Fixes and CI → Verified merge; Mushi Mushi merges on its own only with it.' },
       no_key: { label: 'Second review unavailable', detail: 'No OpenAI or OpenRouter key could run it: add one under Settings → AI keys; until then Mushi Mushi does not merge on its own.' },
       budget: { label: 'Second review unavailable', detail: 'This app\'s monthly AI budget is used up; Mushi Mushi does not merge on its own until it resets or is raised.' },
     }[state.reason]

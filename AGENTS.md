@@ -1262,7 +1262,7 @@ Plan: [`docs/execplans/ops-hub-slack.md`](docs/execplans/ops-hub-slack.md). User
 | `_shared/ops-format.ts` / `ops-events.ts` / `ops-slack.ts` / `ops-commands.ts` | Pure payload + PII guard + threads; record + deliver (`chat.postMessage`, `chat.update`, `reactions.add`, webhook fallback, mutes); command answers. |
 | `_shared/ops-sources.ts` | Mushi Mushi's own sources for orgs with the bot on: GitHub production `deployment_status`, Sentry new errors / regressions / resolves, edge canary down / up. |
 | `ops_events`, `ops_slack_settings`, `ops_mutes`, `ops_coverage(uuid)` | RLS on all: members read events and mutes; settings and the function are service role only. |
-| Console `/ops` | `OpsPage` + `components/ops/*`; Settings → Slack bot (`SlackBotCard`); Projects → Ops key (`OpsKeyRow`). |
+| Console `/ops` | `OpsPage` + `components/ops/*`; Settings → General → Team Slack bot (`SlackBotCard`); Projects → Ops key (`OpsKeyRow`). |
 
 ## Live until confirmed, promise health, encryption (Dec 9 2026)
 

@@ -46,7 +46,7 @@ For each of the 6 apps:
 
 3. **Add BYOK Supabase PAT** once (shared across all 6 projects since they point to the
    same kenji ref):
-   - Admin console → Settings → API Keys → Add key → slug: `supabase`.
+   - Admin console → Settings → AI keys → Supabase.
    - Use a fine-grained read-only PAT generated at
      [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens).
 
