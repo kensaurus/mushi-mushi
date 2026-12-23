@@ -34,6 +34,7 @@ vi.mock('../../supabase/functions/_shared/auth.ts', () => ({
 }))
 vi.mock('../../supabase/functions/_shared/storage.ts', () => ({ getStorageAdapter: async () => ({}), getStorageSettings: async () => null }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+vi.mock('../../supabase/functions/api/routes/reporter-auth.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), resolveReporterAuth: async () => ({ ok: true, tokenHash }) }))
 // A token verifies as `ok:<person>`; the expired ones below go through the real signature check.
 vi.mock('../../supabase/functions/_shared/end-user-identity.ts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -56,6 +57,8 @@ beforeAll(async () => {
   const { registerReporterInboxRoutes } = await import('../../supabase/functions/api/routes/reporter-inbox.ts')
   app = new Hono()
   registerReporterInboxRoutes(app as never, async () => ({ ok: true, tokenHash }))
+  const { registerPublicRoutes } = await import('../../supabase/functions/api/routes/public.ts')
+  registerPublicRoutes(app as never)
 })
 
 const report = (id: string, token: string, person: string | null, extra: Row = {}): Row => ({
@@ -154,6 +157,26 @@ describe('whose updates it shows', () => {
     const out = (await call('/v1/reporter/updates')).json.data
     expect(out.unread_total).toBe(2)
     expect(new Set(out.latest.map((l: { report_id: string }) => l.report_id))).toEqual(new Set(['anon']))
+  })
+})
+
+describe('GET /v1/notifications names only the caller\'s own reports', () => {
+  const notices = async () => (await call('/v1/notifications')).json.data.notifications as Array<{ id: string; report_id: string; payload: Row }>
+
+  it('an update of a followed report carries the follower\'s own report id', async () => {
+    db.table('reports').push(report('canon', T_OTHER, B))
+    db.table('reporter_report_follows').push({ project_id: P, report_id: 'canon', source_report_id: 'anon', reporter_token_hash: T })
+    db.table('reporter_notifications').push({ ...note('n-followed', 'canon', T), notification_type: 'fixed', payload: { message: 'Fixed', reportId: 'canon' } })
+    const list = await notices()
+    expect(list.find((n) => n.id === 'n-followed')).toMatchObject({ report_id: 'anon', payload: { reportId: 'anon' } })
+    expect(JSON.stringify(list)).not.toContain('canon"')
+  })
+
+  it('the notice about a duplicate does not say which report it was joined to', async () => {
+    db.table('reporter_notifications').push({ ...note('n-dup', 'anon', T), notification_type: 'duplicate_linked', payload: { message: 'Joined', reportId: 'anon', canonicalReportId: 'someone-elses' } })
+    const list = await notices()
+    expect(list.map((n) => n.id)).toContain('n-dup')
+    expect(JSON.stringify(list)).not.toContain('someone-elses')
   })
 })
 

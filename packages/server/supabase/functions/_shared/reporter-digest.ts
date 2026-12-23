@@ -24,6 +24,7 @@ import {
   emailBlockReason,
   loadProjectReporterSettings,
   loadReporterPrefs,
+  ownReportOfFollowed,
   type NotificationType,
 } from './notifications.ts'
 import {
@@ -178,12 +179,28 @@ export async function sendReporterDigests(db: SupabaseClient, now: Date = new Da
     }
 
     const reportIds = [...new Set(mine.map((r) => r.report_id))]
-    const { data: reports } = await db.from('reports').select('id, title, summary, description').in('id', reportIds)
+    const follows = await ownReportOfFollowed(db, projectId, tokenHash, reportIds)
+    if (follows.error) {
+      digestLog.error('digest_follows_failed', { projectId, error: follows.error })
+      await setRows(db, mine.map((r) => r.id), { status: 'deferred', digest_run_id: null, digest_claimed_at: null })
+      result.rows_retry += mine.length
+      continue
+    }
+    // Each update is named by the reporter's own report, or by none.
+    const ownIds = new Map(reportIds.map((id) => [id, follows.own.get(id) ?? id]))
+    const { data: reports } = await db
+      .from('reports')
+      .select('id, title, summary, description')
+      .in('id', [...new Set(ownIds.values())])
+      .eq('reporter_token_hash', tokenHash)
     const titles = new Map<string, string>()
     const titlesByAi = new Set<string>()
     for (const r of (reports ?? []) as Array<{ id: string; title: string | null; summary: string | null; description: string | null }>) {
-      titles.set(r.id, reporterTitle(r))
-      if (reporterTitleByAi(r)) titlesByAi.add(r.id)
+      for (const [id, ownId] of ownIds) {
+        if (ownId !== r.id) continue
+        titles.set(id, reporterTitle(r))
+        if (reporterTitleByAi(r)) titlesByAi.add(id)
+      }
     }
 
     const email = buildReporterDigestEmail({

@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "id": "2026-12-23-report-status-by-key",
+      "date": "2026-12-23",
+      "title": "Your app's key reads a report's status only",
+      "summary": "Asked for a report by its ID or its trace, your app's key now gets the status. The category, severity and summary need a private key that can read reports, such as the one your editor uses. An update about a report that somebody follows now always names their own report.",
+      "upgrade": {
+        "change": "GET /v1/reports/{id}/status and /v1/reports/by-trace leave out category, severity and summary for an SDK key.",
+        "default": "safer",
+        "turnOff": "There is no switch. Use a key with mcp:read from your server or editor to read them."
+      }
+    },
+    {
       "id": "2026-12-23-merge-queue-asks-for-the-code",
       "date": "2026-12-23",
       "title": "The merge queue settings ask for your code again",

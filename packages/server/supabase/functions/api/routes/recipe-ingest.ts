@@ -22,8 +22,9 @@
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import { z } from 'npm:zod@3'
 import { boundedArray, boundedRecord } from '../../_shared/bounded-array.ts'
-import { adminOrApiKey, apiKeyAuth, keyGrantsAnyScope, keyHasAgentScope, mcpKeyBrowserExposure } from '../../_shared/auth.ts'
+import { adminOrApiKey, apiKeyAuth, keyGrantsAnyScope, mcpKeyBrowserExposure } from '../../_shared/auth.ts'
 import { getServiceClient } from '../../_shared/db.ts'
+import { ingestKeyExposure } from '../../_shared/key-exposure.ts'
 import { requireCiIngestKey } from '../../_shared/ci-ingest-key.ts'
 import { log } from '../../_shared/logger.ts'
 import { snapshotFromSource, DESIGN_GATE } from '../../_shared/design-plane.ts'
@@ -58,21 +59,6 @@ export interface RecipeIngestDeps {
   keyExposure: (c: Context) => CiKeyExposure
   /** Opt-in auto-release on `release.published` (defaults to the real one). */
   scheduleAutoRelease?: (db: Db, projectId: string, trigger: AutoReleaseTrigger) => unknown
-}
-
-/**
- * Why the key apiKeyAuth resolved is public, or null for a private agent key:
- * this request's browser headers or the key's sticky browser signals
- * (mcpKeyBrowserExposure), else a key with no agent scope. That is the SDK
- * key (report:write only), which ships inside the app: a native app sends no
- * browser header, and a web key no browser has used yet has no signal.
- */
-export function ingestKeyExposure(c: Context): CiKeyExposure {
-  const signals = (c.get('apiKeyBrowserSignals') as { last_seen_origin: string | null; browser_seen_at: string | null } | undefined) ?? { last_seen_origin: null, browser_seen_at: null }
-  const browser = mcpKeyBrowserExposure({ origin: c.req.header('Origin'), referer: c.req.header('Referer'), secFetchSite: c.req.header('Sec-Fetch-Site') }, signals)
-  if (browser) return browser
-  const scopes = (c.get('apiKeyScopes') as string[] | undefined) ?? []
-  return keyHasAgentScope(scopes) ? null : 'sdk_key'
 }
 
 export const defaultRecipeIngestDeps: RecipeIngestDeps = {
