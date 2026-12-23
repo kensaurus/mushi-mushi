@@ -51,6 +51,8 @@ import { retryAfterOnLimits } from '../_shared/retry-after.ts'
 import { routeGuard } from '../_shared/route-guard.ts'
 import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
+import { defaultBodyLimit } from '../_shared/body-limit.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { registerCodebaseUnderstandRoutes } from '../api/routes/codebase-understand.ts'
 import { registerRepoDiagramRoutes } from '../api/routes/repo-diagram.ts'
 import { registerRepoDigestRoutes } from '../api/routes/repo-digest.ts'
@@ -97,6 +99,7 @@ app.use('*', retryAfterOnLimits())
 app.use('*', wholeNumberPaging())
 app.use('/v1/*', stdioMcpUsage())
 app.use('/v1/*', decodeBody())
+app.use('*', defaultBodyLimit())
 
 // Codebase Atlas (ask, tour, domains, knowledge, impact, wiki sources).
 registerCodebaseUnderstandRoutes(app)
@@ -165,4 +168,4 @@ registerRecipeRoutes(app)
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
-Deno.serve((req) => app.fetch(req))
+Deno.serve(answerAfterBody((req) => app.fetch(req)))

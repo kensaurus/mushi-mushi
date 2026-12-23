@@ -11,7 +11,7 @@
  *          keep the small modules small and keep their readers off the large ones.
  */
 import { readdirSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { posix, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const FN = resolve(__dirname, '../../supabase/functions')
@@ -58,5 +58,43 @@ describe('storing a radar run apart from the runner', () => {
     for (const f of ['api/routes/vulnerabilities.ts', '_shared/vuln-watch-db.ts', 'vuln-watch/index.ts', 'webhooks-github-indexer/index.ts']) {
       expect(read(f), f).not.toContain('radar/run.ts')
     }
+  })
+})
+
+// 2026-12-24: inventory.ts and fullstack-audit.ts took loadLatestGateRuns from recipe-compose.ts, so
+// api-ext uploaded the recipe composer and the design plane, which none of its routes use.
+describe('the newest run of each gate apart from the recipe composer', () => {
+  /** Every file `entry` uploads: its relative imports, followed to the end. */
+  const uploads = (entry: string) => {
+    const seen = new Set<string>()
+    const next = [entry]
+    while (next.length) {
+      const f = next.pop()!
+      if (seen.has(f)) continue
+      seen.add(f)
+      for (const spec of imports(read(f)).filter((s) => s.startsWith('.'))) next.push(posix.join(posix.dirname(f), spec))
+    }
+    return seen
+  }
+
+  it('latest-gate-runs.ts imports only the concurrency limit and the database type', () => {
+    expect(imports(read('_shared/latest-gate-runs.ts')).sort()).toEqual(['./concurrency.ts', './db.ts'])
+  })
+
+  it('api-ext uploads neither the composer nor the design plane', () => {
+    const files = uploads('api-ext/index.ts')
+    expect(files).toContain('_shared/latest-gate-runs.ts')
+    for (const f of ['api/routes/recipe-compose.ts', '_shared/design-plane.ts', '_shared/design-actions.ts', '_shared/fix-recipe-context.ts']) expect(files, f).not.toContain(f)
+  })
+
+  it('the modules that held these names pass them on, so their readers are unchanged', async () => {
+    ;(globalThis as { Deno?: unknown }).Deno ??= { env: { get: () => undefined } }
+    const small = await import('../../supabase/functions/_shared/latest-gate-runs.ts')
+    const compose = await import('../../supabase/functions/api/routes/recipe-compose.ts')
+    const plane = await import('../../supabase/functions/_shared/design-plane.ts')
+    const actions = await import('../../supabase/functions/_shared/design-actions.ts')
+    expect(compose.loadLatestGateRuns).toBe(small.loadLatestGateRuns)
+    expect(compose.GATE_RUN_READ_CONCURRENCY).toBe(4)
+    expect([plane.DESIGN_GATE, actions.DESIGN_SCAN_PHASE]).toEqual(['design_drift', 'scan'])
   })
 })

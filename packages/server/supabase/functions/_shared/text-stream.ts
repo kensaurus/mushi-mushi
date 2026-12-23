@@ -69,12 +69,19 @@ async function within<T>(promise: PromiseLike<T>, ms: number): Promise<T | typeo
  *
  * Throws the vendor's own error object when nothing was written yet, so the
  * failover sees its status and body; StreamCutError once text was written.
+ *
+ * `providerMetadata` holds the cached prompt tokens (extractCacheUsage). Pass
+ * them on with the usage, or the call is priced wrongly.
  */
-export async function pipeTextStream<U, S extends { textStream: AsyncIterable<string>; usage: PromiseLike<U> }>(
-  start: (hooks: { abortSignal: AbortSignal; onError: (event: { error: unknown }) => void }) => S & { usage: PromiseLike<U> },
+export async function pipeTextStream<U>(
+  start: (hooks: { abortSignal: AbortSignal; onError: (event: { error: unknown }) => void }) => {
+    textStream: AsyncIterable<string>
+    usage: PromiseLike<U>
+    experimental_providerMetadata?: PromiseLike<unknown>
+  },
   write: (delta: string) => Promise<unknown>,
   { silenceMs = STREAM_SILENCE_MS, thinkingMs = silenceMs }: { silenceMs?: number; thinkingMs?: number } = {},
-): Promise<{ stream: S; usage: U | undefined }> {
+): Promise<{ usage: U | undefined; providerMetadata: unknown }> {
   const abort = new AbortController()
   let failed: { error: unknown } | null = null
   let wrote = false
@@ -122,6 +129,10 @@ export async function pipeTextStream<U, S extends { textStream: AsyncIterable<st
   if (failed) return fail((failed as { error: unknown }).error)
   if (!wrote) throw new StreamEmptyError('The model ended its answer without any text')
   // Read only now: after an error it never settles.
-  const usage = await within(Promise.resolve(stream.usage).catch(() => undefined), USAGE_WAIT_MS)
-  return { stream, usage: usage === SILENT ? undefined : usage }
+  const counts = await within(Promise.all([
+    Promise.resolve(stream.usage).catch(() => undefined),
+    Promise.resolve(stream.experimental_providerMetadata).catch(() => undefined),
+  ]), USAGE_WAIT_MS)
+  const [usage, providerMetadata] = counts === SILENT ? [undefined, undefined] : counts
+  return { usage, providerMetadata }
 }

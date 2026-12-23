@@ -33,6 +33,7 @@
 import type { Context, Hono, MiddlewareHandler } from 'npm:hono@4'
 import type { Variables } from '../types.ts'
 import { getServiceClient } from '../../_shared/db.ts'
+import { limitBody } from '../../_shared/body-limit.ts'
 import { adminOrApiKey, jwtAuth } from '../../_shared/auth.ts'
 import { log } from '../../_shared/logger.ts'
 import { logAudit } from '../../_shared/audit.ts'
@@ -359,7 +360,7 @@ export function registerUxScorecardRoutes(app: Hono<{ Variables: Variables }>, o
     return { db, projectId, userId }
   }
   // ── CLI: upsert a run and its pages ───────────────────────────────────────
-  app.put('/v1/admin/projects/:pid/ux-scorecard/:runId', adminOrWorker(), async (c) => {
+  app.put('/v1/admin/projects/:pid/ux-scorecard/:runId', adminOrWorker(), limitBody('ci'), async (c) => {
     const db = getServiceClient()
     const a = await writeAccess(c, db)
     if (a instanceof Response) return a

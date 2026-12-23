@@ -4822,7 +4822,7 @@
     },
     "list_reporter_outbox": {
       "title": "List held reporter updates",
-      "description": "List pipeline messages waiting for review before they reach reporters (projects in review mode hold \"fix in progress\", \"fixed\", \"shipped in vX\" and \"closed\" messages). Each row has { id, report_id, report_title, notification_type, text, body_override, created_at }; text is exactly what the reporter will see. Read-only. Use before release_reporter_update; an empty list means nothing is waiting (or the project sends updates automatically).",
+      "description": "List pipeline messages waiting for review before they reach reporters (projects in review mode hold \"fix in progress\", \"fixed\", \"shipped in vX\", \"closed\" and \"reopened\" messages). Each row has { id, report_id, report_title, notification_type, text, body_override, created_at }; text is exactly what the reporter will see. Read-only. Use before release_reporter_update; an empty list means nothing is waiting (or the project sends updates automatically).",
       "scope": "mcp:read",
       "annotations": {
         "title": "List held reporter updates",
@@ -5758,7 +5758,7 @@
     },
     "reopen_report": {
       "title": "Reopen report (operator)",
-      "description": "Move a previously fixed/verified/dismissed report back to the reopened state for regression review, recording an operator note. Returns { report } with status=reopened. Write; idempotent — reopening an already-reopened report is a no-op. Use when a reporter says \"still broken\" after a fix shipped; use transition_status for any other state change.",
+      "description": "Move a previously fixed/verified/dismissed report back to the reopened state for regression review, recording an operator note. Returns { report } with status=reopened. Write; idempotent — reopening an already-reopened report is a no-op. If the report was closed, this also reopens its linked Sentry issue and tells the reporter. Use when a reporter says \"still broken\" after a fix shipped; use transition_status for any other state change.",
       "scope": "mcp:write",
       "annotations": {
         "title": "Reopen report (operator)",
@@ -7355,7 +7355,7 @@
     },
     "transition_status": {
       "title": "Move report between states",
-      "description": "Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path.",
+      "description": "Move a report to a new workflow state, enforcing the same transition rules as the admin UI. Valid targets: classified, grouped, fixing, fixed, reopened, dismissed (verified is not one: a person confirms that a fix works, in the app or in the console). When dismissing, closedReason (duplicate, not_reproducible, wont_fix, working_as_intended, spam) sets what the reporter is told — spam closes silently, and duplicate needs the report grouped under another one first; reporterMessage posts your note to the reporter verbatim. Returns { ok }. Write; idempotent (setting the current status is a no-op); rejects illegal transitions. Marking it fixed also resolves its linked Sentry issue and completes its linked Linear issue (unless another report linked to that one is open); wont_fix and working_as_intended archive the Sentry issue; closing it stops a fix still running on it. Use to dismiss a duplicate or mark fixed; use merge_fix to mark fixed via a merged PR, or reopen_report for the reopened path.",
       "scope": "mcp:write",
       "annotations": {
         "title": "Move report between states",

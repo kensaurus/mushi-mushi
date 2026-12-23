@@ -18,11 +18,12 @@
 import type { getServiceClient } from './db.ts'
 import { log } from './logger.ts'
 import { normalizeTokenSet, stableStringify } from './dtcg.ts'
-import { actOnDesignDeviance, DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE, storedFindingsOf } from './design-actions.ts'
+import { actOnDesignDeviance, storedFindingsOf } from './design-actions.ts'
 import { devianceStatus } from './design-deviance.ts'
 import type { DevianceFinding } from './design-engine-types.ts'
 import { computeDeviance, selectScanFiles, tokenFilePaths } from './design-scan.ts'
 import { collectSetAssets, judgingSet, MAX_TOKEN_FILE_BYTES, planTokenSets, readDirectionMeta, type StoredTokens, type StoredTokenSet } from './design-sets.ts'
+import { DESIGN_GATE, DESIGN_PHASE_PATH, DESIGN_SCAN_PHASE } from './latest-gate-runs.ts'
 import { matchAny } from './recipe-glob.ts'
 import {
   getDefaultHead,
@@ -49,7 +50,7 @@ import type {
 type Db = ReturnType<typeof getServiceClient>
 const dlog = log.child('design-plane')
 
-export const DESIGN_GATE = 'design_drift'
+export { DESIGN_GATE }
 export const DEVIANCE_METRIC = 'design.deviance_score'
 /**
  * A CI push of a branch other than the default (every PR run): kept for its

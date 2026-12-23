@@ -40,7 +40,7 @@ export function CostUnpricedPanel({ stats, projectId, onPriced }: Props) {
       </h3>
       {/* text walls round 3: a "not counted" reason stays on screen (T6). */}
       <p className="mt-0.5 text-xs text-fg-secondary" data-testid="cost-unpriced-reason">
-        Not priced: the price book has none for these models, so no dollar figure here counts them.
+        No dollar figure here counts these: a price or the token counts are missing.
         {stats.unpricedCallsOlder > 0 ? ` ${stats.unpricedCallsOlder.toLocaleString()} are older than 30 days.` : ''}
       </p>
       {stats.unpriced.length > 0 && (
@@ -97,6 +97,8 @@ function UnpricedRow({
   projectId: string
   onPriced: () => void
 }) {
+  // Calls without token counts lack usage, not a price: a price would not help.
+  const priceable = row.inputTokens + row.outputTokens > 0
   return (
     <>
       <tr className="border-b border-edge-subtle align-top last:border-0">
@@ -112,9 +114,11 @@ function UnpricedRow({
         <td className="py-1 pr-2 text-fg-secondary break-words">{row.reason}</td>
         {canPrice ? (
           <td className="py-1 text-right">
-            <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={onToggle} aria-expanded={open}>
-              {open ? 'Cancel' : 'Add price'}
-            </Btn>
+            {priceable ? (
+              <Btn kind="open" glyph="down" size="sm" variant="ghost" onClick={onToggle} aria-expanded={open}>
+                {open ? 'Cancel' : 'Add price'}
+              </Btn>
+            ) : null}
           </td>
         ) : null}
       </tr>

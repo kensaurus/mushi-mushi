@@ -30,6 +30,8 @@ vi.mock('../../supabase/functions/_shared/db.ts', () => ({
   },
 }))
 vi.mock('../../supabase/functions/_shared/sentry.ts', () => ({ reportError: vi.fn(), reportMessage: vi.fn() }))
+const linear = vi.hoisted(() => ({ finish: vi.fn(async (..._args: unknown[]) => undefined) }))
+vi.mock('../../supabase/functions/_shared/integrations.ts', () => ({ resolveExternalIssue: linear.finish }))
 
 let run: typeof import('../../supabase/functions/_shared/security-check/run.ts')
 
@@ -521,8 +523,10 @@ describe('keep or remove, per object', () => {
       expect(factsOf(before[0]!).facts.targets).toHaveLength(5)
       // Under the flag: nothing here is this app's, the rest is on app-b and on app-b's outside finding.
       setRing(db, 0)
+      linear.finish.mockClear()
       const s = await run.runSecurityCheck(db as never, P, d, 'cron')
       const r = db.table('reports').find((x) => x.id === before[0]!.id)!
+      expect(linear.finish).not.toHaveBeenCalled()
       expect(r).toMatchObject({ status: 'dismissed', closed_reason: 'moved_to_other_app' })
       expect(r.fixed_at ?? null).toBeNull()
       const res = (r.custom_metadata as { resolution: { kind: string; proof: string; still: number } }).resolution

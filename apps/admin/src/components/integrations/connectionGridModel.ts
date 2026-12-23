@@ -83,7 +83,7 @@ export interface ConnectionGridInput {
   discordConfigured?: boolean
   teamsConfigured?: boolean
   linearConnected: boolean
-  /** Saved issue-tracker routes (Jira, GitHub Issues, PagerDuty); a paused one needs you. */
+  /** Saved issue-tracker routes (Jira, GitHub Issues, PagerDuty); a paused one says so and needs nobody. */
   routing?: ReadonlyArray<{ integration_type: string; is_active: boolean }>
   /**
    * The app's GitHub status from the dispatch preflight (lib/githubAccess.ts),
@@ -98,8 +98,9 @@ const STATE_RANK: Record<ConnectionState, number> = {
   attention: 0,
   expiring: 1,
   checking: 2,
-  working: 3,
-  not_connected: 4,
+  paused: 3,
+  working: 4,
+  not_connected: 5,
 }
 
 function latestProbe(history: readonly HealthRow[], kind: string): HealthRow | undefined {
@@ -249,7 +250,7 @@ export function buildConnectionGrid(input: ConnectionGridInput): GridTile[] {
       brand: 'linear',
       anchor: 'integrations-linear',
       view: input.linearConnected && linearPaused
-        ? { state: 'attention', label: 'Paused', detail: LINEAR_PAUSED }
+        ? { state: 'paused', detail: LINEAR_PAUSED }
         : connectionFromProbe({ configured: input.linearConnected, probe: linearProbe, now: input.now }),
       lastAt: input.linearConnected ? (linearProbe?.checked_at ?? null) : null,
       lastLabel: input.linearConnected && linearProbe ? 'Checked' : null,
@@ -298,7 +299,8 @@ export function buildConnectionGrid(input: ConnectionGridInput): GridTile[] {
 export const isPaused = (input: Pick<ConnectionGridInput, 'routing'>, type: string): boolean =>
   input.routing?.some((r) => r.integration_type === type && !r.is_active) ?? false
 
-export const LINEAR_PAUSED = 'Paused: nothing is sent to Linear.'
+export const LINEAR_PAUSED = 'Nothing is sent to Linear.'
+export const ROUTE_PAUSED = 'New reports are not forwarded here.'
 
 /** Jira, GitHub Issues or PagerDuty, with the same verdict as its card (RoutingProviderCard). */
 function routingTile(
@@ -311,7 +313,7 @@ function routingTile(
   const probe = latestProbe(input.history, healthKind)
   const view: ConnectionView =
     saved && !saved.is_active
-      ? { state: 'attention', label: 'Paused', detail: 'Paused: new reports are not forwarded here.' }
+      ? { state: 'paused', detail: ROUTE_PAUSED }
       : connectionFromProbe({ configured: Boolean(saved), probe, now: input.now })
   const tile: GridTile = {
     id: healthKind,
@@ -326,21 +328,22 @@ function routingTile(
   return withNeverChecked(tile, Boolean(saved), probe)
 }
 
-/** Tiles whose card asks for a fix, worst first. "Not connected" is a choice, not a problem. */
+/** Tiles whose card asks for a fix, worst first. "Not connected" and "Paused" are choices, not problems. */
 export function brokenConnections(tiles: readonly GridTile[]): GridTile[] {
   return tiles
     .filter((t) => t.view.state === 'attention' || t.view.state === 'expiring')
     .sort((a, b) => STATE_RANK[a.view.state] - STATE_RANK[b.view.state])
 }
 
-/** The page's one status sentence. */
-/** Connected tools: checked and working vs never checked yet. */
-export function connectionTally(tiles: readonly GridTile[]): { working: number; unchecked: number } {
+/** Connected tools: checked and working, never checked yet, and paused by the team. */
+export function connectionTally(tiles: readonly GridTile[]): { working: number; unchecked: number; paused: number } {
   const connected = tiles.filter((t) => t.view.state !== 'not_connected')
   const unchecked = connected.filter((t) => t.view.state === 'checking').length
-  return { working: connected.length - unchecked, unchecked }
+  const paused = connected.filter((t) => t.view.state === 'paused').length
+  return { working: connected.length - unchecked - paused, unchecked, paused }
 }
 
+/** The page's one status sentence. */
 export function connectionGridSentence(tiles: readonly GridTile[]): { sentence: string; tone: 'ok' | 'warn' | 'neutral' } {
   const broken = brokenConnections(tiles)
   const connected = tiles.filter((t) => t.view.state !== 'not_connected')
@@ -354,11 +357,13 @@ export function connectionGridSentence(tiles: readonly GridTile[]): { sentence: 
   }
   // Count each tool once: "1 connected, 1 not tested yet" was one tool, set
   // up and never tested, read as two (integrator's new-user walk, 2026-10-28).
-  const unchecked = connected.filter((t) => t.view.state === 'checking').length
-  const working = connected.length - unchecked
-  if (unchecked === 0) return { sentence: `${working} connected and working.`, tone: 'ok' }
-  if (working === 0) return { sentence: `${unchecked} connected, not checked yet.`, tone: 'neutral' }
-  return { sentence: `${working} connected and working, ${unchecked} not checked yet.`, tone: 'neutral' }
+  const { working, unchecked, paused } = connectionTally(tiles)
+  const parts = [
+    working > 0 && `${working} connected and working`,
+    unchecked > 0 && (working > 0 ? `${unchecked} not checked yet` : `${unchecked} connected, not checked yet`),
+    paused > 0 && (working + unchecked > 0 ? `${paused} paused` : `${paused} connected, paused`),
+  ].filter(Boolean)
+  return { sentence: `${parts.join(', ')}.`, tone: working > 0 && unchecked === 0 ? 'ok' : 'neutral' }
 }
 
 /** The tools that deliver Alert events. */

@@ -268,9 +268,10 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             },
             onDelta: (delta) => {
               accumulated += delta
+              const content = formatAssistantMarkdown(accumulated, { partial: true })
               setMessages((prev) =>
                 prev.map((m) =>
-                  m.id === assistantId ? { ...m, content: accumulated } : m,
+                  m.id === assistantId ? { ...m, content } : m,
                 ),
               )
             },
@@ -295,7 +296,7 @@ export function AskMushiSidebar({ open, onClose, route, seedMessage, seedThreadI
             },
             onDone: () => {
               setMessages((prev) =>
-                prev.map((m) => (m.id === assistantId ? { ...m, streaming: false } : m)),
+                prev.map((m) => (m.id === assistantId ? { ...m, content: formatAssistantMarkdown(accumulated), streaming: false } : m)),
               )
               setPending(false)
               // Streaming path returns early below, bypassing the

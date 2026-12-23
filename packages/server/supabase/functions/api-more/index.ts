@@ -41,6 +41,8 @@ import { ROUTE_KEYS } from './route-keys.generated.ts'
 import { proxyToFunction } from '../_shared/edge-proxy.ts'
 import { decodeBody } from '../_shared/encoded-body.ts'
 import { stdioMcpUsage } from '../_shared/mcp-stdio-usage.ts'
+import { defaultBodyLimit } from '../_shared/body-limit.ts'
+import { answerAfterBody } from '../_shared/read-body-capped.ts'
 import { registerSecurityCheckRoutes } from '../api/routes/security-check.ts'
 import { registerAiScanRoutes } from '../api/routes/ai-scan.ts'
 import { registerAiProbeRoutes } from '../api/routes/ai-probes.ts'
@@ -86,6 +88,7 @@ app.use('*', retryAfterOnLimits())
 app.use('*', wholeNumberPaging())
 app.use('/v1/*', stdioMcpUsage())
 app.use('/v1/*', decodeBody())
+app.use('*', defaultBodyLimit())
 
 // The security check for Supabase apps (ADR 0095).
 registerSecurityCheckRoutes(app)
@@ -250,4 +253,4 @@ for (const path of ['/v1/admin/signals/heat']) {
 
 app.notFound((c) => c.json({ ok: false, error: { code: 'NOT_FOUND', message: 'No such route.' } }, 404))
 
-Deno.serve((req) => app.fetch(req))
+Deno.serve(answerAfterBody((req) => app.fetch(req)))

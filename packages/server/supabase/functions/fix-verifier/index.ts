@@ -1397,16 +1397,21 @@ function fixNoticeDeps(db: SupabaseClient, now: Date): FixNoticeDeps {
       return (data ?? []) as FixNoticeAttempt[]
     },
     readReports: async (ids) => {
-      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id, custom_metadata, verified_at').in('id', ids)
+      const { data, error } = await db.from('reports').select('id, project_id, status, reporter_token_hash, fixed_release_id, custom_metadata, verified_at, reopened_at').in('id', ids)
       if (error) throw new Error(error.message)
       return (data ?? []) as never
+    },
+    readShippedOf: async (ids) => {
+      const { data, error } = await db.from('fix_attempts').select('report_id, shipped_at').in('report_id', ids).not('shipped_at', 'is', null).order('shipped_at', { ascending: false }).limit(1000)
+      if (error) throw new Error(error.message)
+      return data ?? []
     },
     readPriorNotices: async (ids) => {
       // Rows in any status (a discarded `fixed` is still a decision), and the ledger too: a reporter
       // with in-app updates off has only an `in_app` skipped "in_app_off" ledger row for `merged`.
       const [rows, ledger] = await Promise.all([
-        db.from('reporter_notifications').select('report_id, notification_type, reporter_token_hash, status').in('report_id', ids).in('notification_type', ['merged', 'fixed']).limit(2000),
-        db.from('notification_deliveries').select('report_id, notification_type, reporter_token_hash, status').in('report_id', ids).in('notification_type', ['merged', 'fixed']).limit(2000),
+        db.from('reporter_notifications').select('report_id, notification_type, reporter_token_hash, status, created_at').in('report_id', ids).in('notification_type', ['merged', 'fixed']).limit(2000),
+        db.from('notification_deliveries').select('report_id, notification_type, reporter_token_hash, status, created_at').in('report_id', ids).in('notification_type', ['merged', 'fixed']).limit(2000),
       ])
       if (rows.error) throw new Error(rows.error.message)
       if (ledger.error) throw new Error(ledger.error.message)

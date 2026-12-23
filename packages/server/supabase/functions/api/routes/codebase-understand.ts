@@ -94,8 +94,8 @@ function assistText(r: {
   return { text: r.text, usage: r.usage, experimental_providerMetadata: r.experimental_providerMetadata ?? null }
 }
 
-/** Token counts of the streamed Atlas chat, whichever provider served it; undefined when it sent none. */
-type AssistStreamUsage = { promptTokens: number; completionTokens: number } | undefined
+/** Token counts of the streamed Atlas chat, whichever provider served it; `usage` is undefined when it sent none. */
+type AssistStreamCounts = { usage: { promptTokens: number; completionTokens: number } | undefined; providerMetadata: unknown }
 
 function deriveThreadTitle(firstUserMessage: string): string {
   const t = firstUserMessage.replace(/\s+/g, ' ').trim()
@@ -354,7 +354,7 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
 
       const answer = result.text.trim()
       const latencyMs = Date.now() - started
-      const costUsd = (await priceLlmCall({ model: usedModel, inputTokens, outputTokens })).costUsd
+      const costUsd = (await priceLlmCall({ model: usedModel, inputTokens, outputTokens, cacheReadTokens: cache.cacheReadInputTokens, cacheWriteTokens: cache.cacheCreationInputTokens })).costUsd
 
       await upsertCodebaseChatThread(db, {
         threadId,
@@ -397,6 +397,7 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
         latencyMs,
         inputTokens,
         outputTokens,
+        ...cache,
         keySource,
         langfuseTraceId: trace.id,
       })
@@ -492,12 +493,12 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
         await stream.write(toSseEvent({ delta }, { event: 'delta' }))
       }
       try {
-        const { result: usage, usedProvider, model: routeModel, fallbackUsed: routeFallback } = await withAnthropicOrOpenAi(
+        const { result: { usage, providerMetadata }, usedProvider, model: routeModel, fallbackUsed: routeFallback } = await withAnthropicOrOpenAi(
           db,
           projectId,
-          async (key): Promise<AssistStreamUsage> => {
+          async (key): Promise<AssistStreamCounts> => {
             keySource = key.source
-            const { usage } = await pipeTextStream(({ abortSignal }) => claudeStreamText({
+            return await pipeTextStream(({ abortSignal }) => claudeStreamText({
               abortSignal,
               apiKey: key.key,
               model: key.model ?? CODEBASE_ASSIST_MODEL,
@@ -514,32 +515,31 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
               ],
               maxTokens: 900 + THINKING_HEADROOM_TOKENS,
             }), write, { thinkingMs: CLAUDE_THINKING_SILENCE_MS })
-            return usage
           },
-          async (key): Promise<AssistStreamUsage> => {
+          async (key): Promise<AssistStreamCounts> => {
             keySource = key.source
             const [{ openAiProvider }, { streamText }] = await Promise.all([import('../../_shared/openai-compat.ts'), import('../../_shared/ai-sdk.ts')])
             const openai = openAiProvider({
               apiKey: key.key,
               ...(key.baseUrl ? { baseURL: key.baseUrl } : {}),
             })
-            const { usage } = await pipeTextStream((hooks) => streamText({
+            return await pipeTextStream((hooks) => streamText({
               ...hooks,
               model: openai(key.model ?? ASSIST_FALLBACK),
               system: systemPrompt,
               messages: body.messages!.slice(-10).map((m) => ({ role: m.role, content: m.content })),
               maxTokens: 900,
             }), write)
-            return usage
           },
           { feature: 'codebase-understand-stream', tier: 'fast' },
         )
         usedModel = routeModel ?? (usedProvider === 'openai' ? ASSIST_FALLBACK : CODEBASE_ASSIST_MODEL)
         inputTokens = usage?.promptTokens
         outputTokens = usage?.completionTokens
+        const cache = extractAnthropicCacheUsage(providerMetadata)
 
         const latencyMs = Date.now() - started
-        const costUsd = (await priceLlmCall({ model: usedModel, inputTokens, outputTokens })).costUsd
+        const costUsd = (await priceLlmCall({ model: usedModel, inputTokens, outputTokens, cacheReadTokens: cache.cacheReadInputTokens, cacheWriteTokens: cache.cacheCreationInputTokens })).costUsd
 
         await upsertCodebaseChatThread(db, {
           threadId,
@@ -576,6 +576,7 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
           latencyMs,
           inputTokens,
           outputTokens,
+          ...cache,
           keySource,
           langfuseTraceId: trace.id,
         })
@@ -753,6 +754,7 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
         latencyMs,
         inputTokens: result.usage?.promptTokens,
         outputTokens: result.usage?.completionTokens,
+        ...extractAnthropicCacheUsage(result.experimental_providerMetadata),
         keySource,
         langfuseTraceId: trace.id,
       })
@@ -874,6 +876,7 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
           latencyMs,
           inputTokens: result.usage?.promptTokens,
           outputTokens: result.usage?.completionTokens,
+          ...extractAnthropicCacheUsage(result.experimental_providerMetadata),
           keySource,
           langfuseTraceId: trace.id,
         })
@@ -1002,6 +1005,7 @@ export function registerCodebaseUnderstandRoutes(app: Hono<{ Variables: Variable
         latencyMs,
         inputTokens: result.usage?.promptTokens,
         outputTokens: result.usage?.completionTokens,
+        ...extractAnthropicCacheUsage(result.experimental_providerMetadata),
         keySource,
         langfuseTraceId: trace.id,
       })

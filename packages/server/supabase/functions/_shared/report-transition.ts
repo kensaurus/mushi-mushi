@@ -15,10 +15,11 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { log } from './logger.ts';
 import { normalizeAdminStatus, toStoredStatus } from './report-status.ts';
-import { notifyReportStatusTransition } from './report-status-notify.ts';
+import { duplicatesFixedReport, notifyReportStatusTransition } from './report-status-notify.ts';
 import { withCloseNotice, type CloseNoticeRecord } from './close-notice.ts';
 import { closeNoticeFor, readReporterUpdateSettings } from './close-notice-db.ts';
 import { resolveExternalIssue } from './integrations.ts';
+import { dismissalDecidesBug } from './report-close-reasons.ts';
 import { archiveLinkedSentryIssues, reopenSentryLinks, resolveLinkedSentryIssues, sentryCloseAction } from './sentry-resolve-back.ts';
 
 /** Statuses that close a report; leaving one reopens its Sentry links. */
@@ -34,6 +35,9 @@ export const VERIFIED_IS_NOT_AN_AGENTS =
 
 /** The actor of a close that came from Linear, where the issue has ended already. */
 export const LINEAR_WEBHOOK_ACTOR = 'linear-webhook';
+
+/** The actor of a reopening that the reporter's own reply caused. */
+export const REPORTER_REPLY_ACTOR = 'reporter-reply';
 
 /** True when a report leaves a done status for an open one. */
 export function reopensReport(previousStatus: string, newStatus: string): boolean {
@@ -59,8 +63,8 @@ function keepAlive(p: Promise<unknown>): void {
 }
 
 export interface TransitionActor {
-  kind: 'admin' | 'slack' | 'system';
-  /** Console user id, Slack user id, or automation name. */
+  kind: 'admin' | 'slack' | 'system' | 'api_key';
+  /** Console user id, Slack user id, automation name, or the id of the key (CLI, MCP). */
   id: string;
   /** For a Slack click: the Mushi member it acted as (ADR 0093). */
   userId?: string;
@@ -136,12 +140,20 @@ export function runStatusTransitionSideEffects(
         reportId: input.reportId,
         fixAttemptId: null,
         prUrl: null,
-        note: `marked fixed in Mushi Mushi by ${input.actor.kind === 'admin' ? 'a console user' : input.actor.kind}.`,
+        note: `marked fixed in Mushi Mushi by ${input.actor.kind === 'admin' ? 'a console user' : input.actor.kind === 'api_key' ? 'an API key' : input.actor.kind}.`,
       })
         .then((r) => {
           if (r.failed.length) transitionLog.error('Sentry resolve on fixed failed', { reportId: input.reportId, failed: r.failed })
         })
         .catch((e: unknown) => transitionLog.error('Sentry resolve on fixed threw', { reportId: input.reportId, err: String(e) })),
+    );
+  }
+  // The last open report of a Linear issue: a decision about its bug completes the issue when another one was fixed.
+  if (input.newStatus === 'dismissed') {
+    keepAlive(
+      completeSharedIssue(db, input).catch((e: unknown) =>
+        transitionLog.error('resolveExternalIssue failed', { reportId: input.reportId, err: String(e) }),
+      ),
     );
   }
   // Closed as not-a-bug: archive the linked Sentry issue so it leaves
@@ -189,10 +201,20 @@ export function runStatusTransitionSideEffects(
         newStatus: input.newStatus,
         closedReason: input.closedReason ?? null,
         closeNotice: input.closeNotice ?? null,
+        byReporter: input.actor.id === REPORTER_REPLY_ACTOR,
       }).catch((e) =>
         transitionLog.error('Notification failed', { reportId: input.reportId, err: String(e) }),
       ),
     );
+  }
+}
+
+/** A duplicate of a fixed report says that its bug is fixed; one of an open or a dismissed report says nothing. */
+async function completeSharedIssue(db: SupabaseClient, input: { reportId: string; projectId: string; closedReason?: string | null }): Promise<void> {
+  const { reportId, projectId, closedReason } = input;
+  if (dismissalDecidesBug(closedReason)) await resolveExternalIssue(reportId, projectId, db, { dismissed: true });
+  else if (closedReason === 'duplicate' && (await duplicatesFixedReport(db, projectId, reportId))) {
+    await resolveExternalIssue(reportId, projectId, db, { dismissed: 'duplicate_of_fixed' });
   }
 }
 
@@ -261,6 +283,8 @@ export async function applyReportStatusTransition(
   const changed = storedStatus !== toStoredStatus(previousStatus);
   // When it was fixed, as the admin PATCH records it: time-to-fix and the release notes read it.
   if (changed && storedStatus === 'fixed') patch.fixed_at = new Date().toISOString();
+  // A new round of notices for its reporter (reporter-fix-notice.ts roundKey).
+  if (changed && storedStatus === 'reopened') patch.reopened_at = new Date().toISOString();
 
   const { error } = await db
     .from('reports')

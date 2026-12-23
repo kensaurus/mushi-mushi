@@ -82,6 +82,7 @@ describe('single-report reopen', () => {
     expect(whitelist).toBeGreaterThan(0)
     expect(stamp).toBeGreaterThan(whitelist)
     expect(patch.slice(stamp, stamp + 120)).toContain('updates.reopened_at = new Date().toISOString()')
+    expect(routeBody("app.post('/v1/admin/reports/bulk'", 12000)).toContain("if (updates.status === 'reopened') updates.reopened_at = new Date().toISOString();")
   })
 })
 

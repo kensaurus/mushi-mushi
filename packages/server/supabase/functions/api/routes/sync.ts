@@ -28,14 +28,16 @@ import { getServiceClient } from '../../_shared/db.ts'
 import { adminOrApiKey, apiKeyAuth, requireApiKeyScope } from '../../_shared/auth.ts'
 import { limitBody } from '../../_shared/body-limit.ts'
 import { parseUuidParam, dbError, callerCanAccessProject } from '../shared.ts'
-import { notifyReportStatusTransition } from '../../_shared/report-status-notify.ts'
+import { cancelCloudAgentAttempt } from '../../_shared/agent-adapters.ts'
+import { logAudit } from '../../_shared/audit.ts'
+import { log } from '../../_shared/logger.ts'
+import { closesReport, stopWorkOnClose } from '../../_shared/report-close-runs.ts'
 import { withCloseNotice, type CloseNoticeRecord } from '../../_shared/close-notice.ts'
 import { closeNoticeFor, readReporterUpdateSettings } from '../../_shared/close-notice-db.ts'
-import { VERIFIED_IS_A_PERSONS } from '../../_shared/report-transition.ts'
+import { runStatusTransitionSideEffects, VERIFIED_IS_A_PERSONS } from '../../_shared/report-transition.ts'
 import {
   CANONICAL_REPORT_STATUSES,
   normalizeSyncStatus,
-  isReporterFixedStatus,
   toStoredStatus,
 } from '../../_shared/report-status.ts'
 import { pgSafeSlice, pgSafeText } from '../../_shared/pg-text.ts'
@@ -62,6 +64,24 @@ const CodebaseUploadBody = z.object({
   source: z.string().max(600_000),
   projectId: z.string().optional(), // ignored: projectId comes from the API key
 })
+
+/** What a status change from the CLI or MCP sets off: the same as one in the console, said to be by a key. */
+async function afterStatusChange(
+  db: ReturnType<typeof getServiceClient>,
+  change: { reportId: string; projectId: string; keyId: string; previousStatus: string; newStatus: string; reporterTokenHash: string | null; closeNotice: CloseNoticeRecord | null },
+): Promise<void> {
+  const { reportId, projectId, keyId, previousStatus, newStatus } = change
+  runStatusTransitionSideEffects(db, { ...change, actor: { kind: 'api_key', id: keyId }, closedReason: null })
+  const audit = (action: 'report.status_changed' | 'fix_dispatch.cancelled', type: string, id: string, meta: Record<string, unknown>) =>
+    logAudit(db, projectId, keyId, action, type, id, meta, { actorType: 'api_key' })
+  await audit('report.status_changed', 'report', reportId, { from: previousStatus, to: newStatus, via: 'api_key' })
+  if (!closesReport(toStoredStatus(previousStatus), newStatus)) return
+  const { byReport, stopped } = await stopWorkOnClose(db, [reportId], { now: new Date(), callerApiKeyId: keyId, closedAs: newStatus, cancelCloud: cancelCloudAgentAttempt })
+  if (byReport.get(reportId)?.failed) log.error('The report was closed, but a fix still running on it could not be stopped', { reportId, projectId })
+  for (const s of stopped) {
+    await audit('fix_dispatch.cancelled', 'work_claim', s.id, { source: 'report_closed', lane: s.lane, report_id: s.reportId, kind: s.kind, closed_as: newStatus })
+  }
+}
 
 // ─── Route registration ───────────────────────────────────────────────────────
 
@@ -377,58 +397,77 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       return c.json({ ok: false, error: { code: 'PERSON_ONLY', message: VERIFIED_IS_A_PERSONS } }, 403)
     }
 
-    // Verify the report belongs to this project before mutating.
-    const { data: existing, error: fetchErr } = await db
-      .from('reports')
-      // With the columns close-notice-db.ts closeNoticeFor reads; a literal keeps the row typed.
-      .select('id, status, severity, closed_reason, reporter_token_hash, reporter_kind, source, custom_metadata')
-      .eq('id', id)
-      .eq('project_id', projectId)
-      .maybeSingle()
+    const next = status === undefined ? undefined : toStoredStatus(normalizeSyncStatus(status) ?? status)!
+    const keyId = c.get('apiKeyId') as string
+    let updated: Record<string, unknown> | null = null
+    for (let round = 1; ; round++) {
+      // Verify the report belongs to this project before mutating.
+      const { data: existing, error: fetchErr } = await db
+        .from('reports')
+        // With the columns close-notice-db.ts closeNoticeFor reads; a literal keeps the row typed.
+        .select('id, status, severity, reporter_token_hash, reporter_kind, source, custom_metadata')
+        .eq('id', id)
+        .eq('project_id', projectId)
+        .maybeSingle()
 
-    if (fetchErr) {
-      return dbError(c, fetchErr)
-    }
-    if (!existing) {
-      return c.json({ ok: false, error: { code: 'NOT_FOUND', message: `Report ${id} not found` } }, 404)
-    }
+      if (fetchErr) {
+        return dbError(c, fetchErr)
+      }
+      if (!existing) {
+        return c.json({ ok: false, error: { code: 'NOT_FOUND', message: `Report ${id} not found` } }, 404)
+      }
 
-    // Build the update payload, only setting fields explicitly provided.
-    const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
-    if (status !== undefined) {
-      const canonical = normalizeSyncStatus(status) ?? status
-      updates['status'] = canonical === 'resolved' ? 'fixed' : canonical
-    }
-    if (severity !== undefined) updates['severity'] = severity
-    // A dismiss from the CLI or MCP tells an end user's reporter the default line for the reason,
-    // and records it with the close (close-notice.ts): no end user's report closes in silence.
-    let closeNotice: CloseNoticeRecord | null = null
-    if (updates['status'] === 'dismissed' && toStoredStatus(existing.status) !== 'dismissed') {
-      const row = existing as unknown as { closed_reason?: string | null; custom_metadata?: unknown }
-      closeNotice = closeNoticeFor({
-        row: existing as never,
-        closedReason: row.closed_reason ?? null,
-        settings: await readReporterUpdateSettings(db, projectId),
-        by: 'agent',
-        now: new Date(),
-      })
-      const meta = withCloseNotice(row.custom_metadata, closeNotice)
-      if (meta) updates['custom_metadata'] = meta
-    }
+      // Build the update payload, only setting fields explicitly provided.
+      const now = new Date()
+      const before: string = existing.status
+      const updates: Record<string, unknown> = { updated_at: now.toISOString() }
+      if (severity !== undefined) updates['severity'] = severity
+      // Compared in the stored form: a legacy `resolved` row set to `fixed` is rewritten, not closed again.
+      const changed = next !== undefined && toStoredStatus(before) !== next
+      let closeNotice: CloseNoticeRecord | null = null
+      if (next !== undefined && next !== before) updates['status'] = next
+      if (changed) {
+        // This route takes no close reason, so an old one must not explain this change.
+        updates['closed_reason'] = null
+        if (next === 'fixed') updates['fixed_at'] = now.toISOString()
+        else if (next !== 'dismissed') updates['fixed_at'] = null
+        if (next === 'reopened') updates['reopened_at'] = now.toISOString()
+        if (next === 'dismissed') {
+          updates['closed_via'] = 'agent'
+          // A dismiss from the CLI or MCP tells an end user's reporter the default line,
+          // and records it with the close (close-notice.ts): no end user's report closes in silence.
+          closeNotice = closeNoticeFor({
+            row: existing as never,
+            closedReason: null,
+            settings: await readReporterUpdateSettings(db, projectId),
+            by: 'agent',
+            now,
+          })
+          const meta = withCloseNotice(existing.custom_metadata, closeNotice)
+          if (meta) updates['custom_metadata'] = meta
+        }
+      }
 
-    const { data: updated, error: updateErr } = await db
-      .from('reports')
-      .update(updates)
-      .eq('id', id)
-      .eq('project_id', projectId)
-      .select(
-        'id, project_id, description, summary, severity, status, category, created_at, ' +
-        'environment, component, tags, sentry_event_id',
-      )
-      .maybeSingle()
-
-    if (updateErr) {
-      return dbError(c, updateErr)
+      let write = db.from('reports').update(updates).eq('id', id).eq('project_id', projectId)
+      // Only the call that really changed the status goes on to its effects: of two at once, one
+      // no longer finds the status it read, reads again and has nothing left to change.
+      if ('status' in updates) write = write.eq('status', before)
+      const { data, error: updateErr } = await write
+        .select(
+          'id, project_id, description, summary, severity, status, category, created_at, ' +
+          'environment, component, tags, sentry_event_id',
+        )
+        .maybeSingle()
+      if (updateErr) {
+        return dbError(c, updateErr)
+      }
+      if (!data && 'status' in updates) {
+        if (round < 5) continue
+        return c.json({ ok: false, error: { code: 'CONFLICT', message: 'The report was changed by others at the same moment. Try again.' } }, 409)
+      }
+      updated = data as Record<string, unknown> | null
+      if (changed) await afterStatusChange(db, { reportId: id, projectId, keyId, previousStatus: before, newStatus: next, reporterTokenHash: existing.reporter_token_hash ?? null, closeNotice })
+      break
     }
 
     // The note becomes a team note on the report: the console's "Triage
@@ -442,41 +481,6 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
       if (!saved.ok && status === undefined && severity === undefined) {
         return c.json({ ok: false, error: { code: 'NOTE_NOT_SAVED', message: saved.error } }, 500)
       }
-    }
-
-    // Fire reporter notification when status changes to resolved or dismissed.
-    // Mirrors the same trigger that reports-dashboard.ts fires from the admin UI,
-    // so CLI triage also notifies the end-user widget.
-    const canonicalStatus = status ? (normalizeSyncStatus(status) ?? status) : undefined
-    // Compare on the stored canonical form so a legacy `resolved` row PATCHed
-    // with `resolved` (stored as `fixed`) is treated as a no-op, not a fresh
-    // `fixed` transition that re-fires a reporter notification.
-    if (
-      canonicalStatus &&
-      (isReporterFixedStatus(canonicalStatus) || canonicalStatus === 'dismissed') &&
-      toStoredStatus(existing.status) !== updates['status']
-    ) {
-      // reporter_token_hash is not on existing (select was minimal) — re-fetch it.
-      // One path for every status message (Plan 018): the review-mode Outbox
-      // hold, followers and the closed-reason copy apply to CLI triage too.
-      db.from('reports')
-        .select('reporter_token_hash, closed_reason')
-        .eq('id', id)
-        .eq('project_id', projectId)
-        .maybeSingle()
-        .then(({ data: r }) => {
-          if (!r?.reporter_token_hash) return
-          return notifyReportStatusTransition(db, {
-            projectId,
-            reportId: id,
-            reporterTokenHash: r.reporter_token_hash,
-            previousStatus: existing.status,
-            newStatus: updates['status'] as string,
-            closedReason: (r as { closed_reason?: string | null }).closed_reason ?? null,
-            closeNotice,
-          })
-        })
-        .then(() => null, () => null)
     }
 
     return c.json({ ok: true, data: updated, ...(noteSaved === undefined ? {} : { note_saved: noteSaved }) })
@@ -645,8 +649,9 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
   // first report). Distinct from GET /v1/admin/projects/:id/preflight which
   // covers dispatch readiness (GitHub, codebase, BYOK, autofix). Powers
   // `mushi connect --wait`, `mushi doctor --ingest`, and MCP diagnose_setup (mode=ingest).
+  // The key inside an app gets the steps and when an app checked in; where from is for a private agent key.
   app.get('/v1/sync/ingest-setup', apiKeyAuth, (c) =>
-    ingestSetup(c, c.get('projectId') as string, c.get('projectName') as string))
+    ingestSetup(c, c.get('projectId') as string, c.get('projectName') as string, ingestKeyExposure(c) !== null))
 
   // ── GET /v1/admin/projects/:id/ingest-setup ───────────────────────────────
   // The same view for an account key or a console session, which names the
@@ -677,8 +682,20 @@ export function registerSyncRoutes(app: Hono<{ Variables: Variables }>) {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/**
+ * The last check-in as the key inside an app may read it. `mushi init` polls with that key: it
+ * must tell an app's check-in from a terminal's (heartbeat-wait.ts, checkInSource), and names the
+ * address only of an app on the developer's own computer.
+ */
+function checkInForAppKey(origin: string | null, userAgent: string | null): { origin: string | null; userAgent: string | null } {
+  const own = origin && /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(origin) ? origin : null
+  if (!origin && !userAgent) return { origin: null, userAgent: null }
+  const terminal = !origin && /^(?:node|undici|mushi-cli)\b/i.test(userAgent ?? '')
+  return { origin: own, userAgent: terminal ? 'node' : 'app' }
+}
+
 /** The required setup steps for one project (_shared/setup-steps.ts: project, key, SDK heartbeat, first report). */
-async function ingestSetup(c: Context<{ Variables: Variables }>, projectId: string, projectName: string) {
+async function ingestSetup(c: Context<{ Variables: Variables }>, projectId: string, projectName: string, forAppKey = false) {
     const db = getServiceClient()
 
     const adminHost = (() => {
@@ -725,6 +742,8 @@ async function ingestSetup(c: Context<{ Variables: Variables }>, projectId: stri
     } | undefined
 
     const reportCount = (reportsRes.data ?? []).length
+    const checkIn = { origin: heartbeat?.last_seen_origin ?? null, userAgent: heartbeat?.last_seen_user_agent ?? null }
+    const from = forAppKey ? checkInForAppKey(checkIn.origin, checkIn.userAgent) : checkIn
 
     const hasKey = (keysRes.data?.length ?? 0) > 0
     // Only an SDK-key check-in installs the SDK: test reports, site audits and
@@ -758,12 +777,12 @@ async function ingestSetup(c: Context<{ Variables: Variables }>, projectId: stri
         required_total: progress.requiredTotal,
         required_complete: progress.requiredComplete,
         steps,
-        recent_report_count: reportCount,
+        recent_report_count: forAppKey ? Math.min(reportCount, 1) : reportCount,
         diagnostic: {
           last_sdk_seen_at: heartbeat?.last_seen_at ?? null,
-          last_sdk_origin: heartbeat?.last_seen_origin ?? null,
-          last_sdk_user_agent: heartbeat?.last_seen_user_agent ?? null,
-          last_sdk_endpoint_host: heartbeat?.last_seen_endpoint_host ?? null,
+          last_sdk_origin: from.origin,
+          last_sdk_user_agent: from.userAgent,
+          last_sdk_endpoint_host: forAppKey ? null : heartbeat?.last_seen_endpoint_host ?? null,
           admin_endpoint_host: adminHost,
         },
       },

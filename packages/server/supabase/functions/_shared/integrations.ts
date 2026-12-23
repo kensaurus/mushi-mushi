@@ -190,17 +190,26 @@ async function shareGroupedLinearIssue(db: SupabaseClient, projectId: string, re
   return false
 }
 
+/** False: closed as fixed. */
+type Dismissed = boolean | 'duplicate_of_fixed'
+
 /**
  * Closes the issues linked to a report that was just marked fixed, in each
  * tracker. A link that is resolved is done, except in Linear: the report can
  * have been reopened, or its issue left open for another report. Pass
- * `endedInLinear` when Linear itself closed the report.
+ * `endedInLinear` when Linear itself closed the report, and `dismissed` when
+ * the report was dismissed: that moves a Linear issue only when no linked
+ * report is open any more and another one was fixed. An issue is completed by
+ * a dismissal only when somebody decided about the bug itself, so a report set
+ * aside (too old, over the cap) and a finding that moved to another app do not
+ * call this (dismissalDecidesBug). A duplicate does only when the report it is
+ * the same as is fixed: `duplicate_of_fixed`, which stands for the fixed one.
  */
 export async function resolveExternalIssue(
   reportId: string,
   projectId: string,
   db: SupabaseClient,
-  opts: { endedInLinear?: boolean } = {},
+  opts: { endedInLinear?: boolean; dismissed?: Dismissed } = {},
 ): Promise<void> {
   // Scoped to projectId: the provider configs below come from that project,
   // so a report from another project must never be resolved with them.
@@ -217,7 +226,7 @@ export async function resolveExternalIssue(
   // Sentry links by numeric issue id came from Sentry itself and are resolved
   // by sentry-resolve-back.ts with the project's Sentry token; only the legacy
   // outbound-plugin links are this function's job.
-  const openIssues = (links ?? []).filter((l) => !l.resolved_at || (l.system === 'linear' && !opts.endedInLinear))
+  const openIssues = (links ?? []).filter((l) => (l.system === 'linear' ? !l.resolved_at || !opts.endedInLinear : !l.resolved_at && !opts.dismissed))
   const legacy = openIssues.filter((r: { system: string; external_id: string }) => !(r.system === 'sentry' && /^\d+$/.test(r.external_id)))
   if (legacy.length === 0) return
 
@@ -263,14 +272,16 @@ export async function resolveExternalIssue(
         externalId: issue.external_id,
         reportId,
       })
-      await resolveForProvider(
+      const done = await resolveForProvider(
         issue.system as string,
         issue.external_id as string,
         config,
         reportId,
         db,
         projectId,
+        opts.dismissed ?? false,
       )
+      if (done === 'left') continue
       await db
         .from('report_external_issues')
         .update({ resolved_at: new Date().toISOString() })
@@ -298,10 +309,11 @@ async function resolveForProvider(
   reportId: string,
   db: SupabaseClient,
   projectId: string,
-): Promise<void> {
+  dismissed: Dismissed,
+): Promise<void | 'left'> {
   switch (system) {
     case 'jira': return resolveJiraIssue(config, externalId)
-    case 'linear': return resolveLinearIssue(db, projectId, config, externalId, reportId)
+    case 'linear': return resolveLinearIssue(db, projectId, config, externalId, reportId, dismissed)
     case 'github': return resolveGitHubIssue(config, externalId)
     case 'pagerduty': return resolvePagerDutyAlert(config, externalId)
     case 'sentry': return resolveSentryIssue(config, externalId, reportId)
@@ -323,22 +335,29 @@ async function resolveJiraIssue(config: Record<string, unknown>, externalId: str
   if (!res.ok) throw new Error(`Jira transition failed: ${res.status} ${await res.text()}`)
 }
 
-/** Whether another report linked to this Linear issue is still open. Throws when that cannot be read. */
-async function hasOtherOpenReport(db: SupabaseClient, projectId: string, reportId: string, issueIds: string[]): Promise<boolean> {
-  const { data, error } = await db
+/** Whether another report linked to this Linear issue is still open, or was fixed. Throws when that cannot be read. */
+async function hasOtherReport(state: 'open' | 'fixed', db: SupabaseClient, projectId: string, reportId: string, issueIds: string[]): Promise<boolean> {
+  const others = db
     .from('report_external_issues')
     .select('report_id, reports!inner(status)')
     .eq('project_id', projectId)
     .eq('system', 'linear')
     .in('external_id', issueIds)
     .neq('report_id', reportId)
-    .not('reports.status', 'in', `(${[...CLOSING_STATUSES].join(',')})`)
-    .limit(1)
+  const { data, error } = await (
+    state === 'open'
+      ? others.not('reports.status', 'in', `(${[...CLOSING_STATUSES].join(',')})`)
+      : others.in('reports.status', [...CLOSING_STATUSES].filter((s) => s !== 'dismissed'))
+  ).limit(1)
   if (error) throw new Error(`Reading the other reports of the issue failed, it stays open: ${error.message}`)
   return (data ?? []).length > 0
 }
 
-/** Completes the issue, unless another report linked to it is still open: the last one completes it. */
+/**
+ * Completes the issue, unless another report linked to it is still open: the last one completes it.
+ * A dismissed report completes it only when another linked report, or the one it is a duplicate of,
+ * was fixed; 'left' when it did nothing.
+ */
 async function resolveLinearIssue(
   db: SupabaseClient,
   projectId: string,
@@ -346,7 +365,8 @@ async function resolveLinearIssue(
   config: Record<string, unknown>,
   externalId: string,
   reportId: string,
-): Promise<void> {
+  dismissed: Dismissed,
+): Promise<void | 'left'> {
   // One read for the issue and its team's states. Linear's issue(id:) takes the
   // key (ENG-5) as well as the UUID, and fails when there is no such issue.
   // linearGql() resolves credentials from project_settings (vault-backed OAuth
@@ -355,7 +375,7 @@ async function resolveLinearIssue(
   // exists in the routing config do we fall back to a direct fetch.
   const doLookupAndResolve = async (
     gql: <T>(q: string, v?: Record<string, unknown>) => Promise<T>,
-  ) => {
+  ): Promise<void | 'left'> => {
     type LookupData = {
       issue: {
         id: string
@@ -379,7 +399,10 @@ async function resolveLinearIssue(
     if (LINEAR_ENDED.includes(issue.state.type)) return
 
     // A link holds the issue's key or its id, whichever opened it.
-    if (await hasOtherOpenReport(db, projectId, reportId, [externalId, issue.identifier, issue.id])) {
+    const issueIds = [externalId, issue.identifier, issue.id]
+    const otherOpen = await hasOtherReport('open', db, projectId, reportId, issueIds)
+    if (dismissed && (otherOpen || (dismissed !== 'duplicate_of_fixed' && !(await hasOtherReport('fixed', db, projectId, reportId, issueIds))))) return 'left'
+    if (otherOpen) {
       intLog.info('The Linear issue stays open, another report linked to it is open', { projectId, reportId, linearIssue: issue.identifier })
       await gql(
         `mutation CommentCreate($input: CommentCreateInput!) {
@@ -408,8 +431,7 @@ async function resolveLinearIssue(
 
   // Try vault-backed credentials first (project_settings)
   try {
-    await doLookupAndResolve((q, v) => linearGql(db, projectId, q, v ?? {}))
-    return
+    return await doLookupAndResolve((q, v) => linearGql(db, projectId, q, v ?? {}))
   } catch (err) {
     // If there are vault credentials but they fail (e.g. expired token), rethrow.
     // Only fall back to legacy config.apiKey for the "no vault credentials" case.
@@ -441,7 +463,7 @@ async function resolveLinearIssue(
     if (!json.data) throw new Error('Linear GraphQL: no data in response')
     return json.data
   }
-  await doLookupAndResolve(legacyGql)
+  return await doLookupAndResolve(legacyGql)
 }
 
 async function resolveGitHubIssue(config: Record<string, unknown>, externalId: string): Promise<void> {

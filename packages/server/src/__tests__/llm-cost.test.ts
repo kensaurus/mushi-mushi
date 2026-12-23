@@ -60,6 +60,15 @@ describe('priceLlmCall', () => {
     expect(c.costUsd).toBeCloseTo(2 + 0.1 + 2.5, 9)
   })
 
+  // The same prompt, 100,000 new and 900,000 cached tokens, as each vendor reports it.
+  it.each([
+    ['OpenAI, cached inside the input', 'gpt-5.4-mini', { inputTokens: 1_000_000, cacheReadTokens: 900_000 }, 0.1 * 0.75 + 0.9 * 0.075],
+    ['Claude, cached beside the input', 'claude-sonnet-5-5', { inputTokens: 100_000, cacheReadTokens: 900_000 }, 0.1 * 2 + 0.9 * 0.1],
+  ])('counts cached tokens once: %s', async (_shape, model, usage, cost) => {
+    setLlmPriceSource(fixturePriceSource())
+    expect((await priceLlmCall({ model, ...usage, outputTokens: 0 })).costUsd).toBeCloseTo(cost, 9)
+  })
+
   it('applies the Haiku 5.5 long-prompt tier to the whole call above 100K prompt tokens', async () => {
     setLlmPriceSource(fixturePriceSource())
     expect((await priceLlmCall({ model: 'claude-haiku-5-5', inputTokens: 100_000, outputTokens: 1_000 })).costUsd).toBeCloseTo(0.0105, 9)
@@ -106,6 +115,14 @@ describe('priceLlmCall', () => {
     setLlmPriceSource(src)
     const c = await priceLlmCall({ model: 'heuristic', inputTokens: null, outputTokens: 0 })
     expect(c).toMatchObject({ costUsd: 0, source: 'no_usage', unpricedReason: null })
+    expect(src.lookups).toBe(0)
+  })
+
+  it.each([[undefined], [null], [NaN]])('counts of %s are unknown usage: no cost, never $0', async (n) => {
+    const src = fixturePriceSource()
+    setLlmPriceSource(src)
+    const c = await priceLlmCall({ model: 'claude-haiku-5-5', inputTokens: n, outputTokens: n })
+    expect(c).toMatchObject({ costUsd: null, source: null, unpricedReason: 'usage unknown: the provider sent no token counts' })
     expect(src.lookups).toBe(0)
   })
 

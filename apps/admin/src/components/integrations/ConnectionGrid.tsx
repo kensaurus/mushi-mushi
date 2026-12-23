@@ -11,7 +11,7 @@
  *          each card's own rules.
  *
  *          Every state is a StatusMark (colour plus glyph): ✓ checked and
- *          working, ✕ not working, ⧗ expiring, ◷ still loading, ○ not connected
+ *          working, ✕ not working, ⧗ expiring, ‖ paused by the team, ◷ still loading, ○ not connected
  *          or connected and never checked (with a "Check now" beside it). A
  *          green ✓ only means a check ran and passed (round-2 review
  *          2026-11-18: "✓ NOT CHECKED" on the GitHub tile).
@@ -43,6 +43,7 @@ const CONNECTION_STATUS: Record<ConnectionState, RunStatus> = {
   working: 'passed',
   attention: 'failed',
   expiring: 'slow',
+  paused: 'paused',
   // Still loading (Slack settings, Sentry deliveries). Set up and never
   // checked is relabelled in the model and reads as connected below.
   checking: 'waiting',
@@ -60,6 +61,7 @@ export const CONNECTION_WORD: Record<ConnectionState, string> = {
   // Not "Needs you": that name is the bugs count on Home and Fixes (live walk 2026-12-01, U1).
   attention: 'Not working',
   expiring: 'Expiring',
+  paused: 'Paused',
   checking: 'Checking',
   not_connected: 'Not connected',
 }
@@ -70,6 +72,7 @@ const TILE_TINT: Record<ConnectionState, string> = {
   checking: '',
   attention: 'bg-warn-muted',
   expiring: 'bg-warn-muted',
+  paused: '',
   not_connected: '',
 }
 
@@ -146,7 +149,7 @@ export function ConnectionGrid({
   // events go nowhere" above eight OFF switches read as a contradiction
   // (2026-11-24). Say what is missing; the saved count stays as the metric.
   const gapText = "No alert channel: alerts can't be sent yet"
-  const showTally = broken.length === 0 && !gap && tally.working + tally.unchecked > 0
+  const showTally = broken.length === 0 && !gap && tally.working + tally.unchecked + tally.paused > 0
   // Nothing broken: the counts as marks, not a sentence. The status row's own
   // dot is the first mark (green when something works), so the tally never
   // draws a second dot beside it ("● ● 1 working", round-2 review).
@@ -165,6 +168,8 @@ export function ConnectionGrid({
           </>
         )}
         {tally.unchecked > 0 && <span>{tally.unchecked} not checked</span>}
+        {tally.paused > 0 && tally.working + tally.unchecked > 0 && <span aria-hidden="true">·</span>}
+        {tally.paused > 0 && <span>{tally.paused} paused</span>}
       </span>
     ) : (
       sentence
@@ -254,7 +259,7 @@ export function ConnectionGrid({
               )}
               {off.length > 0 && (
                 <ul
-                  className={`flex flex-wrap gap-1.5 ${live.length > 0 ? 'mt-2' : ''}`}
+                  className={`flex flex-wrap gap-1.5 max-sm:gap-y-2 ${live.length > 0 ? 'mt-2' : ''}`}
                   aria-label={`Not connected: ${off.map((t) => t.label).join(', ')}`}
                 >
                   {off.map((tile) => (
@@ -285,7 +290,7 @@ function OffChip({
     // The open target and Connect are siblings: a button never sits inside a button.
     // No box round the pair: Connect is the only bordered thing (a button in a dashed chip read as chip-in-chip).
     <li
-      className="inline-flex h-7 min-w-0 items-center gap-1.5 whitespace-nowrap pr-1"
+      className="inline-flex h-7 max-sm:h-10 min-w-0 items-center gap-1.5 whitespace-nowrap pr-1"
       data-testid={`integration-tile-${tile.id}`}
     >
       <button

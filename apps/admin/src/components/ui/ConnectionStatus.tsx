@@ -1,12 +1,12 @@
 /**
  * FILE: apps/admin/src/components/ui/ConnectionStatus.tsx
  * PURPOSE: The one status line every connection card uses (integrations,
- *          settings keys): four states plus "Not checked yet", each with its
- *          fix next to it.
+ *          settings keys), each state with its next step beside it.
  *
  *   working        green  "Working"           + optional detail ("verified 2h ago")
  *   attention      amber  "Needs attention"   + the specific problem + a button
  *   expiring       amber  "Expires in N days" + a renew button
+ *   paused         neutral "Paused"           + a resume button (a person chose it)
  *   not_connected  neutral "Not connected"    + a connect button
  *   checking       neutral "Not checked yet"  + a test button
  *
@@ -18,11 +18,15 @@
 
 import { Btn } from './forms'
 import { StatusPill, type RunStatus } from '../signal/StatusMark'
+import type { ButtonGlyph, ButtonKind } from '../../lib/buttonKind'
 
-export type ConnectionState = 'working' | 'attention' | 'expiring' | 'not_connected' | 'checking'
+export type ConnectionState = 'working' | 'attention' | 'expiring' | 'paused' | 'not_connected' | 'checking'
 
 interface ConnectionStatusAction {
   label: string
+  /** What it does (ADR 0130); its icon follows, or a more exact one with `glyph`. */
+  kind: ButtonKind
+  glyph?: ButtonGlyph
   onClick?: () => void
   to?: string
   /** It opens another site: the button shows the external-link icon (ADR 0130). */
@@ -92,12 +96,13 @@ export function connectionStateFrom(input: {
 
 /**
  * The console's status mark per state (2026-11-18): ✓ working, ✕ needs
- * attention, ⧗ expiring, ◷ a check still to come, ○ not connected.
+ * attention, ⧗ expiring, ‖ paused, ◷ a check still to come, ○ not connected.
  */
 const STATUS: Record<ConnectionState, RunStatus> = {
   working: 'passed',
   attention: 'failed',
   expiring: 'slow',
+  paused: 'paused',
   not_connected: 'idle',
   checking: 'waiting',
 }
@@ -112,6 +117,8 @@ function defaultLabel(state: ConnectionState, expiresAt: string | null | undefin
       const d = daysUntil(expiresAt)
       return d == null ? 'Expires soon' : `Expires in ${d} day${d === 1 ? '' : 's'}`
     }
+    case 'paused':
+      return 'Paused'
     case 'not_connected':
       return 'Not connected'
     case 'checking':
@@ -139,7 +146,7 @@ export function ConnectionStatus({ state, label, detail, expiresAt, action, clas
       <StatusPill status={pillStatus(state, label)} label={text} className="shrink-0" />
       {detail ? <span className="text-xs text-fg-secondary leading-snug min-w-0">{detail}</span> : null}
       {action ? (
-        <Btn kind={action.to ? 'open' : 'bring'}
+        <Btn kind={action.kind} glyph={action.glyph}
           size="sm"
           variant={state === 'not_connected' ? 'primary' : 'ghost'}
           to={action.to}

@@ -5,6 +5,7 @@
  * route itself, the content checks on mushi.recipe.json and the inventory,
  * the inventory path from `routes.inventory`, and job reads that fail.
  */
+import { Hono } from 'hono'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeFakeDb, type FakeDb } from './__stubs__/fake-supabase.ts'
 
@@ -65,7 +66,7 @@ class FakeApp {
       const params = Object.fromEntries(r.keys.map((k, i) => [k, m[i + 1]]))
       const vars: Record<string, unknown> = { userId: 'owner', authMethod: 'jwt', ...opts.vars }
       const c = {
-        req: { json: async () => opts.body, param: (k: string) => params[k], query: (k: string) => query.get(k) ?? undefined, header: () => undefined, path, method },
+        req: { raw: new Request('https://api.test', { method: 'POST' }), json: async () => opts.body, param: (k: string) => params[k], query: (k: string) => query.get(k) ?? undefined, header: () => undefined, path, method },
         get: (k: string) => vars[k], set: (k: string, v: unknown) => { vars[k] = v }, header: () => {},
         json: (body: unknown, status = 200) => ({ body, status }),
       }
@@ -128,6 +129,41 @@ function harness(db: FakeDb, files: Record<string, { text: string; sha: string }
 
 const CHANGES = `/v1/admin/projects/${P1}/recipe/changes`
 const newManifest = manifestText.replace('300', '250')
+
+describe('the largest change the schema takes', () => {
+  /** Source text of `chars` characters, with the quotes and line ends JSON has to escape. */
+  const source = (chars: number) => `export const label = "Save the page you are on"\n`.repeat(Math.ceil(chars / 48)).slice(0, chars)
+  const edits = (chars: number) => Array.from({ length: 30 }, (_, i) => ({ path: `src/file-${i}.ts`, content: source(chars) }))
+  const post = async (path: string, body: unknown) => {
+    const real = new Hono<{ Variables: { userId: string; authMethod: string } }>()
+    real.use('*', async (c, next) => { c.set('userId', 'owner'); c.set('authMethod', 'jwt'); await next() })
+    const { deps } = harness(seed())
+    const pass = (async (_c: unknown, next: () => Promise<void>) => next()) as never
+    routes.registerRecipeChangeRoutes(real as never, { getServiceClient: () => seed() as never, adminOrApiKeyRead: pass, adminOrApiKeyWrite: pass, jwtAuth: pass, change: deps, execute: { fetch: vi.fn(), now: () => clock }, runInBackground: () => {} } as never)
+    const text = JSON.stringify(body)
+    const res = await real.request(path, { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(new TextEncoder().encode(text).length) }, body: text })
+    return { status: res.status, answer: (await res.json()) as { data?: { dryRun?: boolean }; error?: { code: string } } }
+  }
+  const FILE = 512 * 1024
+
+  it('too many apps at once: the answer says to send them in several requests', async () => {
+    const changes = Array.from({ length: 2 }, () => ({ projectId: P1, edits: edits(FILE - 1) }))
+    expect(await post(`/v1/admin/orgs/${ORG}/portfolio/changes`, { element: 'gates', changes, dryRun: true })).toEqual({
+      status: 413,
+      answer: { ok: false, error: { code: 'PAYLOAD_TOO_LARGE', message: 'This request is too large. At most 24 MB can be sent here. Send the apps in several requests.' } },
+    })
+  })
+
+  it.each<[string, string, (chars: number) => unknown]>([
+    ['one app', CHANGES, (chars) => ({ element: 'gates', edits: edits(chars), dryRun: true })],
+    ['several apps', `/v1/admin/orgs/${ORG}/portfolio/changes`, (chars) => ({ element: 'gates', changes: [{ projectId: P1, edits: edits(chars) }], dryRun: true })],
+  ])('30 files of 512 KB for %s arrive; a longer file is refused by the schema, not by the size limit', async (_name, path, body) => {
+    const largest = await post(path, body(FILE - 1))
+    expect(largest).toMatchObject({ status: 200, answer: { data: { dryRun: true } } })
+    const tooLong = await post(path, body(FILE + 1))
+    expect(tooLong).toMatchObject({ status: 400, answer: { error: { code: 'VALIDATION_ERROR' } } })
+  })
+})
 
 describe('recipe sources for the console forms', () => {
   it('reads only the fixed files of an element, with their SHA and writability', async () => {

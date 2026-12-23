@@ -14,6 +14,7 @@
  */
 
 import { forwardable } from './encoded-body.ts'
+import { withoutDefaultLimit } from './read-body-capped.ts'
 
 /** Headers a hop must not forward (RFC 9110 §7.6.1), plus ones fetch sets itself. */
 const HOP_BY_HOP = new Set([
@@ -129,8 +130,9 @@ export function proxyTargetUrl(supabaseUrl: string, fn: string, apiPath: string,
 
 /** Forward `received` to function `fn`, streaming the body both ways. */
 export async function proxyToFunction(received: Request, fn: string, apiPath: string, opts: ProxyOptions): Promise<Response> {
-  // A body that came encoded goes on unread, as it came; the next function decodes it itself (ADR 0155).
-  const req = forwardable(received)
+  // The function that answers has its own limits (body-limit.ts). A body that came encoded goes on
+  // unread, as it came; that function decodes it itself (ADR 0155).
+  const req = forwardable(withoutDefaultLimit(received))
   const url = new URL(req.url)
   const target = proxyTargetUrl(opts.supabaseUrl, fn, apiPath, url.search)
   const headers = new Headers()

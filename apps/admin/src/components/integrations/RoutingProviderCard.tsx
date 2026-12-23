@@ -5,16 +5,18 @@
  *          Test button that probes the provider's credentials live.
  */
 
+import { useEffect, useRef } from 'react'
 import { Card, Btn, Input, SecretInput, RelativeTime, Tooltip } from '../ui'
 import { ConfigHelp } from '../ConfigHelp'
 import { resolveValidator } from '../../lib/validators'
 import { HealthSparkline } from './HealthSparkline'
-import { IconPause, IconPlay, IconPencil, IconClose, IconExternalLink } from '../icons'
+import { IconPause, IconPlay, IconPencil, IconClose, IconExternalLink, IconRefresh } from '../icons'
 import { ServiceFavicon } from './ServiceFavicon'
 import { InlineProof } from '../report-detail/ReportSurface'
 import type { HealthRow, RoutingIntegration, RoutingProviderDef } from './types'
 import { ConnectionStatus } from '../ui/ConnectionStatus'
 import { connectionFromProbe } from '../../lib/integrationConnection'
+import { ROUTE_PAUSED } from './connectionGridModel'
 import { ADMIN_ONLY_HINT } from '../../lib/orgPermissions'
 
 /** Maps probe status to a left-border color class on the card. */
@@ -26,6 +28,11 @@ function statusBorderClass(status: HealthRow['status'], isConnected: boolean): s
     case 'down': return 'border-l-2 border-l-danger/80'
     default: return 'border-l-2 border-l-edge'
   }
+}
+
+/** The word of an icon button on a phone, where no tooltip says it. */
+function PhoneWord({ children }: { children: string }) {
+  return <span className="sm:hidden">{children}</span>
 }
 
 interface Props {
@@ -72,30 +79,46 @@ export function RoutingProviderCard({
   const probed = connectionFromProbe({ configured: Boolean(existing), probe: latestProbe })
   const paused = Boolean(existing && !existing.is_active)
   const connection = paused
-    ? { state: 'attention' as const, detail: 'Paused — new reports are not forwarded here.' }
+    ? { state: 'paused' as const, detail: ROUTE_PAUSED }
     : probed
+  // Pause and Resume sit in different places, so the pressed button is gone (or has become "Test now")
+  // once the change is saved. The focus goes to the one that undoes it, unless the person moved on.
+  const body = useRef<HTMLDivElement>(null)
+  const statusRow = useRef<HTMLDivElement>(null)
+  const pressed = useRef(false)
+  const togglePause = () => {
+    pressed.current = true
+    onTogglePause()
+  }
+  useEffect(() => {
+    if (!pressed.current) return
+    pressed.current = false
+    const at = document.activeElement
+    if (at && at !== document.body && !statusRow.current?.contains(at)) return
+    const next = paused ? statusRow.current?.querySelector('button') : body.current?.querySelector<HTMLButtonElement>('button[aria-label="Pause integration"]')
+    next?.focus()
+  }, [paused])
   const probeFailing = latestProbe?.status === 'down' || latestProbe?.status === 'degraded'
-  const writes = (label: string, onClick: () => void) => (canManage ? { label, onClick } : undefined)
   const connectionAction = isEditing
     ? undefined
     : connection.state === 'not_connected'
-      ? writes('Connect', onStartEdit)
+      ? canManage ? { label: 'Connect', kind: 'open' as const, glyph: 'link' as const, onClick: onStartEdit } : undefined
       : paused
-        ? writes('Resume', onTogglePause)
+        ? canManage ? { label: 'Resume', kind: 'save' as const, glyph: 'play' as const, onClick: togglePause } : undefined
         : connection.state === 'checking'
-          ? { label: 'Test now', onClick: onTest }
+          ? { label: 'Test now', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
           : connection.state === 'attention'
             ? probeFailing
-              ? writes('Edit credentials', onStartEdit)
-              : { label: 'Test again', onClick: onTest }
+              ? canManage ? { label: 'Edit credentials', kind: 'open' as const, glyph: 'edit' as const, onClick: onStartEdit } : undefined
+              : { label: 'Test again', kind: 'run' as const, glyph: 'refresh' as const, onClick: onTest }
             : undefined
 
   return (
-    <Card className={`p-0 overflow-hidden ${statusBorderClass(probeStatus, !!existing)}`}>
-      <div className="px-3 pt-3 pb-2">
+    <Card className={`p-0 overflow-hidden ${statusBorderClass(paused ? 'unknown' : probeStatus, !!existing)}`}>
+      <div ref={body} className="px-3 pt-3 pb-2">
         <div className="flex flex-wrap items-start justify-between gap-2">
           {/* Left: icon + label + status chips */}
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-44">
             <div className="flex items-center gap-2 flex-wrap">
               {/* Service brand favicon — real brand icon via Google's favicon CDN */}
               <ServiceFavicon
@@ -107,7 +130,7 @@ export function RoutingProviderCard({
               <h3 className="text-sm font-semibold text-fg">{provider.label}</h3>
             </div>
 
-            <div className="mt-1.5" title={probed.raw && probed.raw !== connection.detail ? probed.raw : undefined}>
+            <div ref={statusRow} className="mt-1.5" title={probed.raw && probed.raw !== connection.detail ? probed.raw : undefined}>
               <ConnectionStatus
                 state={testing ? 'checking' : connection.state}
                 label={testing ? 'Testing…' : undefined}
@@ -135,7 +158,7 @@ export function RoutingProviderCard({
           </div>
 
           {/* Right: probe chip + action buttons */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 max-sm:flex-wrap">
             {existing && (
               <>
                 <Tooltip content={testing ? 'Testing…' : 'Test connection'}>
@@ -147,20 +170,25 @@ export function RoutingProviderCard({
                     aria-label="Test connection"
                     className="px-2"
                   >
-                    <IconPlay size={14} />
+                    <IconRefresh size={14} />
+                    <PhoneWord>Test</PhoneWord>
                   </Btn>
                 </Tooltip>
-                <Tooltip content={!canManage ? ADMIN_ONLY_HINT : existing.is_active ? 'Pause' : 'Resume'}>
-                  <Btn kind="save" glyph="none"
-                    variant="ghost"
-                    onClick={onTogglePause}
-                    disabled={!canManage}
-                    aria-label={existing.is_active ? 'Pause integration' : 'Resume integration'}
-                    className="px-2"
-                  >
-                    {existing.is_active ? <IconPause size={14} /> : <IconPlay size={14} />}
-                  </Btn>
-                </Tooltip>
+                {/* Paused: the status row carries the one Resume button. */}
+                {!(paused && connectionAction) && (
+                  <Tooltip content={!canManage ? ADMIN_ONLY_HINT : existing.is_active ? 'Pause' : 'Resume'}>
+                    <Btn kind="save" glyph="none"
+                      variant="ghost"
+                      onClick={togglePause}
+                      disabled={!canManage}
+                      aria-label={existing.is_active ? 'Pause integration' : 'Resume integration'}
+                      className="px-2"
+                    >
+                      {existing.is_active ? <IconPause size={14} /> : <IconPlay size={14} />}
+                      <PhoneWord>{existing.is_active ? 'Pause' : 'Resume'}</PhoneWord>
+                    </Btn>
+                  </Tooltip>
+                )}
                 <Tooltip content={canManage ? 'Disconnect' : ADMIN_ONLY_HINT}>
                   <Btn kind="destructive" glyph="none"
                     variant="ghost"
@@ -170,6 +198,7 @@ export function RoutingProviderCard({
                     className="px-2"
                   >
                     <IconClose size={14} />
+                    <PhoneWord>Disconnect</PhoneWord>
                   </Btn>
                 </Tooltip>
               </>
@@ -182,9 +211,10 @@ export function RoutingProviderCard({
                 target="_blank"
                 rel="noreferrer noopener"
                 aria-label={`Open ${provider.label} in a new tab`}
-                className="inline-flex items-center justify-center w-7 h-7 rounded-sm text-fg-faint hover:text-fg-muted transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+                className="inline-flex items-center justify-center w-7 h-7 max-sm:h-10 max-sm:w-auto max-sm:gap-2 max-sm:px-2 rounded-sm text-sm font-medium text-fg-faint max-sm:text-fg-secondary hover:text-fg-muted transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               >
                 <IconExternalLink size={13} />
+                <PhoneWord>Open</PhoneWord>
               </a>
             </Tooltip>
 
@@ -199,6 +229,7 @@ export function RoutingProviderCard({
                   className="px-2"
                 >
                   <IconPencil size={14} />
+                  <PhoneWord>Edit</PhoneWord>
                 </Btn>
               </Tooltip>
             )}
@@ -219,7 +250,7 @@ export function RoutingProviderCard({
             {latestProbe?.latency_ms != null && (
               <span>{latestProbe.latency_ms}ms</span>
             )}
-            {sparkline.length > 1 && <HealthSparkline rows={sparkline.slice(0, 14)} />}
+            {!paused && sparkline.length > 1 && <HealthSparkline rows={sparkline.slice(0, 14)} />}
           </div>
         )}
       </div>
