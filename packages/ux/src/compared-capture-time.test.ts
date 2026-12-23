@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserSession } from './capture.js'
 import type { CaptureRequest } from './capture-request.js'
-import { capturePages, type CaptureRunResult } from './capture-signed-in.js'
+import { capturePages } from './capture-signed-in.js'
 import { captureFolder, COMPARED_WAIT } from './scorecard.js'
 import type { ComparedFacts } from './second-load.js'
 
@@ -50,7 +50,7 @@ function tickingSession(openMs: number): BrowserSession {
 }
 
 async function run(openMs: number) {
-  const result: CaptureRunResult = { taken: 0, failed: [] }
+  const result: Parameters<typeof capturePages>[5] = { taken: 0, failed: [] }
   const req = { url: 'https://app.test/', pages, viewport: { width: 1280, height: 800 }, minutes: CAPTURE_MINUTES, loads: 2, account: null, linkKey: null } as unknown as CaptureRequest
   await capturePages(req, out, tickingSession(openMs), null, () => {}, result)
   const facts = pages.map((p) => JSON.parse(readFileSync(join(out, 'pages', captureFolder(p.key), 'facts.json'), 'utf8')) as ComparedFacts)

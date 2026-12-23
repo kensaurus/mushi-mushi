@@ -327,7 +327,7 @@ export function pairVerdict(
   ].filter(Boolean).join(' ')
 
   if (stopped.length > 0 || flagged.length > 0 || drops.length > 0) {
-    const worst = stopped.length > 0
+    const worst: NonNullable<PairResult['worst']> = stopped.length > 0
       ? { path: stopped[0]!.path, before: null, after: null, drop: null, stoppedLoading: true, ...(stopped[0]!.notFound ? { notFound: true } : {}) }
       : flagged.length > 0
         ? { path: flagged[0]!.path, before: null, after: null, drop: null, stoppedLoading: false, signals: flagged[0]!.signals }
