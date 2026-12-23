@@ -4,7 +4,7 @@
       "id": "2026-12-24-warnings-reach-your-coding-agent",
       "date": "2026-12-24",
       "title": "Your coding agent gets the warnings you see on the bug page",
-      "summary": "The bug page says so when the text of a report speaks to an AI or names a risky command, and now also when it asks for a change to a file that steers a coding agent, such as AGENTS.md. These warnings now stand at the top of the prompt a coding agent works from, before the report. The API, MCP and mushi reports show have them too. A report without a warning gives the same prompt as before. No warning means that nothing was found, not that the report is harmless.",
+      "summary": "The bug page says so when the text of a report speaks to an AI or names a risky command, and now also when it asks for a change to a file that steers a coding agent, such as AGENTS.md. These warnings now stand at the top of the prompt a coding agent works from, before the report. The API, MCP and mushi reports show have them too. So do pull request reviews and generated tests, and an issue in Jira, Linear or GitHub starts with one line about it. A report without a warning gives the same prompt as before. No warning means that nothing was found, not that the report is harmless.",
       "upgrade": {
         "change": "The prompts of fixes, follow-ups and new skill runs start with the warnings when there are any. Runs that already started keep their text. With mushi work, update the CLI to have them before the report; an older version shows them inside the report's own block.",
         "default": "applies",
