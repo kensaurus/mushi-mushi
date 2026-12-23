@@ -454,6 +454,22 @@ describe('content facts (ADR 0116)', () => {
       expect(gone('src/index.html', '  <!-- The new logo (2026-12-03) -->')).toEqual([])
     })
 
+    it('a percentage in a sentence stays a fact, also right before a value in braces', () => {
+      const gone = (line: string) => factChanges([edit('src/Card.tsx', [line], ['<p>Hello</p>'])]).flatMap((c) => c.facts.removed)
+      expect(gone('  <p>Save 50% {plan.name} today</p>')).toEqual(['50%'])
+      expect(gone('  <p>You keep 80% {t("ofIt")}</p>')).toEqual(['80%'])
+      expect(gone('  <p>{count} of 40% {unit}</p>')).toEqual(['40%'])
+      expect(gone('  <p>{name}50% {plan.name}</p>')).toEqual(['50%'])
+      expect(gone('  const line = `Save 50% ${plan.name} today`')).toEqual(['50%'])
+      expect(gone('  const line = `Save 50% {name} today`')).toEqual(['50%'])
+      // A changed discount beside a value is seen.
+      expect(factChanges([edit('src/Card.tsx', ['  <p>Save 50% {plan.name}</p>'], ['  <p>Save 20% {plan.name}</p>'])])).toHaveLength(1)
+      // Real steps, on one line or on their own.
+      expect(gone('  const css = `@keyframes x { 0% { opacity: 0 } 33.3%, 66% { margin-top: 2px } 100% { opacity: 1 } }`')).toEqual([])
+      expect(gone('  0%, 100% {')).toEqual([])
+      expect(gone('  50% { opacity: 1 }')).toEqual([])
+    })
+
     it('"per person" is a unit, not an amount', () => {
       expect(factsIn('1人あたり医療費（米ドル）')).toEqual([])
       expect(factsIn('読み取り1回につき1枚')).toEqual(['1回'])
@@ -783,6 +799,17 @@ describe('the shared comprehension rules (one module for this check and the cons
   it('names each raw identifier: SQL names, ids, commands, hashes, API paths, keys, error codes', () => {
     expect(rawIdentifiersIn('Drop public.reports.owner_read with npx supabase on /v1/admin/fixes').map((r) => r.id)).toEqual(['sql-name', 'cli', 'api-path', 'snake-key'])
     expect(rawIdentifiersIn('Every app can be fixed now.')).toEqual([])
+  })
+})
+
+describe('one very long line of percentages or styles', () => {
+  const shapes = { list: '10%, ', closed: '{ 10%, 20% ', steps: '10% { a: b } ', brackets: 'a-[1', gradients: 'linear-gradient(', functions: 'calc(', settings: 'left: 1 ', styles: 'style="', attributes: 'x1="', braces: '{ ', links: '[a](' }
+  it.each(Object.entries(shapes))('200,000 characters are read in one pass: %s', (_name, unit) => {
+    const text = unit.repeat(Math.ceil(200_000 / unit.length))
+    const started = performance.now()
+    // One file at a time, as the check reads them; a legal text has its own way through.
+    for (const filename of ['src/A.tsx', 'docs/privacy.md']) factChanges([{ filename, status: 'modified', patch: `@@ -1 +1 @@\n-${text}\n+${text}z`, head: null }])
+    expect(performance.now() - started).toBeLessThan(2_000)
   })
 })
 

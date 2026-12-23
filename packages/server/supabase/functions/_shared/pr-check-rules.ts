@@ -926,14 +926,21 @@ function vendoredFile(f: PrCheckFile): boolean {
 /** A comment in markup, up to its end or the end of the line. */
 const HTML_COMMENT = /<!--.*?(?:-->|$)/g
 
+/**
+ * Keyframe steps (`0%, 100% {`), only where CSS stands: at the start of a line or straight after a brace,
+ * with a property and a colon, or nothing, after the step's own brace. "Save 50% {plan.name}" is a sentence
+ * with a value in it. Each search starts at a brace, so a long list of percentages is read once.
+ */
+const KEYFRAME_STEP = /(^|[{}])\s*\d+(?:\.\d+)?%(?:\s*,\s*\d+(?:\.\d+)?%)*\s*\{(?=\s*(?:$|[\w-]+\s*:))/g
+
 /** Style objects and CSS colour functions are styling, never facts (`hsla(…, 45%, 48%)`); class strings: withoutClassStrings. */
 function withoutStyling(line: string): string {
   return line
     // Gradients, whole: their stops are percentages (`linear-gradient(135deg, var(--a) 0%, transparent 60%)`).
     .replace(/\b(?:repeating-)?(?:linear|radial|conic)-gradient\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi, ' ')
-    // Keyframe steps (`0%, 100% {`) and class values in brackets (`top-[22%]`).
-    .replace(/(?<![\w.])\d+(?:\.\d+)?%(?:\s*,\s*\d+(?:\.\d+)?%)*\s*\{(?!\{)/g, ' ')
-    .replace(/[\w)]-\[[^\]\s]*\]/g, ' ')
+    .replace(KEYFRAME_STEP, '$1 ')
+    // Class values in brackets (`top-[22%]`). Bounded here and below: an open end is not searched for through the whole line.
+    .replace(/[\w)]-\[[^\]\s]{0,200}\]/g, ' ')
     .replace(HTML_COMMENT, ' ')
     // A slide offset (`x: "-100%"`): only a percentage, so never words.
     .replace(/(?<![\w$])[xy]\s*:\s*(['"`])-?\d+(?:\.\d+)?%\1/g, ' ')
@@ -943,7 +950,7 @@ function withoutStyling(line: string): string {
     // A position, size or transform set as a style property (`left: '80%'`, `transform: '…'`), one per line in a style object (#1411).
     .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|border\w*Radius|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*(['"`])[^'"`]*\1/g, ' ')
     // …or as an expression (`width: columns === 3 ? '33.333%' : '50%'`), up to the next property (help-her-take-photo #434).
-    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*[^,;}\n]*%[^,;}\n]*/g, ' ')
+    .replace(/\b(?:left|right|top|bottom|inset\w*|width|height|min[WH]\w*|max[WH]\w*|flex(?:Basis)?|gap|margin\w*|padding\w*|transform\w*|translate|backgroundPosition|backgroundSize|objectPosition|opacity|zIndex)\s*:\s*[^,;}\n]{0,300}%[^,;}\n]*/g, ' ')
     // SVG geometry attributes (`<stop offset="0%">`, `x1="50%"`) (#1411).
     .replace(/\b(?:offset|x|y|x1|x2|y1|y2|cx|cy|fx|fy|r|rx|ry|dx|dy|width|height|stopOpacity|stop-opacity|opacity)\s*=\s*(["'])[^"']*\1/g, ' ')
 }
@@ -951,7 +958,7 @@ function withoutStyling(line: string): string {
 /** Markup is not wording: a link around the same words, bold, or an id on a heading reads the same (twm #506, SBC #1445). */
 function wordsOf(text: string): string {
   return text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/!?\[([^\]]{0,500})\]\([^)]{0,1000}\)/g, '$1')
     .replace(/<\/?[A-Za-z][^<>]*>/g, ' ')
     .replace(/(\*\*|__|\*|_|`)/g, '')
     .replace(/\s+/g, ' ')
@@ -973,6 +980,11 @@ function movableKeys(line: string): string[] {
   for (const m of line.matchAll(/"((?:[^"\\]|\\.){20,})"|'((?:[^'\\]|\\.){20,})'|`([^`]{20,})`/g)) out.push(`s:${squash(m[1] ?? m[2] ?? m[3] ?? '')}`)
   for (const m of line.matchAll(/["']?(?<![\w$-])([\w$-]+)["']?\s*[:=]\s*(-?\d[\d,._]*)/g)) out.push(`k:${m[1]!.toLowerCase()}=${m[2]!.replace(/[,._]+$/, '')}`)
   return out
+}
+
+/** Whether a file is one the content facts are read from: legal, plan and copy files, and screens. */
+export function carriesFacts(path: string): boolean {
+  return !TEST_PATH.test(path) && !VENDORED_PATH.test(path) && (LEGAL_PATH.test(path) || PLAN_PATH.test(path) || COPY_PATH.test(path) || isScreenCode(path))
 }
 
 /**
