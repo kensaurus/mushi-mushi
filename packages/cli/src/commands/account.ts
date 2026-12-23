@@ -29,7 +29,7 @@ export function registerAccountCommands(program: Command): void {
 program
   .command('init')
   .description('Set up the Mushi Mushi SDK in this project (auto-detects framework)')
-  .option('--project-id <id>', 'Skip the prompt — pass UUID from the Projects page')
+  .option('--project-id <id>', 'Skip the prompt — pass UUID from the Manage apps page')
   .option('--api-key <key>', 'Skip the prompt — pass the API key (CI only)')
   .option('--framework <id>', `Force a framework (${FRAMEWORK_IDS.join(', ')})`)
   .option('--skip-install', "Print the install command instead of running it")
@@ -124,7 +124,7 @@ Useful after 'mushi login' to confirm credentials are correct.`)
         printLine(`  Scopes:   ${d.scopes.length > 0 ? d.scopes.join(', ') : 'none'}`)
         if (!d.scopes.includes('mcp:read') && !d.scopes.includes('mcp:write')) {
           printLine('  ⚠ This is an SDK key: it can send reports but not read them. The CLI and MCP need mcp:read.')
-          printLine('    Mint one on the console MCP page, or run `mushi login`.')
+          printLine('    Mint one on the Editor agents page of the console, or run `mushi login`.')
         }
       }
       for (const line of envKeyOverrideLines(process.env, tryLoadKeyFromKeychain(activeProfileName(), config.endpoint) ?? undefined)) printLine(`  ${line}`)

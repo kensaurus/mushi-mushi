@@ -71,7 +71,7 @@ export const FLAGS_HELP = `Start a new app instead:
                                 (default ./mushi-<id>-app) instead of running the wizard
 
 Flags (forwarded to the wizard):
-  --project-id <uuid>           skip the project ID prompt (UUID from the Projects page)
+  --project-id <uuid>           skip the project ID prompt (UUID from the Manage apps page)
   --api-key <key>               skip the API key prompt with an ingest-only key (CI only — leaks into \`ps\`)
   --framework <id>              force a framework (${FRAMEWORK_IDS.join(', ')})
   --skip-install                print the install command instead of running it
