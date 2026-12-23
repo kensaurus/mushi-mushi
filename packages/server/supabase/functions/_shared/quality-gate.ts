@@ -235,7 +235,7 @@ export interface ChangedFile {
   /** Unified diff of the file; null when GitHub did not send one (binary, too large). */
   patch: string | null
   /** Added lines GitHub counted. With no patch beside them, nobody has seen what they say. */
-  additions?: number
+  additions?: number | null
 }
 
 /** The screen and copy files a change touches. */
@@ -472,7 +472,8 @@ export function changeRisk(files: readonly ChangedFile[], complete: boolean, abo
     if (TIER_RANK[r.tier] > TIER_RANK[tier]) tier = r.tier
     if (!isTestPath(f.filename)) for (const what of changedAreas(f)) if (what !== r.what) high.push({ file: f.filename, what })
     if (addedSecretKind(f)) high.push({ file: f.filename, what: IN_CODE_KEY })
-    if (f.patch === null && (f.additions ?? 0) > 0 && r.tier !== 'high') high.push({ file: f.filename, what: UNSEEN })
+    // Null: GitHub gave no count either, so nobody knows what is in the file.
+    if (f.patch === null && (f.additions === null || (f.additions ?? 0) > 0) && r.tier !== 'high') high.push({ file: f.filename, what: UNSEEN })
   }
   for (const what of about) if (!high.some((h) => h.what === what)) high.push({ file: THE_REPORT, what })
   if (high.length > 0) tier = 'high'

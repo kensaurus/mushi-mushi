@@ -65,7 +65,7 @@ export interface Expectation {
 export const RISK_RULES = 3
 
 export interface ExpectationInput {
-  files: ReadonlyArray<{ filename: string; patch: string | null; status?: string; changes?: number }>
+  files: ReadonlyArray<{ filename: string; patch: string | null; status?: string; changes?: number | null }>
   filesComplete: boolean
   checks: readonly PrCheckItem[]
   outcome: PrCheckOutcome

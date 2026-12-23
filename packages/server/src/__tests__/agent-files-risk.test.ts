@@ -101,6 +101,7 @@ describe('a file GitHub sends without its changes', () => {
   })
   it('does not for a picture, a pure rename or a list without counts', () => {
     expect(changeRisk([{ filename: 'public/a.png', patch: null, additions: 0 }], true).tier).toBe('low')
+    expect(changeRisk([{ filename: 'public/a.png', patch: null, additions: null }], true).tier).toBe('high')
     expect(changeRisk([{ filename: 'src/b.ts', patch: null, additions: 0 }], true).tier).toBe('medium')
     expect(changeRisk([{ filename: 'src/b.ts', patch: null }], true).tier).toBe('medium')
   })
